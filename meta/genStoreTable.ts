@@ -118,7 +118,13 @@ const ACCOUNT_CONFIG_DIRS = new Set([
  * stay cache rows and keep their `tsNames`. Each later 86 delete (86-24) adds its store here.
  */
 const EXTRA_ROWS: Omit<Row, 'family' | 'chain'>[] = [
-  ...['steam_update_prompt_ack', 'steam_engine_notices'].map((name) => ({
+  // 90.2-25: `steam_pending_adoption` lost its TS store with the Mac Steam adoption TS (the watch list is Rust's,
+  // gamelib-steamlaunch `adoption`); its row stays here for the Rust host, user-state as before.
+  ...[
+    'steam_update_prompt_ack',
+    'steam_engine_notices',
+    'steam_pending_adoption'
+  ].map((name) => ({
     key: `store_cache/${name}`,
     dir: 'store_cache',
     name,

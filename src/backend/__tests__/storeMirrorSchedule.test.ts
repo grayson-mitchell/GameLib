@@ -126,13 +126,10 @@ const DELETED_IN_PHASE_90_1: ReadonlySet<string> = new Set([
 ])
 
 /**
- * Mirrors 90.2-25 deletes (90.2-14 census, D-07: every reader is SC4 TS). `steam_pending_adoption`: its readers
- * (`adoptionStatus`, `adoptionWatch`, `macSteamAdoption`, `playAdoption`, the two route shells, `installFlowRegistration`'s
- * install-app targets and the adoption-state listener) all die in 90.2; Rust holds the adoption watch list (90.2-13).
- * Listed ahead of the deletion, on the same terms as `DELETED_IN_PHASE_90_1` once it lands. Until 90.2-25 runs, each is
- * scheduled 90.2 and its mirror still exists (the "due after 85 still exists" rule holds it). 90.2-25 deletes the mirror,
- * adds this set to the early-deleted union and turns the test below into the 90.1 "deleted, not merely absent" shape
- * (no registration and no documented class).
+ * Mirrors a Phase 90.2 plan has already deleted, on the same terms as `DELETED_IN_PHASE_90_1` (90.2-14 census, D-07:
+ * every reader was SC4 TS). 90.2-25 (2026-12-05): `steam_pending_adoption` (its readers, `adoptionStatus`,
+ * `adoptionWatch`, `macSteamAdoption`, `playAdoption`, the two route shells and the adoption-state listener, are deleted;
+ * Rust holds the adoption watch list, 90.2-13), its `storeTable.json` row in `EXTRA_ROWS` for the Rust host.
  */
 const DELETED_IN_PHASE_90_2: ReadonlySet<string> = new Set([
   'steam_pending_adoption'
@@ -366,7 +363,8 @@ describe('TS-mirror deletion schedule (D-19)', () => {
           ...DELETED_IN_PHASE_87,
           ...DELETED_IN_PHASE_88,
           ...DELETED_IN_PHASE_89,
-          ...DELETED_IN_PHASE_90_1
+          ...DELETED_IN_PHASE_90_1,
+          ...DELETED_IN_PHASE_90_2
         ])
       )
     ).toEqual([])
@@ -409,10 +407,13 @@ describe('TS-mirror deletion schedule (D-19)', () => {
     expect(due).toEqual([...DELETED_IN_PHASE_90_2].sort())
   })
 
-  it('every store 90.2-25 deletes is scheduled for 90.2 and still has its mirror until that plan lands', () => {
+  it('every store a Phase 90.2 plan deleted is scheduled for 90.2, has no registration and no documented class', () => {
+    expect(DELETED_IN_PHASE_90_2.size).toBeGreaterThan(0)
     for (const store of DELETED_IN_PHASE_90_2) {
       expect([store, SCHEDULE[store]]).toEqual([store, 90.2])
-      expect([store, mirrorExists(store, registered)]).toEqual([store, true])
+      expect([store, registered.has(store)]).toEqual([store, false])
+      expect([store, DOCUMENTED_CLASSES[store]]).toEqual([store, undefined])
+      expect([store, mirrorExists(store, registered)]).toEqual([store, false])
     }
   })
 

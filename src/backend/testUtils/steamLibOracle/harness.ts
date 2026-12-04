@@ -391,7 +391,7 @@ export function seedSteamLibraryState(
   deps: ManagerDeps,
   seed: SteamLibSeed
 ): void {
-  const { steamMetadataStore, steamPendingAdoptionStore } = deps.stores.steam
+  const { steamMetadataStore } = deps.stores.steam
   const { storeRoot } = deps
   if (!storeRoot)
     throw new Error('seedSteamLibraryState: deps carry no store root')
@@ -414,8 +414,16 @@ export function seedSteamLibraryState(
     })
     syncFile.set('syncedAt', seed.syncedAt)
   }
-  for (const [appId, record] of Object.entries(seed.pendingAdoption ?? {})) {
-    steamPendingAdoptionStore.set(appId, record)
+  // 90.2-25: the TS registration of `steam_pending_adoption` is deleted (Rust owns the adoption watch list), so the
+  // records are written through a store built for the seed alone, on the row that stays in the store table.
+  const pending = Object.entries(seed.pendingAdoption ?? {})
+  if (pending.length > 0) {
+    const pendingFile = new CacheStore<unknown>(
+      'steam_pending_adoption',
+      null,
+      { root: storeRoot, kind: 'user-state' }
+    )
+    for (const [appId, record] of pending) pendingFile.set(appId, record)
   }
 }
 

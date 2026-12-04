@@ -391,3 +391,104 @@ describe('steam launch port complete: the detectors can fail (82 D-05)', () => {
     }
   })
 })
+
+/**
+ * 90.2-25 (SC4, D-07): the row census. No shim schedule (and no launch glue row) is still deleted by 90.2: a row whose
+ * callers died went with them, and a row with a live caller was rescheduled with an ownership row. What 90.2 relocated
+ * is still scheduled: the router's rows, the launch shims and replies, and the bridge rows. A row literal is a line
+ * `deletedBy: 90.2` on its own (the schedules' self-tests plant theirs inline, `row({ deletedBy: 90.2 })`, which this
+ * does not match); the relocation rows are counted in the launch schedule's row tables, the text above its first
+ * `describe(`.
+ */
+const ROW_CENSUS_FILES: readonly string[] = [
+  'src/backend/__tests__/engineWineShimSchedule.test.ts',
+  'src/backend/__tests__/humbleShortcutsShimSchedule.test.ts',
+  'src/backend/__tests__/infoShimSchedule.test.ts',
+  'src/backend/__tests__/steamLaunchShimSchedule.test.ts',
+  'src/backend/__tests__/steamLibShimSchedule.test.ts',
+  'src/backend/__tests__/steamServicesShimSchedule.test.ts',
+  'src/backend/__tests__/launchPortComplete.test.ts'
+]
+
+const PHASE_90_2_ROW = /^\s+deletedBy: 90\.2,?\s*$/gm
+
+/** The 90.2 row literals in a schedule's text. */
+function phase902Rows(text: string): number {
+  return (text.match(PHASE_90_2_ROW) ?? []).length
+}
+
+const RELOCATION_ROWS = {
+  router: /^\s+file: (?:ROUTER|MEMBER_READS|`\$\{STEAM_DIR\}\/router\/)/gm,
+  shims: /^\s+file: (?:LAUNCH_SHIMS|LAUNCH_REPLIES)\b/gm,
+  bridge: /^\s+file: `\$\{BRIDGE_DIR\}\//gm
+} as const
+
+/** The router, shim and bridge rows in the launch schedule's row tables (the text above its first `describe(`). */
+function relocationRows(
+  text: string
+): Record<keyof typeof RELOCATION_ROWS, number> {
+  const end = text.indexOf('\ndescribe(')
+  const tables = end < 0 ? '' : text.slice(0, end)
+  const count = (re: RegExp) => (tables.match(re) ?? []).length
+  return {
+    router: count(RELOCATION_ROWS.router),
+    shims: count(RELOCATION_ROWS.shims),
+    bridge: count(RELOCATION_ROWS.bridge)
+  }
+}
+
+describe('steam launch port complete: the 90.2 row census (90.2-25, SC4, D-07)', () => {
+  const texts = ROW_CENSUS_FILES.map((f) => ({
+    f,
+    text: readFileSync(join(ROOT, f), 'utf8')
+  }))
+
+  it('anti-vacuity: every census file is read and holds rows', () => {
+    assertAtOrAboveFloor('row census files', texts.length, 7)
+    for (const { f, text } of texts) {
+      expect({ f, rows: /^\s+deletedBy: \d/m.test(text) }).toEqual({
+        f,
+        rows: true
+      })
+    }
+  })
+
+  it('no schedule row and no launch glue row is deleted by 90.2', () => {
+    expect(
+      texts
+        .map(({ f, text }) => ({ f, n: phase902Rows(text) }))
+        .filter((c) => c.n > 0)
+    ).toEqual([])
+  })
+
+  it('the router, launch shim and bridge relocation rows are still scheduled (5, 2 and 20 on 2026-12-05)', () => {
+    const launch = texts.find((t) =>
+      t.f.endsWith('steamLaunchShimSchedule.test.ts')
+    )
+    const rows = relocationRows(launch?.text ?? '')
+    assertAtOrAboveFloor('router rows', rows.router, 5)
+    assertAtOrAboveFloor('launch shim rows', rows.shims, 2)
+    assertAtOrAboveFloor('bridge rows', rows.bridge, 20)
+  })
+
+  it('self-test: a planted 90.2 row literal is found, an inline self-test row is not, and an empty census is refused', () => {
+    expect(
+      phase902Rows("  {\n    name: 'x',\n    deletedBy: 90.2\n  },\n")
+    ).toBe(1)
+    expect(phase902Rows('    deletedBy: 90.2,\n')).toBe(1)
+    expect(
+      phase902Rows('[row({ deletedBy: 96 }), row({ deletedBy: 90.2 })]')
+    ).toBe(0)
+    expect(phase902Rows('    deletedBy: 97\n')).toBe(0)
+    const empty = relocationRows('')
+    expect(empty).toEqual({ router: 0, shims: 0, bridge: 0 })
+    expect(() => assertAtOrAboveFloor('router rows', empty.router, 5)).toThrow(
+      /router rows/
+    )
+    expect(
+      relocationRows(
+        "const R = [\n  {\n    file: ROUTER,\n  },\n  {\n    file: `${BRIDGE_DIR}/x.ts`,\n  }\n]\ndescribe('x', () => {\n    file: LAUNCH_SHIMS,\n"
+      )
+    ).toEqual({ router: 1, shims: 0, bridge: 1 })
+  })
+})

@@ -92,7 +92,7 @@ export interface ProtocolDeps extends RustInvokeDeps {
     'inAppDialogRaiseCount' | 'quit' | 'hideMainWindow' | 'raiseMainWindow'
   >
   sendFrontendMessage: SendFrontendMessage
-  appRuntime: Pick<AppRuntime, 'protocol' | 'events' | 'launchFlights'>
+  appRuntime: Pick<AppRuntime, 'protocol' | 'events'>
   paths: Pick<AppPaths, 'windowIcon'>
 }
 

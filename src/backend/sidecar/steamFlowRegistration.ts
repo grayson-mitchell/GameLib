@@ -466,7 +466,7 @@ export type SteamFlowDeps = Pick<
   BootServices,
   'managers' | 'stores' | 'steamInstallRuntime'
 > &
-  AppRuntimeSlice<'events' | 'launchFlights'> & {
+  AppRuntimeSlice<'events'> & {
     ipc: Pick<IpcRegistry, 'handle' | 'on'>
     config: Pick<GlobalConfigSlice, 'getSettings'>
     appState: Pick<AppState, 'hideMainWindow'>

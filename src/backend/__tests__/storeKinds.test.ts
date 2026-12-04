@@ -74,7 +74,9 @@ const EXEMPT_NAMES: readonly { name: string; reason: string }[] = [
 // floor tracks the construction list that plan shrank; it is not lowered to turn a run green.
 // 41 -> 40 at Phase 90.1 plan 90.1-26 (2026-12-04): deleting the steam_update_prompt_ack CacheStore construction in
 // steam/stores.ts removed exactly one, leaving 40; the file keeps its other constructions, so the file floor stays.
-const MIN_CONSTRUCTIONS = 40
+// 40 -> 39 at Phase 90.2 plan 90.2-25 (2026-12-05): deleting the steam_pending_adoption CacheStore construction in
+// steam/stores.ts removed exactly one, leaving 39; the file keeps its other constructions, so the file floor stays.
+const MIN_CONSTRUCTIONS = 39
 // 15 -> 13 at Phase 86 plan 86-24 (2026-11-23): the same two deleted files, wiki_game_info/stores.ts and
 // crossover_index/stores.ts, were two of the files holding a construction.
 // 13 -> 12 at Phase 87 plan 87-37 (2026-11-24): wine/manager/stores.ts was one of the files holding a construction.
@@ -108,7 +110,6 @@ const EXPECTED_KINDS: Record<string, Kind> = {
   legendary_library: 'user-state',
   nile_library: 'user-state',
   steam_metadata: 'cache',
-  steam_pending_adoption: 'user-state',
   steam_known_fix_reports: 'user-state',
   // quick 261117-p38: a derivable "Launch without Steam" eligibility verdict (appId ->
   // verdict), recomputed from the install on demand, so cache, not user state.
@@ -341,9 +342,11 @@ describe('renderer mirror parity (D-02)', () => {
   )
 
   // 89-20 (D-28): the TS constructions of steam_library and steam_sync are deleted; the rows stay for the Rust host.
+  // 90.2-25: steam_pending_adoption the same way (the adoption watch list is Rust's).
   test.each([
     ['steam_library', 'user-state'],
-    ['steam_sync', 'cache']
+    ['steam_sync', 'cache'],
+    ['steam_pending_adoption', 'user-state']
   ])(
     '%s has no TS construction and stays a %s store-table row',
     (name, kind) => {

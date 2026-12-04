@@ -300,11 +300,10 @@ const FUNNEL_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/sidecar/appShellFlowRegistration.ts'
 ]
 
-// 88.3-18: the importers of `launchrust/flights.ts`, every one counted per file. The app runtime builds the boot's launch
-// single-flight with `createRustLaunchFlights`; begin and wait are called only from inside that glue. 90.2-24: the
-// router's bridge branch (`bridge/bridgeLaunchRoute.ts`) calls `launchFlightEnd` on the flight Rust adopted for it.
+// 88.3-18: the importers of `launchrust/flights.ts`, every one counted per file. 90.2-24: the router's bridge branch
+// (`bridge/bridgeLaunchRoute.ts`) calls `launchFlightEnd` on the flight Rust adopted for it. 90.2-25: the app runtime left
+// the list with the `createRustLaunchFlights` glue it built, deleted with the `begin` and `wait` shims.
 const FLIGHTS_SHIM_IMPORTERS: readonly string[] = [
-  'src/backend/appRuntime.ts',
   'src/backend/storeManagers/steam/bridge/bridgeLaunchRoute.ts'
 ]
 
@@ -1361,22 +1360,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // shim (D-16; bridge/bridgeLaunchRoute.ts, 96), and so does the bridge launch-without-Steam arm in
   // bridge/directLaunchBridge.ts (ruling 6, 97), through that same one ending point (90.2-24: the arm runs inside
   // `launchBridgeRouteInFlight`, which ends the flight once). The later caller wins: 90.2 -> 97.
-  {
-    name: 'launchFlightBegin',
-    file: 'src/backend/launchrust/flights.ts',
-    shape: 'shim',
-    channel: 'RUST_LAUNCH_FLIGHT_BEGIN',
-    callers: FLIGHTS_SHIM_IMPORTERS,
-    deletedBy: 90.2
-  },
-  {
-    name: 'launchFlightWait',
-    file: 'src/backend/launchrust/flights.ts',
-    shape: 'shim',
-    channel: 'RUST_LAUNCH_FLIGHT_WAIT',
-    callers: FLIGHTS_SHIM_IMPORTERS,
-    deletedBy: 90.2
-  },
+  // 90.2-25: `begin`, `wait` and the glue are deleted with their last callers (D-07); `end` is the file's one row.
   {
     name: 'launchFlightEnd',
     file: 'src/backend/launchrust/flights.ts',
@@ -1384,14 +1368,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_LAUNCH_FLIGHT_END',
     callers: FLIGHTS_SHIM_IMPORTERS,
     deletedBy: 97
-  },
-  {
-    name: 'createRustLaunchFlights',
-    file: 'src/backend/launchrust/flights.ts',
-    shape: 'twin',
-    vectors: 'src/backend/launchrust/__tests__/flights.shims.test.ts',
-    callers: FLIGHTS_SHIM_IMPORTERS,
-    deletedBy: 90.2
   },
   // 88.3-13 (D-19, D-21): the Wine window raiser. `raiseWineWindow` is the one typed `RUST_LAUNCH_WINDOW_RAISE` call; its glue,
   // `createRustWindowRaiser`, is the raiser the boot's 'abort-registry' step builds (`bootstrap.ts`) and the bottle monitor, the

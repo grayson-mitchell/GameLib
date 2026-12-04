@@ -1,13 +1,11 @@
 /**
- * 66.4-17: the boot-owned app runtime. Two runtimes share nothing (event bus, launch flights);
- * launch single-flight joins per table (88.3-18: the table is Rust's, so the flights are the glue over a fake of it, one fake
- * per runtime unless a test hands two runtimes the same one); the frontend-ready flag flips once per
- * instance; construction arms nothing. (The CrossOver index fetch layer and memo it once held are
+ * 66.4-17: the boot-owned app runtime. Two runtimes share nothing (event bus); the frontend-ready flag flips once per
+ * instance; construction arms nothing. 90.2-25: the launch single-flight glue left the runtime with its last caller (the
+ * table is Rust's, and so is every launch that enters it), and its cases with it. (The CrossOver index fetch layer and memo it once held are
  * Rust's, 86-19, and their cases moved with the TS module, 86-24.)
  */
 import * as logger from 'backend/logger'
 
-import { createFakeLaunchFlightTransport } from 'backend/testUtils/fakeLaunchFlightTransport'
 import { createTestAppRuntime } from 'backend/testUtils/testAppRuntime'
 import type { GameStatus } from 'common/types'
 
@@ -57,80 +55,5 @@ describe('createAppRuntime', () => {
     a.protocol.markFrontendReady()
     expect(a.protocol.isFrontendReady()).toBe(true)
     expect(b.protocol.isFrontendReady()).toBe(false)
-  })
-})
-
-describe('launch single-flight (the glue over the Rust table)', () => {
-  it('joins a second launch of the same game and runs the owner once', async () => {
-    const { launchFlights } = createTestAppRuntime()
-    let release!: (v: string) => void
-    const run = jest.fn(
-      () => new Promise<string>((resolve) => (release = resolve))
-    )
-    const onJoin = jest.fn()
-    const first = launchFlights.singleFlightLaunch('gog', 'g1', onJoin, run)
-    const second = launchFlights.singleFlightLaunch('gog', 'g1', onJoin, run)
-    await new Promise(setImmediate)
-    release('done')
-    await expect(first).resolves.toBe('done')
-    await expect(second).resolves.toBe('done')
-    expect(run).toHaveBeenCalledTimes(1)
-    expect(onJoin).toHaveBeenCalledTimes(1)
-  })
-
-  it('releases the entry when the owner settles', async () => {
-    const { launchFlights } = createTestAppRuntime()
-    const run = jest.fn().mockResolvedValue('x')
-    await launchFlights.singleFlightLaunch('gog', 'g1', jest.fn(), run)
-    await Promise.resolve()
-    await launchFlights.singleFlightLaunch('gog', 'g1', jest.fn(), run)
-    expect(run).toHaveBeenCalledTimes(2)
-  })
-
-  it('joins across runtimes that share one Rust table', async () => {
-    const shared = createFakeLaunchFlightTransport()
-    const a = createTestAppRuntime(shared.deps)
-    const b = createTestAppRuntime(shared.deps)
-    let release!: (v: string) => void
-    const runA = jest.fn(
-      () => new Promise<string>((resolve) => (release = resolve))
-    )
-    const runB = jest.fn().mockResolvedValue('b')
-    const owner = a.launchFlights.singleFlightLaunch(
-      'gog',
-      'g1',
-      jest.fn(),
-      runA
-    )
-    const joiner = b.launchFlights.singleFlightLaunch(
-      'gog',
-      'g1',
-      jest.fn(),
-      runB
-    )
-    await new Promise(setImmediate)
-    release('a')
-    await expect(owner).resolves.toBe('a')
-    await expect(joiner).resolves.toBe('a')
-    expect(runB).not.toHaveBeenCalled()
-  })
-
-  it('does not join across runtimes with their own tables', async () => {
-    const a = createTestAppRuntime()
-    const b = createTestAppRuntime()
-    let release!: () => void
-    const pending = new Promise<void>((resolve) => (release = resolve))
-    const runA = jest.fn(() => pending)
-    const runB = jest.fn().mockResolvedValue(undefined)
-    const owner = a.launchFlights.singleFlightLaunch(
-      'gog',
-      'g1',
-      jest.fn(),
-      runA
-    )
-    await b.launchFlights.singleFlightLaunch('gog', 'g1', jest.fn(), runB)
-    expect(runB).toHaveBeenCalledTimes(1)
-    release()
-    await owner
   })
 })

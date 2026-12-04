@@ -6,10 +6,7 @@ import {
   pollRootsFor,
   titleFor
 } from '../pollRust/rustSteamPoll'
-import {
-  isDelegatedInstallPolling,
-  cancelDelegatedInstall
-} from '../library/installPolling'
+import { isDelegatedInstallPolling } from '../library/installPolling'
 import { stopInstallPolling } from '../library/installStop'
 
 beforeEach(() => {
@@ -95,17 +92,5 @@ describe('rust branch', () => {
     expect(await isDelegatedInstallPolling(deps, '11')).toBe(false)
     expect(await isDelegatedInstallPolling(deps, '12')).toBe(false)
     expect(calls[0]?.channel).toBe('steampoll_status')
-  })
-
-  it('cancelDelegatedInstall returns the Rust boolean and sends no TS status', async () => {
-    const { deps, calls, send } = makeDeps(true)
-    expect(await cancelDelegatedInstall(deps, '10')).toBe(true)
-    expect(calls).toEqual([
-      {
-        channel: 'steampoll_install_cancel_delegated',
-        args: [{ appId: '10' }]
-      }
-    ])
-    expect(send).not.toHaveBeenCalled()
   })
 })

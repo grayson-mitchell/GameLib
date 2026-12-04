@@ -193,7 +193,7 @@ export async function kill(
   runner: Runner
 ): Promise<void> {
   // A Steam-owned (delegated) install has no abort controller by design;
-  // SteamGame.stop() -> cancelDelegatedInstall ends it, and a lookup here
+  // the Steam router's stop() ends it (Rust's steamlaunch_stop, 90.2-25), and a lookup here
   // would log a false "Aborting not possible" ERROR (quick 261106-pvk).
   // The check is a steampoll rustInvoke (Phase 80) and may reject; a failed
   // read counts as "not delegated" so the abort and stop() below still run

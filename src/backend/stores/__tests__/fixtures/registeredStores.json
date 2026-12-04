@@ -288,18 +288,6 @@
     }
   },
   {
-    "registeredAs": null,
-    "options": {
-      "cwd": "store_cache",
-      "name": "steam_pending_adoption",
-      "clearInvalidConfig": true,
-      "schemaKeys": null
-    },
-    "declaration": {
-      "kind": "user-state"
-    }
-  },
-  {
     "registeredAs": "configStore",
     "options": {
       "cwd": "store",
