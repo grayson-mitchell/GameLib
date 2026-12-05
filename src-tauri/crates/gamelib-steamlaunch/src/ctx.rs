@@ -35,7 +35,7 @@ use serde_json::Value;
 
 use crate::adoption::{AdoptionHost, AdoptionState, SteamfilesAcfParse};
 use crate::direct::{
-    DirectHost, FunnelDirectGames, KnownFixDrmReader, NoticeSeq, SettingsSteamBottle,
+    DirectHost, FollowHost, FunnelDirectGames, KnownFixDrmReader, NoticeSeq, SettingsSteamBottle,
     SteamcmLaunchPics,
 };
 use crate::enrich::{Enricher, KnownFixReader, StoreMetadataWrite};
@@ -91,10 +91,16 @@ impl Hosts {
     /// install, route and play hosts share one enricher, one route host and one adoption host.
     pub fn assemble(parts: HostParts) -> Hosts {
         let enricher = Arc::new(parts.enricher);
-        let direct = Arc::new(parts.direct);
         let route = Arc::new(parts.route);
         let stop = parts.stop;
         let watch = WatchHost::new(stop.clone());
+        // The direct launch's follow runs over the one watch host, so Stop's cascade reaches it.
+        let mut direct = parts.direct;
+        direct.follow = Some(FollowHost {
+            watch: watch.clone(),
+            options: parts.watch_options,
+        });
+        let direct = Arc::new(direct);
         let adoption = AdoptionHost {
             state: Arc::new(AdoptionState::new()),
             notice_seq: Arc::clone(&direct.notice_seq),
@@ -310,6 +316,7 @@ pub fn production(p: Production) -> Installed {
             readers.game_env,
         )),
         notice_seq: Arc::new(NoticeSeq::new()),
+        follow: None,
     };
     let route = RouteHost {
         known_fix_drm,

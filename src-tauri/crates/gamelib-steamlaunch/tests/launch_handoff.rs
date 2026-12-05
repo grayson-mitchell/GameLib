@@ -1,0 +1,744 @@
+//! A direct launch that hands off to another process (90.2-34, gap G-90.2-4-WATCH): the follow after the
+//! leader's exit, Stop reaching a followed game, and the launch and watch lines (Task 2).
+//!
+//! One scripted world ([`World`]) answers every port over a virtual clock: a `sleep` advances the clock by
+//! its duration and waits a real millisecond, so a follow that runs on its own thread walks its start
+//! window quickly and deterministically. The world's facts are scripts indexed by how many times the Rust
+//! has asked: what `ps` lists under the install folder at the Nth scan, whether the RunningAppID poller
+//! reports the appId at the Nth read (the last entry repeats). A test then ends the leader's run through
+//! the callback the direct launch handed the (fake) funnel, waits until the follow has left the registry,
+//! and compares the `gameStatusUpdate` frames it saw.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, Once};
+use std::time::{Duration, Instant};
+
+use gamelib_core::shutdown::Shutdown;
+use gamelib_i18n::Catalog;
+use gamelib_steamlaunch::direct::{
+    self, DirectExit, DirectGames, DirectHost, DirectRun, FollowHost, KnownFixDrm, LaunchPics,
+    LaunchPlan, NoticeSeq, OnDirectExit, SteamBottle,
+};
+use gamelib_steamlaunch::ports::{
+    AuthTrigger, Clock, EngineOps, FileStat, Files, FlightBegin, Flights, Frontend, GameSpawn,
+    GameStarted, InstallOps, LaunchCtx, LaunchOwner, LaunchPaths, LaunchStore, LaunchStoreName,
+    NetworkState, Notifier, OnGameExit, Opener, PollOps, ProcSpawn, Recent, Signal, Signalled,
+    SpawnOutput, SpawnRequest, StampedKill, SteamWindow, StoreEnrich,
+};
+use gamelib_steamlaunch::procscan::ProcFacts;
+use gamelib_steamlaunch::stop::{
+    self, PhaseResult, SteamLibraries, StopHost, StopPhase, TrackedRuns,
+};
+use gamelib_steamlaunch::watch::{
+    self, PollRunningClaims, WatchHost, WatchOptions, WatchRegistry, WatchStatus,
+};
+use serde_json::{json, Value};
+
+const STEAM_ROOT: &str = "/lib/Steam";
+const LIMIT: Duration = Duration::from_secs(10);
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The folder `app_id` installs into (what the scripted ACF installdir resolves to).
+fn folder_of(_app_id: &str) -> String {
+    format!("{STEAM_ROOT}/steamapps/common/Game")
+}
+
+fn stamp(pid: u32) -> u64 {
+    1_000_000 + u64::from(pid)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The log capture (Task 2): every record, every thread, installed once for this binary
+// ---------------------------------------------------------------------------------------------
+
+static RECORDS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+struct Capture;
+
+impl log::Log for Capture {
+    fn enabled(&self, _metadata: &log::Metadata) -> bool {
+        true
+    }
+    fn log(&self, record: &log::Record) {
+        let line = format!("{} {}", record.level(), record.args());
+        locked(&RECORDS).push(line);
+    }
+    fn flush(&self) {}
+}
+
+fn install_logger() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        static CAPTURE: Capture = Capture;
+        log::set_logger(&CAPTURE).expect("install the capture logger");
+        log::set_max_level(log::LevelFilter::Trace);
+    });
+}
+
+// ---------------------------------------------------------------------------------------------
+// The scripted world
+// ---------------------------------------------------------------------------------------------
+
+struct World {
+    /// The appId the RunningAppID poller reports while a claim is scripted.
+    app_id: String,
+    /// What `ps` lists inside the install folder at the Nth scan (the last entry repeats).
+    scans: Vec<Vec<u32>>,
+    /// Whether the RunningAppID poller reports the appId at the Nth read (the last entry repeats).
+    claims: Vec<bool>,
+    now: AtomicU64,
+    scan_count: AtomicU64,
+    claim_reads: AtomicU64,
+    /// Pids that are alive (a pid not here has no stamp).
+    alive: Mutex<Vec<u32>>,
+    signals: Mutex<Vec<(u32, &'static str)>>,
+    /// Every frame sent on `gameStatusUpdate`, in order, then every other channel.
+    statuses: Mutex<Vec<String>>,
+    channels: Mutex<Vec<String>>,
+    exits: Mutex<Vec<OnDirectExit>>,
+    shutdown: Shutdown,
+}
+
+impl World {
+    fn new(app_id: &str, scans: Vec<Vec<u32>>, claims: Vec<bool>) -> Arc<World> {
+        let mut alive: Vec<u32> = scans.iter().flatten().copied().collect();
+        // Steam itself runs, outside the folder: it must never be followed or signalled.
+        alive.push(STEAM_PID);
+        alive.sort_unstable();
+        alive.dedup();
+        Arc::new(World {
+            app_id: app_id.to_string(),
+            scans,
+            claims,
+            now: AtomicU64::new(1_800_000_000_000),
+            scan_count: AtomicU64::new(0),
+            claim_reads: AtomicU64::new(0),
+            alive: Mutex::new(alive),
+            signals: Mutex::new(Vec::new()),
+            statuses: Mutex::new(Vec::new()),
+            channels: Mutex::new(Vec::new()),
+            exits: Mutex::new(Vec::new()),
+            shutdown: Shutdown::new(),
+        })
+    }
+
+    fn advance(&self, ms: u64) {
+        self.now.fetch_add(ms, Ordering::SeqCst);
+    }
+
+    fn statuses(&self) -> Vec<String> {
+        locked(&self.statuses).clone()
+    }
+
+    fn scans_made(&self) -> u64 {
+        self.scan_count.load(Ordering::SeqCst)
+    }
+
+    fn pick<T: Clone>(script: &[T], n: u64, empty: T) -> T {
+        script
+            .get(usize::try_from(n).unwrap_or(usize::MAX))
+            .or(script.last())
+            .cloned()
+            .unwrap_or(empty)
+    }
+}
+
+const STEAM_PID: u32 = 50;
+
+impl LaunchOwner for World {
+    fn op(&self, _op: &str, _args: Value) -> Result<Value, String> {
+        Err("world:owner".to_string())
+    }
+    fn entry(&self, _app_id: &str) -> Option<Value> {
+        Some(json!({ "title": "Hand-off Game" }))
+    }
+    fn metadata(&self, _app_id: &str) -> Option<Value> {
+        None
+    }
+    fn bridge_failed(&self, _app_id: &str) -> bool {
+        false
+    }
+    fn running_bridged_app_id(&self) -> Result<u32, String> {
+        Ok(0)
+    }
+}
+
+impl PollOps for World {
+    fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
+        match op {
+            "steampoll_running_last_app_id" => {
+                let n = self.claim_reads.fetch_add(1, Ordering::SeqCst);
+                let reported = World::pick(&self.claims, n, false);
+                Ok(json!(if reported { self.app_id.as_str() } else { "0" }))
+            }
+            "steampoll_next_notice_seq" => Ok(json!(1)),
+            _ => Ok(Value::Null),
+        }
+    }
+}
+
+impl InstallOps for World {
+    fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
+        match op {
+            "steaminstall_read_acf_installdir" => Ok(json!("Game")),
+            _ => Err("world:install".to_string()),
+        }
+    }
+}
+
+impl StoreEnrich for World {
+    fn enrich(&self, _args: Value, _bound: Duration) -> Result<Value, String> {
+        Err("world:enrich".to_string())
+    }
+}
+
+impl EngineOps for World {
+    fn op(&self, _op: &str, _args: Value) -> Result<Value, String> {
+        Err("world:engine".to_string())
+    }
+}
+
+impl AuthTrigger for World {
+    fn note(&self, _trigger: &str) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+impl Flights for World {
+    fn begin(&self, _runner: &str, _app_name: &str) -> Result<FlightBegin, String> {
+        Err("world:flights".to_string())
+    }
+    fn wait(&self, _join_id: &str) -> Result<Value, String> {
+        Err("world:flights".to_string())
+    }
+    fn end(&self, _flight_id: &str, _result: Value) -> bool {
+        false
+    }
+    fn adopt_guard(&self, _flight_id: &str) -> Result<String, String> {
+        Err("world:flights".to_string())
+    }
+}
+
+impl Recent for World {
+    fn add(&self, _args: Value) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+impl Notifier for World {
+    fn show(&self, _title: &str, _body: &str) -> Result<Value, String> {
+        Ok(Value::Null)
+    }
+}
+
+impl SteamWindow for World {
+    fn raise(&self) -> Result<Value, String> {
+        Ok(Value::Null)
+    }
+}
+
+impl Frontend for World {
+    fn emit(&self, channel: &str, payload: Value) {
+        if channel == "gameStatusUpdate" {
+            let status = payload[0]["status"].as_str().unwrap_or("?").to_string();
+            locked(&self.statuses).push(status);
+        } else {
+            locked(&self.channels).push(channel.to_string());
+        }
+    }
+    fn bus(&self, _event: &str, _payload: Value) {}
+}
+
+impl Opener for World {
+    fn open(&self, _url: &str) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+impl NetworkState for World {
+    fn offline(&self) -> bool {
+        false
+    }
+}
+
+impl ProcSpawn for World {
+    fn spawn(&self, req: SpawnRequest) -> SpawnOutput {
+        // Only `ps` runs here. Each scan lists the scripted pids inside the folder, Steam and a launcher
+        // outside it.
+        assert!(
+            req.argv.first().is_some_and(|a| a == "/bin/ps"),
+            "unexpected spawn {:?}",
+            req.argv
+        );
+        let n = self.scan_count.fetch_add(1, Ordering::SeqCst);
+        let folder = folder_of("");
+        let mut out = format!(
+            "{STEAM_PID} /Applications/Steam.app/Contents/MacOS/steam_osx\n60 /Applications/Launcher.app/Contents/MacOS/launcher\n"
+        );
+        for pid in World::pick(&self.scans, n, Vec::new()) {
+            out.push_str(&format!("{pid} {folder}/Game.app/Contents/MacOS/Game\n"));
+        }
+        SpawnOutput {
+            code: Some(0),
+            stdout: out,
+            ..SpawnOutput::default()
+        }
+    }
+    fn spawn_game(&self, _game: GameSpawn, _on_exit: OnGameExit) -> Result<GameStarted, String> {
+        Err("world:spawn".to_string())
+    }
+}
+
+impl StampedKill for World {
+    fn stamp_of(&self, pid: u32) -> Option<u64> {
+        locked(&self.alive).contains(&pid).then(|| stamp(pid))
+    }
+    fn signal(&self, pid: u32, _stamp: u64, sig: Signal) -> Result<Signalled, String> {
+        let name = match sig {
+            Signal::Term => "term",
+            Signal::Kill => "kill",
+        };
+        locked(&self.signals).push((pid, name));
+        locked(&self.alive).retain(|p| *p != pid);
+        Ok(Signalled::Sent)
+    }
+}
+
+impl LaunchStore for World {
+    fn get(&self, _store: LaunchStoreName, _key: &str) -> Option<Value> {
+        None
+    }
+    fn set(&self, _store: LaunchStoreName, _key: &str, _value: Value) -> Result<(), String> {
+        Ok(())
+    }
+    fn remove(&self, _store: LaunchStoreName, _key: &str) -> Result<bool, String> {
+        Ok(false)
+    }
+    fn keys(&self, _store: LaunchStoreName) -> Vec<String> {
+        Vec::new()
+    }
+    fn global_settings(&self) -> Option<Value> {
+        None
+    }
+    fn game_settings(&self, _app_id: &str) -> Option<Value> {
+        None
+    }
+    fn bridge_record(&self, _app_id: &str) -> Option<Value> {
+        None
+    }
+    fn replace_bridge_record(&self, _app_id: &str, _record: Option<Value>) -> Result<bool, String> {
+        Ok(false)
+    }
+}
+
+impl Clock for World {
+    fn now_ms(&self) -> u64 {
+        self.now.load(Ordering::SeqCst)
+    }
+    fn sleep(&self, duration: Duration) -> bool {
+        if self.shutdown.token().is_cancelled() {
+            return false;
+        }
+        self.advance(duration.as_millis() as u64);
+        std::thread::sleep(Duration::from_millis(1));
+        true
+    }
+}
+
+impl Files for World {
+    fn stat(&self, _path: &Path) -> Option<FileStat> {
+        Some(FileStat {
+            is_file: true,
+            is_dir: false,
+            len: 1,
+            mtime_ms: Some(1),
+        })
+    }
+    fn read(&self, _path: &Path, _max_len: u64) -> Result<Vec<u8>, String> {
+        Err("world:files".to_string())
+    }
+    fn read_range(&self, _path: &Path, _offset: u64, _len: u64) -> Result<Vec<u8>, String> {
+        Err("world:files".to_string())
+    }
+    fn list_dir(&self, _path: &Path, _max_entries: usize) -> Result<Vec<String>, String> {
+        Err("world:files".to_string())
+    }
+}
+
+impl SteamLibraries for World {
+    fn steam_libraries(&self) -> Result<Vec<String>, String> {
+        Ok(vec![STEAM_ROOT.to_string()])
+    }
+}
+
+impl ProcFacts for World {
+    fn read_exe(&self, _pid: u32) -> Option<String> {
+        None
+    }
+    fn realpath(&self, path: &str) -> String {
+        path.to_string()
+    }
+    fn system_root(&self) -> Option<String> {
+        None
+    }
+}
+
+impl TrackedRuns for World {
+    fn kill_tracked(&self, _runner: &str, _key: &str) -> Result<usize, String> {
+        // The leader is gone: nothing tracked to end.
+        Ok(0)
+    }
+}
+
+impl DirectGames for World {
+    fn start(
+        &self,
+        _ctx: &LaunchCtx,
+        _run: DirectRun,
+        on_exit: OnDirectExit,
+    ) -> Result<GameStarted, String> {
+        locked(&self.exits).push(on_exit);
+        Ok(GameStarted {
+            pid: 4_000,
+            stamp: Some(stamp(4_000)),
+        })
+    }
+}
+
+impl LaunchPics for World {
+    fn launch_product_info(&self, _app_id: u32) -> Result<Option<Value>, String> {
+        Ok(None)
+    }
+}
+
+impl KnownFixDrm for World {
+    fn drm(&self, _app_id: &str) -> Result<Option<Value>, String> {
+        Ok(None)
+    }
+}
+
+impl SteamBottle for World {
+    fn stored_name(&self) -> Option<String> {
+        None
+    }
+}
+
+fn ctx(world: &Arc<World>) -> LaunchCtx {
+    LaunchCtx {
+        owner: world.clone(),
+        poll: world.clone(),
+        install: world.clone(),
+        enrich: world.clone(),
+        auth: world.clone(),
+        engine: world.clone(),
+        flights: world.clone(),
+        recent: world.clone(),
+        notifier: world.clone(),
+        steam_window: world.clone(),
+        frontend: world.clone(),
+        opener: world.clone(),
+        network: world.clone(),
+        spawner: world.clone(),
+        kill: world.clone(),
+        store: world.clone(),
+        clock: world.clone(),
+        files: world.clone(),
+        paths: LaunchPaths {
+            home: PathBuf::from("/nonexistent-home"),
+            app_folder: PathBuf::from("/nonexistent-app"),
+            user_data: PathBuf::from("/nonexistent-app"),
+            fixes: PathBuf::from("/nonexistent-app/fixes"),
+            bundled_fixes: PathBuf::from("/nonexistent-public/fixes"),
+            local_fixes: PathBuf::from("/nonexistent-app/fixes/local"),
+            built_bridge_shim64: PathBuf::from("/nonexistent-public/steam_api64.dll"),
+        },
+        catalog: Arc::new(Catalog::default()),
+        platform: "darwin",
+        arch: "arm64",
+        self_pids: Vec::new(),
+        shutdown: world.shutdown.clone(),
+    }
+}
+
+fn watch_host(world: &Arc<World>) -> WatchHost {
+    WatchHost {
+        stop: StopHost {
+            libraries: world.clone(),
+            procs: world.clone(),
+            tracked: world.clone(),
+            watches: Arc::new(WatchRegistry::new()),
+        },
+        claims: Arc::new(PollRunningClaims),
+    }
+}
+
+/// The follow's options in these tests: a look every 200 ms, a 3 s start window.
+fn quick() -> WatchOptions {
+    WatchOptions {
+        poll: Duration::from_millis(200),
+        start_window: Duration::from_millis(3_000),
+        ..WatchOptions::default()
+    }
+}
+
+struct Rig {
+    world: Arc<World>,
+    ctx: LaunchCtx,
+    host: Arc<DirectHost>,
+    watch: WatchHost,
+}
+
+fn rig(app_id: &str, scans: Vec<Vec<u32>>, claims: Vec<bool>) -> Rig {
+    install_logger();
+    let world = World::new(app_id, scans, claims);
+    let ctx = ctx(&world);
+    let watch = watch_host(&world);
+    let host = Arc::new(DirectHost {
+        pics: world.clone(),
+        known_fix: world.clone(),
+        steam_bottle: world.clone(),
+        games: world.clone(),
+        notice_seq: Arc::new(NoticeSeq::new()),
+        follow: Some(FollowHost {
+            watch: watch.clone(),
+            options: quick(),
+        }),
+    });
+    Rig {
+        world,
+        ctx,
+        host,
+        watch,
+    }
+}
+
+impl Rig {
+    /// Launches `app_id` without Steam (the world's `games` keeps the exit callback).
+    fn launch(&self, app_id: &str) {
+        let folder = folder_of(app_id);
+        let launch = LaunchPlan {
+            binary_path: Some(format!("{folder}/Game.app/Contents/MacOS/Game")),
+            args: Vec::new(),
+            working_dir: None,
+        };
+        assert!(direct::launch_mac_native_without_steam(
+            &self.ctx, &self.host, app_id, &folder, &launch
+        ));
+        assert_eq!(self.world.statuses(), vec!["playing"]);
+    }
+
+    /// The leader exits `after_ms` after it started, by itself unless `killed_by_us`.
+    fn leader_exits(&self, after_ms: u64, killed_by_us: bool) {
+        self.world.advance(after_ms);
+        let on_exit = locked(&self.world.exits).remove(0);
+        on_exit(DirectExit {
+            code: Some(0),
+            killed_by_us,
+        });
+    }
+
+    /// Waits until no watch or follow is registered for `app_id`.
+    fn wait_follow_over(&self, app_id: &str) {
+        let start = Instant::now();
+        while self.watch.stop.watches.get(app_id).is_some() {
+            assert!(
+                start.elapsed() < LIMIT,
+                "the follow never ended: statuses {:?}, {} scans",
+                self.world.statuses(),
+                self.world.scans_made()
+            );
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    fn wait_scans(&self, at_least: u64) {
+        let start = Instant::now();
+        while self.world.scans_made() < at_least {
+            assert!(start.elapsed() < LIMIT, "the follow never scanned that far");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    fn notices(&self) -> usize {
+        locked(&self.world.channels)
+            .iter()
+            .filter(|c| *c == "steamRequestNotice")
+            .count()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The hand-off tests
+// ---------------------------------------------------------------------------------------------
+
+/// WazHack: the leader re-executes through Steam and exits at 3 s. A stamped game pid shows under the
+/// folder, then is gone for two scans: playing until then, one done after, and the needs-Steam notice.
+#[test]
+fn direct_launch_followed_by_a_steam_relaunch_stays_playing_and_ends_done() {
+    let rig = rig(
+        "910001",
+        vec![vec![], vec![77], vec![77], vec![]],
+        vec![false],
+    );
+    rig.launch("910001");
+    rig.leader_exits(3_000, false);
+    assert_eq!(
+        rig.notices(),
+        1,
+        "the early-exit notice is pushed as recorded"
+    );
+    rig.wait_follow_over("910001");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert!(
+        rig.world.scans_made() >= 5,
+        "done only after two empty scans past the pid: {}",
+        rig.world.scans_made()
+    );
+    assert!(
+        locked(&rig.world.signals).is_empty(),
+        "the follow signals nothing"
+    );
+}
+
+/// Stellaris: the leader hands off to a launcher outside the folder; the game's pid only appears under
+/// the folder some scans later, inside the window.
+#[test]
+fn direct_launch_handed_to_a_launcher_follows_the_game_from_the_install_folder() {
+    let mut scans = vec![vec![]; 6];
+    scans.extend(vec![vec![88]; 4]);
+    scans.push(vec![]);
+    let rig = rig("910002", scans, vec![false]);
+    rig.launch("910002");
+    rig.leader_exits(2_000, false);
+    rig.wait_follow_over("910002");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert!(
+        rig.world.scans_made() >= 12,
+        "the follow kept looking until the game started: {}",
+        rig.world.scans_made()
+    );
+}
+
+/// Steam relaunch seen through the RunningAppID poller rather than the folder.
+#[test]
+fn direct_launch_followed_by_a_running_app_claim_stays_playing() {
+    let rig = rig(
+        "910003",
+        vec![vec![]],
+        vec![false, false, true, true, true, false],
+    );
+    rig.launch("910003");
+    rig.leader_exits(4_000, false);
+    rig.wait_follow_over("910003");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert!(
+        rig.world.claim_reads.load(Ordering::SeqCst) >= 7,
+        "done only once the claim stopped and two scans were empty"
+    );
+}
+
+/// Nothing takes the game over: one done when the start window ends.
+#[test]
+fn direct_launch_that_exits_early_with_no_successor_ends_done_after_the_window() {
+    let rig = rig("910004", vec![vec![]], vec![false]);
+    rig.launch("910004");
+    let before = rig.world.now_ms();
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910004");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    let looked_for = rig.world.now_ms() - before;
+    assert!(
+        looked_for >= 3_000,
+        "the follow looked for the whole window, not {looked_for} ms"
+    );
+}
+
+/// A leader that exits after the early window gets one confirm scan, and done at once when it is empty.
+#[test]
+fn direct_launch_exit_after_the_early_window_gets_one_confirm_scan() {
+    let rig = rig("910005", vec![vec![]], vec![false]);
+    rig.launch("910005");
+    rig.leader_exits(20_000, false);
+    rig.wait_follow_over("910005");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.world.scans_made(), 1, "one confirm scan");
+    assert_eq!(
+        rig.world.claim_reads.load(Ordering::SeqCst),
+        1,
+        "one poller read"
+    );
+    assert_eq!(rig.notices(), 0, "a late exit pushes no needs-Steam notice");
+}
+
+/// A successor the confirm scan finds is followed.
+#[test]
+fn direct_launch_late_exit_with_a_successor_follows_it() {
+    let rig = rig("910006", vec![vec![91], vec![91], vec![]], vec![false]);
+    rig.launch("910006");
+    rig.leader_exits(20_000, false);
+    rig.wait_follow_over("910006");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert!(rig.world.scans_made() >= 4);
+}
+
+/// A leader GameLib killed (Stop) is never followed: done at once, no scan.
+#[test]
+fn direct_launch_killed_by_us_is_not_followed() {
+    let rig = rig("910007", vec![vec![92]], vec![false]);
+    rig.launch("910007");
+    rig.leader_exits(1_000, true);
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.world.scans_made(), 0);
+    assert!(rig.watch.stop.watches.get("910007").is_none());
+}
+
+/// Stop reaches a followed game: the follow is in the registry, Stop's cascade cancels it, ends only the
+/// stamped pid under the folder (never Steam or the launcher), and one done reaches the frontend.
+#[test]
+fn stop_during_a_follow_kills_the_successor_and_sends_one_done() {
+    let rig = rig("910008", vec![vec![], vec![], vec![77]], vec![false]);
+    rig.launch("910008");
+    rig.leader_exits(2_000, false);
+    rig.wait_scans(4);
+    assert!(
+        rig.watch.stop.watches.get("910008").is_some(),
+        "the follow is in the per-appId registry"
+    );
+    let phase = stop::stop_native(&rig.ctx, &rig.watch.stop, "910008", StopPhase::AfterBridge);
+    let PhaseResult::Finished { done_sent, .. } = phase else {
+        panic!("the stop did not finish");
+    };
+    assert!(done_sent);
+    let handle_gone = Instant::now();
+    while rig.watch.stop.watches.get("910008").is_some() {
+        assert!(handle_gone.elapsed() < LIMIT);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    // Let the cancelled follow leave before reading the frames.
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        *locked(&rig.world.signals),
+        vec![(77, "term")],
+        "only the stamped pid under the install folder is signalled"
+    );
+}
+
+/// The Steam route's half of the hand-off: `steam://rungameid` starts a launcher outside the folder; the
+/// folder is empty for a while, then the game's stamped pid shows inside the start window.
+#[test]
+fn steam_route_launch_through_a_launcher_shows_playing_when_the_game_starts_from_the_folder() {
+    let mut scans = vec![vec![]; 8];
+    scans.extend(vec![vec![99]; 3]);
+    scans.push(vec![]);
+    let rig = rig("910009", scans, vec![false]);
+    let started = watch::start_watch(&rig.ctx, &rig.watch, "910009", quick());
+    assert_eq!(started.status, WatchStatus::Started);
+    started.wait_decided();
+    rig.wait_follow_over("910009");
+    assert_eq!(rig.world.statuses(), vec!["launching", "playing", "done"]);
+}

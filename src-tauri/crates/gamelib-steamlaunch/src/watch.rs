@@ -582,6 +582,138 @@ pub fn start_watch(
     }
 }
 
+/// The two shapes of look [`start_follow`] takes for the process that took a direct launch over, by when
+/// the leader exited (90.2-34).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FollowKind {
+    /// The leader exited inside the early-exit window: look for a successor for the whole start window
+    /// (a Steam relaunch or a launcher hand-off takes a moment to start the game).
+    Early,
+    /// The leader exited after the early window: one confirm scan, then follow what it finds or end.
+    Late,
+}
+
+impl FollowKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            FollowKind::Early => "early",
+            FollowKind::Late => "late",
+        }
+    }
+}
+
+/// Why a follow ended, for its one end line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FollowEnd {
+    /// The pids under the folder were gone for `goneScans` scans in a row.
+    Gone,
+    /// The RunningAppID poller stopped reporting the appId, and no pid is left under the folder.
+    ClaimEnded,
+    /// Nothing took the game over inside the start window.
+    WindowEnded,
+    /// The confirm scan of a late exit found no successor.
+    NoSuccessor,
+    /// Too many scans in a row failed while a successor was followed.
+    ScanFailures,
+    /// Stop (or exit) ended the follow; it sends nothing.
+    Cancelled,
+}
+
+impl FollowEnd {
+    fn why(self) -> &'static str {
+        match self {
+            FollowEnd::Gone => "the game is gone",
+            FollowEnd::ClaimEnded => "the RunningAppID claim ended",
+            FollowEnd::WindowEnded => "no successor within the start window",
+            FollowEnd::NoSuccessor => "no successor at the confirm scan",
+            FollowEnd::ScanFailures => "the scans kept failing",
+            FollowEnd::Cancelled => "cancelled by Stop or exit",
+        }
+    }
+}
+
+/// The follow (90.2-34, G-90.2-4-WATCH): after a game launched without Steam has lost its leader process
+/// while GameLib did not kill it, this follows what took the game over, a Steam relaunch (the RunningAppID
+/// poller reports the appId, or pids appear under `install_folder`) or a launcher hand-off (the game's pids
+/// appear under the folder). The direct launch already sent `playing`; the follow sends no `launching`, no
+/// second `playing`, and one `done` when the successor is gone (or when [`FollowKind::Early`]'s window ends
+/// with nothing found, or [`FollowKind::Late`]'s confirm scan finds nothing).
+///
+/// It registers in the per-appId [`WatchRegistry`] as a shown watch, so Stop's [`cancel_watch`] ends it, the
+/// stamped kill of the stop takes the successor and the stop sends its own single `done`; a cancelled
+/// follow sends nothing. It runs on a thread named `steamlaunch-watch-<appId>` holding a [`Registrant`] for
+/// its whole life and napping in [`CANCEL_SLICE`] slices (D-19), so it signals nothing and holds no exit.
+///
+/// `AlreadyWatching` (a watch for the appId is running, left in place) and `NotStarted` mean no follow runs
+/// and the caller owes the `done`.
+pub fn start_follow(
+    ctx: &LaunchCtx,
+    host: &WatchHost,
+    app_id: &str,
+    install_folder: &str,
+    kind: FollowKind,
+    opts: WatchOptions,
+) -> WatchStart {
+    let clock = ctx.clock.clone();
+    let now = clock.now_ms();
+    let handle = WatchHandle::new();
+    {
+        let mut st = handle.state();
+        st.origin_ms = now;
+        st.decided = true;
+        st.playing_sent = true;
+    }
+    handle.mark_shown();
+    if let Some(running) = host.stop.watches.insert_new(app_id, handle.clone()) {
+        log::info!("SteamGame.follow: a watch already runs for appId {app_id}; not following");
+        return WatchStart {
+            status: WatchStatus::AlreadyWatching,
+            handle: Some(running),
+            clock,
+            decide_by_ms: None,
+        };
+    }
+    let registrant = ctx.register(WATCH_REGISTRANT);
+    let watch = Arc::new(Watch {
+        ctx: ctx.clone(),
+        host: host.clone(),
+        app_id: app_id.to_string(),
+        opts,
+        handle: handle.clone(),
+        win: ctx.platform == "win32",
+    });
+    let name: String = app_id
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(24)
+        .collect();
+    let folder = install_folder.to_string();
+    let spawned = std::thread::Builder::new()
+        .name(format!("steamlaunch-watch-{name}"))
+        .spawn(move || watch.run_follow(registrant, &folder, kind));
+    if let Err(e) = spawned {
+        log::warn!("SteamGame.follow: could not start for {app_id}: {e}");
+        host.stop.watches.remove_if(app_id, &handle);
+        let mut st = handle.state();
+        st.finished = true;
+        st.settled = true;
+        drop(st);
+        handle.notify();
+        return WatchStart {
+            status: WatchStatus::NotStarted,
+            handle: None,
+            clock,
+            decide_by_ms: None,
+        };
+    }
+    WatchStart {
+        status: WatchStatus::Started,
+        handle: Some(handle),
+        clock,
+        decide_by_ms: None,
+    }
+}
+
 /// One running watch, shared by its thread and the claim's callbacks.
 struct Watch {
     ctx: LaunchCtx,
@@ -932,6 +1064,129 @@ impl Watch {
             log::info!("SteamGame.watch: appId {app_id} no longer running");
             self.send_done();
             return;
+        }
+    }
+
+    /// The follow's thread: [`Watch::follow`], then its one `done` (unless it was cancelled), then
+    /// [`Watch::finish`]. The registrant is held until the thread ends.
+    fn run_follow(self: Arc<Self>, registrant: Registrant, folder: &str, kind: FollowKind) {
+        log::info!(
+            "SteamGame.follow: following appId {} after its launch process ended ({} look) under {folder}",
+            self.app_id,
+            kind.as_str()
+        );
+        let ran =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.follow(folder, kind)));
+        let end = match ran {
+            Ok(end) => end,
+            Err(_) => {
+                log::warn!(
+                    "SteamGame.follow: follow for {} failed: it panicked",
+                    self.app_id
+                );
+                FollowEnd::ScanFailures
+            }
+        };
+        log::info!(
+            "SteamGame.follow: appId {} follow ended: {}",
+            self.app_id,
+            end.why()
+        );
+        if end != FollowEnd::Cancelled {
+            self.send_follow_done();
+        }
+        self.finish(None);
+        drop(registrant);
+    }
+
+    /// The follow's one `done`, never after a cancel (Stop owns the terminal frame then) or a second time.
+    fn send_follow_done(&self) {
+        self.transition(|st| {
+            if st.done_sent || self.stopped() {
+                return None;
+            }
+            st.done_sent = true;
+            Some("done")
+        });
+    }
+
+    /// The follow loop. [`FollowKind::Early`] looks every `poll` until something shows up or the start
+    /// window ends; [`FollowKind::Late`] looks once at once. What shows up is the RunningAppID claim or a
+    /// stamped pid under `folder`; once seen, it is followed until `goneScans` looks in a row see neither.
+    fn follow(&self, folder: &str, kind: FollowKind) -> FollowEnd {
+        let app_id = &self.app_id;
+        let mut seen = false;
+        let mut by_claim = false;
+        let mut gone = 0u32;
+        let mut fails = 0u32;
+        let mut first = true;
+        loop {
+            let at_once = first && kind == FollowKind::Late;
+            first = false;
+            if !at_once && !self.nap(self.opts.poll) {
+                return FollowEnd::Cancelled;
+            }
+            let claim = self.poller_reports();
+            if self.stopped() {
+                return FollowEnd::Cancelled;
+            }
+            let mut pids = 0usize;
+            let mut failed = false;
+            if !claim {
+                match self.scan(folder) {
+                    Ok(found) => {
+                        fails = 0;
+                        pids = found.len();
+                    }
+                    Err(e) => {
+                        fails += 1;
+                        failed = true;
+                        if self.stopped() {
+                            return FollowEnd::Cancelled;
+                        }
+                        if seen && fails >= self.opts.max_scan_failures {
+                            log::warn!("SteamGame.follow: appId {app_id}: {fails} consecutive scan failures ({e}); ending follow");
+                            return FollowEnd::ScanFailures;
+                        }
+                    }
+                }
+                if self.stopped() {
+                    return FollowEnd::Cancelled;
+                }
+            }
+            if claim || pids > 0 {
+                gone = 0;
+                if !seen || by_claim != claim {
+                    if claim {
+                        log::info!(
+                            "SteamGame.follow: appId {app_id}: Steam reports it running (RunningAppID); following"
+                        );
+                    } else {
+                        log::info!(
+                            "SteamGame.follow: appId {app_id}: {pids} process(es) running under {folder}; following"
+                        );
+                    }
+                }
+                seen = true;
+                by_claim = claim;
+                continue;
+            }
+            if seen {
+                if !failed {
+                    gone += 1;
+                    if gone >= self.opts.gone_scans {
+                        return if by_claim {
+                            FollowEnd::ClaimEnded
+                        } else {
+                            FollowEnd::Gone
+                        };
+                    }
+                }
+            } else if kind == FollowKind::Late {
+                return FollowEnd::NoSuccessor;
+            } else if self.window_passed() {
+                return FollowEnd::WindowEnded;
+            }
         }
     }
 

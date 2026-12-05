@@ -39,10 +39,13 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use common::{build_ctx, golden_root, load_family_in, report, FakeHome, GoldenCase, Scripted};
 use gamelib_steamlaunch::direct::{
     self, DirectExit, DirectGames, DirectHost, DirectLaunchOutcome, DirectLaunchVerdict, DirectRun,
-    KnownFixDrm, LaunchPics, NoticeSeq, OnDirectExit, SteamBottle,
+    FollowHost, KnownFixDrm, LaunchPics, NoticeSeq, OnDirectExit, SteamBottle,
 };
 use gamelib_steamlaunch::ports::{GameSpawn, GameStarted, LaunchCtx, LaunchStoreName, ProcSpawn};
+use gamelib_steamlaunch::procscan::ProcFacts;
 use gamelib_steamlaunch::stop::STEAM_DIRECT_TRACK_RUNNER;
+use gamelib_steamlaunch::stop::{SteamLibraries, StopHost, TrackedRuns};
+use gamelib_steamlaunch::watch::{PollRunningClaims, WatchHost, WatchOptions, WatchRegistry};
 use serde_json::{json, Value};
 
 /// The appId every recorded case is about.
@@ -118,6 +121,56 @@ struct NoStoredBottle;
 impl SteamBottle for NoStoredBottle {
     fn stored_name(&self) -> Option<String> {
         None
+    }
+}
+
+/// The ports a follow reads beyond the scripted ones, none of which the recorded cases touch: the follow
+/// is given its install folder, so no library or process fact is read (G-90.2-4-WATCH).
+struct NoFollowFacts;
+
+impl SteamLibraries for NoFollowFacts {
+    fn steam_libraries(&self) -> Result<Vec<String>, String> {
+        Err("direct_launch golden: the follow reads no library".to_string())
+    }
+}
+
+impl ProcFacts for NoFollowFacts {
+    fn read_exe(&self, _pid: u32) -> Option<String> {
+        None
+    }
+    fn realpath(&self, path: &str) -> String {
+        path.to_string()
+    }
+    fn system_root(&self) -> Option<String> {
+        None
+    }
+}
+
+impl TrackedRuns for NoFollowFacts {
+    fn kill_tracked(&self, _runner: &str, _key: &str) -> Result<usize, String> {
+        Ok(0)
+    }
+}
+
+/// The follow the replay runs after a leader exit: one look of the early window (poll and window both
+/// 2 s), so a recorded exit that is followed scripts one poller read and one scan answering "no
+/// successor" (the amendments of G-90.2-4-WATCH).
+fn follow_host() -> FollowHost {
+    FollowHost {
+        watch: WatchHost {
+            stop: StopHost {
+                libraries: Arc::new(NoFollowFacts),
+                procs: Arc::new(NoFollowFacts),
+                tracked: Arc::new(NoFollowFacts),
+                watches: Arc::new(WatchRegistry::new()),
+            },
+            claims: Arc::new(PollRunningClaims),
+        },
+        options: WatchOptions {
+            poll: std::time::Duration::from_millis(2_000),
+            start_window: std::time::Duration::from_millis(2_000),
+            ..WatchOptions::default()
+        },
     }
 }
 
@@ -228,12 +281,15 @@ fn replay(case: &GoldenCase) -> Vec<String> {
         runs: Mutex::new(Vec::new()),
         exits: Mutex::new(Vec::new()),
     });
+    let follow = follow_host();
+    let watches = Arc::clone(&follow.watch.stop.watches);
     let host = Arc::new(DirectHost {
         pics: Arc::new(Pics(world.clone())),
         known_fix: Arc::new(LocalFixes(world.clone())),
         steam_bottle: Arc::new(NoStoredBottle),
         games: Arc::new(Games(world.clone())),
         notice_seq: Arc::new(NoticeSeq::new()),
+        follow: Some(follow),
     });
 
     let mut problems = Vec::new();
@@ -282,6 +338,16 @@ fn replay(case: &GoldenCase) -> Vec<String> {
                         killed_by_us: exit["killedByUs"] == json!(true),
                     }),
                     None => problems.push(format!("{at}: no started run to end")),
+                }
+                // A followed exit ends on the follow's own thread: wait until it has left the registry,
+                // which it does after its last port call.
+                let waited = std::time::Instant::now();
+                while watches.get(APP).is_some() {
+                    if waited.elapsed() > std::time::Duration::from_secs(10) {
+                        problems.push(format!("{at}: the follow never ended"));
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(2));
                 }
                 json!({})
             }

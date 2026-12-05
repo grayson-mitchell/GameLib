@@ -61,6 +61,7 @@ use serde_json::{json, Map, Value};
 use crate::macho::{self, Links, Runnable};
 use crate::ports::{GameStarted, LaunchCtx, LaunchStoreName, SpawnClass};
 use crate::stop::{GAME_STATUS_UPDATE, STEAM_DIRECT_TRACK_RUNNER};
+use crate::watch::{self, FollowKind, WatchHost, WatchOptions, WatchStatus};
 
 /// The cache record version (`CACHE_VERSION`). v3 added the `libsteam_api.bundle` detection, v4 the
 /// runnable-arch check; a record of any other version is a miss.
@@ -373,6 +374,17 @@ pub struct DirectHost {
     pub steam_bottle: Arc<dyn SteamBottle>,
     pub games: Arc<dyn DirectGames>,
     pub notice_seq: Arc<NoticeSeq>,
+    /// What follows a game that handed off after its leader exited (90.2-34). [`Hosts::assemble`]
+    /// (crate::ctx::Hosts::assemble) fills it from the one per-boot [`WatchHost`], so Stop's registry is
+    /// the follow's; `None` keeps the old end (`done` at the leader's exit).
+    pub follow: Option<FollowHost>,
+}
+
+/// The watch host a direct launch's follow runs over, and its options (90.2-34).
+#[derive(Clone)]
+pub struct FollowHost {
+    pub watch: WatchHost,
+    pub options: WatchOptions,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -971,6 +983,7 @@ pub fn launch_mac_native_without_steam(
         let ctx = ctx.clone();
         let host = Arc::clone(host);
         let app_id = app_id.to_string();
+        let install_path = install_path.to_string();
         let gate = Arc::clone(&gate);
         Box::new(move |exit: DirectExit| {
             drop(locked(&gate));
@@ -978,9 +991,34 @@ pub fn launch_mac_native_without_steam(
             let early = !exit.killed_by_us
                 && stopped_at >= spawned_at
                 && stopped_at - spawned_at < DIRECT_LAUNCH_EARLY_EXIT_MS;
-            send_status(&ctx, &app_id, "done");
+            // A leader GameLib killed (Stop) is never followed; any other exit may be a hand-off to a
+            // second process (a Steam relaunch, a launcher), which the follow looks for (G-90.2-4-WATCH).
+            let follow = host.follow.as_ref().filter(|_| !exit.killed_by_us);
+            let Some(follow) = follow else {
+                send_status(&ctx, &app_id, "done");
+                if early {
+                    report_early_exit(&ctx, &host, &app_id, stopped_at - spawned_at);
+                }
+                return;
+            };
             if early {
                 report_early_exit(&ctx, &host, &app_id, stopped_at - spawned_at);
+            }
+            let kind = if early {
+                FollowKind::Early
+            } else {
+                FollowKind::Late
+            };
+            let started = watch::start_follow(
+                &ctx,
+                &follow.watch,
+                &app_id,
+                &install_path,
+                kind,
+                follow.options,
+            );
+            if started.status != WatchStatus::Started {
+                send_status(&ctx, &app_id, "done");
             }
         })
     };

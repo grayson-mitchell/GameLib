@@ -1305,6 +1305,7 @@ mod tests {
                 steam_bottle: fake.clone(),
                 games: fake.clone(),
                 notice_seq: Arc::new(NoticeSeq::new()),
+                follow: None,
             },
             route: RouteHost {
                 known_fix_drm: fake.clone(),
