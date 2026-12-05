@@ -1,8 +1,9 @@
 //! The Tauri-free production port implementations (90.2-05).
 //!
-//! Each one calls its crate in process. Every method is synchronous and is called from a plain thread,
-//! never from inside an async task (the ports' rule); the few that drive a future build a current-thread
-//! runtime for that one call and refuse with [`NESTED_RUNTIME`] when called inside one.
+//! Each one calls its crate in process. Every method is synchronous. The ports' rule is a plain thread,
+//! never an async task; the few that drive a future build a current-thread runtime for that one call, on
+//! a thread of their own when called inside a runtime, so they also run from a blocking-pool worker
+//! (90.2-41).
 //!
 //! | Port | Production |
 //! | --- | --- |
@@ -79,8 +80,8 @@ use crate::ports::{
 use crate::procscan::ProcFacts;
 use crate::stop::{SteamLibraries, TrackedRuns};
 
-/// The `Err` a future-driving method answers when it is called inside a tokio runtime.
-pub const NESTED_RUNTIME: &str = "steamlaunch:nested-runtime";
+/// The `Err` a future-driving method answers when its runtime thread cannot start or panics.
+pub const RUNTIME_FAILED: &str = "steamlaunch:runtime";
 /// The `Err` [`SteamsvcAuthTrigger`] answers before the shell installed the Steam services.
 pub const SERVICES_NOT_READY: &str = "steamsvc:not-ready";
 /// The `Err` of a store key that cannot be one record (empty, dotted, reserved or too long).
@@ -118,17 +119,35 @@ fn wire_args(args: Value) -> Vec<Value> {
     }
 }
 
-/// Runs `fut` to completion on a current-thread runtime built for this one call. Refused inside a
-/// runtime, where `block_on` would panic.
-fn block_on_local<F: std::future::Future>(fut: F) -> Result<F::Output, String> {
-    if tokio::runtime::Handle::try_current().is_ok() {
-        return Err(NESTED_RUNTIME.to_string());
+/// Runs `fut` to completion on a current-thread runtime built for this one call. Called from a plain
+/// thread it runs there; called from inside a tokio runtime (a blocking-pool worker, where `block_on`
+/// would panic) it runs on one fresh thread named `steamlaunch-block-on` that builds the runtime and is
+/// joined before this returns. The caller holds its own shutdown registrant and the future carries its
+/// own bound, so no wait without a limit is added (T-90.2-96). A thread that cannot start, or a panic,
+/// answers `steamlaunch:runtime`.
+fn block_on_local<F>(fut: F) -> Result<F::Output, String>
+where
+    F: std::future::Future + Send,
+    F::Output: Send,
+{
+    fn run<F: std::future::Future>(fut: F) -> Result<F::Output, String> {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|_| RUNTIME_FAILED.to_string())?;
+        Ok(runtime.block_on(fut))
     }
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|_| "steamlaunch:runtime".to_string())?;
-    Ok(runtime.block_on(fut))
+    if tokio::runtime::Handle::try_current().is_err() {
+        return run(fut);
+    }
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .name("steamlaunch-block-on".into())
+            .spawn_scoped(scope, move || run(fut))
+            .map_err(|_| RUNTIME_FAILED.to_string())?
+            .join()
+            .map_err(|_| RUNTIME_FAILED.to_string())?
+    })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -421,15 +440,22 @@ fn spawn_failure(reason: &str) -> SpawnOutput {
     }
 }
 
+/// A helper that did not run: the reason is the spawner's own fixed `steamlaunch:...` word, logged with
+/// the helper's label and nothing else (never argv, stdout or stderr: T-90.2-72).
+fn did_not_run(req: &SpawnRequest, reason: &str) -> SpawnOutput {
+    log::warn!("steamlaunch: helper {} did not run: {reason}", req.label);
+    spawn_failure(reason)
+}
+
 impl ProcSpawn for ProcSpawner {
     fn spawn(&self, req: SpawnRequest) -> SpawnOutput {
         if req.class != SpawnClass::Helper {
-            return spawn_failure("steamlaunch:game-class-through-spawn");
+            return did_not_run(&req, "steamlaunch:game-class-through-spawn");
         }
         match req.wait {
             SpawnWait::Output(bound) => {
                 let Some(spec) = self.spec(&req, bound) else {
-                    return spawn_failure("steamlaunch:empty-argv");
+                    return did_not_run(&req, "steamlaunch:empty-argv");
                 };
                 match block_on_local(SpecProcRunner.run(spec, None)) {
                     Ok(out) => SpawnOutput {
@@ -438,27 +464,32 @@ impl ProcSpawn for ProcSpawner {
                         stderr: out.stderr,
                         timed_out: out.timed_out,
                     },
-                    Err(reason) => spawn_failure(&reason),
+                    Err(reason) => did_not_run(&req, &reason),
                 }
             }
             SpawnWait::Detached => {
                 let Some(spec) = self.spec(&req, DETACHED_BOUND) else {
-                    return spawn_failure("steamlaunch:empty-argv");
+                    return did_not_run(&req, "steamlaunch:empty-argv");
                 };
                 let registrant = self.shutdown.register("steamlaunch-detached-helper");
+                let label = req.label;
                 let started = std::thread::Builder::new()
                     .name("steamlaunch-helper".into())
                     .spawn(move || {
                         let _registrant = registrant;
-                        if let Ok(out) = block_on_local(SpecProcRunner.run(spec, None)) {
-                            if out.code.is_none() && !out.cancelled {
+                        match block_on_local(SpecProcRunner.run(spec, None)) {
+                            Ok(out) if out.code.is_none() && !out.cancelled => {
                                 log::warn!("a detached Steam helper did not exit cleanly");
+                            }
+                            Ok(_) => {}
+                            Err(reason) => {
+                                log::warn!("steamlaunch: helper {label} did not run: {reason}");
                             }
                         }
                     });
                 match started {
                     Ok(_) => SpawnOutput::default(),
-                    Err(_) => spawn_failure(SPAWN_FAILED),
+                    Err(_) => did_not_run(&req, SPAWN_FAILED),
                 }
             }
         }
