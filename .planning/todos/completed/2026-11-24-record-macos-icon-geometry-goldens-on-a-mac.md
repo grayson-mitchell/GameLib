@@ -5,6 +5,7 @@ area: shortcuts
 severity: medium
 platform: macos
 ready: blocked
+resolved: 2026-12-06
 found_by: 'Phase 94 plan 94-07, run on a Windows host: the darwin-only icon geometry oracle is written and skipped, so its goldens do not exist yet. Phase 94 plan 94-24 deleted the TypeScript shortcuts tree and kept this one oracle, cut down, in testUtils/shortcutsIconGeometry.'
 files:
   - src/backend/testUtils/shortcutsIconGeometry/__tests__/iconGeometry.oracle.test.ts
@@ -51,3 +52,7 @@ oracle is gone and the Rust replays are the contract.
    (the goldens are then fixed; the oracle has nothing left to record).
 7. Tick 94-07 and 94-14 complete in `.planning/ROADMAP.md` (94-14 is annotated "(icon_geometry pending Mac goldens)"
    until then) and drop `status: partial` from `94-07-SUMMARY.md` and `94-14-SUMMARY.md`.
+
+## Resolution
+
+Recorded 2026-12-06 on a Mac (quick 261206-d5u): the four `icon_geometry` goldens and MANIFEST came from the shipped sips chain, the Rust replay runs un-ignored, and `FILE_FLOOR` is 625. The wide case showed that `sips -c` pads a 900x400 input to 512x512 with opaque black, centred, where the port had clamped to 512x228; the port now copies that pad (parity copy, quick 261206-cz5 rule). The oracle, its schedule row and its `kept` entries were deleted in the same commit, and 94-07 and 94-14 are ticked and no longer partial.
