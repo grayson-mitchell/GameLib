@@ -49,7 +49,8 @@ const CENSUS: CensusFile[] = [
       'gamelib:steam.engine.restoreFailed',
       'gamelib:steam.engine.sharedBottle',
       'gamelib:steam.engine.markerNewer',
-      'gamelib:steam.engine.drmSwitchRefused'
+      'gamelib:steam.engine.drmSwitchRefused',
+      'gamelib:steam.engine.exitedBeforeStart'
     ],
     escaped: [],
     inert: []
@@ -267,7 +268,7 @@ function walkSteam(dir: string, out: string[]): void {
 }
 
 describe('plain-text interpolation census (quick 261204-bjt)', () => {
-  it('the table holds 25 plain, 5 escaped and 4 inert calls', () => {
+  it('the table holds 26 plain, 5 escaped and 4 inert calls', () => {
     const count = (pick: (f: CensusFile) => string[]) =>
       CENSUS.reduce((sum, f) => sum + pick(f).length, 0)
     expect({
@@ -275,7 +276,7 @@ describe('plain-text interpolation census (quick 261204-bjt)', () => {
       plain: count((f) => f.plain),
       escaped: count((f) => f.escaped),
       inert: count((f) => f.inert)
-    }).toEqual({ files: 12, plain: 25, escaped: 5, inert: 4 })
+    }).toEqual({ files: 12, plain: 26, escaped: 5, inert: 4 })
   })
 
   it('every steam file with an options-carrying translate call is classified', () => {

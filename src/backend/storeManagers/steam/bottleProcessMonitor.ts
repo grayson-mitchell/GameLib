@@ -97,10 +97,21 @@ const STEAM_CLIENT_PROCESS_NAMES = [
   'GameOverlayUI.exe'
 ]
 
+/**
+ * Why a monitor stopped on its own (261206-cqj). `game-gone`: a matched game
+ * process was seen and then disappeared. `launcher-exited-before-match`: the
+ * launcher exited and no game process was ever matched. `ps-unavailable`: the
+ * monitor gave up listing processes.
+ */
+export type BottleMonitorStopReason =
+  | 'game-gone'
+  | 'launcher-exited-before-match'
+  | 'ps-unavailable'
+
 interface MonitorEntry {
   cancelled: boolean
   timers: Set<TimerHandle>
-  onStopped?: () => void
+  onStopped?: (reason: BottleMonitorStopReason) => void
   onFirstMatch?: () => void
   onUnavailable?: () => void
   /** Guards onFirstMatch to fire at most once per monitor. */
@@ -140,15 +151,16 @@ interface StartBottleProcessMonitorArgs {
    */
   kind?: 'bottled-steam' | 'bridge'
   /**
-   * Phase 51 Plan 01 (D-51-01): called EXACTLY ONCE, the moment the
-   * matched process(es) that had previously been seen running are gone
-   * (the existing "matched process(es) gone" branch below) -- never when
-   * `stopBottleProcessMonitor()` cancels the monitor first (e.g. a second
-   * launch superseding this one), and never more than once per monitor.
-   * Wrapped in try/catch so a throwing callback can never abort the poll
-   * loop's own cleanup.
+   * Phase 51 Plan 01 (D-51-01): called EXACTLY ONCE on each terminal path,
+   * with that path's reason (261206-cqj): `game-gone` (matched process(es)
+   * seen running are gone), `launcher-exited-before-match` (launcherExited()
+   * found no game process) or `ps-unavailable` (the monitor gave up listing
+   * processes). Never when `stopBottleProcessMonitor()`, a superseding
+   * launch or stopAll cancels the monitor first, and never more than once per
+   * monitor. Wrapped in try/catch so a throwing callback can never abort the
+   * poll loop's own cleanup.
    */
-  onStopped?: () => void
+  onStopped?: (reason: BottleMonitorStopReason) => void
   /**
    * Phase 59 (D-11): called EXACTLY ONCE, the first time a process belonging
    * to this game is seen in the bottle (from either the poll loop or
@@ -273,12 +285,16 @@ function clearEntry(
 }
 
 /** Fire entry.onStopped at most once; a throwing callback is logged. */
-function fireStoppedOnce(appId: string, entry: MonitorEntry): void {
+function fireStoppedOnce(
+  appId: string,
+  entry: MonitorEntry,
+  reason: BottleMonitorStopReason
+): void {
   if (entry.stoppedFired) return
   entry.stoppedFired = true
   if (!entry.onStopped) return
   try {
-    entry.onStopped()
+    entry.onStopped(reason)
   } catch (error) {
     logWarning(
       [`bottleProcessMonitor [${appId}]: onStopped callback threw`, error],
@@ -410,7 +426,7 @@ async function runPollLoop(
           }
         }
         // Review WR-05: the give-up path must also stop the helper.
-        fireStoppedOnce(appId, entry)
+        fireStoppedOnce(appId, entry, 'ps-unavailable')
         clearEntry(state, appId, entry)
         return
       }
@@ -444,7 +460,7 @@ async function runPollLoop(
       // never on the `stopBottleProcessMonitor()`-cancels-first path below,
       // which never reaches this branch at all. Guarded so a throwing
       // callback cannot prevent `clearEntry()` from running.
-      fireStoppedOnce(appId, entry)
+      fireStoppedOnce(appId, entry, 'game-gone')
       clearEntry(state, appId, entry)
       return
     }
@@ -621,7 +637,7 @@ function startMonitor(
             LogPrefix.Steam
           )
           sendTerminalDoneOnce(appId, entry)
-          fireStoppedOnce(appId, entry)
+          fireStoppedOnce(appId, entry, 'launcher-exited-before-match')
           clearEntry(state, appId, entry)
         } catch (error) {
           logWarning(

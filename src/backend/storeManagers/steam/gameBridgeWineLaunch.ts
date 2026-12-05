@@ -8,6 +8,8 @@ import { dirname } from 'node:path'
 import { GameSettings } from 'common/types'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { notify } from 'backend/dialog/dialog'
+import type { BottleMonitorStopReason } from './bottleProcessMonitor'
+import { notifyExitedBeforeStart } from './gameEngineDialogs'
 import {
   markBridgeFailedThisSession,
   syncBridgeRunning
@@ -72,6 +74,58 @@ import { notifyOverlaySetupFailed } from './bridge/overlay/launchOverlay'
  * wait for the wine wrapper's exit code before deciding on lifetime alone.
  */
 const OVERLAY_EXIT_GRACE_MS = 3000
+
+/**
+ * Shows the "Game didn't start" notice when the launcher exited on its own
+ * before the process monitor ever matched a game process (261206-cqj).
+ * Returns whether it was shown. Silent on every other stop reason, and on
+ * every exit another notice already covers: Stop, a superseding launch or a
+ * wine rejection (the launch record was cleared first), the launch deadline,
+ * the direct-launch needs-Steam notice, and a clean (code 0) hand-off the
+ * monitor cannot see. An undefined code (a signal) counts as abnormal.
+ */
+export function reportExitedBeforeStartIfDue(
+  steamGame: SteamGameHandle,
+  facts: {
+    reason: BottleMonitorStopReason
+    endedOnItsOwn: boolean
+    deadlineFired: boolean
+    wrapperCode: number | undefined
+    directEarlyExitReported: boolean
+  }
+): boolean {
+  if (facts.reason !== 'launcher-exited-before-match') return false
+  const code = facts.wrapperCode === undefined ? 'none' : facts.wrapperCode
+  const skip = !facts.endedOnItsOwn
+    ? 'not-own-exit'
+    : facts.deadlineFired
+      ? 'deadline'
+      : facts.directEarlyExitReported
+        ? 'direct-launch-notice'
+        : facts.wrapperCode === 0
+          ? 'clean-exit'
+          : undefined
+  if (skip) {
+    logInfo(
+      `SteamGame: appId ${steamGame.appId} exited-before-start notice skipped (${skip}, wrapperCode=${code})`,
+      LogPrefix.Steam
+    )
+    return false
+  }
+  logInfo(
+    `SteamGame: appId ${steamGame.appId} exited before any game process matched (wrapperCode=${code}); showing the didn't-start notice`,
+    LogPrefix.Steam
+  )
+  try {
+    notifyExitedBeforeStart(steamGame)
+  } catch (error) {
+    logWarning(
+      `SteamGame: appId ${steamGame.appId} exited-before-start notice failed: ${String(error)}`,
+      LogPrefix.Steam
+    )
+  }
+  return true
+}
 
 /**
  * The bridge bottle settings are the GLOBAL settings plus the bottle fields, so the
@@ -570,7 +624,7 @@ export async function fireBridgeWineLaunch(
             }
           },
           onUnavailable: () => deadline?.cancel('monitor-unavailable'),
-          onStopped: () => {
+          onStopped: (reason) => {
             // Stop, a superseding launch, a wine rejection and the launch deadline
             // all clear or replace the record first, so only a self-exit is "on its own".
             const endedOnItsOwn =
@@ -582,10 +636,12 @@ export async function fireBridgeWineLaunch(
             clearEngineSelection(steamGame.appId)
             markGameStopped(ledgerBottle, steamGame.appId)
             relogOnce()
+            let directEarlyExitReported = false
             if (opts?.withoutSteam && endedOnItsOwn) {
               const endedAt = Date.now()
               const startedAt = directFirstMatchAt ?? launchStartedAt
               if (isDirectLaunchEarlyExit(startedAt, endedAt)) {
+                directEarlyExitReported = true
                 void reportDirectLaunchEarlyExit(
                   steamGame,
                   'bridge',
@@ -593,6 +649,13 @@ export async function fireBridgeWineLaunch(
                 )
               }
             }
+            reportExitedBeforeStartIfDue(steamGame, {
+              reason,
+              endedOnItsOwn,
+              deadlineFired: deadlineFired(),
+              wrapperCode,
+              directEarlyExitReported
+            })
             if (overlayInjected && stoppedAt === undefined) {
               stoppedAt = Date.now()
               if (!wrapperSettled && !overlayExitDecided) {
