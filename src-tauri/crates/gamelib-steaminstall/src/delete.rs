@@ -356,11 +356,14 @@ pub enum RemoveCopy {
         manifest_only: bool,
     },
     Absent,
-    /// Nothing was deleted by the guard; `remove_copy` itself may have stopped part-way (its own
-    /// `remove failed`), which the TS reports as this same refusal (a D-18 todo).
+    /// Nothing was deleted by the guard, or `remove_copy` stopped part-way: `delete_failed` is its
+    /// own flag that a delete errored (`remove failed` / `manifest remove failed`), so files may
+    /// already be gone and the uninstall is `failed`, not `refused` (quick 261203-7g0, merged in
+    /// 90.2-28). It is `false` for every refusal this crate makes itself.
     Refused {
         reason: String,
         safety: Option<SafetyRefusal>,
+        delete_failed: bool,
     },
 }
 
@@ -542,6 +545,7 @@ fn refuse_unsafe_copy(
                 reason: "canonicalize-failed".to_string(),
                 other_key: None,
             }),
+            delete_failed: false,
         });
     };
     let targets = json!([{
@@ -560,6 +564,7 @@ fn refuse_unsafe_copy(
             Some(RemoveCopy::Refused {
                 reason: refusal.reason.clone(),
                 safety: Some(refusal),
+                delete_failed: false,
             })
         }
     }
@@ -579,6 +584,7 @@ pub fn remove_steam_install_copy(
         return RemoveCopy::Refused {
             reason: "invalid appId".to_string(),
             safety: None,
+            delete_failed: false,
         };
     }
     if let Some(blocked) = refuse_unsafe_copy(ctx, app_id, inputs) {
@@ -596,6 +602,7 @@ pub fn remove_steam_install_copy(
             return RemoveCopy::Refused {
                 reason: "install state unknown".to_string(),
                 safety: None,
+                delete_failed: false,
             };
         }
     };
@@ -604,6 +611,8 @@ pub fn remove_steam_install_copy(
         Some("refused") => RemoveCopy::Refused {
             reason: res["reason"].as_str().unwrap_or("refused").to_string(),
             safety: None,
+            // Rust sends it on every refusal; only `true` means a delete errored.
+            delete_failed: res["deleteFailed"] == json!(true),
         },
         _ => {
             log::info!("SteamLibraryManager: removeSteamInstallCopy removed appId {app_id} source 'native'");
@@ -687,14 +696,25 @@ pub fn uninstall_observe(
 
 /// `removeNativeInstallDirectly`: the guarded removal, then the adoption unwatch and the owner's
 /// observe. A refusal settles the tile (the safety notice for a gamelib-safety refusal, a bare `done`
-/// otherwise); a completion that fails after the files went is `failed` with the retry notice.
+/// otherwise); a completion that fails after the files went is `failed` with the retry notice, and so is
+/// a `remove_copy` whose delete errored (quick 261203-7g0): files may already be gone, so the user is
+/// offered a retry, and GameLib's settings and the pending-adoption record are kept.
 pub fn remove_native_install_directly(
     ctx: &InstallCtx,
     app_id: &str,
     inputs: &RemovalInputs,
 ) -> Value {
     match remove_steam_install_copy(ctx, app_id, inputs) {
-        RemoveCopy::Refused { reason, safety } => {
+        RemoveCopy::Refused {
+            reason,
+            delete_failed: true,
+            ..
+        } => {
+            let failure = format!("Failed to remove native install: {reason} for appId {app_id}");
+            log::warn!("SteamGame: {failure}");
+            fail_uninstall(ctx, app_id, &failure)
+        }
+        RemoveCopy::Refused { reason, safety, .. } => {
             let failure = format!("Refused to uninstall: {reason} for appId {app_id}");
             log::warn!("SteamGame: {failure}");
             if let Some(safety) = safety {
