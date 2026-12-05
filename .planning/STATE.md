@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
-stopped_at: Completed 90.2-27-PLAN.md
-last_updated: "2026-12-05T10:22:06.445Z"
+stopped_at: Completed 90.2-28-PLAN.md
+last_updated: "2026-12-05T10:26:24.522Z"
 last_activity: 2026-12-05
 last_activity_desc: Phase 90.2 execution started
-state_head: 2871186a45de6a87cea35f827a4ff4c42789141e
+state_head: 977150d717145c54d27f2b2f53644887f4d1b069
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
-Plan: 28 of 29
+Plan: 29 of 29
 Status: Ready to execute
 Last activity: 2026-12-05 - Completed quick task 261205-vgs: Steam enrich: fetch once, retry only the merge on stale
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -693,6 +693,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.2 P25 | 50min | 3 tasks | 153 files |
 | Phase 90.2 P26 | 38min | 3 tasks | 17 files |
 | Phase 90.2 P27 | 109min | 3 tasks | 65 files |
+| Phase 90.2 P28 | 10h 59m | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -1671,6 +1672,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.2]: 90.2-26: steamsvc_ensure_client_ready retired with its uncalled shim; the service check stays, reached by steamClientSetupRecheck and the steaminstall port
 - [Phase 90.2]: 90.2-27: launch_flight_begin/wait not retired in the close-out plan (an IPC contract change right before the signed build); todo filed, a quick task after 90.2 or with launch_flight_end in 97
 - [Phase 90.2]: 90.2-27: candidate code head for 90.2-28 is 42dbb937a (gate at db2565916 plus a test-only logout race fix); known reds: gamelib-shell clippy, ipc_contract.rs fmt, 4 jest suites; the depot delta load flake is filed
+- [Phase 90.2]: 90.2-28: release/v0.15.0 = 0c1d4bf94 + bump d7000f2fb + changelog fix ecec35d6a (excludes quick-261205-u22); draft v0.15.0 from release-tauri 47506844319 is signed/notarized with DR 68d712d0... equal to v0.14.0; Gate (90.2): pending
+- [Phase 90.2]: Release bumps must also move public/changelog.json's tag_name, name, html_url and body heading (changelogVersionGate in test.yml)
 
 ### Pending Todos
 
@@ -2093,8 +2096,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-04T23:21:43.039Z
-Stopped at: Completed 90.2-27-PLAN.md
+Last session: 2026-12-05T10:26:15.958Z
+Stopped at: Completed 90.2-28-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
