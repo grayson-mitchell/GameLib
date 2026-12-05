@@ -3,9 +3,12 @@
 //! behind `nativeImage` (`sidecar/nativeImageShim.ts`).
 //!
 //! The geometry: resize to width 512 keeping the aspect, then crop 512x512 from the TOP. An image
-//! shorter than 512 after the resize is padded to 512x512 with opaque black, centred, as `sips -c`
-//! does (measured 2026-12-06, when the `icon_geometry` goldens were recorded from sips; the port had
-//! assumed it clamped, 94-14-SUMMARY "Unverified until recorded").
+//! shorter than 512 after the resize is padded to 512x512, centred, with fully transparent rows.
+//! `sips -c` pads with opaque black (measured 2026-12-06, when the `icon_geometry` goldens were
+//! recorded from sips; the port had assumed it clamped, 94-14-SUMMARY "Unverified until recorded"),
+//! and the port copied that until GameLib chose transparency instead (user decision 2026-12-06,
+//! quick 261206-d5u): a wide icon then looks like a normal macOS icon with a clear margin, not one
+//! with black bars.
 //!
 //! D-25: the shipped `sips` chain cropped CENTRED (it ignores the offset the TypeScript's
 //! `crop({x: 0, y: 0, ...})` asks for), and the port copied that until the `icon_geometry` goldens
@@ -41,15 +44,16 @@ const MAX_RESIZED_HEIGHT: u32 = 16_384;
 /// The decoder's allocation cap.
 const MAX_ALLOC_BYTES: u64 = 256 * 1024 * 1024;
 
-/// The fill of the rows added to an icon shorter than 512: sips' default pad colour.
-const PAD: Rgba<u8> = Rgba([0, 0, 0, 255]);
+/// The fill of the rows added to an icon shorter than 512: fully transparent. sips' default pad is
+/// opaque black; GameLib pads with transparency instead (user decision 2026-12-06).
+const PAD: Rgba<u8> = Rgba([0, 0, 0, 0]);
 
 /// The one element the `.icns` holds, as the TypeScript's `addFromPng(..., ['ic11'], true)` writes.
 const ICON_ELEMENT: OSType = OSType(*b"ic11");
 
 /// Decodes `bytes` (PNG or JPEG, by content), resizes to width 512 keeping the aspect, crops 512x512
-/// from the top, pads an image shorter than 512 to 512x512 with opaque black (centred, as `sips -c`
-/// does) and encodes the PNG.
+/// from the top, pads an image shorter than 512 to 512x512 with transparent rows (centred) and
+/// encodes the PNG.
 pub fn icon_png_512(bytes: &[u8]) -> Result<Vec<u8>, String> {
     let mut limits = Limits::no_limits();
     limits.max_image_width = Some(MAX_DECODED_SIDE);
@@ -86,7 +90,8 @@ pub fn icon_png_512(bytes: &[u8]) -> Result<Vec<u8>, String> {
         imageops::resize(&decoded, SIDE, resized_height, FilterType::Lanczos3)
     };
     let cropped = imageops::crop_imm(&resized, 0, 0, SIDE, SIDE.min(resized_height)).to_image();
-    // `sips -c` pads an image shorter than the box with opaque black, centred (measured 2026-12-06).
+    // `sips -c` pads an image shorter than the box with opaque black, centred; GameLib pads the same
+    // way with transparent rows.
     // The canvas is at most 512x512, so the T-94-26 bounds stand.
     let cropped = if cropped.height() < SIDE {
         let mut canvas = RgbaImage::from_pixel(SIDE, SIDE, PAD);

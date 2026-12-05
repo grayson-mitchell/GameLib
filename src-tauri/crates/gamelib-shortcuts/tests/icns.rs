@@ -11,7 +11,8 @@
 //!   or pad edge are skipped because a resampler blends there.
 //! - The four `icon_geometry` goldens (94-07), recorded from the shipped `sips` chain on a Mac on
 //!   2026-12-06 (quick 261206-d5u) and replayed on every OS. The wide case showed that `sips -c`
-//!   pads an icon shorter than 512 with opaque black, centred; the port copied that. The sips
+//!   pads an icon shorter than 512 with opaque black, centred; the port copied that, then pads with
+//!   transparent rows instead (user decision 2026-12-06), in its own commit. The sips
 //!   goldens were centred crops; the port then moved to the top crop the TypeScript asked for, in
 //!   its own commit, and the goldens were re-recorded from the Rust writer below (set
 //!   `GAMELIB_WRITE_SHORTCUTS_GOLDEN=1` on `icon_geometry_goldens_replay`). The git history holds
@@ -132,7 +133,7 @@ fn expected_size(case: &Banded) -> (u32, u32, u32) {
 }
 
 /// Checks every sample whose colour the documented geometry determines (not within 6 output pixels
-/// of a band edge or a pad edge) against the band the model names, or opaque black in the pad.
+/// of a band edge or a pad edge) against the band the model names, or a transparent pad row.
 /// Returns how many samples were checked.
 fn check_bands(case: &Banded, icon: &RgbaImage) -> usize {
     let (width, height, pad) = expected_size(case);
@@ -154,7 +155,7 @@ fn check_bands(case: &Banded, icon: &RgbaImage) -> usize {
             }
             if !image_rows.contains(&y) {
                 let got = icon.get_pixel(x, y).0;
-                assert_eq!(got, [0, 0, 0, 255], "pad sample ({x}, {y}) is opaque black");
+                assert_eq!(got, [0, 0, 0, 0], "pad sample ({x}, {y}) is transparent");
                 checked += 1;
                 continue;
             }
@@ -234,12 +235,13 @@ fn a_tall_icon_is_resized_to_512_wide_and_cropped_from_the_top() {
 }
 
 #[test]
-fn a_wide_icon_keeps_its_aspect_and_is_padded_to_the_square_in_black() {
-    // 900x400 resizes to 512x228; `sips -c 512 512` pads it to 512x512 with opaque black, centred.
+fn a_wide_icon_keeps_its_aspect_and_is_padded_to_the_square_with_transparency() {
+    // 900x400 resizes to 512x228; `sips -c 512 512` pads it to 512x512, centred, and the rows added
+    // are fully transparent (sips would fill them with opaque black).
     let icon = convert(&wide().png());
     assert_eq!((icon.width(), icon.height()), (512, 512));
-    assert_eq!(icon.get_pixel(256, 15).0, [0, 0, 0, 255]);
-    assert_eq!(icon.get_pixel(256, 496).0, [0, 0, 0, 255]);
+    assert_eq!(icon.get_pixel(256, 15).0, [0, 0, 0, 0]);
+    assert_eq!(icon.get_pixel(256, 496).0, [0, 0, 0, 0]);
     assert_eq!(
         check_bands(&wide(), &icon),
         10,
