@@ -7,6 +7,7 @@ files:
 severity: minor
 platform: any
 ready: human
+status: "CLOSED 2026-12-05. Ruling: the inclusive boundary is intended; nothing to change."
 ---
 
 ## Problem
