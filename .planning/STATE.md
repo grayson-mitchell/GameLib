@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
-stopped_at: Completed 90.2-30-PLAN.md
-last_updated: "2026-12-05T20:39:04.094Z"
+stopped_at: Completed 90.2-31-PLAN.md
+last_updated: "2026-12-05T21:05:49.030Z"
 last_activity: 2026-12-06
 last_activity_desc: Phase 90.2 execution started
-state_head: 72dbe55513b7b7a11df4d4ce4cd94334468dc40f
+state_head: d9c181f8ce75b6f6af4887859f00908206f707c4
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
-Plan: 31 of 41
+Plan: 32 of 41
 Status: Ready to execute
 Last activity: 2026-12-06 — Phase 90.2 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -696,6 +696,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.2 P28 | 10h 59m | 3 tasks | 6 files |
 | Phase 90.2 P29 | 8h 43m | 3 tasks | 8 files |
 | Phase 90.2 P30 | 10 min | 2 tasks | 2 files |
+| Phase 90.2 P31 | 55min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -1678,6 +1679,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.2]: Release bumps must also move public/changelog.json's tag_name, name, html_url and body heading (changelogVersionGate in test.yml)
 - [Phase 90.2]: 90.2-29: Gate (90.2): failed (3/6 passed on signed v0.15.0 over v0.14.0). Items 3 upgrade/crash, 5 sign-in, 6 redeem errors passed; items 1 (uninstall refused on every Steam game, false 'ps timed out'), 2 (update hand-off toasts finished, sticks at 0 %, stale update-available) and 4 (Restart Steam now fails although Steam quit, launch watch loses hand-offs, pending-adoption record dropped) are issues; Refresh never visibly refreshes. D-12 NOT passed; six gaps in 90.2-HUMAN-UAT.md and six todos 2026-12-06-steam-* go to a gap-closure plan.
 - [Phase 90.2]: 90.2-30: six gaps map to five gate items; G-90.2-1-HELPER split across item 1 (uninstall) and item 3 (restart); gate authored before the fixes, run by 90.2-39
+- [Phase 90.2]: 90.2-31: on_plain_thread is std-only (Mutex/Waker answer cell); the shell has no direct tokio dependency, none added
 
 ### Pending Todos
 
@@ -2117,8 +2119,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-05T20:38:55.664Z
-Stopped at: Completed 90.2-30-PLAN.md
+Last session: 2026-12-05T21:05:38.738Z
+Stopped at: Completed 90.2-31-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
