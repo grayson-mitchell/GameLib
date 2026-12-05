@@ -11,18 +11,31 @@
 //!
 //! - the `steam_metadata` entries the owner reads, seeded from `seed.metadata`, written by the crate
 //!   through [`MetadataWrite`], by the owner's known-fix seed (`steamlib_mac_arch` with `saysMac32: true`
-//!   seeds `mac_arch: '32'`, source `known-fix`), and by a concurrent Refresh (`seed.bridge.concurrentWrites`:
-//!   each of the first N store calls rewrites `art_cover` to `refresh-<n>.jpg` before it answers);
+//!   seeds `mac_arch: '32'`, source `known-fix`), and by a concurrent Refresh, which writes during each of
+//!   the first `seed.bridge.concurrentWrites` store calls (before it answers) and just before each of the
+//!   first `seed.bridge.staleMerges` metadata writes. Its n-th write rewrites `art_cover` to
+//!   `refresh-<n>.jpg` and sets the unmodelled `refresh: n` on both the metadata and library entries, so a
+//!   re-merged entry and the applied game show which write they were built on;
 //! - held store replies (`seed.bridge.hold`): the call is made, and answered when a `release` step (or a
 //!   poll tick at or past `landsAtMs`) lands it. A held call recorded with no `reply` is answered with the
 //!   entry and game the recording shows landing (the step's `metadata` and its apply call), which is the
 //!   oracle's `storeReply` for the seeded store kind;
 //! - the known-fix layer: the fake HOME's `localFixesPath` (`<appId>-steam.json`).
 //!
+//! A `fetch-under-held-lock` step with `heldWrites` takes the held section's write from `input.heldEntry`.
+//!
 //! Threads. A concurrent step starts its fetches one at a time and lets each come to rest (held in its
 //! store call, queued for a slot, queued for the capture lock, or done) before the next one starts, and a
 //! `release` lands held replies one at a time the same way, so the calls come in the order the TS made
 //! them. Rest is exact: every live fetch thread is held, or blocked in a queue the enricher reports.
+//!
+//! Four stale-path cases are Rust-authored (quick 261205-vgs), not TS recordings:
+//! `enrich--merge-stale-once-retries`, `enrich--merge-stale-twice-retries`,
+//! `enrich--merge-stale-exhausts-gives-up` and `enrich--fetch-capture-lock-write-makes-stale`. The recorder
+//! went with the TS in 90.2, and fetching once removed the second store call they recorded. Their store
+//! replies carry `details`, and a re-merged entry is steamcm's real `enrich_entry` output (its shape, not
+//! the oracle's stand-in reply's). Quick 261205-u22's `deltas.json` pattern is not used: the call list
+//! changed, and the re-merge cannot be derived from a recording.
 //!
 //! One seed fact is not in the recording: `enrich--capture-known-fix-intel-no-seed` ran with the oracle's
 //! `appleSilicon: false`, which no seed member carries, so this replay runs it as `x64`.
@@ -66,6 +79,8 @@ struct Held {
 
 /// The Steam world the oracle scripted, around the scripted ports.
 struct World {
+    /// The case being replayed (named in a malformed-input panic).
+    case: String,
     scripted: Arc<Scripted>,
     home: FakeHome,
     metadata: Mutex<Map<String, Value>>,
@@ -75,6 +90,8 @@ struct World {
     store_kind: String,
     hold: bool,
     writes_left: Mutex<u64>,
+    /// How many more metadata writes a concurrent Refresh write lands just before (`seed.bridge.staleMerges`).
+    stale_merges_left: Mutex<u64>,
     refreshes: Mutex<u64>,
     held: Mutex<Vec<Held>>,
     /// The step being replayed (the source of a held call's landing reply).
@@ -301,6 +318,18 @@ impl MetadataWrite for World {
         entry: Value,
         _now_ms: u64,
     ) -> Result<bool, String> {
+        let stale = {
+            let mut left = locked(&self.stale_merges_left);
+            let stale = *left > 0;
+            if stale {
+                *left -= 1;
+            }
+            stale
+        };
+        if stale {
+            // A concurrent Refresh lands just before this write, so the compare-and-set reads stale.
+            self.concurrent_write(app_id);
+        }
         let mut metadata = locked(&self.metadata);
         if metadata.get(app_id) != expected {
             return Ok(false);
@@ -433,16 +462,17 @@ fn run_step(
                 json!({ "metadata": world.metadata_snapshot(), "pendingFetches": enricher.pending_fetches() }),
             );
             if input["heldWrites"] == Value::Bool(true) {
-                // The held section's write: what the re-run fetch sends as `cached`.
-                let step = locked(&world.step).clone();
-                let write = step["rust"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter(|c| c["channel"] == "steamcm_store_enrich")
-                    .nth(1)
-                    .map(|c| c["args"][0]["cached"].clone())
-                    .expect("the re-run store call records the held section's write");
+                // The held section's write, from the step input (no second store call records it now).
+                let write = input
+                    .get("heldEntry")
+                    .filter(|e| e.is_object())
+                    .cloned()
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{}: a heldWrites step needs input.heldEntry as a JSON object",
+                            world.case
+                        )
+                    });
                 locked(&world.metadata).insert(APP.to_string(), write);
             }
             drop(lock);
@@ -504,6 +534,7 @@ fn replay(case: &GoldenCase) -> Vec<String> {
     let bridge = scripted.bridge().clone();
     let mut ctx = build_ctx(case, &scripted, &home);
     let world = Arc::new(World {
+        case: case.case.clone(),
         scripted: scripted.clone(),
         metadata: Mutex::new(
             home.expand(&case.seed.metadata)
@@ -515,6 +546,7 @@ fn replay(case: &GoldenCase) -> Vec<String> {
         store_kind: bridge["store"].as_str().unwrap_or("enriched").to_string(),
         hold: bridge["hold"] == Value::Bool(true),
         writes_left: Mutex::new(bridge["concurrentWrites"].as_u64().unwrap_or(0)),
+        stale_merges_left: Mutex::new(bridge["staleMerges"].as_u64().unwrap_or(0)),
         refreshes: Mutex::new(0),
         held: Mutex::new(Vec::new()),
         step: Mutex::new(Value::Null),
