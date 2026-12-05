@@ -319,6 +319,9 @@ struct Fetched {
     details: Option<Value>,
 }
 
+/// A re-merge's metadata entry and game.
+type Remerged = (Map<String, Value>, Map<String, Value>);
+
 /// The `steamcm_store_enrich` reply (`{ ok, kind }` or `{ ok, result: { kind, entry, game, details } }`),
 /// parsed typed: a reply that does not parse proceeds uncaptured, as a failed one does (T-90.2-19).
 #[derive(Deserialize)]
@@ -674,7 +677,7 @@ impl Enricher {
         cached: Option<&Value>,
         current: &Value,
         details: Option<&Value>,
-    ) -> Result<(Map<String, Value>, Map<String, Value>), &'static str> {
+    ) -> Result<Remerged, &'static str> {
         let details = details.ok_or("steamlaunch:no-store-details")?;
         let details: StoreDetails =
             serde_json::from_value(details.clone()).map_err(|_| "steamlaunch:bad-store-details")?;
