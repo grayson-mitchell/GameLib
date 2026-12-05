@@ -184,6 +184,24 @@ export async function prepareLaunch(
   return result
 }
 
+/** The folder whose `installed_games` gained the game, as the begin reply names it. */
+function settleUpdatedFolder(value: unknown): {
+  path: string
+  crossoverBottle?: string
+} {
+  if (
+    !isRecord(value) ||
+    typeof value.path !== 'string' ||
+    (value.crossoverBottle !== undefined &&
+      typeof value.crossoverBottle !== 'string')
+  ) {
+    throw new Error('prepareWineLaunch: updatedFolder was not a folder')
+  }
+  return value.crossoverBottle === undefined
+    ? { path: value.path }
+    : { path: value.path, crossoverBottle: value.crossoverBottle }
+}
+
 /** What `prepareWineLaunch` answers: the environment of the wine launch, or why it did not go on. */
 export interface PrepareWineLaunchResult {
   success: boolean
@@ -252,8 +270,15 @@ export async function prepareWineLaunch(
   const prefixUpdated = beginReply.prefixUpdated === true
 
   if (prefixUpdated) {
+    // The folder Rust wrote the game into: the CrossOver bottle on macOS (quick 261206-dgv).
+    const folder = settleUpdatedFolder(beginReply.updatedFolder)
     logInfo(
-      ['Created/Updated Wineprefix at', launchSettings.winePrefix],
+      folder.crossoverBottle === undefined
+        ? ['Created/Updated Wineprefix at', folder.path]
+        : [
+            `Updated CrossOver bottle "${folder.crossoverBottle}" at`,
+            folder.path
+          ],
       LogPrefix.Backend
     )
     await hooks.prepareLaunch?.(gameInfo.app_name, logWriter)

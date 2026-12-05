@@ -5,6 +5,8 @@
  * golden/prepare_launch case, and the adapter has to write that case's `log.json` in order and answer its
  * `result.json`.
  */
+import * as logger from 'backend/logger'
+import { LogPrefix } from 'backend/logger'
 import { defined } from 'backend/testUtils/indexed'
 import { readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
@@ -218,6 +220,17 @@ describe('prepareWineLaunch adapter', () => {
   const { input } = readCase('linux-gog-023')
   const stored = input.gameSettings
   const launchSettings = { ...stored, winePrefix: '/overlaid/prefix' }
+  let logInfoSpy: jest.SpyInstance
+
+  beforeEach(() => {
+    logInfoSpy = jest
+      .spyOn(logger, 'logInfo')
+      .mockImplementation(() => undefined)
+  })
+
+  afterEach(() => {
+    logInfoSpy.mockRestore()
+  })
 
   /** A fake Rust that answers the begin then the finish call and records every event in one ordered list. */
   function setup(options: {
@@ -273,6 +286,7 @@ describe('prepareWineLaunch adapter', () => {
       begin: {
         success: true,
         prefixUpdated: true,
+        updatedFolder: { path: '/overlaid/prefix' },
         settings: launchSettings,
         log: [
           { level: 'info', parts: ['Winetricks packages: a\n\n'] },
@@ -297,6 +311,11 @@ describe('prepareWineLaunch adapter', () => {
       `hook:${input.gameInfo.app_name}:true`,
       `rust:${RUST_LAUNCH_PREPARE_WINE_FINISH}`
     ])
+    expect(logInfoSpy).toHaveBeenCalledTimes(1)
+    expect(logInfoSpy).toHaveBeenCalledWith(
+      ['Created/Updated Wineprefix at', '/overlaid/prefix'],
+      LogPrefix.Backend
+    )
     expect(answer).toEqual({
       success: true,
       envVars: { WINEPREFIX: '/overlaid/prefix', FIX: '1' },
@@ -344,6 +363,74 @@ describe('prepareWineLaunch adapter', () => {
     await prepareWineLaunch(deps, game, writer)
     expect(events.some((e) => e.startsWith('hook:'))).toBe(false)
     expect(written).toEqual([])
+    expect(logInfoSpy).not.toHaveBeenCalled()
+  })
+
+  it('does not log a folder when the prefix did not change, even if the reply names one', async () => {
+    const { deps, game, writer } = setup({
+      begin: {
+        success: true,
+        prefixUpdated: false,
+        updatedFolder: { path: '/somewhere' },
+        settings: launchSettings,
+        log: []
+      },
+      finish: { success: true, envVars: {}, knownFixEnv: {}, log: [] }
+    })
+    await prepareWineLaunch(deps, game, writer)
+    expect(logInfoSpy).not.toHaveBeenCalled()
+  })
+
+  it('names the CrossOver bottle and its folder, never the stored prefix, when the bottle gained the game', async () => {
+    const { deps, game, events, writer } = setup({
+      begin: {
+        success: true,
+        prefixUpdated: true,
+        updatedFolder: { path: '/bottles/Bottle1', crossoverBottle: 'Bottle1' },
+        settings: launchSettings,
+        log: []
+      },
+      finish: { success: true, envVars: {}, knownFixEnv: {}, log: [] }
+    })
+    await prepareWineLaunch(deps, game, writer)
+    expect(logInfoSpy).toHaveBeenCalledTimes(1)
+    expect(logInfoSpy).toHaveBeenCalledWith(
+      ['Updated CrossOver bottle "Bottle1" at', '/bottles/Bottle1'],
+      LogPrefix.Backend
+    )
+    expect(JSON.stringify(logInfoSpy.mock.calls)).not.toContain(
+      '/overlaid/prefix'
+    )
+    expect(events).toEqual([
+      `rust:${RUST_LAUNCH_PREPARE_WINE_BEGIN}`,
+      `hook:${input.gameInfo.app_name}:true`,
+      `rust:${RUST_LAUNCH_PREPARE_WINE_FINISH}`
+    ])
+  })
+
+  it('throws before the hook and the finish call when the updated folder is missing or malformed', async () => {
+    const folders: unknown[] = [
+      undefined,
+      { path: 1 },
+      { path: '/p', crossoverBottle: 2 }
+    ]
+    for (const updatedFolder of folders) {
+      const { deps, game, events, writer } = setup({
+        begin: {
+          success: true,
+          prefixUpdated: true,
+          updatedFolder,
+          settings: launchSettings,
+          log: []
+        },
+        finish: { success: true, envVars: {}, knownFixEnv: {}, log: [] }
+      })
+      await expect(prepareWineLaunch(deps, game, writer)).rejects.toThrow(
+        /prepareWineLaunch/
+      )
+      expect(events.some((e) => e.startsWith('hook:'))).toBe(false)
+      expect(events).not.toContain(`rust:${RUST_LAUNCH_PREPARE_WINE_FINISH}`)
+    }
   })
 
   it('answers the failure reason and never makes the finish call when the begin step refuses', async () => {

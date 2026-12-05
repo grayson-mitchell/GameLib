@@ -48,7 +48,8 @@ export async function prepareLaunch(
 /**
  * The first half of `prepareWineLaunch`, up to the store-setup point: the wine validity check, the CrossOver bottle
  * check, the Winetricks log line, the prefix creation and the `installed_games` update. Resolves
- * `{ success, failureReason?, prefixUpdated, settings?, log }` as `unknown`. The prefix creation can wait on a
+ * `{ success, failureReason?, prefixUpdated, updatedFolder?, settings?, log }` as `unknown`; `updatedFolder` is
+ * `{ path, crossoverBottle? }`, the folder that gained the game (the CrossOver bottle's name on macOS). The prefix creation can wait on a
  * `wineboot`, so the channel is unbounded. Rejects with Rust's category word when the call could not be made.
  */
 export async function prepareWineLaunchBegin(

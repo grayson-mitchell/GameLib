@@ -12,9 +12,11 @@
 //! (88.1-15); `prefixUpdated` is what tells the adapter to run it, and 88.3 moves that seam behind the
 //! manager hooks. The per-game log is written by the TS `LogWriter`, so this step returns its lines as data, in
 //! the order the TS wrote them: `{ level, parts }`, or `{ slot: "eosOverlay" }` where the adapter writes
-//! `EOS Overlay: Enabled` or `Not enabled` from the runner's `isOverlayEnabled` hook. The app's own
-//! `Created/Updated Wineprefix at <prefix>` line names a path and stays the adapter's, written when
-//! `prefixUpdated` is true from `settings.winePrefix`.
+//! `EOS Overlay: Enabled` or `Not enabled` from the runner's `isOverlayEnabled` hook. The app's own app-log
+//! line names a path and stays the adapter's, written when `prefixUpdated` is true from the reply's
+//! `updatedFolder`: `Created/Updated Wineprefix at <prefix>` for a wine prefix, `Updated CrossOver bottle
+//! "<name>" at <folder>` for a CrossOver bottle (quick 261206-dgv; the TS named the stored prefix, which
+//! CrossOver never uses).
 //!
 //! The reply's `settings` are the launch settings the finish step is handed.
 
@@ -61,6 +63,16 @@ pub enum BeginEntry {
     Slot { slot: &'static str },
 }
 
+/// The folder whose `installed_games` gained this game: the wine prefix or, on macOS with a CrossOver wine, the
+/// bottle folder `whoami --verbose` reported, named by `crossover_bottle`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdatedFolder {
+    pub path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub crossover_bottle: Option<String>,
+}
+
 /// The begin step's answer: the TS `LaunchPreperationResult` fields it decides (`success`, `failureReason`),
 /// whether the prefix or bottle gained this game (`prefixUpdated`, what runs the store-setup hook), the launch
 /// settings the finish step is handed and the launch log lines.
@@ -71,6 +83,9 @@ pub struct PrepareWineBeginReply {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub failure_reason: Option<String>,
     pub prefix_updated: bool,
+    /// Present exactly when `prefix_updated` is true: the folder that gained the game.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub updated_folder: Option<UpdatedFolder>,
     /// Only on success: the settings the rest of the step runs with.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settings: Option<Value>,
@@ -83,6 +98,7 @@ impl PrepareWineBeginReply {
             success: false,
             failure_reason: reason,
             prefix_updated: false,
+            updated_folder: None,
             settings: None,
             log,
         }
@@ -210,15 +226,26 @@ pub async fn prepare_wine_begin(
     }
 
     let mut prefix_or_bottle_folder = Some(view.wine_prefix.clone());
+    let mut crossover_bottle: Option<String> = None;
     if platform == Platform::Mac && wine_is_crossover {
         prefix_or_bottle_folder = deps.crossover_bottle_folder(view.clone()).await;
+        crossover_bottle = Some(view.wine_crossover_bottle.clone());
     }
 
     // The folder is null when the CrossOver bottle is not configured properly, and empty when no prefix is.
     let mut prefix_updated = false;
+    let mut updated_folder = None;
     if let Some(folder) = prefix_or_bottle_folder.filter(|folder| !folder.is_empty()) {
         match installed_games::update(Path::new(&folder), &args.app_name) {
-            Ok(updated) => prefix_updated = updated,
+            Ok(updated) => {
+                prefix_updated = updated;
+                if updated {
+                    updated_folder = Some(UpdatedFolder {
+                        path: folder,
+                        crossover_bottle,
+                    });
+                }
+            }
             Err(_) => {
                 if let Some(app_log) = &ctx.engine.log {
                     app_log.error("the installed_games file could not be updated");
@@ -232,6 +259,7 @@ pub async fn prepare_wine_begin(
         success: true,
         failure_reason: None,
         prefix_updated,
+        updated_folder,
         settings: Some(settings),
         log,
     })
@@ -318,6 +346,8 @@ mod tests {
         calls: Vec<Call>,
         spawns: usize,
         prefix_exists: bool,
+        /// The fake home's root, with forward slashes.
+        root: String,
     }
 
     /// One begin step for game `app1` (Nile) with a game wine and a default wine of type `kind`, each valid as
@@ -330,6 +360,27 @@ mod tests {
         seed_prefix: bool,
         bottle: &str,
     ) -> Run {
+        begin_listed(
+            platform,
+            kind,
+            game_valid,
+            default_valid,
+            seed_prefix,
+            bottle,
+            false,
+        )
+    }
+
+    /// `begin_on`, with `app1` already listed in the prefix's `installed_games` when `listed`.
+    fn begin_listed(
+        platform: Platform,
+        kind: &str,
+        game_valid: bool,
+        default_valid: bool,
+        seed_prefix: bool,
+        bottle: &str,
+        listed: bool,
+    ) -> Run {
         let home = FakeHome::new("wine-begin-");
         let root = home.root().to_string_lossy().replace('\\', "/");
         let prefix = PathBuf::from(format!("{root}/Games/Prefix"));
@@ -340,6 +391,10 @@ mod tests {
             for file in ["system.reg", "user.reg", "userdef.reg"] {
                 std::fs::write(prefix.join(file), "").unwrap();
             }
+        }
+        if listed {
+            std::fs::create_dir_all(&prefix).unwrap();
+            std::fs::write(prefix.join("installed_games"), "[\"app1\"]").unwrap();
         }
         let (ctx, runner) = ctx_on(&home, platform);
         let host = WineHost::default();
@@ -373,6 +428,7 @@ mod tests {
             calls: deps.calls(),
             spawns: runner.spawns().len(),
             prefix_exists: prefix.exists(),
+            root,
         }
     }
 
@@ -382,6 +438,7 @@ mod tests {
             success: false,
             failure_reason: None,
             prefix_updated: false,
+            updated_folder: None,
             settings: None,
             log: vec![],
         }
@@ -441,6 +498,45 @@ mod tests {
             ]
         );
         assert_eq!(run.spawns, 0, "the step spawned");
+    }
+
+    #[test]
+    fn a_prefix_that_gained_the_game_is_named_in_the_reply() {
+        let run = begin_on(Platform::Linux, "wine", true, true, true, "");
+        assert!(run.reply.prefix_updated, "{:?}", run.reply);
+        assert_eq!(
+            run.reply.updated_folder,
+            Some(UpdatedFolder {
+                path: format!("{}/Games/Prefix", run.root),
+                crossover_bottle: None,
+            })
+        );
+        let json = serde_json::to_value(&run.reply).unwrap();
+        let folder = json["updatedFolder"].as_object().expect("updatedFolder");
+        assert_eq!(folder.len(), 1, "{folder:?}");
+        assert!(folder.contains_key("path"));
+    }
+
+    #[test]
+    fn a_prefix_that_already_lists_the_game_names_no_folder() {
+        let run = begin_listed(Platform::Linux, "wine", true, true, true, "", true);
+        assert!(run.reply.success, "{:?}", run.reply);
+        assert!(!run.reply.prefix_updated);
+        assert_eq!(run.reply.updated_folder, None);
+        let json = serde_json::to_value(&run.reply).unwrap();
+        assert!(json.get("updatedFolder").is_none(), "{json}");
+    }
+
+    #[test]
+    fn a_crossover_updated_folder_serialises_with_the_bottle_name() {
+        let folder = UpdatedFolder {
+            path: "/b/Bottle1".to_string(),
+            crossover_bottle: Some("Bottle1".to_string()),
+        };
+        assert_eq!(
+            serde_json::to_string(&folder).unwrap(),
+            r#"{"path":"/b/Bottle1","crossoverBottle":"Bottle1"}"#
+        );
     }
 
     #[test]

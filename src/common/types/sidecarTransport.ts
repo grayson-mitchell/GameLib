@@ -1691,8 +1691,9 @@ export const RUST_LAUNCH_PREPARE = 'launch_prepare' as const
  * Phase 88.1 (SVC-03, 88.1-12, D-01, D-19, D-26, D-30): the first half of `prepareWineLaunch`, up to the store-setup
  * point. `launch_prepare_wine_begin` takes `[args]` (the runner, app name, title, `canRunOffline`, the folder name and
  * the game's stored settings: the facts only the TS has; the shell appends the wine host facts itself) and answers
- * `{ success, failureReason?, prefixUpdated, settings?, log }`: whether the launch goes on, whether the prefix or
- * CrossOver bottle gained this game (what tells the adapter to run the TS store-setup hook, which stays TS until 88.3),
+ * `{ success, failureReason?, prefixUpdated, updatedFolder?, settings?, log }`: whether the launch goes on, whether the
+ * prefix or CrossOver bottle gained this game (what tells the adapter to run the TS store-setup hook, which stays TS
+ * until 88.3), `updatedFolder` (`{ path, crossoverBottle? }`, the folder that gained it, with the bottle's name),
  * the launch settings the finish step is handed, and the per-game log lines as `{ level, parts }` or
  * `{ slot: 'eosOverlay' }` for the adapter to fill from the runner's `isOverlayEnabled` hook. It may create a wine
  * prefix (`wineboot`), which can outlast the 60 s `RUST_INVOKE_TIMEOUT_MS`; the `launchrust/prepare.ts` shim lists the
