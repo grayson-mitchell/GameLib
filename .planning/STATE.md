@@ -6,10 +6,10 @@ current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
 stopped_at: Completed 90.2-40-PLAN.md
-last_updated: "2026-12-05T22:00:21.414Z"
+last_updated: "2026-12-05T22:09:46.124Z"
 last_activity: 2026-12-06
 last_activity_desc: Phase 90.2 execution started
-state_head: c51fe87af36866bb4c4aaf5585ab15e2459ffe91
+state_head: 062656c11e5e58734ebee9f30195dd81f7cd8765
 progress:
   total_phases: 26
   completed_phases: 23
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
 Plan: 35 of 41
 Status: Ready to execute
-Last activity: 2026-12-06 - Completed quick task 261206-d5u: Crop the macOS shortcut icon from the top, after recording the icon_geometry goldens
+Last activity: 2026-12-06 - Completed quick task 261206-fdi: valveClient rejects symlink zip entries at the listing step
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1929,6 +1929,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 195 | 94-31 copied-quirk audit follows amended D-20 (fix commit or justified todo) | 2026-12-06 | de2eadbb3 | — | — |
 | 261206-dgv | prepareWineLaunch logs the stored winePrefix as the Wineprefix it created when the folder was a CrossOver bottle | 2026-12-06 | b68d2ebe9 | — | [261206-dgv-preparewinelaunch-logs-the-stored-winepr](./quick/261206-dgv-preparewinelaunch-logs-the-stored-winepr/) |
 | 261206-d5u | Crop the macOS shortcut icon from the top, after recording the icon_geometry goldens | 2026-12-06 | 768702993 | — | [261206-d5u-crop-the-macos-shortcut-icon-from-the-to](./quick/261206-d5u-crop-the-macos-shortcut-icon-from-the-to/) |
+| 261206-fdi | valveClient: reject symlink zip entries at the listing step (macOS 27.2 unzip refuses symlinks) | 2026-12-06 | 062656c11 | — | [261206-fdi-valveclient-reject-symlink-zip-entries-a](./quick/261206-fdi-valveclient-reject-symlink-zip-entries-a/) |
 
 ## Deferred Items
 
