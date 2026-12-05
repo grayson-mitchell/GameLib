@@ -1,10 +1,11 @@
 ---
 created: 2026-12-03T22:00:00.000Z
-title: "Steam bridge relaunch after a probe, two gaps left (DRM-mode gap fixed 2026-12-06): a built-in-engine (fallback) launch after the probe is unchecked, and a client that exits before any process matches fails silently"
+title: "Steam bridge relaunch after a probe, one gap left (DRM-mode gap fixed and the silent fast exit now notified, 2026-12-06): a built-in-engine (fallback) launch after the probe is unchecked"
 area: steam
 files:
   - src/backend/storeManagers/steam/gameLaunchOverlay.ts (prepareTcpOverlay: the `!fallbackEngine` stock stop; item 2 is the fallback branch it skips)
-  - src/backend/storeManagers/steam/bottleProcessMonitor.ts (the silent 'launcher exited before any game process matched' stop, ~line 620; item 3)
+  - src/backend/storeManagers/steam/bottleProcessMonitor.ts (the silent 'launcher exited before any game process matched' stop, ~line 620; item 3, RESOLVED in quick 261206-cqj; listed for reference only)
+  - src/backend/storeManagers/steam/gameBridgeWineLaunch.ts (item 3 fix: reportExitedBeforeStartIfDue, called from the monitor's onStopped; reference only)
   - src/backend/storeManagers/steam/bridge/drm/drmLaunchSetup.ts (item 1, FIXED in b0f4e08ee; listed for reference only)
 severity: medium
 platform: macos
@@ -20,8 +21,8 @@ WINEMSYNC=1 (the macOS default) that meets that server exits 1 at once. `prepare
 when the overlay runner changed, which is true for launch 1 of a boot and false afterwards (the registry entry outlives
 the game). The fix stops the stock wineserver on every CrossOver launch there.
 
-Three related gaps were left alone on purpose. None is reproduced. Item 1 is resolved (2026-12-06); items 2 and 3
-remain open.
+Three related gaps were left alone on purpose. None is reproduced. Items 1 and 3 are resolved (2026-12-06); item 2
+remains open.
 
 ### 1. DRM-mode relaunch: RESOLVED 2026-12-06
 
@@ -44,7 +45,23 @@ session end happens there. The probe still runs first, so its CrossOver wineserv
 client starts. Not checked whether a Staging client is hurt by that (a different wine build normally refuses a foreign
 wineserver rather than joining it). Needs one live relaunch on a Staging-engine title.
 
-### 3. The failure is silent to the user
+### 3. The failure is silent to the user: RESOLVED 2026-12-06
+
+Quick `261206-cqj` (commits `ace985bfd` and `75819723a`). A bridge launch whose wine process exits on its own before the
+process monitor ever matched a game process now shows `Game didn't start` / "<title> exited before it started. Check the
+launch log (Settings > Logs).", through the launch deadline's `showEngineDialog` surface (OS notification plus an in-app
+MESSAGE dialog, tag `exited-before-start`). The gate, `reportExitedBeforeStartIfDue` in `gameBridgeWineLaunch.ts`: the
+monitor's stop reason is `launcher-exited-before-match`, the exit is the launch's own (its launch record was still
+current), the launch deadline did not fire, the direct-launch needs-Steam notice was not pushed, and the wrapper's exit
+code is not 0 (an undefined code, from a signal, counts as abnormal). It stays silent, each pinned by a test in
+`bridgeExitedBeforeStart.test.ts` and `bottleProcessMonitor.test.ts`, on: the game ran and quit (`game-gone`), the monitor
+giving up on ps (`ps-unavailable`), user Stop, a superseding launch, a wine spawn rejection, the launch deadline, a
+launcher that exited 0, a launcher that handed off to a process inside the install root (recorded as a match), and a
+launch without Steam that already has its own notice. Caveat: not live-checked. The Gothic and Grim Dawn causes are
+fixed, so no current fast-exit repro exists and the evidence is unit and source level only. A launcher that hands off
+outside the install root and exits non-zero would still show the notice.
+
+Original report, kept for history:
 
 When the game's client exits before any process matches, `bottleProcessMonitor` logs one info line, sends the terminal
 `done`, and the Play button flips Launching -> Play with no message. The operator had no way to tell this from "nothing
