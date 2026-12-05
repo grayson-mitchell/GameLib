@@ -1,0 +1,232 @@
+//! Restart Steam now when the quit-wait's `pgrep` probe cannot run (90.2-41, G-90.2-1-HELPER's restart
+//! half): live, the production spawner refused every probe on the blocking pool with
+//! `steamlaunch:nested-runtime`, `mac_pgrep` answered an error, and the quit wait read it as "Steam is
+//! still running" for the whole 30 s, silently.
+//!
+//! Each test replays a recorded `adoption` golden case through the scripted ports (`tests/common`), with
+//! the step's `spawns` replaced by the probe answers under test. Everything else the recording holds
+//! (flight, notice, emits, opens, the record) is still asserted by [`Scripted::finish`], so a spawn the
+//! Rust made beyond the scripted ones, or one it never made, fails the test.
+//!
+//! A capturing `log::Log` (as `gamelib-steaminstall`'s `log_hygiene.rs`) reads what reached gamelib.log.
+
+mod common;
+
+use std::fs;
+use std::sync::{Arc, Mutex, MutexGuard, Once};
+
+use common::{build_ctx, golden_root, load_family_in, FakeHome, GoldenCase, Scripted, SpawnRecord};
+use gamelib_steamlaunch::adoption::{self, AdoptionHost, AdoptionState, SteamfilesAcfParse};
+use gamelib_steamlaunch::direct::NoticeSeq;
+use gamelib_steamlaunch::ports::LaunchStoreName;
+use gamelib_steamlaunch::prod::SettingsSteamLibraries;
+use serde_json::{json, Value};
+
+const APP: &str = "900200";
+/// A recording whose Steam never quits: the pgrep answers are replaced, the notice emits are kept.
+const NEVER_QUITS: &str = "adoption--restart-steam-never-quits-probe-fails";
+/// A recording whose Steam quits: the relaunch, the unwatch and the page status are kept.
+const QUITS: &str = "adoption--restart-now-quits-and-relaunches";
+
+static RECORDS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static SERIAL: Mutex<()> = Mutex::new(());
+
+struct Capture;
+
+impl log::Log for Capture {
+    fn enabled(&self, _metadata: &log::Metadata) -> bool {
+        true
+    }
+    fn log(&self, record: &log::Record) {
+        let line = format!("{} {}", record.level(), record.args());
+        RECORDS.lock().unwrap_or_else(|e| e.into_inner()).push(line);
+    }
+    fn flush(&self) {}
+}
+
+/// Installs the capture logger once, takes the serial lock and clears what was captured so far.
+fn begin_test() -> MutexGuard<'static, ()> {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        static CAPTURE: Capture = Capture;
+        log::set_logger(&CAPTURE).expect("install the capture logger");
+        log::set_max_level(log::LevelFilter::Trace);
+    });
+    let guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    RECORDS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    guard
+}
+
+fn records() -> Vec<String> {
+    RECORDS.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+fn case(id: &str) -> GoldenCase {
+    let (cases, _) = load_family_in(&golden_root(), "adoption");
+    cases
+        .into_iter()
+        .find(|c| c.case == id)
+        .unwrap_or_else(|| panic!("the golden case {id} exists"))
+}
+
+fn spawn(argv: &[&str], timeout_ms: Option<u64>, reply: Value) -> SpawnRecord {
+    SpawnRecord {
+        argv: argv.iter().map(|a| a.to_string()).collect(),
+        class: "helper".to_string(),
+        timeout_ms,
+        reply,
+    }
+}
+
+fn steam_exit() -> SpawnRecord {
+    spawn(&["/usr/bin/open", "-g", "steam://exit"], None, Value::Null)
+}
+
+fn pgrep(reply: Value) -> SpawnRecord {
+    spawn(&["/usr/bin/pgrep", "-x", "steam_osx"], Some(2000), reply)
+}
+
+/// What the production spawner answered live on the blocking pool: no exit code, not timed out.
+fn unrun() -> Value {
+    json!({ "stdout": "", "stderr": "steamlaunch:nested-runtime", "timedOut": false })
+}
+
+fn running() -> Value {
+    json!({ "code": 0, "stdout": "4242\n", "stderr": "", "timedOut": false })
+}
+
+fn quit() -> Value {
+    json!({ "code": 1, "stdout": "", "stderr": "", "timedOut": false })
+}
+
+struct Outcome {
+    answer: String,
+    problems: Vec<String>,
+    record_kept: bool,
+}
+
+/// Restart Steam now over the recorded case `id`, its step's spawns replaced by `spawns`.
+fn restart_now(id: &str, spawns: Vec<SpawnRecord>) -> Outcome {
+    let mut case = case(id);
+    case.steps[0].spawns = spawns;
+    let home = FakeHome::for_case(&case);
+    for (relative, content) in &case.seed.files {
+        let path = relative
+            .split('/')
+            .fold(home.path().to_path_buf(), |path, part| path.join(part));
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir).expect("create the seed directory");
+        }
+        fs::write(&path, home.expand_text(content)).expect("write the seed file");
+    }
+    let scripted = Scripted::new(&case, &home);
+    let ctx = build_ctx(&case, &scripted, &home);
+    let steam_path = home.expand(&case.seed.config["settings"]["defaultSteamPath"]);
+    let host = AdoptionHost {
+        state: Arc::new(AdoptionState::new()),
+        notice_seq: Arc::new(NoticeSeq::new()),
+        libraries: Arc::new(SettingsSteamLibraries::new(Box::new(move || {
+            steam_path.as_str().map(str::to_string)
+        }))),
+        acf: Arc::new(SteamfilesAcfParse),
+        system_root: None,
+    };
+    scripted.begin(&case.steps[0]);
+    let answer = adoption::restart_now(&ctx, &host, APP).as_str().to_string();
+    let mut problems = scripted.finish().err().unwrap_or_default();
+    // The one thing the recording says about the pending record: it is cleared on a relaunch only.
+    let record_kept = scripted
+        .store(LaunchStoreName::PendingAdoption)
+        .contains_key(APP);
+    problems.retain(|p| !p.is_empty());
+    Outcome {
+        answer,
+        problems,
+        record_kept,
+    }
+}
+
+/// The wait's recorded length: one probe per 500 ms up to the 30 s bound.
+fn probes_in_the_bound() -> usize {
+    let recorded = case(NEVER_QUITS);
+    recorded.steps[0]
+        .spawns
+        .iter()
+        .filter(|s| s.argv.iter().any(|a| a.ends_with("pgrep")))
+        .count()
+}
+
+/// The three of the live defect: a probe that cannot run ends the wait after three probes, not the 30 s
+/// worth, relaunches nothing, keeps the record, answers the existing `quit-timeout` word with the
+/// existing notice (D-15), and says why in gamelib.log.
+#[test]
+fn restart_now_with_a_probe_that_cannot_run_ends_after_three_probes_and_keeps_the_record() {
+    let _serial = begin_test();
+    let out = restart_now(
+        NEVER_QUITS,
+        vec![steam_exit(), pgrep(unrun()), pgrep(unrun()), pgrep(unrun())],
+    );
+    // The scripted spawns are exactly the three probes: a fourth is "no further spawn", a missing one
+    // "never ran it", and `opens` is empty (the recording holds no relaunch).
+    assert!(out.problems.is_empty(), "{:#?}", out.problems);
+    assert_eq!(out.answer, "quit-timeout");
+    assert!(out.record_kept, "the pending record stays");
+    let lines = records();
+    let said = lines
+        .iter()
+        .find(|l| l.starts_with("WARN") && l.contains("probe-failed"))
+        .unwrap_or_else(|| panic!("a WARN line says probe-failed: {lines:#?}"));
+    assert!(
+        said.contains("steamlaunch:nested-runtime"),
+        "it names the cause: {said}"
+    );
+}
+
+/// The probe says Steam quit: relaunch once through the opener, clear the record.
+#[test]
+fn restart_now_relaunches_once_when_steam_quits() {
+    let _serial = begin_test();
+    let out = restart_now(QUITS, vec![steam_exit(), pgrep(running()), pgrep(quit())]);
+    assert!(out.problems.is_empty(), "{:#?}", out.problems);
+    assert_eq!(out.answer, "relaunched");
+    assert!(!out.record_kept, "a relaunch clears the record");
+    assert!(
+        !records().iter().any(|l| l.contains("probe-failed")),
+        "{:#?}",
+        records()
+    );
+}
+
+/// Steam keeps running to the bound: the TS rule, no relaunch, `quit-timeout`.
+#[test]
+fn restart_now_keeps_waiting_while_steam_runs() {
+    let _serial = begin_test();
+    let mut spawns = vec![steam_exit()];
+    spawns.extend((0..probes_in_the_bound()).map(|_| pgrep(running())));
+    let out = restart_now(NEVER_QUITS, spawns);
+    assert!(out.problems.is_empty(), "{:#?}", out.problems);
+    assert_eq!(out.answer, "quit-timeout");
+    assert!(out.record_kept);
+}
+
+/// "Three consecutive" means consecutive: a probe that ran resets the count, so two unrun probes, a
+/// running one and two more unrun probes do not end the wait, and Steam quitting afterwards relaunches.
+#[test]
+fn restart_now_counts_only_consecutive_unrun_probes() {
+    let _serial = begin_test();
+    let out = restart_now(
+        QUITS,
+        vec![
+            steam_exit(),
+            pgrep(unrun()),
+            pgrep(unrun()),
+            pgrep(running()),
+            pgrep(unrun()),
+            pgrep(unrun()),
+            pgrep(quit()),
+        ],
+    );
+    assert!(out.problems.is_empty(), "{:#?}", out.problems);
+    assert_eq!(out.answer, "relaunched");
+    assert!(!out.record_kept);
+}
