@@ -6,14 +6,18 @@
  *
  * The real i18next is used, over the shipped en catalog, because the backend jest project's key-echo mock
  * (`src/backend/__mocks__/i18next.ts`) cannot see escaping. The test drives the pure `drmSwitchRefusalText`, which
- * `prepareDrmBottleForCrossover` passes straight to `showEngineDialog` (notify body and MESSAGE frame), so it needs no
+ * `prepareDrmBottleForCrossover` passes straight to `showEngineDialog` (notify body and MESSAGE frame), and
+ * `exitedBeforeStartText` (the exited-before-start notice, quick 261206-cqj), so it needs no
  * module mocks (backend-di-ceilings, quick 261205-01l).
  */
 import i18next from 'i18next'
 import Backend from 'i18next-fs-backend/cjs'
 import { join } from 'path'
 import { i18nextLanguageOptions, localeFileSegments } from 'common/languages'
-import { drmSwitchRefusalText } from '../gameEngineDialogs'
+import {
+  drmSwitchRefusalText,
+  exitedBeforeStartText
+} from '../gameEngineDialogs'
 
 // The backend jest project shadows i18next with a key-echoing mock; escaping needs the real one.
 jest.unmock('i18next')
@@ -80,5 +84,17 @@ describe('prepareDrmBottleForCrossover refusals show the game title as written',
     expect(body).toBe(expected)
     expect(body).not.toContain('&#')
     expect(body).not.toContain('&amp;')
+  })
+})
+
+describe('the exited-before-start notice shows the game title as written (261206-cqj)', () => {
+  it('renders the title and body from the en catalog without escaping', () => {
+    const { title, body } = exitedBeforeStartText(T)
+
+    expect(title).toBe("Game didn't start")
+    expect(body).toBe(
+      "Baldur's Gate 3 / Director's Cut exited before it started. Check the launch log (Settings > Logs)."
+    )
+    expect(body).not.toContain('&#')
   })
 })

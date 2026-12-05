@@ -812,6 +812,7 @@ describe('bottleProcessMonitor.ts', () => {
       handle?.launcherExited()
       await flushMicrotasks()
       expect(onStopped).toHaveBeenCalledTimes(1)
+      expect(onStopped).toHaveBeenCalledWith('launcher-exited-before-match')
       expect(statusesFor('38410')).toEqual(['launching', 'done'])
       expect(
         mockedLogInfo.mock.calls.some((c) =>
@@ -1569,6 +1570,123 @@ describe('bottleProcessMonitor.ts', () => {
         (c) => c[1].status
       )
       expect(statuses).toEqual(['launching', 'playing', 'done'])
+      jest.useRealTimers()
+    })
+  })
+
+  // Quick 261206-cqj: onStopped carries why the monitor stopped, so the bridge
+  // launch can tell "never started" from "ran and quit".
+  describe('stop reason (261206-cqj)', () => {
+    const startBridge = (onStopped: (reason: string) => void) =>
+      startBottleProcessMonitor(spawnDeps, {
+        appId: '38410',
+        installPath,
+        bottleDir,
+        kind: 'bridge',
+        onStopped
+      })
+    const empty = { code: 0, stdout: '', stderr: '' }
+
+    test('launcher exited, nothing ever matched: launcher-exited-before-match', async () => {
+      const onStopped = jest.fn()
+      mockedSpawnAsync.mockResolvedValue(empty)
+      jest.useFakeTimers()
+      const handle = startBridge(onStopped)
+      handle?.launcherExited()
+      await flushMicrotasks()
+      expect(onStopped).toHaveBeenCalledTimes(1)
+      expect(onStopped).toHaveBeenCalledWith('launcher-exited-before-match')
+      expect(jest.getTimerCount()).toBe(0)
+      jest.useRealTimers()
+    })
+
+    test('the game ran and then quit: game-gone', async () => {
+      const onStopped = jest.fn()
+      mockedSpawnAsync.mockResolvedValue({
+        code: 0,
+        stdout: matchedPsLine,
+        stderr: ''
+      })
+      jest.useFakeTimers()
+      startBridge(onStopped)
+      await jest.advanceTimersByTimeAsync(1500)
+      await flushMicrotasks()
+      mockedSpawnAsync.mockResolvedValue(empty)
+      await jest.advanceTimersByTimeAsync(1500)
+      await flushMicrotasks()
+      expect(onStopped).toHaveBeenCalledTimes(1)
+      expect(onStopped).toHaveBeenCalledWith('game-gone')
+      expect(jest.getTimerCount()).toBe(0)
+      jest.useRealTimers()
+    })
+
+    test('20 consecutive ps failures: ps-unavailable, after onUnavailable', async () => {
+      const order: string[] = []
+      mockedSpawnAsync.mockRejectedValue(new Error('ps wedged'))
+      jest.useFakeTimers()
+      startBottleProcessMonitor(spawnDeps, {
+        appId: '38410',
+        installPath,
+        bottleDir,
+        kind: 'bridge',
+        onUnavailable: () => order.push('unavailable'),
+        onStopped: (reason) => order.push(`stopped:${reason}`)
+      })
+      for (let i = 0; i < 25; i++) {
+        await jest.advanceTimersByTimeAsync(1500)
+        await flushMicrotasks()
+      }
+      expect(order).toEqual(['unavailable', 'stopped:ps-unavailable'])
+      expect(jest.getTimerCount()).toBe(0)
+      jest.useRealTimers()
+    })
+
+    test('launcher hands off to a game process inside the install root: the match is recorded, never launcher-exited-before-match', async () => {
+      const onStopped = jest.fn()
+      mockedSpawnAsync.mockResolvedValue({
+        code: 0,
+        stdout: matchedPsLine,
+        stderr: ''
+      })
+      jest.useFakeTimers()
+      const handle = startBridge(onStopped)
+      handle?.launcherExited()
+      await flushMicrotasks()
+      expect(onStopped).not.toHaveBeenCalled()
+
+      mockedSpawnAsync.mockResolvedValue(empty)
+      await jest.advanceTimersByTimeAsync(1500)
+      await flushMicrotasks()
+      expect(onStopped).toHaveBeenCalledTimes(1)
+      expect(onStopped).toHaveBeenCalledWith('game-gone')
+      expect(jest.getTimerCount()).toBe(0)
+      jest.useRealTimers()
+    })
+
+    test('user Stop or the launch deadline stops the monitor first: onStopped never fires', async () => {
+      const onStopped = jest.fn()
+      mockedSpawnAsync.mockResolvedValue(empty)
+      jest.useFakeTimers()
+      const handle = startBridge(onStopped)
+      stopBottleProcessMonitor('38410')
+      handle?.launcherExited()
+      await flushMicrotasks()
+      expect(onStopped).not.toHaveBeenCalled()
+      expect(jest.getTimerCount()).toBe(0)
+      jest.useRealTimers()
+    })
+
+    test('a second launch superseded this one: launcherExited() on the old handle never calls onStopped', async () => {
+      const firstStopped = jest.fn()
+      mockedSpawnAsync.mockResolvedValue(empty)
+      jest.useFakeTimers()
+      const first = startBridge(firstStopped)
+      startBridge(jest.fn())
+      first?.launcherExited()
+      await flushMicrotasks()
+      expect(firstStopped).not.toHaveBeenCalled()
+      __stopAllBottleProcessMonitors()
+      expect(jest.getTimerCount()).toBe(0)
       jest.useRealTimers()
     })
   })
