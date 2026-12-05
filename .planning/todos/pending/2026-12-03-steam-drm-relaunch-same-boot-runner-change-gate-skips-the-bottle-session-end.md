@@ -1,12 +1,11 @@
 ---
 created: 2026-12-03T22:00:00.000Z
-title: "Steam DRM-mode relaunch in one boot: the runner-change gate before endBottleSession may skip the wineserver stop (same shape as the Gothic Remake relaunch bug)"
+title: "Steam bridge relaunch after a probe, two gaps left (DRM-mode gap fixed 2026-12-06): a built-in-engine (fallback) launch after the probe is unchecked, and a client that exits before any process matches fails silently"
 area: steam
 files:
-  - src/backend/storeManagers/steam/bridge/drm/drmLaunchSetup.ts (the `getRunner(appId)?.runner.runnerDir !== runner.runnerDir` gate, ~line 470, around endBottleSession)
-  - src/backend/storeManagers/steam/gameBridgeLaunch.ts (the DRM branch runs prepareDrmBottleForCrossover, not selectLaunchEngine)
-  - src/backend/storeManagers/steam/gameLaunchOverlay.ts (prepareTcpOverlay: the fixed non-DRM site, for comparison)
-  - src/backend/storeManagers/steam/bottleProcessMonitor.ts (the silent 'launcher exited before any game process matched' stop, ~line 620)
+  - src/backend/storeManagers/steam/gameLaunchOverlay.ts (prepareTcpOverlay: the `!fallbackEngine` stock stop; item 2 is the fallback branch it skips)
+  - src/backend/storeManagers/steam/bottleProcessMonitor.ts (the silent 'launcher exited before any game process matched' stop, ~line 620; item 3)
+  - src/backend/storeManagers/steam/bridge/drm/drmLaunchSetup.ts (item 1, FIXED in b0f4e08ee; listed for reference only)
 severity: medium
 platform: macos
 ready: live-gate
@@ -21,24 +20,22 @@ WINEMSYNC=1 (the macOS default) that meets that server exits 1 at once. `prepare
 when the overlay runner changed, which is true for launch 1 of a boot and false afterwards (the registry entry outlives
 the game). The fix stops the stock wineserver on every CrossOver launch there.
 
-Three related gaps were left alone on purpose. None is reproduced.
+Three related gaps were left alone on purpose. None is reproduced. Item 1 is resolved (2026-12-06); items 2 and 3
+remain open.
 
-### 1. DRM-mode relaunch (the one this todo is named for)
+### 1. DRM-mode relaunch: RESOLVED 2026-12-06
 
-`drmLaunchSetup.ts` has the same shape: `endBottleSession(...)` runs only inside
-`if (getRunner(appId)?.runner.runnerDir !== runner.runnerDir)`, and `registerRunner` sits inside the same branch. After
-the first DRM launch of a boot the registered runner matches, so the stop is skipped on a relaunch. Whether that bites
-depends on whether anything boots a non-msync wineserver in the DRM bottle before the client spawns. The DRM branch of
-`gameBridgeLaunch.ts` does not call `selectLaunchEngine`; it runs its own CrossOver check
-(`prepareDrmBottleForCrossover`), and I did not read whether that boots a stock wineserver. The 56-01 note in the code
-says the stop exists so a stock wineserver does not meet the first clone launch (D-11), which is a runner-change
-reason, not the probe reason.
+Debug session `steam-drm-relaunch-same-boot` (`.planning/debug/resolved/steam-drm-relaunch-same-boot.md`), fix commit
+`b0f4e08ee`. The suspicion held: `drmLaunchSetup.ts` ran `endBottleSession` and `registerRunner` only inside
+`if (getRunner(appId)?.runner.runnerDir !== runner.runnerDir)`, and the DRM branch of `gameBridgeLaunch.ts` runs the same
+Rust `wine --demo-status` probe on every launch (`preflightCrossover`), which boots the bottle's stock wineserver
+without the launch's sync env. The registry entry outlives the game, so the stop ran only on launch 1 of a boot. The fix
+stops the stock wineserver on every DRM launch (new `endStockBottleSession` dep, undefined bin dir) and keeps the
+previous-runner stop conditional, as in `a947febd2`.
 
-Check first: launch a DRM-mode title, quit it in-game, press Play again in the same boot, and look in
-`~/Library/Logs/GameLib/gamelib.log` for the `endPerGameBridgeBottleSessionWith: wineserver -k` line (or the DRM
-equivalent) before the second launch's wine spawn, and for `launcher exited before any game process matched`. If the
-relaunch works, close this item and record why; if it fails, the fix is the same as `a947febd2`: stop the stock
-wineserver unconditionally, keep the previous-runner stop conditional.
+Live-confirmed 2026-12-06 on Grim Dawn (219990): the same-boot relaunch logged the stop line before `drm setup ready`,
+matched `grim dawn.exe`, and never logged `launcher exited before any game process matched`. Caveat: there was no
+pre-fix live repro, so that the relaunch failed before the fix rests on the code reading plus the Gothic Remake twin.
 
 ### 2. Built-in-engine (fallback) launches after a probe
 
