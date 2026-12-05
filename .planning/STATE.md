@@ -6,10 +6,10 @@ current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: verifying
 stopped_at: Completed 90.2-29-PLAN.md (live gate failed 3/6)
-last_updated: "2026-12-05T19:30:31.568Z"
-last_activity: 2026-12-05
+last_updated: "2026-12-05T19:53:07.542Z"
+last_activity: 2026-12-06
 last_activity_desc: 90.2-29 live gate failed 3/6; gap closure pending
-state_head: a5285861ffab7b36d34bbe27cd061c31da88c7d5
+state_head: 6191e9a22239da2d7125ae1ab0a52580b1ea03b6
 progress:
   total_phases: 26
   completed_phases: 23
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
 Plan: 29 of 29
 Status: All 29 plans executed — live gate FAILED 3/6 (Gate (90.2): failed, D-12 not passed); gap closure needed before verification
-Last activity: 2026-12-06 - Completed quick task 261206-bns: deep-blue rounded-square macOS app icon (variant C)
+Last activity: 2026-12-06 - Completed quick task 261206-boy: Steam route verdict refuses an appId past u32 before any read
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1902,6 +1902,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261205-ugd | Retire the bundled Steam bridge knownBad list (known-bad = drm-wrapped only) | 2026-12-05 | 2af6af130 | — | [261205-ugd-retire-the-bundled-steam-bridge-knownbad](./quick/261205-ugd-retire-the-bundled-steam-bridge-knownbad/) |
 | 261205-vgs | Steam enrich: fetch once, retry only the merge on stale | 2026-12-05 | 2871186a4 | — | [261205-vgs-steam-enrich-fetch-once-retry-only-the-m](./quick/261205-vgs-steam-enrich-fetch-once-retry-only-the-m/) |
 | 261206-bns | Deep-blue rounded-square macOS app icon (variant C) so macOS 26 stops boxing it in grey | 2026-12-06 | a5285861f | — | [261206-bns-give-the-macos-app-icon-a-deep-blue-roun](./quick/261206-bns-give-the-macos-app-icon-a-deep-blue-roun/) |
+| 261206-boy | Steam route verdict refuses an appId past u32 before any read | 2026-12-06 | 090ea35f7 | — | [261206-boy-steam-route-verdict-refuses-an-appid-pas](./quick/261206-boy-steam-route-verdict-refuses-an-appid-pas/) |
 
 ## Deferred Items
 
