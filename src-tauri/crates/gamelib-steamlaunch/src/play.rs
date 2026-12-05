@@ -194,6 +194,18 @@ fn route_json(route: &LaunchRoute) -> Value {
     }
 }
 
+/// The route's wire kind, for the launch line (a name only: no bottle, phase or pre-flight detail).
+fn route_kind(route: &LaunchRoute) -> &'static str {
+    match route {
+        LaunchRoute::Native => "native",
+        LaunchRoute::BottleMonitorLive { .. } => "bottle-monitor-live",
+        LaunchRoute::Bridge { .. } => "bridge",
+        LaunchRoute::BottleSetupRequired => "bottle-setup-required",
+        LaunchRoute::BottledSteam => "bottled-steam",
+        LaunchRoute::CrossoverRequired { .. } => "crossover-required",
+    }
+}
+
 /// What a Play answered.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PlayAnswer {
@@ -290,15 +302,31 @@ fn once_without_steam(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<
             );
             Ran::Done(false)
         }
-        DirectLaunchVerdict::Bridge(input) => handoff(input),
+        DirectLaunchVerdict::Bridge(input) => {
+            log::info!(
+                "SteamGame: launching appId {app_id} without Steam (one-shot): bridge install; handing the launch to the bridge"
+            );
+            handoff(input)
+        }
         DirectLaunchVerdict::Answered(Verdict::Applies { .. }) => {
+            log::info!("SteamGame: launching appId {app_id} without Steam (one-shot)");
             match host.terminals.launch_without_steam(ctx, app_id) {
                 DirectLaunchOutcome::Started => Ran::Done(true),
                 DirectLaunchOutcome::NotStarted => Ran::Done(false),
                 // The TS `launchWithoutSteam` ran the normal Steam launch when the qualifying verdict
                 // had no launch binary by the time it launched; kept as it was (D-18).
-                DirectLaunchOutcome::ViaSteam { .. } => launch(ctx, host, app_id)?,
-                DirectLaunchOutcome::Bridge(input) => handoff(input),
+                DirectLaunchOutcome::ViaSteam { reason } => {
+                    log::info!(
+                        "SteamGame: appId {app_id}: one-shot launch without Steam fell back to the Steam launch ({reason})"
+                    );
+                    launch(ctx, host, app_id)?
+                }
+                DirectLaunchOutcome::Bridge(input) => {
+                    log::info!(
+                        "SteamGame: appId {app_id}: one-shot launch without Steam handed the launch to the bridge"
+                    );
+                    handoff(input)
+                }
             }
         }
     };
@@ -489,11 +517,20 @@ fn run_dispatch(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, S
 /// not started false, nothing to launch without Steam runs the normal Steam launch, and a bridge
 /// install goes to the TS bridge arm.
 fn without_steam(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String> {
+    log::info!("SteamGame: launching appId {app_id} without Steam (per-game setting)");
     Ok(match host.terminals.launch_without_steam(ctx, app_id) {
         DirectLaunchOutcome::Started => Ran::Done(true),
         DirectLaunchOutcome::NotStarted => Ran::Done(false),
-        DirectLaunchOutcome::ViaSteam { .. } => return launch(ctx, host, app_id),
+        DirectLaunchOutcome::ViaSteam { reason } => {
+            log::info!(
+                "SteamGame: appId {app_id}: launch without Steam fell back to the Steam launch ({reason})"
+            );
+            return launch(ctx, host, app_id);
+        }
         DirectLaunchOutcome::Bridge(input) => {
+            log::info!(
+                "SteamGame: appId {app_id}: launch without Steam handed the launch to the bridge"
+            );
             Ran::Handoff(Handoff::WithoutSteam { input, once: false })
         }
     })
@@ -509,7 +546,15 @@ fn launch(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String>
     // D-51-07: before any routing decision reads the persisted verdict.
     route::clear_stale_bridge_verdict(ctx, app_id);
     host.enricher.ensure_platforms_captured(ctx, app_id);
-    Ok(match route::launch_route(ctx, &host.route, app_id)? {
+    let routed = route::launch_route(ctx, &host.route, app_id)?;
+    if !matches!(routed, LaunchRoute::Native) {
+        // The native route logs its own `steam://` line.
+        log::info!(
+            "SteamGame: launching appId {app_id} via the {} route",
+            route_kind(&routed)
+        );
+    }
+    Ok(match routed {
         LaunchRoute::Native => native(ctx, host, app_id)?,
         // quick/261024-gvu: a live bottle or bridge monitor keeps owning the status.
         LaunchRoute::BottleMonitorLive { .. } => Ran::Done(true),

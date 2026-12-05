@@ -9,6 +9,7 @@
 //! the callback the direct launch handed the (fake) funnel, waits until the follow has left the registry,
 //! and compares the `gameStatusUpdate` frames it saw.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Once};
@@ -16,10 +17,14 @@ use std::time::{Duration, Instant};
 
 use gamelib_core::shutdown::Shutdown;
 use gamelib_i18n::Catalog;
+use gamelib_steamlaunch::adoption::PlayGate;
 use gamelib_steamlaunch::direct::{
-    self, DirectExit, DirectGames, DirectHost, DirectRun, FollowHost, KnownFixDrm, LaunchPics,
-    LaunchPlan, NoticeSeq, OnDirectExit, SteamBottle,
+    self, BridgeHandoff, DirectExit, DirectGames, DirectHost, DirectLaunchKind,
+    DirectLaunchOutcome, DirectLaunchVerdict, DirectRun, FollowHost, KnownFixDrm, LaunchPics,
+    LaunchPlan, NoticeSeq, OnDirectExit, SteamBottle, Verdict, Warning,
 };
+use gamelib_steamlaunch::enrich::{Enricher, KnownFixMacArch, MetadataWrite};
+use gamelib_steamlaunch::play::{self, AdoptedFlights, PlayHost, PlayTerminals};
 use gamelib_steamlaunch::ports::{
     AuthTrigger, Clock, EngineOps, FileStat, Files, FlightBegin, Flights, Frontend, GameSpawn,
     GameStarted, InstallOps, LaunchCtx, LaunchOwner, LaunchPaths, LaunchStore, LaunchStoreName,
@@ -27,6 +32,9 @@ use gamelib_steamlaunch::ports::{
     SpawnOutput, SpawnRequest, StampedKill, SteamWindow, StoreEnrich,
 };
 use gamelib_steamlaunch::procscan::ProcFacts;
+use gamelib_steamlaunch::route::{
+    AuthLease, BottleMonitors, LeaseRelease, RouteHost, SteamBottleFacts,
+};
 use gamelib_steamlaunch::stop::{
     self, PhaseResult, SteamLibraries, StopHost, StopPhase, TrackedRuns,
 };
@@ -79,6 +87,15 @@ fn install_logger() {
     });
 }
 
+/// The captured lines that name `app_id` (each test has its own appId, so tests share the logger).
+fn lines_for(app_id: &str) -> Vec<String> {
+    locked(&RECORDS)
+        .iter()
+        .filter(|l| l.contains(app_id))
+        .cloned()
+        .collect()
+}
+
 // ---------------------------------------------------------------------------------------------
 // The scripted world
 // ---------------------------------------------------------------------------------------------
@@ -100,6 +117,8 @@ struct World {
     statuses: Mutex<Vec<String>>,
     channels: Mutex<Vec<String>>,
     exits: Mutex<Vec<OnDirectExit>>,
+    /// The appIds whose per-game "Launch without Steam" setting is on.
+    setting_on: Mutex<HashSet<String>>,
     shutdown: Shutdown,
 }
 
@@ -122,6 +141,7 @@ impl World {
             statuses: Mutex::new(Vec::new()),
             channels: Mutex::new(Vec::new()),
             exits: Mutex::new(Vec::new()),
+            setting_on: Mutex::new(HashSet::new()),
             shutdown: Shutdown::new(),
         })
     }
@@ -210,16 +230,16 @@ impl AuthTrigger for World {
 
 impl Flights for World {
     fn begin(&self, _runner: &str, _app_name: &str) -> Result<FlightBegin, String> {
-        Err("world:flights".to_string())
+        Ok(FlightBegin::Lead("flight-1".to_string()))
     }
     fn wait(&self, _join_id: &str) -> Result<Value, String> {
         Err("world:flights".to_string())
     }
     fn end(&self, _flight_id: &str, _result: Value) -> bool {
-        false
+        true
     }
     fn adopt_guard(&self, _flight_id: &str) -> Result<String, String> {
-        Err("world:flights".to_string())
+        Ok("guard".to_string())
     }
 }
 
@@ -267,13 +287,18 @@ impl NetworkState for World {
 
 impl ProcSpawn for World {
     fn spawn(&self, req: SpawnRequest) -> SpawnOutput {
-        // Only `ps` runs here. Each scan lists the scripted pids inside the folder, Steam and a launcher
-        // outside it.
-        assert!(
-            req.argv.first().is_some_and(|a| a == "/bin/ps"),
-            "unexpected spawn {:?}",
-            req.argv
-        );
+        // `ps` lists the scripted pids (the Steam route also opens its `steam://` URL through `open`).
+        if req.argv.first().is_none_or(|a| a != "/bin/ps") {
+            assert!(
+                req.argv.first().is_some_and(|a| a == "/usr/bin/open"),
+                "unexpected spawn {:?}",
+                req.argv
+            );
+            return SpawnOutput {
+                code: Some(0),
+                ..SpawnOutput::default()
+            };
+        }
         let n = self.scan_count.fetch_add(1, Ordering::SeqCst);
         let folder = folder_of("");
         let mut out = format!(
@@ -324,8 +349,10 @@ impl LaunchStore for World {
     fn global_settings(&self) -> Option<Value> {
         None
     }
-    fn game_settings(&self, _app_id: &str) -> Option<Value> {
-        None
+    fn game_settings(&self, app_id: &str) -> Option<Value> {
+        locked(&self.setting_on)
+            .contains(app_id)
+            .then(|| json!({ "launchWithoutSteam": true }))
     }
     fn bridge_record(&self, _app_id: &str) -> Option<Value> {
         None
@@ -427,6 +454,57 @@ impl SteamBottle for World {
     }
 }
 
+impl MetadataWrite for World {
+    fn set_if_unchanged(
+        &self,
+        _app_id: &str,
+        _expected: Option<&Value>,
+        _entry: Value,
+        _now_ms: u64,
+    ) -> Result<bool, String> {
+        Ok(false)
+    }
+}
+
+impl KnownFixMacArch for World {
+    fn mac_arch(&self, _app_id: &str) -> Result<Option<Value>, String> {
+        Ok(None)
+    }
+}
+
+impl SteamBottleFacts for World {
+    fn is_ready(&self, _ctx: &LaunchCtx) -> bool {
+        false
+    }
+    fn crossover_installed(&self, _ctx: &LaunchCtx) -> bool {
+        false
+    }
+    fn wine_bin_hints(&self) -> Vec<String> {
+        Vec::new()
+    }
+    fn wine_version(&self) -> Option<Value> {
+        None
+    }
+}
+
+impl BottleMonitors for World {
+    fn phase(&self, _app_id: &str) -> Option<String> {
+        None
+    }
+}
+
+impl AuthLease for World {
+    fn acquire(&self, _reason: &str, _app_id: &str) -> Result<LeaseRelease, String> {
+        Err("signed-out".to_string())
+    }
+}
+
+impl AdoptedFlights for World {
+    fn is_adopted(&self, _flight_id: &str, _runner: &str, _app_id: &str) -> bool {
+        false
+    }
+}
+
 fn ctx(world: &Arc<World>) -> LaunchCtx {
     LaunchCtx {
         owner: world.clone(),
@@ -519,10 +597,14 @@ fn rig(app_id: &str, scans: Vec<Vec<u32>>, claims: Vec<bool>) -> Rig {
 impl Rig {
     /// Launches `app_id` without Steam (the world's `games` keeps the exit callback).
     fn launch(&self, app_id: &str) {
+        self.launch_with_args(app_id, Vec::new());
+    }
+
+    fn launch_with_args(&self, app_id: &str, args: Vec<String>) {
         let folder = folder_of(app_id);
         let launch = LaunchPlan {
             binary_path: Some(format!("{folder}/Game.app/Contents/MacOS/Game")),
-            args: Vec::new(),
+            args,
             working_dir: None,
         };
         assert!(direct::launch_mac_native_without_steam(
@@ -741,4 +823,279 @@ fn steam_route_launch_through_a_launcher_shows_playing_when_the_game_starts_from
     started.wait_decided();
     rig.wait_follow_over("910009");
     assert_eq!(rig.world.statuses(), vec!["launching", "playing", "done"]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The launch and watch lines (Task 2)
+// ---------------------------------------------------------------------------------------------
+
+/// What the test's [`PlayTerminals`] answers a Launch-without-Steam for an appId.
+#[derive(Clone, Copy)]
+enum Answer {
+    Started,
+    ViaSteam,
+    Bridge,
+}
+
+/// Play's hand-offs over the world: the adoption gate proceeds, the launch watch is the real one, and
+/// the direct launch answers per appId (`Started` runs the real `launch_mac_native_without_steam`).
+struct Terminals {
+    rig: Arc<Rig>,
+    answers: Mutex<HashMap<String, Answer>>,
+}
+
+impl Terminals {
+    fn answer(&self, app_id: &str) -> Answer {
+        locked(&self.answers)
+            .get(app_id)
+            .copied()
+            .unwrap_or(Answer::Started)
+    }
+}
+
+fn handoff_of(app_id: &str) -> BridgeHandoff {
+    BridgeHandoff {
+        app_id: app_id.to_string(),
+        host: "darwin".to_string(),
+        install_path: folder_of(app_id),
+        buildid: "1".to_string(),
+    }
+}
+
+impl PlayTerminals for Terminals {
+    fn adoption_gate(&self, _ctx: &LaunchCtx, _app_id: &str) -> Result<PlayGate, String> {
+        Ok(PlayGate::Proceed)
+    }
+    fn launch_watch(&self, ctx: &LaunchCtx, app_id: &str) {
+        watch::start_watch(ctx, &self.rig.watch, app_id, quick()).wait_decided();
+    }
+    fn direct_verdict(&self, _ctx: &LaunchCtx, app_id: &str) -> DirectLaunchVerdict {
+        match self.answer(app_id) {
+            Answer::Bridge => DirectLaunchVerdict::Bridge(handoff_of(app_id)),
+            _ => DirectLaunchVerdict::Answered(Verdict::Applies {
+                kind: DirectLaunchKind::MacNative,
+                warning: Warning::None,
+                launch: LaunchPlan::default(),
+            }),
+        }
+    }
+    fn launch_without_steam(&self, ctx: &LaunchCtx, app_id: &str) -> DirectLaunchOutcome {
+        match self.answer(app_id) {
+            Answer::Started => {
+                let folder = folder_of(app_id);
+                let launch = LaunchPlan {
+                    binary_path: Some(format!("{folder}/Game.app/Contents/MacOS/Game")),
+                    args: Vec::new(),
+                    working_dir: None,
+                };
+                if direct::launch_mac_native_without_steam(
+                    ctx,
+                    &self.rig.host,
+                    app_id,
+                    &folder,
+                    &launch,
+                ) {
+                    DirectLaunchOutcome::Started
+                } else {
+                    DirectLaunchOutcome::NotStarted
+                }
+            }
+            Answer::ViaSteam => DirectLaunchOutcome::ViaSteam {
+                reason: "no launch binary".to_string(),
+            },
+            Answer::Bridge => DirectLaunchOutcome::Bridge(handoff_of(app_id)),
+        }
+    }
+}
+
+/// A Play host over the world with `answers` for the direct launch.
+fn play_host(rig: &Arc<Rig>, answers: &[(&str, Answer)]) -> PlayHost {
+    let world = &rig.world;
+    let route = Arc::new(RouteHost {
+        known_fix_drm: world.clone(),
+        steam_bottle: world.clone(),
+        bottle: world.clone(),
+        monitors: world.clone(),
+        lease: world.clone(),
+        shim64_path: PathBuf::from("/nonexistent-public/steam_api64.dll"),
+    });
+    let terminals = Terminals {
+        rig: rig.clone(),
+        answers: Mutex::new(answers.iter().map(|(id, a)| (id.to_string(), *a)).collect()),
+    };
+    PlayHost {
+        enricher: Arc::new(Enricher::new(world.clone(), world.clone())),
+        route,
+        terminals: Arc::new(terminals),
+        adopted: world.clone(),
+    }
+}
+
+fn has(lines: &[String], needle: &str) -> bool {
+    lines.iter().any(|l| l.contains(needle))
+}
+
+/// Each launch route writes one launch line naming the route and the appId: the Steam route, the
+/// Launch-without-Steam setting (started, falling back to Steam, handed to the bridge) and the one-shot.
+#[test]
+fn every_launch_route_logs_its_launch() {
+    let rig = Arc::new(rig("920001", vec![vec![]], vec![false]));
+    let host = play_host(
+        &rig,
+        &[
+            ("920003", Answer::ViaSteam),
+            ("920004", Answer::Bridge),
+            ("920006", Answer::Bridge),
+        ],
+    );
+    for id in ["920002", "920003", "920004"] {
+        locked(&rig.world.setting_on).insert(id.to_string());
+    }
+    for id in ["920001", "920002", "920003", "920004"] {
+        play::play(&rig.ctx, &host, id, None).expect("play answers");
+    }
+    for id in ["920005", "920006"] {
+        play::launch_without_steam_once(&rig.ctx, &host, id).expect("one-shot answers");
+    }
+
+    // The Steam route (the setting is off).
+    let steam = lines_for("920001");
+    assert!(
+        has(
+            &steam,
+            "launching appId 920001 via steam://rungameid/920001"
+        ),
+        "{steam:?}"
+    );
+    // The setting, started.
+    let started = lines_for("920002");
+    assert!(has(
+        &started,
+        "launching appId 920002 without Steam (per-game setting)"
+    ));
+    assert!(has(
+        &started,
+        "launch without Steam started for appId 920002"
+    ));
+    // The setting, falling back to Steam: the fallback and its reason, then the Steam route's line.
+    let fell = lines_for("920003");
+    assert!(
+        has(&fell, "fell back to the Steam launch (no launch binary)"),
+        "{fell:?}"
+    );
+    assert!(has(
+        &fell,
+        "launching appId 920003 via steam://rungameid/920003"
+    ));
+    // The setting, bridge hand-back.
+    let bridged = lines_for("920004");
+    assert!(
+        has(
+            &bridged,
+            "launch without Steam handed the launch to the bridge"
+        ),
+        "{bridged:?}"
+    );
+    // The one-shot, started and handed to the bridge.
+    let once = lines_for("920005");
+    assert!(
+        has(&once, "launching appId 920005 without Steam (one-shot)"),
+        "{once:?}"
+    );
+    assert!(has(&once, "launch without Steam started for appId 920005"));
+    let once_bridge = lines_for("920006");
+    assert!(
+        has(
+            &once_bridge,
+            "(one-shot): bridge install; handing the launch to the bridge"
+        ),
+        "{once_bridge:?}"
+    );
+    for id in ["920001", "920003"] {
+        rig.wait_follow_over(id);
+    }
+}
+
+/// The watch logs its start (what it follows) and its end; the follow logs its start, each successor it
+/// picks up (a count) and why it ended; none of them logs per scan.
+#[test]
+fn the_watch_and_the_follow_log_their_decisions() {
+    let mut scans = vec![vec![]; 10];
+    scans.extend(vec![vec![71, 72]; 12]);
+    scans.push(vec![]);
+    let rig = rig("920010", scans, vec![false]);
+    rig.launch("920010");
+    rig.leader_exits(2_000, false);
+    rig.wait_follow_over("920010");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    let scans_made = rig.world.scans_made();
+    assert!(scans_made >= 20, "many scans ran: {scans_made}");
+    let lines = lines_for("920010");
+    assert!(
+        has(
+            &lines,
+            "the launch process exited 2000 ms after start (on its own)"
+        ),
+        "{lines:?}"
+    );
+    assert!(
+        has(
+            &lines,
+            "following appId 920010 after its launch process ended (early look)"
+        ),
+        "{lines:?}"
+    );
+    assert!(
+        has(&lines, "appId 920010: 2 process(es) running under"),
+        "{lines:?}"
+    );
+    assert!(
+        has(&lines, "appId 920010 follow ended: the game is gone"),
+        "{lines:?}"
+    );
+    assert!(
+        lines.len() < 10,
+        "a line per scan would be {scans_made}, not {}: {lines:?}",
+        lines.len()
+    );
+
+    // A Steam-route watch: start, what it follows, why it ended.
+    let watch_rig = self::rig("920011", vec![vec![], vec![73], vec![]], vec![false]);
+    let started = watch::start_watch(&watch_rig.ctx, &watch_rig.watch, "920011", quick());
+    started.wait_decided();
+    watch_rig.wait_follow_over("920011");
+    let lines = lines_for("920011");
+    assert!(
+        has(&lines, "watching Steam-launched appId 920011"),
+        "{lines:?}"
+    );
+    assert!(
+        has(&lines, "appId 920011: looking for its game under"),
+        "{lines:?}"
+    );
+    assert!(has(&lines, "appId 920011 running: pids [73]"), "{lines:?}");
+    assert!(has(&lines, "appId 920011 no longer running"), "{lines:?}");
+}
+
+/// No launch, watch or follow line carries the launch argv, an environment value or a token.
+#[test]
+fn launch_lines_carry_no_args_or_secrets() {
+    let rig = rig("920020", vec![vec![], vec![74], vec![]], vec![false]);
+    rig.launch_with_args(
+        "920020",
+        vec![
+            "--token=SECRETARG-7f3a9c".to_string(),
+            "-steamid".to_string(),
+            "SECRETARG-account-name".to_string(),
+        ],
+    );
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("920020");
+    let lines = lines_for("920020");
+    assert!(!lines.is_empty());
+    for line in &lines {
+        assert!(!line.contains("SECRETARG"), "a secret in a line: {line}");
+        assert!(!line.contains("--token"), "the argv in a line: {line}");
+        assert!(!line.contains("-steamid"), "the argv in a line: {line}");
+    }
 }

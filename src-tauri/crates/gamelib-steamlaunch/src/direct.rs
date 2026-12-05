@@ -991,6 +991,15 @@ pub fn launch_mac_native_without_steam(
             let early = !exit.killed_by_us
                 && stopped_at >= spawned_at
                 && stopped_at - spawned_at < DIRECT_LAUNCH_EARLY_EXIT_MS;
+            log::info!(
+                "launch without Steam: appId {app_id}: the launch process exited {} ms after start ({})",
+                stopped_at.saturating_sub(spawned_at),
+                if exit.killed_by_us {
+                    "ended by GameLib"
+                } else {
+                    "on its own"
+                }
+            );
             // A leader GameLib killed (Stop) is never followed; any other exit may be a hand-off to a
             // second process (a Steam relaunch, a launcher), which the follow looks for (G-90.2-4-WATCH).
             let follow = host.follow.as_ref().filter(|_| !exit.killed_by_us);
@@ -1063,7 +1072,12 @@ pub fn launch_without_steam(
     };
     let (input, verdict) = verdict_and_input(ctx, host, app_id);
     let (warning, launch) = match verdict {
-        DirectLaunchVerdict::Bridge(handoff) => return DirectLaunchOutcome::Bridge(handoff),
+        DirectLaunchVerdict::Bridge(handoff) => {
+            log::info!(
+                "launch without Steam: appId {app_id} is a bridge install; handing the launch to the bridge"
+            );
+            return DirectLaunchOutcome::Bridge(handoff);
+        }
         DirectLaunchVerdict::Answered(Verdict::No(reason)) => {
             return via_steam(reason.as_str(), reason == Reason::SteamDrm)
         }

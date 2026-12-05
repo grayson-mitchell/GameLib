@@ -772,6 +772,15 @@ impl Watch {
         if self.stopped() {
             return;
         }
+        log::info!(
+            "SteamGame.watch: appId {}: looking for its game under {folder} ({})",
+            self.app_id,
+            if self.win {
+                "Steam's RunningAppID, then the folder"
+            } else {
+                "the RunningAppID poller, then the folder"
+            }
+        );
         if self.win {
             self.run_win32(&folder);
         } else {
