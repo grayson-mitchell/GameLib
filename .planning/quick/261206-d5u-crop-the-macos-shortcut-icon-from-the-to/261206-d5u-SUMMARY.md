@@ -70,6 +70,7 @@ None. The pad canvas is a fixed 512x512 RGBA allocation (T-261206-d5u-04, accept
 ## Follow-ups and human check
 
 - **Non-blocking human check (on a Mac):** create a shortcut for one game with tall cover art and one with wide art (for example a Steam header). Look at `~/Applications/<Game>.app` in Finder and in the Dock: the tall icon should show the top of the art, and the wide icon should be centred with clear (transparent) margins above and below, not black bars.
+  - **Result (2026-12-06):** pass. The operator rebuilt the Avernum 4 (Steam 206020, tall art) shortcut with the Install-tab Applications shortcut switch and reported "pass". The wide case has no natural source in the library (every store's `art_square` is portrait or square); it is covered by the `wide-900x400` golden, and checking it live needs a sideloaded app with a wide image.
 - The tall golden's y = 256 line now pins a Lanczos3 blend (`[34,197,30,255]`) at the red/green edge, because the oracle's centre line falls on the band edge once the crop starts at the top. It is deterministic for the pinned `image` 0.25; a one-unit drift there on one CI OS leg would point at libm `sinf`, not at geometry.
 - 94-CONTEXT.md was clean, so the D-25 note was added (one line, nothing else changed; the cz5-pinned sentence still appears once).
 - `graphify update .` ran (graphify-out is gitignored).
