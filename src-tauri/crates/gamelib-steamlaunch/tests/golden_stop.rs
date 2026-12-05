@@ -34,6 +34,14 @@
 //!
 //! The stop touches no file, so `<HOME>` in a recording is replaced by a fixed posix path before the
 //! replay rather than by a temporary profile: the posix rules stay posix on any host.
+//!
+//! Cases replayed as documented deltas (quick 261205-u22, `stop/deltas.json`, the table [`DELTAS`]). The
+//! recordings stay as the TypeScript wrote them; `steamLaunchStop.oracle.test.ts` was deleted in 90.2-25, so a
+//! case is never re-recorded and `deltas.json` is the record of how the Rust differs. [`expected_case`] derives
+//! the expected step from the recording, never by hand: in `stop--posix-eperm-probe-counts-alive-then-kill-fails`
+//! the SIGKILL the recorded `signalErrors` names could not reach its pid, so the outcome is `failed` with
+//! `SIGKILL could not reach pids [<those pids>]` instead of `stopped`, and with no launch watch seeded the
+//! recorded `done` frame (one emit, one bus event) is not owed. Everything else in the step is the recording.
 
 mod common;
 
@@ -57,6 +65,19 @@ use serde_json::{json, Value};
 
 /// What `<HOME>` stands for in this replay.
 const ORACLE_HOME: &str = "/oracle-home";
+
+/// A case replayed against a documented difference from the recording (`stop/deltas.json`). The recording
+/// stays as the TypeScript wrote it; [`expected_case`] derives what the replay expects from it.
+struct Delta {
+    id: &'static str,
+    /// The quick task whose reason in `deltas.json` names the difference.
+    quick: &'static str,
+}
+
+const DELTAS: &[Delta] = &[Delta {
+    id: "stop--posix-eperm-probe-counts-alive-then-kill-fails",
+    quick: "261205-u22",
+}];
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
@@ -329,6 +350,72 @@ fn at_oracle_home(case: &GoldenCase) -> GoldenCase {
         .expect("the case still parses")
 }
 
+/// Asserts the step recorded exactly one `done` frame (one `gameStatusUpdate` emit whose one arg says
+/// `done`, one bus event saying `done`) and clears both: a stop that is not `stopped` owes none when no
+/// launch watch had shown Playing.
+fn clear_done_frame(case_id: &str, step: &mut common::GoldenStep) {
+    assert_eq!(
+        step.emits.len(),
+        1,
+        "{case_id}: the recorded emits are one done frame"
+    );
+    assert_eq!(step.emits[0].channel, stop::GAME_STATUS_UPDATE, "{case_id}");
+    let args = step.emits[0].args.as_array().expect("the emit's args");
+    assert_eq!(args.len(), 1, "{case_id}: the done frame has one arg");
+    assert_eq!(args[0]["status"], "done", "{case_id}: the emit says done");
+    assert_eq!(
+        step.bus.len(),
+        1,
+        "{case_id}: the recorded bus is one done event"
+    );
+    assert_eq!(step.bus[0].event, stop::GAME_STATUS_UPDATE, "{case_id}");
+    assert_eq!(
+        step.bus[0].payload["status"], "done",
+        "{case_id}: the bus says done"
+    );
+    step.emits.clear();
+    step.bus.clear();
+}
+
+/// The case the replay expects: the case itself, except for a [`DELTAS`] case, derived from its recording
+/// (see the module doc).
+fn expected_case(mut case: GoldenCase) -> GoldenCase {
+    if !DELTAS.iter().any(|d| d.id == case.case) {
+        return case;
+    }
+    match case.case.as_str() {
+        "stop--posix-eperm-probe-counts-alive-then-kill-fails" => {
+            let id = case.case.clone();
+            assert_eq!(case.steps.len(), 1, "{id}: the steps this delta derives");
+            let step = &mut case.steps[0];
+            let outcome = &step.result["outcome"];
+            assert_eq!(outcome["kind"], "stopped", "{id}: the recorded outcome");
+            assert_eq!(outcome["killed"], json!([]), "{id}: the recorded killed");
+            let unreached: Vec<String> = step.result["signalErrors"]
+                .as_array()
+                .map(|errors| {
+                    errors
+                        .iter()
+                        .filter(|e| e["signal"] == "SIGKILL")
+                        .filter_map(|e| e["pid"].as_u64().map(|pid| pid.to_string()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            assert!(
+                !unreached.is_empty(),
+                "{id}: the recording names a SIGKILL that failed"
+            );
+            step.result["outcome"] = json!({
+                "kind": "failed",
+                "error": format!("SIGKILL could not reach pids [{}]", unreached.join(", ")),
+            });
+            clear_done_frame(&id, step);
+        }
+        other => panic!("{other} is in DELTAS but expected_case has no derivation for it"),
+    }
+    case
+}
+
 /// A recorded log line and the Rust's, compared up to a signal failure's reason.
 fn log_key(level: &str, line: &str) -> (String, String) {
     let line = match line.find(" failed: ") {
@@ -411,8 +498,13 @@ fn drive(ctx: &LaunchCtx, host: &StopHost, world: &World, app_id: &str) -> Obser
     }
 }
 
+/// Replays a recorded case as the replay expects it ([`expected_case`]).
 fn replay(original: &GoldenCase) -> Vec<String> {
-    let case = at_oracle_home(original);
+    replay_case(expected_case(at_oracle_home(original)))
+}
+
+/// Replays `case` exactly as given (a recording already at [`ORACLE_HOME`], or a case derived from one).
+fn replay_case(case: GoldenCase) -> Vec<String> {
     let home = FakeHome::new();
     let scripted = Scripted::new(&case, &home);
     let world = Arc::new(World::new(&case, scripted.clone()));
@@ -536,4 +628,35 @@ fn every_stop_case_does_what_the_typescript_did() {
         assert_eq!(compared, manifest.count, "every manifest case ran");
     }
     report("stop", compared, manifest.floor);
+}
+
+/// `stop/deltas.json` names exactly the cases [`DELTAS`] replays differently, each with a reason that names
+/// its quick task, and every one is a recorded case.
+#[test]
+fn the_documented_stop_deltas_are_exactly_those_this_replay_treats_differently() {
+    let path = golden_root().join("stop").join("deltas.json");
+    let text = std::fs::read_to_string(&path).expect("stop/deltas.json exists");
+    let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    let mut keys: Vec<&str> = deltas.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    let mut wanted: Vec<&str> = DELTAS.iter().map(|delta| delta.id).collect();
+    wanted.sort_unstable();
+    assert_eq!(keys, wanted, "deltas.json names the replay's delta cases");
+    let (cases, _) = load_family_in(&golden_root(), "stop");
+    for delta in DELTAS {
+        let why = deltas[delta.id].as_str().unwrap_or_default();
+        assert!(!why.trim().is_empty(), "{}: the reason is empty", delta.id);
+        assert!(
+            why.contains(delta.quick),
+            "{}: the reason names no quick {}",
+            delta.id,
+            delta.quick
+        );
+        assert!(
+            cases.iter().any(|c| c.case == delta.id),
+            "{}: no recorded stop case has this id",
+            delta.id
+        );
+    }
 }
