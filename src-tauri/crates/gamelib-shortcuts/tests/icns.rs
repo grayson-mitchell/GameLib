@@ -1,5 +1,5 @@
 //! The macOS shortcut icon (94-14, D-13, D-25): `png_to_icns` decodes a PNG or a JPEG, resizes to
-//! width 512 keeping the aspect, crops 512x512 from the centre, pads an image shorter than 512 to
+//! width 512 keeping the aspect, crops 512x512 from the top, pads an image shorter than 512 to
 //! 512x512 and writes an `.icns` holding one raw `ic11` element; `write_mac_app` falls back to the
 //! iconless bundle when the icon is missing or undecodable.
 //!
@@ -11,7 +11,11 @@
 //!   or pad edge are skipped because a resampler blends there.
 //! - The four `icon_geometry` goldens (94-07), recorded from the shipped `sips` chain on a Mac on
 //!   2026-12-06 (quick 261206-d5u) and replayed on every OS. The wide case showed that `sips -c`
-//!   pads an icon shorter than 512 with opaque black, centred; the port copies that.
+//!   pads an icon shorter than 512 with opaque black, centred; the port copied that. The sips
+//!   goldens were centred crops; the port then moved to the top crop the TypeScript asked for, in
+//!   its own commit, and the goldens were re-recorded from the Rust writer below (set
+//!   `GAMELIB_WRITE_SHORTCUTS_GOLDEN=1` on `icon_geometry_goldens_replay`). The git history holds
+//!   the sips recording.
 
 use std::fs;
 use std::io::Cursor;
@@ -23,6 +27,7 @@ use gamelib_shortcuts::mac::write_mac_app;
 use gamelib_testutil::FakeHome;
 use icns::{IconFamily, OSType};
 use image::{ImageFormat, Rgb, RgbImage, RgbaImage};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 type Colour = [u8; 3];
@@ -119,23 +124,18 @@ fn resized_height(case: &Banded) -> u32 {
 }
 
 /// The output the documented geometry gives: width and height (always 512x512: a taller image is
-/// cropped, a shorter one padded), the resized row the crop starts at, and the row the resized image
-/// starts at inside the pad (0 when it is not padded).
-fn expected_size(case: &Banded) -> (u32, u32, u32, u32) {
+/// cropped from the top, a shorter one padded), and the row the resized image starts at inside the
+/// pad (0 when it is not padded).
+fn expected_size(case: &Banded) -> (u32, u32, u32) {
     let resized = resized_height(case);
-    (
-        512,
-        512,
-        resized.saturating_sub(512) / 2,
-        512u32.saturating_sub(resized) / 2,
-    )
+    (512, 512, 512u32.saturating_sub(resized) / 2)
 }
 
 /// Checks every sample whose colour the documented geometry determines (not within 6 output pixels
 /// of a band edge or a pad edge) against the band the model names, or opaque black in the pad.
 /// Returns how many samples were checked.
 fn check_bands(case: &Banded, icon: &RgbaImage) -> usize {
-    let (width, height, top, pad) = expected_size(case);
+    let (width, height, pad) = expected_size(case);
     assert_eq!(
         (icon.width(), icon.height()),
         (width, height),
@@ -162,7 +162,7 @@ fn check_bands(case: &Banded, icon: &RgbaImage) -> usize {
         let y_in_image = y - pad;
         // The position along the banded axis, in resized pixels, and the length of that axis.
         let (position, length) = if case.horizontal {
-            (f64::from(y_in_image + top) + 0.5, f64::from(resized_height))
+            (f64::from(y_in_image) + 0.5, f64::from(resized_height))
         } else {
             (f64::from(x) + 0.5, 512.0)
         };
@@ -222,12 +222,15 @@ fn small() -> Banded {
 }
 
 #[test]
-fn a_tall_icon_is_resized_to_512_wide_and_cropped_from_the_centre() {
+fn a_tall_icon_is_resized_to_512_wide_and_cropped_from_the_top() {
     let icon = convert(&tall().png());
     assert_eq!((icon.width(), icon.height()), (512, 512));
-    // Three bands in the middle 512 of 768 rows: the crop loses the top and bottom equally, so the
-    // top sample is still red and the bottom blue, and the centre is the green band.
-    assert!(check_bands(&tall(), &icon) >= 4);
+    // The resized image is 512x768; the crop keeps its top 512 rows: red rows 0-255, green rows
+    // 256-511, and the blue band is lost. The y = 256 line sits on the red/green edge, which
+    // `check_bands` skips, leaving the four samples on the x = 256 line.
+    assert_eq!(check_bands(&tall(), &icon), 4);
+    assert_eq!(icon.get_pixel(256, 15).0, [220, 30, 30, 255]);
+    assert_eq!(icon.get_pixel(256, 496).0, [30, 200, 30, 255]);
 }
 
 #[test]
@@ -264,6 +267,8 @@ fn a_small_icon_is_scaled_up_to_fill_the_square() {
     let icon = convert(&small().png());
     assert_eq!((icon.width(), icon.height()), (512, 512));
     assert!(check_bands(&small(), &icon) >= 4);
+    // 100x300 resizes to 512x1536: the top 512 rows are all in the red band.
+    assert_eq!(icon.get_pixel(256, 496).0, [220, 30, 30, 255]);
 }
 
 #[test]
@@ -274,15 +279,18 @@ fn a_jpeg_input_works_like_a_png_input() {
     let icon = convert(&jpeg);
     assert_eq!((icon.width(), icon.height()), (512, 512));
     // JPEG is lossy: compare the centre of each band with a tolerance, not the exact colour.
-    let (_, _, top, _) = expected_size(&case);
     // The resized image is 512 wide and 768 tall; band `k` spans resized rows 256k..256(k+1), of
-    // which the crop keeps rows `top..top + 512`. Sample the middle of each band's visible part.
+    // which the top crop keeps rows 0..512. Sample the middle of each band's visible part; the blue
+    // band has none.
     let band_rows = 768 / case.bands.len() as u32;
+    let mut checked = Vec::new();
     for (band, want) in case.bands.iter().enumerate() {
-        let band_top = band as u32 * band_rows;
-        let low = band_top.max(top);
-        let high = (band_top + band_rows).min(top + 512);
-        let row = (low + high) / 2 - top;
+        let low = band as u32 * band_rows;
+        let high = (low + band_rows).min(512);
+        if high <= low {
+            continue;
+        }
+        let row = (low + high) / 2;
         let got = icon.get_pixel(256, row).0;
         for channel in 0..3 {
             let off = (i16::from(got[channel]) - i16::from(want[channel])).abs();
@@ -291,7 +299,9 @@ fn a_jpeg_input_works_like_a_png_input() {
                 "band {band} channel {channel}: {got:?} vs {want:?}"
             );
         }
+        checked.push(band);
     }
+    assert_eq!(checked, vec![0, 1], "the red and green bands are visible");
 }
 
 #[test]
@@ -471,8 +481,10 @@ fn geometry_dir() -> PathBuf {
 /// The cases the 94-07 oracle records: tall, wide, square and small.
 const GEOMETRY_FLOOR: usize = 4;
 
-fn geometry_cases() -> Vec<(String, Value)> {
-    let mut cases = Vec::new();
+/// Every committed case file, by name (without `.json`), in a stable order. `MANIFEST.json` is not
+/// a case.
+fn geometry_files() -> Vec<(String, PathBuf)> {
+    let mut files = Vec::new();
     for entry in fs::read_dir(geometry_dir()).expect("the icon_geometry directory") {
         let path = entry.expect("an entry").path();
         let name = path
@@ -481,12 +493,110 @@ fn geometry_cases() -> Vec<(String, Value)> {
             .unwrap_or_default()
             .to_string();
         if name.ends_with(".json") && name != "MANIFEST.json" {
-            let text = fs::read_to_string(&path).expect("a golden");
-            let value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
-            cases.push((name.trim_end_matches(".json").to_string(), value));
+            files.push((name.trim_end_matches(".json").to_string(), path));
         }
     }
-    cases
+    files.sort();
+    files
+}
+
+fn geometry_cases() -> Vec<(String, Value)> {
+    geometry_files()
+        .into_iter()
+        .map(|(id, path)| {
+            let text = fs::read_to_string(&path).expect("a golden");
+            let value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
+            (id, value)
+        })
+        .collect()
+}
+
+// The writer. The fields are declared in the order the TypeScript oracle wrote them: `serde_json`
+// keeps a typed struct's declared order, whereas a `Value` would re-sort the keys (`preserve_order`
+// is off workspace-wide).
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GeometryGolden {
+    input: GeometryInput,
+    chain: String,
+    output: GeometryOutput,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GeometryInput {
+    width: u32,
+    height: u32,
+    orientation: String,
+    bands: Vec<[u8; 3]>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GeometryOutput {
+    width: u32,
+    height: u32,
+    samples: Vec<GeometrySample>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GeometrySample {
+    x: u32,
+    y: u32,
+    rgba: [u8; 4],
+}
+
+/// The provenance of a golden the Rust writer wrote. It states provenance only, not geometry, so a
+/// later framing change does not touch every file.
+const RUST_CHAIN: &str = "gamelib-shortcuts icns::png_to_icns (the Rust port), re-recorded with GAMELIB_WRITE_SHORTCUTS_GOLDEN=1 after the sips recording (quick 261206-d5u); the sips recording is in git history";
+
+/// A golden's file text: what the TypeScript's `JSON.stringify(value, null, 2)` plus a newline wrote.
+fn golden_text(golden: &GeometryGolden) -> String {
+    let mut text = serde_json::to_string_pretty(golden).expect("serialise a golden");
+    text.push('\n');
+    text
+}
+
+/// Rewrites every case file from the port: the same banded input through `png_to_icns`, the recorded
+/// sample points kept when the output size is unchanged (only the colours move), and fresh points
+/// from `sample_points` when it is not. `MANIFEST.json` is left alone.
+fn rewrite_geometry_goldens() {
+    for (id, path) in geometry_files() {
+        let text = fs::read_to_string(&path).expect("a golden");
+        let mut golden: GeometryGolden =
+            serde_json::from_str(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
+        let source = Banded {
+            width: golden.input.width,
+            height: golden.input.height,
+            horizontal: golden.input.orientation == "horizontal",
+            bands: golden.input.bands.clone(),
+        };
+        let icon = convert(&source.png());
+        let pixel = |x: u32, y: u32| icon.get_pixel(x, y).0;
+        if (icon.width(), icon.height()) == (golden.output.width, golden.output.height) {
+            for sample in &mut golden.output.samples {
+                sample.rgba = pixel(sample.x, sample.y);
+            }
+        } else {
+            golden.output = GeometryOutput {
+                width: icon.width(),
+                height: icon.height(),
+                samples: sample_points(icon.width(), icon.height())
+                    .into_iter()
+                    .map(|(x, y)| GeometrySample {
+                        x,
+                        y,
+                        rgba: pixel(x, y),
+                    })
+                    .collect(),
+            };
+        }
+        golden.chain = RUST_CHAIN.to_string();
+        fs::write(&path, golden_text(&golden)).expect("write a golden");
+        println!("icon_geometry re-recorded: {id}");
+    }
 }
 
 /// Replays every recorded case: the same banded input through `png_to_icns`, then the recorded
@@ -569,6 +679,11 @@ fn replay_geometry(cases: &[(String, Value)]) -> Vec<String> {
 /// Mac on 2026-12-06 (quick 261206-d5u), on every OS.
 #[test]
 fn icon_geometry_goldens_replay() {
+    // `GAMELIB_WRITE_SHORTCUTS_GOLDEN=1` re-records the goldens from the port first (the variable the
+    // deleted TypeScript oracle used; CI never sets it), then the replay below must still pass.
+    if std::env::var("GAMELIB_WRITE_SHORTCUTS_GOLDEN").as_deref() == Ok("1") {
+        rewrite_geometry_goldens();
+    }
     let cases = geometry_cases();
     assert!(
         cases.len() >= GEOMETRY_FLOOR,
@@ -611,6 +726,26 @@ fn icon_geometry_goldens_are_replayed_once_recorded() {
         "icon_geometry mismatches:\n{}",
         failures.join("\n")
     );
+}
+
+#[test]
+fn the_rust_golden_writer_reproduces_the_recorded_text() {
+    let files = geometry_files();
+    assert!(
+        files.len() >= GEOMETRY_FLOOR,
+        "icon_geometry holds {} goldens, the floor is {GEOMETRY_FLOOR}",
+        files.len()
+    );
+    for (id, path) in files {
+        let text = fs::read_to_string(&path).expect("a golden");
+        let golden: GeometryGolden =
+            serde_json::from_str(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
+        assert_eq!(
+            golden_text(&golden),
+            text,
+            "{id}: the writer's text is the file's text"
+        );
+    }
 }
 
 #[test]

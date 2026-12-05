@@ -169,6 +169,7 @@ Decided by the user after `94-RESEARCH.md` showed premises in D-04, D-06 and D-1
   slot install relocated with the seam (D-03).
 - **D-25:** **macOS shortcut icon copies the shipped centred crop** (the `/usr/bin/sips` shim's
   behaviour), superseding D-13's "crop 0,0". Top-left is filed as a D-20 quirk todo.
+  *(Done 2026-12-06, quick 261206-d5u: the centred-crop goldens were recorded from sips on a Mac first; the Rust icon then crops from the top, as D-13 asked, in its own commit.)*
 - **D-26:** **Keep `humble_reveal_post` as the reveal fallback** until the D-08 live reveal passes
   on the reqwest port, then delete it (and the seam's `revealPost`) in the gate-closing plan.
   `humble_login_clear_storage` stays (disconnect uses it).

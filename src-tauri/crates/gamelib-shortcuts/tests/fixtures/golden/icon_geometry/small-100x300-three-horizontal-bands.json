@@ -21,7 +21,7 @@
       ]
     ]
   },
-  "chain": "createFromBuffer(png).resize({ width: 512 }).crop({ x: 0, y: 0, width: 512, height: 512 }).toPNG()",
+  "chain": "gamelib-shortcuts icns::png_to_icns (the Rust port), re-recorded with GAMELIB_WRITE_SHORTCUTS_GOLDEN=1 after the sips recording (quick 261206-d5u); the sips recording is in git history",
   "output": {
     "width": 512,
     "height": 512,
@@ -30,8 +30,8 @@
         "x": 256,
         "y": 15,
         "rgba": [
+          220,
           30,
-          200,
           30,
           255
         ]
@@ -40,8 +40,8 @@
         "x": 256,
         "y": 61,
         "rgba": [
+          220,
           30,
-          200,
           30,
           255
         ]
@@ -50,8 +50,8 @@
         "x": 256,
         "y": 256,
         "rgba": [
+          220,
           30,
-          200,
           30,
           255
         ]
@@ -60,8 +60,8 @@
         "x": 256,
         "y": 450,
         "rgba": [
+          220,
           30,
-          200,
           30,
           255
         ]
@@ -70,8 +70,8 @@
         "x": 256,
         "y": 496,
         "rgba": [
+          220,
           30,
-          200,
           30,
           255
         ]
@@ -80,8 +80,8 @@
         "x": 15,
         "y": 256,
         "rgba": [
+          220,
           30,
-          200,
           30,
           255
         ]
@@ -90,8 +90,8 @@
         "x": 61,
         "y": 256,
         "rgba": [
+          220,
           30,
-          200,
           30,
           255
         ]
@@ -100,8 +100,8 @@
         "x": 256,
         "y": 256,
         "rgba": [
+          220,
           30,
-          200,
           30,
           255
         ]
@@ -110,8 +110,8 @@
         "x": 450,
         "y": 256,
         "rgba": [
+          220,
           30,
-          200,
           30,
           255
         ]
@@ -120,8 +120,8 @@
         "x": 496,
         "y": 256,
         "rgba": [
+          220,
           30,
-          200,
           30,
           255
         ]

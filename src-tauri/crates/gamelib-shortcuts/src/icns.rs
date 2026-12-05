@@ -2,14 +2,17 @@
 //! Ported from `convertPngToICNS` (`backend/shortcuts/shortcuts/shortcuts.ts`) and the `sips` chain
 //! behind `nativeImage` (`sidecar/nativeImageShim.ts`).
 //!
-//! The geometry is the one that ships (D-25, superseding D-13's `0,0` origin): resize to width 512
-//! keeping the aspect, then crop 512x512 from the CENTRE. The TypeScript asks for `crop({x: 0, y:
-//! 0, ...})` but `sips` ignores the offset and crops centred (measured at planning time), so a tall
-//! icon loses its top and bottom equally. An image shorter than 512 after the resize is padded to
-//! 512x512 with opaque black, centred, as `sips -c` does (measured 2026-12-06, when the
-//! `icon_geometry` goldens were recorded from sips; the port had assumed it clamped, 94-14-SUMMARY
-//! "Unverified until recorded"). The pixels may differ from `sips`' (a different resampler); the
-//! `icon_geometry` goldens pin the band colours at fixed sample points.
+//! The geometry: resize to width 512 keeping the aspect, then crop 512x512 from the TOP. An image
+//! shorter than 512 after the resize is padded to 512x512 with opaque black, centred, as `sips -c`
+//! does (measured 2026-12-06, when the `icon_geometry` goldens were recorded from sips; the port had
+//! assumed it clamped, 94-14-SUMMARY "Unverified until recorded").
+//!
+//! D-25: the shipped `sips` chain cropped CENTRED (it ignores the offset the TypeScript's
+//! `crop({x: 0, y: 0, ...})` asks for), and the port copied that until the `icon_geometry` goldens
+//! were recorded from sips on 2026-12-06. It then crops from the top, as the TypeScript asked, in
+//! its own commit with a visible golden change (quick 261206-d5u). The pixels may differ from
+//! `sips`' (a different resampler); the `icon_geometry` goldens pin the band colours at fixed sample
+//! points.
 //!
 //! The container is the TypeScript's: `IconIcns.addFromPng(png, ['ic11'], true)` writes the PNG as
 //! one raw `ic11` element, here through the `icns` crate (`IconElement::new`).
@@ -45,7 +48,7 @@ const PAD: Rgba<u8> = Rgba([0, 0, 0, 255]);
 const ICON_ELEMENT: OSType = OSType(*b"ic11");
 
 /// Decodes `bytes` (PNG or JPEG, by content), resizes to width 512 keeping the aspect, crops 512x512
-/// from the centre, pads an image shorter than 512 to 512x512 with opaque black (centred, as `sips -c`
+/// from the top, pads an image shorter than 512 to 512x512 with opaque black (centred, as `sips -c`
 /// does) and encodes the PNG.
 pub fn icon_png_512(bytes: &[u8]) -> Result<Vec<u8>, String> {
     let mut limits = Limits::no_limits();
@@ -82,9 +85,7 @@ pub fn icon_png_512(bytes: &[u8]) -> Result<Vec<u8>, String> {
     } else {
         imageops::resize(&decoded, SIDE, resized_height, FilterType::Lanczos3)
     };
-    // `sips` crops centred whatever offset is asked for (D-25).
-    let top = resized_height.saturating_sub(SIDE) / 2;
-    let cropped = imageops::crop_imm(&resized, 0, top, SIDE, SIDE.min(resized_height)).to_image();
+    let cropped = imageops::crop_imm(&resized, 0, 0, SIDE, SIDE.min(resized_height)).to_image();
     // `sips -c` pads an image shorter than the box with opaque black, centred (measured 2026-12-06).
     // The canvas is at most 512x512, so the T-94-26 bounds stand.
     let cropped = if cropped.height() < SIDE {
