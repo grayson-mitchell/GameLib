@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
-stopped_at: Completed 90.2-34-PLAN.md
-last_updated: "2026-12-05T21:45:39.947Z"
+stopped_at: Completed 90.2-35-PLAN.md
+last_updated: "2026-12-05T21:51:06.401Z"
 last_activity: 2026-12-06
 last_activity_desc: Phase 90.2 execution started
-state_head: b68ff5b4cef93f8663c1ac10b3c1207a76c823b8
+state_head: a50ededc35675b7b15a9603ef4abd538843fb5bd
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
-Plan: 33 of 41
+Plan: 34 of 41
 Status: Ready to execute
 Last activity: 2026-12-06 - Completed quick task 261206-d5u: Crop the macOS shortcut icon from the top, after recording the icon_geometry goldens
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -698,6 +698,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.2 P30 | 10 min | 2 tasks | 2 files |
 | Phase 90.2 P31 | 55min | 2 tasks | 3 files |
 | Phase 90.2 P34 | 65min | 2 tasks | 12 files |
+| Phase 90.2 P35 | 40min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -1682,6 +1683,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.2]: 90.2-30: six gaps map to five gate items; G-90.2-1-HELPER split across item 1 (uninstall) and item 3 (restart); gate authored before the fixes, run by 90.2-39
 - [Phase 90.2]: 90.2-31: on_plain_thread is std-only (Mutex/Waker answer cell); the shell has no direct tokio dependency, none added
 - [Phase 90.2]: 90.2-34: a direct launch's exit is followed (watch::start_follow, a shown watch in the shared WatchRegistry) instead of ending done at once; DirectHost.follow is an Option filled by Hosts::assemble
+- [Phase 90.2]: 90.2-35: Steam follows its steam_library snapshot at entry level; sync-idle reconcile stays removal-only so it cannot resurrect a follower-removed app
 
 ### Pending Todos
 
@@ -2123,8 +2125,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-05T21:45:31.435Z
-Stopped at: Completed 90.2-34-PLAN.md
+Last session: 2026-12-05T21:50:58.076Z
+Stopped at: Completed 90.2-35-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
