@@ -174,7 +174,22 @@ export type DrmSetupOverrides = StatusUpdateDeps & {
   ) => boolean
   clearRunner?: (appId: string) => void
   getRunner?: (appId: string) => { runner: { runnerDir: string } } | undefined
+  /**
+   * Ends the wineserver of the runner REGISTERED for the appId (the registry dispatch of
+   * `endPerGameBridgeBottleSession`): the previous runner's, so it runs only on a runner change.
+   */
   endBottleSession?: (
+    appId: string,
+    bottleName: string,
+    timeoutMs: number
+  ) => Promise<boolean>
+  /**
+   * Ends the bottle's STOCK CrossOver wineserver (no runner bin dir), the one the engine pre-flight's
+   * `wine --demo-status` probe boots on every launch. Runs on every launch. Defaults to
+   * `endPerGameBridgeBottleSessionWith(..., undefined, ...)`; the registry dispatch would stop the
+   * registered clone's wineserver instead of the stock one.
+   */
+  endStockBottleSession?: (
     appId: string,
     bottleName: string,
     timeoutMs: number
@@ -359,6 +374,16 @@ async function runSetup(
         bottleName,
         timeoutMs
       ))
+  const endStockBottleSession =
+    deps.endStockBottleSession ??
+    ((appId: string, bottleName: string, timeoutMs: number) =>
+      bottleLifecycle.endPerGameBridgeBottleSessionWith(
+        deps,
+        appId,
+        bottleName,
+        undefined,
+        timeoutMs
+      ))
   const { sendGameStatusUpdate } = await import('backend/utils')
   const sendStatus =
     deps.sendStatus ??
@@ -467,22 +492,41 @@ async function runSetup(
       return fail('bottle-stage', drmStepError('bottle-stage', err))
     }
     try {
-      if (getRunner(appId)?.runner.runnerDir !== runner.runnerDir) {
-        // 56-01-SUMMARY.md, consequences for 56-11: "56-11 should stop a still-running
-        // stock wineserver for the appId before the first clone launch (D-11)".
-        // Required by 56-01; also cheap and bounded. It runs BEFORE registration
-        // so the stop uses the previous runner's wineserver.
+      const previousRunner = getRunner(appId)
+      const runnerChanged =
+        previousRunner?.runner.runnerDir !== runner.runnerDir
+      // A runner change ends the PREVIOUS runner's wineserver (a clone never joins a stock
+      // wineserver or the reverse). It runs BEFORE registration so the stop uses the previous
+      // runner's wineserver.
+      if (runnerChanged && previousRunner) {
         await endBottleSession(
           appId,
           input.bottleName,
           DRM_END_SESSION_TIMEOUT_MS
         )
-        if (!registerRunner(appId, runner, DRM_LAUNCH_FORM)) {
-          return fail(
-            'bottle-stage',
-            drmStepError('bottle-stage', 'DRM runner registration refused')
-          )
-        }
+      }
+      // Debug steam-drm-relaunch-same-boot (the DRM twin of gothic-remake-relaunch-after-qu, a947febd2).
+      // 56-01-SUMMARY.md, consequences for 56-11: "56-11 should stop a still-running stock wineserver
+      // for the appId before the first clone launch (D-11)". Every DRM launch's engine pre-flight
+      // (launchBridgeGameBody's preflightCrossover) runs the stock `wine --demo-status` probe, which
+      // boots this bottle's STOCK wineserver without the launch's sync environment and leaves it up
+      // about 3 s. A client started with WINEMSYNC=1 (the macOS default) that meets that server exits
+      // at once with no output. The stop used to run only on a runner change, which is true for the
+      // first launch of a boot and false for every later one (the registry entry outlives the game),
+      // so a relaunch in the same boot ran the client against the probe's server. Stop the stock
+      // wineserver on every launch, with the stock bin dir (the probe's server), never the clone's.
+      // Nothing of this game's runs in the bottle at this point: `launch()` answers a second Play
+      // while a monitor for the appId is live, before any bridge work. Cheap and bounded.
+      await endStockBottleSession(
+        appId,
+        input.bottleName,
+        DRM_END_SESSION_TIMEOUT_MS
+      )
+      if (runnerChanged && !registerRunner(appId, runner, DRM_LAUNCH_FORM)) {
+        return fail(
+          'bottle-stage',
+          drmStepError('bottle-stage', 'DRM runner registration refused')
+        )
       }
     } catch (err) {
       return fail('bottle-stage', drmStepError('bottle-stage', err))
