@@ -6,10 +6,10 @@ current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
 stopped_at: Completed 90.2-31-PLAN.md
-last_updated: "2026-12-05T21:05:49.030Z"
+last_updated: "2026-12-05T21:19:55.961Z"
 last_activity: 2026-12-06
 last_activity_desc: Phase 90.2 execution started
-state_head: d9c181f8ce75b6f6af4887859f00908206f707c4
+state_head: f2f240afc9f16df1443e43dfc410624fc42a3344
 progress:
   total_phases: 26
   completed_phases: 23
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
 Plan: 32 of 41
 Status: Ready to execute
-Last activity: 2026-12-06 — Phase 90.2 execution started
+Last activity: 2026-12-06 - Completed quick task 261206-dgv: prepareWineLaunch logs the stored winePrefix as the Wineprefix it created when the folder was a CrossOver bottle
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1921,6 +1921,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261206-cqj | Notify the user when a Steam bridge launch dies before any game process matches | 2026-12-06 | 743873fc0 | — | [261206-cqj-notify-the-user-when-a-steam-bridge-laun](./quick/261206-cqj-notify-the-user-when-a-steam-bridge-laun/) |
 | 261206-cz5 | Amend the parity-quirk rule in unfinished phase contexts (90 D-18, 91 D-15, 92 D-13, 93 D-11, 94 D-20): fix quirks as you go | 2026-12-06 | 71f63ac17 | — | [261206-cz5-amend-the-parity-quirk-rule-in-unfinishe](./quick/261206-cz5-amend-the-parity-quirk-rule-in-unfinishe/) |
 | 195 | 94-31 copied-quirk audit follows amended D-20 (fix commit or justified todo) | 2026-12-06 | de2eadbb3 | — | — |
+| 261206-dgv | prepareWineLaunch logs the stored winePrefix as the Wineprefix it created when the folder was a CrossOver bottle | 2026-12-06 | b68d2ebe9 | — | [261206-dgv-preparewinelaunch-logs-the-stored-winepr](./quick/261206-dgv-preparewinelaunch-logs-the-stored-winepr/) |
 
 ## Deferred Items
 
