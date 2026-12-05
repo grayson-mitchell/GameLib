@@ -418,23 +418,32 @@ async function verifyValveClientDir(
   }
 }
 
+// zipinfo short format (`unzip -Z`): mode, zip version, host OS, uncompressed size, text/binary
+// flags, method, date, time, name. Captured: 1 = mode, 2 = size, 3 = name. The mode is checked here
+// because some unzip builds (macOS 27) refuse to create a symlink and exit non-zero, so the
+// post-extract lstat can never be relied on to report one.
 const LIST_LINE_RE =
-  /^\s*(\d+)\s+\S+\s+\S+\s+(steamclient64\.dll|tier0_s64\.dll|vstdlib_s64\.dll)\s*$/
+  /^\s*(\S+)\s+\S+\s+\S+\s+(\d+)\s+\S+\s+\S+\s+\S+\s+\S+\s+(steamclient64\.dll|tier0_s64\.dll|vstdlib_s64\.dll)\s*$/
 
 function parseListing(stdout: string): ValveFail | null {
-  const seen = new Map<string, number>()
+  const seen = new Map<string, { mode: string; len: number }>()
   for (const line of stdout.split(/\r?\n/)) {
     const m = LIST_LINE_RE.exec(line)
-    const entryName = m?.[2]
-    if (!m || entryName === undefined) continue
+    const mode = m?.[1]
+    const entryName = m?.[3]
+    if (!m || mode === undefined || entryName === undefined) continue
     if (seen.has(entryName)) return { reason: `duplicate entry ${entryName}` }
-    seen.set(entryName, Number(m[1]))
+    seen.set(entryName, { mode, len: Number(m[2]) })
   }
   for (const name of VALVE_CLIENT_DLLS) {
-    const len = seen.get(name)
-    if (len === undefined) return { reason: `package lacks ${name}` }
-    if (!(len >= 1 && len <= MAX_VALVE_DLL_BYTES)) {
-      return { reason: `${name} length ${len} out of range` }
+    const entry = seen.get(name)
+    if (entry === undefined) return { reason: `package lacks ${name}` }
+    // A regular file starts with `-`; a Windows-made package shows `-rw-a--`, so no full unix mode.
+    if (!entry.mode.startsWith('-')) {
+      return { reason: `${name} is not a regular file` }
+    }
+    if (!(entry.len >= 1 && entry.len <= MAX_VALVE_DLL_BYTES)) {
+      return { reason: `${name} length ${entry.len} out of range` }
     }
   }
   return null
@@ -578,7 +587,7 @@ async function installOnce(
     }
 
     const unzipTimeout = VALVE_UNZIP_TIMEOUT_MS
-    const listing = await runUnzip(['-l', zipPath, ...VALVE_CLIENT_DLLS], {
+    const listing = await runUnzip(['-Z', zipPath, ...VALVE_CLIENT_DLLS], {
       timeoutMs: unzipTimeout
     })
     if (listing.timedOut || listing.code !== 0) {

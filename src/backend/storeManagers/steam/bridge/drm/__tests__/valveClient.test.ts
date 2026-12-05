@@ -341,6 +341,30 @@ describe('ensureValveClient', () => {
     noPartials()
   })
 
+  itUnzip(
+    'rejects a symlink entry at the listing, before extracting',
+    async () => {
+      const real = createRunUnzip({ runner: realRunner.runner })
+      const calls: string[][] = []
+      const runUnzip: ValveUnzipRunner = (args, opts) => {
+        calls.push([...args])
+        return real(args, opts)
+      }
+      const r = await ensureValveClient(
+        { appFolder },
+        { ...fakes('bins_win64.symlink.fixture.zip'), runUnzip }
+      )
+      expect(r).toMatchObject({
+        status: 'error',
+        step: 'valve-verify',
+        cause: 'steamclient64.dll is not a regular file'
+      })
+      expect(calls).toHaveLength(1)
+      expect(at(calls, 0)[0]).toBe('-Z')
+      noPartials()
+    }
+  )
+
   itUnzip('rejects a package missing one DLL', async () => {
     const r = await ensureValveClient(
       { appFolder },
@@ -360,16 +384,16 @@ describe('ensureValveClient', () => {
         timedOut: false,
         stderr: '',
         stdout: [
-          `${MAX_VALVE_DLL_BYTES + 1}  10-21-2026 00:00   steamclient64.dll`,
-          '43  10-21-2026 00:00   tier0_s64.dll',
-          '45  10-21-2026 00:00   vstdlib_s64.dll'
+          `-rw-r--r--  2.0 unx ${MAX_VALVE_DLL_BYTES + 1} b- stor 26-Oct-21 00:00 steamclient64.dll`,
+          '-rw-r--r--  2.0 unx       43 b- stor 26-Oct-21 00:00 tier0_s64.dll',
+          '-rw-r--r--  2.0 unx       45 b- stor 26-Oct-21 00:00 vstdlib_s64.dll'
         ].join('\n')
       }
     }
     const r = await ensureValveClient({ appFolder }, { ...f, runUnzip })
     expect(r).toMatchObject({ status: 'error', step: 'valve-verify' })
     expect(calls).toHaveLength(1)
-    expect(at(calls, 0)[0]).toBe('-l')
+    expect(at(calls, 0)[0]).toBe('-Z')
     noPartials()
   })
 
