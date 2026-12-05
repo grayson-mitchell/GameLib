@@ -188,6 +188,8 @@
 #include <signal.h>
 #include <poll.h>
 #include <fcntl.h>
+#include <sys/types.h>
+#include <sys/event.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <netinet/in.h>
@@ -3008,6 +3010,86 @@ static void gl_conn_service(struct gl_conn *c) {
   if (g_send_failed) gl_conn_close(c);
 }
 
+// Debug helper-orphan-on-parent-kill: this helper's lifetime belongs to the
+// process that spawned it, but nothing here noticed that process dying. Every
+// teardown (the backend's registry shutdownAll, a test's child.kill(), the
+// registry's process 'exit' listener) runs inside the parent, and a parent
+// killed by a bare SIGTERM or SIGKILL runs none of them -- the helper was
+// reparented to launchd and kept listening forever, with no stdin to EOF on
+// (it never reads it, and tests spawn it with stdin 'ignore').
+//
+// So the helper watches its parent itself: a kqueue EVFILT_PROC / NOTE_EXIT
+// registration on the pid it was started under. The kqueue is armed early in
+// main(), before the socket, the dylib load and SteamAPI_Init, so a parent that
+// dies during that init leaves an event already queued; the kqueue fd is then
+// one more entry in gl_serve_forever()'s poll() set, which is where it is
+// noticed. No thread: the helper stays single-threaded (58-35, pinned by
+// helperIntegration.test.ts), so Steam keeps its thread affinity. macOS-only
+// (kqueue), like the rest of this helper; PR_SET_PDEATHSIG is Linux-only and
+// is not an option here.
+//
+// The exit runs the SAME clean-exit work as a normal exit
+// (gl_ovl_publish_closed_at_exit, 60-REVIEW WR-01) and then _exit()s rather
+// than exit(): after init this helper has never left through exit() (the serve
+// loop does not return), so the Steam dylib's own atexit/static destructors on
+// a possibly half-initialised client are an unproven path, and a hang there
+// would leave exactly the orphan this fixes.
+static int g_parent_kq = -1;
+static pid_t g_parent_pid = 0;
+
+static void gl_exit_parent_gone(pid_t parent) {
+  logts_f("PARENT", "parent pid=%d is gone -- exiting", (int)parent);
+  gl_ovl_publish_closed_at_exit();
+  _exit(0);
+}
+
+static void gl_start_parent_watch(void) {
+  pid_t parent = getppid();
+  // Already reparented to launchd (pid 1) before main ran: the real parent is
+  // gone and there is nothing left to watch.
+  if (parent <= 1) gl_exit_parent_gone(parent);
+
+  int kq = kqueue();
+  if (kq < 0) {
+    logts("PARENT", "parent watch not armed (kqueue failed)");
+    return;
+  }
+  struct kevent ch;
+  EV_SET(&ch, (uintptr_t)parent, EVFILT_PROC, EV_ADD | EV_ENABLE | EV_ONESHOT, NOTE_EXIT, 0, NULL);
+  if (kevent(kq, &ch, 1, NULL, 0, NULL) < 0) {
+    // ESRCH: the parent exited between getppid() and here.
+    if (errno == ESRCH) gl_exit_parent_gone(parent);
+    logts("PARENT", "parent watch not armed (kevent register failed)");
+    close(kq);
+    return;
+  }
+  // Registered. A parent that died before registration reparented us, which
+  // the pre-registration check above could not see; close that window.
+  if (getppid() != parent) gl_exit_parent_gone(parent);
+
+  g_parent_kq = kq;
+  g_parent_pid = parent;
+}
+
+// Called when poll() reports the kqueue fd. A zero-timeout kevent drains the
+// NOTE_EXIT event if it is there; anything else (EINTR, a spurious wake-up)
+// leaves the watch armed. A broken kqueue fd is disarmed, not retried: poll()
+// would otherwise return at once forever.
+static void gl_parent_watch_service(short revents) {
+  if (revents & (POLLERR | POLLNVAL)) {
+    logts("PARENT", "parent watch stopped (kqueue fd unusable)");
+    if (g_parent_kq >= 0) close(g_parent_kq);
+    g_parent_kq = -1;
+    return;
+  }
+  struct kevent ev;
+  struct timespec none = {0, 0};
+  int n = kevent(g_parent_kq, NULL, 0, &ev, 1, &none);
+  if (n > 0 && ev.filter == EVFILT_PROC && (ev.fflags & NOTE_EXIT)) {
+    gl_exit_parent_gone(g_parent_pid);
+  }
+}
+
 // 58-35: the one serving loop (replaces the blocking accept -> serve one
 // connection until it closes). Single thread; Steam is only ever touched
 // inside dispatch_and_respond.
@@ -3035,19 +3117,29 @@ static void gl_serve_forever(int listenFd) {
       anyUsed = 1;
     }
 
-    struct pollfd pfds[GL_MAX_CONNS + 1];
-    int slotOf[GL_MAX_CONNS + 1];
+    struct pollfd pfds[GL_MAX_CONNS + 2]; // listen fd + connections + parent-watch kqueue
+    int slotOf[GL_MAX_CONNS + 2];
     int n = 0;
     pfds[n].fd = listenFd; pfds[n].events = POLLIN; pfds[n].revents = 0; slotOf[n] = -1; n++;
     for (int i = 0; i < GL_MAX_CONNS; i++) {
       if (g_conns[i].fd < 0) continue;
       pfds[n].fd = g_conns[i].fd; pfds[n].events = POLLIN; pfds[n].revents = 0; slotOf[n] = i; n++;
     }
+    // The parent watch's kqueue fd rides last so the connection indices above
+    // stay exactly as they were; -1 means not armed (or disarmed).
+    int parentIdx = -1;
+    if (g_parent_kq >= 0) {
+      parentIdx = n;
+      pfds[n].fd = g_parent_kq; pfds[n].events = POLLIN; pfds[n].revents = 0; slotOf[n] = -1; n++;
+    }
     int pr = poll(pfds, (nfds_t)n, anyUsed ? 500 : -1);
     if (pr < 0) continue; // EINTR and friends: retry
     if (pr == 0) continue;
 
-    for (int j = 1; j < n; j++) {
+    // First, so a dead parent ends the helper before it answers anyone else.
+    if (parentIdx >= 0 && pfds[parentIdx].revents != 0) gl_parent_watch_service(pfds[parentIdx].revents);
+
+    for (int j = 1; j < (parentIdx >= 0 ? parentIdx : n); j++) {
       if (pfds[j].revents & (POLLIN | POLLHUP | POLLERR)) gl_conn_service(&g_conns[slotOf[j]]);
     }
 
@@ -3247,6 +3339,13 @@ int main(int argc, char **argv) {
     (void)gl_ovl_publish(&g_ovl, 0);
     atexit(gl_ovl_publish_closed_at_exit);
   }
+
+  // Debug helper-orphan-on-parent-kill: from here on, the death of the
+  // spawning process ends this helper (see gl_start_parent_watch). Armed after
+  // the overlay state above so the exit it triggers publishes "closed", and
+  // before the socket, the dylib load and SteamAPI_Init so a parent that dies
+  // during that init is seen the moment gl_serve_forever() first polls.
+  gl_start_parent_watch();
 
   bridge_dispatch_set_identity_only(
     identityOnly, reportAppIdArg ? (uint32_t)strtoul(reportAppIdArg, NULL, 10) : 0
