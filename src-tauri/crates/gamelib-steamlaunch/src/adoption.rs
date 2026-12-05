@@ -74,6 +74,9 @@ use crate::stop::{send_done, SteamLibraries, GAME_STATUS_UPDATE};
 pub const RESTART_QUIT_TIMEOUT: Duration = Duration::from_millis(30_000);
 /// `RESTART_POLL_MS`: how often the quit wait probes whether Steam is gone.
 pub const RESTART_POLL: Duration = Duration::from_millis(500);
+/// How many Steam-process probes in a row may fail to run (no exit code, not timed out) before the quit
+/// wait gives up with `RestartResult::ProbeFailed` (90.2-41). A probe that ran and failed is not counted.
+pub const RESTART_PROBE_FAILURE_LIMIT: u32 = 3;
 /// The macOS `pgrep -x steam_osx` bound (`probeMacSteamPid`, `probeSteamRunning`).
 pub const MAC_PGREP_TIMEOUT: Duration = Duration::from_millis(2_000);
 /// The Windows and Linux client-process probe bound (`steamClientProcess.ts` `PROBE_TIMEOUT_MS`).
@@ -552,9 +555,50 @@ pub fn parse_tasklist_steam_pids(stdout: &str) -> Vec<u64> {
         .collect()
 }
 
-/// The macOS `pgrep -x steam_osx`: `Ok(pids)` (empty when none runs), `Err` on a timeout or a code
-/// other than 0 and 1.
-fn mac_pgrep(ctx: &LaunchCtx) -> Result<Vec<u64>, String> {
+/// Why a Steam-process probe has no answer (90.2-41). The two kinds are told apart because the quit wait
+/// treats them differently: a probe that ran and failed keeps the recorded TS rule (read as "still
+/// running" for the whole bound), while a probe that could not run at all is bounded by
+/// [`RESTART_PROBE_FAILURE_LIMIT`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ProbeError {
+    /// No exit code and not timed out: the helper never ran (the spawner refused it, a thread would not
+    /// start). The text is a fixed reason, never the probe's output.
+    CouldNotRun(String),
+    /// The probe ran and failed: a timeout or an exit code other than 0 and 1.
+    Failed(String),
+}
+
+impl ProbeError {
+    fn cause(&self) -> &str {
+        match self {
+            ProbeError::CouldNotRun(cause) | ProbeError::Failed(cause) => cause,
+        }
+    }
+
+    fn could_not_run(&self) -> bool {
+        matches!(self, ProbeError::CouldNotRun(_))
+    }
+}
+
+/// The reason a helper that did not run reports: only the spawner's own fixed `steamlaunch:...` words
+/// are repeated, never any other text a helper wrote (T-90.2-72).
+fn fixed_reason(stderr: &str) -> &str {
+    let reason = stderr.trim();
+    let fixed = reason.strip_prefix("steamlaunch:").is_some_and(|rest| {
+        !rest.is_empty()
+            && rest.len() <= 48
+            && rest.bytes().all(|b| b.is_ascii_lowercase() || b == b'-')
+    });
+    if fixed {
+        reason
+    } else {
+        "no exit code"
+    }
+}
+
+/// The macOS `pgrep -x steam_osx`: `Ok(pids)` (empty when none runs), `Err` on a timeout, a code other
+/// than 0 and 1, or a probe that could not run.
+fn mac_pgrep(ctx: &LaunchCtx) -> Result<Vec<u64>, ProbeError> {
     let out = ctx.spawner.spawn(SpawnRequest::helper_output(
         "steam-pgrep",
         vec![
@@ -565,12 +609,16 @@ fn mac_pgrep(ctx: &LaunchCtx) -> Result<Vec<u64>, String> {
         MAC_PGREP_TIMEOUT,
     ));
     if out.timed_out {
-        return Err("pgrep timed out".to_string());
+        return Err(ProbeError::Failed("pgrep timed out".to_string()));
     }
     match out.code {
         Some(0) => Ok(parse_pgrep_lines_lenient(&out.stdout)),
         Some(1) => Ok(Vec::new()),
-        other => Err(format!("pgrep exited {other:?}")),
+        None => Err(ProbeError::CouldNotRun(format!(
+            "pgrep could not run: {}",
+            fixed_reason(&out.stderr)
+        ))),
+        other => Err(ProbeError::Failed(format!("pgrep exited {other:?}"))),
     }
 }
 
@@ -624,7 +672,9 @@ pub fn list_steam_client_pids(ctx: &LaunchCtx, host: &AdoptionHost) -> Option<Ve
 /// the probe failed (callers read that as unknown).
 pub fn probe_steam_pid(ctx: &LaunchCtx, host: &AdoptionHost) -> Result<Option<u64>, String> {
     if ctx.platform == "darwin" {
-        return mac_pgrep(ctx).map(|pids| pids.into_iter().min());
+        return mac_pgrep(ctx)
+            .map(|pids| pids.into_iter().min())
+            .map_err(|e| e.cause().to_string());
     }
     list_steam_client_pids(ctx, host)
         .map(|pids| pids.into_iter().min())
@@ -633,7 +683,7 @@ pub fn probe_steam_pid(ctx: &LaunchCtx, host: &AdoptionHost) -> Result<Option<u6
 
 /// `isSteamRunning` of the restart deps: macOS `pgrep` (an error is `Err`); elsewhere an unknown list
 /// counts as running, so a failed probe never relaunches early.
-fn steam_running(ctx: &LaunchCtx, host: &AdoptionHost) -> Result<bool, String> {
+fn steam_running(ctx: &LaunchCtx, host: &AdoptionHost) -> Result<bool, ProbeError> {
     if ctx.platform == "darwin" {
         return mac_pgrep(ctx).map(|pids| !pids.is_empty());
     }
@@ -974,8 +1024,23 @@ enum RestartResult {
     GameRunning,
     SteamBusy,
     QuitTimeout,
+    /// The quit wait ended because the Steam-process probe could not run
+    /// [`RESTART_PROBE_FAILURE_LIMIT`] times in a row (90.2-41): nothing was relaunched. The user is told
+    /// the existing quit-timeout notice (D-15); only gamelib.log names the real cause.
+    ProbeFailed,
     /// The quit wait was cut short by exit: nothing was relaunched and nobody is told.
     Cancelled,
+}
+
+impl RestartResult {
+    /// The word gamelib.log prints for this result: the refusal's own word, except that a probe failure
+    /// is `probe-failed` where the renderer is told `quit-timeout`.
+    fn log_word(self) -> &'static str {
+        match self {
+            RestartResult::ProbeFailed => "probe-failed",
+            other => Refusal::of(other).map_or("none", Refusal::as_str),
+        }
+    }
 }
 
 /// The three refusals the user is told about (D-05).
@@ -1008,7 +1073,7 @@ impl Refusal {
         match result {
             RestartResult::GameRunning => Some(Refusal::GameRunning),
             RestartResult::SteamBusy => Some(Refusal::SteamBusy),
-            RestartResult::QuitTimeout => Some(Refusal::QuitTimeout),
+            RestartResult::QuitTimeout | RestartResult::ProbeFailed => Some(Refusal::QuitTimeout),
             RestartResult::Relaunched | RestartResult::Cancelled => None,
         }
     }
@@ -1114,16 +1179,43 @@ fn restart_steam(
 
     let bound = RESTART_QUIT_TIMEOUT.as_millis() as u64;
     let mut outcome = RestartResult::QuitTimeout;
+    let mut unrun_streak = 0u32;
+    let mut probe_error_logged = false;
+    let mut last_cause = String::new();
     while elapsed() < bound {
         if !ctx.clock.sleep(RESTART_POLL) {
             log::warn!("[Steam] restart for {app_id} stopped: GameLib is exiting");
             outcome = RestartResult::Cancelled;
             break;
         }
-        // A failed probe is treated as still running.
-        if !steam_running(ctx, host).unwrap_or(true) {
-            outcome = RestartResult::Relaunched;
-            break;
+        // A probe that fails is never read as "Steam quit": it counts as still running (the TS rule).
+        // One that could not run at all is said so once, and ends the wait after
+        // RESTART_PROBE_FAILURE_LIMIT in a row instead of polling silently for the whole bound.
+        match steam_running(ctx, host) {
+            Ok(false) => {
+                outcome = RestartResult::Relaunched;
+                break;
+            }
+            Ok(true) => unrun_streak = 0,
+            Err(e) => {
+                if !probe_error_logged {
+                    probe_error_logged = true;
+                    log::warn!(
+                        "[Steam] the Steam probe failed while waiting for Steam to quit for {app_id}: {}",
+                        e.cause()
+                    );
+                }
+                if e.could_not_run() {
+                    unrun_streak += 1;
+                    last_cause = e.cause().to_string();
+                    if unrun_streak >= RESTART_PROBE_FAILURE_LIMIT {
+                        outcome = RestartResult::ProbeFailed;
+                        break;
+                    }
+                } else {
+                    unrun_streak = 0;
+                }
+            }
         }
     }
     match outcome {
@@ -1137,6 +1229,9 @@ fn restart_steam(
         RestartResult::QuitTimeout => log::warn!(
             "[Steam] Steam did not quit within {} ms; not relaunching {app_id}",
             elapsed()
+        ),
+        RestartResult::ProbeFailed => log::warn!(
+            "[Steam] could not tell whether Steam quit for {app_id} (probe-failed: {last_cause}, {unrun_streak} probes); not relaunching"
         ),
         _ => {}
     }
@@ -1242,8 +1337,17 @@ fn run_waiting_edge_restart(
     if !has_gamelib_install_poll(ctx, app_id) {
         return RestartNowOutcome::NoRecord;
     }
-    // A failed probe counts as running, the rule the quit wait uses.
-    let running = steam_running(ctx, host).unwrap_or(true);
+    // A failed probe counts as running, the rule the quit wait uses; it is said, not silent.
+    let running = match steam_running(ctx, host) {
+        Ok(running) => running,
+        Err(e) => {
+            log::warn!(
+                "SteamGame: Restart Steam now for {app_id} at the 1026 handoff: could not tell whether Steam runs ({}); treating it as running",
+                e.cause()
+            );
+            true
+        }
+    };
     let outcome = if running {
         restart_steam(ctx, host, app_id, false, &Relaunch::OpenMain)
     } else {
@@ -1260,7 +1364,7 @@ fn run_waiting_edge_restart(
     };
     log::warn!(
         "SteamGame: Restart Steam now for {app_id} at the 1026 handoff refused ({}); no pending adoption record",
-        refusal.as_str()
+        outcome.log_word()
     );
     push_refusal(ctx, host, app_id, refusal, false);
     RestartNowOutcome::Refused(refusal)
@@ -1282,7 +1386,7 @@ fn run_restart_now(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str) -> Restar
     };
     log::warn!(
         "SteamGame: Restart Steam now for {app_id} refused ({}); pending adoption kept",
-        refusal.as_str()
+        outcome.log_word()
     );
     push_refusal(ctx, host, app_id, refusal, false);
     RestartNowOutcome::Refused(refusal)
@@ -1436,7 +1540,7 @@ pub fn play_gate(
             };
             log::warn!(
                 "SteamGame: Play for {app_id} not launched ({}); pending adoption kept",
-                refusal.as_str()
+                outcome.log_word()
             );
             let direct = launch_without_steam();
             push_refusal(ctx, host, app_id, refusal, direct);
