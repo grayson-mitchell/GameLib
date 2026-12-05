@@ -136,8 +136,21 @@ impl SteamBottleFacts for ConfigSteamBottleFacts {
 // ---------------------------------------------------------------------------------------------
 
 /// `NUMERIC_APP_ID` (`/^\d+$/`): any run of ASCII digits, so an appId outside u32 passes.
+/// Anything that must fit Steam's appId type uses [`u32_app_id`].
 pub fn numeric_app_id(app_id: &str) -> bool {
     !app_id.is_empty() && app_id.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// The longest appId: ten digits (a u32).
+const APP_ID_MAX_DIGITS: usize = 10;
+
+/// The crate's one u32 appId predicate (T-90.2-38, T-90.2-44): ASCII digits only, no sign, no space, at
+/// most ten digits, and a value that fits a u32.
+pub fn u32_app_id(app_id: &str) -> bool {
+    !app_id.is_empty()
+        && app_id.len() <= APP_ID_MAX_DIGITS
+        && app_id.bytes().all(|b| b.is_ascii_digit())
+        && app_id.parse::<u32>().is_ok()
 }
 
 fn is_mac(ctx: &LaunchCtx) -> bool {
@@ -942,8 +955,8 @@ pub fn check_bridge_route(
 }
 
 /// `getBridgeRouteVerdict(appId, windowsBuildChosen)`, the install dialog's read. `app_id` is the
-/// untrusted renderer value: anything but a numeric string answers the fail-closed `not-eligible` verdict
-/// and reads nothing. `windows_build_chosen` is `None` when the argument was absent; only a JSON `true`
+/// untrusted renderer value: anything but a u32 written in at most ten decimal digits answers the
+/// fail-closed `not-eligible` verdict and reads nothing (quick 261206-boy). `windows_build_chosen` is `None` when the argument was absent; only a JSON `true`
 /// counts as the explicit choice (on macOS, when the captured platforms have a Windows depot), and only
 /// an absent one lets a forced-Windows copy that sits in a bridge bottle route by its location.
 pub fn bridge_route_verdict(
@@ -953,8 +966,10 @@ pub fn bridge_route_verdict(
     app_id: &Value,
     windows_build_chosen: Option<&Value>,
 ) -> RouteVerdict {
-    let Some(app_id) = app_id.as_str().filter(|id| numeric_app_id(id)) else {
-        log::warn!("getBridgeRouteVerdict: rejected non-string or non-numeric appId (D-51-09)");
+    let Some(app_id) = app_id.as_str().filter(|id| u32_app_id(id)) else {
+        log::warn!(
+            "getBridgeRouteVerdict: rejected non-string, non-numeric or past-u32 appId (D-51-09, T-90.2-38)"
+        );
         return RouteVerdict::rejected();
     };
     let home = ctx.paths.home.as_path();
