@@ -21,11 +21,27 @@
 //! Log lines go to the general log under the `Steam` prefix with the TS text, `raiseWineGameWindow [<context>]: ...`.
 //! A failed spawn is one warning line with the fixed text `osascript raise failed`; the OS's own error text is not
 //! logged (`golden/window_raise/deltas.json`, `spawn-failure-text`).
+//!
+//! **The install raise** ([`start_install_raise`], debug `gamelib-window-stays-in-front`): an Epic, GOG or Amazon
+//! launch on macOS never called the raiser, so the game's window opened behind GameLib, which stays the active app
+//! (macOS keeps an unbundled Wine process from activating past it). The install raise is the runner launches' twin of
+//! the bottle monitor's raise. It finds the game's processes the way the non-Steam first-match watch does (spike 068,
+//! `z-path`): a process whose command line is under the game's install folder (the unix, `Z:` and `Y:` forms) and names
+//! a Windows `.exe`. It matches the folder, not the exe the runner declares, because that exe can be a stub (Caravan
+//! SandWitch's `fuel.json` names `CaravanSandWitch.exe`; the window belongs to its `-Win64-Shipping.exe` child), and
+//! it lists the processes again on every attempt so a child that starts later is found. It waits for the first such
+//! process (up to the watch's own cap), then makes the same bounded attempts as [`raise_wine_window`], stopping at the
+//! first raise plus one settle re-raise. Its lines go to the general log under the `Backend` prefix.
 
 use std::time::Duration;
 
-use gamelib_core::process::{ProcSpec, SpecOutput};
+use gamelib_core::process::{ProcSpec, SpecOutput, SpecRunner};
 use gamelib_engine::ctx::Platform;
+use gamelib_engine::launch::process_listing::{list_processes_via, parse_ps_line};
+use gamelib_engine::launch::watch::{
+    derive_game_process_prefixes, matches as command_matches, DEFAULT_MAX_DURATION_MS,
+    MAX_CONSECUTIVE_LISTING_FAILURES, POLL_MS,
+};
 use gamelib_log::format::is_js_space;
 use gamelib_log::{Level, Prefix};
 use serde::Deserialize;
@@ -133,14 +149,27 @@ async fn wait(token: &CancellationToken, period: Duration) -> bool {
     }
 }
 
-fn log_warning(ctx: &LaunchCtx, text: &str) {
-    ctx.log_sink.general(Prefix::Steam, Level::Warning, text);
+fn log_warning(ctx: &LaunchCtx, log: Prefix, text: &str) {
+    ctx.log_sink.general(log, Level::Warning, text);
+}
+
+/// The `osascript` argv of one attempt: the script, the count of pids, the pids, then the names.
+fn raise_argv(pids: &[String], names: &[String]) -> Vec<String> {
+    let mut argv = vec![
+        "-e".to_string(),
+        RAISE_SCRIPT.to_string(),
+        pids.len().to_string(),
+    ];
+    argv.extend(pids.iter().cloned());
+    argv.extend(names.iter().cloned());
+    argv
 }
 
 async fn try_raise(
     ctx: &LaunchCtx,
     argv: &[String],
     prefix: &str,
+    log: Prefix,
     token: &CancellationToken,
 ) -> Attempt {
     let mut spec = ProcSpec::new(RAISE_LABEL, "osascript");
@@ -155,7 +184,7 @@ async fn try_raise(
     // The spawn seam answers no code, no signal and no flag when the program could not be started.
     let failed = out.code.is_none() && out.signal.is_none() && !out.timed_out;
     if failed {
-        log_warning(ctx, &format!("{prefix} osascript raise failed"));
+        log_warning(ctx, log, &format!("{prefix} osascript raise failed"));
         return Attempt::Miss;
     }
     let line = out.stdout.trim_matches(is_js_space);
@@ -188,13 +217,7 @@ pub async fn raise_wine_window(ctx: &LaunchCtx, args: RaiseArgs) {
     let _registrant = ctx.engine.shutdown.register(RAISE_LABEL);
     let token = ctx.engine.shutdown.token();
 
-    let mut argv = vec![
-        "-e".to_string(),
-        RAISE_SCRIPT.to_string(),
-        pids.len().to_string(),
-    ];
-    argv.extend(pids.iter().cloned());
-    argv.extend(names.iter().cloned());
+    let argv = raise_argv(&pids, &names);
     let prefix = format!("raiseWineGameWindow [{}]:", args.context);
 
     let mut raised: Option<String> = None;
@@ -205,7 +228,7 @@ pub async fn raise_wine_window(ctx: &LaunchCtx, args: RaiseArgs) {
         if attempt > 0 && !wait(&token, ATTEMPT_SPACING).await {
             return;
         }
-        match try_raise(ctx, &argv, &prefix, &token).await {
+        match try_raise(ctx, &argv, &prefix, Prefix::Steam, &token).await {
             Attempt::Hit(found) => {
                 raised = Some(found);
                 break;
@@ -226,10 +249,11 @@ pub async fn raise_wine_window(ctx: &LaunchCtx, args: RaiseArgs) {
                 return;
             }
             // The re-raise's own answer is not read; a failure is its warning line.
-            let _ = try_raise(ctx, &argv, &prefix, &token).await;
+            let _ = try_raise(ctx, &argv, &prefix, Prefix::Steam, &token).await;
         }
         None => log_warning(
             ctx,
+            Prefix::Steam,
             &format!(
                 "{prefix} no matching process after {MAX_ATTEMPTS} attempts (pids={} names={})",
                 pids.join(","),
@@ -237,6 +261,263 @@ pub async fn raise_wine_window(ctx: &LaunchCtx, args: RaiseArgs) {
             ),
         ),
     }
+}
+
+/// The most pids one install raise hands to `osascript` (a game's own processes are a handful; this bounds the argv
+/// and the work of the script, which asks System Events about each pid in turn).
+pub const MAX_INSTALL_PIDS: usize = 16;
+
+/// What one install raise is told.
+#[derive(Debug, Clone)]
+pub struct InstallRaiseArgs {
+    /// Names the caller in the log lines (`<runner>:<appName>`).
+    pub context: String,
+    /// The game's install folder, as the runner records it. A path that is not absolute starts nothing.
+    pub install_path: String,
+}
+
+/// The Windows processes found under a game's install folder in one `ps` listing: the pids, then the exe names.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GameTargets {
+    pub pids: Vec<String>,
+    pub names: Vec<String>,
+}
+
+impl GameTargets {
+    fn is_empty(&self) -> bool {
+        self.pids.is_empty()
+    }
+}
+
+/// The processes of a `ps -axo pid=,command=` listing whose command line is under one of the install `prefixes`
+/// (lowercased, from [`derive_game_process_prefixes`]) **and** names a Windows `.exe`, in listing order, at most
+/// [`MAX_INSTALL_PIDS`]. The `.exe` requirement keeps an editor, a Finder helper or `open` that merely has a file of the
+/// install folder on its command line from being raised. A pid is all ASCII digits by the listing's own parse.
+pub fn game_targets(listing: &str, prefixes: &[String]) -> GameTargets {
+    let mut targets = GameTargets::default();
+    for line in listing.split('\n') {
+        let Some((pid, command)) = parse_ps_line(line) else {
+            continue;
+        };
+        if !command_matches(&command.to_lowercase(), prefixes) {
+            continue;
+        }
+        let Some(name) = windows_exe_name_from_command(&command) else {
+            continue;
+        };
+        if targets.pids.len() >= MAX_INSTALL_PIDS {
+            break;
+        }
+        targets.pids.push(pid);
+        if !targets.names.contains(&name) {
+            targets.names.push(name);
+        }
+    }
+    targets
+}
+
+/// What one listing came to.
+enum Snapshot {
+    /// The shutdown token ended the run.
+    Cancelled,
+    /// The listing could not be made (`ps` and `pgrep` both failed).
+    Failed,
+    Seen(GameTargets),
+}
+
+async fn snapshot(
+    proc: &dyn SpecRunner,
+    prefixes: &[String],
+    token: &CancellationToken,
+) -> Snapshot {
+    tokio::select! {
+        biased;
+        () = token.cancelled() => Snapshot::Cancelled,
+        listing = list_processes_via(proc) => match listing {
+            Ok(text) => Snapshot::Seen(game_targets(&text, prefixes)),
+            Err(_) => Snapshot::Failed,
+        },
+    }
+}
+
+/// The lowercased command-line forms of `install_path`, or `None` off macOS or for a path with no usable form.
+fn install_prefixes(ctx: &LaunchCtx, install_path: &str) -> Option<Vec<String>> {
+    if ctx.engine.platform != Platform::Mac {
+        return None;
+    }
+    let home = ctx.engine.paths.user_home.to_string_lossy();
+    let prefixes = derive_game_process_prefixes(install_path, &home, None);
+    (!prefixes.is_empty()).then_some(prefixes)
+}
+
+/// Waits for the first process under the install folder: lists every [`POLL_MS`] until one shows, the watch's own cap
+/// passes ([`DEFAULT_MAX_DURATION_MS`]), twenty listings in a row fail, or the shutdown token fires.
+async fn wait_for_game(
+    ctx: &LaunchCtx,
+    prefixes: &[String],
+    prefix: &str,
+    token: &CancellationToken,
+) -> Option<GameTargets> {
+    let proc: &dyn SpecRunner = &*ctx.engine.proc;
+    let cap = tokio::time::sleep(Duration::from_millis(DEFAULT_MAX_DURATION_MS));
+    tokio::pin!(cap);
+    let mut failures: u32 = 0;
+    loop {
+        let seen = tokio::select! {
+            biased;
+            () = &mut cap => {
+                ctx.log_sink.general(
+                    Prefix::Backend,
+                    Level::Info,
+                    &format!("{prefix} no game process seen under the install folder, gave up"),
+                );
+                return None;
+            }
+            seen = snapshot(proc, prefixes, token) => seen,
+        };
+        match seen {
+            Snapshot::Cancelled => return None,
+            Snapshot::Seen(targets) if !targets.is_empty() => return Some(targets),
+            Snapshot::Seen(_) => failures = 0,
+            Snapshot::Failed => {
+                failures += 1;
+                if failures >= MAX_CONSECUTIVE_LISTING_FAILURES {
+                    log_warning(
+                        ctx,
+                        Prefix::Backend,
+                        &format!("{prefix} the process listing failed {failures} times, gave up"),
+                    );
+                    return None;
+                }
+            }
+        }
+        tokio::select! {
+            biased;
+            () = token.cancelled() => return None,
+            () = &mut cap => {
+                ctx.log_sink.general(
+                    Prefix::Backend,
+                    Level::Info,
+                    &format!("{prefix} no game process seen under the install folder, gave up"),
+                );
+                return None;
+            }
+            () = tokio::time::sleep(Duration::from_millis(POLL_MS)) => {}
+        }
+    }
+}
+
+/// The body of an install raise, after the checks and the registrant: wait for the game's process, then up to
+/// [`MAX_ATTEMPTS`] attempts [`ATTEMPT_SPACING`] apart, each over a fresh listing, stopping at the first raise, then
+/// one [`SETTLE`] re-raise over a fresh listing. Never an error.
+async fn install_raise_body(
+    ctx: &LaunchCtx,
+    context: &str,
+    prefixes: &[String],
+    token: &CancellationToken,
+) {
+    let prefix = format!("raiseWineGameWindow [{context}]:");
+    let proc: &dyn SpecRunner = &*ctx.engine.proc;
+    let Some(mut targets) = wait_for_game(ctx, prefixes, &prefix, token).await else {
+        return;
+    };
+
+    let mut raised: Option<String> = None;
+    for attempt in 0..MAX_ATTEMPTS {
+        if attempt > 0 {
+            if !wait(token, ATTEMPT_SPACING).await {
+                return;
+            }
+            match snapshot(proc, prefixes, token).await {
+                Snapshot::Cancelled => return,
+                Snapshot::Seen(fresh) => targets = fresh,
+                // Keep the last set: a listing that failed says nothing about the game.
+                Snapshot::Failed => {}
+            }
+        }
+        if targets.is_empty() {
+            continue;
+        }
+        let argv = raise_argv(&targets.pids, &targets.names);
+        match try_raise(ctx, &argv, &prefix, Prefix::Backend, token).await {
+            Attempt::Hit(found) => {
+                raised = Some(found);
+                break;
+            }
+            Attempt::Miss => {}
+            Attempt::Cancelled => return,
+        }
+    }
+
+    match raised {
+        Some(found) => {
+            ctx.log_sink.general(
+                Prefix::Backend,
+                Level::Info,
+                &format!("{prefix} raised ({found})"),
+            );
+            if !wait(token, SETTLE).await {
+                return;
+            }
+            // The window may have been recreated (a launcher or settings window replaced by the game's): raise
+            // whatever the game owns now. A game that has gone has nothing to raise.
+            match snapshot(proc, prefixes, token).await {
+                Snapshot::Cancelled => {}
+                Snapshot::Seen(fresh) if fresh.is_empty() => {}
+                Snapshot::Seen(fresh) => {
+                    let argv = raise_argv(&fresh.pids, &fresh.names);
+                    let _ = try_raise(ctx, &argv, &prefix, Prefix::Backend, token).await;
+                }
+                Snapshot::Failed => {
+                    let argv = raise_argv(&targets.pids, &targets.names);
+                    let _ = try_raise(ctx, &argv, &prefix, Prefix::Backend, token).await;
+                }
+            }
+        }
+        None => log_warning(
+            ctx,
+            Prefix::Backend,
+            &format!(
+                "{prefix} no window to raise after {MAX_ATTEMPTS} attempts (pids={} names={})",
+                targets.pids.join(","),
+                targets.names.join(",")
+            ),
+        ),
+    }
+}
+
+/// The install raise, run to its end in the caller's task: the whole raise, answering when it is over (a hit and its
+/// settle re-raise, twelve misses, a game that never showed, a no-op or the shutdown). Holds a shutdown registrant
+/// while it is in flight. A no-op off macOS and for an install path with no usable form. Never an error.
+pub async fn raise_game_window_for_install(ctx: &LaunchCtx, args: InstallRaiseArgs) {
+    let Some(prefixes) = install_prefixes(ctx, &args.install_path) else {
+        return;
+    };
+    let _registrant = ctx.engine.shutdown.register(RAISE_LABEL);
+    let token = ctx.engine.shutdown.token();
+    install_raise_body(ctx, &args.context, &prefixes, &token).await;
+}
+
+/// Starts the install raise as a task of its own and answers at once: `true` when one is running. A no-op (`false`)
+/// off macOS, for an install path with no usable form and outside a tokio runtime. The task holds a shutdown
+/// registrant from before it is spawned until it ends, and ends on the shutdown token; every wait is bounded (the
+/// process wait by the watch's own cap, the attempts by [`MAX_ATTEMPTS`]). A second raise for the same game (a launch
+/// that never showed, played again) runs beside the first; both stop at their first raise.
+pub fn start_install_raise(ctx: &LaunchCtx, args: InstallRaiseArgs) -> bool {
+    let Some(prefixes) = install_prefixes(ctx, &args.install_path) else {
+        return false;
+    };
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        return false;
+    };
+    let registrant = ctx.engine.shutdown.register(RAISE_LABEL);
+    let token = ctx.engine.shutdown.token();
+    let ctx = ctx.clone();
+    runtime.spawn(async move {
+        let _registrant = registrant;
+        install_raise_body(&ctx, &args.context, &prefixes, &token).await;
+    });
+    true
 }
 
 #[cfg(test)]
@@ -317,5 +598,47 @@ mod tests {
         // Everything an argument could be spliced into would need a marker in the text.
         assert!(!RAISE_SCRIPT.contains("{}") && !RAISE_SCRIPT.contains("%s"));
         assert!(RAISE_SCRIPT.starts_with("on run argv\n") && RAISE_SCRIPT.ends_with("end run"));
+    }
+
+    #[test]
+    fn game_targets_are_the_exe_processes_under_the_install_folder() {
+        let prefixes =
+            derive_game_process_prefixes("/Users/u/Games/Caravan SandWitch", "/Users/u", None);
+        let listing = [
+            // The Wine wrapper line: under the folder, but its `.exe` is quoted, so no name and not a target.
+            "100 wine \"/Users/u/Games/Caravan SandWitch/CaravanSandWitch.exe\"",
+            // The stub and its child, in the `Y:` and `Z:` forms.
+            "101 Y:\\Games\\Caravan SandWitch\\CaravanSandWitch.exe",
+            "202 Z:\\Users\\u\\Games\\Caravan SandWitch\\CaravanSandWitch\\Binaries\\Win64\\CaravanSandWitch-Win64-Shipping.exe -log",
+            // Another folder, a longer folder name and an editor on a file of the install folder.
+            "303 Z:\\Users\\u\\Games\\Other\\Other.exe",
+            "304 Z:\\Users\\u\\Games\\Caravan SandWitch Remaster\\R.exe",
+            "305 /Applications/Editor.app/Contents/MacOS/Editor /Users/u/Games/Caravan SandWitch/notes.txt",
+            // Not a ps line.
+            "garbage",
+        ]
+        .join("\n");
+        assert_eq!(
+            game_targets(&listing, &prefixes),
+            GameTargets {
+                pids: vec!["101".into(), "202".into()],
+                names: vec![
+                    "CaravanSandWitch.exe".into(),
+                    "CaravanSandWitch-Win64-Shipping.exe".into()
+                ],
+            }
+        );
+        assert!(game_targets("", &prefixes).is_empty());
+    }
+
+    #[test]
+    fn game_targets_are_capped_and_names_are_not_repeated() {
+        let prefixes = derive_game_process_prefixes("/g/x", "/h", None);
+        let listing: String = (1..=40)
+            .map(|pid| format!("{pid} Z:\\g\\x\\Game.exe\n"))
+            .collect();
+        let targets = game_targets(&listing, &prefixes);
+        assert_eq!(targets.pids.len(), MAX_INSTALL_PIDS);
+        assert_eq!(targets.names, vec!["Game.exe".to_string()]);
     }
 }

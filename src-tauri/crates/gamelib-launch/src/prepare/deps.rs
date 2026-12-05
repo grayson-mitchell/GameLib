@@ -43,6 +43,7 @@ use super::crossover::crossover_bottle_folder;
 use super::epic::{epic_service_offline, EpicService};
 use crate::builders::gamescope::probe_gamescope_help;
 use crate::ctx::LaunchCtx;
+use crate::raise::{start_install_raise, InstallRaiseArgs};
 
 /// A boxed, sendable future that may borrow from its caller.
 pub type Fut<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -489,6 +490,26 @@ impl PrepareDeps for CtxPrepareDeps<'_> {
 
     fn arm_deadline(&self, request: DeadlineRequest) -> Fut<'_, Result<(), String>> {
         Box::pin(async move {
+            // The game's window opens behind GameLib on macOS, which stays the active app, so a runner title's
+            // window is raised once its process shows (debug `gamelib-window-stays-in-front`). Every runner launch
+            // of a Wine title passes this call, whichever engine runs it, and the raise is a no-op off macOS. The
+            // sideload launch has its own raise in TS and the Steam bridge has the bottle monitor's, so neither is
+            // started twice. It starts before the arm so a deadline that could not be armed does not leave the
+            // window behind.
+            if matches!(
+                request.runner,
+                Runner::Legendary | Runner::Gog | Runner::Nile
+            ) {
+                if let Some(install_path) = &request.install_path {
+                    start_install_raise(
+                        self.ctx,
+                        InstallRaiseArgs {
+                            context: format!("{}:{}", request.runner.as_str(), request.app_name),
+                            install_path: install_path.clone(),
+                        },
+                    );
+                }
+            }
             let key = engine_key_for(request.runner.as_str(), &request.app_name);
             let game = DeadlineGame {
                 runner: request.runner.as_str().to_string(),
