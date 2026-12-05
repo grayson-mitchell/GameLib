@@ -28,11 +28,6 @@ void registerI18nextPlugin(initReactI18next).init({
   interpolation: { escapeValue: false }
 })
 
-jest.mock('frontend/helpers', () => ({
-  createNewWindow: () => undefined,
-  getGameInfo: () => Promise.resolve(null)
-}))
-
 // Plain functions behind mutable variables, not jest.fn(): the frontend jest
 // config sets resetMocks, which drops a jest.fn implementation before each test.
 let bridgeRouteCalls: string[] = []
