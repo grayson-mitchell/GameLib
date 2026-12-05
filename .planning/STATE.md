@@ -6,10 +6,10 @@ current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: verifying
 stopped_at: Completed 90.2-29-PLAN.md (live gate failed 3/6)
-last_updated: "2026-12-05T20:30:21.813Z"
+last_updated: "2026-12-05T20:33:20.171Z"
 last_activity: 2026-12-06
 last_activity_desc: 90.2-29 live gate failed 3/6; gap closure pending
-state_head: 743873fc0fade59ae7f95c3ab935f0ae6a79675b
+state_head: 71f63ac1700c895635deec5e7bef9cf695d4aace
 progress:
   total_phases: 26
   completed_phases: 23
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — READY TO EXECUTE
 Plan: 29 of 29
 Status: All 29 plans executed — live gate FAILED 3/6 (Gate (90.2): failed, D-12 not passed); gap closure needed before verification
-Last activity: 2026-12-06 - Completed quick task 261206-cqj: Notify the user when a Steam bridge launch dies before any game process matches
+Last activity: 2026-12-06 - Completed quick task 261206-cz5: Amend the parity-quirk rule in unfinished phase contexts (fix quirks as you go)
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1915,6 +1915,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261206-bns | Deep-blue rounded-square macOS app icon (variant C) so macOS 26 stops boxing it in grey | 2026-12-06 | a5285861f | — | [261206-bns-give-the-macos-app-icon-a-deep-blue-roun](./quick/261206-bns-give-the-macos-app-icon-a-deep-blue-roun/) |
 | 261206-boy | Steam route verdict refuses an appId past u32 before any read | 2026-12-06 | 090ea35f7 | — | [261206-boy-steam-route-verdict-refuses-an-appid-pas](./quick/261206-boy-steam-route-verdict-refuses-an-appid-pas/) |
 | 261206-cqj | Notify the user when a Steam bridge launch dies before any game process matches | 2026-12-06 | 743873fc0 | — | [261206-cqj-notify-the-user-when-a-steam-bridge-laun](./quick/261206-cqj-notify-the-user-when-a-steam-bridge-laun/) |
+| 261206-cz5 | Amend the parity-quirk rule in unfinished phase contexts (90 D-18, 91 D-15, 92 D-13, 93 D-11, 94 D-20): fix quirks as you go | 2026-12-06 | 71f63ac17 | — | [261206-cz5-amend-the-parity-quirk-rule-in-unfinishe](./quick/261206-cz5-amend-the-parity-quirk-rule-in-unfinishe/) |
 
 ## Deferred Items
 
