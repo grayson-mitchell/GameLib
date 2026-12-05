@@ -192,6 +192,50 @@ const GAME_WINE_INVALID_CASES: [&str; 23] = [
     "named-game-wine-invalid-default-valid",
 ];
 
+/// The delta id of `golden/prepare_wine/deltas.json` (quick 261206-dgv): the test's own copy of the literal, as
+/// the oracle never imports a production constant.
+const CROSSOVER_BOTTLE_LINE_DELTA: &str = "crossover-bottle-line-names-the-bottle";
+
+/// The recorded `prepare_wine` cases whose app-log line names the stored prefix although the game's wine is
+/// CrossOver and `whoami --verbose` reported a bottle folder (quick 261206-dgv).
+const CROSSOVER_BOTTLE_LINE_CASES: usize = 42;
+
+/// The line Rust's reply now makes the adapter write for a recorded CrossOver case (quick 261206-dgv), derived
+/// from the recording's own `whoami` spawn: `Updated CrossOver bottle "<name>" at <folder>`, with the name from
+/// the spawn's `--bottle` argument and the folder from the `WINEPREFIX = "<folder>"` line of its stderr, kept in
+/// the recording's placeholder form. `None` unless the begin trace holds a `Created/Updated Wineprefix at ` app
+/// line and, before it, such a spawn reporting a non-empty folder.
+fn recorded_bottle_line(begin: &Value) -> Option<String> {
+    let trace = begin["trace"].as_array()?;
+    let line_at = trace.iter().position(|entry| {
+        entry["kind"] == "backend-log"
+            && entry["text"]
+                .as_str()
+                .is_some_and(|text| text.starts_with("Created/Updated Wineprefix at "))
+    })?;
+    trace[..line_at].iter().find_map(|entry| {
+        if entry["kind"] != "spawn" {
+            return None;
+        }
+        let argv: Vec<&str> = entry["argv"]
+            .as_array()?
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        if !argv.contains(&"whoami") {
+            return None;
+        }
+        let name = *argv.get(argv.iter().position(|arg| *arg == "--bottle")? + 1)?;
+        let stderr = entry["result"]["stderr"].as_str()?;
+        let after = stderr.split_once("WINEPREFIX = \"")?.1;
+        let folder = after.split_once("\"\n")?.0;
+        if folder.is_empty() {
+            return None;
+        }
+        Some(format!("Updated CrossOver bottle \"{name}\" at {folder}"))
+    })
+}
+
 /// The cases of `GAME_WINE_INVALID_CASES` whose recorded finish half holds a `galaxy-dummy-skips-empty-winepath`
 /// pair: their finish halves are no longer replayed, so the replay swaps that pair in the other 19 of its 23.
 const GAME_WINE_INVALID_GALAXY_CASES: [&str; 4] = [
@@ -1316,8 +1360,8 @@ fn the_prepare_launch_deltas_file_records_the_empty_anticheat_list() {
 // - `eos-overlay-slot`: the TS called the runner's `isOverlayEnabled` hook and logged its answer in place; the
 //   step returns the slot and the adapter (88.1-15) fills it from the same hook.
 // - `adapter-writes-prefix-line`: `Created/Updated Wineprefix at <prefix>` names a path, so it stays the
-//   adapter's app-log line (written when `prefixUpdated` is true, from `settings.winePrefix`); the step logs no
-//   path. The replay proves the line is there exactly when the step says the prefix was updated.
+//   adapter's app-log line (written when `prefixUpdated` is true, from the reply's `updatedFolder`); the step
+//   logs no path. The replay proves the line is there exactly when the step says the prefix was updated.
 // - `wine-spawn-failure-line`: as in the prepare_launch replay, the TS command runner logged
 //   `Wine command failed to run: ...` when the CrossOver query could not start; Rust logs nothing there.
 // - `dialog-without-ack-id`: the TS dialog carried no acknowledgement id (`null`); the Rust frame carries the
@@ -1326,6 +1370,10 @@ fn the_prepare_launch_deltas_file_records_the_empty_anticheat_list() {
 //   an invalid game wine when the default wine was valid; Rust's step stops at the wine check with the both-invalid
 //   answer. The replay derives the 23 recorded cases (`GAME_WINE_INVALID_CASES`) as that early exit: the begin
 //   trace through the default wine's validity request, no finish half, `{ "success": false }` and the seed's tree.
+// - `crossover-bottle-line-names-the-bottle` (`golden/prepare_wine/deltas.json`, quick 261206-dgv): the TS named
+//   the stored prefix on a CrossOver launch, a folder CrossOver never uses; Rust's reply names the bottle folder
+//   and the bottle, so the line reads `Updated CrossOver bottle "<name>" at <folder>`. The replay derives the 42
+//   recorded lines (`CROSSOVER_BOTTLE_LINE_CASES`) from each recording's `--bottle` argument and reported folder.
 //
 // Rig facts (not differences): the TS oracle put `<HOME>/bin/umu-run` on the PATH through its executable seam
 // and left `PATH` itself pinned, while Rust finds umu on the host's `PATH`; the replay prepends `<HOME>/bin` to
@@ -1388,7 +1436,7 @@ mod wine_begin_replay {
     /// cases derived as early exits by quick 261205-0ya (the 23rd, `mac-crossover-010`, was a recorded early exit).
     const FINISH_HALVES_FLOOR: usize = 339;
 
-    const DELTAS: [&str; 11] = [
+    const DELTAS: [&str; 12] = [
         "in-process-wine-valid",
         "eos-overlay-slot",
         "adapter-writes-prefix-line",
@@ -1400,6 +1448,7 @@ mod wine_begin_replay {
         "settle-warning-fixed-text",
         "tier1-env-line-key-order",
         GAME_WINE_INVALID_DELTA,
+        CROSSOVER_BOTTLE_LINE_DELTA,
     ];
 
     fn wine_dir() -> PathBuf {
@@ -1710,7 +1759,15 @@ mod wine_begin_replay {
                     let text = entry["text"].as_str().unwrap();
                     if text.starts_with("Created/Updated Wineprefix at ") {
                         used.0.insert("adapter-writes-prefix-line");
-                        want.prefix_line = Some(text.to_string());
+                        // A CrossOver launch's recorded line names the stored prefix, which CrossOver never
+                        // uses; Rust's reply names the bottle folder (quick 261206-dgv).
+                        want.prefix_line = Some(match recorded_bottle_line(begin) {
+                            Some(line) => {
+                                used.0.insert(CROSSOVER_BOTTLE_LINE_DELTA);
+                                line
+                            }
+                            None => text.to_string(),
+                        });
                     } else if text.starts_with("Wine command failed to run:") {
                         used.0.insert("wine-spawn-failure-line");
                     } else {
@@ -2146,18 +2203,21 @@ mod wine_begin_replay {
                 Value::Array(want.log)
             ));
         }
-        // The app-log line the adapter writes: there exactly when the prefix was updated, from the settings.
-        let want_prefix_line = reply
-            .settings
-            .as_ref()
-            .filter(|_| reply.prefix_updated)
-            .map(|settings| {
-                format!(
-                    "Created/Updated Wineprefix at {}",
-                    rig.profile
-                        .normalise_text(settings["winePrefix"].as_str().unwrap_or_default())
-                )
-            });
+        // The app-log line the adapter writes: there exactly when the prefix was updated, from the folder the
+        // reply names (the CrossOver bottle on a CrossOver launch, quick 261206-dgv).
+        if reply.updated_folder.is_some() != reply.prefix_updated {
+            return Err(format!(
+                "{id}: the reply names a folder {:?} with prefixUpdated {}",
+                reply.updated_folder, reply.prefix_updated
+            ));
+        }
+        let want_prefix_line = reply.updated_folder.as_ref().map(|folder| {
+            let path = rig.profile.normalise_text(&folder.path);
+            match &folder.crossover_bottle {
+                None => format!("Created/Updated Wineprefix at {path}"),
+                Some(bottle) => format!("Updated CrossOver bottle \"{bottle}\" at {path}"),
+            }
+        });
         if want_prefix_line != want.prefix_line {
             return Err(format!(
                 "{id}: the prefix line want {:?} got {want_prefix_line:?}",
@@ -2447,6 +2507,7 @@ mod wine_begin_replay {
         let mut mac = 0usize;
         let mut finish_halves = 0usize;
         let mut game_wine_invalid = 0usize;
+        let mut bottle_lines = 0usize;
         for case in cases {
             let case_dir = wine_dir()
                 .join("expected")
@@ -2461,6 +2522,7 @@ mod wine_begin_replay {
                 game_wine_invalid += 1;
                 begin = game_wine_invalid_begin_of(&begin);
             }
+            bottle_lines += usize::from(recorded_bottle_line(&begin).is_some());
             finish_halves += usize::from(begin["split"] != "none");
             compared += 1;
             if let Err(problem) = replay_wine_case(case, &mut used) {
@@ -2479,6 +2541,10 @@ mod wine_begin_replay {
             game_wine_invalid,
             GAME_WINE_INVALID_CASES.len(),
             "the game-wine-invalid cases derived"
+        );
+        assert_eq!(
+            bottle_lines, CROSSOVER_BOTTLE_LINE_CASES,
+            "the CrossOver bottle-line cases swapped"
         );
         assert!(
             failures.is_empty(),
@@ -2533,7 +2599,11 @@ fn the_prepare_wine_deltas_file_records_the_galaxy_dummy_skip() {
     let deltas = deltas.as_object().expect("deltas.json is an object");
     assert_eq!(
         deltas.keys().map(String::as_str).collect::<BTreeSet<_>>(),
-        BTreeSet::from([GALAXY_DUMMY_SKIP_DELTA, GAME_WINE_INVALID_DELTA])
+        BTreeSet::from([
+            GALAXY_DUMMY_SKIP_DELTA,
+            GAME_WINE_INVALID_DELTA,
+            CROSSOVER_BOTTLE_LINE_DELTA
+        ])
     );
     let reason = deltas[GALAXY_DUMMY_SKIP_DELTA]
         .as_str()
@@ -2699,7 +2769,11 @@ fn the_prepare_wine_deltas_file_records_the_game_wine_guard() {
     let deltas = deltas.as_object().expect("deltas.json is an object");
     assert_eq!(
         deltas.keys().map(String::as_str).collect::<BTreeSet<_>>(),
-        BTreeSet::from([GALAXY_DUMMY_SKIP_DELTA, GAME_WINE_INVALID_DELTA])
+        BTreeSet::from([
+            GALAXY_DUMMY_SKIP_DELTA,
+            GAME_WINE_INVALID_DELTA,
+            CROSSOVER_BOTTLE_LINE_DELTA
+        ])
     );
     let reason = deltas[GAME_WINE_INVALID_DELTA]
         .as_str()
@@ -2713,6 +2787,62 @@ fn the_prepare_wine_deltas_file_records_the_game_wine_guard() {
         .expect("the reason is a string");
     assert!(galaxy.contains("quick 261205-0ya"), "{galaxy}");
     assert!(galaxy.contains("19"), "{galaxy}");
+}
+
+/// The recorded delta of the CrossOver bottle line (quick 261206-dgv): `deltas.json` names it with a reason that
+/// opens with the quick id, and exactly the 42 recorded CrossOver cases hold a prefix line that is not the bottle
+/// folder's. Reads the recordings and never the op, so it runs on every platform.
+#[test]
+fn the_prepare_wine_deltas_file_records_the_crossover_bottle_line() {
+    let deltas = read_json(&fixtures().join("golden/prepare_wine/deltas.json"));
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    assert_eq!(
+        deltas.keys().map(String::as_str).collect::<BTreeSet<_>>(),
+        BTreeSet::from([
+            GALAXY_DUMMY_SKIP_DELTA,
+            GAME_WINE_INVALID_DELTA,
+            CROSSOVER_BOTTLE_LINE_DELTA
+        ])
+    );
+    let reason = deltas[CROSSOVER_BOTTLE_LINE_DELTA]
+        .as_str()
+        .expect("the reason is a string");
+    assert!(reason.starts_with("quick 261206-dgv:"), "{reason}");
+    assert!(reason.contains("42"), "{reason}");
+    assert!(reason.contains("Updated CrossOver bottle"), "{reason}");
+    assert!(!reason.contains("<HOME>"), "{reason}");
+
+    let mut cases = std::fs::read_dir(fixtures().join("golden/prepare_wine/expected"))
+        .expect("the prepare_wine expected directory")
+        .map(|entry| entry.unwrap().path().join("begin.json"))
+        .collect::<Vec<_>>();
+    cases.sort();
+    let mut swapped = 0usize;
+    for path in cases {
+        let begin = read_json(&path);
+        let Some(line) = recorded_bottle_line(&begin) else {
+            continue;
+        };
+        swapped += 1;
+        let folder = line
+            .split_once("\" at ")
+            .expect("the bottle line names a folder")
+            .1;
+        let recorded = begin["trace"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|entry| entry["kind"] == "backend-log")
+            .filter_map(|entry| entry["text"].as_str())
+            .find(|text| text.starts_with("Created/Updated Wineprefix at "))
+            .expect("a recorded prefix line");
+        assert_ne!(
+            recorded,
+            format!("Created/Updated Wineprefix at {folder}"),
+            "{path:?}: the recording already names the bottle folder"
+        );
+    }
+    assert_eq!(swapped, CROSSOVER_BOTTLE_LINE_CASES);
 }
 
 #[test]
