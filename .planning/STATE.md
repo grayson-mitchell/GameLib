@@ -4,12 +4,12 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
-status: executing
-stopped_at: Completed 90.2-28-PLAN.md
-last_updated: "2026-12-05T10:26:24.522Z"
+status: verifying
+stopped_at: Completed 90.2-29-PLAN.md (live gate failed 3/6)
+last_updated: "2026-12-05T19:10:38.073Z"
 last_activity: 2026-12-05
-last_activity_desc: Phase 90.2 execution started
-state_head: 977150d717145c54d27f2b2f53644887f4d1b069
+last_activity_desc: 90.2-29 live gate failed 3/6; gap closure pending
+state_head: c63a275f691540082163cf51d3260f73469da917
 progress:
   total_phases: 26
   completed_phases: 23
@@ -78,8 +78,8 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
 Plan: 29 of 29
-Status: Ready to execute
-Last activity: 2026-12-05 - Completed quick task 261205-vgs: Steam enrich: fetch once, retry only the merge on stale
+Status: All 29 plans executed — live gate FAILED 3/6 (Gate (90.2): failed, D-12 not passed); gap closure needed before verification
+Last activity: 2026-12-05 - Completed 90.2-29: live gate on signed v0.15.0, 3 passed (items 3, 5, 6), 3 issue (items 1, 2, 4), six gap todos filed
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -694,6 +694,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.2 P26 | 38min | 3 tasks | 17 files |
 | Phase 90.2 P27 | 109min | 3 tasks | 65 files |
 | Phase 90.2 P28 | 10h 59m | 3 tasks | 6 files |
+| Phase 90.2 P29 | 8h 43m | 3 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -1674,6 +1675,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.2]: 90.2-27: candidate code head for 90.2-28 is 42dbb937a (gate at db2565916 plus a test-only logout race fix); known reds: gamelib-shell clippy, ipc_contract.rs fmt, 4 jest suites; the depot delta load flake is filed
 - [Phase 90.2]: 90.2-28: release/v0.15.0 = 0c1d4bf94 + bump d7000f2fb + changelog fix ecec35d6a (excludes quick-261205-u22); draft v0.15.0 from release-tauri 47506844319 is signed/notarized with DR 68d712d0... equal to v0.14.0; Gate (90.2): pending
 - [Phase 90.2]: Release bumps must also move public/changelog.json's tag_name, name, html_url and body heading (changelogVersionGate in test.yml)
+- [Phase 90.2]: 90.2-29: Gate (90.2): failed (3/6 passed on signed v0.15.0 over v0.14.0). Items 3 upgrade/crash, 5 sign-in, 6 redeem errors passed; items 1 (uninstall refused on every Steam game, false 'ps timed out'), 2 (update hand-off toasts finished, sticks at 0 %, stale update-available) and 4 (Restart Steam now fails although Steam quit, launch watch loses hand-offs, pending-adoption record dropped) are issues; Refresh never visibly refreshes. D-12 NOT passed; six gaps in 90.2-HUMAN-UAT.md and six todos 2026-12-06-steam-* go to a gap-closure plan.
 
 ### Pending Todos
 
@@ -1712,6 +1714,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - Phase 34.9-09: build-runners-onedir-macos.yml cannot be dispatched via gh workflow run until it exists on the repo's default branch (main) -- GitHub's workflow_dispatch requires this for ANY --ref, not just the pushed feature branch. Not resolvable within plan 34.9-09's authorized scope (no PR, no push to main). Blocks: real x64 onedir artifact (never built, no local fallback possible per constraint 1), pinning meta/runnersOnedirDigests.json's 6 sentinels, and full CI proof of the download-verify-extract round trip. See 34.9-CI-ROUNDTRIP.md.
 - 51-16 desk finding (not fixed, out of scope): meta/__tests__/hardcodedStringGate.test.ts has 6 pre-existing violations in GameStatus.tsx (Phase 51 Plan 08's file), unrelated to this plan's changes
 - 58-09 launch 1: preconditions PC1/PC2/PC6/PC7/PC10/PC11 all recorded met (2026-10-31); awaiting operator to run launch 1 (no blocker)
+- Phase 90.2 live gate failed 3/6 (D-12 not passed): gap closure for todos 2026-12-06-steam-* (helper-spawn false failure blocks uninstall and Restart Steam now; update hand-off; stale update state; launch watch hand-off; Refresh not refreshing UI; pending-adoption record dropped), then a signed re-run of items 1, 2, 4.
 
 ### Quick Tasks Completed
 
@@ -2096,8 +2099,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-05T10:26:15.958Z
-Stopped at: Completed 90.2-28-PLAN.md
+Last session: 2026-12-05T19:10:29.376Z
+Stopped at: Completed 90.2-29-PLAN.md (live gate failed 3/6)
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

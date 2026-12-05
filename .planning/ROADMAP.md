@@ -196,7 +196,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 89: Steam library state** — 21/21 plans in 17 waves; completed 2026-11-29, verified passed 4/4 (STM-01); live checks carried to the Phase 90.2 gate (D-14)
 - [x] **Phase 90: Steam services and TypeScript depot path** — complete 2026-12-03, live gate items deferred to 90.2 (D-03) (session, sign-in and redeem; split 2026-11-24, 90-CONTEXT D-01)
 - [ ] **Phase 90.1: Steam install, update, uninstall and the depot path** — not planned
-- [ ] **Phase 90.2: Steam launch, Mac Steam adoption and the router** — planned: 29 plans in 13 waves (runs the 90/89 live gate)
+- [ ] **Phase 90.2: Steam launch, Mac Steam adoption and the router** — 29/29 plans executed; the 90/89 live gate failed 3/6 on signed v0.15.0 (2026-12-05), gap closure pending
 - [ ] **Phase 91: Epic (legendary) runner** — not planned
 - [ ] **Phase 92: GOG runner** — not planned (split 2026-11-27, `92-CONTEXT.md` D-01; 92.1 shares the CONTEXT)
 - [ ] **Phase 92.1: Amazon and sideloaded runners** — not planned
@@ -1392,7 +1392,7 @@ Plans:
   3. The route verdict is Rust; the thin TS router branches only between bridge TS and Rust shims, and each bridge branch is a schedule row deleted in 95/96/97 (D-04/D-05)
   4. `games.ts`, `gameLaunch`, `steamLaunchWatch`, `directLaunch/`, `macSteam*`, the 90.1 interim route shells (`installRouteShell.ts`, `uninstallRouteShell.ts`) and the remaining non-bridge Steam TS shims and their sidecar registrations are deleted in this phase; no mirror row or shim with only non-bridge callers remains (D-07/D-08)
 
-**Plans:** 28/29 plans executed in 13 waves; planned 2026-12-04 (`f52e28a2f`; user rulings 3 to 8 in `90-CONTEXT.md`'s 90.2 plan-time rulings, the executed reschedules and deviations in its 90.2 execution amendments); 90.2-28 cut the signed v0.15.0 draft (Gate (90.2): pending); 90.2-29 (the live gate) remains
+**Plans:** 29/29 plans executed in 13 waves; planned 2026-12-04 (`f52e28a2f`; user rulings 3 to 8 in `90-CONTEXT.md`'s 90.2 plan-time rulings, the executed reschedules and deviations in its 90.2 execution amendments); 90.2-28 cut the signed v0.15.0 draft; 90.2-29 ran the live gate on it: Gate (90.2): failed (3/6 passed, 3 issue), D-12 not passed, six gaps filed for a gap-closure plan (`90.2-HUMAN-UAT.md` `## Gaps`)
 
 Plans:
 **Wave 1**
@@ -1448,7 +1448,7 @@ Plans:
 - [x] 90.2-28-PLAN.md — W12: clean-worktree proof, three-OS CI, the signed build above v0.14.0 and its identity check
 
 **Wave 13** *(blocked on Wave 12 completion)*
-- [ ] 90.2-29-PLAN.md — W13: the operator's six-item live gate on the signed build (D-12)
+- [x] 90.2-29-PLAN.md — W13: the operator's six-item live gate on the signed build (D-12)
 
 ### Phase 91: Epic (legendary) runner
 
