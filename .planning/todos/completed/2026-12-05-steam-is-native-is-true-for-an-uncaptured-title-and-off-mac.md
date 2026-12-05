@@ -8,6 +8,7 @@ files:
 severity: minor
 platform: any
 ready: human
+status: "CLOSED 2026-12-05. Ruling: failing toward native is intended (a wrong bottle route for a Mac-native game is worse); launch captures platforms first, and off-Mac native is correct. Nothing to change."
 ---
 
 ## Problem
