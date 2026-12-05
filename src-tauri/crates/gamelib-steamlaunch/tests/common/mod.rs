@@ -973,7 +973,13 @@ impl Scripted {
             ));
             return None;
         };
-        if next.class != class || next.argv != argv || next.timeout_ms != timeout_ms {
+        // On Windows a profile path's separators differ from the recording's (see [`home_relative`]).
+        let argv_differs = if cfg!(windows) {
+            self.normalise(&json!(next.argv)) != shown
+        } else {
+            next.argv != argv
+        };
+        if next.class != class || argv_differs || next.timeout_ms != timeout_ms {
             let want = self.normalise(&json!(next.argv));
             st.problems.push(format!(
                 "spawn {shown}: the next recorded spawn is {} {want} (timeout {:?}), the Rust ran {class} {shown} (timeout {timeout_ms:?})",
