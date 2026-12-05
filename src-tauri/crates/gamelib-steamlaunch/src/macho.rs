@@ -344,13 +344,14 @@ pub(crate) fn resolve_lexical(base: &Path, rel: &str) -> PathBuf {
 }
 
 /// `path.relative(from, to)`'s escape test, lexically: `None` when `to` is not inside `from` (the TS
-/// `rel.startsWith('..') || isAbsolute(rel)`), else the relative part (empty for `from` itself).
+/// `rel.split(sep)[0] === '..' || isAbsolute(rel)`), else the relative part (empty for `from` itself).
 pub(crate) fn relative_inside(from: &Path, to: &Path) -> Option<PathBuf> {
     let from = resolve_lexical(from, ".");
     let to = resolve_lexical(to, ".");
     let rel = to.strip_prefix(&from).ok()?.to_path_buf();
-    // `startsWith('..')` also refuses a first segment that merely begins with two dots.
-    if rel.to_string_lossy().starts_with("..") {
+    // The first segment, as `macArch.ts` and `launchWithoutSteam.ts` compare it since quick 261204-9n7
+    // (merged in 90.2-28): a first segment that merely begins with two dots is inside.
+    if matches!(rel.components().next(), Some(Component::ParentDir)) {
         return None;
     }
     Some(rel)
@@ -532,7 +533,8 @@ mod tests {
         assert!(relative_inside(root, Path::new("/games/Oracle Game/a/b")).is_some());
         assert!(relative_inside(root, Path::new("/games/Other")).is_none());
         assert!(relative_inside(root, Path::new("/games/Oracle Game/../Other")).is_none());
-        assert!(relative_inside(root, Path::new("/games/Oracle Game/..x")).is_none());
+        // Quick 261204-9n7: a folder named like `..x` is inside.
+        assert!(relative_inside(root, Path::new("/games/Oracle Game/..x")).is_some());
         assert_eq!(
             relative_inside(root, root).map(|p| p.as_os_str().is_empty()),
             Some(true)

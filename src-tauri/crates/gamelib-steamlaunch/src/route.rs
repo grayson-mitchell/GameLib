@@ -201,13 +201,14 @@ fn resolve_path(path: &str) -> PathBuf {
     }
 }
 
-/// `isPathContainedIn(root, candidate)`: `relative(root, candidate)` is not empty, does not start with
-/// `..` and is not absolute. Both are already resolved.
+/// `isPathContainedIn(root, candidate)`: `relative(root, candidate)` is not empty, its first segment is
+/// not `..` (quick 261204-9n7, merged in 90.2-28: a `..x` folder is inside) and it is not absolute. Both
+/// are already resolved.
 fn is_path_contained_in(root: &Path, candidate: &Path) -> bool {
     match candidate.strip_prefix(root) {
         Ok(rest) => match rest.components().next() {
             None => false,
-            Some(Component::Normal(first)) => !first.to_string_lossy().starts_with(".."),
+            Some(Component::Normal(_)) => true,
             Some(_) => false,
         },
         Err(_) => false,
@@ -1708,5 +1709,22 @@ mod tests {
         }))
         .is_none());
         assert!(parse_bridge_verdict(&json!([])).is_none());
+    }
+
+    /// Quick 261204-9n7 (merged in 90.2-28): `isPathContainedIn` compares the first segment, so a folder
+    /// named like `..x` is inside; the root itself and a sibling are not.
+    #[test]
+    fn a_folder_that_only_begins_with_two_dots_is_contained() {
+        let root = Path::new("/b/steamapps/common");
+        assert!(is_path_contained_in(
+            root,
+            Path::new("/b/steamapps/common/..x")
+        ));
+        assert!(is_path_contained_in(
+            root,
+            Path::new("/b/steamapps/common/..x/game")
+        ));
+        assert!(!is_path_contained_in(root, root));
+        assert!(!is_path_contained_in(root, Path::new("/b/steamapps/other")));
     }
 }

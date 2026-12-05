@@ -33,7 +33,7 @@
 
 use std::fs;
 use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use gamelib_depot::job::JobMode;
@@ -299,7 +299,9 @@ pub fn read_installscript(path: &Path) -> Option<Vec<InstallScriptEntry>> {
 // ---------------------------------------------------------------------------------------------
 
 /// `resolveContainedPath`: `filename` (backslashes normalised) resolved under `root`, refused when it
-/// escapes it (T-21-01). Pure path arithmetic: nothing is touched.
+/// escapes it (T-21-01). Pure path arithmetic: nothing is touched. Since quick 261204-7jd (merged in
+/// 90.2-28) it compares the first segment, as its TS twin and `gamelib-depot` `post.rs` do: a file whose
+/// own name begins with two dots is inside, a `..` segment is not.
 pub fn resolve_contained_path(root: &Path, filename: &str) -> Result<PathBuf, String> {
     let dest = normalize_lexical(&root.join(filename.replace('\\', "/")));
     let refused = || {
@@ -309,10 +311,15 @@ pub fn resolve_contained_path(root: &Path, filename: &str) -> Result<PathBuf, St
         )
     };
     let rel = dest.strip_prefix(root).map_err(|_| refused())?;
-    if rel.to_string_lossy().starts_with("..") {
+    if first_is_parent(rel) {
         return Err(refused());
     }
     Ok(dest)
+}
+
+/// The TS `rel.split(sep)[0] === '..'` (quick 261204-9n7 / 7jd): the first segment is exactly `..`.
+fn first_is_parent(rel: &Path) -> bool {
+    matches!(rel.components().next(), Some(Component::ParentDir))
 }
 
 /// `sharedRedistInstalldir` (WR-03): 228980's `config.installdir` as a cache-root segment, through
@@ -819,7 +826,8 @@ fn download_leased(
     let install_root = normalize_lexical(&common_root.join(&installdir));
     let contained = install_root
         .strip_prefix(&common_root)
-        .is_ok_and(|rel| !rel.as_os_str().is_empty() && !rel.to_string_lossy().starts_with(".."));
+        // The first segment, as `sharedRedist.ts` since quick 261204-9n7 (merged in 90.2-28).
+        .is_ok_and(|rel| !rel.as_os_str().is_empty() && !first_is_parent(rel));
     if !contained {
         return Err(PlanError::error(format!(
             "shared redist install root escapes {}: {}",
@@ -1086,7 +1094,13 @@ mod tests {
         );
         assert!(resolve_contained_path(root, "..\\..\\..\\evil\\installscript.vdf").is_err());
         assert!(resolve_contained_path(root, "/etc/passwd").is_err());
-        assert!(resolve_contained_path(root, "..x\\a").is_err());
+        // Quick 261204-7jd: a name that only begins with two dots is inside; a `..` segment is not.
+        assert_eq!(
+            resolve_contained_path(root, "..x\\a").unwrap(),
+            root.join("..x/a")
+        );
+        assert!(resolve_contained_path(root, "..").is_err());
+        assert!(resolve_contained_path(root, "a\\..\\..\\x").is_err());
     }
 
     #[test]
