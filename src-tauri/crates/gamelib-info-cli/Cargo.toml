@@ -11,11 +11,22 @@ path = "src/main.rs"
 
 [dependencies]
 gamelib-core = { path = "../gamelib-core" }
-gamelib-info = { path = "../gamelib-info", features = ["testing"] }
+# No feature: a test feature on a normal dependency would compile gamelib-info's test doubles into every build that
+# includes this binary (`cargo build --workspace`, the shell's gamelib-info included). `--replay` takes them through
+# this crate's own `replay` feature instead (quick 261204-bju).
+gamelib-info = { path = "../gamelib-info" }
 gamelib-store = { path = "../gamelib-store" }
 serde_json = "1"
 
+[features]
+# `--replay`: gamelib-info's recorded-case `Replay`, one of its test doubles. Off in `cargo build`, on in `cargo test`
+# through the dev-dependency on this package below. By hand: `cargo build -p gamelib-info-cli --features replay`.
+replay = ["gamelib-info/testing"]
+
 [dev-dependencies]
+# This package with `replay` on, so the binary tests/cli.rs spawns has `--replay`, and drift.rs's `#[cfg(test)]`
+# module gets `Replay` and `MemorySecretSource`. src/lib.rs is what makes this dependency valid.
+gamelib-info-cli = { path = ".", features = ["replay"] }
 gamelib-testutil = { path = "../gamelib-testutil" }
 tempfile = "3"
 

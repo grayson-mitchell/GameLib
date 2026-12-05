@@ -240,7 +240,9 @@ pub(crate) fn show_translated_notification(
     });
 }
 
-/// Renders a notification text through the catalog (`Literal` passes through).
+/// Renders a notification text through the catalog (`Literal` passes through). An OS notification shows text
+/// as given, so params are placed as written (`t_unescaped`; quick 261204-bjt), the same rule as gamelib-engine's
+/// notices (quick 261204-7je).
 fn render_notify_text(catalog: &Catalog, text: &NotifyText) -> String {
     match text {
         NotifyText::Literal(s) => s.clone(),
@@ -248,7 +250,7 @@ fn render_notify_text(catalog: &Catalog, text: &NotifyText) -> String {
             key,
             default,
             params,
-        } => catalog.t(key, default, params),
+        } => catalog.t_unescaped(key, default, params),
     }
 }
 
@@ -484,6 +486,29 @@ mod tests {
             params: serde_json::Map::new(),
         };
         assert!(render_notify_text(&c, &k).starts_with("Hello"));
+    }
+
+    #[test]
+    fn a_poll_notification_shows_a_title_with_an_apostrophe_and_a_slash_as_written() {
+        // An OS notification shows text as given, so a param is placed as written (quick 261204-bjt).
+        let dir = std::env::temp_dir().join("gamelib-steampoll-no-locales");
+        let c = Catalog::load(&dir, "en");
+        let title = "Baldur's Gate 3 / Director's Cut";
+        let mut params = serde_json::Map::new();
+        params.insert("game".into(), json!(title));
+        let k = NotifyText::Key {
+            key: "steam.waitingForSteam.notify".into(),
+            default: "Restart Steam to finish installing {{game}}".into(),
+            params,
+        };
+        assert_eq!(
+            render_notify_text(&c, &k),
+            "Restart Steam to finish installing Baldur's Gate 3 / Director's Cut"
+        );
+        assert_eq!(
+            render_notify_text(&c, &NotifyText::Literal(title.into())),
+            title
+        );
     }
 
     #[test]

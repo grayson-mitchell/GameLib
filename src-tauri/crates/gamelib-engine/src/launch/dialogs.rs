@@ -12,6 +12,9 @@
 //! once the dialog is on screen, and op `engine_dialog_displayed` settles it here. A dialog whose
 //! acknowledgement never arrives is logged as unconfirmed after 15 s, by a task that holds a shutdown
 //! registrant and ends with it.
+//!
+//! Every text here is plain text (an OS notification or a `MESSAGE` frame), so it is rendered with the
+//! catalog's unescaped call and passed through unchanged (quick 261204-7je).
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -151,6 +154,10 @@ impl DisplayAcks {
 
 /// What a dialog or a notice is about: the engine key (for the log), the title and body the user reads and
 /// the short tag the log carries (`override-unavailable`).
+///
+/// `title` and `body` are plain text, rendered by the caller with `t_unescaped`: `ui.notify` and
+/// MessageBoxModal's `MESSAGE` branch show them as given; only its `ERROR` branch decodes entities
+/// (quick 261204-7je).
 #[derive(Debug, Clone, Copy)]
 pub struct Notice<'a> {
     pub key: &'a str,
@@ -216,17 +223,17 @@ pub fn notify_engine_fallback(ctx: &EngineCtx, title: &str, reason: &str) {
     };
     let none = Map::<String, Value>::new();
     let body = match reason {
-        "cx-expired" => ctx.i18n.t(
+        "cx-expired" => ctx.i18n.t_unescaped(
             "gamelib:steam.engine.toast.cxExpired",
             "CrossOver trial expired \u{2014} using built-in engine",
             &none,
         ),
-        "cx-broken" => ctx.i18n.t(
+        "cx-broken" => ctx.i18n.t_unescaped(
             "gamelib:steam.engine.toast.cxBroken",
             "CrossOver isn't working \u{2014} using built-in engine",
             &none,
         ),
-        _ => ctx.i18n.t(
+        _ => ctx.i18n.t_unescaped(
             "gamelib:steam.engine.toast.cxMissing",
             "CrossOver not found \u{2014} using built-in engine",
             &none,
@@ -346,6 +353,43 @@ mod tests {
                 "[engine-notice] key=gog:1 tag=override-unavailable dispatched=notify raise=false"
                     .to_string()
             )]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_dialog_and_a_notice_pass_their_text_through_unchanged() {
+        let f = fixture();
+        let title = "Baldur's Gate 3 / Director's Cut";
+        let body = "AT&T's <b>bold</b> \"cut\" /x";
+        let plain = Notice {
+            key: "gog:1",
+            title,
+            body,
+            tag: "plain-text",
+        };
+        show_engine_dialog(&f.ctx, &plain);
+        show_engine_notice(&f.ctx, &plain);
+        let notify = UiEvent::Notify {
+            title: title.to_string(),
+            body: body.to_string(),
+        };
+        assert_eq!(
+            f.ui.events(),
+            [
+                notify.clone(),
+                UiEvent::RaiseMainWindow,
+                UiEvent::ShowDialog {
+                    title: title.to_string(),
+                    body: body.to_string(),
+                    kind: "MESSAGE".to_string(),
+                    ack_id: "engine:1".to_string(),
+                },
+                notify,
+            ]
+        );
+        notify_engine_fallback(&f.ctx, title, "cx-missing");
+        assert!(
+            matches!(f.ui.events().last(), Some(UiEvent::Notify { title: got, .. }) if got == title)
         );
     }
 

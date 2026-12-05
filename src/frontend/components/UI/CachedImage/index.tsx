@@ -1,5 +1,29 @@
 import React, { useState } from 'react'
 import classNames from 'classnames'
+import { convertFileSrc } from '@tauri-apps/api/core'
+
+// The shell's offline art cache scheme (quick 261204-pn0, src-tauri/src/art_scheme.rs). Pinned to the
+// shell's ART_SCHEME, its registration and the CSP's img-src by tauriConf.test.ts.
+const ART_SCHEME = 'gamelib-art'
+
+type TauriInternalsHost = {
+  window?: { __TAURI_INTERNALS__?: { convertFileSrc?: unknown } }
+}
+
+// An https source as a gamelib-art URL, so the shell serves it from (and stores it in) its art cache.
+// Anything else (the bundled placeholder, a data: URL) and any non-Tauri environment (jest, a plain
+// browser) gets the source as given.
+function throughArtCache(source: string): string {
+  if (!source.startsWith('https://')) {
+    return source
+  }
+  const internals = (globalThis as TauriInternalsHost).window
+    ?.__TAURI_INTERNALS__
+  if (typeof internals?.convertFileSrc !== 'function') {
+    return source
+  }
+  return convertFileSrc(source, ART_SCHEME)
+}
 
 interface CachedImageProps {
   src: string
@@ -10,11 +34,17 @@ interface CachedImageProps {
   className?: string
   onLoad?: (e: React.SyntheticEvent<HTMLImageElement, Event>) => void
   onError?: (e: React.SyntheticEvent<HTMLImageElement, Event>) => void
+  // Route an https source (the primary or a fallback entry) through the shell's art cache, so art
+  // that loaded once still shows offline. Opt-in: transient art (discounts, store search, the
+  // SteamGridDB picker) never fills the disk.
+  offlineCache?: boolean
 }
 
 type Props = React.ImgHTMLAttributes<HTMLImageElement> & CachedImageProps
 
 const CachedImage = (props: Props) => {
+  // Kept off the <img>: React would warn about an unknown DOM attribute.
+  const { offlineCache, ...imgProps } = props
   // Normalize the fallback prop to an ordered array so a single string and a
   // string[] share one code path. Undefined -> [].
   const fallbacks = Array.isArray(props.fallback)
@@ -55,12 +85,14 @@ const CachedImage = (props: Props) => {
     props.onLoad?.(e)
   }
 
-  const src = fallbackIndex < 0 ? props.src : fallbacks[fallbackIndex]
+  const chosen = fallbackIndex < 0 ? props.src : fallbacks[fallbackIndex]
+  const src =
+    offlineCache && chosen !== undefined ? throughArtCache(chosen) : chosen
 
   return (
     <img
       loading="lazy"
-      {...props}
+      {...imgProps}
       src={src}
       onLoad={handleLoad}
       onError={onError}

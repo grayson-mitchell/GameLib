@@ -32,6 +32,9 @@
 //!   logs nothing, and the bottle folder is `None` either way.
 //! - `discord-rpc-dropped` (`golden/prepare_launch/deltas.json`): no case enables Discord presence, and the
 //!   reply never carries a client.
+//! - `anticheat-empty-list-no-line` (`golden/prepare_launch/deltas.json`, quick 261203-nwz): the 68 recorded
+//!   empty-list cases hold `Anticheats: ` with nothing after it, and the replay compares the empty entry Rust
+//!   writes in their place.
 //! - the settings object in the `Game Settings:` entry is compared as JSON, so the order of its keys (the TS
 //!   kept merge order, Rust's maps are sorted) is not compared; every key and value is.
 //!
@@ -110,6 +113,32 @@ const RECORDED_DUMMY_FAILURE: &str =
 
 /// The recorded `prepare_wine` cases whose Galaxy winepath answered nothing.
 const GALAXY_DUMMY_SKIP_CASES: usize = 23;
+
+/// The delta id of `golden/prepare_launch/deltas.json` (quick 261203-nwz): the test's own copy of the literal.
+const EMPTY_ANTICHEAT_DELTA: &str = "anticheat-empty-list-no-line";
+
+/// The text of the recorded anticheats entry for an empty list: the label with nothing after it.
+const RECORDED_EMPTY_ANTICHEATS: &str = "Anticheats: \n\n";
+
+/// The recorded `prepare_launch` cases whose anti-cheat info holds an empty `anticheats` list.
+const EMPTY_ANTICHEAT_CASES: usize = 68;
+
+/// Swaps each recorded `Anticheats: ` entry with nothing after it for the empty entry Rust writes, and answers how
+/// many it swapped (quick 261203-nwz). The TS logged `Anticheats: ${info.anticheats}` whenever the list was truthy,
+/// and an empty array is truthy, so it wrote `[["Anticheats: \n\n"]]`. Rust writes the Anticheats text only when the
+/// list's text is non-empty, and otherwise the `[[""]]` entry a game with no list writes, so the entry count and
+/// positions are unchanged.
+fn swap_empty_anticheat_entries(log: &mut Value) -> usize {
+    let recorded = json!([[RECORDED_EMPTY_ANTICHEATS]]);
+    let mut swapped = 0;
+    for entry in log.as_array_mut().into_iter().flatten() {
+        if entry["level"] == "info" && entry["parts"] == recorded {
+            entry["parts"] = json!([[""]]);
+            swapped += 1;
+        }
+    }
+    swapped
+}
 
 /// Whether `first` and `second` are the recorded pair the `galaxy-dummy-skips-empty-winepath` delta replaces
 /// (quick 261128-a20): the TS logged `Couldn't get wine path for <the Galaxy dummy's path>.` and then, because it
@@ -719,7 +748,10 @@ fn replay_case(case: &Value, used: &mut Used) -> Result<(), String> {
         ));
     }
 
-    let want_log = read_json(&dir.join("log.json"));
+    let mut want_log = read_json(&dir.join("log.json"));
+    if swap_empty_anticheat_entries(&mut want_log) > 0 {
+        used.0.insert(EMPTY_ANTICHEAT_DELTA);
+    }
     let got_log = rig
         .profile
         .normalise(&serde_json::to_value(&reply.log).unwrap());
@@ -874,12 +906,13 @@ fn system_info_text(info: &Value, platform: Platform) -> String {
 // ---------------------------------------------------------------------------------------------
 
 /// The differences this file documents; each must be used by at least one case.
-const DELTAS: [&str; 5] = [
+const DELTAS: [&str; 6] = [
     "observation-points",
     "epic-status-log-fixed-text",
     "wine-spawn-failure-line",
     "discord-rpc-dropped",
     "settings-key-order",
+    EMPTY_ANTICHEAT_DELTA,
 ];
 
 #[test]
@@ -1072,6 +1105,60 @@ fn an_empty_case_list_is_below_the_floor() {
 #[cfg(not(unix))]
 fn the_prepare_launch_replay_is_unix_only() {
     println!("golden prepare_launch: skipped on this platform (POSIX recordings, WR-10)");
+}
+
+/// Whether a log part, or a part nested in it, is a string that reads `Anticheats: ` with only whitespace after it.
+fn holds_empty_anticheats_text(part: &Value) -> bool {
+    match part {
+        Value::String(text) => text
+            .strip_prefix("Anticheats: ")
+            .is_some_and(|rest| rest.trim().is_empty()),
+        Value::Array(parts) => parts.iter().any(holds_empty_anticheats_text),
+        _ => false,
+    }
+}
+
+/// The recorded delta of the empty anti-cheat list (quick 261203-nwz): `deltas.json` names it with a reason that
+/// opens with the quick id, and the replay's swap reaches exactly the recorded cases whose input list is empty, one
+/// entry each, leaving no `Anticheats: ` entry with an empty value. Reads the recordings and never the op, so it
+/// runs on every platform.
+#[test]
+fn the_prepare_launch_deltas_file_records_the_empty_anticheat_list() {
+    let deltas = read_json(&golden_dir().join("deltas.json"));
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    assert_eq!(
+        deltas.keys().map(String::as_str).collect::<BTreeSet<_>>(),
+        BTreeSet::from([EMPTY_ANTICHEAT_DELTA, "discord-rpc-dropped"])
+    );
+    let reason = deltas[EMPTY_ANTICHEAT_DELTA]
+        .as_str()
+        .expect("the reason is a string");
+    assert!(reason.starts_with("quick 261203-nwz:"), "{reason}");
+    assert!(!reason.contains("<HOME>"), "{reason}");
+
+    let cases = read_json(&golden_dir().join("cases.json"));
+    let cases = cases.as_array().expect("cases.json is an array");
+    check_floor("golden prepare_launch", cases.len(), PREPARE_LAUNCH_FLOOR).unwrap();
+    let mut total = 0usize;
+    for case in cases {
+        let id = case["id"].as_str().unwrap();
+        let dir = golden_dir().join("expected").join(id);
+        let input = read_json(&dir.join("input.json"));
+        let mut log = read_json(&dir.join("log.json"));
+        let empty_list = input["anticheat"]["anticheats"]
+            .as_array()
+            .is_some_and(Vec::is_empty);
+        let swapped = swap_empty_anticheat_entries(&mut log);
+        assert_eq!(swapped, usize::from(empty_list), "{id}");
+        total += swapped;
+        for entry in log.as_array().expect("log.json is an array") {
+            assert!(
+                !holds_empty_anticheats_text(&entry["parts"]),
+                "{id}: {entry}"
+            );
+        }
+    }
+    assert_eq!(total, EMPTY_ANTICHEAT_CASES);
 }
 
 // =============================================================================================

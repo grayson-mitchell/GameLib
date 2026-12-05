@@ -47,7 +47,11 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import * as ts from 'typescript'
 
-/** D-22: images_cache is deleted outright, not ported; nothing replaces it. */
+/**
+ * D-22: images_cache is deleted outright and stays unported. Quick 261204-pn0's Rust art cache
+ * (`gamelib-info` `art_cache`, served through the shell's `gamelib-art` scheme) is new code with
+ * its own names, not a port of this module, so none of the names below may return.
+ */
 const IMAGES_CACHE: SliceSpec = {
   deleted: ['src/backend/images_cache.ts'],
   forbiddenIdentifiers: [

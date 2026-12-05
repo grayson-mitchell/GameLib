@@ -1680,6 +1680,7 @@ version = "0.1.0"
 dependencies = [
  "gamelib-core",
  "gamelib-engine",
+ "gamelib-engine-cli",
  "gamelib-store",
  "gamelib-testutil",
  "serde_json",
@@ -1728,6 +1729,7 @@ dependencies = [
  "gamelib-testutil",
  "jiff",
  "md-5",
+ "nix",
  "regex",
  "reqwest",
  "rustls",
@@ -1747,6 +1749,7 @@ version = "0.1.0"
 dependencies = [
  "gamelib-core",
  "gamelib-info",
+ "gamelib-info-cli",
  "gamelib-store",
  "gamelib-testutil",
  "serde_json",
@@ -2096,8 +2099,10 @@ version = "0.1.0"
 dependencies = [
  "gamelib-core",
  "gamelib-i18n",
+ "gamelib-safety",
  "gamelib-steamfiles",
  "gamelib-steampoll",
+ "gamelib-testutil",
  "libc",
  "serde",
  "serde_json",
@@ -2202,6 +2207,7 @@ dependencies = [
  "gamelib-store",
  "gamelib-testutil",
  "gamelib-wine",
+ "gamelib-wine-cli",
  "serde_json",
  "tempfile",
 ]
@@ -3534,6 +3540,7 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "libc",
+ "memoffset",
 ]
 
 [[package]]
@@ -4619,9 +4626,9 @@ dependencies = [
 
 [[package]]
 name = "rfd"
-version = "0.16.0"
+version = "0.16.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a15ad77d9e70a92437d8f74c35d99b4e4691128df018833e99f90bcd36152672"
+checksum = "f4fe518b6db89699d59862e4d1e3a0226316090f4e4ec09f7dd686be25634c7c"
 dependencies = [
  "block2",
  "dispatch2",

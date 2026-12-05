@@ -8,6 +8,13 @@
 //! scripted ports and compares per step the result, the call order, the state a sign-out resets, the config
 //! document and the sign-in changes.
 //!
+//! One difference from the recordings is replayed as a documented delta (quick 261203-chx,
+//! `signout/deltas.json`, the table [`DELTAS`]): after a sign-out both session states are `waiting`. The
+//! TypeScript reset the credential state to `error` (a recorded D-18 todo), so a credential poll before any start
+//! answered `error` for a flow nobody started. The recordings stay as the TypeScript wrote them and the replay
+//! expects what [`signed_out_case`] derives: the `signIn.cred` of every logout's `after`, and of the `before` of a
+//! logout that follows another one, is `waiting`.
+//!
 //! What is not compared, and why:
 //!
 //! - `liveClientHeld` and the `leasesDropped` order entry belong to the lease table, which stays TypeScript (the
@@ -31,6 +38,39 @@ use signin_harness::*;
 
 /// Cases whose behaviour is not implemented yet: none.
 const PENDING: &[&str] = &[];
+
+const DELTAS: &[Delta] = &[
+    Delta {
+        id: "signout--already-signed-out",
+        quicks: &["261203-chx"],
+        steps: &[0, 1],
+    },
+    Delta {
+        id: "signout--clear-token-fails",
+        quicks: &["261203-chx"],
+        steps: &[1],
+    },
+    Delta {
+        id: "signout--clears-credentials-missing",
+        quicks: &["261203-chx"],
+        steps: &[0],
+    },
+    Delta {
+        id: "signout--rust-logout-rejects",
+        quicks: &["261203-chx"],
+        steps: &[1],
+    },
+    Delta {
+        id: "signout--signed-in-with-lease",
+        quicks: &["261203-chx"],
+        steps: &[1],
+    },
+    Delta {
+        id: "signout--then-acquire-refused",
+        quicks: &["261203-chx"],
+        steps: &[1],
+    },
+];
 
 fn session_state(wire: &Value) -> SessionState {
     let status = match wire["status"].as_str() {
@@ -213,6 +253,7 @@ async fn replay(case: &Case) -> Replay {
         }
     }
     h.finish(id, &mut problems);
+    check_notices(&h, case, &mut problems);
     Replay {
         problems,
         sign_out_order,
@@ -230,7 +271,7 @@ async fn sign_out_runs_in_the_recorded_order() {
         if PENDING.contains(&case.id.as_str()) {
             continue;
         }
-        problems.extend(replay(case).await.problems);
+        problems.extend(replay(&signed_out_case(case)).await.problems);
         compared += 1;
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
@@ -243,6 +284,11 @@ async fn sign_out_runs_in_the_recorded_order() {
         "golden signout: compared {compared} floor {}",
         manifest.floor
     ));
+}
+
+#[test]
+fn the_documented_deltas_are_exactly_those_this_replay_treats_differently() {
+    check_documented_deltas("signout", DELTAS, |case, _| signed_out_case(case));
 }
 
 #[test]
@@ -260,7 +306,7 @@ async fn in_signed_in_with_lease_the_sink_hears_signed_out_after_the_config_dele
         .iter()
         .find(|c| c.id == "signout--signed-in-with-lease")
         .expect("the case");
-    let run = replay(case).await;
+    let run = replay(&signed_out_case(case)).await;
     assert!(run.problems.is_empty(), "{}", run.problems.join("\n"));
     // The sink hears exactly one SignedOut, and the Rust order puts it after the three config deletes.
     assert_eq!(run.changes, vec![SignInChange::SignedOut]);

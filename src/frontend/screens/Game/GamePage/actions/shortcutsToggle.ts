@@ -21,9 +21,11 @@ interface ToggleShortcutsOptions {
  * so a failed add left the menu reading "Remove shortcuts" and a second click
  * ran the remove path against shortcuts that were never written.
  *
- * Both channels are invoke-kind now and resolve whether a shortcut exists on
- * disk once the work has settled. That answer, and nothing else, sets the
- * state. It is "do shortcuts exist now", not "did the call succeed": a partial
+ * Both channels are invoke-kind now and resolve whether a shortcut GameLib
+ * wrote is on disk once the work has settled. A same-named item GameLib did
+ * not write is not one (quick 261204-oyh): Remove would refuse to delete it.
+ * That answer, and nothing else, sets the state. It is "do GameLib's
+ * shortcuts exist now", not "did the call succeed": a partial
  * write (one of two files written) shows "Remove shortcuts" because a
  * removable shortcut exists, and an add that wrote nothing does not flip.
  * `result === true` keeps a malformed reply from flipping the state.

@@ -3,7 +3,8 @@
  *
  * The maps, chains, latches and timers a Steam launch touches live in per-file `createX()` closures:
  * the bottle process monitors, the bottled-Steam raise loop, the DRM / overlay runner registry, the
- * DRM-mode notice latch and the platform-capture chain. This bundle builds one of each, once per
+ * DRM-mode notice latch, the platform-capture chain and the bottle installer's whole-download
+ * memory. This bundle builds one of each, once per
  * boot, in the 'steam-launch-runtime' boot step; consumers reach it through `Pick<>` slices on
  * ManagerDeps (D-01).
  *
@@ -21,6 +22,8 @@ import { createDrmModeNoticeLatch } from './gameDrmLaunch'
 import type { DrmModeNoticeLatch } from './gameDrmLaunch'
 import { createPlatformCaptureQueue } from './platformCapture'
 import type { PlatformCaptureQueue } from './platformCapture'
+import { createSetupPayloadMemory } from './setupPayloadMemory'
+import type { SetupPayloadMemory } from './setupPayloadMemory'
 
 export interface SteamLaunchRuntime {
   monitors: BottleProcessMonitors
@@ -28,6 +31,7 @@ export interface SteamLaunchRuntime {
   drmRunners: DrmBridgeRunners
   drmNotice: DrmModeNoticeLatch
   platformCapture: PlatformCaptureQueue
+  setupPayload: SetupPayloadMemory
 }
 
 export interface SteamLaunchRuntimeDeps {
@@ -47,6 +51,7 @@ export function createSteamLaunchRuntime(
     }),
     drmRunners: createDrmBridgeRunners(),
     drmNotice: createDrmModeNoticeLatch(),
-    platformCapture: createPlatformCaptureQueue()
+    platformCapture: createPlatformCaptureQueue(),
+    setupPayload: createSetupPayloadMemory()
   }
 }

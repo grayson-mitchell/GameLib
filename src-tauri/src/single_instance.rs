@@ -5,6 +5,11 @@ mod windows_pipe;
 #[cfg(windows)]
 pub(crate) use windows_pipe::*;
 
+#[cfg(unix)]
+mod unix_socket;
+#[cfg(unix)]
+pub(crate) use unix_socket::*;
+
 mod windows_protocol;
 #[cfg_attr(not(windows), allow(unused_imports))]
 pub(crate) use windows_protocol::*;
@@ -359,7 +364,7 @@ pub(crate) fn resolve_packaged_app_root(app: &AppHandle) -> String {
 // ---- Single-instance guard (Phase 34.5 gap cycle 6 plan 44, D-44-A; Windows half added
 // Phase 46) -----------------------------------------------------------------------------------
 //
-// Hand-rolled. Unix is std-only (`std::os::unix::net`); Windows (Phase 46) uses `windows-sys` FFI
+// Hand-rolled. Unix is std plus `libc::flock` (`std::os::unix::net`); Windows (Phase 46) uses `windows-sys` FFI
 // (`CreateMutexW`/`CreateNamedPipeW`), since std has no cross-platform single-instance primitive.
 // No plugin crate is added for either target (`tauri-plugin-single-instance` is rejected -- see
 // the plan's own decision record D-44-A): a plugin-based guard cannot run before
@@ -368,69 +373,12 @@ pub(crate) fn resolve_packaged_app_root(app: &AppHandle) -> String {
 // very top of `main()`, before the builder is even constructed, so a secondary process's
 // `std::process::exit(0)` fires before `spawn_sidecar` can ever be called.
 
-/// Outcome of a single-instance acquisition attempt. `Primary` holds the bound listener the
-/// accept loop in `main()`'s `.setup()` closure will service; `PrimaryWithoutListener` behaves
-/// identically to a primary process (spawns the sidecar, opens the window) but has no socket
-/// to accept connections on -- the FAIL-OPEN path (T-34.5-G6-24) for every recoverable
-/// failure: no resolvable home directory, a directory-creation failure, or a bind failure.
-/// `Secondary` means another instance is already alive and listening.
-#[cfg(unix)]
-pub(crate) enum SingleInstanceRole {
-    Primary(std::os::unix::net::UnixListener),
-    PrimaryWithoutListener,
-    Secondary,
-}
-
-/// Acquires this process's single-instance role at `socket_path`. Connect-first, bind-second:
-/// a successful `UnixStream::connect` means another instance is alive and listening, so this
-/// process is `Secondary`. Any connect failure -- including a stale socket left behind by a
-/// crashed instance, which fails with `ConnectionRefused` -- removes the old socket file
-/// (best-effort; its own result is not load-bearing, since either the file existed and is now
-/// gone, or it never existed) and attempts to bind fresh.
-///
-/// FAIL OPEN, NEVER FAIL CLOSED (T-34.5-G6-24): a bind failure returns
-/// `PrimaryWithoutListener`, never an error -- a guard that cannot acquire its socket must
-/// never make the app unlaunchable. On a successful bind, the socket file's permissions are
-/// tightened to `0600` (best-effort; a chmod failure is logged and the guard proceeds anyway
-/// -- the real enforcement of T-34.5-G6-20 is the `0700` parent directory the caller creates
-/// before this function ever runs, not this belt-and-braces call).
-#[cfg(unix)]
-pub(crate) fn acquire_single_instance(socket_path: &std::path::Path) -> SingleInstanceRole {
-    use std::os::unix::fs::PermissionsExt;
-    use std::os::unix::net::{UnixListener, UnixStream};
-
-    if UnixStream::connect(socket_path).is_ok() {
-        return SingleInstanceRole::Secondary;
-    }
-
-    let _ = std::fs::remove_file(socket_path);
-
-    match UnixListener::bind(socket_path) {
-        Ok(listener) => {
-            if let Err(e) =
-                std::fs::set_permissions(socket_path, std::fs::Permissions::from_mode(0o600))
-            {
-                shell_eprintln!(
-                    "[shell] WARN: failed to set single-instance socket permissions to 0600: {e}"
-                );
-            }
-            SingleInstanceRole::Primary(listener)
-        }
-        Err(e) => {
-            shell_eprintln!(
-                "[shell] WARN: single-instance socket bind failed ({e}) -- continuing as primary without a listener (fail-open, T-34.5-G6-24)"
-            );
-            SingleInstanceRole::PrimaryWithoutListener
-        }
-    }
-}
-
-// `std::os::unix::net` has no non-unix equivalent, so `acquire_single_instance` above is never
+// `std::os::unix::net` has no non-unix equivalent, so `acquire_single_instance` (in `unix_socket.rs`) is never
 // called on a non-unix target -- Windows gets its own guard below (`acquire_single_instance_windows`,
 // mutex decision + named-pipe transport), closing ledger row `U-34.5-18` (Phase 46). See that
 // function's own doc comment for the mutex+pipe split and how Windows's self-cleaning kernel-object
 // lifetime (46-RESEARCH.md Q1) removes the stale-socket-removal branch `acquire_single_instance`
-// above needs on Unix.
+// in `unix_socket.rs` needs on Unix.
 
 #[cfg(test)]
 mod tests {

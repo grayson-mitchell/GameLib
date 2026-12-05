@@ -24,11 +24,12 @@
 //! them; the expected text of an exact line is derived with `tests/log_oracle/mod.rs`, which does not call the
 //! production reduction, and every general line is checked to carry no rig placeholder and no deep path.
 //!
-//! The result window counts bytes, not reads, since quick 261128-spr (the `result-window-byte-tail` delta): the
-//! TS kept the last 50 reads of each stream, and one recorded helper response (the 50-chunk case) holds the
-//! text that rule makes. The recorded response stays as the TS wrote it; the replay checks that it is the
-//! 50-read rule's text of the recorded chunks, then derives the byte rule's text with
-//! `tests/window_oracle/mod.rs`, which calls no production code.
+//! The result window counts bytes, not reads, since quick 261128-spr, and bytes as serialised since quick
+//! 261204-5kx (the `result-window-byte-tail` delta): each stream answers its longest tail whose JSON-escaped
+//! form is at most 4 MiB. The TS kept the last 50 reads of each stream, and one recorded helper response (the
+//! 50-chunk case) holds the text that rule makes. The recorded response stays as the TS wrote it; the replay
+//! checks that it is the 50-read rule's text of the recorded chunks, then derives the escaped-length rule's
+//! text with `tests/window_oracle/mod.rs`, which measures with serde_json and calls no production code.
 
 mod log_oracle;
 mod window_oracle;

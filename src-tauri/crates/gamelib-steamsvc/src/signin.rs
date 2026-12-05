@@ -5,19 +5,63 @@
 //! The flows themselves are the CM client's (a Web API sign-in flow id the CM answers status for). What lives
 //! here is the state machine around them: the one live flow slot, the QR and credential session states the
 //! renderer polls, the finalise that turns a `done` flow into a signed-in account, and the sign-out. The renderer
-//! payloads ([`QrReply`], [`CredentialReply`], [`GuardReply`]) are the TypeScript's, unchanged (D-15).
+//! payloads ([`QrReply`], [`CredentialReply`], [`GuardReply`]) are the TypeScript's, unchanged (D-15), with one
+//! optional field added to the two poll replies: `approved` (quick 261203-chx, see the fence below).
 //!
 //! The finalise (Pitfall 4) is where a port loses behaviour silently, so each fence is a replayed golden case:
 //!
-//! - the refresh token is written BEFORE the persona logon (79 D-06), so a failed logon never loses it;
+//! - the refresh token is written BEFORE the persona logon (79 D-06), so a failed logon never loses it, and a
+//!   token the store did not confirm is not a sign-in: a refused write commits nothing (no `isLoggedIn`, no
+//!   `SignedIn`, no epoch bump, no CM logon, no `userData`), the state settles on `error` and the user is told once
+//!   through [`SignInSink::token_notice`] (quick 261203-a4l; a documented delta from the recorded TypeScript, which
+//!   swallowed the failed write and signed in with no token stored: `signin_qr/deltas.json`);
 //! - it is memoised on the slot, so overlapping polls finalise once;
 //! - it captures the sign-out count and the slot identity: a superseded or signed-out finalise clears the token
-//!   it stored, writes no `isLoggedIn` before the commit and no `userData` after a sign-out;
+//!   it stored (only a write the store confirmed: a refused write stored nothing, and the slot may hold an earlier
+//!   account's token or a newer attempt's), writes no `isLoggedIn` before the commit and no `userData` after a
+//!   sign-out. A refused delete (the
+//!   sign-out's, or the superseded finalise's after a sign-out) never undoes the sign-out: the answer of
+//!   [`CachedToken::clear`] is acted on, and the user is told once, through [`SignInSink::token_notice`], that the
+//!   saved sign-in is still on this computer (quick 261203-a4l);
 //! - the sign-in is committed by `isLoggedIn`, `credentialsMissing` deleted, the epoch bump
-//!   ([`SessionPolicy::note_signed_in`], P-10) and one [`SignInChange::SignedIn`].
+//!   ([`SessionPolicy::note_signed_in`], P-10) and one [`SignInChange::SignedIn`];
+//! - a QR or credential poll whose flow stopped being the live one during its status read (a newer start, a
+//!   sign-out) is dropped and answers from the state, so a late answer for an attempt that is over cannot mark
+//!   the newer attempt done or errored (quick 261203-7fx for QR, 261203-a4k for credentials; a documented delta
+//!   from the recorded TypeScript). The same holds for every write that follows a settle wait or a finalise
+//!   ([`SignIn::record_if_live`]), and a new attempt resets its state and drops the old flow's slot in ONE hold of
+//!   the state lock ([`SignIn::begin_attempt`]), because between the two the old flow is still the live one;
+//! - a failed start (QR or credentials, in every shape that answers `error`) leaves its state at `error`, unless
+//!   a newer start or a sign-out has taken over ([`SignIn::fail_attempt`]), so a poll after it answers `error`
+//!   and the next start begins from `waiting` (quick 261203-a4k; a documented delta from the recorded
+//!   TypeScript, which left the state at `waiting`). A failed start whose reply names a flow (a credential start
+//!   with a status that is not usable, a QR start with a flow id and no challenge) also cancels that flow, by its
+//!   id, so it does not keep polling Steam until its own deadline (quick 261203-chx);
+//! - a start that succeeds after a newer start (of either kind) or a sign-out has moved the attempt number installs
+//!   no slot, cancels the flow its reply named, by id, and answers `error` ([`SignIn::install_if_newest`], quick
+//!   261203-nwv), so an attempt that is over cannot take the flow slot of the attempt the user is in. For two starts
+//!   of one kind this needs the CM too: it replaces only the flows that were live when a start began
+//!   (`gamelib-steamcm` `Flows::replace_live`), so the newer attempt's flow is still there;
+//! - a sign-out resets BOTH session states to `waiting` (quick 261203-chx; the recorded TypeScript reset the
+//!   credential state to `error`, so a credential poll before any start answered `error` for a flow nobody
+//!   started);
+//! - the token write is bounded at [`TOKEN_WRITE_BOUND_MS`] (quick 261203-chx), so a store that never answers cannot
+//!   keep the window on `waiting` for ever: past the bound the sign-in ends as a refused write does (the same error
+//!   line, one [`TokenNotice::NotSaved`], the poll or the guard submit told it failed). The write is never dropped,
+//!   because the OS call behind it cannot be cancelled: it goes on in the background, and when it lands confirmed
+//!   its token is deleted again. A persona with an empty name is no name, so a `done` never carries an empty
+//!   username;
+//! - a poll answers `done` only once the sign-in is committed and its finalise has settled, and always with the
+//!   username (quick 261203-chx; a documented delta from the recorded TypeScript, which answered `done` with no
+//!   username as soon as the flow was done, so a finalise that failed was heard as `done` and then `error`).
+//!   Until then it answers `waiting` with `approved: true`, and the session state stays `waiting`: only
+//!   [`SignIn::record_if_live`], after the finalise, moves it to `done` (with the username) or `error`. The window
+//!   needs the approval to be told: it stops its 110 s QR refresh (a newer start would supersede the sign-in that is
+//!   finishing) and shows that the sign-in is being completed.
 //!
-//! Background work (D-19): a poll that reads `done` answers at once and finalises in the background, as the TS did
-//! (the window polls on a 2 s interval that does not wait for the previous call). The background finalise and the
+//! Background work (D-19): a poll that reads `done` answers at once (`waiting` with `approved`) and finalises in
+//! the background, as the TS did (the window polls on a 2 s interval that does not wait for the previous call). The
+//! background finalise and the
 //! fire-and-forget flow cancels run through `spawn_detached`: the call is issued in the caller's turn, the rest
 //! continues on the runtime holding a `gamelib_core::shutdown::global()` registrant for exactly as long as it is
 //! in flight, and it stops on the shutdown token. The 1 s settle wait holds one for its loop and stops on the
@@ -37,9 +81,9 @@ use gamelib_store::json::{Json, Obj};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::ports::{CmPort, ConfigPort, SignInChange, SignInSink};
+use crate::ports::{CmPort, ConfigPort, SignInChange, SignInSink, TokenFailure, TokenNotice};
 use crate::session::{AcquireReply, SessionPolicy};
-use crate::token::CachedToken;
+use crate::token::{failure_word, CachedToken};
 use crate::trigger::AuthTriggerState;
 
 /// Poll cadence while a flow is waited on; the flow's own deadline (120 s / 180 s) ends it.
@@ -53,6 +97,13 @@ pub const STATUS_READ_FAILURE_LIMIT: u32 = 3;
 pub const WRONG_GUARD_CODE_ERESULTS: [i64; 2] = [65, 88];
 /// The persona read of the sign-in is bounded at this.
 pub const SIGN_IN_PERSONA_TIMEOUT_MS: u64 = 5000;
+/// How long the finalise waits for the token store to answer the refresh-token write, in milliseconds. A write can
+/// wait on a person at a Keychain or keyring prompt, and the slowest Keychain call this repo has measured took
+/// 291 s (`keyring_dispatch.rs`), so the bound is 300 s: past it the store is not going to answer. Everything after
+/// the write has a bound of its own (configure 10 s, logon 35 s, persona 5 s), so the whole finalise is bounded.
+/// Without one, a store that never answers leaves the window on "Completing sign-in..." for ever (quick
+/// 261203-chx). A write that lands after the bound is deleted again: see `run_finalize`.
+pub const TOKEN_WRITE_BOUND_MS: u64 = 300_000;
 /// The username when neither the flow nor the persona read named one.
 pub const FALLBACK_USERNAME: &str = "Steam User";
 
@@ -96,12 +147,15 @@ impl From<SessionStatus> for ReplyStatus {
     }
 }
 
-/// What `startQRLogin` and `pollQRLogin` answer: `{ status, username?, challengeUrl? }`.
+/// What `startQRLogin` and `pollQRLogin` answer: `{ status, username?, challengeUrl?, approved? }`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QrReply {
     pub status: ReplyStatus,
     pub username: Option<String>,
     pub challenge_url: Option<String>,
+    /// Steam has accepted the sign-in and GameLib is finishing it; only ever set with `waiting`. The window keeps
+    /// polling: `done` follows with the username, or `error` (quick 261203-chx).
+    pub approved: bool,
 }
 
 impl QrReply {
@@ -110,10 +164,12 @@ impl QrReply {
             status,
             username: None,
             challenge_url: None,
+            approved: false,
         }
     }
 
-    /// The wire object; an absent field is omitted, as `undefined` is in the TypeScript's JSON.
+    /// The wire object; an absent field is omitted, as `undefined` is in the TypeScript's JSON. `approved` is
+    /// written only when it is set, so every other reply keeps its bytes.
     pub fn to_wire(&self) -> Value {
         let mut out = json!({ "status": self.status.as_str() });
         if let Some(username) = &self.username {
@@ -121,6 +177,9 @@ impl QrReply {
         }
         if let Some(url) = &self.challenge_url {
             out["challengeUrl"] = json!(url);
+        }
+        if self.approved {
+            out["approved"] = json!(true);
         }
         out
     }
@@ -148,13 +207,17 @@ impl GuardCodeType {
     }
 }
 
-/// What `startCredentialLogin` and `pollCredentialLogin` answer: `{ status, username?, canApprove?, codeType? }`.
+/// What `startCredentialLogin` and `pollCredentialLogin` answer: `{ status, username?, canApprove?, codeType?,
+/// approved? }`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CredentialReply {
     pub status: ReplyStatus,
     pub username: Option<String>,
     pub can_approve: Option<bool>,
     pub code_type: Option<GuardCodeType>,
+    /// Steam has accepted the sign-in and GameLib is finishing it; only ever set with `waiting`. The window keeps
+    /// polling: `done` follows with the username, or `error` (quick 261203-chx).
+    pub approved: bool,
 }
 
 impl CredentialReply {
@@ -164,6 +227,7 @@ impl CredentialReply {
             username: None,
             can_approve: None,
             code_type: None,
+            approved: false,
         }
     }
 
@@ -177,6 +241,9 @@ impl CredentialReply {
         }
         if let Some(code_type) = self.code_type {
             out["codeType"] = json!(code_type.as_str());
+        }
+        if self.approved {
+            out["approved"] = json!(true);
         }
         out
     }
@@ -285,7 +352,9 @@ impl SessionStatus {
     }
 }
 
-/// A QR or credential session state: a status and, once the finalise settled, the username.
+/// A QR or credential session state: a status and, once the finalise settled, the username. `done` is written only
+/// together with the username and only after the finalise (quick 261203-chx): while the finalise runs the state
+/// is still `waiting`, and a poll says `waiting` with `approved`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionState {
     pub status: SessionStatus,
@@ -324,6 +393,8 @@ enum FinalizeError {
     Superseded,
     /// A poll read `finalizing` with no finalise behind it.
     Missing,
+    /// The store did not confirm the token, so nothing was committed (quick 261203-a4l).
+    TokenNotSaved,
 }
 
 impl FinalizeError {
@@ -332,6 +403,7 @@ impl FinalizeError {
         match self {
             FinalizeError::Superseded => "SignInSupersededError",
             FinalizeError::Missing => "Error",
+            FinalizeError::TokenNotSaved => "TokenNotSavedError",
         }
     }
 }
@@ -373,10 +445,16 @@ impl Slot {
 struct State {
     session: Option<Arc<Slot>>,
     qr: SessionState,
-    /// The last status `poll_qr` LOGGED, so the poll loop logs only a change.
+    /// The last status `poll_qr` LOGGED, so the poll loop logs only a change. It records the flow's own word, as
+    /// the recordings do: a poll that answered `waiting` with `approved` logs `done` (the flow is done), and the
+    /// finalise's own log line says how it ended (quick 261203-chx).
     qr_last_logged: Option<SessionStatus>,
     cred: SessionState,
     sign_out_count: u64,
+    /// The number of the newest sign-in attempt; every start and every sign-out moves it, so a start that is
+    /// answered late can tell whether it is still the newest. Read by [`SignIn::fail_attempt`] (a failed start) and
+    /// [`SignIn::install_if_newest`] (a start that succeeded). It is not part of [`SignInView`].
+    attempt: u64,
 }
 
 impl State {
@@ -387,7 +465,15 @@ impl State {
             qr_last_logged: None,
             cred: SessionState::new(SessionStatus::Waiting),
             sign_out_count: 0,
+            attempt: 0,
         }
+    }
+
+    /// Whether `slot` is the live flow, by `Arc` identity: the one definition of "still the live flow".
+    fn is_live(&self, slot: &Arc<Slot>) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|live| Arc::ptr_eq(live, slot))
     }
 }
 
@@ -566,22 +652,59 @@ impl SignIn {
     }
 
     fn is_current(&self, slot: &Arc<Slot>) -> bool {
-        self.st()
-            .session
-            .as_ref()
-            .is_some_and(|live| Arc::ptr_eq(live, slot))
+        self.st().is_live(slot)
     }
 
     fn sign_out_count(&self) -> u64 {
         self.st().sign_out_count
     }
 
-    fn set_session_state(&self, family: Family, next: SessionState) {
+    /// Sets the family's state to `error` for a start that failed, only while `attempt` (the number
+    /// [`SignIn::begin_attempt`] gave it) is still the newest: a newer start or a sign-out has moved the number
+    /// and owns the state now. It is a number and not the slot check of [`SignIn::record_if_live`] because a
+    /// start has no slot yet, and the newer start may have none yet either. One hold of the state lock.
+    fn fail_attempt(&self, attempt: u64, family: Family) {
         let mut st = self.st();
+        if st.attempt != attempt {
+            return;
+        }
+        let failed = SessionState::new(SessionStatus::Error);
+        match family {
+            Family::Qr => st.qr = failed,
+            Family::Cred => st.cred = failed,
+        }
+    }
+
+    /// Installs `slot` as the live flow only while `attempt` (the number [`SignIn::begin_attempt`] gave the start)
+    /// is still the newest, and answers whether it did. A newer start (of either kind) or a sign-out has moved the
+    /// number and owns the slot and the states now, so a start answered after it writes nothing: its caller cancels
+    /// the flow it brought, by id (quick 261203-nwv). It is a number and not the slot check of
+    /// [`SignIn::record_if_live`] because a start has no slot to compare, and the newer start may have none yet
+    /// either (it can itself still be in flight). The check and the write are ONE hold of the state lock, so a start
+    /// on another thread cannot land between them. It takes the lock itself: never call it while holding the state
+    /// guard (the lock is not reentrant).
+    fn install_if_newest(&self, attempt: u64, slot: Arc<Slot>) -> bool {
+        let mut st = self.st();
+        if st.attempt != attempt {
+            return false;
+        }
+        st.session = Some(slot);
+        true
+    }
+
+    /// Writes `next` into the family's state only while `slot` is still the live flow, and answers whether it
+    /// did. The check and the write are ONE hold of the state lock, so a start on another thread cannot land
+    /// between them: never call this while holding the state guard (the lock is not reentrant).
+    fn record_if_live(&self, slot: &Arc<Slot>, family: Family, next: SessionState) -> bool {
+        let mut st = self.st();
+        if !st.is_live(slot) {
+            return false;
+        }
         match family {
             Family::Qr => st.qr = next,
             Family::Cred => st.cred = next,
         }
+        true
     }
 
     fn config_set(&self, key: &str, value: Json) {
@@ -644,12 +767,29 @@ impl SignIn {
         );
     }
 
-    /// `dropPreviousForRust`.
-    fn drop_previous(&self) {
-        let previous = self.st().session.take();
+    /// `dropPreviousForRust`, with the reset of the family's state: a new attempt begins. The old slot is taken
+    /// out and the state reset to `waiting` (for QR also the last-logged status) in ONE hold of the state lock.
+    /// Between a reset and a drop the old flow would still be the live one, so a late answer of it could pass
+    /// [`SignIn::record_if_live`] and land on the state that was just reset. The old flow is cancelled after the
+    /// lock is released. Moves the attempt number and answers the new one.
+    fn begin_attempt(&self, family: Family) -> u64 {
+        let (previous, attempt) = {
+            let mut st = self.st();
+            st.attempt += 1;
+            let previous = st.session.take();
+            match family {
+                Family::Qr => {
+                    st.qr = SessionState::new(SessionStatus::Waiting);
+                    st.qr_last_logged = None;
+                }
+                Family::Cred => st.cred = SessionState::new(SessionStatus::Waiting),
+            }
+            (previous, st.attempt)
+        };
         if let Some(slot) = previous {
             self.cancel_flow(slot.flow_id.clone());
         }
+        attempt
     }
 
     /// `readFlowStatus`.
@@ -698,16 +838,20 @@ impl SignIn {
 
     /// `finalizeRustSignIn`: the memoised done-handling. The memo is stored on the slot at once; the work runs
     /// when a caller (the background owner, a settle wait) polls it.
-    fn finalize(self: &Arc<Self>, slot: &Arc<Slot>, done: Option<DoneInfo>) -> Finalize {
+    /// Also answers whether there was no finalise on the slot before this call, read in the same hold of the slot
+    /// lock that stores the memo: the first caller starts the background work, and nothing else keeps two polls
+    /// from both starting it now that a poll no longer flips the state (quick 261203-chx).
+    fn finalize(self: &Arc<Self>, slot: &Arc<Slot>, done: Option<DoneInfo>) -> (Finalize, bool) {
         let sign_outs = self.sign_out_count();
         let mut inner = slot.lock();
         if let Some(memo) = &inner.finalize {
-            return memo.clone();
+            return (memo.clone(), false);
         }
         let Some(done) = done else {
-            return futures_util::future::ready(Err(FinalizeError::Missing))
+            let missing = futures_util::future::ready(Err(FinalizeError::Missing))
                 .boxed()
                 .shared();
+            return (missing, true);
         };
         let this = Arc::clone(self);
         let live = Arc::clone(slot);
@@ -715,7 +859,7 @@ impl SignIn {
             .boxed()
             .shared();
         inner.finalize = Some(memo.clone());
-        memo
+        (memo, true)
     }
 
     async fn run_finalize(
@@ -727,11 +871,59 @@ impl SignIn {
         if !self.is_current(&slot) {
             return Err(FinalizeError::Superseded);
         }
-        self.token.write(&done.refresh_token).await;
+        // The write is held as an owned future and awaited by reference, so that a store that does not answer
+        // within the bound can be given up on without dropping the write: the OS call behind it cannot be
+        // cancelled and may still store the token.
+        let token = Arc::clone(&self.token);
+        let secret = done.refresh_token.clone();
+        let mut write: BoxFuture<'static, Result<(), TokenFailure>> =
+            Box::pin(async move { token.write(&secret).await });
+        let stored =
+            match tokio::time::timeout(Duration::from_millis(TOKEN_WRITE_BOUND_MS), &mut write)
+                .await
+            {
+                Ok(answer) => answer,
+                Err(_) => {
+                    // From here the outcome is as for a refused write (the error line, the notice and the answer
+                    // below). The write itself goes on in the background: when it lands confirmed, its token is
+                    // deleted again. Leaving it would put this account's token in the store while the config
+                    // document names whatever account is signed in, or none. If a newer attempt has signed in
+                    // meanwhile, this delete takes that attempt's token too. That is the safe side: the late write
+                    // may have replaced it, and an account without a token is asked to sign in again, while an
+                    // account with another account's token would log on as the wrong one.
+                    let this = Arc::clone(&self);
+                    spawn_detached(
+                        REGISTRANT_FINALISE,
+                        Box::pin(async move {
+                            if write.await.is_ok() {
+                                this.take_back_token(sign_outs).await;
+                            }
+                        }),
+                    );
+                    Err(TokenFailure::Timeout)
+                }
+            };
         if !self.is_current(&slot) {
-            // The sign-out's own clear may have run before this write landed.
-            self.token.clear().await;
+            // The sign-out's own clear may have run before this write landed. Only a write the store confirmed
+            // is taken back: a refused one stored nothing, and the slot may hold an earlier account's token or a
+            // newer attempt's, which a delete here would remove.
+            if stored.is_ok() {
+                self.take_back_token(sign_outs).await;
+            }
             return Err(FinalizeError::Superseded);
+        }
+        if let Err(reason) = stored {
+            // A token the store did not confirm is not a sign-in: the first Refresh reads the token from the same
+            // store, so a sign-in without one never worked past its own window. Nothing below runs, so nothing
+            // has to be taken back, and an account that was signed in before keeps its document and its token.
+            // A shutdown that has begun refuses the write too, so an exit during a sign-in no longer leaves a
+            // signed-in account with no token for the next boot.
+            log::error!(
+                "Steam sign-in: the token could not be stored, so the sign-in was not completed ({})",
+                failure_word(reason)
+            );
+            self.sink.token_notice(TokenNotice::NotSaved);
+            return Err(FinalizeError::TokenNotSaved);
         }
         // Committed: only a sign-out undoes it from here, a newer attempt does not.
         self.config_set("isLoggedIn", Json::Bool(true));
@@ -744,6 +936,23 @@ impl SignIn {
         }
         log::info!("Steam auth complete (rust sign-in)");
         Ok(name)
+    }
+
+    /// Deletes the token a sign-in that did not complete stored: a superseded finalise whose write landed, or a
+    /// write that landed after [`TOKEN_WRITE_BOUND_MS`]. A refused delete is logged, and the user is told only
+    /// when a sign-out happened since `sign_outs`.
+    async fn take_back_token(&self, sign_outs: u64) {
+        if let Err(reason) = self.token.clear().await {
+            log::warn!(
+                "Steam sign-in: the token of a sign-in that did not complete could not be removed ({})",
+                failure_word(reason)
+            );
+            // Only after a sign-out is there a signed-out account whose token is still stored. After a newer
+            // start the newer attempt's own write replaces the slot, so there is nothing to tell.
+            if self.sign_out_count() != sign_outs {
+                self.sink.token_notice(TokenNotice::NotRemoved);
+            }
+        }
     }
 
     /// `resolveProfile`: the lease, the persona name bounded at 5 s, the `userData` write (only while not
@@ -770,9 +979,13 @@ impl SignIn {
                 .await;
                 match read {
                     Ok(Ok(reply)) if reply["ok"].as_bool() == Some(true) => {
+                        // The CM client reads the name with protobuf's empty default, so an empty one is no name, and
+                        // the account name stays: the window takes the username of a `done` as the signed-in
+                        // account's name and waits for ever on an empty one.
                         if let Some(name) = reply["result"]["personas"][grant.steam_id.as_str()]
                             ["player_name"]
                             .as_str()
+                            .filter(|name| !name.is_empty())
                         {
                             persona = name.to_string();
                         }
@@ -802,8 +1015,7 @@ impl SignIn {
         family: Family,
         what: &'static str,
     ) {
-        let owner = slot.lock().finalize.is_none();
-        let memo = self.finalize(slot, done);
+        let (memo, owner) = self.finalize(slot, done);
         if !owner {
             return;
         }
@@ -814,15 +1026,11 @@ impl SignIn {
             Box::pin(async move {
                 match memo.await {
                     Ok(username) => {
-                        if this.is_current(&live) {
-                            this.set_session_state(family, SessionState::done(username));
-                        }
+                        this.record_if_live(&live, family, SessionState::done(username));
                     }
                     Err(err) => {
                         log::error!("{what} finalization failed ({})", err.name());
-                        if this.is_current(&live) {
-                            this.set_session_state(family, SessionState::new(SessionStatus::Error));
-                        }
+                        this.record_if_live(&live, family, SessionState::new(SessionStatus::Error));
                     }
                 }
             }),
@@ -830,14 +1038,16 @@ impl SignIn {
     }
 
     /// `rustWaitSettle`: waits (1 s reads) until the flow is done or errored, finalising on done. Holds a
-    /// registrant for the wait and stops on the shutdown token.
+    /// registrant for the wait and stops on the shutdown token. Every write into the credential state goes
+    /// through [`SignIn::record_if_live`]: a wait whose flow was superseded still answers its own caller
+    /// `error`, but writes nothing into the newer attempt's state (quick 261203-a4k).
     async fn wait_settle(self: &Arc<Self>, slot: &Arc<Slot>) -> SessionState {
         let _registrant = shutdown::global().register(REGISTRANT_WAIT);
         let token = shutdown::global().token();
         tokio::select! {
             settled = self.wait_settle_loop(slot) => settled,
             () = token.cancelled() => {
-                self.set_session_state(Family::Cred, SessionState::new(SessionStatus::Error));
+                self.record_if_live(slot, Family::Cred, SessionState::new(SessionStatus::Error));
                 SessionState::new(SessionStatus::Error)
             }
         }
@@ -854,14 +1064,14 @@ impl SignIn {
                         FlowRead::Status(FlowStatus::Done(info)) => Some(info),
                         _ => None,
                     };
-                    return match self.finalize(slot, done).await {
+                    let (memo, _) = self.finalize(slot, done);
+                    return match memo.await {
                         Ok(username) => {
-                            if self.is_current(slot) {
-                                self.set_session_state(
-                                    Family::Cred,
-                                    SessionState::done(username.clone()),
-                                );
-                            }
+                            self.record_if_live(
+                                slot,
+                                Family::Cred,
+                                SessionState::done(username.clone()),
+                            );
                             SessionState::done(username)
                         }
                         Err(err) => {
@@ -869,26 +1079,39 @@ impl SignIn {
                                 "Steam credential auth finalization failed ({})",
                                 err.name()
                             );
-                            if self.is_current(slot) {
-                                self.set_session_state(
-                                    Family::Cred,
-                                    SessionState::new(SessionStatus::Error),
-                                );
-                            }
+                            self.record_if_live(
+                                slot,
+                                Family::Cred,
+                                SessionState::new(SessionStatus::Error),
+                            );
                             SessionState::new(SessionStatus::Error)
                         }
                     };
                 }
                 FlowRead::Status(FlowStatus::Error { reason, eresult }) => {
-                    log_flow_error("Steam credential session error", reason.as_deref(), eresult);
-                    self.set_session_state(Family::Cred, SessionState::new(SessionStatus::Error));
+                    if self.record_if_live(
+                        slot,
+                        Family::Cred,
+                        SessionState::new(SessionStatus::Error),
+                    ) {
+                        log_flow_error(
+                            "Steam credential session error",
+                            reason.as_deref(),
+                            eresult,
+                        );
+                    } else {
+                        // The CM's `cancelled` for a flow the user left is not a failure worth an error line.
+                        log::info!(
+                            "Steam credential wait: the answer of a sign-in attempt that is no longer live was dropped"
+                        );
+                    }
                     return SessionState::new(SessionStatus::Error);
                 }
                 FlowRead::Status(_) => {}
             }
             tokio::time::sleep(Duration::from_millis(RUST_WAIT_INTERVAL_MS)).await;
         }
-        self.set_session_state(Family::Cred, SessionState::new(SessionStatus::Error));
+        self.record_if_live(slot, Family::Cred, SessionState::new(SessionStatus::Error));
         SessionState::new(SessionStatus::Error)
     }
 
@@ -897,36 +1120,51 @@ impl SignIn {
     /// `startQRLogin`.
     pub async fn start_qr(self: &Arc<Self>) -> QrReply {
         log::info!("Steam QR login: attempt starting");
-        self.drop_previous();
-        {
-            let mut st = self.st();
-            st.qr = SessionState::new(SessionStatus::Waiting);
-            st.qr_last_logged = None;
-        }
+        let attempt = self.begin_attempt(Family::Qr);
         let reply = match self.cm.signin_qr_start().await {
             Ok(reply) => reply,
             Err(_) => {
                 log::error!("Steam startQRLogin failed");
+                self.fail_attempt(attempt, Family::Qr);
                 return QrReply::bare(ReplyStatus::Error);
             }
         };
-        let (Some(flow_id), Some(challenge_url)) = (
-            non_empty(&reply["flowId"]),
-            non_empty(&reply["challengeUrl"]),
-        ) else {
+        let named = non_empty(&reply["flowId"]);
+        let (Some(flow_id), Some(challenge_url)) =
+            (named.clone(), non_empty(&reply["challengeUrl"]))
+        else {
             log::error!("Steam QR login: Rust returned no flow");
+            // A reply that names a flow but gives no challenge leaves that flow polling Steam until its own
+            // deadline: cancel it. By flow id, so it is right whether or not a newer start has taken over
+            // (quick 261203-chx).
+            if let Some(flow_id) = named {
+                self.cancel_flow(flow_id);
+            }
+            self.fail_attempt(attempt, Family::Qr);
             return QrReply::bare(ReplyStatus::Error);
         };
-        self.st().session = Some(Slot::new(flow_id, Some(challenge_url.clone())));
+        let slot = Slot::new(flow_id.clone(), Some(challenge_url.clone()));
+        if !self.install_if_newest(attempt, slot) {
+            // A newer start or a sign-out took over while this one was in flight: its flow is nobody's, so cancel
+            // it by id and leave the state to the newer attempt (quick 261203-nwv).
+            log::info!(
+                "Steam QR login: start answered after a newer sign-in attempt or a sign-out; its flow was cancelled"
+            );
+            self.cancel_flow(flow_id);
+            return QrReply::bare(ReplyStatus::Error);
+        }
         QrReply {
             status: ReplyStatus::Done,
             username: None,
             challenge_url: Some(challenge_url),
+            approved: false,
         }
     }
 
-    /// `pollQRLogin`. A poll that reads `done` answers at once, with no username: the finalise runs in the
-    /// background and a later poll reads the username from the session state.
+    /// `pollQRLogin`. A poll that reads `done` answers at once, `waiting` with `approved`: the finalise runs in the
+    /// background, the state stays `waiting` while it runs, and a later poll reads `done` with the username from
+    /// the session state once it has settled (quick 261203-chx). A poll whose flow is no longer the live one when
+    /// its status read lands changes nothing and answers from the state (see the check below).
     pub async fn poll_qr(self: &Arc<Self>) -> QrReply {
         let (slot, known) = {
             let st = self.st();
@@ -937,6 +1175,7 @@ impl SignIn {
                 status: ReplyStatus::Done,
                 username: state.username.clone(),
                 challenge_url: None,
+                approved: false,
             },
             other => QrReply::bare(other.into()),
         };
@@ -947,30 +1186,43 @@ impl SignIn {
             return from_state(&known);
         }
         let read = self.read_flow_status(&slot).await;
+        // The slot can stop being the live one during that await: a newer start (a click, or the window's own
+        // 110 s refresh) or a sign-out drops it, resets `qr` to `waiting` and cancels the flow, and the CM then
+        // answers `cancelled` for it. Whatever the late read brought belongs to an attempt that is over, so it
+        // is dropped and the poll answers from the state. The check and every write it guards are ONE hold of
+        // the state lock: a start on another thread cannot land between them.
+        let mut st = self.st();
+        if !st.is_live(&slot) {
+            let now = st.qr.clone();
+            drop(st);
+            log::info!(
+                "Steam QR poll: the answer of a QR attempt that is no longer live was dropped"
+            );
+            return from_state(&now);
+        }
+        // The finalise is started after the lock is released: it takes the same non-reentrant lock.
+        let mut finalise: Option<Option<DoneInfo>> = None;
         let done_branch: Option<Option<DoneInfo>> = match &read {
             FlowRead::Finalizing => Some(None),
             FlowRead::Status(FlowStatus::Done(info)) => Some(Some(info.clone())),
             FlowRead::Status(_) => None,
         };
         let out = if let Some(done) = done_branch {
-            // An overlapping poll may already have moved the state on (and the finalise may have settled).
-            let start = {
-                let mut st = self.st();
-                if st.qr.status == SessionStatus::Waiting {
-                    st.qr = SessionState::new(SessionStatus::Done);
-                    true
-                } else {
-                    false
+            if st.qr.status == SessionStatus::Waiting {
+                // The state is left `waiting`: it moves to `done`, with the username, only after the finalise. The
+                // finalise is started by the first poll to get here (see `finalize`).
+                finalise = Some(done);
+                QrReply {
+                    approved: true,
+                    ..QrReply::bare(ReplyStatus::Waiting)
                 }
-            };
-            if start {
-                self.finalize_in_background(&slot, done, Family::Qr, "Steam QR auth");
+            } else {
+                // An overlapping poll's finalise has settled: answer what it recorded.
+                from_state(&st.qr)
             }
-            let now = self.st().qr.clone();
-            from_state(&now)
         } else if let FlowRead::Status(FlowStatus::Error { reason, eresult }) = &read {
             log_flow_error("Steam QR session error", reason.as_deref(), *eresult);
-            self.set_session_state(Family::Qr, SessionState::new(SessionStatus::Error));
+            st.qr = SessionState::new(SessionStatus::Error);
             QrReply::bare(ReplyStatus::Error)
         } else {
             let mut out = QrReply::bare(ReplyStatus::Waiting);
@@ -978,6 +1230,7 @@ impl SignIn {
                 challenge_url: Some(url),
             }) = &read
             {
+                // The slot inside the state lock: the order `view` already uses.
                 let mut inner = slot.lock();
                 if inner.last_challenge_url.as_deref() != Some(url.as_str()) {
                     inner.last_challenge_url = Some(url.clone());
@@ -986,12 +1239,13 @@ impl SignIn {
             }
             out
         };
+        // The flow's own word: an approved poll logs `done`, as the recordings do.
         let out_status = match out.status {
             ReplyStatus::Done => SessionStatus::Done,
             ReplyStatus::Error => SessionStatus::Error,
+            _ if out.approved => SessionStatus::Done,
             _ => SessionStatus::Waiting,
         };
-        let mut st = self.st();
         if st.qr_last_logged != Some(out_status) {
             log::info!(
                 "Steam QR poll: status {} -> {}",
@@ -1001,6 +1255,9 @@ impl SignIn {
             st.qr_last_logged = Some(out_status);
         }
         drop(st);
+        if let Some(done) = finalise {
+            self.finalize_in_background(&slot, done, Family::Qr, "Steam QR auth");
+        }
         out
     }
 
@@ -1009,8 +1266,7 @@ impl SignIn {
     /// `startCredentialLogin`. `guard_required` answers at once; a flow that is waiting and not approvable is
     /// waited on (up to 200 reads, 1 s apart) and answers `done` or `error`.
     pub async fn start_credentials(self: &Arc<Self>, args: CredentialArgs) -> CredentialReply {
-        self.set_session_state(Family::Cred, SessionState::new(SessionStatus::Waiting));
-        self.drop_previous();
+        let attempt = self.begin_attempt(Family::Cred);
         let reply = match self
             .cm
             .signin_credentials_start(args.account_name, args.password)
@@ -1018,13 +1274,15 @@ impl SignIn {
         {
             Ok(reply) => reply,
             Err(_) => {
-                // The credential state is left at `waiting` (recorded; a D-18 todo).
                 log::error!("Steam startCredentialLogin failed");
+                self.fail_attempt(attempt, Family::Cred);
                 return CredentialReply::bare(ReplyStatus::Error);
             }
         };
         let status = reply["status"].as_str();
-        let Some(flow_id) = non_empty(&reply["flowId"])
+        let named = non_empty(&reply["flowId"]);
+        let Some(flow_id) = named
+            .clone()
             .filter(|_| matches!(status, Some("guardRequired" | "waiting")))
         else {
             log_flow_error(
@@ -1032,11 +1290,25 @@ impl SignIn {
                 reply["reason"].as_str(),
                 reply["eresult"].as_i64(),
             );
-            self.set_session_state(Family::Cred, SessionState::new(SessionStatus::Error));
+            // A reply that names a flow with a status that is not a usable one leaves that flow open: cancel it
+            // (quick 261203-chx). The CM client answers `guardRequired` or `waiting` only today, so this is
+            // reached by a CM that answers more, not by a real sign-in yet.
+            if let Some(flow_id) = named {
+                self.cancel_flow(flow_id);
+            }
+            self.fail_attempt(attempt, Family::Cred);
             return CredentialReply::bare(ReplyStatus::Error);
         };
-        let slot = Slot::new(flow_id, None);
-        self.st().session = Some(Arc::clone(&slot));
+        let slot = Slot::new(flow_id.clone(), None);
+        if !self.install_if_newest(attempt, Arc::clone(&slot)) {
+            // As in `start_qr`: a start answered after a newer attempt or a sign-out cancels its flow by id, and
+            // never reaches the guard answer or the settle wait (quick 261203-nwv).
+            log::info!(
+                "Steam credential login: start answered after a newer sign-in attempt or a sign-out; its flow was cancelled"
+            );
+            self.cancel_flow(flow_id);
+            return CredentialReply::bare(ReplyStatus::Error);
+        }
         let can_approve = reply["canApprove"].as_bool() == Some(true);
         if status == Some("guardRequired") {
             log::info!("Steam Guard required for credential login");
@@ -1050,6 +1322,7 @@ impl SignIn {
                 username: None,
                 can_approve: Some(can_approve),
                 code_type,
+                approved: false,
             };
         }
         if can_approve {
@@ -1060,6 +1333,7 @@ impl SignIn {
                 username: None,
                 can_approve: Some(true),
                 code_type: None,
+                approved: false,
             };
         }
         let settled = self.wait_settle(&slot).await;
@@ -1068,10 +1342,13 @@ impl SignIn {
             username: settled.username,
             can_approve: None,
             code_type: None,
+            approved: false,
         }
     }
 
-    /// `pollCredentialLogin`.
+    /// `pollCredentialLogin`. Like [`SignIn::poll_qr`], a poll whose flow is no longer the live one when its
+    /// status read lands changes nothing and answers from the state (quick 261203-a4k), and a poll that reads
+    /// `done` answers `waiting` with `approved` until the finalise has settled (quick 261203-chx).
     pub async fn poll_credentials(self: &Arc<Self>) -> CredentialReply {
         let (slot, known) = {
             let st = self.st();
@@ -1082,6 +1359,7 @@ impl SignIn {
             username: state.username.clone(),
             can_approve: None,
             code_type: None,
+            approved: false,
         };
         let Some(slot) = slot else {
             return from_state(&known);
@@ -1089,34 +1367,49 @@ impl SignIn {
         if known.status != SessionStatus::Waiting {
             return from_state(&known);
         }
-        match self.read_flow_status(&slot).await {
-            read @ (FlowRead::Finalizing | FlowRead::Status(FlowStatus::Done(_))) => {
+        let read = self.read_flow_status(&slot).await;
+        // The slot can stop being the live one during that await; see `poll_qr` for why the late answer is
+        // dropped. The check and every write it guards are ONE hold of the state lock.
+        let mut st = self.st();
+        if !st.is_live(&slot) {
+            let now = st.cred.clone();
+            drop(st);
+            log::info!(
+                "Steam credential poll: the answer of a sign-in attempt that is no longer live was dropped"
+            );
+            return from_state(&now);
+        }
+        // The finalise is started after the lock is released: it takes the same non-reentrant lock.
+        let mut finalise: Option<Option<DoneInfo>> = None;
+        let out = match read {
+            FlowRead::Finalizing | FlowRead::Status(FlowStatus::Done(_)) => {
                 let done = match read {
                     FlowRead::Status(FlowStatus::Done(info)) => Some(info),
                     _ => None,
                 };
-                let start = {
-                    let mut st = self.st();
-                    if st.cred.status == SessionStatus::Waiting {
-                        st.cred = SessionState::new(SessionStatus::Done);
-                        true
-                    } else {
-                        false
+                if st.cred.status == SessionStatus::Waiting {
+                    // The state is left `waiting` until the finalise has settled (see `poll_qr`).
+                    finalise = Some(done);
+                    CredentialReply {
+                        approved: true,
+                        ..CredentialReply::bare(ReplyStatus::Waiting)
                     }
-                };
-                if start {
-                    self.finalize_in_background(&slot, done, Family::Cred, "Steam credential auth");
+                } else {
+                    from_state(&st.cred)
                 }
-                let now = self.st().cred.clone();
-                from_state(&now)
             }
             FlowRead::Status(FlowStatus::Error { reason, eresult }) => {
                 log_flow_error("Steam credential session error", reason.as_deref(), eresult);
-                self.set_session_state(Family::Cred, SessionState::new(SessionStatus::Error));
+                st.cred = SessionState::new(SessionStatus::Error);
                 CredentialReply::bare(ReplyStatus::Error)
             }
             FlowRead::Status(_) => CredentialReply::bare(ReplyStatus::Waiting),
+        };
+        drop(st);
+        if let Some(done) = finalise {
+            self.finalize_in_background(&slot, done, Family::Cred, "Steam credential auth");
         }
+        out
     }
 
     /// `submitSteamGuardCode`.
@@ -1196,11 +1489,16 @@ impl SignIn {
         let dropped = {
             let mut st = self.st();
             st.sign_out_count += 1;
+            st.attempt += 1;
             let dropped = st.session.take();
             st.qr = SessionState::new(SessionStatus::Waiting);
             st.qr_last_logged = None;
-            // The credential state resets to `error`, not `waiting` (recorded; a D-18 todo).
-            st.cred = SessionState::new(SessionStatus::Error);
+            // Both states reset to `waiting` (quick 261203-chx; the TypeScript reset the credential state to
+            // `error`, a recorded D-18 todo). That is enough: the live flow is gone, so a poll before the next
+            // start belongs to no attempt and must not answer `error` for a flow nobody started. No window can be
+            // polling a credential attempt across a sign-out either: the one caller of `logoutSteam` is the Login
+            // tile, which is behind the modal sign-in dialog.
+            st.cred = SessionState::new(SessionStatus::Waiting);
             dropped
         };
         if let Some(slot) = dropped {
@@ -1210,14 +1508,27 @@ impl SignIn {
         if self.cm.session_logout().await.is_err() {
             log::warn!("Steam: the Rust CM logout failed");
         }
-        // The token through the cache (invalidated first), then the session keys.
-        self.token.clear().await;
+        // The token through the cache (invalidated first), then the session keys. A refused delete does NOT undo
+        // the sign-out: keeping the account signed in because the Keychain refused would leave the user with no way
+        // out. The answer is kept and acted on once the sign-out is complete.
+        let cleared = self.token.clear().await;
         self.config_delete("isLoggedIn");
         self.config_delete("userData");
         // A signed-out session has no credential to be missing.
         self.config_delete("credentialsMissing");
         self.sink.changed(SignInChange::SignedOut);
         log::info!("Logging user out from Steam");
+        if let Err(reason) = cleared {
+            // The token left behind is never read or used while signed out: every reader (the session policy, the
+            // boot probe) asks `isLoggedIn` first, and only a sign-in whose own token write the store confirmed
+            // sets it again, and that write replaces the leftover. What remains is a live credential on this
+            // computer that the user was told is gone, so they are told.
+            log::warn!(
+                "Steam sign-out: the stored sign-in could not be removed ({})",
+                failure_word(reason)
+            );
+            self.sink.token_notice(TokenNotice::NotRemoved);
+        }
     }
 
     /// [`SignIn::sign_out`] as the `logoutSteam` send runs it (90-15, G-30-01: fire and forget): the work holds a
@@ -1273,6 +1584,7 @@ mod tests {
                 username: None,
                 can_approve: Some(false),
                 code_type: Some(GuardCodeType::Email),
+                approved: false,
             }
             .to_wire(),
             json!({ "status": "guard_required", "canApprove": false, "codeType": "email" })

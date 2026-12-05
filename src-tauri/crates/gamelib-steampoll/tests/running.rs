@@ -53,22 +53,26 @@ impl Rig {
     }
     /// The (appName, status) pairs sent, in order.
     fn sent(&self) -> Vec<(String, String)> {
-        self.host
-            .records()
-            .into_iter()
-            .filter_map(|r| match r {
-                StreamRecord::Frontend { channel, args } => {
-                    assert_eq!(channel, "gameStatusUpdate");
-                    assert_eq!(args[0]["runner"], "steam");
-                    Some((
-                        args[0]["appName"].as_str().unwrap().to_string(),
-                        args[0]["status"].as_str().unwrap().to_string(),
-                    ))
-                }
-                _ => None,
-            })
-            .collect()
+        sent_by(&self.host)
     }
+}
+
+/// The (appName, status) pairs `host` recorded, in order.
+fn sent_by(host: &RecordingHost) -> Vec<(String, String)> {
+    host.records()
+        .into_iter()
+        .filter_map(|r| match r {
+            StreamRecord::Frontend { channel, args } => {
+                assert_eq!(channel, "gameStatusUpdate");
+                assert_eq!(args[0]["runner"], "steam");
+                Some((
+                    args[0]["appName"].as_str().unwrap().to_string(),
+                    args[0]["status"].as_str().unwrap().to_string(),
+                ))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 fn s(a: &str, b: &str) -> (String, String) {
@@ -452,6 +456,240 @@ async fn a_tick_while_the_probe_is_pending_is_skipped() {
     gate.notify_one();
     poll.poll_once().await;
     assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
+// ---- a stopped run is final (quick 261203-a4n) ----
+
+/// A poll whose n-th probe counts itself, waits on `gate` and then answers `n * 1111`, so each
+/// frame names the probe it came from.
+struct Gated {
+    poll: RunningPoll,
+    host: Arc<RecordingHost>,
+    registry: Registry,
+    gate: Arc<Notify>,
+    calls: Arc<AtomicU32>,
+}
+
+fn gated_rig() -> Gated {
+    let host = Arc::new(RecordingHost::new());
+    let clock = Arc::new(FakeClock::new(0));
+    let registry = Registry::new(
+        tokio::runtime::Handle::current(),
+        host.clone() as Arc<dyn PollHost>,
+        Arc::new(ScriptedRunner::default()),
+        clock.clone(),
+    );
+    let gate = Arc::new(Notify::new());
+    let calls = Arc::new(AtomicU32::new(0));
+    let (g, c) = (gate.clone(), calls.clone());
+    let probe: Probe = Arc::new(move || {
+        let (g, c) = (g.clone(), c.clone());
+        Box::pin(async move {
+            let n = c.fetch_add(1, Ordering::SeqCst) + 1;
+            g.notified().await;
+            n * 1111
+        })
+    });
+    Gated {
+        poll: RunningPoll::new(registry.clone(), probe),
+        host,
+        registry,
+        gate,
+        calls,
+    }
+}
+
+impl Gated {
+    /// Start the poll and run it to its next probe, which parks on the gate. `probes` is how many
+    /// probes have begun by then.
+    async fn start_and_park(&self, probes: u32) {
+        self.poll.start();
+        self.park_next(probes).await;
+    }
+
+    async fn park_next(&self, probes: u32) {
+        settle().await;
+        tokio::time::advance(Duration::from_millis(RUNNING_POLL_INTERVAL_MS)).await;
+        settle().await;
+        assert_eq!(
+            self.calls.load(Ordering::SeqCst),
+            probes,
+            "one probe is waiting on the gate"
+        );
+    }
+
+    async fn open_gate(&self) {
+        self.gate.notify_waiters();
+        settle().await;
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stop_during_the_probe_ends_the_task_and_sends_nothing() {
+    let g = gated_rig();
+    g.start_and_park(1).await;
+    g.poll.stop();
+    settle().await;
+    assert!(
+        !g.registry.is_active(PollKind::Running, "running"),
+        "the cancelled task must end at the cancel, not when its probe answers"
+    );
+    g.open_gate().await;
+    assert!(sent_by(&g.host).is_empty());
+    assert_eq!(g.poll.last_app_id(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn exit_does_not_wait_for_a_parked_probe() {
+    let g = gated_rig();
+    g.start_and_park(1).await;
+    let left = g.registry.cancel_all_and_wait(Duration::from_secs(1)).await;
+    assert_eq!(left, 0, "no poll may still be running at the deadline");
+    g.open_gate().await;
+    assert!(sent_by(&g.host).is_empty());
+    assert_eq!(g.poll.last_app_id(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stopped_runs_late_read_never_reaches_the_restarted_run() {
+    let g = gated_rig();
+    g.start_and_park(1).await;
+    // No await between: the old task has seen neither the cancel nor the new run.
+    g.poll.stop();
+    g.poll.start();
+    g.open_gate().await;
+    assert!(
+        sent_by(&g.host).is_empty(),
+        "the stopped run's answer must send nothing"
+    );
+    assert_eq!(g.poll.last_app_id(), 0);
+    // The new run starts from nothing and probes on its own first tick.
+    g.park_next(2).await;
+    g.open_gate().await;
+    assert_eq!(sent_by(&g.host), vec![s("2222", "playing")]);
+    assert_eq!(g.poll.last_app_id(), 2222);
+    g.poll.stop();
+}
+
+/// The machines read the clock between the probe and the state lock; the hook lands the stop (and
+/// a start) exactly there. A cancel or generation check made before the lock misses it.
+#[tokio::test]
+async fn a_stop_between_the_read_and_the_state_write_leaves_the_reset_state() {
+    for restart in [false, true] {
+        let r = rig();
+        r.current.store(7000, Ordering::SeqCst);
+        let poll = r.poll.clone();
+        r.clock.on_next_read(move || {
+            poll.stop();
+            if restart {
+                poll.start();
+            }
+        });
+        r.poll.poll_once().await;
+        assert!(r.sent().is_empty(), "restart={restart}: {:?}", r.sent());
+        assert_eq!(r.poll.last_app_id(), 0, "restart={restart}");
+        r.poll.stop();
+    }
+}
+
+/// A host that, while it sends the first frame after `arm`, has another thread call `stop()`, and
+/// logs the frames and the stop in the order they happened.
+struct StopDuringSend {
+    log: Arc<std::sync::Mutex<Vec<String>>>,
+    poll: std::sync::Mutex<Option<RunningPoll>>,
+    armed: std::sync::atomic::AtomicBool,
+    stoppers: std::sync::Mutex<Vec<std::thread::JoinHandle<()>>>,
+}
+
+impl StopDuringSend {
+    fn new() -> Arc<Self> {
+        Arc::new(StopDuringSend {
+            log: Arc::default(),
+            poll: std::sync::Mutex::new(None),
+            armed: std::sync::atomic::AtomicBool::new(false),
+            stoppers: std::sync::Mutex::new(vec![]),
+        })
+    }
+    fn arm(&self, poll: &RunningPoll) {
+        *self.poll.lock().unwrap() = Some(poll.clone());
+        self.armed.store(true, Ordering::SeqCst);
+    }
+    fn log(&self) -> Vec<String> {
+        for t in self.stoppers.lock().unwrap().drain(..) {
+            t.join().unwrap();
+        }
+        self.log.lock().unwrap().clone()
+    }
+}
+
+impl PollHost for StopDuringSend {
+    fn emit_frontend(&self, _channel: &str, args: Vec<serde_json::Value>) {
+        if self.armed.swap(false, Ordering::SeqCst) {
+            let poll = self.poll.lock().unwrap().clone().unwrap();
+            let (log, (tx, rx)) = (self.log.clone(), std::sync::mpsc::channel());
+            self.stoppers
+                .lock()
+                .unwrap()
+                .push(std::thread::spawn(move || {
+                    poll.stop();
+                    log.lock().unwrap().push("stopped".to_string());
+                    let _ = tx.send(());
+                }));
+            // What the wait is for: with the right order the stop is blocked on the state lock
+            // until this frame's tick is over, so the wait always runs out and the result does
+            // not depend on it. It only gives a wrong order the time to show.
+            let _ = rx.recv_timeout(Duration::from_millis(250));
+        }
+        let (a, st) = (&args[0]["appName"], &args[0]["status"]);
+        self.log
+            .lock()
+            .unwrap()
+            .push(format!("{} {}", a.as_str().unwrap(), st.as_str().unwrap()));
+    }
+    fn notify(&self, _: gamelib_steampoll::host::Notification) {}
+    fn bridge_helper_path(&self) -> Option<std::path::PathBuf> {
+        None
+    }
+    fn shell_pid(&self) -> u32 {
+        1
+    }
+}
+
+fn stop_during_send_rig(current: Arc<AtomicU32>) -> (RunningPoll, Arc<StopDuringSend>) {
+    let host = StopDuringSend::new();
+    let registry = Registry::new(
+        tokio::runtime::Handle::current(),
+        host.clone() as Arc<dyn PollHost>,
+        Arc::new(ScriptedRunner::default()),
+        Arc::new(FakeClock::new(0)),
+    );
+    let probe: Probe = Arc::new(move || {
+        let v = current.load(Ordering::SeqCst);
+        Box::pin(async move { v })
+    });
+    (RunningPoll::new(registry, probe), host)
+}
+
+#[tokio::test]
+async fn no_frame_goes_out_after_stop_has_returned() {
+    // A tick that goes from game 1 to game 2 sends done and playing; a stop that lands during the
+    // first frame must wait for the second.
+    let current = Arc::new(AtomicU32::new(1));
+    let (poll, host) = stop_during_send_rig(current.clone());
+    poll.poll_once().await;
+    current.store(2, Ordering::SeqCst);
+    host.arm(&poll);
+    poll.poll_once().await;
+    assert_eq!(host.log(), ["1 playing", "1 done", "2 playing", "stopped"]);
+
+    // The same for a release that republishes.
+    let current = Arc::new(AtomicU32::new(2));
+    let (poll, host) = stop_during_send_rig(current);
+    let claim = poll.hold(2);
+    poll.poll_once().await; // claimed: silent, but the poller reads 2
+    host.arm(&poll);
+    poll.release(claim, false);
+    assert_eq!(host.log(), ["2 playing", "stopped"]);
 }
 
 // ---- hold / release (quick 261111-a9g) ----

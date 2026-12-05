@@ -14,56 +14,21 @@
  *    the backtick must be backtick-escaped in a path literal;
  *  - U+2018, U+2019, U+201A and U+201B end a single-quoted string just as U+0027 does, so the
  *    shared toPowerShellLiteral (backend/utils/powershellLiteral) doubles all five.
+ * The quoting builders themselves moved to that shared module in quick 261203-a4o.
  */
 import type { SpawnAsync } from 'backend/spawnAsync'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
-import { toPowerShellLiteral } from 'backend/utils/powershellLiteral'
+import {
+  powershellCommandArgs,
+  toPowerShellPathLiteral,
+  toStartProcessArgumentList
+} from 'backend/utils/powershellLiteral'
 
 /** One program to run elevated: its path, its argv and an optional working directory. */
 export interface ElevatedStep {
   filePath: string
   args: readonly string[]
   workingDirectory?: string
-}
-
-/**
- * A single-quoted literal for a path handed to a wildcard-resolving parameter
- * (-FilePath, -WorkingDirectory): backtick, `[` and `]` are backtick-escaped first.
- */
-export function toPowerShellPathLiteral(path: string): string {
-  return toPowerShellLiteral(path.replaceAll(/[`[\]]/g, '`$&'))
-}
-
-/**
- * One argv element quoted by the MSVCRT / CommandLineToArgvW rules (libuv's quote_cmd_arg):
- * the text is wrapped in double quotes when it is empty or holds whitespace or a double quote,
- * each embedded quote is backslash-escaped, and the backslashes that precede a quote, or the
- * closing quote, are doubled.
- */
-export function toWindowsArgument(arg: string): string {
-  if (arg.length === 0) return '""'
-  if (!/[\s"]/.test(arg)) return arg
-  let result = '"'
-  let backslashes = 0
-  for (const char of arg) {
-    if (char === '\\') {
-      backslashes++
-    } else if (char === '"') {
-      result += `${'\\'.repeat(backslashes * 2 + 1)}"`
-      backslashes = 0
-    } else {
-      result += `${'\\'.repeat(backslashes)}${char}`
-      backslashes = 0
-    }
-  }
-  return `${result}${'\\'.repeat(backslashes * 2)}"`
-}
-
-/** The -ArgumentList value: every argument Windows-quoted, then a PowerShell literal. */
-function toStartProcessArgumentList(args: readonly string[]): string {
-  return args
-    .map((arg) => toPowerShellLiteral(toWindowsArgument(arg)))
-    .join(',')
 }
 
 /** One Start-Process statement for a step. */
@@ -81,11 +46,6 @@ export function startProcessStatement(
   if (opts.hidden) statement += ' -WindowStyle Hidden'
   if (opts.elevate) statement += ' -Verb RunAs'
   return `${statement} -Wait`
-}
-
-/** The powershell.exe argv that runs one statement. */
-export function powershellCommandArgs(statement: string): string[] {
-  return ['-NoProfile', '-NonInteractive', '-Command', statement]
 }
 
 /** The powershell.exe argv that runs one step elevated. */

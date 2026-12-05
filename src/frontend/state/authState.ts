@@ -28,7 +28,10 @@ import {
   nileConfigStore,
   steamConfigStore
 } from '../helpers/stores'
-import { collectSignInInputs } from '../helpers/signInInputs'
+import {
+  collectSignInInputs,
+  followSignInExpiryFlags
+} from '../helpers/signInInputs'
 import { resyncSignInIdentity } from '../helpers/signInIdentityResync'
 import {
   createOAuthLoginCompletion,
@@ -80,6 +83,13 @@ export interface AuthState {
   resyncSignInIdentityFromStores: () => void
   applyHumbleAuthState: (humbleState: HumbleAuthState) => void
   applySignInProbeOutcomes: (outcomes: unknown) => void
+  /**
+   * Quick 261203-qar: a persisted expiry flag changed in the renderer's store
+   * snapshot. Re-publishes the outcome map as a fresh object with the same
+   * entries, so every surface that redraws on it reads the flags again, then
+   * re-arms.
+   */
+  applySignInFlagChange: () => void
   applyHumbleKeys: (keys: HumbleKey[]) => void
   applyHumbleSyncProgress: (done: number, total: number) => void
   /** `clearSyncing` is true for the terminal push, false for the mount pull. */
@@ -289,6 +299,15 @@ const useAuthStateRaw = create<AuthState>()(
       // 49-07 (D-08): sanitised at the boundary (T-49-20).
       applySignInProbeOutcomes: (outcomes) => {
         set({ signInProbeOutcomes: sanitizeSignInProbeOutcomeMap(outcomes) })
+        get().rearmFromCurrentState()
+      },
+
+      // Quick 261203-qar: the map in state is already sanitised, so it is
+      // copied, not re-sanitised. The copy is what makes the surfaces redraw.
+      applySignInFlagChange: () => {
+        set((prev) => ({
+          signInProbeOutcomes: { ...prev.signInProbeOutcomes }
+        }))
         get().rearmFromCurrentState()
       },
 
@@ -522,6 +541,20 @@ function completeOAuthLogin(payload: OAuthLoginCompletionPayload): void {
 }
 
 registerStoreForReset(useAuthStateRaw)
+
+/**
+ * Quick 261203-qar: re-publishes the outcome map whenever an expiry flag lands
+ * in the renderer's snapshot. The shell relays the outcome push at once but
+ * announces a flag only after persisting it (85-17), so without this a surface
+ * redrawn by the outcome push keeps the old flag until something else redraws
+ * it. The app registers this once at boot, after the snapshot is hydrated, and
+ * never disposes it (Phase 69 D-07); the returned disposer is for tests.
+ */
+export function registerSignInFlagFollower(): () => void {
+  return followSignInExpiryFlags(() =>
+    useAuthStateRaw.getState().applySignInFlagChange()
+  )
+}
 
 // The factory's `{ epic: { library: [], username } }` update splits here:
 // identity -> authState, library -> the library reset slot.

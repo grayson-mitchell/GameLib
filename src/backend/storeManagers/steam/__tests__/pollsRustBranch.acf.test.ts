@@ -167,6 +167,34 @@ describe('removeSteamInstallCopy rust arm', () => {
     })
   })
 
+  it('carries deleteFailed through only when Rust says true (quick 261203-7g0)', async () => {
+    const failed = makeDeps(() => ({
+      status: 'refused',
+      source: 'native',
+      reason: 'manifest remove failed',
+      deleteFailed: true
+    }))
+    expect(await removeSteamInstallCopy(failed.deps, '10', 'native')).toEqual({
+      status: 'refused',
+      source: 'native',
+      reason: 'manifest remove failed',
+      deleteFailed: true
+    })
+    const guard = makeDeps(() => ({
+      status: 'refused',
+      source: 'native',
+      reason: 'install in progress',
+      deleteFailed: false
+    }))
+    const res = await removeSteamInstallCopy(guard.deps, '10', 'native')
+    expect(res).toEqual({
+      status: 'refused',
+      source: 'native',
+      reason: 'install in progress'
+    })
+    expect(res).not.toHaveProperty('deleteFailed')
+  })
+
   it('maps a rejection to refused', async () => {
     const { deps } = makeDeps(() => {
       throw new Error('x')

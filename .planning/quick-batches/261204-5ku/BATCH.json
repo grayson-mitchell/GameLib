@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "batch_id": "261204-5ku",
+  "created_at": "2026-12-03T15:01:01.975Z",
+  "options": {},
+  "base_revision": "8d86ebc8c54c42131b743cefe47a0de36d0f506f",
+  "items": [
+    {
+      "quick_id": "261204-5kv",
+      "client_id": null,
+      "description": "Fix the todo .planning/todos/pending/2026-11-29-known-fix-readers-refuse-a-file-name-that-merely-starts-with-two-dots.md: make gamelib-knownfix reader.rs `contained` and launch.rs `escapes` compare path segments (as remote.rs `contained_dest` does) so a name that merely starts with two dots is accepted; record any golden change in the slice's deltas.json; move the todo to completed.",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-knownfix/src/reader.rs",
+        "src-tauri/crates/gamelib-knownfix/src/launch.rs",
+        "src-tauri/crates/gamelib-knownfix/tests/golden_reader.rs",
+        "src-tauri/crates/gamelib-knownfix/tests/fixtures/golden/reader/deltas.json",
+        "src/backend/launchrust/knownFixTwins.ts",
+        "src/backend/launchrust/__tests__/knownFixTwins.vectors.test.ts",
+        "src/backend/__tests__/oracle/knownFixReader.cases.ts",
+        ".planning/todos/completed/2026-11-29-known-fix-readers-refuse-a-file-name-that-merely-starts-with-two-dots.md",
+        ".planning/todos/pending/2026-12-04-depot-engine-and-scan-containment-refuse-a-name-that-merely-starts-with-two-dots.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "961ed6664",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261204-5kw",
+      "client_id": null,
+      "description": "Fix the todo .planning/todos/pending/2026-11-29-mac-arch-check-answers-true-for-an-app-with-no-library-entry.md: in gamelib-steamlib sink.rs `impl StateSink for Owner`, answer macArchCheck false when the install op found no library entry; record a golden case/delta first; move the todo to completed.",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-steamlib/src/sink.rs",
+        "src-tauri/crates/gamelib-steamlib/tests/golden_poll_events.rs",
+        "src-tauri/crates/gamelib-steamlib/tests/fixtures/golden/poll_events/deltas.json",
+        ".planning/todos/completed/2026-11-29-mac-arch-check-answers-true-for-an-app-with-no-library-entry.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "272e6816d",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261204-5kx",
+      "client_id": null,
+      "description": "Fix the todo .planning/todos/pending/2026-11-29-spawn-async-and-wine-command-results-count-chunks-not-bytes.md: bound the spawnAsync/runWineCommand serialised reply so it fits the sidecar's 10 MiB MAX_LINE_LENGTH (e.g. the 512 KiB WINDOW_BYTES cap callRunner uses), update the result-window-byte-tail deltas in golden/spawn_async and golden/wine_launch and tests/window_oracle/mod.rs, and add the reply-size test call_runner.rs has; move the todo to completed.",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-launch/src/runner/stream.rs",
+        "src-tauri/crates/gamelib-launch/src/runner/spawn_async.rs",
+        "src-tauri/crates/gamelib-launch/src/runner/wine_command.rs",
+        "src-tauri/crates/gamelib-launch/src/lib.rs",
+        "src-tauri/crates/gamelib-launch/tests/window_oracle/mod.rs",
+        "src-tauri/crates/gamelib-launch/tests/golden_spawn_async.rs",
+        "src-tauri/crates/gamelib-launch/tests/golden_wine_launch.rs",
+        "src-tauri/crates/gamelib-launch/tests/fixtures/golden/spawn_async/deltas.json",
+        "src-tauri/crates/gamelib-launch/tests/fixtures/golden/wine_launch/deltas.json",
+        "src/backend/spawnAsync.ts",
+        "src/backend/launchrust/runner.ts",
+        ".planning/todos/pending/2026-11-29-spawn-async-and-wine-command-results-count-chunks-not-bytes.md",
+        ".planning/todos/completed/2026-11-29-spawn-async-and-wine-command-results-count-chunks-not-bytes.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "96b4438bb",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261204-5ky",
+      "client_id": null,
+      "description": "Fix the todo .planning/todos/pending/2026-11-27-error-handler-legendary-modal-html-escapes-the-error-text.md: make errorHandler's box.error.legendary.generic call pass interpolation { escapeValue: false } in src/backend/utils.ts (and the Rust error_handler port to match), re-record the error_handler golden with a deltas.json entry; move the todo to completed.",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-launch/src/runner/error_handler.rs",
+        "src/frontend/components/UI/DialogHandler/components/MessageBoxModal/__tests__/errorFrameDecode.test.tsx",
+        ".planning/todos/pending/2026-11-27-error-handler-legendary-modal-html-escapes-the-error-text.md",
+        ".planning/todos/completed/2026-11-27-error-handler-legendary-modal-html-escapes-the-error-text.md",
+        ".planning/todos/pending/2026-12-04-escaped-interpolation-reaches-plain-text-notices.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "14f43b81f",
+      "failure_reason": null
+    }
+  ]
+}

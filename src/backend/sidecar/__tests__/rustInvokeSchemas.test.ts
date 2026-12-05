@@ -19,6 +19,7 @@ import {
   RUST_LAUNCH_FLIGHT_BEGIN,
   RUST_LAUNCH_FLIGHT_END,
   RUST_LAUNCH_FLIGHT_WAIT,
+  RUST_LAUNCH_GAMES_LIST,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_RUN,
   RUST_LAUNCH_WINDOW_RAISE,
@@ -168,7 +169,8 @@ describe('rustInvokeArgs', () => {
     // Phase 90.2 plan 26 (2026-12-05): 255 -> 254, steamlib_update_set_estimate (the 90.1 deferred sweep).
     // Phase 90.2 plan 26 task 2 (2026-12-05): 254 -> 250, steamlib_resume, steamlib_update_needs_pics, steamlib_update_observe
     // and steamsvc_ensure_client_ready (the rest of the 90.1 deferred sweep).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(250)
+    // Quick 261204-l6w (merged in 90.2-28): 250 -> 251, launch_games_list.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(251)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -324,6 +326,14 @@ describe('rustInvokeArgs', () => {
     expect(announce.safeParse([]).success).toBe(true)
     for (const bad of [[{}], [null], ['x'], [1, 2], [[]]]) {
       expect(announce.safeParse(bad).success).toBe(false)
+    }
+  })
+
+  it('accepts only an empty argument list for launch_games_list (quick 261204-l6w)', () => {
+    const list = rustInvokeArgs[RUST_LAUNCH_GAMES_LIST]
+    expect(list.safeParse([]).success).toBe(true)
+    for (const bad of [[{}], [null], ['x'], [1, 2], [[]]]) {
+      expect(list.safeParse(bad).success).toBe(false)
     }
   })
 

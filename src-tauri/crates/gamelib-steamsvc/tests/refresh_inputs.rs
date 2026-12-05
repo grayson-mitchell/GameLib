@@ -471,7 +471,7 @@ fn only_the_bottle_the_resolver_names_claims_a_bridge_manifest() {
     assert!(norm(&bridge[&10].install_path).contains("bottle-a"));
     assert!(norm(&bridge[&20].install_path).contains("bottle-b"));
     assert_eq!(ids, vec!["10".to_string(), "20".to_string()]);
-    assert_eq!(bridge[&20].install_size, "2 MiB");
+    assert_eq!(bridge[&20].install_size.as_deref(), Some("2 MiB"));
 
     // No attribution at all: the map is present (a bottle is ready) and empty.
     roots.bridge_root_by_app = None;
@@ -567,24 +567,43 @@ fn a_listed_library_that_exists_is_scanned_and_one_that_does_not_is_dropped() {
         .ends_with("Second/steamapps/common/Game11"));
 }
 
+/// Quick 261204-qz4: an empty or non-numeric SizeOnDisk is withheld (no `installSize`), and the Refresh still
+/// builds its inputs; the TypeScript `filesize` threw here and failed the whole Refresh. A real `0` is kept.
 #[test]
-fn a_size_that_is_not_a_number_fails_the_inputs_as_the_typescript_filesize_threw() {
+fn an_unreadable_size_is_withheld_and_does_not_fail_the_inputs() {
     let profile = Profile::new("gamelib-steamsvc-refresh-inputs-");
     let steam = profile.home.join("Steam");
-    put(
-        &steam.join("steamapps"),
-        "libraryfolders.vdf",
-        &library_list(&[&steam]),
-    );
-    put(
-        &steam.join("steamapps"),
-        "appmanifest_10.acf",
-        &acf("10", 4, "twelve"),
-    );
+    let steamapps = steam.join("steamapps");
+    put(&steamapps, "libraryfolders.vdf", &library_list(&[&steam]));
+    for (id, size) in [("10", "twelve"), ("11", ""), ("12", "0"), ("13", "1048576")] {
+        put(
+            &steamapps,
+            &format!("appmanifest_{id}.acf"),
+            &acf(id, 4, size),
+        );
+    }
+    let (body, _) =
+        build(&plain_roots(&steam), &profile, false).expect("an unreadable size fails nothing");
+    let native = &body.install_state.native;
     assert_eq!(
-        build(&plain_roots(&steam), &profile, false).err(),
-        Some(InputsError::SizeOnDisk)
+        native.keys().copied().collect::<Vec<_>>(),
+        vec![10, 11, 12, 13]
     );
+    assert_eq!(native[&10].install_size, None);
+    assert_eq!(native[&11].install_size, None);
+    assert_eq!(native[&12].install_size.as_deref(), Some("0 B"));
+    assert_eq!(native[&13].install_size.as_deref(), Some("1 MiB"));
+
+    let wire = serde_json::to_value(&body).expect("the body serialises");
+    for id in ["10", "11"] {
+        let install = &wire["installState"]["native"][id];
+        assert!(
+            install.get("installSize").is_none(),
+            "{id}: no installSize key"
+        );
+        assert!(install["installPath"].is_string(), "{id}: an installPath");
+    }
+    assert_eq!(wire["installState"]["native"]["12"]["installSize"], "0 B");
 }
 
 #[test]

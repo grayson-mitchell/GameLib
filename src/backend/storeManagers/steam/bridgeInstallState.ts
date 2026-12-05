@@ -144,7 +144,7 @@ export function resolveBridgeGameInstallRoot(
 
   if (
     !installdirSegment ||
-    relFromCommon.startsWith('..') ||
+    installdirSegment === '..' ||
     isAbsolute(relFromCommon)
   ) {
     return undefined

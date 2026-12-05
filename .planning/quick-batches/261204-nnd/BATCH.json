@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "batch_id": "261204-nnd",
+  "created_at": "2026-12-04T04:01:38.997Z",
+  "options": {},
+  "base_revision": "8e09aaf014aac4441d2edaab1c484cb980fc19d2",
+  "items": [
+    {
+      "quick_id": "261204-nne",
+      "client_id": null,
+      "description": "Fix todo .planning/todos/pending/2026-12-04-auth-log-sanitizers-write-a-chunk-that-is-not-one-json-value-as-it-came.md: when a gog or nile auth-sanitized chunk does not parse as one JSON value, fall back to sanitizing it line by line (keeping the whole-chunk parse first so pretty-printed replies still redact), recorded as a golden/redaction delta, in src-tauri/crates/gamelib-launch/src/runner/sanitize.rs",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-launch/src/runner/sanitize.rs",
+        "src-tauri/crates/gamelib-launch/tests/golden_redaction.rs",
+        "src-tauri/crates/gamelib-launch/tests/fixtures/golden/redaction/deltas.json",
+        ".planning/todos/pending/2026-12-04-auth-log-sanitizers-write-a-chunk-that-is-not-one-json-value-as-it-came.md",
+        ".planning/todos/completed/2026-12-04-auth-log-sanitizers-write-a-chunk-that-is-not-one-json-value-as-it-came.md",
+        ".planning/todos/pending/2026-12-04-auth-log-sanitizers-miss-a-token-object-cut-across-reads-or-spread-over-lines.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "751f73720",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261204-nnf",
+      "client_id": null,
+      "description": "Fix todo .planning/todos/pending/2026-11-29-forced-windows-clear-leaves-the-library-entry-and-renderer-stale.md: after Owner::clear_forced_windows clears forcedWindowsViaBottle in steam_metadata (src-tauri/crates/gamelib-steamlib), push the library entry to the renderer (and persist it if the flag is mirrored into the entry), with a golden case recorded first",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-steamlib/src/reconcile.rs",
+        "src-tauri/crates/gamelib-steamlib/src/sink.rs",
+        "src-tauri/crates/gamelib-steamlib/tests/golden_poll_events.rs",
+        "src-tauri/crates/gamelib-steamlib/tests/golden_write_sites.rs",
+        "src-tauri/crates/gamelib-steamlib/tests/fixtures/golden/poll_events/deltas.json",
+        ".planning/todos/pending/2026-11-29-forced-windows-clear-leaves-the-library-entry-and-renderer-stale.md",
+        ".planning/todos/completed/2026-11-29-forced-windows-clear-leaves-the-library-entry-and-renderer-stale.md",
+        ".planning/todos/pending/2026-12-04-game-page-bridge-route-row-does-not-refetch-after-a-library-push.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "b5f7deb20",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261204-nng",
+      "client_id": null,
+      "description": "Fix todo .planning/todos/pending/2026-11-29-stem-less-shortcut-files-written-before-261129-cn1-are-never-removed.md: let shortcuts_remove (src-tauri/crates/gamelib-shortcuts) also delete the legacy stem-less path (.desktop/.lnk/.app) but only when proof.rs attributes its content to this game's app name; shortcuts_exist must not count it",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-shortcuts/src/paths.rs",
+        "src-tauri/crates/gamelib-shortcuts/src/proof.rs",
+        "src-tauri/crates/gamelib-shortcuts/src/remove.rs",
+        "src-tauri/crates/gamelib-shortcuts/src/linux.rs",
+        "src-tauri/crates/gamelib-shortcuts/src/mac.rs",
+        "src-tauri/crates/gamelib-shortcuts/src/lib.rs",
+        "src-tauri/crates/gamelib-shortcuts/tests/remove.rs",
+        ".planning/todos/pending/2026-11-29-stem-less-shortcut-files-written-before-261129-cn1-are-never-removed.md",
+        ".planning/todos/completed/2026-11-29-stem-less-shortcut-files-written-before-261129-cn1-are-never-removed.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "867a97531",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261204-nnh",
+      "client_id": null,
+      "description": "Fix todo .planning/todos/pending/2026-12-02-steam-refresh-writes-metadata-before-the-library-apply-that-can-fail.md: in src-tauri/crates/gamelib-steamsvc/src/refresh.rs Run::apply_result, apply the library through the owner first and the steam_metadata updates after it, so a refused library apply leaves the metadata unchanged; update the refresh--apply-throws-sync-failed golden as a recorded delta",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-steamsvc/src/refresh.rs",
+        "src-tauri/crates/gamelib-steamsvc/tests/golden_refresh.rs",
+        "src-tauri/crates/gamelib-steamsvc/tests/fixtures/golden/refresh/deltas.json",
+        ".planning/todos/pending/2026-12-02-steam-refresh-writes-metadata-before-the-library-apply-that-can-fail.md",
+        ".planning/todos/completed/2026-12-02-steam-refresh-writes-metadata-before-the-library-apply-that-can-fail.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "492bc9084",
+      "failure_reason": null
+    }
+  ]
+}

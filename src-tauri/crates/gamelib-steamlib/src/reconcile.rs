@@ -7,11 +7,17 @@
 //! (and rewrites the stale art URLs, `owner.rs`). A reconcile corrects it afterwards:
 //!
 //! - [`ReconcileMode::Boot`]: the `init()` resume surface (a breadcrumb whose install finished on disk is
-//!   cleared, an interrupted install is marked `steamResumePending` and announced once), then the
-//!   install-state diff. Today's TS boot runs no diff; it first runs at the first window focus. Running it
+//!   cleared, an interrupted install is marked `steamResumePending` and announced once, and a marker that
+//!   nothing on disk backs is cleared: the persisted marker outlives its manifest, so the surface needs its
+//!   second half; an unanswered scan clears nothing), then the install-state diff. Today's TS boot runs no diff; it first runs at the first window focus. Running it
 //!   once at boot is assumption A6, the named delta `boot-runs-install-diff`.
 //! - [`ReconcileMode::Focus`] and [`ReconcileMode::AfterRefresh`]: the diff only (`refreshInstallState`),
 //!   the second limited to the appIds a Refresh inserted.
+//!
+//! The diff's clear keeps the resume marker where a native manifest exists but is not fully installed: it
+//! writes `install: {steamResumePending: true}` there and `install: {}` otherwise, so the offer the boot
+//! surface has just announced survives the diff that runs after it (the delta
+//! `reconcile-clear-keeps-the-resume-marker`, quick 261204-wqi).
 //! - [`ReconcileMode::RestoreLocal`]: every entry is pushed as it is held, then the diff
 //!   (`restoreLocalSteamLibrary`). Nothing else pushes the whole library: the renderer hydrates from the
 //!   store (Pitfall 10).
@@ -59,8 +65,8 @@ use tokio::time::{sleep_until, Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
 use crate::groups::{
-    install_object, install_version_field, js_number, write_cleared, write_installed, AcfSource,
-    InstallFields, ResumeOp,
+    install_object, install_version_field, write_cleared, write_cleared_resumable, write_installed,
+    AcfSource, InstallFields, ResumeOp,
 };
 use crate::owner::{Effect, HostPlatform, OpReply, Owner};
 use crate::persist::PersistClass;
@@ -147,6 +153,16 @@ pub struct InstalledAcf {
 /// AppId (decimal) to its fully installed manifest, for one source's roots.
 pub type InstalledMap = HashMap<String, InstalledAcf>;
 
+/// One manifest pass over a source's roots.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SourceRead {
+    /// The manifests whose StateFlags has bit 4.
+    pub installed: InstalledMap,
+    /// The decimal appIds whose manifest has StateFlags without bit 4: the test `scan_downloading_app_ids`
+    /// applies, so a record with no StateFlags is in neither set.
+    pub incomplete: HashSet<String>,
+}
+
 /// What a reconcile reads from disk. The default reads through `gamelib-steamfiles` and
 /// `gamelib-steampoll` (no reader of its own); tests inject a scripted one.
 pub trait ReconcileFs: Send + Sync + 'static {
@@ -154,9 +170,19 @@ pub trait ReconcileFs: Send + Sync + 'static {
     /// `source`'s roots whose StateFlags has bit 4. `Err` when the library list could not be read: a
     /// failed read says nothing about what is installed.
     fn installed(&self, roots: &PollRoots, source: AcfSource) -> Result<InstalledMap, String>;
+    /// [`ReconcileFs::installed`] together with the appIds whose manifest is there but not fully installed,
+    /// from the same pass. The default knows only the installed map, so its `incomplete` is empty.
+    fn read_source(&self, roots: &PollRoots, source: AcfSource) -> Result<SourceRead, String> {
+        self.installed(roots, source).map(|installed| SourceRead {
+            installed,
+            incomplete: HashSet::new(),
+        })
+    }
     /// The appIds with a manifest that is not fully installed, across the native libraries
-    /// (`scanDownloadingAppIds` before its library filter). A failed scan is empty.
-    fn downloading(&self, roots: &PollRoots) -> Vec<String>;
+    /// (`scanDownloadingAppIds` before its library filter). `None` when the scan was not answered (the
+    /// library list could not be read): that says nothing about the disk, so the caller clears nothing
+    /// on the strength of it.
+    fn downloading(&self, roots: &PollRoots) -> Option<Vec<String>>;
     /// `breadcrumbAppIsFullyInstalledOnDisk`: the manifest in `steamapps_dir` is fully installed.
     fn breadcrumb_installed(&self, steamapps_dir: &str, app_id: &str) -> bool;
     /// `readAcfState` for one appId on one source.
@@ -186,6 +212,10 @@ fn parse_int_prefix(s: &str) -> Option<u64> {
 
 impl ReconcileFs for SteampollFs {
     fn installed(&self, roots: &PollRoots, source: AcfSource) -> Result<InstalledMap, String> {
+        self.read_source(roots, source).map(|r| r.installed)
+    }
+
+    fn read_source(&self, roots: &PollRoots, source: AcfSource) -> Result<SourceRead, String> {
         let dirs: Vec<String> = match source {
             AcfSource::Native => steam_libraries(&roots.steam_root, true)?
                 .iter()
@@ -193,24 +223,24 @@ impl ReconcileFs for SteampollFs {
                 .collect(),
             AcfSource::Bottle => match &roots.bottle_steamapps_root {
                 Some(root) => vec![root.clone()],
-                None => return Ok(InstalledMap::new()),
+                None => return Ok(SourceRead::default()),
             },
             AcfSource::Bridge => match &roots.bridge_steamapps_root {
                 Some(root) => vec![root.clone()],
-                None => return Ok(InstalledMap::new()),
+                None => return Ok(SourceRead::default()),
             },
         };
         let scan = gamelib_steamfiles::library::scan_acfs(&dirs);
-        let mut installed = InstalledMap::new();
+        let mut read = SourceRead::default();
         for rec in scan.records {
             let Some(id) = rec.record.appid.as_deref().and_then(parse_int_prefix) else {
                 continue;
             };
-            let fully = rec
-                .record
-                .state_flags
-                .is_some_and(|f| f & STATE_FLAG_FULLY_INSTALLED != 0);
-            if !fully {
+            let Some(flags) = rec.record.state_flags else {
+                continue;
+            };
+            if flags & STATE_FLAG_FULLY_INSTALLED == 0 {
+                read.incomplete.insert(id.to_string());
                 continue;
             }
             // The same path the polls build, so a poll's install and this diff agree on the string.
@@ -220,7 +250,7 @@ impl ReconcileFs for SteampollFs {
                 .to_string_lossy()
                 .into_owned();
             // A later library wins, as `Map.set` does.
-            installed.insert(
+            read.installed.insert(
                 id.to_string(),
                 InstalledAcf {
                     install_path,
@@ -229,11 +259,13 @@ impl ReconcileFs for SteampollFs {
                 },
             );
         }
-        Ok(installed)
+        Ok(read)
     }
 
-    fn downloading(&self, roots: &PollRoots) -> Vec<String> {
-        scan_downloading_app_ids(roots)
+    fn downloading(&self, roots: &PollRoots) -> Option<Vec<String>> {
+        // The same strict read the install maps use: a list that cannot be read is not "nothing downloads".
+        steam_libraries(&roots.steam_root, true).ok()?;
+        Some(scan_downloading_app_ids(roots))
     }
 
     fn breadcrumb_installed(&self, steamapps_dir: &str, app_id: &str) -> bool {
@@ -281,6 +313,9 @@ struct Maps {
     native: Option<InstalledMap>,
     bottle: Option<InstalledMap>,
     bridge: Option<InstalledMap>,
+    /// The appIds with a native manifest that is not fully installed: the evidence the boot surface sets the
+    /// resume marker from. Empty unless the native root was read.
+    native_incomplete: HashSet<String>,
 }
 
 impl Maps {
@@ -497,7 +532,15 @@ impl Owner {
                             if entry.get("is_installed") == Some(&Json::Bool(false)) {
                                 return false;
                             }
-                            write_cleared(entry);
+                            // A native manifest that is not fully installed keeps the resume marker.
+                            if key
+                                .as_deref()
+                                .is_some_and(|k| maps.native_incomplete.contains(k))
+                            {
+                                write_cleared_resumable(entry);
+                            } else {
+                                write_cleared(entry);
+                            }
                             changed = true;
                             true
                         }
@@ -554,17 +597,21 @@ impl Owner {
                 .bridge_steamapps_root
                 .is_none()
                 .then(InstalledMap::new),
+            native_incomplete: HashSet::new(),
         };
         for source in [AcfSource::Native, AcfSource::Bottle, AcfSource::Bridge] {
             if maps.of(source).is_some() {
                 continue;
             }
             let (fs, roots) = (Arc::clone(fs), roots.clone());
-            match run_bounded(deadline, token, move || fs.installed(&roots, source)).await {
-                Some(Ok(map)) => match source {
-                    AcfSource::Native => maps.native = Some(map),
-                    AcfSource::Bottle => maps.bottle = Some(map),
-                    AcfSource::Bridge => maps.bridge = Some(map),
+            match run_bounded(deadline, token, move || fs.read_source(&roots, source)).await {
+                Some(Ok(read)) => match source {
+                    AcfSource::Native => {
+                        maps.native = Some(read.installed);
+                        maps.native_incomplete = read.incomplete;
+                    }
+                    AcfSource::Bottle => maps.bottle = Some(read.installed),
+                    AcfSource::Bridge => maps.bridge = Some(read.installed),
                 },
                 Some(Err(_)) => {
                     self.inner.host.log(&format!(
@@ -592,6 +639,14 @@ impl Owner {
     ///
     /// A breadcrumb whose manifest turned out fully installed is cleared instead (260821-rb5 self-heal).
     /// An appId a live in-process install owns is skipped (T-23-14).
+    ///
+    /// When every step ran and the scan was answered, a marker that nothing backs (no manifest in the scan,
+    /// no breadcrumb key, no live install) is then cleared, without a notification
+    /// (`clear_unbacked_markers`): boot only ever sets a marker and a Refresh writes no resume
+    /// key onto an entry it holds, so a persisted marker would otherwise outlive its install. A scan that
+    /// was not answered (the library list unreadable, the bound or the shutdown token) clears nothing, and
+    /// a marker cleared while a library drive is away is set again from its manifest at the next boot with
+    /// the drive.
     pub async fn resume_surface(
         &self,
         fs: &Arc<dyn ReconcileFs>,
@@ -606,14 +661,17 @@ impl Owner {
 
         let scan_fs = Arc::clone(fs);
         let scan_roots = roots.clone();
-        let downloading =
+        // `None` is a scan that did not run to an answer (the bound, the token, or an unreadable library
+        // list). Nothing is surfaced from it, as before.
+        let scan: Option<Vec<String>> =
             match run_bounded(deadline, token, move || scan_fs.downloading(&scan_roots)).await {
-                Some(ids) => ids,
+                Some(answer) => answer,
                 None => {
                     complete = false;
-                    Vec::new()
+                    None
                 }
             };
+        let downloading = scan.clone().unwrap_or_default();
 
         // The scan finds every downloading manifest; only a game the library holds can be surfaced.
         let mut seen = HashSet::new();
@@ -680,7 +738,40 @@ impl Owner {
             ));
             surfaced.push(app_id);
         }
+        if complete {
+            if let Some(listed) = &scan {
+                self.clear_unbacked_markers(listed, in_flight);
+            }
+        }
         (surfaced, complete)
+    }
+
+    /// The second half of the marker's life: a persisted marker with nothing behind it is cleared. The
+    /// boot only ever sets a marker, so without this one outlives its install for ever: a Refresh writes
+    /// no resume key onto an entry it holds, and a partial install the user removed in Steam would say
+    /// "Resume Install" at every launch.
+    ///
+    /// A marker is backed by a manifest that is not fully installed (`listed`), by the breadcrumb keys on
+    /// the entry, or by a live in-process install (`in_flight`); anything else is cleared, in memory and
+    /// on the coalescing schedule, without a notification. The edit checks the entry's own keys again
+    /// under the lock, because an install started since the selection has written its breadcrumb.
+    ///
+    /// Only called with an answered scan: a scan that could not be answered says nothing about the disk.
+    /// A library drive that is not mounted reads as "no manifest", so its marker is cleared here and set
+    /// again at the first boot with the drive.
+    fn clear_unbacked_markers(&self, listed: &[String], in_flight: &[String]) {
+        for app_id in self.unbacked_marker_app_ids() {
+            if listed.contains(&app_id) || in_flight.contains(&app_id) {
+                continue;
+            }
+            let before = self.rev();
+            let reply = self.resume(&app_id, ResumeOp::ClearUnbacked);
+            if reply.rev != before {
+                self.inner.host.log(&format!(
+                    "app {app_id} had a resume marker with nothing on disk behind it: cleared it"
+                ));
+            }
+        }
     }
 
     /// `pollUninstallOnce` over the real manifests.
@@ -700,8 +791,12 @@ impl Owner {
     ///
     /// A confirmed-absent bottle or bridge manifest also clears `forcedWindowsViaBottle` in
     /// `steam_metadata`, before the survivor probe, as a sub-key write that leaves the entry's other keys
-    /// and their order alone. A survivor whose size is not a number does nothing at all, as the TS did (its
-    /// `getFileSize` threw before any effect); that is logged once and filed (D-20).
+    /// and their order alone. A survivor's size is read as `size_on_disk_bytes` reads it, so an empty or
+    /// non-numeric SizeOnDisk is withheld (no `install_size`), as for the install poll (quick 261204-qz4).
+    /// A surviving copy sends the copy-survives notice whether or not the owner holds an entry, and with no
+    /// entry and no survivor only the status goes out. All three are quick 261203-qap, fixing the quirks
+    /// Phase 89 copied (D-20). After the clear, the entry is pushed, either by the uninstall's own edit or,
+    /// when the survivor probe defers, as held (quick 261204-nnf).
     pub fn uninstall_observe_with(
         &self,
         fs: &dyn ReconcileFs,
@@ -737,9 +832,8 @@ impl Owner {
         roots: &PollRoots,
         bridge_authoritative: bool,
     ) -> OpReply {
-        if matches!(source, AcfSource::Bottle | AcfSource::Bridge) {
-            self.clear_forced_windows(app_id);
-        }
+        let cleared = matches!(source, AcfSource::Bottle | AcfSource::Bridge)
+            && self.clear_forced_windows(app_id);
         let existing = self.get(app_id);
 
         // Every other root, in the fixed order, before declaring the title uninstalled. A
@@ -755,6 +849,11 @@ impl Owner {
                         "uninstall observation could not read the {} root for app {app_id}; deferring",
                         source_name(poll_source(candidate))
                     ));
+                    // The uninstall edit that would push the entry is deferred to a later tick, so the clear's
+                    // push goes out here; every other arm's edit pushes the entry itself (quick 261204-nnf).
+                    if cleared {
+                        self.push_held(app_id);
+                    }
                     return self.unchanged(app_id);
                 }
                 AcfState::Installed {
@@ -780,14 +879,13 @@ impl Owner {
 
         let title = existing.as_ref().map(title_of).unwrap_or_default();
         match (survivor, existing) {
-            (Some((surv_source, fields)), Some(_)) => {
-                // `getFileSize(Number(sizeOnDisk))` throws on NaN: nothing was changed or sent.
-                if js_number(&fields.size_on_disk).map_or(true, f64::is_nan) {
-                    self.inner.host.log(&format!(
-                        "uninstall observation for app {app_id}: the surviving copy's size is not a number; nothing changed"
-                    ));
-                    return self.unchanged(app_id);
-                }
+            (Some((surv_source, fields)), _) => {
+                // Quick 261203-qap, todos (a) and (c). A surviving copy is announced whether or not an entry is
+                // held: with one, the install re-points at the copy and is pushed, then the status and the
+                // notice go out; without one, nothing is written or fabricated and the status and the notice
+                // (titled with nothing, the labels as with an entry) still go out. `install_object` reads the
+                // size as `size_on_disk_bytes` does, so an empty or non-numeric SizeOnDisk is withheld (no
+                // `install_size`, quick 261204-qz4).
                 let mut params = Map::new();
                 params.insert(
                     "removed".to_string(),
@@ -811,6 +909,18 @@ impl Owner {
                     |entry| write_installed(entry, install_object(&fields, host)),
                 )
             }
+            (None, None) => {
+                // Quick 261203-qap, todo (b): every root confirmed absent and no entry. The status still goes
+                // out through the same effect queue, so no spinner hangs, but no toast: there is no entry to
+                // name. The edit applies to nothing, so nothing is written or fabricated; `write_cleared` keeps
+                // the full-uninstall edit should a Refresh race an entry in between.
+                self.edit_existing(
+                    app_id,
+                    PersistClass::Coalesced,
+                    vec![status_effect(app_id, "done")],
+                    write_cleared,
+                )
+            }
             _ => {
                 // No survivor, or no entry to keep installed: the completion toast of a full uninstall.
                 let note = notice(&title, "notify.uninstalled", "Game Uninstalled", Map::new());
@@ -825,22 +935,37 @@ impl Owner {
     }
 
     /// `clearForcedWindowsViaBottle`: the flag goes to `false` when it is exactly `true`; an absent entry
-    /// or any other value is left alone.
-    pub(crate) fn clear_forced_windows(&self, app_id: &str) {
+    /// or any other value is left alone. Answers whether it wrote. The flag is not in the library entry, so
+    /// nothing here pushes: a caller that wrote pushes the entry as held with `push_held` (quick 261204-nnf).
+    pub(crate) fn clear_forced_windows(&self, app_id: &str) -> bool {
         let set = self
             .metadata_entry(app_id)
             .is_some_and(|m| m.get("forcedWindowsViaBottle") == Some(&Json::Bool(true)));
         if !set {
-            return;
+            return false;
         }
         match self.set_metadata_subkey(app_id, "forcedWindowsViaBottle", Json::Bool(false)) {
-            Ok(_) => self.inner.host.log(&format!(
-                "app {app_id}: cleared the forced Windows-via-bottle verdict (manifest confirmed absent)"
-            )),
-            Err(e) => self.inner.host.log(&format!(
-                "app {app_id}: could not clear the forced Windows-via-bottle verdict ({:?})",
-                e.kind()
-            )),
+            Ok(wrote) => {
+                self.inner.host.log(&format!(
+                    "app {app_id}: cleared the forced Windows-via-bottle verdict (manifest confirmed absent)"
+                ));
+                wrote
+            }
+            Err(e) => {
+                self.inner.host.log(&format!(
+                    "app {app_id}: could not clear the forced Windows-via-bottle verdict ({:?})",
+                    e.kind()
+                ));
+                false
+            }
+        }
+    }
+
+    /// Re-pushes the entry as held when the owner holds one, and does nothing otherwise. Nothing in the entry
+    /// changed, so `rev`, the mirror and `steam_library` are untouched (quick 261204-nnf).
+    pub(crate) fn push_held(&self, app_id: &str) {
+        if let Some(entry) = self.get(app_id) {
+            self.emit("pushGameToLibrary", vec![entry.to_value()]);
         }
     }
 
@@ -884,6 +1009,7 @@ mod tests {
             native: build(native, "native"),
             bottle: build(bottle, "bottle"),
             bridge: build(bridge, "bridge"),
+            native_incomplete: HashSet::new(),
         }
     }
 

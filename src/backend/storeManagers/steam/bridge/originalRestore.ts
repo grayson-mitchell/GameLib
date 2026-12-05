@@ -24,7 +24,7 @@ import {
 } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { rm } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import type { RUST_STEAMINSTALL_SELECT_FILES } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
@@ -58,11 +58,15 @@ class PathTraversalError extends Error {}
  * BEFORE any fs call — path.join alone is not containment (Phase 18 lesson).
  * A "../"-escaping filename never reaches open()/mkdir(). Backslashes are
  * normalized first so a Windows-style depot path is contained the same way.
+ * Since quick 261204-7jd it compares the first `relative()` segment, with its
+ * Rust owner `gamelib-depot` `post.rs` `is_contained`, so a file whose own name
+ * begins with two dots is inside, while `..`, a `..` segment and an absolute
+ * answer still throw.
  */
 function resolveContainedPath(root: string, filename: string): string {
   const dest = resolve(root, filename.replace(/\\/g, '/'))
   const rel = relative(root, dest)
-  if (rel.startsWith('..') || isAbsolute(rel)) {
+  if (rel.split(sep)[0] === '..' || isAbsolute(rel)) {
     throw new PathTraversalError(
       `downloadDepotFiles: rejected path-traversal filename "${filename}" (escapes ${root})`
     )

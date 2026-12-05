@@ -418,7 +418,10 @@ struct WirePics {
 struct UpdateObserveArgs {
     app_id: String,
     kind: UpdateKind,
-    candidate: AcfUpdateFields,
+    /// `null` is a bridge app whose bridge bottle holds it and whose ACF did not read. The key is
+    /// required: `Option::deserialize` stops serde from defaulting a missing one to `None`.
+    #[serde(deserialize_with = "Option::deserialize")]
+    candidate: Option<AcfUpdateFields>,
     pics: WirePics,
     steam_not_running: bool,
     force: bool,
@@ -445,13 +448,15 @@ struct UpdateSetEstimateArgs {
 /// Validates an observation and builds the owner's input.
 fn observation(op: &str, a: UpdateObserveArgs) -> Result<UpdateObservation, String> {
     numeric_app_id(op, &a.app_id)?;
-    bounded(op, &a.candidate.steamapps_dir, MAX_PATH_LEN)?;
-    bounded(op, &a.candidate.buildid, MAX_SHORT_LEN)?;
-    if let Some(target) = &a.candidate.target_build_id {
-        bounded(op, target, MAX_SHORT_LEN)?;
-    }
-    if let Some(beta) = &a.candidate.beta_key {
-        bounded(op, beta, MAX_SHORT_LEN)?;
+    if let Some(c) = &a.candidate {
+        bounded(op, &c.steamapps_dir, MAX_PATH_LEN)?;
+        bounded(op, &c.buildid, MAX_SHORT_LEN)?;
+        if let Some(target) = &c.target_build_id {
+            bounded(op, target, MAX_SHORT_LEN)?;
+        }
+        if let Some(beta) = &c.beta_key {
+            bounded(op, beta, MAX_SHORT_LEN)?;
+        }
     }
     let pics = match a.pics.outcome {
         WirePicsOutcome::NotAsked => PicsInput::NotAsked,

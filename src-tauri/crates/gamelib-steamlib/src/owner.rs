@@ -175,6 +175,11 @@ pub(crate) struct Inner {
     pub(crate) mirror: Arc<MirrorShared>,
     /// The runtime the owner was opened on: the async ops (`reconcile`) are driven from it.
     pub(crate) handle: Handle,
+    /// Held by a Mac arch verdict and by the known-fix seed from their metadata read to their return, so
+    /// two verdicts for one app cannot both find the arch unsettled (quick 261204-9na), and a seed cannot
+    /// write over a verdict that landed after the TS's read (quick 261204-bjv). Taken before `state`, never
+    /// while `state` is held.
+    pub(crate) mac_arch_op: Mutex<()>,
 }
 
 impl Inner {
@@ -371,6 +376,7 @@ impl Owner {
             shutdown: shutdown.clone(),
             mirror: mirror.clone(),
             handle: handle.clone(),
+            mac_arch_op: Mutex::new(()),
         });
         let writer_shutdown = shutdown.clone();
         let spawned = std::thread::Builder::new()
@@ -641,11 +647,21 @@ impl Owner {
 
     /// What follows an op once the lock is released: the log lines, the `Immediate` write (persist
     /// first, push after, as the TS persistAndPush does), then the queued effects.
+    ///
+    /// A `Coalesced` change writes before the op returns too when the shutdown token is cancelled: the
+    /// coalescer ends with the token, while the sidecar (a source of changes) lives until the children
+    /// stage of the exit, so a late change would mark the store dirty, hold `steamlib-persist` and have
+    /// nobody to write it. The exit would wait out the whole drain budget and lose the bytes. The change is
+    /// marked before this check, so a token cancelled after it still has the coalescer's last write ahead
+    /// of it; the write goes through `write_logged`, so a store that cannot be written releases the
+    /// registrant as it does for every write.
     pub(crate) fn after_op(&self, class: PersistClass, to_log: Vec<String>) {
         for line in to_log {
             self.inner.host.log(&line);
         }
-        if class == PersistClass::Immediate {
+        if class == PersistClass::Immediate
+            || (class == PersistClass::Coalesced && self.inner.shutdown.token().is_cancelled())
+        {
             self.inner.write_logged();
         }
         self.kick();

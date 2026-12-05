@@ -259,6 +259,7 @@ pub(crate) enum RustInvokeChannel {
     LaunchTrackedKill,
     LaunchTrackedKillAll,
     LaunchGamesRunning,
+    LaunchGamesList,
     LaunchAskForceUninstall,
     LaunchRun,
     LaunchFlightBegin,
@@ -513,6 +514,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::LaunchTrackedKill,
         RustInvokeChannel::LaunchTrackedKillAll,
         RustInvokeChannel::LaunchGamesRunning,
+        RustInvokeChannel::LaunchGamesList,
         RustInvokeChannel::LaunchAskForceUninstall,
         RustInvokeChannel::LaunchRun,
         RustInvokeChannel::LaunchFlightBegin,
@@ -767,6 +769,7 @@ impl RustInvokeChannel {
             "launch_tracked_kill" => Some(RustInvokeChannel::LaunchTrackedKill),
             "launch_tracked_kill_all" => Some(RustInvokeChannel::LaunchTrackedKillAll),
             "launch_games_running" => Some(RustInvokeChannel::LaunchGamesRunning),
+            "launch_games_list" => Some(RustInvokeChannel::LaunchGamesList),
             "launch_ask_force_uninstall" => Some(RustInvokeChannel::LaunchAskForceUninstall),
             "launch_run" => Some(RustInvokeChannel::LaunchRun),
             "launch_flight_begin" => Some(RustInvokeChannel::LaunchFlightBegin),
@@ -1023,6 +1026,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::LaunchTrackedKill => "launch_tracked_kill",
             RustInvokeChannel::LaunchTrackedKillAll => "launch_tracked_kill_all",
             RustInvokeChannel::LaunchGamesRunning => "launch_games_running",
+            RustInvokeChannel::LaunchGamesList => "launch_games_list",
             RustInvokeChannel::LaunchAskForceUninstall => "launch_ask_force_uninstall",
             RustInvokeChannel::LaunchRun => "launch_run",
             RustInvokeChannel::LaunchFlightBegin => "launch_flight_begin",
@@ -6143,6 +6147,15 @@ impl LaunchTrackedKillAllArgs {
 pub(crate) struct LaunchGamesRunningArgs;
 
 impl LaunchGamesRunningArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LaunchGamesListArgs;
+
+impl LaunchGamesListArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
     }

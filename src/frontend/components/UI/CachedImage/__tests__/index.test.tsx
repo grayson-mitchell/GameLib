@@ -90,6 +90,7 @@ type RenderProps = {
   src: string
   fallback?: string | string[]
   alt?: string
+  offlineCache?: boolean
 }
 
 function mount(props: RenderProps): ImgElement {
@@ -217,7 +218,76 @@ describe('CachedImage http sources', () => {
   })
 })
 
-describe('CachedImage source guard — makes no shell-capability decision', () => {
+describe('CachedImage offlineCache (quick 261204-pn0)', () => {
+  // The real @tauri-apps/api/core convertFileSrc reads window.__TAURI_INTERNALS__.convertFileSrc,
+  // so a stub there stands in for the Tauri shell with no jest.mock.
+  type WindowHost = { window?: unknown }
+  let calls: [string, string][] = []
+
+  beforeEach(() => {
+    calls = []
+    ;(globalThis as WindowHost).window = {
+      __TAURI_INTERNALS__: {
+        convertFileSrc: (path: string, protocol: string) => {
+          calls.push([path, protocol])
+          return `converted:${protocol}:${path}`
+        }
+      }
+    }
+  })
+
+  afterEach(() => {
+    delete (globalThis as WindowHost).window
+  })
+
+  it('routes an https primary through the gamelib-art scheme', () => {
+    const el = mount({
+      src: 'https://cdn.example/a.jpg?h=400&w=300',
+      offlineCache: true
+    })
+    expect(el.props.src).toBe(
+      'converted:gamelib-art:https://cdn.example/a.jpg?h=400&w=300'
+    )
+    expect(calls).toEqual([
+      ['https://cdn.example/a.jpg?h=400&w=300', 'gamelib-art']
+    ])
+  })
+
+  it('routes an https fallback the same way and renders the bundled entry as given', () => {
+    const props: RenderProps = {
+      src: 'https://cdn.example/portrait.jpg',
+      fallback: ['https://cdn.example/header.jpg', 'missing.svg'],
+      offlineCache: true
+    }
+    const first = mount(props)
+    fireError(first)
+    const fb0 = rerender(props)
+    expect(fb0.props.src).toBe(
+      'converted:gamelib-art:https://cdn.example/header.jpg'
+    )
+    fireError(fb0)
+    expect(rerender(props).props.src).toBe('missing.svg')
+  })
+
+  it('renders an https source as given without offlineCache', () => {
+    const el = mount({ src: 'https://cdn.example/a.jpg' })
+    expect(el.props.src).toBe('https://cdn.example/a.jpg')
+    expect(calls).toEqual([])
+  })
+
+  it('renders an https source as given outside Tauri (no window)', () => {
+    delete (globalThis as WindowHost).window
+    const el = mount({ src: 'https://cdn.example/a.jpg', offlineCache: true })
+    expect(el.props.src).toBe('https://cdn.example/a.jpg')
+  })
+
+  it('keeps offlineCache off the rendered <img>', () => {
+    const el = mount({ src: 'https://cdn.example/a.jpg', offlineCache: true })
+    expect('offlineCache' in el.props).toBe(false)
+  })
+})
+
+describe('CachedImage source guard — no preload transport import', () => {
   it('imports nothing from the preload transport', () => {
     const rawSource = readFileSync(join(__dirname, '..', 'index.tsx'), 'utf-8')
     const stripped = stripSourceComments(rawSource)

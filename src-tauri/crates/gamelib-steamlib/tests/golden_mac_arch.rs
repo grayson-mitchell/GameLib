@@ -12,9 +12,15 @@
 //!   golden's `enabled` flag is not Rust's to compare; the appId, key, op and detector are.
 //! - `verifyMacArchGroundTruth` is the TS's glue between the check and the probe; here it is the check, the
 //!   probe's recorded reply, and the verdict apply.
+//!
+//! Every case is also replayed a second time with the known-fix seed's answer taken from a read that
+//! predates the metadata it meets, as if a verdict landed between the TS's read and the op. The op must
+//! still answer as recorded (quick 261204-bjv); `STALE_SEED_CASES` names the cases where that answer
+//! differs from a fresh one.
 
 mod common;
 
+use std::cell::Cell;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -29,6 +35,9 @@ use serde_json::{json, Value};
 
 /// A shrunken corpus fails the test. Equal to the manifest's floor (golden/mac_arch/MANIFEST.json).
 const MAC_ARCH_FLOOR: usize = 31;
+
+/// The cases whose seed answer, read before a verdict landed, differs from a fresh read (quick 261204-bjv).
+const STALE_SEED_CASES: [&str; 1] = ["mac_arch--seed-known-fix-verified-no-write"];
 
 const META: CacheParams = CacheParams {
     store: "steam_metadata",
@@ -69,6 +78,10 @@ struct Replay<'a> {
     owner: &'a Owner,
     view: &'a CacheView,
     platform: HostPlatform,
+    /// The seed's answer leaves out the verified term, as a TS read taken before a verdict would.
+    stale_seed_read: bool,
+    /// Set when a seed step's stale answer differed from the fresh one.
+    raced: Cell<bool>,
 }
 
 impl Replay<'_> {
@@ -116,10 +129,14 @@ impl Replay<'_> {
             "seedMacArchFromKnownFix" => {
                 // `knownFixSaysMac32`: Apple silicon, not already Mach-O verified, and the curated fix
                 // says 32. The TS reads the catalogue; the case records the answer in `knownFix32`.
+                // A stale read predates any verdict, so its answer has no verified term.
                 let meta = self.owner.metadata_entry(app_id);
-                let says = flag(case, "appleSilicon")
-                    && flag(case, "knownFix32")
-                    && !meta_flag(&meta, "mac_arch_verified");
+                let stale = flag(case, "appleSilicon") && flag(case, "knownFix32");
+                let fresh = stale && !meta_flag(&meta, "mac_arch_verified");
+                if stale != fresh {
+                    self.raced.set(true);
+                }
+                let says = if self.stale_seed_read { stale } else { fresh };
                 self.owner.seed_known_fix(app_id, says);
                 (Json::Null, Vec::new())
             }
@@ -149,8 +166,20 @@ fn set_forced(entry: &mut Json) {
     }
 }
 
-/// Replays one case. Returns the number of steps compared.
-async fn replay_case(id: &str, case: &Json, handle: tokio::runtime::Handle) -> usize {
+/// Replays one case. Returns the number of steps compared, and whether a seed step's stale answer
+/// differed from the fresh one. `stale_seed_read` replays the seed from a read taken before a verdict.
+async fn replay_case(
+    id: &str,
+    case: &Json,
+    handle: tokio::runtime::Handle,
+    stale_seed_read: bool,
+) -> (usize, bool) {
+    let label = if stale_seed_read {
+        format!("{id} (stale seed read)")
+    } else {
+        id.to_string()
+    };
+    let id = label.as_str();
     let platform = platform_of(case);
     let fx = Fixture::new(platform);
     let (library, synced_at) = seed_of(case);
@@ -163,6 +192,8 @@ async fn replay_case(id: &str, case: &Json, handle: tokio::runtime::Handle) -> u
         owner: &owner,
         view: &view,
         platform,
+        stale_seed_read,
+        raced: Cell::new(false),
     };
     // Every case is about app 1000; the `absent-library-entry` cases seed no library entry for it.
     let app_id = "1000".to_string();
@@ -242,7 +273,7 @@ async fn replay_case(id: &str, case: &Json, handle: tokio::runtime::Handle) -> u
         }
         compared += 1;
     }
-    compared
+    (compared, replay.raced.get())
 }
 
 #[tokio::test]
@@ -258,7 +289,7 @@ async fn golden_mac_arch_replays_every_case() {
     );
     let mut compared = 0;
     for (id, case) in &cases {
-        let steps = replay_case(id, case, tokio::runtime::Handle::current()).await;
+        let (steps, _) = replay_case(id, case, tokio::runtime::Handle::current(), false).await;
         assert_eq!(
             steps,
             jarr(case, "steps").len(),
@@ -269,6 +300,35 @@ async fn golden_mac_arch_replays_every_case() {
     assert_eq!(compared, cases.len());
     report(&format!(
         "golden mac_arch: compared {compared} floor {MAC_ARCH_FLOOR}"
+    ));
+}
+
+/// Quick 261204-bjv: a seed whose answer predates a verdict still answers every case as recorded.
+#[tokio::test]
+async fn golden_mac_arch_replays_a_seed_from_a_stale_read_as_recorded() {
+    let cases = slice_cases("mac_arch");
+    let mut compared = 0;
+    let mut raced = Vec::new();
+    for (id, case) in &cases {
+        let (steps, case_raced) =
+            replay_case(id, case, tokio::runtime::Handle::current(), true).await;
+        assert_eq!(
+            steps,
+            jarr(case, "steps").len(),
+            "{id} (stale seed read): every step compared"
+        );
+        if case_raced {
+            raced.push(id.to_string());
+        }
+        compared += 1;
+    }
+    assert_eq!(
+        raced, STALE_SEED_CASES,
+        "a stale seed read differs from a fresh one exactly in the cases STALE_SEED_CASES names"
+    );
+    report(&format!(
+        "golden mac_arch stale seed read: compared {compared}, raced {}",
+        raced.len()
     ));
 }
 
@@ -370,8 +430,19 @@ async fn a_verdict_for_an_app_the_library_does_not_hold_pushes_nothing_and_logs_
             .count(),
         1
     );
-    // A second verdict for the same app does not repeat the line.
+    // A second verdict for the same app does not repeat the line. The first verdict settled the arch, so
+    // reopen it first, or the second would be refused before it reached the log.
+    for key in ["mac_arch_verified", "mac_arch"] {
+        owner
+            .remove_metadata_subkey("999", key)
+            .expect("reopen the arch");
+    }
     owner.apply_mac_arch_verdict("999", MacArch::Bit64);
+    assert_eq!(
+        fx.recording.take_frames().len(),
+        1,
+        "the second verdict applied"
+    );
     let logs = fx.recording.log_lines();
     assert_eq!(
         logs.iter()
@@ -380,4 +451,366 @@ async fn a_verdict_for_an_app_the_library_does_not_hold_pushes_nothing_and_logs_
         1,
         "logged once per app"
     );
+}
+
+/// Quick 261204-9na: a verdict for an arch already settled (verified, or a Mach-O `'32'`) is refused.
+#[tokio::test]
+async fn a_verdict_for_an_arch_already_settled_is_refused() {
+    let base = r#""art_cover":"","art_square":"","extra":{"reqs":[]}"#;
+    let refused = [
+        (
+            r#","mac_arch":"64","mac_arch_source":"macho","mac_arch_verified":true"#,
+            MacArch::Bit32,
+        ),
+        (
+            r#","mac_arch":"32","mac_arch_source":"macho","mac_arch_verified":true"#,
+            MacArch::Bit32,
+        ),
+        (
+            r#","mac_arch":"64","mac_arch_source":"macho","mac_arch_verified":true"#,
+            MacArch::Bit64,
+        ),
+        (
+            r#","mac_arch":"32","mac_arch_source":"macho""#,
+            MacArch::Bit64,
+        ),
+    ];
+    for (row, (meta, verdict)) in refused.into_iter().enumerate() {
+        let fx = Fixture::new(HostPlatform::Mac);
+        fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+        fx.seed_metadata(&[("1000".to_string(), parse_text(&format!("{{{base}{meta}}}")))]);
+        let owner = fx.open(tokio::runtime::Handle::current());
+        assert!(owner.flush(Duration::from_secs(10)));
+        let rev_before = owner.rev();
+        let writes_before = owner.persist_writes();
+        let library_before = fx.file_text("steam_library");
+        let metadata_before = fx.file_text("steam_metadata");
+
+        let reply = owner.apply_mac_arch_verdict("1000", verdict);
+        assert!(owner.flush(Duration::from_secs(10)));
+
+        let entry = reply.entry.expect("the entry is held");
+        assert_eq!(Some(&entry), owner.get("1000").as_ref(), "row {row}: entry");
+        assert_eq!(
+            entry.get("mac_arch"),
+            None,
+            "row {row}: mac_arch not pushed"
+        );
+        assert_eq!(reply.rev, rev_before, "row {row}: rev");
+        assert_eq!(fx.recording.take_emits(), vec![], "row {row}: emits");
+        assert_eq!(fx.recording.take_frames(), vec![], "row {row}: frames");
+        assert!(fx.recording.take_reports().is_empty(), "row {row}: reports");
+        assert_eq!(owner.persist_writes(), writes_before, "row {row}: writes");
+        assert_eq!(
+            fx.file_text("steam_library"),
+            library_before,
+            "row {row}: library bytes"
+        );
+        assert_eq!(
+            fx.file_text("steam_metadata"),
+            metadata_before,
+            "row {row}: metadata bytes"
+        );
+        assert_eq!(
+            fx.recording
+                .log_lines()
+                .iter()
+                .filter(|l| l.contains("was refused"))
+                .count(),
+            1,
+            "row {row}: one refusal line"
+        );
+    }
+
+    // Control: a curated known-fix '32' does not settle the arch, so its Mach-O contradiction applies.
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+    fx.seed_metadata(&[(
+        "1000".to_string(),
+        parse_text(&format!(
+            r#"{{{base},"mac_arch":"32","mac_arch_source":"known-fix"}}"#
+        )),
+    )]);
+    let owner = fx.open(tokio::runtime::Handle::current());
+    let reply = owner.apply_mac_arch_verdict("1000", MacArch::Bit64);
+    assert!(owner.flush(Duration::from_secs(10)));
+    let pushes = fx
+        .recording
+        .take_emits()
+        .into_iter()
+        .filter(|(c, _)| c == "pushGameToLibrary")
+        .count();
+    assert_eq!(pushes, 1, "control: one push");
+    assert_eq!(
+        reports_of(&fx.recording.take_reports()),
+        vec![(
+            "1000".to_string(),
+            "macArch".to_string(),
+            "remove".to_string(),
+            "macho".to_string()
+        )],
+        "control: the curated '32' is reported for removal"
+    );
+    assert_eq!(fx.recording.take_frames().len(), 1, "control: one frame");
+    assert_eq!(
+        reply.entry.expect("the entry is held").get("mac_arch"),
+        Some(&Json::Str("64".to_string())),
+        "control: the verdict applied"
+    );
+}
+
+/// Quick 261204-9na: eight verdicts for one unsettled app, released together, apply exactly once.
+#[tokio::test(flavor = "multi_thread")]
+async fn racing_verdicts_for_one_app_apply_exactly_once_under_the_verdict_lock() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+    let owner = fx.open(tokio::runtime::Handle::current());
+    let barrier = std::sync::Barrier::new(8);
+    std::thread::scope(|s| {
+        for n in 0..8 {
+            let owner = &owner;
+            let barrier = &barrier;
+            s.spawn(move || {
+                let verdict = if n % 2 == 0 {
+                    MacArch::Bit32
+                } else {
+                    MacArch::Bit64
+                };
+                barrier.wait();
+                owner.apply_mac_arch_verdict("1000", verdict);
+            });
+        }
+    });
+    assert!(owner.flush(Duration::from_secs(10)));
+
+    let frames = fx.recording.take_frames();
+    assert_eq!(
+        frames.len(),
+        1,
+        "exactly one verdict was framed: {frames:?}"
+    );
+    let winner = frames[0].1[0]["verdict"]
+        .as_str()
+        .expect("a verdict")
+        .to_string();
+    let pushes = fx
+        .recording
+        .take_emits()
+        .into_iter()
+        .filter(|(c, _)| c == "pushGameToLibrary")
+        .count();
+    assert_eq!(pushes, 1, "exactly one verdict was pushed");
+    let entry = owner.get("1000").expect("the entry is held");
+    assert_eq!(
+        entry.get("mac_arch").and_then(Json::as_str),
+        Some(winner.as_str()),
+        "the entry carries the winner"
+    );
+    let meta = owner.metadata_entry("1000").expect("the metadata entry");
+    assert_eq!(
+        meta.get("mac_arch").and_then(Json::as_str),
+        Some(winner.as_str()),
+        "the metadata carries the winner"
+    );
+    assert_eq!(meta.get("mac_arch_verified"), Some(&Json::Bool(true)));
+    let want_reports = usize::from(winner == "32");
+    assert_eq!(fx.recording.take_reports().len(), want_reports, "reports");
+    assert_eq!(
+        fx.recording
+            .log_lines()
+            .iter()
+            .filter(|l| l.contains("was refused"))
+            .count(),
+        7,
+        "the seven losers were refused"
+    );
+}
+
+/// Quick 261204-bjv: a known-fix hint for an arch already verified is refused.
+#[tokio::test]
+async fn a_known_fix_seed_for_a_verified_arch_is_refused() {
+    let base = r#""art_cover":"","art_square":"","extra":{"reqs":[]}"#;
+    let refused = [
+        r#","mac_arch":"64","mac_arch_source":"macho","mac_arch_verified":true"#,
+        r#","mac_arch":"32","mac_arch_source":"macho","mac_arch_verified":true"#,
+        // The shape this bug left behind: the verified check runs before the seeded check.
+        r#","mac_arch":"32","mac_arch_source":"known-fix","mac_arch_verified":true"#,
+    ];
+    for (row, meta) in refused.into_iter().enumerate() {
+        let fx = Fixture::new(HostPlatform::Mac);
+        fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+        fx.seed_metadata(&[("1000".to_string(), parse_text(&format!("{{{base}{meta}}}")))]);
+        let owner = fx.open(tokio::runtime::Handle::current());
+        assert!(owner.flush(Duration::from_secs(10)));
+        let rev_before = owner.rev();
+        let writes_before = owner.persist_writes();
+        let library_before = fx.file_text("steam_library");
+        let metadata_before = fx.file_text("steam_metadata");
+
+        let reply = owner.seed_known_fix("1000", true);
+        assert!(owner.flush(Duration::from_secs(10)));
+
+        let entry = reply.entry.expect("the entry is held");
+        assert_eq!(Some(&entry), owner.get("1000").as_ref(), "row {row}: entry");
+        assert_eq!(
+            entry.get("mac_arch"),
+            None,
+            "row {row}: mac_arch not pushed"
+        );
+        assert_eq!(reply.rev, rev_before, "row {row}: rev");
+        assert_eq!(fx.recording.take_emits(), vec![], "row {row}: emits");
+        assert_eq!(fx.recording.take_frames(), vec![], "row {row}: frames");
+        assert!(fx.recording.take_reports().is_empty(), "row {row}: reports");
+        assert_eq!(owner.persist_writes(), writes_before, "row {row}: writes");
+        assert_eq!(
+            fx.file_text("steam_library"),
+            library_before,
+            "row {row}: library bytes"
+        );
+        assert_eq!(
+            fx.file_text("steam_metadata"),
+            metadata_before,
+            "row {row}: metadata bytes"
+        );
+        assert_eq!(
+            fx.recording
+                .log_lines()
+                .iter()
+                .filter(|l| l.contains("known-fix seed was refused"))
+                .count(),
+            1,
+            "row {row}: one refusal line"
+        );
+    }
+
+    // Control: with no metadata entry the hint seeds.
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+    let owner = fx.open(tokio::runtime::Handle::current());
+    let reply = owner.seed_known_fix("1000", true);
+    assert!(owner.flush(Duration::from_secs(10)));
+    let pushes = fx
+        .recording
+        .take_emits()
+        .into_iter()
+        .filter(|(c, _)| c == "pushGameToLibrary")
+        .count();
+    assert_eq!(pushes, 1, "control: one push");
+    assert_eq!(
+        reply.entry.expect("the entry is held").get("mac_arch"),
+        Some(&Json::Str("32".to_string())),
+        "control: the hint seeded the entry"
+    );
+    let meta = owner.metadata_entry("1000").expect("the metadata entry");
+    assert_eq!(
+        meta.get("mac_arch").and_then(Json::as_str),
+        Some("32"),
+        "control: metadata mac_arch"
+    );
+    assert_eq!(
+        meta.get("mac_arch_source").and_then(Json::as_str),
+        Some("known-fix"),
+        "control: metadata source"
+    );
+    assert_eq!(
+        meta.get("mac_arch_verified"),
+        None,
+        "control: a seed never verifies"
+    );
+    assert!(
+        !fx.recording
+            .log_lines()
+            .iter()
+            .any(|l| l.contains("was refused")),
+        "control: nothing refused"
+    );
+
+    // Control: no hint over a verified arch retracts nothing.
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+    fx.seed_metadata(&[(
+        "1000".to_string(),
+        parse_text(&format!(
+            r#"{{{base},"mac_arch":"64","mac_arch_source":"macho","mac_arch_verified":true}}"#
+        )),
+    )]);
+    let owner = fx.open(tokio::runtime::Handle::current());
+    let reply = owner.seed_known_fix("1000", false);
+    assert!(owner.flush(Duration::from_secs(10)));
+    assert_eq!(
+        reply.entry.expect("the entry is held").get("mac_arch"),
+        None,
+        "control: nothing retracted"
+    );
+    assert!(
+        !fx.recording
+            .log_lines()
+            .iter()
+            .any(|l| l.contains("was refused")),
+        "control: nothing refused"
+    );
+}
+
+/// Quick 261204-bjv: a seed (hint or retraction) and a `64` verdict for one app, released together, always
+/// end on the verdict's arch.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_seed_and_a_verdict_released_together_end_on_the_verdicts_arch() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+    let owner = fx.open(tokio::runtime::Handle::current());
+    for round in 0..64 {
+        for key in ["mac_arch_verified", "mac_arch", "mac_arch_source"] {
+            owner
+                .remove_metadata_subkey("1000", key)
+                .expect("reset the arch");
+        }
+        // Even rounds race a hint; odd rounds plant a known-fix '32' first, then race its retraction.
+        let hint = round % 2 == 0;
+        if !hint {
+            owner.seed_known_fix("1000", true);
+            let planted = owner.metadata_entry("1000").expect("the metadata entry");
+            assert_eq!(
+                (
+                    planted.get("mac_arch").and_then(Json::as_str),
+                    planted.get("mac_arch_source").and_then(Json::as_str)
+                ),
+                (Some("32"), Some("known-fix")),
+                "round {round}: the seed is planted"
+            );
+        }
+        let barrier = std::sync::Barrier::new(2);
+        std::thread::scope(|s| {
+            let owner = &owner;
+            let barrier = &barrier;
+            s.spawn(move || {
+                barrier.wait();
+                owner.seed_known_fix("1000", hint);
+            });
+            s.spawn(move || {
+                barrier.wait();
+                owner.apply_mac_arch_verdict("1000", MacArch::Bit64);
+            });
+        });
+
+        let meta = owner.metadata_entry("1000").expect("the metadata entry");
+        assert!(
+            meta.get("mac_arch").and_then(Json::as_str) == Some("64")
+                && meta.get("mac_arch_source").and_then(Json::as_str) == Some("macho")
+                && meta.get("mac_arch_verified") == Some(&Json::Bool(true)),
+            "round {round}: the seed and the verdict ended on {meta:?}"
+        );
+        assert_eq!(
+            owner
+                .get("1000")
+                .expect("the entry is held")
+                .get("mac_arch")
+                .and_then(Json::as_str),
+            Some("64"),
+            "round {round}: the seed and the verdict ended on {meta:?}"
+        );
+        fx.recording.take_emits();
+        fx.recording.take_frames();
+        fx.recording.take_reports();
+    }
+    assert!(owner.flush(Duration::from_secs(10)));
 }

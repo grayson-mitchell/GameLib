@@ -18,7 +18,10 @@
 //! A [`CachedToken::write`] or [`CachedToken::clear`] invalidates BEFORE it calls the source (a sign-out cannot
 //! resurrect a cached session), caches the new value only when the source confirms it, and otherwise leaves the
 //! state invalidated rather than guessing. Every method is total: a failure is a fixed category, never an OS
-//! message.
+//! message. [`CachedToken::write`] and [`CachedToken::clear`] answer the source's own result to their caller (quick
+//! 261203-a4l), so a refused call is never silent: after a refused write the slot holds whatever it held before
+//! (the sign-in that wanted it stored is not completed), after a refused delete the stored token is still there,
+//! and the caller says so.
 //!
 //! No value reaches a log line, an error or a `Debug` rendering (T-28-04, T-90-18): [`TokenOutcome`]'s `Debug`
 //! redacts the token, and the source's failures are the two fixed [`TokenFailure`] words. This crate has no log
@@ -214,21 +217,29 @@ impl CachedToken {
     }
 
     /// `setToken`: invalidates first, then writes, and on success caches the new token. A failure leaves the
-    /// slot invalidated (a write that did not land is never cached). Total.
-    pub async fn write(&self, token: &str) {
+    /// slot invalidated (a write that did not land is never cached). Total: it answers what the source answered
+    /// (`Err` is a fixed [`TokenFailure`] category, never an OS message). A caller that drops the answer takes a
+    /// token the store never kept for a stored one (quick 261203-a4l).
+    pub async fn write(&self, token: &str) -> Result<(), TokenFailure> {
         self.invalidate();
-        if self.source.write(token.to_string()).await.is_ok() {
+        let answer = self.source.write(token.to_string()).await;
+        if answer.is_ok() {
             locked(&self.state).cached = Some(token.to_string());
         }
+        answer
     }
 
     /// `clearToken`, the sign-out path: invalidates first, then deletes, and on success caches the slot as
-    /// confirmed empty. A failure leaves it invalidated. Total.
-    pub async fn clear(&self) {
+    /// confirmed empty. A failure leaves it invalidated. Total: it answers what the source answered (`Err` is a
+    /// fixed [`TokenFailure`] category, never an OS message), and a caller that drops the answer has not
+    /// noticed a token that is still stored (quick 261203-a4l).
+    pub async fn clear(&self) -> Result<(), TokenFailure> {
         self.invalidate();
-        if self.source.clear().await.is_ok() {
+        let answer = self.source.clear().await;
+        if answer.is_ok() {
             locked(&self.state).cached = Some(String::new());
         }
+        answer
     }
 
     /// `invalidateCache`: drops the cache and the failure memo, and moves the epoch so a read already in

@@ -416,12 +416,16 @@ impl Step<'_> {
 
     /// The refusal dialog: `i18n_key` (with its inline default) interpolated with `params`, shown with a
     /// window raise on every attempt.
+    ///
+    /// The body goes to an OS notification and a `MESSAGE` frame, both shown as text, so the params are
+    /// placed as written (`t_unescaped`). Only an `ERROR` frame stays escaped, because MessageBoxModal's
+    /// `decodeHTML` decodes it (quick 261204-7je).
     fn dialog(&self, i18n_key: &str, default: &str, params: &[(&str, &str)], tag: &str) {
         let params: Map<String, Value> = params
             .iter()
             .map(|(name, value)| ((*name).to_string(), Value::String((*value).to_string())))
             .collect();
-        let body = self.ctx.i18n.t(i18n_key, default, &params);
+        let body = self.ctx.i18n.t_unescaped(i18n_key, default, &params);
         show_engine_dialog(
             self.ctx,
             &Notice {
@@ -1030,5 +1034,117 @@ pub fn end_engine_launch(ctx: &EngineCtx, key: &str) {
         .clear_engine_selection_quiet(ctx.log.as_deref(), key);
     if let Some(bottle) = bottle {
         ctx.ledger.mark_game_stopped(&bottle, key);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ctx::EnginePaths;
+    use crate::testing::{FixedClock, RecordingLog, RecordingUi, UiEvent};
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_i18n::Catalog;
+    use gamelib_store::host::StoreHost;
+    use gamelib_testutil::FakeHome;
+    use std::path::Path;
+
+    const TITLE: &str = "Baldur's Gate 3 / Director's Cut";
+
+    struct Fixture {
+        ctx: EngineCtx,
+        ui: Arc<RecordingUi>,
+        _home: FakeHome,
+    }
+
+    /// The dialogs.rs fixture, with the shipped English catalog so the real text renders.
+    fn fixture() -> Fixture {
+        let home = FakeHome::new("engine-step-");
+        let root = home.root().to_path_buf();
+        let ui = Arc::new(RecordingUi::new());
+        let locales = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../public/locales");
+        let ctx = EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(FixedClock::new(1_000)),
+            Platform::Mac,
+            EnginePaths {
+                app_folder: root.clone(),
+                user_data: root.clone(),
+                tools_path: root.join("tools"),
+                user_home: root.join("home"),
+                temp: root.join("temp"),
+            },
+            Shutdown::new(),
+        )
+        .with_ui(ui.clone())
+        .with_log(Arc::new(RecordingLog::new()))
+        .with_i18n(Arc::new(Catalog::load(&locales, "en")));
+        Fixture {
+            ctx,
+            ui,
+            _home: home,
+        }
+    }
+
+    fn step(ctx: &EngineCtx) -> Step<'_> {
+        Step {
+            ctx,
+            key: "gog:1".to_string(),
+            title: TITLE,
+            log_lines: Vec::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_refusal_dialog_shows_a_title_with_an_apostrophe_and_a_slash_as_written() {
+        let f = fixture();
+        step(&f.ctx).dialog(
+            RESTORE_FAILED.0,
+            RESTORE_FAILED.1,
+            &[("title", TITLE)],
+            "engine-restore-failed",
+        );
+        let body = "GameLib couldn't finish switching Baldur's Gate 3 / Director's Cut back to CrossOver, so it did not start. Check your connection and try again; GameLib retries the switch on the next launch.";
+        assert_eq!(
+            f.ui.events(),
+            [
+                UiEvent::Notify {
+                    title: TITLE.to_string(),
+                    body: body.to_string(),
+                },
+                UiEvent::RaiseMainWindow,
+                UiEvent::ShowDialog {
+                    title: TITLE.to_string(),
+                    body: body.to_string(),
+                    kind: "MESSAGE".to_string(),
+                    ack_id: "engine:1".to_string(),
+                },
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_refusal_reason_holding_markup_characters_reaches_the_dialog_as_written() {
+        let f = fixture();
+        step(&f.ctx).dialog(
+            BOTTLE_CREATE_FAILED.0,
+            BOTTLE_CREATE_FAILED.1,
+            &[("reason", "mkdir /Volumes/AT&T <Games> \"x\" can't")],
+            "engine-bottle-create-failed",
+        );
+        let want = "GameLib couldn't set up this game's bottle (mkdir /Volumes/AT&T <Games> \"x\" can't), so it did not start. Check the launch log (Settings > Logs).";
+        let bodies: Vec<String> =
+            f.ui.events()
+                .into_iter()
+                .filter_map(|e| match e {
+                    UiEvent::Notify { body, .. } | UiEvent::ShowDialog { body, .. } => Some(body),
+                    _ => None,
+                })
+                .collect();
+        assert_eq!(bodies, [want, want]);
+        for body in &bodies {
+            for entity in ["&#39;", "&#x2F;", "&amp;", "&lt;", "&gt;", "&quot;"] {
+                assert!(!body.contains(entity), "{entity} in {body}");
+            }
+        }
     }
 }

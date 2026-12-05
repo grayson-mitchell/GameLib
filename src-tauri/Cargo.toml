@@ -99,7 +99,14 @@ tauri-plugin-dialog = "2"
 # plugin remaps a dismissal to the second button's label before any of its APIs return. No
 # default features: the backend features (`gtk3`, `common-controls-v6`) arrive by unification
 # from `tauri-plugin-dialog`, so this adds no crate and no feature to the build.
-rfd = { version = "0.16", default-features = false }
+#
+# Quick 261204-djh floors rfd at 0.16.1, the patch release whose GTK3 backend passes the message
+# description through a `"%s"` format. 0.16.0, and 0.17.0 to 0.17.2, read it as the printf format,
+# so a `%` in a game title, wine name or error read a missing argument; 0.18.0 has the fix.
+# `cargoFeatures.test.ts` fails if Cargo.lock resolves rfd to a release without it, for example
+# through a tauri-plugin-dialog 2.8.x upgrade (`rfd ^0.17`). Message text is therefore never
+# percent-escaped before rfd.
+rfd = { version = "0.16.1", default-features = false }
 tauri-plugin-notification = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

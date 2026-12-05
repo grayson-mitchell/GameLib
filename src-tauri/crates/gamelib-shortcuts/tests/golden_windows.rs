@@ -6,7 +6,8 @@
 //! The spawn goldens are exact: program, argv, the CRLF stdin bytes, the environment, the timeout, the
 //! hidden window, and the outcome. Every spawn goes through a recording `SpecRunner` that creates or omits
 //! the `.lnk` per the case; nothing starts PowerShell, and nothing is written outside a fresh `FakeHome`.
-//! The one real run (Windows only) writes a `.lnk` into a temp profile and reads its bytes.
+//! The two real runs (Windows only) write a `.lnk` into a temp profile and read its bytes: one holds the launch
+//! URL as its arguments, the other seeds the Electron-era form and re-adds over it (quick 261203-7fz).
 //!
 //! `deltas.json` (quick 261128-810) is not a case, and `golden_paths` replays its REG_SZ arm. Nor is
 //! `stem-deltas.json` (quick 261129-cn1), which `golden_add` replays: this file writes to a fixed `a.lnk`.
@@ -298,7 +299,8 @@ async fn the_writer_replays_every_env_golden() {
         );
         let got =
             write_windows_shortcut(&runner, &base_env(), system_root.as_deref(), &lnk, &details)
-                .await;
+                .await
+                .map_err(|e| e.to_string());
         let want: Result<(), String> = if case["outcome"]["ok"].as_bool() == Some(true) {
             Ok(())
         } else {
@@ -668,23 +670,14 @@ async fn the_async_wrapper_scans_on_the_blocking_pool() {
 
 // ------------------------------------------------------------------------- the real PowerShell
 
-/// One real run: PowerShell compiles the helper and writes a `.lnk` into a fresh temp profile, and the
-/// file holds the UTF-16LE bytes of the launch URL (the creation proof 94-18 relies on). Nothing touches
-/// the operator's Desktop or Start Menu: the link goes into the profile, PowerShell gets only the
-/// environment built here (`replace_env`), and `-NoProfile` keeps its own profile out of it.
+/// The environment a real PowerShell run gets, and `%SystemRoot%`: the system variables PowerShell needs to
+/// start and to compile the helper, and the profile-relative ones pointing into the fake profile. Nothing
+/// touches the operator's Desktop or Start Menu: PowerShell gets only this environment (`replace_env`), and
+/// `-NoProfile` keeps its own profile out of it.
 #[cfg(windows)]
-#[tokio::test(flavor = "multi_thread")]
-async fn a_real_powershell_run_writes_a_lnk_holding_the_launch_url() {
-    use gamelib_proc::spec::SpecProcRunner;
-
-    let home = FakeHome::new("gamelib-lnk-real-");
+fn real_powershell_env(home: &FakeHome) -> (Vec<(String, String)>, Option<PathBuf>) {
     let tmp = home.root().join("tmp");
     fs::create_dir_all(&tmp).expect("temp folder");
-    let desktop = home.root().join("Desktop");
-    fs::create_dir_all(&desktop).expect("desktop folder");
-    // The non-ASCII leaf proves the UTF-16 path survives the environment and the COM boundary.
-    let lnk = desktop.join("\u{5E7B}\u{60F3} \u{1F3AE}.lnk");
-
     // PowerShell needs the system variables to start and to compile the helper; the profile-relative
     // ones point into the fake profile.
     let mut env: Vec<(String, String)> = Vec::new();
@@ -723,6 +716,34 @@ async fn a_real_powershell_run_writes_a_lnk_holding_the_launch_url() {
             modules.to_string_lossy().into_owned(),
         ));
     }
+    (env, system_root)
+}
+
+/// `text` as the UTF-16LE bytes a shell link stores it in.
+#[cfg(windows)]
+fn utf16le(text: &str) -> Vec<u8> {
+    text.encode_utf16().flat_map(u16::to_le_bytes).collect()
+}
+
+/// True when `needle` occurs in `bytes`.
+#[cfg(windows)]
+fn holds(bytes: &[u8], needle: &[u8]) -> bool {
+    bytes.windows(needle.len()).any(|w| w == needle)
+}
+
+/// A real run: PowerShell compiles the helper and writes a `.lnk` into a fresh temp profile, and the
+/// file holds the UTF-16LE bytes of the launch URL (the creation proof 94-18 relies on).
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_real_powershell_run_writes_a_lnk_holding_the_launch_url() {
+    use gamelib_proc::spec::SpecProcRunner;
+
+    let home = FakeHome::new("gamelib-lnk-real-");
+    let desktop = home.root().join("Desktop");
+    fs::create_dir_all(&desktop).expect("desktop folder");
+    // The non-ASCII leaf proves the UTF-16 path survives the environment and the COM boundary.
+    let lnk = desktop.join("\u{5E7B}\u{60F3} \u{1F3AE}.lnk");
+    let (env, system_root) = real_powershell_env(&home);
 
     let url = launch_url("2951630", "steam", true);
     let details = ShortcutDetails {
@@ -739,18 +760,90 @@ async fn a_real_powershell_run_writes_a_lnk_holding_the_launch_url() {
     .await;
     assert_eq!(result, Ok(()), "the real PowerShell run");
     let bytes = fs::read(&lnk).expect("the .lnk was written");
-    let needle: Vec<u8> = "gamelib://launch?appName="
-        .encode_utf16()
-        .flat_map(u16::to_le_bytes)
-        .collect();
     assert!(
-        bytes.windows(needle.len()).any(|w| w == needle.as_slice()),
+        holds(&bytes, &utf16le("gamelib://launch?appName=")),
         "the .lnk holds no UTF-16LE launch URL ({} bytes)",
         bytes.len()
     );
-    let full: Vec<u8> = url.encode_utf16().flat_map(u16::to_le_bytes).collect();
     assert!(
-        bytes.windows(full.len()).any(|w| w == full.as_slice()),
+        holds(&bytes, &utf16le(&url)),
         "the .lnk's arguments are not the whole URL"
+    );
+}
+
+/// The second real run (quick 261203-7fz): PowerShell writes a `.lnk` the way Electron's
+/// `shell.writeShortcutLink` did, the URL as the link TARGET with empty arguments (`SetPath(url)`, `Save`).
+/// Windows stores such a target with a slash added (`gamelib://launch/?appName=`), which `is_gamelib_lnk`
+/// proves, and an add over it rewrites it to the current form. This is the live evidence that the 218 bytes
+/// typed into `proof.rs` are what Windows writes.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_real_re_add_rewrites_an_electron_era_lnk() {
+    use gamelib_proc::spec::SpecProcRunner;
+    use gamelib_shortcuts::proof::is_gamelib_lnk;
+    use gamelib_shortcuts::windows::lnk::WRITE_SHORTCUT_TIMEOUT;
+
+    let home = FakeHome::new("gamelib-lnk-real-");
+    let desktop = home.root().join("Desktop");
+    fs::create_dir_all(&desktop).expect("desktop folder");
+    let lnk = desktop.join("Electron Era.lnk");
+    let (env, system_root) = real_powershell_env(&home);
+    let url = launch_url("2951630", "steam", true);
+
+    // The Electron call: the raw URL as the target, no arguments.
+    let mut seed_env = env.clone();
+    for (name, value) in [
+        ("GAMELIB_LNK_PATH", lnk.to_string_lossy().into_owned()),
+        ("GAMELIB_LNK_TARGET", url.clone()),
+        ("GAMELIB_LNK_ARGS", String::new()),
+        ("GAMELIB_LNK_ICON", String::new()),
+        ("GAMELIB_LNK_ICON_INDEX", "0".to_string()),
+    ] {
+        seed_env.push((name.to_string(), value));
+    }
+    let mut spec = ProcSpec::new("shortcuts-lnk", "powershell.exe");
+    spec.argv = POWERSHELL_ARGS.iter().map(|a| (*a).to_string()).collect();
+    spec.env = seed_env;
+    spec.replace_env = true;
+    spec.stdin = Some(WRITE_SHORTCUT_SCRIPT.to_string());
+    spec.timeout = Some(WRITE_SHORTCUT_TIMEOUT);
+    spec.hide_window = true;
+    let seeded = SpecProcRunner.run(spec, None).await;
+    assert_eq!(
+        seeded.code,
+        Some(0),
+        "seeding the Electron-era link: {}",
+        seeded.stderr
+    );
+
+    let bytes = fs::read(&lnk).expect("the seeded .lnk");
+    assert!(
+        holds(&bytes, &utf16le("gamelib://launch/?appName=")),
+        "Windows did not store the slash form ({} bytes)",
+        bytes.len()
+    );
+    assert!(
+        !holds(&bytes, &utf16le("gamelib://launch?appName=")),
+        "the no-slash form is in the link too"
+    );
+    assert!(is_gamelib_lnk(&lnk), "the Electron-era link is GameLib's");
+
+    let details = ShortcutDetails {
+        target: url.clone(),
+        ..ShortcutDetails::default()
+    };
+    let result = write_windows_shortcut(
+        &SpecProcRunner,
+        &env,
+        system_root.as_deref(),
+        &lnk,
+        &details,
+    )
+    .await;
+    assert_eq!(result, Ok(()), "the re-add over the Electron-era link");
+    let rewritten = fs::read(&lnk).expect("the rewritten .lnk");
+    assert!(
+        holds(&rewritten, &utf16le(&url)),
+        "the rewritten link's arguments are not the whole URL"
     );
 }

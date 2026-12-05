@@ -1,4 +1,5 @@
-//! `spawnAsync` (88.2-14, D-30, D-21): one command run as a Helper, answering the last 4 MiB of each stream.
+//! `spawnAsync` (88.2-14, D-30, D-21): one command run as a Helper, answering the last 4 MiB of each stream
+//! as serialised.
 //!
 //! The port of `createSpawnAsync` in `spawnAsync.ts`. The contract the TS adapter keeps:
 //!
@@ -7,7 +8,9 @@
 //!   answers `timedOut: true, code: null`;
 //! - a cancellation, by [`launch_runner_kill`](crate::dispatch) on the stream id (or the app shutdown), answers
 //!   `aborted: true, code: null` as a resolved result, never an error;
-//! - stdout and stderr each answer the last 4 MiB of the stream, raw and untrimmed (quick 261128-spr: bytes, not reads);
+//! - stdout and stderr each answer the last 4 MiB of the stream as serialised, untrimmed (quick 261128-spr: bytes,
+//!   not reads): plain text keeps its last 4 MiB, and escape-heavy output keeps less, so the reply fits the
+//!   sidecar's line (quick 261204-5kx, [`ByteWindow::reply_text`]);
 //! - a program that could not be started is an `Err` the adapter rejects with.
 //!
 //! The text of that `Err` is the OS's (`golden/spawn_async/deltas.json`, `spawn-error-text`). Nothing is
@@ -137,8 +140,8 @@ pub async fn spawn_async(
     if out.code.is_none() && out.signal.is_none() && !out.cancelled && !out.timed_out {
         return Err(out.stderr);
     }
-    let stdout = lock(&stdout).text().to_string();
-    let stderr = lock(&stderr).text().to_string();
+    let stdout = lock(&stdout).reply_text().to_string();
+    let stderr = lock(&stderr).reply_text().to_string();
     Ok(SpawnAsyncResult {
         code: if out.cancelled || out.timed_out {
             None
@@ -185,6 +188,50 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(timeout_of(null.timeout_ms), None);
+    }
+
+    /// The result goes back to the sidecar as one `{ id, ok, result }` JSON line on `launch_spawn_async`, an
+    /// unbounded channel (`UNBOUNDED_RUST_CHANNELS` in `sidecarRpc.ts`); a line over its `MAX_LINE_LENGTH`
+    /// (10 MiB) is dropped with no answer. serde_json writes a control byte as six characters.
+    #[test]
+    fn two_full_windows_of_control_bytes_fit_one_sidecar_reply() {
+        const MAX_LINE_LENGTH: usize = 10 * 1024 * 1024;
+        let reply = |stdout: &str, stderr: &str| {
+            let result = SpawnAsyncResult {
+                code: Some(0),
+                stdout: stdout.to_string(),
+                stderr: stderr.to_string(),
+                timed_out: false,
+                aborted: false,
+            };
+            let line = serde_json::json!({
+                "id": "i".repeat(64),
+                "ok": true,
+                "result": serde_json::to_value(&result).unwrap(),
+            });
+            serde_json::to_string(&line).unwrap().len()
+        };
+        let filled = |unit: &str| {
+            let mut window = ByteWindow::with_cap(WIDE_WINDOW_BYTES);
+            for _ in 0..80 {
+                window.push(&unit.repeat(64 * 1024));
+            }
+            window
+        };
+
+        let (out, err) = (filled("\u{1b}"), filled("\u{1b}"));
+        assert_eq!(out.reply_text().len(), 699_050);
+        assert_eq!(err.reply_text().len(), 699_050);
+        assert!(reply(out.reply_text(), err.reply_text()) < MAX_LINE_LENGTH);
+        // The answer before quick 261204-5kx, the raw 4 MiB, did not fit.
+        assert!(reply(out.text(), err.text()) > MAX_LINE_LENGTH);
+
+        let (out, err) = (filled("a"), filled("a"));
+        assert_eq!(out.reply_text(), out.text());
+        assert_eq!(err.reply_text(), err.text());
+        assert_eq!(out.reply_text().len(), WIDE_WINDOW_BYTES);
+        assert_eq!(err.reply_text().len(), WIDE_WINDOW_BYTES);
+        assert!(reply(out.reply_text(), err.reply_text()) < MAX_LINE_LENGTH);
     }
 
     #[test]

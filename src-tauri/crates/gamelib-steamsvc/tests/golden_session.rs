@@ -23,13 +23,35 @@
 //!
 //! The recorded epoch in an `applySignInVerdict` entry is the TypeScript counter's value and is not compared
 //! (the Rust epoch is its own, P-10); the fence is asserted by the tests at the end of this file.
+//!
+//! Cases replayed as documented deltas (quick 261203-chw, `session/deltas.json`, the table [`DELTAS`]). The
+//! recordings stay as the TypeScript wrote them; `rustSession.ts` was deleted in 90-17, so a case is never
+//! re-recorded and `deltas.json` is the record of how the Rust differs. [`replayed_case`] derives each expected
+//! case from the recording and from a sibling recording of the same outcome, never by hand:
+//!
+//! - `session--token-absent-sets-credentials-missing`, step 0: the TypeScript set `credentialsMissing` itself and
+//!   told nobody. The Rust sends one `expired` verdict and the owner (the `OwnerSink` below stands in for it)
+//!   sets the flag, so the step's outcomes become those of step 0 of `session--logon-rejected-credential`, the
+//!   same account and the same verdict from a refused credential. The document after the step is the recorded one.
+//! - `session--logon-rejected-without-detail`, step 1: the TypeScript remembered nothing for a refusal with no
+//!   detail, so `getLogonFailure` answered `null`. The Rust remembers `{message: unknown}` with no eresult, and
+//!   still sends no verdict (step 0 does not change: the reply is the same).
+//! - `session--ensure-connected-open`, step 0: the TypeScript deleted the flag itself and told nobody. The Rust
+//!   sends one `healthy` verdict and the owner clears the flag. The outcomes are those of step 0 of
+//!   `session--ensure-connected-closed-acquires` (the same `ensureConnected`, ended connected, whose one outcome
+//!   is an `applySignInVerdict` with `healthy`), with the result word `cleared`, the owner's word for a healthy
+//!   verdict over a set flag (`verdict.ts`): the donor's seed holds no flag, so its word was `unchanged`. No
+//!   recording holds `cleared`, so this one label is named and not borrowed.
 
 mod common;
 
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use common::*;
-use gamelib_steamsvc::ports::{Clock, CmPort, ConfigPort, Outcome, SignInChange, SignInSink};
+use gamelib_steamsvc::ports::{
+    Clock, CmPort, ConfigPort, Outcome, SignInChange, SignInSink, TokenNotice,
+};
 use gamelib_steamsvc::session::{AcquireReply, LeaseGrant, SessionPolicy};
 use gamelib_steamsvc::token::CachedToken;
 use gamelib_steamsvc::trigger::AuthTriggerState;
@@ -40,6 +62,145 @@ const PENDING: &[&str] = &[];
 
 /// The channels the lease client (the shim's) calls, not the policy.
 const SHIM_CHANNELS: &[&str] = &["steamcm_product_info"];
+
+/// A case replayed against a documented difference from the recording (`session/deltas.json`).
+struct Delta {
+    id: &'static str,
+    /// The quick task whose reason in `deltas.json` names the difference.
+    quick: &'static str,
+    /// The steps the replay expects differently from the recording, and no others.
+    steps: &'static [usize],
+}
+
+const DELTAS: &[Delta] = &[
+    Delta {
+        id: "session--ensure-connected-open",
+        quick: "261203-chw",
+        steps: &[0],
+    },
+    Delta {
+        id: "session--logon-rejected-without-detail",
+        quick: "261203-chw",
+        steps: &[1],
+    },
+    Delta {
+        id: "session--token-absent-sets-credentials-missing",
+        quick: "261203-chw",
+        steps: &[0],
+    },
+];
+
+fn delta_of(id: &str) -> Option<&'static Delta> {
+    DELTAS.iter().find(|delta| delta.id == id)
+}
+
+fn case_named<'a>(cases: &'a [Case], id: &str) -> &'a Case {
+    cases
+        .iter()
+        .find(|case| case.id == id)
+        .unwrap_or_else(|| panic!("golden/session has no case {id}"))
+}
+
+/// The case the replay expects for `case`: the case itself, except for a delta case (see the module doc). `all`
+/// is the family, where the sibling recordings a delta borrows from live.
+fn replayed_case(case: &Case, all: &[Case]) -> Case {
+    let mut value = case.value.clone();
+    match case.id.as_str() {
+        "session--token-absent-sets-credentials-missing" => {
+            let donor = case_named(all, "session--logon-rejected-credential");
+            let donor_steps = donor.steps();
+            let donor_step = &donor_steps[0];
+            let donor_outcomes = donor_step.outcomes();
+            assert_eq!(
+                donor_outcomes[0]["call"], "applySignInVerdict",
+                "{}: the borrowed first entry",
+                donor.id
+            );
+            assert_eq!(donor_outcomes[0]["args"][1], "expired");
+            assert_eq!(donor_outcomes[0]["args"][3], "latched");
+            let steps = value["steps"].as_array_mut().expect("the case has steps");
+            assert_eq!(steps.len(), 1, "{}: the steps this delta derives", case.id);
+            assert_eq!(
+                steps[0]["outcomes"],
+                json!([]),
+                "{}: the recorded outcomes are empty",
+                case.id
+            );
+            assert_eq!(
+                steps[0]["config"], donor_step.value["config"],
+                "{}: both recordings left the same document",
+                case.id
+            );
+            steps[0]["outcomes"] = Value::Array(donor_outcomes);
+        }
+        "session--ensure-connected-open" => {
+            let donor = case_named(all, "session--ensure-connected-closed-acquires");
+            let donor_steps = donor.steps();
+            let donor_step = &donor_steps[0];
+            assert_eq!(donor_step.op(), "ensureConnected");
+            let donor_outcomes = donor_step.outcomes();
+            assert_eq!(
+                donor_outcomes.len(),
+                1,
+                "{}: the borrowed outcomes",
+                donor.id
+            );
+            assert_eq!(donor_outcomes[0]["call"], "applySignInVerdict");
+            assert_eq!(donor_outcomes[0]["args"][1], "healthy");
+            assert_eq!(donor_outcomes[0]["args"][3], "unchanged");
+            assert!(
+                case.seed_config()
+                    .is_some_and(|seed| seed.get("credentialsMissing").is_some()),
+                "{}: the seed holds the flag",
+                case.id
+            );
+            assert!(
+                donor
+                    .seed_config()
+                    .is_some_and(|seed| seed.get("credentialsMissing").is_none()),
+                "{}: the donor's seed holds no flag, which is why its verdict was `unchanged`",
+                donor.id
+            );
+            let steps = value["steps"].as_array_mut().expect("the case has steps");
+            assert_eq!(steps.len(), 1, "{}: the steps this delta derives", case.id);
+            assert_eq!(
+                steps[0]["outcomes"],
+                json!([]),
+                "{}: the recorded outcomes are empty",
+                case.id
+            );
+            assert_eq!(
+                steps[0]["config"], donor_step.value["config"],
+                "{}: both recordings left the same document",
+                case.id
+            );
+            // Over a set flag the owner's word for a healthy verdict is `cleared` (verdict.ts). No recording
+            // holds that word, so this one label is named here and not borrowed.
+            let mut outcomes = donor_outcomes;
+            outcomes[0]["args"][3] = json!("cleared");
+            steps[0]["outcomes"] = Value::Array(outcomes);
+        }
+        "session--logon-rejected-without-detail" => {
+            let steps = value["steps"].as_array_mut().expect("the case has steps");
+            assert_eq!(steps.len(), 2, "{}: the steps this delta derives", case.id);
+            assert_eq!(steps[1]["op"], "getLogonFailure");
+            assert_eq!(
+                steps[1]["result"],
+                json!({ "failure": null }),
+                "{}: step 1 recorded a null failure",
+                case.id
+            );
+            // The refusal carried no detail, so the failure is the word `unknown` with no eresult: the word
+            // `note_logon_rejected` already uses for a detail with no kind. No recording holds this object.
+            steps[1]["result"] = json!({ "failure": { "message": "unknown" } });
+        }
+        _ => return case.clone(),
+    }
+    Case {
+        id: case.id.clone(),
+        value,
+    }
+}
 
 /// Lets the other half of a `join!` run: enough yields for an acquire to reach its held logon.
 async fn settle() {
@@ -112,6 +273,8 @@ impl SignInSink for OwnerSink {
         };
         self.results.lock().unwrap().push(result);
     }
+
+    fn token_notice(&self, _notice: TokenNotice) {}
 }
 
 /// The result labels of a step's recorded `applySignInVerdict` outcomes.
@@ -200,7 +363,7 @@ async fn replay(case: &Case) -> Vec<String> {
                         policy.sign_out_fence();
                         trigger.reset();
                         let _ = cm.session_logout().await;
-                        token.clear().await;
+                        let _ = token.clear().await;
                         for key in ["isLoggedIn", "userData", "credentialsMissing"] {
                             let _ = config.delete(key);
                         }
@@ -345,7 +508,7 @@ async fn the_session_policy_refuses_fences_and_judges_what_the_typescript_did() 
         if PENDING.contains(&case.id.as_str()) {
             continue;
         }
-        problems.extend(replay(case).await);
+        problems.extend(replay(&replayed_case(case, &cases)).await);
         compared += 1;
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
@@ -358,6 +521,51 @@ async fn the_session_policy_refuses_fences_and_judges_what_the_typescript_did() 
         "golden session: compared {compared} floor {}",
         manifest.floor
     ));
+}
+
+#[test]
+fn the_documented_deltas_are_exactly_those_this_replay_treats_differently() {
+    let text = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(GOLDEN_ROOT)
+            .join("session")
+            .join("deltas.json"),
+    )
+    .expect("session/deltas.json exists");
+    let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    let mut keys: Vec<&str> = deltas.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    let mut wanted: Vec<&str> = DELTAS.iter().map(|delta| delta.id).collect();
+    wanted.sort_unstable();
+    assert_eq!(keys, wanted, "deltas.json names the replay's delta cases");
+    for delta in DELTAS {
+        let why = deltas[delta.id].as_str().unwrap_or_default();
+        assert!(!why.trim().is_empty(), "{}: the reason is empty", delta.id);
+        assert!(
+            why.contains(delta.quick),
+            "{}: the reason names no quick {}",
+            delta.id,
+            delta.quick
+        );
+    }
+
+    // The derived case differs from the recorded one in the named steps only: not vacuous, and nothing hidden.
+    let (cases, _) = load_family("session").expect("golden/session loads");
+    for case in &cases {
+        let derived = replayed_case(case, &cases);
+        let differing: Vec<usize> = case
+            .steps()
+            .iter()
+            .zip(derived.steps().iter())
+            .enumerate()
+            .filter(|(_, (recorded, derived))| recorded.value != derived.value)
+            .map(|(index, _)| index)
+            .collect();
+        let want: &[usize] = delta_of(&case.id).map_or(&[], |delta| delta.steps);
+        assert_eq!(differing, want, "{}: the steps the replay changes", case.id);
+        assert_eq!(case.steps().len(), derived.steps().len(), "{}", case.id);
+    }
 }
 
 #[test]

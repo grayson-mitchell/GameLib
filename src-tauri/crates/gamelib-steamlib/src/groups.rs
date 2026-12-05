@@ -1,15 +1,18 @@
 //! The field groups of an entry (D-10) and the ops that write them.
 //!
 //! The install group is `is_installed` and `install` (`install_path`, `install_size`, `platform`,
-//! `version`). It is written only by [`Owner::install_set`] and [`Owner::install_clear`] here (and the
+//! `version`; `install_size` only for a readable SizeOnDisk, quick 261204-qz4). It is written only by [`Owner::install_set`] and [`Owner::install_clear`] here (and the
 //! survivor and bridge ops built on them), and an op touches no key outside it. Each op replaces the
 //! whole `install` object, as the TS `{...existing, is_installed, install: {...}}` does, so the resume
 //! keys inside `install` go with it.
 //!
-//! The resume group is the four `install.steamResume*` keys. It is written only by [`Owner::resume`]
+//! The resume group is the four `install.steamResume*` keys. It is written by [`Owner::resume`]
 //! (`ResumeOp`); `steamResumePending` has four TS writers (the ACF startup scan, `markSteamInstallIncomplete`,
 //! the breadcrumb start and `resumeInterruptedSteamInstall`), and all four are an op here, so the disk
-//! group can only ask to surface an incomplete install, never write the key itself.
+//! group can only ask to surface an incomplete install, never write the key itself. The one install-group
+//! write that also sets a resume key is [`write_cleared_resumable`], the install-state diff's clear of an
+//! entry whose native manifest is there but not fully installed: it writes `steamResumePending` alone
+//! (quick 261204-wqi).
 
 use gamelib_steampoll::update::format_file_size;
 use gamelib_store::json::{Json, Obj};
@@ -41,7 +44,8 @@ impl AcfSource {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstallFields {
     pub install_path: String,
-    /// The raw ACF `SizeOnDisk`: it may be empty or not a number.
+    /// The raw ACF `SizeOnDisk`: it may be empty or not a number. Only a readable one becomes an
+    /// `install_size`; an unreadable one leaves the key out (quick 261204-qz4).
     pub size_on_disk: String,
     pub buildid: Option<String>,
     pub source: AcfSource,
@@ -87,22 +91,28 @@ pub(crate) fn js_number(raw: &str) -> Option<f64> {
     t.parse::<f64>().ok()
 }
 
-/// `sizeOnDiskBytes`: anything that is not a finite, non-negative number counts as 0 bytes.
-pub fn size_on_disk_bytes(raw: &str) -> f64 {
-    match js_number(raw) {
-        Some(n) if n.is_finite() && n >= 0.0 => n,
-        _ => 0.0,
+/// The bytes a `SizeOnDisk` reads as. An unreadable size (after trimming whitespace and U+FEFF: empty,
+/// not a number, not finite, or negative) is `None`, and is withheld, never recorded as `0 B` (quick
+/// 261204-qz4). A real `0` is `Some(0.0)`.
+pub fn size_on_disk_bytes(raw: &str) -> Option<f64> {
+    let t = raw.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    if t.is_empty() {
+        return None;
+    }
+    match js_number(t) {
+        Some(n) if n.is_finite() && n >= 0.0 => Some(n),
+        _ => None,
     }
 }
 
-/// The `install` object an ACF's facts make, keys in the order the TS spread writes them.
+/// The `install` object an ACF's facts make, keys in the order the TS spread writes them. `install_size`
+/// is written only for a readable size (quick 261204-qz4).
 pub(crate) fn install_object(fields: &InstallFields, host: HostPlatform) -> Json {
     let mut install = Obj::new();
     install.insert_js("install_path", Json::Str(fields.install_path.clone()));
-    install.insert_js(
-        "install_size",
-        Json::Str(format_file_size(size_on_disk_bytes(&fields.size_on_disk))),
-    );
+    if let Some(bytes) = size_on_disk_bytes(&fields.size_on_disk) {
+        install.insert_js("install_size", Json::Str(format_file_size(bytes)));
+    }
     install.insert_js(
         "platform",
         Json::Str(install_platform_for_source(fields.source, host).to_string()),
@@ -175,6 +185,17 @@ pub(crate) fn write_installed(entry: &mut Obj, install: Json) {
 pub(crate) fn write_cleared(entry: &mut Obj) {
     entry.insert_js("is_installed", Json::Bool(false));
     entry.insert_js("install", Json::Obj(Obj::new()));
+}
+
+/// `{...existing, is_installed: false, install: {steamResumePending: true}}`: the install-state diff's clear
+/// of an entry whose native manifest exists but is not fully installed (an update killed mid-download).
+/// It keeps the marker the boot surface sets from that same manifest, so the resume offer survives the
+/// diff (quick 261204-wqi). The ACF facts and the other three resume keys go, as with [`write_cleared`].
+pub(crate) fn write_cleared_resumable(entry: &mut Obj) {
+    let mut install = Obj::new();
+    install.insert_js("steamResumePending", Json::Bool(true));
+    entry.insert_js("is_installed", Json::Bool(false));
+    entry.insert_js("install", Json::Obj(install));
 }
 
 impl Owner {
@@ -252,13 +273,23 @@ pub enum ResumeOp {
     /// `markSteamInstallIncomplete`: `is_installed: false` and `steamResumePending: true`.
     MarkIncomplete,
     /// The up-front clear of `resumeInterruptedSteamInstall`: `steamResumePending: false`, pushed and
-    /// never persisted (a copied quirk, D-20, filed). A no-op when the entry is not pending.
+    /// written to the library on the coalescing schedule, so a window reload or a restart reads what the
+    /// click left (the TS pushed it and never wrote it: the delta of `golden/resume`, quick 261203-chy). A
+    /// no-op when the entry is not pending. The marker's end is this, [`ResumeOp::ClearUnbacked`], an install
+    /// op or [`ResumeOp::Clear`]; a restart surfaces a really interrupted install again, because the manifest
+    /// or the breadcrumb is evidence.
     ClearPending,
     /// The boot surface of `init()`: `install.steamResumePending: true` on an entry whose install was
     /// interrupted (a breadcrumb, or a manifest that is not fully installed). The entry is pushed every
-    /// time, even when it already says so, and never persisted (a copied quirk, D-20, filed): `is_installed`
-    /// is left alone, so an interrupted update stays installed.
+    /// time, even when it already says so, and the marker is on disk after the coalescing window (the TS
+    /// never wrote it). `is_installed` is left alone, so an interrupted update stays installed. A marker
+    /// nothing backs any more is ended by [`ResumeOp::ClearUnbacked`] at the next boot.
     Surface,
+    /// The boot pass's end of a marker: `steamResumePending: false` on an entry whose marker nothing
+    /// backs ([`marker_is_unbacked`]), and a no-op on any other, which is checked inside the edit under
+    /// the owner's lock (an install started right after the pass selected the entry has written its
+    /// breadcrumb by then). Only [`Owner::reconcile_with`]'s boot pass runs it; it has no wire form.
+    ClearUnbacked,
 }
 
 impl ResumeOp {
@@ -266,8 +297,11 @@ impl ResumeOp {
     fn persist_class(&self) -> PersistClass {
         match self {
             ResumeOp::MarkStarted { .. } => PersistClass::Immediate,
-            ResumeOp::Clear | ResumeOp::MarkIncomplete => PersistClass::Coalesced,
-            ResumeOp::ClearPending | ResumeOp::Surface => PersistClass::Skip,
+            ResumeOp::Clear
+            | ResumeOp::MarkIncomplete
+            | ResumeOp::ClearUnbacked
+            | ResumeOp::ClearPending
+            | ResumeOp::Surface => PersistClass::Coalesced,
         }
     }
 }
@@ -277,6 +311,21 @@ fn truthy(value: Option<&Json>) -> bool {
     match value {
         Some(Json::Bool(b)) => *b,
         Some(Json::Str(s)) => !s.is_empty(),
+        _ => false,
+    }
+}
+
+/// A resume marker nothing on this entry backs: `steamResumePending` is set and neither directory key of
+/// the install-start breadcrumb is. A manifest that is not fully installed, or a live install, backs a
+/// marker too, but those are not on the entry: the boot pass checks the scan and the live installs, and
+/// this is the half that is. One predicate, so the boot pass's selection and the edit cannot disagree.
+pub(crate) fn marker_is_unbacked(entry: &Obj) -> bool {
+    match entry.get("install") {
+        Some(Json::Obj(install)) => {
+            truthy(install.get("steamResumePending"))
+                && !truthy(install.get("steamResumeTargetSteamappsDir"))
+                && !truthy(install.get("steamResumeInstalldir"))
+        }
         _ => false,
     }
 }
@@ -353,7 +402,25 @@ impl Owner {
                 install_obj_mut(entry).insert_js("steamResumePending", Json::Bool(true));
                 true
             }
+            ResumeOp::ClearUnbacked => {
+                if !marker_is_unbacked(entry) {
+                    return false;
+                }
+                install_obj_mut(entry).insert_js("steamResumePending", Json::Bool(false));
+                true
+            }
         })
+    }
+
+    /// The appIds whose resume marker nothing on the entry backs ([`marker_is_unbacked`]), in library
+    /// order. The boot pass narrows it by the scan and the live installs, which are not on the entry.
+    pub(crate) fn unbacked_marker_app_ids(&self) -> Vec<String> {
+        let st = self.inner.lock();
+        st.entries
+            .iter()
+            .filter(|(_, slot)| slot.entry.as_object().is_some_and(marker_is_unbacked))
+            .map(|(app_id, _)| app_id.clone())
+            .collect()
     }
 
     /// The appIds whose install-start breadcrumb is present (both `steamResumeInstalldir` and
@@ -577,11 +644,35 @@ mod tests {
             write_cleared(&mut cleared);
             assert_outside_group_untouched(&before, &cleared, "install_clear");
             assert_eq!(cleared.get("is_installed"), Some(&Json::Bool(false)));
-            // The one named exception: `install: {}` drops the resume keys inside `install`.
+            // The two named exceptions inside `install`: `install: {}` drops the resume keys, and the
+            // resumable clear below keeps exactly `steamResumePending: true`.
             assert_eq!(cleared.get("install"), Some(&Json::Obj(Obj::new())));
             for key in INSTALL_GROUP_KEYS {
                 if let Some(at) = position(&before, key) {
                     assert_eq!(position(&cleared, key), Some(at), "{key} moved");
+                }
+            }
+
+            let mut resumable = before.clone();
+            write_cleared_resumable(&mut resumable);
+            assert_outside_group_untouched(&before, &resumable, "install_clear_resumable");
+            assert_eq!(
+                resumable.get("is_installed"),
+                Some(&Json::Bool(false)),
+                "round {round}"
+            );
+            // The ACF facts and the other three resume keys go; the marker stays, alone.
+            let mut marker = Obj::new();
+            marker.insert_js("steamResumePending", Json::Bool(true));
+            assert_eq!(
+                resumable.get("install"),
+                Some(&Json::Obj(marker)),
+                "round {round}"
+            );
+            for key in INSTALL_GROUP_KEYS {
+                match position(&before, key) {
+                    Some(at) => assert_eq!(position(&resumable, key), Some(at), "{key} moved"),
+                    None => assert!(position(&resumable, key).is_some_and(|p| p >= before.len())),
                 }
             }
         }
@@ -623,10 +714,11 @@ mod tests {
     }
 
     #[test]
-    fn a_size_that_is_not_a_number_is_zero_bytes() {
+    fn an_unreadable_size_is_no_size() {
         for raw in [
             "",
             "  ",
+            "\u{feff}",
             "abc",
             "-5",
             "NaN",
@@ -635,13 +727,36 @@ mod tests {
             "1e999",
             "0x",
         ] {
-            assert_eq!(size_on_disk_bytes(raw), 0.0, "{raw:?}");
+            assert_eq!(size_on_disk_bytes(raw), None, "{raw:?}");
         }
-        assert_eq!(size_on_disk_bytes("1048576"), 1_048_576.0);
-        assert_eq!(size_on_disk_bytes(" 12 "), 12.0);
-        assert_eq!(size_on_disk_bytes("1e3"), 1000.0);
-        assert_eq!(size_on_disk_bytes("0x10"), 16.0);
-        assert_eq!(size_on_disk_bytes("0"), 0.0);
+        assert_eq!(size_on_disk_bytes("1048576"), Some(1_048_576.0));
+        assert_eq!(size_on_disk_bytes(" 12 "), Some(12.0));
+        assert_eq!(size_on_disk_bytes("1e3"), Some(1000.0));
+        assert_eq!(size_on_disk_bytes("0x10"), Some(16.0));
+        assert_eq!(size_on_disk_bytes("0"), Some(0.0));
+        assert_eq!(size_on_disk_bytes(" 0 "), Some(0.0));
+    }
+
+    #[test]
+    fn the_install_object_withholds_an_unreadable_size() {
+        let with_size = |raw: &str| InstallFields {
+            install_path: "/p".to_string(),
+            size_on_disk: raw.to_string(),
+            buildid: Some("77".to_string()),
+            source: AcfSource::Native,
+        };
+        for raw in ["", "not-a-number", "-5", "\u{feff}"] {
+            let Json::Obj(o) = install_object(&with_size(raw), HostPlatform::Mac) else {
+                panic!("not an object")
+            };
+            let keys: Vec<&str> = o.iter().map(|(k, _)| k.as_str()).collect();
+            assert_eq!(keys, ["install_path", "platform", "version"], "{raw:?}");
+        }
+        // A real 0 is still 0 B.
+        let Json::Obj(o) = install_object(&with_size("0"), HostPlatform::Mac) else {
+            panic!("not an object")
+        };
+        assert_eq!(o.get("install_size"), Some(&Json::Str("0 B".to_string())));
     }
 
     #[test]

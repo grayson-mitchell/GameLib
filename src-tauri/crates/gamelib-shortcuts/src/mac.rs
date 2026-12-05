@@ -131,7 +131,7 @@ fn info_plist(with_icon: bool) -> String {
 /// to `'` (`src/backend/protocol.ts:172-173`, `url.searchParams.get`). This is a deliberate
 /// divergence from the TS bytes, recorded in `tests/fixtures/golden/text/deltas.json`; the shared
 /// encoder itself is unchanged because the Windows `.lnk` goldens pin it.
-fn run_sh_url(app_name: &str, runner: &str) -> String {
+pub(crate) fn run_sh_url(app_name: &str, runner: &str) -> String {
     launch_url(app_name, runner, true).replace('\'', "%27")
 }
 

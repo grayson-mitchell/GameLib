@@ -13,6 +13,10 @@
 //! write and a poll burst is one write.
 //!
 //! - [`PersistClass::Immediate`] writes before the op returns.
+//! - A [`PersistClass::Coalesced`] change that arrives after the shutdown token is cancelled writes before
+//!   its op returns too (`Owner::after_op`): the coalescer ends with the token while the sidecar, a source
+//!   of changes, lives until the children stage of the exit, so a late change would hold the pending
+//!   registrant to the drain deadline and still lose its bytes.
 //! - [`PersistClass::Skip`] never marks the store dirty.
 //! - A pending write holds a `gamelib_core::shutdown::global()` registrant from the change until the
 //!   bytes land, so the exit waits for it. The registrant is released when a write fails, so a store that
@@ -71,7 +75,8 @@ pub enum PersistClass {
     Immediate,
     /// Marks the store dirty; the coalescer writes it once the window closes.
     Coalesced,
-    /// Pushed to the renderer, never persisted (the TS sites that push without a store write).
+    /// Pushed to the renderer, never persisted. No op of the owner uses it any more (every op that pushes
+    /// also writes); it is what the tests load a library with (`replace_entries`).
     Skip,
 }
 

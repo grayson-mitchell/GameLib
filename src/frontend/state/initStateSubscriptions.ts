@@ -41,7 +41,10 @@ import useSettingsState, {
   registerSettingsSideEffects,
   wasFocusRowPickedThisSession
 } from './settingsState'
-import useAuthState, { readInitialAuth } from './authState'
+import useAuthState, {
+  readInitialAuth,
+  registerSignInFlagFollower
+} from './authState'
 import useLibraryState, {
   readInitialLibrary,
   registerLibrarySideEffects,
@@ -270,6 +273,9 @@ export function initStateSubscriptions(): void {
   registerLibrarySideEffects()
   // After (1): the followers seed from the snapshot values `readInitialLibrary` just derived from.
   registerLibraryStoreFollowers()
+  // Seeds from the hydrated snapshot; redraws the sign-in surfaces when an expiry flag lands after its
+  // outcome (quick 261203-qar).
+  registerSignInFlagFollower()
   registerSleepAssertionSubscriber()
 }
 
@@ -394,9 +400,11 @@ function registerAuthListeners(): void {
     auth.applyHumbleAuthState(humbleState)
   )
 
-  // 49-07 (D-08): the sidecar writes the persisted expiry flags BEFORE it
-  // publishes, so a re-arm off this push reads fresh flags. Sanitised inside
-  // applySignInProbeOutcomes (T-49-20).
+  // 49-07 (D-08): this push can reach the renderer before the persisted expiry
+  // flags it goes with (the shell announces a flag only after persisting it,
+  // 85-17), so a redraw or re-arm off it may read the old flags;
+  // registerSignInFlagFollower re-publishes the map and re-arms when they land
+  // (quick 261203-qar). Sanitised inside applySignInProbeOutcomes (T-49-20).
   window.api.handleSignInProbeOutcomes((_e, { outcomes }) =>
     auth.applySignInProbeOutcomes(outcomes)
   )

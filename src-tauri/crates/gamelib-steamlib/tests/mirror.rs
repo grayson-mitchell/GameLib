@@ -212,7 +212,7 @@ async fn session_and_update_ops_put_their_changes_in_the_frame() {
     let observed = owner.update_observe(&UpdateObservation {
         app_id: "1".to_string(),
         kind: UpdateKind::Registered,
-        candidate,
+        candidate: Some(candidate),
         pics: PicsInput::NotAsked,
         steam_not_running: false,
         force: false,

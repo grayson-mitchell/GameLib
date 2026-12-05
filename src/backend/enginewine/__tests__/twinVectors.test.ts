@@ -47,7 +47,7 @@ import {
   writeFileSync
 } from 'fs'
 import { tmpdir } from 'os'
-import { dirname, join } from 'path'
+import { dirname, join, sep } from 'path'
 import {
   ENGINE_PINS,
   buildFallbackGameSettings,
@@ -662,5 +662,66 @@ describe('twin vectors (override_twin.json)', () => {
     expect(parseEngineOverride(value)).toBe(pinned.expected)
     expect(parseEngineOverride(value)).not.toBe('automatic')
     expect(parseEngineOverride(`${String(value)}x`)).toBe('automatic')
+  })
+})
+
+// Quick 261204-7jd: `isInside` compares path segments, with its Rust owner `bottles::paths::is_inside`. No
+// `bottle_twin.json` vector holds a two-dot segment, and the bottle replays above are unix-shaped, so this temp
+// tree pins the rule through the marker view on every host.
+describe('the marker views keep a wineserver under a directory named like ..x (quick 261204-7jd)', () => {
+  let home: string
+  let root: string
+  let ctx: Pick<BottleReadContext, 'paths' | 'fallback'>
+
+  beforeEach(() => {
+    home = realpathSync(mkdtempSync(join(tmpdir(), 'gamelib-twin-dots-')))
+    root = join(home, 'engines')
+    ctx = {
+      paths: { userHome: home },
+      fallback: {
+        pinnedEngineRoot: () => root,
+        isPinnedEngineInstalled: () => true
+      }
+    }
+  })
+
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true })
+  })
+
+  function writeMarker(wineserverBin: string): void {
+    const bottleDir = getBottleDir({ userHome: home }, 'b1')
+    mkdirSync(bottleDir, { recursive: true })
+    writeFileSync(
+      join(bottleDir, '.gamelib-engine.json'),
+      JSON.stringify({
+        kind: 'pinned',
+        id: ENGINE_PINS.current.id,
+        wineserverBin
+      })
+    )
+  }
+
+  it('keeps a wineserver under <root>/..x', () => {
+    const wineserverBin = join(root, '..x', 'bin', 'wineserver')
+    writeMarker(wineserverBin)
+    expect(readBottleEngineMarkerSummary(ctx, 'b1')?.pinWineserverBin).toBe(
+      wineserverBin
+    )
+  })
+
+  it('control: drops one reached through a .. segment', () => {
+    // Joined by hand so the `..` survives into the marker.
+    writeMarker([root, '..', 'elsewhere', 'wineserver'].join(sep))
+    expect(
+      readBottleEngineMarkerSummary(ctx, 'b1')?.pinWineserverBin
+    ).toBeNull()
+  })
+
+  it("control: drops one in a sibling that shares the root's prefix", () => {
+    writeMarker(join(root + '-evil', 'wineserver'))
+    expect(
+      readBottleEngineMarkerSummary(ctx, 'b1')?.pinWineserverBin
+    ).toBeNull()
   })
 })

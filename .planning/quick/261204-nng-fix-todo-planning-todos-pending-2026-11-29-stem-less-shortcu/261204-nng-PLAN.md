@@ -1,0 +1,316 @@
+---
+phase: quick-261204-nng
+plan: 01
+type: execute
+wave: 1
+depends_on: []
+files_modified:
+  - src-tauri/crates/gamelib-shortcuts/src/paths.rs
+  - src-tauri/crates/gamelib-shortcuts/src/proof.rs
+  - src-tauri/crates/gamelib-shortcuts/src/remove.rs
+  - src-tauri/crates/gamelib-shortcuts/src/linux.rs
+  - src-tauri/crates/gamelib-shortcuts/src/mac.rs
+  - src-tauri/crates/gamelib-shortcuts/src/lib.rs
+  - src-tauri/crates/gamelib-shortcuts/tests/remove.rs
+  - .planning/todos/pending/2026-11-29-stem-less-shortcut-files-written-before-261129-cn1-are-never-removed.md
+  - .planning/todos/completed/2026-11-29-stem-less-shortcut-files-written-before-261129-cn1-are-never-removed.md
+files_deleted:
+  - .planning/todos/pending/2026-11-29-stem-less-shortcut-files-written-before-261129-cn1-are-never-removed.md
+autonomous: true
+requirements: ["quick:261204-nng"]
+
+estimate:
+  # T1 tracer 35k (legacy paths + shared trust roots, the Linux attribution proof, the op wiring, the Linux op
+  # tests seeded from the TS golden, first crate test build) + T2 35k (the .lnk and bundle proofs, the macOS
+  # Desktop link rule, the three reserved-con goldens replayed un-renamed with negative arms, the Windows plan
+  # equality test, the macOS notice, full crate + clippy) + T3 8k (todo move, Resolution, planning-gates,
+  # graphify). estimate-calibration not run in quick-batch mode: factor 1, 0 samples.
+  tokens: 78000
+  raw_tokens: 78000
+  tasks: 3
+  confidence: low
+
+must_haves:
+  truths:
+    - "For a game whose title is non-empty and sanitizes to nothing (CON, NUL.txt, '...'), `shortcuts_remove` deletes the stem-less `.desktop`, `.lnk` or `.app` the code before quick 261129-cn1 wrote, and on macOS the stem-less Desktop link to the stem-less bundle, when the file holds the launch URL a GameLib build wrote for this game's app name AND runner"
+    - "A stem-less file that names another app name, a prefix of this app name, another runner, or that is not provably GameLib's, unreadable, oversized or a link (except the macOS Desktop link rule) stays byte-for-byte where it is and is reported in neither `removed` nor `refused`, so the notice is not the failure notice"
+    - "`shortcuts_exist` and the op's `existsAfter` never count a stem-less file: they answer from the app-name paths alone, exactly as after quick 261129-cn1"
+    - "A game whose title survives sanitizing never looks at a stem-less path, even one that holds its own launch URL"
+    - "Every legacy delete goes through `gamelib-safety` `remove_tree` with the shell-supplied folder as its trust root (the same roots `remove::plan` uses), and no proof follows a link"
+    - "The three TS-recorded removal goldens `{darwin,linux,win32}-created-both-reserved-con`, seeded with their literal stem-less trees (no stem delta), end in the TS's own `after` (empty) when removed for `conapp`/`legendary`, and stay unchanged for `otherapp` and for runner `gog`"
+    - "The todo is in `.planning/todos/completed/` with a Resolution section and `pnpm planning-gates` passes"
+  artifacts:
+    - path: "src-tauri/crates/gamelib-shortcuts/src/paths.rs"
+      provides: "`legacy_stemless_files(platform, paths, title, windows_desktop)`: the stem-less pair, only for a non-empty title that sanitizes to nothing, laid out by the same per-platform code as `shortcut_files`"
+      contains: "pub fn legacy_stemless_files"
+    - path: "src-tauri/crates/gamelib-shortcuts/src/proof.rs"
+      provides: "`desktop_file_names_game`, `lnk_names_game`, `bundle_names_game`: GameLib's proof plus the exact launch URL for one app name and runner"
+      contains: "pub fn desktop_file_names_game"
+    - path: "src-tauri/crates/gamelib-shortcuts/src/remove.rs"
+      provides: "`legacy_plan`, `remove_legacy_files`, `LegacyOutcome`, and their wiring into `shortcuts_remove`"
+      contains: "pub fn remove_legacy_files"
+    - path: "src-tauri/crates/gamelib-shortcuts/tests/remove.rs"
+      provides: "the Linux op tests seeded from the TS golden, the un-renamed reserved-con replays with negative arms, the Windows legacy plan equality and the macOS notice test"
+      contains: "the_reserved_con_goldens_remove_the_typescripts_stemless_tree_for_their_own_game"
+  key_links:
+    - from: "src-tauri/crates/gamelib-shortcuts/src/remove.rs shortcuts_remove"
+      to: "remove::remove_legacy_files"
+      via: "the game's app name and runner, after `remove_shortcut_files`, merged into `removed`/`refused`; `exists_after` untouched"
+      pattern: "remove_legacy_files\\("
+    - from: "src-tauri/crates/gamelib-shortcuts/src/remove.rs legacy_plan"
+      to: "paths::legacy_stemless_files"
+      via: "the same trust roots `plan` uses, through one shared helper"
+      pattern: "legacy_stemless_files\\("
+    - from: "src-tauri/crates/gamelib-shortcuts/src/proof.rs *_names_game"
+      to: "launch_url::launch_url, linux::exec_launch_arg, mac::run_sh_url"
+      via: "the URL regenerated by the writers' own encoders for every era, compared exactly"
+      pattern: "exec_launch_arg|run_sh_url"
+---
+
+<objective>
+Close `.planning/todos/pending/2026-11-29-stem-less-shortcut-files-written-before-261129-cn1-are-never-removed.md`.
+
+Before quick 261129-cn1, a game whose title sanitizes to nothing had its shortcuts written stem-less
+(`<Desktop>/.desktop`, `<home>/.local/share/applications/.desktop`, `<Desktop>\.lnk`,
+`<AppData>\Microsoft\Windows\Start Menu\Programs\.lnk`, `<home>/Desktop/.app`, `<home>/Applications/.app`). Since cn1
+those games name their files by the app name, so Remove never looks at the old file again and it stays.
+
+Following the todo's Direction: Remove also considers the legacy stem-less path, but deletes it only when the proof
+attributes its content to THIS game. A stem-less file may hold another game's shortcut (two such games shared one), and
+deleting it would bring back the defect cn1 fixed. `shortcuts_exist` does not count it. A file the proof cannot attribute
+stays where it is.
+
+Claude's discretion, recorded here so the executor does not re-decide it:
+- **Attribution is app name AND runner, compared exactly against the URL regenerated by the crate's own writers.**
+  App names are unique only within a store (GOG and Steam both use numeric ids), so the runner pins the store. The
+  proof rebuilds every URL form a GameLib build wrote for `(app_name, runner)` and compares exact text; it never
+  parses a URL loosely. This is narrower than "app name" alone, so it can only leave more files in place.
+- **Only a non-empty title that sanitizes to nothing gets a legacy path.** Those are the only games the old code
+  ever wrote a stem-less file for. Every other game's remove looks at exactly the paths it looked at before.
+- **An unattributed legacy file is reported in neither `removed` nor `refused`.** `refused` means "this game's
+  shortcut is still there", and it would turn the notice into the failure notice for a file that is not this
+  game's. One fixed-phrase note goes to the log instead, with no path and no app name.
+- **A legacy file that is attributed but cannot be deleted goes into `refused`**, as an unremovable proven item
+  already does.
+- **The macOS stem-less Desktop link** counts as this game's only when it is a symlink whose target is exactly
+  `<home>/Applications/.app` AND that bundle names this game, judged before the bundle is deleted. A dangling
+  legacy link cannot be attributed and stays.
+
+Purpose: a user who added a shortcut for such a game before cn1 can remove it again, and no other game's file is touched.
+Output: the legacy path pair, three app-name proofs, the legacy removal wired into `shortcuts_remove`, tests on every
+platform the crate's seams reach, and the todo closed.
+
+Execution host: inline on main, serial, on Windows. CI is ubuntu-only.
+- Runnable here: `cargo test -p gamelib-shortcuts` (all targets), `cargo clippy`, `cargo fmt --check`,
+  `pnpm planning-gates`, `graphify update .`.
+- Every Linux and Windows arm is testable on this host: `.desktop` and `.lnk` paths are joined under real temp
+  folders (the Linux arm by string concatenation, which Windows accepts; the Windows arm in the tests through a
+  layout of real temp folders, as `tests/remove.rs` `windows_layout` already does).
+- The macOS arms are testable here too (bundles are plain directories), except where a symlink is needed. This
+  Windows account could make symlinks at quick 261129-cn1, so expect no skips; if it cannot, the tests skip and say
+  so on stderr, and on CI a host that cannot link panics (`gamelib_testutil::require_link`). Report the skip counts
+  the tests print.
+- Before Task 1, run `cd src-tauri && cargo test -p gamelib-shortcuts` once on the untouched tree and record any
+  failure already red on this host. A failure present at baseline is not this plan's.
+- The working tree holds unrelated uncommitted changes (`gamelib-steamlib/tests/boot_bounds.rs`, a TS test, other
+  quick directories). Stage only this plan's paths by name; never `git add -A` or `git add .`.
+</objective>
+
+<execution_context>
+@~/.claude/gsd-core/workflows/execute-plan.md
+@~/.claude/gsd-core/templates/summary.md
+</execution_context>
+
+<context>
+@.planning/STATE.md
+@./CLAUDE.md
+@.planning/todos/pending/2026-11-29-stem-less-shortcut-files-written-before-261129-cn1-are-never-removed.md
+@.planning/quick/261129-cn1-fix-the-todo-at-planning-todos-pending-2026-11-24-shortcut-t/261129-cn1-SUMMARY.md
+@src-tauri/crates/gamelib-shortcuts/src/remove.rs
+@src-tauri/crates/gamelib-shortcuts/src/proof.rs
+@src-tauri/crates/gamelib-shortcuts/src/paths.rs
+
+Facts measured at planning time (HEAD 8e09aaf01), so the executor does not re-derive them:
+
+- `remove.rs`: `plan(platform, paths, title, app_name, windows_desktop) -> Planned` at line 74 computes the trust
+  roots inline (Mac `<home>/Desktop` and `<home>/Applications`; Linux `paths.linux_desktop()` and
+  `<home>/.local/share/applications`; Windows the registry Desktop and `<appData>\Microsoft\Windows\Start Menu\Programs`).
+  `enum Verdict { Absent, Ours, Unproven }` line 113, `judge` line 123, `delete_proven` line 145 (the one
+  `remove_tree` call), `FilesOutcome { removed, refused }` line 166, `remove_shortcut_files` line 174 (Desktop first,
+  judged against the menu bundle). `shortcuts_remove` line 198: `nothing_to_do = is_dlc || title.is_empty()`,
+  `had_desktop_item` (Mac only, snapshot before removal), the "left in place" note when `refused` is non-empty, then
+  `exists_after` from `shortcuts_exist_at` and `notice::remove_notice(platform, had_desktop_item, exists_after)`.
+  `remove.rs` has no unit-test module; its tests live in `tests/remove.rs`.
+- `paths.rs`: `shortcut_stem` line 25, `shortcut_files` line 42, whose match arms build the per-platform pair from a
+  stem. Linux and Windows arms concatenate strings; Mac joins under `user_home`.
+- `proof.rs`: `read_regular_bytes` (line 46) and `read_regular_file` (line 61) refuse links, non-files and anything
+  over `MAX_PROOF_BYTES` (64 KiB). `is_gamelib_bundle` line 80, `is_gamelib_desktop_link` line 98,
+  `is_gamelib_desktop_file` line 108, `is_gamelib_lnk` line 130. Test helpers in its `mod tests`: `bundle_with`,
+  `utf16le`, `link`, `SCRIPT`, `PLIST`, `DESKTOP_FILE`, `ELECTRON_ERA_LNK_HEX` (a real Electron-era `.lnk` for
+  `plainapp`/`legendary`).
+- The URL forms a GameLib build wrote, per file kind:
+  - Linux `.desktop` `Exec=` line: the TS and the Rust before quick 261128-r51 wrote
+    `Exec=xdg-open ` + `launch_url(app, runner, false)` (raw, unquoted); since r51 `desktop_entry` writes
+    `Exec=xdg-open ` + `exec_launch_arg(app, runner)` (`linux.rs` line 60, private: the encoded URL with every `%`
+    doubled, in double quotes). Both are whole lines.
+  - macOS `run.sh`: the URL single-quoted. The TS wrote `launch_url(app, runner, true)`; the Rust writes
+    `run_sh_url(app, runner)` (`mac.rs` line 134, private: the same with `'` as `%27`).
+  - Windows `.lnk`, UTF-16LE: the Tauri builds' argument `launch_url(app, runner, true)` (unquoted, later quoted);
+    the Electron builds' link target, the same URL with `gamelib://launch/?` in place of `gamelib://launch?`.
+    In a real `.lnk` the arguments string is followed by the next StringData field's 2-byte length, which can read
+    as a letter or digit, so a trailing-boundary check after the runner would give false negatives. None is needed:
+    the app name is delimited by `&runner=` (the encoder escapes `&`), and the runner set has no entry that is a
+    prefix of another.
+- `launch_url::launch_url(app_name, runner, encode)` is pub. `lib.rs` line 53: `const RUNNERS: &[&str] =
+  &["gog", "legendary", "nile", "sideload", "steam"]` (private). The TS `Runner` type
+  (`src/common/types.ts` line 22) is the same five. `shortcuts_exist` and `shortcuts_add` validate the runner
+  against `RUNNERS`; `shortcuts_remove` does NOT, so the legacy proofs must check it themselves.
+- The removal goldens already hold the TS's real stem-less trees, app name `conapp`, runner `legendary`:
+  - `linux-created-both-reserved-con.json`: `Desktop/.desktop` and `.local/share/applications/.desktop`, each
+    `[Desktop Entry]` with `Exec=xdg-open gamelib://launch?appName=conapp&runner=legendary`.
+  - `win32-created-both-reserved-con.json` (`registryDesktop: true`): `Desktop/.lnk` and
+    `AppData/Roaming/Microsoft/Windows/Start Menu/Programs/.lnk`, marker text
+    `GAMELIB-LNK "gamelib://launch?appName=conapp&runner=legendary"`, which `seeded_bytes` writes as UTF-16LE.
+  - `darwin-created-both-reserved-con.json`: `Applications/.app/Contents/{Info.plist,MacOS/run.sh}` with
+    `'gamelib://launch?appName=conapp&runner=legendary'`, and `Desktop/.app` a symlink to `<HOME>/Applications/.app`.
+  - Each has `after: []`. Today they replay only through `common::with_stem_delta` (renamed to `conapp.<ext>`); the
+    raw case values from `remove_cases()` are the literal TS trees, so no new fixture file is needed.
+- `tests/remove.rs` helpers to reuse: `remove_cases` (63), `Profile` (107), `seed` (160, returns false when it cannot
+  link), `snapshot` (203), `expected_tree` (233), `entries` (253), `windows_layout` (271, builds the name from
+  `shortcut_stem`), `the_windows_plan_is_the_layout_the_replay_builds` (512, `#[cfg(windows)]`), `ctx_for` (544),
+  `remove_args` (558, hard-codes `plainapp`/`legendary`), `run` (568, dispatches `shortcuts_remove`), `strings` (574),
+  the Linux op test (783) for shape. `shortcuts_exist` dispatch args are `{appName, runner, title}`.
+- `notice::remove_notice` (`notice.rs` line 78): `exists_after` true gives `REMOVE_FAILED`; else Mac with a Desktop
+  item `REMOVED_MAC_DESKTOP`, Mac without `REMOVED_MAC`, otherwise `REMOVED`. Only `existsAfter` is read by the TS
+  (`src/backend/sidecar/shortcutsResolvers.ts`), so adding paths to `removed` changes no caller.
+- Formatter: every source path written is a `.rs` file. `npx prettier --file-info
+  src-tauri/crates/gamelib-shortcuts/src/remove.rs` reports `{ "ignored": false, "inferredParser": null }` (measured
+  2026-12-04), so `npx prettier --check` on it errors with "No parser could be inferred" and can prove nothing. The
+  todo paths under `.planning/` report `{ "ignored": true, "inferredParser": null }`. So no path here can carry a
+  meaningful prettier check; per the repo convention the verify blocks say so and run rustfmt instead. Baseline:
+  `cargo fmt -p gamelib-shortcuts --check` exits 0 (quick 261129-cn1).
+- No sibling item in batch 261204-nnd touches `gamelib-shortcuts`, so `depends_on` is empty.
+</context>
+
+<tasks>
+
+<task type="tracer" tdd="true">
+  <name>Task 1 (tracer): the Linux stem-less `.desktop` of this game is removed through the op, end to end, and never counted by exists</name>
+  <files>src-tauri/crates/gamelib-shortcuts/src/paths.rs, src-tauri/crates/gamelib-shortcuts/src/proof.rs, src-tauri/crates/gamelib-shortcuts/src/remove.rs, src-tauri/crates/gamelib-shortcuts/src/linux.rs, src-tauri/crates/gamelib-shortcuts/src/lib.rs, src-tauri/crates/gamelib-shortcuts/tests/remove.rs</files>
+  <behavior>
+    - Op, Platform::Linux, any host (tests/remove.rs): seed the literal `before` tree of `linux-created-both-reserved-con` (no stem delta). `shortcuts_exist {appName: "conapp", runner: "legendary", title: "CON"}` answers false. `shortcuts_remove {game: CON/conapp/legendary, notify: true}` deletes both `.desktop` files; `removed` is exactly those two paths, `refused` is empty, `existsAfter` is false, and the one notice is `notice::REMOVED`. RED before the change: both files stay and `removed` is empty.
+    - Same seeded tree, removed for app name `otherapp` (runner legendary), and separately for `conapp` with runner `gog`: both files byte-identical afterwards (`snapshot` before == after), `removed` and `refused` empty, `existsAfter` false, the notice is `REMOVED` (not `REMOVE_FAILED`).
+    - A game whose title survives sanitizing ("Plain Game", `plainapp`), with `<Desktop>/.desktop` holding `plainapp`'s own legacy Exec line: its remove leaves that file byte-identical and reports nothing about it.
+    - Both an app-name file `<Desktop>/conapp.desktop` (written by `linux::write_desktop_file`) and the legacy pair present for conapp: one remove deletes all three, `removed` lists all three.
+    - `paths::legacy_stemless_files`: title "CON" gives Linux `(<desktop>/.desktop, <home>/.local/share/applications/.desktop)`, Windows with a registry Desktop `(<desk>\.lnk, <appData>\Microsoft\Windows\Start Menu\Programs\.lnk)`, Windows without one `(None, <menu>\.lnk)`, Mac `(<home>/Desktop/.app, <home>/Applications/.app)`. Titles "...", "NUL.txt" and "<>|" give the same; "G" and "" give `(None, None)` on every platform. The existing `shortcut_files` tests stay green unchanged.
+    - `proof::desktop_file_names_game`: the golden's TS text names (`conapp`, `legendary`) and not (`otherapp`, `legendary`), (`conap`, `legendary`), (`conapp2`, `legendary`), (`conapp`, `gog`), (`conapp`, `l`), (`""`, `legendary`), (`conapp`, `""`). The quoted form `linux::desktop_entry("CON", app, "legendary", None)` names `app` for `conapp` and for `a b%c` (the `%%`-doubled encoding), and not `a b%c2`. A file holding the exact Exec line but no `[Desktop Entry]` header, a symlink to a proven file, and an indented or commented Exec line are all false.
+    - `lib.rs`: a unit test asserts no entry of `RUNNERS` is a prefix of another (the property the `.lnk` proof in Task 2 relies on).
+  </behavior>
+  <action>
+Step 0 (RED, before touching src): in `tests/remove.rs` add a helper `remove_args_for(title, app_name, runner, notify)` beside `remove_args` (same JSON shape, `canAddSteamShortcut: true`, `isDlc: false`) and an `exist_args(app_name, runner, title)` helper, then add `#[tokio::test] a_stemless_desktop_file_of_this_game_is_removed_and_never_counted_by_exists` covering the first behaviour bullet. Seed through `seed(&profile, &entries(&remove_cases()["linux-created-both-reserved-con"], "before"))`, never through `common::with_stem_delta`, so the TS's own bytes are on disk. Run it and confirm it FAILS on the current code (both files stay). Keep it in Task 1's commit unless the TDD gate asks for a separate RED commit.
+
+Step 1, the path (paths.rs). Move the body of `shortcut_files`'s platform match into a private `fn files_named(platform, paths, stem: &str, windows_desktop) -> (Option<PathBuf>, Option<PathBuf>)` and have `shortcut_files` call it with the computed stem, so its answer is byte-identical. Add `pub fn legacy_stemless_files(platform, paths, title: &str, windows_desktop: Option<&Path>) -> (Option<PathBuf>, Option<PathBuf>)`: `(None, None)` unless `title` is non-empty and `sanitize_filename(title)` is empty, otherwise `files_named(.., "", ..)`. Doc it as the pair the code before quick 261129-cn1 wrote for such a title, which no writer produces any more and which only `remove` reads, after an attribution proof. `shortcut_files` must still never return a stem-less path. Add the unit test for the paths bullet.
+
+Step 2, the trust roots and plan (remove.rs). Move the trust-root match out of `plan` into a private `fn trust_roots(platform, paths, windows_desktop) -> (Option<PathBuf>, Option<PathBuf>)` and the `pair` closure into a private helper, so `plan` is unchanged in behaviour. Add `pub fn legacy_plan(platform, paths, title, windows_desktop) -> Planned` from `legacy_stemless_files` and the same `trust_roots`.
+
+Step 3, the Linux proof (proof.rs, linux.rs, lib.rs). Make `linux::exec_launch_arg` `pub(crate)` and `lib.rs`'s `RUNNERS` `pub(crate)`, and add the RUNNERS prefix-free unit test in `lib.rs`'s existing `mod tests`. In proof.rs add a private `fn names_a_known_game(app_name, runner) -> bool`: false when `app_name` is empty or `runner` is not in `crate::RUNNERS`. Add `pub fn desktop_file_names_game(path: &Path, app_name: &str, runner: &str) -> bool`: `names_a_known_game` and `is_gamelib_desktop_file(path)` and some line of the file's text (read once through `read_regular_file`) equals exactly `Exec=xdg-open ` followed by `launch_url(app_name, runner, false)` or by `exec_launch_arg(app_name, runner)`. Whole-line equality is the boundary on both ends, so no prefix of the app name or runner can match. Doc it: the two Exec forms GameLib wrote (TS and Rust before quick 261128-r51 raw, since then quoted and `%%`-doubled), why the runner is compared (app names are unique only within a store), and that it only reads. Add the `desktop_file_names_game` unit tests from the behaviour list, reusing the module's `DESKTOP_FILE` and `link` helpers.
+
+Step 4, the legacy removal (remove.rs). Add `#[derive(Debug, Clone, Default, PartialEq, Eq)] pub struct LegacyOutcome { pub removed: Vec<PathBuf>, pub refused: Vec<PathBuf>, pub left: Vec<PathBuf> }` with docs: `removed` proven this game's and deleted, `refused` proven this game's and could not be deleted, `left` present but not attributable to this game (kept, and not this game's shortcut). Add a private `fn judge_legacy(platform, path, bundle: Option<&Path>, app_name, runner) -> Verdict` that answers `Absent` on `NotFound` from `symlink_metadata`, `Unproven` on any other error, and per platform: Linux `Ours` iff `desktop_file_names_game`; for `Platform::Mac` and `Platform::Windows` it answers `Unproven` in this task, and Task 2 gives them their proofs. Add `pub fn remove_legacy_files(platform, legacy: &Planned, app_name: &str, runner: &str) -> LegacyOutcome`, mirroring `remove_shortcut_files`: Desktop first, with the menu path as the bundle a macOS link is judged against; `Absent` skipped; `Ours` plus a successful `delete_proven` goes to `removed`; `Ours` with a failed delete goes to `refused`; `Unproven` goes to `left`. It calls `delete_proven` and nothing else that deletes.
+
+Step 5, the op (remove.rs `shortcuts_remove`). Build `legacy_plan(ctx.platform, &ctx.paths, title, windows_desktop.as_deref())`. Under the same `nothing_to_do` guard, after `remove_shortcut_files`, call `remove_legacy_files(ctx.platform, &legacy, app_name, args.game.runner.as_str())`. Append its `removed` and `refused` to the outcome's lists (the existing "left in place" note still fires on any refused). When `left` is non-empty, `ctx.note` one fixed phrase such as "shortcuts remove: a stem-less shortcut from before quick 261129-cn1 was left in place, it does not launch this game", with no path and no app name. Leave `exists_after` exactly as it is (the app-name paths through `shortcuts_exist_at`), and do not touch `exists.rs`: the legacy file is not counted. Update the module doc with one paragraph: the legacy stem-less path, the per-game attribution, and that an unattributed one is left and not refused (quick 261204-nng).
+
+Step 6: add the remaining Task 1 op tests from the behaviour list (`a_stemless_desktop_file_of_another_game_is_left_and_not_refused`, `a_title_that_survives_sanitizing_never_looks_at_the_stemless_path`, `the_app_name_file_and_the_legacy_pair_are_removed_together`), using `snapshot` for the byte-identical checks and `ctx_for(&profile, Platform::Linux)` for the notices. Run the verify commands.
+  </action>
+  <verify>
+    <automated>cd src-tauri && cargo test -p gamelib-shortcuts --lib && cargo test -p gamelib-shortcuts --test remove && cargo fmt -p gamelib-shortcuts --check</automated>
+    Formatter: every path this task writes is a `.rs` file, which prettier does not parse (`--file-info` reports `{ "ignored": false, "inferredParser": null }` and `--check` errors "No parser could be inferred"), so no `npx prettier --check` is run; rustfmt is the formatter check here.
+  </verify>
+  <done>The new op test was seen RED and is green; a stem-less `.desktop` holding this game's exact Exec line is removed and listed in `removed`, one naming another app name or runner is left byte-identical and unreported, `shortcuts_exist` answers false with only legacy files present, and every existing test in the crate still passes. `grep -n "pub fn legacy_stemless_files" src-tauri/crates/gamelib-shortcuts/src/paths.rs`, `grep -n "pub fn remove_legacy_files" src-tauri/crates/gamelib-shortcuts/src/remove.rs` and `grep -n "pub fn desktop_file_names_game" src-tauri/crates/gamelib-shortcuts/src/proof.rs` each print one line. Committed as `feat(quick-261204-nng): ...` with only this task's files staged.</done>
+</task>
+
+<task type="auto" tdd="true">
+  <name>Task 2: the Windows `.lnk` and macOS bundle and Desktop link proofs, proven against the TS's own stem-less trees on all three platforms</name>
+  <files>src-tauri/crates/gamelib-shortcuts/src/proof.rs, src-tauri/crates/gamelib-shortcuts/src/remove.rs, src-tauri/crates/gamelib-shortcuts/src/mac.rs, src-tauri/crates/gamelib-shortcuts/tests/remove.rs</files>
+  <behavior>
+    - `the_reserved_con_goldens_remove_the_typescripts_stemless_tree_for_their_own_game` (tests/remove.rs): for each of `{darwin,linux,win32}-created-both-reserved-con`, seeded from the raw case (no stem delta), `remove_legacy_files(platform, legacy, "conapp", "legendary")` over `legacy_plan` (Linux, Mac) or the Windows legacy layout leaves the snapshot equal to `expected_tree(after)` (empty), `removed` equals the present legacy paths, `refused` and `left` are empty; and `remove_shortcut_files` over the app-name `planned_for` on that same tree first removes and refuses nothing. The darwin case skips with a stderr line when the host cannot link (a panic on CI); report the counts.
+    - `a_stemless_tree_for_another_app_name_or_runner_is_left_byte_for_byte`: the same three seeded trees removed for (`otherapp`, `legendary`) and for (`conapp`, `gog`): snapshot unchanged, `removed` and `refused` empty, `left` equals the present legacy paths.
+    - `#[cfg(windows)] the_windows_legacy_plan_is_the_layout_the_replay_builds`: `legacy_plan(Platform::Windows, &profile.paths, "CON", Some(&desktop))` equals the test's Windows layout named `.lnk`, and with `None` it has no Desktop item.
+    - `removing_a_stemless_mac_desktop_link_names_the_desktop_in_the_notice`: Platform::Mac op over the seeded darwin TS tree, `shortcuts_remove {CON, conapp, legendary, notify: true}` empties the tree, `existsAfter` false, and the one notice is `notice::REMOVED_MAC_DESKTOP` (skip on a host that cannot link).
+    - `proof::lnk_names_game`: UTF-16LE `GAMELIB-LNK "gamelib://launch?appName=conapp&runner=legendary"` names (`conapp`, `legendary`) and not `otherapp`, `conap` (prefix), runner `gog`, runner `l`, or an empty app name; the `ELECTRON_ERA_LNK_HEX` bytes name (`plainapp`, `legendary`) and not (`plain`, `legendary`); an encoded app name `a b` (written `a%20b`) is named by `a b`; the URL in a single-byte encoding, a folder, an oversized file and a link are false.
+    - `proof::bundle_names_game`: a bundle whose run.sh holds `'gamelib://launch?appName=conapp&runner=legendary'` names (`conapp`, `legendary`) and not `otherapp`, `conap`, runner `gog`; a bundle written by `mac::write_mac_app` for an app name containing `'` (so run.sh holds `%27`) is named by that app name; a script carrying the URL but not GameLib's marker (so `is_gamelib_bundle` is false) is false.
+    - The macOS Desktop legacy item (exercised through `remove_legacy_files` in tests/remove.rs or proof unit tests): a symlink whose target is exactly the legacy bundle that names this game is removed; a symlink to the legacy bundle when that bundle names another game, a dangling one, and one pointing elsewhere are left; a real Desktop `.app` bundle naming this game is removed.
+  </behavior>
+  <action>
+Step 1, the proofs (proof.rs, mac.rs). Make `mac::run_sh_url` `pub(crate)`. Add `pub fn lnk_names_game(path, app_name, runner) -> bool`: `names_a_known_game` and `is_gamelib_lnk(path)` and the file's bytes (one `read_regular_bytes`) contain the UTF-16LE encoding of `launch_url(app_name, runner, true)`, or of that same URL with its `gamelib://launch?` written `gamelib://launch/?` (the Electron target form). Doc why no trailing boundary is checked: the app name ends at `&runner=` because the encoder escapes `&`, and no `RUNNERS` entry is a prefix of another (pinned by Task 1's lib.rs test), while the bytes after the URL in a real `.lnk` are the next field's length and can read as any character. Add `pub fn bundle_names_game(path, app_name, runner) -> bool`: `names_a_known_game` and `is_gamelib_bundle(path)` and `Contents/MacOS/run.sh` (through `read_regular_file`) contains a single quote, then `launch_url(app_name, runner, true)` or `run_sh_url(app_name, runner)`, then a single quote; the quotes bound both ends. Add the proof unit tests from the behaviour list, reusing `bundle_with`, `SCRIPT`-shaped text, `utf16le`, `ELECTRON_ERA_LNK_HEX` and `link`.
+
+Step 2, the arms (remove.rs `judge_legacy`). Replace the `Platform::Windows` answer with `Ours` iff `lnk_names_game`. For `Platform::Mac`: when the item is a symlink, `Ours` iff `bundle` is `Some`, `is_gamelib_desktop_link(path, bundle)` holds (target exactly the legacy bundle path) and `bundle_names_game(bundle, app_name, runner)` holds; otherwise `Ours` iff `bundle_names_game(path, ..)`. `remove_legacy_files` already judges the Desktop item before the bundle is deleted. A dangling legacy link fails `bundle_names_game` and is left.
+
+Step 3, the macOS notice (remove.rs `shortcuts_remove`). `had_desktop_item` becomes true also when the legacy outcome's `removed` contains the legacy Desktop path, so removing a stem-less Desktop link gives `REMOVED_MAC_DESKTOP`. The pre-removal snapshot of the app-name Desktop item stays as it is.
+
+Step 4, the replays (tests/remove.rs). Split `windows_layout` into a name-taking helper (for example `windows_layout_named(profile, name, registry_desktop)`) that the existing `windows_layout` calls with `format!("{stem}.lnk")`, and a `windows_legacy_layout(profile, registry_desktop)` that passes `.lnk`. Add a `legacy_planned_for(platform, profile, input)` beside `planned_for`: `legacy_plan(platform, &profile.paths, title, None)` off Windows, `windows_legacy_layout` on Windows. Add the four tests from the behaviour list. Take the three case ids from `common::stem_deltas("remove")` keys so the set stays tied to the cn1 gate, but seed `remove_cases()[id]` raw, never through `with_stem_delta`. Use `snapshot` for every byte-identical assertion. On a host that cannot link, count the darwin skip and print it, as `every_removal_golden_replays_with_its_recorded_delta` does, and assert no skip when `!cfg!(windows) || on_ci()`. Update the file's module doc with one paragraph on the un-renamed reserved-con replays (quick 261204-nng). Run the verify commands.
+  </action>
+  <verify>
+    <automated>cd src-tauri && cargo test -p gamelib-shortcuts && cargo clippy -p gamelib-shortcuts --all-targets -- -D warnings && cargo fmt -p gamelib-shortcuts --check</automated>
+    Formatter: every path this task writes is a `.rs` file, which prettier does not parse (`{ "ignored": false, "inferredParser": null }`), so no `npx prettier --check` is run; rustfmt is the formatter check here.
+  </verify>
+  <done>All three TS-recorded stem-less trees are emptied when removed for `conapp`/`legendary` and left byte-identical for `otherapp` and for runner `gog`; the Windows legacy plan equals the replay layout on this host; removing a stem-less macOS Desktop link gives the Desktop notice; the whole crate, clippy with `-D warnings` and rustfmt are green. Local symlink skips are reported (expected 0). `grep -n "pub fn lnk_names_game\|pub fn bundle_names_game" src-tauri/crates/gamelib-shortcuts/src/proof.rs` prints two lines. Committed as `feat(quick-261204-nng): ...` with only this task's files staged.</done>
+</task>
+
+<task type="auto">
+  <name>Task 3: close the todo with a Resolution</name>
+  <files>.planning/todos/pending/2026-11-29-stem-less-shortcut-files-written-before-261129-cn1-are-never-removed.md, .planning/todos/completed/2026-11-29-stem-less-shortcut-files-written-before-261129-cn1-are-never-removed.md</files>
+  <action>
+1. `git mv` the todo from `.planning/todos/pending/` to `.planning/todos/completed/`, keeping its frontmatter and body unchanged (the `completed/` folder is exempt from the triage gate, so its `severity`/`platform`/`ready` keys simply stay).
+2. Append `## Resolution (quick 261204-nng, 2026-12-04)` in the style of the completed todo closed by `40b9aa2db`: what changed (`legacy_stemless_files`, `legacy_plan`, `remove_legacy_files`, the three `*_names_game` proofs, the op wiring), the attribution rule (app name and runner, exact URL regenerated by the writers' own encoders for every era: raw and quoted `.desktop` Exec lines, `'`-quoted run.sh with and without `%27`, UTF-16LE `.lnk` in the Tauri and Electron forms), that an unattributed file is left and reported in neither `removed` nor `refused`, that `shortcuts_exist` and `existsAfter` still do not count it, and that only a title that sanitizes to nothing consults the legacy path. Record the residuals honestly: a dangling stem-less macOS Desktop link cannot be attributed and stays; a stem-less file overwritten by a second such game names only that game, so it is removed by that game's Remove alone. Record the measured test counts (crate totals before and after, local symlink skips) and both commit shas, and that the ubuntu CI leg owes the real-Unix-symlink run of the darwin arms.
+3. Run `pnpm planning-gates`. Then start `graphify update .` from the repo root in the background (AST-only; at quick 261129-cn1 it ran past 3 minutes); the graph is not committed.
+4. Commit the move and the Resolution as `docs(quick-261204-nng): close the stem-less legacy shortcut todo`, staging only the two todo paths.
+  </action>
+  <verify>
+    <automated>test -f .planning/todos/completed/2026-11-29-stem-less-shortcut-files-written-before-261129-cn1-are-never-removed.md && ! test -e .planning/todos/pending/2026-11-29-stem-less-shortcut-files-written-before-261129-cn1-are-never-removed.md && grep -q "^## Resolution (quick 261204-nng" .planning/todos/completed/2026-11-29-stem-less-shortcut-files-written-before-261129-cn1-are-never-removed.md && pnpm planning-gates</automated>
+    Formatter: both paths are under `.planning/`, which prettier ignores (`{ "ignored": true, "inferredParser": null }`), so a `--check` would be vacuous and is omitted; the Resolution hand-matches the wrap and heading style of the surrounding completed todos.
+  </verify>
+  <done>The todo is in `completed/` with a Resolution naming the change, the attribution rule, the residuals, the counts and both shas; `pnpm planning-gates` passes; the docs commit holds only the two todo paths.</done>
+</task>
+
+</tasks>
+
+<threat_model>
+## Trust Boundaries
+
+| Boundary | Description |
+|----------|-------------|
+| renderer/TS resolver -> `shortcuts_remove` | The game's `title`, `appName` and `runner` arrive as op args; `runner` is not validated by the dispatch for this op |
+| user-writable Desktop, Applications, Start Menu folders -> proof | Any process or person can place a file, folder or link at a stem-less path; its content is untrusted |
+| proof -> `gamelib-safety` `remove_tree` | The only delete; it must receive a path strictly inside the shell-supplied trust root |
+
+## STRIDE Threat Register
+
+| Threat ID | Category | Component | Severity | Disposition | Mitigation Plan |
+|-----------|----------|-----------|----------|-------------|-----------------|
+| T-261204nng-01 | Tampering | `remove.rs` `remove_legacy_files` deleting a stem-less file another game owns (two such games shared one file before cn1) | high | mitigate | Deleted only when `desktop_file_names_game` / `lnk_names_game` / `bundle_names_game` hold: GameLib's existing proof AND the exact launch URL regenerated for this game's app name and runner by the writers' own encoders, compared by whole line (`.desktop`), quote-bounded substring (`run.sh`) or `&runner=`-delimited UTF-16LE substring (`.lnk`). Tests prove another app name, a prefix app name and another runner each leave the file byte-identical, on the TS's own recorded trees for all three platforms. |
+| T-261204nng-02 | Elevation of privilege | `.lnk` substring proof with an unvalidated `runner` | medium | mitigate | `names_a_known_game` requires `runner` to be one of `RUNNERS` (the op does not validate it), and a unit test pins that no `RUNNERS` entry is a prefix of another, so `&runner=<r>` cannot match a different runner's URL. An empty app name is refused. |
+| T-261204nng-03 | Tampering | macOS stem-less Desktop link | medium | mitigate | A link counts only when `is_gamelib_desktop_link` finds its target exactly `<home>/Applications/.app` and that bundle names this game, judged before the bundle is deleted; a dangling or elsewhere-pointing link is left. Proofs use `symlink_metadata` and `read_regular_bytes`, which follow no link, and the delete is `remove_tree` with the shell-supplied folder as trust root, which unlinks a link rather than following it and refuses a target outside the root. |
+| T-261204nng-04 | Spoofing | a file crafted to carry GameLib's marker and this game's URL | low | accept | It lies in the user's own Desktop, Applications or Start Menu folder, and the attacker would need write access there already; the D-22 proofs carry the same residual for every shortcut path. |
+| T-261204nng-05 | Repudiation | an unattributed legacy file left silently | low | mitigate | One fixed-phrase `ctx.note` line records that a stem-less shortcut was left, with no path and no app name (the T-28-04 log rule), so the log explains a file that stays. |
+| T-261204nng-06 | Denial of service | extra proof reads on remove | low | accept | Only a title that sanitizes to nothing gets a legacy path: at most two `symlink_metadata` calls and two reads bounded by `MAX_PROOF_BYTES` (64 KiB) per remove. |
+| T-261204nng-07 | Information disclosure | renderer shortcut state | low | mitigate | `shortcuts_exist` and `existsAfter` are left computing from the app-name paths only, so a legacy file never makes the UI claim a shortcut exists; a test seeds only legacy files and asserts `shortcuts_exist` is false. |
+| T-261204nng-SC | Tampering | npm/pip/cargo installs | low | accept | No package is installed or added by this plan; every crate used is already a dependency of `gamelib-shortcuts`. |
+</threat_model>
+
+<verification>
+- `cd src-tauri && cargo test -p gamelib-shortcuts` (all targets) green, with the totals recorded against the Task 0 baseline and the local symlink skip counts reported.
+- `cargo clippy -p gamelib-shortcuts --all-targets -- -D warnings` and `cargo fmt -p gamelib-shortcuts --check` clean.
+- `pnpm planning-gates` passes.
+- No public signature used by the shell changed (`plan`, `remove_shortcut_files`, `shortcut_files`, `shortcuts_exist_at` keep theirs), so `gamelib-shell` needs no change; `shortcuts_dispatch.rs` only forwards args.
+</verification>
+
+<success_criteria>
+- A user who added a shortcut before quick 261129-cn1 for a game titled CON (or any title that sanitizes to nothing) gets the stale stem-less file removed by that game's Remove, on Linux, Windows and macOS.
+- No other game's stem-less file is ever deleted: another app name, a prefix of it, or another runner leaves the file byte-identical and the notice unchanged.
+- `shortcuts_exist` is unchanged.
+- The todo is closed with a Resolution, and the three commits hold only this plan's files.
+</success_criteria>
+
+<output>
+Create `.planning/quick/261204-nng-fix-todo-planning-todos-pending-2026-11-29-stem-less-shortcu/261204-nng-SUMMARY.md` when done
+</output>

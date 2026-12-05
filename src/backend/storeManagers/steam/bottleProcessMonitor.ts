@@ -186,7 +186,7 @@ function deriveWindowsPrefix(
 
   if (
     rel === '' ||
-    rel.startsWith('..') ||
+    // Any `..` segment refuses; a `..x` folder is inside (quick 261204-9n7).
     rel.split(sep).includes('..') ||
     // `relative()` only returns an absolute path when the two inputs are on
     // different Windows drives, which cannot happen here, but a defensive

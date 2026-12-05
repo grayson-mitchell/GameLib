@@ -306,6 +306,129 @@ fn removes_dir_when_other_installdir_is_a_different_folder() {
     assert!(!studio.exists() && other.exists());
 }
 
+/// Installs app 10 in `common/<own>` with one file, adds a manifest for app 11 that names
+/// `other`, removes app 10 and reports whether the file survived. A kept folder must come with a
+/// manifest-only removal and a deleted one with a full removal, so the two answers cannot drift.
+fn removal_keeps_folder(own: &str, other: &str) -> bool {
+    let tmp = TempDir::new().unwrap();
+    let (r, sa, _v, _s) = setup(&tmp);
+    let dir = sa.join("common").join(own);
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("game.bin");
+    fs::write(&file, b"x").unwrap();
+    put(&sa, "10", own);
+    put(&sa, "11", other);
+    let res = remove_copy(&r, "10", AcfSource::Bottle);
+    let kept = file.exists();
+    match res {
+        RemoveCopyResult::Removed { manifest_only, .. } => assert_eq!(
+            manifest_only, kept,
+            "own {own:?}, other {other:?}: manifest_only disagrees with the disk ({res:?})"
+        ),
+        _ => panic!("own {own:?}, other {other:?}: expected a removal, got {res:?}"),
+    }
+    kept
+}
+
+/// 2026-11-28 todo: two Unicode forms of one name. On macOS (HFS+/APFS) they are one directory.
+/// On NTFS they are two, so there the rule over-reports, and over-reporting only downgrades the
+/// removal to manifest-only.
+#[cfg(any(target_os = "macos", windows))]
+#[test]
+fn keeps_shared_dir_when_names_differ_only_in_unicode_form() {
+    assert!(removal_keeps_folder("Caf\u{e9}", "Cafe\u{301}"));
+    assert!(removal_keeps_folder("Cafe\u{301}", "Caf\u{e9}"));
+    assert!(removal_keeps_folder("Caf\u{e9}", "CAFE\u{301}"));
+}
+
+/// The negation on Linux: ext4 keeps the two names apart, so the other manifest does not hold the
+/// folder and the full removal goes ahead.
+#[cfg(target_os = "linux")]
+#[test]
+fn unicode_form_is_distinct_on_linux() {
+    assert!(!removal_keeps_folder("Caf\u{e9}", "Cafe\u{301}"));
+}
+
+/// Whether the filesystem under the temp dir resolves `other` to the folder created as `own`.
+fn disk_says_one_folder(own: &str, other: &str) -> bool {
+    let probe = TempDir::new().unwrap();
+    fs::create_dir(probe.path().join(own)).unwrap();
+    probe.path().join(other).exists()
+}
+
+/// Names cannot settle this (case folding differs per filesystem), so the expectation comes from
+/// the disk. `Hoard` / `Hoard2` is the control that two plainly different folders stay two.
+#[test]
+fn two_names_are_one_folder_when_the_disk_says_so() {
+    let pairs = [
+        (
+            "\u{39f}\u{394}\u{39f}\u{3a3}",
+            "\u{3bf}\u{3b4}\u{3bf}\u{3c3}",
+        ),
+        ("Stra\u{df}e", "STRASSE"),
+        ("Hoard", "Hoard2"),
+    ];
+    for (own, other) in pairs {
+        let expected = disk_says_one_folder(own, other);
+        assert_eq!(
+            removal_keeps_folder(own, other),
+            expected,
+            "own {own:?}, other {other:?}"
+        );
+    }
+    // NTFS treats the Greek pair as one folder; without this the test could pass by finding
+    // nothing to check on the host it was written on.
+    #[cfg(windows)]
+    assert!(disk_says_one_folder(
+        "\u{39f}\u{394}\u{39f}\u{3a3}",
+        "\u{3bf}\u{3b4}\u{3bf}\u{3c3}"
+    ));
+    assert!(!disk_says_one_folder("Hoard", "Hoard2"));
+}
+
+/// A sibling folder that is a link to the folder being removed is that folder under another name.
+#[test]
+fn linked_sibling_folder_is_a_conflict() {
+    let tmp = TempDir::new().unwrap();
+    let (r, sa, _v, _s) = setup(&tmp);
+    // `setup` joins with `/`, which `mklink` rejects: rebuild the path component by component.
+    let sa: PathBuf = sa.components().collect();
+    let studio = sa.join("common").join("Studio");
+    fs::create_dir_all(&studio).unwrap();
+    let file = studio.join("game.bin");
+    fs::write(&file, b"x").unwrap();
+    let kind = if cfg!(windows) {
+        gamelib_testutil::LinkKind::Junction
+    } else {
+        gamelib_testutil::LinkKind::Symlink
+    };
+    let made = gamelib_testutil::make_dir_link(&studio, &sa.join("common").join("Linked"), kind);
+    let ci = std::env::var_os("CI").is_some();
+    if !gamelib_testutil::require_link(made, "a link to common/Studio", ci) {
+        return;
+    }
+    put(&sa, "10", "Studio");
+    put(&sa, "11", "Linked");
+    let res = remove_copy(&r, "10", AcfSource::Bottle);
+    assert!(
+        matches!(
+            res,
+            RemoveCopyResult::Removed {
+                manifest_only: true,
+                ..
+            }
+        ),
+        "expected manifest-only removal, got {res:?}"
+    );
+    assert!(file.exists(), "files of the linked folder were deleted");
+}
+
+/// A name no filesystem can look up is not "not there": the answer is unknown, so it is a conflict.
+#[test]
+fn sibling_folder_that_cannot_be_looked_up_is_a_conflict() {
+    assert!(removal_keeps_folder("Studio", &"a".repeat(300)));
+}
+
 #[test]
 fn refuses_backslash_and_drive_installdir() {
     let tmp = TempDir::new().unwrap();
@@ -377,4 +500,54 @@ fn guard_rejects_relative_dot_and_no_steamapps_ancestor() {
     assert!(guard_install_root(sa, Path::new("/x/steamapps/common/../A")).is_err());
     assert!(guard_install_root(sa, Path::new("/x/common/A")).is_err());
     assert!(guard_install_root(sa, Path::new("/")).is_err());
+}
+
+/// The guard accepts a folder strictly inside `steamapps/common`, never `common` itself, which
+/// would hand `remove_dir_all` the whole library. The `Hoard` arm is the control that it does not
+/// refuse everything.
+#[test]
+fn guard_refuses_the_common_folder_itself() {
+    let tmp = TempDir::new().unwrap();
+    let (_r, sa, _v, _s) = setup(&tmp);
+    let common = sa.join("common");
+    let hoard = common.join("Hoard");
+    fs::create_dir_all(&hoard).unwrap();
+    assert!(guard_install_root(&sa, &common).is_err());
+    assert!(guard_install_root(&sa, &hoard).is_ok());
+}
+
+/// Win32 strips trailing dots and spaces, so `common\...` and `common\ ` are `common` itself. The
+/// shape check sees one plain folder, and until the guard refused `common` only the conflict scan
+/// stood between such a manifest and the whole library.
+#[cfg(windows)]
+#[test]
+fn refuses_installdir_that_win32_reads_as_the_common_folder() {
+    for installdir in ["...", " "] {
+        let tmp = TempDir::new().unwrap();
+        let (r, sa, _v, _s) = setup(&tmp);
+        let other = sa.join("common").join("Other");
+        fs::create_dir(&other).unwrap();
+        let file = other.join("game.bin");
+        fs::write(&file, b"x").unwrap();
+        put(&sa, "10", installdir);
+        let res = remove_copy(&r, "10", AcfSource::Bottle);
+        assert!(
+            matches!(
+                res,
+                RemoveCopyResult::Refused {
+                    delete_failed: false,
+                    ..
+                }
+            ),
+            "installdir {installdir:?}: expected a refusal that touched nothing, got {res:?}"
+        );
+        assert!(
+            file.exists(),
+            "installdir {installdir:?}: library files deleted"
+        );
+        assert!(
+            sa.join("appmanifest_10.acf").exists(),
+            "installdir {installdir:?}: manifest removed"
+        );
+    }
 }

@@ -236,6 +236,15 @@ fn lists_and_strings_are_bounded() {
     let mut long_build = observation();
     long_build["candidate"]["buildid"] = json!("b".repeat(257));
     bad("steamlib_update_observe", long_build);
+    // `candidate` is the ACF's fields or `null` (quick 261203-qaq), never anything else, and never absent.
+    for op in ["steamlib_update_observe", "steamlib_update_needs_pics"] {
+        let mut text_candidate = observation();
+        text_candidate["candidate"] = json!("x");
+        bad(op, text_candidate);
+        let mut no_candidate = observation();
+        no_candidate.as_object_mut().unwrap().remove("candidate");
+        bad(op, no_candidate);
+    }
 }
 
 #[tokio::test]
@@ -549,6 +558,32 @@ async fn the_update_ops_decide_estimate_and_forget() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_null_candidate_is_an_unreadable_bridge_acf_and_is_decided_unknown() {
+    let (_fx, _owner, _guard) = opened(&["100"]);
+    let mut unreadable = observation();
+    unreadable["kind"] = json!("bridge");
+    unreadable["candidate"] = json!(null);
+
+    let needs = call("steamlib_update_needs_pics", unreadable.clone());
+    assert_eq!(needs, json!({ "needsPics": false }));
+
+    let observed = call("steamlib_update_observe", unreadable);
+    assert_eq!(observed["appId"], json!("100"));
+    assert_eq!(
+        observed["state"],
+        json!({
+            "appId": "100",
+            "kind": "bridge",
+            "state": "unknown",
+            "installedBuild": "",
+            "branch": "public",
+            "reason": "acf-unreadable",
+            "checkedAt": 1,
+        })
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_mac_arch_ops_check_judge_and_seed() {
     let (_fx, _owner, _guard) = opened(&["100"]);
     let check = |source: &str| {
@@ -579,6 +614,21 @@ async fn the_mac_arch_ops_check_judge_and_seed() {
         "a verified arch is not checked again"
     );
 
+    let late = call(
+        "steamlib_mac_arch",
+        json!({ "appId": "100", "op": "verdict", "verdict": "32" }),
+    );
+    assert_eq!(
+        late["entry"]["mac_arch"],
+        json!("64"),
+        "a verdict for a verified arch is refused"
+    );
+    assert_eq!(
+        rev(&late),
+        rev(&verdict),
+        "a verdict for a verified arch is refused"
+    );
+
     let seeded = call(
         "steamlib_mac_arch",
         json!({ "appId": "100", "op": "seedKnownFix", "saysMac32": false }),
@@ -587,6 +637,21 @@ async fn the_mac_arch_ops_check_judge_and_seed() {
         seeded["entry"]["mac_arch"],
         json!("64"),
         "no hint retracts nothing that was not seeded"
+    );
+
+    let hinted = call(
+        "steamlib_mac_arch",
+        json!({ "appId": "100", "op": "seedKnownFix", "saysMac32": true }),
+    );
+    assert_eq!(
+        hinted["entry"]["mac_arch"],
+        json!("64"),
+        "a known-fix seed for a verified arch is refused"
+    );
+    assert_eq!(
+        rev(&hinted),
+        rev(&verdict),
+        "a known-fix seed for a verified arch is refused"
     );
 }
 

@@ -10,12 +10,16 @@ name = "gamelib-steampoll-cli"
 path = "src/main.rs"
 
 [dependencies]
-gamelib-steampoll = { path = "../gamelib-steampoll", features = ["testing"] }
+# No feature: replay.rs has its own ReplayClock, and DownloadMonitor::inject_reading is public
+# (quick 261204-9n8). A test feature here would compile the library's test doubles into every
+# build that includes this binary.
+gamelib-steampoll = { path = "../gamelib-steampoll" }
 gamelib-steamfiles = { path = "../gamelib-steamfiles" }
 gamelib-i18n = { path = "../gamelib-i18n" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
+# test-util stays: the replay's paused runtime (start_paused, tokio::time::advance) needs it.
 tokio = { version = "1", features = ["rt", "time", "test-util"] }
 
 [lints.clippy]

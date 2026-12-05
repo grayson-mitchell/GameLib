@@ -71,7 +71,11 @@ function deferred<T>(): Deferred<T> {
   return { promise, resolve }
 }
 
-type Poll = { status: 'done' | 'waiting' | 'error'; username?: string }
+type Poll = {
+  status: 'done' | 'waiting' | 'error'
+  username?: string
+  approved?: true
+}
 type QrPoll = Poll & { challengeUrl?: string }
 
 const api = {
@@ -327,7 +331,10 @@ describe('C2/WR-05: QR flow restarts', () => {
   it('an approved flow is not restarted by the auto-refresh while finalisation runs', async () => {
     await mountOnQr()
     await advance(100_000)
-    api.steamPollQR.mockResolvedValue({ status: 'done' } as QrPoll)
+    api.steamPollQR.mockResolvedValue({
+      status: 'waiting',
+      approved: true
+    } as QrPoll)
     await advance(2_000)
     expect(screen.getByText('QR scanned. Completing sign-in...')).toBeTruthy()
 
@@ -341,6 +348,29 @@ describe('C2/WR-05: QR flow restarts', () => {
       status: 'done',
       username: 'gaben'
     })
+  })
+
+  it('a sign-in that fails after the approval starts a fresh code and never signs in', async () => {
+    await mountOnQr()
+    api.steamPollQR.mockResolvedValue({
+      status: 'waiting',
+      approved: true
+    } as QrPoll)
+    await advance(2_000)
+    expect(screen.getByText('QR scanned. Completing sign-in...')).toBeTruthy()
+
+    // The finalise failed (a token the store would not keep): the flow is over.
+    api.steamStartQR.mockResolvedValueOnce({
+      status: 'done',
+      challengeUrl: 'qr-B'
+    })
+    api.steamPollQR.mockResolvedValue({ status: 'error' } as QrPoll)
+    await advance(2_000)
+    await flush()
+    expect(api.steamStartQR).toHaveBeenCalledTimes(2)
+    expect(drawn()).toBe('qr-B')
+    expect(screen.queryByText('QR scanned. Completing sign-in...')).toBeNull()
+    expect(mockSteamLogin).not.toHaveBeenCalled()
   })
 
   it('overlapping QR ticks that both see the username sign in once', async () => {
@@ -445,7 +475,10 @@ describe('QR -> credentials -> QR tab round-trip', () => {
 describe('credentials approval does not flip back to the credentials form', () => {
   it('stays on the approved state while finalisation runs, then signs in once', async () => {
     await mountOnGuardStep()
-    api.steamPollCredential.mockResolvedValueOnce({ status: 'done' } as Poll)
+    api.steamPollCredential.mockResolvedValueOnce({
+      status: 'waiting',
+      approved: true
+    } as Poll)
     await advance(2_000)
 
     expect(screen.queryByLabelText('Username')).toBeNull()
@@ -468,6 +501,23 @@ describe('credentials approval does not flip back to the credentials form', () =
       username: 'gaben'
     })
     expect(screen.queryByLabelText('Username')).toBeNull()
+  })
+
+  it('a sign-in that fails after the approval returns to the form and never signs in', async () => {
+    await mountOnGuardStep()
+    api.steamPollCredential.mockResolvedValueOnce({
+      status: 'waiting',
+      approved: true
+    } as Poll)
+    await advance(2_000)
+    expect(screen.getByText('Approved. Completing sign-in...')).toBeTruthy()
+
+    api.steamPollCredential.mockResolvedValueOnce({ status: 'error' } as Poll)
+    await advance(2_000)
+    expect(screen.getByRole('alert').textContent).toBe(SIGN_IN_ENDED_MESSAGE)
+    expect(screen.getByLabelText('Username')).toBeTruthy()
+    expect(screen.queryByText('Approved. Completing sign-in...')).toBeNull()
+    expect(mockSteamLogin).not.toHaveBeenCalled()
   })
 })
 
@@ -549,7 +599,10 @@ describe('approval-first Steam Guard', () => {
 
   it('approving from the approval view shows the approved state', async () => {
     await mountAfterStart({ status: 'guard_required', canApprove: true })
-    api.steamPollCredential.mockResolvedValueOnce({ status: 'done' } as Poll)
+    api.steamPollCredential.mockResolvedValueOnce({
+      status: 'waiting',
+      approved: true
+    } as Poll)
     await advance(2_000)
     expect(screen.getByText('Approved. Completing sign-in...')).toBeTruthy()
     expect(screen.queryByLabelText('Username')).toBeNull()

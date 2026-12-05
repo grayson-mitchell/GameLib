@@ -405,6 +405,47 @@ describe('HumbleClaimWizard', () => {
     ).toBeDefined()
   })
 
+  // Quick 261203-nwy: an `error` answer names its cause in `message`, and the
+  // key hand-off banner shows a sign-in prompt for a cause the user ends by
+  // signing in, the retry copy for every other cause.
+  async function handOffAfterRedeemError(message: string) {
+    const onDone = jest.fn()
+    const humbleKey = makeHumbleKey({ platform: 'steam' })
+    mockApi.humbleRevealKey.mockResolvedValue({
+      status: 'revealed',
+      key: 'ABCD-1234'
+    } satisfies RevealOutcome)
+    mockApi.redeemSteamKey.mockResolvedValue({
+      store: 'steam',
+      outcome: 'error',
+      message
+    })
+
+    clickActivate(mount({ humbleKey, entryMode: 'claim', onDone }))
+    await flushPromises()
+
+    expect(mockApi.humbleMarkRedeemed).not.toHaveBeenCalled()
+    return textContent(rerender({ humbleKey, entryMode: 'claim', onDone }))
+  }
+
+  it("tells the user to sign in again when Steam's sign-in has expired (261203-nwy)", async () => {
+    const content = await handOffAfterRedeemError('sign-in-expired')
+    expect(content).toContain('Your Steam sign-in has expired')
+    expect(content).toContain('ABCD-1234')
+  })
+
+  it('tells the user to sign in when GameLib is not signed in to Steam (261203-nwy)', async () => {
+    const content = await handOffAfterRedeemError('not-connected')
+    expect(content).toContain("isn't signed in to Steam")
+    expect(content).toContain('ABCD-1234')
+  })
+
+  it('keeps the retry copy when the Steam session is unavailable (261203-nwy)', async () => {
+    const content = await handOffAfterRedeemError('session-unavailable')
+    expect(content).toContain('Check your connection')
+    expect(content).toContain('ABCD-1234')
+  })
+
   // 260823-op3: a redeem-side IPC rejection is NOT the reveal-side unknown —
   // the key is confirmed revealed, so it must land on the key hand-off, never
   // on the key-hiding 'ambiguous' step.

@@ -88,8 +88,21 @@ interface NileGameProductDetails {
 interface FuelPostInstall {
   Command: string
   Args: string[]
+  /**
+   * The publisher's success exit codes, honoured as written when it holds an integer; otherwise
+   * 0, 1638, 1641 and 3010. A program that did not start fails whatever it lists. See
+   * backend/storeManagers/nile/windowsPostInstall.ts (quick 261203-nwx).
+   */
   ValidReturns?: number[]
+  /**
+   * Read nowhere, on purpose: setup runs only after an install and runs every action every time,
+   * and no public definition of the field exists. See nile/windowsPostInstall.ts (quick 261203-nwx).
+   */
   AlwaysRun?: boolean
+  /**
+   * `true` (the boolean only) starts the program with `-WindowStyle Hidden` on Windows. See
+   * nile/windowsPostInstall.ts (quick 261203-nwx).
+   */
   HideWindow?: boolean
 }
 

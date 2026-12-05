@@ -23,7 +23,8 @@ import type { IpcRegistry } from './ipcRegistry'
  * `shortcutsExists`, `addShortcut`, `removeShortcut`, `addToSteam`, `removeFromSteam` and `isAddedToSteam`.
  * The path rules, the writers and the Steam `shortcuts.vdf` edit are Rust's (`gamelib-shortcuts`); `addShortcut`
  * and `removeShortcut` have Rust raise the result notification and answer the disk re-check (`existsAfter`) the
- * renderer sets its state from.
+ * renderer sets its state from: whether a shortcut GameLib wrote is on disk once the op settles. A same-named
+ * item GameLib did not write is not one (quick 261204-oyh); `shortcutsExists` answers the same way.
  */
 
 /** The slice every handle of this file reads: the library, the settings and the one Rust transport. */
@@ -33,7 +34,10 @@ export interface ShortcutsResolverDeps extends RustInvokeDeps {
   config: Pick<GlobalConfigSlice, 'getSettings'>
 }
 
-/** What an add or remove op answers: the files and whether any shortcut is on disk once it has settled. */
+/**
+ * What an add or remove op answers: the files and whether a shortcut GameLib wrote is on disk once it has
+ * settled. A same-named item GameLib did not write is not one (quick 261204-oyh).
+ */
 function existsAfter(outcome: unknown): boolean {
   return (
     typeof outcome === 'object' &&

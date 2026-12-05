@@ -34,6 +34,23 @@ use serde_json::Value;
 /// The case that proves the point of the plan: the install landed while the Refresh ran.
 const TRACER: &str = "refresh_apply--install-moved-during-refresh";
 
+/// The enrichment cases whose ENTRY differs from the TS: the owner never fabricates an entry, and keeps the
+/// live install group the TS reverted.
+const ENTRY_DELTAS: [&str; 2] = [
+    "enrichment--absent-entry",
+    "enrichment--install-moved-during-fetch",
+];
+
+/// The enrichment cases the owner now WRITES: the TS pushed the enriched entry and left `steam_library`
+/// alone, so a quit lost it; the owner writes it on the coalescing schedule (quick 261203-chy).
+/// `absent-entry`, `fetch-failed`, `no-data` and `stale-twice` change nothing, so they write nothing.
+const WRITTEN: [&str; 4] = [
+    "enrichment--delisted",
+    "enrichment--existing-entry",
+    "enrichment--install-moved-during-fetch",
+    "enrichment--metadata-written-during-fetch",
+];
+
 /// How many writes of each file reached the disk.
 struct WriteCounts {
     library: AtomicUsize,
@@ -404,11 +421,20 @@ async fn replay_enrichment(id: &str, case: &Json, is_delta: bool) {
         let game = applied_game(input).expect("a push means the TS applied a game");
         owner.apply_enrichment(app_id, game.clone());
     }
-    assert!(
-        !owner.is_dirty(),
-        "{id}: enrichment persists nothing (copied quirk)"
+    let written = WRITTEN.contains(&id);
+    assert_eq!(
+        owner.is_dirty(),
+        written,
+        "{id}: an enriched entry waits for a write, and nothing else does"
     );
-    assert_eq!(owner.persist_writes(), 0, "{id}: no library write");
+    assert_eq!(owner.persist_writes(), 0, "{id}: not written yet");
+    if written {
+        assert!(
+            owner.flush(std::time::Duration::from_secs(10)),
+            "{id}: flush"
+        );
+        assert_eq!(owner.persist_writes(), 1, "{id}: one flush is one write");
+    }
 
     let golden_after = step.get("entryAfter").expect("entryAfter");
     let (want_after, want_pushes): (Option<Json>, Vec<Value>) = if !is_delta {
@@ -461,13 +487,44 @@ async fn replay_enrichment(id: &str, case: &Json, is_delta: bool) {
         );
     }
 
-    // The TS persists no library bytes for enrichment, and neither does the owner.
+    // The TS persisted no library bytes for enrichment. The owner writes an enriched entry: the file is the
+    // recorded one with its game replaced by the entry the owner holds (which, for `install-moved-during-
+    // fetch`, carries the LIVE install group, so the bytes prove an install that landed during the fetch is
+    // kept on disk). Every case that is not written keeps the recorded digest, and an absent app never
+    // reaches the file.
     let sha = step.get("fileSha256").expect("fileSha256");
-    for name in ["steam_library", "steam_sync"] {
-        let want = jopt_str(sha, name).map(str::to_string);
-        let got = fx.file_text(name).map(|t| sha256_hex(&t));
-        assert_eq!(got, want, "{id}: bytes of {name}");
-    }
+    let recorded_library = jopt_str(sha, "steam_library").map(str::to_string);
+    let want_library = if written {
+        let held = want_after.clone().expect("a written case holds its entry");
+        let games: Vec<Json> = library
+            .iter()
+            .map(|g| {
+                if g.get("app_name") == held.get("app_name") {
+                    held.clone()
+                } else {
+                    g.clone()
+                }
+            })
+            .collect();
+        let built = Some(sha256_hex(&library_text_after(step, &games)));
+        assert_ne!(
+            built, recorded_library,
+            "{id}: a written case differs from the recording"
+        );
+        built
+    } else {
+        recorded_library
+    };
+    assert_eq!(
+        fx.file_text("steam_library").map(|t| sha256_hex(&t)),
+        want_library,
+        "{id}: bytes of steam_library"
+    );
+    assert_eq!(
+        fx.file_text("steam_sync").map(|t| sha256_hex(&t)),
+        jopt_str(sha, "steam_sync").map(str::to_string),
+        "{id}: bytes of steam_sync"
+    );
 }
 
 #[tokio::test]
@@ -487,9 +544,17 @@ async fn golden_enrichment_replays_every_recorded_case() {
             "deltas.json names a case that does not exist: {id}"
         );
     }
+    // Two named lists: the cases whose entry differs from the TS and the cases the owner writes. Together
+    // they are exactly the keys of deltas.json.
+    let named: std::collections::BTreeSet<String> = ENTRY_DELTAS
+        .iter()
+        .chain(WRITTEN.iter())
+        .map(|id| id.to_string())
+        .collect();
+    assert_eq!(named, deltas, "the two lists are the keys of deltas.json");
     let mut compared = 0;
     for (id, case) in &cases {
-        replay_enrichment(id, case, deltas.contains(id)).await;
+        replay_enrichment(id, case, ENTRY_DELTAS.contains(&id.as_str())).await;
         compared += 1;
     }
     report(&format!(

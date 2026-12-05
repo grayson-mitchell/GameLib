@@ -395,6 +395,7 @@ pub(crate) fn dispatch_rust_channel(
             launch_dispatch::rpc_launch_tracked_kill_all(args)
         }
         RustInvokeChannel::LaunchGamesRunning => launch_dispatch::rpc_launch_games_running(args),
+        RustInvokeChannel::LaunchGamesList => launch_dispatch::rpc_launch_games_list(args),
         RustInvokeChannel::LaunchAskForceUninstall => {
             launch_dispatch::rpc_launch_ask_force_uninstall(args)
         }

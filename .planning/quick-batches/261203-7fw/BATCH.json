@@ -1,0 +1,132 @@
+{
+  "schema_version": 1,
+  "batch_id": "261203-7fw",
+  "created_at": "2026-12-02T16:21:28.474Z",
+  "options": {},
+  "base_revision": "101a5446f17786e6212ce15954c19aeb978fd646",
+  "items": [
+    {
+      "quick_id": "261203-7fx",
+      "client_id": null,
+      "description": "Fix the todo at .planning/todos/pending/2026-12-02-steam-sign-in-poll-of-a-superseded-flow-marks-the-newer-attempt-done.md (a poll of a superseded QR flow marks the newer attempt done with no account behind it; severity major); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-steamsvc/src/signin.rs",
+        "src-tauri/crates/gamelib-steamsvc/tests/golden_signin_qr.rs",
+        "src-tauri/crates/gamelib-steamsvc/tests/signin_superseded_poll.rs",
+        "src-tauri/crates/gamelib-steamsvc/tests/fixtures/golden/signin_qr/deltas.json",
+        ".planning/todos/pending/2026-12-02-steam-sign-in-poll-of-a-superseded-flow-marks-the-newer-attempt-done.md",
+        ".planning/todos/completed/2026-12-02-steam-sign-in-poll-of-a-superseded-flow-marks-the-newer-attempt-done.md",
+        ".planning/todos/pending/2026-12-03-steam-credential-poll-or-settle-of-a-superseded-attempt-writes-the-newer-attempts-state.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "a4ebbf37f",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261203-7fy",
+      "client_id": null,
+      "description": "Fix the todo at .planning/todos/pending/2026-12-02-steam-guided-install-launches-a-truncated-installer-left-by-a-failed-download.md (a truncated installer from a failed download is launched next time; severity medium); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-steamsvc/src/client_setup.rs",
+        "src-tauri/crates/gamelib-steamsvc/src/ports.rs",
+        "src-tauri/crates/gamelib-steamsvc/tests/golden_client_setup.rs",
+        "src-tauri/crates/gamelib-steamsvc/tests/fixtures/golden/client_setup/deltas.json",
+        "src-tauri/src/steamsvc_dispatch.rs",
+        ".planning/todos/completed/2026-12-02-steam-guided-install-launches-a-truncated-installer-left-by-a-failed-download.md",
+        ".planning/todos/pending/2026-12-03-steam-bottle-provisioning-runs-any-steamsetup-exe-already-in-redist.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "53fbf85b1",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261203-7fz",
+      "client_id": null,
+      "description": "Fix the todo at .planning/todos/pending/2026-11-28-linux-and-windows-shortcut-add-overwrites-a-same-named-file-gamelib-did-not-write.md (Linux and Windows shortcut add overwrites a foreign same-named file; severity medium); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-shortcuts/src/proof.rs",
+        "src-tauri/crates/gamelib-shortcuts/src/linux.rs",
+        "src-tauri/crates/gamelib-shortcuts/src/windows/lnk.rs",
+        "src-tauri/crates/gamelib-shortcuts/src/add.rs",
+        "src-tauri/crates/gamelib-shortcuts/tests/golden_add.rs",
+        "src-tauri/crates/gamelib-shortcuts/tests/golden_windows.rs",
+        ".planning/todos/pending/2026-11-28-linux-and-windows-shortcut-add-overwrites-a-same-named-file-gamelib-did-not-write.md",
+        ".planning/todos/completed/2026-11-28-linux-and-windows-shortcut-add-overwrites-a-same-named-file-gamelib-did-not-write.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "f7dab2eb3",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261203-7g0",
+      "client_id": null,
+      "description": "Fix the todo at .planning/todos/pending/2026-11-28-steampoll-remove-file-result-ignored.md (remove_copy reports Removed when the manifest delete failed; severity minor); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-steampoll/src/acf_copies.rs",
+        "src-tauri/crates/gamelib-steampoll/tests/acf_copies.rs",
+        "src/backend/storeManagers/steam/pollRust/steamPollTypes.ts",
+        "src/backend/storeManagers/steam/library/acfState.ts",
+        "src/backend/storeManagers/steam/gameUninstall.ts",
+        "src/backend/storeManagers/steam/__tests__/pollsRustBranch.acf.test.ts",
+        "src/backend/storeManagers/steam/__tests__/games.test.ts",
+        ".planning/todos/pending/2026-11-28-steampoll-remove-file-result-ignored.md",
+        ".planning/todos/completed/2026-11-28-steampoll-remove-file-result-ignored.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "ce410cec2",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261203-7g1",
+      "client_id": null,
+      "description": "Fix the todo at .planning/todos/pending/2026-11-30-single-instance-connect-then-bind-race-starts-two-primaries.md (two simultaneous cold starts both become the primary instance; severity medium); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/src/single_instance.rs",
+        "src-tauri/src/single_instance/unix_socket.rs",
+        "src-tauri/src/single_instance/windows_pipe.rs",
+        "src-tauri/src/main.rs",
+        "src/backend/__tests__/tauriShellSource.test.ts",
+        ".planning/todos/pending/2026-11-30-single-instance-connect-then-bind-race-starts-two-primaries.md",
+        ".planning/todos/completed/2026-11-30-single-instance-connect-then-bind-race-starts-two-primaries.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "7a3d4f0f3",
+      "failure_reason": null
+    }
+  ]
+}

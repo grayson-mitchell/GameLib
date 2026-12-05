@@ -14,10 +14,13 @@
 //! `tsOnly` cases (the adapter's own unsupported-option TypeError) stay with the TS adapter and are not
 //! replayed. Two documented differences (`golden/spawn_async/deltas.json`): `spawn-error-text`, a spawn failure
 //! is worded by the OS, so a failing call is compared on being an error, not on its text; and
-//! `result-window-byte-tail` (quick 261128-spr), the answer is the last 4 MiB of each stream, not the last 50
+//! `result-window-byte-tail` (quick 261128-spr, amended by quick 261204-5kx), the answer is each stream's
+//! longest tail whose JSON-escaped form is at most 4 MiB (plain text keeps its last 4 MiB), not the last 50
 //! reads. The recorded answers stay as the TS wrote them: the replay checks that each is the 50-read rule's
-//! text of the recorded chunks, then derives the byte rule's text with `tests/window_oracle/mod.rs`, which
-//! calls no production code.
+//! text of the recorded chunks, then derives the escaped-length rule's text with `tests/window_oracle/mod.rs`,
+//! which measures with serde_json and calls no production code. No recording is escape-heavy, so
+//! `an_escape_heavy_run_answers_the_oracle_tail_in_one_sidecar_reply` runs the real op end to end over about
+//! 5 MiB of control bytes and mixed escapes, against the oracle and the sidecar's 10 MiB line.
 
 mod common;
 mod window_oracle;
@@ -391,4 +394,122 @@ fn the_deltas_file_names_every_delta() {
             "spawn_async/deltas.json lacks a reason for {key}"
         );
     }
+}
+
+/// The most characters the sidecar reads as one line (`MAX_LINE_LENGTH` in `sidecarRpc.ts`): a reply over it is
+/// dropped, and `launch_spawn_async` is an unbounded channel (`UNBOUNDED_RUST_CHANNELS`), so nothing answers.
+const MAX_LINE_LENGTH: usize = 10 * 1024 * 1024;
+
+/// One run of the real `spawn_async` through the scripted spawn seam, printing the `(stream, text)` reads
+/// given, and its answer.
+fn run_chunks(
+    chunks: Vec<(&str, String)>,
+) -> gamelib_launch::runner::spawn_async::SpawnAsyncResult {
+    let rig = Rig::new();
+    let step = Step {
+        chunks: chunks
+            .into_iter()
+            .map(|(stream, text)| ScriptChunk {
+                stream: stream.to_string(),
+                text,
+            })
+            .collect(),
+        code: Some(Some(0)),
+        ..Step::default()
+    };
+    let runner = Arc::new(CaseRunner::new(vec![step]));
+    let ctx = rig.launch_ctx(
+        Platform::Linux,
+        runner.clone(),
+        Arc::new(RecordingLog::new()),
+    );
+    let args = SpawnAsyncArgs {
+        stream_id: String::new(),
+        command: "x".to_string(),
+        args: Vec::new(),
+        cwd: None,
+        env: None,
+        timeout_ms: None,
+        windows_hide: false,
+        observe: false,
+    };
+    let answer = runtime()
+        .block_on(spawn_async(&ctx, args, Arc::new(NullSink)))
+        .expect("the run answers");
+    assert_eq!(runner.unused(), 0, "the scripted spawn happened");
+    answer
+}
+
+/// The answer as the shell sends it to the sidecar: one `{ id, ok, result }` line.
+fn reply_len(answer: &gamelib_launch::runner::spawn_async::SpawnAsyncResult) -> usize {
+    let line = json!({
+        "id": "i".repeat(64),
+        "ok": true,
+        "result": serde_json::to_value(answer).unwrap(),
+    });
+    serde_json::to_string(&line).unwrap().len()
+}
+
+/// Quick 261204-5kx: each stream answers the longest tail whose JSON string form is at most 4 MiB, as the
+/// oracle derives it with serde_json, so text heavy in escapes is cut further and the reply fits the sidecar's
+/// line, while text with nothing to escape keeps its last 4 MiB.
+#[test]
+fn an_escape_heavy_run_answers_the_oracle_tail_in_one_sidecar_reply() {
+    const CHUNK: usize = 64 * 1024;
+    // Run A: about 5 MiB of plain ASCII on stdout, about 5 MiB of ESC on stderr, in 64 KiB reads.
+    let plain = "plain output with nothing to escape ".repeat(CHUNK / 36 + 1)[..CHUNK].to_string();
+    let escapes = "\u{1b}".repeat(CHUNK);
+    let mut chunks = Vec::new();
+    for _ in 0..80 {
+        chunks.push(("stdout", plain.clone()));
+        chunks.push(("stderr", escapes.clone()));
+    }
+    let pairs: Vec<(&str, &str)> = chunks.iter().map(|(s, t)| (*s, t.as_str())).collect();
+    let (out, err) = (
+        window_oracle::reads(pairs.iter().copied(), Some("stdout")),
+        window_oracle::reads(pairs.iter().copied(), Some("stderr")),
+    );
+    let (want_out, want_err) = (window_oracle::tail(&out), window_oracle::tail(&err));
+    assert_eq!(want_out.len(), window_oracle::WINDOW_BYTES);
+    assert_eq!(want_err.len(), window_oracle::WINDOW_BYTES / 6);
+    assert_eq!(want_err.len(), 699_050);
+    let answer = run_chunks(chunks);
+    assert_eq!(answer.stdout.len(), want_out.len());
+    assert!(
+        answer.stdout == want_out,
+        "run A's stdout is the oracle's tail"
+    );
+    assert_eq!(answer.stderr.len(), want_err.len());
+    assert!(
+        answer.stderr == want_err,
+        "run A's stderr is the oracle's tail"
+    );
+    assert!(
+        reply_len(&answer) < MAX_LINE_LENGTH,
+        "{}",
+        reply_len(&answer)
+    );
+
+    // Run B: a mixed unit of escapes, quotes, backslashes, LF and multi-byte characters, over 5 MiB, in reads
+    // of whole units; stderr is empty.
+    let unit = "\u{1b}[0m\"C:\\users\\\u{e9}\u{1f600}\"\n";
+    assert_eq!(unit.len(), 22);
+    let reads_per_chunk = CHUNK / unit.len();
+    let piece = unit.repeat(reads_per_chunk);
+    let chunks: Vec<(&str, String)> = (0..81).map(|_| ("stdout", piece.clone())).collect();
+    assert!(81 * piece.len() > 5 * 1024 * 1024);
+    let reads: Vec<&str> = chunks.iter().map(|(_, t)| t.as_str()).collect();
+    let want_out = window_oracle::tail(&reads);
+    let answer = run_chunks(chunks);
+    assert_eq!(answer.stdout.len(), want_out.len());
+    assert!(
+        answer.stdout == want_out,
+        "run B's stdout is the oracle's tail"
+    );
+    assert_eq!(answer.stderr, "");
+    assert!(
+        reply_len(&answer) < MAX_LINE_LENGTH,
+        "{}",
+        reply_len(&answer)
+    );
 }

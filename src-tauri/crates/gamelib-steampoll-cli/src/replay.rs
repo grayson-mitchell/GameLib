@@ -2,7 +2,7 @@
 //!
 //! The same file the TS driver (`src/backend/testUtils/steamPollReplay/tsDriver.ts`) consumes goes
 //! through `InstallPolls` / `start_uninstall` / `RunningPoll` with a
-//! recording host, a scripted process runner and a fake clock. Each tick advances tokio time by
+//! recording host, a scripted process runner and a hand-stepped clock. Each tick advances tokio time by
 //! one interval (3 s, 5 s for `running`). The output is the stream the README specifies: relative
 //! paths, no `seq`.
 //!
@@ -17,19 +17,19 @@ use gamelib_i18n::Catalog;
 use gamelib_steampoll::acf_state::{AcfSource, PollRoots};
 use gamelib_steampoll::events::StateEvent;
 use gamelib_steampoll::host::{
-    ApplyOutcome, BoxFuture, Notification, NotifyText, PollHost, PollRun, ProcessRunner, RunOutput,
-    StateSink, StreamingChild,
+    ApplyOutcome, BoxFuture, Clock, Notification, NotifyText, PollHost, PollRun, ProcessRunner,
+    RunOutput, StateSink, StreamingChild,
 };
 use gamelib_steampoll::install_loop::{InstallPolls, PollOptions, StartInstallArgs};
 use gamelib_steampoll::monitor::{DownloadMonitor, DownloadReading};
 use gamelib_steampoll::profile::Platform;
 use gamelib_steampoll::registry::Registry;
 use gamelib_steampoll::running::{ClaimId, RunningPoll};
-use gamelib_steampoll::testing::FakeClock;
 use gamelib_steampoll::uninstall::{start_uninstall, StartUninstallArgs};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -43,6 +43,31 @@ pub type StreamRecord = Value;
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The wall clock the replay steps by hand: set to `EPOCH_MS + elapsed` each tick, beside tokio's
+/// paused time. It is the CLI's own, so the binary links none of gamelib-steampoll's test-only
+/// surface (quick 261204-9n8).
+struct ReplayClock {
+    ms: AtomicU64,
+}
+
+impl ReplayClock {
+    fn new(ms: u64) -> Self {
+        ReplayClock {
+            ms: AtomicU64::new(ms),
+        }
+    }
+
+    fn set(&self, ms: u64) {
+        self.ms.store(ms, Ordering::Relaxed);
+    }
+}
+
+impl Clock for ReplayClock {
+    fn now_ms(&self) -> u64 {
+        self.ms.load(Ordering::Relaxed)
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -179,6 +204,8 @@ impl ReplayHost {
         lock(&self.records).push(v);
     }
 
+    // Models the shell's `render_notify_text` (quick 261204-bjt). The frozen TS streams hold no escapable value, so they
+    // replay unchanged; a future timeline with one would diverge from the escaping TS and need a DV-80-nn entry.
     fn render(&self, t: &NotifyText) -> String {
         match t {
             NotifyText::Literal(s) => s.clone(),
@@ -186,7 +213,7 @@ impl ReplayHost {
                 key,
                 default,
                 params,
-            } => self.catalog.t(key, default, params),
+            } => self.catalog.t_unescaped(key, default, params),
         }
     }
 }
@@ -639,7 +666,7 @@ async fn run(timeline: &Value) -> Result<Vec<StreamRecord>, String> {
         world: world.clone(),
         helper: helper.to_string_lossy().into_owned(),
     });
-    let clock = Arc::new(FakeClock::new(EPOCH_MS));
+    let clock = Arc::new(ReplayClock::new(EPOCH_MS));
     let registry = Registry::new(
         tokio::runtime::Handle::current(),
         host.clone(),

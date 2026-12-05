@@ -17,10 +17,13 @@
  *                    `lastEnvOption`)
  *   overlay_archive/ `buildOverlayTarGz` and `readOverlayTarGz` over every recorded step
  *
- * A twin that differs from a golden is a todo, never an edit to the twin or the golden (D-20). The one
- * decided difference is `sideload-has-no-fix-file` (`reader/deltas.json`, quick 261129-cn3): the recorded reader
- * goldens stay as the TS wrote them, and `sideloadHasNoFixFile` derives what the readers answer now for a runner
- * with no store word (null, and no log line).
+ * A twin that differs from a golden is a todo, never an edit to the twin or the golden (D-20). There are two
+ * decided differences, both in `reader/deltas.json`, and the recorded reader goldens stay as the TS wrote them:
+ * `sideload-has-no-fix-file` (quick 261129-cn3), where `sideloadHasNoFixFile` derives what the readers answer now
+ * for a runner with no store word (null, and no log line); and `two-dot-name-is-inside-the-layer` (quick
+ * 261204-5kv), where `twoDotNameIsInside` drops the containment warnings of a name that only begins with two dots.
+ * The second changes traversal-backslash on POSIX hosts only (there `..\x-gog.json` is one name) and nothing on
+ * Windows. `wantReader` applies both.
  *
  * Isolation (D-12, D-13, D-22): every reader case runs on a fresh fake HOME with `withPinnedBaseEnv`; nothing
  * reads the real profile. The logger is spied on, with the real writer never reached.
@@ -28,7 +31,7 @@
 import { createHash } from 'crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { join, resolve } from 'path'
 import { gunzipSync } from 'zlib'
 import { describeSkipOnWindows } from 'backend/__tests__/skip'
 import {
@@ -146,6 +149,60 @@ const asks =
 const asksForTier1 = asks('readKnownFixes')
 const asksForProfile = asks('readKnownFixProfile')
 
+/** True on a host where a backslash is an ordinary filename character. */
+const POSIX_HOST = process.platform !== 'win32'
+
+/** The text every containment refusal ends with. */
+const OUTSIDE_THE_LAYER =
+  'resolved outside the known-fixes directory, ignoring.'
+
+/**
+ * The delta `two-dot-name-is-inside-the-layer` (quick 261204-5kv, `reader/deltas.json`), derived on the want side
+ * and mirroring `two_dot_name_is_inside` in `golden_reader.rs`: a `read` step whose `appName` begins with two dots
+ * and holds no `/` (and, unless `posix`, no backslash, which is a separator on Windows) names a file inside the
+ * layer, so its containment warnings are dropped. The answers are left alone: the one such recorded case seeds
+ * nothing. Calls no twin function, so it cannot agree with the twin by construction.
+ */
+function twoDotNameIsInside(
+  c: ReaderCase,
+  golden: ReaderGolden,
+  posix: boolean
+): ReaderGolden {
+  const inside = new Set(
+    c.steps.flatMap((s, i) =>
+      s.op === 'read' &&
+      s.appName.startsWith('..') &&
+      !s.appName.includes('/') &&
+      (posix || !s.appName.includes('\\'))
+        ? [i]
+        : []
+    )
+  )
+  return {
+    result: golden.result,
+    events: golden.events.filter(
+      (e) => !(inside.has(e.step) && e.text.endsWith(OUTSIDE_THE_LAYER))
+    )
+  }
+}
+
+/** What the readers answer and log now on this host: the recorded golden with both reader deltas applied. */
+function wantReader(c: ReaderCase): ReaderGolden {
+  return twoDotNameIsInside(
+    c,
+    sideloadHasNoFixFile(c, readGolden('reader', c.id)),
+    POSIX_HOST
+  )
+}
+
+/** What one reader's comparison looks at: the asked steps' answers and that call's events. */
+const view = (c: ReaderCase, g: ReaderGolden, call: ReaderCall) => ({
+  answers: c.steps.flatMap((s, i) =>
+    asks(call)(s) ? [g.result.steps[i]?.answers?.[call]] : []
+  ),
+  events: g.events.filter((e) => e.call === call)
+})
+
 /**
  * What the twin answered per step (`undefined` for a step that does not ask for `call`) and logged. The default is
  * the tier-1 reader, so the 88-13 comparisons read as they did.
@@ -220,13 +277,6 @@ async function runReaderCase(
 describe('the sideload delta (quick 261129-cn3), which reads only recorded JSON and temp files', () => {
   const reader = loadCases<ReaderCase>(CRATE, 'reader')
 
-  /** What one reader's comparison looks at: the asked steps' answers and that call's events. */
-  const view = (c: ReaderCase, g: ReaderGolden, call: ReaderCall) => ({
-    answers: c.steps.flatMap((s, i) =>
-      asks(call)(s) ? [g.result.steps[i]?.answers?.[call]] : []
-    ),
-    events: g.events.filter((e) => e.call === call)
-  })
   const changedBy = (call: ReaderCall): string[] =>
     reader
       .filter((c) => c.steps.some(asks(call)))
@@ -332,6 +382,114 @@ describe('the sideload delta (quick 261129-cn3), which reads only recorded JSON 
   })
 })
 
+describe('the two-dot delta (quick 261204-5kv), which reads only recorded JSON and temp files', () => {
+  const reader = loadCases<ReaderCase>(CRATE, 'reader')
+
+  const changedByTwoDot = (call: ReaderCall, posix: boolean): string[] =>
+    reader
+      .filter((c) => c.steps.some(asks(call)))
+      .filter((c) => {
+        const recorded = readGolden('reader', c.id)
+        return (
+          JSON.stringify(view(c, recorded, call)) !==
+          JSON.stringify(view(c, twoDotNameIsInside(c, recorded, posix), call))
+        )
+      })
+      .map((c) => c.id)
+      .sort()
+
+  it('is documented in reader/deltas.json', () => {
+    const deltas = JSON.parse(
+      readFileSync(join(goldenDir(CRATE, 'reader'), 'deltas.json'), 'utf8')
+    ) as Record<string, string>
+    expect(deltas['two-dot-name-is-inside-the-layer']).toBeTruthy()
+  })
+
+  it('on a POSIX host changes the tier-1 and profile comparisons of traversal-backslash only', () => {
+    expect(changedByTwoDot('readKnownFixes', true)).toEqual([
+      'traversal-backslash'
+    ])
+    expect(changedByTwoDot('readKnownFixProfile', true)).toEqual([
+      'traversal-backslash'
+    ])
+    const c = reader.find((x) => x.id === 'traversal-backslash')
+    if (!c) throw new Error('traversal-backslash is missing from golden/reader')
+    const recorded = readGolden('reader', c.id)
+    expect(recorded.events.length).toBe(12)
+    const derived = twoDotNameIsInside(c, recorded, true)
+    expect(derived.events).toEqual([])
+    expect(derived.result).toEqual(recorded.result)
+  })
+
+  it('on Windows changes nothing', () => {
+    expect(changedByTwoDot('readKnownFixes', false)).toEqual([])
+    expect(changedByTwoDot('readKnownFixProfile', false)).toEqual([])
+  })
+
+  describe('in a temp tree', () => {
+    let root: string
+    let warn: jest.SpyInstance
+    const dirs = () => ({
+      localFixesPath: join(root, 'local'),
+      bundledFixesPath: join(root, 'bundled'),
+      fixesPath: join(root, 'remote')
+    })
+    const put = (layer: string, name: string, text: string): void => {
+      mkdirSync(join(root, layer), { recursive: true })
+      writeFileSync(join(root, layer, name), text)
+    }
+
+    beforeEach(() => {
+      root = mkdtempSync(join(tmpdir(), 'knownfix-twodot-'))
+      warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => {
+        return undefined
+      })
+    })
+    afterEach(() => {
+      warn.mockRestore()
+      rmSync(root, { recursive: true, force: true })
+    })
+
+    it('reads a file whose name only begins with two dots and warns nothing', () => {
+      put('local', '..x-gog.json', '{"title":"dots"}')
+      put(
+        'bundled',
+        '..x-gog.profile.json',
+        '{"title":"p","steamSharedRedists":["229007"]}'
+      )
+      const deps = { paths: dirs() }
+      expect(readKnownFixes(deps, '..x', 'gog')).toEqual({ title: 'dots' })
+      expect(readKnownFixProfile(deps, '..x', 'gog')).not.toBeNull()
+      expect(warn).not.toHaveBeenCalled()
+    })
+
+    it('control: a name with a .. segment still warns and answers null', () => {
+      const deps = { paths: dirs() }
+      expect(readKnownFixes(deps, '../x', 'gog')).toBeNull()
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('resolved outside the known-fixes directory')
+      )
+    })
+
+    it('uses an exeOverride named ..patched.exe inside the install folder', () => {
+      put(
+        'local',
+        'app1-gog.json',
+        '{"title":"t","exeOverride":"..patched.exe"}'
+      )
+      const install = join(root, 'install')
+      mkdirSync(install, { recursive: true })
+      writeFileSync(join(install, '..patched.exe'), 'x')
+      const deps = { paths: dirs() }
+      expect(
+        readKnownFixLaunchOverridesSync(deps, 'app1', 'gog', install)
+          .exeOverride
+      ).toEqual(resolve(install, '..patched.exe'))
+      expect(warn).not.toHaveBeenCalled()
+    })
+  })
+})
+
 describeSkipOnWindows(
   'known-fix twins pinned to the Rust goldens (88-13)',
   () => {
@@ -347,7 +505,7 @@ describeSkipOnWindows(
       })
 
       it.each(comparable)('$id', async (c) => {
-        const expected = sideloadHasNoFixFile(c, readGolden('reader', c.id))
+        const expected = wantReader(c)
         const got = await runReaderCase(c)
         c.steps.forEach((s, index) => {
           if (!asksForTier1(s)) return
@@ -363,7 +521,7 @@ describeSkipOnWindows(
       it('self-test: a planted mismatch (one expected value altered in memory) fails the comparison', async () => {
         const c = comparable.find((x) => x.id === 'pairwise-002')
         if (!c) throw new Error('pairwise-002 is missing from golden/reader')
-        const expected = sideloadHasNoFixFile(c, readGolden('reader', c.id))
+        const expected = wantReader(c)
         const got = await runReaderCase(c)
         const planted = JSON.parse(
           JSON.stringify(expected.result.steps[0]?.answers?.readKnownFixes)
@@ -384,7 +542,7 @@ describeSkipOnWindows(
       })
 
       it.each(comparable)('$id', async (c) => {
-        const expected = sideloadHasNoFixFile(c, readGolden('reader', c.id))
+        const expected = wantReader(c)
         const got = await runReaderCase(c, 'readKnownFixProfile')
         c.steps.forEach((s, index) => {
           if (!asksForProfile(s)) return
@@ -398,8 +556,7 @@ describeSkipOnWindows(
       })
 
       it('self-test: a planted mismatch (one expected profile altered in memory) fails the comparison', async () => {
-        const derived = (x: ReaderCase): ReaderGolden =>
-          sideloadHasNoFixFile(x, readGolden('reader', x.id))
+        const derived = (x: ReaderCase): ReaderGolden => wantReader(x)
         const c = comparable.find((x) =>
           x.steps.some(
             (s, i) =>

@@ -6781,7 +6781,7 @@
           "maxLengthUnit": "utf16"
         }
       ],
-      "returns": "{ status: 'ready' | 'needs-install' | 'needs-launch', ready: boolean, error?: string }"
+      "returns": "{ status: 'ready' | 'needs-install' | 'needs-launch' | 'invalid-app-id', ready: boolean, error?: string }"
     },
     {
       "channel": "steamClientSetupStart",
@@ -6846,14 +6846,14 @@
       "kind": "invoke",
       "owner": "native",
       "args": [],
-      "returns": "{ status: 'done' | 'waiting' | 'error', username?: string }"
+      "returns": "{ status: 'done' | 'waiting' | 'error', username?: string, approved?: true }"
     },
     {
       "channel": "steamPollQR",
       "kind": "invoke",
       "owner": "native",
       "args": [],
-      "returns": "{ status: 'done' | 'waiting' | 'error', username?: string, challengeUrl?: string }"
+      "returns": "{ status: 'done' | 'waiting' | 'error', username?: string, challengeUrl?: string, approved?: true }"
     },
     {
       "channel": "steamRemoveAllCopies",

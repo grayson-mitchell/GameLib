@@ -60,6 +60,7 @@ pub const OPS: &[&str] = &[
     "launch_flight_begin",
     "launch_flight_end",
     "launch_flight_wait",
+    "launch_games_list",
     "launch_games_running",
     "launch_known_fix_env",
     "launch_prepare",
@@ -330,7 +331,9 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
         }
         // `spawnAsync` (88.2-14). Arguments `[args]`: the call (`SpawnAsyncArgs`: stream id, command, argv, cwd, the
         // whole env when one is passed, `timeoutMs`, `windowsHide` and whether the caller watches the stream). Answers
-        // `{ code, stdout, stderr, timedOut, aborted }` (the last 4 MiB of each stream, joined raw); a timeout answers
+        // `{ code, stdout, stderr, timedOut, aborted }` (the last 4 MiB of each stream, joined raw, for plain text, and
+        // less for output heavy in control bytes, quotes or backslashes, so the reply fits the sidecar's 10 MiB line:
+        // quick 261204-5kx); a timeout answers
         // `timedOut: true` and a `launch_runner_kill` on the stream id `aborted: true`, both with a `null` code. A
         // program that could not be started is an `Err` carrying the OS's text. A spawnAsync caller runs installers
         // and archive moves for hours, so its shim lists the channel as unbounded (the app shutdown still ends it).
@@ -393,6 +396,21 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
             let call: raise::RaiseArgs = serde_json::from_value(call.clone()).map_err(|_| bad())?;
             raise::raise_wine_window(ctx, call).await;
             Ok(Value::Null)
+        }
+        // The running games as `[{ runner, key }]`, for the quit dialog (quick 261204-l6w). Arguments `[]`. Only the
+        // runner and the key of each game run, live runs then re-adopted ones: never a helper run, a pid, a stamp, an
+        // abort id or a start time. One registry read under one lock, so it is bounded.
+        "launch_games_list" => {
+            let [] = args else {
+                return Err(bad());
+            };
+            let games = ctx
+                .registry
+                .games()
+                .into_iter()
+                .map(|g| serde_json::json!({ "runner": g.runner, "key": g.key }))
+                .collect();
+            Ok(Value::Array(games))
         }
         // Whether a game run is registered (D-07): the answer the quit check reads. Arguments `[]`.
         "launch_games_running" => {
@@ -913,7 +931,8 @@ mod tests {
 
     #[test]
     fn the_twenty_one_launch_ops_are_in_the_table() {
-        assert_eq!(OPS.len(), 28);
+        // Quick 261204-l6w: 28 -> 29, launch_games_list.
+        assert_eq!(OPS.len(), 29);
         assert!(OPS.iter().all(|op| op.starts_with("launch_")));
         assert!(
             OPS.windows(2).all(|pair| pair[0] < pair[1]),
@@ -1017,6 +1036,7 @@ mod tests {
     }
 
     const ZERO_ARG_OPS: &[&str] = &[
+        "launch_games_list",
         "launch_games_running",
         "launch_readopted_announce",
         "launch_tracked_kill_all",

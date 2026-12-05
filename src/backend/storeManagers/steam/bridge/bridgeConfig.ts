@@ -26,7 +26,7 @@
  */
 import type { AppPaths } from 'backend/process/context'
 import { chmodSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 import { logError, logWarning, LogPrefix } from 'backend/logger'
 import { getBottleDir, sanitizeBottleName } from 'backend/enginewine/twin'
@@ -80,15 +80,17 @@ type WriteBridgeConfigResult =
 
 /**
  * True iff `candidateAbsPath` resolves to a location strictly inside
- * `rootAbsPath`. Verbatim copy of shimGenerate.ts's `isContainedWithin()`
- * idiom (not imported -- see module doc).
+ * `rootAbsPath`. The same rule as bridgeScan.ts's `isContainedWithin()`, a
+ * first-segment rule since quick 261026-ku9 (53-REVIEW IN-03); not imported
+ * (see module doc). Since quick 261204-9n7 a child named like `..foo` is
+ * inside here too.
  */
 function isContainedWithin(
   rootAbsPath: string,
   candidateAbsPath: string
 ): boolean {
   const rel = relative(rootAbsPath, candidateAbsPath)
-  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
+  return rel !== '' && rel.split(sep)[0] !== '..' && !isAbsolute(rel)
 }
 
 /**

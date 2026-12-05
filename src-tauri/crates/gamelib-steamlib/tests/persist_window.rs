@@ -10,12 +10,13 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use common::*;
-use gamelib_core::shutdown::Shutdown;
+use gamelib_core::shutdown::{ExitBudget, Shutdown};
 use gamelib_steamlib::groups::{AcfSource, InstallFields};
-use gamelib_steamlib::owner::{HostPlatform, Owner};
+use gamelib_steamlib::owner::{HostPlatform, Owner, OwnerHost};
 use gamelib_steamlib::persist::{PersistClass, COALESCE_MAX_WAIT_MS, COALESCE_TRAILING_MS};
 use gamelib_store::atomic::{write_atomic, Durability};
 use gamelib_store::host::{StoreHost, Writer};
+use gamelib_store::json::Json;
 use tokio::runtime::Handle;
 use tokio::time::advance;
 
@@ -296,6 +297,191 @@ async fn a_pending_write_holds_a_registrant_until_it_lands() {
     assert!(
         shutdown.drain(Duration::ZERO).is_empty(),
         "and released the registrant"
+    );
+}
+
+/// The coalescer ends when the shutdown token is cancelled, and the sidecar (a source of changes) lives
+/// until the children stage of the exit. A change in between marks the store dirty and takes the
+/// `steamlib-persist` registrant with nobody left to write it: the exit would wait for the whole drain
+/// budget and still lose the bytes. So a coalesced change after the token writes itself.
+#[tokio::test]
+async fn a_coalesced_change_after_the_shutdown_token_is_written_before_its_op_returns() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    let shutdown = Shutdown::new();
+    let owner = {
+        fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+        fx.open_with_shutdown(Handle::current(), shutdown.clone())
+    };
+    assert!(owner.wait_mirror_idle(Duration::from_secs(5)));
+    // The drain cancels the token. Nothing is pending, so it holds nothing.
+    assert!(shutdown.drain(Duration::ZERO).is_empty());
+    // Let the coalescer see the token and end.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+
+    owner.install_set("1000", &fields(6), PersistClass::Coalesced);
+    assert!(
+        fx.file_text("steam_library")
+            .expect("file")
+            .contains("Game6"),
+        "the change is on disk when the op returns"
+    );
+    assert!(!owner.is_dirty());
+    assert_eq!(owner.persist_writes(), 1);
+    assert!(owner.wait_mirror_idle(Duration::from_secs(5)));
+    assert!(
+        shutdown.drain(Duration::ZERO).is_empty(),
+        "and the exit has nothing to wait for"
+    );
+}
+
+/// The store metadata an enrichment merges: a new title is enough to make the entry differ.
+fn enriched(app_id: &str, title: &str) -> Json {
+    parse_text(&format!(
+        r#"{{"runner":"steam","app_name":"{app_id}","title":"{title}"}}"#
+    ))
+}
+
+/// A library of `n` not-installed games, `1` to `n`.
+fn library_of(n: usize) -> Vec<Json> {
+    (1..=n).map(|i| game(&i.to_string())).collect()
+}
+
+fn title_of(owner: &Owner, app_id: &str) -> Option<String> {
+    owner
+        .get(app_id)
+        .and_then(|e| e.get("title").and_then(Json::as_str).map(str::to_string))
+}
+
+/// The same late change for an enrichment: the coalesced op after the token writes itself.
+#[tokio::test]
+async fn an_enrichment_after_the_shutdown_token_is_written_before_its_op_returns() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    let shutdown = Shutdown::new();
+    fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+    let owner = fx.open_with_shutdown(Handle::current(), shutdown.clone());
+    assert!(owner.wait_mirror_idle(Duration::from_secs(5)));
+    assert!(shutdown.drain(Duration::ZERO).is_empty());
+    tokio::time::sleep(Duration::from_millis(100)).await;
+
+    owner.apply_enrichment("1000", enriched("1000", "Enriched Late"));
+    assert!(
+        fx.file_text("steam_library")
+            .expect("file")
+            .contains("Enriched Late"),
+        "the enriched entry is on disk when the op returns"
+    );
+    assert!(!owner.is_dirty());
+    assert!(owner.wait_mirror_idle(Duration::from_secs(5)));
+    assert!(
+        shutdown.drain(Duration::ZERO).is_empty(),
+        "and the exit has nothing to wait for"
+    );
+}
+
+/// A full enrichment pass of duration T makes at most T / 2 s + 1 library writes while games land less than
+/// 300 ms apart (the window closes 2 s after its first change at the latest). Measured at 409 games 100 ms
+/// apart (five 500 ms fetches in flight): 21 writes in 41 s.
+#[tokio::test(start_paused = true)]
+async fn a_full_enrichment_pass_makes_a_bounded_number_of_library_writes() {
+    const GAMES: usize = 409;
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&library_of(GAMES), Some(PINNED_NOW_MS));
+    let owner = fx.open(Handle::current());
+
+    for i in 1..=GAMES {
+        let id = i.to_string();
+        owner.apply_enrichment(&id, enriched(&id, &format!("Enriched {i}")));
+        // 100 ms to the next game, in 10 ms steps so the coalescer's timers fire in order.
+        for _ in 0..10 {
+            settle().await;
+            advance(Duration::from_millis(10)).await;
+        }
+    }
+    let pass_ms = (GAMES as u64) * 100;
+    let ceiling = pass_ms / COALESCE_MAX_WAIT_MS + 1;
+    // Let the last window close.
+    for _ in 0..300 {
+        settle().await;
+        advance(Duration::from_millis(10)).await;
+    }
+    settle().await;
+    let writes = owner.persist_writes();
+    assert!(
+        (1..=ceiling).contains(&writes),
+        "{writes} library writes for a {pass_ms} ms pass (at most {ceiling})"
+    );
+    report(&format!(
+        "enrichment pass: {GAMES} games 100 ms apart, {writes} library writes (at most {ceiling})"
+    ));
+    assert!(
+        !owner.is_dirty(),
+        "nothing is waiting 3 s after the last game"
+    );
+    let text = fx.file_text("steam_library").expect("file");
+    for i in [1, 2, 200, GAMES - 1, GAMES] {
+        assert!(
+            text.contains(&format!("Enriched {i}\"")),
+            "the file holds the title of game {i}"
+        );
+    }
+    assert_eq!(
+        text.matches("\"title\": \"Enriched ").count(),
+        GAMES,
+        "every enriched title is in the file"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn games_more_than_a_window_apart_are_one_write_each() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&library_of(10), Some(PINNED_NOW_MS));
+    let owner = fx.open(Handle::current());
+    for i in 1..=10 {
+        let id = i.to_string();
+        owner.apply_enrichment(&id, enriched(&id, &format!("Enriched {i}")));
+        for _ in 0..100 {
+            settle().await;
+            advance(Duration::from_millis(10)).await;
+        }
+    }
+    settle().await;
+    assert_eq!(
+        owner.persist_writes(),
+        10,
+        "the ceiling is one write per enriched game"
+    );
+    assert!(!owner.is_dirty());
+}
+
+/// A quit right after an enrichment: the `steamlib` drain's flush lands it inside the drain budget, and a
+/// restart serves it.
+#[tokio::test]
+async fn an_enrichment_followed_at_once_by_the_exit_flush_lands_within_the_drain_budget() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+    let owner = fx.open(Handle::current());
+    owner.apply_enrichment("1000", enriched("1000", "Enriched On Quit"));
+
+    let budget = ExitBudget::DEFAULT.drain_budget();
+    let started = Instant::now();
+    assert!(owner.flush(budget), "the flush finished");
+    assert!(started.elapsed() < budget, "inside the drain budget");
+    assert!(!owner.is_dirty());
+
+    let clock: Arc<dyn gamelib_core::clock::Clock> = fx.clock.clone();
+    let host: Arc<dyn OwnerHost> = Timeline::new(HostPlatform::Mac);
+    let reopened = Owner::open(
+        Arc::new(StoreHost::new()),
+        &fx.user_data,
+        clock,
+        host,
+        Handle::current(),
+    )
+    .expect("open owner over the same profile");
+    assert_eq!(
+        title_of(&reopened, "1000").as_deref(),
+        Some("Enriched On Quit"),
+        "a restart serves the enriched title"
     );
 }
 

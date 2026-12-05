@@ -50,6 +50,7 @@ struct Script {
     queues: HashMap<String, VecDeque<Reply>>,
     defaults: HashMap<String, Reply>,
     requests: Vec<Recorded>,
+    holds: HashMap<String, Arc<tokio::sync::Notify>>,
 }
 
 pub(crate) struct Mock {
@@ -106,6 +107,19 @@ impl Mock {
             .unwrap()
             .defaults
             .insert(path.to_string(), reply);
+    }
+
+    /// Holds the next request to `path`: it is recorded and given its reply when it arrives, but the response is
+    /// not written until the returned notify fires. A test uses it to keep one call in flight while another runs
+    /// (as `ScriptedCm::hold` does in gamelib-steamsvc). One-shot: the hold is dropped by the request it held.
+    pub fn hold(&self, path: &str) -> Arc<tokio::sync::Notify> {
+        let notify = Arc::new(tokio::sync::Notify::new());
+        self.script
+            .lock()
+            .unwrap()
+            .holds
+            .insert(path.to_string(), Arc::clone(&notify));
+        notify
     }
 
     pub fn requests(&self) -> Vec<Recorded> {
@@ -197,18 +211,24 @@ async fn serve(mut sock: tokio::net::TcpStream, script: Arc<Mutex<Script>>) -> s
     } else {
         extract_input(&body)
     };
-    let reply = {
+    let (reply, held) = {
         let mut s = script.lock().unwrap();
         s.requests.push(Recorded {
             method,
             path: path.clone(),
             input,
         });
-        s.queues
+        let reply = s
+            .queues
             .get_mut(&path)
             .and_then(|q| q.pop_front())
-            .or_else(|| s.defaults.get(&path).cloned())
+            .or_else(|| s.defaults.get(&path).cloned());
+        (reply, s.holds.remove(&path))
     };
+    // The script lock is released before the wait: a held request never blocks another one.
+    if let Some(gate) = held {
+        gate.notified().await;
+    }
     let reply = reply.unwrap_or(Reply {
         status: 404,
         x_eresult: None,

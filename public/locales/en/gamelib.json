@@ -45,6 +45,14 @@
             "message": "This game's macOS build is 32-bit only and cannot run on this version of macOS. GameLib can remove it and install the Windows version instead, which runs through your Wine or CrossOver setup.",
             "title": "32-bit macOS build detected"
         },
+        "nile": {
+            "setupFailed": {
+                "keep": "Install anyway",
+                "message": "GameLib couldn't finish setting up {{title}}: one or more of its setup programs didn't start or reported an error, so the game may not run. If Windows asked for permission, choose Try again and then Yes. Install anyway finishes the install without them. Cancel stops the install and keeps the downloaded files, so installing it again runs the setup again.",
+                "retry": "Try again",
+                "title": "Setup didn't finish"
+            }
+        },
         "protocol": {
             "launch": {
                 "accept": "Launch",
@@ -60,7 +68,9 @@
             "bridgeHosting": "A game is running through the Steam bridge. Quitting GameLib ends any multiplayer session it is hosting. Quit anyway?",
             "confirm": "Quit anyway?",
             "download": "A download is in progress. Quitting GameLib stops it.",
-            "gameRunning": "A game is running. Quitting GameLib closes it."
+            "gameRunning": "A game is running. Quitting GameLib closes it.",
+            "gameRunningNamed": "{{title}} is running. Quitting GameLib closes it.",
+            "gamesRunning": "Several games are running. Quitting GameLib closes them."
         },
         "shortcuts": {
             "messageMacDesktop": "Shortcuts were created in the Applications folder and on the Desktop",
@@ -675,7 +685,17 @@
         "logoutFailedTitle": "Sign-out incomplete",
         "steam_logout_failed_message": "Steam sign-out didn't finish in time. Please try again.",
         "steam_logout_failed_title": "Sign-out failed",
+        "steam_token_not_removed": "You're signed out of Steam in GameLib, but the saved sign-in couldn't be removed from this computer's password store (Keychain, Credential Manager or keyring). To remove it, sign in to Steam again, then sign out.",
+        "steam_token_not_saved": "Steam accepted the sign-in, but GameLib couldn't save it in this computer's password store (Keychain, Credential Manager or keyring), so the sign-in wasn't completed. Check that the password store is unlocked, then sign in again.",
         "steamReconnect": "Sign-in expired — Reconnect"
+    },
+    "notify": {
+        "gog": {
+            "setupElevation": {
+                "body": "GameLib needs it to finish setting up {{title}}. The prompt may name Windows PowerShell, which runs the setup.",
+                "title": "Windows will ask for permission"
+            }
+        }
     },
     "pathSelectionBox": {
         "saved": "Saved",
@@ -719,7 +739,9 @@
         "alreadyOwned": "This key has already been redeemed — you already own this on Steam.",
         "error": "Couldn't reach Steam to redeem this key. Check your connection and try again.",
         "invalid": "This key doesn't look right. Double-check it and try again.",
+        "notSignedIn": "GameLib isn't signed in to Steam, so this key wasn't redeemed. Sign in to Steam, then redeem it.",
         "rateLimited": "Too many attempts — please wait a bit before trying again.",
+        "signInExpired": "Your Steam sign-in has expired, so this key wasn't redeemed. Sign in to Steam again, then redeem it.",
         "successNoPackage": "Key redeemed! Your Steam library has been updated.",
         "successWithPackage": "Key redeemed! {{packageName}} has been added to your Steam library."
     },

@@ -294,11 +294,18 @@ pub async fn prepare_launch(
         String::new,
         |status| format!("Anticheat Status: {}", js_to_string(status))
     ))]));
-    let anticheats = anticheat.get("anticheats").filter(|list| js_truthy(list));
-    log.push(info(vec![json!([anticheats.map_or_else(
-        String::new,
-        |list| format!("Anticheats: {}\n\n", js_to_string(list))
-    )])]));
+    // An empty list, or one whose text is empty, writes the same empty entry as no list: the TS wrote
+    // `Anticheats: ` with nothing after it, because an empty array is truthy. Quick 261203-nwz, the delta
+    // `anticheat-empty-list-no-line` in `golden/prepare_launch/deltas.json`.
+    let anticheats = anticheat
+        .get("anticheats")
+        .filter(|list| js_truthy(list))
+        .map(js_to_string)
+        .filter(|text| !text.is_empty());
+    log.push(info(vec![json!([anticheats
+        .map_or_else(String::new, |text| format!(
+            "Anticheats: {text}\n\n"
+        ))])]));
 
     let offline = Some(offline_mode);
     let failed = |reason: String, log: Vec<LogEntry>| PrepareLaunchReply {
@@ -460,7 +467,8 @@ mod tests {
             js_to_string(&json!(["Easy Anti-Cheat", "BattlEye"])),
             "Easy Anti-Cheat,BattlEye"
         );
-        // The recorded quirk: an empty list is truthy and prints an empty value.
+        // An empty list's text is empty, which is why `prepare_launch` writes no Anticheats text for it (quick
+        // 261203-nwz).
         assert_eq!(js_to_string(&json!([])), "");
         assert_eq!(
             js_to_string(&json!([null, "a", ["b", "c"], 1, true])),
@@ -586,10 +594,16 @@ mod tests {
     }
 
     fn prepare_on(platform: Platform, settings: Value) -> PrepareLaunchReply {
+        prepare_with(platform, settings, Value::Null)
+    }
+
+    /// `prepare_on` with the anti-cheat info the lookup answers.
+    fn prepare_with(platform: Platform, settings: Value, anticheat: Value) -> PrepareLaunchReply {
         let home = FakeHome::new("prepare-launch-");
         let ctx = ctx_on(&home, platform);
         let host = WineHost::default();
         let mut deps = ScriptedPrepareDeps::new(&ctx, &host);
+        deps.anticheat = anticheat;
         deps.executables
             .insert("gamescope".into(), Some("/usr/bin/gamescope".into()));
         let args: PrepareLaunchArgs = serde_json::from_value(json!({
@@ -609,6 +623,55 @@ mod tests {
             .unwrap()
             .block_on(prepare_launch(&ctx, &deps, args, &PrepareHost::default()))
             .unwrap()
+    }
+
+    /// The last two log entries of a reply, as JSON: on a non-Linux platform with no wrapper, the anti-cheat status
+    /// entry and then the anticheats entry.
+    fn last_two_entries(reply: &PrepareLaunchReply) -> (Value, Value) {
+        let log = serde_json::to_value(&reply.log).unwrap();
+        let log = log.as_array().unwrap();
+        assert!(log.len() >= 2, "{log:?}");
+        (log[log.len() - 2].clone(), log[log.len() - 1].clone())
+    }
+
+    #[test]
+    fn an_empty_anticheat_list_writes_the_same_empty_entry_as_no_list() {
+        let empty = json!({"level": "info", "parts": [[""]]});
+        for list in [json!([]), json!([""]), json!([null])] {
+            let reply = prepare_with(
+                Platform::Mac,
+                json!({}),
+                json!({"status": "Supported", "anticheats": list}),
+            );
+            assert!(reply.success, "{:?}", reply.failure_reason);
+            let (status, anticheats) = last_two_entries(&reply);
+            assert_eq!(anticheats, empty, "the list {list}");
+            assert_eq!(
+                status,
+                json!({"level": "info", "parts": ["Anticheat Status: Supported"]}),
+                "the list {list}"
+            );
+        }
+        let reply = prepare_with(Platform::Mac, json!({}), Value::Null);
+        assert_eq!(last_two_entries(&reply).1, empty);
+    }
+
+    #[test]
+    fn a_named_anticheat_list_still_writes_its_line() {
+        let reply = prepare_with(
+            Platform::Mac,
+            json!({}),
+            json!({"status": "Broken", "anticheats": ["Easy Anti-Cheat", "BattlEye"]}),
+        );
+        let (status, anticheats) = last_two_entries(&reply);
+        assert_eq!(
+            anticheats,
+            json!({"level": "info", "parts": [["Anticheats: Easy Anti-Cheat,BattlEye\n\n"]]})
+        );
+        assert_eq!(
+            status,
+            json!({"level": "info", "parts": ["Anticheat Status: Broken"]})
+        );
     }
 
     fn gamescope_settings(options: &str) -> Value {

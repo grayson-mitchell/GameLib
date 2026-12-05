@@ -1,17 +1,17 @@
 [
   {
     "seam": "abort.create",
-    "id": "0.4242"
+    "id": "app-nile"
   },
   {
     "seam": "errorHandler",
     "error": "",
-    "appName": "",
+    "appName": "app-nile",
     "runner": "nile"
   },
   {
     "seam": "abort.remove",
-    "id": "0.4242",
+    "id": "app-nile",
     "aborted": false
   }
 ]

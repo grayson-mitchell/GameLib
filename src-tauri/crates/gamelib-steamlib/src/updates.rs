@@ -5,6 +5,8 @@
 //! keeps the first two (they are I/O and a 20 s timeout) and sends the Rust owner one
 //! [`UpdateObservation`] per app. [`decide`] is the third step, ported branch for branch, and the owner
 //! holds what it decides: the state, the time PICS was last answered for the app, and the estimate.
+//! A bridge app whose bottle holds it but whose ACF did not read is sent too, with no candidate, and
+//! is decided `unknown`/`acf-unreadable` (quick 261203-qaq: the TS used to drop it).
 //!
 //! The decision needs the cache (a PICS answer inside the TTL is reused, a failure keeps the prior state),
 //! so it lives with the cache and not in the TS. Because the owner decides whether PICS has to be asked
@@ -111,8 +113,10 @@ pub enum PicsInput {
 pub struct UpdateObservation {
     pub app_id: String,
     pub kind: UpdateKind,
-    /// The ACF's update fields.
-    pub candidate: AcfUpdateFields,
+    /// The ACF's update fields. `None` is the TS wire `candidate: null`: a bridge app whose bridge bottle
+    /// holds it and whose ACF did not read. [`decide`] makes it `unknown`/`acf-unreadable`, and PICS is
+    /// never asked about it.
+    pub candidate: Option<AcfUpdateFields>,
     pub pics: PicsInput,
     /// Steam was probed and no Steam process is running (`false` when it was not probed or is running).
     pub steam_not_running: bool,
@@ -122,13 +126,27 @@ pub struct UpdateObservation {
     pub now_ms: u64,
 }
 
-/// What [`decide`] settles: the state, and the time to record as the app's PICS answer, if it moves.
+/// What a [`Decision`] does to the app's PICS time in the cache.
+///
+/// A time stands in the cache only while the app's state carries that PICS answer as its target: it is
+/// what lets [`reusable_target`] hand the target back inside the TTL.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PicsAt {
+    /// Leave the recorded time as it is (the TS `cache.set(s, undefined)`).
+    Keep,
+    /// Record this time as the app's PICS answer.
+    Set(u64),
+    /// Remove the recorded time: the new state was not produced by a PICS answer (a pending ACF's target,
+    /// or an ACF that did not read). Left in place, the time would let the next pass inside the TTL reuse
+    /// the state's target as if PICS had said it.
+    Clear,
+}
+
+/// What [`decide`] settles: the state, and what becomes of the app's PICS time.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Decision {
     pub state: UpdateState,
-    /// `Some` sets the cache's `picsAt` for the app; `None` leaves it as it was (the TS `cache.set(s,
-    /// undefined)`).
-    pub pics_at: Option<u64>,
+    pub pics_at: PicsAt,
 }
 
 /// The branch the app is on: its beta key, else `public`.
@@ -141,10 +159,15 @@ fn branch_of(c: &AcfUpdateFields) -> String {
 }
 
 /// Whether the app's state can come from PICS at all: a bridge install always can; a Steam-registered one
-/// only when Steam is definitely not running and the ACF does not already say an update is pending.
+/// only when Steam is definitely not running and the ACF does not already say an update is pending. An
+/// app whose ACF did not read never can: there is no installed build or branch to compare with.
 fn wants_pics(obs: &UpdateObservation) -> bool {
-    obs.kind == UpdateKind::Bridge
-        || (obs.steam_not_running && !is_acf_update_pending(&obs.candidate))
+    match &obs.candidate {
+        None => false,
+        Some(c) => {
+            obs.kind == UpdateKind::Bridge || (obs.steam_not_running && !is_acf_update_pending(c))
+        }
+    }
 }
 
 /// The cached PICS build to reuse for this pass, if there is one: not forced, the same branch and kind,
@@ -174,15 +197,33 @@ pub fn needs_pics(
     obs: &UpdateObservation,
     ttl_ms: u64,
 ) -> bool {
-    wants_pics(obs)
-        && reusable_target(
-            prior,
-            prior_pics_at,
-            obs,
-            &branch_of(&obs.candidate),
-            ttl_ms,
-        )
-        .is_none()
+    let Some(c) = obs.candidate.as_ref() else {
+        return false;
+    };
+    wants_pics(obs) && reusable_target(prior, prior_pics_at, obs, &branch_of(c), ttl_ms).is_none()
+}
+
+/// The decision for a bridge app whose ACF did not read: `unknown`/`acf-unreadable`, with the installed
+/// build and branch the owner last held (or `""` and `public`), and no target, pending or estimate.
+///
+/// It answers [`PicsAt::Clear`] because it replaces the prior with a state no PICS answer produced: a PICS
+/// time left beside it would let a later pass reuse a target this state no longer carries.
+fn unreadable(prior: Option<&UpdateState>, obs: &UpdateObservation) -> Decision {
+    Decision {
+        state: UpdateState {
+            app_id: obs.app_id.clone(),
+            kind: obs.kind,
+            state: UpdateStateValue::Unknown,
+            installed_build: prior.map_or_else(String::new, |p| p.installed_build.clone()),
+            target_build: None,
+            branch: prior.map_or_else(|| "public".to_string(), |p| p.branch.clone()),
+            reason: Some(UpdateReason::AcfUnreadable),
+            checked_at: obs.now_ms,
+            pending: None,
+            estimate: None,
+        },
+        pics_at: PicsAt::Clear,
+    }
 }
 
 /// The TS `isGated`: a branch that wants a password.
@@ -229,15 +270,22 @@ fn resolve_build(branches: Option<&Value>, branch: &str) -> Option<String> {
 ///
 /// `prior` and `prior_pics_at` are what the cache held for the app. In order, the branches are:
 ///
-/// 1. a Steam-registered app whose ACF says an update is pending is `stale` from the ACF alone;
+/// 0. a bridge app whose ACF did not read (no candidate) is `unknown`/`acf-unreadable`, and its PICS time
+///    is cleared (see [`unreadable`]);
+/// 1. a Steam-registered app whose ACF says an update is pending is `stale` from the ACF alone. The
+///    target is the ACF's, so the app's PICS time is cleared, and the next pass that is not pending asks
+///    PICS again instead of reusing a build PICS never said (quick 261203-qaq);
 /// 2. a build to reuse (inside the TTL, same branch and kind, not forced) is the target;
 /// 3. an app PICS was asked about takes the build for its branch from the answer, and an answer that
 ///    cannot be read is `branch-unresolved`; a timeout or a failure is `pics-timeout` or `pics-failed`;
 /// 4. with a target the state is `stale` or `current` by comparing it with the installed build;
-/// 5. without one, a PICS failure never invents a state. A registered app keeps what it had (or, if the
-///    ACF reached the known target, becomes `current`; if the ACF moved to another build, keeps its state
-///    and fixes the build); a bridge app keeps its prior state with the reason, or is `unknown`;
-/// 6. a registered app with nothing else to go on is `current` from its ACF; a bridge app is `unknown`.
+/// 5. without one, a PICS failure (`pics-failed` or `pics-timeout`) never invents a state. A registered
+///    app with a prior keeps what it had (or, if the ACF reached the known target, becomes `current`; if
+///    the ACF moved to another build, keeps its state and fixes the build); a bridge app keeps its prior
+///    state with the reason; with no prior, either kind is `unknown` with the reason (quick 261203-qaq:
+///    the TS made a registered one `current`);
+/// 6. a registered app whose PICS was not asked (Steam running) or whose answer left the branch
+///    unresolved is `current` from its ACF; a bridge app is `unknown`/`branch-unresolved`.
 ///
 /// The estimate is carried over when the new target is the one it was computed for.
 pub fn decide(
@@ -246,7 +294,9 @@ pub fn decide(
     obs: &UpdateObservation,
     ttl_ms: u64,
 ) -> Decision {
-    let c = &obs.candidate;
+    let Some(c) = obs.candidate.as_ref() else {
+        return unreadable(prior, obs);
+    };
     let branch = branch_of(c);
     let now = obs.now_ms;
     let base = UpdateState {
@@ -261,9 +311,11 @@ pub fn decide(
         pending: None,
         estimate: None,
     };
-    let mut pics_at: Option<u64> = None;
+    let mut pics_at = PicsAt::Keep;
 
     let mut next = if obs.kind == UpdateKind::Registered && is_acf_update_pending(c) {
+        // The ACF's `TargetBuildID` is not a PICS answer: no PICS time may stand beside it.
+        pics_at = PicsAt::Clear;
         UpdateState {
             state: UpdateStateValue::Stale,
             target_build: c
@@ -283,7 +335,7 @@ pub fn decide(
         let mut target = known.clone();
         let mut fail: Option<UpdateReason> = None;
         if known.is_some() {
-            pics_at = prior_pics_at;
+            pics_at = prior_pics_at.map_or(PicsAt::Keep, PicsAt::Set);
         } else if was_queried {
             match &obs.pics {
                 PicsInput::Answer { branches } => {
@@ -291,7 +343,7 @@ pub fn decide(
                     if target.is_none() {
                         fail = Some(UpdateReason::BranchUnresolved);
                     } else {
-                        pics_at = Some(now);
+                        pics_at = PicsAt::Set(now);
                     }
                 }
                 PicsInput::Timeout => fail = Some(UpdateReason::PicsTimeout),
@@ -341,14 +393,9 @@ pub fn decide(
                     ..prior.clone()
                 }
             }
-        } else if obs.kind == UpdateKind::Registered {
-            // Steam running (PICS not asked), or no prior knowledge to keep: the ACF alone says current.
-            UpdateState {
-                state: UpdateStateValue::Current,
-                ..base
-            }
         } else if pics_failed {
-            // Last known state wins; never invent stale or current from a failure.
+            // Last known state wins; never invent stale or current from a failure. A registered app
+            // with a prior was settled above, so a prior here is a bridge app's.
             match prior {
                 Some(prior) => UpdateState {
                     reason: fail,
@@ -360,6 +407,13 @@ pub fn decide(
                     reason: fail,
                     ..base
                 },
+            }
+        } else if obs.kind == UpdateKind::Registered {
+            // Steam running (PICS not asked), or PICS answered and the branch was not readable: the ACF
+            // alone says current.
+            UpdateState {
+                state: UpdateStateValue::Current,
+                ..base
             }
         } else {
             UpdateState {
@@ -414,10 +468,12 @@ impl UpdateCache {
     /// Stores a decision. Returns whether the cache changed.
     fn set(&mut self, d: Decision) -> bool {
         let mut changed = false;
-        if let Some(at) = d.pics_at {
-            changed |= self.pics_at.insert(d.state.app_id.clone(), at) != Some(at);
-        }
         let app_id = d.state.app_id.clone();
+        match d.pics_at {
+            PicsAt::Keep => {}
+            PicsAt::Set(at) => changed |= self.pics_at.insert(app_id.clone(), at) != Some(at),
+            PicsAt::Clear => changed |= self.pics_at.remove(&app_id).is_some(),
+        }
         changed |= self.states.get(&app_id) != Some(&d.state);
         self.states.insert(app_id, d.state);
         changed
@@ -563,7 +619,7 @@ mod tests {
         UpdateObservation {
             app_id: "1000".into(),
             kind,
-            candidate: f,
+            candidate: Some(f),
             pics,
             steam_not_running: true,
             force: false,
@@ -634,7 +690,58 @@ mod tests {
                 scheduled_auto_update: 7
             })
         );
-        assert_eq!(d.pics_at, None, "PICS was not consulted");
+        assert_eq!(
+            d.pics_at,
+            PicsAt::Clear,
+            "the ACF's target is not a PICS answer, so no PICS time may stand beside it"
+        );
+    }
+
+    #[test]
+    fn a_pending_pass_between_two_answers_clears_the_pics_time_so_the_next_pass_asks_again() {
+        let mut cache = UpdateCache::new();
+        let first = decide_now(
+            None,
+            None,
+            &obs(UpdateKind::Registered, fields("100"), public(json!("200"))),
+        );
+        assert_eq!(first.state.target_build.as_deref(), Some("200"));
+        cache.set(first);
+        assert_eq!(cache.pics_fetched_at("1000"), Some(T0));
+
+        let mut f = fields("100");
+        f.target_build_id = Some("300".into());
+        let mut pending = obs(UpdateKind::Registered, f, PicsInput::NotAsked);
+        pending.now_ms = T0 + 500;
+        let d = decide(
+            cache.get("1000"),
+            cache.pics_fetched_at("1000"),
+            &pending,
+            TTL,
+        );
+        assert_eq!(d.state.target_build.as_deref(), Some("300"));
+        assert!(cache.set(d));
+        assert_eq!(
+            cache.pics_fetched_at("1000"),
+            None,
+            "the stored target is the ACF's, so the PICS time goes"
+        );
+
+        let mut next = obs(UpdateKind::Registered, fields("100"), public(json!("200")));
+        next.now_ms = T0 + 1_000;
+        assert!(
+            needs_pics(cache.get("1000"), cache.pics_fetched_at("1000"), &next, TTL),
+            "inside the TTL, but the target held is not a PICS answer"
+        );
+        let d = decide(cache.get("1000"), cache.pics_fetched_at("1000"), &next, TTL);
+        assert_eq!(d.state.state, UpdateStateValue::Stale);
+        assert_eq!(
+            d.state.target_build.as_deref(),
+            Some("200"),
+            "PICS's, not the ACF's 300"
+        );
+        assert_eq!(d.state.pending, None);
+        assert_eq!(d.pics_at, PicsAt::Set(T0 + 1_000));
     }
 
     #[test]
@@ -660,7 +767,7 @@ mod tests {
         );
         assert_eq!(stale.state.state, UpdateStateValue::Stale);
         assert_eq!(stale.state.target_build.as_deref(), Some("200"));
-        assert_eq!(stale.pics_at, Some(T0), "an answer is recorded");
+        assert_eq!(stale.pics_at, PicsAt::Set(T0), "an answer is recorded");
         let current = decide_now(
             None,
             None,
@@ -722,7 +829,7 @@ mod tests {
                 Some(UpdateReason::BranchUnresolved),
                 "{what}"
             );
-            assert_eq!(d.pics_at, None, "{what}");
+            assert_eq!(d.pics_at, PicsAt::Keep, "{what}");
         }
         let none = decide_now(
             None,
@@ -778,7 +885,7 @@ mod tests {
         assert_eq!(d.state.checked_at, T0 + TTL - 1);
         assert_eq!(
             d.pics_at,
-            Some(T0),
+            PicsAt::Set(T0),
             "the answer's own time, not this pass's"
         );
     }
@@ -791,7 +898,7 @@ mod tests {
         assert!(needs_pics(Some(&p), Some(T0), &o, TTL));
         let d = decide_now(Some(&p), Some(T0), &o);
         assert_eq!(d.state.target_build.as_deref(), Some("999"));
-        assert_eq!(d.pics_at, Some(T0 + TTL));
+        assert_eq!(d.pics_at, PicsAt::Set(T0 + TTL));
     }
 
     #[test]
@@ -846,7 +953,7 @@ mod tests {
             assert_eq!(d.state.target_build.as_deref(), Some("200"));
             assert_eq!(d.state.reason, Some(reason));
             assert_eq!(d.state.checked_at, T0);
-            assert_eq!(d.pics_at, None);
+            assert_eq!(d.pics_at, PicsAt::Keep);
         }
     }
 
@@ -930,7 +1037,7 @@ mod tests {
     }
 
     #[test]
-    fn registered_with_steam_running_or_no_prior_is_current_from_the_acf() {
+    fn registered_with_steam_running_or_an_unresolved_branch_is_current_from_the_acf() {
         let mut running = obs(UpdateKind::Registered, fields("100"), PicsInput::NotAsked);
         running.steam_not_running = false;
         assert!(
@@ -942,18 +1049,6 @@ mod tests {
         assert_eq!(d.state.target_build, None);
         assert_eq!(d.state.reason, None);
 
-        let no_prior = decide_now(
-            None,
-            None,
-            &obs(UpdateKind::Registered, fields("100"), PicsInput::Failed),
-        );
-        assert_eq!(
-            no_prior.state.state,
-            UpdateStateValue::Current,
-            "no prior to keep"
-        );
-        assert_eq!(no_prior.state.reason, None);
-
         let unresolved = decide_now(
             None,
             None,
@@ -962,8 +1057,31 @@ mod tests {
         assert_eq!(
             unresolved.state.state,
             UpdateStateValue::Current,
-            "the ACF alone says so"
+            "PICS answered and the branch was not readable: the ACF alone says so"
         );
+        assert_eq!(unresolved.state.reason, None);
+    }
+
+    #[test]
+    fn registered_with_no_prior_and_a_failed_pics_read_is_unknown_with_the_reason() {
+        for (input, reason) in [
+            (PicsInput::Failed, UpdateReason::PicsFailed),
+            (PicsInput::Timeout, UpdateReason::PicsTimeout),
+        ] {
+            let d = decide_now(
+                None,
+                None,
+                &obs(UpdateKind::Registered, fields("100"), input),
+            );
+            assert_eq!(
+                d.state.state,
+                UpdateStateValue::Unknown,
+                "a failed read never makes it current: {reason:?}"
+            );
+            assert_eq!(d.state.reason, Some(reason));
+            assert_eq!(d.state.target_build, None);
+            assert_eq!(d.pics_at, PicsAt::Keep);
+        }
     }
 
     #[test]
@@ -1008,7 +1126,7 @@ mod tests {
         // A decision with no PICS time leaves the recorded one.
         let kept = Decision {
             state: prior(UpdateKind::Bridge, UpdateStateValue::Stale, "100", "200"),
-            pics_at: None,
+            pics_at: PicsAt::Keep,
         };
         cache.set(kept);
         assert_eq!(cache.pics_fetched_at("1000"), Some(T0));
@@ -1028,6 +1146,82 @@ mod tests {
         assert!(cache.invalidate("1000"));
         assert!(cache.get("1000").is_none() && cache.pics_fetched_at("1000").is_none());
         assert!(!cache.invalidate("1000"));
+    }
+
+    fn unreadable_obs() -> UpdateObservation {
+        UpdateObservation {
+            candidate: None,
+            ..obs(UpdateKind::Bridge, fields("100"), PicsInput::NotAsked)
+        }
+    }
+
+    #[test]
+    fn an_unreadable_acf_with_no_prior_is_unknown_and_never_asks_pics() {
+        let o = unreadable_obs();
+        let d = decide_now(None, None, &o);
+        assert_eq!(
+            d.state,
+            UpdateState {
+                app_id: "1000".into(),
+                kind: UpdateKind::Bridge,
+                state: UpdateStateValue::Unknown,
+                installed_build: String::new(),
+                target_build: None,
+                branch: "public".into(),
+                reason: Some(UpdateReason::AcfUnreadable),
+                checked_at: T0,
+                pending: None,
+                estimate: None,
+            }
+        );
+        assert_eq!(d.pics_at, PicsAt::Clear);
+        assert!(!needs_pics(None, None, &o, TTL), "not forced");
+        let forced = UpdateObservation { force: true, ..o };
+        assert!(!needs_pics(None, None, &forced, TTL), "forced");
+    }
+
+    #[test]
+    fn an_unreadable_acf_keeps_the_priors_build_and_branch_and_drops_its_target_and_pics_time() {
+        let mut p = prior(UpdateKind::Bridge, UpdateStateValue::Stale, "100", "200");
+        p.branch = "beta".into();
+        p.estimate = Some(UpdateEstimate {
+            target_build: "200".into(),
+            download_bytes: 1,
+            peak_bytes: 2,
+            old_manifest_available: true,
+            computed_at: T0 - 5,
+        });
+        let o = unreadable_obs();
+        let d = decide_now(Some(&p), Some(T0 - 5), &o);
+        assert_eq!(d.state.state, UpdateStateValue::Unknown);
+        assert_eq!(d.state.reason, Some(UpdateReason::AcfUnreadable));
+        assert_eq!(d.state.installed_build, "100");
+        assert_eq!(d.state.branch, "beta");
+        assert_eq!(d.state.target_build, None);
+        assert_eq!(
+            d.state.estimate, None,
+            "no target, so nothing to carry it to"
+        );
+        assert_eq!(d.state.checked_at, T0);
+
+        let mut cache = UpdateCache::new();
+        cache.set(Decision {
+            state: p,
+            pics_at: PicsAt::Set(T0 - 5),
+        });
+        assert!(cache.set(d));
+        assert_eq!(cache.pics_fetched_at("1000"), None);
+    }
+
+    #[test]
+    fn clearing_a_pics_time_that_is_not_there_with_the_same_state_changes_nothing() {
+        let mut cache = UpdateCache::new();
+        let d = decide_now(None, None, &unreadable_obs());
+        assert!(cache.set(d.clone()));
+        assert!(
+            !cache.set(d),
+            "no time to remove and an identical state: no rev bump"
+        );
     }
 
     #[test]

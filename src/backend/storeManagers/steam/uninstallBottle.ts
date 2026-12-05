@@ -323,7 +323,9 @@ export async function uninstallBottleGameDirectly(
     shape.kind !== 'single' ||
     shape.segment !== installdirSegment ||
     !installdirSegment ||
-    relFromCommon.startsWith('..') ||
+    // First segment, as Rust remove_copy's installdir_shape (Component::Normal):
+    // a folder named like `..Hoard` is one plain folder (quick 261204-9n7).
+    installdirSegment === '..' ||
     isAbsolute(relFromCommon)
   ) {
     logWarning(

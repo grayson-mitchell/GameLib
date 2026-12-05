@@ -210,8 +210,14 @@ fn app_name_index(parts: &[String], runner: RunnerName) -> Option<usize> {
 }
 
 /// `appNameFromCommandParts`: the app name, or the empty string.
+///
+/// The name is read from the non-empty parts, the argv the runner spawns: empty parts are skipped because the
+/// runner drops them before the spawn, so a trailing empty part no longer names the empty string for nile, and an
+/// empty part between the command word and the name no longer hides it (quick 261204-9n9,
+/// `app-name-from-filtered-parts` in `golden/runner/deltas.json`).
 pub fn app_name_from_command_parts(parts: &[String], runner: RunnerName) -> String {
-    app_name_index(parts, runner)
+    let parts: Vec<String> = parts.iter().filter(|p| !p.is_empty()).cloned().collect();
+    app_name_index(&parts, runner)
         .and_then(|i| parts.get(i))
         .cloned()
         .unwrap_or_default()
@@ -295,7 +301,7 @@ fn powershell_literal(value: &str) -> String {
 /// One argument quoted by the CommandLineToArgvW rules, always wrapped in double quotes: each `"` is
 /// backslash-escaped, the backslashes before a `"` are doubled (n become 2n + 1 before the `"`), and the
 /// backslashes before the closing quote are doubled (n become 2n). This follows `toWindowsArgument`
-/// (`src/backend/storeManagers/gog/windowsElevation.ts`) and libuv's quote_cmd_arg, with one difference: both of
+/// (`src/backend/utils/powershellLiteral.ts`) and libuv's quote_cmd_arg, with one difference: both of
 /// those wrap only an argument that needs it, this always wraps. Why: a part holding no backslash and no `"` keeps
 /// the old word byte for byte (`"part"`), so every recorded golden stays as it is and the `'"<flag>"','"` opening
 /// and `"'` closing that `redact_wrapped` matches do not move.
@@ -443,6 +449,18 @@ pub fn is_batch_file(program: &str) -> bool {
     lower.ends_with(".bat") || lower.ends_with(".cmd")
 }
 
+/// The log text for a batch file the direct Windows path refuses (one line). It names the file by
+/// [`file_name_of`] only, because the general log never carries a directory: a Windows path can hold the user's
+/// profile name, the same reduction `general_log_command` applies.
+pub fn batch_refusal_explanation(program: &str) -> String {
+    format!(
+        "Cannot start \"{}\": batch-file launch targets (.bat, .cmd) are not supported on the direct launch path, \
+         which GameLib takes when powershell.exe is not on PATH, because cmd.exe argument quoting is an injection \
+         risk (T-88.2-20). Point the launch target at an executable instead.",
+        file_name_of(program)
+    )
+}
+
 /// The name Node reports for a signal number (Linux numbering, which macOS shares for the ones that
 /// end a child in practice); a number with no common name is `SIG<n>`.
 pub fn signal_name(number: i32) -> String {
@@ -584,6 +602,34 @@ impl Run {
             error: Some(message.to_string()),
             abort: None,
         }
+    }
+
+    /// Refuses a batch file on the direct Windows path. Since 2026-12-04 (quick 261204-qmr, a user decision) the
+    /// refusal stays and explains itself: the explanation is logged first, then the unchanged classified failure
+    /// (Node's `spawn EINVAL`) is returned, so it lands immediately before `Error running command`.
+    fn refuse_batch_file(&self) -> ExecResult {
+        let explanation = batch_refusal_explanation(&self.program);
+        // The caller's writers (the game's launch log) carry the header and nothing after it otherwise.
+        {
+            let mut targets = lock(&self.targets);
+            if !targets.is_empty() {
+                let (ts, tz) = self.ctx.log_sink.stamp();
+                let batches = targets.batches(|_| {
+                    vec![Entry::Line {
+                        ts,
+                        tz,
+                        level: Level::Error,
+                        prefix: Prefix::General,
+                        msg: explanation.clone(),
+                    }]
+                });
+                self.ctx.log_sink.submit(batches);
+            }
+        }
+        self.ctx
+            .log_sink
+            .general(self.log_prefix, Level::Error, &explanation);
+        self.classify_failure(BATCH_REFUSAL, false)
     }
 
     async fn execute(&self) -> ExecResult {
@@ -866,6 +912,7 @@ pub async fn call_runner(
 ) -> ExecResult {
     let runner = args.runner.name;
     let windows = ctx.engine.platform == Platform::Windows;
+    // Read from the non-empty parts: the function skips empty parts itself (quick 261204-9n9).
     let app_name = app_name_from_command_parts(&args.command_parts, runner);
     let log_prefix = Prefix::from_value(&args.runner.log_prefix).unwrap_or(Prefix::General);
 
@@ -1017,9 +1064,12 @@ pub async fn call_runner(
     // `spawn EINVAL` (an errno exception, which names no file), inside the TS runner's promise, so the call fails
     // with that text. Rust's std would run the file through cmd.exe, whose argument rules are an injection surface
     // of their own (T-88.2-20). The direct path copies Node, so the outcome is the same on both runtimes.
-    // `Start-Process` (the PowerShell form) does run a batch file, so that form is unchanged.
+    // `Start-Process` (the PowerShell form) does run a batch file, so that form is unchanged. Since 2026-12-04
+    // (quick 261204-qmr, a user decision) batch files stay refused here, not run through cmd.exe and not rerouted to
+    // the PowerShell form; the refusal writes an explanation to the logs, and the result keeps Node's text, which
+    // `windows_quoting.rs` pins.
     if windows && !use_powershell && is_batch_file(&run.program) {
-        return run.classify_failure(BATCH_REFUSAL, false);
+        return run.refuse_batch_file();
     }
 
     // A game is the user's process: it never joins another run (single flight is the TS's until 88.3), is
@@ -1311,6 +1361,30 @@ mod tests {
         assert_eq!(
             app_name_from_command_parts(&parts(&["launch"]), Legendary),
             ""
+        );
+    }
+
+    /// The app name is read from the non-empty parts, the argv the runner spawns (quick 261204-9n9,
+    /// `app-name-from-filtered-parts`): an empty part neither names the app nor shifts the index past it.
+    #[test]
+    fn the_app_name_is_read_from_the_non_empty_parts() {
+        use RunnerName::*;
+        assert_eq!(
+            app_name_from_command_parts(&parts(&["install", "app-nile", ""]), Nile),
+            "app-nile"
+        );
+        assert_eq!(
+            app_name_from_command_parts(&parts(&["install", "", "app-legendary"]), Legendary),
+            "app-legendary"
+        );
+        assert_eq!(
+            app_name_from_command_parts(&parts(&["launch", "", "id", "app-gog"]), Gog),
+            "app-gog"
+        );
+        // The recorded leading-empty case: the finder indexes from the word, so this never moved.
+        assert_eq!(
+            app_name_from_command_parts(&parts(&["", "launch", "app-legendary"]), Legendary),
+            "app-legendary"
         );
     }
 

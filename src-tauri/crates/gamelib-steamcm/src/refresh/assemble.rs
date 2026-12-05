@@ -19,8 +19,9 @@ use super::owned_demos::DemoEntry;
 #[serde(rename_all = "camelCase")]
 pub struct AcfInstall {
     pub install_path: String,
-    /// Already formatted by TS `getFileSize`.
-    pub install_size: String,
+    /// Already formatted; absent when the manifest's SizeOnDisk is unreadable (quick 261204-qz4).
+    #[serde(default)]
+    pub install_size: Option<String>,
     #[serde(default)]
     pub buildid: Option<String>,
 }
@@ -263,7 +264,9 @@ pub fn assemble_library(input: AssembleInput) -> Vec<Value> {
         let mut install = Map::new();
         if let Some(i) = installed {
             install.insert("install_path".into(), json!(i.install_path));
-            install.insert("install_size".into(), json!(i.install_size));
+            if let Some(size) = &i.install_size {
+                install.insert("install_size".into(), json!(size));
+            }
             // The platform reflects which root actually matched, never hardcoded.
             install.insert(
                 "platform".into(),
@@ -341,7 +344,7 @@ mod tests {
     fn acf(path: &str, build: Option<&str>) -> AcfInstall {
         AcfInstall {
             install_path: path.into(),
-            install_size: "1.5 GB".into(),
+            install_size: Some("1.5 GB".into()),
             buildid: build.map(str::to_string),
         }
     }
@@ -484,6 +487,27 @@ mod tests {
         // buildid '0' yields no version key
         assert!(out[2]["install"].get("version").is_none());
         assert!(out.iter().all(|g| g["is_installed"] == true));
+    }
+
+    #[test]
+    fn an_install_without_a_size_writes_no_install_size() {
+        let mut fx = Fx::new(vec![app(1, "a", 0, 0), app(2, "b", 0, 0)]);
+        fx.install.native.insert(
+            1,
+            AcfInstall {
+                install_size: None,
+                ..acf("/n/1", Some("11"))
+            },
+        );
+        fx.install.native.insert(2, acf("/n/2", None));
+        let out = fx.run();
+        assert_eq!(out[0]["is_installed"], true);
+        assert_eq!(out[0]["install"]["install_path"], "/n/1");
+        assert!(out[0]["install"].get("install_size").is_none());
+        assert_eq!(out[1]["install"]["install_size"], "1.5 GB");
+        // A record with no installSize deserializes to None.
+        let none: AcfInstall = serde_json::from_value(json!({"installPath": "/p"})).unwrap();
+        assert_eq!(none.install_size, None);
     }
 
     #[test]
@@ -725,7 +749,7 @@ mod tests {
             i.native[&10],
             AcfInstall {
                 install_path: "/p".into(),
-                install_size: "1 GB".into(),
+                install_size: Some("1 GB".into()),
                 buildid: Some("5".into())
             }
         );

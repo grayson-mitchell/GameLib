@@ -8,6 +8,26 @@
 //!
 //! The cases the oracle held a call in flight for are listed in [`plan`]: the persona read, and for
 //! `guard-submit-overlapping-poll` a guard submit still waiting when a poll lands.
+//!
+//! Eight cases are replayed as documented deltas (`signin_credentials/deltas.json`, the table [`DELTAS`]). The
+//! recordings stay as the TypeScript wrote them and the replay expects the steps [`replayed_case`] derives:
+//!
+//! - quick 261203-a4k: in `signin_credentials--start-error` the last start was rejected and the TypeScript left
+//!   the credential state at `waiting`, while the Rust leaves it at `error`. The replay expects step 3's state to
+//!   be the one step 2 recorded (the same failed start, `error`).
+//! - quick 261203-chx: a poll answers `done` only once the sign-in has settled, with the username. The recorded
+//!   TypeScript answered `done` with no username as soon as the flow was done, so a finalise that failed was heard
+//!   as `done` and then `error`. The Rust answers `waiting` with `approved` true until the finalise has settled,
+//!   and the state stays `waiting` until the username is there ([`approved_poll_case`], applied to every case as
+//!   the last step of [`replayed_case`]). Six cases differ, in the steps [`DELTAS`] names.
+//! - quick 261203-chx: after a sign-out both session states are `waiting`; the TypeScript left the credential
+//!   state at `error` (`signed_out_credential_case`, from the logout step on until a credential start). A
+//!   credential poll before any start answers `waiting`. `signin_credentials--poll-without-start` and
+//!   `signin_credentials--signout-before-userdata` differ from the logout step on.
+//! - quick 261203-chx: a failed start whose reply names a flow cancels that flow, so
+//!   `signin_credentials--start-error` step 2 (`flow-cred-a`, status `denied`) gets one `steamcm_signin_cancel`
+//!   after the start, the entry `signin_credentials--start-twice-cancels-previous` recorded for that flow id
+//!   (`failed_start_case`).
 
 mod common;
 mod signin_harness;
@@ -23,6 +43,107 @@ use tokio::sync::Notify;
 
 /// Cases whose behaviour is not implemented yet: none.
 const PENDING: &[&str] = &[];
+
+const DELTAS: &[Delta] = &[
+    Delta {
+        id: "signin_credentials--start-error",
+        quicks: &["261203-a4k", "261203-chx"],
+        steps: &[2, 3],
+    },
+    Delta {
+        id: "signin_credentials--poll-without-start",
+        quicks: &["261203-chx"],
+        steps: &[1, 2],
+    },
+    Delta {
+        id: "signin_credentials--guard-required-approve-only",
+        quicks: &["261203-chx"],
+        steps: &[2],
+    },
+    Delta {
+        id: "signin_credentials--guard-submit-overlapping-poll",
+        quicks: &["261203-chx"],
+        steps: &[1],
+    },
+    Delta {
+        id: "signin_credentials--overlapping-polls-finalise-once",
+        quicks: &["261203-chx"],
+        steps: &[1],
+    },
+    Delta {
+        id: "signin_credentials--persona-timeout-fallback",
+        quicks: &["261203-chx"],
+        steps: &[1, 2],
+    },
+    Delta {
+        id: "signin_credentials--poll-done-without-username-first",
+        quicks: &["261203-chx"],
+        steps: &[1, 2],
+    },
+    Delta {
+        id: "signin_credentials--signout-before-userdata",
+        quicks: &["261203-chx"],
+        steps: &[1, 2, 3, 4],
+    },
+];
+
+/// The case the replay expects for `case`: the case itself, except for a delta case (see the module doc).
+fn replayed_case(case: &Case, all: &[Case]) -> Case {
+    let derived = if case.id == "signin_credentials--start-error" {
+        failed_start_case(case, all)
+    } else {
+        case.clone()
+    };
+    // Last, after the derivation that asserts on the raw recording (quick 261203-chx).
+    signed_out_credential_case(&approved_poll_case(&derived))
+}
+
+/// The recording that holds the cancel of the first flow, which a failed start's flow gets too.
+const TWICE_RECORDING: &str = "signin_credentials--start-twice-cancels-previous";
+
+/// A failed start leaves the credential state at `error` (quick 261203-a4k), and a failed start whose reply names
+/// a flow cancels that flow (quick 261203-chx): step 2 (`flow-cred-a`, status `denied`) gets one
+/// `steamcm_signin_cancel` after the start, the entry `signin_credentials--start-twice-cancels-previous` recorded
+/// for that flow id.
+fn failed_start_case(case: &Case, all: &[Case]) -> Case {
+    let mut value = case.value.clone();
+    let steps = value["steps"].as_array_mut().expect("the case has steps");
+    assert_eq!(steps.len(), 4, "{}: the steps this delta derives", case.id);
+    let failed = json!({ "status": "error" });
+    for index in [2, 3] {
+        assert_eq!(steps[index]["op"], "startCredentialLogin");
+        assert_eq!(steps[index]["result"]["reply"], failed, "step {index}");
+    }
+    // Only the credential state differs between the two recordings; keep them from drifting apart unseen.
+    let mut earlier = steps[2]["result"]["state"].clone();
+    let mut recorded = steps[3]["result"]["state"].clone();
+    assert_eq!(
+        earlier["cred"], failed,
+        "step 2 recorded the failed start's state"
+    );
+    assert_eq!(
+        recorded["cred"],
+        json!({ "status": "waiting" }),
+        "step 3 recorded"
+    );
+    earlier["cred"] = Value::Null;
+    recorded["cred"] = Value::Null;
+    assert_eq!(
+        earlier, recorded,
+        "the two steps' states differ in `cred` only"
+    );
+    steps[3]["result"]["state"] = steps[2]["result"]["state"].clone();
+    assert_eq!(
+        steps[2]["rust"][0]["reply"]["status"], "denied",
+        "step 2 is the flow with an unusable status"
+    );
+    let cancel = recorded_cancel(all, TWICE_RECORDING, "flow-cred-a");
+    cancel_failed_start_flow(&mut steps[2], "flow-cred-a", cancel);
+    Case {
+        id: case.id.clone(),
+        value,
+    }
+}
 
 const PASSWORD: &str = "fake-password-0001";
 const TOKEN: &str = "fake-refresh-token-0001";
@@ -182,6 +303,7 @@ async fn replay(case: &Case) -> Vec<String> {
         }
     }
     h.finish(id, &mut problems);
+    check_notices(&h, case, &mut problems);
     problems
 }
 
@@ -197,7 +319,7 @@ async fn the_credential_sign_in_replays_what_the_typescript_did() {
         if PENDING.contains(&case.id.as_str()) {
             continue;
         }
-        problems.extend(replay(case).await);
+        problems.extend(replay(&replayed_case(case, &cases)).await);
         compared += 1;
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
@@ -218,6 +340,11 @@ async fn the_credential_sign_in_replays_what_the_typescript_did() {
         "golden signin_credentials: compared {compared} floor {}",
         manifest.floor
     ));
+}
+
+#[test]
+fn the_documented_deltas_are_exactly_those_this_replay_treats_differently() {
+    check_documented_deltas("signin_credentials", DELTAS, replayed_case);
 }
 
 #[test]

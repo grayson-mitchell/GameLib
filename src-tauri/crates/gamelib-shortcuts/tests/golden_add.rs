@@ -27,7 +27,12 @@
 //! existing Applications bundle GameLib cannot prove it wrote is refused and left untouched, and one it can
 //! prove is replaced to exactly the recorded fresh-add golden. No recorded golden seeds an Applications bundle
 //! before an add, and 94-24 deleted the oracle, so the delta is recorded in prose here and in `mac.rs`, not in a
-//! `deltas.json` whose keys are recorded case ids.
+//! `deltas.json` whose keys are recorded case ids. The Linux and Windows refuse and rewrite cases of quick
+//! 261203-7fz are recorded the same way, in prose (here, in `linux.rs` and in `windows/lnk.rs`): an existing
+//! `.desktop` file or `.lnk` GameLib cannot prove it wrote is refused and left untouched (and no PowerShell is
+//! started for a refused `.lnk`); every `.desktop` file an older GameLib wrote (the 65 recorded linux cases that
+//! hold an entry, seeded with the TypeScript's own bytes) and every `.lnk` form it wrote (quoted argument,
+//! unquoted argument, Electron target) is rewritten to the fresh-add bytes.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -626,7 +631,9 @@ fn base_env() -> Vec<(String, String)> {
 }
 
 /// A `SpecRunner` that records every spawn, answers `answer`, and, like a PowerShell that succeeded, writes
-/// the `.lnk` named by `GAMELIB_LNK_PATH` when it exited 0 and the case says the file is there.
+/// the `.lnk` named by `GAMELIB_LNK_PATH` when it exited 0 and the case says the file is there. What it
+/// writes is [`scripted_lnk_bytes`]: GameLib-shaped, so `is_gamelib_lnk` proves it (quick 261204-oyh: an op
+/// reads only a proven `.lnk` as a shortcut), and distinguishable from any seeded older form.
 struct LnkRunner {
     answer: SpecOutput,
     create_lnk: bool,
@@ -648,6 +655,24 @@ impl LnkRunner {
     }
 }
 
+/// One spawn's variable, by name.
+fn spawn_env<'a>(spec: &'a ProcSpec, name: &str) -> &'a str {
+    spec.env
+        .iter()
+        .find(|(k, _)| k == name)
+        .map(|(_, v)| v.as_str())
+        .unwrap_or_else(|| panic!("the spawn carries {name}"))
+}
+
+/// The bytes [`LnkRunner`] writes for one spawn: the `.lnk` header, then the UTF-16LE marker
+/// `SCRIPTED-LNK ` and the spawn's `GAMELIB_LNK_ARGS` (the launch-URL argument a real link stores).
+fn scripted_lnk_bytes(spec: &ProcSpec) -> Vec<u8> {
+    lnk_bytes(&format!(
+        "SCRIPTED-LNK {}",
+        spawn_env(spec, "GAMELIB_LNK_ARGS")
+    ))
+}
+
 fn clone_spec(spec: &ProcSpec) -> ProcSpec {
     let mut copy = ProcSpec::new(spec.label, &spec.program);
     copy.argv = spec.argv.clone();
@@ -663,14 +688,9 @@ fn clone_spec(spec: &ProcSpec) -> ProcSpec {
 impl SpecRunner for LnkRunner {
     fn run(&self, spec: ProcSpec, _on_line: Option<LineSink>) -> BoxFuture<SpecOutput> {
         if self.create_lnk && self.answer.code == Some(0) {
-            let path = spec
-                .env
-                .iter()
-                .find(|(k, _)| k == "GAMELIB_LNK_PATH")
-                .map(|(_, v)| PathBuf::from(v))
-                .expect("the spawn carries GAMELIB_LNK_PATH");
+            let path = PathBuf::from(spawn_env(&spec, "GAMELIB_LNK_PATH"));
             fs::create_dir_all(path.parent().expect("a parent")).expect("lnk parent");
-            fs::write(&path, b"L").expect("the scripted .lnk");
+            fs::write(&path, scripted_lnk_bytes(&spec)).expect("the scripted .lnk");
         }
         self.spawns.lock().expect("the spawn log").push(spec);
         let answer = self.answer.clone();
@@ -1790,9 +1810,9 @@ async fn darwin_an_existing_applications_bundle_gamelib_cannot_prove_it_wrote_is
             )],
             "{seed}"
         );
-        // `out.exists_after` is deliberately not asserted: it is true only because the foreign item is present
-        // (presence, not ownership). Filed as
-        // .planning/todos/pending/2026-11-28-shortcut-exists-reads-a-foreign-same-named-item-as-a-gamelib-shortcut.md
+        // Quick 261204-oyh: the foreign bundle is not a GameLib shortcut, so nothing GameLib wrote is on
+        // disk and the answer agrees with `ADD_FAILED`.
+        assert!(!out.exists_after, "{seed}: the foreign bundle is not ours");
         let lines = log.0.lock().expect("the log").clone();
         assert!(
             lines.contains(
@@ -1828,6 +1848,415 @@ async fn darwin_an_existing_applications_bundle_gamelib_cannot_prove_it_wrote_is
             before,
             "{seed}: still untouched"
         );
+    }
+}
+
+/// The TS (and this port before quick 261203-7fz) opened a `.desktop` file with `create + truncate`, which
+/// replaced whatever stood at the path and wrote through a symlink. Quick 261203-7fz refuses an existing item
+/// `is_gamelib_desktop_file` cannot prove GameLib wrote: it is named in `refused` and `failed`, left byte for
+/// byte, and the other requested file is still written. No recorded golden seeds an existing file, so this is
+/// a Rust-only case, not a twin.
+#[tokio::test]
+async fn linux_an_existing_desktop_file_gamelib_cannot_prove_it_wrote_is_refused_and_left_untouched(
+) {
+    const FOREIGN: &str =
+        "[Desktop Entry]\nName=Their Launcher\nExec=/usr/bin/foreign\nType=Application\n";
+    let heroic = format!(
+        "[Desktop Entry]\nName={OUTCOME_TITLE}\nExec=xdg-open heroic://launch?appName={OUTCOME_APP}&runner=legendary\nTerminal=false\nType=Application\nCategories=Game;\n"
+    );
+    for seed in ["a foreign launcher", "a Heroic entry", "a folder"] {
+        let (profile, ctx, ui) = linux_rig();
+        let log = Arc::new(Lines::default());
+        let ctx = ctx.with_log(log.clone());
+        let (desktop, menu) = shortcut_files(
+            Platform::Linux,
+            &profile.paths,
+            OUTCOME_TITLE,
+            OUTCOME_APP,
+            None,
+        );
+        let (desktop, menu) = (desktop.expect("desktop"), menu.expect("menu"));
+        fs::create_dir_all(desktop.parent().expect("a parent")).expect("the Desktop folder");
+        fs::create_dir_all(menu.parent().expect("a parent")).expect("the applications folder");
+        match seed {
+            "a foreign launcher" => fs::write(&desktop, FOREIGN).expect("their entry"),
+            "a Heroic entry" => fs::write(&desktop, &heroic).expect("Heroic's entry"),
+            _ => {
+                fs::create_dir_all(&desktop).expect("a folder at the path");
+                fs::write(desktop.join("theirs.txt"), "theirs").expect("a file in it");
+            }
+        }
+        let before = snapshot(profile.root(), "Desktop");
+        assert!(!before.is_empty(), "{seed}: something is seeded");
+
+        let out = add_with_desktop(
+            &ctx,
+            add_args(outcome_game(), true, true, false, true),
+            None,
+        )
+        .await;
+
+        let refused = desktop.to_string_lossy().into_owned();
+        assert_eq!(
+            snapshot(profile.root(), "Desktop"),
+            before,
+            "{seed}: untouched"
+        );
+        assert_eq!(out.refused, vec![refused.clone()], "{seed}");
+        assert_eq!(out.failed.len(), 1, "{seed}: {:?}", out.failed);
+        assert!(
+            out.failed[0].starts_with(&refused)
+                && out.failed[0].contains("is not a GameLib shortcut and was left in place"),
+            "{seed}: {:?}",
+            out.failed
+        );
+        assert_eq!(
+            out.written,
+            vec![menu.to_string_lossy().into_owned()],
+            "{seed}: the other requested file is still written"
+        );
+        assert!(
+            gamelib_shortcuts::proof::is_gamelib_desktop_file(&menu),
+            "{seed}: the applications entry is GameLib's"
+        );
+        assert_eq!(
+            ui.notices(),
+            vec![(
+                "Shortcuts".to_string(),
+                notice::ADD_FAILED.default.to_string()
+            )],
+            "{seed}"
+        );
+        // Quick 261204-oyh: true because of the applications entry GameLib wrote; once that is gone, the
+        // foreign Desktop item alone, Heroic's included, is not a GameLib shortcut.
+        assert!(out.exists_after, "{seed}: GameLib's applications entry");
+        fs::remove_file(&menu).expect("GameLib's applications entry");
+        assert!(
+            !gamelib_shortcuts::exists::shortcuts_proven_at(
+                Platform::Linux,
+                &profile.paths,
+                Some(OUTCOME_TITLE),
+                OUTCOME_APP,
+                None,
+            ),
+            "{seed}: the foreign Desktop item is not a shortcut"
+        );
+        assert_eq!(
+            snapshot(profile.root(), "Desktop"),
+            before,
+            "{seed}: still in place"
+        );
+        let lines = log.0.lock().expect("the log").clone();
+        assert!(
+            lines.contains(
+                &"shortcuts add: an existing shortcut file GameLib did not write was left in place"
+                    .to_string()
+            ),
+            "{seed}: {lines:?}"
+        );
+        let root = profile.root().to_string_lossy().into_owned();
+        assert!(
+            lines
+                .iter()
+                .all(|l| !l.contains(&root) && !l.contains(OUTCOME_TITLE)),
+            "{seed}: a log line holds a path or a title: {lines:?}"
+        );
+
+        // A store manager's add rejects with the same named refusal.
+        let args = json!({
+            "game": outcome_game(),
+            "settings": { "addDesktopShortcuts": true, "addStartMenuShortcuts": true, "addSteamShortcuts": false },
+            "notify": false
+        });
+        let rejected = gamelib_shortcuts::dispatch("shortcuts_add", &[args], &ctx)
+            .await
+            .expect_err("a store manager's refused add rejects");
+        assert!(
+            rejected.starts_with("Could not write shortcuts: ")
+                && rejected.contains("is not a GameLib shortcut and was left in place"),
+            "{seed}: {rejected}"
+        );
+        assert_eq!(
+            snapshot(profile.root(), "Desktop"),
+            before,
+            "{seed}: still untouched"
+        );
+    }
+}
+
+/// Every `.desktop` file an older GameLib wrote is still rewritten by an add, to exactly the bytes a fresh add
+/// writes. The seeds are the TypeScript's own bytes from the recorded linux text goldens, which carry the
+/// unquoted `Exec=` form every GameLib wrote from 1 Jul 2026 until quick 261128-r51.
+#[tokio::test]
+async fn linux_an_existing_desktop_file_an_older_gamelib_wrote_is_rewritten() {
+    static STEM: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+    let stem = STEM.get_or_init(|| common::stem_deltas("text"));
+    let (mut ran, mut failures) = (0usize, Vec::new());
+    for (id, raw) in &slice_cases("text") {
+        if raw["platform"].as_str() != Some("linux") {
+            continue;
+        }
+        // The same case the replay builds, and the same case with the TS's own bytes.
+        let seeded = common::with_stem_delta(id, raw, stem);
+        let expected = common::with_stem_delta(id, &with_text_delta(id, raw), stem);
+        let holds_entry = |case: &Value| {
+            case["tree"]
+                .as_object()
+                .expect("a tree")
+                .values()
+                .flat_map(|entries| entries.as_array().expect("entries"))
+                .any(|entry| {
+                    entry["path"]
+                        .as_str()
+                        .is_some_and(|p| p.ends_with(".desktop"))
+                })
+        };
+        if !holds_entry(&expected) {
+            continue;
+        }
+        let (profile, ctx, _) = linux_rig();
+        let input = &expected["input"];
+        let app_name = input["appName"].as_str().expect("appName");
+        fs::create_dir_all(profile.paths.linux_desktop()).expect("the Desktop folder");
+        fs::create_dir_all(profile.root().join(".local/share/applications")).expect("applications");
+        if input["withIcon"].as_bool().unwrap_or(false) {
+            seed_icon(&profile, app_name);
+        }
+        let mut wanted: Vec<(PathBuf, Vec<u8>)> = Vec::new();
+        for (base, entries) in expected["tree"].as_object().expect("a tree") {
+            let theirs = seeded["tree"][base].as_array().expect("seeded entries");
+            for (entry, old) in entries.as_array().expect("entries").iter().zip(theirs) {
+                let path = profile
+                    .root()
+                    .join(base)
+                    .join(entry["path"].as_str().expect("path"));
+                fs::write(
+                    &path,
+                    profile.fill(old["utf8"].as_str().expect("the TS's bytes")),
+                )
+                .expect("seed the older entry");
+                wanted.push((
+                    path,
+                    profile
+                        .fill(entry["utf8"].as_str().expect("the fresh bytes"))
+                        .into_bytes(),
+                ));
+            }
+        }
+        let outcome = add_with_desktop(&ctx, golden_args(input, json!({}), false), None).await;
+        let mut problems = Vec::new();
+        if !outcome.failed.is_empty() || !outcome.refused.is_empty() {
+            problems.push(format!(
+                "failed {:?}, refused {:?}",
+                outcome.failed, outcome.refused
+            ));
+        }
+        if outcome.written.len() != wanted.len() {
+            problems.push(format!(
+                "written {} files, wanted {}",
+                outcome.written.len(),
+                wanted.len()
+            ));
+        }
+        for (path, bytes) in &wanted {
+            if fs::read(path).ok().as_ref() != Some(bytes) {
+                problems.push(format!(
+                    "{}: not rewritten to the fresh bytes",
+                    path.display()
+                ));
+            }
+        }
+        if !problems.is_empty() {
+            failures.push(format!("{id}: {}", problems.join("; ")));
+        }
+        ran += 1;
+    }
+    println!("older linux entries: {ran} cases rewritten to the fresh-add bytes");
+    assert!(ran >= 60, "only {ran} linux cases held an entry");
+    assert!(
+        failures.is_empty(),
+        "{} cases: {}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
+
+/// A `.lnk`'s bytes as far as the proofs read them: the shell link header, then `text` as UTF-16LE.
+fn lnk_bytes(text: &str) -> Vec<u8> {
+    let mut bytes = vec![0x4C, 0, 0, 0];
+    bytes.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
+    bytes
+}
+
+/// The TS's PowerShell saved over an existing `.lnk`. Quick 261203-7fz refuses an existing item
+/// `is_gamelib_lnk` cannot prove GameLib wrote, before PowerShell is started for it: it is named in `refused`
+/// and `failed`, left byte for byte, and the other requested `.lnk` is still written. No recorded golden seeds
+/// an existing `.lnk`, so this is a Rust-only case, not a twin.
+#[tokio::test]
+async fn win32_an_existing_lnk_gamelib_cannot_prove_it_wrote_is_refused_and_powershell_is_not_started_for_it(
+) {
+    let heroic = lnk_bytes(&format!(
+        "heroic://launch/?appName={OUTCOME_APP}&runner=legendary"
+    ));
+    for seed in ["a foreign shortcut", "a Heroic shortcut", "a folder"] {
+        let rig = win_rig(0, None);
+        let ui = Arc::new(RecordingUi::default());
+        let log = Arc::new(Lines::default());
+        let ctx = rig.ctx.clone().with_ui(ui.clone()).with_log(log.clone());
+        let (desktop, menu) = rig.files(OUTCOME_TITLE, OUTCOME_APP);
+        fs::create_dir_all(menu.parent().expect("a parent")).expect("the menu folder");
+        let seeded = match seed {
+            "a foreign shortcut" => {
+                let bytes = lnk_bytes("C:\\Program Files\\Foreign\\foreign.exe");
+                fs::write(&menu, &bytes).expect("their shortcut");
+                Some(bytes)
+            }
+            "a Heroic shortcut" => {
+                fs::write(&menu, &heroic).expect("Heroic's shortcut");
+                Some(heroic.clone())
+            }
+            _ => {
+                fs::create_dir_all(&menu).expect("a folder at the path");
+                fs::write(menu.join("theirs.txt"), "theirs").expect("a file in it");
+                None
+            }
+        };
+
+        let out = add_with_desktop(
+            &ctx,
+            add_args(outcome_game(), false, false, true, true),
+            Some(&rig.desktop_dir),
+        )
+        .await;
+
+        let refused = menu.to_string_lossy().into_owned();
+        match &seeded {
+            Some(bytes) => assert_eq!(&fs::read(&menu).expect("the item"), bytes, "{seed}"),
+            None => {
+                assert!(menu.is_dir(), "{seed}: still a folder");
+                assert_eq!(
+                    fs::read(menu.join("theirs.txt")).expect("their file"),
+                    b"theirs",
+                    "{seed}"
+                );
+            }
+        }
+        assert_eq!(out.refused, vec![refused.clone()], "{seed}");
+        assert_eq!(out.failed.len(), 1, "{seed}: {:?}", out.failed);
+        assert!(
+            out.failed[0].starts_with(&refused)
+                && out.failed[0].contains("is not a GameLib shortcut and was left in place"),
+            "{seed}: {:?}",
+            out.failed
+        );
+        assert_eq!(
+            out.written,
+            vec![desktop.to_string_lossy().into_owned()],
+            "{seed}: the other requested file is still written"
+        );
+        let spawned = rig.env_of("GAMELIB_LNK_PATH");
+        assert_eq!(
+            spawned.len(),
+            1,
+            "{seed}: PowerShell was started for {spawned:?}"
+        );
+        assert!(same_path(&spawned[0], &desktop), "{seed}: {spawned:?}");
+        assert_eq!(
+            ui.notices(),
+            vec![(
+                "Shortcuts".to_string(),
+                notice::ADD_FAILED.default.to_string()
+            )],
+            "{seed}"
+        );
+        // Quick 261204-oyh: true because of the Desktop `.lnk` GameLib wrote; once that is gone, the foreign
+        // Start Menu item alone, Heroic's included, is not a GameLib shortcut.
+        assert!(out.exists_after, "{seed}: GameLib's Desktop .lnk");
+        fs::remove_file(&desktop).expect("GameLib's Desktop .lnk");
+        assert!(
+            !gamelib_shortcuts::exists::shortcuts_proven_at(
+                Platform::Windows,
+                &rig.profile.paths,
+                Some(OUTCOME_TITLE),
+                OUTCOME_APP,
+                Some(&rig.desktop_dir),
+            ),
+            "{seed}: the foreign Start Menu item is not a shortcut"
+        );
+        match &seeded {
+            Some(bytes) => assert_eq!(&fs::read(&menu).expect("still there"), bytes, "{seed}"),
+            None => assert!(menu.is_dir(), "{seed}: still a folder"),
+        }
+        let lines = log.0.lock().expect("the log").clone();
+        assert!(
+            lines.contains(
+                &"shortcuts add: an existing shortcut file GameLib did not write was left in place"
+                    .to_string()
+            ),
+            "{seed}: {lines:?}"
+        );
+        let root = rig.profile.root().to_string_lossy().into_owned();
+        assert!(
+            lines
+                .iter()
+                .all(|l| !l.contains(&root) && !l.contains(OUTCOME_TITLE)),
+            "{seed}: a log line holds a path or a title: {lines:?}"
+        );
+    }
+}
+
+/// Every `.lnk` an older GameLib wrote is still rewritten by an add: the quoted argument (current), the
+/// unquoted argument (5 Oct to 13 Nov 2026), and the Electron form, where the URL was the link TARGET and
+/// Windows stores it as `gamelib://launch/?appName=`.
+#[tokio::test]
+async fn win32_an_existing_lnk_an_older_gamelib_wrote_is_rewritten() {
+    let url = format!("gamelib://launch?appName={OUTCOME_APP}&runner=legendary");
+    let forms = [
+        ("the quoted argument", lnk_bytes(&format!("\"{url}\""))),
+        ("the unquoted argument", lnk_bytes(&url)),
+        (
+            "the Electron target",
+            lnk_bytes(&format!(
+                "gamelib://launch/?appName={OUTCOME_APP}&runner=legendary"
+            )),
+        ),
+    ];
+    for (form, bytes) in forms {
+        let rig = win_rig(0, None);
+        let (desktop, menu) = rig.files(OUTCOME_TITLE, OUTCOME_APP);
+        for path in [&desktop, &menu] {
+            fs::create_dir_all(path.parent().expect("a parent")).expect("the folder");
+            fs::write(path, &bytes).expect("the older shortcut");
+        }
+
+        let out = add_with_desktop(
+            &rig.ctx,
+            add_args(outcome_game(), false, false, true, false),
+            Some(&rig.desktop_dir),
+        )
+        .await;
+
+        assert!(out.refused.is_empty(), "{form}: {:?}", out.refused);
+        assert!(out.failed.is_empty(), "{form}: {:?}", out.failed);
+        assert_eq!(
+            as_strings(&[desktop.clone(), menu.clone()]),
+            out.written.iter().cloned().collect::<BTreeSet<_>>(),
+            "{form}"
+        );
+        let spawns = rig.runner.spawns();
+        assert_eq!(spawns.len(), 2, "{form}");
+        for path in [&desktop, &menu] {
+            let spawn = spawns
+                .iter()
+                .find(|spec| Path::new(spawn_env(spec, "GAMELIB_LNK_PATH")) == path.as_path())
+                .unwrap_or_else(|| panic!("{form}: no spawn wrote {}", path.display()));
+            assert_eq!(
+                fs::read(path).expect("rewritten"),
+                scripted_lnk_bytes(spawn),
+                "{form}: {} was not rewritten",
+                path.display()
+            );
+        }
     }
 }
 

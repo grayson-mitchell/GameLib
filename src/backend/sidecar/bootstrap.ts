@@ -227,6 +227,7 @@ import { createSteamApiPinResolver } from '../storeManagers/steam/bridge/steamAp
 import { createSteamSessionShim } from '../storeManagers/steam/session/sessionShim'
 // The quit handler reads the Rust running-game registry and ends its trees on Yes (D-07, D-27).
 import {
+  gamesList,
   gamesRunning,
   runnerAbort,
   runnerKill,
@@ -1777,6 +1778,17 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
               gamesRunning({
                 requestRustInvoke: requireHost(state).requestRustInvoke
               }).then((v) => v === true),
+            // The running-game list the dialog names (quick 261204-l6w), read lazily like its siblings; the handler
+            // validates the reply.
+            runningGames: () =>
+              gamesList({
+                requestRustInvoke: requireHost(state).requestRustInvoke
+              }),
+            // The handler owns the try and the blank check; no app-name fallback.
+            gameTitle: (runner, key) =>
+              requireServices(state)
+                .managers.library[runner].getGame(key)
+                .getGameInfo().title,
             killTrackedRust: () =>
               trackedKillAll({
                 requestRustInvoke: requireHost(state).requestRustInvoke

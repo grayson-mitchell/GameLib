@@ -12,6 +12,13 @@
 //! link instead of following it and refuses a target outside its root. This module calls no recursive delete
 //! of its own.
 //!
+//! Before quick 261129-cn1 a title that sanitizes to nothing (`CON`, `...`) had its files written
+//! stem-less (`<Desktop>/.desktop`, `<Start Menu>\.lnk`, `<home>/Applications/.app`). Such a game's
+//! remove also looks at that legacy path ([`legacy_plan`]) and deletes the file only when the proof
+//! attributes its launch URL to THIS game, app name and runner ([`remove_legacy_files`]): two such games
+//! shared one file. A legacy file the proof cannot attribute is left, and reported in neither `removed` nor
+//! `refused`, since it is not this game's shortcut; `exists_after` never counts one (quick 261204-nng).
+//!
 //! With `notify: true` (the renderer path) the op raises the notification the TS `removeShortcut` handler
 //! raised, chosen by re-reading the disk after the work; with `notify: false` (the store managers' path)
 //! nothing is shown.
@@ -25,12 +32,12 @@ use gamelib_safety::wire::{Outcome, Request, Target, TargetKind};
 use serde::{Deserialize, Serialize};
 
 use crate::ctx::{Platform, ShortcutPaths, ShortcutsCtx};
-use crate::exists::{shortcut_path_present, shortcuts_exist_at, windows_desktop_for};
+use crate::exists::{judge, shortcut_proven, shortcuts_proven_at, windows_desktop_for, Verdict};
 use crate::game::ShortcutGame;
 use crate::notice;
-use crate::paths::shortcut_files;
+use crate::paths::{legacy_stemless_files, shortcut_files};
 use crate::proof::{
-    is_gamelib_bundle, is_gamelib_desktop_file, is_gamelib_desktop_link, is_gamelib_lnk,
+    bundle_names_game, desktop_file_names_game, is_gamelib_desktop_link, lnk_names_game,
 };
 
 /// The arguments of `shortcuts_remove`.
@@ -44,7 +51,9 @@ pub struct RemoveArgs {
 
 /// What `shortcuts_remove` did. `removed` and `refused` are the shortcut paths; `refused` holds an item
 /// that is still there because GameLib could not prove it wrote it (or could not delete it).
-/// `exists_after` is the disk re-check the renderer sets its state from.
+/// `exists_after` is the disk re-check the renderer sets its state from: whether a shortcut GameLib provably
+/// wrote is still on disk (quick 261204-oyh). A same-named item GameLib did not write is not one, so a
+/// Remove that leaves only such an item answers `false` while `refused` still lists it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoveOutcome {
@@ -79,7 +88,50 @@ pub fn plan(
     windows_desktop: Option<&Path>,
 ) -> Planned {
     let (desktop, menu) = shortcut_files(platform, paths, title, app_name, windows_desktop);
-    let (desktop_root, menu_root) = match platform {
+    planned_under_roots(platform, paths, windows_desktop, desktop, menu)
+}
+
+/// The stem-less pair the code before quick 261129-cn1 wrote for `title` (see
+/// [`legacy_stemless_files`]), under the same trust roots as [`plan`]. Empty unless `title` is non-empty and
+/// sanitizes to nothing. Quick 261204-nng: only [`remove_legacy_files`] reads it.
+pub fn legacy_plan(
+    platform: Platform,
+    paths: &ShortcutPaths,
+    title: &str,
+    windows_desktop: Option<&Path>,
+) -> Planned {
+    let (desktop, menu) = legacy_stemless_files(platform, paths, title, windows_desktop);
+    planned_under_roots(platform, paths, windows_desktop, desktop, menu)
+}
+
+/// Pairs a Desktop and a menu path with their trust roots: the folders the shell supplied that a file name
+/// is joined under, never anything derived from the file itself.
+fn planned_under_roots(
+    platform: Platform,
+    paths: &ShortcutPaths,
+    windows_desktop: Option<&Path>,
+    desktop: Option<PathBuf>,
+    menu: Option<PathBuf>,
+) -> Planned {
+    let (desktop_root, menu_root) = trust_roots(platform, paths, windows_desktop);
+    Planned {
+        desktop: shortcut_under(desktop, desktop_root),
+        menu: shortcut_under(menu, menu_root),
+    }
+}
+
+fn shortcut_under(path: Option<PathBuf>, trust_root: Option<PathBuf>) -> Option<Shortcut> {
+    path.zip(trust_root)
+        .map(|(path, trust_root)| Shortcut { path, trust_root })
+}
+
+/// `(Desktop root, menu root)` per platform: the folders a shortcut's file name is joined under.
+fn trust_roots(
+    platform: Platform,
+    paths: &ShortcutPaths,
+    windows_desktop: Option<&Path>,
+) -> (Option<PathBuf>, Option<PathBuf>) {
+    match platform {
         Platform::Mac => (
             Some(paths.user_home.join("Desktop")),
             Some(paths.user_home.join("Applications")),
@@ -97,47 +149,6 @@ pub fn plan(
                 ))
             }),
         ),
-    };
-    let pair = |path: Option<PathBuf>, trust_root: Option<PathBuf>| {
-        path.zip(trust_root)
-            .map(|(path, trust_root)| Shortcut { path, trust_root })
-    };
-    Planned {
-        desktop: pair(desktop, desktop_root),
-        menu: pair(menu, menu_root),
-    }
-}
-
-/// What the proof says about one path.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Verdict {
-    /// Nothing is there: nothing to remove, nothing to refuse.
-    Absent,
-    /// GameLib provably wrote it.
-    Ours,
-    /// Something is there that GameLib cannot attribute to itself, or that cannot be read.
-    Unproven,
-}
-
-/// `bundle` is the Applications bundle a macOS Desktop link must point at to be GameLib's.
-fn judge(platform: Platform, path: &Path, bundle: Option<&Path>) -> Verdict {
-    let meta = match fs::symlink_metadata(path) {
-        Ok(meta) => meta,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Verdict::Absent,
-        Err(_) => return Verdict::Unproven,
-    };
-    let ours = match platform {
-        Platform::Mac if meta.file_type().is_symlink() => {
-            bundle.is_some_and(|bundle| is_gamelib_desktop_link(path, bundle))
-        }
-        Platform::Mac => is_gamelib_bundle(path),
-        Platform::Linux => is_gamelib_desktop_file(path),
-        Platform::Windows => is_gamelib_lnk(path),
-    };
-    if ours {
-        Verdict::Ours
-    } else {
-        Verdict::Unproven
     }
 }
 
@@ -187,6 +198,76 @@ pub fn remove_shortcut_files(platform: Platform, planned: &Planned) -> FilesOutc
     outcome
 }
 
+/// What [`remove_legacy_files`] did, as paths.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LegacyOutcome {
+    /// Proven this game's shortcut and deleted.
+    pub removed: Vec<PathBuf>,
+    /// Proven this game's shortcut, and could not be deleted: still there.
+    pub refused: Vec<PathBuf>,
+    /// Present, and not attributable to this game (another game's, someone else's, or unreadable): kept,
+    /// and not this game's shortcut, so reported in neither list of the op's outcome.
+    pub left: Vec<PathBuf>,
+}
+
+/// What the attribution proof says about one legacy stem-less path. `bundle` is the legacy Applications
+/// bundle a macOS Desktop link must point at.
+fn judge_legacy(
+    platform: Platform,
+    path: &Path,
+    bundle: Option<&Path>,
+    app_name: &str,
+    runner: &str,
+) -> Verdict {
+    let meta = match fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Verdict::Absent,
+        Err(_) => return Verdict::Unproven,
+    };
+    let ours = match platform {
+        // A stem-less Desktop link is this game's only when it targets exactly the stem-less bundle AND that
+        // bundle names this game, judged before the bundle goes. A dangling one names nobody and stays.
+        Platform::Mac if meta.file_type().is_symlink() => bundle.is_some_and(|bundle| {
+            is_gamelib_desktop_link(path, bundle) && bundle_names_game(bundle, app_name, runner)
+        }),
+        Platform::Mac => bundle_names_game(path, app_name, runner),
+        Platform::Linux => desktop_file_names_game(path, app_name, runner),
+        Platform::Windows => lnk_names_game(path, app_name, runner),
+    };
+    if ours {
+        Verdict::Ours
+    } else {
+        Verdict::Unproven
+    }
+}
+
+/// Removes the stem-less files of `legacy` ([`legacy_plan`]) that the proof attributes to THIS game,
+/// `app_name` on `runner`; the Desktop item first, judged against the legacy bundle before that goes. A file
+/// the proof cannot attribute is left where it is, in `left`: before quick 261129-cn1 two such games shared
+/// one stem-less file, and deleting another game's would bring back the defect cn1 fixed. Every delete is
+/// [`delete_proven`]; nothing here follows a link.
+pub fn remove_legacy_files(
+    platform: Platform,
+    legacy: &Planned,
+    app_name: &str,
+    runner: &str,
+) -> LegacyOutcome {
+    let mut outcome = LegacyOutcome::default();
+    let bundle = legacy.menu.as_ref().map(|menu| menu.path.as_path());
+    for (item, link_target) in [(&legacy.desktop, bundle), (&legacy.menu, None)] {
+        let Some(item) = item else {
+            continue;
+        };
+        match judge_legacy(platform, &item.path, link_target, app_name, runner) {
+            Verdict::Absent => {}
+            Verdict::Ours if delete_proven(item) => outcome.removed.push(item.path.clone()),
+            Verdict::Ours => outcome.refused.push(item.path.clone()),
+            Verdict::Unproven => outcome.left.push(item.path.clone()),
+        }
+    }
+    outcome
+}
+
 fn display(paths: &[PathBuf]) -> Vec<String> {
     paths
         .iter()
@@ -208,15 +289,19 @@ pub async fn shortcuts_remove(ctx: &ShortcutsCtx, args: RemoveArgs) -> RemoveOut
     );
     // A game with no title is never looked up (260905-mv5): its title feeds a path. A DLC has no shortcut.
     let nothing_to_do = args.game.is_dlc || title.is_empty();
-    // 261027-c4g: snapshot BEFORE removal, the notice follows what was on disk, not the setting.
+    // 261027-c4g: snapshot BEFORE removal, the notice follows what was on disk, not the setting. Quick
+    // 261204-oyh: only a Desktop item GameLib wrote counts; a foreign one is left in place.
+    let bundle = planned.menu.as_ref().map(|menu| menu.path.as_path());
     let had_desktop_item = ctx.platform == Platform::Mac
         && !nothing_to_do
         && planned
             .desktop
             .as_ref()
-            .is_some_and(|desktop| shortcut_path_present(&desktop.path));
+            .is_some_and(|desktop| shortcut_proven(ctx.platform, &desktop.path, bundle));
 
-    let files = if nothing_to_do {
+    let legacy = legacy_plan(ctx.platform, &ctx.paths, title, windows_desktop.as_deref());
+
+    let mut files = if nothing_to_do {
         FilesOutcome::default()
     } else {
         if ctx.platform == Platform::Windows && planned.desktop.is_none() {
@@ -224,19 +309,36 @@ pub async fn shortcuts_remove(ctx: &ShortcutsCtx, args: RemoveArgs) -> RemoveOut
         }
         remove_shortcut_files(ctx.platform, &planned)
     };
+    // Quick 261204-nng: the stem-less files from before quick 261129-cn1, this game's only.
+    let old = if nothing_to_do {
+        LegacyOutcome::default()
+    } else {
+        remove_legacy_files(ctx.platform, &legacy, app_name, args.game.runner.as_str())
+    };
+    if !old.left.is_empty() {
+        ctx.note("shortcuts remove: a stem-less shortcut from before quick 261129-cn1 was left in place, it does not launch this game");
+    }
+    // Removing a stem-less Desktop link names the Desktop in the notice too.
+    let had_desktop_item = had_desktop_item
+        || (ctx.platform == Platform::Mac
+            && legacy
+                .desktop
+                .as_ref()
+                .is_some_and(|desktop| old.removed.contains(&desktop.path)));
+    files.removed.extend(old.removed.iter().cloned());
+    files.refused.extend(old.refused.iter().cloned());
     if !files.refused.is_empty() {
         ctx.note(
             "shortcuts remove: an item was left in place, it is not provably a GameLib shortcut",
         );
     }
 
-    let exists_after = shortcuts_exist_at(
+    let exists_after = shortcuts_proven_at(
         ctx.platform,
         &ctx.paths,
         Some(title),
         app_name,
         windows_desktop.as_deref(),
-        &shortcut_path_present,
     );
     notice::raise(
         ctx,

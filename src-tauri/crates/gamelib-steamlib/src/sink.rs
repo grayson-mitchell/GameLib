@@ -49,6 +49,11 @@ impl Owner {
     ///
     /// The reply is the entry's title after the apply, and for `installed` whether the Mach-O check is
     /// worth running (the host platform is the owner host's, so a test can say it is a Mac or not).
+    ///
+    /// The Mach-O check is asked for only when the install op found an entry. An install event for an app
+    /// the library does not hold changes nothing, and its probe's verdict would write `steam_metadata`, send
+    /// the known-fix report and send the i386 frame for an app the library does not hold (quick 261204-5kw,
+    /// the golden/poll_events reply delta).
     fn apply_event(&self, ev: StateEvent) -> ApplyOutcome {
         let class = PersistClass::Coalesced;
         let app_id = ev.app_id().to_string();
@@ -68,8 +73,9 @@ impl Owner {
                     buildid,
                     source,
                 };
-                self.install_set(&app_id, &fields, class);
-                mac_arch_check = self.mac_arch_check_needed(&app_id, source, self.host_platform());
+                let reply = self.install_set(&app_id, &fields, class);
+                mac_arch_check = reply.entry.is_some()
+                    && self.mac_arch_check_needed(&app_id, source, self.host_platform());
             }
             StateEvent::InstallIncomplete { .. } => {
                 self.resume(&app_id, ResumeOp::MarkIncomplete);
@@ -101,7 +107,11 @@ impl Owner {
                 self.bridge_uninstalled(&app_id, class);
             }
             StateEvent::ForcedWindowsViaBottleCleared { .. } => {
-                self.clear_forced_windows(&app_id);
+                // The flag is not in the entry, so the entry is pushed as held; a deferring tick sends this event
+                // with no `uninstalled` one to push after it (quick 261204-nnf).
+                if self.clear_forced_windows(&app_id) {
+                    self.push_held(&app_id);
+                }
             }
             StateEvent::MacArchVerdict { verdict, .. } => match MacArch::parse(&verdict) {
                 Some(verdict) => {

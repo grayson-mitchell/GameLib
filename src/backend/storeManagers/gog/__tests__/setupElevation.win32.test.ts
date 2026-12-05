@@ -86,8 +86,13 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
     deps: SetupDeps
     calls: SpawnCall[]
     dialogCalls: Record<string, unknown>[]
+    notices: { title?: string; body?: string }[]
+    events: string[]
   } {
     const dialogCalls: Record<string, unknown>[] = []
+    // 261204-bjw: the notice and the elevated spawn record into one ordered list.
+    const events: string[] = []
+    const notices: { title?: string; body?: string }[] = []
     const answers = [...(opts.answers ?? [])]
     const calls: SpawnCall[] = []
     const codes = [...(opts.codes ?? [])]
@@ -114,15 +119,22 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
           return Promise.resolve({ response: answers.shift() ?? 1 })
         }
       },
+      notifications: {
+        show: (options: { title?: string; body?: string }) => {
+          notices.push(options)
+          events.push('notice')
+        }
+      },
       sendFrontendMessage: () => undefined,
       appRuntime: { events: { emit: () => undefined } },
       spawnAsync: (command: string, args: string[]) => {
         calls.push({ command, args })
+        events.push('spawn')
         const code = codes.shift() ?? 0
         return Promise.resolve({ code, stdout: '', stderr: code ? 'x' : '' })
       }
     } as unknown as SetupDeps
-    return { deps, calls, dialogCalls }
+    return { deps, calls, dialogCalls, notices, events }
   }
 
   function decode(statement: string): string[] {
@@ -133,12 +145,15 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
   }
 
   it('runs the interpreter and both redists under one elevated spawn', async () => {
-    const { deps, calls } = build()
+    const { deps, calls, notices, events } = build()
 
     await expect(setup(deps, ID)).resolves.toEqual({
       failedElevatedSteps: 0
     })
 
+    // 261204-bjw: one notice naming the game goes out before the one elevated spawn.
+    expect(events).toEqual(['notice', 'spawn'])
+    expect(notices[0]?.body).toContain('Some Game')
     expect(calls).toHaveLength(1)
     expect(calls[0]?.command).toBe('powershell')
     const statement = calls[0]?.args[3] as string
@@ -159,12 +174,14 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
   })
 
   it('queues only the interpreter step when redists are skipped, and elevates it directly', async () => {
-    const { deps, calls } = build()
+    const { deps, calls, events } = build()
 
     await expect(setup(deps, ID, undefined, false)).resolves.toEqual({
       failedElevatedSteps: 0
     })
 
+    // 261204-bjw: a single-step setup gets the notice too, before its spawn.
+    expect(events).toEqual(['notice', 'spawn'])
     expect(calls).toHaveLength(1)
     const args = calls[0]?.args as string[]
     expect(args.join(' ')).not.toContain('-EncodedCommand')
@@ -174,10 +191,14 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
   })
 
   it('resolves the failed count when the elevated launch exits non-zero', async () => {
-    const { deps, calls, dialogCalls } = build({ codes: [1], answers: [1] })
+    const { deps, calls, dialogCalls, notices } = build({
+      codes: [1],
+      answers: [1]
+    })
 
     await expect(setup(deps, ID)).resolves.toEqual({ failedElevatedSteps: 1 })
 
+    expect(notices).toHaveLength(1)
     expect(calls).toHaveLength(1)
     expect(dialogCalls).toHaveLength(1)
     expect(dialogCalls[0]?.message).toContain('Some Game')
@@ -191,6 +212,25 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
     expect(calls).toHaveLength(2)
     expect(calls[1]?.args).toEqual(calls[0]?.args)
     expect(dialogCalls).toHaveLength(1)
+  })
+
+  it('261204-bjw sends the notice once across Try again', async () => {
+    const { deps, events } = build({ codes: [1, 0], answers: [0] })
+
+    await expect(setup(deps, ID)).resolves.toEqual({ failedElevatedSteps: 0 })
+
+    expect(events).toEqual(['notice', 'spawn', 'spawn'])
+  })
+
+  it('261204-bjw sends no notice when nothing is elevated', async () => {
+    const { deps, events } = build()
+
+    // No manifest file exists for this id, so nothing is queued.
+    await expect(setup(deps, 'no-manifest-261204-bjw')).resolves.toEqual({
+      failedElevatedSteps: 0
+    })
+
+    expect(events).toEqual([])
   })
 })
 
@@ -237,6 +277,7 @@ winDescribe(
       let refreshed = 0
       const sent: [string, unknown][] = []
       const spawns: string[][] = []
+      const notices: unknown[] = []
       const info: Record<string, unknown> = {
         app_name: ID,
         title: 'Some Game',
@@ -289,6 +330,11 @@ winDescribe(
         },
         gameConfigs: { get: () => ({ config: {} }) },
         dialogs: { showMessageBox: () => Promise.resolve({ response: 1 }) },
+        notifications: {
+          show: (options: unknown) => {
+            notices.push(options)
+          }
+        },
         sendFrontendMessage: (channel: string, payload: unknown) => {
           sent.push([channel, payload])
         },
@@ -309,6 +355,14 @@ winDescribe(
       expect(result.status).toBe('error')
       expect(typeof result.error).toBe('string')
       expect(spawns).toHaveLength(1)
+      // 261204-bjw: one setup-permission notice alongside the one elevated spawn.
+      expect(
+        notices.filter(
+          (n) =>
+            (n as { title?: string }).title ===
+            'Windows will ask for permission'
+        )
+      ).toHaveLength(1)
       expect(installed.some((entry) => entry.appName === ID)).toBe(false)
       expect(info.is_installed).toBe(false)
       expect(info.install).toEqual({ is_dlc: false })

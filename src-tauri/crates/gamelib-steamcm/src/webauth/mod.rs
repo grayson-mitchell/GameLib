@@ -307,16 +307,35 @@ impl Flows {
         self.remove_if_terminal(id);
     }
 
-    /// Remove every live flow of `kind` (a new attempt replaces it, userSignIn.ts parity). An
-    /// ended flow is kept: an unread `done` is a completed sign-in, and it expires on its own.
-    pub(crate) fn replace_live(m: &mut HashMap<String, FlowState>, kind: FlowKind) {
-        let stale: Vec<String> = m
+    /// The ids of the live (not ended) flows of `kind`, in one lock hold. A start takes this before its first
+    /// Web API call and hands it to [`Flows::replace_live`] at its insert.
+    pub(crate) fn live_ids(&self, kind: FlowKind) -> Vec<String> {
+        self.lock()
             .iter()
             .filter(|(_, f)| f.kind == kind && !is_terminal(&f.status))
             .map(|(k, _)| k.clone())
-            .collect();
-        for k in stale {
-            if let Some(f) = m.remove(&k) {
+            .collect()
+    }
+
+    /// Remove the flows of `kind` that were live when a start began (`previous`, from [`Flows::live_ids`]) and are
+    /// still live: a new attempt replaces them (userSignIn.ts parity for one start after another). A flow inserted
+    /// while the start was in flight came from a start made later, so it is kept: an older start whose reply lands
+    /// late cannot drop the newer attempt's flow (quick 261203-nwv). The older start's own flow is its caller's to
+    /// cancel; steamsvc `SignIn` does it by id. An ended flow is kept, as before: an unread `done` is a completed
+    /// sign-in, and it expires on its own.
+    pub(crate) fn replace_live(
+        m: &mut HashMap<String, FlowState>,
+        kind: FlowKind,
+        previous: &[String],
+    ) {
+        for k in previous {
+            let replace = m
+                .get(k)
+                .is_some_and(|f| f.kind == kind && !is_terminal(&f.status));
+            if !replace {
+                continue;
+            }
+            if let Some(f) = m.remove(k) {
                 if let Some(h) = f.handle {
                     h.abort();
                 }
@@ -379,10 +398,12 @@ fn device_details() -> CAuthentication_DeviceDetails {
 }
 
 impl WebAuth {
-    /// Start a QR sign-in. Cancels any live QR flow first, then polls inside the crate runtime.
+    /// Start a QR sign-in. Replaces the QR flows that were live when it began (not one a later start inserted
+    /// while this one was in flight), then polls inside the crate runtime.
     ///
     /// D-08: no guard data or machine token is read or written.
     pub async fn qr_start(&self) -> Result<QrStarted, WebAuthError> {
+        let previous = self.flows.live_ids(FlowKind::Qr);
         let begin: CAuthentication_BeginAuthSessionViaQR_Response = self
             .call(
                 HttpMethod::Post,
@@ -405,8 +426,9 @@ impl WebAuth {
         let id = self.flows.new_id();
         let deadline = Instant::now() + self.timing.flow_timeout;
         let mut m = self.flows.lock();
-        // userSignIn.ts parity: a new QR flow replaces the previous one.
-        Flows::replace_live(&mut m, FlowKind::Qr);
+        // userSignIn.ts parity: a new QR flow replaces the ones that were live when this start began. One a later
+        // start inserted meanwhile is kept (quick 261203-nwv).
+        Flows::replace_live(&mut m, FlowKind::Qr, &previous);
         let me = self.clone();
         let task_id = id.clone();
         let url = challenge_url.clone();
@@ -1106,6 +1128,68 @@ mod tests {
             _ => panic!("the completed sign-in was dropped"),
         }
         assert!(matches!(wa.status(&b.flow_id), FlowStatus::Waiting { .. }));
+        wa.cancel_all();
+    }
+
+    /// Waits (in short sleeps, about 1 s at most) until the mock has seen `n` requests to `path`.
+    pub(super) async fn wait_for_requests(mock: &Mock, path: &str, n: usize) {
+        for _ in 0..100 {
+            if mock.count(path) >= n {
+                return;
+            }
+            sleep_ms(10).await;
+        }
+        panic!("the mock never saw {n} request(s) to {path}");
+    }
+
+    /// A status for a test message: its name, and the reason of an error. Never the token (`FlowStatus` has no
+    /// `Debug` for that reason).
+    pub(super) fn describe(s: &FlowStatus) -> String {
+        match s {
+            FlowStatus::Error { reason, .. } => format!("error {reason:?}"),
+            other => status_name(other).to_string(),
+        }
+    }
+
+    /// quick 261203-nwv: two overlapping QR starts whose replies land in reverse order. The older reply must not
+    /// drop the newer flow (the window's attempt would read `unknownFlow`); the older flow is its caller's to cancel.
+    #[tokio::test]
+    async fn an_older_qr_start_answered_late_keeps_the_newer_flow() {
+        crate::install_crypto_provider();
+        let mock = Mock::start().await;
+        mock.push(BEGIN, begin_reply("https://s.team/q/1", 5.0));
+        mock.push(BEGIN, begin_reply("https://s.team/q/2", 5.0));
+        mock.push(BEGIN, begin_reply("https://s.team/q/3", 5.0));
+        mock.set_default(POLL, pending());
+        let wa = fast(mock.base_url());
+        let gate = mock.hold(BEGIN);
+        let older = wa.clone();
+        let a = tokio::spawn(async move { older.qr_start().await });
+        wait_for_requests(&mock, BEGIN, 1).await;
+        let b = wa.qr_start().await.unwrap();
+        gate.notify_one();
+        let a = a.await.unwrap().unwrap();
+        assert_eq!(a.challenge_url, "https://s.team/q/1");
+        assert_eq!(b.challenge_url, "https://s.team/q/2");
+        let b_status = wa.status(&b.flow_id);
+        assert!(
+            matches!(b_status, FlowStatus::Waiting { .. }),
+            "the newer flow: {}",
+            describe(&b_status)
+        );
+        let a_status = wa.status(&a.flow_id);
+        assert!(
+            matches!(a_status, FlowStatus::Waiting { .. }),
+            "the older flow: {}",
+            describe(&a_status)
+        );
+
+        // Control: a start made after both replaces both, as they were live when it began.
+        let c = wa.qr_start().await.unwrap();
+        assert_eq!(c.challenge_url, "https://s.team/q/3");
+        assert!(is_unknown(wa.status(&a.flow_id)));
+        assert!(is_unknown(wa.status(&b.flow_id)));
+        assert!(matches!(wa.status(&c.flow_id), FlowStatus::Waiting { .. }));
         wa.cancel_all();
     }
 

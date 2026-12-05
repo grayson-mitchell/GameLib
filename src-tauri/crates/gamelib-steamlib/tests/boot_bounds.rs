@@ -114,8 +114,8 @@ impl ReconcileFs for ScriptedRoots {
             _ => InstalledMap::new(),
         })
     }
-    fn downloading(&self, _: &PollRoots) -> Vec<String> {
-        Vec::new()
+    fn downloading(&self, _: &PollRoots) -> Option<Vec<String>> {
+        Some(Vec::new())
     }
     fn breadcrumb_installed(&self, _: &str, _: &str) -> bool {
         false

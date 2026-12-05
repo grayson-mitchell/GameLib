@@ -73,10 +73,14 @@ fn same_component(a: &Component, b: &Component) -> bool {
     }
 }
 
-/// The TS `escapes`: an empty relative path (the install folder itself), one that starts with `..`, or
-/// an absolute one (a different root).
+/// Node's segment form of `escapes`: an empty relative path (the install folder itself), one whose
+/// first `/`-separated segment is exactly `..`, or an absolute one (a different root). `relative_text`
+/// always joins with `/` on every host, so the first segment is exact. Since quick 261204-5kv a file
+/// whose own name begins with two dots (`..patched.exe`) is inside.
 fn escapes(relative: &str) -> bool {
-    relative.is_empty() || relative.starts_with("..") || Path::new(relative).is_absolute()
+    relative.is_empty()
+        || relative.split('/').next() == Some("..")
+        || Path::new(relative).is_absolute()
 }
 
 /// `path.resolve(path)`: absolute against the working directory, with `.` and `..` folded away. Nothing
@@ -360,5 +364,21 @@ mod tests {
         assert_eq!(rel("/a/b", "/a"), "..");
         assert!(escapes(&rel("/a/b", "/a/c")));
         assert!(!escapes(&rel("/a/b", "/a/b/c")));
+        // Quick 261204-5kv: a file whose own name begins with two dots is inside.
+        assert!(!escapes("..patched.exe"));
+        assert!(escapes(".."));
+        assert!(escapes("../c"));
+        assert!(escapes(""));
+    }
+
+    #[test]
+    fn an_override_named_with_two_leading_dots_inside_the_install_folder_is_used() {
+        let home = FakeHome::new("knownfix-launch-");
+        let (ctx, log) = ctx(&home);
+        let install = install(&home);
+        std::fs::write(install.join("..patched.exe"), "x").unwrap();
+        let got = resolve_exe_override(&ctx, install.to_str().unwrap(), "..patched.exe", "L");
+        assert_eq!(got, Some(install.join("..patched.exe")));
+        assert!(log.lines().is_empty(), "{:?}", log.lines());
     }
 }

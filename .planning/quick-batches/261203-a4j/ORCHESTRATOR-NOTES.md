@@ -1,0 +1,23 @@
+# Orchestrator notes — batch 261203-a4j
+
+- **Selection:** nine pending `ready: code` todos in five items, grouped where they share a file or a root cause. The run was on a Windows host.
+- **Left out:** todos that are blocked, need a live gate or a human decision, or belong to a phase not yet planned.
+- **Isolation:** `workflow.use_worktrees=false`, so the executors ran inline on `main`, one at a time, and there was no merge step.
+- **Execution order:** a4k, a4l, a4m, a4n, a4o.
+- **Behaviour changes a user can see:**
+  - a4l: a Steam sign-in whose token the password store refuses is not completed, and a dialog says why. A sign-out that could not delete the token still signs out, and a dialog says the token is still stored. The two body texts are English only until translated.
+  - a4o: Amazon post-install actions with two or more arguments start for the first time, so a program that asks for elevation can show a UAC prompt nobody saw before. A program in the game folder now wins over one of the same name on PATH.
+- **Follow-up todos filed by items:**
+  - a4k filed `2026-12-03-steam-sign-in-start-answered-after-a-newer-start-takes-its-flow-slot`.
+  - a4m filed `2026-12-03-steam-running-scan-installdir-compare-misses-non-ascii-spellings`.
+  - a4m filed `2026-12-03-steam-conflict-scan-skips-a-sibling-manifest-with-no-appid`. The planner reproduced it: the other game's folder was deleted.
+  - a4o filed `2026-12-03-nile-setup-does-not-wait-for-its-post-install-programs-and-ignores-a-failed-start`.
+- **Correction to the a4n summary:** it says a4m moved four `uninstall-*` replays from differing to equal. Nobody tested that. The a4n planner saw 25 of 29 equal at 1ab4fca43; the executor and the coordinator both saw 29 of 29 equal after a4m, with no fixture edited. Why the planner's run differed is not known.
+- **Already red on this host, unchanged:** 7 tests in 4 gamelib-steampoll targets (`adoption`, `dispatch`, `cli`, `frozen_parity`).
+- **Owed to CI or live checks, not observed here:**
+  - a4m: the unix arm of `folder_id` has not been compiled anywhere, and the macOS and Linux Unicode tests have not run.
+  - a4l: a real Keychain, Credential Manager or Secret Service refusing a write or a delete in the running app, and the look of the dialog over the sign-in window.
+  - a4n: the macOS and Linux legs.
+  - a4o: a live Amazon install, and a post-install program that asks for elevation. CI runs jest on ubuntu, which skips the win32 round trips.
+- **Commit trailers:** a4k's commits name Opus 5.5, as the first executor brief said. The later items use the executor's own attribution.
+- **Housekeeping:** 84fa2fe10 holds only the a4o todo's rename, because a failed `git add` still let the commit run; 3f40aab08 holds the rest.

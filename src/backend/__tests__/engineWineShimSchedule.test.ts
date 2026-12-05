@@ -1276,6 +1276,14 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: RUNNER_SHIM_IMPORTERS,
     deletedBy: 98
   },
+  {
+    name: 'gamesList',
+    file: 'src/backend/launchrust/runner.ts',
+    shape: 'shim',
+    channel: 'RUST_LAUNCH_GAMES_LIST',
+    callers: RUNNER_SHIM_IMPORTERS,
+    deletedBy: 98
+  },
   // 88.2-20 (D-26, D-19): the deleted-folder prompt. `askForceUninstall` is the TS `askForceUninstall` of `utils.ts` as one call to
   // Rust, which asks the user and on Yes asks the managers back through `launchManagerCall`; `registerLaunchManagerHooks`
   // (named in `wiring`, one owner) answers that call with the title and the removal. Both leave with the managers in 92, which

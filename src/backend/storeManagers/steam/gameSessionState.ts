@@ -97,6 +97,13 @@ export interface SteamGameSessionState {
  * keeps a max register per op, so the shell answering each invoke on its own worker thread cannot leave an app marked
  * in flight (80-REVIEW C-WR-06 moved from the sender to the receiver, 89-10). A failure is logged once per boot.
  *
+ * A rejected End is sent once more with the token of the run it closes, because a lost End would leave the owner holding
+ * the app in flight until a later run of that app ends (quick 261203-chz, golden/session delta). The owner's max
+ * registers make a repeated or late End harmless to a newer run. There is no delay: the rejection that loses a message is
+ * the transport's 60 s timeout, and the refusals that come back at once are permanent. The owner does not time a flag
+ * out, because a native download has no install poll behind it. A Begin and an Aborted are still sent once, and an End
+ * that is lost twice is logged.
+ *
  * The read API is a plain Map's, so the set and delete call sites keep their shape.
  */
 class TokenedInFlightMap extends Map<string, NativeInstallEntry> {
@@ -109,23 +116,39 @@ class TokenedInFlightMap extends Map<string, NativeInstallEntry> {
     super()
   }
 
+  /**
+   * One push, and for an End one more if the first is rejected. The push object is built once and sent again as it is:
+   * by the time the first answer comes back the app may hold a newer run's token, and an End with that token would
+   * clear a live download. A second rejection propagates to the caller's warning.
+   */
+  private async deliver(
+    requestRustInvoke: RustInvokeDeps['requestRustInvoke'],
+    push: { appId: string; token: number; op: SessionNativeOp }
+  ): Promise<void> {
+    try {
+      await steamlibSessionNative({ requestRustInvoke }, push)
+    } catch (error) {
+      if (push.op !== 'end') throw error
+      await steamlibSessionNative({ requestRustInvoke }, push)
+    }
+  }
+
   private send(appId: string, token: number, op: SessionNativeOp): void {
     const requestRustInvoke = this.rust?.requestRustInvoke
     if (!requestRustInvoke) return
-    void steamlibSessionNative(
-      { requestRustInvoke },
-      { appId, token, op }
-    ).catch((error: unknown) => {
-      if (this.failureLogged) return
-      this.failureLogged = true
-      logWarning(
-        [
-          `steamlib native in-flight push failed (${RUST_STEAMLIB_SESSION_NATIVE}, ${op}, appId ${appId}); further failures are not logged:`,
-          error
-        ],
-        LogPrefix.Steam
-      )
-    })
+    void this.deliver(requestRustInvoke, { appId, token, op }).catch(
+      (error: unknown) => {
+        if (this.failureLogged) return
+        this.failureLogged = true
+        logWarning(
+          [
+            `steamlib native in-flight push failed (${RUST_STEAMLIB_SESSION_NATIVE}, ${op}, appId ${appId}); further failures are not logged:`,
+            error
+          ],
+          LogPrefix.Steam
+        )
+      }
+    )
   }
 
   override set(appId: string, entry: NativeInstallEntry): this {

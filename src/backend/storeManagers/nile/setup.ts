@@ -19,6 +19,8 @@ import {
   launchSettingsFor,
   runLaunchEngineStep
 } from 'backend/launchEngineStep'
+import { t } from 'i18next'
+import { runPostInstallActionsWithRetry } from './windowsPostInstall'
 
 type NileSetupDeps = StatusUpdateDeps &
   RustInvokeDeps &
@@ -43,17 +45,64 @@ type NileSetupDeps = StatusUpdateDeps &
   > & { stores: Pick<ManagerDeps['stores'], 'kvs'> }
 
 /**
+ * What a setup run left unfinished (quick 261203-nwx). `blockingFailures` counts the Windows
+ * post-install programs that did not start or reported an error; install() withdraws the game when
+ * it is above 0. Every path that runs no Windows program resolves 0.
+ */
+export interface NileSetupResult {
+  blockingFailures: number
+}
+
+const NO_FAILURES: NileSetupResult = Object.freeze({ blockingFailures: 0 })
+
+/**
+ * Asks what to do after a post-install program did not start or reported an error (quick
+ * 261203-nwx): Try again, Install anyway or Cancel. Cancel is the safe answer, so Esc, closing the
+ * dialog and a failed transport all land on it (`cancelId`), and so does any throw.
+ */
+export async function askNileSetupRetry(
+  deps: Pick<NileSetupDeps, 'dialogs'>,
+  title: string
+): Promise<'retry' | 'keep' | 'cancel'> {
+  try {
+    const { response } = await deps.dialogs.showMessageBox({
+      type: 'warning',
+      title: t('gamelib:box.nile.setupFailed.title', "Setup didn't finish"),
+      message: t(
+        'gamelib:box.nile.setupFailed.message',
+        "GameLib couldn't finish setting up {{title}}: one or more of its setup programs didn't start or reported an error, so the game may not run. If Windows asked for permission, choose Try again and then Yes. Install anyway finishes the install without them. Cancel stops the install and keeps the downloaded files, so installing it again runs the setup again.",
+        // The native dialog shows plain text: the title must not be HTML-escaped.
+        { title, interpolation: { escapeValue: false } }
+      ),
+      buttons: [
+        t('gamelib:box.nile.setupFailed.retry', 'Try again'),
+        t('gamelib:box.nile.setupFailed.keep', 'Install anyway'),
+        t('gamelib:box.cancel', 'Cancel')
+      ],
+      defaultId: 0,
+      // Cancel is the safe decline: Esc, closing the window and a failed dialog all resolve it.
+      cancelId: 2
+    })
+    if (response === 0) return 'retry'
+    if (response === 1) return 'keep'
+    return 'cancel'
+  } catch {
+    return 'cancel'
+  }
+}
+
+/**
  * Handles installing dependencies for games that include PostInstall scripts
  */
 export default async function setup(
   deps: NileSetupDeps,
   appName: string,
   installedPath?: string
-): Promise<void> {
+): Promise<NileSetupResult> {
   const gameInfo = deps.libraryManagers.nile.getGameInfo(appName)
   if (!gameInfo) {
     logError([`Could not find game info for ${appName}. Skipping setup`])
-    return
+    return NO_FAILURES
   }
 
   const basePath = installedPath ?? gameInfo?.install.install_path
@@ -63,7 +112,7 @@ export default async function setup(
         gameInfo?.title ?? appName
       }. Skipping setup`
     ])
-    return
+    return NO_FAILURES
   }
 
   const fuel = deps.libraryManagers.nile.fetchFuelJSON(appName, basePath)
@@ -76,7 +125,7 @@ export default async function setup(
       ],
       LogPrefix.Nile
     )
-    return
+    return NO_FAILURES
   }
 
   if (!fuel.PostInstall.length) {
@@ -84,7 +133,7 @@ export default async function setup(
       ['No PostInstall instructions for', gameInfo?.title ?? appName],
       LogPrefix.Nile
     )
-    return
+    return NO_FAILURES
   }
 
   logWarning(
@@ -94,7 +143,14 @@ export default async function setup(
 
   const stored = deps.gameConfigs.get(appName).config
   if (isWindows) {
-    return runNileSetup(deps, appName, basePath, fuel.PostInstall, stored)
+    return runNileSetup(
+      deps,
+      appName,
+      gameInfo.title ?? appName,
+      basePath,
+      fuel.PostInstall,
+      stored
+    )
   }
 
   // Phase 61 (D-01, D-03, D-08): on macOS the setup runs on the engine the step selects, in the
@@ -123,13 +179,14 @@ export default async function setup(
       ],
       LogPrefix.Nile
     )
-    return
+    return NO_FAILURES
   }
   if (step.kind === 'use') {
     try {
       return await runNileSetup(
         deps,
         appName,
+        gameInfo.title ?? appName,
         basePath,
         fuel.PostInstall,
         await launchSettingsFor(deps, step.key, stored)
@@ -153,18 +210,26 @@ export default async function setup(
       ['Was not possible to run setup using', stored.wineVersion.name],
       LogPrefix.Nile
     )
-    return
+    return NO_FAILURES
   }
-  return runNileSetup(deps, appName, basePath, fuel.PostInstall, stored)
+  return runNileSetup(
+    deps,
+    appName,
+    gameInfo.title ?? appName,
+    basePath,
+    fuel.PostInstall,
+    stored
+  )
 }
 
 async function runNileSetup(
   deps: NileSetupDeps,
   appName: string,
+  title: string,
   basePath: string,
   postInstall: FuelSchema['PostInstall'],
   gameSettings: GameSettings
-): Promise<void> {
+): Promise<NileSetupResult> {
   // Make sure prefix is initialized correctly
   if (!isWindows) await deps.launcher.verifyWinePrefix(gameSettings)
 
@@ -177,26 +242,21 @@ async function runNileSetup(
     context: 'AMAZON'
   })
 
+  // Windows: each program is waited for and judged by its exit code, and a failure asks
+  // Try again / Install anyway / Cancel (quick 261203-nwx).
+  if (isWindows) {
+    const { blockingFailures } = await runPostInstallActionsWithRetry(
+      deps,
+      postInstall,
+      basePath,
+      () => askNileSetupRetry(deps, title)
+    )
+    return { blockingFailures }
+  }
+
   // Actual setup logic
   for (const action of postInstall) {
     const exeArguments = action.Args ?? []
-
-    if (isWindows) {
-      const command = [
-        '-NoProfile',
-        'Start-Process',
-        '-FilePath',
-        action.Command
-      ]
-      if (exeArguments.length) {
-        command.push('-ArgumentList', ...exeArguments)
-      }
-      logInfo(['Setup: Executing', command.join(' ')], LogPrefix.Nile)
-      await deps.spawnAsync('powershell', command, {
-        cwd: basePath
-      })
-      continue
-    }
 
     logInfo(
       ['Setup: Executing', [action.Command, ...exeArguments].join(' ')],
@@ -212,4 +272,5 @@ async function runNileSetup(
       startFolder: basePath
     })
   }
+  return NO_FAILURES
 }

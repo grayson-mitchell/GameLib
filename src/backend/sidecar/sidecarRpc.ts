@@ -274,8 +274,8 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  *
  * Twenty-fifth (Phase 88.2, 88.2-17): `launch_spawn_async` runs one program to its end (an installer, an archive move) for as
  * long as it takes, as the TS `spawnAsync` it replaces did; the stream-id kill, the caller's timeout when it passes one and the
- * app shutdown end it. `launch_tracked_kill`, `launch_tracked_kill_all` and `launch_games_running` are registry lookups and
- * signals bounded by the child grace and stay bounded.
+ * app shutdown end it. `launch_tracked_kill`, `launch_tracked_kill_all`, `launch_games_running` and (quick 261204-l6w)
+ * `launch_games_list` are registry lookups and signals bounded by the child grace and stay bounded.
  *
  * Twenty-sixth (Phase 88.2, 88.2-20): `launch_ask_force_uninstall` asks the user whether to remove a game whose folder is gone from
  * the installed list, through a native dialog a person answers with no limit, and on Yes waits on the manager hooks over

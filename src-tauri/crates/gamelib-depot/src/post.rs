@@ -98,16 +98,16 @@ fn parts_to_path(parts: &[String]) -> PathBuf {
     out
 }
 
-/// Port of `relative()`-based containment: contained iff `dest` is `root` or beneath it and the
-/// first relative component does not start with `..` (the TS `rel.startsWith('..')` quirk).
+/// Node's segment form of `relative()`-based containment: contained iff `dest` is `root` or
+/// beneath it and no relative part is exactly `..`. On reachable inputs only the first part can
+/// be `..` (as in Node's `relative`); checking every part costs nothing. Since quick 261204-7jd a
+/// part that only begins with two dots (a file named `..foo`) is inside. The TS text-prefix test
+/// refused it, and depotPaths.ts `resolveContainedPath` changed with this (D-20).
 fn is_contained(root_parts: &[String], dest_parts: &[String]) -> bool {
     if dest_parts.len() < root_parts.len() || dest_parts[..root_parts.len()] != *root_parts {
         return false;
     }
-    match dest_parts.get(root_parts.len()) {
-        Some(first) => !first.starts_with(".."),
-        None => true,
-    }
+    !dest_parts[root_parts.len()..].iter().any(|p| p == "..")
 }
 
 /// Resolve `filename` against `root` and verify containment before any fs call (T-73-14).

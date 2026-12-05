@@ -1,6 +1,10 @@
-//! Realpath containment (D-10). Mirrors drmScanExe.ts `containedReal`: contained iff the
-//! canonical path is strictly inside the canonical root, and the first relative component
-//! does not start with `..` (the TS `rel.startsWith('..')` quirk).
+//! Realpath containment (D-10): contained iff the canonical path is strictly inside the
+//! canonical root and every relative component is a plain name (`Component::Normal`).
+//!
+//! Since quick 261204-7jd a file whose name only begins with two dots (`..foo`) is inside, as
+//! bridgeScan's `isContainedWithin` (the rule `stubRustScan` answers with) has been since quick
+//! 261026-ku9. 63-01 first ported drmScanExe.ts `containedReal`'s text-prefix test for parity;
+//! that TS was deleted in 63-14, so no twin changes with this.
 
 use serde::Serialize;
 use std::path::{Component, Path};
@@ -63,14 +67,11 @@ pub fn contained_real(path: &Path, root_dir: &Path) -> ContainedReal {
         Ok(r) => r,
         Err(_) => return refuse(ContainReason::Escapes),
     };
-    let first = match rel.components().next() {
-        Some(c) => c,
-        None => return refuse(ContainReason::Escapes),
-    };
-    if let Component::Normal(name) = first {
-        if name.to_string_lossy().starts_with("..") {
-            return refuse(ContainReason::Escapes);
-        }
+    if rel.as_os_str().is_empty() {
+        return refuse(ContainReason::Escapes);
+    }
+    if rel.components().any(|c| !matches!(c, Component::Normal(_))) {
+        return refuse(ContainReason::Escapes);
     }
     match display_path(&real) {
         Some(s) => ContainedReal {
@@ -167,12 +168,30 @@ mod tests {
         assert_eq!(r.reason, Some(ContainReason::RootUnresolvable));
     }
 
+    /// Quick 261204-7jd: a file whose name only begins with two dots is a name, not traversal.
     #[test]
-    fn dotdot_prefixed_child_is_refused() {
+    fn a_child_whose_name_only_begins_with_two_dots_is_inside() {
         let dir = tempfile::tempdir().unwrap();
         let f = dir.path().join("..foo");
         std::fs::write(&f, b"x").unwrap();
         let r = contained_real(&f, dir.path());
+        assert!(r.real.is_some());
+        assert_eq!(r.reason, None);
+    }
+
+    /// Control for 261204-7jd: a sibling reached through a real `..` segment still escapes.
+    #[test]
+    fn a_file_outside_the_root_escapes_even_through_a_dotdot_segment() {
+        let root = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        std::fs::write(other.path().join("a.exe"), b"x").unwrap();
+        let via_dotdot = root
+            .path()
+            .join("..")
+            .join(other.path().file_name().unwrap())
+            .join("a.exe");
+        let r = contained_real(&via_dotdot, root.path());
         assert_eq!(r.reason, Some(ContainReason::Escapes));
+        assert_eq!(r.real, None);
     }
 }

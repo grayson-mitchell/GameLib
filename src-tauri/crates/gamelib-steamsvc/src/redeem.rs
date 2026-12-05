@@ -1,6 +1,8 @@
 //! Redeeming a product key over [`crate::ports::CmPort`] (Phase 90, STM-02, D-11): a port of `userRedeem.ts`
-//! (`redeemKey`, `classifyPurchaseResult`) and the handler boundary of `redeemSteamKey`
-//! (`steamAuthFlowRegistration.ts`), replayed against `tests/fixtures/golden/redeem`.
+//! (`redeemKey`, `classifyPurchaseResult`), replayed against `tests/fixtures/golden/redeem`. The payload boundary is
+//! the inbound schema alone, [`RedeemPayload::validate`], applied once by the native channel's `decode_redeem`
+//! (`src-tauri/src/steamsvc_dispatch.rs`); quick 261203-nwy dropped the TS handler's repeat check
+//! (`redeem/deltas.json` records the four cases it answered).
 //!
 //! The key is a one-shot credential. It is never logged, never in an error and never in a `Debug` line
 //! (T-28-04, Pitfall 7): [`RedeemPayload`] redacts it, and every log line here names the store, the outcome
@@ -16,7 +18,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::ports::CmPort;
-use crate::session::{AcquireReply, SessionPolicy};
+use crate::session::{AcquireRefusal, AcquireReply, SessionPolicy};
 
 /// The reason every redeem lease is acquired under.
 const REDEEM_REASON: &str = "redeem";
@@ -136,7 +138,8 @@ impl RedeemPayload {
 
     /// The inbound schema (`redeemSteamKey` in `src/common/types/ipc/steamAuth.ts`): a strict object
     /// `{ store: 'steam', key: non-empty string of at most 64 characters }`. A refusal names the failing paths and
-    /// zod's issue codes, never a value, so a rejected key is not echoed. 90-15's Args struct sits on this.
+    /// zod's issue codes, never a value, so a rejected key is not echoed. Its one caller on the wire is
+    /// `decode_redeem` in `src-tauri/src/steamsvc_dispatch.rs`, which answers a refusal with `IPC_INVALID_ARGS`.
     pub fn validate(args0: &Value) -> Result<RedeemPayload, PayloadRejection> {
         let Some(object) = args0.as_object() else {
             return Err(PayloadRejection {
@@ -167,15 +170,6 @@ impl RedeemPayload {
             Some(key) if rejection.paths.is_empty() => Ok(RedeemPayload::new(key.clone())),
             _ => Err(rejection),
         }
-    }
-
-    /// The handler's own check (`redeemSteamKey` in `steamAuthFlowRegistration.ts`, WR-03): a payload whose
-    /// `store` is not the string `steam`, or whose `key` is not a non-empty string, is refused. No length check
-    /// (the zod schema's, [`RedeemPayload::validate`]). Reads the value without echoing any of it.
-    pub fn from_untrusted(args0: &Value) -> Option<RedeemPayload> {
-        let store = args0.get("store")?.as_str()?;
-        let key = args0.get("key")?.as_str()?;
-        (store == "steam" && !key.is_empty()).then(|| RedeemPayload::new(key.to_string()))
     }
 
     fn into_key(self) -> String {
@@ -277,9 +271,12 @@ pub async fn redeem(
 async fn redeem_once(policy: &SessionPolicy, cm: &dyn CmPort, payload: RedeemPayload) -> Attempt {
     let grant = match policy.acquire(REDEEM_REASON).await {
         AcquireReply::Granted(grant) => grant,
-        AcquireReply::Refused(_) => {
-            log::warn!("Steam redeemKey: not connected - skipping redeemKey call");
-            return Attempt::Done(RedeemReply::error("not-connected"));
+        AcquireReply::Refused(refusal) => {
+            log::warn!(
+                "Steam redeemKey: session refused ({}) - skipping redeemKey call",
+                refusal.as_str()
+            );
+            return Attempt::Done(RedeemReply::error(refusal_message(refusal)));
         }
     };
     let lease_id = grant.lease_id;
@@ -295,6 +292,25 @@ async fn redeem_once(policy: &SessionPolicy, cm: &dyn CmPort, payload: RedeemPay
     };
     policy.release(lease_id).await;
     attempt
+}
+
+/// The answer's `message` for a refused `redeem` lease (quick 261203-nwy), chosen by what ends the refusal:
+/// signing in, or retrying. A signed-out session is `not-connected` (the recorded answer of
+/// `golden/redeem--not-connected`); a missing or refused stored credential is `sign-in-expired` (`gamelib-steamcm`
+/// reports `logon-rejected` only for a credential refusal, every other logon failure as `client-not-ready`); a
+/// shutdown, a failed token read or a client that is not ready is `session-unavailable`. No refusal reaches the
+/// CM, so the key was not redeemed. One exhaustive `match`, no wildcard: a new refusal does not compile until its
+/// remedy is decided. Two places change in step with these words: the renderer copy
+/// (`src/frontend/components/UI/RedeemSteamKeyDialog/copy.ts`) and the TS union `RedeemErrorMessage`
+/// (`src/common/types/steam.ts`).
+fn refusal_message(refusal: AcquireRefusal) -> &'static str {
+    match refusal {
+        AcquireRefusal::NotSignedIn => "not-connected",
+        AcquireRefusal::TokenAbsent | AcquireRefusal::LogonRejected => "sign-in-expired",
+        AcquireRefusal::ShuttingDown
+        | AcquireRefusal::TokenUnreadable
+        | AcquireRefusal::ClientNotReady => "session-unavailable",
+    }
 }
 
 /// The reply of a redeem the CM answered (`ok: true`): the OK verdict, or a refusal that carries a numeric
@@ -371,19 +387,6 @@ pub async fn verify_ambiguous(policy: &SessionPolicy, before: Option<HashSet<u32
     }
 }
 
-/// The handler: the boundary check, then [`redeem`]. A payload that fails the check answers `invalid-request`
-/// before any acquire.
-pub async fn redeem_untrusted(
-    policy: &SessionPolicy,
-    cm: &dyn CmPort,
-    args0: &Value,
-) -> RedeemReply {
-    match RedeemPayload::from_untrusted(args0) {
-        Some(payload) => redeem(policy, cm, payload).await,
-        None => RedeemReply::error("invalid-request"),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -395,5 +398,22 @@ mod tests {
         assert!(!debug.contains("AAAAA"), "{debug}");
         assert!(debug.contains("redacted"), "{debug}");
         assert!(format!("{payload:#?}").find("CCCCC").is_none());
+    }
+
+    /// Quick 261203-nwy (D-01): signing in ends a missing or refused credential, retrying ends the rest, and a
+    /// signed-out session keeps the recorded `not-connected`.
+    #[test]
+    fn every_refusal_has_the_message_of_its_remedy() {
+        let cases = [
+            (AcquireRefusal::NotSignedIn, "not-connected"),
+            (AcquireRefusal::TokenAbsent, "sign-in-expired"),
+            (AcquireRefusal::LogonRejected, "sign-in-expired"),
+            (AcquireRefusal::ShuttingDown, "session-unavailable"),
+            (AcquireRefusal::TokenUnreadable, "session-unavailable"),
+            (AcquireRefusal::ClientNotReady, "session-unavailable"),
+        ];
+        for (refusal, want) in cases {
+            assert_eq!(refusal_message(refusal), want, "{}", refusal.as_str());
+        }
     }
 }

@@ -153,7 +153,7 @@ type DialogSink = Box<dyn Fn(&str, &str, &str) + Send + Sync>;
 
 /// The `showDialog` frame the renderer's dialog handler takes (`dialog.ts` `showDialogBoxModalAuto`: title,
 /// message, type, no buttons). It carries no ack id: nothing waits on this dialog being shown.
-fn dialog_frame(title: &str, body: &str, kind: &str) -> Vec<Value> {
+pub(crate) fn dialog_frame(title: &str, body: &str, kind: &str) -> Vec<Value> {
     vec![
         Value::String(title.to_string()),
         Value::String(body.to_string()),
@@ -685,8 +685,17 @@ mod tests {
             exist_with(&ctx, &args(Some("Plain Game"))),
             Ok(json!(false))
         );
+        // Quick 261204-oyh: a bare bundle GameLib did not write is not a shortcut.
         let bundle = home.root().join("Applications").join("Plain Game.app");
         std::fs::create_dir_all(bundle.join("Contents")).unwrap();
+        assert_eq!(
+            exist_with(&ctx, &args(Some("Plain Game"))),
+            Ok(json!(false))
+        );
+        std::fs::remove_dir_all(&bundle).unwrap();
+        let add = json!({ "game": game_json(), "settings": settings_json(), "notify": false });
+        let added = gamelib_shortcuts::dispatch_sync("shortcuts_add", &[add], &ctx).expect("added");
+        assert_eq!(added["failed"], json!([]));
         assert_eq!(exist_with(&ctx, &args(Some("Plain Game"))), Ok(json!(true)));
     }
 
@@ -700,26 +709,39 @@ mod tests {
         assert_eq!(exist_with(&ctx, &args(Some(""))), Ok(json!(false)));
     }
 
+    /// Quick 261204-oyh: a Desktop link counts exactly when its target is the Applications bundle path, so
+    /// a dangling one Remove would delete (261026-ctm) reads present, and one to anywhere else does not.
     #[test]
-    fn a_dangling_desktop_link_counts_as_present() {
+    fn a_dangling_desktop_link_counts_only_when_it_targets_the_bundle_path() {
         let home = FakeHome::new("gamelib-shortcuts-dispatch-");
         let ctx = test_ctx(&home, Platform::Mac);
         let desktop = home.root().join("Desktop");
         std::fs::create_dir_all(&desktop).unwrap();
         let link = desktop.join("Plain Game.app");
-        let target = home.root().join("Applications").join("gone.app");
-        #[cfg(unix)]
-        let made = std::os::unix::fs::symlink(&target, &link);
-        #[cfg(windows)]
-        let made = std::os::windows::fs::symlink_file(&target, &link);
-        if !gamelib_testutil::require_link(
-            made,
-            "a dangling desktop link",
-            std::env::var_os("CI").is_some(),
-        ) {
-            return;
+        let applications = home.root().join("Applications");
+        for (target, want) in [
+            (applications.join("Plain Game.app"), true),
+            (applications.join("gone.app"), false),
+        ] {
+            #[cfg(unix)]
+            let made = std::os::unix::fs::symlink(&target, &link);
+            #[cfg(windows)]
+            let made = std::os::windows::fs::symlink_file(&target, &link);
+            if !gamelib_testutil::require_link(
+                made,
+                "a dangling desktop link",
+                std::env::var_os("CI").is_some(),
+            ) {
+                return;
+            }
+            assert_eq!(
+                exist_with(&ctx, &args(Some("Plain Game"))),
+                Ok(json!(want)),
+                "{}",
+                target.display()
+            );
+            std::fs::remove_file(&link).unwrap();
         }
-        assert_eq!(exist_with(&ctx, &args(Some("Plain Game"))), Ok(json!(true)));
     }
 
     #[test]

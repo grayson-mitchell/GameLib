@@ -18,13 +18,14 @@
 //! asynchronous), which is what lets two overlapping polls both read a status before either acts on it.
 #![allow(dead_code)]
 
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use gamelib_steamcm::session::RestoreTrigger;
 use gamelib_steamsvc::ports::{
     Clock, CmPort, ConfigPort, Outcome, PortFuture, SignInChange, SignInSink, TokenFailure,
-    TokenSource,
+    TokenNotice, TokenSource,
 };
 use gamelib_steamsvc::session::SessionPolicy;
 use gamelib_steamsvc::signin::{SignIn, SignInView};
@@ -34,7 +35,8 @@ use gamelib_store::json::Json;
 use serde_json::{json, Value};
 
 use crate::common::{
-    outcome_to_change, Case, RecordingConfig, ScriptedCm, ScriptedTokenSource, Step, BASE_MS,
+    load_family, outcome_to_change, Case, RecordingConfig, ScriptedCm, ScriptedTokenSource, Step,
+    BASE_MS, GOLDEN_ROOT,
 };
 
 fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -289,9 +291,16 @@ pub struct OwnerSink {
     order: Arc<OrderLog>,
     effective: Mutex<Vec<SignInChange>>,
     all: Mutex<Vec<SignInChange>>,
+    /// The token-store notices, in their own list: they are in neither `order` nor the changes, so no recorded
+    /// order and no recorded outcome moves (quick 261203-a4l).
+    notices: Mutex<Vec<TokenNotice>>,
 }
 
 impl OwnerSink {
+    /// Every token-store notice the services sent, in order.
+    pub fn notices(&self) -> Vec<TokenNotice> {
+        locked(&self.notices).clone()
+    }
     /// The changes the recording's `outcomes` stand for.
     pub fn effective(&self) -> Vec<SignInChange> {
         locked(&self.effective).clone()
@@ -333,6 +342,10 @@ impl SignInSink for OwnerSink {
                 }
             }
         }
+    }
+
+    fn token_notice(&self, notice: TokenNotice) {
+        locked(&self.notices).push(notice);
     }
 }
 
@@ -387,6 +400,7 @@ impl Harness {
             order: order.clone(),
             effective: Mutex::new(Vec::new()),
             all: Mutex::new(Vec::new()),
+            notices: Mutex::new(Vec::new()),
         });
         let trigger = Arc::new(AuthTriggerState::new());
         let policy = Arc::new(SessionPolicy::new(
@@ -433,6 +447,33 @@ impl Harness {
         if let Err(left) = self.source.finish() {
             problems.extend(left.into_iter().map(|p| format!("{id}: {p}")));
         }
+    }
+}
+
+/// The token-store notices a case's recording stands for, derived from its keyring entries: a rejected `delete` is
+/// one `NotRemoved`, a rejected `set` is one `NotSaved`, and a case with neither has none (quick 261203-a4l). The
+/// three golden replays assert the sink heard exactly these at the end of each case.
+pub fn expected_notices(case: &Case) -> Vec<TokenNotice> {
+    case.keyring_calls()
+        .iter()
+        .filter(|entry| entry.get("reject").is_some())
+        .filter_map(|entry| match entry["op"].as_str() {
+            Some("delete") => Some(TokenNotice::NotRemoved),
+            Some("set") => Some(TokenNotice::NotSaved),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Appends a problem when the notices the sink heard are not the ones the recording's keyring entries say.
+pub fn check_notices(h: &Harness, case: &Case, problems: &mut Vec<String>) {
+    let want = expected_notices(case);
+    let got = h.sink.notices();
+    if got != want {
+        problems.push(format!(
+            "{}: the token notices were {got:?}, the recording's keyring entries say {want:?}",
+            case.id
+        ));
     }
 }
 
@@ -567,6 +608,232 @@ pub fn compare_step(
         ));
     }
     order
+}
+
+// ---------------------------------------------------------------------------------------------
+// Documented deltas from the recordings
+// ---------------------------------------------------------------------------------------------
+
+/// A case replayed against documented differences from the recording (`<family>/deltas.json`).
+pub struct Delta {
+    pub id: &'static str,
+    /// The quick tasks whose reason in `deltas.json` names a difference of this case; the reason names each.
+    pub quicks: &'static [&'static str],
+    /// The steps the replay expects differently from the recording, and no others.
+    pub steps: &'static [usize],
+}
+
+/// The check every replay makes of its delta table: `deltas.json` names exactly the table's cases, each reason is
+/// written and names each of its quick tasks, and the case `derive` makes of a recorded one differs from it in the
+/// named steps only (not vacuous, and nothing hidden). `derive` gets the case and the family's cases.
+pub fn check_documented_deltas(
+    family: &str,
+    deltas: &[Delta],
+    derive: impl Fn(&Case, &[Case]) -> Case,
+) {
+    let text = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(GOLDEN_ROOT)
+            .join(family)
+            .join("deltas.json"),
+    )
+    .unwrap_or_else(|e| panic!("{family}/deltas.json exists: {e}"));
+    let file: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
+    let file = file.as_object().expect("deltas.json is an object");
+    let mut keys: Vec<&str> = file.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    let mut wanted: Vec<&str> = deltas.iter().map(|delta| delta.id).collect();
+    wanted.sort_unstable();
+    assert_eq!(keys, wanted, "deltas.json names the replay's delta cases");
+    for delta in deltas {
+        let why = file[delta.id].as_str().unwrap_or_default();
+        assert!(!why.trim().is_empty(), "{}: the reason is empty", delta.id);
+        for quick in delta.quicks {
+            assert!(
+                why.contains(quick),
+                "{}: the reason names no quick {quick}",
+                delta.id
+            );
+        }
+    }
+
+    let (cases, _) = load_family(family).unwrap_or_else(|e| panic!("golden/{family} loads: {e}"));
+    for case in &cases {
+        let derived = derive(case, &cases);
+        let differing: Vec<usize> = case
+            .steps()
+            .iter()
+            .zip(derived.steps().iter())
+            .enumerate()
+            .filter(|(_, (recorded, derived))| recorded.value != derived.value)
+            .map(|(index, _)| index)
+            .collect();
+        let want: &[usize] = deltas
+            .iter()
+            .find(|delta| delta.id == case.id)
+            .map_or(&[], |delta| delta.steps);
+        assert_eq!(differing, want, "{}: the steps the replay changes", case.id);
+        assert_eq!(case.steps().len(), derived.steps().len(), "{}", case.id);
+    }
+}
+
+/// Quick 261203-chx: a poll answers `done` only once the sign-in has settled and with the username. The recorded
+/// TypeScript answered `done` with no username as soon as the flow was done, before the finalise had succeeded.
+/// Derived from the recording and never by hand: in the reply of a poll step (also each of the two replies of
+/// the concurrent pair) a `{"status":"done"}` with no username becomes `{"status":"waiting","approved":true}`,
+/// and in a step's recorded `qr` and `cred` state a `{"status":"done"}` with no username becomes
+/// `{"status":"waiting"}`, because the state moves to `done` only with the username. Nothing else moves; the
+/// `qrLastLogged` of a QR step keeps the recorded `done`.
+pub fn approved_poll_case(case: &Case) -> Case {
+    let bare_done = json!({ "status": "done" });
+    let approved = json!({ "status": "waiting", "approved": true });
+    let waiting = json!({ "status": "waiting" });
+    let mut value = case.value.clone();
+    let steps = value["steps"].as_array_mut().expect("the case has steps");
+    for step in steps.iter_mut() {
+        let op = step["op"].as_str().unwrap_or_default().to_string();
+        let Some(result) = step.get_mut("result") else {
+            continue;
+        };
+        if op.starts_with("pollQRLogin") || op.starts_with("pollCredentialLogin") {
+            if let Some(reply) = result.get_mut("reply") {
+                match reply {
+                    Value::Array(replies) => {
+                        for one in replies.iter_mut().filter(|one| **one == bare_done) {
+                            *one = approved.clone();
+                        }
+                    }
+                    one if *one == bare_done => *one = approved.clone(),
+                    _ => {}
+                }
+            }
+        }
+        if let Some(state) = result.get_mut("state") {
+            for family in ["qr", "cred"] {
+                if state[family] == bare_done {
+                    state[family] = waiting.clone();
+                }
+            }
+        }
+    }
+    Case {
+        id: case.id.clone(),
+        value,
+    }
+}
+
+/// Quick 261203-chx: after a sign-out both session states are `waiting`, and the TypeScript left the credential
+/// state at `error`. Derived from the recording and never by hand, in a sign-in family's case: from a `logout`
+/// step on, until a `startCredentialLogin` (which begins a new attempt), a recorded `cred` state
+/// `{"status":"error"}` becomes `{"status":"waiting"}`, and so does the reply of a `pollCredentialLogin` that
+/// answered that state. A QR start does not touch the credential state, so it does not end the rule.
+pub fn signed_out_credential_case(case: &Case) -> Case {
+    let error = json!({ "status": "error" });
+    let waiting = json!({ "status": "waiting" });
+    let mut value = case.value.clone();
+    let steps = value["steps"].as_array_mut().expect("the case has steps");
+    let mut after_logout = false;
+    for step in steps.iter_mut() {
+        let op = step["op"].as_str().unwrap_or_default().to_string();
+        match op.as_str() {
+            "logout" => after_logout = true,
+            "startCredentialLogin" => after_logout = false,
+            _ => {}
+        }
+        if !after_logout {
+            continue;
+        }
+        let Some(result) = step.get_mut("result") else {
+            continue;
+        };
+        if let Some(state) = result.get_mut("state") {
+            if state["cred"] == error {
+                state["cred"] = waiting.clone();
+            }
+        }
+        if op.starts_with("pollCredentialLogin") {
+            if let Some(reply) = result.get_mut("reply") {
+                if *reply == error {
+                    *reply = waiting.clone();
+                }
+            }
+        }
+    }
+    Case {
+        id: case.id.clone(),
+        value,
+    }
+}
+
+/// [`signed_out_credential_case`] for a `signout` case: the credential state a logout leaves is `waiting`, not
+/// `error`. In every logout step the recorded `after.signIn.cred` `{"status":"error"}` becomes
+/// `{"status":"waiting"}`, and so does the `before.signIn.cred` of a logout that follows another one (the state
+/// the first left).
+pub fn signed_out_case(case: &Case) -> Case {
+    let error = json!({ "status": "error" });
+    let waiting = json!({ "status": "waiting" });
+    let mut value = case.value.clone();
+    let steps = value["steps"].as_array_mut().expect("the case has steps");
+    let mut seen_logout = false;
+    for step in steps.iter_mut() {
+        if step["op"] != "logout" {
+            continue;
+        }
+        if seen_logout && step["input"]["before"]["signIn"]["cred"] == error {
+            step["input"]["before"]["signIn"]["cred"] = waiting.clone();
+        }
+        if step["result"]["after"]["signIn"]["cred"] == error {
+            step["result"]["after"]["signIn"]["cred"] = waiting.clone();
+        }
+        seen_logout = true;
+    }
+    Case {
+        id: case.id.clone(),
+        value,
+    }
+}
+
+/// The `steamcm_signin_cancel` entry the case `from` records for `flow_id`: the one a failed start's flow gets.
+pub fn recorded_cancel(all: &[Case], from: &str, flow_id: &str) -> Value {
+    let case = all
+        .iter()
+        .find(|c| c.id == from)
+        .unwrap_or_else(|| panic!("the recording {from} the cancel is borrowed from"));
+    let found = case
+        .rust_calls()
+        .into_iter()
+        .find(|entry| {
+            entry["channel"] == "steamcm_signin_cancel" && entry["args"][0]["flowId"] == flow_id
+        })
+        .unwrap_or_else(|| panic!("{from} records no cancel of {flow_id}"));
+    assert!(
+        found.get("reject").is_none(),
+        "{from}: the borrowed cancel is answered"
+    );
+    found
+}
+
+/// Quick 261203-chx: a failed start whose reply names a flow cancels that flow, once, after the start. `step` is
+/// the recorded start step. Asserted first: the start's one recorded call answered `flow_id`; then the borrowed
+/// cancel is appended to the step's CM calls and its channel to the recorded order.
+pub fn cancel_failed_start_flow(step: &mut Value, flow_id: &str, cancel: Value) {
+    let calls = step["rust"]
+        .as_array_mut()
+        .expect("the step records CM calls");
+    assert_eq!(calls.len(), 1, "a failed start made one CM call");
+    assert_eq!(
+        calls[0]["reply"]["flowId"], flow_id,
+        "the recorded start reply names the flow"
+    );
+    assert_eq!(
+        cancel["args"][0]["flowId"], flow_id,
+        "the borrowed cancel is for the same flow"
+    );
+    calls.push(cancel);
+    step["result"]["order"]
+        .as_array_mut()
+        .expect("the step records an order")
+        .push(json!("steamcm_signin_cancel"));
 }
 
 // ---------------------------------------------------------------------------------------------

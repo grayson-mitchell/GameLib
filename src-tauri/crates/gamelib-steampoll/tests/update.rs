@@ -530,6 +530,27 @@ fn installapp_unavailable_counts_attempts_and_gives_up_at_max() {
     ));
 }
 
+/// An answer applies only to a request in flight: an upgrade can replace the update watch while a
+/// request is out, and the late answer belongs to the old watch.
+#[test]
+fn installapp_outcome_without_a_request_in_flight_changes_nothing() {
+    let mut a = armed();
+    a.delegated_since_tick = 6;
+    for outcome in [
+        SteamInstallAppOutcome::Ok { folder_index: 0 },
+        SteamInstallAppOutcome::Error { code: 9 },
+        SteamInstallAppOutcome::Unavailable {
+            reason: "steam-not-running".into(),
+        },
+    ] {
+        let s = update_step(&mut a, 7, AcfSource::Native, APP, &with_outcome(outcome));
+        let retry = a.install_app_retry.as_ref().expect("still armed");
+        assert_eq!((retry.attempts, retry.in_flight), (0, false));
+        assert_eq!(a.delegated_since_tick, 6);
+        assert!(!has_log(&s.effects, "InstallApp"));
+    }
+}
+
 #[test]
 fn installapp_error_disarms_and_logs_code() {
     let mut a = armed();

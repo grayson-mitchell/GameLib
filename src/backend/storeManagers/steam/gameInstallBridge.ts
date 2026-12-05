@@ -833,12 +833,13 @@ export async function ensureBuiltInEngineForInstall(
   if (result.ok) return result.engine
   // 59-REVIEW WR-01: a cancel or quit is not a download failure.
   if (result.aborted) return { status: 'abort' }
+  // A value: shown plain on launch, re-escaped by the install ERROR frame, so unescaped here (quick 261204-bjt).
   return {
     status: 'error',
     error: i18next.t(
       'gamelib:steam.engine.downloadFailed',
       "GameLib couldn't download its built-in engine ({{reason}}). Check your connection and try again.",
-      { reason: result.reason }
+      { reason: result.reason, interpolation: { escapeValue: false } }
     )
   }
 }

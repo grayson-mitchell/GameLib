@@ -117,6 +117,7 @@ mod store_embed_handoff_policy;
 mod epic_embed_js_dialog;
 
 mod app_lifecycle;
+mod art_scheme;
 mod clipboard;
 mod depot_dispatch;
 mod dialogs;
@@ -2281,6 +2282,9 @@ fn main() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_deep_link::init())
+        // Quick 261204-pn0: the offline art cache. Library art loads through `gamelib-art`, so a
+        // cover that loaded once online is served from `<app_folder>/art-cache/` offline.
+        .register_asynchronous_uri_scheme_protocol(art_scheme::ART_SCHEME, art_scheme::handle)
         .setup(move |app| run_setup(app, primary_listener, no_gui))
         .invoke_handler(tauri::generate_handler![
             sidecar_invoke,
@@ -2568,6 +2572,7 @@ mod tests {
         "shortcuts_dispatch.rs",
         "sidecar.rs",
         "single_instance.rs",
+        "single_instance/unix_socket.rs",
         "single_instance/windows_pipe.rs",
         "single_instance/windows_protocol.rs",
         "store_embed.rs",
@@ -2643,6 +2648,7 @@ mod tests {
         include_str!("shortcuts_dispatch.rs"),
         include_str!("sidecar.rs"),
         include_str!("single_instance.rs"),
+        include_str!("single_instance/unix_socket.rs"),
         include_str!("single_instance/windows_pipe.rs"),
         include_str!("single_instance/windows_protocol.rs"),
         include_str!("store_embed.rs"),

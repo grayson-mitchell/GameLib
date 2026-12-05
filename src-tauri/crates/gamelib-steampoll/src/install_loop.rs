@@ -653,14 +653,14 @@ impl InstallPolls {
         } else {
             self.monitor.read(app_id)
         };
-        let obs = InstallObservation {
+        let mut obs = InstallObservation {
             acf,
             update_fields,
             monitor,
             now_ms: reg.clock().now_ms(),
             platform: self.platform,
             bridge_finalized: lock(&self.shared.bridge_finalized).contains(app_id),
-            install_app_outcome: pending_outcome.take(),
+            install_app_outcome: None,
         };
 
         // Phase C: step.
@@ -673,6 +673,9 @@ impl InstallPolls {
                 // Retargeted mid-tick: this observation read the old root. Next tick.
                 return true;
             }
+            // Taken only once the step is sure to run, so a tick that returned early above
+            // leaves the outcome for the next one.
+            obs.install_app_outcome = pending_outcome.take();
             install_step(app_id, &mut slot.poll, &obs)
         };
 

@@ -9,14 +9,25 @@
 //!
 //! The key never appears in a log line, an error or a `Debug` output (T-90-36, Pitfall 7): a capturing logger is
 //! installed for this test binary and the whole capture is searched for the synthetic key after every case.
+//!
+//! Cases replayed as documented deltas (quick 261203-nwy, `redeem/deltas.json`, the table [`DELTAS`]). The
+//! recordings stay as the TypeScript wrote them. Four cases hold a `redeemSteamKey.handlerOnly` step: the TS handler
+//! checked the payload a second time after the inbound schema and answered `invalid-request`, an answer reachable
+//! only by calling the handler directly. The Rust has one check, [`RedeemPayload::validate`], which the native
+//! `redeemSteamKey` channel applies once (`decode_redeem`, `src-tauri/src/steamsvc_dispatch.rs`). So the replay
+//! expects that step to be refused by `validate` with exactly the refusal the same case's own `validateInbound`
+//! step recorded for the same input, never a refusal written by hand. The TS handler was deleted in 90-15, so a
+//! case is never re-recorded and `deltas.json` is the record of how the Rust differs.
 
 mod common;
+
+use std::path::Path;
 
 use std::sync::{Arc, Mutex, Once};
 
 use common::*;
 use gamelib_steamsvc::ports::Clock;
-use gamelib_steamsvc::redeem::{redeem, redeem_untrusted, RedeemPayload, RedeemReply};
+use gamelib_steamsvc::redeem::{redeem, RedeemPayload, RedeemReply};
 use gamelib_steamsvc::session::SessionPolicy;
 use gamelib_steamsvc::token::CachedToken;
 use gamelib_steamsvc::trigger::AuthTriggerState;
@@ -24,6 +35,31 @@ use serde_json::{json, Value};
 
 /// Cases whose behaviour is not implemented yet: none.
 const PENDING: &[&str] = &[];
+
+/// The cases replayed against a documented difference from the recording (`redeem/deltas.json`): each holds a
+/// `redeemSteamKey.handlerOnly` step, the TS handler's repeat check, which the Rust does not have.
+const DELTAS: &[&str] = &[
+    "redeem--empty-key",
+    "redeem--malformed-store",
+    "redeem--non-string-key",
+    "redeem--null-payload",
+];
+
+/// The quick task whose reasons in `deltas.json` name the differences.
+const DELTA_QUICK: &str = "261203-nwy";
+
+/// The op of the TS handler's own check, called directly past the schema.
+const HANDLER_ONLY: &str = "redeemSteamKey.handlerOnly";
+
+/// The refusal an earlier `validateInbound` step of the same case recorded for `input`, if any.
+fn recorded_refusal_for(steps: &[Step], input: &Value) -> Option<String> {
+    steps
+        .iter()
+        .filter(|step| step.op() == "validateInbound" && step.input() == input)
+        .find(|step| step.result()["verdict"]["ok"] == json!(false))
+        .and_then(|step| step.result()["verdict"]["rejection"].as_str())
+        .map(str::to_string)
+}
 
 /// The synthetic key every case sends. No log line, error or `Debug` output may hold it.
 const KEY: &str = "AAAAA-BBBBB-CCCCC";
@@ -158,7 +194,8 @@ async fn replay(case: &Case) -> Vec<String> {
         Arc::new(RecordingSink::new()),
     );
 
-    for (index, step) in case.steps().iter().enumerate() {
+    let steps = case.steps();
+    for (index, step) in steps.iter().enumerate() {
         let at = format!("{id} step {index} ({})", step.op());
         match step.op() {
             "redeemSteamKey" => {
@@ -210,9 +247,34 @@ async fn replay(case: &Case) -> Vec<String> {
                     }
                 }
             }
-            "redeemSteamKey.handlerOnly" => {
-                let reply = redeem_untrusted(&policy, &*cm, step.input()).await;
-                check_answer(&at, &reply, step.result(), &mut problems);
+            HANDLER_ONLY => {
+                // A documented delta (quick 261203-nwy): the one check, `validate`, refuses the payload with the
+                // refusal this case's own schema step recorded for the same input.
+                if !DELTAS.contains(&id) {
+                    problems.push(format!(
+                        "{at}: a handler-only step in a case outside the delta table"
+                    ));
+                } else {
+                    match (
+                        RedeemPayload::validate(step.input()),
+                        recorded_refusal_for(&steps[..index], step.input()),
+                    ) {
+                        (_, None) => problems.push(format!(
+                            "{at}: no earlier validateInbound step refused the same input"
+                        )),
+                        (Ok(_), Some(want)) => problems.push(format!(
+                            "{at}: validate admitted the payload, the recording refused it with `{want}`"
+                        )),
+                        (Err(rejection), Some(want)) => {
+                            if rejection_text(&rejection) != want {
+                                problems.push(format!(
+                                    "{at}: the refusal was `{}`, the recording says `{want}`",
+                                    rejection_text(&rejection)
+                                ));
+                            }
+                        }
+                    }
+                }
             }
             other => problems.push(format!("{at}: an op the replay does not drive: {other}")),
         }
@@ -286,6 +348,68 @@ async fn redeem_classifies_and_answers_what_the_typescript_did() {
 }
 
 #[test]
+fn the_documented_deltas_are_exactly_those_this_replay_treats_differently() {
+    let text = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(GOLDEN_ROOT)
+            .join("redeem")
+            .join("deltas.json"),
+    )
+    .expect("redeem/deltas.json exists");
+    let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    let mut keys: Vec<&str> = deltas.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    let mut wanted: Vec<&str> = DELTAS.to_vec();
+    wanted.sort_unstable();
+    assert_eq!(keys, wanted, "deltas.json names the replay's delta cases");
+
+    let (cases, _) = load_family("redeem").expect("golden/redeem loads");
+    let mut holding: Vec<&str> = cases
+        .iter()
+        .filter(|case| case.steps().iter().any(|step| step.op() == HANDLER_ONLY))
+        .map(|case| case.id.as_str())
+        .collect();
+    holding.sort_unstable();
+    assert_eq!(
+        holding, wanted,
+        "the cases holding a handler-only step are the delta table"
+    );
+
+    for id in DELTAS {
+        let why = deltas[*id].as_str().unwrap_or_default();
+        assert!(why.len() > 150, "{id}: the reason is too short");
+        assert!(
+            why.contains(DELTA_QUICK),
+            "{id}: the reason names no quick {DELTA_QUICK}"
+        );
+        assert!(
+            !why.contains("/Users/"),
+            "{id}: the reason holds a home path"
+        );
+
+        // Not vacuous: the recorded handler answer differs from what the replay expects (a refusal, no answer),
+        // and the expectation has a recorded source.
+        let case = cases.iter().find(|c| c.id == *id).expect("the case exists");
+        let steps = case.steps();
+        let (index, step) = steps
+            .iter()
+            .enumerate()
+            .find(|(_, step)| step.op() == HANDLER_ONLY)
+            .expect("a handler-only step");
+        assert_eq!(
+            step.result()["answer"]["outcome"],
+            "error",
+            "{id}: the recorded handler answer is an error answer"
+        );
+        assert!(
+            recorded_refusal_for(&steps[..index], step.input()).is_some(),
+            "{id}: an earlier validateInbound step with an equal input recorded ok: false"
+        );
+    }
+}
+
+#[test]
 fn every_pending_case_is_in_the_family() {
     let (cases, _) = load_family("redeem").expect("golden/redeem loads");
     for pending in PENDING {
@@ -323,7 +447,9 @@ async fn a_transport_error_text_is_never_logged() {
         Arc::new(AuthTriggerState::new()),
         Arc::new(RecordingSink::new()),
     );
-    let reply = redeem_untrusted(&policy, &*cm, case.steps()[0].input()).await;
+    let payload =
+        RedeemPayload::validate(case.steps()[0].input()).expect("the schema admits the payload");
+    let reply = redeem(&policy, &*cm, payload).await;
     assert_eq!(
         reply.to_wire(),
         json!({ "store": "steam", "outcome": "error", "message": "redeem-failed" })
@@ -336,6 +462,99 @@ async fn a_transport_error_text_is_never_logged() {
         );
         assert!(!line.contains(KEY), "a log line holds the key: {line}");
     }
+}
+
+/// The session recordings a refused `redeem` lease is driven from (quick 261203-nwy), each with the word its
+/// remedy gives: signing in for a missing or refused credential, retrying for a failed read or a client that is
+/// not ready. Each recording's step 0 is one `acquireAuthenticated` (`reason: user-install`) refused with the
+/// refusal word in `result.reason`; the replay sends that word through the map, never a word written here alone.
+const REFUSED_LEASES: &[&str] = &[
+    "session--token-absent-sets-credentials-missing",
+    "session--logon-rejected-credential",
+    "session--token-unreadable-timeout",
+    "session--acquire-rejects-client-not-ready",
+];
+
+/// The answer's `message` for a recorded refusal word (D-01 of quick 261203-nwy).
+fn message_for_recorded_refusal(word: &str) -> &'static str {
+    match word {
+        "token-absent" | "logon-rejected" => "sign-in-expired",
+        "token-unreadable" | "client-not-ready" => "session-unavailable",
+        other => panic!("no recording of this test refuses with {other}"),
+    }
+}
+
+/// Quick 261203-nwy: a refused `redeem` lease answers the word of its remedy, not `not-connected` for every
+/// refusal. Each case is the session recording's step 0 alone (its seed, keyring and CM calls), driven through a
+/// real [`SessionPolicy`] by `redeem`: the acquire's `reason` is the only difference, and the scripted CM rewrites
+/// it back to the recorded `user-install` before comparing. No redeem reaches the CM, and no log line holds the
+/// key or the token.
+#[tokio::test(start_paused = true)]
+async fn a_refused_lease_answers_the_cause_and_never_the_key() {
+    captured();
+    let (cases, _) = load_family("session").expect("golden/session loads");
+    let mut problems = Vec::new();
+    for id in REFUSED_LEASES {
+        let case = cases
+            .iter()
+            .find(|c| c.id == *id)
+            .unwrap_or_else(|| panic!("golden/session has no case {id}"));
+        let steps = case.steps();
+        let step = &steps[0];
+        assert_eq!(step.op(), "acquireAuthenticated", "{id}: step 0");
+        assert_eq!(step.input()["reason"], "user-install", "{id}: step 0 input");
+        assert_eq!(step.result()["ok"], false, "{id}: step 0 was refused");
+        let word = step.result()["reason"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{id}: step 0 names no refusal"));
+
+        let start = tokio::time::Instant::now();
+        let cm = Arc::new(ScriptedCm::new(step.rust_main()).with_arg_map(|mut arg| {
+            if arg.get("refreshToken").is_some() && arg["reason"] == "redeem" {
+                arg["reason"] = json!("user-install");
+            }
+            arg
+        }));
+        let source = Arc::new(ScriptedTokenSource::new(step.keyring(), start));
+        let policy = SessionPolicy::new(
+            cm.clone(),
+            Arc::new(RecordingConfig::seeded(case.seed_config())),
+            Arc::new(CachedToken::new(
+                source.clone(),
+                Arc::new(PausedClock { start }),
+            )),
+            Arc::new(AuthTriggerState::new()),
+            Arc::new(RecordingSink::new()),
+        );
+        let reply = redeem(&policy, &*cm, RedeemPayload::new(KEY.to_string())).await;
+        let want = json!({
+            "store": "steam",
+            "outcome": "error",
+            "message": message_for_recorded_refusal(word)
+        });
+        if reply.to_wire() != want {
+            problems.push(format!(
+                "{id} ({word}): the answer was {}, expected {want}",
+                reply.to_wire()
+            ));
+        }
+        if let Err(left) = cm.finish() {
+            problems.extend(left.into_iter().map(|p| format!("{id}: {p}")));
+        }
+        if let Err(left) = source.finish() {
+            problems.extend(left.into_iter().map(|p| format!("{id}: {p}")));
+        }
+        let refused_line = format!("session refused ({word})");
+        if !captured().iter().any(|line| line.contains(&refused_line)) {
+            problems.push(format!("{id}: no log line names `{refused_line}`"));
+        }
+    }
+    for line in captured() {
+        if line.contains(KEY) || line.contains(SYNTHETIC_TOKEN_MARK) {
+            problems.push(format!("a log line holds a secret: {line}"));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
 /// Every purchase result outside the four named buckets is `invalid`; the three named ones are not.

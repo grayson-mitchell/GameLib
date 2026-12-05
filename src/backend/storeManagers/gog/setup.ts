@@ -30,6 +30,7 @@ import {
   type ElevatedStep
 } from './windowsElevation'
 import { endEngineLaunch } from 'backend/enginewine/launch'
+import { notify } from 'backend/dialog/dialog'
 import {
   launchSettingsFor,
   runLaunchEngineStep
@@ -213,9 +214,44 @@ export async function askSetupElevationRetry(
 }
 
 /**
+ * Sends an OS notification just before setup's Windows permission prompt. The batched prompt names
+ * Windows PowerShell, not the game, so this says what it is for (quick 261204-bjw, D-A). An OS
+ * notification is plain text, so the title is not HTML-escaped (D-D). Best effort: it never throws,
+ * because it sits in the finally that flushes the elevated steps (D-C).
+ */
+export function announceSetupElevation(
+  deps: Pick<SetupDeps, 'notifications'>,
+  title: string
+): void {
+  try {
+    notify(deps, {
+      title: i18next.t(
+        'gamelib:notify.gog.setupElevation.title',
+        'Windows will ask for permission',
+        { interpolation: { escapeValue: false } }
+      ),
+      body: i18next.t(
+        'gamelib:notify.gog.setupElevation.body',
+        'GameLib needs it to finish setting up {{title}}. The prompt may name Windows PowerShell, which runs the setup.',
+        { title, interpolation: { escapeValue: false } }
+      )
+    })
+  } catch (error) {
+    logWarning(
+      [
+        'Setup permission notice was not shown:',
+        error instanceof Error ? error.message : String(error)
+      ],
+      LogPrefix.Gog
+    )
+  }
+}
+
+/**
  * Runs GOG's setup. On Windows every elevated step is queued while the setup is walked, then
  * flushed once, so the steps share one UAC prompt. The flush is in a finally, so steps queued
- * before an early return or a throw still run, as they did when each step ran at once.
+ * before an early return or a throw still run, as they did when each step ran at once. A
+ * notification naming the game goes out just before the flush (quick 261204-bjw).
  * Resolves how many elevated launches failed; 0 when nothing was elevated or every launch exited 0.
  */
 async function runGogSetup(
@@ -239,12 +275,14 @@ async function runGogSetup(
   } finally {
     if (elevated.length > 0) {
       // The per-redist labels were sent while collecting; show one label for the single prompt.
+      // Then say the prompt is for this game: once, before the first prompt, not again on Try again.
       sendGameStatusUpdate(deps, {
         appName,
         runner: 'gog',
         status: 'redist',
         context: 'GOG'
       })
+      announceSetupElevation(deps, gameInfo.title)
       failed = (
         await runElevatedStepsWithRetry(deps, elevated, () =>
           askSetupElevationRetry(deps, gameInfo.title)

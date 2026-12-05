@@ -4,14 +4,18 @@
  */
 
 // ── Imports ───────────────────────────────────────────────────────────────────
-import { hostInstallPlatform, resolveInstallRoot } from '../library/installRoot'
+import {
+  hostInstallPlatform,
+  isPathContainedIn,
+  resolveInstallRoot
+} from '../library/installRoot'
 import { mockedFsSteamFiles } from '../localFiles/__tests__/fixtures/mockedFsSteamFiles'
 import { getSteamLibraries } from 'backend/utils'
 import { t as i18nextT } from 'i18next'
 import { backfillBridgeLaunchTargets } from '../bridge/launchTarget'
 import { getBottleSteamappsDir } from '../bottle'
 import { listReadyBridgeBottleNames } from '../bridgeBottle'
-import { join } from 'path'
+import { join, resolve } from 'path'
 
 import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
 import { createTestSteamLaunchRuntime } from 'backend/testUtils/testSteamLaunchRuntime'
@@ -294,5 +298,21 @@ describe('hostInstallPlatform() — install.platform reflects host OS (DETAIL-01
     envMock.isWindows = true
     envMock.isLinux = false
     expect(hostInstallPlatform()).toBe('Windows')
+  })
+})
+
+describe('isPathContainedIn (quick 261204-9n7)', () => {
+  const root = resolve('/lib/steamapps/common')
+
+  it('a child named like ..x is inside', () => {
+    expect(isPathContainedIn(root, join(root, '..x'))).toBe(true)
+    expect(isPathContainedIn(root, join(root, '..x', 'y'))).toBe(true)
+  })
+
+  it('controls', () => {
+    expect(isPathContainedIn(root, root)).toBe(false)
+    expect(isPathContainedIn(root, resolve(root, '..'))).toBe(false)
+    expect(isPathContainedIn(root, resolve(root, '..', 'other'))).toBe(false)
+    expect(isPathContainedIn(root, root + '-evil')).toBe(false)
   })
 })

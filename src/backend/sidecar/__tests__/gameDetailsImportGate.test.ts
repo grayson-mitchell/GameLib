@@ -272,8 +272,13 @@ describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/
   // drop `infoCaches` and `stores` narrows to `Pick<Stores, 'kvs'>` (two type lines gone, none touched in a
   // handler body). No channel, argument, guard or `steamLibrary.has` gate moved. Prior digest:
   // f49eb0439c169c0755527e3654b7cd3497f7225589a13aca89d26ee7011085da
+  // Quick 261204-9n7 (2026-12-04), re-pinned when 90.2-28 merged it: `isContainedGameConfig` refuses an
+  // appName carrying a `..` run by name first (gamelib-store `plain_segment`'s rule) and its containment half
+  // compares the first `relative()` segment; the diff is that function, its docstring and the `sep` import. No
+  // channel, argument or `steamLibrary.has` gate moved. Prior digest:
+  // 5b02bd5a10d2e1f28af0b619700870a4e3a6100746ff41e3f6126f2ba2dd016a
   const SETTINGS_FLOW_REGISTRATION_SHA256 =
-    '5b02bd5a10d2e1f28af0b619700870a4e3a6100746ff41e3f6126f2ba2dd016a'
+    'b414452b06be9b2d42896028df30b2e85e65866d0075efff960608c168711515'
 
   it('REQ-34.2-10/D-09 Gate 7: settingsFlowRegistration.ts matches its committed sha256 digest', () => {
     const filePath = join(__dirname, '../settingsFlowRegistration.ts')

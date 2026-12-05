@@ -249,10 +249,12 @@ export function incidentCases(): ReaderCase[] {
       steps: [traversalOne]
     },
     {
-      // On a POSIX host a backslash is an ordinary filename character, so `..\x` does not leave
-      // the directory and nothing is warned; on Windows it is a separator and does. Recorded on
-      // POSIX (see deltas.json). Nothing is seeded: a file name holding a backslash cannot be
-      // created on Windows.
+      // Recorded on POSIX, where a backslash is an ordinary filename character and `..\x-gog.json`
+      // is one name, but the TS text test refused it because it began with two dots, so the
+      // recording warns. Since quick 261204-5kv the readers compare segments and the POSIX legs
+      // warn nothing (deltas.json `two-dot-name-is-inside-the-layer`). On Windows the backslash is
+      // a separator and it still warns. Nothing is seeded: a file name holding a backslash cannot
+      // be created on Windows.
       id: 'traversal-backslash',
       steps: [read('..\\x', 'gog')]
     },

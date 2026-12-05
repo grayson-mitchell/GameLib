@@ -2141,7 +2141,7 @@
       "kind": "invoke",
       "slice": "steamsvc",
       "args": [],
-      "returns": "{ status: 'done' | 'waiting' | 'error', username?: string, challengeUrl?: string }",
+      "returns": "{ status: 'done' | 'waiting' | 'error', username?: string, challengeUrl?: string, approved?: true }",
       "valid": [[]],
       "invalid": [[1], ["x"]]
     },
@@ -2149,7 +2149,7 @@
       "kind": "invoke",
       "slice": "steamsvc",
       "args": [],
-      "returns": "{ status: 'done' | 'waiting' | 'error', username?: string }",
+      "returns": "{ status: 'done' | 'waiting' | 'error', username?: string, approved?: true }",
       "valid": [[]],
       "invalid": [[{}], ["x"]]
     },
@@ -2262,7 +2262,7 @@
           "maxLengthUnit": "utf16"
         }
       ],
-      "returns": "{ status: 'ready' | 'needs-install' | 'needs-launch', ready: boolean, error?: string }",
+      "returns": "{ status: 'ready' | 'needs-install' | 'needs-launch' | 'invalid-app-id', ready: boolean, error?: string }",
       "valid": [["570"]],
       "invalid": [[], [""], [570], ["570", "extra"]]
     },

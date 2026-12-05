@@ -102,6 +102,9 @@ const field = (names: string): RegExp =>
 const looksLikeRealGamekey = (value: string): boolean =>
   /^[A-Za-z0-9]{12,}$/.test(value)
 
+/** One character repeated: the adapter goldens' hand-made action ids (`aaaa...`), never a real id. */
+const isRepeatedCharacter = (value: string): boolean => /^(.)\1+$/.test(value)
+
 /**
  * The cookie pairs of a `Cookie` header value (all of them) or a `Set-Cookie` one (the first pair
  * only: the rest are attributes such as `Path` and `Expires`). Each value must be `REDACTED`.
@@ -205,11 +208,15 @@ const RULES: Rule[] = [
   {
     // Every flight `id` of a converted capture is a pseudonym (`fake-gamekey-0001`, `fake-key-0001`)
     // or `REDACTED`. A run of 12 or more letters and digits is a real gamekey or key id. A public
-    // chunk holds ids of its own (module and component ids), so it is not judged.
+    // chunk holds ids of its own (module and component ids), so it is not judged. The adapter goldens'
+    // `actionIds` slots hold a placeholder action id of one repeated letter.
     name: 'real-shaped id',
     skipInChunks: true,
     pattern: field('id'),
-    ok: (value) => isRedacted(value) || !looksLikeRealGamekey(value)
+    ok: (value) =>
+      isRedacted(value) ||
+      isRepeatedCharacter(value) ||
+      !looksLikeRealGamekey(value)
   },
   {
     // A real Cloudflare block page identifies the requester: `Your IP: <ip>` and `Cloudflare Ray
@@ -508,6 +515,11 @@ describe('Phase 94 Humble fixture redaction scan', () => {
       expect(findViolations('{"id": "REDACTED"}')).toEqual([])
       expect(findViolations('{"id": 123456789012345}')).toEqual([])
       expect(findViolations('{"id": "short"}')).toEqual([])
+      // A placeholder action id is one repeated letter; a single different character is not one.
+      expect(findViolations(`{"id": "${'a'.repeat(42)}"}`)).toEqual([])
+      expect(findViolations(`{"id": "${'a'.repeat(41)}b"}`)).toEqual([
+        'real-shaped id'
+      ])
       // A public chunk holds ids of its own (module and component ids).
       expect(
         findViolations('{"id": "AbCdEfGhIjKlMnOp1"}', { chunk: true })

@@ -3,19 +3,24 @@
 //! (`divergences.json`). Needs no TS: it keeps parity enforced after the TS loops are deleted.
 //!
 //! A diff that is not in the ledger fails, and so does a ledger entry that no longer diffs.
+//! The child's environment is cleared except the Windows temp basics (see
+//! support/cleared_env.rs).
 
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::Command;
 
+#[path = "support/cleared_env.rs"]
+mod cleared_env;
+
 fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../gamelib-steampoll/tests/fixtures")
 }
 
 fn replay(name: &str) -> Vec<Value> {
-    let out = Command::new(env!("CARGO_BIN_EXE_gamelib-steampoll-cli"))
-        .env_clear()
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_gamelib-steampoll-cli"));
+    let out = cleared_env::clear(&mut cmd)
         .arg("replay")
         .arg(fixtures().join("timelines").join(format!("{name}.json")))
         .output()

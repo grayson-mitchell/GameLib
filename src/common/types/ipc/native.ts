@@ -268,7 +268,8 @@ export interface NativeAsync {
   // Phase 90 (90-15, SC1, D-06): the Steam QR sign-in the login window drives, answered by the Rust `steamsvc`
   // slice over the installed `gamelib-steamsvc` services (`SignIn::start_qr` and `poll_qr`). Neither takes an
   // argument. A start is `done` with the challenge to draw, or `error`; a poll is `waiting` (with `challengeUrl`
-  // only when Steam rotated the challenge), `done` (with the username once the sign-in settled) or `error`.
+  // only when Steam rotated the challenge), `done` (always with the username, once the sign-in is committed and
+  // its finalise has settled) or `error`. While the finalise runs a poll is `waiting` with `approved` (below).
   steamStartQR: () => Promise<{
     status: 'done' | 'error'
     challengeUrl?: string
@@ -278,6 +279,11 @@ export interface NativeAsync {
     username?: string
     /** Set only when Steam rotated the QR challenge: the window redraws the code from it. */
     challengeUrl?: string
+    /**
+     * Set only with `waiting`: the user approved and GameLib is finishing the sign-in. Keep polling; `done`
+     * follows with the username, or `error`. The 110 s QR refresh must not restart the flow meanwhile.
+     */
+    approved?: true
   }>
   // Phase 90 (90-15, SC1, D-06): the rest of the Steam sign-in, redeem, identity and client-setup channels,
   // answered by the same Rust `steamsvc` slice over `gamelib-steamsvc`. Each payload is the one its golden
@@ -287,6 +293,11 @@ export interface NativeAsync {
   steamPollCredential: () => Promise<{
     status: 'done' | 'waiting' | 'error'
     username?: string
+    /**
+     * Set only with `waiting`: the user approved and GameLib is finishing the sign-in. Keep polling; `done`
+     * follows with the username, or `error`.
+     */
+    approved?: true
   }>
   steamStartCredentials: (credentials: {
     username: string
@@ -322,8 +333,9 @@ export interface NativeAsync {
     status: 'started' | 'link-opened' | 'error'
     error?: string
   }>
+  // `invalid-app-id` is a non-numeric appId (quick 261204-vzf): it names no setup prompt; `error` carries the text.
   steamClientSetupRecheck: (appId: string) => Promise<{
-    status: 'ready' | 'needs-install' | 'needs-launch'
+    status: 'ready' | 'needs-install' | 'needs-launch' | 'invalid-app-id'
     ready: boolean
     error?: string
   }>

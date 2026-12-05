@@ -19,6 +19,24 @@
 //! wrote them; the replay swaps the leaked value for `<redacted>` with its own literals below, and imports no
 //! production constant.
 //!
+//! The `powershell-value-spans-a-line-terminator` delta (quick 261204-7jf) lets a PowerShell-wrapped value span a
+//! line terminator, redacted up to its closing text, where the TS left it in the clear. No recorded vector holds a
+//! line terminator, so it changes no comparison: all 88 compare as before, and
+//! `the_line_terminator_delta_is_recorded_and_no_recorded_vector_holds_one` pins that.
+//!
+//! The `auth-sanitizers-redact-at-any-depth-and-add-no-key` delta (quick 261204-l6v) makes the gog and nile
+//! sanitizers redact their keys at any depth and add no key the line does not hold. 18 of the 34 sanitize
+//! vectors compare with the delta's answers, test-side literals in `SANITIZER_DELTA_VECTORS`, and `vectors.json`
+//! stays byte for byte as the TS wrote it. The other 70 vectors compare as recorded, and `REDACTION_FLOOR` stays
+//! 88. `every_sanitize_answer_redacts_exactly_the_token_keys_its_input_holds` re-derives every sanitize
+//! answer's redaction count and key paths from the input with serde_json, sharing no code with the product.
+//!
+//! The `auth-sanitizers-line-by-line-when-a-chunk-is-not-one-value` delta (quick 261204-nne) makes the gog and
+//! nile sanitizers answer a chunk that is not one JSON value line by line, after the whole-chunk parse. 2 of the
+//! 34 sanitize vectors (`two-objects-in-one-chunk`, gog and nile) compare with its answers, test-side literals in
+//! `LINE_BY_LINE_DELTA_VECTORS`; 18 compare under the l6v delta, and the other 14 sanitize vectors and the 54
+//! redact vectors compare as recorded. The oracle checks a chunk that does not parse whole line by line.
+//!
 //! The manifest (`MANIFEST.json`, count and floor of the file as recorded) is checked against the list and
 //! against the floor here, so a vector dropped from the file fails the replay by name of the count.
 
@@ -36,6 +54,101 @@ use serde_json::Value;
 
 /// The delta quick 261129-21u records in `deltas.json` (a test-side literal, never a production constant).
 const REDACTION_DELTA: &str = "repeated-flag-equals-form-and-credential-env-redacted";
+
+/// The delta quick 261204-7jf records in `deltas.json` (a test-side literal, never a production constant).
+const LINE_TERMINATOR_DELTA: &str = "powershell-value-spans-a-line-terminator";
+
+/// The delta quick 261204-l6v records in `deltas.json` (a test-side literal, never a production constant).
+const SANITIZER_DELTA: &str = "auth-sanitizers-redact-at-any-depth-and-add-no-key";
+
+/// The sanitize vectors the `auth-sanitizers-redact-at-any-depth-and-add-no-key` delta changes, each with the
+/// line the delta answers (test-side literals written by hand from each vector's input; each answer ends
+/// with one LF).
+const SANITIZER_DELTA_VECTORS: [(&str, &str); 18] = [
+    (
+        "sanitize-gog-some-keys-absent",
+        "{\"access_token\":\"<redacted>\",\"other\":\"kept\"}\n",
+    ),
+    (
+        "sanitize-gog-no-token-keys",
+        "{\"other\":\"kept\",\"count\":2}\n",
+    ),
+    ("sanitize-gog-empty-object", "{}\n"),
+    (
+        "sanitize-gog-nested-objects",
+        "{\"outer\":{\"access_token\":\"<redacted>\",\"deep\":{\"session_id\":\"<redacted>\"}},\"refresh_token\":\"<redacted>\"}\n",
+    ),
+    (
+        "sanitize-gog-key-order-other-than-replaced",
+        "{\"zebra\":1,\"refresh_token\":\"<redacted>\",\"apple\":2,\"access_token\":\"<redacted>\",\"mid\":3}\n",
+    ),
+    (
+        "sanitize-gog-numbers-keep-json-formatting",
+        "{\"big\":12345678901234567000,\"float\":1,\"exp\":1000,\"neg\":0,\"small\":0.000001,\"n\":3}\n",
+    ),
+    (
+        "sanitize-gog-unicode-escapes-decoded",
+        "{\"access_token\":\"<redacted>\",\"name\":\"caf\u{e9} \u{1f600}\",\"slash\":\"a/b\"}\n",
+    ),
+    (
+        "sanitize-gog-duplicate-key-last-wins",
+        "{\"access_token\":\"<redacted>\",\"x\":1}\n",
+    ),
+    (
+        "sanitize-gog-pretty-printed-input",
+        "{\"access_token\":\"<redacted>\",\"x\":[1,2]}\n",
+    ),
+    (
+        "sanitize-nile-some-keys-absent",
+        "{\"url\":\"<redacted>\",\"other\":\"kept\"}\n",
+    ),
+    (
+        "sanitize-nile-no-token-keys",
+        "{\"other\":\"kept\",\"count\":2}\n",
+    ),
+    ("sanitize-nile-empty-object", "{}\n"),
+    (
+        "sanitize-nile-nested-objects",
+        "{\"outer\":{\"url\":\"<redacted>\",\"deep\":{\"code_verifier\":\"<redacted>\"}},\"serial\":\"<redacted>\"}\n",
+    ),
+    (
+        "sanitize-nile-key-order-other-than-replaced",
+        "{\"zebra\":1,\"serial\":\"<redacted>\",\"apple\":2,\"url\":\"<redacted>\",\"mid\":3}\n",
+    ),
+    (
+        "sanitize-nile-numbers-keep-json-formatting",
+        "{\"big\":12345678901234567000,\"float\":1,\"exp\":1000,\"neg\":0,\"small\":0.000001,\"n\":3}\n",
+    ),
+    (
+        "sanitize-nile-unicode-escapes-decoded",
+        "{\"url\":\"<redacted>\",\"name\":\"caf\u{e9} \u{1f600}\",\"slash\":\"a/b\"}\n",
+    ),
+    (
+        "sanitize-nile-duplicate-key-last-wins",
+        "{\"url\":\"<redacted>\",\"x\":1}\n",
+    ),
+    (
+        "sanitize-nile-pretty-printed-input",
+        "{\"url\":\"<redacted>\",\"x\":[1,2]}\n",
+    ),
+];
+
+/// The delta quick 261204-nne records in `deltas.json` (a test-side literal, never a production constant).
+const LINE_BY_LINE_DELTA: &str = "auth-sanitizers-line-by-line-when-a-chunk-is-not-one-value";
+
+/// The sanitize vectors the `auth-sanitizers-line-by-line-when-a-chunk-is-not-one-value` delta changes, each
+/// with the chunk the delta answers (test-side literals written by hand from each vector's input; each line
+/// ends with one LF).
+const LINE_BY_LINE_DELTA_VECTORS: [(&str, &str); 2] = [
+    (
+        "sanitize-gog-two-objects-in-one-chunk",
+        "{\"access_token\":\"<redacted>\"}\n{\"session_id\":\"<redacted>\"}\n",
+    ),
+    (
+        "sanitize-nile-two-objects-in-one-chunk",
+        "{\"url\":\"<redacted>\"}\n{\"code_verifier\":\"<redacted>\"}\n",
+    ),
+];
 
 /// The vectors the delta changes, each with the value the TS left in the clear (test-side literals).
 const REPEATED_FLAG_VECTORS: [(&str, &str); 2] = [
@@ -142,7 +255,10 @@ fn recorded_argv(vector: &Vector) -> Result<Vec<String>, String> {
 }
 
 /// The line the replay expects of `vector`: a `redact` vector's recorded line under the
-/// `powershell-verbatim-literals` delta, anything else as recorded.
+/// `powershell-verbatim-literals` delta, a sanitize vector the `auth-sanitizers-redact-at-any-depth-and-add-no-key`
+/// delta changes as `SANITIZER_DELTA_VECTORS` answers it, a sanitize vector the
+/// `auth-sanitizers-line-by-line-when-a-chunk-is-not-one-value` delta changes as `LINE_BY_LINE_DELTA_VECTORS`
+/// answers it, anything else as recorded.
 fn wanted_output(vector: &Vector) -> String {
     if vector.kind == "redact" {
         let line = ps_oracle::verbatim_recorded(&vector.output, true);
@@ -162,7 +278,14 @@ fn wanted_output(vector: &Vector) -> String {
             None => line,
         }
     } else {
-        vector.output.clone()
+        match SANITIZER_DELTA_VECTORS
+            .iter()
+            .chain(LINE_BY_LINE_DELTA_VECTORS.iter())
+            .find(|(name, _)| *name == vector.name)
+        {
+            Some((_, answered)) => (*answered).to_string(),
+            None => vector.output.clone(),
+        }
     }
 }
 
@@ -256,6 +379,18 @@ fn golden_redaction_replays_every_vector() {
             "the delta names {name}, which is not in vectors.json"
         );
     }
+    for (name, _) in SANITIZER_DELTA_VECTORS {
+        assert!(
+            vectors.iter().any(|v| v.name == name),
+            "the sanitizer delta names {name}, which is not in vectors.json"
+        );
+    }
+    for (name, _) in LINE_BY_LINE_DELTA_VECTORS {
+        assert!(
+            vectors.iter().any(|v| v.name == name),
+            "the line-by-line delta names {name}, which is not in vectors.json"
+        );
+    }
     let mut compared = 0usize;
     let mut failures = Vec::new();
     for vector in vectors.iter() {
@@ -347,10 +482,19 @@ fn the_redaction_deltas_file_records_the_decisions() {
         .map(String::as_str)
         .collect();
     keys.sort_unstable();
-    // The sibling delta `powershell-verbatim-literals` (quick 261129-21p) is checked above.
+    // The sibling delta `powershell-verbatim-literals` (quick 261129-21p) is checked above, and
+    // `powershell-value-spans-a-line-terminator` (quick 261204-7jf) and
+    // `auth-sanitizers-redact-at-any-depth-and-add-no-key` (quick 261204-l6v) and
+    // `auth-sanitizers-line-by-line-when-a-chunk-is-not-one-value` (quick 261204-nne) below.
     assert_eq!(
         keys,
-        vec!["powershell-verbatim-literals", REDACTION_DELTA],
+        vec![
+            LINE_BY_LINE_DELTA,
+            SANITIZER_DELTA,
+            LINE_TERMINATOR_DELTA,
+            "powershell-verbatim-literals",
+            REDACTION_DELTA
+        ],
         "deltas.json keys"
     );
     let reason = deltas[REDACTION_DELTA].as_str().unwrap_or_default();
@@ -365,4 +509,371 @@ fn the_redaction_deltas_file_records_the_decisions() {
         !reason.contains("<HOME>"),
         "the reason names no home placeholder"
     );
+}
+
+/// The `redact` vectors in `vectors.json`: the scan below must see at least this many, so an empty scan cannot pass.
+const REDACT_VECTORS: usize = 54;
+
+#[test]
+fn the_line_terminator_delta_is_recorded_and_no_recorded_vector_holds_one() {
+    let path = redaction_dir().join("deltas.json");
+    let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    let deltas: Value = serde_json::from_slice(&bytes).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    let reason = deltas[LINE_TERMINATOR_DELTA].as_str().unwrap_or_default();
+    assert!(reason.starts_with("quick 261204-7jf:"), "{reason}");
+    for phrase in [REDACTION_DELTA, "up to its closing text"] {
+        assert!(reason.contains(phrase), "the reason holds {phrase}");
+    }
+    assert!(
+        !reason.contains("<HOME>"),
+        "the reason names no home placeholder"
+    );
+    // The delta changes no comparison only while no recorded redact vector holds a line terminator.
+    let terminators: &[char] = &['\n', '\r', '\u{2028}', '\u{2029}'];
+    let (mut scanned, mut holding) = (0usize, Vec::new());
+    for vector in load_vectors().iter().filter(|v| v.kind == "redact") {
+        scanned += 1;
+        let recorded = recorded_argv(vector).expect("a redact vector has an argv");
+        if recorded
+            .iter()
+            .chain([&vector.output])
+            .any(|text| text.contains(terminators))
+        {
+            holding.push(vector.name.clone());
+        }
+    }
+    assert!(
+        scanned >= REDACT_VECTORS,
+        "scanned {scanned} redact vectors, below {REDACT_VECTORS}"
+    );
+    assert!(
+        holding.is_empty(),
+        "these vectors hold a line terminator, so the delta changes them: {holding:?}"
+    );
+}
+
+/// The `sanitize-*` vectors in `vectors.json` (17 gog, 17 nile): the scan below must see at least this many.
+const SANITIZE_VECTORS: usize = 34;
+
+#[test]
+fn the_sanitizer_delta_is_recorded_and_changes_exactly_the_pinned_vectors() {
+    let path = redaction_dir().join("deltas.json");
+    let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    let deltas: Value = serde_json::from_slice(&bytes).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    let reason = deltas[SANITIZER_DELTA].as_str().unwrap_or_default();
+    assert!(reason.starts_with("quick 261204-l6v:"), "{reason}");
+    for phrase in ["any depth", "18 of the 34"] {
+        assert!(reason.contains(phrase), "the reason holds {phrase}");
+    }
+    assert!(
+        !reason.contains("<HOME>"),
+        "the reason names no home placeholder"
+    );
+    let vectors = load_vectors();
+    let mut names = std::collections::BTreeSet::new();
+    for (name, answered) in SANITIZER_DELTA_VECTORS {
+        assert!(names.insert(name), "{name} is listed twice");
+        let suffix = name
+            .strip_prefix("sanitize-gog-")
+            .or_else(|| name.strip_prefix("sanitize-nile-"))
+            .unwrap_or_else(|| panic!("{name} is not a gog or nile sanitize vector"));
+        assert!(reason.contains(suffix), "the reason names {suffix}");
+        let vector = vectors
+            .iter()
+            .find(|v| v.name == name)
+            .unwrap_or_else(|| panic!("{name} is not in vectors.json"));
+        assert!(
+            vector.kind.starts_with("sanitize-"),
+            "{name} is a {} vector",
+            vector.kind
+        );
+        assert_ne!(
+            answered, vector.output,
+            "{name}: the delta's answer is the recorded one"
+        );
+        assert!(
+            !answered.contains("synth"),
+            "{name}: the answer holds synth"
+        );
+    }
+    let (mut scanned, mut unchanged) = (0usize, 0usize);
+    for vector in vectors.iter().filter(|v| v.kind.starts_with("sanitize-")) {
+        scanned += 1;
+        let split = LINE_BY_LINE_DELTA_VECTORS
+            .iter()
+            .any(|(name, _)| *name == vector.name);
+        unchanged += usize::from(!names.contains(vector.name.as_str()) && !split);
+    }
+    assert!(
+        scanned >= SANITIZE_VECTORS,
+        "scanned {scanned} sanitize vectors, below {SANITIZE_VECTORS}"
+    );
+    assert_eq!(unchanged, 14, "sanitize vectors compared as recorded");
+}
+
+#[test]
+fn the_line_by_line_delta_is_recorded_and_changes_exactly_the_split_vectors() {
+    let path = redaction_dir().join("deltas.json");
+    let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    let deltas: Value = serde_json::from_slice(&bytes).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    let reason = deltas[LINE_BY_LINE_DELTA].as_str().unwrap_or_default();
+    assert!(reason.starts_with("quick 261204-nne:"), "{reason}");
+    for phrase in [
+        "line by line",
+        "2 of the 34",
+        SANITIZER_DELTA,
+        "2026-12-04-auth-log-sanitizers-write-a-chunk-that-is-not-one-json-value-as-it-came",
+    ] {
+        assert!(reason.contains(phrase), "the reason holds {phrase}");
+    }
+    assert!(
+        !reason.contains("<HOME>"),
+        "the reason names no home placeholder"
+    );
+    let vectors = load_vectors();
+    let mut names = std::collections::BTreeSet::new();
+    for (name, answered) in LINE_BY_LINE_DELTA_VECTORS {
+        assert!(names.insert(name), "{name} is listed twice");
+        assert!(
+            !SANITIZER_DELTA_VECTORS.iter().any(|(n, _)| *n == name),
+            "{name} is also in SANITIZER_DELTA_VECTORS"
+        );
+        let vector = vectors
+            .iter()
+            .find(|v| v.name == name)
+            .unwrap_or_else(|| panic!("{name} is not in vectors.json"));
+        assert!(
+            vector.kind.starts_with("sanitize-"),
+            "{name} is a {} vector",
+            vector.kind
+        );
+        let suffix = name
+            .strip_prefix("sanitize-gog-")
+            .or_else(|| name.strip_prefix("sanitize-nile-"))
+            .unwrap_or_else(|| panic!("{name} is not a gog or nile sanitize vector"));
+        assert!(reason.contains(suffix), "the reason names {suffix}");
+        let line = vector
+            .input
+            .line
+            .as_deref()
+            .expect("a sanitize vector has a line");
+        // The TS handed it back, because it is not one JSON value.
+        assert_eq!(vector.output, line, "{name}: the TS did not hand it back");
+        assert!(
+            serde_json::from_str::<Value>(line).is_err(),
+            "{name}: the input parses as one value"
+        );
+        assert_ne!(
+            answered, vector.output,
+            "{name}: the delta's answer is the recorded one"
+        );
+        assert!(
+            !answered.contains("synth"),
+            "{name}: the answer holds synth"
+        );
+        assert_eq!(
+            answered.matches('\n').count(),
+            line.matches('\n').count(),
+            "{name}: the answer's LF count"
+        );
+    }
+    // The set the rule changes, computed from the inputs alone: a sanitize vector that is not one JSON value
+    // and has at least one line that is one object or array.
+    let (mut scanned, mut computed) = (0usize, std::collections::BTreeSet::new());
+    for vector in vectors.iter().filter(|v| v.kind.starts_with("sanitize-")) {
+        scanned += 1;
+        let line = vector
+            .input
+            .line
+            .as_deref()
+            .expect("a sanitize vector has a line");
+        let split = serde_json::from_str::<Value>(line).is_err()
+            && line.split_inclusive('\n').any(|l| {
+                matches!(
+                    serde_json::from_str::<Value>(l),
+                    Ok(Value::Object(_) | Value::Array(_))
+                )
+            });
+        if split {
+            computed.insert(vector.name.as_str());
+        }
+    }
+    assert!(
+        scanned >= SANITIZE_VECTORS,
+        "scanned {scanned} sanitize vectors, below {SANITIZE_VECTORS}"
+    );
+    assert_eq!(computed, names, "the vectors the line-by-line rule changes");
+}
+
+/// gog's token keys, as a test-side literal (never `LogSanitizer::keys()`).
+const ORACLE_GOG_KEYS: [&str; 4] = ["access_token", "session_id", "refresh_token", "user_id"];
+/// nile's token keys, as a test-side literal (never `LogSanitizer::keys()`).
+const ORACLE_NILE_KEYS: [&str; 4] = ["url", "code_verifier", "serial", "client_id"];
+
+/// The token keys in `value` at any depth: an object member whose key is a token key counts once, and its
+/// value is not entered.
+fn oracle_token_keys(value: &Value, keys: &[&str]) -> usize {
+    match value {
+        Value::Object(map) => map
+            .iter()
+            .map(|(key, member)| {
+                if keys.contains(&key.as_str()) {
+                    1
+                } else {
+                    oracle_token_keys(member, keys)
+                }
+            })
+            .sum(),
+        Value::Array(items) => items.iter().map(|item| oracle_token_keys(item, keys)).sum(),
+        _ => 0,
+    }
+}
+
+/// Every key path in `value` (object keys and array indices joined from the root). With `skip`, the value
+/// of a token-keyed member is not entered.
+fn oracle_key_paths(value: &Value, skip: &[&str], at: &str, out: &mut Vec<String>) {
+    match value {
+        Value::Object(map) => {
+            for (key, member) in map {
+                let path = format!("{at}/{key}");
+                out.push(path.clone());
+                if !skip.contains(&key.as_str()) {
+                    oracle_key_paths(member, skip, &path, out);
+                }
+            }
+        }
+        Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                let path = format!("{at}/{index}");
+                out.push(path.clone());
+                oracle_key_paths(item, skip, &path, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Checks (a)-(d) of the oracle on one answer `text` to an `input` that is one object or array.
+fn oracle_check_answer(name: &str, which: &str, input: &Value, keys: &[&str], text: &str) {
+    let wanted_count = oracle_token_keys(input, keys);
+    let mut wanted_paths = Vec::new();
+    oracle_key_paths(input, keys, "", &mut wanted_paths);
+    wanted_paths.sort();
+    // (a) one trailing LF, and the text parses.
+    assert!(
+        text.ends_with('\n') && !text.ends_with("\n\n"),
+        "{name} ({which}): not one trailing LF: {text:?}"
+    );
+    let out: Value =
+        serde_json::from_str(text).unwrap_or_else(|e| panic!("{name} ({which}): {e}: {text:?}"));
+    // (b) one <redacted> per token key the input holds, at any depth.
+    assert_eq!(
+        text.matches("<redacted>").count(),
+        wanted_count,
+        "{name} ({which}): redactions: {text:?}"
+    );
+    // (c) the same key paths, none added or dropped, and nothing under a token key.
+    let mut paths = Vec::new();
+    oracle_key_paths(&out, &[], "", &mut paths);
+    paths.sort();
+    assert_eq!(paths, wanted_paths, "{name} ({which}): key paths");
+    // (d) no synthetic token survives.
+    assert!(
+        !text.contains("synth"),
+        "{name} ({which}): holds synth: {text:?}"
+    );
+}
+
+#[test]
+fn every_sanitize_answer_redacts_exactly_the_token_keys_its_input_holds() {
+    let (mut parsed, mut handed_back) = (BTreeMap::<&str, usize>::new(), 0usize);
+    let (mut line_by_line, mut lines_answered) = (0usize, 0usize);
+    let vectors = load_vectors();
+    for vector in vectors.iter().filter(|v| v.kind.starts_with("sanitize-")) {
+        let keys: &[&str] = match vector.kind.as_str() {
+            "sanitize-gog" => &ORACLE_GOG_KEYS,
+            "sanitize-nile" => &ORACLE_NILE_KEYS,
+            other => panic!("{}: unknown sanitize kind {other}", vector.name),
+        };
+        let line = vector
+            .input
+            .line
+            .as_deref()
+            .expect("a sanitize vector has a line");
+        let name = vector.name.as_str();
+        // The replay's expectation and what the product answers: both must hold the oracle's rule.
+        let candidates = [
+            ("wanted", wanted_output(vector)),
+            (
+                "answered",
+                answer(vector).expect("a sanitize vector answers"),
+            ),
+        ];
+        match serde_json::from_str::<Value>(line) {
+            Ok(input @ (Value::Object(_) | Value::Array(_))) => {
+                *parsed.entry(vector.kind.as_str()).or_default() += 1;
+                for (which, text) in &candidates {
+                    oracle_check_answer(name, which, &input, keys, text);
+                }
+            }
+            // A whole-line primitive: it comes back byte for byte.
+            Ok(_) => {
+                handed_back += 1;
+                for (which, text) in &candidates {
+                    assert_eq!(text, line, "{name} ({which}): not handed back");
+                }
+            }
+            // Not one JSON value: each line is answered alone. A line that is one object or array holds the
+            // oracle's rule; every other line comes back byte for byte.
+            Err(_) => {
+                let input_lines: Vec<&str> = line.split_inclusive('\n').collect();
+                let parsed_lines = input_lines
+                    .iter()
+                    .filter(|l| {
+                        matches!(
+                            serde_json::from_str::<Value>(l),
+                            Ok(Value::Object(_) | Value::Array(_))
+                        )
+                    })
+                    .count();
+                for (which, text) in &candidates {
+                    let text_lines: Vec<&str> = text.split_inclusive('\n').collect();
+                    assert_eq!(
+                        text_lines.len(),
+                        input_lines.len(),
+                        "{name} ({which}): line count: {text:?}"
+                    );
+                    for (input_line, text_line) in input_lines.iter().zip(&text_lines) {
+                        match serde_json::from_str::<Value>(input_line) {
+                            Ok(input @ (Value::Object(_) | Value::Array(_))) => {
+                                oracle_check_answer(name, which, &input, keys, text_line);
+                            }
+                            _ => assert_eq!(
+                                text_line, input_line,
+                                "{name} ({which}): a line not handed back"
+                            ),
+                        }
+                    }
+                    if parsed_lines == 0 {
+                        assert_eq!(text, line, "{name} ({which}): not handed back");
+                    }
+                }
+                if parsed_lines > 0 {
+                    line_by_line += 1;
+                    lines_answered += parsed_lines;
+                } else {
+                    handed_back += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(parsed.get("sanitize-gog"), Some(&12), "gog vectors parsed");
+    assert_eq!(
+        parsed.get("sanitize-nile"),
+        Some(&12),
+        "nile vectors parsed"
+    );
+    assert_eq!(line_by_line, 2, "vectors answered line by line");
+    assert_eq!(lines_answered, 4, "lines answered line by line");
+    assert_eq!(handed_back, 8, "vectors handed back");
 }

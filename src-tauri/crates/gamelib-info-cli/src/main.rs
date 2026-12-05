@@ -15,6 +15,8 @@
 //!     is a JSON array of the op's arguments. With `--replay` the HTTP comes from a recorded case
 //!     (`exchanges.json` and its body files) instead of the network, every request is pinned to its
 //!     recorded twin, and the run fails (exit 2) if one differs or a recorded exchange goes unused.
+//!     `--replay` exists only in a build with the `replay` feature: on under `cargo test`, and by
+//!     hand with `--features replay`. A default build refuses it with exit 2.
 //!     An op error prints on stderr and exits 2.
 //! `drift [--slice <name>] [--list]`
 //!     the D-12 live drift check, run by hand and by nobody else: never from `cargo test`, never from
@@ -42,7 +44,9 @@ use gamelib_info::cache_view::{
     CacheParams, CacheView, CROSSOVER_INDEX, ITAD_PRICES, ITAD_STEAM_GIDS, UMU, WIKIGAMEINFO,
 };
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform};
-use gamelib_info::http::{Http, Replay, ReqwestHttp};
+#[cfg(feature = "replay")]
+use gamelib_info::http::Replay;
+use gamelib_info::http::{Http, ReqwestHttp};
 use gamelib_info::secrets::EnvSecretSource;
 use gamelib_store::host::StoreHost;
 use gamelib_store::json::to_compact_bytes;
@@ -146,16 +150,26 @@ fn run_op(args: &[String]) {
         }
         None => Arc::new(SystemClock),
     };
+    // `--replay` exists only in a build with the `replay` feature (quick 261204-bju). A default build refuses the
+    // flag rather than ignoring it, so a run meant to replay never reaches the network.
+    #[cfg(not(feature = "replay"))]
+    if opt_flag(rest, "--replay").is_some() {
+        bad("--replay needs a build with the replay feature: cargo build -p gamelib-info-cli --features replay")
+    }
+    #[cfg(feature = "replay")]
     let replay = opt_flag(rest, "--replay").map(|dir| {
         Arc::new(
             Replay::from_case(std::path::Path::new(dir))
                 .unwrap_or_else(|e| bad(&format!("cannot load the replay case: {e}"))),
         )
     });
+    #[cfg(feature = "replay")]
     let http: Arc<dyn Http> = match &replay {
         Some(r) => r.clone(),
         None => Arc::new(ReqwestHttp::new()),
     };
+    #[cfg(not(feature = "replay"))]
+    let http: Arc<dyn Http> = Arc::new(ReqwestHttp::new());
     let mut ctx = InfoCtx::new(
         Arc::new(StoreHost::new()),
         clock,
@@ -175,6 +189,7 @@ fn run_op(args: &[String]) {
         "GAMELIB_INFO_SGDB_KEY",
     )));
     let outcome = gamelib_info::dispatch_sync(name, &op_args, &ctx);
+    #[cfg(feature = "replay")]
     if let Some(r) = &replay {
         if let Err(problems) = r.finish() {
             eprintln!("replay: {problems}");

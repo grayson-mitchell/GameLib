@@ -22,7 +22,11 @@
 //! `~/Applications` bundle is replaced only when GameLib provably wrote it, and anything else there is left
 //! alone and reported in `refused` (quick 261128-t0m, see [`crate::mac::write_mac_app`]). And
 //! the macOS bundle is not written at all when the shell executable it would launch is unknown (the TS threw
-//! and wrote nothing).
+//! and wrote nothing). The Linux and Windows writers refuse the same way (quick 261203-7fz, see
+//! [`crate::linux::write_desktop_file`] and [`crate::windows::lnk::write_windows_shortcut`]): an existing
+//! `.desktop` file or `.lnk` is rewritten only when GameLib provably wrote it, an older GameLib's own file
+//! included, and anything else, a symlink included, is left alone and reported in `refused`. The TS replaced
+//! whatever stood there.
 //!
 //! The Add-to-Steam step of the TS (`addNonSteamGame`, gated on [`steam_registration_wanted`]) is started
 //! first and not awaited, as the TS did: [`start_steam_add`] spawns it holding a `shortcuts-steam` shutdown
@@ -37,7 +41,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::ctx::{Platform, ShortcutsCtx};
-use crate::exists::{shortcut_path_present, shortcuts_exist_at, windows_desktop_for};
+use crate::exists::{shortcuts_proven_at, windows_desktop_for};
 use crate::game::{ShortcutGame, ShortcutSettings};
 use crate::icons::{get_icon, IconInput};
 use crate::launch_url::launch_url;
@@ -45,6 +49,7 @@ use crate::linux::{write_desktop_file, DESKTOP_COPY_MODE};
 use crate::mac::{link_desktop, write_mac_app, DesktopRefused, MacAppRefused};
 use crate::notice;
 use crate::paths::shortcut_files;
+use crate::proof::WriteRefused;
 use crate::windows::icon::{resolve_windows_shortcut_icon, IconGame};
 use crate::windows::lnk::{write_windows_shortcut, ShortcutDetails};
 
@@ -69,7 +74,9 @@ pub struct AddArgs {
 /// What `shortcuts_add` did. `written` are the files that are now in place; `failed` holds one
 /// `<file>: <error>` for each that could not be written, in the order they were tried; `refused` are the
 /// paths left alone because GameLib cannot prove it wrote what is already there (they are in `failed` too);
-/// `exists_after` is the disk re-check the renderer sets its state from.
+/// `exists_after` is the disk re-check the renderer sets its state from: whether a shortcut GameLib provably
+/// wrote is on disk (quick 261204-oyh). A same-named item GameLib did not write is not one, so a refused add
+/// that wrote nothing answers `false`, agreeing with its `ADD_FAILED` notice.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AddOutcome {
@@ -109,6 +116,18 @@ impl Attempts {
 
     fn failure(&mut self, file: &Path, error: impl std::fmt::Display) {
         self.failed.push(format!("{}: {error}", file.display()));
+    }
+
+    /// A Linux or Windows file writer refused (quick 261203-7fz). An item GameLib cannot prove it wrote is also
+    /// `refused`, with one fixed-words log line (no path, no title: T-28-04); every refusal is a failure.
+    fn write_refused(&mut self, ctx: &ShortcutsCtx, file: &Path, refusal: WriteRefused) {
+        if matches!(refusal, WriteRefused::Unproven(_)) {
+            ctx.note(
+                "shortcuts add: an existing shortcut file GameLib did not write was left in place",
+            );
+            self.refused.push(file.to_path_buf());
+        }
+        self.failure(file, refusal);
     }
 }
 
@@ -212,13 +231,12 @@ pub async fn add_with_desktop(
         }
     }
 
-    let exists_after = shortcuts_exist_at(
+    let exists_after = shortcuts_proven_at(
         ctx.platform,
         &ctx.paths,
         Some(&game.title),
         &game.app_name,
         windows_desktop,
-        &shortcut_path_present,
     );
     if !attempts.failed.is_empty() {
         ctx.note("shortcuts add: a requested shortcut could not be written");
@@ -269,7 +287,7 @@ async fn add_linux(
         mode,
     ) {
         Ok(()) => attempts.wrote(file),
-        Err(error) => attempts.failure(file, error),
+        Err(refusal) => attempts.write_refused(ctx, file, refusal),
     };
     if let (true, Some(desktop)) = (settings.add_desktop_shortcuts || from_menu, &files.desktop) {
         // 777 = -rwxrwxrwx
@@ -350,7 +368,7 @@ async fn add_windows(
         match &files.desktop {
             Some(desktop) => match write(desktop.clone()).await {
                 (file, Ok(())) => attempts.wrote(&file),
-                (file, Err(error)) => attempts.failure(&file, error),
+                (file, Err(refusal)) => attempts.write_refused(ctx, &file, refusal),
             },
             // No registry Desktop and no guess (quick 261111-aq4): record the Desktop .lnk as not written so
             // the caller reports it. The Start Menu .lnk below is still attempted.
@@ -362,7 +380,7 @@ async fn add_windows(
     if settings.add_start_menu_shortcuts || from_menu {
         match write(files.menu.clone()).await {
             (file, Ok(())) => attempts.wrote(&file),
-            (file, Err(error)) => attempts.failure(&file, error),
+            (file, Err(refusal)) => attempts.write_refused(ctx, &file, refusal),
         }
     }
 }

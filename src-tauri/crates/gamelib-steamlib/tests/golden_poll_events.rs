@@ -13,8 +13,31 @@
 //!   writes nothing and emits nothing itself.
 //! - The shell, not the owner, decides whether a known-fix report leaves the machine, so the golden's
 //!   `enabled` flag is not compared; the appId, key, op and detector are.
-//! - D-08: a case in `deltas.json` is the TS state truncated at the entry bound, checked against an
+//! - D-08: a case in `TRUNCATION_DELTAS` is the TS state truncated at the entry bound, checked against an
 //!   independent reference.
+//! - Quick 261204-5kw: an applied `installed` step whose recorded `entryAfter` is null expects
+//!   `macArchCheck` false, whatever the recording says: the owner asks for no Mach-O probe for an app the
+//!   library does not hold. The expectation comes from the recording's `entryAfter`, an independent
+//!   reference, never from the owner. A case whose expected reply differs from its recording is exactly a
+//!   case in `REPLY_DELTAS`.
+//! - Quick 261204-9na: an applied `macArchVerdict` step whose recorded metadata before it is settled
+//!   (verified, or a Mach-O `'32'`, by this file's own `settled` reference) is refused: it expects the
+//!   recorded entry before the step, no emits, no frames, no reports, the same `rev` and persist count, and
+//!   the library and metadata bytes as they were before it. The before-state comes from the recording (the
+//!   seed, then each previous step's `entryAfter` and `files.steam_metadata`), never from the owner. A case
+//!   has a refused step exactly when it is in `REFUSAL_DELTAS`.
+//! - Quick 261204-nnf: an applied `forcedWindowsViaBottleCleared` step whose recorded metadata before it
+//!   holds `forcedWindowsViaBottle` exactly `true`, over a recorded entry, expects the recorded emits followed
+//!   by one `pushGameToLibrary` of the recorded entry before the step: the flag is not in the entry, so the
+//!   owner pushes the entry as held. The recorded `entryAfter` must equal that entry, and `rev`, the persist
+//!   count and the bytes of all three files are the recorded ones. The before-state comes from the recording
+//!   (the seed, then each previous step's `entryAfter` and `files.steam_metadata`), never from the owner. A
+//!   case has a pushing step exactly when it is in `PUSH_DELTAS`.
+//! - Quick 261204-qz4: an applied `installed` step, or an applied `uninstalled` step with a survivor, whose
+//!   SizeOnDisk this file's own `unreadable_size` reference reads as unreadable, over a recorded entry,
+//!   expects the recorded entry and push with `install.install_size` removed (the recording says `0 B`,
+//!   which is asserted), and the library bytes of `library_text_after` over that entry. The expectation comes
+//!   from the recording, never from the owner. A case withholds a size exactly when it is in `SIZE_DELTAS`.
 //!
 //! The TS handler drops an event whose seq is not newer than the last applied one. The owner has no seq (the
 //! polls call it in process), so the replay keeps the guard here to know which recorded steps the TS never
@@ -22,7 +45,7 @@
 
 mod common;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::time::Duration;
 
 use common::*;
@@ -44,6 +67,98 @@ const POLL_EVENT_CASE_FLOOR: usize = 62;
 
 /// The channels the TS emitted and the owner replaces with a frame (D-04, D-27).
 const TS_ONLY_CHANNELS: [&str; 2] = ["dialog:showMessageBox", "steamAdoptionStatusChanged"];
+
+/// The D-08 deltas: the TS state truncated at the entry bound, and bytes that must differ from the TS's.
+const TRUNCATION_DELTAS: [&str; 2] = [
+    "poll_events--edge-02-installed-4200-char-path-empty-size-null-buildid",
+    "poll_events--edge-07-uninstalled-native-survivor-4200-char-path",
+];
+
+/// The reply deltas: an `installed` step with no entry after it expects no Mach-O check (quick 261204-5kw).
+const REPLY_DELTAS: [&str; 1] = ["poll_events--installed-native-no-entry"];
+
+/// The refusal deltas: a verdict over an arch already settled changes nothing (quick 261204-9na).
+const REFUSAL_DELTAS: [&str; 1] = ["poll_events--macArchVerdict-32-already-verified"];
+
+/// The push deltas: a clear of a true flag over a held entry pushes the entry as held (quick 261204-nnf).
+const PUSH_DELTAS: [&str; 3] = [
+    "poll_events--edge-09-forcedWindowsViaBottleCleared",
+    "poll_events--forcedWindowsViaBottleCleared-bridge-authoritative",
+    "poll_events--forcedWindowsViaBottleCleared-corpus",
+];
+
+/// The size deltas: an empty or non-numeric SizeOnDisk leaves no `install_size`, never `0 B` (quick
+/// 261204-qz4). Edge-02 and edge-07 are truncation deltas too; the two expectations compose.
+const SIZE_DELTAS: [&str; 3] = [
+    "poll_events--edge-02-installed-4200-char-path-empty-size-null-buildid",
+    "poll_events--edge-03-installed-non-numeric-size-64-char-buildid",
+    "poll_events--edge-07-uninstalled-native-survivor-4200-char-path",
+];
+
+/// An independent reference for an unreadable SizeOnDisk (not the code under test): after trimming
+/// whitespace and U+FEFF, empty, not a number, not finite, or negative. It reads no 0x/0b/0o spelling; the
+/// corpus holds none, and the case-level check in the main test would fail if one appeared.
+fn unreadable_size(raw: &str) -> bool {
+    let t = raw.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    if t.is_empty() {
+        return true;
+    }
+    match t.parse::<f64>() {
+        Ok(n) => !n.is_finite() || n < 0.0,
+        Err(_) => true,
+    }
+}
+
+/// The raw SizeOnDisk a step's input carries: an `installed` event's, or an `uninstalled` event's survivor's.
+fn input_size(input: &Json) -> Option<&str> {
+    match jstr(input, "kind") {
+        "installed" => input.get("sizeOnDisk").and_then(Json::as_str),
+        "uninstalled" => match input.get("survivor") {
+            Some(survivor @ Json::Obj(_)) => survivor.get("sizeOnDisk").and_then(Json::as_str),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// An independent reference for a settled Mac arch (not the code under test): verified, or a Mach-O `'32'`.
+fn settled(meta: Option<&Json>) -> bool {
+    let Some(meta) = meta else {
+        return false;
+    };
+    let verified = meta.get("mac_arch_verified") == Some(&Json::Bool(true));
+    let macho_32 = meta.get("mac_arch").and_then(Json::as_str) == Some("32")
+        && meta.get("mac_arch_source").and_then(Json::as_str) != Some("known-fix");
+    verified || macho_32
+}
+
+/// A step's recorded `steam_metadata`, without the store's `__` keys (empty when the file was absent).
+fn recorded_metadata(step: &Json) -> HashMap<String, Json> {
+    let files = step.get("files").expect("files");
+    match files.get("steam_metadata").expect("files.steam_metadata") {
+        Json::Obj(o) => o
+            .iter()
+            .filter(|(k, _)| !k.starts_with("__"))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
+        Json::Null => HashMap::new(),
+        other => panic!("files.steam_metadata is neither an object nor null: {other:?}"),
+    }
+}
+
+/// What one case's replay found.
+struct Replayed {
+    /// Steps compared.
+    compared: usize,
+    /// Whether any applied step's expected reply differed from the recording.
+    reply_differs: bool,
+    /// Whether any applied step was a verdict over a settled arch.
+    refused: bool,
+    /// Whether any applied step was a forced-Windows clear of a true flag over a held entry.
+    pushed: bool,
+    /// Whether any applied step withheld an unreadable size.
+    withheld: bool,
+}
 
 /// An independent reference for the D-08 truncation (not the code under test).
 fn truncated(value: &Json) -> Json {
@@ -114,13 +229,13 @@ fn expected_frames(input: &Json) -> Vec<(String, Vec<Value>)> {
     }
 }
 
-/// Replays one case through the trait. Returns the number of steps compared.
+/// Replays one case through the trait.
 async fn replay_case(
     id: &str,
     case: &Json,
-    is_delta: bool,
+    truncation: bool,
     handle: tokio::runtime::Handle,
-) -> usize {
+) -> Replayed {
     let platform = if id.contains("linux-host") {
         HostPlatform::Linux
     } else {
@@ -131,8 +246,18 @@ async fn replay_case(
     fx.seed(&library, synced_at);
     fx.seed_metadata(&seed_metadata_of(case));
     let owner = fx.open(handle);
+    // The recorded state before each step: the seed, then each previous step's recording.
+    let mut recorded_entries: HashMap<String, Json> = library
+        .iter()
+        .map(|e| (jstr(e, "app_name").to_string(), e.clone()))
+        .collect();
+    let mut recorded_meta: HashMap<String, Json> = seed_metadata_of(case).into_iter().collect();
     let mut last_seq: HashMap<String, u64> = HashMap::new();
     let mut compared = 0;
+    let mut differs = false;
+    let mut any_refused = false;
+    let mut any_pushed = false;
+    let mut any_withheld = false;
     for (n, step) in jarr(case, "steps").iter().enumerate() {
         let input = step.get("input").expect("input");
         let app_id = jstr(input, "appId");
@@ -140,6 +265,33 @@ async fn replay_case(
         let key = guard_key(input);
         let stale = last_seq.get(&key).is_some_and(|l| seq <= *l);
         let reply = step.get("reply").expect("reply");
+
+        let refused = !stale
+            && jstr(input, "kind") == "macArchVerdict"
+            && MacArch::parse(jstr(input, "verdict")).is_some()
+            && settled(recorded_meta.get(app_id));
+        any_refused |= refused;
+        // Built from the recording alone: a clear of a flag exactly true over a recorded entry pushes it.
+        let entry_before = recorded_entries.get(app_id).cloned();
+        let pushes_held = !stale
+            && jstr(input, "kind") == "forcedWindowsViaBottleCleared"
+            && entry_before.is_some()
+            && recorded_meta
+                .get(app_id)
+                .and_then(|m| m.get("forcedWindowsViaBottle"))
+                == Some(&Json::Bool(true));
+        any_pushed |= pushes_held;
+        // Built from the recording alone: an unreadable size over a recorded entry is withheld.
+        let withholds = !stale
+            && input_size(input).is_some_and(unreadable_size)
+            && step.get("entryAfter").expect("entryAfter") != &Json::Null;
+        any_withheld |= withholds;
+        let texts_before: Vec<Option<String>> = ["steam_library", "steam_sync", "steam_metadata"]
+            .iter()
+            .map(|name| fx.file_text(name))
+            .collect();
+        let rev_before = owner.rev();
+        let writes_before = owner.persist_writes();
 
         let mut frames = Vec::new();
         if stale {
@@ -157,9 +309,14 @@ async fn replay_case(
                 jopt_str(reply, "title"),
                 "{id}: step {n}: reply title"
             );
+            // Built from the recording alone: an `installed` step with no entry after it expects no check.
+            let recorded = reply.get("macArchCheck") == Some(&Json::Bool(true));
+            let no_entry = jstr(input, "kind") == "installed"
+                && step.get("entryAfter").expect("entryAfter") == &Json::Null;
+            let want = recorded && !no_entry;
+            differs |= want != recorded;
             assert_eq!(
-                outcome.mac_arch_check,
-                reply.get("macArchCheck") == Some(&Json::Bool(true)),
+                outcome.mac_arch_check, want,
                 "{id}: step {n}: reply macArchCheck"
             );
         }
@@ -169,10 +326,29 @@ async fn replay_case(
         );
 
         let after = step.get("entryAfter").expect("entryAfter");
-        let want_after = if is_delta {
-            truncated(after)
+        let sized_after = if withholds {
+            let mut entry = after.clone();
+            let Some(Json::Obj(install)) = (match &mut entry {
+                Json::Obj(o) => o.get_mut("install"),
+                _ => None,
+            }) else {
+                panic!("{id}: step {n}: the recorded entry has no install object");
+            };
+            assert_eq!(
+                install.remove("install_size"),
+                Some(Json::Str("0 B".to_string())),
+                "{id}: step {n}: the recording held 0 B, so the size delta is not vacuous"
+            );
+            entry
         } else {
             after.clone()
+        };
+        let want_after = if refused {
+            recorded_entries.get(app_id).cloned().unwrap_or(Json::Null)
+        } else if truncation {
+            truncated(&sized_after)
+        } else {
+            sized_after.clone()
         };
         match (owner.get(app_id), &want_after) {
             (None, Json::Null) => {}
@@ -180,11 +356,20 @@ async fn replay_case(
             (None, want) => panic!("{id}: step {n}: no entry, golden has {}", text_of(want)),
         }
 
-        let want_emits: Vec<(String, Vec<Value>)> = golden_events(step)
+        let mut want_emits: Vec<(String, Vec<Value>)> = golden_events(step)
             .into_iter()
+            .filter(|_| !refused)
             .filter(|(channel, _)| !TS_ONLY_CHANNELS.contains(&channel.as_str()))
-            .map(|(channel, args)| {
-                let args = if is_delta {
+            .map(|(channel, mut args)| {
+                if withholds && channel == "pushGameToLibrary" {
+                    if let Some(install) = args[0].get_mut("install").and_then(Value::as_object_mut)
+                    {
+                        if let Some(size) = install.remove("install_size") {
+                            assert_eq!(size, "0 B", "{id}: step {n}: the recorded push held 0 B");
+                        }
+                    }
+                }
+                let args = if truncation {
                     args.iter().map(truncated_value).collect()
                 } else {
                     args
@@ -192,6 +377,16 @@ async fn replay_case(
                 (channel, args)
             })
             .collect();
+        if pushes_held {
+            let held = entry_before
+                .as_ref()
+                .expect("a pushing step has an entry before it");
+            assert_eq!(
+                after, held,
+                "{id}: step {n}: a forced-Windows clear leaves the recorded entry as it was"
+            );
+            want_emits.push(("pushGameToLibrary".to_string(), vec![held.to_value()]));
+        }
         assert_eq!(
             fx.recording.take_emits(),
             want_emits,
@@ -211,8 +406,13 @@ async fn replay_case(
             golden_dialogs, frames_32,
             "{id}: step {n}: the TS opened the prompt exactly for a 32 verdict"
         );
-        assert_eq!(fx.recording.take_frames(), frames, "{id}: step {n}: frames");
-        let want_reports = if stale {
+        let want_frames = if refused { Vec::new() } else { frames };
+        assert_eq!(
+            fx.recording.take_frames(),
+            want_frames,
+            "{id}: step {n}: frames"
+        );
+        let want_reports = if stale || refused {
             Vec::new()
         } else {
             golden_reports(step)
@@ -224,21 +424,100 @@ async fn replay_case(
         );
 
         let sha = step.get("fileSha256").expect("fileSha256");
-        for name in ["steam_library", "steam_sync", "steam_metadata"] {
+        for (name, before) in ["steam_library", "steam_sync", "steam_metadata"]
+            .into_iter()
+            .zip(&texts_before)
+        {
             let want = jopt_str(sha, name).map(str::to_string);
-            let got = fx.file_text(name).map(|t| sha256_hex(&t));
-            if is_delta && name == "steam_library" {
+            let text = fx.file_text(name);
+            let got = text.as_deref().map(sha256_hex);
+            if refused && name != "steam_sync" {
+                assert_eq!(
+                    &text, before,
+                    "{id}: step {n}: a refused verdict leaves {name} as it was"
+                );
+                assert_ne!(
+                    got, want,
+                    "{id}: step {n}: a refusal delta must differ in bytes of {name}"
+                );
+            } else if truncation && name == "steam_library" {
                 assert_ne!(
                     got, want,
                     "{id}: step {n}: a named delta must differ in bytes"
+                );
+            } else if withholds && name == "steam_library" {
+                let games: Vec<Json> = step
+                    .get("files")
+                    .and_then(|f| f.get("steam_library"))
+                    .and_then(|l| l.get("games"))
+                    .and_then(Json::as_array)
+                    .expect("the recorded steam_library games")
+                    .iter()
+                    .map(|g| {
+                        if jstr(g, "app_name") == app_id {
+                            sized_after.clone()
+                        } else {
+                            g.clone()
+                        }
+                    })
+                    .collect();
+                let expected = sha256_hex(&library_text_after(step, &games));
+                assert_eq!(
+                    got.as_deref(),
+                    Some(expected.as_str()),
+                    "{id}: step {n}: bytes of {name} with the size withheld"
+                );
+                assert_ne!(
+                    got, want,
+                    "{id}: step {n}: a size delta must differ in bytes"
                 );
             } else {
                 assert_eq!(got, want, "{id}: step {n}: bytes of {name}");
             }
         }
+        if refused {
+            assert_eq!(
+                owner.rev(),
+                rev_before,
+                "{id}: step {n}: a refused verdict leaves rev alone"
+            );
+            assert_eq!(
+                owner.persist_writes(),
+                writes_before,
+                "{id}: step {n}: a refused verdict persists nothing"
+            );
+        }
+        if pushes_held {
+            assert_eq!(
+                owner.rev(),
+                rev_before,
+                "{id}: step {n}: a forced-Windows clear's push leaves rev alone"
+            );
+            assert_eq!(
+                owner.persist_writes(),
+                writes_before,
+                "{id}: step {n}: a forced-Windows clear's push persists nothing"
+            );
+        }
+
+        match after {
+            Json::Null => {
+                recorded_entries.remove(app_id);
+            }
+            entry => {
+                recorded_entries.insert(app_id.to_string(), entry.clone());
+            }
+        }
+        recorded_meta = recorded_metadata(step);
         compared += 1;
     }
-    compared
+    Replayed {
+        compared,
+        reply_differs: differs,
+        refused: any_refused,
+        pushed: any_pushed,
+        withheld: any_withheld,
+    }
 }
 
 #[tokio::test]
@@ -271,18 +550,38 @@ async fn golden_poll_events_replay_through_the_state_sink() {
     let mut kinds_seen = std::collections::BTreeSet::new();
     let mut deltas_seen = 0;
     for (id, case) in &cases {
-        let is_delta = deltas.contains(id);
-        if is_delta {
+        if deltas.contains(id) {
             deltas_seen += 1;
         }
         for step in jarr(case, "steps") {
             kinds_seen.insert(jstr(step.get("input").expect("input"), "kind").to_string());
         }
-        let steps = replay_case(id, case, is_delta, tokio::runtime::Handle::current()).await;
+        let truncation = TRUNCATION_DELTAS.contains(&id.as_str());
+        let replayed = replay_case(id, case, truncation, tokio::runtime::Handle::current()).await;
         assert_eq!(
-            steps,
+            replayed.compared,
             jarr(case, "steps").len(),
             "{id}: every step compared"
+        );
+        assert_eq!(
+            replayed.refused,
+            REFUSAL_DELTAS.contains(&id.as_str()),
+            "{id}: a verdict is refused exactly when deltas.json names the case as a refusal delta"
+        );
+        assert_eq!(
+            replayed.pushed,
+            PUSH_DELTAS.contains(&id.as_str()),
+            "{id}: a forced-Windows clear pushes the entry exactly when deltas.json names the case as a push delta"
+        );
+        assert_eq!(
+            replayed.withheld,
+            SIZE_DELTAS.contains(&id.as_str()),
+            "{id}: a size is withheld exactly when deltas.json names the case as a size delta"
+        );
+        assert_eq!(
+            replayed.reply_differs,
+            REPLY_DELTAS.contains(&id.as_str()),
+            "{id}: the expected reply differs from the recording exactly when deltas.json names the case as a reply delta"
         );
         compared_cases += 1;
     }
@@ -305,6 +604,79 @@ async fn golden_poll_events_replay_through_the_state_sink() {
     report(&format!(
         "golden poll_events: compared {compared_cases} floor {floor}"
     ));
+}
+
+#[test]
+fn the_documented_poll_events_deltas_are_exactly_those_this_replay_treats_differently() {
+    let want: BTreeSet<String> = TRUNCATION_DELTAS
+        .iter()
+        .chain(REPLY_DELTAS.iter())
+        .chain(REFUSAL_DELTAS.iter())
+        .chain(PUSH_DELTAS.iter())
+        .map(|s| s.to_string())
+        .collect();
+    assert_eq!(
+        want.len(),
+        TRUNCATION_DELTAS.len() + REPLY_DELTAS.len() + REFUSAL_DELTAS.len() + PUSH_DELTAS.len(),
+        "no delta is in two lists"
+    );
+    // Quick 261204-qz4: a size delta may also be a truncation delta (edge-02, edge-07), and no other kind.
+    for id in SIZE_DELTAS {
+        assert!(
+            !REPLY_DELTAS.contains(&id)
+                && !REFUSAL_DELTAS.contains(&id)
+                && !PUSH_DELTAS.contains(&id),
+            "{id}: a size delta is in no reply, refusal or push list"
+        );
+    }
+    let size_and_truncation: BTreeSet<&str> = SIZE_DELTAS
+        .iter()
+        .copied()
+        .filter(|id| TRUNCATION_DELTAS.contains(id))
+        .collect();
+    assert_eq!(
+        size_and_truncation,
+        BTreeSet::from([
+            "poll_events--edge-02-installed-4200-char-path-empty-size-null-buildid",
+            "poll_events--edge-07-uninstalled-native-survivor-4200-char-path",
+        ]),
+        "the size deltas that are truncation deltas too"
+    );
+    let want: BTreeSet<String> = want
+        .into_iter()
+        .chain(SIZE_DELTAS.iter().map(|s| s.to_string()))
+        .collect();
+    assert_eq!(delta_ids("poll_events"), want);
+    let cases: BTreeSet<String> = slice_cases("poll_events")
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    let path = golden_dir("poll_events").join("deltas.json");
+    let deltas: Value =
+        serde_json::from_slice(&std::fs::read(&path).expect("read deltas.json")).expect("parse");
+    for id in TRUNCATION_DELTAS
+        .iter()
+        .chain(REPLY_DELTAS.iter())
+        .chain(REFUSAL_DELTAS.iter())
+        .chain(PUSH_DELTAS.iter())
+        .chain(SIZE_DELTAS.iter())
+    {
+        assert!(
+            cases.contains(*id),
+            "deltas.json names a case that does not exist: {id}"
+        );
+        let reason = deltas[*id].as_str().unwrap_or_default();
+        assert!(reason.len() > 100, "{id}: a delta carries its reason");
+    }
+    for id in SIZE_DELTAS {
+        assert!(
+            deltas[id]
+                .as_str()
+                .unwrap_or_default()
+                .contains("261204-qz4"),
+            "{id}: a size delta's reason names quick 261204-qz4"
+        );
+    }
 }
 
 fn native(path: &str) -> InstallFields {
@@ -371,6 +743,88 @@ async fn an_event_for_an_app_the_library_does_not_hold_changes_nothing() {
         vec![serde_json::json!({"appName": "999", "runner": "steam", "status": "done"})]
     );
     assert_eq!(fx.file_text("steam_library").expect("file"), before);
+}
+
+/// Quick 261204-nnf: a forced-Windows clear for an app the library does not hold clears the flag and pushes nothing.
+#[tokio::test]
+async fn a_forced_windows_clear_for_an_app_the_library_does_not_hold_pushes_nothing() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&[], Some(PINNED_NOW_MS));
+    fx.seed_metadata(&[(
+        "1000".to_string(),
+        parse_text(
+            r#"{"art_cover":"","art_square":"","extra":{"reqs":[]},"forcedWindowsViaBottle":true}"#,
+        ),
+    )]);
+    let owner = fx.open(tokio::runtime::Handle::current());
+    let rev = owner.rev();
+    let clear = || StateEvent::ForcedWindowsViaBottleCleared {
+        app_id: "1000".into(),
+    };
+
+    owner.apply(clear()).await;
+    assert!(owner.flush(Duration::from_secs(10)));
+    assert_eq!(
+        owner
+            .metadata_entry("1000")
+            .and_then(|m| m.get("forcedWindowsViaBottle").cloned()),
+        Some(Json::Bool(false)),
+        "the flag is cleared"
+    );
+    assert!(fx.recording.take_emits().is_empty(), "nothing is pushed");
+    assert!(fx.recording.take_frames().is_empty(), "no frame is sent");
+    assert_eq!(owner.rev(), rev, "the rev did not move");
+    assert!(owner.get("1000").is_none(), "no entry is fabricated");
+
+    let meta = fx.file_text("steam_metadata");
+    owner.apply(clear()).await;
+    assert!(owner.flush(Duration::from_secs(10)));
+    assert_eq!(
+        fx.file_text("steam_metadata"),
+        meta,
+        "a second clear writes nothing"
+    );
+    assert!(fx.recording.take_emits().is_empty(), "and pushes nothing");
+}
+
+/// Quick 261204-5kw: an `installed` event for an app the library does not hold changes nothing, so it asks
+/// the poll for no Mach-O probe, whose verdict would write `steam_metadata` and start the i386 prompt for it.
+#[tokio::test]
+async fn an_installed_event_for_an_app_the_library_does_not_hold_asks_for_no_mac_arch_check() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+    let owner = fx.open(tokio::runtime::Handle::current());
+    let before = fx.file_text("steam_library").expect("seeded file");
+    let rev = owner.rev();
+    let installed = |app_id: &str| {
+        event_of(&parse_text(&format!(
+            r#"{{"kind":"installed","appId":"{app_id}","seq":1,"source":"native","installPath":"/fake/p","sizeOnDisk":"1048576","buildid":"100"}}"#
+        )))
+    };
+
+    let outcome = owner.apply(installed("999")).await;
+    assert!(
+        !outcome.mac_arch_check,
+        "no Mach-O check for an app the library does not hold"
+    );
+    assert_eq!(outcome.title, "");
+    assert!(fx.recording.take_emits().is_empty(), "nothing is pushed");
+    assert!(fx.recording.take_frames().is_empty(), "no frame");
+    assert!(fx.recording.take_reports().is_empty(), "no report");
+    assert_eq!(owner.rev(), rev, "the rev did not move");
+    assert!(owner.flush(Duration::from_secs(10)));
+    assert_eq!(owner.persist_writes(), 0);
+    assert_eq!(fx.file_text("steam_library").expect("file"), before);
+    assert_eq!(fx.file_text("steam_metadata"), None, "no metadata written");
+
+    // Control: the same event on the same Mac host for a held entry asks for the check and pushes it.
+    let outcome = owner.apply(installed("1000")).await;
+    assert!(outcome.mac_arch_check, "a held native entry is checked");
+    let emits = fx.recording.take_emits();
+    assert_eq!(
+        emits.iter().map(|(c, _)| c.as_str()).collect::<Vec<_>>(),
+        ["pushGameToLibrary"]
+    );
 }
 
 /// D-05: the entry is pushed by the time `apply` returns, whether or not the future is ever polled, so the

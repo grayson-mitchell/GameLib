@@ -139,8 +139,9 @@ export async function readAcfState(
  * unreadable or unparseable sibling ACF, or an unreadable/over-cap
  * directory, is reported as the `<unknown>` conflict rather than ignored
  * (WR-02): this list gates a recursive delete, so "could not read" must not
- * mean "no conflict". Comparison is case-sensitive and exact, matching the way
- * `installRoot` itself is built (`join(commonRoot, installdirSegment)`).
+ * mean "no conflict". Names are compared by the platform's rule (case and
+ * Unicode form ignored on macOS and Windows, exact elsewhere) and then by the
+ * directory each one is on disk, so two spellings of one folder are a conflict.
  *
  * Exported for unit testing.
  */
@@ -236,6 +237,8 @@ export type RemoveCopyResult =
       reason: string
       /** Set when gamelib-safety refused (Phase 82, D-16); absent for Phase 80's own refusals. */
       safety?: { reason: RemovalReason; otherKey?: string }
+      /** quick 261203-7g0: set when a delete errored, so files may already be gone; absent for a guard refusal. */
+      deleteFailed?: true
     }
 
 /**
@@ -387,7 +390,8 @@ async function removeCopyViaRust(
     return {
       status: 'refused',
       source,
-      reason: typeof res.reason === 'string' ? res.reason : 'refused'
+      reason: typeof res.reason === 'string' ? res.reason : 'refused',
+      ...(res.deleteFailed === true ? { deleteFailed: true as const } : {})
     }
   }
   logInfo(

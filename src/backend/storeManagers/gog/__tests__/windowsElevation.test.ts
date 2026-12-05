@@ -19,19 +19,21 @@ import { initHeadless } from 'backend/logger'
 import type { SpawnAsync } from 'backend/spawnAsync'
 import { createRunnerSpawnAsync } from 'backend/testUtils/runnerSpawnAsync'
 import { createRealRunner } from 'backend/testUtils/realRunner'
-import { toPowerShellLiteral } from 'backend/utils/powershellLiteral'
+import {
+  powershellCommandArgs,
+  toPowerShellLiteral,
+  toPowerShellPathLiteral,
+  toWindowsArgument
+} from 'backend/utils/powershellLiteral'
 import {
   MAX_BATCH_STATEMENT_CHARS,
   batchStatement,
   elevatedStartProcessArgs,
   gogUninstallerSwitches,
   gogUninstallStep,
-  powershellCommandArgs,
   runElevatedSteps,
   runElevatedStepsWithRetry,
   startProcessStatement,
-  toPowerShellPathLiteral,
-  toWindowsArgument,
   type ElevatedStep
 } from '../windowsElevation'
 

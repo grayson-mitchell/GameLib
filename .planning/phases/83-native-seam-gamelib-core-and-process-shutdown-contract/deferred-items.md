@@ -6,6 +6,7 @@ Out of scope for 83-02 (verified failing with the same set before any 83-02 chan
 
 - `gamelib-steampoll` `tests/adoption.rs`: `on_windows_a_changed_steam_pid_is_never_adopted` fails when the real Steam client is running locally (the Windows live path observes the real process; expected `None`, got `Some(true)`).
 - `gamelib-steampoll-cli`: `every_shipped_timeline_replays`, `replay_of_grace_expiry_is_non_empty_and_deterministic`, `replay_strips_temp_paths_and_seq`, `replay_renders_notifications_through_the_catalog`, `rust_replay_equals_frozen_ts_streams_except_ledgered_records` fail with `tempdir: Access is denied (os error 5) at C:\Windows\.tmpXXXX` (the replay runner resolves a temp dir under `C:\Windows`).
+  - Resolved 2026-12-04 by quick 261204-l6u (commit 20ac345d7). The tests cleared the CLI's environment, so Windows resolved the temp dir to the Windows directory. They now pass `TEMP`, `TMP` and `SystemRoot` back on Windows (`tests/support/cleared_env.rs`).
 
 Both look like local-environment issues (CI legs are clean runners). Worth a todo if they recur on a clean Windows box.
 
