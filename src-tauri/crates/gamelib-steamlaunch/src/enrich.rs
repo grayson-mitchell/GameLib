@@ -19,14 +19,16 @@
 //!
 //! Writes (D-17). The `steam_metadata` entry is written through [`MetadataWrite`], a compare-and-set on the
 //! store the owner reads (the Refresh's `set_if_unchanged` precedent): a merge built from an entry a
-//! concurrent writer changed is stale and re-runs, as the TS stale check did. The library entry is written
-//! only through the owner's `steamlib_apply_enrichment` field-group op, never directly.
+//! concurrent writer changed is stale and is merged again from the fetched store details onto the entries
+//! there now, up to [`MERGE_ATTEMPTS`] times (quick 261205-vgs; the TS ran the whole fetch again). The
+//! library entry is written only through the owner's `steamlib_apply_enrichment` field-group op, never
+//! directly.
 //!
 //! The recorded behaviour is kept, quirks included (90.2-04's D-18 list, 14 to 19): an appId outside u32
 //! is fetched, a sequential fetch calls the store again, a malformed apply reply leaves the metadata entry
-//! written, two stale merges give up, and the capture wait is checked on a 100 ms tick against a 15 s
-//! bound read from [`Clock`](crate::ports::Clock), so a fetch landing at 14 999 or 15 000 ms is captured and one at 15 001 ms
-//! is not.
+//! written, and the capture wait is checked on a 100 ms tick against a 15 s bound read from
+//! [`Clock`](crate::ports::Clock), so a fetch landing at 14 999 or 15 000 ms is captured and one at
+//! 15 001 ms is not. Quirk 17 is fixed (quick 261205-vgs): a stale merge no longer fetches again.
 //!
 //! Secret hygiene (T-28-04): a failure is logged as its reason code and the appId, never a reply body.
 
@@ -38,6 +40,9 @@ use gamelib_info::cache_view::js_date_string;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_knownfix::reader::read_known_fixes;
 use gamelib_knownfix::types::Runner;
+use gamelib_steamcm::refresh::meta_entry::SteamMetadataEntry;
+use gamelib_steamcm::refresh::store_enrich_result;
+use gamelib_steamcm::refresh::store_http::StoreDetails;
 use gamelib_store::host::{CasOutcome, Origin, Store};
 use gamelib_store::json::Json;
 use serde::Deserialize;
@@ -54,8 +59,11 @@ pub const MAX_CONCURRENT_METADATA_FETCHES: usize = 5;
 /// The capture wait's poll tick (the TS `setTimeout(resolve, 100)`).
 pub const CAPTURE_POLL_TICK: Duration = Duration::from_millis(100);
 
-/// `ENRICH_ATTEMPTS`: how many times one enrichment re-runs after a concurrent metadata write.
-const ENRICH_ATTEMPTS: usize = 2;
+/// How many times one fetched enrichment is merged and compare-and-set written before it gives up. The
+/// first attempt writes the store reply's own merge; each later attempt re-merges the fetched store
+/// details onto the entries read again under the capture lock (quick 261205-vgs; the TS-era loop ran the
+/// whole fetch again, twice; quirk 17). It counts merges, not fetches: one enrichment is one store call.
+const MERGE_ATTEMPTS: usize = 4;
 
 /// The frontend channel the background-sync indicator listens on.
 const SYNCING_CHANNEL: &str = "steamMetadataSyncing";
@@ -178,7 +186,8 @@ pub enum Fetch {
     Joined,
     /// The appId is not numeric (T-06-01): nothing was fetched.
     Refused,
-    /// This call ran the fetch to its end (written, stale twice, no data or a failure, each logged).
+    /// This call ran the fetch to its end (written, stale past the merge bound, no data or a failure, each
+    /// logged).
     Settled,
 }
 
@@ -301,14 +310,17 @@ pub struct Enricher {
     capture: Gate,
 }
 
-/// How one `enrichOnce` ended.
-enum Once {
-    Settled,
-    Stale,
+/// One store call's merge, ready to write: the metadata entry read before the fetch (the first
+/// compare-and-set's `expected`), the store reply's merged entry and game, and its raw `details`.
+struct Fetched {
+    snapshot: Option<Value>,
+    entry: Map<String, Value>,
+    game: Map<String, Value>,
+    details: Option<Value>,
 }
 
-/// The `steamcm_store_enrich` reply (`{ ok, kind }` or `{ ok, result: { kind, entry, game } }`), parsed
-/// typed: a reply that does not parse proceeds uncaptured, as a failed one does (T-90.2-19).
+/// The `steamcm_store_enrich` reply (`{ ok, kind }` or `{ ok, result: { kind, entry, game, details } }`),
+/// parsed typed: a reply that does not parse proceeds uncaptured, as a failed one does (T-90.2-19).
 #[derive(Deserialize)]
 struct StoreReply {
     ok: bool,
@@ -325,6 +337,10 @@ struct StoreResult {
     entry: Option<Map<String, Value>>,
     #[serde(default)]
     game: Option<Map<String, Value>>,
+    /// The fetched store details (the `steamcm_store_appdetails` shape), kept raw and read into
+    /// `StoreDetails` only on a re-merge, so details that do not parse cannot fail the first merge.
+    #[serde(default)]
+    details: Option<Value>,
 }
 
 /// `NUMERIC_APP_ID` (`/^\d+$/`): any run of ASCII digits, so an appId outside u32 passes (quirk 14).
@@ -489,21 +505,12 @@ impl Enricher {
         Fetch::Settled
     }
 
-    /// `enrichViaRust`: a merge that went stale during the fetch re-runs once on the library entry there
-    /// now; a second stale merge gives up and leaves the concurrent writer's entry (quirk 17).
+    /// `enrichViaRust`: one store call, then its merge written. A merge that goes stale is merged again
+    /// from the fetched details onto the entries there now, without fetching again (quick 261205-vgs).
     fn enrich_via_rust(&self, ctx: &LaunchCtx, app_id: &str, current: &Value) {
-        let mut game = current.clone();
-        for _ in 0..ENRICH_ATTEMPTS {
-            match self.enrich_once(ctx, app_id, &game) {
-                Once::Settled => return,
-                Once::Stale => {
-                    game = ctx.owner.entry(app_id).unwrap_or_else(|| current.clone());
-                }
-            }
+        if let Some(fetched) = self.fetch_once(ctx, app_id, current) {
+            self.merge_and_write(ctx, app_id, current, fetched);
         }
-        log::warn!(
-            "Steam metadata for appId {app_id} kept changing during the fetch; left for the next enrichment"
-        );
     }
 
     /// The store call, bounded by [`METADATA_FETCH_TIMEOUT`] (the port's own bound) and raced against the
@@ -532,9 +539,9 @@ impl Enricher {
         }
     }
 
-    /// `enrichOnce`: one fetch and merge. The merge is written only if the entry read before the fetch is
-    /// unchanged, under the platform-capture lock; a concurrent write reads `Stale`.
-    fn enrich_once(&self, ctx: &LaunchCtx, app_id: &str, current: &Value) -> Once {
+    /// The fetch half of `enrichOnce`: reads the entry, asks the store op to fetch and merge, and settles
+    /// every failure (logged) as `None`, as does a reply with no data.
+    fn fetch_once(&self, ctx: &LaunchCtx, app_id: &str, current: &Value) -> Option<Fetched> {
         let snapshot = ctx.owner.metadata(app_id);
         let known_fix_mac32 = self.known_fix_says_mac32(ctx, app_id, snapshot.as_ref());
         let args = json!({
@@ -547,50 +554,98 @@ impl Enricher {
             Ok(reply) => reply,
             Err(reason) => {
                 log::warn!("Steam metadata fetch failed for appId {app_id}: {reason}");
-                return Once::Settled;
+                return None;
             }
         };
         let reply: StoreReply = match serde_json::from_value(reply) {
             Ok(reply) => reply,
             Err(_) => {
                 log::warn!("Steam metadata fetch failed for appId {app_id}: malformed reply");
-                return Once::Settled;
+                return None;
             }
         };
         if !reply.ok {
             let kind = reply.kind.as_deref().unwrap_or("error");
             log::warn!("Steam metadata fetch failed for appId {app_id}: {kind}");
-            return Once::Settled;
+            return None;
         }
         let Some(StoreResult {
             kind,
             entry: Some(entry),
             game: Some(game),
+            details,
         }) = reply.result
         else {
-            return Once::Settled;
+            return None;
         };
         if kind == "noData" {
-            return Once::Settled;
+            return None;
         }
+        Some(Fetched {
+            snapshot,
+            entry,
+            game,
+            details,
+        })
+    }
 
+    /// The write half: under the platform-capture lock (taken once), compare-and-set the merge against the
+    /// entry it was built from. A stale write re-reads the metadata and library entries, re-merges the
+    /// fetched details onto them and tries again, up to [`MERGE_ATTEMPTS`] merges; the written merge's
+    /// game goes to the owner. CPU-only: no store call, wait, thread or timer, on the fetching thread under
+    /// the registrant [`Self::fetch_metadata_if_needed`] holds.
+    fn merge_and_write(&self, ctx: &LaunchCtx, app_id: &str, current: &Value, fetched: Fetched) {
+        let Fetched {
+            snapshot,
+            mut entry,
+            mut game,
+            details,
+        } = fetched;
         let Some(_lock) = self.lock_capture(ctx) else {
-            return Once::Settled;
+            return;
         };
-        match self.metadata.set_if_unchanged(
-            app_id,
-            snapshot.as_ref(),
-            Value::Object(entry),
-            ctx.clock.now_ms(),
-        ) {
-            Ok(true) => {}
-            Ok(false) => return Once::Stale,
-            Err(reason) => {
-                log::warn!("Steam metadata write failed for appId {app_id}: {reason}");
-                return Once::Settled;
+        // The raw entry read, never a re-serialised one: the store compares exact JSON.
+        let mut expected = snapshot;
+        for attempt in 1..=MERGE_ATTEMPTS {
+            match self.metadata.set_if_unchanged(
+                app_id,
+                expected.as_ref(),
+                Value::Object(entry),
+                ctx.clock.now_ms(),
+            ) {
+                Ok(true) => {
+                    self.apply_enrichment(ctx, app_id, game);
+                    return;
+                }
+                Ok(false) if attempt == MERGE_ATTEMPTS => break,
+                Ok(false) => {
+                    let fresh = ctx.owner.metadata(app_id);
+                    let game_now = ctx.owner.entry(app_id).unwrap_or_else(|| current.clone());
+                    match self.remerge(ctx, app_id, fresh.as_ref(), &game_now, details.as_ref()) {
+                        Ok((e, g)) => {
+                            entry = e;
+                            game = g;
+                            expected = fresh;
+                        }
+                        Err(code) => {
+                            log::warn!("Steam metadata merge failed for appId {app_id}: {code}");
+                            return;
+                        }
+                    }
+                }
+                Err(reason) => {
+                    log::warn!("Steam metadata write failed for appId {app_id}: {reason}");
+                    return;
+                }
             }
         }
-        // The owner merges the owner_meta keys into the entry it holds now and pushes it (D-10, D-17).
+        log::warn!(
+            "Steam metadata for appId {app_id} kept changing during the fetch; left for the next enrichment"
+        );
+    }
+
+    /// The owner merges the owner_meta keys into the entry it holds now and pushes it (D-10, D-17).
+    fn apply_enrichment(&self, ctx: &LaunchCtx, app_id: &str, game: Map<String, Value>) {
         match ctx
             .owner
             .apply_enrichment(json!({ "appId": app_id, "game": Value::Object(game) }))
@@ -603,7 +658,47 @@ impl Enricher {
                 log::warn!("Steam metadata apply failed for appId {app_id}: {reason}");
             }
         }
-        Once::Settled
+    }
+
+    /// Merges the fetched store `details` onto `cached` (the metadata entry there now) and `current` (the
+    /// library entry), through steamcm's [`store_enrich_result`], the function the store op builds its
+    /// reply with, so a re-merge is exactly what the store op would answer for those entries. The
+    /// known-fix check is worked out again against `cached`: a Mach-O verify landing in between flips it.
+    /// An `Err` is a fixed reason code (T-28-04: never a reply, details or entry).
+    ///
+    /// [`store_enrich_result`]: gamelib_steamcm::refresh::store_enrich_result
+    fn remerge(
+        &self,
+        ctx: &LaunchCtx,
+        app_id: &str,
+        cached: Option<&Value>,
+        current: &Value,
+        details: Option<&Value>,
+    ) -> Result<(Map<String, Value>, Map<String, Value>), &'static str> {
+        let details = details.ok_or("steamlaunch:no-store-details")?;
+        let details: StoreDetails =
+            serde_json::from_value(details.clone()).map_err(|_| "steamlaunch:bad-store-details")?;
+        let parsed: Option<SteamMetadataEntry> = cached
+            .map(|c| serde_json::from_value(c.clone()))
+            .transpose()
+            .map_err(|_| "steamlaunch:bad-metadata-entry")?;
+        let known_fix_mac32 = self.known_fix_says_mac32(ctx, app_id, cached);
+        let result = store_enrich_result(
+            app_id,
+            parsed.as_ref(),
+            current,
+            &details,
+            known_fix_mac32,
+            ctx.clock.now_ms() as i64,
+        );
+        match serde_json::from_value::<StoreResult>(result) {
+            Ok(StoreResult {
+                entry: Some(entry),
+                game: Some(game),
+                ..
+            }) => Ok((entry, game)),
+            _ => Err("steamlaunch:remerge-no-data"),
+        }
     }
 
     /// `ensurePlatformsCaptured`: on macOS, seeds the known-fix `mac_arch` first, returns at once when the

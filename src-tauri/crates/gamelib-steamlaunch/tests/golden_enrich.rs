@@ -103,6 +103,28 @@ impl World {
         Value::Object(locked(&self.metadata).clone())
     }
 
+    /// A concurrent Refresh's n-th write: the metadata entry's `art_cover` becomes `refresh-<n>.jpg` (from
+    /// `{}` when absent), and the unmodelled `refresh: n` is set on it and on the library entry when one
+    /// exists. `enrich_entry` carries the mark (the entry's `rest`, the game's `current`), so a re-merge
+    /// shows which write it was built on. Takes each lock in turn; never call it holding `metadata`.
+    fn concurrent_write(&self, app_id: &str) {
+        let n = {
+            let mut refreshes = locked(&self.refreshes);
+            *refreshes += 1;
+            *refreshes
+        };
+        {
+            let mut metadata = locked(&self.metadata);
+            let mut entry = metadata.get(app_id).cloned().unwrap_or_else(|| json!({}));
+            entry["art_cover"] = json!(format!("https://oracle.invalid/{app_id}/refresh-{n}.jpg"));
+            entry["refresh"] = json!(n);
+            metadata.insert(app_id.to_string(), entry);
+        }
+        if let Some(entry) = locked(&self.library).get_mut(app_id) {
+            entry["refresh"] = json!(n);
+        }
+    }
+
     /// Waits until every live fetch thread is held in a store call or queued behind a slot or the
     /// capture lock. Panics past [`REST_LIMIT`].
     fn settle(&self) {
@@ -246,20 +268,16 @@ impl StoreEnrich for WorldStore {
             .unwrap_or_default()
             .to_string();
         let recorded = world.scripted.enrich(args, bound);
-        {
+        let write = {
             let mut left = locked(&world.writes_left);
-            if *left > 0 {
+            let write = *left > 0;
+            if write {
                 *left -= 1;
-                let mut refreshes = locked(&world.refreshes);
-                *refreshes += 1;
-                let mut metadata = locked(&world.metadata);
-                let mut entry = metadata.get(&app_id).cloned().unwrap_or_else(|| json!({}));
-                entry["art_cover"] = json!(format!(
-                    "https://oracle.invalid/{app_id}/refresh-{}.jpg",
-                    *refreshes
-                ));
-                metadata.insert(app_id.clone(), entry);
             }
+            write
+        };
+        if write {
+            world.concurrent_write(&app_id);
         }
         if !world.hold {
             return recorded;
