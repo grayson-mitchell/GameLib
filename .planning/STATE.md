@@ -6,10 +6,10 @@ current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
 stopped_at: Completed 90.2-27-PLAN.md
-last_updated: "2026-12-05T09:33:46.272Z"
+last_updated: "2026-12-05T10:22:06.445Z"
 last_activity: 2026-12-05
 last_activity_desc: Phase 90.2 execution started
-state_head: 2af6af13000688f20babb9812bcc1304f2a4ae38
+state_head: 2871186a45de6a87cea35f827a4ff4c42789141e
 progress:
   total_phases: 26
   completed_phases: 23
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
 Plan: 28 of 29
 Status: Ready to execute
-Last activity: 2026-12-05 - Completed quick task 261205-ugd: Retire the bundled Steam bridge knownBad list
+Last activity: 2026-12-05 - Completed quick task 261205-vgs: Steam enrich: fetch once, retry only the merge on stale
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1894,6 +1894,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261205-fmk | Add token-economy rules to CLAUDE.md: scoped executor context and filtered test output | 2026-12-05 | 399249f37 | — | [261205-fmk-add-token-economy-rules-to-claude-md-sco](./quick/261205-fmk-add-token-economy-rules-to-claude-md-sco/) |
 | 261205-u22 | Steam Stop answers failed when its SIGKILL cannot reach a survivor (EPERM probe-alive case) | 2026-12-05 | df5c28540 | — | [261205-u22-steam-stop-report-a-pid-whose-sigkill-fa](./quick/261205-u22-steam-stop-report-a-pid-whose-sigkill-fa/) |
 | 261205-ugd | Retire the bundled Steam bridge knownBad list (known-bad = drm-wrapped only) | 2026-12-05 | 2af6af130 | — | [261205-ugd-retire-the-bundled-steam-bridge-knownbad](./quick/261205-ugd-retire-the-bundled-steam-bridge-knownbad/) |
+| 261205-vgs | Steam enrich: fetch once, retry only the merge on stale | 2026-12-05 | 2871186a4 | — | [261205-vgs-steam-enrich-fetch-once-retry-only-the-m](./quick/261205-vgs-steam-enrich-fetch-once-retry-only-the-m/) |
 
 ## Deferred Items
 
