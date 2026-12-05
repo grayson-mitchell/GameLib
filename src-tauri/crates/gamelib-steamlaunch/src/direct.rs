@@ -1315,13 +1315,16 @@ mod tests {
 
     #[test]
     fn inside_is_strictly_below_the_root_and_never_relative() {
-        let root = Path::new("/games/Oracle Game");
+        // An absolute root on this host: `/games` is not absolute on Windows.
+        let base = if cfg!(windows) { "C:/games" } else { "/games" };
+        let root = PathBuf::from(format!("{base}/Oracle Game"));
+        let root = root.as_path();
         assert!(is_inside(
             root,
-            "/games/Oracle Game/Oracle Game.app/Contents"
+            &format!("{base}/Oracle Game/Oracle Game.app/Contents")
         ));
-        assert!(!is_inside(root, "/games/Oracle Game"));
-        assert!(!is_inside(root, "/games/Oracle Game/../Other/x"));
+        assert!(!is_inside(root, &format!("{base}/Oracle Game")));
+        assert!(!is_inside(root, &format!("{base}/Oracle Game/../Other/x")));
         assert!(!is_inside(root, "Oracle Game.app/Contents"));
     }
 

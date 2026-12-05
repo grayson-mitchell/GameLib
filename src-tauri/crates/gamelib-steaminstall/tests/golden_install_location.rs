@@ -122,6 +122,25 @@ fn slashes(value: Value) -> Value {
     }
 }
 
+/// `<HOME>` for the profile's path as [`slashes`] spells it: on Windows the path-valued fields were
+/// rewritten with `/` before [`FakeHome::normalise`] looked for the profile's `\`-separated path.
+fn home_token(home: &FakeHome, value: &Value) -> Value {
+    if !cfg!(windows) {
+        return value.clone();
+    }
+    let slashed = home.text().replace('\\', "/");
+    match value {
+        Value::String(s) => Value::String(s.replace(&slashed, HOME_TOKEN)),
+        Value::Array(items) => Value::Array(items.iter().map(|v| home_token(home, v)).collect()),
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(k, v)| (k.clone(), home_token(home, v)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
 /// [`slashes`] over the path-valued members of a library target or an install target.
 fn path_fields(mut value: Value) -> Value {
     if let Value::Array(items) = value {
@@ -219,7 +238,7 @@ fn replay(case: &Case) -> Vec<String> {
     for (index, step) in case.steps().iter().enumerate() {
         match run_step(case, &home, step) {
             Ok(result) => {
-                let result = home.normalise(&result);
+                let result = home_token(&home, &home.normalise(&result));
                 if &result != step.result() {
                     problems.push(format!(
                         "{} step {index} ({}): the Rust answered {result}, the recording says {}",

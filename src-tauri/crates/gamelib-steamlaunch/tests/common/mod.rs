@@ -395,10 +395,10 @@ impl FakeHome {
         map_strings(value, &|s| self.expand_text(s))
     }
 
-    /// Every string in `value` with this profile's path replaced by `<HOME>`.
+    /// Every string in `value` with this profile's path replaced by `<HOME>` (see [`home_relative`]).
     pub fn normalise(&self, value: &Value) -> Value {
         let home = self.text();
-        map_strings(value, &|s| s.replace(&home, HOME_TOKEN))
+        map_strings(value, &|s| home_relative(s, &home))
     }
 
     /// The temp directory's handle, alive as long as the profile is used.
@@ -411,6 +411,21 @@ impl Default for FakeHome {
     fn default() -> Self {
         FakeHome::new()
     }
+}
+
+/// `s` with the profile's path `home` replaced by `<HOME>`. The recordings were made on a POSIX host,
+/// so a path under the profile is spelled with `/`; on Windows the Rust joins with `\`, so there a
+/// string holding the profile's path (in either spelling) has every separator turned to `/` first. A
+/// string that does not hold the profile's path is left as it is.
+fn home_relative(s: &str, home: &str) -> String {
+    if !cfg!(windows) {
+        return s.replace(home, HOME_TOKEN);
+    }
+    let slashed = home.replace('\\', "/");
+    if !s.contains(home) && !s.contains(&slashed) {
+        return s.to_string();
+    }
+    s.replace('\\', "/").replace(&slashed, HOME_TOKEN)
 }
 
 fn map_strings(value: &Value, f: &dyn Fn(&str) -> String) -> Value {
@@ -544,7 +559,7 @@ impl Scripted {
     }
 
     fn normalise(&self, value: &Value) -> Value {
-        map_strings(value, &|s| s.replace(&self.home_text, HOME_TOKEN))
+        map_strings(value, &|s| home_relative(s, &self.home_text))
     }
 
     /// Loads `step`'s recorded calls and sets the clock to its `atMs`. Call [`Scripted::finish`] for
@@ -611,7 +626,13 @@ impl Scripted {
             return Err(format!("scripted:{channel}:unrecorded"));
         };
         let want = Value::Array(next.args.clone());
-        if next.channel != channel || want != args {
+        // On Windows a profile path's separators differ from the recording's (see [`home_relative`]).
+        let differs = if cfg!(windows) {
+            self.normalise(&want) != self.normalise(&args)
+        } else {
+            want != args
+        };
+        if next.channel != channel || differs {
             let line = format!(
                 "{channel}: the next recorded call is {} with {}, the Rust made {channel} with {}",
                 next.channel,
