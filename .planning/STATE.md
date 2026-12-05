@@ -6,14 +6,14 @@ current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: verifying
 stopped_at: Completed 90.2-29-PLAN.md (live gate failed 3/6)
-last_updated: "2026-12-05T19:53:07.542Z"
+last_updated: "2026-12-05T20:15:18.906Z"
 last_activity: 2026-12-06
 last_activity_desc: 90.2-29 live gate failed 3/6; gap closure pending
-state_head: 6191e9a22239da2d7125ae1ab0a52580b1ea03b6
+state_head: 1efe4d8a113bd4d7a67b0515400db6c7628ef257
 progress:
   total_phases: 26
   completed_phases: 23
-  total_plans: 421
+  total_plans: 433
   completed_plans: 531
   percent: 88
 ---
@@ -76,7 +76,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 ## Current Position
 
-Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
+Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — READY TO EXECUTE
 Plan: 29 of 29
 Status: All 29 plans executed — live gate FAILED 3/6 (Gate (90.2): failed, D-12 not passed); gap closure needed before verification
 Last activity: 2026-12-06 - Completed quick task 261206-boy: Steam route verdict refuses an appId past u32 before any read
