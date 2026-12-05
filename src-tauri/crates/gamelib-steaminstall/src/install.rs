@@ -143,7 +143,8 @@ fn check_target_override(
 /// wrong shape is a refusal carrying an error, never a deferral to a setup prompt Rust did not send.
 struct ClientReady {
     ready: bool,
-    /// `needs-install` or `needs-launch` when not ready.
+    /// `needs-install` or `needs-launch` when not ready, or `invalid-app-id` for a non-numeric appId
+    /// (quick 261204-vzf, merged in 90.2-28), which is never a setup cause.
     status: &'static str,
     error: Option<String>,
 }
@@ -173,6 +174,7 @@ fn read_client_ready(reply: &Value) -> ClientReady {
     let status = match reply.get("status").and_then(Value::as_str) {
         Some("needs-install") => "needs-install",
         Some("needs-launch") => "needs-launch",
+        Some("invalid-app-id") => "invalid-app-id",
         _ => return unusable(error),
     };
     ClientReady {
@@ -185,19 +187,23 @@ fn read_client_ready(reply: &Value) -> ClientReady {
 impl ClientReady {
     /// The `InstallResult` a not-ready client ends the route with, or `None` when it is ready. A
     /// missing or never-launched client is a precondition, not a failure (quick 261027-tot): Rust
-    /// already sent the guided-setup prompt, so the install defers. A reported error stays an error.
+    /// already sent the guided-setup prompt, so the install defers. A reported error stays an error,
+    /// and so does `invalid-app-id` with or without an error text (quick 261204-vzf): only
+    /// `needs-install` and `needs-launch` with no error defer.
     fn refusal(&self, app_id: &str, route: &str) -> Option<Value> {
         if self.ready {
             return None;
         }
+        let setup_cause = matches!(self.status, "needs-install" | "needs-launch");
         Some(match &self.error {
-            None => {
+            None if setup_cause => {
                 log::info!(
                     "SteamGame: appId {app_id} Steam client not ready ({}); guided setup requested, deferring the {route}",
                     self.status
                 );
                 json!({ "status": "done", "deferredToSetup": true })
             }
+            None => error_result(format!("Steam client not ready for appId {app_id}")),
             Some(error) => error_result(error.clone()),
         })
     }
@@ -907,4 +913,58 @@ pub fn handoff_install(ctx: &InstallCtx, settings: &UpdateSettings, args: &Hando
 /// quick 261121-97s: Steam owns the download from here, so the queue must not log it as finished.
 fn handed_off() -> Value {
     json!({ "status": "done", "handedOffToSteam": true })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn refusal_of(reply: Value) -> Option<Value> {
+        read_client_ready(&reply).refusal("730", "install")
+    }
+
+    /// Quick 261204-vzf (merged in 90.2-28): a non-numeric appId has its own status word. With or
+    /// without an error text it ends the install as an error, never as a deferral to the guided setup.
+    #[test]
+    fn invalid_app_id_is_an_install_error_with_or_without_an_error_text() {
+        assert_eq!(
+            read_client_ready(&json!({ "status": "invalid-app-id", "ready": false })).status,
+            "invalid-app-id",
+            "the word is kept, not folded into needs-install"
+        );
+        assert_eq!(
+            refusal_of(json!({
+                "status": "invalid-app-id",
+                "ready": false,
+                "error": "Invalid appId: \"../x\""
+            })),
+            Some(json!({ "status": "error", "error": "Invalid appId: \"../x\"" }))
+        );
+        assert_eq!(
+            refusal_of(json!({ "status": "invalid-app-id", "ready": false })),
+            Some(json!({ "status": "error", "error": "Steam client not ready for appId 730" }))
+        );
+    }
+
+    #[test]
+    fn a_missing_or_unlaunched_client_with_no_error_still_defers_to_setup() {
+        for status in ["needs-install", "needs-launch"] {
+            assert_eq!(
+                refusal_of(json!({ "status": status, "ready": false })),
+                Some(json!({ "status": "done", "deferredToSetup": true })),
+                "{status}"
+            );
+        }
+        assert_eq!(
+            refusal_of(json!({ "status": "ready", "ready": true })),
+            None
+        );
+        // An unknown word still folds into a needs-install refusal carrying an error.
+        assert_eq!(
+            refusal_of(json!({ "status": "bogus", "ready": false })),
+            Some(json!({ "status": "error", "error": UNUSABLE_REPLY }))
+        );
+    }
 }
