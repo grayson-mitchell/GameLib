@@ -181,7 +181,7 @@ fn vet_spawn(argv: &[String], helper: Option<&Path>) -> Option<Spawn> {
     if words == PROCESS_TABLE {
         return Some(Spawn::ProcessTable);
     }
-    if FIXED_PROBES.iter().any(|probe| *probe == words.as_slice()) {
+    if FIXED_PROBES.contains(&words.as_slice()) {
         return Some(Spawn::Probe);
     }
     match words.as_slice() {
