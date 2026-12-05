@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
-stopped_at: Completed 90.2-40-PLAN.md
-last_updated: "2026-12-05T22:09:46.124Z"
+stopped_at: Completed 90.2-41-PLAN.md
+last_updated: "2026-12-05T22:15:33.890Z"
 last_activity: 2026-12-06
 last_activity_desc: Phase 90.2 execution started
-state_head: 062656c11e5e58734ebee9f30195dd81f7cd8765
+state_head: 0388cc5cd75659d01c43d81595b0242ea9e00fae
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
-Plan: 35 of 41
+Plan: 36 of 41
 Status: Ready to execute
 Last activity: 2026-12-06 - Completed quick task 261206-fdi: valveClient rejects symlink zip entries at the listing step
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -700,6 +700,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.2 P34 | 65min | 2 tasks | 12 files |
 | Phase 90.2 P35 | 40min | 2 tasks | 4 files |
 | Phase 90.2 P40 | 25min | 2 tasks | 2 files |
+| Phase 90.2 P41 | 25min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -1686,6 +1687,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.2]: 90.2-34: a direct launch's exit is followed (watch::start_follow, a shown watch in the shared WatchRegistry) instead of ending done at once; DirectHost.follow is an Option filled by Hosts::assemble
 - [Phase 90.2]: 90.2-35: Steam follows its steam_library snapshot at entry level; sync-idle reconcile stays removal-only so it cannot resurrect a follower-removed app
 - [Phase 90.2]: 90.2-40: INFO from gamelib_steamlaunch and gamelib_steaminstall is admitted under the default log level (ceiling Info, filtered per target in both bridges); exclusion list empty after the census
+- [Phase 90.2]: 90.2-41: a pgrep with no exit code ends the Restart Steam quit wait after 3 probes (ProbeFailed, no relaunch, record kept); a pgrep that ran and failed keeps the 30 s TS rule; renderer word stays quit-timeout
 
 ### Pending Todos
 
@@ -2128,8 +2130,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-05T22:00:13.118Z
-Stopped at: Completed 90.2-40-PLAN.md
+Last session: 2026-12-05T22:15:25.452Z
+Stopped at: Completed 90.2-41-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
