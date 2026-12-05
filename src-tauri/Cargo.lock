@@ -1891,7 +1891,7 @@ dependencies = [
 
 [[package]]
 name = "gamelib-shell"
-version = "0.11.0"
+version = "0.15.0"
 dependencies = [
  "block2",
  "dispatch2",
