@@ -254,7 +254,9 @@ describe('AppleWikiInfo bridge-route row refetch', () => {
       })
     /** Resolves call `index` (0-based) and flushes the resulting render. */
     const settle = async (index: number, verdict: SteamBridgeRouteVerdict) => {
-      act(() => resolvers[index](verdict))
+      const resolve = resolvers[index]
+      if (!resolve) throw new Error(`no bridge-route call ${index} to settle`)
+      act(() => resolve(verdict))
       await act(async () => {})
     }
     const { container } = await mount(clone(entry620))
