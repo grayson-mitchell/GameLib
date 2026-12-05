@@ -490,10 +490,7 @@
                 "label": "Namiesto toho použite klienta Steam pre Windows"
             },
             "knownBad": {
-                "doesNotRun": "nefunguje cez most",
-                "drmWrapped": "chránené DRM pod API Steamu",
-                "p2pRequired": "vyžaduje multiplayer peer-to-peer",
-                "win64Only": "iba 64-bitové"
+                "drmWrapped": "chránené DRM pod API Steamu"
             },
             "limited": {
                 "body": "Úspechy a cloudové uloženia sa pre túto hru cez most nesynchronizujú.",

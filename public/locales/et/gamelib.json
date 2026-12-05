@@ -455,10 +455,7 @@
                 "label": "Kasuta selle asemel Windowsi Steami klienti"
             },
             "knownBad": {
-                "doesNotRun": "ei tööta silla kaudu",
-                "drmWrapped": "kaitstud DRM-iga Steami API all",
-                "p2pRequired": "vajab peer-to-peer mitmikmängu",
-                "win64Only": "ainult 64-bitine"
+                "drmWrapped": "kaitstud DRM-iga Steami API all"
             },
             "limited": {
                 "body": "Saavutused ja pilvesalvestused ei sünkroonu selle mängu jaoks silla kaudu.",

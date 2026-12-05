@@ -476,10 +476,7 @@
                 "label": "Erabili Windows-eko Steam bezeroa horren ordez"
             },
             "knownBad": {
-                "doesNotRun": "ez du zubitik funtzionatzen",
-                "drmWrapped": "Steam-en APIaren azpian DRM bidez babestuta",
-                "p2pRequired": "peer-to-peer multijokalaria behar du",
-                "win64Only": "64 bit soilik"
+                "drmWrapped": "Steam-en APIaren azpian DRM bidez babestuta"
             },
             "limited": {
                 "body": "Lorpenak eta hodeiko gordetzeak ez dira sinkronizatzen joko honetarako zubiaren bidez.",

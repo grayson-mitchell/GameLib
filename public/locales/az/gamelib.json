@@ -476,10 +476,7 @@
                 "label": "Bunun əvəzinə Windows Steam klientindən istifadə edin"
             },
             "knownBad": {
-                "doesNotRun": "Körpü vasitəsilə işləmir",
-                "drmWrapped": "Steam API-sinin altında DRM ilə qorunur",
-                "p2pRequired": "Peer-to-peer çoxoyunçulu rejim tələb edir",
-                "win64Only": "Yalnız 64-bit"
+                "drmWrapped": "Steam API-sinin altında DRM ilə qorunur"
             },
             "limited": {
                 "body": "Nailiyyətlər və bulud saxlamaları bu oyun üçün körpü vasitəsilə sinxronlaşmır.",

@@ -1020,10 +1020,7 @@
                 "label": "Use the Windows Steam client instead"
             },
             "knownBad": {
-                "doesNotRun": "does not run through the bridge",
-                "drmWrapped": "protected by DRM below the Steam API",
-                "p2pRequired": "needs peer-to-peer multiplayer",
-                "win64Only": "64-bit only"
+                "drmWrapped": "protected by DRM below the Steam API"
             },
             "limited": {
                 "body": "Achievements and cloud saves do not sync for this game via the bridge.",

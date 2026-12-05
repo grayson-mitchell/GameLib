@@ -490,10 +490,7 @@
                 "label": "Namesto tega uporabite Windows odjemalec Steam"
             },
             "knownBad": {
-                "doesNotRun": "ne deluje prek mostu",
-                "drmWrapped": "zaščiteno z DRM pod API-jem Steam",
-                "p2pRequired": "zahteva večpredstavnostno igro peer-to-peer",
-                "win64Only": "samo 64-bitno"
+                "drmWrapped": "zaščiteno z DRM pod API-jem Steam"
             },
             "limited": {
                 "body": "Dosežki in shranjevanje v oblaku se za to igro prek mostu ne sinhronizirajo.",

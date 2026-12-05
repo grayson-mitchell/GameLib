@@ -483,10 +483,7 @@
                 "label": "Umjesto toga koristite Windows Steam klijent"
             },
             "knownBad": {
-                "doesNotRun": "ne radi preko mosta",
-                "drmWrapped": "zaštićeno DRM-om ispod Steam API-ja",
-                "p2pRequired": "zahtijeva peer-to-peer višeigru",
-                "win64Only": "samo 64-bitno"
+                "drmWrapped": "zaštićeno DRM-om ispod Steam API-ja"
             },
             "limited": {
                 "body": "Postignuća i spremanja u oblaku ne sinkroniziraju se za ovu igru putem mosta.",

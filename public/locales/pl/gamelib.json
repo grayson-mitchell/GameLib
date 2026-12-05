@@ -490,10 +490,7 @@
                 "label": "Użyj zamiast tego klienta Steam dla systemu Windows"
             },
             "knownBad": {
-                "doesNotRun": "nie działa przez most",
-                "drmWrapped": "chronione DRM poniżej API Steam",
-                "p2pRequired": "wymaga trybu wieloosobowego peer-to-peer",
-                "win64Only": "tylko 64-bitowe"
+                "drmWrapped": "chronione DRM poniżej API Steam"
             },
             "limited": {
                 "body": "Osiągnięcia i zapisy w chmurze nie synchronizują się dla tej gry przez most.",

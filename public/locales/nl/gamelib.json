@@ -476,10 +476,7 @@
                 "label": "Gebruik in plaats daarvan de Windows Steam-client"
             },
             "knownBad": {
-                "doesNotRun": "werkt niet via de brug",
-                "drmWrapped": "beschermd met DRM onder de API van Steam",
-                "p2pRequired": "vereist peer-to-peer multiplayer",
-                "win64Only": "alleen 64-bit"
+                "drmWrapped": "beschermd met DRM onder de API van Steam"
             },
             "limited": {
                 "body": "Prestaties en cloudopslagen worden voor dit spel niet gesynchroniseerd via de brug.",

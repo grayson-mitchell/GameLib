@@ -497,10 +497,7 @@
                 "label": "Implijit arval Steam Windows e lec'h-se"
             },
             "knownBad": {
-                "doesNotRun": "ne vont ket en-dro dre ar pont",
-                "drmWrapped": "gwarezet gant DRM dindan API Steam",
-                "p2pRequired": "ezhomm c'hoari lieswel peer-to-peer",
-                "win64Only": "64-bit hepken"
+                "drmWrapped": "gwarezet gant DRM dindan API Steam"
             },
             "limited": {
                 "body": "Ne sinkroniont ket an treuzwelusted hag ar enrolladennoù koumoul evit ar c'hoari-mañ dre ar pont.",

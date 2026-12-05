@@ -483,10 +483,7 @@
                 "label": "Usa invece il client Steam di Windows"
             },
             "knownBad": {
-                "doesNotRun": "non funziona tramite il bridge",
-                "drmWrapped": "protetto da DRM sotto l'API di Steam",
-                "p2pRequired": "richiede multiplayer peer-to-peer",
-                "win64Only": "solo 64 bit"
+                "drmWrapped": "protetto da DRM sotto l'API di Steam"
             },
             "limited": {
                 "body": "Gli obiettivi e i salvataggi cloud non si sincronizzano per questo gioco tramite il bridge.",

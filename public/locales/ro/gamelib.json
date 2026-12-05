@@ -483,10 +483,7 @@
                 "label": "Folosește în schimb clientul Steam pentru Windows"
             },
             "knownBad": {
-                "doesNotRun": "nu funcționează prin pod",
-                "drmWrapped": "protejat prin DRM sub API-ul Steam",
-                "p2pRequired": "necesită multiplayer peer-to-peer",
-                "win64Only": "doar 64 de biți"
+                "drmWrapped": "protejat prin DRM sub API-ul Steam"
             },
             "limited": {
                 "body": "Realizările și salvările în cloud nu se sincronizează pentru acest joc prin pod.",

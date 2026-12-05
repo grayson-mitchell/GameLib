@@ -476,10 +476,7 @@
                 "label": "Usa o cliente de Steam de Windows no seu lugar"
             },
             "knownBad": {
-                "doesNotRun": "non funciona a través da ponte",
-                "drmWrapped": "protexido con DRM por debaixo da API de Steam",
-                "p2pRequired": "precisa multixogador de igual a igual",
-                "win64Only": "só 64 bits"
+                "drmWrapped": "protexido con DRM por debaixo da API de Steam"
             },
             "limited": {
                 "body": "Os logros e as gardas na nube non se sincronizan para este xogo a través da ponte.",

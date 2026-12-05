@@ -476,10 +476,7 @@
                 "label": "Gunakan klien Steam Windows sebagai gantinya"
             },
             "knownBad": {
-                "doesNotRun": "tidak berjalan melalui jembatan",
-                "drmWrapped": "dilindungi oleh DRM di bawah API Steam",
-                "p2pRequired": "membutuhkan multiplayer peer-to-peer",
-                "win64Only": "hanya 64-bit"
+                "drmWrapped": "dilindungi oleh DRM di bawah API Steam"
             },
             "limited": {
                 "body": "Pencapaian dan penyimpanan cloud tidak disinkronkan untuk game ini melalui jembatan.",
