@@ -1392,7 +1392,7 @@ Plans:
   3. The route verdict is Rust; the thin TS router branches only between bridge TS and Rust shims, and each bridge branch is a schedule row deleted in 95/96/97 (D-04/D-05)
   4. `games.ts`, `gameLaunch`, `steamLaunchWatch`, `directLaunch/`, `macSteam*`, the 90.1 interim route shells (`installRouteShell.ts`, `uninstallRouteShell.ts`) and the remaining non-bridge Steam TS shims and their sidecar registrations are deleted in this phase; no mirror row or shim with only non-bridge callers remains (D-07/D-08)
 
-**Plans:** 33/41 plans executed in 13 waves; planned 2026-12-04 (`f52e28a2f`; user rulings 3 to 8 in `90-CONTEXT.md`'s 90.2 plan-time rulings, the executed reschedules and deviations in its 90.2 execution amendments); 90.2-28 cut the signed v0.15.0 draft; 90.2-29 ran the live gate on it: Gate (90.2): failed (3/6 passed, 3 issue), D-12 not passed, six gaps filed for a gap-closure plan (`90.2-HUMAN-UAT.md` `## Gaps`); gap closure: 12 more plans (90.2-30 to 90.2-41) in 4 gap waves, 0/12 executed
+**Plans:** 34/41 plans executed in 13 waves; planned 2026-12-04 (`f52e28a2f`; user rulings 3 to 8 in `90-CONTEXT.md`'s 90.2 plan-time rulings, the executed reschedules and deviations in its 90.2 execution amendments); 90.2-28 cut the signed v0.15.0 draft; 90.2-29 ran the live gate on it: Gate (90.2): failed (3/6 passed, 3 issue), D-12 not passed, six gaps filed for a gap-closure plan (`90.2-HUMAN-UAT.md` `## Gaps`); gap closure: 12 more plans (90.2-30 to 90.2-41) in 4 gap waves, 0/12 executed
 
 Plans:
 **Wave 1**
@@ -1457,7 +1457,7 @@ Gap closure (12 plans in 4 waves, planned 2026-12-06 from `90.2-VERIFICATION.md`
 - [x] 90.2-31-PLAN.md — GW1: native reads off the blocking pool (`on_plain_thread`) and the audit of every Steam native read (G-90.2-1-HELPER restart half, shell side)
 - [x] 90.2-34-PLAN.md — GW1: the direct-launch hand-off follow, launch and watch lines (G-90.2-4-WATCH)
 - [x] 90.2-35-PLAN.md — GW1: Refresh traced end to end and the Steam library following its snapshot (G-90.2-X-REFRESH)
-- [ ] 90.2-40-PLAN.md — GW1: steamlaunch/steaminstall INFO reaches gamelib.log on a release build, and the INFO census (G-90.2-4-WATCH)
+- [x] 90.2-40-PLAN.md — GW1: steamlaunch/steaminstall INFO reaches gamelib.log on a release build, and the INFO census (G-90.2-4-WATCH)
 - [ ] 90.2-41-PLAN.md — GW1: a loud runtime-safe ProcSpawner and Restart Steam now's probe failure bounded (G-90.2-1-HELPER restart half, crate side)
 
 **Gap wave 2** *(blocked on Gap wave 1 completion)*
