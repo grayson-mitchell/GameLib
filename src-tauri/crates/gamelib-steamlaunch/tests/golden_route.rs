@@ -22,6 +22,14 @@
 //!
 //! One seed fact is not in the recording: `route--row1-known-fix-mac-arch-32-intel-not-seeded` ran with the
 //! oracle's `appleSilicon: false`, which no seed member carries, so this replay runs it as `x64`.
+//!
+//! Cases replayed as documented deltas (quick 261206-boy, `route/deltas.json`, the table [`DELTAS`]). The
+//! recordings stay as the TypeScript wrote them; `steamLaunchRoute.oracle.test.ts` was deleted in 90.2-25, so a
+//! case is never re-recorded and `deltas.json` is the record of how the Rust differs. [`expected_case`] derives
+//! the expected step from the recording, never by hand: in the two `route--bridge-route-u32-overflow-*` cases
+//! the appId `4294967296` does not fit a u32, so the verdict refuses it before any read. The answer is the
+//! recorded fail-closed answer of `route--bridge-route-read-rejects-signed` and the recorded `steamlib_mac_arch`
+//! call is not owed. Everything else in the step is the recording.
 
 mod common;
 
@@ -52,6 +60,31 @@ const REST_LIMIT: Duration = Duration::from_secs(10);
 /// The channel the enricher's sync indicator uses (the oracle's fetch sends none).
 const SYNCING_CHANNEL: &str = "steamMetadataSyncing";
 
+/// A case replayed against a documented difference from the recording (`route/deltas.json`). The recording
+/// stays as the TypeScript wrote it; [`expected_case`] derives what the replay expects from it.
+struct Delta {
+    id: &'static str,
+    /// The quick task whose reason in `deltas.json` names the difference.
+    quick: &'static str,
+}
+
+const DELTAS: &[Delta] = &[
+    Delta {
+        id: "route--bridge-route-u32-overflow-unknown-app",
+        quick: "261206-boy",
+    },
+    Delta {
+        id: "route--bridge-route-u32-overflow-windows-only",
+        quick: "261206-boy",
+    },
+];
+
+/// The recorded fail-closed `bridge-route` answer the [`DELTAS`] cases expect.
+const REJECTED_DONOR: &str = "route--bridge-route-read-rejects-signed";
+
+/// The appId past u32 the [`DELTAS`] cases hold.
+const OVERFLOW_APP_ID: &str = "4294967296";
+
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -80,9 +113,17 @@ struct World {
     session_refusal: Option<String>,
     /// The frames sent in the current step (the oracle's `peekEmits`).
     emits: Mutex<Vec<Value>>,
+    /// The reads the world served the route in the current step, `"<method> <appId>"` (quick 261206-boy).
+    reads: Mutex<Vec<String>>,
 }
 
 impl World {
+    /// Records one read the world served the route.
+    fn read(&self, method: &str, key: &str) {
+        locked(&self.reads).push(format!("{method} {key}"));
+    }
+
+    /// The harness's own snapshot: not a read the route made.
     fn entry(&self, app_id: &str) -> Value {
         locked(&self.metadata)
             .get(app_id)
@@ -161,18 +202,22 @@ impl LaunchOwner for WorldOwner {
     }
 
     fn entry(&self, app_id: &str) -> Option<Value> {
+        self.0.read("owner.entry", app_id);
         self.0.scripted.entry(app_id)
     }
 
     fn metadata(&self, app_id: &str) -> Option<Value> {
+        self.0.read("owner.metadata", app_id);
         locked(&self.0.metadata).get(app_id).cloned()
     }
 
     fn bridge_failed(&self, app_id: &str) -> bool {
+        self.0.read("owner.bridge_failed", app_id);
         self.0.scripted.bridge_failed(app_id)
     }
 
     fn running_bridged_app_id(&self) -> Result<u32, String> {
+        self.0.read("owner.running_bridged_app_id", "-");
         self.0.scripted.running_bridged_app_id()
     }
 }
@@ -182,6 +227,7 @@ struct WorldStore(Arc<World>);
 
 impl LaunchStore for WorldStore {
     fn get(&self, store: LaunchStoreName, key: &str) -> Option<Value> {
+        self.0.read("store.get", key);
         self.0.scripted.get(store, key)
     }
 
@@ -194,18 +240,22 @@ impl LaunchStore for WorldStore {
     }
 
     fn keys(&self, store: LaunchStoreName) -> Vec<String> {
+        self.0.read("store.keys", "-");
         self.0.scripted.keys(store)
     }
 
     fn global_settings(&self) -> Option<Value> {
+        self.0.read("store.global_settings", "-");
         self.0.scripted.global_settings()
     }
 
     fn game_settings(&self, app_id: &str) -> Option<Value> {
+        self.0.read("store.game_settings", app_id);
         self.0.scripted.game_settings(app_id)
     }
 
     fn bridge_record(&self, app_id: &str) -> Option<Value> {
+        self.0.read("store.bridge_record", app_id);
         locked(&self.0.metadata).get(app_id)?.get("bridge").cloned()
     }
 
@@ -296,12 +346,14 @@ struct LocalFixes(Arc<World>);
 
 impl KnownFixMacArch for LocalFixes {
     fn mac_arch(&self, app_id: &str) -> Result<Option<Value>, String> {
+        self.0.read("known_fix.mac_arch", app_id);
         self.0.known_fix(app_id, "macArch")
     }
 }
 
 impl KnownFixDrm for LocalFixes {
     fn drm(&self, app_id: &str) -> Result<Option<Value>, String> {
+        self.0.read("known_fix.drm", app_id);
         self.0.known_fix(app_id, "drm")
     }
 }
@@ -320,10 +372,12 @@ struct WorldBottle(Arc<World>);
 
 impl SteamBottleFacts for WorldBottle {
     fn is_ready(&self, _ctx: &LaunchCtx) -> bool {
+        self.0.read("bottle.is_ready", "-");
         self.0.bottle_ready
     }
 
     fn crossover_installed(&self, _ctx: &LaunchCtx) -> bool {
+        self.0.read("bottle.crossover_installed", "-");
         self.0.crossover_installed
     }
 
@@ -337,7 +391,8 @@ impl SteamBottleFacts for WorldBottle {
 }
 
 impl BottleMonitors for WorldBottle {
-    fn phase(&self, _app_id: &str) -> Option<String> {
+    fn phase(&self, app_id: &str) -> Option<String> {
+        self.0.read("monitors.phase", app_id);
         self.0.monitor_phase.clone()
     }
 }
@@ -398,6 +453,7 @@ impl Replay {
             monitor_phase: bridge["monitorPhase"].as_str().map(str::to_string),
             session_refusal: bridge["sessionRefusal"].as_str().map(str::to_string),
             emits: Mutex::new(Vec::new()),
+            reads: Mutex::new(Vec::new()),
         });
         ctx.owner = Arc::new(WorldOwner(world.clone()));
         ctx.store = Arc::new(WorldStore(world.clone()));
@@ -459,6 +515,7 @@ impl Replay {
     fn run(&self, op: &str, input: &Value) -> Value {
         *locked(&self.world.op_start) = self.ctx.clock.now_ms();
         locked(&self.world.emits).clear();
+        locked(&self.world.reads).clear();
         let ctx = &self.ctx;
         let host = &self.host;
         let enricher = &self.enricher;
@@ -746,16 +803,77 @@ fn route_answer(terminal: Option<Value>, emits: Vec<Value>, forced: bool, own: V
     answer
 }
 
-/// Replays one case; every problem is one line naming the case and step.
-fn replay(case: &GoldenCase) -> Vec<String> {
+/// The recorded answer of [`REJECTED_DONOR`] step 0: the fail-closed `not-eligible` verdict, read with no
+/// owner call.
+fn rejected_answer() -> Value {
+    let (cases, _) = load_family_in(&golden_root(), "route");
+    let donor = cases
+        .iter()
+        .find(|c| c.case == REJECTED_DONOR)
+        .unwrap_or_else(|| panic!("no case {REJECTED_DONOR}"));
+    assert_eq!(donor.steps.len(), 1, "{REJECTED_DONOR}: one step");
+    let step = &donor.steps[0];
+    assert_eq!(step.op, "bridge-route", "{REJECTED_DONOR}: the op");
+    assert!(step.rust.is_empty(), "{REJECTED_DONOR}: no owner call");
+    let answer = step.result["answer"].clone();
+    assert_eq!(
+        answer["route"], "not-eligible",
+        "{REJECTED_DONOR}: the recorded route"
+    );
+    answer
+}
+
+/// The case the replay expects: the case itself, except for a [`DELTAS`] case, derived from its recording
+/// (see the module doc).
+fn expected_case(mut case: GoldenCase) -> GoldenCase {
+    if !DELTAS.iter().any(|d| d.id == case.case) {
+        return case;
+    }
+    match case.case.as_str() {
+        "route--bridge-route-u32-overflow-unknown-app"
+        | "route--bridge-route-u32-overflow-windows-only" => {
+            let id = case.case.clone();
+            assert_eq!(case.steps.len(), 1, "{id}: the steps this delta derives");
+            let step = &mut case.steps[0];
+            assert_eq!(step.op, "bridge-route", "{id}: the recorded op");
+            assert_eq!(
+                step.input["appId"], OVERFLOW_APP_ID,
+                "{id}: the recorded appId"
+            );
+            assert_eq!(step.rust.len(), 1, "{id}: the recorded owner calls");
+            assert_eq!(
+                step.rust[0].channel, "steamlib_mac_arch",
+                "{id}: the recorded owner call"
+            );
+            assert!(
+                step.emits.is_empty()
+                    && step.bus.is_empty()
+                    && step.opens.is_empty()
+                    && step.spawns.is_empty()
+                    && step.kills.is_empty(),
+                "{id}: the recording sends, opens, spawns or kills nothing"
+            );
+            step.result["answer"] = rejected_answer();
+            step.rust.clear();
+        }
+        other => panic!("{other} is in DELTAS but expected_case has no derivation for it"),
+    }
+    case
+}
+
+/// Replays one case as recorded: every problem is one line naming the case and step, and each step's
+/// reads (the world's read recorder).
+fn replay_case(case: &GoldenCase) -> (Vec<String>, Vec<Vec<String>>) {
     let replay = Replay::new(case);
     let scripted = &replay.world.scripted;
     let mut problems = Vec::new();
+    let mut reads = Vec::new();
     for (i, step) in case.steps.iter().enumerate() {
         let at = format!("{} step {i} ({})", case.case, step.op);
         scripted.begin(step);
         let input = replay.home.expand(&step.input);
         let answer = replay.run(&step.op, &input);
+        reads.push(std::mem::take(&mut *locked(&replay.world.reads)));
         let metadata = input["appId"]
             .as_str()
             .map_or(Value::Null, |id| replay.world.entry(id));
@@ -773,7 +891,12 @@ fn replay(case: &GoldenCase) -> Vec<String> {
         }
     }
     replay.world.finish();
-    problems
+    (problems, reads)
+}
+
+/// Replays one case against what the replay expects of it ([`expected_case`]).
+fn replay(case: &GoldenCase) -> Vec<String> {
+    replay_case(&expected_case(case.clone())).0
 }
 
 /// The cases whose every step is a `bridge-route` read.
@@ -785,13 +908,16 @@ fn bridge_route_cases() -> Vec<GoldenCase> {
         .collect()
 }
 
-fn one(case_id: &str) {
+fn load(case_id: &str) -> GoldenCase {
     let (cases, _) = load_family_in(&golden_root(), "route");
-    let case = cases
-        .iter()
+    cases
+        .into_iter()
         .find(|c| c.case == case_id)
-        .unwrap_or_else(|| panic!("no case {case_id}"));
-    let problems = replay(case);
+        .unwrap_or_else(|| panic!("no case {case_id}"))
+}
+
+fn one(case_id: &str) {
+    let problems = replay(&load(case_id));
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
@@ -808,6 +934,68 @@ fn bridge_route_covered_scan_miss_falls_to_pending_scan() {
 #[test]
 fn bridge_route_uncovered_scan_miss_routes_to_the_bridge_with_a_notice() {
     one("route--row7-scan-miss-order-kept");
+}
+
+/// Quick 261206-boy: an appId past u32 answers the fail-closed verdict and the route reads nothing for it,
+/// no metadata, entry, `.bridge`, settings, known-fix or bottle read and no `steamlib_mac_arch` call (the
+/// scripted owner fails on any call the derived step does not hold). The live control proves the read
+/// recorder sees a route that does read.
+#[test]
+fn bridge_route_refuses_a_u32_overflow_app_id_before_any_read() {
+    for delta in DELTAS {
+        let case = expected_case(load(delta.id));
+        let (problems, reads) = replay_case(&case);
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+        for (i, step_reads) in reads.iter().enumerate() {
+            assert!(
+                step_reads.is_empty(),
+                "{} step {i}: the route read {step_reads:?}",
+                delta.id
+            );
+        }
+    }
+    let control = "route--row7-covered-miss-falls-to-pending-scan";
+    assert!(
+        !DELTAS.iter().any(|d| d.id == control),
+        "the control is not a delta"
+    );
+    let (problems, reads) = replay_case(&load(control));
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    assert!(
+        reads.first().is_some_and(|r| !r.is_empty()),
+        "{control} step 0: the read recorder saw no read"
+    );
+}
+
+/// `route/deltas.json` names exactly the cases [`DELTAS`] replays differently, each with a reason that names
+/// its quick task, and every one is a recorded case.
+#[test]
+fn the_documented_route_deltas_are_exactly_those_this_replay_treats_differently() {
+    let path = golden_root().join("route").join("deltas.json");
+    let text = std::fs::read_to_string(&path).expect("route/deltas.json exists");
+    let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    let mut keys: Vec<&str> = deltas.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    let mut wanted: Vec<&str> = DELTAS.iter().map(|delta| delta.id).collect();
+    wanted.sort_unstable();
+    assert_eq!(keys, wanted, "deltas.json names the replay's delta cases");
+    let (cases, _) = load_family_in(&golden_root(), "route");
+    for delta in DELTAS {
+        let why = deltas[delta.id].as_str().unwrap_or_default();
+        assert!(!why.trim().is_empty(), "{}: the reason is empty", delta.id);
+        assert!(
+            why.contains(delta.quick),
+            "{}: the reason names no quick {}",
+            delta.id,
+            delta.quick
+        );
+        assert!(
+            cases.iter().any(|c| c.case == delta.id),
+            "{}: no recorded route case has this id",
+            delta.id
+        );
+    }
 }
 
 /// Every case that is only `bridge-route` reads.
