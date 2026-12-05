@@ -29,6 +29,7 @@ import {
 } from 'common/types/sidecarTransport'
 import { hydrateStoreSnapshot } from 'preload/tauriTransport'
 import { resetAllStores } from '../storeKit'
+import { reconcileSteamLibraryWithBackend } from '../initStateSubscriptions'
 import useLibraryState, {
   readInitialLibrary,
   registerLibraryStoreFollowers
@@ -204,5 +205,63 @@ describe('a Refresh that changes the Steam library shows the change (G-90.2-X-RE
 
     expect(line(utils, '41900')).toBe('Title 41900:installed')
     expect(line(utils, '999999')).toBe('Title 999999:not installed')
+  })
+})
+
+describe('a per-game push against the snapshot follower (T-90.2-83, Pitfall 8)', () => {
+  it('a_game_push_after_the_snapshot_survives_an_unrelated_snapshot_change', () => {
+    const utils = render(createElement(SteamList))
+
+    act(() => {
+      useLibraryState
+        .getState()
+        .applyGamePush(steamGame('41900', { is_installed: true }))
+    })
+    expect(line(utils, '41900')).toBe('Title 41900:installed')
+
+    // S2 changes only app 264160; its 41900 is the older, uninstalled one.
+    announceSteamLibrary([
+      steamGame('41900'),
+      steamGame('264160', { title: 'Renamed 264160' })
+    ])
+
+    expect(line(utils, '264160')).toBe('Renamed 264160:not installed')
+    expect(line(utils, '41900')).toBe('Title 41900:installed')
+  })
+
+  it('a_snapshot_that_changes_the_pushed_entry_wins', () => {
+    const utils = render(createElement(SteamList))
+
+    act(() => {
+      useLibraryState
+        .getState()
+        .applyGamePush(steamGame('41900', { is_installed: true }))
+    })
+    announceSteamLibrary([
+      steamGame('41900', { title: 'From the snapshot' }),
+      steamGame('264160')
+    ])
+
+    expect(line(utils, '41900')).toBe('From the snapshot:not installed')
+  })
+
+  it('reconcile_on_sync_idle_still_drops_removed_apps', () => {
+    const utils = render(createElement(SteamList))
+
+    // 777 was pushed but never persisted; 264160 leaves the snapshot.
+    act(() => {
+      useLibraryState.getState().applyGamePush(steamGame('777'))
+    })
+    announceSteamLibrary([steamGame('41900')])
+    expect(line(utils, '264160')).toBeNull()
+    expect(line(utils, '777')).not.toBeNull()
+
+    act(() => {
+      reconcileSteamLibraryWithBackend()
+    })
+
+    expect(line(utils, '777')).toBeNull()
+    expect(line(utils, '264160')).toBeNull()
+    expect(line(utils, '41900')).toBe('Title 41900:not installed')
   })
 })
