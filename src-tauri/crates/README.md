@@ -452,7 +452,9 @@ grew in these ways:
   op (`steamsvc_note_refresh_trigger`) is awaited before the cross-store fan-out, so a Refresh the
   other stores' TypeScript managers start still reaches Rust in order. The metadata apply uses
   `Store::set_if_unchanged` (P-05), so a TypeScript write between the read and the apply skips the
-  apply instead of being overwritten; the residual window has a todo.
+  apply instead of being overwritten; the apply first waits, bounded, for every store frame the shell
+  has already received, so a TypeScript write queued but not yet applied also wins, and only a frame
+  still in the sidecar's pipe can land after the apply.
 - **A scheduled TypeScript shim layer (P-01).** TypeScript that 90.1, 90.2 and Phases 94 to 98 still
   call reaches Rust through `src/backend/storeManagers/steam/session/` (`steamsvcShims.ts`,
   `sessionShim.ts`, `authTriggerShim.ts`, `refreshShim.ts`, `leaseClient.ts`, `signInFrames.ts` and the
@@ -488,7 +490,7 @@ Planning decisions (recorded here so 90.1, 90.2 and the later phases read them):
 | P-02 | Refresh is one rustInvoke op behind the `refreshLibrary` manager shim (`deletedBy` 98) plus the awaited trigger arm; the cross-store fan-out is TypeScript until 98. Sign-off: user-approved 2026-12-02 as D-24 (90-CONTEXT); the wording stands as planned. |
 | P-03 | The bridge launch-target backfill runs after the Refresh apply, on an open-session lease, fail-soft (todo filed in 90-13).                                                                                                                                   |
 | P-04 | Refresh inputs: the allowlist by `include_str!`, the Mac 32-bit fixes via `gamelib-knownfix`; the bottle and bridge roots and in-flight set are passed by the shim.                                                                                          |
-| P-05 | `Store::set_if_unchanged` guards the metadata apply; the residual window is a todo.                                                                                                                                                                          |
+| P-05 | `Store::set_if_unchanged` guards the metadata apply, which first waits for received store frames; residual: a frame still in the pipe.                                                                                                                       |
 | P-06 | `gamelib_steamcm::asyncapi` for every CM call; never the sync facade on a tokio thread.                                                                                                                                                                      |
 | P-07 | `clientSetup` is ported; `setupDownloads.ts` stays for `provisionBottle.ts` and leaves in 96 (90.1's planner takes it off 90.1's list).                                                                                                                      |
 | P-08 | Native invokes have no shell timeout; `steamsvc_session_acquire` and `steamsvc_refresh` use the long rustInvoke timeout.                                                                                                                                     |

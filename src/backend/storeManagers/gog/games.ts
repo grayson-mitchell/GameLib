@@ -57,7 +57,11 @@ import {
   removeShortcuts as removeShortcutsUtil,
   removeNonSteamGame
 } from 'backend/humbleshortcuts/shortcuts'
-import setup from './setup'
+import setup, {
+  announceDlcRemovalElevation,
+  announceUninstallElevation,
+  waitForPermissionNotice
+} from './setup'
 import {
   gogUninstallerSwitches,
   gogUninstallStep,
@@ -1321,6 +1325,17 @@ export default class GOGGame implements Game {
         // uninstaller would self-elevate (the same single prompt) or run unelevated and leave
         // the machine-wide registry entries that the elevated setup step wrote orphaned while
         // the files are deleted anyway.
+        // 261205-bgm: the 2026-12-04 live check saw this prompt name Windows PowerShell (the
+        // condition 261204-bjw D-E set), so a notice naming the game goes out first and gets the
+        // setup notice's lead.
+        const noticeTitle = resolveGameTitle(
+          this.deps.libraryManagers,
+          'gog',
+          this.id
+        )
+        if (announceUninstallElevation(this.deps, noticeTitle)) {
+          await waitForPermissionNotice(this.deps)
+        }
         await runElevatedSteps(this.deps, [
           gogUninstallStep(uninstallerPath, this.id, installDirectory)
         ])
@@ -1468,6 +1483,16 @@ export default class GOGGame implements Game {
             // Run uninstall on DLC
             const uninstallExeFile = uninstallerFile.replace('ini', 'exe')
             if (isWindows) {
+              // 261205-bgm (D-04): each DLC uninstaller is its own prompt, so each gets the notice
+              // and its lead.
+              const noticeTitle = resolveGameTitle(
+                this.deps.libraryManagers,
+                'gog',
+                this.id
+              )
+              if (announceDlcRemovalElevation(this.deps, noticeTitle)) {
+                await waitForPermissionNotice(this.deps)
+              }
               await runElevatedSteps(this.deps, [
                 {
                   filePath: uninstallExeFile,

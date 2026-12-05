@@ -11,6 +11,8 @@
 //! store never does. [`CachedToken::read`] is total, so there is no rejection to inject: a source that cannot
 //! answer (the crate's [`UnavailableTokenSource`], no keyring call) is the closest the Rust can come, and it
 //! lands on the recorded `unknown`.
+//!
+//! Quick 261205-2aj removed the trigger's `unlocked` member from these recordings with the latch.
 
 mod common;
 
@@ -90,7 +92,6 @@ async fn replay(case: &Case) -> Vec<String> {
         let result = json!({
             "outcome": outcome.as_str(),
             "label": trigger.current_label(),
-            "unlocked": trigger.is_unlocked(),
         });
         if &result != step.result() {
             problems.push(format!(

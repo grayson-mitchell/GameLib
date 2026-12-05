@@ -1,0 +1,47 @@
+{
+  "family": "trigger",
+  "case": "trigger--note-user-refresh-sets-label",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "noteSteamAuthTrigger",
+      "input": {
+        "op": "noteSteamAuthTrigger",
+        "trigger": "user-refresh"
+      },
+      "result": {
+        "returned": null,
+        "label": "user-refresh"
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "noteSteamAuthTrigger",
+      "input": {
+        "op": "noteSteamAuthTrigger",
+        "trigger": "user-refresh"
+      },
+      "result": {
+        "returned": null,
+        "label": "user-refresh"
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

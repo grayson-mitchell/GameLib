@@ -114,7 +114,6 @@
             "signOutCount": 0
           },
           "trigger": {
-            "unlocked": true,
             "label": "user-refresh"
           }
         }
@@ -150,7 +149,6 @@
             "signOutCount": 1
           },
           "trigger": {
-            "unlocked": false,
             "label": "startup"
           }
         }

@@ -174,7 +174,7 @@ async fn a_signed_out_account_probes_unknown_without_a_keychain_read() {
     rig.source.finish().expect("no keyring read was made");
     rig.cm.finish().expect("no CM call was made");
     // Unknown is not a deliberate act: the probe notes nothing for a signed-out account.
-    assert!(!rig.services.trigger.is_unlocked());
+    assert_eq!(rig.services.trigger.current_label(), "startup");
 }
 
 #[tokio::test(start_paused = true)]
@@ -190,7 +190,7 @@ async fn a_signed_in_account_probes_through_the_one_shared_token_cache() {
     // The second probe reads the shared cache: the scripted source holds no second entry.
     assert_eq!(rig.services.probe_credential().await, Outcome::Healthy);
     rig.source.finish().expect("exactly the one recorded read");
-    assert!(rig.services.trigger.is_unlocked());
+    assert_eq!(rig.services.trigger.current_label(), "boot-probe");
 }
 
 #[tokio::test(start_paused = true)]
@@ -205,7 +205,6 @@ async fn a_note_through_the_services_reaches_the_shared_trigger() {
     let rig = rig(signed_out(), Vec::new());
     rig.services
         .note_auth_trigger(SteamAuthTrigger::UserInstall);
-    assert!(rig.services.trigger.is_unlocked());
     assert_eq!(rig.services.trigger.current_label(), "user-install");
 }
 

@@ -13,10 +13,17 @@ jest.unmock('i18next')
 
 import i18next from 'i18next'
 import setup, {
+  announceDlcRemovalElevation,
   announceSetupElevation,
+  announceUninstallElevation,
   askSetupElevationRetry,
+  flushElevatedSetupSteps,
+  SETUP_PERMISSION_NOTICE_LEAD_MS,
+  waitForPermissionNotice,
   type SetupDeps
 } from '../setup'
+import { createFakeClock } from 'backend/testUtils/fakeClock'
+import { createTestAppRuntime } from 'backend/testUtils/testAppRuntime'
 import { withdrawInstallAfterSetupFailure } from '../games'
 import type { GOGManagerDeps } from '../library'
 
@@ -182,7 +189,8 @@ describe('261204-bjw announceSetupElevation', () => {
       }
     } as unknown as Parameters<typeof announceSetupElevation>[0]
 
-    announceSetupElevation(deps, "Tom & Jerry's Game")
+    // 261205-arm (D-04): true says the notice went out, so the caller waits for it.
+    expect(announceSetupElevation(deps, "Tom & Jerry's Game")).toBe(true)
 
     expect(shown).toHaveLength(1)
     expect(shown[0]?.title).toBe('Windows will ask for permission')
@@ -201,6 +209,192 @@ describe('261204-bjw announceSetupElevation', () => {
       }
     } as unknown as Parameters<typeof announceSetupElevation>[0]
 
-    expect(() => announceSetupElevation(deps, 'G')).not.toThrow()
+    // 261205-arm (D-04): false from the catch, so no wait follows a notice that never went out.
+    // Returning at all also proves it did not throw.
+    expect(announceSetupElevation(deps, 'G')).toBe(false)
+  })
+})
+
+describe('261205-bgm announceUninstallElevation', () => {
+  it('261205-bgm sends one plain-text notice naming the game, with the title unescaped', () => {
+    const shown: { title?: string; body?: string }[] = []
+    const deps = {
+      notifications: {
+        show: (options: { title?: string; body?: string }) => {
+          shown.push(options)
+        }
+      }
+    } as unknown as Parameters<typeof announceUninstallElevation>[0]
+
+    // True says the notice went out, so the uninstall waits for it (261205-arm D-04).
+    expect(announceUninstallElevation(deps, "Tom & Jerry's Game")).toBe(true)
+
+    expect(shown).toHaveLength(1)
+    expect(shown[0]?.title).toBe('Windows will ask for permission')
+    expect(shown[0]?.body).toContain("Tom & Jerry's Game")
+    expect(shown[0]?.body).toContain('uninstall')
+    expect(shown[0]?.body).toContain('Windows PowerShell')
+    expect(shown[0]?.body).not.toContain('&amp;')
+    expect(shown[0]?.body).not.toContain('&#39;')
+  })
+
+  it('261205-bgm swallows a throwing notifications service', () => {
+    const deps = {
+      notifications: {
+        show: () => {
+          throw new Error('no host')
+        }
+      }
+    } as unknown as Parameters<typeof announceUninstallElevation>[0]
+
+    // False from the catch, so no wait follows. Returning at all also proves it did not throw.
+    expect(announceUninstallElevation(deps, 'G')).toBe(false)
+  })
+})
+
+describe('261205-bgm announceDlcRemovalElevation', () => {
+  it('261205-bgm sends one plain-text notice naming the game, with the title unescaped', () => {
+    const shown: { title?: string; body?: string }[] = []
+    const deps = {
+      notifications: {
+        show: (options: { title?: string; body?: string }) => {
+          shown.push(options)
+        }
+      }
+    } as unknown as Parameters<typeof announceDlcRemovalElevation>[0]
+
+    // True says the notice went out, so the update waits for it before the DLC's prompt (D-04).
+    expect(announceDlcRemovalElevation(deps, "Tom & Jerry's Game")).toBe(true)
+
+    expect(shown).toHaveLength(1)
+    expect(shown[0]?.title).toBe('Windows will ask for permission')
+    expect(shown[0]?.body).toContain("Tom & Jerry's Game")
+    expect(shown[0]?.body).toContain('DLC')
+    expect(shown[0]?.body).toContain('Windows PowerShell')
+    expect(shown[0]?.body).not.toContain('&amp;')
+    expect(shown[0]?.body).not.toContain('&#39;')
+  })
+
+  it('261205-bgm swallows a throwing notifications service', () => {
+    const deps = {
+      notifications: {
+        show: () => {
+          throw new Error('no host')
+        }
+      }
+    } as unknown as Parameters<typeof announceDlcRemovalElevation>[0]
+
+    // False from the catch, so no wait follows. Returning at all also proves it did not throw.
+    expect(announceDlcRemovalElevation(deps, 'G')).toBe(false)
+  })
+})
+
+describe('261205-arm waitForPermissionNotice', () => {
+  it("261205-arm waitForPermissionNotice resolves only after the lead, on one unref'd timer", async () => {
+    const clock = createFakeClock()
+    let settled = false
+    const waiting = waitForPermissionNotice({ clock }).then(() => {
+      settled = true
+    })
+
+    // One timer, with no keep-alive reason: the boot clock unrefs it (D-02).
+    expect(clock.pendingCount()).toBe(1)
+    expect(clock.keepAliveReasons()).toEqual([])
+
+    clock.advance(SETUP_PERMISSION_NOTICE_LEAD_MS - 1)
+    await Promise.resolve()
+    expect(settled).toBe(false)
+
+    clock.advance(1)
+    await waiting
+    expect(settled).toBe(true)
+    expect(clock.pendingCount()).toBe(0)
+  })
+
+  it('261205-arm the lead is bounded', () => {
+    expect(SETUP_PERMISSION_NOTICE_LEAD_MS).toBeGreaterThan(0)
+    expect(SETUP_PERMISSION_NOTICE_LEAD_MS).toBeLessThanOrEqual(5000)
+  })
+})
+
+describe('261205-cdu flushElevatedSetupSteps', () => {
+  const STEP = { filePath: 'C:\\a.exe', args: ['/x'] }
+
+  /**
+   * One shared order for every observable act: the watchdog pause (`awaiting:true|false`), the
+   * notice, each elevated launch and each question. Exit codes and answers come off their queues.
+   */
+  function build(codes: number[] | Error, answers: number[]) {
+    const order: string[] = []
+    const appRuntime = createTestAppRuntime()
+    appRuntime.events.on(`installAwaitingUser-${ID}`, (awaiting: boolean) => {
+      order.push(`awaiting:${awaiting}`)
+    })
+    const clock = createFakeClock()
+    const deps = {
+      appRuntime,
+      clock,
+      notifications: {
+        show: () => {
+          order.push('notice')
+        }
+      },
+      spawnAsync: () => {
+        order.push('spawn')
+        if (codes instanceof Error) return Promise.reject(codes)
+        return Promise.resolve({
+          code: codes.shift() ?? 0,
+          stdout: '',
+          stderr: ''
+        })
+      },
+      dialogs: {
+        showMessageBox: () => {
+          order.push('ask')
+          return Promise.resolve({ response: answers.shift() ?? 1 })
+        }
+      }
+    } as unknown as Parameters<typeof flushElevatedSetupSteps>[0]
+    return { deps, order, clock }
+  }
+
+  /** Starts the flush, then gives the notice its lead once it has gone out. */
+  function flush({ deps, order, clock }: ReturnType<typeof build>) {
+    const flushing = flushElevatedSetupSteps(deps, ID, 'Some Game', [STEP])
+    expect(order).toContain('notice')
+    clock.advance(SETUP_PERMISSION_NOTICE_LEAD_MS)
+    return flushing
+  }
+
+  it('261205-cdu pauses the stall watchdog from before the notice until after the last answer', async () => {
+    const built = build([1, 0], [0])
+
+    await expect(flush(built)).resolves.toBe(0)
+
+    expect(built.order).toEqual([
+      'awaiting:true',
+      'notice',
+      'spawn',
+      'ask',
+      'spawn',
+      'awaiting:false'
+    ])
+  })
+
+  it('261205-cdu ends the pause after a Cancel, resolving the failed launch count', async () => {
+    const built = build([1], [1])
+
+    await expect(flush(built)).resolves.toBe(1)
+
+    expect(built.order.slice(-2)).toEqual(['ask', 'awaiting:false'])
+  })
+
+  it('261205-cdu ends the pause when an elevated launch rejects', async () => {
+    const built = build(new Error('spawn failed'), [])
+
+    await expect(flush(built)).rejects.toThrow('spawn failed')
+
+    expect(built.order.slice(0, 1)).toEqual(['awaiting:true'])
+    expect(built.order.slice(-1)).toEqual(['awaiting:false'])
   })
 })

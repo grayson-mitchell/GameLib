@@ -37,7 +37,7 @@ use super::redact::{
     changed_env_names, file_name_of, get_runner_call_without_credentials, quote_if_necessary,
     redact_parts, reduce_in_text, reduce_part,
 };
-use super::sanitize::LogSanitizer;
+use super::sanitize::{LogSanitizer, SanitizedStream};
 use super::stream::{ByteWindow, LaunchLogSink, LogHandOff, LogTargets, OutputSink};
 use super::{lock, Flight, Registered, RunnerEvent, RunnerName, RunnerTables};
 use crate::ctx::LaunchCtx;
@@ -507,10 +507,65 @@ struct Run {
     stderr: Arc<Mutex<ByteWindow>>,
 }
 
+/// The log writers of a sanitized call: one [`SanitizedStream`] per pipe, so a line cut by a read waits
+/// for its LF before it is answered (quick 261205-8rk).
+struct SanitizedLog {
+    targets: Arc<Mutex<LogTargets>>,
+    log: Arc<dyn LaunchLogSink>,
+    stdout: SanitizedStream,
+    stderr: SanitizedStream,
+}
+
+impl SanitizedLog {
+    /// Hands `text` to the writers. An empty text submits nothing, so a wholly held read writes no empty
+    /// entry and claims no rotation.
+    fn submit(&self, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        let mut targets = lock(&self.targets);
+        if !targets.is_empty() {
+            self.log
+                .submit(targets.batches(|_| vec![Entry::Raw(text.to_string())]));
+        }
+    }
+
+    fn write(&mut self, pipe: Pipe, text: &str) {
+        // The guard is a temporary dropped at the end of this `if`, never held across `submit`: std's
+        // `Mutex` is not reentrant. With no writer nothing is fed, so nothing is held.
+        if lock(&self.targets).is_empty() {
+            return;
+        }
+        let answer = match pipe {
+            Pipe::Stdout => self.stdout.feed(text),
+            Pipe::Stderr => self.stderr.feed(text),
+        };
+        self.submit(&answer);
+    }
+}
+
+/// The end of the stream. The run's `ChunkSink` owns this struct, and gamelib-proc's `run_spec` drops that
+/// sink when its `end` block leaves: after both pipes drain, or on cancel, timeout or shutdown.
+/// `execute_game`'s sink is dropped with `capture::tail`'s callback. So this drop is the end of the stream
+/// on every path, and what each pipe still holds is written here (stdout's before stderr's), never lost.
+/// It spawns nothing and only hands batches to the writer (a channel send).
+impl Drop for SanitizedLog {
+    fn drop(&mut self) {
+        let stdout = self.stdout.finish();
+        self.submit(&stdout);
+        let stderr = self.stderr.finish();
+        self.submit(&stderr);
+    }
+}
+
 /// The chunk callback of a run: each chunk to the caller's writers (through `sanitizer` when the call
 /// names one), then the observer, then the window. The sanitizer sees the writers' text only; the
-/// observer and the window get the chunk as the pipe delivered it (the TS order in `onChunk`). The byte window
-/// keeps the last `WINDOW_BYTES` of each stream raw; a result trims each stream's tail once (quick 261129-adr, 261129-adt).
+/// observer and the window get the chunk as the pipe delivered it, at once (the TS order in `onChunk`).
+/// A named sanitizer sees the writers' text through one held stream per pipe ([`SanitizedLog`]): a line
+/// cut by a read waits for its LF, and what is still held is written when the sink is dropped (delta
+/// `auth-sanitizers-hold-a-cut-line-and-redact-by-key-where-no-line-parses`). The byte window keeps the
+/// last `WINDOW_BYTES` of each stream raw; a result trims each stream's tail once (quick 261129-adr,
+/// 261129-adt).
 fn chunk_callback(
     targets: Arc<Mutex<LogTargets>>,
     sanitizer: Option<LogSanitizer>,
@@ -519,16 +574,20 @@ fn chunk_callback(
     stdout: Arc<Mutex<ByteWindow>>,
     stderr: Arc<Mutex<ByteWindow>>,
 ) -> ChunkSink {
+    let mut sanitized = sanitizer.map(|sanitizer| SanitizedLog {
+        targets: Arc::clone(&targets),
+        log: Arc::clone(&log),
+        stdout: SanitizedStream::new(sanitizer),
+        stderr: SanitizedStream::new(sanitizer),
+    });
     Box::new(move |pipe, text| {
-        {
-            let mut targets = lock(&targets);
-            if !targets.is_empty() {
-                let to_log = match sanitizer {
-                    Some(sanitizer) => sanitizer.apply(text),
-                    None => text.to_string(),
-                };
-                let batches = targets.batches(|_| vec![Entry::Raw(to_log.clone())]);
-                log.submit(batches);
+        match sanitized.as_mut() {
+            Some(sanitized) => sanitized.write(pipe, text),
+            None => {
+                let mut targets = lock(&targets);
+                if !targets.is_empty() {
+                    log.submit(targets.batches(|_| vec![Entry::Raw(text.to_string())]));
+                }
             }
         }
         output.chunk(pipe, text);
@@ -1626,6 +1685,140 @@ mod tests {
         assert!(written[0].contains("\"access_token\":\"<redacted>\""));
         assert_eq!(*lock(&recorded.streamed), vec![chunk.to_string()]);
         assert_eq!(lock(&stdout).text(), chunk);
+    }
+
+    /// A token object cut by a read waits for its LF and reaches the log whole and redacted, while the
+    /// other pipe's line is written at once and the stream and the window get each read raw (quick 261205-8rk).
+    #[test]
+    fn a_gog_token_object_cut_across_two_reads_reaches_the_log_redacted() {
+        let recorded = Arc::new(Recorded::default());
+        let stdout = Arc::new(Mutex::new(ByteWindow::new()));
+        let stderr = Arc::new(Mutex::new(ByteWindow::new()));
+        let mut sink = chunk_callback(
+            one_runner_writer(),
+            Some(LogSanitizer::GogAuth),
+            recorded.clone(),
+            recorded.clone(),
+            stdout.clone(),
+            stderr,
+        );
+        let reads = [
+            (Pipe::Stdout, "{\"access_token\":\"at-syn"),
+            (Pipe::Stderr, "warming up\n"),
+            (Pipe::Stdout, "th\",\"user_id\":\"u-synth\"}\n"),
+        ];
+        for (pipe, text) in reads {
+            sink(pipe, text);
+        }
+        drop(sink);
+
+        let written = lock(&recorded.written).clone();
+        assert_eq!(
+            written,
+            vec![
+                "warming up\n".to_string(),
+                "{\"access_token\":\"<redacted>\",\"user_id\":\"<redacted>\"}\n".to_string(),
+            ]
+        );
+        for entry in &written {
+            assert!(!entry.is_empty());
+            assert!(
+                !entry.contains("at-syn") && !entry.contains("u-synth"),
+                "the log got {entry:?}"
+            );
+        }
+        assert_eq!(
+            *lock(&recorded.streamed),
+            reads.map(|(_, text)| text.to_string()).to_vec()
+        );
+        assert_eq!(
+            lock(&stdout).text(),
+            "{\"access_token\":\"at-synth\",\"user_id\":\"u-synth\"}\n"
+        );
+    }
+
+    /// A read that is wholly held writes nothing (no empty entry, so no rotation is claimed for it), and
+    /// what each pipe still holds is written when the sink is dropped, stdout's before stderr's.
+    #[test]
+    fn a_held_tail_reaches_the_log_when_the_sink_is_dropped() {
+        let recorded = Arc::new(Recorded::default());
+        let mut sink = chunk_callback(
+            one_runner_writer(),
+            Some(LogSanitizer::GogAuth),
+            recorded.clone(),
+            recorded.clone(),
+            Arc::new(Mutex::new(ByteWindow::new())),
+            Arc::new(Mutex::new(ByteWindow::new())),
+        );
+        sink(Pipe::Stdout, "{\"refresh_token\":\"r-synth\"}\nDone");
+        assert_eq!(
+            *lock(&recorded.written),
+            vec!["{\"refresh_token\":\"<redacted>\"}\n".to_string()]
+        );
+        sink(Pipe::Stderr, "still going");
+        assert_eq!(lock(&recorded.written).len(), 1);
+        drop(sink);
+        assert_eq!(
+            *lock(&recorded.written),
+            vec![
+                "{\"refresh_token\":\"<redacted>\"}\n".to_string(),
+                "Done".to_string(),
+                "still going".to_string(),
+            ]
+        );
+    }
+
+    /// A pretty-printed token object after a preamble line does not parse whole, so its token values are
+    /// redacted by key: in one read, cut across two, and truncated at the end of the stream.
+    #[test]
+    fn a_pretty_printed_token_object_after_a_preamble_reaches_the_log_redacted() {
+        let written = |reads: &[(Pipe, &str)]| {
+            let recorded = Arc::new(Recorded::default());
+            let mut sink = chunk_callback(
+                one_runner_writer(),
+                Some(LogSanitizer::GogAuth),
+                recorded.clone(),
+                recorded.clone(),
+                Arc::new(Mutex::new(ByteWindow::new())),
+                Arc::new(Mutex::new(ByteWindow::new())),
+            );
+            for (pipe, text) in reads {
+                sink(*pipe, text);
+            }
+            drop(sink);
+            let written = lock(&recorded.written).clone();
+            for entry in &written {
+                assert!(!entry.is_empty());
+                assert!(!entry.contains("-syn"), "the log got {entry:?}");
+            }
+            written
+        };
+
+        assert_eq!(
+            written(&[(
+                Pipe::Stdout,
+                "Logging in...\n{\n  \"refresh_token\": \"r-synth\",\n  \"expires_in\": 3600\n}\n"
+            )]),
+            vec![
+                "Logging in...\n{\n  \"refresh_token\": \"<redacted>\",\n  \"expires_in\": 3600\n}\n"
+                    .to_string()
+            ]
+        );
+        assert_eq!(
+            written(&[
+                (
+                    Pipe::Stdout,
+                    "Logging in...\n{\n  \"access_token\": \"a-syn"
+                ),
+                (Pipe::Stdout, "th\",\n  \"user_id\": 12345\n}\n"),
+            ])
+            .concat(),
+            "Logging in...\n{\n  \"access_token\": \"<redacted>\",\n  \"user_id\": \"<redacted>\"\n}\n"
+        );
+        assert_eq!(
+            written(&[(Pipe::Stderr, "{\"session_id\":\"s-syn")]),
+            vec!["{\"session_id\":\"<redacted>\"".to_string()]
+        );
     }
 
     /// The result trims each stream's joined text once, so a token cut across two reads keeps its space.

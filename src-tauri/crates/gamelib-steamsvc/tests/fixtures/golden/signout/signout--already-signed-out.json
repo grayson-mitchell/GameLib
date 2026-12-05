@@ -29,7 +29,6 @@
             "signOutCount": 0
           },
           "trigger": {
-            "unlocked": false,
             "label": "startup"
           }
         }
@@ -65,7 +64,6 @@
             "signOutCount": 1
           },
           "trigger": {
-            "unlocked": false,
             "label": "startup"
           }
         }
@@ -138,7 +136,6 @@
             "signOutCount": 1
           },
           "trigger": {
-            "unlocked": false,
             "label": "startup"
           }
         }
@@ -174,7 +171,6 @@
             "signOutCount": 2
           },
           "trigger": {
-            "unlocked": false,
             "label": "startup"
           }
         }

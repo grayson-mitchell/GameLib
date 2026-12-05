@@ -4,7 +4,8 @@
 //! One call runs the whole Refresh in Rust. It consumes the one-shot logon grant as its first statement
 //! (Pitfall 2), leases a CM session through [`SessionPolicy`], emits `steamSyncStatus` in the TypeScript order,
 //! asks the CM for the owned library ([`CmPort::refresh`]), applies the answer (the library through [`OwnerPort`],
-//! then the `steam_metadata` entries through [`apply_metadata_updates`]) and answers `{exec, bridgeAppIds}`.
+//! then the `steam_metadata` entries through [`apply_metadata_updates`]) and answers `{exec, bridgeAppIds}`. Every
+//! ending answers that, with `exec` an object (quick 261205-402).
 //!
 //! D-17: this module is a caller, never a writer. Every library write goes through [`OwnerPort`] (`apply_refresh`,
 //! `reconcile`) and every `steam_metadata` write through [`apply_metadata_updates`].
@@ -92,11 +93,43 @@ pub struct ExecResult {
     pub stderr: String,
 }
 
-/// What the shim receives: `{exec, bridgeAppIds}`. `exec` is `null` for a refusal or a deferral.
+impl ExecResult {
+    /// The reason word of a Refresh that did not sync: the text before the first `": "` of `stderr`, or the whole
+    /// `stderr` when it holds none. `None` for a Refresh that synced (an empty `stderr`).
+    pub fn reason(&self) -> Option<&str> {
+        if self.stderr.is_empty() {
+            return None;
+        }
+        Some(
+            self.stderr
+                .split_once(": ")
+                .map_or(self.stderr.as_str(), |(word, _)| word),
+        )
+    }
+
+    /// The answer of a Refresh that did not sync: an empty `stdout` and `word`, or `word: detail` when there is a
+    /// detail.
+    fn not_synced(word: &str, detail: Option<String>) -> ExecResult {
+        let stderr = match detail {
+            Some(detail) if !detail.is_empty() => format!("{word}: {detail}"),
+            _ => word.to_string(),
+        };
+        ExecResult {
+            stdout: String::new(),
+            stderr,
+        }
+    }
+}
+
+/// What the shim receives: `{exec, bridgeAppIds}`, and `exec` is always an object (quick 261205-402). A Refresh that
+/// synced answers `N games synced` and an empty `stderr`. Any other ending answers an empty `stdout` and its reason
+/// word in `stderr`, alone or as `word: detail`: `deferred`, `client-not-ready`, `logon-rejected`,
+/// `owned-apps-failed` or `sync-failed`. The word is the `reason` of the `failed` `steamSyncStatus` frame the ending
+/// emitted, or `deferred` when it emitted only `idle`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RefreshOutcome {
-    pub exec: Option<ExecResult>,
+    pub exec: ExecResult,
     /// The bridge app ids the shim runs the launch-target backfill over (P-03); empty on the Mac Steam path.
     pub bridge_app_ids: Vec<String>,
 }
@@ -191,9 +224,11 @@ enum ReconcileKind {
     AfterRefresh(Vec<String>),
 }
 
-/// `refresh(deps)`: one Refresh, start to finish. `Err` is the apply failing (`sync-failed` was emitted); the
-/// shim rethrows it as the TypeScript did.
-pub async fn refresh(svc: &RefreshDeps, call: RefreshCall) -> Result<RefreshOutcome, String> {
+/// `refresh(deps)`: one Refresh, start to finish. Every ending is an answer, so there is no `Err`: a deferral, a
+/// refusal, a failed read and a failed apply each answer an exec object with the reason word in `stderr`. The
+/// TypeScript answered `null` on a refusal or deferral and rejected on an apply failure; quick 261205-402 made it one
+/// shape ([`RefreshOutcome`]).
+pub async fn refresh(svc: &RefreshDeps, call: RefreshCall) -> RefreshOutcome {
     // The first statement of the run, before any await: a grant armed by the dispatch that triggered THIS call
     // is consumed by this call and by no other (Pitfall 2).
     let grant = svc.trigger.consume_grant();
@@ -207,7 +242,7 @@ struct Run<'a> {
 }
 
 impl Run<'_> {
-    async fn go(&self, grant: Option<RefreshLogonGrant>) -> Result<RefreshOutcome, String> {
+    async fn go(&self, grant: Option<RefreshLogonGrant>) -> RefreshOutcome {
         // No grant: reuse a session that is already open, or defer. A Refresh nobody asked for never logs on.
         let Some(grant) = grant else {
             return match self.svc.policy.acquire_open(USER_REFRESH).await {
@@ -217,8 +252,8 @@ impl Run<'_> {
         };
         // D-14: the running Mac Steam client's own owned set first. No lease and no logon, so it cannot sign
         // Friends out. No grant means no attempt.
-        if let Some(outcome) = self.mac_source().await? {
-            return Ok(outcome);
+        if let Some(outcome) = self.mac_source().await {
+            return outcome;
         }
         // An inferred store-exit refresh acquires as a plain 'user-refresh' (quick 261114-aqa).
         let reason = match grant {
@@ -233,18 +268,18 @@ impl Run<'_> {
 
     /// Exit path 0: nothing to sync against. The cached library is already on screen, so `idle` clears a stale
     /// `syncing`, after the local library is restored.
-    async fn deferred(&self) -> Result<RefreshOutcome, String> {
+    async fn deferred(&self) -> RefreshOutcome {
         log::info!(
             "Steam: library refresh deferred - no explicit Refresh and no open Steam session, showing the cached library with no CM logon (trigger={})",
             self.svc.trigger.current_label()
         );
         self.reconcile(ReconcileKind::RestoreLocal).await;
         self.status(json!({ "status": "idle" }));
-        Ok(done(None, Vec::new()))
+        done(ExecResult::not_synced("deferred", None), Vec::new())
     }
 
     /// Exit path 1: the acquire gave no lease. A terminal CM rejection is named; "not ready" is not one condition.
-    async fn refused(&self, refusal: AcquireRefusal) -> Result<RefreshOutcome, String> {
+    async fn refused(&self, refusal: AcquireRefusal) -> RefreshOutcome {
         let rejected = refusal == AcquireRefusal::LogonRejected;
         match rejected.then(|| self.svc.policy.logon_failure()).flatten() {
             Some(failure) => log::warn!(
@@ -258,57 +293,53 @@ impl Run<'_> {
         }
         // UAT 23: a signed-out boot showed no Steam games because the backend map stayed empty here.
         self.reconcile(ReconcileKind::RestoreLocal).await;
-        self.failed(if rejected {
-            "logon-rejected"
-        } else {
-            "client-not-ready"
-        });
-        Ok(done(None, Vec::new()))
+        let exec = self.failed(
+            if rejected {
+                "logon-rejected"
+            } else {
+                "client-not-ready"
+            },
+            None,
+        );
+        done(exec, Vec::new())
     }
 
     /// `tryMacSteamRefresh`'s gate and its fallback: `Some` is a finished Refresh, `None` means continue down the
-    /// CM path. An apply failure is an `Err`, not a fallback: Mac Steam's owned set arrived and the write failed, and
-    /// the CM path would fail on the same write after paying for a signed-in logon.
-    async fn mac_source(&self) -> Result<Option<RefreshOutcome>, String> {
+    /// CM path. An apply failure is a finished Refresh answering `sync-failed`, not a fallback: Mac Steam's owned set
+    /// arrived and the write failed, and the CM path would fail on the same write after paying for a signed-in logon.
+    async fn mac_source(&self) -> Option<RefreshOutcome> {
         let host = &self.svc.host;
         if !(host.is_mac && host.mac_path_enabled) {
-            return Ok(None);
+            return None;
         }
-        let Some(helper) = host.helper_path.as_deref() else {
-            return Ok(None);
-        };
-        let Some(steam_id) = self.svc.policy.persisted_steam_id64() else {
-            return Ok(None);
-        };
-        match self.try_mac(helper, &steam_id).await? {
-            Ok(exec) => Ok(Some(done(Some(exec), Vec::new()))),
+        let helper = host.helper_path.as_deref()?;
+        let steam_id = self.svc.policy.persisted_steam_id64()?;
+        match self.try_mac(helper, &steam_id).await {
+            Ok(exec) => Some(done(exec, Vec::new())),
             Err(reason) => {
                 log::info!("Steam Refresh: Mac Steam path unavailable ({reason}), using CM");
-                Ok(None)
+                None
             }
         }
     }
 
-    /// One Refresh from the running Mac Steam client. `Ok(Ok(exec))` is done, `Ok(Err(reason))` is a fallback.
+    /// One Refresh from the running Mac Steam client. `Ok(exec)` is a finished Refresh (synced, stopped, or
+    /// `sync-failed` after an apply failure), `Err(reason)` is a fallback.
     /// The bridge backfill the CM path runs is not run here: it needs a token-bearing PICS read on a signed-in
     /// lease and this path holds none, so a missing target is resolved at launch instead.
-    async fn try_mac(
-        &self,
-        helper_path: &str,
-        steam_id: &str,
-    ) -> Result<Result<ExecResult, String>, String> {
+    async fn try_mac(&self, helper_path: &str, steam_id: &str) -> Result<ExecResult, String> {
         self.status(json!({ "status": "syncing" }));
         let built = match self.build_inputs() {
             Ok(built) => built,
-            Err(err) => return Ok(Err(format!("inputs: {err}"))),
+            Err(err) => return Err(format!("inputs: {err}")),
         };
         let mut args = built.args.clone();
         args["source"] =
             json!({ "kind": "macSteam", "helperPath": helper_path, "steamId": steam_id });
         let reply = match self.call_cm(args).await {
             CmCall::Reply(reply) => reply,
-            CmCall::Stopped => return Ok(Ok(self.stopped())),
-            CmCall::Transport(err) => return Ok(Err(format!("transport: {err}"))),
+            CmCall::Stopped => return Ok(self.stopped()),
+            CmCall::Transport(err) => return Err(format!("transport: {err}")),
         };
         if reply["ok"].as_bool() != Some(true) {
             let kind = reply["kind"].as_str().unwrap_or("unknown");
@@ -317,65 +348,64 @@ impl Run<'_> {
             } else {
                 kind
             };
-            return Ok(Err(reason.to_string()));
+            return Err(reason.to_string());
         }
         let result = &reply["result"];
         log_summary(result);
         if let Err(err) = self.apply_result(&built.sent, result).await {
-            return self.sync_failed(err);
+            return Ok(self.sync_failed(err));
         }
         log::info!(
             "Steam Refresh: Mac Steam path ok games={} demos={} (no CM logon)",
             count_of(&result["ownedCount"]),
             count_of(&result["demoCount"])
         );
-        Ok(Ok(self.finish_ok()))
+        Ok(self.finish_ok())
     }
 
     /// Runs the Refresh on `lease` and lets it go, whatever the outcome (the TypeScript `finally`).
-    async fn with_lease(&self, lease: LeaseGrant) -> Result<RefreshOutcome, String> {
+    async fn with_lease(&self, lease: LeaseGrant) -> RefreshOutcome {
         let result = self.sync_cm(&lease).await;
         self.svc.policy.release(lease.lease_id).await;
         result
     }
 
-    async fn sync_cm(&self, lease: &LeaseGrant) -> Result<RefreshOutcome, String> {
+    async fn sync_cm(&self, lease: &LeaseGrant) -> RefreshOutcome {
         if lease.steam_id.is_empty() {
             log::warn!("Steam client not ready (no steamID), skipping library refresh");
             self.reconcile(ReconcileKind::RestoreLocal).await;
-            self.failed("client-not-ready");
-            return Ok(done(None, Vec::new()));
+            return done(self.failed("client-not-ready", None), Vec::new());
         }
         // 34.15 D-06/D-07: 'syncing' only once a usable lease exists.
         self.status(json!({ "status": "syncing" }));
         let built = match self.build_inputs() {
             Ok(built) => built,
-            Err(err) => return self.sync_failed(err),
+            Err(err) => return done(self.sync_failed(err), Vec::new()),
         };
         let mut args = built.args.clone();
         args["source"] =
             json!({ "kind": "cm", "leaseId": lease.lease_id, "steamId": lease.steam_id });
         let reply = match self.call_cm(args).await {
             CmCall::Reply(reply) => reply,
-            CmCall::Stopped => return Ok(done(Some(self.stopped()), Vec::new())),
+            CmCall::Stopped => return done(self.stopped(), Vec::new()),
             CmCall::Transport(err) => {
                 log::error!("Steam Refresh transport failed: {err}");
-                let exec = self.fail_owned(format!("Error: {err}")).await;
-                return Ok(done(Some(exec), Vec::new()));
+                let exec = self.fail_owned(err).await;
+                return done(exec, Vec::new());
             }
         };
         if reply["ok"].as_bool() != Some(true) {
             let kind = reply["kind"].as_str().unwrap_or("unknown");
             log::error!("Steam Refresh failed: {kind}");
             let exec = self.fail_owned(kind.to_string()).await;
-            return Ok(done(Some(exec), Vec::new()));
+            return done(exec, Vec::new());
         }
         let result = &reply["result"];
         log_summary(result);
         if let Err(err) = self.apply_result(&built.sent, result).await {
-            return self.sync_failed(err);
+            return done(self.sync_failed(err), Vec::new());
         }
-        Ok(done(Some(self.finish_ok()), built.bridge_app_ids))
+        done(self.finish_ok(), built.bridge_app_ids)
     }
 
     // -----------------------------------------------------------------------------------------
@@ -386,8 +416,11 @@ impl Run<'_> {
         self.svc.emitter.emit(STATUS_CHANNEL, vec![body]);
     }
 
-    fn failed(&self, reason: &str) {
+    /// A Refresh that did not sync: emits the `failed` frame with `reason` and answers `reason` (with `detail`, when
+    /// there is one) in `stderr`. One argument feeds both, so the frame and the answer cannot name different words.
+    fn failed(&self, reason: &'static str, detail: Option<String>) -> ExecResult {
         self.status(json!({ "status": "failed", "reason": reason }));
+        ExecResult::not_synced(reason, detail)
     }
 
     /// `buildRustRefreshInputs`: the metadata copy, the owner's library and the roots, assembled in Rust (P-04).
@@ -481,28 +514,21 @@ impl Run<'_> {
     /// or offline boot still shows what is installed.
     async fn fail_owned(&self, detail: String) -> ExecResult {
         self.reconcile(ReconcileKind::RestoreLocal).await;
-        self.failed("owned-apps-failed");
-        ExecResult {
-            stdout: String::new(),
-            stderr: detail,
-        }
+        self.failed("owned-apps-failed", Some(detail))
     }
 
-    /// The shutdown token ended the run: say so and leave, with no further work (a reconcile is exit work).
+    /// The shutdown token ended the run: say so and leave, with no further work (a reconcile is exit work). It
+    /// answers `owned-apps-failed: shutting-down`, the word its frame names (quick 261205-402).
     fn stopped(&self) -> ExecResult {
         log::warn!("Steam Refresh: stopped by shutdown");
-        self.failed("owned-apps-failed");
-        ExecResult {
-            stdout: String::new(),
-            stderr: "shutting-down".to_string(),
-        }
+        self.failed("owned-apps-failed", Some("shutting-down".to_string()))
     }
 
-    /// `syncFailed`: the apply (or the inputs) failed. The shim rethrows the `Err`, as the TypeScript did.
-    fn sync_failed<T>(&self, err: String) -> Result<T, String> {
+    /// `syncFailed`: the apply (or the inputs) failed. The Refresh still answers, with `sync-failed: <detail>` in
+    /// `stderr` (quick 261205-402); the TypeScript rejected here.
+    fn sync_failed(&self, err: String) -> ExecResult {
         log::error!("Steam library sync failed during hydration: {err}");
-        self.failed("sync-failed");
-        Err(err)
+        self.failed("sync-failed", Some(err))
     }
 
     // -----------------------------------------------------------------------------------------
@@ -601,7 +627,7 @@ impl Run<'_> {
     }
 }
 
-fn done(exec: Option<ExecResult>, bridge_app_ids: Vec<String>) -> RefreshOutcome {
+fn done(exec: ExecResult, bridge_app_ids: Vec<String>) -> RefreshOutcome {
     RefreshOutcome {
         exec,
         bridge_app_ids,

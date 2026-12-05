@@ -1,0 +1,46 @@
+{
+  "family": "trigger",
+  "case": "trigger--reset-drops-a-noted-label",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "noteSteamAuthTrigger",
+      "input": {
+        "op": "noteSteamAuthTrigger",
+        "trigger": "login"
+      },
+      "result": {
+        "returned": null,
+        "label": "login"
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "reset",
+      "input": {
+        "op": "reset"
+      },
+      "result": {
+        "returned": null,
+        "label": "startup"
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

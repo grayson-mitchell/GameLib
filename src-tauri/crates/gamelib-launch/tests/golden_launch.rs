@@ -159,6 +159,131 @@ fn is_galaxy_skip_pair(first: &Value, second: Option<&Value>) -> bool {
         && second_text.ends_with("-> ''")
 }
 
+/// The delta id of `golden/prepare_wine/deltas.json` (quick 261205-0ya): the test's own copy of the literal, as
+/// the oracle never imports a production constant.
+const GAME_WINE_INVALID_DELTA: &str = "game-wine-invalid-stops-early";
+
+/// The recorded `prepare_wine` cases whose game wine is invalid and default wine valid, sorted (quick 261205-0ya).
+/// The TS carried on with the game's own wine there; Rust's begin step stops at the wine check, so the replay
+/// derives their expectations (`game_wine_invalid_begin_of`, `seed_tree_of`).
+const GAME_WINE_INVALID_CASES: [&str; 23] = [
+    "linux-proton-noumu-003",
+    "linux-proton-noumu-006",
+    "linux-proton-noumu-007",
+    "linux-proton-noumu-013",
+    "linux-proton-umu-003",
+    "linux-proton-umu-006",
+    "linux-proton-umu-007",
+    "linux-proton-umu-013",
+    "linux-wine-003",
+    "linux-wine-006",
+    "linux-wine-007",
+    "linux-wine-013",
+    "mac-crossover-003",
+    "mac-crossover-005",
+    "mac-crossover-009",
+    "mac-crossover-010",
+    "mac-toolkit-003",
+    "mac-toolkit-006",
+    "mac-toolkit-008",
+    "mac-wine-003",
+    "mac-wine-006",
+    "mac-wine-008",
+    "named-game-wine-invalid-default-valid",
+];
+
+/// The cases of `GAME_WINE_INVALID_CASES` whose recorded finish half holds a `galaxy-dummy-skips-empty-winepath`
+/// pair: their finish halves are no longer replayed, so the replay swaps that pair in the other 19 of its 23.
+const GAME_WINE_INVALID_GALAXY_CASES: [&str; 4] = [
+    "linux-proton-noumu-007",
+    "linux-proton-umu-007",
+    "linux-wine-007",
+    "mac-crossover-005",
+];
+
+/// The recorded `prepare_wine` cases where neither wine is valid: the early exit the derived cases now match.
+const BOTH_WINES_INVALID_CASES: usize = 25;
+
+/// Whether a recorded begin half is a game-wine-invalid case (quick 261205-0ya): its trace opens with the
+/// engine's launch settings, then the game wine's validity answered false, then the default wine's answered true.
+fn is_game_wine_invalid_case(begin: &Value) -> bool {
+    let Some(trace) = begin["trace"].as_array() else {
+        return false;
+    };
+    let request = |at: usize, channel: &str| {
+        trace
+            .get(at)
+            .is_some_and(|entry| entry["kind"] == "rust" && entry["channel"] == channel)
+    };
+    request(0, "engine_launch_settings_get")
+        && request(1, "wine_valid")
+        && trace[1]["reply"] == false
+        && request(2, "wine_valid")
+        && trace[2]["reply"] == true
+}
+
+/// The begin half Rust's step now answers for a game-wine-invalid case (quick 261205-0ya): the recorded trace
+/// through the default wine's validity request, no finish half and no prefix update. The recordings stay as the
+/// TS recorded them and the replay derives the step's new answer from them, as `golden_reconcile.rs`
+/// `derive_step` did for quick 261204-wqi.
+fn game_wine_invalid_begin_of(begin: &Value) -> Value {
+    let trace: Vec<Value> = begin["trace"]
+        .as_array()
+        .map(|trace| trace.iter().take(3).cloned().collect())
+        .unwrap_or_default();
+    json!({ "split": "none", "trace": trace, "prefixUpdated": false })
+}
+
+/// The tree an early exit leaves (quick 261205-0ya): the case's seed alone, in `tree.json`'s shape. The `seed`
+/// entries under `<HOME>/Games`, `<HOME>/bottles` and `<HOME>/engine` and their folders up to (not including) the
+/// three roots, a folder `0755`, a file `0644` (or its seeded mode with the group and other write bits off) with the
+/// sha256 of its text, sorted by path. Derived because the recorded tree of a game-wine-invalid case is the one the
+/// TS left after carrying on; the rule equals the recorded tree of every both-invalid case.
+fn seed_tree_of(input: &Value) -> Vec<Value> {
+    use sha2::{Digest, Sha256};
+
+    const ROOTS: [&str; 3] = ["Games", "bottles", "engine"];
+    let folder = |path: &str| json!({ "path": path, "kind": "dir", "mode": "0755" });
+    let mut tree = std::collections::BTreeMap::<String, Value>::new();
+    for entry in input["seed"].as_array().into_iter().flatten() {
+        let Some(rel) = entry["path"]
+            .as_str()
+            .and_then(|path| path.strip_prefix("<HOME>/"))
+        else {
+            continue;
+        };
+        let Some(root) = ROOTS.iter().find(|root| {
+            rel.strip_prefix(**root)
+                .is_some_and(|rest| rest.starts_with('/'))
+        }) else {
+            continue;
+        };
+        // The folders between the root and the entry.
+        let mut at = rel;
+        while let Some((parent, _)) = at.rsplit_once('/') {
+            if parent == *root {
+                break;
+            }
+            tree.entry(parent.to_string())
+                .or_insert_with(|| folder(parent));
+            at = parent;
+        }
+        let made = if entry["dir"] == true {
+            folder(rel)
+        } else {
+            let mode = entry["mode"]
+                .as_str()
+                .map_or(0o644, |mode| u32::from_str_radix(mode, 8).unwrap() & 0o7755);
+            let digest = Sha256::digest(entry["text"].as_str().unwrap_or_default().as_bytes());
+            json!({
+                "path": rel, "kind": "file", "mode": format!("{mode:04o}"), "sha256": format!("{digest:x}")
+            })
+        };
+        tree.insert(rel.to_string(), made);
+    }
+    tree.into_values().collect()
+}
+
 /// A case list is usable only at or above its floor: an empty or shrunken list is an error, so the replay
 /// cannot pass by iterating nothing.
 fn check_floor(what: &str, count: usize, floor: usize) -> Result<(), String> {
@@ -1197,6 +1322,10 @@ fn the_prepare_launch_deltas_file_records_the_empty_anticheat_list() {
 //   `Wine command failed to run: ...` when the CrossOver query could not start; Rust logs nothing there.
 // - `dialog-without-ack-id`: the TS dialog carried no acknowledgement id (`null`); the Rust frame carries the
 //   empty one the wine installer's error dialog carries, since the launch waits for no confirmation.
+// - `game-wine-invalid-stops-early` (`golden/prepare_wine/deltas.json`, quick 261205-0ya): the TS carried on with
+//   an invalid game wine when the default wine was valid; Rust's step stops at the wine check with the both-invalid
+//   answer. The replay derives the 23 recorded cases (`GAME_WINE_INVALID_CASES`) as that early exit: the begin
+//   trace through the default wine's validity request, no finish half, `{ "success": false }` and the seed's tree.
 //
 // Rig facts (not differences): the TS oracle put `<HOME>/bin/umu-run` on the PATH through its executable seam
 // and left `PATH` itself pinned, while Rust finds umu on the host's `PATH`; the replay prepends `<HOME>/bin` to
@@ -1226,7 +1355,9 @@ fn the_prepare_launch_deltas_file_records_the_empty_anticheat_list() {
 // - `galaxy-dummy-skips-empty-winepath` (`golden/prepare_wine/deltas.json`, quick 261128-a20): the TS logged
 //   `Couldn't get wine path for <path>.` and then, copying to `''`, the `Failed to install GalaxyCommunication
 //   dummy into the prefix: Error: ENOENT ...` line; Rust skips the step with one fixed warning, and the replay
-//   swaps the recorded pair for it.
+//   swaps the recorded pair for it. Amended by quick 261205-0ya: 4 of its 23 recorded pairs
+//   (`GAME_WINE_INVALID_GALAXY_CASES`) are in game-wine-invalid cases, whose finish halves are no longer replayed,
+//   so the replay swaps the pair in 19.
 // - `settle-warning-fixed-text`: the TS's registry, overlay env and deadline warnings carried the rejection's
 //   `Error: ...` text; Rust's carry none.
 // - `tier1-env-line-key-order`: the known-fix env line lists the tier-1 variables in the order the fix file
@@ -1253,10 +1384,11 @@ mod wine_begin_replay {
     /// `golden/prepare_wine` holds 391 cases, the MANIFEST floor; a later edit may raise this, never lower it.
     const PREPARE_WINE_FLOOR: usize = 391;
 
-    /// 361 of the 391 cases run past the begin half (the other 30 end inside it); the floor is the golden's.
-    const FINISH_HALVES_FLOOR: usize = 361;
+    /// 339 of the 391 cases run past the begin half. 52 end in it: 30 recorded early exits and 22 game-wine-invalid
+    /// cases derived as early exits by quick 261205-0ya (the 23rd, `mac-crossover-010`, was a recorded early exit).
+    const FINISH_HALVES_FLOOR: usize = 339;
 
-    const DELTAS: [&str; 10] = [
+    const DELTAS: [&str; 11] = [
         "in-process-wine-valid",
         "eos-overlay-slot",
         "adapter-writes-prefix-line",
@@ -1267,6 +1399,7 @@ mod wine_begin_replay {
         GALAXY_DUMMY_SKIP_DELTA,
         "settle-warning-fixed-text",
         "tier1-env-line-key-order",
+        GAME_WINE_INVALID_DELTA,
     ];
 
     fn wine_dir() -> PathBuf {
@@ -1788,6 +1921,14 @@ mod wine_begin_replay {
         let dir = wine_dir().join("expected").join(id);
         let input = read_json(&dir.join("input.json"));
         let begin = read_json(&dir.join("begin.json"));
+        // A game-wine-invalid case is replayed as the early exit Rust's step now makes (quick 261205-0ya).
+        let game_wine_invalid = is_game_wine_invalid_case(&begin);
+        let begin = if game_wine_invalid {
+            used.0.insert(GAME_WINE_INVALID_DELTA);
+            game_wine_invalid_begin_of(&begin)
+        } else {
+            begin
+        };
         let platform = platform_of(input["os"].as_str().unwrap()).expect("a known OS");
         let want = expected_of(&begin, used).map_err(|e| format!("{id}: {e}"))?;
         let trace = begin["trace"].as_array().unwrap();
@@ -1975,7 +2116,11 @@ mod wine_begin_replay {
                 begin["prefixUpdated"], reply.prefix_updated
             ));
         }
-        let result = read_json(&dir.join("result.json"));
+        let result = if game_wine_invalid {
+            json!({ "success": false })
+        } else {
+            read_json(&dir.join("result.json"))
+        };
         if begin["split"] == "none" {
             // An early exit: the whole step is this half, so the TS reply is this half's.
             let want_reason = result["failureReason"].as_str().map(str::to_string);
@@ -2248,10 +2393,14 @@ mod wine_begin_replay {
 
         // The tree afterwards: the whole run's.
         let got_tree = tree_of(&rig.profile, &laid_out);
-        let want_tree: Vec<Value> = read_json(&dir.join("tree.json"))
-            .as_array()
-            .unwrap()
-            .clone();
+        let want_tree: Vec<Value> = if game_wine_invalid {
+            seed_tree_of(&input)
+        } else {
+            read_json(&dir.join("tree.json"))
+                .as_array()
+                .unwrap()
+                .clone()
+        };
         if want_tree != got_tree {
             let missing: Vec<&Value> = want_tree.iter().filter(|e| !got_tree.contains(e)).collect();
             let extra: Vec<&Value> = got_tree.iter().filter(|e| !want_tree.contains(e)).collect();
@@ -2297,6 +2446,7 @@ mod wine_begin_replay {
         let mut linux = 0usize;
         let mut mac = 0usize;
         let mut finish_halves = 0usize;
+        let mut game_wine_invalid = 0usize;
         for case in cases {
             let case_dir = wine_dir()
                 .join("expected")
@@ -2304,9 +2454,14 @@ mod wine_begin_replay {
             let os = read_json(&case_dir.join("input.json"))["os"].clone();
             linux += usize::from(os == "linux");
             mac += usize::from(os == "mac");
-            // An early exit (neither wine valid, the bottle missing) ends inside the begin half.
-            finish_halves +=
-                usize::from(read_json(&case_dir.join("begin.json"))["split"] != "none");
+            // An early exit (neither wine valid, the game's wine invalid, the bottle missing) ends inside the
+            // begin half.
+            let mut begin = read_json(&case_dir.join("begin.json"));
+            if is_game_wine_invalid_case(&begin) {
+                game_wine_invalid += 1;
+                begin = game_wine_invalid_begin_of(&begin);
+            }
+            finish_halves += usize::from(begin["split"] != "none");
             compared += 1;
             if let Err(problem) = replay_wine_case(case, &mut used) {
                 failures.push(problem);
@@ -2319,6 +2474,11 @@ mod wine_begin_replay {
         assert!(
             finish_halves >= FINISH_HALVES_FLOOR,
             "{finish_halves} finish halves are below the floor {FINISH_HALVES_FLOOR}"
+        );
+        assert_eq!(
+            game_wine_invalid,
+            GAME_WINE_INVALID_CASES.len(),
+            "the game-wine-invalid cases derived"
         );
         assert!(
             failures.is_empty(),
@@ -2372,8 +2532,8 @@ fn the_prepare_wine_deltas_file_records_the_galaxy_dummy_skip() {
     let deltas = read_json(&fixtures().join("golden/prepare_wine/deltas.json"));
     let deltas = deltas.as_object().expect("deltas.json is an object");
     assert_eq!(
-        deltas.keys().map(String::as_str).collect::<Vec<_>>(),
-        [GALAXY_DUMMY_SKIP_DELTA]
+        deltas.keys().map(String::as_str).collect::<BTreeSet<_>>(),
+        BTreeSet::from([GALAXY_DUMMY_SKIP_DELTA, GAME_WINE_INVALID_DELTA])
     );
     let reason = deltas[GALAXY_DUMMY_SKIP_DELTA]
         .as_str()
@@ -2407,6 +2567,152 @@ fn the_prepare_wine_deltas_file_records_the_galaxy_dummy_skip() {
     }
     assert_eq!(pairs, GALAXY_DUMMY_SKIP_CASES);
     assert_eq!(lines, 2 * GALAXY_DUMMY_SKIP_CASES, "a lone line exists");
+}
+
+/// The derivation of the game-wine-invalid cases (quick 261205-0ya), checked against the recordings: the trace
+/// signature selects exactly the cases the inputs name, the derived begin half has the shape of the recorded
+/// both-invalid one, the seed rule equals every recorded both-invalid tree, and the derived counts are the replay's.
+/// Reads the recordings and never the op, so it runs on every platform.
+#[test]
+fn the_game_wine_invalid_cases_derive_the_both_invalid_outcome() {
+    let expected = fixtures().join("golden/prepare_wine/expected");
+    let mut ids: Vec<String> = std::fs::read_dir(&expected)
+        .expect("the prepare_wine expected directory")
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    ids.sort();
+    let model_dir = expected.join("named-both-wines-invalid");
+    let model = read_json(&model_dir.join("begin.json"));
+    let model_trace = model["trace"].as_array().expect("a trace");
+
+    // (3) The both-invalid result is the bare failure the derived cases answer.
+    assert_eq!(
+        read_json(&model_dir.join("result.json")),
+        json!({ "success": false })
+    );
+
+    let (mut derived, mut by_rule) = (Vec::new(), Vec::new());
+    let (mut both_invalid, mut finish_halves, mut early) = (0usize, 0usize, 0usize);
+    let (mut galaxy_derived, mut galaxy_replayed) = (Vec::new(), 0usize);
+    for id in &ids {
+        let dir = expected.join(id);
+        let input = read_json(&dir.join("input.json"));
+        let recorded = read_json(&dir.join("begin.json"));
+        let valid =
+            |wine: &Value| input["wineValid"][wine["name"].as_str().unwrap_or_default()].as_bool();
+        let game_valid = valid(&input["storedSettings"]["wineVersion"]);
+        let default_valid = valid(&input["defaultWine"]);
+
+        // (1) The input rule, and no engine overlay among them.
+        if game_valid == Some(false) && default_valid == Some(true) {
+            by_rule.push(id.clone());
+            assert!(input["engineSettings"].is_null(), "{id}: an engine overlay");
+        }
+        // (4) The seed rule over every both-invalid case.
+        if game_valid == Some(false) && default_valid != Some(true) {
+            both_invalid += 1;
+            let tree = read_json(&dir.join("tree.json"));
+            assert_eq!(
+                Value::Array(seed_tree_of(&input)),
+                tree,
+                "{id}: the seed rule differs from the recorded tree"
+            );
+        }
+
+        let begin = if is_game_wine_invalid_case(&recorded) {
+            derived.push(id.clone());
+            let got = game_wine_invalid_begin_of(&recorded);
+            // (2) The shape of the recorded both-invalid begin half.
+            assert_eq!(got["split"], "none", "{id}");
+            assert_eq!(got["prefixUpdated"], false, "{id}");
+            let keys = |value: &Value| {
+                value
+                    .as_object()
+                    .unwrap()
+                    .keys()
+                    .cloned()
+                    .collect::<BTreeSet<_>>()
+            };
+            assert_eq!(keys(&got), keys(&model), "{id}");
+            let trace = got["trace"].as_array().expect("a derived trace");
+            assert_eq!(trace.len(), model_trace.len(), "{id}");
+            assert_eq!(
+                trace[..],
+                recorded["trace"].as_array().unwrap()[..trace.len()],
+                "{id}: the derived trace is not the recorded one's start"
+            );
+            for (at, (entry, want)) in trace.iter().zip(model_trace).enumerate() {
+                assert_eq!(entry["kind"], want["kind"], "{id}: entry {at}");
+                assert_eq!(entry["channel"], want["channel"], "{id}: entry {at}");
+                assert_eq!(entry["seq"], want["seq"], "{id}: entry {at}");
+            }
+            assert_eq!(trace[1]["reply"], model_trace[1]["reply"], "{id}");
+            assert_eq!(
+                (&trace[2]["reply"], &model_trace[2]["reply"]),
+                (&json!(true), &json!(false)),
+                "{id}"
+            );
+            got
+        } else {
+            recorded
+        };
+        // (5) The finish halves the replay runs with the derivation applied.
+        if begin["split"] == "none" {
+            early += 1;
+        } else {
+            finish_halves += 1;
+        }
+        // (6) The cases holding a Galaxy skip pair, derived or replayed.
+        let finish = dir.join("finish.json");
+        if finish.exists() {
+            let finish = read_json(&finish);
+            let trace = finish["trace"].as_array().expect("a finish trace");
+            let holds_pair = trace
+                .iter()
+                .enumerate()
+                .any(|(at, entry)| is_galaxy_skip_pair(entry, trace.get(at + 1)));
+            if holds_pair && derived.last() == Some(id) {
+                galaxy_derived.push(id.clone());
+            } else if holds_pair {
+                galaxy_replayed += 1;
+            }
+        }
+    }
+    assert_eq!(derived, GAME_WINE_INVALID_CASES, "the trace signature");
+    assert_eq!(by_rule, GAME_WINE_INVALID_CASES, "the input rule");
+    assert_eq!(both_invalid, BOTH_WINES_INVALID_CASES);
+    // `FINISH_HALVES_FLOOR` of the replay: 30 recorded early exits and 22 derived ones end in the begin half.
+    assert_eq!((finish_halves, early), (339, 52));
+    assert_eq!(galaxy_derived, GAME_WINE_INVALID_GALAXY_CASES);
+    assert_eq!(
+        galaxy_replayed,
+        GALAXY_DUMMY_SKIP_CASES - GAME_WINE_INVALID_GALAXY_CASES.len()
+    );
+    assert_eq!(galaxy_replayed, 19);
+}
+
+/// The recorded delta of the game-wine guard (quick 261205-0ya), next to the amended Galaxy one. Reads the
+/// recordings and never the op, so it runs on every platform.
+#[test]
+fn the_prepare_wine_deltas_file_records_the_game_wine_guard() {
+    let deltas = read_json(&fixtures().join("golden/prepare_wine/deltas.json"));
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    assert_eq!(
+        deltas.keys().map(String::as_str).collect::<BTreeSet<_>>(),
+        BTreeSet::from([GALAXY_DUMMY_SKIP_DELTA, GAME_WINE_INVALID_DELTA])
+    );
+    let reason = deltas[GAME_WINE_INVALID_DELTA]
+        .as_str()
+        .expect("the reason is a string");
+    assert!(reason.starts_with("quick 261205-0ya:"), "{reason}");
+    assert!(reason.contains("check_wine"), "{reason}");
+    assert!(reason.contains("23"), "{reason}");
+    assert!(!reason.contains("<HOME>"), "{reason}");
+    let galaxy = deltas[GALAXY_DUMMY_SKIP_DELTA]
+        .as_str()
+        .expect("the reason is a string");
+    assert!(galaxy.contains("quick 261205-0ya"), "{galaxy}");
+    assert!(galaxy.contains("19"), "{galaxy}");
 }
 
 #[test]

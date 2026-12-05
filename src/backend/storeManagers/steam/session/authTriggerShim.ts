@@ -7,7 +7,7 @@ import {
 } from './steamsvcShims'
 
 /**
- * The Steam auth trigger, as the TypeScript that still notes it sees it (Phase 90, 90-18, D-10). The keyring gate, the
+ * The Steam auth trigger, as the TypeScript that still notes it sees it (Phase 90, 90-18, D-10). The trigger label, the
  * origin allowlist, the runner gate and the one-shot logon grant are Rust state (`gamelib-steamsvc`, pinned by
  * `golden/trigger`); the sidecar holds none. This slot is two calls over the `steamsvc_note_*` channels.
  *
@@ -21,7 +21,7 @@ export function createAuthTriggerShim(rust: RustInvokeDeps) {
   return {
     /**
      * Notes a deliberate Steam trigger (game page, install, play) or the automatic `'startup'`. Fire-and-forget: a
-     * failed note leaves the gate locked, the safe direction, so it warns and carries on.
+     * failed note only leaves the previous label on the next keyring read's log line, so it warns and carries on.
      */
     noteSteamAuthTrigger(trigger: SteamsvcAuthTrigger): void {
       steamsvcNoteAuthTrigger(rust, trigger).catch((err: unknown) => {

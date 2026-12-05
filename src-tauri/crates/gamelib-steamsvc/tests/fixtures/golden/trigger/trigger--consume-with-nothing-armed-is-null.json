@@ -16,8 +16,7 @@
       },
       "result": {
         "returned": null,
-        "label": "startup",
-        "unlocked": false
+        "label": "startup"
       },
       "rust": [],
       "keyring": [],

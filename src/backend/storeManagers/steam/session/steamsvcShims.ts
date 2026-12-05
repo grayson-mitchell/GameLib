@@ -90,7 +90,7 @@ export async function steamsvcProbeCredential(
   return rust.requestRustInvoke(RUST_STEAMSVC_PROBE_CREDENTIAL, [])
 }
 
-/** Notes a deliberate Steam trigger, which unlocks the keyring gate for the next logon. Answers `{}`. */
+/** Notes a Steam trigger: it sets the label the next keyring read logs (a label only). Answers `{}`. */
 export async function steamsvcNoteAuthTrigger(
   rust: RustInvokeDeps,
   trigger: SteamsvcAuthTrigger
@@ -113,7 +113,10 @@ export async function steamsvcNoteRefreshTrigger(
   ])
 }
 
-/** One whole Steam Refresh in Rust. Answers `{ exec, bridgeAppIds }`; `exec` is null for a refusal or a deferral. */
+/**
+ * One whole Steam Refresh in Rust. Answers `{ exec, bridgeAppIds }`, and `exec` is always an object, with the reason
+ * word in `stderr` when the Refresh did not sync (quick 261205-402).
+ */
 export async function steamsvcRefresh(
   rust: RustInvokeDeps,
   call: SteamsvcRefreshCall

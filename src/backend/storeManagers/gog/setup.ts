@@ -31,6 +31,7 @@ import {
 } from './windowsElevation'
 import { endEngineLaunch } from 'backend/enginewine/launch'
 import { notify } from 'backend/dialog/dialog'
+import { whileAwaitingUser } from 'backend/downloadmanager/installStallWatchdog'
 import {
   launchSettingsFor,
   runLaunchEngineStep
@@ -67,6 +68,7 @@ export type SetupDeps = StatusUpdateDeps &
     | 'appInfo'
     | 'appState'
     | 'notifications'
+    | 'clock'
   >
 
 /*
@@ -214,36 +216,123 @@ export async function askSetupElevationRetry(
 }
 
 /**
+ * How long the permission notice gets on screen before the first UAC prompt (quick 261205-arm,
+ * D-03). Long enough for the banner to slide in and its title to be read, and under Windows'
+ * default 5 s notification display, so the banner is still up when the prompt dims the desktop.
+ * One bounded wait during an install's setup, not boot work. The GOG uninstall and DLC removal
+ * wait the same lead after their own notices (quick 261205-bgm, D-02).
+ */
+export const SETUP_PERMISSION_NOTICE_LEAD_MS = 3_000
+
+/**
+ * Waits the notice's lead on the injected clock (quick 261205-arm, D-02). The boot clock unrefs a
+ * timer given no options, so this wait never holds the sidecar's event loop: a quit during it lets
+ * the sidecar drain and exit, and no prompt is raised after GameLib has gone (sidecar exit contract).
+ */
+export function waitForPermissionNotice(
+  deps: Pick<SetupDeps, 'clock'>
+): Promise<void> {
+  return new Promise((resolve) => {
+    deps.clock.setTimeout(resolve, SETUP_PERMISSION_NOTICE_LEAD_MS)
+  })
+}
+
+/**
  * Sends an OS notification just before setup's Windows permission prompt. The batched prompt names
  * Windows PowerShell, not the game, so this says what it is for (quick 261204-bjw, D-A). An OS
  * notification is plain text, so the title is not HTML-escaped (D-D). Best effort: it never throws,
- * because it sits in the finally that flushes the elevated steps (D-C).
+ * because it sits in the finally that flushes the elevated steps (D-C). Returns whether the notice
+ * went out, because the caller waits only for a notice that went out (quick 261205-arm, D-04).
  */
 export function announceSetupElevation(
   deps: Pick<SetupDeps, 'notifications'>,
   title: string
-): void {
+): boolean {
+  return sendPermissionNotice(deps, 'Setup', () => ({
+    title: i18next.t(
+      'gamelib:notify.gog.setupElevation.title',
+      'Windows will ask for permission',
+      { interpolation: { escapeValue: false } }
+    ),
+    body: i18next.t(
+      'gamelib:notify.gog.setupElevation.body',
+      'GameLib needs it to finish setting up {{title}}. The prompt may name Windows PowerShell, which runs the setup.',
+      { title, interpolation: { escapeValue: false } }
+    )
+  }))
+}
+
+/**
+ * Sends an OS notification just before the GOG uninstall's Windows permission prompt. The
+ * 2026-12-04 live check saw that prompt name Windows PowerShell with nothing saying it was for the
+ * game (quick 261205-bgm, D-01). Same rules as the setup notice: plain text, so the title is not
+ * HTML-escaped (quick 261204-bjw, D-D); best effort, so it never throws (bjw D-C); and it returns
+ * whether the notice went out, because the caller waits only then (quick 261205-arm, D-04).
+ */
+export function announceUninstallElevation(
+  deps: Pick<SetupDeps, 'notifications'>,
+  title: string
+): boolean {
+  return sendPermissionNotice(deps, 'Uninstall', () => ({
+    title: i18next.t(
+      'gamelib:notify.gog.uninstallElevation.title',
+      'Windows will ask for permission',
+      { interpolation: { escapeValue: false } }
+    ),
+    body: i18next.t(
+      'gamelib:notify.gog.uninstallElevation.body',
+      'GameLib needs it to uninstall {{title}}. The prompt may name Windows PowerShell, which runs the uninstaller.',
+      { title, interpolation: { escapeValue: false } }
+    )
+  }))
+}
+
+/**
+ * Sends an OS notification just before a DLC uninstaller's Windows permission prompt. An update
+ * that drops a DLC runs that DLC's uninstaller with the same single-step elevation as the
+ * uninstall, but the user chose Apply in Modify Install, not a removal, so nothing on screen says
+ * what the prompt is for (quick 261205-bgm, D-04). Same rules as the uninstall notice.
+ */
+export function announceDlcRemovalElevation(
+  deps: Pick<SetupDeps, 'notifications'>,
+  title: string
+): boolean {
+  return sendPermissionNotice(deps, 'DLC removal', () => ({
+    title: i18next.t(
+      'gamelib:notify.gog.dlcRemovalElevation.title',
+      'Windows will ask for permission',
+      { interpolation: { escapeValue: false } }
+    ),
+    body: i18next.t(
+      'gamelib:notify.gog.dlcRemovalElevation.body',
+      'GameLib needs it to remove DLC from {{title}}. The prompt may name Windows PowerShell, which runs the uninstaller.',
+      { title, interpolation: { escapeValue: false } }
+    )
+  }))
+}
+
+/**
+ * The try / notify / catch every GOG permission notice shares (quick 261205-bgm, D-03). The text
+ * thunk runs inside the try, so nothing a notice does can throw out of it (quick 261204-bjw, D-C).
+ * Returns whether the notice went out.
+ */
+function sendPermissionNotice(
+  deps: Pick<SetupDeps, 'notifications'>,
+  what: string,
+  text: () => { title: string; body: string }
+): boolean {
   try {
-    notify(deps, {
-      title: i18next.t(
-        'gamelib:notify.gog.setupElevation.title',
-        'Windows will ask for permission',
-        { interpolation: { escapeValue: false } }
-      ),
-      body: i18next.t(
-        'gamelib:notify.gog.setupElevation.body',
-        'GameLib needs it to finish setting up {{title}}. The prompt may name Windows PowerShell, which runs the setup.',
-        { title, interpolation: { escapeValue: false } }
-      )
-    })
+    notify(deps, text())
+    return true
   } catch (error) {
     logWarning(
       [
-        'Setup permission notice was not shown:',
+        `${what} permission notice was not shown:`,
         error instanceof Error ? error.message : String(error)
       ],
       LogPrefix.Gog
     )
+    return false
   }
 }
 
@@ -251,7 +340,9 @@ export function announceSetupElevation(
  * Runs GOG's setup. On Windows every elevated step is queued while the setup is walked, then
  * flushed once, so the steps share one UAC prompt. The flush is in a finally, so steps queued
  * before an early return or a throw still run, as they did when each step ran at once. A
- * notification naming the game goes out just before the flush (quick 261204-bjw).
+ * notification naming the game goes out just before the flush (quick 261204-bjw), and its banner
+ * gets a few seconds on screen before the first prompt, once, not again on Try again (261205-arm).
+ * The flush pauses the install stall watchdog, since it waits on the user (261205-cdu).
  * Resolves how many elevated launches failed; 0 when nothing was elevated or every launch exited 0.
  */
 async function runGogSetup(
@@ -275,19 +366,19 @@ async function runGogSetup(
   } finally {
     if (elevated.length > 0) {
       // The per-redist labels were sent while collecting; show one label for the single prompt.
-      // Then say the prompt is for this game: once, before the first prompt, not again on Try again.
+      // Then flush, with the install stall watchdog paused while it waits on the user (261205-cdu).
       sendGameStatusUpdate(deps, {
         appName,
         runner: 'gog',
         status: 'redist',
         context: 'GOG'
       })
-      announceSetupElevation(deps, gameInfo.title)
-      failed = (
-        await runElevatedStepsWithRetry(deps, elevated, () =>
-          askSetupElevationRetry(deps, gameInfo.title)
-        )
-      ).failed
+      failed = await flushElevatedSetupSteps(
+        deps,
+        appName,
+        gameInfo.title,
+        elevated
+      )
     }
   }
   if (failed > 0) {
@@ -301,6 +392,36 @@ async function runGogSetup(
     )
   }
   return { failedElevatedSteps: failed }
+}
+
+/**
+ * Flushes setup's queued elevated steps (quick 261205-cdu). The whole span waits on the user: the
+ * permission notice and its lead, every UAC prompt with the elevated launch it starts (one
+ * `Start-Process -Wait` spawn, so the two cannot be told apart), and every `Setup didn't finish`
+ * question. It runs inside the stall-watchdog-wrapped `install()`, so it pauses the watchdog for
+ * its span: a question left open past the no-progress window no longer fails the install. The
+ * notice goes out once, not again on Try again, which runs inside the runner (261205-arm).
+ * Resolves how many elevated launches failed.
+ */
+export async function flushElevatedSetupSteps(
+  deps: Pick<
+    SetupDeps,
+    'appRuntime' | 'notifications' | 'clock' | 'spawnAsync' | 'dialogs'
+  >,
+  appName: string,
+  title: string,
+  elevated: readonly ElevatedStep[]
+): Promise<number> {
+  return whileAwaitingUser(deps, appName, async () => {
+    if (announceSetupElevation(deps, title)) {
+      await waitForPermissionNotice(deps)
+    }
+    return (
+      await runElevatedStepsWithRetry(deps, elevated, () =>
+        askSetupElevationRetry(deps, title)
+      )
+    ).failed
+  })
 }
 
 async function collectGogSetupSteps(

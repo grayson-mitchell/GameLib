@@ -13,7 +13,9 @@
 //! TypeScript reset the credential state to `error` (a recorded D-18 todo), so a credential poll before any start
 //! answered `error` for a flow nobody started. The recordings stay as the TypeScript wrote them and the replay
 //! expects what [`signed_out_case`] derives: the `signIn.cred` of every logout's `after`, and of the `before` of a
-//! logout that follows another one, is `waiting`.
+//! logout that follows another one, is `waiting`. Quick 261205-2aj edited one thing into the recordings
+//! themselves: the trigger's `unlocked` member is gone with the latch it recorded (it had no reader), and
+//! `label` stays.
 //!
 //! What is not compared, and why:
 //!
@@ -113,7 +115,6 @@ fn state_view(h: &Harness) -> Value {
             "signOutCount": view.sign_out_count,
         },
         "trigger": {
-            "unlocked": h.trigger.is_unlocked(),
             "label": h.trigger.current_label(),
         },
     })
@@ -183,13 +184,13 @@ async fn replay(case: &Case) -> Replay {
                         session_state(&before["signIn"]["cred"]),
                     );
                 }
-                if before["trigger"]["unlocked"] == json!(true) {
-                    if let Some(trigger) = before["trigger"]["label"]
-                        .as_str()
-                        .and_then(SteamAuthTrigger::from_label)
-                    {
-                        h.trigger.note(trigger);
-                    }
+                // A `startup` label is the fresh state: there is nothing to seed.
+                if let Some(trigger) = before["trigger"]["label"]
+                    .as_str()
+                    .and_then(SteamAuthTrigger::from_label)
+                    .filter(|trigger| *trigger != SteamAuthTrigger::Startup)
+                {
+                    h.trigger.note(trigger);
                 }
                 let seeded = state_view(&h);
                 if seeded != without_lease_table(before) {
@@ -372,15 +373,16 @@ async fn the_trigger_is_reset_and_the_fence_moves_before_the_first_await() {
     let case = synthetic_case(SIGNED_IN(), rust, keyring);
     let h = Harness::new(&case, &[]);
     h.trigger.note(SteamAuthTrigger::UserRefresh);
-    assert!(h.trigger.is_unlocked());
+    assert_eq!(h.trigger.current_label(), "user-refresh");
 
     // The logout is held in flight: everything before its first real wait has already run.
     let finish = h.cm.hold("steamcm_session_logout");
     let signin = h.signin.clone();
     let task = tokio::spawn(async move { signin.sign_out().await });
     settle().await;
-    assert!(
-        !h.trigger.is_unlocked(),
+    assert_eq!(
+        h.trigger.current_label(),
+        "startup",
         "the trigger reset waited for the CM logout"
     );
     assert_eq!(h.signin.view().sign_out_count, 1);

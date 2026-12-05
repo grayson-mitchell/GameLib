@@ -16,14 +16,16 @@
 //!   under the roots with the one `gamelib-steamfiles` reader.
 //!
 //! D-17: building the inputs reads the owner and the stores and writes nothing. The only writes in this
-//! module are [`apply_metadata_updates`], which goes through [`Store::set_if_unchanged`] so a TypeScript
-//! mirror write that landed during the (up to 150 s) Refresh keeps its entry (T-79-127, T-90-28).
+//! module are [`apply_metadata_updates`], which first waits (bounded) for writes already queued for the host
+//! and then goes through [`Store::set_if_unchanged`], so a TypeScript mirror write that landed during the
+//! (up to 150 s) Refresh keeps its entry (T-79-127, T-90-28).
 //!
 //! Logging: counts only. No app id, name or path is ever written to a log line (T-28-04, T-90-30).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use gamelib_core::clock::Clock;
 use gamelib_info::cache_view::js_date_string;
@@ -492,6 +494,12 @@ pub fn snapshot_metadata(store: &Store) -> Json {
 // The stale-skip apply
 // ---------------------------------------------------------------------------------------------
 
+/// The longest [`apply_metadata_updates`] waits for store writes already queued for the host
+/// ([`Store::wait_queued_writes`]). A frame apply takes milliseconds; two seconds stays inside the 3.5 s
+/// exit drain budget should an exit begin mid-apply, and the wait runs inside the Refresh's own
+/// `steam-refresh` registrant.
+pub const QUEUED_WRITES_MAX: Duration = Duration::from_secs(2);
+
 /// What [`apply_metadata_updates`] did, as counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct MetadataApply {
@@ -509,9 +517,10 @@ pub struct MetadataApply {
 /// Per app id, in the order of `updates`, the compare and the write are one atomic store operation
 /// ([`Store::set_if_unchanged`], or [`Store::set_if_still_absent`] for an entry that was not in `sent`).
 /// An applied entry also gets its `__timestamp.<appId>`, as `CacheStore.set` writes it; `clock` supplies
-/// the time. This replaces the TypeScript `withPlatformCaptureLock` section. A TypeScript mirror write that
-/// is queued for the host but not yet applied is not seen by the compare (todo
-/// `2026-12-02-steam-metadata-refresh-apply-races-queued-ts-frame`).
+/// the time. This replaces the TypeScript `withPlatformCaptureLock` section. Before the first compare it
+/// waits, up to [`QUEUED_WRITES_MAX`], for every TypeScript mirror write the shell has already received
+/// ([`Store::wait_queued_writes`]), so a write queued for the host but not yet applied is seen too. Only a
+/// frame still in the sidecar's pipe can land after the apply; the host then ends on the TypeScript value.
 ///
 /// Logs the counts only.
 pub fn apply_metadata_updates(
@@ -521,6 +530,12 @@ pub fn apply_metadata_updates(
     updates: &Json,
 ) -> MetadataApply {
     let mut result = MetadataApply::default();
+    // No store lock is held here: the frame worker takes the store's lock to apply what it waits on.
+    if !store.wait_queued_writes(QUEUED_WRITES_MAX) {
+        log::warn!(
+            "Steam Refresh metadata: store writes still queued at the deadline; applying under the compare-and-set"
+        );
+    }
     if let Json::Obj(updates) = updates {
         for (app_id, update) in updates.iter() {
             if app_id.is_empty() || !app_id.bytes().all(|b| b.is_ascii_digit()) {

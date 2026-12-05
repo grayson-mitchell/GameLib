@@ -6,9 +6,9 @@
 //! account on at boot. It returns an outcome only; applying it is the sign-in probe owner's pass, reached
 //! through [`SignInChange::Verdict`](crate::ports::SignInChange::Verdict).
 //!
-//! - A signed-out account answers `unknown` BEFORE the `boot-probe` trigger is noted, so it never unlocks the
-//!   keyring gate and never reads the keyring.
-//! - A signed-in account notes `boot-probe` (a deliberate, sticky trigger) and reads the Steam slot once
+//! - A signed-out account answers `unknown` BEFORE `boot-probe` is noted, so it never moves the trigger label
+//!   and never reads the keyring.
+//! - A signed-in account notes `boot-probe` (the label its one keyring read carries) and reads the Steam slot once
 //!   through the SAME [`CachedToken`] the first Refresh reads through, so the boot probe and the first Refresh
 //!   are one Keychain read (Open Question 7): a second probe is served from the cache or the failure memo.
 //! - `present` is `healthy`; `absent` (a successful read that found the slot empty) is `expired`; `unreadable`

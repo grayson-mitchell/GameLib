@@ -179,7 +179,7 @@ impl Services {
     }
 
     /// One whole Refresh (SC1).
-    pub async fn refresh(&self, call: RefreshCall) -> Result<RefreshOutcome, String> {
+    pub async fn refresh(&self, call: RefreshCall) -> RefreshOutcome {
         refresh(&self.refresh, call).await
     }
 

@@ -691,8 +691,16 @@
     },
     "notify": {
         "gog": {
+            "dlcRemovalElevation": {
+                "body": "GameLib needs it to remove DLC from {{title}}. The prompt may name Windows PowerShell, which runs the uninstaller.",
+                "title": "Windows will ask for permission"
+            },
             "setupElevation": {
                 "body": "GameLib needs it to finish setting up {{title}}. The prompt may name Windows PowerShell, which runs the setup.",
+                "title": "Windows will ask for permission"
+            },
+            "uninstallElevation": {
+                "body": "GameLib needs it to uninstall {{title}}. The prompt may name Windows PowerShell, which runs the uninstaller.",
                 "title": "Windows will ask for permission"
             }
         }
