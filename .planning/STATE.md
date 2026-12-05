@@ -6,10 +6,10 @@ current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
 stopped_at: Completed 90.2-27-PLAN.md
-last_updated: "2026-12-05T09:11:12.457Z"
-last_activity: 2026-12-04
+last_updated: "2026-12-05T09:33:46.272Z"
+last_activity: 2026-12-05
 last_activity_desc: Phase 90.2 execution started
-state_head: df5c285402a8f4ee549a49bd2a793af0ca6771f7
+state_head: 2af6af13000688f20babb9812bcc1304f2a4ae38
 progress:
   total_phases: 26
   completed_phases: 23
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
 Plan: 28 of 29
 Status: Ready to execute
-Last activity: 2026-12-05 - Completed quick task 261205-u22: Steam Stop answers failed when its SIGKILL cannot reach a survivor
+Last activity: 2026-12-05 - Completed quick task 261205-ugd: Retire the bundled Steam bridge knownBad list
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1893,6 +1893,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261205-01l | engineDialogPlainText test drops its 6 jest.mock calls (backend-di-ceilings new violation from 261204-bjt): the DRM refusal text is an exported pure drmSwitchRefusalText, tested over the real i18next | 2026-12-05 | 1f0280ea0 | — | [261205-01l-enginedialogplaintext-test-drops-jest-mo](./quick/261205-01l-enginedialogplaintext-test-drops-jest-mo/) |
 | 261205-fmk | Add token-economy rules to CLAUDE.md: scoped executor context and filtered test output | 2026-12-05 | 399249f37 | — | [261205-fmk-add-token-economy-rules-to-claude-md-sco](./quick/261205-fmk-add-token-economy-rules-to-claude-md-sco/) |
 | 261205-u22 | Steam Stop answers failed when its SIGKILL cannot reach a survivor (EPERM probe-alive case) | 2026-12-05 | df5c28540 | — | [261205-u22-steam-stop-report-a-pid-whose-sigkill-fa](./quick/261205-u22-steam-stop-report-a-pid-whose-sigkill-fa/) |
+| 261205-ugd | Retire the bundled Steam bridge knownBad list (known-bad = drm-wrapped only) | 2026-12-05 | 2af6af130 | — | [261205-ugd-retire-the-bundled-steam-bridge-knownbad](./quick/261205-ugd-retire-the-bundled-steam-bridge-knownbad/) |
 
 ## Deferred Items
 
