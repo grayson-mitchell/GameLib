@@ -36,7 +36,7 @@ function routeInvoke(cmd: string, args?: unknown): Promise<unknown> {
   return tauriRoute.handler(cmd, args)
 }
 
-;(globalThis as unknown as { window: object }).window = {
+const tauriWindowParts = {
   __TAURI_INTERNALS__: {
     invoke: routeInvoke,
     transformCallback: (callback: Callback) => {
@@ -57,6 +57,14 @@ function routeInvoke(cmd: string, args?: unknown): Promise<unknown> {
       listeners.delete(eventId)
     }
   }
+}
+
+// A jsdom test (`@jest-environment jsdom`) already has a `window` with a `document`: extend it, so a
+// component can render. A node-env test gets a plain `window`, as before.
+if (typeof document === 'undefined') {
+  ;(globalThis as unknown as { window: object }).window = tauriWindowParts
+} else {
+  Object.assign(window, tauriWindowParts)
 }
 
 /** Delivers one Tauri event to every live `listen()` handler for `event`, as the shell's emit does. */
