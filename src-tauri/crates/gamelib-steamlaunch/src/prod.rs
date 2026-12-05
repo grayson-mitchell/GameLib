@@ -1047,6 +1047,25 @@ mod tests {
         assert_eq!(out.stderr, "steamlaunch:empty-argv");
     }
 
+    /// 90.2-41 (G-90.2-1-HELPER): the production spawner is called from any thread. Live, the Tauri
+    /// blocking pool refused every `Output` helper here with `steamlaunch:nested-runtime`, and the quit
+    /// wait read the missing answer as "Steam is still running" for 30 s.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn proc_spawner_runs_a_helper_from_a_blocking_pool_worker() {
+        let out = tokio::task::spawn_blocking(|| {
+            ProcSpawner::new(Shutdown::new()).spawn(SpawnRequest::helper_output(
+                "steamlaunch-test",
+                vec!["/bin/sh".into(), "-c".into(), "exit 0".into()],
+                Duration::from_secs(10),
+            ))
+        })
+        .await
+        .expect("the blocking task ends");
+        assert_eq!(out.code, Some(0), "stderr: {}", out.stderr);
+        assert!(!out.timed_out);
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_helper_runs_to_completion_with_its_output() {
