@@ -8,7 +8,9 @@
 //!
 //! Level policy (D-16, amended by D-19): WARN and above by default; only the shell reading
 //! `GAMELIB_LOG_LEVEL=debug` raises it to DEBUG (this crate reads no env: the caller passes the
-//! [`CrateLevel`] in). TRACE never enters.
+//! [`CrateLevel`] in). TRACE never enters. One default-level exception (90.2-40, D-18): INFO from
+//! the ported Steam services ([`DOMAIN_INFO_TARGETS`]) is admitted, as their TypeScript `logInfo`
+//! lines were, minus the modules in [`DOMAIN_INFO_EXCLUDED_MODULES`].
 //!
 //! No feedback loop: an event raised on the writer thread is dropped, so the writer can never be
 //! the cause of its own next entry. [`install_bridges`] is first-call-wins and never panics.
@@ -49,6 +51,41 @@ const STEAM_TARGETS: [&str; 3] = ["steam_vent", "gamelib_steamcm", "gamelib_depo
 /// Crates whose events are the shell's own.
 const SHELL_TARGETS: [&str; 1] = ["gamelib_shell"];
 
+/// The ported Steam services whose INFO lines were in `gamelib.log` while they were TypeScript
+/// (`logInfo`, D-18 parity). Under [`CrateLevel::Warn`] their INFO records are admitted; every
+/// other crate stays at WARN (the D-17 crate map: steam-vent, steamcm, reqwest and the rest).
+const DOMAIN_INFO_TARGETS: [&str; 2] = ["gamelib_steamlaunch", "gamelib_steaminstall"];
+
+/// Modules (full module paths, matched on a module boundary) under [`DOMAIN_INFO_TARGETS`] whose
+/// INFO lines stay out of the log under the default level. Each entry is a module with a line that
+/// fires per tick, chunk or progress event, or that carries a secret, until the line itself is
+/// demoted or redacted and the entry removed. Never list the launch and watch modules
+/// (`gamelib_steamlaunch::{watch, direct, play, ctx}`): those lines are what G-90.2-4-WATCH needs.
+const DOMAIN_INFO_EXCLUDED_MODULES: &[&str] = &[];
+
+/// A record's severity, common to the `tracing` and `log` level types.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Severity {
+    ErrorOrWarn,
+    Info,
+    Debug,
+    Trace,
+}
+
+/// The one admission rule both bridges call. `excluded` is the module exclusion list.
+fn admits(level: CrateLevel, severity: Severity, target: &str, excluded: &[&str]) -> bool {
+    match (level, severity) {
+        (_, Severity::ErrorOrWarn) => true,
+        (_, Severity::Trace) => false,
+        (CrateLevel::Debug, Severity::Info | Severity::Debug) => true,
+        (CrateLevel::Warn, Severity::Debug) => false,
+        (CrateLevel::Warn, Severity::Info) => {
+            DOMAIN_INFO_TARGETS.iter().any(|n| is_under(target, n))
+                && !excluded.iter().any(|m| is_under(target, m))
+        }
+    }
+}
+
 /// True when `target` is `name` or a module path under it (`name::...`).
 fn is_under(target: &str, name: &str) -> bool {
     target == name
@@ -77,11 +114,22 @@ fn global_sink() -> Sink {
     Arc::new(crate::log)
 }
 
-fn tracing_level_enabled(level: CrateLevel, l: &tracing::Level) -> bool {
-    match level {
-        CrateLevel::Warn => *l <= tracing::Level::WARN,
-        CrateLevel::Debug => *l <= tracing::Level::DEBUG,
-    }
+fn tracing_level_enabled(
+    level: CrateLevel,
+    l: &tracing::Level,
+    target: &str,
+    excluded: &[&str],
+) -> bool {
+    let severity = if *l <= tracing::Level::WARN {
+        Severity::ErrorOrWarn
+    } else if *l == tracing::Level::INFO {
+        Severity::Info
+    } else if *l == tracing::Level::DEBUG {
+        Severity::Debug
+    } else {
+        Severity::Trace
+    };
+    admits(level, severity, target, excluded)
 }
 
 fn map_tracing_level(l: &tracing::Level) -> Level {
@@ -135,6 +183,7 @@ impl Visit for FieldRenderer {
 pub struct LogLayer {
     level: CrateLevel,
     sink: Sink,
+    excluded: &'static [&'static str],
 }
 
 impl LogLayer {
@@ -143,12 +192,17 @@ impl LogLayer {
         LogLayer {
             level,
             sink: global_sink(),
+            excluded: DOMAIN_INFO_EXCLUDED_MODULES,
         }
     }
 
     /// Writes to `sink` (tests).
     pub fn with_sink(level: CrateLevel, sink: Sink) -> Self {
-        LogLayer { level, sink }
+        LogLayer {
+            level,
+            sink,
+            excluded: DOMAIN_INFO_EXCLUDED_MODULES,
+        }
     }
 }
 
@@ -157,12 +211,18 @@ where
     S: Subscriber + for<'a> LookupSpan<'a>,
 {
     fn enabled(&self, metadata: &Metadata<'_>, _ctx: Context<'_, S>) -> bool {
-        tracing_level_enabled(self.level, metadata.level())
+        tracing_level_enabled(
+            self.level,
+            metadata.level(),
+            metadata.target(),
+            self.excluded,
+        )
     }
 
     fn max_level_hint(&self) -> Option<LevelFilter> {
         Some(match self.level {
-            CrateLevel::Warn => LevelFilter::WARN,
+            // INFO so the domain crates' INFO events reach `enabled`, which filters by target.
+            CrateLevel::Warn => LevelFilter::INFO,
             CrateLevel::Debug => LevelFilter::DEBUG,
         })
     }
@@ -186,6 +246,7 @@ where
 pub struct LogBridge {
     level: CrateLevel,
     sink: Sink,
+    excluded: &'static [&'static str],
 }
 
 impl LogBridge {
@@ -194,20 +255,28 @@ impl LogBridge {
         LogBridge {
             level,
             sink: global_sink(),
+            excluded: DOMAIN_INFO_EXCLUDED_MODULES,
         }
     }
 
     /// Writes to `sink` (tests).
     pub fn with_sink(level: CrateLevel, sink: Sink) -> Self {
-        LogBridge { level, sink }
+        LogBridge {
+            level,
+            sink,
+            excluded: DOMAIN_INFO_EXCLUDED_MODULES,
+        }
     }
 }
 
-fn log_level_enabled(level: CrateLevel, l: log::Level) -> bool {
-    match level {
-        CrateLevel::Warn => l <= log::Level::Warn,
-        CrateLevel::Debug => l <= log::Level::Debug,
-    }
+fn log_level_enabled(level: CrateLevel, l: log::Level, target: &str, excluded: &[&str]) -> bool {
+    let severity = match l {
+        log::Level::Error | log::Level::Warn => Severity::ErrorOrWarn,
+        log::Level::Info => Severity::Info,
+        log::Level::Debug => Severity::Debug,
+        log::Level::Trace => Severity::Trace,
+    };
+    admits(level, severity, target, excluded)
 }
 
 fn map_log_level(l: log::Level) -> Level {
@@ -221,7 +290,12 @@ fn map_log_level(l: log::Level) -> Level {
 
 impl log::Log for LogBridge {
     fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
-        log_level_enabled(self.level, metadata.level())
+        log_level_enabled(
+            self.level,
+            metadata.level(),
+            metadata.target(),
+            self.excluded,
+        )
     }
 
     fn log(&self, record: &log::Record<'_>) {
@@ -265,7 +339,8 @@ pub fn install_bridges(level: CrateLevel) -> BridgesInstalled {
     let log = log::set_boxed_logger(Box::new(LogBridge::new(level))).is_ok();
     if log {
         log::set_max_level(match level {
-            CrateLevel::Warn => log::LevelFilter::Warn,
+            // INFO so the domain crates' `log::info!` reaches `enabled`, which filters by target.
+            CrateLevel::Warn => log::LevelFilter::Info,
             CrateLevel::Debug => log::LevelFilter::Debug,
         });
     }
@@ -566,11 +641,110 @@ mod tests {
     }
 
     #[test]
+    fn domain_info_targets_reach_the_log_under_the_default_level() {
+        let (seen, sink) = recorder();
+        let bridge = LogBridge::with_sink(CrateLevel::Warn, sink);
+        feed(
+            &bridge,
+            record(
+                "gamelib_steamlaunch::watch",
+                log::Level::Info,
+                "watch started",
+            ),
+        );
+        feed(
+            &bridge,
+            record("gamelib_steaminstall::delete", log::Level::Info, "deleted"),
+        );
+        feed(
+            &bridge,
+            record("gamelib_steamlaunch", log::Level::Info, "root"),
+        );
+        assert_eq!(
+            lines(&seen),
+            vec![
+                (Prefix::Backend, Level::Info, "watch started".to_string()),
+                (Prefix::Backend, Level::Info, "deleted".to_string()),
+                (Prefix::Backend, Level::Info, "root".to_string()),
+            ]
+        );
+
+        // The tracing layer applies the same rule.
+        let (seen, sink) = recorder();
+        with_layer(CrateLevel::Warn, sink, || {
+            tracing::info!(target: "gamelib_steamlaunch::watch", "traced watch line");
+        });
+        assert_eq!(
+            lines(&seen),
+            vec![(
+                Prefix::Backend,
+                Level::Info,
+                "traced watch line".to_string()
+            )]
+        );
+    }
+
+    #[test]
+    fn other_crates_stay_at_warn_under_the_default_level() {
+        let (seen, sink) = recorder();
+        let bridge = LogBridge::with_sink(CrateLevel::Warn, sink);
+        for target in [
+            "gamelib_proc",
+            "gamelib_proc::diag",
+            "steam_vent::connection",
+            "reqwest::connect",
+            "gamelib_steamlaunchx",
+            "gamelib_steamlaunchx::watch",
+            "gamelib_steaminstall_extra",
+        ] {
+            feed(&bridge, record(target, log::Level::Info, "chatty"));
+            feed(&bridge, record(target, log::Level::Debug, "chattier"));
+        }
+        assert!(lines(&seen).is_empty());
+
+        // DEBUG from a domain crate stays out under the default level too: only INFO is admitted.
+        feed(
+            &bridge,
+            record("gamelib_steamlaunch::watch", log::Level::Debug, "tick"),
+        );
+        assert!(lines(&seen).is_empty());
+
+        let (seen, sink) = recorder();
+        with_layer(CrateLevel::Warn, sink, || {
+            tracing::info!(target: "steam_vent::x", "chatty");
+            tracing::info!(target: "gamelib_steamlaunchx", "chatty");
+            tracing::debug!(target: "gamelib_steamlaunch::watch", "tick");
+        });
+        assert!(lines(&seen).is_empty());
+    }
+
+    #[test]
+    fn debug_level_is_unchanged_by_the_domain_rule() {
+        let (seen, sink) = recorder();
+        let bridge = LogBridge::with_sink(CrateLevel::Debug, sink);
+        feed(&bridge, record("reqwest::x", log::Level::Info, "a"));
+        feed(
+            &bridge,
+            record("gamelib_steamlaunch::watch", log::Level::Debug, "b"),
+        );
+        feed(&bridge, record("reqwest::x", log::Level::Trace, "c"));
+        assert_eq!(
+            lines(&seen),
+            vec![
+                (Prefix::Backend, Level::Info, "a".to_string()),
+                (Prefix::Backend, Level::Debug, "b".to_string()),
+            ]
+        );
+    }
+
+    #[test]
     fn install_bridges_sets_the_log_ceiling_and_a_second_call_returns_false() {
         // The only test in this crate that touches the process-global subscriber and logger; every
         // other test scopes its subscriber with `with_default` or drives `LogBridge::log` directly.
         assert!(install_bridges(CrateLevel::Warn).all());
-        assert_eq!(log::max_level(), log::LevelFilter::Warn);
+        // INFO is the ceiling under the default level so the ported Steam services' INFO macros
+        // reach `enabled`, which admits only those targets.
+        assert_eq!(log::max_level(), log::LevelFilter::Info);
         // Both globals are taken now: each bridge is reported missing, by name (IN-08).
         assert_eq!(
             install_bridges(CrateLevel::Debug),
@@ -579,7 +753,7 @@ mod tests {
                 log: false
             }
         );
-        assert_eq!(log::max_level(), log::LevelFilter::Warn);
+        assert_eq!(log::max_level(), log::LevelFilter::Info);
     }
 
     struct FixedClock;

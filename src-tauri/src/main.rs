@@ -707,7 +707,9 @@ fn init_native_logger() {
     if started {
         // D-16, D-17, D-19: steam-vent, gamelib-steamcm, reqwest and the other crates now log into
         // gamelib.log through one app-wide tracing Registry and a `log` bridge. WARN and above by
-        // default; only `GAMELIB_LOG_LEVEL=debug` raises them to DEBUG. Only the primary instance
+        // default, plus INFO from gamelib-steamlaunch and gamelib-steaminstall (the ported Steam
+        // services' lines, D-18; 90.2-40); only `GAMELIB_LOG_LEVEL=debug` raises every crate to
+        // DEBUG. Only the primary instance
         // reaches here (the reaper and a secondary launch exit before `init_native_logger`).
         let bridged =
             gamelib_log::bridge::install_bridges(gamelib_log::bridge::crate_level_from_env(
