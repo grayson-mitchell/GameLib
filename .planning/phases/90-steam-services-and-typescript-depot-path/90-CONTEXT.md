@@ -149,8 +149,14 @@ starts).
   it in-process. The router's launch branch for the bridge joins it through the existing shim.
 - **D-17:** Rust writes library and session state only through the 89 actor's field-group write API
   (89 D-10) and run tokens (89 D-11). The ported services are callers of that API, not new writers.
-- **D-18:** Quirks are copied for parity and each is filed as a todo with the three triage keys. A
-  golden diff never mixes a port with a fix (86 D-03, 88 D-20).
+- **D-18:** A quirk found while porting is copied for parity so its golden passes, then fixed
+  right away in its own commit after that golden has landed, so a golden diff still never mixes
+  a port with a fix. A todo (with the three triage keys) is filed only when the fix is large,
+  risky, or needs a human or live check (superseded origin: 86 D-03, 88 D-20).
+  *(Amended 2026-12-06, quick 261206-cz5: was "each quirk is filed as a todo"; fix-as-you-go
+  per user decision. Phase 90 itself is complete, so this governs the unfinished 90.1 and 90.2
+  only; the todos 90.2 filed before this date (see "D-18: what the port kept and where it
+  diverged") stand.)*
 - **D-19:** The Rust shutdown contract applies: spawns go through `gamelib-proc` (Steam relaunch and
   helpers as `SpawnClass::Helper`), in-flight work (depot jobs, the CM session, adoption watches)
   holds a Shutdown Registrant, exit work fits `ExitBudget::DEFAULT`, and boot work is bounded.
@@ -247,7 +253,9 @@ starts).
 - Redeem success live: never spends a key. Goldens only (D-11).
 - Bridge branches of the router → 95/96/97 (D-04). Bridge-used mirror rows → 95–97 (D-07).
 - The shared-redist lock and install → 95 (D-09).
-- Any quirk the port copies → individual todos (D-18).
+- A quirk the port copies whose fix is large, risky, or needs a human or live check → an
+  individual todo (D-18, amended 2026-12-06); every other quirk is fixed in its own commit after
+  its golden lands.
 
 ### Reviewed Todos (not folded)
 `todo.match-phase 90` matched 20 pending todos, all on generic keywords. None is a Phase 90 port.
