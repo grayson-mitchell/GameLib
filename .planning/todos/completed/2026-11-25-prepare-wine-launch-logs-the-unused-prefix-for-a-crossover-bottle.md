@@ -22,3 +22,14 @@ updates installed_games, D-20: kept as recorded, not fixed there). On a CrossOve
 
 Not part of the port. Log the folder that was written, in the Rust begin op and the golden together, as one
 deliberate change recorded in `deltas.json`.
+
+## Resolution (quick 261206-dgv, 2026-12-06)
+
+The begin reply now carries `updatedFolder { path, crossoverBottle? }`, the folder `installed_games` was written to,
+and the adapter's app-log line is built from it: `Created/Updated Wineprefix at <path>`, unchanged, for a wine prefix,
+and `Updated CrossOver bottle "<name>" at <path>` for a CrossOver bottle. "Created" is dropped for the bottle because the
+step never creates one (the bottle must already exist, and the prefix check skips a CrossOver wine). The golden records
+the change as the `crossover-bottle-line-names-the-bottle` delta in `golden/prepare_wine/deltas.json` over the 42
+recorded CrossOver cases, derived from each recording's own `--bottle` argument and reported folder, with no recording
+edited. Commits: `d9c181f8c` (Task 1, Rust reply and adapter line) and `c49c384da` (Task 2, golden replay and delta).
+Not live-verified: no CrossOver launch was run in the app.
