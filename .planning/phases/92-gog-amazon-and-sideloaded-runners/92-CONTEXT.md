@@ -150,9 +150,14 @@ its own commit. Each todo is closed when its change lands.
 - **D-13:** Goldens are recorded from the TS before porting (88 D-11 shape, Phase 82 D-05
   vacuous-pass guards). Runner-command goldens record argv, env, the redacted log line and the
   streamed line sequence (88 D-14). The TS is deleted once its goldens pass, with no flag; a
-  failure is fixed in Rust, never by bringing the TS back (87 D-06, 88 D-18). Quirks not folded
-  above are copied for parity and each one is filed as a todo with the three triage keys (86 D-03,
-  88 D-20).
+  failure is fixed in Rust, never by bringing the TS back (87 D-06, 88 D-18). A quirk not folded
+  above that is found while porting is copied for parity so its golden passes, then fixed right
+  away in its own commit after that golden has landed, so a golden diff still never mixes a port
+  with a fix; the fix is recorded in the relevant golden's `deltas.json` the same way as a folded
+  todo. A todo (with the three triage keys) is filed only when the fix is large, risky, or needs a
+  human or live check (superseded origin: 86 D-03, 88 D-20).
+  *(Amended 2026-12-06, quick 261206-cz5: was "each quirk is filed as a todo"; fix-as-you-go
+  per user decision. Governs 92 and 92.1.)*
 - **D-14:** Event names and payloads stay the same, so the renderer is untouched apart from D-08
   (86 D-08, 88 D-23).
 - **D-15:** macOS is the live platform. Windows and Linux are proven by golden replay on the

@@ -140,8 +140,13 @@ Steam key redeem itself (`steam/userRedeem.ts`) is Phase 90's surface, not 94's.
   never touches the real Keychain (85 D-14).
 - **D-19:** Persisted state goes through the Rust StoreHost (`gamelib-store`) with byte-identical
   writes (85 D-05, D-18).
-- **D-20:** Quirks are copied for parity and each is filed as a `.planning/todos/pending/` todo with
-  the three triage keys (86 D-03).
+- **D-20:** A quirk found while porting is copied for parity so its golden passes, then fixed
+  right away in its own commit after that golden has landed, so a golden diff still never mixes
+  a port with a fix. A todo (with the three triage keys, in `.planning/todos/pending/`) is filed
+  only when the fix is large, risky, or needs a human or live check (superseded origin: 86 D-03).
+  *(Amended 2026-12-06, quick 261206-cz5: was "each quirk is filed as a todo"; fix-as-you-go
+  per user decision. D-25's todo filed before this date,
+  `2026-11-24-mac-shortcut-icon-crop-centred-not-top-left`, stands.)*
 - **D-21:** Rust shutdown contract: PowerShell/reg.exe spawns through `gamelib-proc`; the login
   cookie poll, the sync, the bounded reveal and the appid resolve pass hold a
   `gamelib_core::shutdown::global()` Registrant; no unbounded boot work. Load

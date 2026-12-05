@@ -108,9 +108,13 @@ Phase 98 gate (D-09).
   silent-failure risk).
 - **D-11:** Goldens are recorded from the TS before porting (88 D-11 shape, Phase 82 D-05
   vacuous-pass guards). The TS is deleted once its goldens pass, with no flag; a failure is fixed
-  in Rust, never by bringing the TS back (87 D-06, 88 D-18). Quirks found while porting are copied
-  for parity and each is filed as a todo with the three triage keys (86 D-03, 88 D-20). The only
-  deliberate deltas are D-01/D-02.
+  in Rust, never by bringing the TS back (87 D-06, 88 D-18). A quirk found while porting is copied
+  for parity so its golden passes, then fixed right away in its own commit after that golden has
+  landed, so a golden diff still never mixes a port with a fix. A todo (with the three triage keys)
+  is filed only when the fix is large, risky, or needs a human or live check (superseded origin:
+  86 D-03, 88 D-20). Apart from those quirk fixes, the only deliberate deltas are D-01/D-02.
+  *(Amended 2026-12-06, quick 261206-cz5: was "each quirk is filed as a todo"; fix-as-you-go
+  per user decision.)*
 - **D-12:** The shims scheduled for deletion in 93 (90 D-06 router calls for Steam install and
   update, 91 D-12 legendary, 92 D-12 gogdl and nile) are removed: the Rust queue calls the Rust
   install and update entry points directly. Their schedule-test rows close in 93.
