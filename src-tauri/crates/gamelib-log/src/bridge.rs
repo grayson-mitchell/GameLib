@@ -719,6 +719,89 @@ mod tests {
     }
 
     #[test]
+    fn excluded_modules_stay_at_warn() {
+        // The test passes its own list, so it holds whatever the shipped list holds.
+        const EXCLUDED: &[&str] = &["gamelib_steaminstall::depot"];
+        let (seen, sink) = recorder();
+        let bridge = LogBridge::with_sink(CrateLevel::Warn, sink).with_excluded(EXCLUDED);
+        feed(
+            &bridge,
+            record("gamelib_steaminstall::depot", log::Level::Info, "excluded"),
+        );
+        feed(
+            &bridge,
+            record(
+                "gamelib_steaminstall::depot::chunk",
+                log::Level::Info,
+                "excluded submodule",
+            ),
+        );
+        assert!(lines(&seen).is_empty());
+        feed(
+            &bridge,
+            record("gamelib_steaminstall::select", log::Level::Info, "sibling"),
+        );
+        feed(
+            &bridge,
+            record("gamelib_steaminstall::depotx", log::Level::Info, "boundary"),
+        );
+        // WARN from an excluded module still enters: only INFO is kept out.
+        feed(
+            &bridge,
+            record("gamelib_steaminstall::depot", log::Level::Warn, "warned"),
+        );
+        let got: Vec<String> = lines(&seen).into_iter().map(|(_, _, m)| m).collect();
+        assert_eq!(got, vec!["sibling", "boundary", "warned"]);
+
+        // The tracing layer applies the same list.
+        let (seen, sink) = recorder();
+        let subscriber = Registry::default()
+            .with(LogLayer::with_sink(CrateLevel::Warn, sink).with_excluded(EXCLUDED));
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::info!(target: "gamelib_steaminstall::depot::chunk", "excluded");
+            tracing::info!(target: "gamelib_steaminstall::depotx", "boundary");
+        });
+        let got: Vec<String> = lines(&seen).into_iter().map(|(_, _, m)| m).collect();
+        assert_eq!(got, vec!["boundary"]);
+
+        // Under the debug level the list does not apply.
+        let (seen, sink) = recorder();
+        let bridge = LogBridge::with_sink(CrateLevel::Debug, sink).with_excluded(EXCLUDED);
+        feed(
+            &bridge,
+            record("gamelib_steaminstall::depot", log::Level::Info, "debug"),
+        );
+        assert_eq!(lines(&seen).len(), 1);
+    }
+
+    #[test]
+    fn launch_and_watch_modules_are_admitted() {
+        // The shipped exclusion list: G-90.2-4-WATCH needs these lines, so none of them is listed.
+        let (seen, sink) = recorder();
+        let bridge = LogBridge::with_sink(CrateLevel::Warn, sink);
+        for module in ["watch", "direct", "play", "ctx"] {
+            feed(
+                &bridge,
+                record(
+                    &format!("gamelib_steamlaunch::{module}"),
+                    log::Level::Info,
+                    module,
+                ),
+            );
+        }
+        let got: Vec<String> = lines(&seen).into_iter().map(|(_, _, m)| m).collect();
+        assert_eq!(got, vec!["watch", "direct", "play", "ctx"]);
+        for module in DOMAIN_INFO_EXCLUDED_MODULES {
+            for launch in ["watch", "direct", "play", "ctx"] {
+                assert!(
+                    !is_under(&format!("gamelib_steamlaunch::{launch}"), module),
+                    "{module} would hide gamelib_steamlaunch::{launch}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn debug_level_is_unchanged_by_the_domain_rule() {
         let (seen, sink) = recorder();
         let bridge = LogBridge::with_sink(CrateLevel::Debug, sink);
