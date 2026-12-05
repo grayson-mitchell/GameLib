@@ -89,13 +89,13 @@ describe('resolveBridgeRouteLine', () => {
       makeVerdict({
         route: 'bottle',
         reason: 'known-bad',
-        knownBadReason: 'win64-only'
+        knownBadReason: 'drm-wrapped'
       }),
       true
     )
     expect(line.showForceBottleToggle).toBe(false)
     expect(line.reasonParams).toEqual({
-      reasonKey: 'steam.bridge.knownBad.win64Only'
+      reasonKey: 'steam.bridge.knownBad.drmWrapped'
     })
   })
 
@@ -195,7 +195,7 @@ describe('resolveForceBottleWrite / resolveForceBottleDisplayed (WR-11)', () => 
 
   it('a hidden toggle (known-bad) never writes, even with a stale pending flip', () => {
     const hidden = resolveBridgeRouteLine(
-      makeVerdict({ reason: 'known-bad', knownBadReason: 'does-not-run' }),
+      makeVerdict({ reason: 'known-bad', knownBadReason: 'drm-wrapped' }),
       true
     )
     expect(hidden.showForceBottleToggle).toBe(false)
@@ -242,7 +242,7 @@ describe('resolveBridgeOwnsEngine (quick 261107-li0)', () => {
         makeVerdict({
           route: 'bridge',
           reason: 'known-bad',
-          knownBadReason: 'does-not-run'
+          knownBadReason: 'drm-wrapped'
         }),
         true,
         false

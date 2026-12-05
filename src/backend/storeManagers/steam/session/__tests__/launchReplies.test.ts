@@ -503,7 +503,7 @@ describe('parseRouteAnswer', () => {
           ...VERDICT,
           route: 'bottle',
           reason: 'known-bad',
-          knownBadReason: 'win64-only',
+          knownBadReason: 'drm-wrapped',
           userRoute: 'bottle',
           installedIn: 'bottle'
         },
@@ -511,7 +511,13 @@ describe('parseRouteAnswer', () => {
       ],
       rejected: [
         { ...VERDICT, reason: 'because' },
-        { ...VERDICT, missingSymbols: 'SteamAPI_Init' }
+        { ...VERDICT, missingSymbols: 'SteamAPI_Init' },
+        {
+          ...VERDICT,
+          route: 'bottle',
+          reason: 'known-bad',
+          knownBadReason: 'does-not-run'
+        }
       ]
     },
     { op: 'bottle-eligible', accepted: [true, false], rejected: ['true'] },

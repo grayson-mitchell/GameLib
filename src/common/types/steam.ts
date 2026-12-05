@@ -112,17 +112,13 @@ export interface SteamBottleEligibilityVerdict {
   bridgeRoute?: SteamBridgeRouteVerdict
 }
 
-/** D-51-08: the closed taxonomy of reasons a title sits on the bundled
- * known-bad list (`bridge-allowlist.json` version 2, `knownBad[]`). Named by
- * the pre-attempt dialog so the user is told WHY a title routes to bottled
- * Steam instead of being silently steered there. Produced by 51-03's
- * `bridgeAllowlist.knownBadReason()`; consumed by 51-07's route resolver and
- * 51-16's known-bad dialog. */
-export type SteamBridgeKnownBadReason =
-  | 'drm-wrapped'
-  | 'win64-only'
-  | 'p2p-required'
-  | 'does-not-run'
+/** D-51-08: why a title is known-bad, named by the pre-attempt dialog so the
+ * user is told WHY a title routes to bottled Steam instead of being silently
+ * steered there. The one reason is 'drm-wrapped': a detected CEG verdict or a
+ * known fix's `drm: "ceg"`, resolved in `route.rs` and shown by the known-bad
+ * notice. Quick 261205-ugd retired the bundled known-bad list and its other
+ * reasons. */
+export type SteamBridgeKnownBadReason = 'drm-wrapped'
 
 /** D-51-05/07/08/09/10/11: every reason the composed bridge route resolver
  * (51-07) can land on 'bridge', 'bottle', or 'not-eligible'. Produced by
@@ -134,7 +130,7 @@ export type SteamBridgeKnownBadReason =
  * shim release, D-51-07's auto-clear); `'no-steam-api'` = the game ships no
  * `steam_api*.dll` at all; `'user-forced-bridge'` = D-51-11's "Try the
  * bridge anyway" override; `'scan-miss'` = a persisted scan found missing
- * symbols; `'known-bad'` = the bundled known-bad list matched; `'win64-no-
+ * symbols; `'known-bad'` = a drm-wrapped (CEG) title; `'win64-no-
  * shim'` = a `steam_api64.dll` import with no Win64 shim target (D-51-13
  * fail-closed default); `'user-forced-bottle'` = D-51-10's toggle;
  * `'failed-this-session'` = the existing session-scoped circuit breaker

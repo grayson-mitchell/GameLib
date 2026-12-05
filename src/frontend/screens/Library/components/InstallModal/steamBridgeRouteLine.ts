@@ -54,10 +54,7 @@ const REASON_KEYS: Record<SteamBridgeRouteReason, string> = {
 // `public/locales/en/gamelib.json`'s `steam.bridge.knownBad` block (Phase 51
 // Plan 04) -- already bundled, no new catalog entries.
 const KNOWN_BAD_KEYS: Record<SteamBridgeKnownBadReason, string> = {
-  'drm-wrapped': 'steam.bridge.knownBad.drmWrapped',
-  'win64-only': 'steam.bridge.knownBad.win64Only',
-  'p2p-required': 'steam.bridge.knownBad.p2pRequired',
-  'does-not-run': 'steam.bridge.knownBad.doesNotRun'
+  'drm-wrapped': 'steam.bridge.knownBad.drmWrapped'
 }
 
 const HIDDEN_LINE: SteamBridgeRouteLine = {

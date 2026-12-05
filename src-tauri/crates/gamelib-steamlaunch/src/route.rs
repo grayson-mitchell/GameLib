@@ -553,14 +553,12 @@ const ALLOWLIST_JSON: &str = include_str!(concat!(
     "/../../../src/backend/storeManagers/steam/bridge/bridge-allowlist.json"
 ));
 
-/// A known-bad reason (`SteamBridgeKnownBadReason`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+/// A known-bad reason (`SteamBridgeKnownBadReason`). Derived only from a detected CEG verdict or a known
+/// fix's `drm: "ceg"` (quick 261205-ugd retired the bundled list and its other reasons).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum KnownBadReason {
     DrmWrapped,
-    Win64Only,
-    P2pRequired,
-    DoesNotRun,
 }
 
 #[derive(Deserialize)]

@@ -185,12 +185,7 @@ const bridgeRouteReason = z.enum([
   'user-forced-bottle',
   'failed-this-session'
 ])
-const knownBadReason = z.enum([
-  'drm-wrapped',
-  'win64-only',
-  'p2p-required',
-  'does-not-run'
-])
+const knownBadReason = z.enum(['drm-wrapped'])
 const userRoute = z.enum(['bottle', 'bridge']).nullable()
 
 /** The `steamBridgeRouteNotice` payload owed before any install (`route.rs`, the notice an install route builds). */
