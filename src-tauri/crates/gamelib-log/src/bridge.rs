@@ -61,6 +61,9 @@ const DOMAIN_INFO_TARGETS: [&str; 2] = ["gamelib_steamlaunch", "gamelib_steamins
 /// fires per tick, chunk or progress event, or that carries a secret, until the line itself is
 /// demoted or redacted and the entry removed. Never list the launch and watch modules
 /// (`gamelib_steamlaunch::{watch, direct, play, ctx}`): those lines are what G-90.2-4-WATCH needs.
+///
+/// Empty at 90.2-40 (INFO census, 90.2-40-SUMMARY): every `log::info!` in both crates outside
+/// 90.2-34's four files is a one-shot line with no secret.
 const DOMAIN_INFO_EXCLUDED_MODULES: &[&str] = &[];
 
 /// A record's severity, common to the `tracing` and `log` level types.
@@ -204,6 +207,13 @@ impl LogLayer {
             excluded: DOMAIN_INFO_EXCLUDED_MODULES,
         }
     }
+
+    /// Replaces the module exclusion list (tests).
+    #[cfg(test)]
+    fn with_excluded(mut self, excluded: &'static [&'static str]) -> Self {
+        self.excluded = excluded;
+        self
+    }
 }
 
 impl<S> Layer<S> for LogLayer
@@ -266,6 +276,13 @@ impl LogBridge {
             sink,
             excluded: DOMAIN_INFO_EXCLUDED_MODULES,
         }
+    }
+
+    /// Replaces the module exclusion list (tests).
+    #[cfg(test)]
+    fn with_excluded(mut self, excluded: &'static [&'static str]) -> Self {
+        self.excluded = excluded;
+        self
     }
 }
 
