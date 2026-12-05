@@ -272,7 +272,7 @@ export function initStateSubscriptions(): void {
   registerSettingsSideEffects()
   registerLibrarySideEffects()
   // After (1): the followers seed from the snapshot values `readInitialLibrary` just derived from.
-  registerLibraryStoreFollowers()
+  registerLibraryStoreFollowers(flushGamePushes)
   // Seeds from the hydrated snapshot; redraws the sign-in surfaces when an expiry flag lands after its
   // outcome (quick 261203-qar).
   registerSignInFlagFollower()

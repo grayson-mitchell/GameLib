@@ -934,7 +934,58 @@ export function registerLibrarySideEffects(): void {
 interface LibraryFollower {
   subscribe: ReadonlyArray<(callback: () => void) => () => void>
   raw: () => readonly unknown[]
-  derive: () => Partial<LibraryState>
+  /**
+   * `state` is the library state at commit time; `previous` and `raw` are the snapshot values the
+   * follower last applied and the ones it applies now. A follower that rebuilds its whole list from
+   * the snapshot ignores all three.
+   */
+  derive: (
+    state: LibraryState,
+    previous: readonly unknown[],
+    raw: readonly unknown[]
+  ) => Partial<LibraryState>
+  /** Runs before this follower applies a snapshot (Steam: the buffered per-game pushes). */
+  flushFirst?: boolean
+}
+
+/** One Steam entry as the snapshot holds it; unchanged entries compare equal however they were parsed. */
+const sameSteamEntry = (a: GameInfo, b: GameInfo): boolean =>
+  a === b || JSON.stringify(a) === JSON.stringify(b)
+
+/**
+ * Applies the entries the Steam snapshot itself changed since the one last applied: the entries it
+ * gained or changed are upserted (with the current overrides) and the ones it no longer holds are
+ * dropped. Every other entry in `steamLibrary` is left as it is, so a per-game push that ran ahead
+ * of the snapshot survives a snapshot that changed something else (T-90.2-83, Pitfall 8).
+ */
+function deriveSteamFromSnapshot(
+  state: LibraryState,
+  previous: readonly unknown[],
+  raw: readonly unknown[]
+): Partial<LibraryState> {
+  const before = (previous[0] as GameInfo[] | undefined) ?? []
+  const after = (raw[0] as GameInfo[] | undefined) ?? []
+  if (!Array.isArray(after)) return {}
+
+  const beforeByName = new Map(before.map((g) => [g.app_name, g]))
+  const afterNames = new Set(after.map((g) => g.app_name))
+  const dropped = new Set(
+    before.map((g) => g.app_name).filter((name) => !afterNames.has(name))
+  )
+  const changed = after.filter((g) => {
+    const old = beforeByName.get(g.app_name)
+    return old === undefined || !sameSteamEntry(old, g)
+  })
+
+  let library = state.steamLibrary
+  if (dropped.size) library = library.filter((g) => !dropped.has(g.app_name))
+  if (changed.length) {
+    library = upsertManyByAppName(
+      library,
+      applyGameOverrides(changed, state.gameOverrides)
+    )
+  }
+  return library === state.steamLibrary ? {} : { steamLibrary: library }
 }
 
 const LIBRARY_FOLLOWERS: readonly LibraryFollower[] = [
@@ -958,11 +1009,17 @@ const LIBRARY_FOLLOWERS: readonly LibraryFollower[] = [
     subscribe: [(cb) => nileLibraryStore.onChange(cb)],
     raw: () => [nileLibraryStore.get('library')],
     derive: () => ({ amazonLibrary: loadAmazonLibrary() })
+  },
+  {
+    subscribe: [(cb) => steamLibraryStore.onChange(cb)],
+    raw: () => [steamLibraryStore.get('games')],
+    derive: deriveSteamFromSnapshot,
+    flushFirst: true
   }
 ]
 
 /**
- * Keeps the Epic, GOG and Amazon library arrays following the renderer's store snapshot, so a list
+ * Keeps the Epic, GOG, Amazon and Steam library arrays following the renderer's store snapshot, so a list
  * the backend writes becomes visible however its push is ordered against the RPC that caused it.
  *
  * Why this exists: `refresh()` reads each runner's cache from the snapshot, and a scoped
@@ -975,22 +1032,33 @@ const LIBRARY_FOLLOWERS: readonly LibraryFollower[] = [
  * values change, as `updateGameOverrides` already does from the same loaders, so `refresh()` can
  * keep reading the snapshot without having to be the only thing that does.
  *
- * Steam is not followed: its list is also fed by per-game pushes that run ahead of the persisted
- * set (`applyGamePushes`, `reconcileSteamLibrary`), so a snapshot re-derive could drop them.
+ * Steam follows too, but at entry level (G-90.2-X-REFRESH). Its list is also fed by per-game pushes
+ * that run ahead of the persisted set (`applyGamePushes`), so rebuilding the whole array from a
+ * snapshot could undo a newer push with an older value. The Steam follower applies only the entries
+ * the snapshot changed since the one it last applied (`deriveSteamFromSnapshot`); a pushed entry the
+ * snapshot did not touch keeps its pushed state. Before it applies, `flushPendingGamePushes` runs so
+ * pushes buffered in the renderer land first, as `reconcileSteamLibraryWithBackend` does. That
+ * reconcile stays a removal-only pass (`reconcileSteamLibrary` never adds an entry), so it cannot
+ * resurrect an app the follower removed.
  *
  * A cache write arrives as two pushes (the value, then its `__timestamp`), so a change is applied
  * only when one of the raw values differs from the last one seen: one commit per write. The
  * returned function unsubscribes (tests); the app registers once and never disposes (D-07).
  */
-export function registerLibraryStoreFollowers(): () => void {
+export function registerLibraryStoreFollowers(
+  flushPendingGamePushes: () => void = () => undefined
+): () => void {
   const disposers: Array<() => void> = []
   for (const follower of LIBRARY_FOLLOWERS) {
     let seen = follower.raw()
     const onChange = () => {
       const raw = follower.raw()
       if (raw.every((value, i) => value === seen[i])) return
+      const previous = seen
       seen = raw
-      useLibraryStateRaw.setState(follower.derive())
+      if (follower.flushFirst) flushPendingGamePushes()
+      const next = follower.derive(useLibraryStateRaw.getState(), previous, raw)
+      if (Object.keys(next).length) useLibraryStateRaw.setState(next)
     }
     for (const subscribe of follower.subscribe) {
       disposers.push(subscribe(onChange))
