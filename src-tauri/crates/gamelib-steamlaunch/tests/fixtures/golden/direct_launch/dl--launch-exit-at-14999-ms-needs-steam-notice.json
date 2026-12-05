@@ -210,19 +210,14 @@
           "channel": "steampoll_next_notice_seq",
           "args": [],
           "reply": 1
+        },
+        {
+          "channel": "steampoll_running_last_app_id",
+          "args": [],
+          "reply": 0
         }
       ],
       "emits": [
-        {
-          "channel": "gameStatusUpdate",
-          "args": [
-            {
-              "appName": "900500",
-              "runner": "steam",
-              "status": "done"
-            }
-          ]
-        },
         {
           "channel": "steamRequestNotice",
           "args": [
@@ -231,6 +226,16 @@
               "title": "Oracle Game 900500",
               "kind": "direct-launch-needs-steam",
               "seq": 1
+            }
+          ]
+        },
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "900500",
+              "runner": "steam",
+              "status": "done"
             }
           ]
         }
@@ -246,7 +251,23 @@
         }
       ],
       "opens": [],
-      "spawns": [],
+      "spawns": [
+        {
+          "argv": [
+            "/bin/ps",
+            "-A",
+            "-ww",
+            "-o",
+            "pid=,args="
+          ],
+          "class": "helper",
+          "timeoutMs": 5000,
+          "reply": {
+            "code": 0,
+            "stdout": "  311 -zsh\n"
+          }
+        }
+      ],
       "kills": [],
       "files": {
         "created": [],
