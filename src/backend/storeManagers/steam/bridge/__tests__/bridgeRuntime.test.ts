@@ -111,16 +111,10 @@ describe('frozen bridge constants', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const data = require('../bridge-allowlist.json') as {
       seed: { appId: string }[]
-      knownBad: { appId: string; reason: string }[]
     }
     expect(data.seed.length).toBeGreaterThan(0)
     for (const g of data.seed) expect(bridgeAllowlist.has(g.appId)).toBe(true)
-    for (const k of data.knownBad) {
-      expect(bridgeAllowlist.knownBadReason(k.appId)).toBe(k.reason)
-    }
     expect(bridgeAllowlist.has('not-numeric')).toBe(false)
-    expect(bridgeAllowlist.knownBadReason('not-numeric')).toBeNull()
-    expect(bridgeAllowlist.knownBadReason('1')).toBeNull()
   })
 
   it('still replaces only our overlay env keys on merge', () => {

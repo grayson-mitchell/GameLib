@@ -570,47 +570,27 @@ struct AllowlistEntry {
 }
 
 #[derive(Deserialize)]
-struct KnownBadEntry {
-    #[serde(rename = "appId")]
-    app_id: String,
-    reason: KnownBadReason,
-}
-
-#[derive(Deserialize)]
 struct AllowlistFile {
     version: u64,
     seed: Vec<AllowlistEntry>,
-    #[serde(rename = "knownBad")]
-    known_bad: Vec<KnownBadEntry>,
 }
 
 struct Allowlist {
     seed: Vec<String>,
-    known_bad: Vec<(String, KnownBadReason)>,
 }
 
 /// The parsed allowlist. The TS refuses to load a malformed file (`bridgeAllowlistSchema.parse` at module
-/// load); a file that does not parse here is logged and reads as empty, so no app is a seed or known-bad.
+/// load); a file that does not parse here is logged and reads as empty, so no app is a seed.
 fn allowlist() -> &'static Allowlist {
     static LIST: OnceLock<Allowlist> = OnceLock::new();
     LIST.get_or_init(
         || match serde_json::from_str::<AllowlistFile>(ALLOWLIST_JSON) {
             Ok(file) if file.version == 2 => Allowlist {
                 seed: file.seed.into_iter().map(|e| e.app_id).collect(),
-                known_bad: file
-                    .known_bad
-                    .into_iter()
-                    .map(|e| (e.app_id, e.reason))
-                    .collect(),
             },
             _ => {
-                log::warn!(
-                    "bridge allowlist: the bundled file did not parse; no seed or known-bad ids"
-                );
-                Allowlist {
-                    seed: Vec::new(),
-                    known_bad: Vec::new(),
-                }
+                log::warn!("bridge allowlist: the bundled file did not parse; no seed ids");
+                Allowlist { seed: Vec::new() }
             }
         },
     )
@@ -619,15 +599,6 @@ fn allowlist() -> &'static Allowlist {
 /// `bridgeAllowlist.has(appId)`: a seed id.
 pub fn allowlist_is_seed(app_id: &str) -> bool {
     allowlist().seed.iter().any(|id| id == app_id)
-}
-
-/// `bridgeAllowlist.knownBadReason(appId)`.
-pub fn allowlist_known_bad_reason(app_id: &str) -> Option<KnownBadReason> {
-    allowlist()
-        .known_bad
-        .iter()
-        .find(|(id, _)| id == app_id)
-        .map(|(_, reason)| *reason)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -741,7 +712,6 @@ impl RouteVerdict {
 pub struct BridgeRouteInput {
     pub platforms_bottle_eligible: bool,
     pub is_seed: bool,
-    pub known_bad_reason: Option<KnownBadReason>,
     /// The known fix says `drm: 'ceg'`.
     pub known_fix_ceg: bool,
     pub verdict: Option<BridgeVerdict>,
@@ -772,7 +742,7 @@ pub fn resolve_bridge_route(input: &BridgeRouteInput) -> RouteVerdict {
         if verdict.and_then(|v| v.drm) == Some(VerdictDrm::Ceg) || input.known_fix_ceg {
             Some(KnownBadReason::DrmWrapped)
         } else {
-            input.known_bad_reason
+            None
         };
     let shared = RouteVerdict {
         stubbed_interfaces: verdict
@@ -795,9 +765,6 @@ pub fn resolve_bridge_route(input: &BridgeRouteInput) -> RouteVerdict {
         notice_required: notice,
         ..shared.clone()
     };
-    let bridge_known_bad_notice = known_bad_reason.is_some()
-        && user_route != Some(UserRoute::Bridge)
-        && !acknowledged(verdict, RouteReason::KnownBad);
 
     // 1.
     if !input.platforms_bottle_eligible {
@@ -861,7 +828,7 @@ pub fn resolve_bridge_route(input: &BridgeRouteInput) -> RouteVerdict {
             RouteReason::UserForcedBridge,
             known_bad_reason,
             missing,
-            bridge_known_bad_notice,
+            false,
         );
     }
     // 7. A title the launch runs in steamclient-layer DRM mode (`resolveBridgeMode`: a SteamStub
@@ -883,7 +850,7 @@ pub fn resolve_bridge_route(input: &BridgeRouteInput) -> RouteVerdict {
             RouteReason::Seed,
             known_bad_reason,
             Vec::new(),
-            bridge_known_bad_notice,
+            false,
         );
     }
     // 9.
@@ -893,7 +860,7 @@ pub fn resolve_bridge_route(input: &BridgeRouteInput) -> RouteVerdict {
             RouteReason::NoSteamApi,
             known_bad_reason,
             Vec::new(),
-            bridge_known_bad_notice,
+            false,
         );
     }
     // 10.
@@ -903,7 +870,7 @@ pub fn resolve_bridge_route(input: &BridgeRouteInput) -> RouteVerdict {
             RouteReason::ScanClean,
             known_bad_reason,
             Vec::new(),
-            bridge_known_bad_notice,
+            false,
         );
     }
     // 11.
@@ -912,7 +879,7 @@ pub fn resolve_bridge_route(input: &BridgeRouteInput) -> RouteVerdict {
         RouteReason::PendingScan,
         known_bad_reason,
         Vec::new(),
-        bridge_known_bad_notice,
+        false,
     )
 }
 
@@ -942,7 +909,6 @@ pub fn assemble_route_input(
             metadata(ctx, app_id).as_ref(),
         ) || windows_build_chosen,
         is_seed: allowlist_is_seed(app_id),
-        known_bad_reason: allowlist_known_bad_reason(app_id),
         known_fix_ceg: known_fix_says_ceg(host, app_id),
         verdict: read_bridge_verdict(ctx, app_id),
         failed_this_session: ctx.owner.bridge_failed(app_id),
@@ -1640,6 +1606,22 @@ mod tests {
     use serde_json::{json, Value};
 
     use super::*;
+
+    /// Quick 261205-ugd retired the bundled knownBad list. The bundled file must still parse into every
+    /// seed id: a struct parse that falls back to empty would silently move every seed off the seed row.
+    #[test]
+    fn route_bundled_allowlist_still_reads_every_seed() {
+        let file: Value = serde_json::from_str(ALLOWLIST_JSON).expect("bundled allowlist is JSON");
+        assert_eq!(file["version"], json!(2));
+        assert!(file.get("knownBad").is_none());
+        let seed = file["seed"].as_array().expect("seed is an array");
+        assert!(!seed.is_empty());
+        for entry in seed {
+            let app_id = entry["appId"].as_str().expect("seed appId is a string");
+            assert!(allowlist_is_seed(app_id), "seed {app_id} did not load");
+        }
+        assert!(!allowlist_is_seed("1"));
+    }
 
     /// `SteamGame.isNative()` as `gameEligibility.ts` decides it (moved from the shell's opt-in read,
     /// which now calls this one copy).

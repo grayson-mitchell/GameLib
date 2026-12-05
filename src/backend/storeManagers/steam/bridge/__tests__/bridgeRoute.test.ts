@@ -17,7 +17,6 @@ import type { SteamBridgeVerdict } from '../../stores'
 const baseInput: BridgeRouteInput = {
   platformsBottleEligible: true,
   isSeed: false,
-  knownBadReason: null,
   knownFixDrm: null,
   verdict: undefined,
   failedThisSession: false,
@@ -52,10 +51,10 @@ describe('resolveBridgeRoute', () => {
     expect(result.noticeRequired).toBe(false)
   })
 
-  it('row 4: knownBadReason set, userRoute not bridge -> bottle / known-bad, notice required (D-51-08)', () => {
+  it('row 4: a drm-wrapped title, userRoute not bridge -> bottle / known-bad, notice required (D-51-08)', () => {
     const result = resolveBridgeRoute({
       ...baseInput,
-      knownBadReason: 'drm-wrapped'
+      knownFixDrm: 'ceg'
     })
     expect(result.route).toBe('bottle')
     expect(result.reason).toBe('known-bad')
@@ -67,7 +66,7 @@ describe('resolveBridgeRoute', () => {
     const verdict: SteamBridgeVerdict = { noticeAcknowledgedFor: 'known-bad' }
     const result = resolveBridgeRoute({
       ...baseInput,
-      knownBadReason: 'drm-wrapped',
+      knownFixDrm: 'ceg',
       verdict
     })
     expect(result.noticeRequired).toBe(false)
@@ -77,7 +76,7 @@ describe('resolveBridgeRoute', () => {
     const verdict: SteamBridgeVerdict = { userRoute: 'bridge' }
     const result = resolveBridgeRoute({
       ...baseInput,
-      knownBadReason: 'drm-wrapped',
+      knownFixDrm: 'ceg',
       verdict
     })
     expect(result.route).toBe('bridge')
@@ -86,162 +85,57 @@ describe('resolveBridgeRoute', () => {
     expect(result.noticeRequired).toBe(false)
   })
 
-  describe('row 4 amendment 2026-10-23: only drm-wrapped routes to bottle', () => {
-    const missVerdict = (
-      extra: SteamBridgeVerdict = {}
-    ): SteamBridgeVerdict => ({
-      scan: {
-        status: 'miss',
-        arch: 'x86',
-        missingSymbols: ['NotARealSymbol_v999'],
-        interfaceVersions: {},
-        stubbedInterfaces: [],
-        shimExportSetVersion: 'irrelevant',
-        scannedAt: '2026-01-01T00:00:00.000Z'
-      },
-      ...extra
+  it('drm-wrapped still routes to bottle / known-bad (XCOM)', () => {
+    const result = resolveBridgeRoute({
+      ...baseInput,
+      knownFixDrm: 'ceg'
     })
+    expect(result.route).toBe('bottle')
+    expect(result.reason).toBe('known-bad')
+    expect(result.noticeRequired).toBe(true)
+  })
 
-    it('does-not-run, no verdict -> bridge / pending-scan with the notice required', () => {
-      const result = resolveBridgeRoute({
-        ...baseInput,
-        knownBadReason: 'does-not-run'
-      })
-      expect(result.route).toBe('bridge')
-      expect(result.reason).toBe('pending-scan')
-      expect(result.knownBadReason).toBe('does-not-run')
-      expect(result.noticeRequired).toBe(true)
-    })
-
-    it('keeps the seed reason and carries knownBadReason', () => {
-      const result = resolveBridgeRoute({
-        ...baseInput,
-        isSeed: true,
-        knownBadReason: 'does-not-run'
-      })
-      expect(result.route).toBe('bridge')
-      expect(result.reason).toBe('seed')
-      expect(result.knownBadReason).toBe('does-not-run')
-      expect(result.noticeRequired).toBe(true)
-    })
-
-    it('keeps scan-clean and carries knownBadReason', () => {
-      const result = resolveBridgeRoute({
-        ...baseInput,
-        knownBadReason: 'does-not-run',
-        verdict: {
-          scan: {
-            status: 'clean',
-            arch: 'x86',
-            missingSymbols: [],
-            interfaceVersions: {},
-            stubbedInterfaces: [],
-            shimExportSetVersion: 'irrelevant',
-            scannedAt: '2026-01-01T00:00:00.000Z'
-          }
+  it('drm-wrapped + an uncovered miss still lands on bottle / known-bad', () => {
+    const result = resolveBridgeRoute({
+      ...baseInput,
+      knownFixDrm: 'ceg',
+      verdict: {
+        scan: {
+          status: 'miss',
+          arch: 'x86',
+          missingSymbols: ['NotARealSymbol_v999'],
+          interfaceVersions: {},
+          stubbedInterfaces: [],
+          shimExportSetVersion: 'irrelevant',
+          scannedAt: '2026-01-01T00:00:00.000Z'
         }
-      })
-      expect(result.route).toBe('bridge')
-      expect(result.reason).toBe('scan-clean')
-      expect(result.knownBadReason).toBe('does-not-run')
-      expect(result.noticeRequired).toBe(true)
-    })
-
-    it.each(['does-not-run', 'win64-only', 'p2p-required'] as const)(
-      '%s: stays on the bridge; acknowledged -> notice no longer required',
-      (reason) => {
-        const pending = resolveBridgeRoute({
-          ...baseInput,
-          knownBadReason: reason
-        })
-        expect(pending.route).toBe('bridge')
-        expect(pending.noticeRequired).toBe(true)
-        const acked = resolveBridgeRoute({
-          ...baseInput,
-          knownBadReason: reason,
-          verdict: { noticeAcknowledgedFor: 'known-bad' }
-        })
-        expect(acked.route).toBe('bridge')
-        expect(acked.knownBadReason).toBe(reason)
-        expect(acked.noticeRequired).toBe(false)
       }
-    )
-
-    it('drm-wrapped still routes to bottle / known-bad (XCOM)', () => {
-      const result = resolveBridgeRoute({
-        ...baseInput,
-        knownBadReason: 'drm-wrapped'
-      })
-      expect(result.route).toBe('bottle')
-      expect(result.reason).toBe('known-bad')
-      expect(result.noticeRequired).toBe(true)
     })
+    expect(result.route).toBe('bottle')
+    expect(result.reason).toBe('known-bad')
+  })
 
-    it('userRoute bottle wins over a non-DRM known-bad (row 3)', () => {
-      const result = resolveBridgeRoute({
-        ...baseInput,
-        knownBadReason: 'does-not-run',
-        verdict: { userRoute: 'bottle' }
-      })
-      expect(result.route).toBe('bottle')
-      expect(result.reason).toBe('user-forced-bottle')
-    })
-
-    it('a scan miss routes to the bridge with one combined notice, cleared only by the scan-miss acknowledgement', () => {
-      const result = resolveBridgeRoute({
-        ...baseInput,
-        knownBadReason: 'does-not-run',
-        verdict: missVerdict({ noticeAcknowledgedFor: 'known-bad' })
-      })
-      expect(result.route).toBe('bridge')
-      expect(result.reason).toBe('scan-miss')
-      expect(result.knownBadReason).toBe('does-not-run')
-      expect(result.missingSymbols).toEqual(['NotARealSymbol_v999'])
-      expect(result.noticeRequired).toBe(true)
-      const acked = resolveBridgeRoute({
-        ...baseInput,
-        knownBadReason: 'does-not-run',
-        verdict: missVerdict({ noticeAcknowledgedFor: 'scan-miss' })
-      })
-      expect(acked.noticeRequired).toBe(false)
-    })
-
-    it('drm-wrapped + an uncovered miss still lands on bottle / known-bad', () => {
-      const result = resolveBridgeRoute({
-        ...baseInput,
-        knownBadReason: 'drm-wrapped',
-        verdict: missVerdict()
-      })
-      expect(result.route).toBe('bottle')
-      expect(result.reason).toBe('known-bad')
-    })
-
-    it('x64 with no Win64 shim lands on bottle / win64-no-shim (T-og0-02)', () => {
-      const result = resolveBridgeRoute({
-        ...baseInput,
-        knownBadReason: 'does-not-run',
-        verdict: { steamApi: 'x64' }
-      })
-      expect(result.route).toBe('bottle')
-      expect(result.reason).toBe('win64-no-shim')
-      expect(result.knownBadReason).toBe('does-not-run')
-      expect(result.noticeRequired).toBe(true)
-    })
-
-    it.each(['does-not-run', 'win64-only', 'p2p-required'] as const)(
-      '%s + userRoute bridge -> user-forced-bridge, no notice',
-      (reason) => {
-        const result = resolveBridgeRoute({
-          ...baseInput,
-          knownBadReason: reason,
-          verdict: { userRoute: 'bridge' }
-        })
-        expect(result.route).toBe('bridge')
-        expect(result.reason).toBe('user-forced-bridge')
-        expect(result.knownBadReason).toBe(reason)
-        expect(result.noticeRequired).toBe(false)
+  it('a CEG title the user forced to the bridge, with a clean scan -> bridge / user-forced-bridge, drm-wrapped carried, no notice', () => {
+    const result = resolveBridgeRoute({
+      ...baseInput,
+      verdict: {
+        drm: 'ceg',
+        userRoute: 'bridge',
+        scan: {
+          status: 'clean',
+          arch: 'x86',
+          missingSymbols: [],
+          interfaceVersions: {},
+          stubbedInterfaces: [],
+          shimExportSetVersion: 'irrelevant',
+          scannedAt: '2026-01-01T00:00:00.000Z'
+        }
       }
-    )
+    })
+    expect(result.route).toBe('bridge')
+    expect(result.reason).toBe('user-forced-bridge')
+    expect(result.knownBadReason).toBe('drm-wrapped')
+    expect(result.noticeRequired).toBe(false)
   })
 
   const uncoveredMiss = (
@@ -315,18 +209,6 @@ describe('resolveBridgeRoute', () => {
       })
       expect(result.route).toBe('bridge')
       expect(result.reason).toBe('scan-miss')
-      expect(result.noticeRequired).toBe(false)
-    })
-
-    it('known-bad does-not-run is still carried, notice still suppressed', () => {
-      const result = resolveBridgeRoute({
-        ...baseInput,
-        knownBadReason: 'does-not-run',
-        verdict: drmMiss()
-      })
-      expect(result.route).toBe('bridge')
-      expect(result.reason).toBe('scan-miss')
-      expect(result.knownBadReason).toBe('does-not-run')
       expect(result.noticeRequired).toBe(false)
     })
   })
@@ -566,7 +448,6 @@ describe('resolveBridgeRoute', () => {
     const fixture: BridgeRouteInput = {
       platformsBottleEligible: true,
       isSeed: true,
-      knownBadReason: 'drm-wrapped',
       knownFixDrm: 'ceg',
       verdict: {
         userRoute: 'bridge',
@@ -602,7 +483,7 @@ describe('resolveBridgeRoute', () => {
 })
 
 describe('quick 261024-br4: detected CEG (verdict.drm)', () => {
-  it("drm 'ceg' with no bundled reason -> bottle / known-bad / drm-wrapped, notice required", () => {
+  it("drm 'ceg' -> bottle / known-bad / drm-wrapped, notice required", () => {
     const result = resolveBridgeRoute({
       ...baseInput,
       verdict: { drm: 'ceg' }
@@ -632,17 +513,6 @@ describe('quick 261024-br4: detected CEG (verdict.drm)', () => {
     expect(result.reason).toBe('user-forced-bridge')
     expect(result.knownBadReason).toBe('drm-wrapped')
     expect(result.noticeRequired).toBe(false)
-  })
-
-  it("drm 'ceg' beats a bundled does-not-run reason", () => {
-    const result = resolveBridgeRoute({
-      ...baseInput,
-      knownBadReason: 'does-not-run',
-      verdict: { drm: 'ceg' }
-    })
-    expect(result.route).toBe('bottle')
-    expect(result.reason).toBe('known-bad')
-    expect(result.knownBadReason).toBe('drm-wrapped')
   })
 
   it("drm 'ceg' survives a scan miss the current shim auto-clears", () => {
@@ -728,16 +598,6 @@ describe('quick 261027-gtd: known-fix drm "ceg" (knownFixDrm)', () => {
     expect(
       resolveBridgeRoute({ ...ceg, verdict: { userRoute: 'bottle' } }).reason
     ).toBe('user-forced-bottle')
-  })
-
-  it("beats a bundled non-DRM reason ('does-not-run')", () => {
-    const result = resolveBridgeRoute({
-      ...ceg,
-      knownBadReason: 'does-not-run'
-    })
-    expect(result.route).toBe('bottle')
-    expect(result.reason).toBe('known-bad')
-    expect(result.knownBadReason).toBe('drm-wrapped')
   })
 
   it('row 4 precedes the seed row', () => {
