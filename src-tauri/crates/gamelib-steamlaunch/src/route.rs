@@ -1620,6 +1620,29 @@ mod tests {
 
     use super::*;
 
+    /// Quick 261206-boy: the crate's one u32 appId predicate.
+    #[test]
+    fn route_u32_app_id_is_a_u32_in_at_most_ten_digits() {
+        for ok in ["0", "70", "0000000070", "4294967295"] {
+            assert!(u32_app_id(ok), "{ok}");
+        }
+        for bad in [
+            "",
+            "+70",
+            " 70",
+            "70 ",
+            "7a",
+            "-1",
+            "٣",
+            "4294967296",
+            "9999999999",
+            "12345678901",
+            "00000000070",
+        ] {
+            assert!(!u32_app_id(bad), "{bad}");
+        }
+    }
+
     /// Quick 261205-ugd retired the bundled knownBad list. The bundled file must still parse into every
     /// seed id: a struct parse that falls back to empty would silently move every seed off the seed row.
     #[test]

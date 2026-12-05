@@ -545,10 +545,10 @@ fn native(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String>
 
 /// `buildSteamProtocolUrl(isWindows ? 'launch' : 'rungameid', appId)`: Windows takes
 /// `steam://launch/<id>/Dialog` (no "Starting game" window, quick 261029-i1n), macOS and Linux
-/// `steam://rungameid/<id>`. `None` for an appId that is not a u32 written in decimal digits (T-03-01,
-/// T-90.2-38): every variable byte of the URL is a digit.
+/// `steam://rungameid/<id>`. `None` for an appId that is not a u32 written in at most ten decimal digits
+/// ([`route::u32_app_id`], T-03-01, T-90.2-38): every variable byte of the URL is a digit.
 pub fn protocol_url(platform: &str, app_id: &str) -> Option<String> {
-    if !route::numeric_app_id(app_id) || app_id.parse::<u32>().is_err() {
+    if !route::u32_app_id(app_id) {
         log::warn!(
             "SteamGame: rejected non-numeric appId {:?} — not constructing steam:// URL (T-03-01)",
             app_id.chars().take(32).collect::<String>()
@@ -620,7 +620,15 @@ mod tests {
             protocol_url("win32", "900200").as_deref(),
             Some("steam://launch/900200/Dialog")
         );
-        for bad in ["", "not-numeric", "12 3", "1/2", "-1", "99999999999"] {
+        for bad in [
+            "",
+            "not-numeric",
+            "12 3",
+            "1/2",
+            "-1",
+            "99999999999",
+            "4294967296",
+        ] {
             assert_eq!(protocol_url("darwin", bad), None, "{bad}");
         }
     }

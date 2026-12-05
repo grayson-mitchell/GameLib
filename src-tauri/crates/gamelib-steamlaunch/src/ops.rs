@@ -77,9 +77,6 @@ pub const ROUTE_OPS: [&str; 9] = [
     "is-native",
 ];
 
-/// The longest appId: ten digits (a u32).
-const APP_ID_MAX_DIGITS: usize = 10;
-
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -232,12 +229,10 @@ impl OpRegistry {
 // The arguments
 // ---------------------------------------------------------------------------------------------
 
-/// A u32 appId in ASCII digits (T-90.2-38, T-90.2-44): no sign, no space, at most ten digits.
+/// A u32 appId in ASCII digits (T-90.2-38, T-90.2-44): no sign, no space, at most ten digits. The rule
+/// is the crate's shared predicate, [`route::u32_app_id`].
 pub fn valid_app_id(app_id: &str) -> bool {
-    !app_id.is_empty()
-        && app_id.len() <= APP_ID_MAX_DIGITS
-        && app_id.bytes().all(|b| b.is_ascii_digit())
-        && app_id.parse::<u32>().is_ok()
+    route::u32_app_id(app_id)
 }
 
 /// A launch flight id as the funnel mints it: 32 lowercase hex digits.
