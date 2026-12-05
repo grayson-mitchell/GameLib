@@ -92,11 +92,12 @@ impl Kind {
     }
 }
 
-/// One install a pass checks (the TS `Candidate`).
+/// One install a pass checks (the TS `Candidate`). `fields` is `None` only for a bridge app whose
+/// bridge bottle holds it and whose ACF did not read (quick 261203-qaq, merged in 90.2-28).
 struct Candidate {
     app_id: String,
     kind: Kind,
-    fields: Map<String, Value>,
+    fields: Option<Map<String, Value>>,
 }
 
 /// How the one batched PICS read went.
@@ -201,25 +202,27 @@ fn read_acf_update_from_dir(
     ))
 }
 
-/// `classify`: a bridge install when a bridge bottle holds the app's manifest, else a registered one
-/// when a native root does. `None` when neither manifest can be read now.
+/// `classify`: a bridge install when a bridge bottle holds the app's manifest (its ACF fields `None`
+/// when that manifest cannot be read now), else a registered one when a native root's manifest reads.
+/// `None` when no bridge bottle holds the app and no native manifest reads.
 fn classify(ctx: &InstallCtx, settings: &UpdateSettings, app_id: &str) -> Option<Candidate> {
     let home = ctx.paths.home.as_path();
     if let Some(bottle) = find_bridge_install_bottle(home, app_id) {
         let dir = path_text(&bottle_steamapps_dir(home, &bottle));
-        // Present at find time; unreadable now is left out of the pass, as the TS did.
-        let fields = read_acf_update_from_dir(ctx, &dir, app_id)?;
+        // Present at find time but unreadable now: still a candidate, observed with no ACF fields
+        // (`candidate: null`), and the owner reports it unknown/acf-unreadable (quick 261203-qaq).
         return Some(Candidate {
             app_id: app_id.to_string(),
             kind: Kind::Bridge,
-            fields,
+            fields: read_acf_update_from_dir(ctx, &dir, app_id),
         });
     }
+    // A native read that answers nothing means no Steam-registered install was found: not a candidate.
     let fields = read_acf_update_state(ctx, settings, app_id, AcfSource::Native)?;
     Some(Candidate {
         app_id: app_id.to_string(),
         kind: Kind::Registered,
-        fields,
+        fields: Some(fields),
     })
 }
 
@@ -268,12 +271,18 @@ struct Pass {
     force: bool,
 }
 
-/// `observationOf`: the owner's `UpdateObservation` for one candidate with `pics` as its outcome.
+/// `observationOf`: the owner's `UpdateObservation` for one candidate with `pics` as its outcome. A
+/// candidate with no ACF fields is sent as `candidate: null` (the key stays, as the owner requires).
 fn observation(c: &Candidate, pass: &Pass, pics: Value) -> Value {
-    let candidate: Map<String, Value> = CANDIDATE_FIELDS
-        .iter()
-        .filter_map(|key| Some((key.to_string(), c.fields.get(*key)?.clone())))
-        .collect();
+    let candidate = match &c.fields {
+        Some(fields) => Value::Object(
+            CANDIDATE_FIELDS
+                .iter()
+                .filter_map(|key| Some((key.to_string(), fields.get(*key)?.clone())))
+                .collect(),
+        ),
+        None => Value::Null,
+    };
     json!({
         "appId": c.app_id,
         "kind": c.kind.word(),
@@ -375,9 +384,10 @@ fn pics_outcome(c: &Candidate, asked: bool, pics: Option<&Pics>) -> Value {
 }
 
 /// `detectSteamUpdates`: one detection pass over the installed library (or `args.app_ids` of it), in
-/// library order. Answers the states the owner returned, as a JSON array: an app whose ACF cannot be
-/// read, or whose owner reply does not match, is left out. Any owner refusal ends the pass with the
-/// states answered so far, as the TS `catch` did.
+/// library order. Answers the states the owner returned, as a JSON array: an app with no readable ACF
+/// and no bridge bottle holding it, or whose owner reply does not match, is left out; a bridge app
+/// whose ACF cannot be read is observed with no candidate and comes back unknown (quick 261203-qaq).
+/// Any owner refusal ends the pass with the states answered so far, as the TS `catch` did.
 pub fn detect_updates(ctx: &InstallCtx, settings: &UpdateSettings, args: &DetectArgs) -> Value {
     let mut results: Vec<Value> = Vec::new();
     let outcome = run_pass(ctx, settings, args, &mut results);
@@ -434,9 +444,15 @@ fn run_pass(
         force: args.force,
     };
 
-    // The owner holds the cache, so it says which candidates the one batched call has to name.
+    // The owner holds the cache, so it says which candidates the one batched call has to name. An app
+    // with no ACF fields is never asked about (the owner's answer would be false), and `asked` stays
+    // aligned with `candidates`.
     let mut asked = Vec::with_capacity(candidates.len());
     for c in &candidates {
+        if c.fields.is_none() {
+            asked.push(false);
+            continue;
+        }
         match needs_pics(ctx, observation(c, &pass, json!({ "outcome": "notAsked" }))) {
             Ok(ask) => asked.push(ask),
             Err(_) => return "failed",
@@ -602,6 +618,14 @@ fn copy(ctx: &InstallCtx, key: &str, default: &str, params: Value) -> String {
     ctx.catalog.t(key, default, &params)
 }
 
+/// [`copy`] with `interpolation: { escapeValue: false }`: the prompt's body reaches the native message
+/// box or a notification, which show text as given, so the title and build are placed unescaped (quick
+/// 261204-bjt, merged in 90.2-28; its TS twin `updateLaunchPrompt.ts` was deleted in 90.1-26).
+fn copy_plain(ctx: &InstallCtx, key: &str, default: &str, params: Value) -> String {
+    let params = params.as_object().cloned().unwrap_or_default();
+    ctx.catalog.t_unescaped(key, default, &params)
+}
+
 /// `{ kind: 'abort-notice', messageKey, title, body }`: the notice the caller shows instead of
 /// launching. `title` is the game's title, `body` the rendered message.
 fn abort_notice(ctx: &InstallCtx, title: &str, key: &str, default: &str) -> Value {
@@ -609,7 +633,7 @@ fn abort_notice(ctx: &InstallCtx, title: &str, key: &str, default: &str) -> Valu
         "kind": "abort-notice",
         "messageKey": key,
         "title": title,
-        "body": copy(ctx, key, default, json!({ "title": title })),
+        "body": copy_plain(ctx, key, default, json!({ "title": title })),
     })
 }
 
@@ -728,7 +752,7 @@ pub fn update_prompt_plan(ctx: &InstallCtx, settings: &UpdateSettings, args: &Pr
         "kind": "ask",
         "messageKey": key,
         "title": copy(ctx, "gamelib:steam.update.prompt.title", "Update available", Value::Null),
-        "message": copy(ctx, key, default, params),
+        "message": copy_plain(ctx, key, default, params),
         "targetBuild": target_build,
     })
 }
