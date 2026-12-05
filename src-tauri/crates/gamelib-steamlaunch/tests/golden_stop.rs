@@ -591,13 +591,17 @@ fn replay_case(case: GoldenCase) -> Vec<String> {
     problems
 }
 
-fn one(case_id: &str) {
+/// The recorded stop case `case_id`, as loaded.
+fn stop_case(case_id: &str) -> GoldenCase {
     let (cases, _) = load_family_in(&golden_root(), "stop");
-    let case = cases
-        .iter()
+    cases
+        .into_iter()
         .find(|c| c.case == case_id)
-        .unwrap_or_else(|| panic!("no stop case {case_id}"));
-    let problems = replay(case);
+        .unwrap_or_else(|| panic!("no stop case {case_id}"))
+}
+
+fn one(case_id: &str) {
+    let problems = replay(&stop_case(case_id));
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
@@ -659,4 +663,89 @@ fn the_documented_stop_deltas_are_exactly_those_this_replay_treats_differently()
             delta.id
         );
     }
+}
+
+/// A donor recording with one pid's SIGKILL refused (`killError: EPERM`), at [`ORACLE_HOME`]. Asserts the
+/// donor still has the shape the derived case relies on: one step, the pid in the world, the recorded
+/// outcome `stopped` with `killed` as given.
+fn refused_kill_case(donor: &str, pid: u32, recorded_killed: Value) -> GoldenCase {
+    let mut case = at_oracle_home(&stop_case(donor));
+    assert_eq!(case.steps.len(), 1, "{donor}: one step");
+    let procs = &mut case.seed.bridge["world"]["procs"];
+    let proc = procs
+        .get_mut(pid.to_string())
+        .unwrap_or_else(|| panic!("{donor}: no pid {pid} in the world"));
+    assert!(
+        proc.get("killError").is_none(),
+        "{donor}: pid {pid} already refuses"
+    );
+    proc["killError"] = json!("EPERM");
+    let outcome = &case.steps[0].result["outcome"];
+    assert_eq!(outcome["kind"], "stopped", "{donor}: the recorded outcome");
+    assert_eq!(
+        outcome["killed"], recorded_killed,
+        "{donor}: the recorded killed"
+    );
+    case
+}
+
+/// The recorded log as `[level, line]` pairs.
+fn recorded_log(case: &GoldenCase) -> Vec<Value> {
+    case.steps[0].result["log"]
+        .as_array()
+        .expect("the recorded log")
+        .clone()
+}
+
+/// Two survivors, one SIGKILL refused (quick 261205-u22): the stop is `failed` naming only the refused pid,
+/// and the killed one is still logged as SIGKILLed. Derived from `stop--posix-survivors-killed-after-grace`.
+#[test]
+fn a_partial_force_step_fails_the_stop_with_the_unreached_pid() {
+    let donor = "stop--posix-survivors-killed-after-grace";
+    let mut case = refused_kill_case(donor, 23176, json!([23175, 23176]));
+    let log = recorded_log(&case);
+    assert_eq!(log.len(), 2, "{donor}: the recorded log");
+    let ignored = log[1][1].as_str().expect("the recorded force-step line");
+    assert!(
+        ignored.ends_with("ignored SIGTERM: SIGKILL pids [23175, 23176]"),
+        "{donor}: the recorded force-step line is {ignored}"
+    );
+    let ignored = ignored.replace("[23175, 23176]", "[23175]");
+    let step = &mut case.steps[0];
+    step.result["outcome"] =
+        json!({ "kind": "failed", "error": "SIGKILL could not reach pids [23176]" });
+    step.result["log"] = json!([
+        log[0].clone(),
+        ["warn", "SIGKILL pid 23176 failed: "],
+        [log[1][0].clone(), ignored],
+    ]);
+    clear_done_frame(donor, step);
+    let problems = replay_case(case);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// A win32 survivor whose `TerminateProcess` is refused (quick 261205-u22): the stop is `failed` with the
+/// win32 wording and no force-ended line. Derived from `stop--win32-unconfirmed-survivor-terminated`.
+#[test]
+fn a_refused_terminate_process_fails_the_win32_stop() {
+    let donor = "stop--win32-unconfirmed-survivor-terminated";
+    let mut case = refused_kill_case(donor, 42, json!([42]));
+    assert_eq!(case.platform, "win32", "{donor}: the platform");
+    let log = recorded_log(&case);
+    assert_eq!(log.len(), 3, "{donor}: the recorded log");
+    let forced = log[2][1].as_str().expect("the recorded force-step line");
+    assert!(
+        forced.ends_with("ignored the close request: force-ended pids [42]"),
+        "{donor}: the recorded force-step line is {forced}"
+    );
+    let step = &mut case.steps[0];
+    step.result["outcome"] = json!({ "kind": "failed", "error": "could not force-end pids [42]" });
+    step.result["log"] = json!([
+        log[0].clone(),
+        log[1].clone(),
+        ["warn", "SIGKILL pid 42 failed: "],
+    ]);
+    clear_done_frame(donor, step);
+    let problems = replay_case(case);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
