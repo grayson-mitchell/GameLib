@@ -4,12 +4,12 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
-status: verifying
-stopped_at: Completed 90.2-29-PLAN.md (live gate failed 3/6)
-last_updated: "2026-12-05T20:34:33.316Z"
+status: executing
+stopped_at: Completed 90.2-30-PLAN.md
+last_updated: "2026-12-05T20:39:04.094Z"
 last_activity: 2026-12-06
-last_activity_desc: 90.2-29 live gate failed 3/6; gap closure pending
-state_head: de2eadbb35d48c81d4df39b785a44f29978da1d3
+last_activity_desc: Phase 90.2 execution started
+state_head: 72dbe55513b7b7a11df4d4ce4cd94334468dc40f
 progress:
   total_phases: 26
   completed_phases: 23
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 ## Current Position
 
-Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — READY TO EXECUTE
-Plan: 29 of 29
-Status: All 29 plans executed — live gate FAILED 3/6 (Gate (90.2): failed, D-12 not passed); gap closure needed before verification
-Last activity: 2026-12-06 - Completed quick task 261206-cz5: Amend the parity-quirk rule in unfinished phase contexts (fix quirks as you go)
+Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
+Plan: 31 of 41
+Status: Ready to execute
+Last activity: 2026-12-06 — Phase 90.2 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -695,6 +695,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.2 P27 | 109min | 3 tasks | 65 files |
 | Phase 90.2 P28 | 10h 59m | 3 tasks | 6 files |
 | Phase 90.2 P29 | 8h 43m | 3 tasks | 8 files |
+| Phase 90.2 P30 | 10 min | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -1676,6 +1677,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.2]: 90.2-28: release/v0.15.0 = 0c1d4bf94 + bump d7000f2fb + changelog fix ecec35d6a (excludes quick-261205-u22); draft v0.15.0 from release-tauri 47506844319 is signed/notarized with DR 68d712d0... equal to v0.14.0; Gate (90.2): pending
 - [Phase 90.2]: Release bumps must also move public/changelog.json's tag_name, name, html_url and body heading (changelogVersionGate in test.yml)
 - [Phase 90.2]: 90.2-29: Gate (90.2): failed (3/6 passed on signed v0.15.0 over v0.14.0). Items 3 upgrade/crash, 5 sign-in, 6 redeem errors passed; items 1 (uninstall refused on every Steam game, false 'ps timed out'), 2 (update hand-off toasts finished, sticks at 0 %, stale update-available) and 4 (Restart Steam now fails although Steam quit, launch watch loses hand-offs, pending-adoption record dropped) are issues; Refresh never visibly refreshes. D-12 NOT passed; six gaps in 90.2-HUMAN-UAT.md and six todos 2026-12-06-steam-* go to a gap-closure plan.
+- [Phase 90.2]: 90.2-30: six gaps map to five gate items; G-90.2-1-HELPER split across item 1 (uninstall) and item 3 (restart); gate authored before the fixes, run by 90.2-39
 
 ### Pending Todos
 
@@ -2115,8 +2117,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-05T19:10:29.376Z
-Stopped at: Completed 90.2-29-PLAN.md (live gate failed 3/6)
+Last session: 2026-12-05T20:38:55.664Z
+Stopped at: Completed 90.2-30-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
