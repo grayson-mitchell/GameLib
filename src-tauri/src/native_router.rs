@@ -43,7 +43,8 @@ use std::future::Future;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::pin::Pin;
 use std::sync::mpsc::{channel as mpsc_channel, Sender};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::task::{Poll, Waker};
 use std::thread;
 use tauri::AppHandle;
 use tauri_plugin_opener::OpenerExt;
@@ -112,8 +113,85 @@ pub(crate) type NativeFuture = Pin<Box<dyn Future<Output = Result<Value, String>
 
 /// A native invoke handler: the shared context and the positional args in, the future of the
 /// invoke's value or its error string out. `sidecar_invoke` awaits it directly, so a handler that
-/// blocks moves its own work onto `spawn_blocking`.
+/// blocks moves its own work off the async runtime: onto [`on_plain_thread`] when the work reaches
+/// a crate port (the steamlaunch `ProcSpawner`, the steampoll and steamlib dispatch ops), onto
+/// `spawn_blocking` for any other blocking work.
 pub(crate) type InvokeHandler = fn(Arc<NativeCtx>, Vec<Value>) -> NativeFuture;
+
+/// Runs `work` on one named plain `std` thread and awaits its answer.
+///
+/// Crate ports (the steamlaunch `ProcSpawner` and `FunnelFlights::wait`, the steampoll and steamlib
+/// dispatch ops) drive their futures with a runtime of their own and refuse when a tokio runtime
+/// context is current. Every Tauri blocking-pool worker carries one, so a read run there is refused
+/// (`steamlaunch:nested-runtime`, `{op}:wrong-thread`). A plain thread carries none. The thread
+/// holds no registrant of its own: the caller's `work` holds the op registry's registrant for
+/// exactly as long as it runs (D-19), so exit cancels or waits for it within the one budget.
+///
+/// A thread that cannot start, a panic and a dropped answer are each an `Err` naming `name`.
+pub(crate) async fn on_plain_thread<T, F>(name: &'static str, work: F) -> Result<T, String>
+where
+    F: FnOnce() -> T + Send + 'static,
+    T: Send + 'static,
+{
+    let slot = Arc::new(Mutex::new(AnswerSlot {
+        answer: None,
+        waker: None,
+        sender_gone: false,
+    }));
+    let sender = AnswerSender(Arc::clone(&slot));
+    let spawned = thread::Builder::new()
+        .name(name.to_string())
+        .spawn(move || {
+            let answer = catch_unwind(AssertUnwindSafe(work)).map_err(|_| format!("{name}: panic"));
+            sender.send(answer);
+        });
+    if spawned.is_err() {
+        return Err(format!("{name}: could not start a thread"));
+    }
+    std::future::poll_fn(move |cx| {
+        let mut slot = slot.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(answer) = slot.answer.take() {
+            return Poll::Ready(answer);
+        }
+        if slot.sender_gone {
+            return Poll::Ready(Err(format!("{name}: the read did not finish")));
+        }
+        slot.waker = Some(cx.waker().clone());
+        Poll::Pending
+    })
+    .await
+}
+
+/// The one-shot answer cell between [`on_plain_thread`]'s thread and its awaiting future (the shell has no
+/// direct async-runtime dependency to take a oneshot channel from).
+struct AnswerSlot<T> {
+    answer: Option<Result<T, String>>,
+    waker: Option<Waker>,
+    sender_gone: bool,
+}
+
+/// The thread's half of the cell: sends once, and wakes the awaiting future when it is dropped, answered
+/// or not, so a thread that dies without answering never leaves the future parked.
+struct AnswerSender<T>(Arc<Mutex<AnswerSlot<T>>>);
+
+impl<T> AnswerSender<T> {
+    fn send(&self, answer: Result<T, String>) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).answer = Some(answer);
+    }
+}
+
+impl<T> Drop for AnswerSender<T> {
+    fn drop(&mut self) {
+        let waker = {
+            let mut slot = self.0.lock().unwrap_or_else(|e| e.into_inner());
+            slot.sender_gone = true;
+            slot.waker.take()
+        };
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+    }
+}
 
 /// A validated native send, decoded on the caller's thread and carried to its slice worker.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -903,6 +981,36 @@ mod tests {
     use std::time::Duration;
 
     const MANIFEST: &str = include_str!("../../src/common/types/ipc/nativeChannels.json");
+
+    /// The thread `run_native` now uses carries no tokio runtime context, so the production
+    /// `ProcSpawner` (which refuses inside one) runs an Output spawn and answers its exit code.
+    #[cfg(unix)]
+    #[test]
+    fn on_plain_thread_runs_the_production_spawner_with_no_runtime_context() {
+        use gamelib_steamlaunch::ports::{ProcSpawn, SpawnRequest};
+        let out = tauri::async_runtime::block_on(on_plain_thread("test-plain", || {
+            let spawner = gamelib_steamlaunch::prod::ProcSpawner::new(Shutdown::new());
+            let answer = spawner.spawn(SpawnRequest::helper_output(
+                "test-probe",
+                vec!["/bin/sh".into(), "-c".into(), "exit 0".into()],
+                Duration::from_secs(2),
+            ));
+            answer.code
+        }))
+        .expect("the thread answers");
+        // `ProcSpawner` refuses every Output spawn inside a tokio runtime context (`code` is `None`), so
+        // `Some(0)` is the proof that this thread carries none.
+        assert_eq!(out, Some(0));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn on_plain_thread_answers_a_panic_as_an_error() {
+        let out = tauri::async_runtime::block_on(on_plain_thread("test-panic", || -> u8 {
+            panic!("boom")
+        }));
+        assert_eq!(out, Err("test-panic: panic".to_string()));
+    }
 
     /// A recording host: every `open_url` reports the URL and the name of the thread it ran on.
     struct RecordingHost {

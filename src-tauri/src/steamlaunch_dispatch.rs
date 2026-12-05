@@ -514,18 +514,20 @@ where
     out
 }
 
-/// Runs one native read on the blocking pool (the crate blocks on its ports) over the installed launch path
-/// and the process's registry. There is no sidecar fallback (D-06). Logs the channel and one outcome word.
+/// Runs one native read on a plain thread (the crate blocks on its ports, and `ProcSpawner` and
+/// `FunnelFlights::wait` refuse inside a tokio runtime context, which every blocking-pool worker carries:
+/// `steamlaunch:nested-runtime`) over the installed launch path and the process's registry. There is no
+/// sidecar fallback (D-06). Logs the channel and one outcome word.
 async fn run_native<F>(channel: &'static str, read: F) -> Result<Value, String>
 where
     F: FnOnce(&LaunchCtx, &Installed) -> Value + Send + 'static,
 {
-    let out = tauri::async_runtime::spawn_blocking(move || {
+    let out = crate::native_router::on_plain_thread("steamlaunch-native", move || {
         let installed = gamelib_steamlaunch::ctx::current();
         run_native_core(channel, installed.as_deref(), registry(), read)
     })
     .await
-    .unwrap_or_else(|_| Err(format!("{channel}: the read did not finish")));
+    .and_then(|answer| answer);
     shell_eprintln!(
         "[shell] {channel}: {}",
         if out.is_ok() { "answered" } else { "refused" }
