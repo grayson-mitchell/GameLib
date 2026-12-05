@@ -397,6 +397,86 @@ describe('ensureValveClient', () => {
     noPartials()
   })
 
+  it('accepts a Windows-made listing (fat host) and goes on to extract', async () => {
+    const f = fakes('bins_win64.fixture.zip')
+    const calls: string[][] = []
+    const runUnzip: ValveUnzipRunner = async (args) => {
+      calls.push([...args])
+      return {
+        code: 0,
+        timedOut: false,
+        stderr: '',
+        stdout:
+          calls.length === 1
+            ? [
+                '-rw-a--     2.0 fat       47 b- defN 26-Oct-21 00:00 steamclient64.dll',
+                '-rwxa--     2.0 fat       43 b- defN 26-Oct-21 00:00 tier0_s64.dll',
+                '-rw-a--     2.0 fat       45 b- defN 26-Oct-21 00:00 vstdlib_s64.dll'
+              ].join('\n')
+            : ''
+      }
+    }
+    const r = await ensureValveClient({ appFolder }, { ...f, runUnzip })
+    expect(r).toMatchObject({
+      status: 'error',
+      step: 'valve-verify',
+      cause: 'unexpected files extracted'
+    })
+    expect(calls).toHaveLength(2)
+    expect(at(calls, 1)[0]).toBe('-qq')
+  })
+
+  it('refuses a directory listed entry before extracting', async () => {
+    const f = fakes('bins_win64.fixture.zip')
+    const calls: string[][] = []
+    const runUnzip: ValveUnzipRunner = async (args) => {
+      calls.push([...args])
+      return {
+        code: 0,
+        timedOut: false,
+        stderr: '',
+        stdout: [
+          '-rw-r--r--  2.0 unx       47 b- stor 26-Oct-21 00:00 steamclient64.dll',
+          'drwxr-xr-x  2.0 unx       43 b- stor 26-Oct-21 00:00 tier0_s64.dll',
+          '-rw-r--r--  2.0 unx       45 b- stor 26-Oct-21 00:00 vstdlib_s64.dll'
+        ].join('\n')
+      }
+    }
+    const r = await ensureValveClient({ appFolder }, { ...f, runUnzip })
+    expect(r).toMatchObject({
+      status: 'error',
+      step: 'valve-verify',
+      cause: 'tier0_s64.dll is not a regular file'
+    })
+    expect(calls).toHaveLength(1)
+    noPartials()
+  })
+
+  it('refuses a listing whose filename was not matched', async () => {
+    const f = fakes('bins_win64.fixture.zip')
+    const calls: string[][] = []
+    const runUnzip: ValveUnzipRunner = async (args) => {
+      calls.push([...args])
+      return {
+        code: 0,
+        timedOut: false,
+        stderr: '',
+        stdout: [
+          '-rw-r--r--  2.0 unx       47 b- stor 26-Oct-21 00:00 steamclient64.dll',
+          '-rw-r--r--  2.0 unx       43 b- stor 26-Oct-21 00:00 tier0_s64.dll',
+          'caution: filename not matched:  vstdlib_s64.dll'
+        ].join('\n')
+      }
+    }
+    const r = await ensureValveClient({ appFolder }, { ...f, runUnzip })
+    expect(r).toMatchObject({
+      status: 'error',
+      step: 'valve-verify',
+      cause: 'package lacks vstdlib_s64.dll'
+    })
+    expect(calls).toHaveLength(1)
+  })
+
   it('falls back to the second base for the manifest and package', async () => {
     const f = fakes('bins_win64.fixture.zip')
     f.fetchText.mockRejectedValueOnce(new Error('first base down'))
@@ -553,7 +633,7 @@ describe('ensureValveClient', () => {
       { cmd: '/usr/bin/unzip', error: { code: 'ENOENT' } }
     ])
     await expect(
-      createRunUnzip({ runner })(['-l', 'x'], { timeoutMs: 1000 })
+      createRunUnzip({ runner })(['-Z', 'x'], { timeoutMs: 1000 })
     ).resolves.toMatchObject({ code: null, timedOut: false })
   })
 })
