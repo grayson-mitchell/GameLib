@@ -1238,8 +1238,14 @@ mod tests {
             vet_spawn(&argv(&["/usr/bin/pgrep", "-x", "steam_osx"]), None),
             Some(Spawn::Probe)
         );
+        // An absolute directory on this host: `/Volumes/Games` is not absolute on Windows.
+        let games = if cfg!(windows) {
+            "C:/Games"
+        } else {
+            "/Volumes/Games"
+        };
         assert_eq!(
-            vet_spawn(&argv(&["df", "-P", "-k", "/Volumes/Games"]), None),
+            vet_spawn(&argv(&["df", "-P", "-k", games]), None),
             Some(Spawn::Probe)
         );
         for refused in [
@@ -1510,9 +1516,15 @@ mod tests {
                 rpc_steaminstall_bridge_update_context(&[json!({ "appId": "70" })]),
                 Ok(json!({ "error": "No bridge install found" }))
             );
+            // An absolute directory on this host: a `/`-rooted path is not absolute on Windows.
+            let steamapps = if cfg!(windows) {
+                "C:/nonexistent-home/steamapps"
+            } else {
+                "/nonexistent-home/steamapps"
+            };
             assert_eq!(
                 rpc_steaminstall_read_acf_installdir(&[json!({
-                    "steamappsDir": "/nonexistent-home/steamapps",
+                    "steamappsDir": steamapps,
                     "appId": "70",
                 })]),
                 Ok(Value::Null)
