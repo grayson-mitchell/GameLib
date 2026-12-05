@@ -3,10 +3,6 @@ phase: 94-humble-bundle-and-shortcuts
 plan: 14
 subsystem: backend
 tags: [rust, shortcuts, macos-app, icns, desktop-entry, golden, creation-proof, d-13, d-14, d-22, d-25]
-status: partial
-
-pending:
-  - "icon_geometry golden comparison: golden/icon_geometry/ (94-07) is not recorded (needs a Mac with /usr/bin/sips); tests/icns.rs `icon_geometry_goldens_replay` is #[ignore]d with that reason. Todo: 2026-11-24-record-macos-icon-geometry-goldens-on-a-mac. After recording: un-ignore it and tick 94-07 and 94-14."
 
 requires:
   - phase: 94-humble-bundle-and-shortcuts
@@ -83,6 +79,7 @@ completed: 2026-11-24
 
 - **`icon_geometry` goldens.** `tests/fixtures/golden/icon_geometry/` does not exist (94-07 needs `/usr/bin/sips`). `tests/icns.rs::icon_geometry_goldens_replay` is `#[ignore = "pending: 94-07 macOS icon_geometry goldens (todo 2026-11-24-record-macos-icon-geometry-goldens-on-a-mac)"]`. `icon_geometry_goldens_are_replayed_once_recorded` is not ignored: it prints a loud PENDING line while the directory is absent, fails if the directory exists with fewer than 4 cases, and fails if the directory exists while the replay is still ignored. `the_replay_itself_discriminates` runs the replay machinery now against a golden built from the port's own output, with an altered sample and a `threw` case. The todo now says: after recording, un-ignore and run the replay, then tick 94-07 and 94-14 and drop both `status: partial`.
 - Unverified until recorded: that `sips` and the Lanczos3 resampler agree at the golden sample points, and what `sips -c` does for a 900x400 input (clamped here).
+- **Resolved 2026-12-06 (quick 261206-d5u):** recorded from sips on a Mac. sips and Lanczos3 agree exactly at every sample of the tall, square and small cases; sips -c pads the 900x400 input to 512x512 with opaque black, centred (not clamped), so the port now copies that pad and the replay runs un-ignored.
 
 ## Deviations from Plan
 

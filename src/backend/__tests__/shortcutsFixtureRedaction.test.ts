@@ -33,9 +33,10 @@ const FIXTURES_ROOT = join(
  * The files 94-05 and 94-07 commit; a half-scanned tree fails. 94-05: the text, sanitize, paths and exists
  * goldens with their manifests (132 + 72 + 84 + 58 cases and four MANIFEST.json = 350). 94-07: windows (116 +
  * MANIFEST), steam (86 + MANIFEST), remove (44 + MANIFEST + deltas.json) and get_icon (19 + MANIFEST) = 270.
- * The darwin-only icon_geometry slice (4 cases + MANIFEST) is recorded on a Mac and raises this by 5.
+ * The darwin-only icon_geometry slice (4 cases + MANIFEST) was recorded on a Mac on 2026-12-06 and raised the floor from
+ * 620 to 625.
  */
-const FILE_FLOOR = 620
+const FILE_FLOOR = 625
 
 /** Account names that name a role, never a person. */
 const SYNTHETIC_ACCOUNTS: readonly string[] = ['shared', 'public', 'default']

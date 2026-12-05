@@ -1551,7 +1551,7 @@ Plans:
   3. The Humble and shortcut test oracles are ported as Rust tests or recorded fixtures
   4. The Humble and shortcuts TypeScript and their sidecar registrations are deleted in this phase, except scheduled survivors listed in the schedule test (D-03, D-04, D-24, D-27)
 
-**Plans:** 22/32 plans executed (94-07 partial and 94-14 partial, awaiting macOS icon_geometry goldens) in 18 waves; planned 2026-11-24 (runs in `.claude/worktrees/phase-94`, rebased onto main before each wave, D-02)
+**Plans:** 22/32 plans executed in 18 waves; planned 2026-11-24 (runs in `.claude/worktrees/phase-94`, rebased onto main before each wave, D-02)
 
 Plans:
 **Wave 1**
@@ -1565,7 +1565,7 @@ Plans:
 - [x] 94-06-PLAN.md — Humble TS oracle: the wire-level recorder, redaction scan, classify/dedup vectors and the shared title-match vectors
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 94-07-PLAN.md — Shortcut goldens: Windows `.lnk` spawn, registry and icon chain, Add to Steam, removal with the D-29 deltas, the sips icon geometry, getIcon
+- [x] 94-07-PLAN.md — Shortcut goldens: Windows `.lnk` spawn, registry and icon chain, Add to Steam, removal with the D-29 deltas, the sips icon geometry, getIcon
 - [x] 94-08-PLAN.md — Humble goldens: adapter request pinning on the wire, every library and reveal flow, the D-07 byte set
 - [x] 94-09-PLAN.md — Humble goldens: login watch, disconnect, probe and verdict, secrets and migration, digest, resolver, user agent; i18n cases and `t_unescaped`
 - [ ] 94-10-PLAN.md — One redacted real Humble capture from the operator's account and the pinned real request shape (D-05)
@@ -1576,7 +1576,7 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [x] 94-13-PLAN.md — Tracer: native `humble` slice with two StoreHost reads; the Humble context seams
-- [x] 94-14-PLAN.md — macOS `.app` (run.sh, Info.plist, centred-crop icns, proof-guarded Desktop link) and Linux `.desktop` writers, byte-identical (icon_geometry pending Mac goldens)
+- [x] 94-14-PLAN.md — macOS `.app` (run.sh, Info.plist, centred-crop icns, proof-guarded Desktop link) and Linux `.desktop` writers, byte-identical
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [x] 94-15-PLAN.md — Humble HTTP seam (no redirects, multipart, request pinning); app-id resolver, title match and dedup

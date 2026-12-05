@@ -3,7 +3,6 @@ phase: 94-humble-bundle-and-shortcuts
 plan: 07
 subsystem: testing
 tags: [oracle, golden, shortcuts, windows-lnk, add-to-steam, removal, d-12, d-22, d-23, d-25, d-29]
-status: partial
 
 requires:
   - phase: 94-humble-bundle-and-shortcuts
@@ -71,6 +70,7 @@ completed: 2026-11-24
 
 - `golden/icon_geometry/` (four cases and a MANIFEST) is missing, so the D-25 must-have and the plan acceptance "icon_geometry has 4 cases" are not met. Todo filed: `.planning/todos/pending/2026-11-24-record-macos-icon-geometry-goldens-on-a-mac.md` (record on a Mac, commit, raise `FILE_FLOOR` to 625).
 - `.planning/WINDOWS.md` ledger append for this was refused by gsd-tools (`Ledger table ... disagrees with the fenced JSON entries ... row id(s): 3`, a pre-existing mismatch); the todo carries the record instead.
+- **Resolved 2026-12-06 (quick 261206-d5u):** the four icon_geometry goldens and MANIFEST were recorded from sips on a Mac, and the Rust replay runs un-ignored.
 
 ## Deviations from Plan
 

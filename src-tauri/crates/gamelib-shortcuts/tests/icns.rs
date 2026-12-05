@@ -1,18 +1,17 @@
 //! The macOS shortcut icon (94-14, D-13, D-25): `png_to_icns` decodes a PNG or a JPEG, resizes to
-//! width 512 keeping the aspect, crops 512x512 from the centre and writes an `.icns` holding one raw
-//! `ic11` element; `write_mac_app` falls back to the iconless bundle when the icon is missing or
-//! undecodable.
+//! width 512 keeping the aspect, crops 512x512 from the centre, pads an image shorter than 512 to
+//! 512x512 and writes an `.icns` holding one raw `ic11` element; `write_mac_app` falls back to the
+//! iconless bundle when the icon is missing or undecodable.
 //!
 //! Two kinds of check:
 //!
 //! - Synthetic inputs (tall, wide, square, small, a JPEG, garbage), run on every host. Their
-//!   expected colours are computed from the documented centred geometry (the band the source pixel
-//!   under each output sample belongs to), never typed; samples within a few pixels of a band edge
-//!   are skipped because a resampler blends there.
-//! - The four `icon_geometry` goldens (94-07), recorded from the shipped `sips` chain on a Mac.
-//!   They do not exist yet: the replay is `#[ignore]`d with the reason and the todo that records
-//!   them, and `icon_geometry_goldens_are_replayed_once_recorded` fails as soon as the goldens
-//!   appear while the replay is still ignored, so this cannot rot into a silent pass.
+//!   expected colours are computed from the documented geometry (the band the source pixel under
+//!   each output sample belongs to, or the pad), never typed; samples within a few pixels of a band
+//!   or pad edge are skipped because a resampler blends there.
+//! - The four `icon_geometry` goldens (94-07), recorded from the shipped `sips` chain on a Mac on
+//!   2026-12-06 (quick 261206-d5u) and replayed on every OS. The wide case showed that `sips -c`
+//!   pads an icon shorter than 512 with opaque black, centred; the port copies that.
 
 use std::fs;
 use std::io::Cursor;
@@ -110,40 +109,60 @@ fn convert(source: &[u8]) -> RgbaImage {
     read_icns(&dest)
 }
 
-/// The output size the documented geometry gives: width 512, height scaled with the aspect (the
-/// image is not padded), clamped to 512 by the centred crop.
-fn expected_size(case: &Banded) -> (u32, u32, u32) {
+/// The height of the source once resized to width 512 keeping the aspect.
+fn resized_height(case: &Banded) -> u32 {
     if case.width == 512 {
-        return (
-            512,
-            case.height.min(512),
-            case.height.saturating_sub(512) / 2,
-        );
+        case.height
+    } else {
+        (f64::from(case.height) * 512.0 / f64::from(case.width)).round() as u32
     }
-    let resized = (f64::from(case.height) * 512.0 / f64::from(case.width)).round() as u32;
-    (512, resized.min(512), resized.saturating_sub(512) / 2)
 }
 
-/// Checks every sample whose colour the centred geometry determines (not within 6 output pixels of
-/// a band edge) against the band the model names. Returns how many samples were checked.
+/// The output the documented geometry gives: width and height (always 512x512: a taller image is
+/// cropped, a shorter one padded), the resized row the crop starts at, and the row the resized image
+/// starts at inside the pad (0 when it is not padded).
+fn expected_size(case: &Banded) -> (u32, u32, u32, u32) {
+    let resized = resized_height(case);
+    (
+        512,
+        512,
+        resized.saturating_sub(512) / 2,
+        512u32.saturating_sub(resized) / 2,
+    )
+}
+
+/// Checks every sample whose colour the documented geometry determines (not within 6 output pixels
+/// of a band edge or a pad edge) against the band the model names, or opaque black in the pad.
+/// Returns how many samples were checked.
 fn check_bands(case: &Banded, icon: &RgbaImage) -> usize {
-    let (width, height, top) = expected_size(case);
+    let (width, height, top, pad) = expected_size(case);
     assert_eq!(
         (icon.width(), icon.height()),
         (width, height),
         "output size"
     );
-    let resized_height = if case.width == 512 {
-        case.height
-    } else {
-        (f64::from(case.height) * 512.0 / f64::from(case.width)).round() as u32
-    };
+    let resized_height = resized_height(case);
     let n = case.bands.len();
     let mut checked = 0;
     for (x, y) in sample_points(width, height) {
+        // Rows `pad..pad + resized_height` hold the image; the rest is the pad.
+        let image_rows = pad..pad + resized_height.min(512);
+        if pad > 0 {
+            let near_pad_edge = y.abs_diff(image_rows.start) < 6 || y.abs_diff(image_rows.end) < 6;
+            if near_pad_edge {
+                continue;
+            }
+            if !image_rows.contains(&y) {
+                let got = icon.get_pixel(x, y).0;
+                assert_eq!(got, [0, 0, 0, 255], "pad sample ({x}, {y}) is opaque black");
+                checked += 1;
+                continue;
+            }
+        }
+        let y_in_image = y - pad;
         // The position along the banded axis, in resized pixels, and the length of that axis.
         let (position, length) = if case.horizontal {
-            (f64::from(y + top) + 0.5, f64::from(resized_height))
+            (f64::from(y_in_image + top) + 0.5, f64::from(resized_height))
         } else {
             (f64::from(x) + 0.5, 512.0)
         };
@@ -212,15 +231,17 @@ fn a_tall_icon_is_resized_to_512_wide_and_cropped_from_the_centre() {
 }
 
 #[test]
-fn a_wide_icon_keeps_its_aspect_and_is_not_padded() {
+fn a_wide_icon_keeps_its_aspect_and_is_padded_to_the_square_in_black() {
+    // 900x400 resizes to 512x228; `sips -c 512 512` pads it to 512x512 with opaque black, centred.
     let icon = convert(&wide().png());
-    let (width, height, _) = expected_size(&wide());
-    assert_eq!((icon.width(), icon.height()), (width, height));
-    assert!(
-        icon.height() < 512,
-        "a wide icon is shorter than 512 after the resize"
+    assert_eq!((icon.width(), icon.height()), (512, 512));
+    assert_eq!(icon.get_pixel(256, 15).0, [0, 0, 0, 255]);
+    assert_eq!(icon.get_pixel(256, 496).0, [0, 0, 0, 255]);
+    assert_eq!(
+        check_bands(&wide(), &icon),
+        10,
+        "every sample is checked: the pad rows and the three bands"
     );
-    assert!(check_bands(&wide(), &icon) >= 4);
 }
 
 #[test]
@@ -253,7 +274,7 @@ fn a_jpeg_input_works_like_a_png_input() {
     let icon = convert(&jpeg);
     assert_eq!((icon.width(), icon.height()), (512, 512));
     // JPEG is lossy: compare the centre of each band with a tolerance, not the exact colour.
-    let (_, _, top) = expected_size(&case);
+    let (_, _, top, _) = expected_size(&case);
     // The resized image is 512 wide and 768 tall; band `k` spans resized rows 256k..256(k+1), of
     // which the crop keeps rows `top..top + 512`. Sample the middle of each band's visible part.
     let band_rows = 768 / case.bands.len() as u32;
@@ -544,10 +565,9 @@ fn replay_geometry(cases: &[(String, Value)]) -> Vec<String> {
     failures
 }
 
-/// PENDING: the four `icon_geometry` goldens need a Mac (`/usr/bin/sips`); see the todo. Un-ignore
-/// this test once they are committed (the guard below fails until you do).
+/// Replays the four `icon_geometry` goldens, which were recorded from the shipped `sips` chain on a
+/// Mac on 2026-12-06 (quick 261206-d5u), on every OS.
 #[test]
-#[ignore = "pending: 94-07 macOS icon_geometry goldens (todo 2026-11-24-record-macos-icon-geometry-goldens-on-a-mac)"]
 fn icon_geometry_goldens_replay() {
     let cases = geometry_cases();
     assert!(
@@ -564,17 +584,15 @@ fn icon_geometry_goldens_replay() {
     println!("icon_geometry replayed: {} cases", cases.len());
 }
 
-/// Absent goldens are loudly pending, never a quiet pass; present goldens must be replayed, so the
-/// ignore must be gone and the directory complete.
+/// The goldens are committed, so an absent directory is a failure, never a quiet pass; present
+/// goldens must be replayed, so the ignore must be gone and the directory complete.
 #[test]
 fn icon_geometry_goldens_are_replayed_once_recorded() {
-    if !geometry_dir().exists() {
-        eprintln!(
-            "PENDING: golden/icon_geometry is not recorded yet (94-07 needs a Mac with /usr/bin/sips); \
-             the .icns geometry replay is ignored. See .planning/todos/pending/2026-11-24-record-macos-icon-geometry-goldens-on-a-mac.md"
-        );
-        return;
-    }
+    assert!(
+        geometry_dir().exists(),
+        "golden/icon_geometry is committed (recorded from sips on a Mac, 2026-12-06): an absent \
+         directory means the goldens were deleted"
+    );
     let cases = geometry_cases();
     assert!(
         cases.len() >= GEOMETRY_FLOOR,
