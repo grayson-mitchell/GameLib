@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
-stopped_at: Completed 90.2-32-PLAN.md
-last_updated: "2026-12-06T00:38:15.120Z"
+stopped_at: Completed 90.2-33-PLAN.md
+last_updated: "2026-12-06T01:07:31.274Z"
 last_activity: 2026-12-06
 last_activity_desc: Phase 90.2 execution started
-state_head: afc4e56c1afcdae2a43bdafe9164a5350d73e5f0
+state_head: 5e7396494f7d0f507fa01bc48c702a8e66a68d54
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
-Plan: 37 of 41
+Plan: 38 of 41
 Status: Ready to execute
 Last activity: 2026-12-06 - Completed quick task 261206-foe: isMacSonomaOrHigher: Darwin threshold 14 -> 23 so Ventura gets Wine-Crossover
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -702,6 +702,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.2 P40 | 25min | 2 tasks | 2 files |
 | Phase 90.2 P41 | 25min | 2 tasks | 3 files |
 | Phase 90.2 P32 | 75min | 2 tasks | 4 files |
+| Phase 90.2 P33 | 55min | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -1690,6 +1691,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.2]: 90.2-40: INFO from gamelib_steamlaunch and gamelib_steaminstall is admitted under the default log level (ceiling Info, filtered per target in both bridges); exclusion list empty after the census
 - [Phase 90.2]: 90.2-41: a pgrep with no exit code ends the Restart Steam quit wait after 3 probes (ProbeFailed, no relaunch, record kept); a pgrep that ran and failed keeps the 30 s TS rule; renderer word stays quit-timeout
 - [Phase 90.2]: 90.2-32: a truncated process-table read answers running only when the kept part shows the game, else refuses with the cap reason; timed out and non-explaining ports keep the 90.1 message
+- [Phase 90.2]: 90.2-33: no clear condition changed; every pending-adoption clear logs a ClearCause and every 'kept' line is written only after a store read-back (G-90.2-4-ADOPT)
 
 ### Pending Todos
 
@@ -2133,8 +2135,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-06T00:38:06.372Z
-Stopped at: Completed 90.2-32-PLAN.md
+Last session: 2026-12-06T01:07:22.861Z
+Stopped at: Completed 90.2-33-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
