@@ -26,13 +26,14 @@ export interface ReapSurvivorsReply {
 /**
  * Ends the Wine processes of `bottleName` that outlived its session. `scope: 'all'` is for a caller whose own
  * `wineserver -k` has just declared the prefix dead; `'idle-only'` leaves a game, a launcher or a user's `winecfg`
- * alone and ends the bottle only while nothing but Wine plumbing is left in it. Resolves `undefined` after a warning
- * when the call is refused or fails. Never rejects.
+ * alone and ends the bottle only while nothing but Wine plumbing is left in it; `'observe'` ends nothing and only
+ * reports what the bottle holds (`found`). Resolves `undefined` after a warning when the call is refused or fails.
+ * Never rejects.
  */
 export async function reapBottleSurvivors(
   deps: RustInvokeDeps,
   bottleName: string,
-  options: { scope: 'all' | 'idle-only'; graceMs?: number }
+  options: { scope: 'all' | 'idle-only' | 'observe'; graceMs?: number }
 ): Promise<ReapSurvivorsReply | undefined> {
   try {
     const reply = (await requestBottleReap(

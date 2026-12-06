@@ -40,6 +40,16 @@
  * kinds) the matched pid(s) and their exe names are handed to
  * `raiseWineGameWindow` (fire-and-forget, best-effort) so the game window
  * comes to the front instead of opening behind GameLib.
+ *
+ * Debug headless-exe-dead-wineserver: a bridged game whose bottle's wineserver
+ * dies keeps its exe alive (state R, nothing to render or save through), so the
+ * match never empties and the session, and Mac Steam's "playing" claim, last
+ * until the user presses Stop. A caller may hand over a `serverWatch`: while a
+ * game process is matched the monitor learns the pid of the bottle's wineserver
+ * once, then reads it off the same `ps` listing every tick costs anyway, and
+ * calls `serverWatch.onServerGone` once after that pid has been absent for
+ * `SERVER_GONE_CONFIRM_TICKS` consecutive ticks while a game process was still
+ * matched. No new timer: the watch rides the poll loop.
  */
 import { relative, sep } from 'node:path'
 import { parsePsLine, processListing } from './processListing'
@@ -86,6 +96,18 @@ const NO_MATCH_BACKOFF_INTERVAL_MS = 10 * 1000
 /** Bounded-cost guard: stop a monitor whose `ps` spawn is persistently wedged. */
 const MAX_CONSECUTIVE_SPAWN_FAILURES = 20
 
+/**
+ * How many consecutive ticks a learned wineserver pid must be missing from the `ps` listing, with a game process
+ * still matched on each of them, before the server counts as gone. At the default cadence that is at least 4.5 s
+ * of absence: past Wine's own ~3 s idle shutdown and the probe/stop windows the launch path owns, which a live
+ * session never sees (they happen before the first match, or after Stop has cleared the session's record).
+ */
+export const SERVER_GONE_CONFIRM_TICKS = 4
+/** While the server's pid is not yet known, ask for it on the first tick of a match and then every this many ticks. */
+const SERVER_LOOKUP_EVERY_TICKS = 3
+/** Give up identifying the server after this many answers that named no single wineserver (the watch stays off). */
+const SERVER_LOOKUP_MAX_ATTEMPTS = 12
+
 // Duplicated locally (NOT imported from bottle.ts) to avoid a cycle — see
 // bottle.ts's own `STEAM_CLIENT_PROCESS_NAMES` comment. This filter is
 // belt-and-braces: these binaries live outside `steamapps\common`, so under
@@ -108,6 +130,38 @@ export type BottleMonitorStopReason =
   | 'launcher-exited-before-match'
   | 'ps-unavailable'
 
+/**
+ * A live session's wineserver watch (debug headless-exe-dead-wineserver). Both members are the caller's, so the
+ * monitor stays free of any bottle or Wine knowledge: it only counts ticks.
+ */
+export interface SessionServerWatch {
+  /**
+   * The pid of the session's wineserver as `ps` prints it, or undefined when it cannot be named (a failed probe, no
+   * server among the bottle's processes, more than one). Asked while a game process is matched and the pid is not
+   * known yet; a pid that is returned must be the live server's. Never rejects.
+   */
+  findServerPid: () => Promise<string | undefined>
+  /**
+   * Called at most once per monitor, when the pid `findServerPid` returned has been absent from `ps` for
+   * `SERVER_GONE_CONFIRM_TICKS` consecutive ticks while a game process was still matched. A throwing callback is
+   * logged and does not touch the poll loop.
+   */
+  onServerGone: (serverPid: string) => void
+}
+
+/** What the watch has learned so far (see `watchSessionServer`). */
+interface ServerWatchState {
+  /** The server's pid once `findServerPid` has named it. */
+  pid: string | undefined
+  lookupInFlight: boolean
+  lookups: number
+  ticksSinceLookup: number
+  /** Consecutive ticks the pid has been missing from the listing. */
+  absentTicks: number
+  /** Fired, or given up: nothing more to do. */
+  done: boolean
+}
+
 interface MonitorEntry {
   cancelled: boolean
   timers: Set<TimerHandle>
@@ -129,6 +183,8 @@ interface MonitorEntry {
    * poll loop needing to branch on it (see StartBottleProcessMonitorArgs's
    * own `kind` doc). */
   kind: 'bottled-steam' | 'bridge'
+  serverWatch?: SessionServerWatch
+  server: ServerWatchState
 }
 
 /** The boot-owned monitor state: one live monitor per appId, timers on the injected clock (66.4-06). */
@@ -177,6 +233,11 @@ interface StartBottleProcessMonitorArgs {
    * than let it stop a game nobody can see.
    */
   onUnavailable?: () => void
+  /**
+   * Debug headless-exe-dead-wineserver: watches the session's wineserver while a game process is matched (see the
+   * header). Only a bridged session has one; omitted, the monitor behaves exactly as before.
+   */
+  serverWatch?: SessionServerWatch
 }
 
 /**
@@ -212,18 +273,29 @@ function deriveWindowsPrefix(
   return `C:\\${windowsRel}\\`
 }
 
+/** One `ps` snapshot: the game's own processes, and every pid the listing showed (the wineserver watch reads it). */
+interface ProcessSnapshot {
+  matches: Array<{ pid: string; command: string }>
+  pids: Set<string>
+}
+
 /**
  * Run one `ps` snapshot and return every pid+command whose command starts
  * with one of `lowerPrefixes` (case-insensitive) and does not name one of
- * Steam's own client binaries.
+ * Steam's own client binaries, plus the pid of every process the listing showed.
  */
 async function matchedProcesses(
   deps: SpawnDeps,
   lowerPrefixes: string[]
-): Promise<Array<{ pid: string; command: string }>> {
+): Promise<ProcessSnapshot> {
   const stdout = await processListing(deps)
   const matches: Array<{ pid: string; command: string }> = []
+  const pids = new Set<string>()
   for (const line of stdout.split('\n')) {
+    // Every pid the listing shows, whatever its command column looks like: a missing pid is read as "gone", so a
+    // line the match parser would drop must still count as present.
+    const listedPid = /^\s*(\d+)\b/.exec(line)?.[1]
+    if (listedPid) pids.add(listedPid)
     const parsed = parsePsLine(line)
     if (!parsed) continue
     const lowerCommand = parsed.command.toLowerCase()
@@ -235,7 +307,7 @@ async function matchedProcesses(
     if (isSteamClientBinary) continue
     matches.push(parsed)
   }
-  return matches
+  return { matches, pids }
 }
 
 /** Tracked, unref'd sleep — mirrors bottle.ts's own raise-loop sleep helper. */
@@ -356,6 +428,84 @@ function recordFirstMatch(
   }
 }
 
+/**
+ * One tick of a live session's wineserver watch (debug headless-exe-dead-wineserver). Synchronous: the one lookup it
+ * starts runs on its own and is ignored when the monitor ended meanwhile, so the poll loop is never held up by it.
+ *
+ * Only a pid this watch positively learned is ever declared gone, and only by its absence from the full process
+ * listing on `SERVER_GONE_CONFIRM_TICKS` consecutive ticks that each still matched a game process. A server it
+ * could not name, a failed lookup or a failed `ps` is "nothing known", never "gone".
+ */
+function watchSessionServer(
+  appId: string,
+  entry: MonitorEntry,
+  listedPids: ReadonlySet<string>
+): void {
+  const watch = entry.serverWatch
+  const state = entry.server
+  if (!watch || state.done) return
+
+  if (state.pid === undefined) {
+    if (state.lookupInFlight) return
+    if (
+      state.lookups > 0 &&
+      ++state.ticksSinceLookup < SERVER_LOOKUP_EVERY_TICKS
+    ) {
+      return
+    }
+    if (state.lookups >= SERVER_LOOKUP_MAX_ATTEMPTS) {
+      state.done = true
+      logInfo(
+        `bottleProcessMonitor [${appId}]: could not identify the bottle's wineserver after ${state.lookups} lookups — the dead-server watch stays off for this session`,
+        LogPrefix.Steam
+      )
+      return
+    }
+    state.lookups++
+    state.ticksSinceLookup = 0
+    state.lookupInFlight = true
+    void watch
+      .findServerPid()
+      .then((pid) => {
+        // A monitor that ended meanwhile is never polled again, so its late answer is never read.
+        if (pid !== undefined) {
+          state.pid = pid
+          state.absentTicks = 0
+          logInfo(
+            `bottleProcessMonitor [${appId}]: watching the bottle's wineserver (pid ${pid}) while the game runs`,
+            LogPrefix.Steam
+          )
+        }
+      })
+      .catch((error: unknown) => {
+        logWarning(
+          [`bottleProcessMonitor [${appId}]: wineserver lookup failed`, error],
+          LogPrefix.Steam
+        )
+      })
+      .finally(() => {
+        state.lookupInFlight = false
+      })
+    return
+  }
+
+  if (listedPids.has(state.pid)) {
+    state.absentTicks = 0
+    return
+  }
+  state.absentTicks++
+  if (state.absentTicks < SERVER_GONE_CONFIRM_TICKS) return
+  state.done = true
+  try {
+    watch.onServerGone(state.pid)
+  } catch (error) {
+    logWarning(
+      [`bottleProcessMonitor [${appId}]: onServerGone callback threw`, error],
+      LogPrefix.Steam
+    )
+  }
+}
+
 async function runPollLoop(
   state: MonitorState,
   deps: BottleMonitorDeps,
@@ -394,8 +544,12 @@ async function runPollLoop(
     if (entry.cancelled || state.active.get(appId) !== entry) return
 
     let matches: Array<{ pid: string; command: string }>
+    let listedPids: Set<string>
     try {
-      matches = await matchedProcesses(deps, lowerPrefixes)
+      ;({ matches, pids: listedPids } = await matchedProcesses(
+        deps,
+        lowerPrefixes
+      ))
       consecutiveFailures = 0
     } catch (error) {
       consecutiveFailures++
@@ -465,6 +619,12 @@ async function runPollLoop(
       return
     }
     // no-op: empty-before-first-match, or still matching after first match.
+
+    // Debug headless-exe-dead-wineserver: only while a game process is matched on this very tick, so a server that
+    // is missing because the game is ending is never counted.
+    if (entry.serverWatch && entry.everMatched && matches.length > 0) {
+      watchSessionServer(appId, entry, listedPids)
+    }
 
     // D-51-16 (Phase 51 Plan 08): bottled-Steam-only waiting state. Never
     // runs for `kind: 'bridge'` (no Steam client lives in a bridge bottle),
@@ -541,6 +701,7 @@ function startMonitor(
     onStopped,
     onFirstMatch,
     onUnavailable,
+    serverWatch,
     kind = 'bottled-steam'
   } = args
 
@@ -578,7 +739,16 @@ function startMonitor(
     stoppedFired: false,
     terminalSent: false,
     sendFrontendMessage: deps.sendFrontendMessage,
-    kind
+    kind,
+    serverWatch,
+    server: {
+      pid: undefined,
+      lookupInFlight: false,
+      lookups: 0,
+      ticksSinceLookup: 0,
+      absentTicks: 0,
+      done: false
+    }
   }
   state.active.set(appId, entry)
 
@@ -623,7 +793,7 @@ function startMonitor(
         try {
           let matches: Array<{ pid: string; command: string }> = []
           try {
-            matches = await matchedProcesses(deps, lowerPrefixes)
+            matches = (await matchedProcesses(deps, lowerPrefixes)).matches
           } catch {
             // A ps failure counts as "no match".
           }

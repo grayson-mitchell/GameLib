@@ -69,6 +69,7 @@ import {
   onBridgeLaunchDeadline
 } from './bridge/bridgeLaunchNotices'
 import { notifyOverlaySetupFailed } from './bridge/overlay/launchOverlay'
+import { createBridgeServerWatch } from './bridgeServerWatch'
 /**
  * Phase 60 (D-10): how long after the process monitor reports the game gone we
  * wait for the wine wrapper's exit code before deciding on lifetime alone.
@@ -645,6 +646,21 @@ export async function fireBridgeWineLaunch(
             }
           },
           onUnavailable: () => deadline?.cancel('monitor-unavailable'),
+          // A game whose bottle's wineserver died keeps running headless (debug headless-exe-dead-wineserver):
+          // the watch ends such a session itself. Only this appId's own per-game bottle is ever watched.
+          serverWatch: createBridgeServerWatch({
+            deps: steamGame.deps,
+            appId: steamGame.appId,
+            bottleName: ledgerBottle,
+            isCurrentSession: () =>
+              steamGame.deps.steamSession.gameSession.bridgeLaunchBottles.get(
+                steamGame.appId
+              ) === launchRecord,
+            launchInFlight: () =>
+              steamGame.deps.steamSession.gameSession.bridgeLaunchesInFlight.has(
+                steamGame.appId
+              )
+          }),
           onStopped: (reason) => {
             // Stop, a superseding launch, a wine rejection and the launch deadline
             // all clear or replace the record first, so only a self-exit is "on its own".

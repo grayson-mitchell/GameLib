@@ -24,6 +24,10 @@
 //! - **Idle only.** [`Scope::IdleOnly`] ends nothing while a member that is not Wine plumbing is still
 //!   running (a user's `winecfg`, a game the monitor did not match): the exit settle's safety property.
 //!   [`Scope::All`] is for a caller whose own `wineserver -k` already declared the whole prefix dead.
+//!   [`Scope::Observe`] ends nothing and only reports the members: the live-session watch uses it to learn
+//!   the pid of the bottle's wineserver (the `wineserver` member), so it can later tell that the server died
+//!   under a game that is still running (the bridged game keeps running headless, with no server to render or
+//!   save through).
 //! - **Spawns and signals.** `ps` and `lsof` are short probes through `ctx.proc` (`SpawnClass::Helper`);
 //!   every signal goes through `gamelib_proc::terminate_stamped_pids`, one pid at a time, never a process
 //!   group, never pid 0 or 1, never this process.
@@ -78,6 +82,9 @@ pub enum Scope {
     All,
     /// Members only while every one of them is Wine plumbing; otherwise nothing is signalled.
     IdleOnly,
+    /// No member: nothing is signalled and nothing is logged, `found` is the answer. For a caller that only
+    /// needs to know what the bottle holds (the live-session watch asks for the wineserver's pid).
+    Observe,
 }
 
 /// What a reap saw and did.
@@ -434,7 +441,7 @@ pub async fn reap_bottle_survivors(
         return report;
     };
     report.found = found;
-    if report.found.is_empty() {
+    if report.found.is_empty() || scope == Scope::Observe {
         return report;
     }
     if scope == Scope::IdleOnly {

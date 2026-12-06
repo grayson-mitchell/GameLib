@@ -248,8 +248,9 @@ async fn route(op: &str, args: &[Value], ctx: &EngineCtx) -> Result<Value, Strin
         // Ends the Wine processes of a per-game bottle that outlived its wineserver (`wineserver -k` reaches
         // nothing once the server is gone, and the orphans ignore SIGTERM): SIGTERM, a bounded grace, SIGKILL,
         // each pid checked against its start stamp. Answers `{found, terminated, killed, kept}`. `idle-only`
-        // leaves everything alone while a member that is not Wine plumbing still runs. An unsafe name, a
-        // platform that is not macOS and a failed probe each answer an empty report.
+        // leaves everything alone while a member that is not Wine plumbing still runs; `observe` signals
+        // nothing and only reports `found` (the live-session watch reads the wineserver's pid from it). An
+        // unsafe name, a platform that is not macOS and a failed probe each answer an empty report.
         "engine_bottle_reap_survivors" => {
             let request: ReapSurvivorsRequest = decode(op, args)?;
             let grace = Duration::from_millis(
@@ -872,12 +873,13 @@ struct ReapSurvivorsRequest {
     grace_ms: Option<u64>,
 }
 
-/// Which members `engine_bottle_reap_survivors` may end (`all`, or `idle-only`).
+/// Which members `engine_bottle_reap_survivors` may end (`all`, `idle-only`, or `observe`: none).
 #[derive(serde::Deserialize, Clone, Copy)]
 #[serde(rename_all = "kebab-case")]
 enum ReapScope {
     All,
     IdleOnly,
+    Observe,
 }
 
 impl From<ReapScope> for bottles::reap::Scope {
@@ -885,6 +887,7 @@ impl From<ReapScope> for bottles::reap::Scope {
         match scope {
             ReapScope::All => bottles::reap::Scope::All,
             ReapScope::IdleOnly => bottles::reap::Scope::IdleOnly,
+            ReapScope::Observe => bottles::reap::Scope::Observe,
         }
     }
 }
@@ -1504,6 +1507,21 @@ mod tests {
     /// A future that panics when polled: the shape of an op that hits a bug.
     fn panicking() -> impl Future<Output = Result<Value, String>> {
         std::future::poll_fn(|_| -> Poll<Result<Value, String>> { panic!("test-only op panic") })
+    }
+
+    /// The scope word on the wire is the scope the reap runs with: `observe` ends nothing, `idle-only` ends only
+    /// plumbing, `all` ends every member. A mapping that crossed two of them would end a live session's processes.
+    #[test]
+    fn the_reap_scopes_on_the_wire_map_to_their_own_scope() {
+        for (wire, expected) in [
+            ("all", bottles::reap::Scope::All),
+            ("idle-only", bottles::reap::Scope::IdleOnly),
+            ("observe", bottles::reap::Scope::Observe),
+        ] {
+            let scope: ReapScope = serde_json::from_value(json!(wire)).unwrap();
+            assert_eq!(bottles::reap::Scope::from(scope), expected, "{wire}");
+        }
+        assert!(serde_json::from_value::<ReapScope>(json!("everything")).is_err());
     }
 
     #[test]

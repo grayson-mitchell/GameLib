@@ -13,7 +13,8 @@ use std::time::Duration;
 
 use gamelib_core::process::SpecOutput;
 use gamelib_engine::bottles::reap::{
-    reap_bottle_survivors, session_name, ProcTerminator, ReapReport, Scope, Terminator,
+    reap_bottle_survivors, session_name, BottleProcess, ProcTerminator, ReapReport, Scope,
+    Terminator,
 };
 use gamelib_engine::testing::{RecordingLog, ScriptedSpecRunner};
 use gamelib_engine::{dispatch, OPS};
@@ -326,6 +327,140 @@ async fn idle_only_signals_nothing_while_a_game_or_a_tool_still_runs_in_the_bott
 }
 
 #[tokio::test]
+async fn observe_reports_the_members_and_signals_and_logs_nothing_even_for_plumbing_only() {
+    let profile = Profile::new();
+    let dir = make_bottle(&profile, BOTTLE);
+    let session = session_name(&dir).unwrap();
+    // A live session: the server holds its own session directory, the services start in C:\windows, the game
+    // maps a session file. Under idle-only the plumbing-only variant below WOULD be ended.
+    let ps_out = ps(&[
+        (
+            40000,
+            "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib/wine/../../bin/wineserver",
+        ),
+        (40001, "C:\\windows\\system32\\services.exe"),
+        (40002, "C:\\windows\\system32\\winedevice.exe"),
+        (
+            40003,
+            "Z:\\Steam\\steamapps\\common\\Game\\Game.exe",
+        ),
+    ]);
+    let lsof_out = lsof(&[
+        (
+            40000,
+            &[
+                ("cwd", &dir),
+                ("txt", &format!("/private/tmp/.wine-501/{session}/lock")),
+            ],
+        ),
+        (40001, &[("cwd", &format!("{dir}/drive_c/windows"))]),
+        (40002, &[("cwd", &format!("{dir}/drive_c/windows"))]),
+        (
+            40003,
+            &[
+                ("cwd", "/Steam/steamapps/common/Game"),
+                ("txt", &format!("/private/tmp/.wine-501/{session}/tmpmap-1")),
+            ],
+        ),
+    ]);
+    let terminator = Recording::new(&[]);
+    let (report, _, log) = reap(
+        &profile,
+        &ps_out,
+        &lsof_out,
+        Scope::Observe,
+        terminator.clone(),
+    )
+    .await;
+    assert_eq!(
+        report.found,
+        vec![
+            BottleProcess {
+                pid: 40000,
+                name: "wineserver".into()
+            },
+            BottleProcess {
+                pid: 40001,
+                name: "services.exe".into()
+            },
+            BottleProcess {
+                pid: 40002,
+                name: "winedevice.exe".into()
+            },
+            BottleProcess {
+                pid: 40003,
+                name: "game.exe".into()
+            },
+        ]
+    );
+    assert!(terminator.pids_asked().is_empty(), "nothing is signalled");
+    assert_eq!((report.terminated, report.killed), (0, 0));
+    assert!(report.kept.is_empty());
+    assert!(
+        log.lines().is_empty(),
+        "a watch that asks every few seconds must not write the log"
+    );
+
+    // The plumbing-only bottle idle-only ends is only reported by observe.
+    let plumbing_ps = ps(&[
+        (40001, "C:\\windows\\system32\\services.exe"),
+        (40002, "C:\\windows\\system32\\winedevice.exe"),
+    ]);
+    let plumbing_lsof = lsof(&[
+        (40001, &[("cwd", &format!("{dir}/drive_c/windows"))]),
+        (40002, &[("cwd", &format!("{dir}/drive_c/windows"))]),
+    ]);
+    let terminator = Recording::new(&[]);
+    let (report, _, log) = reap(
+        &profile,
+        &plumbing_ps,
+        &plumbing_lsof,
+        Scope::Observe,
+        terminator.clone(),
+    )
+    .await;
+    assert_eq!(report.found.len(), 2);
+    assert!(
+        !report.found.iter().any(|p| p.name == "wineserver"),
+        "no server among the members: the shape a dead server leaves"
+    );
+    assert!(
+        terminator.pids_asked().is_empty(),
+        "observe never ends plumbing"
+    );
+    assert!(log.lines().is_empty());
+}
+
+#[tokio::test]
+async fn observe_with_a_failed_probe_knows_nothing_and_signals_nothing() {
+    let profile = Profile::new();
+    make_bottle(&profile, BOTTLE);
+    let log = Arc::new(RecordingLog::new());
+    let failing = Arc::new(ScriptedSpecRunner::new(Vec::new()).on_program(
+        "/bin/ps",
+        SpecOutput {
+            code: Some(1),
+            ..SpecOutput::default()
+        },
+    ));
+    let ctx = profile.ctx_with(log, Some(failing));
+    let terminator = Recording::new(&[]);
+    let report = reap_bottle_survivors(
+        &ctx,
+        BOTTLE,
+        Scope::Observe,
+        Duration::from_millis(50),
+        terminator.clone(),
+    )
+    .await;
+    assert!(
+        report.found.is_empty(),
+        "nothing known is not a server that is gone"
+    );
+    assert!(terminator.pids_asked().is_empty());
+}
+
+#[tokio::test]
 async fn a_bottle_with_no_wine_process_costs_two_probes_and_signals_nothing() {
     let profile = Profile::new();
     make_bottle(&profile, BOTTLE);
@@ -620,10 +755,12 @@ fn the_op_takes_a_strict_argument_and_answers_the_report_shape() {
             "{bad}"
         );
     }
-    let reply =
-        bad_args(json!({"bottleName": BOTTLE, "scope": "idle-only", "graceMs": 50})).unwrap();
-    assert_eq!(
-        reply,
-        json!({"found": [], "terminated": 0, "killed": 0, "kept": []})
-    );
+    for scope in ["idle-only", "observe"] {
+        let reply = bad_args(json!({"bottleName": BOTTLE, "scope": scope, "graceMs": 50})).unwrap();
+        assert_eq!(
+            reply,
+            json!({"found": [], "terminated": 0, "killed": 0, "kept": []}),
+            "{scope}"
+        );
+    }
 }

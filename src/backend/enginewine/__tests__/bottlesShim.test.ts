@@ -126,6 +126,17 @@ describe('the other bottle, ledger and selection shims', () => {
       }
     ],
     [
+      'requestBottleReap (observe)',
+      (d: RustInvokeDeps) =>
+        requestBottleReap(d, 'GameLibSteamBridge-1297900', 'observe'),
+      RUST_ENGINE_BOTTLE_REAP_SURVIVORS,
+      {
+        bottleName: 'GameLibSteamBridge-1297900',
+        scope: 'observe',
+        graceMs: undefined
+      }
+    ],
+    [
       'removeCreatedBottleDir',
       (d: RustInvokeDeps) => removeCreatedBottleDir(d, 'GameLib-gog-1'),
       RUST_ENGINE_BOTTLE_REMOVE_CREATED,
