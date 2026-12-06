@@ -36,14 +36,17 @@ use tokio::runtime::{Builder, Handle, Runtime};
 
 /// Ops reachable from the shell. Keep sorted; each plan adds its own.
 pub const OPS: &[&str] = &[
+    "humble_get_claim_annotations",
     "humble_get_gifted_at",
     "humble_get_keys",
     "humble_get_ownership_overrides",
     "humble_get_revealed_key_value",
     "humble_get_sync_state",
+    "humble_mark_redeemed",
     "humble_recompute_ownership",
     "humble_reveal_key",
     "humble_sync",
+    "humble_undo_redeemed",
 ];
 
 /// Ops that exist only in this crate's own unit tests, to pin the dispatch contract. Never part of
@@ -102,6 +105,22 @@ async fn route(op: &str, args: &[Value], ctx: &HumbleCtx) -> Result<Value, Strin
         "humble_recompute_ownership" => {
             no_args(op, args)?;
             library::ownership::recompute_ownership(ctx)
+                .map(|()| Value::Null)
+                .map_err(|e| write_failed(op, &e))
+        }
+        "humble_get_claim_annotations" => {
+            no_args(op, args)?;
+            Ok(library::annotations::get_claim_annotations(ctx))
+        }
+        "humble_mark_redeemed" => {
+            let key: KeyArgs = decode(op, args)?;
+            library::redeemed::mark_redeemed(ctx, &key.gamekey, &key.machine_name)
+                .map(library::redeemed::RedeemOutcome::to_value)
+                .map_err(|e| write_failed(op, &e))
+        }
+        "humble_undo_redeemed" => {
+            let key: KeyArgs = decode(op, args)?;
+            library::redeemed::undo_redeemed(ctx, &key.gamekey, &key.machine_name)
                 .map(|()| Value::Null)
                 .map_err(|e| write_failed(op, &e))
         }

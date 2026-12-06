@@ -6,6 +6,8 @@
 //!   Steam app-id pass).
 //! - [`ownership`]: the ownership overlay recompute (the op the Steam refresh calls) and its auto-settle.
 //! - [`keys`]: `getKeys` and `getSyncState`.
+//! - [`redeemed`]: mark and undo redeemed, and the settle-declined record an undo of an auto-settle writes.
+//! - [`annotations`]: the per-key claim annotations.
 //! - [`reveal`]: the key reveal (Phase 94, plan 26): the server-side re-validation, the C2 block, the
 //!   bounded redeem through the action transport and the write-ahead record.
 //!
@@ -17,8 +19,10 @@
 //! Nothing here is wired to a renderer channel or to a TypeScript caller: the TypeScript library still
 //! owns sync until the one-commit switch in 94-29, so each file has one writer at every commit.
 
+pub mod annotations;
 pub mod keys;
 pub mod ownership;
+pub mod redeemed;
 pub mod reveal;
 pub mod sync;
 

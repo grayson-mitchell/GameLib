@@ -1096,7 +1096,12 @@ async fn the_reveal_ops_refuse_a_bad_argument_with_a_fixed_word() {
         &[],
     );
     use gamelib_humble::OPS;
-    for op in ["humble_reveal_key", "humble_get_revealed_key_value"] {
+    for op in [
+        "humble_reveal_key",
+        "humble_get_revealed_key_value",
+        "humble_mark_redeemed",
+        "humble_undo_redeemed",
+    ] {
         assert!(OPS.contains(&op), "{op} is registered");
         for bad in [
             vec![],
@@ -1125,4 +1130,32 @@ async fn the_reveal_ops_refuse_a_bad_argument_with_a_fixed_word() {
         Ok(Value::Null)
     );
     assert_eq!(rig.action.opens(), 0);
+    // Mark and undo of a key that is not cached change nothing and write no file.
+    assert_eq!(
+        dispatch(
+            "humble_mark_redeemed",
+            &reveal_args("none", "none"),
+            &rig.ctx
+        )
+        .await,
+        Ok(json!({ "status": "ineligible" }))
+    );
+    assert_eq!(
+        dispatch(
+            "humble_undo_redeemed",
+            &reveal_args("none", "none"),
+            &rig.ctx
+        )
+        .await,
+        Ok(Value::Null)
+    );
+    assert_eq!(
+        dispatch("humble_get_claim_annotations", &[], &rig.ctx).await,
+        Ok(json!({}))
+    );
+    assert_eq!(
+        dispatch("humble_get_claim_annotations", &[json!("SECRET")], &rig.ctx).await,
+        Err("humble_get_claim_annotations:bad-args".to_string())
+    );
+    assert!(rig.humble_files().is_empty());
 }
