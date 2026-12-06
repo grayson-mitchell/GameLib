@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 94
 current_phase_name: Humble Bundle and shortcuts
 status: executing
-stopped_at: Completed 94-26-PLAN.md
-last_updated: "2026-12-06T21:01:01.474Z"
+stopped_at: Completed 94-27-PLAN.md
+last_updated: "2026-12-06T21:49:44.348Z"
 last_activity: 2026-12-07
 last_activity_desc: Phase 94 execution started
-state_head: 725dff17249e2aab41a7824fc1e371b06354e158
+state_head: 419dd05c245cdb0dabb58670af0b32805337162a
 progress:
   total_phases: 28
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 94 (Humble Bundle and shortcuts) — EXECUTING
-Plan: 28 of 32
+Plan: 29 of 32
 Status: Ready to execute
 Last activity: 2026-12-07 — Phase 94 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 82%)
@@ -719,6 +719,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 94 P23 | 180min | 3 tasks | 14 files |
 | Phase 94 P25 | 190min | 3 tasks | 10 files |
 | Phase 94 P26 | 150min | 3 tasks | 16 files |
+| Phase 94 P27 | 46min | 3 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -1725,6 +1726,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 94]: 94-25: SyncFence holds the disconnect generation and the single-flight slot (claimed synchronously, ticketed leader); the digest and the app-id pass are driven from the sync's hooks and return value, so the op spawns the pass and tests drive it inline
 - [Phase 94]: 94-25: HumbleCtx is Clone and HumbleUi answers the two digest settings (default false); the shell implements them when it wires the sync in 94-29
 - [Phase 94]: 94-26: the Humble reveal has one route (ctx.action through the hidden webview); humble_reveal_key still returns the key, no log/event/other result does; override and gift-link ops take {machineName}; reveal page address is /home/library/content/<id>, live proof owed to 94-32
+- [Phase 94]: 94-27: the LoginWindow seam mirrors the existing humble_login_* ops (open/cookies/cookies_for_domain/take_events/close/clear_cookies/clear_storage); a shell error text collapses to a fixed word before it reaches the crate
+- [Phase 94]: 94-27: the sign-in epoch is bumped by note_signed_in and note_signed_out, each sending one humbleSignInChanged frame; stop and the shutdown token end a watch the same silent way; a second start waits for the first watch to finish
+- [Phase 94]: 94-27: a clear that changes nothing still persists the version envelope (the TS clear() always rewrites the file); disconnect on a never-signed-in profile leaves the three envelope-only files
 
 ### Pending Todos
 
@@ -2173,8 +2177,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-06T21:00:52.488Z
-Stopped at: Completed 94-26-PLAN.md
+Last session: 2026-12-06T21:49:35.508Z
+Stopped at: Completed 94-27-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

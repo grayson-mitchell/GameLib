@@ -85,3 +85,14 @@
   (`recorded/real/NOTES.md` item 21). A wrong id fails safe (no redeem action on the page, so a schema error
   and no post, no key consumed). 94-32 item 2 proves it live; if the page 404s or lacks the action, the field to
   try instead is the row's `contentId` or `productEntitlementId`, and `key_page_path` is the one place to change.
+
+## Found during 94-27 (out of scope, not mine)
+
+- `cargo test -p gamelib-humble --test golden_app_id_resolver` fails `the_real_capture_check_runs_once_it_is_recorded`
+  at `tests/golden_app_id_resolver.rs:671`: `recorded/real` now exists (94-10's capture), so the test demands
+  the `#[ignore = "pending: 94-10"]` on `the_real_capture_sends_no_header_the_seam_does_not_pin` be removed and
+  that test run. 94-27 touches neither file; whoever owns the resolver goldens (94-10 / 94-24 follow-up) clears it.
+- `cargo clippy --bin gamelib-shell -- -D warnings` (the plan's Task 1 verify) cannot be green on this tree: 12 findings sit in
+  files 94-27 did not touch (`store_embed/state.rs`, `native_gamepad_shape.rs`, `login_window/humble_open.rs`,
+  `login_window/humble_helpers.rs`, `login_window/devtools.rs`, `shell_state.rs`). None is in `humble_login.rs` or
+  `humble_dispatch.rs`. 94-26 recorded the same.
