@@ -106,7 +106,12 @@ the `humble_action` allowlist) and the multipart fields end with `0`. `deriveWeb
 20. The library page (`sync/body-2.html`) and the order page (`har/body-5.html`) are stored reduced: one script path per
     line (38 and 36 lines), not HTML. Any replay that parses `<script src=...>` from these files must be given the path
     list form. The real page lists more script paths than the 34 chunk GETs the scan made (it stops at the hit).
-21. `session-status` answers a small JSON object with a `status` field (value `authenticated`).
+21. The order page address the browser used is the library path, a `content` segment, then one id (see 94-10's
+    `deferred-items.md`), not the library path plus a gamekey. The capture stores the whole tail as `REDACTED`, so it cannot
+    say whether that id is the gamekey of a library item (`id` of a result row). This is still open for 94-26: before building
+    the reveal URL, check live (94-32) which field of a result row the address carries. The browser's own order-page POSTs (the
+    redeem action) were dropped by design.
+22. `session-status` answers a small JSON object with a `status` field (value `authenticated`).
 
 ## Reductions and pseudonyms applied
 
