@@ -158,7 +158,9 @@ const GameStatus = ({
     }
 
     if (is.reparing) {
-      return `${t('status.reparing')} ${percent ? `${percent}%` : '...'}`
+      return `${t('status.reparing')} ${
+        percent ? `${formatProgressPercent(percent)}%` : '...'
+      }`
     }
 
     if (is.moving) {
@@ -201,7 +203,7 @@ const GameStatus = ({
         return `${t('status.processing', 'Processing files, please wait')}...`
       }
       if (eta && eta.includes('verifying')) {
-        return `${t('status.reparing')}: ${percent} [${bytes}]`
+        return `${t('status.reparing')}: ${formatProgressPercent(percent)} [${formatProgressBytes(bytes)}]`
       }
       return `${t('status.updating')} ${currentProgress}`
     }

@@ -101,4 +101,33 @@ describe('GameStatus whole-number progress (quick/261207-h4c)', () => {
     })
     expect(text).toContain('42% [123 MiB]')
   })
+
+  it('rounds the repairing line', () => {
+    mockContext = { runner: 'legendary', is: { reparing: true } }
+    const text = render('legendary', { percent: 42.57, bytes: '', eta: '' })
+    expect(text).toContain('Repairing Game, please wait 42%')
+    expect(text).not.toContain('42.57')
+  })
+
+  it('rounds the update-verifying line', () => {
+    mockContext = { runner: 'legendary', is: { updating: true } }
+    const text = render(
+      'legendary',
+      { percent: 42.57, bytes: '123.45MB', eta: 'verifying' },
+      true
+    )
+    expect(text).toContain('Repairing Game, please wait: 42 [123MB]')
+    expect(text).not.toContain('42.57')
+    expect(text).not.toContain('123.45')
+  })
+
+  it('rounds the updating line', () => {
+    mockContext = { runner: 'legendary', is: { updating: true } }
+    const text = render(
+      'legendary',
+      { percent: 42.57, bytes: '123.45MB', eta: '00:01:02' },
+      true
+    )
+    expect(text).toContain('Updating Game 42% [123MB]')
+  })
 })
