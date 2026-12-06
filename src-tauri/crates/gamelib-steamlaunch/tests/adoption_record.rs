@@ -173,6 +173,9 @@ fn refused_step() -> Step {
     }
 }
 
+/// Builds the frontend a scenario runs with from the scripted ports.
+type MakeFrontend = dyn Fn(&Arc<Scripted>) -> Arc<dyn Frontend>;
+
 /// What a scenario left behind, read after each step.
 struct After {
     record_present: bool,
@@ -182,11 +185,7 @@ struct After {
 }
 
 /// Runs `steps` in order over `base`'s seed, `frontend` replacing the scripted frontend when given.
-fn run(
-    base: &GoldenCase,
-    steps: Vec<Step>,
-    frontend: Option<&dyn Fn(&Arc<Scripted>) -> Arc<dyn Frontend>>,
-) -> Vec<After> {
+fn run(base: &GoldenCase, steps: Vec<Step>, frontend: Option<&MakeFrontend>) -> Vec<After> {
     let home = FakeHome::for_case(base);
     for (relative, content) in &base.seed.files {
         let path = relative

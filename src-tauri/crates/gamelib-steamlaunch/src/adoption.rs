@@ -1326,6 +1326,18 @@ fn push_refusal(
     );
 }
 
+/// Logs `said` at `level` with what the store holds for `app_id` right now: "pending adoption kept" only when
+/// a read-back finds the record, else a WARN that it is gone (90.2-33, G-90.2-4-ADOPT: the first run's log
+/// claimed a record the store did not hold). Every "kept" line goes through here, after the work that could
+/// have changed the store.
+fn log_with_record(ctx: &LaunchCtx, app_id: &str, level: log::Level, said: &str) {
+    if read_pending(ctx, app_id).is_some() {
+        log::log!(level, "{said}; pending adoption kept");
+    } else {
+        log::warn!("{said}; pending adoption for {app_id} is gone");
+    }
+}
+
 /// What Restart Steam now answered (`SteamAdoptionRestartOutcome`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RestartNowOutcome {
@@ -1428,11 +1440,16 @@ fn run_restart_now(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str) -> Restar
     let Some(refusal) = Refusal::of(outcome) else {
         return RestartNowOutcome::Error;
     };
-    log::warn!(
-        "SteamGame: Restart Steam now for {app_id} refused ({}); pending adoption kept",
-        outcome.log_word()
-    );
     push_refusal(ctx, host, app_id, refusal, false);
+    log_with_record(
+        ctx,
+        app_id,
+        log::Level::Warn,
+        &format!(
+            "SteamGame: Restart Steam now for {app_id} refused ({})",
+            outcome.log_word()
+        ),
+    );
     RestartNowOutcome::Refused(refusal)
 }
 
@@ -1553,14 +1570,24 @@ pub fn play_gate(
         }
         PlayDecision::Unknown => {
             // WR-01: never quit Steam on an unread ACF; the record stays.
-            log::warn!(
-                "SteamGame: Play for {app_id}: manifest unreadable, adoption unknown; launching without a Steam restart (pending adoption kept)"
+            log_with_record(
+                ctx,
+                app_id,
+                log::Level::Warn,
+                &format!(
+                    "SteamGame: Play for {app_id}: manifest unreadable, adoption unknown; launching without a Steam restart"
+                ),
             );
             PlayGate::Proceed
         }
         PlayDecision::OpenSteam => {
-            log::info!(
-                "SteamGame: Play for {app_id}: Steam is running but signed out; opening Steam (pending adoption kept)"
+            log_with_record(
+                ctx,
+                app_id,
+                log::Level::Info,
+                &format!(
+                    "SteamGame: Play for {app_id}: Steam is running but signed out; opening Steam"
+                ),
             );
             if let Err(e) = ctx.opener.open(STEAM_OPEN_MAIN) {
                 log::warn!("SteamGame: Play for {app_id}: could not open Steam: {e}");
@@ -1582,12 +1609,17 @@ pub fn play_gate(
             let Some(refusal) = Refusal::of(outcome) else {
                 return PlayGate::Refused;
             };
-            log::warn!(
-                "SteamGame: Play for {app_id} not launched ({}); pending adoption kept",
-                outcome.log_word()
-            );
             let direct = launch_without_steam();
             push_refusal(ctx, host, app_id, refusal, direct);
+            log_with_record(
+                ctx,
+                app_id,
+                log::Level::Warn,
+                &format!(
+                    "SteamGame: Play for {app_id} not launched ({})",
+                    outcome.log_word()
+                ),
+            );
             PlayGate::Refused
         }
     }
