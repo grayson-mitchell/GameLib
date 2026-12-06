@@ -517,12 +517,14 @@ fn run_pass(
     // aligned with `candidates`.
     let mut asked = Vec::with_capacity(candidates.len());
     for (c, led) in candidates.iter().zip(&acf_led) {
-        if c.fields.is_none() || *led {
+        if c.fields.is_none() {
             asked.push(false);
             continue;
         }
+        // The owner is asked for every app, as the TS did (the goldens record that call); an ACF-led
+        // app only has its answer dropped, so PICS is never read for it.
         match needs_pics(ctx, observation(c, &pass, json!({ "outcome": "notAsked" }))) {
-            Ok(ask) => asked.push(ask),
+            Ok(ask) => asked.push(ask && !*led),
             Err(_) => return "failed",
         }
     }
