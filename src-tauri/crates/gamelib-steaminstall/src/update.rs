@@ -701,7 +701,7 @@ fn copy(ctx: &InstallCtx, key: &str, default: &str, params: Value) -> String {
 /// [`copy`] with `interpolation: { escapeValue: false }`: the prompt's body reaches the native message
 /// box or a notification, which show text as given, so the title and build are placed unescaped (quick
 /// 261204-bjt, merged in 90.2-28; its TS twin `updateLaunchPrompt.ts` was deleted in 90.1-26).
-fn copy_plain(ctx: &InstallCtx, key: &str, default: &str, params: Value) -> String {
+pub(crate) fn copy_plain(ctx: &InstallCtx, key: &str, default: &str, params: Value) -> String {
     let params = params.as_object().cloned().unwrap_or_default();
     ctx.catalog.t_unescaped(key, default, &params)
 }

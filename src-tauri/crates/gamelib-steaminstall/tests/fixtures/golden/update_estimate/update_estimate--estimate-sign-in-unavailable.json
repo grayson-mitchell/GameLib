@@ -58,7 +58,7 @@
       },
       "result": {
         "result": {
-          "error": "Steam sign-in unavailable (not-signed-in)"
+          "error": "gamelib:steam.update.estimateSignIn"
         },
         "mirror": {
           "appId": "440",

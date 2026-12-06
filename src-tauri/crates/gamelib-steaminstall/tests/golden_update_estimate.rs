@@ -35,6 +35,7 @@ use std::time::Duration;
 use common::*;
 use gamelib_core::clock::Clock;
 use gamelib_depot::JobHost;
+use gamelib_i18n::Catalog;
 use gamelib_steaminstall::estimate::{
     estimate_bridge_update_with, resolve_bridge_update_context, EstimateArgs, ESTIMATE_TIMEOUT_MS,
 };
@@ -56,6 +57,56 @@ const STEAM_BOTTLE: &str = "GameLibSteam";
 /// The free bytes the oracle's disk probe answered, as the `df -P -k` line that says so.
 const DF_OUTPUT: &str = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/disk3s5 976490576 500000000 476490576 51% /\n";
 const FREE_BYTES: u64 = 487_926_349_824;
+
+/// The keyed copy the size error is recorded as (90.3-02, todo 18): the recorded value is the key; the
+/// Rust renders the inline default through the empty test catalog, with the params the goldens use.
+/// None of the defaults names a session refusal word.
+const ESTIMATE_COPIES: &[(&str, &str, &str)] = &[
+    (
+        "gamelib:steam.update.estimateTimedOut",
+        "Checking the update size took longer than {{seconds}} seconds, so it was stopped.",
+        r#"{"seconds":"60"}"#,
+    ),
+    (
+        "gamelib:steam.update.estimateSignIn",
+        "Sign in to Steam to see the size of this update.",
+        "{}",
+    ),
+    (
+        "gamelib:steam.update.estimateNotReady",
+        "Steam isn't ready, so the size of this update couldn't be checked. Try again in a moment.",
+        "{}",
+    ),
+];
+
+/// Checks the Rust `error` and `sizeError` against the recorded ones and, when the recorded value is a
+/// key in [`ESTIMATE_COPIES`], writes the recorded spelling back over the Rust's rendered default so
+/// the rest compares byte for byte. A rendered value that is not that key's rendered default is a
+/// problem.
+fn rekey(at: &str, recorded: &Value, got: &mut Value, problems: &mut Vec<String>) {
+    for field in ["error", "sizeError"] {
+        let (Some(want), Some(have)) = (recorded[field].as_str(), got[field].as_str()) else {
+            continue;
+        };
+        let Some((_, default, params)) = ESTIMATE_COPIES.iter().find(|(key, _, _)| *key == want)
+        else {
+            continue;
+        };
+        let params: Value = serde_json::from_str(params).expect("the table's params are JSON");
+        let rendered = Catalog::default().t_unescaped(
+            want,
+            default,
+            &params.as_object().cloned().unwrap_or_default(),
+        );
+        if have == rendered {
+            got[field] = json!(want);
+        } else {
+            problems.push(format!(
+                "{at}: the Rust's {field} {have:?} is not the rendered copy {rendered:?} of {want:?}"
+            ));
+        }
+    }
+}
 
 fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -415,7 +466,8 @@ fn replay(case: &Case) -> Vec<String> {
         if let Err(lines) = scripted.finish() {
             problems.extend(lines.into_iter().map(|l| format!("{at}: {l}")));
         }
-        let got = home.normalise(&got);
+        let mut got = home.normalise(&got);
+        rekey(&at, &want, &mut got, &mut problems);
         if got != want {
             problems.push(format!(
                 "{at}: the Rust answered {got}, the recording says {want}"

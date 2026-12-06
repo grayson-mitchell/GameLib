@@ -67,7 +67,7 @@
           "installedBuild": "100",
           "branch": "public",
           "targetBuild": "200",
-          "sizeError": "Steam sign-in unavailable (not-signed-in)"
+          "sizeError": "gamelib:steam.update.estimateSignIn"
         },
         "mirror": {
           "appId": "440",

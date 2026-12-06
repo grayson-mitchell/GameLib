@@ -58,7 +58,7 @@
       },
       "result": {
         "result": {
-          "error": "Update size estimate timed out after 60 s"
+          "error": "gamelib:steam.update.estimateTimedOut"
         },
         "mirror": {
           "appId": "440",

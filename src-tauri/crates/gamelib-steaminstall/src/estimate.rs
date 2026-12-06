@@ -36,7 +36,7 @@ use crate::plan::{
 };
 use crate::ports::{Acquired, InstallCtx};
 use crate::select::js;
-use crate::update::{record_update_estimate, UpdateSettings};
+use crate::update::{copy_plain, record_update_estimate, UpdateSettings};
 
 /// The upper bound on one estimate: a stalled summary must not hold the signed-in lease forever.
 pub const ESTIMATE_TIMEOUT_MS: u64 = 60_000;
@@ -185,12 +185,40 @@ pub fn estimate_bridge_update_with(
         Err(Stop::TimedOut) => {
             log::warn!("estimateBridgeUpdate: appId {app_id} timed out after {timeout_ms} ms");
             let seconds = (timeout_ms as f64 / 1000.0).round();
-            json!({ "error": format!("Update size estimate timed out after {} s", js::number_to_string(seconds)) })
+            json!({ "error": copy_plain(
+                ctx,
+                "gamelib:steam.update.estimateTimedOut",
+                "Checking the update size took longer than {{seconds}} seconds, so it was stopped.",
+                json!({ "seconds": js::number_to_string(seconds) }),
+            ) })
         }
         Err(Stop::Failed(message)) => {
             log::warn!("estimateBridgeUpdate: appId {app_id} failed: {message}");
             json!({ "error": message })
         }
+    }
+}
+
+/// The size error for a refused signed-in acquire. The session policy's refusal word (`not-signed-in`,
+/// `token-absent`, `token-unreadable`, `logon-rejected`, `client-not-ready`, `shutting-down`) is an
+/// internal spelling and never reaches the dialog: the four words that mean "sign in" read as one
+/// sentence, every other word (a client not ready, a quit, an unknown word) as another.
+fn refusal_copy(ctx: &InstallCtx, refusal: &str) -> String {
+    let (key, default) = refusal_text(refusal);
+    copy_plain(ctx, key, default, json!({}))
+}
+
+/// The key and inline default [`refusal_copy`] renders for `refusal`.
+fn refusal_text(refusal: &str) -> (&'static str, &'static str) {
+    match refusal {
+        "not-signed-in" | "token-absent" | "token-unreadable" | "logon-rejected" => (
+            "gamelib:steam.update.estimateSignIn",
+            "Sign in to Steam to see the size of this update.",
+        ),
+        _ => (
+            "gamelib:steam.update.estimateNotReady",
+            "Steam isn't ready, so the size of this update couldn't be checked. Try again in a moment.",
+        ),
     }
 }
 
@@ -233,7 +261,9 @@ fn run(
     let lease = match (&acquired, PlanLease::from_acquired(&acquired)) {
         (_, Some(lease)) => lease,
         (Acquired::Refused { refusal }, None) => {
-            return Ok(json!({ "error": format!("Steam sign-in unavailable ({refusal})") }))
+            // The refusal word is for the log; the dialog gets keyed copy that names no internal word.
+            log::warn!("estimateBridgeUpdate: appId {app_id} refused a signed-in lease: {refusal}");
+            return Ok(json!({ "error": refusal_copy(ctx, refusal) }));
         }
         (Acquired::Granted { .. }, None) => return Err(Stop::Failed("no lease".to_string())),
     };
@@ -385,6 +415,31 @@ fn wait_for_summary(
                     return Err(Stop::from(PlanError::aborted()));
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::refusal_text;
+
+    const SIGN_IN: &str = "gamelib:steam.update.estimateSignIn";
+    const NOT_READY: &str = "gamelib:steam.update.estimateNotReady";
+
+    #[test]
+    fn a_refusal_word_picks_keyed_copy_that_never_names_it() {
+        for (word, key) in [
+            ("not-signed-in", SIGN_IN),
+            ("token-absent", SIGN_IN),
+            ("token-unreadable", SIGN_IN),
+            ("logon-rejected", SIGN_IN),
+            ("client-not-ready", NOT_READY),
+            ("shutting-down", NOT_READY),
+            ("some-future-word", NOT_READY),
+        ] {
+            let (got_key, default) = refusal_text(word);
+            assert_eq!(got_key, key, "{word}");
+            assert!(!default.contains(word), "{word} leaked into {default:?}");
         }
     }
 }
