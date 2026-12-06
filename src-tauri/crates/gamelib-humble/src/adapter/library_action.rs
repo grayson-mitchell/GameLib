@@ -233,6 +233,16 @@ pub async fn library_page(
     }
 }
 
+/// The whole library. RED stub: the paged run is written in the next commit.
+pub async fn get_library_orders(
+    _ctx: &HumbleCtx,
+    _cookie: &str,
+) -> Result<super::Fetched<Vec<JsValue>>, AdapterError> {
+    Ok(super::Fetched::SchemaError(Some(
+        "not implemented".to_string(),
+    )))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

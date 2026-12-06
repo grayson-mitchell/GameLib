@@ -518,3 +518,477 @@ async fn action_seam_refuses_a_post_the_shell_would_refuse() {
     let finished = rig.action.finish().unwrap_err();
     assert!(finished.contains("not one the shell admits"), "{finished}");
 }
+
+// ------------------------------------------------------------------------------------------------
+// Task 2: the library run, the action-id discovery and the item mapping
+// ------------------------------------------------------------------------------------------------
+
+use std::collections::BTreeMap;
+
+use gamelib_humble::action::{
+    ActionError, ActionFuture, ActionOpened, ActionReply, ActionReplyKind, HumbleActionTransport,
+};
+use gamelib_humble::adapter::action_ids::{discover_action_id, Discovery};
+use gamelib_humble::adapter::flight::{item_to_order_detail, to_json};
+use gamelib_humble::adapter::library_action::get_library_orders;
+use gamelib_humble::adapter::{AdapterError, Fetched};
+use serde_json::json;
+
+fn recorded_exchanges(case: &str) -> Vec<Value> {
+    let text = std::fs::read_to_string(
+        fixtures()
+            .join("recorded/adapter")
+            .join(case)
+            .join("exchanges.json"),
+    )
+    .unwrap_or_else(|e| panic!("recording {case}: {}", e.kind()));
+    serde_json::from_str(&text).expect("exchanges.json is JSON")
+}
+
+fn is_post(exchange: &Value) -> bool {
+    exchange["request"]["headers"]
+        .as_array()
+        .is_some_and(|headers| {
+            headers.iter().any(|h| {
+                h[0].as_str()
+                    .is_some_and(|n| n.eq_ignore_ascii_case("next-action"))
+            })
+        })
+}
+
+fn location_of(exchange: &Value) -> Option<String> {
+    exchange["response"]["headers"]
+        .as_array()?
+        .iter()
+        .find(|h| {
+            h[0].as_str()
+                .is_some_and(|n| n.eq_ignore_ascii_case("location"))
+        })
+        .and_then(|h| h[1].as_str())
+        .map(str::to_string)
+}
+
+/// The POST cases whose behaviour changes because a page script cannot read a manual redirect's
+/// `Location`: a 3xx answer to a post, to anywhere but the auth host. Computed from the recordings.
+fn expected_delta_cases() -> Vec<String> {
+    let mut cases = Vec::new();
+    let mut dirs: Vec<String> = std::fs::read_dir(fixtures().join("recorded/adapter"))
+        .expect("recorded/adapter")
+        .filter_map(|e| e.ok())
+        .filter_map(|e| e.file_name().into_string().ok())
+        .collect();
+    dirs.sort();
+    for case in dirs {
+        let elsewhere = recorded_exchanges(&case).iter().any(|e| {
+            is_post(e)
+                && (300..400).contains(&e["response"]["status"].as_u64().unwrap_or(0))
+                && !location_of(e).is_some_and(|l| l.contains("auth.humblebundle.com"))
+        });
+        if elsewhere {
+            cases.push(case);
+        }
+    }
+    cases
+}
+
+fn deltas() -> BTreeMap<String, String> {
+    let text = std::fs::read_to_string(fixtures().join("golden/adapter/deltas.json"))
+        .expect("golden/adapter/deltas.json");
+    serde_json::from_str(&text).expect("deltas.json is a case id to reason map")
+}
+
+/// The exchange ids that come after the first redirect-elsewhere post: the TypeScript made them, the
+/// Rust run stops at the redirect.
+fn ids_after_redirect(case: &str) -> Vec<String> {
+    let exchanges = recorded_exchanges(case);
+    let at = exchanges
+        .iter()
+        .position(|e| {
+            is_post(e)
+                && (300..400).contains(&e["response"]["status"].as_u64().unwrap_or(0))
+                && !location_of(e).is_some_and(|l| l.contains("auth.humblebundle.com"))
+        })
+        .expect("a delta case has a redirect-elsewhere post");
+    exchanges[at + 1..]
+        .iter()
+        .map(|e| e["id"].to_string().trim_matches('"').to_string())
+        .collect()
+}
+
+fn entry_of(value: Option<&JsValue>) -> Option<ActionIdEntry> {
+    let value = value?;
+    Some(ActionIdEntry {
+        id: value.get("id")?.as_str()?.to_string(),
+        chunk: value.get("chunk")?.as_str()?.to_string(),
+    })
+}
+
+impl Rig {
+    fn adapter_case_ts_only(case: &str, ids: &[String]) -> Rig {
+        let (replay, action) = split_recorded(&fixtures().join("recorded/adapter").join(case))
+            .unwrap_or_else(|e| panic!("case {case}: {e}"));
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        Rig::over(replay.with_ts_only(&refs), action.with_ts_only(&refs))
+    }
+
+    /// A rig with nothing recorded (the item mapping reads only the host zone).
+    fn bare() -> Rig {
+        let dir = tempfile::tempdir().expect("a temp dir");
+        std::fs::write(dir.path().join("exchanges.json"), "[]").expect("write");
+        Rig::over(
+            Replay::from_recorded(dir.path()).expect("an empty recording loads"),
+            ActionReplay::none(),
+        )
+    }
+}
+
+/// The status, text and payload of a library run, in the shape of a golden's `result`.
+fn library_view(got: &Result<Fetched<Vec<JsValue>>, AdapterError>) -> (Value, Option<String>) {
+    match got {
+        Ok(Fetched::Ok(orders)) => (
+            json!({"status": "ok"}),
+            Some(to_json(&JsValue::Array(orders.clone()))),
+        ),
+        Ok(Fetched::SessionExpired) => (json!({"status": "session_expired"}), None),
+        Ok(Fetched::AccessDenied) => (json!({"status": "access_denied"}), None),
+        Ok(Fetched::SchemaError(Some(raw))) => {
+            (json!({"status": "schema_error", "raw": raw}), None)
+        }
+        Ok(Fetched::SchemaError(None)) => (json!({"status": "schema_error"}), None),
+        Err(e) => (json!({"threw": e.to_string()}), None),
+    }
+}
+
+/// A golden's `result` as the same pair.
+fn golden_view(id: &str) -> (Value, Option<String>) {
+    let mut result =
+        serde_json::from_str::<Value>(&golden_text(id)).expect("JSON")["result"].clone();
+    let data = golden(id)
+        .get("result")
+        .and_then(|r| r.get("data"))
+        .map(to_json);
+    if let Some(object) = result.as_object_mut() {
+        object.remove("data");
+    }
+    (result, data)
+}
+
+async fn run_library(id: &str) -> (Rig, Result<Fetched<Vec<JsValue>>, AdapterError>, JsValue) {
+    let case = golden(id);
+    assert_eq!(
+        case.get("fn").and_then(JsValue::as_str),
+        Some("getLibraryOrders")
+    );
+    let delta = deltas().contains_key(id);
+    let rig = if delta {
+        Rig::adapter_case_ts_only(id, &ids_after_redirect(id))
+    } else {
+        Rig::adapter_case(id)
+    };
+    let input = case.get("input").expect("input");
+    if let Some(entry) = entry_of(input.get("primedLibraryAction")) {
+        rig.ctx.action_ids.set(ServerAction::Library, Some(entry));
+    }
+    let cookie = live_cookie(
+        input
+            .get("cookie")
+            .and_then(JsValue::as_str)
+            .expect("cookie"),
+    );
+    let got = get_library_orders(&rig.ctx, &cookie).await;
+    (rig, got, case)
+}
+
+#[tokio::test(start_paused = true)]
+async fn every_library_golden_replays_through_the_two_seams() {
+    let ids = golden_ids("library-");
+    assert_eq!(ids.len(), 33, "the library goldens");
+    let deltas = deltas();
+    for id in &ids {
+        let (rig, got, case) = run_library(id).await;
+        if deltas.contains_key(id) {
+            // A page script cannot read a manual redirect's Location: the Rust answer is session
+            // expired where the TypeScript told the auth host from another one.
+            assert!(
+                matches!(got, Ok(Fetched::SessionExpired)),
+                "case {id}: a redirect elsewhere is session expired here"
+            );
+            assert_ne!(golden_view(id).0["status"], "session_expired", "case {id}");
+        } else {
+            let (view, data) = library_view(&got);
+            let (golden_result, golden_data) = golden_view(id);
+            assert_eq!(view, golden_result, "case {id}: result");
+            assert_eq!(data, golden_data, "case {id}: data");
+            // The cache ends as the TypeScript's did.
+            let want = entry_of(case.get("actionIds").and_then(|a| a.get("library")));
+            assert_eq!(
+                rig.ctx.action_ids.get(ServerAction::Library),
+                want,
+                "case {id}: cache"
+            );
+        }
+        rig.assert_finished(id);
+        for request in rig.http_requests() {
+            assert_wire_get(&request);
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_delta_file_names_exactly_the_post_cases_whose_redirect_the_page_cannot_read() {
+    let deltas = deltas();
+    assert!(!deltas.is_empty());
+    let mut keys: Vec<String> = deltas.keys().cloned().collect();
+    keys.sort();
+    assert_eq!(keys, expected_delta_cases());
+    for (case, reason) in &deltas {
+        assert!(
+            fixtures()
+                .join(format!("golden/adapter/{case}.json"))
+                .exists(),
+            "{case}"
+        );
+        assert!(reason.contains("humble-library-cloudflare-403"), "{case}");
+    }
+}
+
+#[test]
+fn every_item_golden_maps_to_the_same_order_detail_in_the_same_key_order() {
+    let rig = Rig::bare();
+    let ids = golden_ids("item-");
+    assert_eq!(ids.len(), 23, "the item goldens");
+    for id in ids {
+        let case = golden(&id);
+        let input = case.get("input").expect("input");
+        let want = match case.get("output") {
+            Some(JsValue::Null) | None => None,
+            Some(output) => Some(to_json(output)),
+        };
+        let got = item_to_order_detail(&rig.ctx, input).map(|o| to_json(&o));
+        assert_eq!(got, want, "case {id}");
+    }
+}
+
+// ---- the webview's own replies --------------------------------------------------------------
+
+/// A transport that answers every post with one scripted reply.
+struct Scripted {
+    reply: Mutex<Option<ActionReply>>,
+    opens: Mutex<usize>,
+    closes: Mutex<usize>,
+}
+
+impl Scripted {
+    fn answering(body: &str) -> Arc<Scripted> {
+        Arc::new(Scripted {
+            reply: Mutex::new(Some(ActionReply {
+                status: 200,
+                body: body.to_string(),
+                content_type: Some("text/x-component".to_string()),
+                redirected: false,
+                kind: ActionReplyKind::Basic,
+            })),
+            opens: Mutex::new(0),
+            closes: Mutex::new(0),
+        })
+    }
+}
+
+impl HumbleActionTransport for Scripted {
+    fn open(&self, _page_url: String) -> ActionFuture<'_, ActionOpened> {
+        *self.opens.lock().unwrap() += 1;
+        Box::pin(async {
+            Ok(ActionOpened {
+                session_id: "scripted".to_string(),
+            })
+        })
+    }
+    fn post(&self, _post: ActionPost) -> ActionFuture<'_, ActionReply> {
+        let reply = self.reply.lock().unwrap().take();
+        Box::pin(async move { reply.ok_or(ActionError::FetchFailed) })
+    }
+    fn close(&self, _session_id: &str) -> bool {
+        *self.closes.lock().unwrap() += 1;
+        true
+    }
+}
+
+/// What a real WKWebView received for an anonymous library post from a page that stayed on the www
+/// origin (debug `humble-library-cloudflare-403`, Evidence 06:42): status 200, `text/x-component`, a
+/// flight reply whose result row carries `"success":false,"error":"not_authenticated"`.
+const NOT_AUTHENTICATED_REPLY: &str = "0:{\"a\":\"$@1\",\"q\":\"\",\"i\":false,\"b\":\"LdSvyxdf81Zauy5e4Jt8u\"}\n1:{\"results\":[],\"bundlesCount\":0,\"pagination\":{\"page\":1,\"totalPages\":1,\"totalDocs\":0},\"requestId\":\"1\",\"success\":false,\"error\":\"not_authenticated\",\"retryable\":false}\n";
+
+async fn page_one_over(transport: Arc<Scripted>) -> (PageOutcome, Arc<Scripted>) {
+    let rig = Rig::bare();
+    let ctx = rig.ctx.with_action(transport.clone());
+    let guard = ActionSessionGuard::open(
+        ctx.action.clone(),
+        "https://www.humblebundle.com/home/library".to_string(),
+    )
+    .await
+    .ok()
+    .expect("open");
+    let outcome = library_page(&ctx, &guard, &"a".repeat(42), 1, &initial_library_state())
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    drop(guard);
+    (outcome, transport)
+}
+
+#[tokio::test]
+async fn a_not_authenticated_reply_is_session_expired_and_never_a_page() {
+    let (outcome, transport) = page_one_over(Scripted::answering(NOT_AUTHENTICATED_REPLY)).await;
+    assert!(matches!(outcome, PageOutcome::SessionExpired));
+    assert_eq!(*transport.opens.lock().unwrap(), 1);
+    assert_eq!(*transport.closes.lock().unwrap(), 1);
+}
+
+#[tokio::test]
+async fn a_failed_row_with_any_other_error_is_a_schema_error_and_never_a_page() {
+    let other = NOT_AUTHENTICATED_REPLY.replace("not_authenticated", "something_else");
+    let (outcome, _) = page_one_over(Scripted::answering(&other)).await;
+    assert!(matches!(outcome, PageOutcome::SchemaError(_)));
+    // And a failed row with no error at all is never an empty library either.
+    let bare = NOT_AUTHENTICATED_REPLY.replace(",\"error\":\"not_authenticated\"", "");
+    let (outcome, _) = page_one_over(Scripted::answering(&bare)).await;
+    assert!(matches!(outcome, PageOutcome::SchemaError(_)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_open_that_lands_on_the_auth_host_is_session_expired_with_no_post() {
+    let rig = Rig::over(
+        Replay::from_recorded(
+            &fixtures().join("recorded/adapter/library-cached-action-id-skips-discovery"),
+        )
+        .expect("loads"),
+        ActionReplay::none(),
+    );
+    rig.ctx.action_ids.set(
+        ServerAction::Library,
+        Some(ActionIdEntry {
+            id: "a".repeat(42),
+            chunk: "/_next/static/chunks/bbb.js".to_string(),
+        }),
+    );
+    rig.action.script_open(ActionError::Redirected {
+        host: "auth.humblebundle.com".to_string(),
+    });
+    let got = get_library_orders(&rig.ctx, &live_cookie("ory_session_fake=REDACTED")).await;
+    assert!(matches!(got, Ok(Fetched::SessionExpired)));
+    assert_eq!((rig.action.opens(), rig.action.closes()), (0, 0));
+    assert!(rig.http_requests().is_empty());
+}
+
+// ---- the real capture ------------------------------------------------------------------------
+
+#[tokio::test(start_paused = true)]
+async fn the_chunk_scan_finds_filter_user_library_in_the_real_chunks() {
+    let dir = fixtures().join("recorded/real/sync");
+    let rig = Rig::over(
+        Replay::from_recorded(&dir).expect("the capture loads"),
+        ActionReplay::none(),
+    );
+    let exchanges: Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.join("exchanges.json")).expect("exchanges.json"),
+    )
+    .expect("JSON");
+    let cookie = exchanges[1]["request"]["headers"]
+        .as_array()
+        .expect("headers")
+        .iter()
+        .find(|h| {
+            h[0].as_str()
+                .is_some_and(|n| n.eq_ignore_ascii_case("cookie"))
+        })
+        .and_then(|h| h[1].as_str())
+        .expect("a cookie header")
+        .to_string();
+    // The capture's first exchange is the session-status request; the scan starts at the second.
+    let status = session_status_of(&rig.ctx, &live_cookie(&cookie))
+        .await
+        .expect("status");
+    assert_eq!(status, SessionStatus::Authenticated);
+    let found = discover_action_id(
+        &rig.ctx,
+        &live_cookie(&cookie),
+        "/home/library",
+        ServerAction::Library,
+        None,
+    )
+    .await
+    .expect("the scan runs");
+    let Discovery::Found(entry) = found else {
+        panic!("the real chunks name filterUserLibrary");
+    };
+    assert_eq!(entry.id.len(), 42);
+    assert!(entry.chunk.starts_with("/_next/static/"));
+    // 36 GETs: the status, the page, and the 34 chunks the scan fetched before the hit.
+    assert_eq!(rig.http_requests().len(), 36);
+    for request in rig.http_requests() {
+        assert_wire_get(&request);
+    }
+    rig.replay
+        .finish()
+        .expect("every recorded GET was requested");
+}
+
+/// The HAR the operator's browser recorded: four library posts (pages 1, 1 again, 2, 3 of 10). Against a
+/// browser capture the pinned fields are the path and query, accept, next-action and the `_1_*` parts;
+/// the router-state tree, part `0` and any header only the browser sent are reported, not failed.
+#[tokio::test(start_paused = true)]
+async fn the_hars_library_posts_replay_and_parse_to_the_recorded_pagination() {
+    let (_gets, action) = split_recorded(&fixtures().join("recorded/real/har")).expect("loads");
+    let action = action.browser_capture();
+    let rig = Rig::over(
+        Replay::from_recorded(&fixtures().join("recorded/real/har"))
+            .expect("loads")
+            .without_header_pins(),
+        action,
+    );
+    let exchanges: Value = serde_json::from_str(
+        &std::fs::read_to_string(fixtures().join("recorded/real/har/exchanges.json"))
+            .expect("read"),
+    )
+    .expect("JSON");
+    let action_id = exchanges[0]["request"]["headers"]
+        .as_array()
+        .expect("headers")
+        .iter()
+        .find(|h| h[0].as_str() == Some("next-action"))
+        .and_then(|h| h[1].as_str())
+        .expect("the HAR's action id")
+        .to_string();
+    let guard = ActionSessionGuard::open(
+        rig.ctx.action.clone(),
+        "https://www.humblebundle.com/home/library".to_string(),
+    )
+    .await
+    .ok()
+    .expect("open");
+    let mut state = initial_library_state();
+    let mut counts = Vec::new();
+    for page in [1u32, 1, 2, 3] {
+        let outcome = library_page(&rig.ctx, &guard, &action_id, page, &state)
+            .await
+            .unwrap_or_else(|e| panic!("page {page}: {e}"));
+        let PageOutcome::Ok(parsed) = outcome else {
+            panic!("page {page} is a page");
+        };
+        assert_eq!(parsed.total_pages, 10.0);
+        assert_eq!(parsed.total_docs, Some(47.0));
+        assert_eq!(parsed.page, Some(f64::from(page)));
+        counts.push(parsed.results.len());
+        state = parsed.raw_row;
+    }
+    assert_eq!(counts, [5, 5, 5, 5]);
+    drop(guard);
+    assert_eq!((rig.action.opens(), rig.action.closes()), (1, 1));
+    rig.action
+        .finish()
+        .expect("every recorded post was made and matched");
+    // What only the browser controls is listed, never a value.
+    for report in rig.action.reports() {
+        assert!(!report.contains(LIVE_COOKIE_SECRET), "{report}");
+    }
+    rig.http_requests();
+}
