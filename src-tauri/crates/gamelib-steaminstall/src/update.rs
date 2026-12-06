@@ -780,13 +780,24 @@ pub fn update_prompt_plan(ctx: &InstallCtx, settings: &UpdateSettings, args: &Pr
             "{{title}} is updating. Play it when the update finishes, or pause the update in Downloads.",
         );
     }
-    if args.queued_update && args.queue_running {
-        return abort_notice(
-            ctx,
-            &title,
-            "gamelib:steam.update.prompt.queued",
-            "An update for {{title}} is waiting in Downloads. Play after it finishes, or remove it from the queue.",
-        );
+    if args.queued_update {
+        // A queued update never reaches the dialog, so Update now cannot add a second element for
+        // the same app. A running queue will finish it; a paused one needs resuming first.
+        return if args.queue_running {
+            abort_notice(
+                ctx,
+                &title,
+                "gamelib:steam.update.prompt.queued",
+                "An update for {{title}} is waiting in Downloads. Play after it finishes, or remove it from the queue.",
+            )
+        } else {
+            abort_notice(
+                ctx,
+                &title,
+                "gamelib:steam.update.prompt.queuedPaused",
+                "An update for {{title}} is waiting in Downloads, but downloads are paused. Resume downloads to update it, or remove it from the queue.",
+            )
+        };
     }
 
     let states = detect_updates(

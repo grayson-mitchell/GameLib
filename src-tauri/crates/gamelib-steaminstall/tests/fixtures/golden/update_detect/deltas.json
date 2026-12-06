@@ -1,0 +1,3 @@
+{
+  "update_detect--prompt-update-queued-queue-paused": "90.3-02 (todo 16). A queued update behind a paused download queue now answers the abort-notice `gamelib:steam.update.prompt.queuedPaused` (no dialog, no queue add, launch aborted) instead of the Update now dialog, so no second update element can be queued for the same app. The recorded TypeScript asked, then launched. Only the ACF read remains in the rust calls: the PICS probe is never reached."
+}
