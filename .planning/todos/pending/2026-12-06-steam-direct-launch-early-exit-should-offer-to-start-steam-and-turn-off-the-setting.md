@@ -8,7 +8,7 @@ files:
   - src-tauri/crates/gamelib-steamlaunch/src/direct.rs
 severity: minor
 platform: any
-ready: human
+ready: code
 found_by: "90.2-39 live gate item 4, operator feedback 2026-12-06"
 ---
 
@@ -20,7 +20,26 @@ is on for this game, turn it off in its settings: Run > Launch without Steam." G
 runs normally. The operator's words: "Note this UX is a bit knaff... if does fail I would think there should be a
 prompt asking if you want to launch steam AND remove the setting".
 
-## Fix
+## Decisions (discussed 2026-12-06)
+
+Found while discussing it: GameLib does not start Steam. WazHack's own Steam API restart check relaunched it through
+Steam. `report_early_exit` (`direct.rs`) pushes the notice when the first process exits, before the early follow
+(`FollowKind::Early`, `watch.rs`, 90 s start window) knows what came next. The Stellaris `dowser` hand-off (3.3 s) gets
+the same wrong needs-Steam notice today.
+
+- **Split by what the early follow finds:**
+  - (a) The game comes back claimed by Steam (Steam relaunched it): offer only **Turn off Launch without Steam**, plus
+    decline. No relaunch: Steam is already running the game.
+  - (b) Nothing comes back: offer **Play with Steam**, which turns the setting off for this game and relaunches it with
+    `steam://rungameid/{appId}`, plus decline. It never relaunches without the click.
+  - (c) A launcher or other non-Steam successor: no prompt.
+- **Surface: a modal dialog**, not a toast with a button. The operator chose this over the notice stack.
+- **Scope: this game only.** The setting exists only per game today, and the dialog offers no global choice.
+- **Timing:** the decision moves from exit time to the follow's result. For (b), do not hold the dialog for the full
+  90 s window: show it once no successor appears within a short grace period. If a successor shows up later, close
+  the dialog or switch it to (a).
+
+## Fix (original)
 
 On a direct-launch early exit that is judged needs-Steam, show one prompt (not a notice that points at a setting) with a
 single action that starts Steam, relaunches the game and turns off Launch without Steam for that game, and a way to
