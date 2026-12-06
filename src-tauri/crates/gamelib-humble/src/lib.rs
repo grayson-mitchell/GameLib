@@ -512,6 +512,61 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_user_ops_refuse_arguments_they_do_not_take_and_never_echo_them() {
+        let ctx = ctx(Shutdown::new());
+        for op in [
+            "humble_start_login",
+            "humble_reconnect",
+            "humble_stop_login",
+            "humble_login_navigated",
+            "humble_disconnect",
+            "humble_is_logged_in",
+            "humble_get_user_info",
+            "humble_check_health",
+        ] {
+            assert_eq!(
+                dispatch(op, &[json!("secret-text")], &ctx).await,
+                Err(format!("{op}:bad-args")),
+                "{op}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn the_sign_in_probe_takes_one_of_the_two_triggers() {
+        let ctx = ctx(Shutdown::new());
+        let op = "humble_sign_in_probe";
+        let bad = Err(format!("{op}:bad-args"));
+        assert_eq!(dispatch(op, &[], &ctx).await, bad);
+        assert_eq!(
+            dispatch(op, &[json!({ "trigger": "secret-text" })], &ctx).await,
+            bad
+        );
+        assert_eq!(
+            dispatch(op, &[json!({ "trigger": "boot-probe", "x": 1 })], &ctx).await,
+            bad
+        );
+        // A fresh profile has no session: unknown, and the verdict applies nothing.
+        assert_eq!(
+            dispatch(op, &[json!({ "trigger": "boot-probe" })], &ctx).await,
+            Ok(json!({ "outcome": "unknown", "applied": true }))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_fresh_profile_is_signed_out_with_no_details() {
+        let ctx = ctx(Shutdown::new());
+        assert_eq!(
+            dispatch("humble_is_logged_in", &[], &ctx).await,
+            Ok(json!(false))
+        );
+        assert_eq!(
+            dispatch("humble_get_user_info", &[], &ctx).await,
+            Ok(Value::Null)
+        );
+    }
+
+    #[tokio::test]
     async fn a_panicking_op_answers_panic() {
         let got = dispatch("humble_test_panic", &[], &ctx(Shutdown::new())).await;
         assert_eq!(got, Err("humble_test_panic:panic".to_string()));
