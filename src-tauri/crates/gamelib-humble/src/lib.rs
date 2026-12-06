@@ -18,8 +18,10 @@ pub mod expiration_alerts;
 pub mod http;
 pub mod js_date;
 pub mod js_value;
+pub mod library;
 pub mod secrets;
 pub mod stores;
+pub mod sync_fence;
 pub mod title_match;
 pub mod user_agent;
 
@@ -33,7 +35,14 @@ use std::task::{Context, Poll};
 use tokio::runtime::{Builder, Handle, Runtime};
 
 /// Ops reachable from the shell. Keep sorted; each plan adds its own.
-pub const OPS: &[&str] = &["humble_get_gifted_at", "humble_get_ownership_overrides"];
+pub const OPS: &[&str] = &[
+    "humble_get_gifted_at",
+    "humble_get_keys",
+    "humble_get_ownership_overrides",
+    "humble_get_sync_state",
+    "humble_recompute_ownership",
+    "humble_sync",
+];
 
 /// Ops that exist only in this crate's own unit tests, to pin the dispatch contract. Never part of
 /// a release [`OPS`].
@@ -80,7 +89,52 @@ async fn route(op: &str, args: &[Value], ctx: &HumbleCtx) -> Result<Value, Strin
             no_args(op, args)?;
             Ok(map_value(stores::ownership_overrides(ctx)))
         }
+        "humble_get_keys" => {
+            no_args(op, args)?;
+            Ok(library::keys::get_keys(ctx))
+        }
+        "humble_get_sync_state" => {
+            no_args(op, args)?;
+            Ok(library::keys::get_sync_state(ctx))
+        }
+        "humble_recompute_ownership" => {
+            no_args(op, args)?;
+            library::ownership::recompute_ownership(ctx)
+                .map(|()| Value::Null)
+                .map_err(|e| {
+                    format!(
+                        "{op}:{}",
+                        match e {
+                            stores::WriteError::Unavailable(_) => "store-unavailable",
+                            stores::WriteError::Unreadable(_) => "store-unreadable",
+                            stores::WriteError::Io(_) => "store-write-failed",
+                        }
+                    )
+                })
+        }
+        "humble_sync" => {
+            no_args(op, args)?;
+            let outcome = library::sync::sync(ctx).await;
+            if let Some(pass) = outcome.app_id_pass {
+                spawn_app_id_pass(ctx, pass);
+            }
+            Ok(serde_json::json!({ "status": outcome.status.word() }))
+        }
         _ => Err(format!("unknown op: {op}")),
+    }
+}
+
+/// Runs the Steam app-id pass a sync started, in the background on the crate's own runtime: the sync's
+/// reply does not wait for it (it must not hold the renderer's sync spinner). The pass holds its own
+/// shutdown registrant from the moment the sync started it.
+pub fn spawn_app_id_pass(ctx: &HumbleCtx, pass: library::sync::AppIdPass) {
+    let ctx = ctx.clone();
+    match runtime() {
+        Ok(runtime) => {
+            runtime.spawn(async move { library::sync::run_app_id_pass(&ctx, pass).await });
+        }
+        // No runtime to run on: the pass is dropped, which frees its slot and its registrant.
+        Err(_) => drop(pass),
     }
 }
 

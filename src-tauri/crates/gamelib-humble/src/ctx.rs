@@ -16,6 +16,7 @@ use crate::adapter::action_ids::HumbleActionIdCache;
 use crate::http::Http;
 use crate::js_date::LocalZone;
 use crate::secrets::{HumbleSecretSource, HumbleSecrets, UnavailableSecretSource};
+use crate::sync_fence::SyncFence;
 
 /// The platform the app runs on, as the shell reports it (the crate never asks the OS).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,10 +74,27 @@ pub trait HumbleUi: Send + Sync + 'static {
     /// A `kind: "send"` frame for the sidecar over its IPC channel (a Rust op telling a TypeScript
     /// owner that state moved). Dropped when there is no sidecar.
     fn send_to_sidecar(&self, channel: &str, args: Vec<Value>);
+
+    /// D-93: `notifyHumbleExpirations === true`, read when a sync's expiry digest runs. This crate reads
+    /// no setting of its own, so the shell answers it; a context that does not says no.
+    fn notify_humble_expirations(&self) -> bool {
+        false
+    }
+
+    /// Pitfall 4: no OS toast in Steam Deck Game Mode. The shell answers it; a context that does not
+    /// says no.
+    fn steam_deck_game_mode(&self) -> bool {
+        false
+    }
 }
 
 /// Everything an op needs from outside the crate. Fields are public so the shell can fill the ones a
 /// later plan adds; [`HumbleCtx::new`] gives each a neutral default.
+///
+/// Cloning is cheap (every field is a handle or a path) and shares everything: the store host, the
+/// shutdown registry, the secret owner, the action-id cache and the sync fence. A sync's Steam app-id
+/// pass runs on a clone, after the sync's own reply.
+#[derive(Clone)]
 pub struct HumbleCtx {
     /// The one owner of every store file (Phase 85). A store is opened through it, never by file I/O
     /// of this crate's own.
@@ -113,7 +131,9 @@ pub struct HumbleCtx {
     pub action: Arc<dyn HumbleActionTransport>,
     /// The boot's server-action ids, discovered from Humble's public chunks and re-discovered only when a
     /// post proves one stale. Never shared across boots.
-    pub action_ids: HumbleActionIdCache,
+    pub action_ids: Arc<HumbleActionIdCache>,
+    /// The disconnect fence and the single in-flight sync (D-21), shared with whoever disconnects.
+    pub sync_fence: Arc<SyncFence>,
 }
 
 impl HumbleCtx {
@@ -139,13 +159,21 @@ impl HumbleCtx {
             zone: Arc::new(UtcZone),
             secrets: Arc::new(HumbleSecrets::new(Arc::new(UnavailableSecretSource))),
             action: Arc::new(NoActionTransport),
-            action_ids: HumbleActionIdCache::new(),
+            action_ids: Arc::new(HumbleActionIdCache::new()),
+            sync_fence: Arc::new(SyncFence::new()),
         }
     }
 
     /// The transport server-action posts go through (the shell's hidden webview, or a test's replay).
     pub fn with_action(mut self, action: Arc<dyn HumbleActionTransport>) -> HumbleCtx {
         self.action = action;
+        self
+    }
+
+    /// The fence a disconnect bumps and a sync reads. The shell builds one and shares it with the
+    /// owner of `disconnect`; a test shares one with its emitter to disconnect mid-sync.
+    pub fn with_sync_fence(mut self, fence: Arc<SyncFence>) -> HumbleCtx {
+        self.sync_fence = fence;
         self
     }
 

@@ -429,6 +429,13 @@ impl Entry {
         self
     }
 
+    /// `const {[field]: _, ...rest} = entry`: the field is dropped, the others keep their order.
+    #[must_use]
+    pub fn without(mut self, field: &str) -> Entry {
+        self.0.remove(field);
+        self
+    }
+
     pub fn to_json(&self) -> Json {
         Json::Obj(self.0.clone())
     }
@@ -465,7 +472,7 @@ fn ms_json(ms: u64) -> Json {
 }
 
 /// JavaScript `Boolean(value)` over a stored value.
-fn truthy(value: &Json) -> bool {
+pub(crate) fn truthy(value: &Json) -> bool {
     match value {
         Json::Null => false,
         Json::Bool(b) => *b,
@@ -556,6 +563,18 @@ pub fn put_library_entry(
     })
 }
 
+/// `humbleLibraryStore.delete(key)`: the entry and its `__timestamp.<key>` stamp go. `Ok(false)` when
+/// the entry was not there.
+pub fn delete_library_entry(ctx: &HumbleCtx, key: &str) -> Result<bool, WriteError> {
+    let mut had = false;
+    write_with(ctx, HumbleStore::Library, |store| {
+        had = store.remove(key)?;
+        store.remove(&format!("__timestamp.{key}"))?;
+        Ok(())
+    })?;
+    Ok(had)
+}
+
 // ---- humble_sync ---------------------------------------------------------------------------------
 
 /// `HumbleSyncState`, the one record under the `state` key.
@@ -596,7 +615,7 @@ pub fn load_sync_state(ctx: &HumbleCtx) -> StoreRead<SyncState> {
 
 /// `Partial<HumbleSyncState>` in the order its fields were named, as `{...current, ...patch}` applies it.
 #[derive(Debug, Clone, Default)]
-pub struct SyncPatch(Vec<(&'static str, Json)>);
+pub struct SyncPatch(Vec<(&'static str, Option<Json>)>);
 
 impl SyncPatch {
     pub fn new() -> SyncPatch {
@@ -606,26 +625,38 @@ impl SyncPatch {
     /// `None` is the JSON `null` of "never synced".
     #[must_use]
     pub fn synced_at(mut self, ms: Option<u64>) -> SyncPatch {
-        self.0.push(("syncedAt", ms.map_or(Json::Null, ms_json)));
+        self.0
+            .push(("syncedAt", Some(ms.map_or(Json::Null, ms_json))));
         self
     }
 
     #[must_use]
     pub fn sync_error(mut self, error: &str) -> SyncPatch {
-        self.0.push(("syncError", Json::Str(error.to_string())));
+        self.0
+            .push(("syncError", Some(Json::Str(error.to_string()))));
         self
     }
 
     #[must_use]
     pub fn cooldown_until(mut self, ms: u64) -> SyncPatch {
-        self.0.push(("cooldownUntil", ms_json(ms)));
+        self.0.push(("cooldownUntil", Some(ms_json(ms))));
+        self
+    }
+
+    /// `cooldownUntil: undefined` in the patch: `{...current, ...patch}` then carries the property as
+    /// `undefined`, which `JSON.stringify` leaves out, so a stored cooldown is dropped.
+    #[must_use]
+    pub fn clear_cooldown_until(mut self) -> SyncPatch {
+        self.0.push(("cooldownUntil", None));
         self
     }
 
     #[must_use]
     pub fn classifier_version(mut self, version: u32) -> SyncPatch {
-        self.0
-            .push(("classifierVersion", Json::Num(Num::U(u64::from(version)))));
+        self.0.push((
+            "classifierVersion",
+            Some(Json::Num(Num::U(u64::from(version)))),
+        ));
         self
     }
 }
@@ -644,7 +675,10 @@ pub fn patch_sync_state(ctx: &HumbleCtx, patch: &SyncPatch, now_ms: u64) -> Resu
                     .with("syncError", Json::Str("none".to_string()))
             });
         for (field, value) in &patch.0 {
-            state = state.with(field, value.clone());
+            state = match value {
+                Some(value) => state.with(field, value.clone()),
+                None => state.without(field),
+            };
         }
         put_cache_value(store, "state", state.to_json(), now_ms)
     })
