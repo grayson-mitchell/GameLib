@@ -1,0 +1,25 @@
+{
+  "normalized": true,
+  "sources": {
+    "sync": "the forward capture of the GETs (session-status, the library page, the chunk scan)",
+    "har": "one HAR export from the operator's own browser (the filterUserLibrary POST pages and one order page)"
+  },
+  "counts": {
+    "sync": {
+      "exchanges": 36,
+      "droppedPosts": 1,
+      "reducedDocuments": 1
+    },
+    "har": {
+      "exchanges": 5,
+      "libraryPosts": 4,
+      "orderPages": 1,
+      "chunks": 0
+    },
+    "dropped": {
+      "otherHost": 24,
+      "otherKind": 26,
+      "pseudoHeaders": 20
+    }
+  }
+}
