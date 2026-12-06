@@ -366,6 +366,18 @@ export default class NileGameManager implements Game {
       )
     )
 
+    // Diagnostic for 90.3-10 (todo 23): where the installed state goes stale after an install.
+    // The appName and one boolean only, no path or account detail.
+    logInfo(
+      [
+        `install end for ${this.id}: library says installed=${
+          this.deps.libraryManagers.nile.getGameInfo(this.id)?.is_installed ===
+          true
+        }`
+      ],
+      LogPrefix.Nile
+    )
+
     return { status: 'done' }
   }
 

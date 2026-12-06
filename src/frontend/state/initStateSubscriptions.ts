@@ -99,6 +99,18 @@ export function followBootLanguage(): void {
   })
 }
 
+/**
+ * 90.3-10 (todo 23): a diagnostic line for gamelib.log. It never throws, so a logging failure cannot
+ * break the listener that called it.
+ */
+function logNileDiagnostic(message: string): void {
+  try {
+    window.api.logInfo(message)
+  } catch {
+    // diagnostics only
+  }
+}
+
 let initialised = false
 
 export function initStateSubscriptions(): void {
@@ -161,12 +173,31 @@ export function initStateSubscriptions(): void {
     if (status === 'idle') reconcileSteamLibraryWithBackend()
   })
   window.api.handleRefreshLibrary((e, runner) => {
-    void useLibraryState.getState().refreshLibrary({
+    if (isStore(runner, 'nile')) {
+      logNileDiagnostic('[Library] refreshLibrary push received for nile')
+    }
+    const refreshed = useLibraryState.getState().refreshLibrary({
       checkForUpdates: false,
       runInBackground: true,
       library: runner,
       origin: 'push'
     })
+    if (isStore(runner, 'nile')) {
+      // 90.3-10 (todo 23): the logging rides the existing promise and swallows its own error.
+      void refreshed
+        .then(() =>
+          logNileDiagnostic(
+            `[Library] nile refresh applied: ${
+              useLibraryState
+                .getState()
+                .amazonLibrary.filter((game) => game.is_installed).length
+            } installed`
+          )
+        )
+        .catch(() => undefined)
+    } else {
+      void refreshed
+    }
   })
 
   window.api.handleCrossoverIndexChanged((e, index) => {
@@ -254,6 +285,17 @@ export function initStateSubscriptions(): void {
   // Phase 69-19: the per-game status push (the hot path).
   window.api.handleGameStatus((e, args) => {
     void useLibraryState.getState().handleGameStatus({ ...args })
+    if (isStore(args.runner, 'nile') && args.status === 'done') {
+      // 90.3-10 (todo 23): the renderer's own installed flag when the install ends.
+      logNileDiagnostic(
+        `[Library] nile ${args.appName} status done: renderer says installed=${
+          useLibraryState
+            .getState()
+            .amazonLibrary.find((game) => game.app_name === args.appName)
+            ?.is_installed === true
+        }`
+      )
+    }
   })
 
   // Game metadata (override) changes and game pushes update the library.

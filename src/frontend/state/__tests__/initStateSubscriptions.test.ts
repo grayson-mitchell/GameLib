@@ -14,6 +14,7 @@ type Handler = (...args: unknown[]) => unknown
  */
 const calls: string[] = []
 const errors: string[] = []
+const infos: string[] = []
 const handlers = new Map<string, Handler[]>()
 const values: Record<string, unknown> = {}
 const config: Record<string, unknown> = {}
@@ -44,6 +45,11 @@ const fakeApi = new Proxy(
       if (name === 'logError') {
         return (message: string) => {
           errors.push(message)
+        }
+      }
+      if (name === 'logInfo') {
+        return (message: string) => {
+          infos.push(message)
         }
       }
       if (name === 'humbleGetKeys') {
@@ -188,6 +194,7 @@ describe('initStateSubscriptions', () => {
     ;(window as unknown as { api: unknown }).api = fakeApi
     calls.length = 0
     errors.length = 0
+    infos.length = 0
     handlers.clear()
     for (const k of Object.keys(values)) delete values[k]
     for (const k of Object.keys(config)) delete config[k]
@@ -430,6 +437,80 @@ describe('initStateSubscriptions', () => {
         origin: 'push'
       }
     ])
+  })
+
+  describe('90.3-10 the nile diagnostic lines (todo 23)', () => {
+    const nileInfos = () => infos.filter((m) => m.includes('nile'))
+
+    it('a nile refresh push logs its receipt, then the installed count once the refresh resolves', async () => {
+      useLibraryState.setState({ refreshLibrary: () => Promise.resolve() })
+      init.initStateSubscriptions()
+      // After boot: it seeds the library slices from the snapshot.
+      useLibraryState.setState({
+        amazonLibrary: [
+          { app_name: 'a', is_installed: true },
+          { app_name: 'b', is_installed: false },
+          { app_name: 'c', is_installed: true }
+        ] as never
+      })
+      handlers.get('handleRefreshLibrary')?.[0]?.({}, 'nile')
+      expect(nileInfos()).toEqual([
+        '[Library] refreshLibrary push received for nile'
+      ])
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(nileInfos()).toEqual([
+        '[Library] refreshLibrary push received for nile',
+        '[Library] nile refresh applied: 2 installed'
+      ])
+    })
+
+    it('a push for another runner logs neither line', async () => {
+      useLibraryState.setState({ refreshLibrary: () => Promise.resolve() })
+      init.initStateSubscriptions()
+      handlers.get('handleRefreshLibrary')?.[0]?.({}, 'gog')
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(infos.filter((m) => m.startsWith('[Library]'))).toEqual([])
+    })
+
+    it('a refresh that rejects logs no applied line and leaves no unhandled rejection', async () => {
+      useLibraryState.setState({
+        refreshLibrary: () => Promise.reject(new Error('refresh failed'))
+      })
+      init.initStateSubscriptions()
+      handlers.get('handleRefreshLibrary')?.[0]?.({}, 'nile')
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(nileInfos()).toEqual([
+        '[Library] refreshLibrary push received for nile'
+      ])
+    })
+
+    it('a nile done status logs the renderer installed flag for that game, true or false', () => {
+      init.initStateSubscriptions()
+      // After boot: it seeds the library slices from the snapshot.
+      useLibraryState.setState({
+        amazonLibrary: [
+          { app_name: 'in', is_installed: true },
+          { app_name: 'out', is_installed: false }
+        ] as never
+      })
+      const status = handlers.get('handleGameStatus')?.[0]
+      status?.({}, { appName: 'in', status: 'done', runner: 'nile' })
+      status?.({}, { appName: 'out', status: 'done', runner: 'nile' })
+      status?.({}, { appName: 'unknown', status: 'done', runner: 'nile' })
+      expect(nileInfos()).toEqual([
+        '[Library] nile in status done: renderer says installed=true',
+        '[Library] nile out status done: renderer says installed=false',
+        '[Library] nile unknown status done: renderer says installed=false'
+      ])
+    })
+
+    it('another runner or another status logs nothing new', () => {
+      init.initStateSubscriptions()
+      const status = handlers.get('handleGameStatus')?.[0]
+      status?.({}, { appName: 'x', status: 'done', runner: 'gog' })
+      status?.({}, { appName: 'x', status: 'installing', runner: 'nile' })
+      expect(infos.filter((m) => m.startsWith('[Library]'))).toEqual([])
+    })
   })
 
   it('runMountLibraryRefresh refreshes with origin mount only when some user exists', () => {
