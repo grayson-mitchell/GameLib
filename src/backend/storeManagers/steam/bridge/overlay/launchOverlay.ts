@@ -8,7 +8,7 @@
  */
 import { engineSelectionView } from 'backend/enginewine/selectionView'
 import { publishOverlayNotice } from 'backend/enginewine/state'
-import type { OverlayNoticeStep } from 'common/types/engine'
+import type { EngineSelection, OverlayNoticeStep } from 'common/types/engine'
 import { createRustRunTool } from '../../engine/rustRunTool'
 import i18next from 'i18next'
 import { lstatSync, mkdirSync } from 'node:fs'
@@ -294,6 +294,25 @@ export function overlayProbeArg(steamGame: SteamGameHandle):
   }
 }
 
+/**
+ * Whether this launch's engine pre-flight ran the stock `wine --demo-status` probe, which boots the bottle's
+ * CrossOver wineserver and leaves it up for about 3 s. Every CrossOver launch probes. A built-in engine launch
+ * probed only when the engine was picked from the probe's verdict (`cx-expired`, `cx-broken`, `cx-inconclusive`):
+ * an engine override is decided before any probe (`decide_launch_engine`), and `cx-missing` found no CrossOver
+ * to probe. With no selection registered there is nothing to say, so no stop (the pre-fix behaviour).
+ */
+function probeStartedStockServer(
+  sel: EngineSelection | undefined,
+  fallbackEngine: boolean
+): boolean {
+  if (!fallbackEngine) return true
+  return (
+    sel !== undefined &&
+    sel.reason !== 'override' &&
+    sel.reason !== 'cx-missing'
+  )
+}
+
 export async function prepareTcpOverlay(
   steamGame: SteamGameHandle,
   settings: GameSettings,
@@ -399,7 +418,13 @@ export async function prepareTcpOverlay(
     // registry entry outlives the game), so a relaunch in the same boot never started. Stop the probe's
     // server on every CrossOver launch, after the previous runner's. Nothing of this game's runs in the
     // bottle at this point: a live monitor for the appId answers a second Play before it gets here.
-    if (!fallbackEngine) {
+    // Debug steam-fallback-engine-relaunch: the same holds for a built-in engine chosen BECAUSE the probe
+    // said expired / broken / inconclusive. The Staging client does not join that CrossOver server, it exits
+    // 1 within 0.05 s ("version mismatch 1809/965"), and the engine switch's own kill only runs on a real
+    // change (launch 1: crossover -> pin), so a relaunch met the probe's server whenever it spawned inside
+    // that server's last second or so. An override to a pin or a Wine Manager build is never probed (no
+    // server to stop) and cx-missing has no CrossOver to ask.
+    if (probeStartedStockServer(sel, fallbackEngine)) {
       await endPerGameBridgeBottleSessionWith(
         steamGame.deps,
         steamGame.appId,
