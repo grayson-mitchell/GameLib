@@ -908,10 +908,9 @@
     ]
   },
   {
-    "id": "umu-cached-null-is-refetched",
-    "note": "A cached null is falsy, so it is looked up again (the TS quirk). Live.",
+    "id": "umu-cached-null-is-a-hit",
+    "note": "A cached null inside the lifespan is a confirmed miss and a hit: no request. Departs from the TS, which refetched.",
     "platform": "linux",
-    "live": true,
     "umuCache": [
       {
         "key": "steam_1091500",

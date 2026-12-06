@@ -32,3 +32,9 @@ Fixing it changes the cache contract the renderer-visible `umu` store has had si
 Read the cache with a presence check instead of truthiness (a stored `null` is a hit), keep `invalidate WhenFalsy`
 only if an expired miss should be retried, re-record the `umu-cached-null-is-refetched` golden, and decide a lifespan
 for a miss (it is 6 hours today, like a hit).
+
+## Resolution
+
+Fixed in `gamelib-info` `umu::get`: a stored `null` is a cache hit (presence check, not truthiness). `WhenFalsy` is kept, so an
+expired miss is dropped and retried after the 6 hour lifespan. The golden is now `umu-cached-null-is-a-hit` (0 requests, cache
+bytes untouched). `src/backend/wiki_game_info/umu/utils.ts` was left as the TS reference and still has the old behavior.
