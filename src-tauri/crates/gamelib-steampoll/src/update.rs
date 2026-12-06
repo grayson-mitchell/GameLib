@@ -468,12 +468,15 @@ pub fn update_step(
 
     if !awaiting.saw_activity && since_handoff >= STEAM_REQUEST_NO_ACTIVITY_TICKS {
         if let Some(f) = &obs.fields {
+            // G-90.2-2-HANDOFF: an unknown target counts as reached only when the ACF build moved off
+            // the starting build. An unchanged build is a hand-off Steam never ran, not a finished update.
+            let reached = match awaiting.target_build.as_deref() {
+                Some(target) => f.buildid == target,
+                None => f.buildid != awaiting.from_build,
+            };
             if !is_acf_update_pending(f)
                 && f.state_flags & STATE_FLAG_FULLY_INSTALLED != 0
-                && awaiting
-                    .target_build
-                    .as_deref()
-                    .map_or(true, |t| f.buildid == t)
+                && reached
             {
                 let mut step = complete(app_id, &f.buildid, "finished");
                 effects.append(&mut step.effects);
@@ -484,7 +487,7 @@ pub fn update_step(
         let mut step = end_quietly(
             app_id,
             format!(
-                "Steam: no update activity for appId {app_id} within {STEAM_REQUEST_NO_ACTIVITY_TICKS} ticks; ending the update poll quietly"
+                "Steam: Steam did not start the update of appId {app_id}: no update activity within {STEAM_REQUEST_NO_ACTIVITY_TICKS} ticks (~2 min); ending the update poll quietly, the update stays available"
             ),
         );
         effects.append(&mut step.effects);

@@ -197,6 +197,46 @@ pub struct InstallPolls {
     shared: Arc<Shared>,
 }
 
+/// Held by an install poll's task. If the task dies by a panic while its slot is still registered and
+/// watches an update, the update's `updating` status would never end: this ends it with one `done`
+/// and releases the slot (G-90.2-2-HANDOFF). A normal end removes the slot first, so this does nothing.
+struct EndsUpdateOnPanic {
+    polls: InstallPolls,
+    app_id: String,
+    gen: u64,
+}
+
+impl Drop for EndsUpdateOnPanic {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            return;
+        }
+        let run = {
+            let mut polls = self.polls.polls();
+            match polls.get(&self.app_id) {
+                Some(slot) if slot.gen == self.gen && slot.poll.awaiting_update.is_some() => {
+                    let run = PollRun {
+                        kind: slot.kind,
+                        gen: slot.gen,
+                    };
+                    polls.remove(&self.app_id);
+                    Some(run)
+                }
+                _ => None,
+            }
+        };
+        if let Some(run) = run {
+            self.polls.monitor.stop(&self.app_id);
+            log_line(&format!(
+                "install polling for appId {} died; ending its update status with done",
+                self.app_id
+            ));
+            self.polls
+                .emit_status(run, status_update(&self.app_id, "done", None));
+        }
+    }
+}
+
 impl InstallPolls {
     pub fn new(
         registry: Registry,
@@ -295,6 +335,11 @@ impl InstallPolls {
         let task_app = app_id.clone();
         self.registry.spawn(async move {
             let _guard = guard;
+            let _ends_update_on_panic = EndsUpdateOnPanic {
+                polls: this.clone(),
+                app_id: task_app.clone(),
+                gen,
+            };
             this.run_loop(&task_app, gen, token, Duration::from_millis(interval_ms))
                 .await;
         });

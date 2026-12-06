@@ -168,8 +168,10 @@ fn build_change_completes() {
     );
 }
 
+// G-90.2-2-HANDOFF (90.2-36): was `quiet_end_completes_when_acf_already_current`. An unknown target at an
+// unchanged build used to count as reached, so a hand-off Steam never ran was reported as finished.
 #[test]
-fn quiet_end_completes_when_acf_already_current() {
+fn quiet_end_with_no_known_target_and_an_unchanged_build_does_not_complete() {
     let mut a = AwaitingUpdate::new("100", None, 0);
     let s = step(
         &mut a,
@@ -177,9 +179,12 @@ fn quiet_end_completes_when_acf_already_current() {
         fields(4, "100", None),
     );
     assert!(s.stop);
-    assert!(update_done(&s.effects).unwrap().0);
-    // the tick's own progress 'updating' is not emitted before a completion transition
-    assert!(statuses(&s.effects).len() <= 1);
+    assert!(!update_done(&s.effects).unwrap().0);
+    assert!(!has_log(&s.effects, "finished"));
+    assert_eq!(
+        statuses(&s.effects).iter().filter(|x| *x == "done").count(),
+        1
+    );
 }
 
 #[test]
@@ -232,15 +237,17 @@ fn uat19_reaching_pics_target_logs_finished() {
     ));
 }
 
+// G-90.2-2-HANDOFF (90.2-36): was `quiet_end_no_known_target_completes_when_current`; an unchanged build is
+// not a finished update. A build that moved completes through the main rule on its own tick.
 #[test]
-fn quiet_end_no_known_target_completes_when_current() {
+fn quiet_end_no_known_target_does_not_complete_at_the_starting_build() {
     let mut a = AwaitingUpdate::new("777", None, 0);
     let s = step(
         &mut a,
         STEAM_REQUEST_NO_ACTIVITY_TICKS,
         fields(4, "777", None),
     );
-    assert!(update_done(&s.effects).unwrap().0);
+    assert!(!update_done(&s.effects).unwrap().0);
 }
 
 #[test]
