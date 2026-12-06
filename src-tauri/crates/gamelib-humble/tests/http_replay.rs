@@ -992,3 +992,304 @@ async fn the_hars_library_posts_replay_and_parse_to_the_recorded_pagination() {
     }
     rig.http_requests();
 }
+
+// ------------------------------------------------------------------------------------------------
+// Task 3: the redeem action, and the adapter's error and log hygiene
+// ------------------------------------------------------------------------------------------------
+
+use gamelib_humble::adapter::redeem::{redeem_entitlement, RedeemResult};
+
+fn redeem_view(got: &Result<RedeemResult, AdapterError>) -> Value {
+    match got {
+        Ok(RedeemResult::Ok { key }) => json!({"status": "ok", "key": key}),
+        Ok(RedeemResult::RejectedByServer) => json!({"status": "rejected_by_server"}),
+        Ok(RedeemResult::SessionExpired) => json!({"status": "session_expired"}),
+        Ok(RedeemResult::AccessDenied) => json!({"status": "access_denied"}),
+        Ok(RedeemResult::SchemaError(Some(raw))) => {
+            json!({"status": "schema_error", "raw": raw})
+        }
+        Ok(RedeemResult::SchemaError(None)) => json!({"status": "schema_error"}),
+        Err(e) => json!({"threw": e.to_string()}),
+    }
+}
+
+/// A reveal golden's `result` in the same shape (`data.key` folded in).
+fn redeem_golden_view(id: &str) -> Value {
+    let mut result =
+        serde_json::from_str::<Value>(&golden_text(id)).expect("JSON")["result"].clone();
+    if let Some(object) = result.as_object_mut() {
+        if let Some(data) = object.remove("data") {
+            object.insert("key".to_string(), data["key"].clone());
+        }
+    }
+    result
+}
+
+/// The input's `keyindex` as the text the post carries (a number is posted as a string).
+fn keyindex_text(input: &JsValue) -> String {
+    match input.get("keyindex") {
+        Some(JsValue::String(text)) => text.clone(),
+        Some(JsValue::Number(n)) => gamelib_humble::js_value::js_number_to_string(*n),
+        other => panic!("a keyindex is a string or a number, not {other:?}"),
+    }
+}
+
+async fn run_reveal(id: &str) -> (Rig, Result<RedeemResult, AdapterError>, JsValue) {
+    let case = golden(id);
+    assert_eq!(case.get("fn").and_then(JsValue::as_str), Some("revealKey"));
+    let rig = if deltas().contains_key(id) {
+        Rig::adapter_case_ts_only(id, &ids_after_redirect(id))
+    } else {
+        Rig::adapter_case(id)
+    };
+    let input = case.get("input").expect("input");
+    if let Some(entry) = entry_of(input.get("primedRedeemAction")) {
+        rig.ctx.action_ids.set(ServerAction::Redeem, Some(entry));
+    }
+    let text = |key: &str| {
+        input
+            .get(key)
+            .and_then(JsValue::as_str)
+            .unwrap_or_else(|| panic!("input.{key}"))
+            .to_string()
+    };
+    let got = redeem_entitlement(
+        &rig.ctx,
+        &live_cookie(&text("cookie")),
+        &text("gamekey"),
+        &text("machineName"),
+        &keyindex_text(input),
+    )
+    .await;
+    (rig, got, case)
+}
+
+#[tokio::test(start_paused = true)]
+async fn every_reveal_golden_replays_through_the_two_seams() {
+    let ids = golden_ids("reveal-");
+    assert_eq!(ids.len(), 25, "the reveal goldens");
+    let deltas = deltas();
+    for id in &ids {
+        let (rig, got, case) = run_reveal(id).await;
+        if deltas.contains_key(id) {
+            assert!(
+                matches!(got, Ok(RedeemResult::SessionExpired)),
+                "case {id}: a redirect elsewhere is session expired here"
+            );
+        } else {
+            assert_eq!(redeem_view(&got), redeem_golden_view(id), "case {id}");
+            let want = entry_of(case.get("actionIds").and_then(|a| a.get("redeem")));
+            assert_eq!(
+                rig.ctx.action_ids.get(ServerAction::Redeem),
+                want,
+                "case {id}: cache"
+            );
+        }
+        rig.assert_finished(id);
+        for request in rig.http_requests() {
+            assert_wire_get(&request);
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_reveal_session_is_opened_on_the_keys_own_page_after_the_discovery() {
+    let (rig, got, _) = run_reveal("reveal-gamekey-is-percent-encoded-in-the-path").await;
+    assert!(matches!(got, Ok(RedeemResult::Ok { .. })));
+    let opened = rig.action.opened_urls();
+    assert_eq!(opened.len(), 1);
+    assert!(
+        opened[0].starts_with("https://www.humblebundle.com/home/library/"),
+        "{opened:?}"
+    );
+    assert!(
+        opened[0].contains('%'),
+        "the gamekey is percent-encoded: {opened:?}"
+    );
+    // The discovery GETs come first: every recorded GET precedes the post in the global order.
+    assert!(!rig.http_requests().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cloudflare_style_403_is_access_denied_and_logged_as_an_edge_block_by_its_markers() {
+    let (rig, got, _) = run_reveal("reveal-403-cloudflare-style-html").await;
+    assert!(matches!(got, Ok(RedeemResult::AccessDenied)));
+    let lines = rig.log.0.lock().unwrap().clone();
+    let denied: Vec<&String> = lines
+        .iter()
+        .filter(|l| l.contains("HTTP failure diagnostic"))
+        .collect();
+    assert_eq!(denied.len(), 1, "{lines:?}");
+    assert!(
+        denied[0].contains("status=403") && denied[0].contains("edgeBlock=true"),
+        "{}",
+        denied[0]
+    );
+    assert!(denied[0].contains("bodyBytes="), "{}", denied[0]);
+    rig.assert_finished("reveal-403-cloudflare-style-html");
+    // A JSON 403 is the same answer, not an edge block.
+    let (rig, got, _) = run_reveal("reveal-403-json").await;
+    assert!(matches!(got, Ok(RedeemResult::AccessDenied)));
+    let lines = rig.log.0.lock().unwrap().clone();
+    assert!(
+        lines.iter().any(|l| l.contains("edgeBlock=false")),
+        "{lines:?}"
+    );
+    rig.assert_finished("reveal-403-json");
+}
+
+/// The order page the browser loaded (`har/`) replays on the unpinned `Http`; the HAR holds the page and
+/// none of the chunks it names, so the discovery cannot reach `redeemEntitlementAction` here (the live
+/// check owed to 94-29/94-32 finds it).
+#[tokio::test(start_paused = true)]
+async fn the_hars_order_page_is_served_and_names_no_chunk_the_har_holds() {
+    let dir = fixtures().join("recorded/real/har");
+    let rig = Rig::over(
+        Replay::from_recorded(&dir)
+            .expect("loads")
+            .without_header_pins(),
+        ActionReplay::none(),
+    );
+    let found = discover_action_id(
+        &rig.ctx,
+        &live_cookie("ory_session_fake=REDACTED"),
+        "/home/library/REDACTED",
+        ServerAction::Redeem,
+        None,
+    )
+    .await;
+    assert!(
+        !matches!(found, Ok(Discovery::Found(_))),
+        "the HAR holds no chunk that names the redeem action"
+    );
+    let seen = rig.http_requests();
+    assert_eq!(seen[0].target, "/home/library/REDACTED");
+    assert!(
+        seen.len() >= 2,
+        "the page was served and its first chunk asked for"
+    );
+}
+
+// ---- hygiene ---------------------------------------------------------------------------------
+
+/// Every `ActionError` variant, as the fixed word and as the adapter error built from it: no URL, query,
+/// path, header, cookie, token, gamekey or key value, and no way to print a value that is not there.
+#[test]
+fn every_action_error_renders_as_a_fixed_word_without_a_url_or_a_value() {
+    let all = [
+        ActionError::Redirected {
+            host: "auth.humblebundle.com".to_string(),
+        },
+        ActionError::PageTimeout,
+        ActionError::OriginMismatch,
+        ActionError::Busy,
+        ActionError::NoSession,
+        ActionError::Timeout,
+        ActionError::FetchFailed,
+        ActionError::TooLarge,
+        ActionError::Closed,
+        ActionError::Shutdown,
+        ActionError::Unavailable,
+        ActionError::Refused("an-allowlist-word"),
+    ];
+    for error in &all {
+        let word = gamelib_humble::adapter::action_error_word(error);
+        let rendered = [
+            word.to_string(),
+            AdapterError::Action(word).to_string(),
+            format!("{:?}", AdapterError::Action(word)),
+        ];
+        for text in rendered {
+            for banned in [
+                "http",
+                "humble",
+                "/",
+                "?",
+                "=",
+                "cookie",
+                "ory_",
+                "REDACTED",
+                "allowlist",
+            ] {
+                assert!(!text.contains(banned), "`{text}` carries `{banned}`");
+            }
+        }
+    }
+}
+
+/// Over every adapter case: no log line, error text or replay record carries the cookie, a gamekey, a
+/// machine name, a key value, a query, a path or a header name.
+#[tokio::test(start_paused = true)]
+async fn no_log_line_or_error_of_any_case_carries_a_value() {
+    let mut cases: Vec<(String, bool)> = golden_ids("library-")
+        .into_iter()
+        .map(|i| (i, false))
+        .collect();
+    cases.extend(golden_ids("reveal-").into_iter().map(|i| (i, true)));
+    for (id, reveal) in cases {
+        let (rig, error_text, secrets) = if reveal {
+            let (rig, got, case) = run_reveal(&id).await;
+            let text = got.err().map(|e| e.to_string());
+            let input = case.get("input").expect("input");
+            let secrets = vec![
+                input
+                    .get("gamekey")
+                    .and_then(JsValue::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+                input
+                    .get("machineName")
+                    .and_then(JsValue::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+            ];
+            (rig, text, secrets)
+        } else {
+            let (rig, got, _) = run_library(&id).await;
+            (rig, got.err().map(|e| e.to_string()), Vec::new())
+        };
+        let mut texts: Vec<String> = rig.log.0.lock().unwrap().clone();
+        texts.extend(error_text);
+        texts.extend(rig.action.reports());
+        for text in &texts {
+            for banned in [
+                LIVE_COOKIE_SECRET,
+                "ory_session",
+                "REDACTED",
+                "fake-gamekey",
+                "next-action",
+                "csrf",
+                "CSRF",
+                "/home/",
+                "?page",
+                "humblebundle.com",
+                "keyFormatted",
+            ] {
+                assert!(
+                    !text.contains(banned),
+                    "case {id}: `{text}` carries `{banned}`"
+                );
+            }
+            for secret in secrets.iter().filter(|s| !s.is_empty()) {
+                assert!(
+                    !text.contains(secret.as_str()),
+                    "case {id}: `{text}` carries an input value"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_three_families_of_goldens_are_the_whole_manifest() {
+    let manifest: Value = serde_json::from_str(
+        &std::fs::read_to_string(fixtures().join("golden/adapter/MANIFEST.json"))
+            .expect("MANIFEST"),
+    )
+    .expect("JSON");
+    let total = golden_ids("item-").len()
+        + golden_ids("session-status-").len()
+        + golden_ids("library-").len()
+        + golden_ids("reveal-").len();
+    assert_eq!(total as u64, manifest["count"].as_u64().expect("count"));
+}

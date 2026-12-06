@@ -19,6 +19,7 @@
 pub mod action_ids;
 pub mod flight;
 pub mod library_action;
+pub mod redeem;
 pub mod session;
 
 use std::time::Duration;
