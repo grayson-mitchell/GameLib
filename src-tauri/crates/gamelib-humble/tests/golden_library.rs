@@ -307,6 +307,11 @@ impl Rig {
     }
 }
 
+/// The TypeScript handlers took a bare machine name; the op takes it as `{ machineName }`.
+fn machine_arg(args: &[Value]) -> [Value; 1] {
+    [json!({ "machineName": args[0] })]
+}
+
 /// One op over the golden's recorded arguments; an op that errors fails the case.
 async fn op_result(op: &str, args: &[Value], rig: &Rig, id: &str) -> Value {
     dispatch(op, args, &rig.ctx)
@@ -412,9 +417,8 @@ const FENCED: &str = "sync-fenced-off-by-a-disconnect-commits-nothing";
 /// harness step, like the clock advances).
 const NO_CREDENTIALS: &str = "reveal-without-credentials-fails-before-the-write-ahead";
 
-/// The calls a case may hold to be run here. A case with any other call (an override, a gift link)
-/// belongs to a later task of the plan.
-const RUNNABLE: [&str; 14] = [
+/// The calls a case may hold to be run here: every call the library goldens make.
+const RUNNABLE: [&str; 19] = [
     "humbleSync",
     "humbleSync x3",
     "humbleGetKeys",
@@ -429,6 +433,11 @@ const RUNNABLE: [&str; 14] = [
     "humbleMarkRedeemed",
     "humbleUndoRedeemed",
     "humbleGetClaimAnnotations",
+    "humbleSetOwnershipOverride",
+    "humbleClearOwnershipOverride",
+    "humbleRecordGiftLinkOpened",
+    "humbleGetGiftedAt",
+    "humbleGetOwnershipOverrides",
 ];
 
 fn call_names(case: &Value) -> Vec<String> {
@@ -617,6 +626,37 @@ async fn replay_case(id: &str) {
             }
             "humbleMarkRedeemed" => Some(op_result("humble_mark_redeemed", args, &rig, id).await),
             "humbleUndoRedeemed" => Some(op_result("humble_undo_redeemed", args, &rig, id).await),
+            "humbleSetOwnershipOverride" => Some(
+                op_result(
+                    "humble_set_ownership_override",
+                    &machine_arg(args),
+                    &rig,
+                    id,
+                )
+                .await,
+            ),
+            "humbleClearOwnershipOverride" => Some(
+                op_result(
+                    "humble_clear_ownership_override",
+                    &machine_arg(args),
+                    &rig,
+                    id,
+                )
+                .await,
+            ),
+            "humbleRecordGiftLinkOpened" => Some(
+                op_result(
+                    "humble_record_gift_link_opened",
+                    &machine_arg(args),
+                    &rig,
+                    id,
+                )
+                .await,
+            ),
+            "humbleGetGiftedAt" => Some(op_result("humble_get_gifted_at", &[], &rig, id).await),
+            "humbleGetOwnershipOverrides" => {
+                Some(op_result("humble_get_ownership_overrides", &[], &rig, id).await)
+            }
             "humbleGetClaimAnnotations" => {
                 Some(op_result("humble_get_claim_annotations", &[], &rig, id).await)
             }
