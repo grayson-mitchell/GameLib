@@ -2,6 +2,7 @@
 created: 2026-12-06T15:30:00.000Z
 title: "A bridged game's exe keeps running headless after its bottle's wineserver dies, so the session and Steam's playing claim last until the operator presses Stop"
 area: steam-bridge
+status: "RESOLVED 2026-12-06 in c8ae50810 (debug headless-exe-dead-wineserver). The bottle process monitor learns the session's wineserver pid once (engine_bottle_reap_survivors, new scope observe) and, after 4 consecutive ticks with that pid gone while a game process still matches, ends the session with one INFO line and a scope-all reap. Live gate passed the same day: server killed mid-game, session ended without Stop (the INFO line at 16:00:35, game stopped 16:00:36, reap 16:00:37, Mac Steam Remove 16:00:39), in-game quit, immediate replay and Stop mid-game all unaffected."
 files:
   - src/backend/storeManagers/steam/gameBridgeWineLaunch.ts
   - src/backend/storeManagers/steam/bridgeBottleSettle.ts
