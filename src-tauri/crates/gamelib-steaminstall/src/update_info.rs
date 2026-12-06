@@ -27,8 +27,8 @@ use crate::plan::CancelToken;
 use crate::ports::InstallCtx;
 use crate::select::js;
 use crate::update::{
-    detect_updates, read_acf_update_state, AcfSource, DetectArgs, UpdateSettings,
-    STEAM_UPDATE_REFRESH_TIMEOUT_MS,
+    acf_reached_target, detect_updates, invalidate_update_state, read_acf_update_state, AcfSource,
+    DetectArgs, UpdateSettings, STEAM_UPDATE_REFRESH_TIMEOUT_MS,
 };
 use crate::update_native::is_acf_update_pending;
 
@@ -101,8 +101,19 @@ pub fn get_update_info_with(
                     && is_acf_update_pending(f) == cached.get("pending").is_some()
             });
             if !unchanged {
-                if let Some(fresh) = detect_one(ctx, settings, app_id) {
-                    state = Some(fresh);
+                match detect_one(ctx, settings, app_id) {
+                    Some(fresh) => state = Some(fresh),
+                    // The pass had nothing to re-derive from, but the ACF reached the target the cached
+                    // `stale` state names (G-90.2-2-STALE): forget the state so this answer, the badge
+                    // list and the next pass agree, and answer no state rather than a stale one.
+                    None if fields
+                        .as_ref()
+                        .is_some_and(|f| acf_reached_target(f, cached)) =>
+                    {
+                        let _ = invalidate_update_state(ctx, app_id);
+                        state = None;
+                    }
+                    None => {}
                 }
             }
         }

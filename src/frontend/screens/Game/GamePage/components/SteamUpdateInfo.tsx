@@ -44,6 +44,12 @@ const SteamUpdateInfo = ({ appName, hasUpdate }: Props) => {
       const result = await window.api.getSteamUpdateInfo(appName)
       if (cancelled) return
       setInfo(result)
+      // G-90.2-2-STALE: the backend re-read the ACF for this answer. A state other than stale means
+      // the game is no longer behind (its ACF reached the target), so the badge goes now, not at the
+      // next Refresh. A null answer is "could not read", never a reason to drop.
+      if (result && result.state !== 'stale') {
+        useLibraryState.getState().dropGameUpdate(appName, 'updateInfo')
+      }
       if (
         !(result?.kind === 'bridge' && result.state === 'stale') ||
         result.estimate

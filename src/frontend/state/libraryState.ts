@@ -89,6 +89,12 @@ export interface LibraryState {
    * Installed entries stay, as on a signed-out boot.
    */
   reconcileSteamLibrary: (ownedAppNames: ReadonlySet<string>) => void
+  /**
+   * G-90.2-2-STALE: drops one appId from `gameUpdates` and from the localStorage `updates` copy, for a
+   * game whose update the backend now answers is not stale (the game page's `getSteamUpdateInfo` read
+   * of the ACF). `source` names the caller in the drop's log line. A game not listed is left alone.
+   */
+  dropGameUpdate: (appName: string, source: string) => void
   refresh: (
     library?: Runner | 'all',
     checkUpdates?: boolean,
@@ -572,6 +578,17 @@ const useLibraryStateRaw = create<LibraryState>()(
         if (steam.length)
           next.steamLibrary = upsertManyByAppName(get().steamLibrary, steam)
         if (Object.keys(next).length) set(next)
+      },
+
+      dropGameUpdate: (appName, source) => {
+        const { gameUpdates } = get()
+        if (!gameUpdates.includes(appName)) return
+        const remaining = gameUpdates.filter((game) => game !== appName)
+        window.localStorage.setItem('updates', JSON.stringify(remaining))
+        window.api.logInfo(
+          `[gameUpdates] dropped appIds=${appName} path=${source}`
+        )
+        set({ gameUpdates: remaining })
       },
 
       reconcileSteamLibrary: (ownedAppNames) => {
