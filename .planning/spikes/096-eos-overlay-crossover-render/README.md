@@ -18,6 +18,41 @@ under both CrossOver paths (062 DXVK→MoltenVK, 063/064 D3DMetal), but it injec
 The EOS overlay is all Windows code: a D3D hook DLL in the game, plus a separate Chromium (CEF)
 renderer process that draws into a texture shared with the game.
 
+## Research
+
+Done after the runs (2026-12-06), at the operator's request.
+
+- **No Epic or CodeWeavers documentation** covers the EOS overlay under Wine or CrossOver. Epic's
+  docs describe the overlay only for Windows rendering APIs. Heroic installs it by default
+  (2.12.0) but documents no macOS behaviour; Heroic #1516 (2022) said it did not work on any Wine.
+- **Closest prior art: Obelisk PR #54** (github.com/Zagrios/Obelisk/pull/54, open draft,
+  Oct 2026). Obelisk is another macOS Wine launcher, using its own "Voile" runtime and DXMT, so
+  neither CrossOver, D3DMetal nor DXVK. Per a third-party comment (CoryJah, 2026-11-26; not a
+  maintainer result, and the PR body says no playtest exists) the overlay failed in two places:
+  1. *Renderer crash:* Wine's DirectWrite listed only one font, so Chromium's
+     `gfx::SystemFonts::Initialize()` recursed on the `"sans"` fallback and crashed. Fixed by
+     bundling Arial/Tahoma or mapping `FontSubstitutes`.
+  2. *Invisible overlay:* EOSOVH creates a `D3D11_RESOURCE_MISC_SHARED` texture and calls
+     `IDXGIResource::GetSharedHandle`. Their backend returned `E_INVALIDARG`, so EOSOVH bailed
+     before drawing. Fixed in their own D3D11 layer (Neptune) by faking the handle and resolving
+     `OpenSharedResource` locally.
+  They also binary-patched `EOSOverlayRenderer-Win64-Shipping.exe` to `--disable-gpu
+  --disable-gpu-compositing --single-process` and skip `use-angle=d3d11`. The comment claims
+  "100% working": Shift+F3, input and invites.
+- **Checked locally against overlay 1.3.8:** the shared-texture setting names that comment quotes
+  (`TryEnableSharedTextures`, `IsSharedTexturesEnabled`, `shared_texture_enabled`) appear in no
+  overlay binary or config, so they are Obelisk/Neptune names, not an EOS switch. The renderer
+  does carry its own fallback (`"Failed to duplicate handle for host process: disabling shared
+  texture updates!"`). `use-angle` is a string inside the exe, which matches the comment's need to
+  patch it. The CrossOver bottle has no fonts in `windows/Fonts` (CrossOver supplies them), so the
+  font-recursion crash is possible here but unconfirmed. Our CEF log shows `NOTREACHED`, not a
+  recursion.
+- **What this means for 096:** both failure points have a demonstrated workaround on macOS Wine,
+  but each needs either a patched Epic binary or a D3D11 shim GameLib does not own. CrossOver's
+  D3DMetal is closed source, so the Neptune-style handle fix is not available. A renderer-flag
+  patch alone (CPU paint) might get past the crash on D3DMetal, where the hook already attaches
+  (`GraphicsReady=1`); that is untested.
+
 ## How to Run
 
 ```sh
