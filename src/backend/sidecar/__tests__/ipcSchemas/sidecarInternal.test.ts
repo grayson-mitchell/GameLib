@@ -374,6 +374,32 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [{ kind: 'signedIn', refreshToken: 'x' }]
     ]
   },
+  // 94-28 (D-24): the Humble sign-in frame Rust's sign-in owner sends; the note is null for a state change that is neither
+  humbleSignInChanged: {
+    valid: [
+      [{ isLoggedIn: true, note: 'signedIn' }],
+      [{ isLoggedIn: false, note: 'signedOut' }],
+      [{ isLoggedIn: true, note: null }],
+      [{ isLoggedIn: false, note: null }]
+    ],
+    invalid: [
+      [],
+      [{}],
+      [{ isLoggedIn: true }],
+      [{ note: 'signedIn' }],
+      [{ isLoggedIn: true, note: 'signedIn', extra: 1 }],
+      [{ isLoggedIn: 'true', note: 'signedIn' }],
+      [{ isLoggedIn: 1, note: null }],
+      [{ isLoggedIn: true, note: 'verdict' }],
+      [{ isLoggedIn: true, note: '' }],
+      [{ isLoggedIn: true, note: undefined }],
+      [{ isLoggedIn: true, note: 'signedIn', cookie: 'x' }],
+      [
+        { isLoggedIn: true, note: 'signedIn' },
+        { isLoggedIn: true, note: 'signedIn' }
+      ]
+    ]
+  },
   // 90.1-20 (Pitfall 1): a Rust Steam install's progress payload for the sidecar bus, as `ProgressMapper` builds it
   steamInstallProgress: {
     valid: [
@@ -523,6 +549,7 @@ describe('sidecarInternal schemas', () => {
       'steamLibraryChanged',
       'steamMacArchVerdict',
       'steamSignInChanged',
+      'humbleSignInChanged',
       'steamInstallProgress',
       'engineDeadlineFired',
       'runnerOutput',
