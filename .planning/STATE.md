@@ -6,10 +6,10 @@ current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
 stopped_at: Completed 90.2-39-PLAN.md
-last_updated: "2026-12-06T07:32:46.031Z"
+last_updated: "2026-12-06T08:04:39.542Z"
 last_activity: 2026-12-06
 last_activity_desc: Phase 90.2 execution started
-state_head: 8766db215dd4734e8083caabcccf063dc6d9b3ac
+state_head: 74f15f316ac386bcfd480fad15370313e89e908d
 progress:
   total_phases: 26
   completed_phases: 23
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
 Plan: 41 of 41
 Status: 90.2-39 done; Gate (90.2 gap) failed 4/5, another gap-closure round needed for G-90.2-4-WATCH
-Last activity: 2026-12-06 - Completed quick task 261206-kqw: Steam Refresh: a Mac Steam attempt that falls back to CM emits syncing twice and builds the inputs twice
+Last activity: 2026-12-06 - Completed quick task 261128-tpe: Remove the dead DiscordRPC settings toggle now that Discord presence is gone
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1946,6 +1946,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261206-fdi | valveClient: reject symlink zip entries at the listing step (macOS 27.2 unzip refuses symlinks) | 2026-12-06 | 062656c11 | — | [261206-fdi-valveclient-reject-symlink-zip-entries-a](./quick/261206-fdi-valveclient-reject-symlink-zip-entries-a/) |
 | 261206-foe | isMacSonomaOrHigher: Darwin threshold 14 -> 23 so Ventura gets Wine-Crossover | 2026-12-06 | 16d0d995b | — | [261206-foe-ismacsonomaorhigher-darwin-threshold-14-](./quick/261206-foe-ismacsonomaorhigher-darwin-threshold-14-/) |
 | 261206-kqw | Steam Refresh: a Mac Steam attempt that falls back to CM emits syncing twice and builds the inputs twice | 2026-12-06 | a6f037a48 | — | [261206-kqw-steam-refresh-a-mac-steam-attempt-that-f](./quick/261206-kqw-steam-refresh-a-mac-steam-attempt-that-f/) |
+| 261128-tpe | Remove the dead DiscordRPC settings toggle now that Discord presence is gone | 2026-12-06 | da7a005bf | — | [261128-tpe-remove-the-dead-discordrpc-settings-togg](./quick/261128-tpe-remove-the-dead-discordrpc-settings-togg/) |
 
 ## Deferred Items
 
