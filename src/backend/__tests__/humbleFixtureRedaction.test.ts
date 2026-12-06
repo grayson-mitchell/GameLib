@@ -219,6 +219,17 @@ const RULES: Rule[] = [
       !looksLikeRealGamekey(value)
   },
   {
+    // A result item names the account (`userId`) and the entitlement (`productEntitlementId`) by
+    // uuid. The converter writes `fake-user-0001` / `fake-entitlement-0001`; anything else is real.
+    name: 'account uuid field',
+    skipInChunks: true,
+    pattern: field('userId|productEntitlementId'),
+    ok: (value) =>
+      isRedacted(value) ||
+      value === '' ||
+      /^fake-(?:user|entitlement)-\d{4}$/.test(value)
+  },
+  {
     // A real Cloudflare block page identifies the requester: `Your IP: <ip>` and `Cloudflare Ray
     // ID: <id>` in its footer, inside the `cf-error-details` wrapper. A hand-made access-denied
     // fixture can carry the page title or the words "blocked" without any of these markers.
@@ -524,6 +535,25 @@ describe('Phase 94 Humble fixture redaction scan', () => {
       expect(
         findViolations('{"id": "AbCdEfGhIjKlMnOp1"}', { chunk: true })
       ).toEqual([])
+    })
+
+    it('a planted account uuid fails, a pseudonym, REDACTED and an empty value do not', () => {
+      const uuid = '3f2a9c1e-7b44-4d0e-9a51-0c6e5d8b2f17'
+      expect(findViolations(`{"userId": "${uuid}"}`)).toEqual([
+        'account uuid field'
+      ])
+      expect(findViolations(`{"productEntitlementId": "${uuid}"}`)).toEqual([
+        'account uuid field'
+      ])
+      expect(findViolations(`1:"{\\"userId\\":\\"${uuid}\\"}"`)).toEqual([
+        'account uuid field'
+      ])
+      expect(findViolations('{"userId": "fake-user-0001"}')).toEqual([])
+      expect(
+        findViolations('{"productEntitlementId": "fake-entitlement-0007"}')
+      ).toEqual([])
+      expect(findViolations('{"userId": "REDACTED"}')).toEqual([])
+      expect(findViolations('{"userId": ""}')).toEqual([])
     })
 
     it('a planted home path or gamekey path in a flight body still fails, inside a /_next/static/ path or a chunk body it does not', () => {

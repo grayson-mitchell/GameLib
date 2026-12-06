@@ -55,12 +55,18 @@ function multipartText(parts: readonly [string, string][]): string {
   )
 }
 
+// A real result item names the account (`userId`) and the entitlement (`productEntitlementId`) by uuid.
+const USER_ID = '3f2a9c1e-7b44-4d0e-9a51-0c6e5d8b2f17'
+const ENTITLEMENT_ID = '9b1d4e7a-2c63-4f08-8e35-6a0f1b7c4d92'
+
 function resultRow(page: number): Record<string, unknown> {
   return {
     results: [
       {
         id: GAMEKEY_1,
         title: `Gift for ${ACCOUNT}`,
+        userId: USER_ID,
+        productEntitlementId: ENTITLEMENT_ID,
         entitlements: {
           keys: [
             {
@@ -432,6 +438,13 @@ describe('the HAR converter, against a synthetic HAR', () => {
       ['fake-key-0001', 'fake-key-0002']
     )
     expect(prevState[1]).toBe('$K1')
+    // The account uuid and the entitlement uuid never reach the written bytes (T-94-67): the
+    // same real value is the same pseudonym in the answer and in the next request's part 0.
+    expect(answer1).not.toContain(USER_ID)
+    expect(answer1).not.toContain(ENTITLEMENT_ID)
+    expect(answer1).toContain('"userId":"fake-user-0001"')
+    expect(answer1).toContain('"productEntitlementId":"fake-entitlement-0001"')
+    expect(part0?.value).toContain('"userId":"fake-user-0001"')
     // A title that carried the account name keeps its words but not the name.
     expect(answer1).toContain('Gift for REDACTED')
     // Row order and key order are those of the server's own serialisation.

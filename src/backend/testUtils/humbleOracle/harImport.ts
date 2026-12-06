@@ -223,6 +223,28 @@ const fakeId = (prefix: string, n: number): string =>
 class Pseudonyms {
   private readonly gamekeys = new Map<string, string>()
   private readonly keys = new Map<string, string>()
+  private readonly users = new Map<string, string>()
+  private readonly entitlements = new Map<string, string>()
+
+  /** The account's own uuid (`userId` on every result item). */
+  user(real: string): string {
+    let fake = this.users.get(real)
+    if (fake === undefined) {
+      fake = fakeId('fake-user', this.users.size + 1)
+      this.users.set(real, fake)
+    }
+    return fake
+  }
+
+  /** An entitlement uuid (`productEntitlementId`), unique to the account. */
+  entitlement(real: string): string {
+    let fake = this.entitlements.get(real)
+    if (fake === undefined) {
+      fake = fakeId('fake-entitlement', this.entitlements.size + 1)
+      this.entitlements.set(real, fake)
+    }
+    return fake
+  }
 
   gamekey(real: string): string {
     let fake = this.gamekeys.get(real)
@@ -273,6 +295,10 @@ function pseudonymise(
       out[name] = pseudonymise(member, pseudonyms, false, true)
     } else if (name === 'id' && typeof member === 'string') {
       out[name] = item ? pseudonyms.gamekey(member) : pseudonyms.key(member)
+    } else if (name === 'userId' && typeof member === 'string') {
+      out[name] = pseudonyms.user(member)
+    } else if (name === 'productEntitlementId' && typeof member === 'string') {
+      out[name] = pseudonyms.entitlement(member)
     } else if (KEY_VALUE_FIELDS.has(name.toLowerCase())) {
       out[name] =
         typeof member === 'string' && member !== '$undefined'
