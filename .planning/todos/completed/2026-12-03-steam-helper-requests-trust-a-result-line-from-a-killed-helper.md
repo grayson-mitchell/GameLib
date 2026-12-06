@@ -24,3 +24,13 @@ Recorded by the 90.1-06 oracle and copied as recorded by 90.1-13 (`helper.rs` po
 Decide which is right. A complete line printed before the kill is probably a real answer for install (the request
 was made), but not for `--wait` requests, where a kill means the wait did not finish. Then make `helper.rs` and the
 steampoll twin agree (or route the twin through `helper.rs`), and re-record the case.
+
+## Resolution 2026-12-07: fixed in 90.3-07
+
+Chose the poll twin's rule: a run with no exit code (timeout, kill, cancel, spawn failure, stdout over the cap) is
+`helper-failed` whatever it printed, because a killed `--wait` request did not finish its wait and a fire-and-forget
+request killed before exit cannot be proven to have completed. `call_helper` now ignores a result line from such a run
+(warning `helper-failed (exit null, result line ignored: the run did not exit)`); runs with an exit code parse as
+before. `helper--install-timeout-with-result-line` is amended to `unavailable helper-failed` with a `deltas.json` line;
+`helper--install-oversize-stdout` was already `helper-failed` and stays green. The `HelperRun` doc in `ports.rs` states
+the rule. The twin was not routed through `helper.rs` (D-17 dependency direction). Fix commit `7db01a51c`.

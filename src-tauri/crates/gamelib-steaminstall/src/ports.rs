@@ -216,8 +216,9 @@ pub struct ExplainedOutput {
 /// The contract the callers read (90.1-13): `code` is `None` for a spawn failure, a timeout, a kill
 /// or a stdout over the cap, and a spawn failure answers empty output. The cap is per probe kind
 /// (64 KiB for the helper and the fixed probes; the uninstall's process-table read has a far larger
-/// one, 90.2-32). The callers never read `code` for a decision (the TS `callHelper` did not): they
-/// parse the last non-empty stdout line. [`HelperRun::run_explained`] says why a run has no code.
+/// one, 90.2-32). The callers parse the last non-empty stdout line only from a run that exited:
+/// `call_helper` treats a `None` code as `helper-failed` whatever the run printed, as the
+/// gamelib-steampoll twin does (90.3-07). [`HelperRun::run_explained`] says why a run has no code.
 pub trait HelperRun: Send + Sync + 'static {
     fn run(&self, argv: Vec<String>, timeout: Duration) -> HelperOutput;
 
