@@ -7,7 +7,10 @@
 //!
 //! - posix (darwin, linux): every `pollMs` it asks the RunningAppID poller whether it reports the appId
 //!   (the hand-back), then scans the install folder ([`procscan::pids_running_from_folder_within`]). It
-//!   sends `playing` when pids appear and one `done` once `goneScans` scans in a row find none.
+//!   sends `playing` when pids appear and one `done` once `goneScans` scans in a row find none. A watch
+//!   that has sent nothing when the poller first reports the appId (the game was already running at Play)
+//!   does not hand back: it follows the game through the folder the same way, and ends silently at the
+//!   start window when no process is under it.
 //! - win32, Searching: every `pollMs` it reads Steam's RunningAppID (`steampoll_read_running_app_id`) and
 //!   runs one CIM scan only once Steam reports the appId. `maxEmptyWhileReported` empty scans while Steam
 //!   reports it end the watch with no status of its own (the game lives outside the install folder).
@@ -20,7 +23,8 @@
 //! normal `[launching, playing, done]`; Stop during Launching `[launching]` and Stop's own `done`; never
 //! detected (the start window, no install folder, an unexpected failure, the win32 bail with the poller
 //! not reading the appId) `[launching, done]`; already running at Play (the poller reports the appId) no
-//! `launching`; the hand-back `[launching, playing]` on posix, `[launching]` and the poller's own `playing`
+//! `launching`, then `[playing, done]` on posix when the game is under the install folder (nothing at all
+//! when it is not) and on win32 as ever; the hand-back `[launching, playing]` on posix, `[launching]` and the poller's own `playing`
 //! on win32, where the watch holds the poller's claim ([`RunningClaims`]) until it ends.
 //!
 //! `launching` is decided once: as the watch starts on posix, once the claim has landed on win32 (after
@@ -42,8 +46,8 @@
 //! Recorded TS behaviours kept (D-18, 90.2-02's quirks 7 to 10): a win32 watch with no install folder
 //! sends no frame (the claim lands after the run has finished, so the late decision is dropped and the
 //! claim is released `false`); a claim that lands after the decide wait still sends `launching`; a posix
-//! relaunch while playing sends a second `playing`; a game already running at Play on posix ends the
-//! watch at its first look and sends nothing.
+//! relaunch while playing sends a second `playing`. (A game already running at Play on posix used to end
+//! the watch at its first look and send nothing; 90.3-09 follows it instead.)
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -944,12 +948,24 @@ impl Watch {
         let app_id = &self.app_id;
         let mut gone = 0u32;
         let mut fails = 0u32;
+        // The game was already running at Play (the poller reports it and this watch sent nothing): it is
+        // followed through the install folder instead of being handed back, so the card shows playing,
+        // Stop's cancel finds the handle, and `done` follows the exit.
+        let mut running_at_play = false;
         loop {
             if !self.nap(self.opts.poll) {
                 return;
             }
-            if self.poller_reports() {
-                return;
+            if !running_at_play && self.poller_reports() {
+                let sent_any = {
+                    let st = self.handle.state();
+                    st.launching_sent || st.playing_sent || st.done_sent
+                };
+                if sent_any {
+                    return;
+                }
+                running_at_play = true;
+                log::info!("SteamGame.watch: appId {app_id} was already running at Play; following it through {folder}");
             }
             self.reassert();
             let pids = match self.scan(folder) {
