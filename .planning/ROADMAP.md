@@ -1479,7 +1479,7 @@ Gap closure (12 plans in 4 waves, planned 2026-12-06 from `90.2-VERIFICATION.md`
 **Goal:** Fix the real defects found in the Steam install, uninstall, cancel and launch paths during the 90/90.1/90.2 ports and live gates, as triaged on 2026-12-06 (the "section A" fixes): wrong install target, uninstalls and cancels that fail silently or report the wrong outcome, installdir sanitiser errors, misleading refusal and error copy, and a few launch and library-state bugs.
 **Requirements**: TBD
 **Depends on:** Phase 90.2 (re-check `watch-posix-already-running` after 90.2-34 lands; the adopted-record uninstall fix waits for 90.2-33)
-**Plans:** 3/10 plans executed
+**Plans:** 4/10 plans executed
 
 Source todos (`.planning/todos/pending/`):
 - Install and uninstall data safety: `2026-12-03-steam-install-target-is-usr-share-steam-when-libraryfolders-vdf-is-missing` (major), `2026-12-03-steam-uninstall-part-way-remove-failure-reads-as-a-quiet-refusal` (major), `2026-12-03-steam-uninstall-remove-copy-refusal-sends-no-notice`, `2026-12-03-steam-uninstall-root-null-and-invalid-appid-refusals-send-no-done`, `2026-12-03-steam-uninstall-observe-failure-leaves-the-mirror-installed`, `2026-12-05-steam-uninstall-adopted-leaves-the-record-to-the-reply` (after 90.2-33)
@@ -1494,7 +1494,7 @@ Plans (4 waves; planned 2026-12-06 with user decisions D-01..D-07):
 - [x] 90.3-01-PLAN.md — install target and installdir: D-01 library list, unparsed ACF reads as unknown, `a..b` accepted, reserved device names rejected, ACF wording (todos 1 location half, 7, 12, 13, 19 message half)
 - [x] 90.3-02-PLAN.md — queued update behind a paused queue gets a notice, keyed update-size errors, `sharedinstall` read as a flag (todos 14, 16, 18)
 - [x] 90.3-03-PLAN.md — a missing before-launch script blocks Play with a dialog naming the path (todo 21, D-02)
-- [ ] 90.3-04-PLAN.md — uninstall refusal notices, one bounded observe retry, part-way golden made current, three renderer notice kinds; todos 4 and 6 closed per D-03 (todos 2-6)
+- [x] 90.3-04-PLAN.md — uninstall refusal notices, one bounded observe retry, part-way golden made current, three renderer notice kinds; todos 4 and 6 closed per D-03 (todos 2-6)
 - [ ] 90.3-05-PLAN.md — cancel-delete: failed conflict scan refuses, shared folder reported, D-04 toasts (todos 8, 9)
 
 **Wave 2** *(blocked on Wave 1 completion)*
