@@ -1392,7 +1392,7 @@ Plans:
   3. The route verdict is Rust; the thin TS router branches only between bridge TS and Rust shims, and each bridge branch is a schedule row deleted in 95/96/97 (D-04/D-05)
   4. `games.ts`, `gameLaunch`, `steamLaunchWatch`, `directLaunch/`, `macSteam*`, the 90.1 interim route shells (`installRouteShell.ts`, `uninstallRouteShell.ts`) and the remaining non-bridge Steam TS shims and their sidecar registrations are deleted in this phase; no mirror row or shim with only non-bridge callers remains (D-07/D-08)
 
-**Plans:** 39/41 plans executed in 13 waves; planned 2026-12-04 (`f52e28a2f`; user rulings 3 to 8 in `90-CONTEXT.md`'s 90.2 plan-time rulings, the executed reschedules and deviations in its 90.2 execution amendments); 90.2-28 cut the signed v0.15.0 draft; 90.2-29 ran the live gate on it: Gate (90.2): failed (3/6 passed, 3 issue), D-12 not passed, six gaps filed for a gap-closure plan (`90.2-HUMAN-UAT.md` `## Gaps`); gap closure: 12 more plans (90.2-30 to 90.2-41) in 4 gap waves, 0/12 executed
+**Plans:** 40/41 plans executed in 13 waves; planned 2026-12-04 (`f52e28a2f`; user rulings 3 to 8 in `90-CONTEXT.md`'s 90.2 plan-time rulings, the executed reschedules and deviations in its 90.2 execution amendments); 90.2-28 cut the signed v0.15.0 draft; 90.2-29 ran the live gate on it: Gate (90.2): failed (3/6 passed, 3 issue), D-12 not passed, six gaps filed for a gap-closure plan (`90.2-HUMAN-UAT.md` `## Gaps`); gap closure: 12 more plans (90.2-30 to 90.2-41) in 4 gap waves, 0/12 executed
 
 Plans:
 **Wave 1**
@@ -1467,7 +1467,7 @@ Gap closure (12 plans in 4 waves, planned 2026-12-06 from `90.2-VERIFICATION.md`
 - [x] 90.2-37-PLAN.md — GW2: update-available follows the ACF and Refresh (G-90.2-2-STALE)
 
 **Gap wave 3** *(blocked on Gap wave 2 completion)*
-- [ ] 90.2-38-PLAN.md — GW3: clean-worktree gap proof, three-OS CI, the signed gap build above v0.15.0 and its identity check
+- [x] 90.2-38-PLAN.md — GW3: clean-worktree gap proof, three-OS CI, the signed gap build above v0.15.0 and its identity check
 
 **Gap wave 4** *(blocked on Gap wave 3 completion)*
 - [ ] 90.2-39-PLAN.md — GW4: the operator's five-item gap re-run on the signed gap build (D-12 items 1, 2, 4 and Refresh)
