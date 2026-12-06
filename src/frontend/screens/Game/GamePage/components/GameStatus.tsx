@@ -12,6 +12,10 @@ import {
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import SteamUpdateInfo from './SteamUpdateInfo'
+import {
+  formatProgressBytes,
+  formatProgressPercent
+} from './downloadProgressDisplay'
 import { isStatusIdle } from '../playTimeSummary'
 import { CircularProgress, LinearProgress } from '@mui/material'
 
@@ -176,7 +180,11 @@ const GameStatus = ({
     const currentProgress =
       getProgress(progress) >= 99
         ? ''
-        : `${percent && bytes ? `${percent}% [${bytes}] ${etaText}` : '...'}`
+        : `${
+            percent && bytes
+              ? `${formatProgressPercent(percent)}% [${formatProgressBytes(bytes)}] ${etaText}`
+              : '...'
+          }`
 
     if (
       is.updating &&
