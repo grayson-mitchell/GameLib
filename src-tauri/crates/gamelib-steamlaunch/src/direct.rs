@@ -61,7 +61,7 @@ use serde_json::{json, Map, Value};
 use crate::macho::{self, Links, Runnable};
 use crate::ports::{GameStarted, LaunchCtx, LaunchStoreName, SpawnClass};
 use crate::stop::{GAME_STATUS_UPDATE, STEAM_DIRECT_TRACK_RUNNER};
-use crate::watch::{self, FollowKind, WatchHost, WatchOptions, WatchStatus};
+use crate::watch::{self, FollowKind, Handoff, LauncherRoot, WatchHost, WatchOptions, WatchStatus};
 
 /// The cache record version (`CACHE_VERSION`). v3 added the `libsteam_api.bundle` detection, v4 the
 /// runnable-arch check; a record of any other version is a miss.
@@ -928,6 +928,74 @@ pub fn push_notice(ctx: &LaunchCtx, host: &DirectHost, app_id: &str, kind: &str)
     log::info!("launch without Steam notice {kind} pushed for appId {app_id} (surface=in-app)");
 }
 
+// ---------------------------------------------------------------------------------------------
+// The launchers a game's own files declare (quick 261206-shw)
+// ---------------------------------------------------------------------------------------------
+
+/// A launcher a game hands over to from outside its install folder, found by a marker file at the install
+/// root. The root is fixed by this table, never read from the marker.
+struct KnownLauncher {
+    /// The name the follow logs.
+    name: &'static str,
+    platform: &'static str,
+    /// The marker file at the install root.
+    marker: &'static str,
+    /// The launcher's root, under the user's home.
+    home_relative: &'static [&'static str],
+}
+
+/// Paradox: `launcher-settings.json` at the install root, the bootstrapper and the Paradox Launcher under
+/// `~/Library/Application Support/Paradox Interactive/` (Stellaris: `dowser` exits, then those run).
+const KNOWN_LAUNCHERS: &[KnownLauncher] = &[KnownLauncher {
+    name: "Paradox Launcher",
+    platform: "darwin",
+    marker: "launcher-settings.json",
+    home_relative: &["Library", "Application Support", "Paradox Interactive"],
+}];
+
+/// The most a marker is read for.
+const LAUNCHER_MARKER_MAX: u64 = 64 * 1024;
+
+/// A Paradox `launcher-settings.json` declares the launcher: a JSON object whose `gameId` and `exePath`
+/// are both strings. Nothing else in it is used.
+pub fn launcher_settings_declare(bytes: &[u8]) -> bool {
+    let Ok(Value::Object(settings)) = serde_json::from_slice::<Value>(bytes) else {
+        return false;
+    };
+    ["gameId", "exePath"]
+        .iter()
+        .all(|key| settings.get(*key).is_some_and(Value::is_string))
+}
+
+/// The launcher a game declares on `platform`, from the marker's bytes (`None` when it is absent).
+fn declared_launcher_from(
+    platform: &str,
+    home: &Path,
+    marker_bytes: impl Fn(&str) -> Option<Vec<u8>>,
+) -> Option<LauncherRoot> {
+    KNOWN_LAUNCHERS
+        .iter()
+        .filter(|l| l.platform == platform)
+        .find(|l| marker_bytes(l.marker).is_some_and(|bytes| launcher_settings_declare(&bytes)))
+        .map(|l| LauncherRoot {
+            name: l.name,
+            root: path_text(
+                &l.home_relative
+                    .iter()
+                    .fold(home.to_path_buf(), |p, s| p.join(s)),
+            ),
+        })
+}
+
+/// The launcher the install folder declares, if any. A marker that cannot be read is no declaration.
+fn declared_launcher(ctx: &LaunchCtx, install_path: &str) -> Option<LauncherRoot> {
+    declared_launcher_from(ctx.platform, &ctx.paths.home, |marker| {
+        ctx.files
+            .read(&Path::new(install_path).join(marker), LAUNCHER_MARKER_MAX)
+            .ok()
+    })
+}
+
 /// `reportDirectLaunchEarlyExit` for the Mac-native route: the line and the needs-Steam notice.
 pub fn report_early_exit(ctx: &LaunchCtx, host: &DirectHost, app_id: &str, elapsed_ms: u64) {
     log::info!(
@@ -941,6 +1009,11 @@ pub fn report_early_exit(ctx: &LaunchCtx, host: &DirectHost, app_id: &str, elaps
 /// own. `true` once it started: `playing` is sent then, and `done` when it ends, with the needs-Steam
 /// notice when it ended on its own inside [`DIRECT_LAUNCH_EARLY_EXIT_MS`]. `false` when it never did
 /// (`done` is still sent for a failed spawn).
+///
+/// A game whose install folder declares a launcher ([`KNOWN_LAUNCHERS`]) hands the follow that launcher and
+/// the leader's start stamp, so processes the launcher starts after the launch are followed too; its early
+/// exit's notice then waits for the follow (dropped when a successor shows, pushed when the start window
+/// ends with none). Every other game gets the notice at the exit.
 pub fn launch_mac_native_without_steam(
     ctx: &LaunchCtx,
     host: &Arc<DirectHost>,
@@ -978,6 +1051,8 @@ pub fn launch_mac_native_without_steam(
     // start has been announced (the TS `onSpawn` ran before any exit could settle the run).
     let gate = Arc::new(Mutex::new(()));
     let announced = locked(&gate);
+    // The leader's start stamp, set once it started and read by the exit callback after the gate.
+    let leader_stamp: Arc<Mutex<Option<u64>>> = Arc::new(Mutex::new(None));
     let spawned_at = ctx.clock.now_ms();
     let on_exit: OnDirectExit = {
         let ctx = ctx.clone();
@@ -985,6 +1060,7 @@ pub fn launch_mac_native_without_steam(
         let app_id = app_id.to_string();
         let install_path = install_path.to_string();
         let gate = Arc::clone(&gate);
+        let leader_stamp = Arc::clone(&leader_stamp);
         Box::new(move |exit: DirectExit| {
             drop(locked(&gate));
             let stopped_at = ctx.clock.now_ms();
@@ -1010,8 +1086,35 @@ pub fn launch_mac_native_without_steam(
                 }
                 return;
             };
-            if early {
-                report_early_exit(&ctx, &host, &app_id, stopped_at - spawned_at);
+            let elapsed_ms = stopped_at - spawned_at;
+            let mut launcher = declared_launcher(&ctx, &install_path);
+            let stamp = *locked(&leader_stamp);
+            if launcher.is_some() && stamp.is_none() {
+                log::info!(
+                    "launch without Steam: appId {app_id}: the launch process has no start stamp; following the install folder only"
+                );
+                launcher = None;
+            }
+            // A game that declares its launcher owes the needs-Steam notice to the follow: the launcher may
+            // be what took the launch over. Every other early exit pushes it here, before the follow.
+            let defer_notice = early && launcher.is_some();
+            let mut handoff = Handoff::default();
+            if let Some(found) = launcher {
+                handoff.launcher = Some(found);
+                handoff.after_stamp = stamp;
+            }
+            if defer_notice {
+                log::info!(
+                    "launch without Steam: appId {app_id}: it declares its launcher; the needs-Steam notice waits for the follow"
+                );
+                let ctx = ctx.clone();
+                let host = Arc::clone(&host);
+                let app_id = app_id.clone();
+                handoff.on_no_successor = Some(Box::new(move || {
+                    report_early_exit(&ctx, &host, &app_id, elapsed_ms);
+                }));
+            } else if early {
+                report_early_exit(&ctx, &host, &app_id, elapsed_ms);
             }
             let kind = if early {
                 FollowKind::Early
@@ -1025,17 +1128,22 @@ pub fn launch_mac_native_without_steam(
                 &install_path,
                 kind,
                 follow.options,
+                handoff,
             );
             if started.status != WatchStatus::Started {
                 send_status(&ctx, &app_id, "done");
+                if defer_notice {
+                    report_early_exit(&ctx, &host, &app_id, elapsed_ms);
+                }
             }
         })
     };
     match host.games.start(ctx, run, on_exit) {
-        Ok(_) => {
+        Ok(started) => {
             log::info!(
                 "launch without Steam started for appId {app_id}: kind mac-native, binary {binary}"
             );
+            *locked(&leader_stamp) = started.stamp;
             send_status(ctx, app_id, "playing");
             drop(announced);
             true
@@ -1299,6 +1407,32 @@ impl DirectGames for FunnelDirectGames {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn launcher_settings_declare_the_paradox_launcher() {
+        let stellaris = br#"{"gameId":"stellaris","version":"v4","distPlatform":"steam","exePath":"./stellaris","exeArgs":[]}"#;
+        assert!(launcher_settings_declare(stellaris));
+        assert!(!launcher_settings_declare(br#"{"gameId":"stellaris"}"#));
+        assert!(!launcher_settings_declare(
+            br#"{"gameId":"stellaris","exePath":7}"#
+        ));
+        assert!(!launcher_settings_declare(b"[1,2]"));
+        assert!(!launcher_settings_declare(b"not json"));
+        assert!(!launcher_settings_declare(b""));
+
+        let home = Path::new("/h");
+        let declared = |_: &str| Some(stellaris.to_vec());
+        assert_eq!(declared_launcher_from("linux", home, declared), None);
+        assert_eq!(declared_launcher_from("win32", home, declared), None);
+        assert_eq!(
+            declared_launcher_from("darwin", home, declared),
+            Some(LauncherRoot {
+                name: "Paradox Launcher",
+                root: "/h/Library/Application Support/Paradox Interactive".to_string(),
+            })
+        );
+        assert_eq!(declared_launcher_from("darwin", home, |_| None), None);
+    }
 
     #[test]
     fn split_honours_quotes_and_runs_of_space() {

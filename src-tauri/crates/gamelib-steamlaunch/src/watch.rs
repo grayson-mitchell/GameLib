@@ -632,6 +632,29 @@ impl FollowEnd {
     }
 }
 
+/// A launcher root the game's own files declare (quick 261206-shw): a folder outside the install folder
+/// that a launched game hands over to (Paradox's `~/Library/Application Support/Paradox Interactive/`).
+/// `name` is the launcher's table name for the log; the `root` path is never logged.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LauncherRoot {
+    pub name: &'static str,
+    pub root: String,
+}
+
+/// What a direct launch hands the follow besides the install folder (quick 261206-shw). The default means
+/// no launcher, no start stamp and no owed notice, which is the follow as 90.2-34 built it.
+#[derive(Default)]
+pub struct Handoff {
+    /// The launcher the game declares, followed alongside the install folder.
+    pub launcher: Option<LauncherRoot>,
+    /// The launch process's start stamp: only a launcher process stamped at or after it is a successor.
+    /// Both stamps come from the same source (`StampedKill::stamp_of`), so the units match.
+    pub after_stamp: Option<u64>,
+    /// The needs-Steam notice the early exit owes. Called once, before the follow's `done`, only when
+    /// the start window ends with no successor seen; dropped on every other end.
+    pub on_no_successor: Option<Box<dyn FnOnce() + Send + 'static>>,
+}
+
 /// The follow (90.2-34, G-90.2-4-WATCH): after a game launched without Steam has lost its leader process
 /// while GameLib did not kill it, this follows what took the game over, a Steam relaunch (the RunningAppID
 /// poller reports the appId, or pids appear under `install_folder`) or a launcher hand-off (the game's pids
@@ -644,8 +667,14 @@ impl FollowEnd {
 /// follow sends nothing. It runs on a thread named `steamlaunch-watch-<appId>` holding a [`Registrant`] for
 /// its whole life and napping in [`CANCEL_SLICE`] slices (D-19), so it signals nothing and holds no exit.
 ///
+/// A [`Handoff`] with a declared launcher and the launch process's stamp adds one look: when the claim and
+/// the install folder show nothing, the launcher's root is scanned too, and a process there that started at
+/// or after the launch process counts as the successor (an already-open launcher has an earlier stamp and
+/// never does). An owed needs-Steam notice is dropped when any successor shows inside the start window and
+/// is called once, before the follow's `done`, when the window ends with none.
+///
 /// `AlreadyWatching` (a watch for the appId is running, left in place) and `NotStarted` mean no follow runs
-/// and the caller owes the `done`.
+/// and the caller owes the `done` (and any notice it deferred into the [`Handoff`]).
 pub fn start_follow(
     ctx: &LaunchCtx,
     host: &WatchHost,
@@ -653,6 +682,7 @@ pub fn start_follow(
     install_folder: &str,
     kind: FollowKind,
     opts: WatchOptions,
+    handoff: Handoff,
 ) -> WatchStart {
     let clock = ctx.clock.clone();
     let now = clock.now_ms();
@@ -690,7 +720,7 @@ pub fn start_follow(
     let folder = install_folder.to_string();
     let spawned = std::thread::Builder::new()
         .name(format!("steamlaunch-watch-{name}"))
-        .spawn(move || watch.run_follow(registrant, &folder, kind));
+        .spawn(move || watch.run_follow(registrant, &folder, kind, handoff));
     if let Err(e) = spawned {
         log::warn!("SteamGame.follow: could not start for {app_id}: {e}");
         host.stop.watches.remove_if(app_id, &handle);
@@ -1078,14 +1108,33 @@ impl Watch {
 
     /// The follow's thread: [`Watch::follow`], then its one `done` (unless it was cancelled), then
     /// [`Watch::finish`]. The registrant is held until the thread ends.
-    fn run_follow(self: Arc<Self>, registrant: Registrant, folder: &str, kind: FollowKind) {
+    fn run_follow(
+        self: Arc<Self>,
+        registrant: Registrant,
+        folder: &str,
+        kind: FollowKind,
+        handoff: Handoff,
+    ) {
         log::info!(
             "SteamGame.follow: following appId {} after its launch process ended ({} look) under {folder}",
             self.app_id,
             kind.as_str()
         );
-        let ran =
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.follow(folder, kind)));
+        let launcher = handoff
+            .launcher
+            .as_ref()
+            .zip(handoff.after_stamp)
+            .map(|(l, stamp)| (l.name, l.root.as_str(), stamp));
+        if let Some((name, _, _)) = launcher {
+            log::info!(
+                "SteamGame.follow: appId {}: also looking for the {name}'s processes started after the launch",
+                self.app_id
+            );
+        }
+        let owes_notice = handoff.on_no_successor.is_some();
+        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.follow(folder, kind, launcher, owes_notice)
+        }));
         let end = match ran {
             Ok(end) => end,
             Err(_) => {
@@ -1101,6 +1150,13 @@ impl Watch {
             self.app_id,
             end.why()
         );
+        // The window ended with nothing seen: the early exit's needs-Steam notice is true after all, and
+        // it goes out before the `done`, as it did at the exit. Every other end drops it uncalled.
+        if end == FollowEnd::WindowEnded && !self.stopped() {
+            if let Some(notice) = handoff.on_no_successor {
+                notice();
+            }
+        }
         if end != FollowEnd::Cancelled {
             self.send_follow_done();
         }
@@ -1120,12 +1176,22 @@ impl Watch {
     }
 
     /// The follow loop. [`FollowKind::Early`] looks every `poll` until something shows up or the start
-    /// window ends; [`FollowKind::Late`] looks once at once. What shows up is the RunningAppID claim or a
-    /// stamped pid under `folder`; once seen, it is followed until `goneScans` looks in a row see neither.
-    fn follow(&self, folder: &str, kind: FollowKind) -> FollowEnd {
+    /// window ends; [`FollowKind::Late`] looks once at once. What shows up is the RunningAppID claim, a
+    /// stamped pid under `folder`, or (a declared `launcher`, `(name, root, after_stamp)`) a pid under the
+    /// launcher's root stamped at or after `after_stamp`; once seen, it is followed until `goneScans` looks
+    /// in a row see none of them. The launcher root is looked at only when the claim and the folder show
+    /// nothing.
+    fn follow(
+        &self,
+        folder: &str,
+        kind: FollowKind,
+        launcher: Option<(&'static str, &str, u64)>,
+        owes_notice: bool,
+    ) -> FollowEnd {
         let app_id = &self.app_id;
         let mut seen = false;
         let mut by_claim = false;
+        let mut by_launcher = false;
         let mut gone = 0u32;
         let mut fails = 0u32;
         let mut first = true;
@@ -1141,6 +1207,7 @@ impl Watch {
             }
             let mut pids = 0usize;
             let mut failed = false;
+            let mut launcher_look = false;
             if !claim {
                 match self.scan(folder) {
                     Ok(found) => {
@@ -1162,13 +1229,40 @@ impl Watch {
                 if self.stopped() {
                     return FollowEnd::Cancelled;
                 }
+                if let (false, 0, Some((_, root, after))) = (failed, pids, launcher) {
+                    match self.scan(root) {
+                        Ok(found) => {
+                            fails = 0;
+                            pids = found.iter().filter(|p| p.stamp >= after).count();
+                            launcher_look = pids > 0;
+                        }
+                        Err(e) => {
+                            fails += 1;
+                            failed = true;
+                            if self.stopped() {
+                                return FollowEnd::Cancelled;
+                            }
+                            if seen && fails >= self.opts.max_scan_failures {
+                                log::warn!("SteamGame.follow: appId {app_id}: {fails} consecutive scan failures ({e}); ending follow");
+                                return FollowEnd::ScanFailures;
+                            }
+                        }
+                    }
+                    if self.stopped() {
+                        return FollowEnd::Cancelled;
+                    }
+                }
             }
             if claim || pids > 0 {
                 gone = 0;
-                if !seen || by_claim != claim {
+                if !seen || by_claim != claim || by_launcher != launcher_look {
                     if claim {
                         log::info!(
                             "SteamGame.follow: appId {app_id}: Steam reports it running (RunningAppID); following"
+                        );
+                    } else if let (true, Some((name, _, _))) = (launcher_look, launcher) {
+                        log::info!(
+                            "SteamGame.follow: appId {app_id}: the {name} took the launch over ({pids} process(es) started after the launch); following"
                         );
                     } else {
                         log::info!(
@@ -1176,8 +1270,14 @@ impl Watch {
                         );
                     }
                 }
+                if !seen && owes_notice {
+                    log::info!(
+                        "SteamGame.follow: appId {app_id}: a successor took the launch over; no needs-Steam notice"
+                    );
+                }
                 seen = true;
                 by_claim = claim;
+                by_launcher = launcher_look;
                 continue;
             }
             if seen {
