@@ -23,3 +23,7 @@ the Rust message is the same text.
 
 Pass the source (`acf` or `pics`) into the sanitizer and name it in the message, keeping the word "traversal" that the
 error classifier keys on. Re-record the two `target-unsafe-*` cases.
+
+## Resolution 2026-12-07
+
+The message half landed in 90.3-01: the sanitizer takes an `InstalldirSource` and an ACF-sourced rejection says ACF (PICS text unchanged, "traversal" kept for the classifier). The install log line is here (90.3-06): `location_error_result` logs "rejected an unsafe installdir for appId N" with no source word, since the location message names it. Commit d4de4e409.

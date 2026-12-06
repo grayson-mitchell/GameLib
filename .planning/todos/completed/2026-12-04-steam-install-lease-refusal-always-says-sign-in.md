@@ -25,3 +25,7 @@ recorded by the 90.1-05 oracle) answer `gamelib:steam.download.error.notSignedIn
 Map the refusal word to its own copy: keep not-signed-in for `not-signed-in`, `token-absent`, `token-unreadable` and
 `logon-rejected`; give `shutting-down` no dialog (or a quiet abort) and `client-not-ready` the connection-dropped copy
 with Retry. Re-record the two affected goldens with the new answers.
+
+## Resolution 2026-12-07
+
+Fixed in 90.3-06 (todo 15). `result_for_refusal` (Rust) and `installResultForRefusal` (TS) now map the word: `not-signed-in`, `token-absent`, `token-unreadable` and `logon-rejected` keep the not-signed-in copy and carry `errorAction: signIn`; `client-not-ready` reads the connection-dropped copy with `errorAction: retry`; `shutting-down` ends quietly as `abort` with no dialog. All six `install_flow--lease-refused-*` goldens are re-recorded with `deltas.json` lines (the todo said two; the four sign-in cases changed too, by gaining the action). Commit ecc12e26d.

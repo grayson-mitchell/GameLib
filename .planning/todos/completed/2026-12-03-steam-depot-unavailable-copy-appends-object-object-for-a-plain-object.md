@@ -25,3 +25,7 @@ Recorded by the 90.1-06 oracle (`errors--classify-depot-unavailable-plain-object
 
 Append the detail only when there is a real message (an `Error` message or a string), and change the golden in a
 separate, recorded step.
+
+## Resolution 2026-12-07
+
+Fixed in 90.3-06 (todo 17). The depot branch of `classify_depot_error` appends ` ({text})` only when the thrown value carries a real message (an `Error` with a non-empty message, or a non-empty string); a plain object, a non-string value and `undefined` keep the rendered copy alone. `Thrown::text()` is untouched, since signature matching uses it. `errors--classify-depot-unavailable-plain-object` is re-recorded with a `deltas.json` line.

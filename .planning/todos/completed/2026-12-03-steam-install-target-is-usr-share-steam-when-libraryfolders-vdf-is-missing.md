@@ -27,3 +27,7 @@ Recorded by the 90.1-01 oracle (`install_location--target-missing-libraryfolders
 Add `/usr/share/steam` on Linux only, and filter by existence on every path (missing and malformed
 `libraryfolders.vdf` included), so the no-library case answers `LocationError::NoLibraries`. Then re-record the case.
 Also decide whether the system library should come before the user's `defaultSteamPath` at all.
+
+## Resolution 2026-12-07
+
+D-01. The location half landed in 90.3-01: a missing or unparsed `libraryfolders.vdf` is an empty library list on every OS, so the target answers `LocationError::NoLibraries`. The install copy is here (90.3-06): `location_error_result` maps `NoLibraries` to its own `steam.download.error.noLibrary` copy ("Your Steam library folder couldn't be found..."), never "Steam pre-download timed out". Unit-tested in `defects_903_install.rs`. Commit d4de4e409.

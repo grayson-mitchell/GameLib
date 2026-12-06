@@ -23,3 +23,7 @@ Recorded by the 90.1-06 oracle (`errors--classify-stalled-without-duration`) and
 ## If it ever matters
 
 Treat a missing duration as one minute (the `max(1, ...)` floor) and change the golden in a separate, recorded step.
+
+## Resolution 2026-12-07
+
+Fixed in 90.3-06 (todo 20). A stall marker with no `msSinceProgress` now counts one minute (the `max(1, ..)` floor) instead of NaN, so the singular copy reads "No download progress for 1 minute". `errors--classify-stalled-without-duration` is re-recorded (`count: 1`) with a `deltas.json` line.
