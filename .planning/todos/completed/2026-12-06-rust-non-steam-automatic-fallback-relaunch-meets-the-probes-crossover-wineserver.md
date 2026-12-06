@@ -1,17 +1,42 @@
 ---
 created: 2026-12-06T17:00:00.000Z
-title: "A legendary/nile/GOG relaunch on an automatic fallback engine can meet the pre-flight probe's CrossOver wineserver: the Rust RF1 stop covers only a healthy CrossOver selection"
+title: "A legendary/nile/GOG relaunch on an automatic fallback engine can meet the pre-flight probe's CrossOver wineserver: the Rust RF1 stop covers only a healthy CrossOver selection (RESOLVED 2026-12-06)"
 area: launch
+status: "RESOLVED 2026-12-06. Fixed in 9f3c298b6 (debug session rust-nonsteam-fallback-relaunch, .planning/debug/resolved/rust-nonsteam-fallback-relaunch.md). Not live-verified: an automatic fallback needs CrossOver expired or broken."
 files:
-  - src-tauri/crates/gamelib-engine/src/launch/step.rs (prepare_left_server_warm ~L491; its one call site ~L820 gates the RF1 kill_bottle_wineserver)
-  - src-tauri/crates/gamelib-engine/src/bottles/switch.rs (prepare_body: a same-engine launch returns prepared(false) at ~L566-578 with no kill; kill_previous ~L302 runs only on a real change)
-  - src-tauri/crates/gamelib-engine/tests/crossover_launch_shape.rs (the RF1 desk tests; the natural home for a RED case)
+  - src-tauri/crates/gamelib-engine/src/launch/step.rs (prepare_left_server_warm ~L491; its one call site ~L820 gates the RF1 kill_bottle_wineserver; FIXED in 9f3c298b6 by probe_left_server_for_fallback, OR-ed in at that call site; listed for reference only)
+  - src-tauri/crates/gamelib-engine/src/bottles/switch.rs (prepare_body: a same-engine launch returns prepared(false) at ~L566-578 with no kill; kill_previous ~L302 runs only on a real change; unchanged, reference only)
+  - src-tauri/crates/gamelib-engine/tests/crossover_launch_shape.rs (the RF1 desk tests; the RED/GREEN cases for this fix were added here in 9f3c298b6)
   - src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts (the Steam twin, fixed in 7806116fd: probeStartedStockServer)
 severity: medium
 platform: macos
 ready: code
 found_by: 'debug session steam-fallback-engine-relaunch (2026-12-06): the Steam bridge fix left this twin on purpose (Rust, other path).'
 ---
+
+## Resolution (2026-12-06)
+
+Debug session `rust-nonsteam-fallback-relaunch` (`.planning/debug/resolved/rust-nonsteam-fallback-relaunch.md`), fix commit
+`9f3c298b6`. Both Open questions are answered below; the suspicion held.
+
+- The fallback launch's wine prefix IS the bottle the probe names: `build_fallback_game_settings` sets
+  `winePrefix = bottle_dir(ctx, bottle_name)` for the same `bottle_name` the decision hands the probe as `CX_BOTTLE`. A new
+  test pins it (`a_fallback_launch_runs_in_the_bottle_the_probe_named`). The probe also runs for every Automatic or
+  CrossOver title on every launch; only a `pinned:` or `wine-manager:` override returns before it.
+- The fix is `probe_left_server_for_fallback` in `gamelib-engine/src/launch/step.rs`: true for a built-in selection over a
+  pre-flight that found CrossOver (Healthy, Expired or Broken, i.e. the probe ran), OR-ed with `prepare_left_server_warm`
+  at the one call site, so the existing `kill_bottle_wineserver` call covers it (still skipped while a game runs in the
+  bottle). Unlike the sketch above it does not use `!switched` or a `Prepared` outcome: the switch's DXVK-retry path answers
+  `switched` without any kill, and a DXVK failure on the built-in engine still launches. An override (no pre-flight) and
+  `cx-missing` stop nothing. No new spawn, task or exit work.
+- Seven new cases in `crossover_launch_shape.rs` plus a truth table in `step.rs`: RED at HEAD (3 of 17: Expired with the
+  marker already pinned, cx-broken, and a switch that answers `switched` and kills nothing), GREEN with the fix; the full
+  `cargo test -p gamelib-engine`, `cargo fmt --check` and `cargo clippy --all-targets` pass.
+- NOT live-verified: an automatic fallback needs CrossOver expired or broken, which cannot be arranged without damaging the
+  setup. The claim that a Staging client dies against the probe's server rests on the Steam-side hand experiment (same
+  binaries and prefix layout; not repeated on a legendary/nile/GOG bottle), the code reading and these tests. A
+  `pnpm tauri:dev` restart picks the Rust change up (gamelib-engine is compiled into the shell); no sidecar rebuild is
+  needed.
 
 ## Problem
 
