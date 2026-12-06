@@ -8,6 +8,7 @@ files:
 severity: minor
 platform: any
 ready: code
+status: "CLOSED 2026-12-06 as accepted trivia: one copy key is namespaced where its siblings are bare; the rendered text is the same with a catalog loaded. Reopen if it ever causes a real problem."
 ---
 
 ## Problem

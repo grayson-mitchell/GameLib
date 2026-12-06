@@ -49,3 +49,7 @@ Not covered: a game in a native macOS fullscreen Space. Record what happens ther
 ## Related
 
 `2026-11-01-quitting-gamelib-kills-a-hosted-bridge-session.md`. The raised main window is how the accidental close in that todo happens.
+
+## Resolution
+
+Operator confirmed the live gate passed on 2026-11-01: the invite picker now opens in its own window over the Mac-hosted game, and the GameLib main window no longer comes forward with it. No log excerpt or per-step breakdown was recorded with the confirmation. The native macOS fullscreen Space observation from the gate was not reported.

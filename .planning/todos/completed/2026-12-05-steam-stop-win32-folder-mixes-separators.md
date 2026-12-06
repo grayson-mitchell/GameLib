@@ -9,6 +9,7 @@ files:
 severity: minor
 platform: any
 ready: code
+status: "CLOSED 2026-12-06 as accepted trivia: the logged win32 install folder mixes separators; Windows path APIs and the CIM match accept it. Reopen if it ever causes a real problem."
 ---
 
 ## Problem

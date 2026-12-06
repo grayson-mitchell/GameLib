@@ -9,6 +9,7 @@ severity: minor
 platform: macos
 ready: live-gate
 found_by: "90.2-39 live gate item 3, observation 2026-12-06"
+status: "NO CHANGE 2026-12-06. Intended. The cleared selection is the in-memory, per-launch registry record (bottles/registry.rs:1-5), dropped by end_engine_launch on launcher exit (launch/step.rs:1062). reason=override is the removed record's own label (log_label, registry.rs:61): the launch used the stored pinned: override (decision/launch.rs:256). The stored per-game pin is untouched. gamelib.log pairs it: 20:14:54 uses ... reason=override, 20:17:09 selection cleared (was ... reason=override)."
 ---
 
 ## Problem

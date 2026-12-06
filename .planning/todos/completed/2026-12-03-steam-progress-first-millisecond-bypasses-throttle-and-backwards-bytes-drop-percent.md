@@ -8,6 +8,7 @@ files:
 severity: minor
 platform: any
 ready: code
+status: "CLOSED 2026-12-06 as accepted trivia: progress-throttle rough edges at the first millisecond and on backwards bytes; no user-visible effect. Reopen if it ever causes a real problem."
 ---
 
 ## Problem

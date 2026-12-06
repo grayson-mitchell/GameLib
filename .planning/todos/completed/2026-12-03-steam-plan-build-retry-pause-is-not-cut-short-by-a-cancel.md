@@ -8,6 +8,7 @@ files:
 severity: minor
 platform: any
 ready: code
+status: "CLOSED 2026-12-06 as accepted trivia: a cancel during the 500 ms retry pause is honoured at most 500 ms late. Reopen if it ever causes a real problem."
 ---
 
 ## Problem

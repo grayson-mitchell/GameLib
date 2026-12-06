@@ -8,6 +8,7 @@ files:
 severity: minor
 platform: any
 ready: code
+status: "CLOSED 2026-12-06 as accepted trivia: the failure summary repeats a lone run failure in its log line; log text only, no behavior effect. Reopen if it ever causes a real problem."
 ---
 
 ## Problem
