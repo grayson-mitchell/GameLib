@@ -20,37 +20,10 @@
         "openSession": null
       },
       "result": {
-        "targetSteamappsDir": "/usr/share/steam/steamapps",
-        "installdir": "Team Fortress 2"
+        "threw": "Error",
+        "message": "resolveSteamInstallTarget: no registered Steam libraries found for appId 440"
       },
-      "rust": [
-        {
-          "channel": "steamcm_anon_product_info",
-          "args": [
-            {
-              "apps": [
-                440
-              ],
-              "packages": [],
-              "inclTokens": true
-            }
-          ],
-          "reply": {
-            "ok": true,
-            "result": {
-              "apps": {
-                "440": {
-                  "appinfo": {
-                    "config": {
-                      "installdir": "Team Fortress 2"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      ],
+      "rust": [],
       "emits": [],
       "bus": [],
       "opens": [],

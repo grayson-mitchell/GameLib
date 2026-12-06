@@ -25,9 +25,8 @@ use serde_json::Value;
 use crate::ports::InstallCtx;
 use crate::select::js;
 
-/// The system Steam library `getSteamLibraries` always lists first. Kept only when
-/// `libraryfolders.vdf` parsed and the directory exists; listed unfiltered when the file is missing or
-/// does not parse (as the TypeScript does; a D-18 quirk).
+/// The distro-packaged system Steam library. Added by [`steam_libraries`] on Linux only, only when the
+/// directory exists, only after at least one `libraryfolders.vdf` library (D-01), and never twice.
 pub const SYSTEM_STEAM_LIBRARY: &str = "/usr/share/steam";
 
 /// `STEAM_PICS_TIMEOUT_MS`: the bound on one PICS read.
@@ -155,30 +154,51 @@ fn join_normalized(base: &str, child: &str) -> PathBuf {
     normalize_lexical(&Path::new(base).join(child))
 }
 
-/// `getSteamLibraries`: the system library, then every `libraryfolders.vdf` path, kept only where the
-/// directory exists. A `libraryfolders.vdf` that is missing or does not parse leaves the system library
-/// alone, unfiltered. `default_steam_path` is the `defaultSteamPath` setting; its `'` characters are
-/// dropped first, as the TypeScript does.
+/// `getSteamLibraries` (D-01): every `libraryfolders.vdf` path whose directory exists, in the file's
+/// order. A `libraryfolders.vdf` that is missing or does not parse is an empty list on every OS, so the
+/// install target answers `NoLibraries` rather than a directory the user never chose. On Linux the
+/// distro library [`SYSTEM_STEAM_LIBRARY`] follows the vdf's libraries when it exists (see
+/// [`with_system_library`]). `default_steam_path` is the `defaultSteamPath` setting; its `'` characters
+/// are dropped first, as the TypeScript does.
 pub fn steam_libraries(default_steam_path: &str) -> Vec<String> {
     let root = default_steam_path.replace('\'', "");
     let vdf = Path::new(&root)
         .join("steamapps")
         .join("libraryfolders.vdf");
-    let mut libraries = vec![SYSTEM_STEAM_LIBRARY.to_string()];
     let read = library::read_library_folders(&vdf);
     if !read.exists {
         log::debug!("Unable to load Steam Libraries, libraryfolders.vdf not found");
-        return libraries;
+        return Vec::new();
     }
     if !read.parsed {
-        return libraries;
+        return Vec::new();
     }
-    libraries.extend(read.paths);
+    let mut libraries = read.paths;
     libraries.retain(|path| Path::new(path).exists());
+    let system = (cfg!(target_os = "linux") && Path::new(SYSTEM_STEAM_LIBRARY).exists())
+        .then_some(SYSTEM_STEAM_LIBRARY);
+    with_system_library(libraries, system)
+}
+
+/// Appends `system` to `libraries` (D-01): last, only when `libraries` is not empty (so it is never the
+/// primary library by accident) and does not already hold it (compared after [`normalize_lexical`]; the
+/// vdf's own order is kept). `None` adds nothing.
+pub(crate) fn with_system_library(mut libraries: Vec<String>, system: Option<&str>) -> Vec<String> {
+    let Some(system) = system else {
+        return libraries;
+    };
+    let wanted = normalize_lexical(Path::new(system));
+    let present = libraries
+        .iter()
+        .any(|path| normalize_lexical(Path::new(path)) == wanted);
+    if !libraries.is_empty() && !present {
+        libraries.push(system.to_string());
+    }
     libraries
 }
 
-/// `listSteamLibraryTargets`: every registered library, primary (the first) first.
+/// `listSteamLibraryTargets`: every registered library, primary (the first) first. Empty when no
+/// `libraryfolders.vdf` library exists (D-01), so the primary is always a library the vdf names.
 pub fn list_steam_library_targets(default_steam_path: &str) -> Vec<SteamLibraryTarget> {
     steam_libraries(default_steam_path)
         .into_iter()
@@ -280,16 +300,47 @@ fn is_reserved_windows_stem(candidate: &str) -> bool {
         })
 }
 
+/// Where an installdir candidate was read from: PICS, or the target library's own ACF. Only the wording
+/// of a rejection differs; both are as untrusted as each other (T-pym-01).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InstalldirSource {
+    Pics,
+    Acf,
+}
+
+impl InstalldirSource {
+    /// The start of a rejection message, up to the candidate.
+    fn rejection_prefix(self) -> &'static str {
+        match self {
+            InstalldirSource::Pics => "SteamGame: rejected unsafe PICS installdir",
+            InstalldirSource::Acf => "SteamGame: rejected unsafe ACF installdir",
+        }
+    }
+}
+
 /// `sanitizeInstalldir`: an absent or blank candidate is [`fallback_installdir_for`] (logged, never an
 /// error); a denylisted candidate, or one that does not stay a single directory under
 /// `<steamapps>/common`, is an [`UnsafeInstalldir`]; anything else passes unchanged. Pure path
 /// arithmetic: no file is touched. `steamapps_dir` is where the candidate would land; the containment
-/// rule needs no more of it than that the candidate is one plain name beneath it.
+/// rule needs no more of it than that the candidate is one plain name beneath it. The PICS-sourced
+/// form of [`sanitize_installdir_from`].
 pub fn sanitize_installdir(
+    candidate: Option<&str>,
+    app_id: &str,
+    steamapps_dir: &Path,
+) -> Result<String, UnsafeInstalldir> {
+    sanitize_installdir_from(InstalldirSource::Pics, candidate, app_id, steamapps_dir)
+}
+
+/// [`sanitize_installdir`] naming where the candidate came from in a rejection message. The PICS text
+/// is the recorded one byte for byte; the ACF text says `ACF`. Both keep "traversal".
+pub fn sanitize_installdir_from(
+    source: InstalldirSource,
     candidate: Option<&str>,
     app_id: &str,
     _steamapps_dir: &Path,
 ) -> Result<String, UnsafeInstalldir> {
+    let prefix = source.rejection_prefix();
     let fallback = fallback_installdir_for(app_id);
     let Some(candidate) = candidate.filter(|c| !js::trim(c).is_empty()) else {
         log::warn!("SteamGame: PICS returned no usable installdir for appId {app_id} (absent or blank), using fallback \"{fallback}\"");
@@ -298,7 +349,7 @@ pub fn sanitize_installdir(
     if is_denylisted(candidate) {
         return Err(UnsafeInstalldir {
             message: format!(
-                "SteamGame: rejected unsafe PICS installdir \"{candidate}\" for appId {app_id} (denylisted shape — traversal/separator/dot/control-char/colon/quote)"
+                "{prefix} \"{candidate}\" for appId {app_id} (denylisted shape — traversal/separator/dot/control-char/colon/quote)"
             ),
         });
     }
@@ -311,7 +362,7 @@ pub fn sanitize_installdir(
     if !contained {
         return Err(UnsafeInstalldir {
             message: format!(
-                "SteamGame: rejected unsafe PICS installdir \"{candidate}\" for appId {app_id} (traversal — escapes the install root)"
+                "{prefix} \"{candidate}\" for appId {app_id} (traversal — escapes the install root)"
             ),
         });
     }
@@ -441,7 +492,13 @@ pub fn resolve_steam_install_target(
         if using_acf { "acf" } else { "pics" }
     );
     let installdir_fallback_used = candidate.as_deref().is_none_or(|c| js::trim(c).is_empty());
-    let installdir = sanitize_installdir(candidate.as_deref(), app_id, &target.steamapps_dir)?;
+    let source = if using_acf {
+        InstalldirSource::Acf
+    } else {
+        InstalldirSource::Pics
+    };
+    let installdir =
+        sanitize_installdir_from(source, candidate.as_deref(), app_id, &target.steamapps_dir)?;
     Ok(InstallTarget {
         target_steamapps_dir: target.steamapps_dir.clone(),
         installdir,
@@ -480,16 +537,15 @@ fn acf_path(steamapps_dir: &Path, app_id: &str) -> std::path::PathBuf {
     steamapps_dir.join(format!("appmanifest_{app_id}.acf"))
 }
 
-/// `readAcfInstalledDepots`: `None` when the app id is not numeric or the ACF does not exist. A depot
-/// whose id or manifest gid is not a digit string is skipped (WR-05); a size that is not one reads
-/// `"0"`. An ACF that exists but does not parse answers no buildid and no depots, not `None` (as the
-/// TypeScript does; a D-18 quirk).
+/// `readAcfInstalledDepots`: `None` when the app id is not numeric, the ACF does not exist, or it exists
+/// but does not parse (cannot tell, never an install with no depots). A depot whose id or manifest gid is
+/// not a digit string is skipped (WR-05); a size that is not one reads `"0"`.
 pub fn read_acf_installed_depots(steamapps_dir: &Path, app_id: &str) -> Option<AcfInstalledDepots> {
     if !js::is_digits(app_id) {
         return None;
     }
     let read = acf::read_acf(&acf_path(steamapps_dir, app_id));
-    if !read.exists {
+    if !read.exists || !read.parsed {
         return None;
     }
     let record = read.record;
@@ -550,6 +606,41 @@ mod tests {
         ] {
             assert!(!is_denylisted(name), "{name} is an ordinary name");
         }
+    }
+
+    #[test]
+    fn the_system_library_is_never_the_primary_by_accident() {
+        let sys = Some(SYSTEM_STEAM_LIBRARY);
+        assert_eq!(with_system_library(vec![], sys), Vec::<String>::new());
+        assert_eq!(
+            with_system_library(vec!["/home/u/.local/share/Steam".into()], sys),
+            ["/home/u/.local/share/Steam", "/usr/share/steam"]
+        );
+        assert_eq!(
+            with_system_library(vec!["/usr/share/steam".into(), "/mnt/lib".into()], sys),
+            ["/usr/share/steam", "/mnt/lib"]
+        );
+        assert_eq!(
+            with_system_library(vec!["/usr/share/steam/".into(), "/mnt/lib".into()], sys),
+            ["/usr/share/steam/", "/mnt/lib"]
+        );
+        assert_eq!(
+            with_system_library(vec!["/mnt/lib".into()], None),
+            ["/mnt/lib"]
+        );
+    }
+
+    #[test]
+    fn an_acf_sourced_rejection_names_acf_and_a_pics_one_keeps_its_text() {
+        let dir = Path::new("/s/steamapps");
+        let acf = sanitize_installdir_from(InstalldirSource::Acf, Some(".."), "440", dir)
+            .unwrap_err()
+            .message;
+        assert!(acf.contains("rejected unsafe ACF installdir") && acf.contains("traversal"));
+        let pics = sanitize_installdir(Some(".."), "440", dir)
+            .unwrap_err()
+            .message;
+        assert!(pics.contains("rejected unsafe PICS installdir") && pics.contains("traversal"));
     }
 
     #[test]

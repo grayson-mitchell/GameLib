@@ -24,7 +24,7 @@
       },
       "result": {
         "threw": "UnsafeInstalldirError",
-        "message": "SteamGame: rejected unsafe PICS installdir \"..\" for appId 440 (denylisted shape — traversal/separator/dot/control-char/colon/quote)"
+        "message": "SteamGame: rejected unsafe ACF installdir \"..\" for appId 440 (denylisted shape — traversal/separator/dot/control-char/colon/quote)"
       },
       "rust": [],
       "emits": [],

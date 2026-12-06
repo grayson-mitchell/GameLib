@@ -1,4 +1,7 @@
 {
   "install_location--sanitize-safe-names": "90.3-01 (todo 12). The `a..b` step now answers the name unchanged: a `..` inside a contained name is accepted. Only the double-dot substring rule was removed; the sanitize-unsafe-traversal case (`..`, `../x` and friends) is unchanged and still rejects.",
-  "install_location--sanitize-unsafe-reserved-windows-name": "90.3-01 (todo 13). Renamed from install_location--sanitize-reserved-windows-name so the four rejections count under the unsafe guard. CON, nul, COM1 and LPT1.txt are now rejected with the denylist message (the recorded TypeScript accepted all four)."
+  "install_location--sanitize-unsafe-reserved-windows-name": "90.3-01 (todo 13). Renamed from install_location--sanitize-reserved-windows-name so the four rejections count under the unsafe guard. CON, nul, COM1 and LPT1.txt are now rejected with the denylist message (the recorded TypeScript accepted all four).",
+  "install_location--target-missing-libraryfolders": "90.3-01 (todo 1, D-01). With no libraryfolders.vdf there is no library: the target answers NoLibraries (a plain Error) and PICS is never asked, instead of /usr/share/steam/steamapps. The recorded TypeScript listed the system library unfiltered.",
+  "install_location--acf-installed-depots-malformed": "90.3-01 (todo 7). An ACF that exists but does not parse answers null (cannot tell), not an install with no depots. The recorded TypeScript answered {installedDepots: []}.",
+  "install_location--target-unsafe-from-acf": "90.3-01 (todo 19). An unsafe installdir read from the target library's ACF is rejected with a message naming ACF, not PICS. Still UnsafeInstalldirError and still contains traversal."
 }
