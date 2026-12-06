@@ -2,8 +2,9 @@
 //! replayed against `tests/fixtures/golden/refresh`.
 //!
 //! One call runs the whole Refresh in Rust. It consumes the one-shot logon grant as its first statement
-//! (Pitfall 2), leases a CM session through [`SessionPolicy`], emits `steamSyncStatus` in the TypeScript order,
-//! asks the CM for the owned library ([`CmPort::refresh`]), applies the answer (the library through [`OwnerPort`],
+//! (Pitfall 2), leases a CM session through [`SessionPolicy`], emits `steamSyncStatus` in the TypeScript order
+//! (but `syncing` at most once per Refresh: the TypeScript repeated it when a Mac Steam attempt fell back to the CM
+//! path, quick 261206-kqw), asks the CM for the owned library ([`CmPort::refresh`]), applies the answer (the library through [`OwnerPort`],
 //! then the `steam_metadata` entries through [`apply_metadata_updates`]) and answers `{exec, bridgeAppIds}`. Every
 //! ending answers that, with `exec` an object (quick 261205-402).
 //!
@@ -211,6 +212,23 @@ struct Built {
     sent: Json,
 }
 
+/// What a Mac Steam attempt that fell back leaves for the CM path (quick 261206-kqw): the work it already did, so
+/// the CM attempt does not do it again. Threaded explicitly from [`Run::mac_source`] to [`Run::sync_cm`], never held
+/// on [`Run`]: the shell awaits this future on tokio, and a plain value keeps it `Send`.
+#[derive(Default)]
+struct Carry {
+    /// `steamSyncStatus` `syncing` is already out, so the CM attempt does not emit it again.
+    syncing: bool,
+}
+
+/// How the Mac Steam gate ended.
+enum MacSource {
+    /// A finished Refresh.
+    Finished(RefreshOutcome),
+    /// Continue down the CM path, with what the Mac attempt did.
+    Fallback(Carry),
+}
+
 /// What a CM call came back as.
 enum CmCall {
     Reply(Value),
@@ -246,22 +264,23 @@ impl Run<'_> {
         // No grant: reuse a session that is already open, or defer. A Refresh nobody asked for never logs on.
         let Some(grant) = grant else {
             return match self.svc.policy.acquire_open(USER_REFRESH).await {
-                Some(lease) => self.with_lease(lease).await,
+                Some(lease) => self.with_lease(lease, Carry::default()).await,
                 None => self.deferred().await,
             };
         };
         // D-14: the running Mac Steam client's own owned set first. No lease and no logon, so it cannot sign
         // Friends out. No grant means no attempt.
-        if let Some(outcome) = self.mac_source().await {
-            return outcome;
-        }
+        let carry = match self.mac_source().await {
+            MacSource::Finished(outcome) => return outcome,
+            MacSource::Fallback(carry) => carry,
+        };
         // An inferred store-exit refresh acquires as a plain 'user-refresh' (quick 261114-aqa).
         let reason = match grant {
             RefreshLogonGrant::StoreExit => USER_REFRESH,
             other => other.as_str(),
         };
         match self.svc.policy.acquire(reason).await {
-            AcquireReply::Granted(lease) => self.with_lease(lease).await,
+            AcquireReply::Granted(lease) => self.with_lease(lease, carry).await,
             AcquireReply::Refused(refusal) => self.refused(refusal).await,
         }
     }
@@ -304,27 +323,35 @@ impl Run<'_> {
         done(exec, Vec::new())
     }
 
-    /// `tryMacSteamRefresh`'s gate and its fallback: `Some` is a finished Refresh, `None` means continue down the
-    /// CM path. An apply failure is a finished Refresh answering `sync-failed`, not a fallback: Mac Steam's owned set
-    /// arrived and the write failed, and the CM path would fail on the same write after paying for a signed-in logon.
-    async fn mac_source(&self) -> Option<RefreshOutcome> {
+    /// `tryMacSteamRefresh`'s gate and its fallback. [`MacSource::Finished`] is a finished Refresh;
+    /// [`MacSource::Fallback`] means continue down the CM path, and its [`Carry`] says what the Mac attempt already
+    /// did. The three gates that never start an attempt (not a Mac or the path is off, no helper, no persisted
+    /// SteamID) carry nothing; any fallback out of [`Run::try_mac`] carries that `syncing` went out. An apply
+    /// failure is a finished Refresh answering `sync-failed`, not a fallback: Mac Steam's owned set arrived and the
+    /// write failed, and the CM path would fail on the same write after paying for a signed-in logon.
+    async fn mac_source(&self) -> MacSource {
         let host = &self.svc.host;
         if !(host.is_mac && host.mac_path_enabled) {
-            return None;
+            return MacSource::Fallback(Carry::default());
         }
-        let helper = host.helper_path.as_deref()?;
-        let steam_id = self.svc.policy.persisted_steam_id64()?;
+        let Some(helper) = host.helper_path.as_deref() else {
+            return MacSource::Fallback(Carry::default());
+        };
+        let Some(steam_id) = self.svc.policy.persisted_steam_id64() else {
+            return MacSource::Fallback(Carry::default());
+        };
         match self.try_mac(helper, &steam_id).await {
-            Ok(exec) => Some(done(exec, Vec::new())),
+            Ok(exec) => MacSource::Finished(done(exec, Vec::new())),
             Err(reason) => {
                 log::info!("Steam Refresh: Mac Steam path unavailable ({reason}), using CM");
-                None
+                MacSource::Fallback(Carry { syncing: true })
             }
         }
     }
 
     /// One Refresh from the running Mac Steam client. `Ok(exec)` is a finished Refresh (synced, stopped, or
-    /// `sync-failed` after an apply failure), `Err(reason)` is a fallback.
+    /// `sync-failed` after an apply failure), `Err(reason)` is a fallback. Its first statement emits `syncing`, so
+    /// every fallback has already sent it and the CM attempt must not (quick 261206-kqw).
     /// The bridge backfill the CM path runs is not run here: it needs a token-bearing PICS read on a signed-in
     /// lease and this path holds none, so a missing target is resolved at launch instead.
     async fn try_mac(&self, helper_path: &str, steam_id: &str) -> Result<ExecResult, String> {
@@ -364,20 +391,23 @@ impl Run<'_> {
     }
 
     /// Runs the Refresh on `lease` and lets it go, whatever the outcome (the TypeScript `finally`).
-    async fn with_lease(&self, lease: LeaseGrant) -> RefreshOutcome {
-        let result = self.sync_cm(&lease).await;
+    async fn with_lease(&self, lease: LeaseGrant, carry: Carry) -> RefreshOutcome {
+        let result = self.sync_cm(&lease, carry).await;
         self.svc.policy.release(lease.lease_id).await;
         result
     }
 
-    async fn sync_cm(&self, lease: &LeaseGrant) -> RefreshOutcome {
+    async fn sync_cm(&self, lease: &LeaseGrant, carry: Carry) -> RefreshOutcome {
         if lease.steam_id.is_empty() {
             log::warn!("Steam client not ready (no steamID), skipping library refresh");
             self.reconcile(ReconcileKind::RestoreLocal).await;
             return done(self.failed("client-not-ready", None), Vec::new());
         }
-        // 34.15 D-06/D-07: 'syncing' only once a usable lease exists.
-        self.status(json!({ "status": "syncing" }));
+        // 34.15 D-06/D-07: 'syncing' only once a usable lease exists, or it went out earlier, when the Mac Steam
+        // attempt began. One per Refresh (quick 261206-kqw).
+        if !carry.syncing {
+            self.status(json!({ "status": "syncing" }));
+        }
         let built = match self.build_inputs() {
             Ok(built) => built,
             Err(err) => return done(self.sync_failed(err), Vec::new()),
