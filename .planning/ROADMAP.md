@@ -1488,7 +1488,7 @@ Source todos (`.planning/todos/pending/`):
 - Copy and refusals: `2026-12-04-steam-install-lease-refusal-always-says-sign-in`, `2026-12-04-steam-update-prompt-offers-update-now-for-an-update-already-queued`, `2026-12-03-steam-depot-unavailable-copy-appends-object-object-for-a-plain-object`, `2026-12-04-steam-update-size-error-is-untranslated-english-with-the-raw-refusal-word`, `2026-12-03-steam-unsafe-installdir-message-says-pics-for-an-acf-candidate`, `2026-12-03-steam-stall-copy-without-a-duration-reads-no-progress-for-minutes`
 - Launch and library state: `2026-12-06-missing-launch-script-blocks-launch-with-a-vague-error`, `2026-12-05-steam-watch-posix-already-running-at-play-is-never-tracked`, `2026-12-05-amazon-install-shows-not-installed-until-the-game-page-is-reopened`
 
-Plans (3 waves; planned 2026-12-06 with user decisions D-01..D-07):
+Plans (4 waves; planned 2026-12-06 with user decisions D-01..D-07):
 
 **Wave 1**
 - [ ] 90.3-01-PLAN.md — install target and installdir: D-01 library list, unparsed ACF reads as unknown, `a..b` accepted, reserved device names rejected, ACF wording (todos 1 location half, 7, 12, 13, 19 message half)
@@ -1503,6 +1503,8 @@ Plans (3 waves; planned 2026-12-06 with user decisions D-01..D-07):
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 90.3-08-PLAN.md — the 12 new keys in the English catalogue, presence baseline, phase gate
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 90.3-09-PLAN.md — posix watch tracks a game already running at Play (todo 22; D-05 precondition: the 90.2 gap round for G-90.2-4-WATCH has landed)
 - [ ] 90.3-10-PLAN.md — Amazon stale installed state: diagnostics, then the operator's Windows live run (todo 23; D-06, not autonomous)
 
