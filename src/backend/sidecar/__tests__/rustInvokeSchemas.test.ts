@@ -170,7 +170,9 @@ describe('rustInvokeArgs', () => {
     // Phase 90.2 plan 26 task 2 (2026-12-05): 254 -> 250, steamlib_resume, steamlib_update_needs_pics, steamlib_update_observe
     // and steamsvc_ensure_client_ready (the rest of the 90.1 deferred sweep).
     // Quick 261204-l6w (merged in 90.2-28): 250 -> 251, launch_games_list.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(251)
+    // a4348dad2 (bridge reap, 2026-12-06): 251 -> 252, engine_bottle_reap_survivors; the count was not bumped there, so the
+    // 90.2-38 clean-worktree proof caught it.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(252)
   })
 
   it('parses the store-embed wire fixtures', () => {
