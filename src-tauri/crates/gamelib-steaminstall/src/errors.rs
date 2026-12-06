@@ -85,6 +85,17 @@ impl Thrown {
         }
     }
 
+    /// Whether the thrown value carries a message a user can read: an `Error` with a non-empty message, or a
+    /// non-empty string. Only the depot branch's appended detail asks (90.3-06, todo 17); [`Thrown::text`] is
+    /// untouched because the classifier also matches signatures against it.
+    fn has_real_message(&self) -> bool {
+        match self {
+            Thrown::Text(s) => !s.is_empty(),
+            Thrown::Error { message, .. } => !message.is_empty(),
+            Thrown::Object(_) | Thrown::Value(_) | Thrown::Undefined => false,
+        }
+    }
+
     /// `errorText`: the string, the `Error`'s message, or `String(err)`.
     pub fn text(&self) -> String {
         match self {
@@ -400,8 +411,14 @@ pub fn classify_depot_error(err: &Thrown, catalog: &Catalog) -> ClassifiedError 
             DEPOT_UNAVAILABLE
         };
         let mut out = classified(copy, None, catalog);
-        // Composed outside `t`, as the TS did, so the depot context survives any catalog.
-        out.message = format!("{} ({text})", out.rendered);
+        // Composed outside `t`, as the TS did, so the depot context survives any catalog. 90.3-06 (todo 17):
+        // only a thrown value that carries a real message adds its detail; a plain object, a non-string value
+        // and `undefined` have none, and their text is `[object Object]` or `undefined`, not a message.
+        out.message = if err.has_real_message() {
+            format!("{} ({text})", out.rendered)
+        } else {
+            out.rendered.clone()
+        };
         return out;
     }
     if contains_ci(&text, "no authenticated Steam CM connection") {
@@ -420,12 +437,12 @@ pub fn classify_depot_error(err: &Thrown, catalog: &Catalog) -> ClassifiedError 
         return classified(DECODE_FAILED, None, catalog);
     }
     if is_stall_error(err) {
-        // `Math.max(1, Math.round(msSinceProgress / 60000))`; a missing duration is NaN, written null.
+        // `Math.max(1, Math.round(msSinceProgress / 60000))`. 90.3-06 (todo 20): a missing duration is the
+        // one-minute floor, not the TS's NaN (which rendered as an empty number).
         let minutes = err
             .prop("msSinceProgress")
             .and_then(Value::as_f64)
-            .map(|ms| js_round(ms / 60_000.0).max(1.0))
-            .unwrap_or(f64::NAN);
+            .map_or(1.0, |ms| js_round(ms / 60_000.0).max(1.0));
         let mut params = Map::new();
         params.insert("count".into(), js_number(minutes));
         params.insert("defaultValue_one".into(), json!(STALLED_DEFAULT_ONE));
@@ -710,6 +727,61 @@ mod tests {
         assert_eq!(
             eight.message,
             "No download progress for 8 minutes \u{2014} the install was stopped"
+        );
+    }
+
+    /// A thrown value with a terminal EResult property and the given message (`None`: a plain object).
+    fn depot_thrown(message: Option<&str>) -> Thrown {
+        let mut props = Map::new();
+        props.insert("eresult".into(), json!(9));
+        match message {
+            Some(m) => Thrown::Error {
+                message: m.to_string(),
+                props,
+            },
+            None => Thrown::Object(props),
+        }
+    }
+
+    #[test]
+    fn a_depot_error_with_no_real_message_shows_no_bracketed_detail() {
+        let catalog = Catalog::default();
+        for thrown in [depot_thrown(None), depot_thrown(Some(""))] {
+            let out = classify_depot_error(&thrown, &catalog);
+            assert_eq!(out.classified_key, DEPOT_UNAVAILABLE.classified_key);
+            assert_eq!(out.message, out.rendered, "no suffix for {thrown:?}");
+            assert!(!out.message.contains("[object Object]"));
+        }
+        assert!(!Thrown::Undefined.has_real_message());
+        assert!(!Thrown::Value(json!(42)).has_real_message());
+    }
+
+    #[test]
+    fn a_depot_error_with_a_real_message_still_appends_it() {
+        let catalog = Catalog::default();
+        let out = classify_depot_error(&depot_thrown(Some("PICS said no")), &catalog);
+        assert_eq!(out.message, format!("{} (PICS said no)", out.rendered));
+        assert!(Thrown::Text("boom".into()).has_real_message());
+        // `text()` is the classifier's signature-matching view and keeps its `[object Object]` form.
+        assert_eq!(depot_thrown(None).text(), "[object Object]");
+    }
+
+    #[test]
+    fn a_stall_with_no_duration_reads_one_minute() {
+        let mut props = Map::new();
+        props.insert("isStall".into(), Value::Bool(true));
+        let thrown = Thrown::Error {
+            message: "stalled".into(),
+            props,
+        };
+        let out = classify_depot_error(&thrown, &Catalog::default());
+        assert_eq!(
+            out.params.as_ref().and_then(|p| p.get("count")),
+            Some(&json!(1))
+        );
+        assert_eq!(
+            out.message,
+            "No download progress for 1 minute \u{2014} the install was stopped"
         );
     }
 }

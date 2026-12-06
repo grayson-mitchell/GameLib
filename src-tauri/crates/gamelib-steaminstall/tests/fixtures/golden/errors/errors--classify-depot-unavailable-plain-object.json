@@ -25,7 +25,7 @@
         "rendered": "steam.download.error.depotUnavailable",
         "action": "none",
         "classifiedKey": "steam.download.error.depotUnavailable",
-        "message": "steam.download.error.depotUnavailable ([object Object])"
+        "message": "steam.download.error.depotUnavailable"
       },
       "rust": [],
       "emits": [],
@@ -53,7 +53,7 @@
         "rendered": "steam.download.error.depotBlocked",
         "action": "none",
         "classifiedKey": "steam.download.error.depotBlocked",
-        "message": "steam.download.error.depotBlocked ([object Object])"
+        "message": "steam.download.error.depotBlocked"
       },
       "rust": [],
       "emits": [],

@@ -23,7 +23,7 @@
         "key": "gamelib:box.error.install.stalled",
         "default": "No download progress for {{count}} minutes — the install was stopped",
         "params": {
-          "count": null,
+          "count": 1,
           "defaultValue_one": "No download progress for {{count}} minute — the install was stopped"
         },
         "rendered": "gamelib:box.error.install.stalled",
