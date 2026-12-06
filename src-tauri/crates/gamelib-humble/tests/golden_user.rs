@@ -43,7 +43,9 @@ use gamelib_humble::ctx::{
 use gamelib_humble::dispatch;
 use gamelib_humble::http::{Http, HttpError, HttpFuture, Replay, Request};
 use gamelib_humble::secrets::{CacheState, HumbleSecretSource, HumbleSecrets, HumbleSlot};
-use gamelib_humble::user::probe::{probe_session, ProbeTrigger};
+use gamelib_humble::stores::load_config;
+use gamelib_humble::user::probe::{probe_session, ProbeOutcome, ProbeTrigger};
+use gamelib_humble::user::sign_in::{apply_verdict, note_signed_in};
 use gamelib_store::host::StoreHost;
 use gamelib_testutil::FakeHome;
 use serde::Deserialize;
@@ -154,6 +156,28 @@ struct Case {
     state_after: BTreeMap<String, Bytes>,
     #[serde(rename = "keyringAfter")]
     keyring_after: BTreeMap<String, String>,
+}
+
+/// A verdict golden: `applySignInVerdict`'s Humble arm over a stored account.
+#[derive(Deserialize)]
+struct VerdictCase {
+    input: VerdictInput,
+    result: String,
+    pushes: Vec<RecordedPush>,
+    logs: Vec<String>,
+    #[serde(rename = "expiredAfter")]
+    expired_after: Value,
+    #[serde(rename = "stateBefore")]
+    state_before: BTreeMap<String, Bytes>,
+    #[serde(rename = "stateAfter")]
+    state_after: BTreeMap<String, Bytes>,
+}
+
+#[derive(Deserialize)]
+struct VerdictInput {
+    outcome: String,
+    #[serde(rename = "epochMoves")]
+    epoch_moves: bool,
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1101,11 +1125,14 @@ async fn replay_ending(
     let recorded_warns =
         case.logs.iter().filter(|l| l.level == "warn").count() + usize::from(end_with_token);
     let text = locked(&lines.0).clone();
-    // The secret owner's own warnings (a keyring delete or write that failed) are written through its
-    // own logger in the TS, which this oracle's log list does not capture.
+    // The secret owner's per-call failure lines (a keyring read, write or delete that failed) are written
+    // through its own logger in the TS, which this oracle's log list does not capture; its "memoized"
+    // line is captured, so it counts.
     let warns = text
         .iter()
-        .filter(|l| l.starts_with("warn ") && !l.starts_with("warn secret "))
+        .filter(|l| {
+            l.starts_with("warn ") && !(l.starts_with("warn secret ") && !l.contains("memoized"))
+        })
         .count();
     if warns != recorded_warns {
         failures.push(format!(
@@ -1180,9 +1207,9 @@ fn run_paused<F: std::future::Future>(future: F) -> F::Output {
         .block_on(future)
 }
 
-/// The goldens this build replays through the scripted window: the login watch and disconnect.
+/// Every golden but the verdict ones, which have their own shape and replay ([`replay_verdict`]).
 fn is_runnable(id: &str) -> bool {
-    id.starts_with("login-") || id.starts_with("disconnect-")
+    !id.starts_with("verdict-")
 }
 
 #[test]
@@ -1248,4 +1275,147 @@ fn a_cancelled_shutdown_token_ends_a_running_watch_and_closes_its_window() {
         );
         assert_eq!(case.result, Some(json!({ "status": "waiting" })), "{id}");
     }
+}
+
+/// One verdict golden: the epoch captured, a sign-in landing in between when the case says so, the
+/// verdict applied, and everything the TS recorded compared (result word, pushes, the one log line, the
+/// flag, and the config file's bytes).
+fn replay_verdict(id: &str) -> Vec<String> {
+    let text = fs::read_to_string(fixtures().join(format!("golden/user/{id}.json"))).unwrap();
+    let case: VerdictCase = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
+    let mut failures = Vec::new();
+    let home = FakeHome::new("humble-verdict-golden-");
+    write_state(&home, &case.state_before);
+
+    let activity = Arc::new(Activity::default());
+    let lines = Arc::new(Lines::default());
+    let emitter = Arc::new(RecordingEmitter {
+        events: Mutex::new(Vec::new()),
+        activity: Arc::clone(&activity),
+    });
+    let ctx = HumbleCtx::new(
+        Arc::new(StoreHost::new()),
+        home.root().to_path_buf(),
+        Arc::new(TestClock),
+        Platform::Linux,
+        Shutdown::new(),
+        Arc::new(gamelib_humble::http::NoHttp),
+    )
+    .with_emitter(emitter.clone())
+    .with_log(Arc::new(RecordingLog {
+        lines: Arc::clone(&lines),
+        activity,
+    }));
+
+    let outcome = match case.input.outcome.as_str() {
+        "expired" => ProbeOutcome::Expired,
+        "healthy" => ProbeOutcome::Healthy,
+        "unknown" => ProbeOutcome::Unknown,
+        other => panic!("{id}: an unknown outcome {other}"),
+    };
+    let epoch = ctx.sign_in.capture();
+    if case.input.epoch_moves {
+        note_signed_in(&ctx);
+    }
+    let result = apply_verdict(&ctx, outcome, epoch);
+
+    if result.word() != case.result {
+        failures.push(format!(
+            "{id}: verdict {} where the TS recorded {}",
+            result.word(),
+            case.result
+        ));
+    }
+    let pushes: Vec<(String, Value)> = locked(&emitter.events).clone();
+    let want: Vec<(String, Value)> = case
+        .pushes
+        .iter()
+        .map(|p| (p.channel.clone(), p.payload.clone()))
+        .collect();
+    if pushes != want {
+        failures.push(format!(
+            "{id}: pushes {pushes:?} where the TS pushed {want:?}"
+        ));
+    }
+    let info: Vec<String> = locked(&lines.0)
+        .iter()
+        .filter_map(|l| l.strip_prefix("info ").map(str::to_string))
+        .collect();
+    if info != case.logs {
+        failures.push(format!(
+            "{id}: log lines {info:?} where the TS wrote {:?}",
+            case.logs
+        ));
+    }
+    let expired = load_config(&ctx).ok().and_then(|c| c.expired);
+    let expired_json = match expired {
+        Some(flag) => Value::Bool(flag),
+        None => Value::Null,
+    };
+    if expired_json != case.expired_after {
+        failures.push(format!(
+            "{id}: expired is {expired_json} where the TS left {}",
+            case.expired_after
+        ));
+    }
+    for (rel, want) in &case.state_after {
+        match read_state(&home, rel) {
+            Some(have) if have == want.utf8 => {}
+            Some(_) => failures.push(format!("{id}: {rel} differs from the TS's bytes")),
+            None => failures.push(format!("{id}: {rel} is missing")),
+        }
+    }
+    failures
+}
+
+/// The fixed clock a verdict case runs on (no verdict reads time).
+struct TestClock;
+
+impl Clock for TestClock {
+    fn now_ms(&self) -> u64 {
+        BASE_MS
+    }
+}
+
+/// Every golden of the slice replays: the 60 flows through the scripted window and the ten verdicts.
+/// The count is the manifest's, so a truncated set cannot pass.
+#[test]
+fn every_user_golden_in_the_manifest_replays() {
+    let (ids, manifest) = all_ids();
+    let mut coverage = Coverage::default();
+    let mut failures = Vec::new();
+    let mut verdicts = 0;
+    for id in &ids {
+        if id.starts_with("verdict-") {
+            verdicts += 1;
+            failures.extend(replay_verdict(id));
+            continue;
+        }
+        let case = load_case(id);
+        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            run_paused(replay(id, &case, &mut coverage))
+        }));
+        match ran {
+            Ok(found) => failures.extend(found),
+            Err(panic) => {
+                let why = panic
+                    .downcast_ref::<String>()
+                    .cloned()
+                    .or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string()))
+                    .unwrap_or_default();
+                failures.push(format!("{id}: the scenario panicked: {why}"));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} replay failure(s):\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    assert_eq!(coverage.cases + verdicts, manifest.count);
+    assert_eq!(verdicts, 10, "the ten verdict goldens ran");
+    assert!(coverage.cases >= 60, "the flows ran");
+    assert!(coverage.warned >= 10, "the failure cases warned");
+    assert!(coverage.state_files >= 100, "the bytes were compared");
 }
