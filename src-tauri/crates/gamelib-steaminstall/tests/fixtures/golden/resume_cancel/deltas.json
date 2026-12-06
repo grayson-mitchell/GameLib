@@ -1,0 +1,3 @@
+{
+  "resume_cancel--cancel-delete-shared-installdir-keeps-tree": "90.3-05 (todo 9). A shared installdir keeps its tree and removes only this app's manifest, as before, but the answer is now { status: \"deleted\", keptSharedDirectory: true } instead of a bare { status: \"deleted\" }, so the download queue can tell the user the folder was kept. The recorded TypeScript reported the same answer as a full delete."
+}

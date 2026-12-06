@@ -172,8 +172,8 @@ export function parseBooleanReply(reply: unknown): boolean {
 }
 
 /** What `steaminstall_delete_cancelled` answers once narrowed. */
-type CancelDeleteReply =
-  | { status: 'deleted' }
+export type CancelDeleteReply =
+  | { status: 'deleted'; keptSharedDirectory?: true }
   | { status: 'refused'; reason: string }
 
 /**
@@ -182,7 +182,12 @@ type CancelDeleteReply =
  */
 export function parseCancelDeleteReply(reply: unknown): CancelDeleteReply {
   if (isRecord(reply)) {
-    if (reply.status === 'deleted') return { status: 'deleted' }
+    if (reply.status === 'deleted') {
+      // Only a literal `true` counts: the folder was kept because another Steam game shares it.
+      return reply.keptSharedDirectory === true
+        ? { status: 'deleted', keptSharedDirectory: true }
+        : { status: 'deleted' }
+    }
     if (reply.status === 'refused' && isString(reply.reason)) {
       return { status: 'refused', reason: reply.reason }
     }

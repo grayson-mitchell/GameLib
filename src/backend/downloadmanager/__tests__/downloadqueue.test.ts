@@ -944,6 +944,70 @@ describe('downloadqueue.ts — quick-261027-cux: Steam Delete Files routing', ()
     )
   })
 
+  // 90.3-05 (D-04): the user is told when the shared folder was kept or when the delete was refused.
+  async function cancelNotices(reply: () => unknown) {
+    __store.queue = [makeQueueElement('1091500')]
+    __store.finished = []
+    scriptRust({ steaminstall_delete_cancelled: reply })
+    // resetMocks:true wiped the title mirror (see the 260905-luf note above); the toast title comes from it.
+    resolveGameTitleMock.mockImplementation(
+      (_libraries, _runner, appName, fallback) => fallback?.title || appName
+    )
+    const { notify } = await import('../../dialog/dialog')
+    const { cancelCurrentDownload } = await makeQueue()
+
+    cancelCurrentDownload({ removeDownloaded: true })
+    await flush()
+
+    return (notify as unknown as jest.Mock).mock.calls
+      .map((c) => c[0] as { title: string; body: string })
+      .filter((n) => /folder was kept|Couldn't delete/.test(n.body))
+  }
+
+  const REFUSED_BODY =
+    "Couldn't delete the downloaded files. Some or all of them may still be on disk."
+
+  it('D-04: a kept shared folder notifies once with the game title', async () => {
+    const notices = await cancelNotices(() => ({
+      status: 'deleted',
+      keptSharedDirectory: true
+    }))
+    expect(notices).toEqual([
+      {
+        title: expect.any(String),
+        body: 'Download removed. Its folder was kept because another Steam game uses it.'
+      }
+    ])
+    expect(notices[0]?.title).toBeTruthy()
+  })
+
+  it('D-04: a refusal of any reason, with wording that names none, notifies once', async () => {
+    const notices = await cancelNotices(() => ({
+      status: 'refused',
+      reason: 'conflict check failed'
+    }))
+    expect(notices.map((n) => n.body)).toEqual([REFUSED_BODY])
+    expect(JSON.stringify(notices)).not.toContain('conflict')
+  })
+
+  it('D-04: an unreadable reply and a rejection each notify the refusal once', async () => {
+    expect((await cancelNotices(() => 'garbage')).map((n) => n.body)).toEqual([
+      REFUSED_BODY
+    ])
+    jest.clearAllMocks()
+    expect(
+      (
+        await cancelNotices(() => {
+          throw new Error('steaminstall:not-ready')
+        })
+      ).map((n) => n.body)
+    ).toEqual([REFUSED_BODY])
+  })
+
+  it('D-04: a plain delete shows no cancel-delete notice', async () => {
+    expect(await cancelNotices(() => ({ status: 'deleted' }))).toEqual([])
+  })
+
   it('non-steam head with removeDownloaded keeps the folder_name/removeFolder path', async () => {
     const gogElement = makeQueueElement('gog-game')
     gogElement.params.runner = 'gog'

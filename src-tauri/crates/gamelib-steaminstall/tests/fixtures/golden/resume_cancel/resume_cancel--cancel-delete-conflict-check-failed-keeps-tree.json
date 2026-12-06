@@ -99,7 +99,8 @@
         "appId": "100"
       },
       "result": {
-        "status": "deleted"
+        "status": "deleted",
+        "keptSharedDirectory": true
       },
       "rust": [
         {

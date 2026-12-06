@@ -287,7 +287,8 @@ fn breadcrumb_text<'a>(install: Option<&'a Value>, key: &str) -> Option<&'a str>
 }
 
 /// `deleteCancelledSteamInstall`: removes the partial native install of a cancelled download and
-/// clears the breadcrumb, answering `{ status: 'deleted' }`, or `{ status: 'refused', reason }` with
+/// clears the breadcrumb, answering `{ status: 'deleted' }` (with `keptSharedDirectory: true` when a
+/// shared installdir kept its tree and only this app's manifest went), or `{ status: 'refused', reason }` with
 /// every file and the breadcrumb kept. Never fails.
 pub fn delete_cancelled_install(
     ctx: &InstallCtx,
@@ -487,5 +488,11 @@ pub fn delete_cancelled_install(
     ctx.frontend.emit(PROGRESS_CHANNEL, payload.clone());
     ctx.frontend.bus(&progress_bus_event(app_id), payload);
     log::info!("SteamCancelDelete: removed partial install for appId {app_id}");
-    json!({ "status": "deleted" })
+    // 90.3 D-04: a shared installdir kept its tree and lost only this app's manifest, so the answer
+    // says so and the caller can tell the user the folder stayed.
+    if conflicting.is_empty() {
+        json!({ "status": "deleted" })
+    } else {
+        json!({ "status": "deleted", "keptSharedDirectory": true })
+    }
 }

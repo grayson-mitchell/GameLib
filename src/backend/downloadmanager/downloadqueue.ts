@@ -145,8 +145,12 @@ export function createDownloadQueue(deps: DownloadQueueDeps) {
    * with the removal inputs only the TS holds: every other store's installs with their titles (`null` when
    * a manager could not be read, which the safety check refuses) and the protected roots. A rejection, a
    * malformed reply or inputs that could not be built answer a refusal: nothing is deleted (T-90.1-74).
+   *
+   * 90.3 D-04: a kept shared folder and any refusal each show one toast (`notify`, via the `deps` of this queue). The
+   * refusal wording assumes no reason (it also covers a rejection and an unreadable reply), and the toast carries the
+   * game title and fixed copy only, never the reason or a path. A plain delete shows nothing.
    */
-  async function deleteCancelledSteamInstall(appId: string) {
+  async function deleteCancelledSteamInstall(appId: string, title: string) {
     return Promise.resolve()
       .then(() => {
         const known = collectKnownInstalls(steamStoresDeps, {
@@ -169,6 +173,33 @@ export function createDownloadQueue(deps: DownloadQueueDeps) {
           LogPrefix.DownloadManager
         )
         return parseCancelDeleteReply(error)
+      })
+      .then((reply) => {
+        try {
+          if (reply.status === 'refused') {
+            notify(deps, {
+              title,
+              body: i18next.t(
+                'gamelib:notify.steamCancelDelete.refused',
+                "Couldn't delete the downloaded files. Some or all of them may still be on disk."
+              )
+            })
+          } else if (reply.keptSharedDirectory) {
+            notify(deps, {
+              title,
+              body: i18next.t(
+                'gamelib:notify.steamCancelDelete.keptShared',
+                'Download removed. Its folder was kept because another Steam game uses it.'
+              )
+            })
+          }
+        } catch (error) {
+          // Never throws: the cancel path calls this with `void`.
+          logWarning(
+            ['SteamCancelDelete: could not show the notice', String(error)],
+            LogPrefix.DownloadManager
+          )
+        }
       })
   }
 
@@ -550,7 +581,15 @@ export function createDownloadQueue(deps: DownloadQueueDeps) {
           // native run to settle itself (this function is synchronous), never
           // throws and logs every outcome. See todo
           // 2026-10-26-steam-cancel-delete-files-is-a-backend-no-op.
-          void deleteCancelledSteamInstall(appName)
+          void deleteCancelledSteamInstall(
+            appName,
+            resolveGameTitle(
+              deps.managers.library,
+              runner,
+              appName,
+              currentElement.params.gameInfo
+            )
+          )
         } else {
           const { folder_name } = deps.managers.library[runner]
             .getGame(appName)
