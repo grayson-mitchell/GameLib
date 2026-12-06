@@ -283,6 +283,119 @@ pub(crate) fn get_ownership_overrides(_ctx: Arc<NativeCtx>, args: Vec<Value>) ->
     ))
 }
 
+/// The handlers below are the switch's other half (94-28): one native handler per remaining Humble renderer
+/// channel, decoded and tested but NOT registered. No manifest entry and no router insert names them, so
+/// the TypeScript registrations still own these channels and no channel has two owners; 94-29 registers
+/// every one of them, deletes the TypeScript, and wires the sign-in seam in one commit. Until then they
+/// are called only from this module's tests.
+///
+/// One channel call, shared by every invoke handler: the channel's decode first (so a bad call is
+/// rejected the same way before and after the context is installed, with the marker and fixed literals,
+/// never the renderer's value, T-94-55), then the op on the blocking pool, holding its shutdown
+/// registrant like the two 94-13 reads. `humble` is the installed context, passed in so a test drives
+/// this over a real one. The channel names its op and its argument tuple in the crate's
+/// `RENDERER_CHANNELS`, the one table the decode tests also read.
+// Unregistered until 94-29 flips the channels.
+#[cfg_attr(not(test), allow(dead_code))]
+async fn humble_channel(
+    humble: Option<Arc<HumbleCtx>>,
+    channel: &'static str,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    let spec = gamelib_humble::renderer_channel(channel)
+        .ok_or_else(|| format!("{channel}:unknown-channel"))?;
+    let op_args = spec
+        .args
+        .decode(&args)
+        .map_err(|(path, code)| invalid_args(channel, &[path], &[code]))?;
+    let humble = humble.ok_or_else(|| format!("{}:not-ready", spec.op))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        tauri::async_runtime::block_on(gamelib_humble::dispatch(spec.op, &op_args, &humble))
+    })
+    .await
+    .map_err(|_| format!("{channel}: the call did not finish"))?
+}
+
+/// One send, run on the send worker's own plain thread: the same decode, then the crate's synchronous
+/// entry point (which refuses a thread inside a runtime). The op's answer is dropped, as a send has no
+/// reply; an error is the fixed text the worker logs by channel only.
+// Unregistered until 94-29 flips the channels.
+#[cfg_attr(not(test), allow(dead_code))]
+fn humble_send(
+    humble: Option<Arc<HumbleCtx>>,
+    channel: &'static str,
+    args: Vec<Value>,
+) -> Result<(), String> {
+    let spec = gamelib_humble::renderer_channel(channel)
+        .ok_or_else(|| format!("{channel}:unknown-channel"))?;
+    let op_args = spec
+        .args
+        .decode(&args)
+        .map_err(|(path, code)| invalid_args(channel, &[path], &[code]))?;
+    let humble = humble.ok_or_else(|| format!("{}:not-ready", spec.op))?;
+    gamelib_humble::dispatch_sync(spec.op, &op_args, &humble).map(|_| ())
+}
+
+/// Builds `pub(crate) fn <name>(ctx, args) -> NativeFuture` for each `(name, channel)` pair.
+macro_rules! invoke_handlers {
+    ($($(#[$doc:meta])* $name:ident => $channel:literal),+ $(,)?) => {$(
+        $(#[$doc])*
+        // Unregistered until 94-29 flips the channels.
+        #[cfg_attr(not(test), allow(dead_code))]
+        pub(crate) fn $name(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+            Box::pin(humble_channel(humble_ctx().cloned(), $channel, args))
+        }
+    )+};
+}
+
+invoke_handlers! {
+    /// `humbleGetUserInfo`: the signed-in user's display details, or `undefined` signed out.
+    get_user_info => "humbleGetUserInfo",
+    /// `humbleCheckHealth`: the session health probe.
+    check_health => "humbleCheckHealth",
+    /// `humbleSync`: the library sync, answering `{ status }`.
+    sync => "humbleSync",
+    /// `humbleGetKeys`: the display-safe key inventory.
+    get_keys => "humbleGetKeys",
+    /// `humbleGetSyncState`: the persisted sync state.
+    get_sync_state => "humbleGetSyncState",
+    /// `humbleMarkRedeemed`: marks a key locally redeemed (`{ gamekey, machineName }`).
+    mark_redeemed => "humbleMarkRedeemed",
+    /// `humbleUndoRedeemed`: reverses a local-only mark.
+    undo_redeemed => "humbleUndoRedeemed",
+    /// `humbleGetRevealedKeyValue`: the previously revealed key value, or `null`, by id only.
+    get_revealed_key_value => "humbleGetRevealedKeyValue",
+    /// `humbleGetClaimAnnotations`: the per-key reveal and redeem annotations.
+    get_claim_annotations => "humbleGetClaimAnnotations",
+    /// `humbleSetOwnershipOverride`: the "not the same game" correction (a bare machine name).
+    set_ownership_override => "humbleSetOwnershipOverride",
+    /// `humbleClearOwnershipOverride`: removes the correction.
+    clear_ownership_override => "humbleClearOwnershipOverride",
+    /// `humbleRecordGiftLinkOpened`: confirms the "Open Humble" gift action.
+    record_gift_link_opened => "humbleRecordGiftLinkOpened",
+    /// `humbleStartLogin`: opens the sign-in window and watches it.
+    start_login => "humbleStartLogin",
+    /// `humbleReconnect`: the sign-in window again, for an expired session.
+    reconnect => "humbleReconnect",
+    /// `humbleRevealKey`: the irreversible reveal of one key (`{ gamekey, machineName }`).
+    reveal_key => "humbleRevealKey",
+}
+
+/// The native `humbleDisconnect` send: wipes the session and the login webview's storage. Handler shape
+/// of `run_send_job` (the context, the renderer's arguments).
+// Unregistered until 94-29 flips the channels.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn disconnect(_ctx: &Arc<NativeCtx>, args: Vec<Value>) -> Result<(), String> {
+    humble_send(humble_ctx().cloned(), "humbleDisconnect", args)
+}
+
+/// The native `humbleStopLogin` send: the silent cancel when the sign-in route unmounts.
+// Unregistered until 94-29 flips the channels.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn stop_login(_ctx: &Arc<NativeCtx>, args: Vec<Value>) -> Result<(), String> {
+    humble_send(humble_ctx().cloned(), "humbleStopLogin", args)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -570,6 +683,237 @@ mod tests {
         assert_eq!(
             shell_log_level(&log_text("error", "store unreadable")),
             Level::Error
+        );
+    }
+
+    // ---- 94-28: the unregistered handlers for the remaining Humble channels ----
+
+    use gamelib_humble::action::split_recorded;
+    use gamelib_humble::secrets::{HumbleSecretSource, HumbleSlot};
+
+    /// A secret source holding one session cookie, so a sync passes its signed-in check.
+    struct CookieSource;
+
+    impl HumbleSecretSource for CookieSource {
+        fn get(&self, slot: HumbleSlot) -> Result<Option<String>, String> {
+            Ok(match slot {
+                HumbleSlot::Session => {
+                    Some("ory_session_fake=LIVE-SECRET-COOKIE-VALUE".to_string())
+                }
+                _ => None,
+            })
+        }
+        fn set(&self, _slot: HumbleSlot, _value: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn delete(&self, _slot: HumbleSlot) -> Result<(), String> {
+            Ok(())
+        }
+        fn available(&self) -> Result<bool, String> {
+            Ok(true)
+        }
+    }
+
+    fn fresh_ctx(home: &FakeHome) -> HumbleCtx {
+        build_ctx(
+            Arc::new(StoreHost::new()),
+            home.root(),
+            Platform::Linux,
+            Arc::new(RecordingEmitter::default()),
+            Arc::new(RecordingLog::default()),
+            Shutdown::new(),
+        )
+    }
+
+    /// Every invoke handler with one accepted argument list for its channel.
+    #[allow(clippy::type_complexity)]
+    fn invoke_cases() -> Vec<(
+        &'static str,
+        fn(Arc<NativeCtx>, Vec<Value>) -> NativeFuture,
+        Vec<Value>,
+    )> {
+        let key = json!({ "gamekey": "GK1", "machineName": "cactus_steam" });
+        vec![
+            ("humbleGetUserInfo", get_user_info, vec![]),
+            ("humbleCheckHealth", check_health, vec![]),
+            ("humbleSync", sync, vec![]),
+            ("humbleGetKeys", get_keys, vec![]),
+            ("humbleGetSyncState", get_sync_state, vec![]),
+            ("humbleMarkRedeemed", mark_redeemed, vec![key.clone()]),
+            ("humbleUndoRedeemed", undo_redeemed, vec![key.clone()]),
+            (
+                "humbleGetRevealedKeyValue",
+                get_revealed_key_value,
+                vec![key.clone()],
+            ),
+            ("humbleGetClaimAnnotations", get_claim_annotations, vec![]),
+            (
+                "humbleSetOwnershipOverride",
+                set_ownership_override,
+                vec![json!("cactus_steam")],
+            ),
+            (
+                "humbleClearOwnershipOverride",
+                clear_ownership_override,
+                vec![json!("cactus_steam")],
+            ),
+            (
+                "humbleRecordGiftLinkOpened",
+                record_gift_link_opened,
+                vec![json!("cactus_steam")],
+            ),
+            ("humbleStartLogin", start_login, vec![]),
+            ("humbleReconnect", reconnect, vec![]),
+            ("humbleRevealKey", reveal_key, vec![key]),
+        ]
+    }
+
+    #[test]
+    fn the_fifteen_invoke_handlers_decode_first_and_answer_not_ready_before_install() {
+        assert!(humble_ctx().is_none());
+        let ctx = router_ctx();
+        let cases = invoke_cases();
+        assert_eq!(cases.len(), 15);
+        for (channel, handler, good) in cases {
+            let spec = gamelib_humble::renderer_channel(channel).expect("a table channel");
+            assert!(!spec.send, "{channel}");
+            // A good call reaches the missing context.
+            let answer = tauri::async_runtime::block_on(handler(Arc::clone(&ctx), good));
+            assert_eq!(answer, Err(format!("{}:not-ready", spec.op)), "{channel}");
+            // A bad call is rejected first, with the marker, the channel and no echo of the value.
+            let bad = vec![json!("SECRET-ARG"), json!({ "gamekey": "SECRET-ARG" })];
+            let error = tauri::async_runtime::block_on(handler(Arc::clone(&ctx), bad))
+                .expect_err("two arguments are never valid");
+            assert!(
+                error.starts_with(crate::ipc_contract::IPC_INVALID_ARGS_MARKER),
+                "{channel}: {error}"
+            );
+            assert!(error.contains(channel), "{channel}: {error}");
+            assert!(!error.contains("SECRET"), "{channel}: {error}");
+        }
+    }
+
+    #[test]
+    fn the_two_sends_decode_first_and_answer_not_ready_before_install() {
+        assert!(humble_ctx().is_none());
+        let ctx = router_ctx();
+        for (channel, handler) in [
+            (
+                "humbleDisconnect",
+                disconnect as fn(&Arc<NativeCtx>, Vec<Value>) -> Result<(), String>,
+            ),
+            ("humbleStopLogin", stop_login),
+        ] {
+            let spec = gamelib_humble::renderer_channel(channel).expect("a table channel");
+            assert!(spec.send, "{channel}");
+            assert_eq!(
+                handler(&ctx, vec![]),
+                Err(format!("{}:not-ready", spec.op)),
+                "{channel}"
+            );
+            let error = handler(&ctx, vec![json!("SECRET-ARG")]).unwrap_err();
+            assert!(
+                error.starts_with(crate::ipc_contract::IPC_INVALID_ARGS_MARKER),
+                "{channel}: {error}"
+            );
+            assert!(!error.contains("SECRET"), "{channel}: {error}");
+        }
+    }
+
+    #[test]
+    fn an_unknown_channel_is_refused_by_name_without_running_an_op() {
+        let answer = tauri::async_runtime::block_on(humble_channel(None, "humbleNoSuch", vec![]));
+        assert_eq!(answer, Err("humbleNoSuch:unknown-channel".to_string()));
+        assert_eq!(
+            humble_send(None, "humbleGetKeys", vec![]),
+            Err("humble_get_keys:not-ready".to_string()),
+            "a send helper on an invoke channel still decodes and then needs the context"
+        );
+    }
+
+    /// The tracer: `humbleSync` decodes its (empty) arguments and the Rust sync runs through the blocking
+    /// pool over a recorded fresh library, answering the TypeScript's `{ status: 'ok' }`. The sync's
+    /// library POSTs go through the action transport, not `Http`, so both halves of the recording are
+    /// installed.
+    #[test]
+    fn the_sync_handler_runs_the_rust_sync_over_a_recorded_fresh_library() {
+        let case = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("crates/gamelib-humble/tests/fixtures/recorded/library/sync-fresh-three-pages");
+        let (replay, action) = split_recorded(&case).expect("the recording loads");
+        let (replay, action) = (Arc::new(replay), Arc::new(action));
+        let home = FakeHome::new("humble-dispatch-sync-");
+        let mut ctx = fresh_ctx(&home);
+        ctx.http = replay.clone();
+        let ctx = Arc::new(
+            ctx.with_action(action.clone())
+                .with_secrets(Arc::new(CookieSource)),
+        );
+
+        // Arguments are validated before anything runs: a stray one never starts the sync.
+        let refused = tauri::async_runtime::block_on(humble_channel(
+            Some(Arc::clone(&ctx)),
+            "humbleSync",
+            vec![json!(1)],
+        ));
+        assert!(refused
+            .unwrap_err()
+            .starts_with(crate::ipc_contract::IPC_INVALID_ARGS_MARKER));
+        assert_eq!(action.opens(), 0);
+
+        let answer = tauri::async_runtime::block_on(humble_channel(
+            Some(Arc::clone(&ctx)),
+            "humbleSync",
+            vec![],
+        ));
+        assert_eq!(answer, Ok(json!({ "status": "ok" })));
+        replay.finish().expect("every recorded GET was served");
+        action.finish().expect("every recorded post was served");
+
+        // The same context answers the read channels over what the sync wrote.
+        let keys = tauri::async_runtime::block_on(humble_channel(
+            Some(Arc::clone(&ctx)),
+            "humbleGetKeys",
+            vec![],
+        ))
+        .expect("the keys read");
+        assert!(
+            keys.as_array().is_some_and(|rows| !rows.is_empty()),
+            "{keys}"
+        );
+        let state =
+            tauri::async_runtime::block_on(humble_channel(Some(ctx), "humbleGetSyncState", vec![]))
+                .expect("the state read");
+        assert!(state.is_object(), "{state}");
+    }
+
+    #[test]
+    fn the_machine_name_and_key_channels_run_their_ops_over_a_fake_home() {
+        let home = FakeHome::new("humble-dispatch-ops-");
+        let ctx = Arc::new(fresh_ctx(&home));
+        let run = |channel: &'static str, args: Vec<Value>| {
+            tauri::async_runtime::block_on(humble_channel(Some(Arc::clone(&ctx)), channel, args))
+        };
+        // The bare machine name is wrapped for the op (the op re-validates it against the library, so an
+        // unknown name writes nothing and still answers `null`).
+        assert_eq!(
+            run("humbleSetOwnershipOverride", vec![json!("cactus_steam")]),
+            Ok(Value::Null)
+        );
+        assert_eq!(
+            run("humbleClearOwnershipOverride", vec![json!("cactus_steam")]),
+            Ok(Value::Null)
+        );
+        // An unknown key reveals nothing, and a sign-in watch that never started stops quietly.
+        assert_eq!(
+            run(
+                "humbleGetRevealedKeyValue",
+                vec![json!({ "gamekey": "GK-none", "machineName": "none" })]
+            ),
+            Ok(Value::Null)
+        );
+        assert_eq!(
+            humble_send(Some(Arc::clone(&ctx)), "humbleStopLogin", vec![]),
+            Ok(())
         );
     }
 }

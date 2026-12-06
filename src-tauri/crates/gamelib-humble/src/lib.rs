@@ -269,12 +269,12 @@ fn write_failed(op: &str, error: &stores::WriteError) -> String {
     )
 }
 
-/// The key identity the claim ops take: `{ gamekey, machineName }`.
-#[derive(serde::Deserialize)]
+/// The key identity the claim ops take: `{ gamekey, machineName }`. The reveal op takes the same shape.
+#[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct KeyArgs {
-    gamekey: String,
-    machine_name: String,
+pub struct KeyArgs {
+    pub gamekey: String,
+    pub machine_name: String,
 }
 
 /// The trigger the sign-in probe op takes: `{ trigger }`, one of the two labels
@@ -287,10 +287,10 @@ struct TriggerArgs {
 
 /// The machine name the override and gift-link ops take: `{ machineName }`. (The TypeScript handlers took
 /// the bare string; the one-commit switch wraps it.)
-#[derive(serde::Deserialize)]
+#[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct MachineArgs {
-    machine_name: String,
+pub struct MachineArgs {
+    pub machine_name: String,
 }
 
 /// The one object argument of an op, decoded strictly (the arg structs deny unknown fields). The
@@ -300,6 +300,200 @@ fn decode<T: serde::de::DeserializeOwned>(op: &str, args: &[Value]) -> Result<T,
         return Err(format!("{op}:bad-args"));
     };
     serde_json::from_value(arg.clone()).map_err(|_| format!("{op}:bad-args"))
+}
+
+/// The longest id the renderer's schemas accept (`nonEmptyString(256)` in `humble.ts` and `humbleLogin.ts`),
+/// counted in UTF-16 units as zod counts a string.
+pub const ID_MAX_UNITS: usize = 256;
+
+/// Why a renderer argument was refused: the JSON path and the zod-vocabulary code, fixed literals only.
+/// The renderer's value is never part of it (T-94-55).
+pub type ArgRejection = (&'static str, &'static str);
+
+/// The argument tuple a renderer channel carries (D-16: the Rust decode is the schema).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RendererArgs {
+    /// `z.tuple([])`.
+    None,
+    /// `z.tuple([machineName])`: one bare string, 1 to [`ID_MAX_UNITS`] units. The op takes
+    /// [`MachineArgs`], so the decode wraps it.
+    MachineName,
+    /// `z.tuple([z.strictObject({ gamekey, machineName })])`, both 1 to [`ID_MAX_UNITS`] units. The op
+    /// takes [`KeyArgs`], the same object.
+    KeyIdentity,
+}
+
+/// One Humble channel the renderer reaches: its name, the op that answers it, the tuple it carries and
+/// whether it is a fire-and-forget send.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RendererChannel {
+    pub channel: &'static str,
+    pub op: &'static str,
+    pub args: RendererArgs,
+    pub send: bool,
+}
+
+const fn channel(
+    channel: &'static str,
+    op: &'static str,
+    args: RendererArgs,
+    send: bool,
+) -> RendererChannel {
+    RendererChannel {
+        channel,
+        op,
+        args,
+        send,
+    }
+}
+
+/// Every Humble renderer channel the TypeScript registrations still own until the switch (94-29), with
+/// the op behind it. `humbleGetGiftedAt` and `humbleGetOwnershipOverrides` are not here: they are
+/// native already (94-13). The dev-only `humbleRunValidation` has no Rust op.
+pub const RENDERER_CHANNELS: &[RendererChannel] = &[
+    channel(
+        "humbleCheckHealth",
+        "humble_check_health",
+        RendererArgs::None,
+        false,
+    ),
+    channel(
+        "humbleClearOwnershipOverride",
+        "humble_clear_ownership_override",
+        RendererArgs::MachineName,
+        false,
+    ),
+    channel(
+        "humbleDisconnect",
+        "humble_disconnect",
+        RendererArgs::None,
+        true,
+    ),
+    channel(
+        "humbleGetClaimAnnotations",
+        "humble_get_claim_annotations",
+        RendererArgs::None,
+        false,
+    ),
+    channel(
+        "humbleGetKeys",
+        "humble_get_keys",
+        RendererArgs::None,
+        false,
+    ),
+    channel(
+        "humbleGetRevealedKeyValue",
+        "humble_get_revealed_key_value",
+        RendererArgs::KeyIdentity,
+        false,
+    ),
+    channel(
+        "humbleGetSyncState",
+        "humble_get_sync_state",
+        RendererArgs::None,
+        false,
+    ),
+    channel(
+        "humbleGetUserInfo",
+        "humble_get_user_info",
+        RendererArgs::None,
+        false,
+    ),
+    channel(
+        "humbleMarkRedeemed",
+        "humble_mark_redeemed",
+        RendererArgs::KeyIdentity,
+        false,
+    ),
+    channel(
+        "humbleReconnect",
+        "humble_reconnect",
+        RendererArgs::None,
+        false,
+    ),
+    channel(
+        "humbleRecordGiftLinkOpened",
+        "humble_record_gift_link_opened",
+        RendererArgs::MachineName,
+        false,
+    ),
+    channel(
+        "humbleRevealKey",
+        "humble_reveal_key",
+        RendererArgs::KeyIdentity,
+        false,
+    ),
+    channel(
+        "humbleSetOwnershipOverride",
+        "humble_set_ownership_override",
+        RendererArgs::MachineName,
+        false,
+    ),
+    channel(
+        "humbleStartLogin",
+        "humble_start_login",
+        RendererArgs::None,
+        false,
+    ),
+    channel(
+        "humbleStopLogin",
+        "humble_stop_login",
+        RendererArgs::None,
+        true,
+    ),
+    channel("humbleSync", "humble_sync", RendererArgs::None, false),
+    channel(
+        "humbleUndoRedeemed",
+        "humble_undo_redeemed",
+        RendererArgs::KeyIdentity,
+        false,
+    ),
+];
+
+/// The channel named `name`, or `None` for any other text.
+pub fn renderer_channel(name: &str) -> Option<&'static RendererChannel> {
+    RENDERER_CHANNELS.iter().find(|c| c.channel == name)
+}
+
+/// One id string as the schema reads it: a string of 1 to [`ID_MAX_UNITS`] UTF-16 units.
+fn id_string<'a>(value: Option<&'a Value>, path: &'static str) -> Result<&'a str, ArgRejection> {
+    let Some(Value::String(text)) = value else {
+        return Err((path, "invalid_type"));
+    };
+    match text.encode_utf16().count() {
+        0 => Err((path, "too_small")),
+        n if n > ID_MAX_UNITS => Err((path, "too_big")),
+        _ => Ok(text),
+    }
+}
+
+impl RendererArgs {
+    /// Decodes the renderer's argument list the way the zod tuple does and returns the argument list
+    /// the op takes. A bare machine name is wrapped as `{ machineName }`; a key identity is rebuilt from
+    /// its two decoded strings. The rejection is a fixed path and code, never the value.
+    pub fn decode(self, args: &[Value]) -> Result<Vec<Value>, ArgRejection> {
+        match (self, args) {
+            (RendererArgs::None, []) => Ok(Vec::new()),
+            (RendererArgs::None, _) => Err(("(args)", "too_big")),
+            (_, []) => Err(("(args)", "too_small")),
+            (_, [_, _, ..]) => Err(("(args)", "too_big")),
+            (RendererArgs::MachineName, [one]) => {
+                let machine_name = id_string(Some(one), "0")?;
+                Ok(vec![serde_json::json!({ "machineName": machine_name })])
+            }
+            (RendererArgs::KeyIdentity, [Value::Object(map)]) => {
+                if map.keys().any(|k| k != "gamekey" && k != "machineName") {
+                    return Err(("0", "unrecognized_keys"));
+                }
+                let gamekey = id_string(map.get("gamekey"), "0.gamekey")?;
+                let machine_name = id_string(map.get("machineName"), "0.machineName")?;
+                Ok(vec![
+                    serde_json::json!({ "gamekey": gamekey, "machineName": machine_name }),
+                ])
+            }
+            (RendererArgs::KeyIdentity, [_]) => Err(("0", "invalid_type")),
+        }
+    }
 }
 
 /// The op wrapper (D-20): `work` runs holding a `Shutdown` registrant for exactly its lifetime and

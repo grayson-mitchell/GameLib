@@ -494,6 +494,9 @@ windows = "0.61"
 gamelib-testutil = { path = "crates/gamelib-testutil" }
 # The steampoll facade's `reset_for_test`: the shell's own poll-install tests take turns over its one slot.
 gamelib-steampoll = { path = "crates/gamelib-steampoll", features = ["testing"] }
+# 94-28: the shell test of the unregistered Humble handlers replays a recorded sync through the crate's
+# `Replay` and `ActionReplay`, which sit behind its `testing` feature.
+gamelib-humble = { path = "crates/gamelib-humble", features = ["testing"] }
 
 # Restriction lints denied outright: both were at 0 hits on 2026-11-07 (quick 261107-8yq).
 # Everything else is held by meta/clippyRatchet.cjs rather than denied, so the warn-only baseline
