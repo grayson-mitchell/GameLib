@@ -1,0 +1,9 @@
+[Core] WARNING: Getting locale failed: ValueError('not enough values to unpack (expected 2, got 1)'), falling back to using en-US.
+[cli] INFO: Using prefix "/Users/graysonmitchell/Library/Application Support/CrossOver/Bottles/GameLib-legendary-54f7949350c949c6a2c47f12e7b15636"
+[cli] INFO: Installed version: 1.3.8++EOSSDK+Release-Overlay-CL-59787405-Windows
+[cli] INFO: Installed path: /Users/graysonmitchell/Library/Application Support/GameLib/tools/eos_overlay
+[cli] INFO: Found available Overlay installations in:
+[cli] INFO:  - /Users/graysonmitchell/Library/Application Support/GameLib/tools/eos_overlay
+[cli] INFO: Overlay enabled: Yes
+[cli] INFO: Enabled Overlay path: /Users/graysonmitchell/Library/Application Support/GameLib/tools/eos_overlay
+[cli] INFO: No enabled Vulkan layers.

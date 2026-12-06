@@ -1,0 +1,3 @@
+[Core] WARNING: Getting locale failed: ValueError('not enough values to unpack (expected 2, got 1)'), falling back to using en-US.
+[cli] INFO: Using prefix "/Users/graysonmitchell/Library/Application Support/CrossOver/Bottles/GameLib-legendary-54f7949350c949c6a2c47f12e7b15636"
+[cli] INFO: Enabled overlay at: /Users/graysonmitchell/Library/Application Support/GameLib/tools/eos_overlay

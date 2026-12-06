@@ -1,0 +1,17 @@
+== start persistent wineserver
+wineserver: chdir to /Users/graysonmitchell/.wine: No such file or directory
+== touch registry via wine so the server holds it (dirty)
+reg: The operation completed successfully
+== legendary disable while server is up
+[cli] INFO: Using prefix "/Users/graysonmitchell/Library/Application Support/CrossOver/Bottles/GameLib-legendary-54f7949350c949c6a2c47f12e7b15636"
+[cli] INFO: Disabling overlay (removing registry keys)..
+[cli] INFO: To re-enable the overlay, run: legendary eos-overlay enable
+-- file now:
+[Software\\Epic Games\\EOS] 1796526896
+#time=1dd852ff7e8122e
+-- server view:
+
+== kill server
+-- file after server exit:
+[Software\\Epic Games\\EOS] 1796526896
+#time=1dd852ff7e8122e
