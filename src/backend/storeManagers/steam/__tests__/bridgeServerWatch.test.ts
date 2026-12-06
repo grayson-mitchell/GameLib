@@ -8,16 +8,21 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { RUST_ENGINE_BOTTLE_REAP_SURVIVORS } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
-import { logInfo } from 'backend/logger'
+import * as logger from 'backend/logger'
 import { createBridgeServerWatch, wineServerPidOf } from '../bridgeServerWatch'
 
-jest.mock('backend/logger', () => ({
-  logInfo: jest.fn(),
-  logWarning: jest.fn(),
-  LogPrefix: { Steam: 'Steam' }
-}))
+let mockedLogInfo: jest.SpyInstance
 
-const mockedLogInfo = logInfo as jest.Mock
+beforeEach(() => {
+  mockedLogInfo = jest
+    .spyOn(logger, 'logInfo')
+    .mockImplementation(() => undefined)
+  jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
+})
+
+afterEach(() => {
+  jest.restoreAllMocks()
+})
 
 const APP = '1297900'
 const BOTTLE = `GameLibSteamBridge-${APP}`
@@ -111,8 +116,6 @@ describe('wineServerPidOf', () => {
 })
 
 describe('createBridgeServerWatch', () => {
-  beforeEach(() => mockedLogInfo.mockReset())
-
   it.each([
     ['another game bottle', 'GameLibSteamBridge-206040', APP],
     ['the shared bridge bottle', 'GameLibSteamBridge', APP],

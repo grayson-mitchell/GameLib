@@ -7,7 +7,9 @@
  * a failed lookup, a failed `ps`, a game that is going away.
  */
 import { join } from 'node:path'
-import { logInfo, logWarning } from 'backend/logger'
+import * as logger from 'backend/logger'
+import * as environment from 'backend/constants/environment'
+import * as runsForMe from 'backend/runsForMe'
 import { getBottleDir } from 'backend/enginewine/twin'
 import { createContainedHomeAppPaths } from 'backend/testUtils/testAppPaths'
 import { createGlobalTimerClock } from 'backend/testUtils/globalTimerClock'
@@ -21,26 +23,9 @@ import {
 
 const sendFrontendMessage = jest.fn()
 
-jest.mock('backend/logger', () => ({
-  logInfo: jest.fn(),
-  logWarning: jest.fn(),
-  logError: jest.fn(),
-  LogPrefix: { Steam: 'Steam' }
-}))
-
-jest.mock('backend/runsForMe', () => ({
-  recordPlaySession: jest.fn()
-}))
-
-jest.mock('backend/constants/environment', () => ({
-  isMac: true,
-  isWindows: false,
-  isLinux: false
-}))
-
 const mockedSpawnAsync = jest.fn()
-const mockedLogInfo = logInfo as jest.Mock
-const mockedLogWarning = logWarning as jest.Mock
+let mockedLogInfo: jest.SpyInstance
+let mockedLogWarning: jest.SpyInstance
 const spawnDeps = {
   sendFrontendMessage,
   windowRaiser: { raise: jest.fn().mockResolvedValue(undefined) },
@@ -130,8 +115,19 @@ describe('bottleProcessMonitor serverWatch', () => {
   beforeEach(() => {
     monitors = createBottleProcessMonitors({ clock: createGlobalTimerClock() })
     mockedSpawnAsync.mockReset()
-    mockedLogInfo.mockReset()
-    mockedLogWarning.mockReset()
+    mockedLogInfo = jest
+      .spyOn(logger, 'logInfo')
+      .mockImplementation(() => undefined)
+    mockedLogWarning = jest
+      .spyOn(logger, 'logWarning')
+      .mockImplementation(() => undefined)
+    jest.spyOn(logger, 'logError').mockImplementation(() => undefined)
+    jest
+      .spyOn(runsForMe, 'recordPlaySession')
+      .mockImplementation(() => Promise.resolve())
+    jest.replaceProperty(environment, 'isMac', true)
+    jest.replaceProperty(environment, 'isWindows', false)
+    jest.replaceProperty(environment, 'isLinux', false)
     sendFrontendMessage.mockReset()
     jest.useFakeTimers()
   })
@@ -139,6 +135,7 @@ describe('bottleProcessMonitor serverWatch', () => {
   afterEach(() => {
     monitors.stopAllBottleProcessMonitors()
     jest.useRealTimers()
+    jest.restoreAllMocks()
   })
 
   it('learns the server on the tick of the first match, then calls onServerGone once after the confirm ticks', async () => {
