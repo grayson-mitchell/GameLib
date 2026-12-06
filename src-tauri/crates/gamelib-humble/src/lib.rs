@@ -36,6 +36,7 @@ use tokio::runtime::{Builder, Handle, Runtime};
 
 /// Ops reachable from the shell. Keep sorted; each plan adds its own.
 pub const OPS: &[&str] = &[
+    "humble_clear_ownership_override",
     "humble_get_claim_annotations",
     "humble_get_gifted_at",
     "humble_get_keys",
@@ -44,7 +45,9 @@ pub const OPS: &[&str] = &[
     "humble_get_sync_state",
     "humble_mark_redeemed",
     "humble_recompute_ownership",
+    "humble_record_gift_link_opened",
     "humble_reveal_key",
+    "humble_set_ownership_override",
     "humble_sync",
     "humble_undo_redeemed",
 ];
@@ -124,6 +127,24 @@ async fn route(op: &str, args: &[Value], ctx: &HumbleCtx) -> Result<Value, Strin
                 .map(|()| Value::Null)
                 .map_err(|e| write_failed(op, &e))
         }
+        "humble_set_ownership_override" => {
+            let key: MachineArgs = decode(op, args)?;
+            library::overrides::set_ownership_override(ctx, &key.machine_name)
+                .map(|_| Value::Null)
+                .map_err(|e| write_failed(op, &e))
+        }
+        "humble_clear_ownership_override" => {
+            let key: MachineArgs = decode(op, args)?;
+            library::overrides::clear_ownership_override(ctx, &key.machine_name)
+                .map(|()| Value::Null)
+                .map_err(|e| write_failed(op, &e))
+        }
+        "humble_record_gift_link_opened" => {
+            let key: MachineArgs = decode(op, args)?;
+            library::gift::record_gift_link_opened(ctx, &key.machine_name)
+                .map(|_| Value::Null)
+                .map_err(|e| write_failed(op, &e))
+        }
         "humble_reveal_key" => {
             let key: KeyArgs = decode(op, args)?;
             Ok(
@@ -197,6 +218,14 @@ fn write_failed(op: &str, error: &stores::WriteError) -> String {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct KeyArgs {
     gamekey: String,
+    machine_name: String,
+}
+
+/// The machine name the override and gift-link ops take: `{ machineName }`. (The TypeScript handlers took
+/// the bare string; the one-commit switch wraps it.)
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct MachineArgs {
     machine_name: String,
 }
 

@@ -8,6 +8,8 @@
 //! - [`keys`]: `getKeys` and `getSyncState`.
 //! - [`redeemed`]: mark and undo redeemed, and the settle-declined record an undo of an auto-settle writes.
 //! - [`annotations`]: the per-key claim annotations.
+//! - [`overrides`] and [`gift`]: the "not the same game" override and the gift-link record, each
+//!   re-validated here so a renderer is never trusted.
 //! - [`reveal`]: the key reveal (Phase 94, plan 26): the server-side re-validation, the C2 block, the
 //!   bounded redeem through the action transport and the write-ahead record.
 //!
@@ -20,7 +22,9 @@
 //! owns sync until the one-commit switch in 94-29, so each file has one writer at every commit.
 
 pub mod annotations;
+pub mod gift;
 pub mod keys;
+pub mod overrides;
 pub mod ownership;
 pub mod redeemed;
 pub mod reveal;

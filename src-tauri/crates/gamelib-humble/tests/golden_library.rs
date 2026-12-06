@@ -730,7 +730,23 @@ async fn every_runnable_golden_replays() {
         "only {} runnable goldens: {ids:?}",
         ids.len()
     );
-    for prefix in ["sync-", "steam-", "recompute-ownership-"] {
+    // Nothing is left for a later plan: every golden in the MANIFEST is run.
+    assert_eq!(
+        ids.len(),
+        library_case_ids().len(),
+        "a library golden holds a call this harness does not run"
+    );
+    for prefix in [
+        "sync-",
+        "steam-",
+        "recompute-ownership-",
+        "reveal-",
+        "mark-redeemed-",
+        "undo-redeemed-",
+        "override-",
+        "gift-link-",
+        "claim-annotations-",
+    ] {
         assert!(
             ids.iter().any(|id| id.starts_with(prefix)),
             "no runnable {prefix} case"
@@ -1141,6 +1157,9 @@ async fn the_reveal_ops_refuse_a_bad_argument_with_a_fixed_word() {
         "humble_get_revealed_key_value",
         "humble_mark_redeemed",
         "humble_undo_redeemed",
+        "humble_set_ownership_override",
+        "humble_clear_ownership_override",
+        "humble_record_gift_link_opened",
     ] {
         assert!(OPS.contains(&op), "{op} is registered");
         for bad in [
@@ -1197,5 +1216,25 @@ async fn the_reveal_ops_refuse_a_bad_argument_with_a_fixed_word() {
         dispatch("humble_get_claim_annotations", &[json!("SECRET")], &rig.ctx).await,
         Err("humble_get_claim_annotations:bad-args".to_string())
     );
+    // The override and gift-link ops refuse what is not a cached key, with no write and no push; a bad
+    // argument is the fixed word.
+    for op in [
+        "humble_set_ownership_override",
+        "humble_clear_ownership_override",
+        "humble_record_gift_link_opened",
+    ] {
+        assert_eq!(
+            dispatch(op, &[json!({ "machineName": "none" })], &rig.ctx).await,
+            Ok(Value::Null),
+            "{op}"
+        );
+        for bad in [json!({ "machineName": 1 }), json!("SECRET-NAME"), json!({})] {
+            assert_eq!(
+                dispatch(op, &[bad], &rig.ctx).await,
+                Err(format!("{op}:bad-args"))
+            );
+        }
+    }
+    assert!(rig.emitter.take().is_empty());
     assert!(rig.humble_files().is_empty());
 }
