@@ -23,7 +23,8 @@ use gamelib_i18n::Catalog;
 use gamelib_steamcm::asyncapi;
 use gamelib_steaminstall::plan::CancelToken;
 use gamelib_steaminstall::ports::{
-    Frontend, HelperOutput, HelperRun, InstallCtx, InstallPaths, JobRunner, Opener, PromptAcks,
+    ExplainedOutput, Frontend, HelperFailure, HelperOutput, HelperRun, InstallCtx, InstallPaths,
+    JobRunner, Opener, PromptAcks,
 };
 use gamelib_steaminstall::prod::{
     DepotJobRunner, RealSleeper, SafetyWire, ServicesInstallCm, SteamlibOwner, SteampollOps,
@@ -213,19 +214,53 @@ fn guarded_bundled_helper(bundled: Option<&Path>) -> Option<PathBuf> {
 }
 
 /// The HelperRun contract on a finished spec run: `code` is `None` for a timeout, a cancel, a kill or a
-/// stdout over the cap, and a spawn that failed answers empty output.
-fn helper_output(out: SpecOutput) -> HelperOutput {
+/// stdout over the cap, and a spawn that failed answers empty output. `failure` says which of those it
+/// was (`None` when the run ended with its code).
+fn explain(out: SpecOutput) -> ExplainedOutput {
     let spawn_failed =
         out.code.is_none() && out.signal.is_none() && !out.timed_out && !out.cancelled;
     if spawn_failed {
-        return HelperOutput::default();
+        return ExplainedOutput {
+            output: HelperOutput::default(),
+            failure: Some(HelperFailure::SpawnFailed),
+        };
     }
-    let ended = !out.timed_out && !out.cancelled && !out.truncated;
-    HelperOutput {
-        stdout: out.stdout,
-        stderr: out.stderr,
-        code: if ended { out.code } else { None },
+    let failure = if out.timed_out {
+        Some(HelperFailure::TimedOut)
+    } else if out.cancelled {
+        Some(HelperFailure::Cancelled)
+    } else if out.signal.is_some() {
+        Some(HelperFailure::Killed)
+    } else if out.truncated {
+        Some(HelperFailure::Truncated {
+            kept_bytes: out.stdout.len(),
+        })
+    } else {
+        None
+    };
+    ExplainedOutput {
+        output: HelperOutput {
+            stdout: out.stdout,
+            stderr: out.stderr,
+            code: if failure.is_none() { out.code } else { None },
+        },
+        failure,
     }
+}
+
+/// The HelperRun answer alone: what `run` has always returned.
+#[cfg(test)]
+fn helper_output(out: SpecOutput) -> HelperOutput {
+    explain(out).output
+}
+
+/// Logs why a run failed: the spawn kind's label and a fixed cause, never the argv, the stdout or the
+/// stderr (T-90.2-75: the process table carries other programs' arguments).
+fn log_run_failed(label: &str, failure: &HelperFailure) {
+    shell_eprintln!(
+        "[shell] steaminstall: {label} run failed: {}",
+        failure.describe()
+    );
 }
 
 /// The spec one vetted run spawns with: the stdout bound of its kind (the process table has its own),
@@ -258,13 +293,15 @@ impl ShellHelperRun {
         argv: Vec<String>,
         timeout: Duration,
         cancel: Option<&CancelToken>,
-    ) -> HelperOutput {
+    ) -> ExplainedOutput {
         let helper = self.helper_path();
         let Some(kind) = vet_spawn(&argv, helper.as_deref()) else {
-            shell_eprintln!(
-                "[shell] steaminstall: refused a run that is neither the bundled helper nor a fixed probe"
-            );
-            return HelperOutput::default();
+            let failure = HelperFailure::Refused;
+            log_run_failed("unvetted", &failure);
+            return ExplainedOutput {
+                output: HelperOutput::default(),
+                failure: Some(failure),
+            };
         };
         let mut parts = argv.into_iter();
         let program = parts.next().unwrap_or_default();
@@ -279,17 +316,28 @@ impl ShellHelperRun {
         if cancel.is_some_and(CancelToken::is_cancelled) {
             stop.cancel();
         }
-        match asyncapi::call_blocking(async move {
+        let explained = match asyncapi::call_blocking(async move {
             gamelib_proc::spec::SpecProcRunner.run(spec, None).await
         }) {
-            Ok(out) => helper_output(out),
-            Err(_) => HelperOutput::default(),
+            Ok(out) => explain(out),
+            Err(_) => ExplainedOutput {
+                output: HelperOutput::default(),
+                failure: Some(HelperFailure::BlockingCallFailed),
+            },
+        };
+        if let Some(failure) = &explained.failure {
+            log_run_failed(kind.label(), failure);
         }
+        explained
     }
 }
 
 impl HelperRun for ShellHelperRun {
     fn run(&self, argv: Vec<String>, timeout: Duration) -> HelperOutput {
+        self.run_with(argv, timeout, None).output
+    }
+
+    fn run_explained(&self, argv: Vec<String>, timeout: Duration) -> ExplainedOutput {
         self.run_with(argv, timeout, None)
     }
 
@@ -303,7 +351,7 @@ impl HelperRun for ShellHelperRun {
         timeout: Duration,
         cancel: &CancelToken,
     ) -> HelperOutput {
-        self.run_with(argv, timeout, Some(cancel))
+        self.run_with(argv, timeout, Some(cancel)).output
     }
 }
 
@@ -1897,7 +1945,7 @@ mod tests {
             assert_eq!(spec.max_buffer, HELPER_STDOUT_CAP, "{kind:?}");
             assert!(!spec.replace_env);
         }
-        assert!(PROCESS_TABLE_STDOUT_CAP > 197 * 1024 * 4);
+        const _: () = assert!(PROCESS_TABLE_STDOUT_CAP > 197 * 1024 * 4);
     }
 
     /// Runs a spec through the real `gamelib-proc` runner, as `run_with` does.
@@ -1931,5 +1979,61 @@ mod tests {
         let cut = run_spec(old);
         assert!(cut.truncated, "the old bound truncates 256 KiB");
         assert_eq!(cut.stdout.len(), HELPER_STDOUT_CAP);
+    }
+
+    fn spec_out(tweak: impl FnOnce(&mut SpecOutput)) -> SpecOutput {
+        let mut out = SpecOutput {
+            code: Some(0),
+            stdout: "out".to_string(),
+            stderr: "err".to_string(),
+            timed_out: false,
+            cancelled: false,
+            truncated: false,
+            signal: None,
+        };
+        tweak(&mut out);
+        out
+    }
+
+    #[test]
+    fn explain_maps_each_spec_ending() {
+        let spawn_failed = explain(spec_out(|o| {
+            o.code = None;
+            o.stdout.clear();
+        }));
+        assert_eq!(spawn_failed.failure, Some(HelperFailure::SpawnFailed));
+        assert!(spawn_failed.output == HelperOutput::default());
+
+        let timed_out = explain(spec_out(|o| {
+            o.code = None;
+            o.timed_out = true;
+        }));
+        assert_eq!(timed_out.failure, Some(HelperFailure::TimedOut));
+        assert_eq!(timed_out.output.code, None);
+
+        let cancelled = explain(spec_out(|o| {
+            o.code = None;
+            o.cancelled = true;
+        }));
+        assert_eq!(cancelled.failure, Some(HelperFailure::Cancelled));
+
+        let killed = explain(spec_out(|o| {
+            o.code = None;
+            o.signal = Some(9);
+        }));
+        assert_eq!(killed.failure, Some(HelperFailure::Killed));
+
+        let truncated = explain(spec_out(|o| o.truncated = true));
+        assert_eq!(
+            truncated.failure,
+            Some(HelperFailure::Truncated { kept_bytes: 3 })
+        );
+        assert_eq!(truncated.output.code, None, "no code for a cut stdout");
+        assert_eq!(truncated.output.stdout, "out", "the kept part is carried");
+
+        let ended = explain(spec_out(|o| o.code = Some(2)));
+        assert_eq!(ended.failure, None);
+        assert_eq!(ended.output.code, Some(2));
+        assert_eq!(ended.output.stdout, "out");
     }
 }

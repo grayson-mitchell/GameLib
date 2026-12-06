@@ -30,7 +30,7 @@ use serde_json::{json, Map, Value};
 
 use crate::helper::{request_uninstall_app, UninstallAppOutcome};
 use crate::location::normalize_lexical;
-use crate::ports::InstallCtx;
+use crate::ports::{ExplainedOutput, HelperFailure, InstallCtx};
 
 /// The reply key that tells the shell to delete the pending-adoption record and push the page status
 /// (the TS `clearPendingAdoption` + `pushSteamAdoptionStatus` halves of `clearAndUnwatchPendingAdoption`).
@@ -241,8 +241,11 @@ pub fn ps_output_has_folder(output: &str, folder: &str) -> Result<bool, String> 
 }
 
 /// `isProcessRunningFromFolder`: one `ps -A -ww -o args=` and [`ps_output_has_folder`]. Always false
-/// on Windows, where the delete route keeps the registry read. A failed or timed-out `ps` is an error.
-/// The shell's [`HelperRun`] runs it with a fresh fake HOME (it reads only the process table).
+/// on Windows, where the delete route keeps the registry read. A failed `ps` is an error, and never
+/// "not running": a table cut at the stdout cap answers running only when the kept part already shows a
+/// process under the folder (T-90.2-76), else it is refused with the cap as the reason. A port that does
+/// not explain a missing code (the 90.1 contract) reads as `ps timed out`.
+/// The shell's [`HelperRun`] runs it with an empty environment (it reads only the process table).
 ///
 /// [`HelperRun`]: crate::ports::HelperRun
 pub fn is_process_running_from_folder(ctx: &InstallCtx, folder: &str) -> Result<bool, String> {
@@ -253,11 +256,27 @@ pub fn is_process_running_from_folder(ctx: &InstallCtx, folder: &str) -> Result<
     let argv = ["/bin/ps", "-A", "-ww", "-o", "args="]
         .map(str::to_string)
         .to_vec();
-    let out = ctx.helper.run(argv, Duration::from_millis(PS_TIMEOUT_MS));
-    match out.code {
-        Some(0) => ps_output_has_folder(&out.stdout, folder),
-        Some(code) => Err(format!("ps exited {code}")),
-        None => Err(format!("ps timed out after {PS_TIMEOUT_MS} ms")),
+    let ExplainedOutput { output, failure } = ctx
+        .helper
+        .run_explained(argv, Duration::from_millis(PS_TIMEOUT_MS));
+    match failure {
+        None => match output.code {
+            Some(0) => ps_output_has_folder(&output.stdout, folder),
+            Some(code) => Err(format!("ps exited {code}")),
+            None => Err(format!("ps timed out after {PS_TIMEOUT_MS} ms")),
+        },
+        Some(HelperFailure::Truncated { kept_bytes }) => {
+            if ps_output_has_folder(&output.stdout, folder)? {
+                return Ok(true);
+            }
+            Err(format!(
+                "ps output passed the cap ({kept_bytes} bytes kept); the process table could not be read whole"
+            ))
+        }
+        Some(HelperFailure::TimedOut | HelperFailure::Unexplained) => {
+            Err(format!("ps timed out after {PS_TIMEOUT_MS} ms"))
+        }
+        Some(other) => Err(format!("ps {}", other.describe())),
     }
 }
 
