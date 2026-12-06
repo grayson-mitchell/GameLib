@@ -197,6 +197,8 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 90: Steam services and TypeScript depot path** — complete 2026-12-03, live gate items deferred to 90.2 (D-03) (session, sign-in and redeem; split 2026-11-24, 90-CONTEXT D-01)
 - [ ] **Phase 90.1: Steam install, update, uninstall and the depot path** — not planned
 - [ ] **Phase 90.2: Steam launch, Mac Steam adoption and the router** — 29/29 plans executed; the 90/89 live gate failed 3/6 on signed v0.15.0 (2026-12-05), gap closure pending
+- [ ] **Phase 90.3: Steam install, uninstall and launch defect fixes**
+- [ ] **Phase 90.4: Steam redundant-work and consistency tidy-up**
 - [ ] **Phase 91: Epic (legendary) runner** — not planned
 - [ ] **Phase 92: GOG runner** — not planned (split 2026-11-27, `92-CONTEXT.md` D-01; 92.1 shares the CONTEXT)
 - [ ] **Phase 92.1: Amazon and sideloaded runners** — not planned
@@ -1471,6 +1473,54 @@ Gap closure (12 plans in 4 waves, planned 2026-12-06 from `90.2-VERIFICATION.md`
 
 **Gap wave 4** *(blocked on Gap wave 3 completion)*
 - [x] 90.2-39-PLAN.md — GW4: the operator's five-item gap re-run on the signed gap build (D-12 items 1, 2, 4 and Refresh)
+
+### Phase 90.3: Steam install, uninstall and launch defect fixes (INSERTED)
+
+**Goal:** Fix the real defects found in the Steam install, uninstall, cancel and launch paths during the 90/90.1/90.2 ports and live gates, as triaged on 2026-12-06 (the "section A" fixes): wrong install target, uninstalls and cancels that fail silently or report the wrong outcome, installdir sanitiser errors, misleading refusal and error copy, and a few launch and library-state bugs.
+**Requirements**: TBD
+**Depends on:** Phase 90.2 (re-check `watch-posix-already-running` after 90.2-34 lands; the adopted-record uninstall fix waits for 90.2-33)
+**Plans:** 10 plans
+
+Source todos (`.planning/todos/pending/`):
+- Install and uninstall data safety: `2026-12-03-steam-install-target-is-usr-share-steam-when-libraryfolders-vdf-is-missing` (major), `2026-12-03-steam-uninstall-part-way-remove-failure-reads-as-a-quiet-refusal` (major), `2026-12-03-steam-uninstall-remove-copy-refusal-sends-no-notice`, `2026-12-03-steam-uninstall-root-null-and-invalid-appid-refusals-send-no-done`, `2026-12-03-steam-uninstall-observe-failure-leaves-the-mirror-installed`, `2026-12-05-steam-uninstall-adopted-leaves-the-record-to-the-reply` (after 90.2-33)
+- ACF, cancel and helper: `2026-12-03-steam-acf-installed-depots-reads-a-malformed-acf-as-an-install-with-no-depots`, `2026-12-04-steam-cancel-delete-failed-conflict-scan-leaves-untracked-residue`, `2026-12-04-steam-cancel-delete-shared-installdir-reports-deleted`, `2026-12-03-steam-helper-requests-trust-a-result-line-from-a-killed-helper`, `2026-12-03-steam-validate-crashed-helper-reports-asked-steam-to-verify`
+- Installdir and depots: `2026-12-03-steam-sanitize-installdir-rejects-a-contained-name-with-two-dots`, `2026-12-03-steam-sanitize-installdir-accepts-reserved-windows-device-names`, `2026-12-03-steam-depot-selection-skips-a-depot-whose-sharedinstall-is-the-string-0`
+- Copy and refusals: `2026-12-04-steam-install-lease-refusal-always-says-sign-in`, `2026-12-04-steam-update-prompt-offers-update-now-for-an-update-already-queued`, `2026-12-03-steam-depot-unavailable-copy-appends-object-object-for-a-plain-object`, `2026-12-04-steam-update-size-error-is-untranslated-english-with-the-raw-refusal-word`, `2026-12-03-steam-unsafe-installdir-message-says-pics-for-an-acf-candidate`, `2026-12-03-steam-stall-copy-without-a-duration-reads-no-progress-for-minutes`
+- Launch and library state: `2026-12-06-missing-launch-script-blocks-launch-with-a-vague-error`, `2026-12-05-steam-watch-posix-already-running-at-play-is-never-tracked`, `2026-12-05-amazon-install-shows-not-installed-until-the-game-page-is-reopened`
+
+Plans (3 waves; planned 2026-12-06 with user decisions D-01..D-07):
+
+**Wave 1**
+- [ ] 90.3-01-PLAN.md — install target and installdir: D-01 library list, unparsed ACF reads as unknown, `a..b` accepted, reserved device names rejected, ACF wording (todos 1 location half, 7, 12, 13, 19 message half)
+- [ ] 90.3-02-PLAN.md — queued update behind a paused queue gets a notice, keyed update-size errors, `sharedinstall` read as a flag (todos 14, 16, 18)
+- [ ] 90.3-03-PLAN.md — a missing before-launch script blocks Play with a dialog naming the path (todo 21, D-02)
+- [ ] 90.3-04-PLAN.md — uninstall refusal notices, one bounded observe retry, part-way golden made current, three renderer notice kinds; todos 4 and 6 closed per D-03 (todos 2-6)
+- [ ] 90.3-05-PLAN.md — cancel-delete: failed conflict scan refuses, shared folder reported, D-04 toasts (todos 8, 9)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 90.3-06-PLAN.md — lease refusal word picks copy and affordance, no-library copy, no `[object Object]`, one-minute stall floor (todos 1 install half, 15, 17, 19 log half, 20; depends on 90.3-01)
+- [ ] 90.3-07-PLAN.md — killed helper is helper-failed, Verify fallback says so (todos 10, 11; depends on 90.3-04)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 90.3-08-PLAN.md — the 12 new keys in the English catalogue, presence baseline, phase gate
+- [ ] 90.3-09-PLAN.md — posix watch tracks a game already running at Play (todo 22; D-05 precondition: the 90.2 gap round for G-90.2-4-WATCH has landed)
+- [ ] 90.3-10-PLAN.md — Amazon stale installed state: diagnostics, then the operator's Windows live run (todo 23; D-06, not autonomous)
+
+### Phase 90.4: Steam redundant-work and consistency tidy-up (INSERTED)
+
+**Goal:** Remove redundant work and inconsistencies that the 90.2 and 90.1 ports kept on purpose (decision D-18: match the old TS exactly). Each item is "skip the redundant call, frame or read, or make the code consistent, then re-record the golden case". No user-visible bug is expected; the point is code quality and pinning shut a latent hazard. Source: the 2026-12-06 todo triage ("tidy-up worth doing" group).
+**Requirements**: TBD
+**Depends on:** Phase 90.2 (start after it closes, so the gap plans do not change the same code). Once 90.2 closes, re-check the remaining 12-05 quirk todos: any still real join this phase.
+**Plans:** 0 plans
+
+Source todos (`.planning/todos/pending/`):
+- Redundant calls and reads: `2026-12-05-steam-adopted-frame-unwatches-a-watch-already-dropped`, `2026-12-05-steam-install-tail-unwatches-and-pushes-with-no-record`, `2026-12-04-steam-update-prompt-reads-the-bridge-acf-twice-per-play`, `2026-12-04-steam-update-info-size-click-resolves-the-bridge-context-twice`, `2026-12-05-steam-enrich-sequential-fetch-calls-the-store-again`, `2026-12-03-steam-depot-job-cancel-is-sent-to-a-job-that-already-finished`, `2026-12-05-steam-direct-launch-acf-read-before-host-check`, `2026-12-05-steam-play-gate-probes-steam-pid-when-the-reading-decides`
+- Redundant frames and indicators: `2026-12-05-steam-enrich-syncing-indicator-flips-when-the-store-answers-nothing`, `2026-12-05-steam-watch-posix-relaunch-while-playing-sends-second-playing`
+- Stop path: `2026-12-05-steam-stop-kill-tracked-consulted-on-every-stop`, `2026-12-05-steam-stop-sigterm-attempted-on-a-gone-pid`
+- Consistency and latent hazards: `2026-12-04-steam-bridge-resume-verify-takes-a-user-install-lease`, `2026-12-05-steam-launch-joiner-takes-a-non-restart-flight-value`, `2026-12-03-steam-plan-retry-lease-is-released-before-the-next-attempt-uses-it`
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 90.4 to break down)
 
 ### Phase 91: Epic (legendary) runner
 
