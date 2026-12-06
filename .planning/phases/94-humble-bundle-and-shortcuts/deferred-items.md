@@ -60,3 +60,12 @@
   94-26 assume `/home/library/<gamekey>`. 94-26's Rust reveal must use the observed address. Verify whether `<id>` is
   the order's gamekey when 94-10 Task 4 writes `NOTES.md`; if it is not, find which field of a library row carries it
   before building the reveal URL.
+
+## Found by 94-23 (2026-12-07)
+
+- `src-tauri/crates/gamelib-humble/tests/golden_app_id_resolver.rs`: `the_real_capture_check_runs_once_it_is_recorded` fails
+  ("recorded/real exists: remove the #[ignore] on the_real_capture_sends_no_header_the_seam_does_not_pin and run it").
+  It is a tripwire that fires once `tests/fixtures/recorded/real` exists, and 94-10 created that directory (commit
+  `cf1ee60c4` and after). Not caused by 94-23 and not touched by it. Every other `gamelib-humble` test binary passes
+  (lib 318, http_replay 21, golden_reads, golden_secrets, golden_alerts, state_roundtrip, vectors_*). Whoever owns the
+  app-id resolver capture decides whether to un-ignore the real-capture test or move the tripwire.
