@@ -1392,7 +1392,7 @@ Plans:
   3. The route verdict is Rust; the thin TS router branches only between bridge TS and Rust shims, and each bridge branch is a schedule row deleted in 95/96/97 (D-04/D-05)
   4. `games.ts`, `gameLaunch`, `steamLaunchWatch`, `directLaunch/`, `macSteam*`, the 90.1 interim route shells (`installRouteShell.ts`, `uninstallRouteShell.ts`) and the remaining non-bridge Steam TS shims and their sidecar registrations are deleted in this phase; no mirror row or shim with only non-bridge callers remains (D-07/D-08)
 
-**Plans:** 35/41 plans executed in 13 waves; planned 2026-12-04 (`f52e28a2f`; user rulings 3 to 8 in `90-CONTEXT.md`'s 90.2 plan-time rulings, the executed reschedules and deviations in its 90.2 execution amendments); 90.2-28 cut the signed v0.15.0 draft; 90.2-29 ran the live gate on it: Gate (90.2): failed (3/6 passed, 3 issue), D-12 not passed, six gaps filed for a gap-closure plan (`90.2-HUMAN-UAT.md` `## Gaps`); gap closure: 12 more plans (90.2-30 to 90.2-41) in 4 gap waves, 0/12 executed
+**Plans:** 36/41 plans executed in 13 waves; planned 2026-12-04 (`f52e28a2f`; user rulings 3 to 8 in `90-CONTEXT.md`'s 90.2 plan-time rulings, the executed reschedules and deviations in its 90.2 execution amendments); 90.2-28 cut the signed v0.15.0 draft; 90.2-29 ran the live gate on it: Gate (90.2): failed (3/6 passed, 3 issue), D-12 not passed, six gaps filed for a gap-closure plan (`90.2-HUMAN-UAT.md` `## Gaps`); gap closure: 12 more plans (90.2-30 to 90.2-41) in 4 gap waves, 0/12 executed
 
 Plans:
 **Wave 1**
@@ -1461,7 +1461,7 @@ Gap closure (12 plans in 4 waves, planned 2026-12-06 from `90.2-VERIFICATION.md`
 - [x] 90.2-41-PLAN.md — GW1: a loud runtime-safe ProcSpawner and Restart Steam now's probe failure bounded (G-90.2-1-HELPER restart half, crate side)
 
 **Gap wave 2** *(blocked on Gap wave 1 completion)*
-- [ ] 90.2-32-PLAN.md — GW2: the process-table bound and `HelperFailure` causes for the uninstall running check (G-90.2-1-HELPER uninstall half)
+- [x] 90.2-32-PLAN.md — GW2: the process-table bound and `HelperFailure` causes for the uninstall running check (G-90.2-1-HELPER uninstall half)
 - [ ] 90.2-33-PLAN.md — GW2: the dropped pending-adoption record traced, every clear logged with its cause, "kept" true by construction (G-90.2-4-ADOPT)
 - [ ] 90.2-36-PLAN.md — GW2: an update hand-off says "handed to Steam" and the update poll always ends "updating" (G-90.2-2-HANDOFF)
 - [ ] 90.2-37-PLAN.md — GW2: update-available follows the ACF and Refresh (G-90.2-2-STALE)
