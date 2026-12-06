@@ -697,6 +697,18 @@ export function createDownloadQueue(deps: DownloadQueueDeps) {
           ],
           LogPrefix.DownloadManager
         )
+        // G-90.2-2-HANDOFF (90.2-36): say what happened. The Steam client owns
+        // the update from here; the update poll ends the status and a finished
+        // update shows in the ACF, so this is never a "finished" claim.
+        if (element.type === 'update') {
+          notify(deps, {
+            title,
+            body: i18next.t(
+              'notify.update.handedToSteam',
+              'Update handed to Steam'
+            )
+          })
+        }
         return
       }
       logInfo(

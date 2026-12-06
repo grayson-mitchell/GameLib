@@ -707,6 +707,7 @@
             "canceled": "Update Canceled",
             "failed": "Update Failed",
             "finished": "Update Finished",
+            "handedToSteam": "Update handed to Steam",
             "paused": "Update Paused",
             "started": "Update Started"
         }
