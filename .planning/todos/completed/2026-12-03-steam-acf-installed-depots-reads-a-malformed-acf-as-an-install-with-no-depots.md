@@ -25,3 +25,11 @@ Recorded by the 90.1-01 oracle (`install_location--acf-installed-depots-malforme
 
 Answer `None` when the read did not parse (`record` is absent), matching the doc comment, and re-record the case.
 Check the update-detection callers (90.1-14) treat `None` as "cannot tell" rather than "not installed".
+
+## Resolution 2026-12-06: fixed in 90.3-01
+
+`read_acf_installed_depots` now answers `None` for an ACF that exists but does not parse, as it already did for a
+missing one, so a caller reads "cannot tell" instead of an install with no depots. The `-malformed` golden answers
+`null` (recorded in `deltas.json`). The estimate caller already maps `None` to "The install manifest could not be
+read"; the job and opt-in callers treat it like an empty list. Fix commit `bb0869e8c`. The TypeScript reader
+`acfInstalledDepots.ts` is the retired oracle and was not changed.
