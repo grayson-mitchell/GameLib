@@ -1,0 +1,3 @@
+{
+  "install_location--sanitize-safe-names": "90.3-01 (todo 12). The `a..b` step now answers the name unchanged: a `..` inside a contained name is accepted. Only the double-dot substring rule was removed; the sanitize-unsafe-traversal case (`..`, `../x` and friends) is unchanged and still rejects."
+}

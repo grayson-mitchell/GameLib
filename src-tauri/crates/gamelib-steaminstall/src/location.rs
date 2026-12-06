@@ -250,11 +250,11 @@ pub fn fallback_installdir_for(app_id: &str) -> String {
     format!("{FALLBACK_INSTALLDIR_PREFIX}{}", safe_fallback_id(app_id))
 }
 
-/// `INSTALLDIR_DENYLIST`: a separator, `..`, a leading or trailing dot, an ASCII control character,
-/// `:` or `"`.
+/// `INSTALLDIR_DENYLIST`: a separator, a leading or trailing dot, an ASCII control character, `:` or
+/// `"`. A `..` inside a name (`a..b`) is allowed: `..` and `../x` still reject through the leading-dot
+/// rule, `foo..` through the trailing-dot rule, and the containment check backs them all.
 fn is_denylisted(candidate: &str) -> bool {
     candidate.contains(['/', '\\', ':', '"'])
-        || candidate.contains("..")
         || candidate.starts_with('.')
         || candidate.ends_with('.')
         || candidate.chars().any(|c| c.is_ascii_control())

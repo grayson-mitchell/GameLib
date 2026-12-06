@@ -96,8 +96,9 @@ export class UnsafeInstalldirError extends Error {}
 
 /**
  * Narrow explicit denylist (D-02, defense in depth — the containment check
- * below is the property actually wanted): path separators, a `..` segment,
- * a leading or trailing dot, and any ASCII control character. Two entries
+ * below is the property actually wanted): path separators,
+ * a leading or trailing dot (so `..` and `../x` still reject; a `..` inside a
+ * name such as `a..b` is contained and accepted), and any ASCII control character. Two entries
  * are kept BEYOND D-02's literal four-item list, both zero-cost against
  * real Steam installdirs and both closing a documented attack vector the
  * deleted positive-whitelist predecessor of this function used to cover:
@@ -118,7 +119,7 @@ export class UnsafeInstalldirError extends Error {}
  * The old positive character-class whitelist this replaces excluded both of
  * these plus ordinary punctuation like the apostrophe — REQ-37-06's defect.
  */
-const INSTALLDIR_DENYLIST = /[/\\]|\.\.|^\.|\.$|[\x00-\x1F\x7F]|:|"/ // eslint-disable-line no-control-regex
+const INSTALLDIR_DENYLIST = /[/\\]|^\.|\.$|[\x00-\x1F\x7F]|:|"/ // eslint-disable-line no-control-regex
 
 /**
  * Sanitizes a PICS/ACF-sourced installdir (T-21-01, D-02/D-03/D-04).
@@ -195,7 +196,7 @@ export function sanitizeInstalldir(
   const dest = resolve(installRoot, candidate)
   const rel = relative(installRoot, dest)
   // Compares the first segment since quick 261204-9n7. INSTALLDIR_DENYLIST
-  // above already refuses a `..` run and a leading dot, so this is the
+  // above already refuses a leading or trailing dot, so this is the
   // containment backstop; the name policy (T-21-01) is unchanged.
   if (rel.split(sep)[0] === '..' || isAbsolute(rel)) {
     throw new UnsafeInstalldirError(

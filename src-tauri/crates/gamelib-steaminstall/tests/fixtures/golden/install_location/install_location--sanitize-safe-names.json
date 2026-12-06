@@ -112,10 +112,7 @@
         "appId": "440",
         "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
       },
-      "result": {
-        "threw": "UnsafeInstalldirError",
-        "message": "SteamGame: rejected unsafe PICS installdir \"a..b\" for appId 440 (denylisted shape — traversal/separator/dot/control-char/colon/quote)"
-      },
+      "result": "a..b",
       "rust": [],
       "emits": [],
       "bus": [],
