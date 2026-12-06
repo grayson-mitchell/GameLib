@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
-stopped_at: Completed 90.2-38-PLAN.md
-last_updated: "2026-12-06T05:02:39.299Z"
+stopped_at: Completed 90.2-39-PLAN.md
+last_updated: "2026-12-06T07:32:46.031Z"
 last_activity: 2026-12-06
 last_activity_desc: Phase 90.2 execution started
-state_head: 9016ef8d775da65cb39ee12f4eb8bf35aefded83
+state_head: 8766db215dd4734e8083caabcccf063dc6d9b3ac
 progress:
   total_phases: 26
   completed_phases: 23
@@ -78,7 +78,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
 Plan: 41 of 41
-Status: Ready to execute
+Status: 90.2-39 done; Gate (90.2 gap) failed 4/5, another gap-closure round needed for G-90.2-4-WATCH
 Last activity: 2026-12-06 - Completed quick task 261206-kqw: Steam Refresh: a Mac Steam attempt that falls back to CM emits syncing twice and builds the inputs twice
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
 
@@ -706,6 +706,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.2 P36 | ~2h | 2 tasks | 9 files |
 | Phase 90.2 P37 | 75min | 2 tasks | 6 files |
 | Phase 90.2 P38 | about 4h | 3 tasks | 10 files |
+| Phase 90.2 P39 | 2h | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -1698,6 +1699,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.2]: 90.2-36: an update handed to Steam notifies 'Update handed to Steam'; the update poll counts an unknown target as reached only when the ACF build moved, and a panicking poll task ends its updating status with one done
 - [Phase 90.2]: 90.2-37: a cached registered stale state is checked against its ACF before the Steam-running gate; ACF at the target answers current with no PICS, a gone pending marker is forgotten
 - [Phase 90.2]: 90.2-38: gap build is release/v0.15.1 (draft v0.15.1, run 47608784458), designated 68d712d0 as the installed v0.15.0; Windows CI replays of Mac-native/POSIX gap tests are cfg(unix)
+- [Phase 90.2]: 90.2-39: Gate (90.2 gap) failed 4/5 on signed v0.15.1; item 4 (Stellaris launcher hand-off, G-90.2-4-WATCH) needs another gap-closure round
 
 ### Pending Todos
 
@@ -2142,8 +2144,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-06T05:02:30.236Z
-Stopped at: Completed 90.2-38-PLAN.md
+Last session: 2026-12-06T07:32:37.632Z
+Stopped at: Completed 90.2-39-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
