@@ -28,3 +28,11 @@ deliberate golden change.
 Encode the two query values the way the other arms do, quote `Exec` per the Desktop Entry spec, strip newlines from
 `Name=`, and re-record the Linux text goldens with a recorded delta against the TypeScript. Verify by double-clicking the
 Desktop file on a Linux machine with a sideloaded game named with a space and an ampersand.
+
+## Resolution
+
+Closed 2026-12-06 as a duplicate. The fix shipped as quick-261128-r51 (commit 940a6bccb closed its own todo): `exec_launch_arg` and
+`desktop_entry` in `src-tauri/crates/gamelib-shortcuts/src/linux.rs` percent-encode `appName` and `runner`, double-quote the
+`Exec=` argument and write each `%` as `%%`; `name_value` escapes `Name=`. This todo was filed separately in plan 94-24 and
+never closed. `cargo test -p gamelib-shortcuts` passes (139 unit, 43 integration, no failures). Not verified by a real
+double-click on a Linux desktop.
