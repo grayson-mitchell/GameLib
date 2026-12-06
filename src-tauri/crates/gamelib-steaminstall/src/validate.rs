@@ -103,6 +103,19 @@ pub fn validate(
                 "SteamGame: validate helper unavailable for appId {app_id} ({reason}); opening {url}"
             );
             ctx.opener.open(&url)?;
+            if reason == "helper-failed" {
+                // The hand-off is unchanged, but the user is told the helper failed (todo 11): the
+                // reply's stdout is not shown, so the notice (copy keyed in the renderer) is what
+                // makes it visible.
+                log::warn!(
+                    "SteamGame: verify helper failed for appId {app_id}; handed the verify to Steam via {url}"
+                );
+                crate::delete::push_request_notice(ctx, app_id, "verify-helper-failed", None);
+                return Ok(reply(
+                    format!("Steam's verify helper failed, so GameLib asked Steam to verify {title} instead"),
+                    true,
+                ));
+            }
             Ok(reply(format!("Asked Steam to verify {title}"), true))
         }
     }

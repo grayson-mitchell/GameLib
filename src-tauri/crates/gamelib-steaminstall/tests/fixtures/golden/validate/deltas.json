@@ -1,0 +1,3 @@
+{
+  "validate--helper-no-result-line-fallback": "90.3-07 (todo 11). A Verify that fell back to `steam://validate/<id>` because the helper failed still hands the verify to Steam and answers `handedOffToSteam: true`, but the reply text now says the helper failed and a `steamRequestNotice` (kind `verify-helper-failed`, scripted seq 41) reaches the user. The recorded TypeScript replied `Asked Steam to verify {title}` and notified nothing. The other fallback reasons (`helper-missing`, `unsupported-platform`, `bad-appid`) are unchanged."
+}

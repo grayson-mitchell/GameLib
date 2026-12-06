@@ -19,8 +19,8 @@
       },
       "result": {
         "outcome": {
-          "kind": "ok",
-          "folderIndex": 0
+          "kind": "unavailable",
+          "reason": "helper-failed"
         },
         "run": [
           {
@@ -31,7 +31,13 @@
             "signal": false
           }
         ],
-        "logs": []
+        "logs": [
+          {
+            "level": "warning",
+            "prefix": "Steam",
+            "text": "Steam InstallApp helper for 100: helper-failed (exit null, result line ignored: the run did not exit)"
+          }
+        ]
       },
       "rust": [],
       "emits": [],

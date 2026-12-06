@@ -183,6 +183,9 @@ type HelperCall = Result<(Map<String, Value>, String), ()>;
 
 /// `callHelper`: runs `helper args...` and parses the last non-empty stdout line. A JSON object (or
 /// array, which the TS also takes as an object) is the answer; anything else is `helper-failed`.
+/// A run with no exit code (a spawn failure, a timeout, a kill, a cancel, or stdout past the cap) is
+/// `helper-failed` whatever it printed: a result line from a helper that was then killed is not proof
+/// the request completed (todo 10; the gamelib-steampoll `request_steam_install_app` twin agrees).
 fn call_helper(
     ctx: &InstallCtx,
     app_id: &str,
@@ -200,10 +203,23 @@ fn call_helper(
         None => ctx.helper.run(argv, timeout),
     };
     let last = out.stdout.split('\n').rfind(|line| !line.trim().is_empty());
-    match last.and_then(|line| serde_json::from_str::<Value>(line).ok()) {
-        Some(Value::Object(parsed)) => return Ok((parsed, out.stderr)),
-        Some(Value::Array(_)) => return Ok((Map::new(), out.stderr)),
-        _ => {}
+    let parsed = last.and_then(|line| serde_json::from_str::<Value>(line).ok());
+    let is_answer = matches!(parsed, Some(Value::Object(_) | Value::Array(_)));
+    if out.code.is_none() {
+        if is_answer {
+            warn(
+                app_id,
+                "helper-failed (exit null, result line ignored: the run did not exit)",
+                &out.stderr,
+            );
+            return Err(());
+        }
+    } else {
+        match parsed {
+            Some(Value::Object(parsed)) => return Ok((parsed, out.stderr)),
+            Some(Value::Array(_)) => return Ok((Map::new(), out.stderr)),
+            _ => {}
+        }
     }
     let code = out
         .code

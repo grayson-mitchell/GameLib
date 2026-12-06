@@ -43,7 +43,7 @@
       },
       "result": {
         "result": {
-          "stdout": "Asked Steam to verify Oracle Game 333300",
+          "stdout": "Steam's verify helper failed, so GameLib asked Steam to verify Oracle Game 333300 instead",
           "stderr": "",
           "handedOffToSteam": true
         },
@@ -58,9 +58,26 @@
             }
           ],
           "reply": 0
+        },
+        {
+          "channel": "steampoll_next_notice_seq",
+          "args": [],
+          "reply": 41
         }
       ],
-      "emits": [],
+      "emits": [
+        {
+          "channel": "steamRequestNotice",
+          "args": [
+            {
+              "appId": "333300",
+              "title": "Oracle Game 333300",
+              "kind": "verify-helper-failed",
+              "seq": 41
+            }
+          ]
+        }
+      ],
       "bus": [],
       "opens": [
         "steam://validate/333300"
