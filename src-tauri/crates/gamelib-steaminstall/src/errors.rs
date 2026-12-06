@@ -296,6 +296,15 @@ pub const GENERIC: Copy = Copy {
     action: ErrorAction::Retry,
 };
 
+/// D-01 (90.3-06): an install with no registered Steam library. Never classified from a thrown value, so it
+/// is not in [`COPIES`]; [`classify_copy`] renders it. Modelled on `consoleMode.steamInstallLibraryMissing`.
+pub const NO_STEAM_LIBRARY: Copy = Copy {
+    classified_key: "steam.download.error.noLibrary",
+    key: "gamelib:steam.download.error.noLibrary",
+    default: "Your Steam library folder couldn't be found. Check that Steam is installed and has been opened at least once, and that the library's drive is connected.",
+    action: ErrorAction::None,
+};
+
 /// Every copy the classifier can show, in branch order.
 pub const COPIES: [Copy; 10] = [
     DEPOT_BLOCKED,

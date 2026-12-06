@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 
+use gamelib_i18n::Catalog;
 use gamelib_steamfiles::acf;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -27,7 +28,7 @@ use crate::bridge_facts::bottle_steamapps_dir;
 use crate::delete::{is_numeric_app_id, title_of};
 use crate::errors::{
     classify_copy, classify_depot_error, DepotStatus, Thrown, CONNECTION_DROPPED, GENERIC,
-    NOT_SIGNED_IN,
+    NOT_SIGNED_IN, NO_STEAM_LIBRARY,
 };
 use crate::helper::{request_install_app, InstallAppOutcome};
 use crate::host::guard_install_root;
@@ -234,6 +235,24 @@ fn result_for_refusal(ctx: &InstallCtx, app_id: &str, refusal: &str) -> Value {
     let mut result = error_result(classified.message);
     result["errorAction"] = json!(classified.action);
     result
+}
+
+/// The install result for a target that could not be resolved (90.3-06, todos 1 and 19). An unsafe installdir is
+/// a security abort, classified here so the untrusted candidate never reaches the dialog (T-37-01 / 37-REVIEW
+/// C-01: only the log line, which names the app id and no source; the location message names ACF or PICS). No
+/// registered Steam library (D-01: now reachable on every OS) has its own copy, never a timeout.
+pub fn location_error_result(catalog: &Catalog, app_id: &str, error: &LocationError) -> Value {
+    match error {
+        LocationError::Unsafe(e) => {
+            log::warn!("SteamGame: rejected an unsafe installdir for appId {app_id}");
+            let classified = classify_depot_error(&Thrown::error(e.message.clone()), catalog);
+            error_result(classified.message)
+        }
+        LocationError::NoLibraries { .. } => {
+            log::warn!("SteamGame: no registered Steam library for appId {app_id}");
+            error_result(classify_copy(NO_STEAM_LIBRARY, catalog).message)
+        }
+    }
 }
 
 /// Releases the lease on every exit path, including an abort and a panic (the 90 IN-03 class).
@@ -688,17 +707,7 @@ fn run_native(
         args.install_args.path.as_deref(),
     ) {
         Ok(resolved) => resolved,
-        Err(LocationError::Unsafe(e)) => {
-            // T-37-01 / 37-REVIEW C-01: a security abort, classified here so the untrusted PICS
-            // candidate never reaches the dialog (only the log line, which names the app id).
-            log::warn!("SteamGame: rejected an unsafe PICS installdir for appId {app_id}");
-            let classified = classify_depot_error(&Thrown::error(e.message), &ctx.catalog);
-            return json!({ "result": error_result(classified.message) });
-        }
-        Err(e) => {
-            log::warn!("SteamGame: resolveSteamInstallTarget failed for appId {app_id}");
-            return json!({ "result": error_result(format!("Steam pre-download timed out: Error: {e}")) });
-        }
+        Err(e) => return json!({ "result": location_error_result(&ctx.catalog, app_id, &e) }),
     };
     if resolved.installdir_fallback_used {
         log::warn!(
