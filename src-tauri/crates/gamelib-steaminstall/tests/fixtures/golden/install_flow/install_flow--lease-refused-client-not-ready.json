@@ -105,7 +105,8 @@
       "result": {
         "result": {
           "status": "error",
-          "error": "gamelib:steam.download.error.notSignedIn"
+          "error": "gamelib:steam.download.error.connectionDroppedV2",
+          "errorAction": "retry"
         }
       },
       "rust": [

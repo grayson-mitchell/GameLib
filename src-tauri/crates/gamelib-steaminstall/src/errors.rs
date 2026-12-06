@@ -372,6 +372,12 @@ fn classified(
     }
 }
 
+/// One copy classified on its own, with no params: for a caller that already knows which failure it has
+/// (a lease refusal word, a missing library) and so has no thrown value to classify.
+pub fn classify_copy(copy: Copy, catalog: &Catalog) -> ClassifiedError {
+    classified(copy, None, catalog)
+}
+
 /// `classifyDepotError`: the failure as keyed copy and an action. The TS branch order; the first
 /// match wins.
 pub fn classify_depot_error(err: &Thrown, catalog: &Catalog) -> ClassifiedError {

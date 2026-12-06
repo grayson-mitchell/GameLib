@@ -301,11 +301,36 @@ describe('installFlight.installDepotDownload', () => {
 })
 
 describe('installFlight.installResultForRefusal', () => {
-  it('maps a refused lease to the not-signed-in install error', () => {
-    const game = { appId: APP_ID } as unknown as SteamGameHandle
-    const result = installResultForRefusal(game, 'not-signed-in')
-    expect(result.status).toBe('error')
-    expect(typeof result.error).toBe('string')
-    expect(result.error).not.toBe('')
+  // The backend jest project echoes the i18n key, so the copy is pinned by its key.
+  const game = { appId: APP_ID } as unknown as SteamGameHandle
+
+  it.each([
+    'not-signed-in',
+    'token-absent',
+    'token-unreadable',
+    'logon-rejected'
+  ] as const)(
+    'maps %s to the not-signed-in copy with the Sign in affordance',
+    (word) => {
+      expect(installResultForRefusal(game, word)).toEqual({
+        status: 'error',
+        error: 'gamelib:steam.download.error.notSignedIn',
+        errorAction: 'signIn'
+      })
+    }
+  )
+
+  it('maps client-not-ready to the connection-dropped copy with Retry', () => {
+    expect(installResultForRefusal(game, 'client-not-ready')).toEqual({
+      status: 'error',
+      error: 'gamelib:steam.download.error.connectionDroppedV2',
+      errorAction: 'retry'
+    })
+  })
+
+  it('ends a shutting-down install quietly as an abort', () => {
+    expect(installResultForRefusal(game, 'shutting-down')).toEqual({
+      status: 'abort'
+    })
   })
 })

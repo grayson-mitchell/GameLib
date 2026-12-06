@@ -125,8 +125,10 @@ async function runInstallFlight(
 }
 
 /**
- * Phase 54: maps a refused authenticated acquire to an install result. Every refusal carries the fixed not-signed-in
- * copy (the `steam.download.error.notSignedIn` string `depotErrors.ts` classified, inlined when 90.1-26 deleted it).
+ * Phase 54, per word since 90.3-06 (todo 15): maps a refused authenticated acquire to an install result. The four
+ * sign-in words keep the not-signed-in copy and now offer Sign in (`errorAction: 'signIn'`); `client-not-ready` is a
+ * dropped connection, so it reads the connection-dropped copy and offers Retry; `shutting-down` is the app quitting,
+ * so the install ends quietly as an abort with no dialog. The Rust twin is `install::result_for_refusal`.
  */
 export function installResultForRefusal(
   steamGame: SteamGameHandle,
@@ -136,11 +138,33 @@ export function installResultForRefusal(
     `SteamGame: appId ${steamGame.appId} install refused, no authenticated Steam session (${reason})`,
     LogPrefix.Steam
   )
-  return {
-    status: 'error',
-    error: i18next.t(
-      'gamelib:steam.download.error.notSignedIn',
-      'You are not signed in to Steam, so this download could not start.'
-    )
+  switch (reason) {
+    case 'shutting-down':
+      return { status: 'abort' }
+    case 'client-not-ready':
+      return {
+        status: 'error',
+        error: i18next.t(
+          'gamelib:steam.download.error.connectionDroppedV2',
+          'Steam servers dropped the connection.'
+        ),
+        errorAction: 'retry'
+      }
+    case 'not-signed-in':
+    case 'token-absent':
+    case 'token-unreadable':
+    case 'logon-rejected':
+      return {
+        status: 'error',
+        error: i18next.t(
+          'gamelib:steam.download.error.notSignedIn',
+          'You are not signed in to Steam, so this download could not start.'
+        ),
+        errorAction: 'signIn'
+      }
+    default: {
+      const unreachable: never = reason
+      throw new Error(`unknown refusal ${String(unreachable)}`)
+    }
   }
 }

@@ -1,0 +1,8 @@
+{
+  "install_flow--lease-refused-client-not-ready": "90.3-06 (todo 15). A CM that is not ready is a dropped connection, not a sign-in problem: the error is the connection-dropped copy (gamelib:steam.download.error.connectionDroppedV2) with errorAction retry. The recorded TypeScript read the not-signed-in copy.",
+  "install_flow--lease-refused-logon-rejected": "90.3-06 (todo 15). The lease refusal word `logon-rejected` keeps the not-signed-in copy and now carries errorAction signIn. The recorded TypeScript gave every refusal the not-signed-in copy with no action; only the affordance is new here.",
+  "install_flow--lease-refused-not-signed-in": "90.3-06 (todo 15). The lease refusal word `not-signed-in` keeps the not-signed-in copy and now carries errorAction signIn. The recorded TypeScript gave every refusal the not-signed-in copy with no action; only the affordance is new here.",
+  "install_flow--lease-refused-shutting-down": "90.3-06 (todo 15). GameLib quitting ends the install quietly: the result is {status: abort} with no error and no action. The recorded TypeScript showed the not-signed-in copy.",
+  "install_flow--lease-refused-token-absent": "90.3-06 (todo 15). The lease refusal word `token-absent` keeps the not-signed-in copy and now carries errorAction signIn. The recorded TypeScript gave every refusal the not-signed-in copy with no action; only the affordance is new here.",
+  "install_flow--lease-refused-token-unreadable": "90.3-06 (todo 15). The lease refusal word `token-unreadable` keeps the not-signed-in copy and now carries errorAction signIn. The recorded TypeScript gave every refusal the not-signed-in copy with no action; only the affordance is new here."
+}

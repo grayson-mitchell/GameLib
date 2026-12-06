@@ -105,7 +105,8 @@
       "result": {
         "result": {
           "status": "error",
-          "error": "gamelib:steam.download.error.notSignedIn"
+          "error": "gamelib:steam.download.error.notSignedIn",
+          "errorAction": "signIn"
         }
       },
       "rust": [

@@ -25,7 +25,10 @@ use serde_json::{json, Map, Value};
 
 use crate::bridge_facts::bottle_steamapps_dir;
 use crate::delete::{is_numeric_app_id, title_of};
-use crate::errors::{classify_depot_error, DepotStatus, Thrown};
+use crate::errors::{
+    classify_copy, classify_depot_error, DepotStatus, Thrown, CONNECTION_DROPPED, GENERIC,
+    NOT_SIGNED_IN,
+};
 use crate::helper::{request_install_app, InstallAppOutcome};
 use crate::host::guard_install_root;
 use crate::job::{download_steam_depots, random_job_id, DownloadOpts};
@@ -209,16 +212,28 @@ impl ClientReady {
     }
 }
 
-/// `installResultForRefusal` (Phase 54): every refusal word gets the not-signed-in copy, as the TS
-/// gave it (a D-18 quirk: `shutting-down` and `client-not-ready` read "sign in" too).
+/// `installResultForRefusal` (Phase 54), per word since 90.3-06 (todo 15). The four sign-in words keep the
+/// not-signed-in copy and offer Sign in; `client-not-ready` is a dropped connection, so it reads that copy and
+/// offers Retry; `shutting-down` is GameLib quitting, so the install ends quietly as an abort, with no dialog.
+/// A word outside the six answers the generic copy with no affordance. The TS twin is `installResultForRefusal`
+/// in `installFlight.ts`.
 fn result_for_refusal(ctx: &InstallCtx, app_id: &str, refusal: &str) -> Value {
     log::warn!(
         "SteamGame: appId {app_id} install refused, no authenticated Steam session ({refusal})"
     );
-    let thrown = Thrown::error(format!(
-        "downloadSteamDepots: no authenticated Steam CM connection available for appId {app_id}"
-    ));
-    error_result(classify_depot_error(&thrown, &ctx.catalog).message)
+    let copy = match refusal {
+        "shutting-down" => return status("abort"),
+        "not-signed-in" | "token-absent" | "token-unreadable" | "logon-rejected" => NOT_SIGNED_IN,
+        "client-not-ready" => CONNECTION_DROPPED,
+        _ => {
+            let classified = classify_copy(GENERIC, &ctx.catalog);
+            return error_result(classified.message);
+        }
+    };
+    let classified = classify_copy(copy, &ctx.catalog);
+    let mut result = error_result(classified.message);
+    result["errorAction"] = json!(classified.action);
+    result
 }
 
 /// Releases the lease on every exit path, including an abort and a panic (the 90 IN-03 class).
