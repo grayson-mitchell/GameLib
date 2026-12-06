@@ -7,6 +7,7 @@ files:
 severity: minor
 platform: any
 ready: code
+status: "FIXED 2026-12-06. enrich.rs fetch gate now uses route::u32_app_id; the case is re-recorded as enrich--fetch-appid-outside-u32-refused-no-call (a refused fetch: no store call, no write)."
 ---
 
 ## Problem

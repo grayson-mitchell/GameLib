@@ -346,7 +346,8 @@ struct StoreResult {
     details: Option<Value>,
 }
 
-/// `NUMERIC_APP_ID` (`/^\d+$/`): any run of ASCII digits, so an appId outside u32 passes (quirk 14).
+/// `NUMERIC_APP_ID` (`/^\d+$/`): any run of ASCII digits. The fetch gate no longer uses it (an appId past u32
+/// is refused, quick 261206, `route::u32_app_id`); only the store write guard does.
 fn numeric_app_id(app_id: &str) -> bool {
     !app_id.is_empty() && app_id.bytes().all(|b| b.is_ascii_digit())
 }
@@ -480,9 +481,9 @@ impl Enricher {
             if pending.contains(app_id) {
                 return Fetch::Joined;
             }
-            if !numeric_app_id(app_id) {
+            if !crate::route::u32_app_id(app_id) {
                 log::warn!(
-                    "SteamGame: fetchMetadataIfNeeded rejected a non-numeric appId (T-06-01)"
+                    "SteamGame: fetchMetadataIfNeeded rejected a non-numeric or past-u32 appId (T-06-01)"
                 );
                 return Fetch::Refused;
             }
