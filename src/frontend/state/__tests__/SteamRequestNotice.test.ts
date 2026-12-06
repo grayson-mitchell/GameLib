@@ -40,6 +40,7 @@ describe('SteamRequestNotice store', () => {
   it.each([
     ['uninstall-refused-running', undefined],
     ['uninstall-check-failed', undefined],
+    ['uninstall-refused-installing', undefined],
     ['uninstall-failed', undefined],
     ['adopt-restart-game-running', undefined],
     ['adopt-restart-busy', undefined],

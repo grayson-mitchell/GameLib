@@ -61,6 +61,7 @@ type RequestKind =
   | 'uninstall-refused-running'
   | 'uninstall-steam-error'
   | 'uninstall-check-failed'
+  | 'uninstall-refused-installing'
   | 'uninstall-failed'
   | 'adopt-restart-game-running'
   | 'adopt-restart-busy'
@@ -75,6 +76,7 @@ const REQUEST_KINDS: readonly string[] = [
   'uninstall-refused-running',
   'uninstall-steam-error',
   'uninstall-check-failed',
+  'uninstall-refused-installing',
   'uninstall-failed',
   'adopt-restart-game-running',
   'adopt-restart-busy',
@@ -773,6 +775,12 @@ export default function SteamEngineLaunchNotice() {
         return t(
           'steam.uninstall.checkFailed',
           "Couldn't check whether {{game}} is running, so it was not uninstalled. Try again.",
+          { game }
+        )
+      case 'uninstall-refused-installing':
+        return t(
+          'steam.uninstall.refusedInstalling',
+          '{{game}} is being installed or updated, so it was not uninstalled. Try again when that finishes.',
           { game }
         )
       case 'uninstall-failed':

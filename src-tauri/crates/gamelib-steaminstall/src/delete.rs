@@ -713,9 +713,45 @@ pub fn uninstall_observe(
         .map(|_| ())
 }
 
+/// How long the completion tick waits before its one retry (90.3-04). Slept through `ctx.sleeper`,
+/// so it is bounded and scripted in tests; no thread, task or registrant is added for it.
+const OBSERVE_RETRY_DELAY: Duration = Duration::from_millis(250);
+
+/// The request-notice kind for a `remove_copy` guard refusal that carries no safety verdict: an install
+/// in progress says so; every other guard reason (`invalid appId`, `install state unknown`,
+/// `no install path`, `installdir is not a single folder`, `install path outside common/`) says GameLib
+/// could not confirm the folder is safe to remove. The reason and paths stay in the log, not the notice.
+fn remove_copy_refusal_kind(reason: &str) -> &'static str {
+    if reason == "install in progress" {
+        "uninstall-refused-installing"
+    } else {
+        "uninstall-refused-unverified"
+    }
+}
+
+/// The owner's uninstall observe, retried once after [`OBSERVE_RETRY_DELAY`]: the files are already
+/// gone, so a one-off rejected tick would otherwise leave the library saying installed.
+fn observe_with_one_retry(
+    ctx: &InstallCtx,
+    app_id: &str,
+    inputs: &RemovalInputs,
+) -> Result<(), String> {
+    match uninstall_observe(ctx, app_id, inputs) {
+        Ok(()) => Ok(()),
+        Err(first) => {
+            log::info!(
+                "SteamGame: uninstall observe failed for appId {app_id}, retrying once in {} ms: {first}",
+                OBSERVE_RETRY_DELAY.as_millis()
+            );
+            ctx.sleeper.sleep(OBSERVE_RETRY_DELAY);
+            uninstall_observe(ctx, app_id, inputs)
+        }
+    }
+}
+
 /// `removeNativeInstallDirectly`: the guarded removal, then the adoption unwatch and the owner's
-/// observe. A refusal settles the tile (the safety notice for a gamelib-safety refusal, a bare `done`
-/// otherwise); a completion that fails after the files went is `failed` with the retry notice, and so is
+/// observe. A refusal settles the tile (the safety notice for a gamelib-safety refusal, a request notice
+/// plus `done` otherwise); a completion that fails after the files went is `failed` with the retry notice, and so is
 /// a `remove_copy` whose delete errored (quick 261203-7g0): files may already be gone, so the user is
 /// offered a retry, and GameLib's settings and the pending-adoption record are kept.
 pub fn remove_native_install_directly(
@@ -739,12 +775,13 @@ pub fn remove_native_install_directly(
             if let Some(safety) = safety {
                 return refuse_with_removal_notice(ctx, app_id, inputs, "refused", &safety);
             }
+            push_request_notice(ctx, app_id, remove_copy_refusal_kind(&reason), None);
             send_done(ctx, app_id);
             exec_refused(&failure)
         }
         RemoveCopy::Removed { .. } | RemoveCopy::Absent => {
             unwatch_adoption(ctx, app_id);
-            match uninstall_observe(ctx, app_id, inputs) {
+            match observe_with_one_retry(ctx, app_id, inputs) {
                 Ok(()) => exec_ok_clearing_adoption(),
                 Err(e) => {
                     let failure = format!("Failed to remove native install: Error: {e}");

@@ -153,9 +153,25 @@
             "source": "native",
             "reason": "install path outside common/"
           }
+        },
+        {
+          "channel": "steampoll_next_notice_seq",
+          "args": [],
+          "reply": 41
         }
       ],
       "emits": [
+        {
+          "channel": "steamRequestNotice",
+          "args": [
+            {
+              "appId": "730",
+              "title": "Oracle Game 730",
+              "kind": "uninstall-refused-unverified",
+              "seq": 41
+            }
+          ]
+        },
         {
           "channel": "gameStatusUpdate",
           "args": [

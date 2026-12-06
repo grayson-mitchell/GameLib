@@ -225,6 +225,7 @@ export interface SteamRequestNoticePayload {
     | 'uninstall-refused-running'
     | 'uninstall-steam-error'
     | 'uninstall-check-failed'
+    | 'uninstall-refused-installing'
     | 'uninstall-failed'
     | 'adopt-restart-game-running'
     | 'adopt-restart-busy'
