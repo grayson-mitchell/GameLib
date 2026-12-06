@@ -115,6 +115,12 @@ impl Opener for ShellOpener {
 /// `ports.rs`).
 const HELPER_STDOUT_CAP: usize = 64 * 1024;
 
+/// What the uninstall's process-table read (`ps -A -ww -o args=`) may print before it counts as truncated.
+/// A busy Mac printed 197 KB on 2026-12-05, three times [`HELPER_STDOUT_CAP`], so the 64 KiB bound
+/// refused every uninstall; 8 MiB is about 40 times that measurement, and it is held for one check at a
+/// time. The bundled helper and the other fixed probes keep the small bound.
+const PROCESS_TABLE_STDOUT_CAP: usize = 8 * 1024 * 1024;
+
 /// The fixed probes the crate runs through the helper port, exactly as the crate builds them: the Steam
 /// process probes (`update.rs`) and the Windows free-space read (`update_info.rs`). `df -P -k <dir>` is
 /// the one probe with an argument, checked on its own.
@@ -222,6 +228,24 @@ fn helper_output(out: SpecOutput) -> HelperOutput {
     }
 }
 
+/// The spec one vetted run spawns with: the stdout bound of its kind (the process table has its own),
+/// no console on Windows, and for the process table an empty environment (T-90.1-54).
+fn probe_spec(kind: Spawn, program: String, args: Vec<String>, timeout: Duration) -> ProcSpec {
+    let mut spec = ProcSpec::new(kind.label(), program);
+    spec.argv = args;
+    spec.timeout = Some(timeout);
+    spec.max_buffer = match kind {
+        Spawn::ProcessTable => PROCESS_TABLE_STDOUT_CAP,
+        Spawn::Helper | Spawn::Probe => HELPER_STDOUT_CAP,
+    };
+    spec.hide_window = true;
+    if kind == Spawn::ProcessTable {
+        spec.replace_env = true;
+        spec.env = Vec::new();
+    }
+    spec
+}
+
 /// Runs the bundled helper and the crate's fixed probes through `gamelib-proc` (`SpawnClass::Helper`,
 /// reaped with GameLib, no console on Windows). Never a bare `Command`.
 pub(crate) struct ShellHelperRun {
@@ -244,15 +268,7 @@ impl ShellHelperRun {
         };
         let mut parts = argv.into_iter();
         let program = parts.next().unwrap_or_default();
-        let mut spec = ProcSpec::new(kind.label(), program);
-        spec.argv = parts.collect();
-        spec.timeout = Some(timeout);
-        spec.max_buffer = HELPER_STDOUT_CAP;
-        spec.hide_window = true;
-        if kind == Spawn::ProcessTable {
-            spec.replace_env = true;
-            spec.env = Vec::new();
-        }
+        let mut spec = probe_spec(kind, program, parts.collect(), timeout);
         let stop = gamelib_launch::CancellationToken::new();
         spec.cancel = Some(stop.clone());
         // `--wait` runs end when the op is cancelled (the TS AbortSignal), as well as on the shutdown.
@@ -1868,5 +1884,52 @@ mod tests {
         // A clean stored name is kept as given.
         assert_eq!(steam_bottle_setting(Some("MyBottle")), "MyBottle");
         assert_eq!(steam_bottle_setting(Some("Steam 2")), "Steam 2");
+    }
+
+    #[test]
+    fn probe_spec_bounds_the_process_table_apart_from_the_helper() {
+        let t = Duration::from_secs(2);
+        let table = probe_spec(Spawn::ProcessTable, "/bin/ps".to_string(), Vec::new(), t);
+        assert_eq!(table.max_buffer, PROCESS_TABLE_STDOUT_CAP);
+        assert!(table.replace_env && table.env.is_empty());
+        for kind in [Spawn::Helper, Spawn::Probe] {
+            let spec = probe_spec(kind, "x".to_string(), Vec::new(), t);
+            assert_eq!(spec.max_buffer, HELPER_STDOUT_CAP, "{kind:?}");
+            assert!(!spec.replace_env);
+        }
+        assert!(PROCESS_TABLE_STDOUT_CAP > 197 * 1024 * 4);
+    }
+
+    /// Runs a spec through the real `gamelib-proc` runner, as `run_with` does.
+    #[cfg(unix)]
+    fn run_spec(spec: ProcSpec) -> SpecOutput {
+        asyncapi::call_blocking(
+            async move { gamelib_proc::spec::SpecProcRunner.run(spec, None).await },
+        )
+        .expect("the spec run")
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn process_table_cap_reads_a_256_kib_table_whole() {
+        let script = "head -c 262144 /dev/zero | tr '\\000' a";
+        let args = || vec!["-c".to_string(), script.to_string()];
+        let t = Duration::from_secs(5);
+
+        let whole = run_spec(probe_spec(
+            Spawn::ProcessTable,
+            "/bin/sh".to_string(),
+            args(),
+            t,
+        ));
+        assert!(!whole.truncated, "the 8 MiB bound keeps 256 KiB whole");
+        assert_eq!(whole.stdout.len(), 262_144);
+
+        // The regression witness: under the old 64 KiB bound the same read is cut.
+        let mut old = probe_spec(Spawn::ProcessTable, "/bin/sh".to_string(), args(), t);
+        old.max_buffer = HELPER_STDOUT_CAP;
+        let cut = run_spec(old);
+        assert!(cut.truncated, "the old bound truncates 256 KiB");
+        assert_eq!(cut.stdout.len(), HELPER_STDOUT_CAP);
     }
 }
