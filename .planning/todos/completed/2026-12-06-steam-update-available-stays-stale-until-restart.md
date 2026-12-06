@@ -7,6 +7,7 @@ files:
 severity: medium
 platform: any
 ready: code
+resolved: 90.2-39 live gate on signed v0.15.1, 2026-12-06: item 2 passed (restored ACF cleared update available after Refresh, no restart)
 ---
 
 ## Problem

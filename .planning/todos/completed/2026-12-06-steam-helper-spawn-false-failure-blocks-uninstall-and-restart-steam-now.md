@@ -9,6 +9,7 @@ files:
 severity: major
 platform: macos
 ready: live-gate
+resolved: 90.2-39 live gate on signed v0.15.1, 2026-12-06: items 1 (uninstall, busy table 238248 bytes, running refusal) and 3 (Restart Steam now relaunched once) passed
 ---
 
 ## Problem

@@ -8,6 +8,7 @@ files:
 severity: major
 platform: any
 ready: live-gate
+resolved: 90.2-39 live gate on signed v0.15.1, 2026-12-06: item 5 passed (Refresh mid-install left the install in progress; the not-installed half was shown before Refresh by the follower path)
 ---
 
 ## Problem

@@ -8,6 +8,7 @@ files:
 severity: medium
 platform: any
 ready: code
+resolved: 90.2-39 live gate on signed v0.15.1, 2026-12-06: item 2 passed (hand-off message, no finished toast, done 51 s after the hand-off)
 ---
 
 ## Problem

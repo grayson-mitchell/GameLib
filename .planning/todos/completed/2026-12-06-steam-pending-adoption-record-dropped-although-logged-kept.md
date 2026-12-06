@@ -7,6 +7,7 @@ files:
 severity: medium
 platform: macos
 ready: code
+resolved: 90.2-39 live gate on signed v0.15.1, 2026-12-06: item 3 passed (record kept after refusal and 60 s later, cleared with a logged cause after adoption)
 ---
 
 ## Problem
