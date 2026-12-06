@@ -805,6 +805,44 @@ describe('downloadqueue.ts — quick 261121-97s: a Steam-client hand-off is "han
     expect(lines).toContain('Finished Update of 555')
   })
 
+  // G-90.2-2-HANDOFF (90.2-36): a hand-off says what happened, once, and never claims a finished update.
+  async function notices(
+    element: ReturnType<typeof makeQueueElement>,
+    result: Record<string, unknown>
+  ) {
+    await runHead(element, result)
+    const { notify } = await import('../../dialog/dialog')
+    return (notify as unknown as jest.Mock).mock.calls.map(
+      (c) => (c[0] as { body: string }).body
+    )
+  }
+
+  it('an update handed off to the Steam client notifies once, "Update handed to Steam", never "finished"', async () => {
+    const bodies = await notices(
+      { ...makeQueueElement('555'), type: 'update' },
+      { status: 'done', handedOffToSteam: true }
+    )
+    expect(bodies).toEqual(['Update handed to Steam'])
+  })
+
+  it('an install handed off to the Steam client keeps its notices: no hand-off notice', async () => {
+    const bodies = await notices(makeQueueElement('555'), {
+      status: 'done',
+      deferredToSetup: false,
+      handedOffToSteam: true
+    })
+    expect(bodies).not.toContain('Update handed to Steam')
+    expect(bodies).toEqual([])
+  })
+
+  it('an update Steam reports already current (no hand-off) is unchanged: no notice from the queue', async () => {
+    const bodies = await notices(
+      { ...makeQueueElement('555'), type: 'update' },
+      { status: 'done' }
+    )
+    expect(bodies).toEqual([])
+  })
+
   it('an install without the hand-off flag still logs "Finished Installation of"', async () => {
     const lines = await runHead(makeQueueElement('555'), {
       status: 'done',
