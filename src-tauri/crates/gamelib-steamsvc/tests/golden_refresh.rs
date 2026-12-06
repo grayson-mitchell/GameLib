@@ -29,6 +29,13 @@
 //! the reason word in `stderr`. The replay derives each expected answer from the recording by one rule,
 //! [`one_shape_exec`], stated once and applied to every case, never by hand. The recordings stay as the TypeScript
 //! wrote them.
+//!
+//! Thirteen cases are replayed as documented single-syncing deltas (quick 261206-kqw, `refresh/deltas.json`, the
+//! table [`SINGLE_SYNCING_DELTAS`]). On a Mac Steam attempt that fell back to the CM path, the TypeScript emitted
+//! `steamSyncStatus` `syncing` when the Mac attempt began and again when the CM attempt began. The Rust emits it at
+//! most once per Refresh, and the CM attempt reuses the inputs the Mac attempt read. The replay derives each
+//! expected emit list from the recording by one rule, [`single_syncing_emits`], stated once and applied to every
+//! case, never by hand. The recordings stay as the TypeScript wrote them.
 
 mod common;
 
@@ -130,6 +137,45 @@ const ONE_SHAPE_DELTAS: &[&str] = &[
 
 /// The quick task whose reasons in `refresh/deltas.json` name the one-shape differences.
 const ONE_SHAPE_QUICK: &str = "261205-402";
+
+/// The cases replayed against the single `syncing` frame (`refresh/deltas.json`): each recorded a Mac Steam attempt
+/// that fell back to the CM path, so the TypeScript emitted `syncing` twice. The Rust emits it once
+/// ([`single_syncing_emits`]).
+const SINGLE_SYNCING_DELTAS: &[&str] = &[
+    "refresh--mac-steam-fallback-account-mismatch",
+    "refresh--mac-steam-fallback-ambiguous-slot",
+    "refresh--mac-steam-fallback-helper-failed",
+    "refresh--mac-steam-fallback-helper-missing",
+    "refresh--mac-steam-fallback-inputs-read",
+    "refresh--mac-steam-fallback-not-logged-on",
+    "refresh--mac-steam-fallback-not-macos",
+    "refresh--mac-steam-fallback-other-kind",
+    "refresh--mac-steam-fallback-parse",
+    "refresh--mac-steam-fallback-pics-failed",
+    "refresh--mac-steam-fallback-timeout",
+    "refresh--mac-steam-fallback-transport",
+    "refresh--mac-steam-fallback-without-reason",
+];
+
+/// The quick task whose reasons in `refresh/deltas.json` name the single-syncing differences.
+const SINGLE_SYNCING_QUICK: &str = "261206-kqw";
+
+/// The rule for the `syncing` frame (quick 261206-kqw): a Refresh emits `steamSyncStatus` `syncing` at most once. The
+/// expected emits are the recorded ones with every `syncing` frame after the first removed. Every other frame stays,
+/// in order. A recording that holds one `syncing` frame or none stands as it is.
+fn single_syncing_emits(step: &Step) -> Vec<Value> {
+    let mut seen = false;
+    step.emits()
+        .into_iter()
+        .filter(|frame| {
+            let is_syncing =
+                frame["channel"] == "steamSyncStatus" && frame["args"][0]["status"] == "syncing";
+            let keep = !(is_syncing && seen);
+            seen |= is_syncing;
+            keep
+        })
+        .collect()
+}
 
 /// The rule for the answer's shape (quick 261205-402). A recorded exec object whose `stderr` is empty synced, and
 /// stands as it is. Every other ending answers `{stdout: "", stderr}`, where `stderr` is the reason word, followed by
@@ -843,11 +889,12 @@ async fn replay(case: &Case) -> Vec<String> {
     }
 
     // The `steamSyncStatus` pushes.
-    if emitter.emits() != step.emits() {
+    // One `syncing` per Refresh (the 261206-kqw delta, `refresh/deltas.json`).
+    let want_emits = single_syncing_emits(step);
+    if emitter.emits() != want_emits {
         problems.push(format!(
-            "{at}: the emits were {:?}, the recording says {:?}",
-            emitter.emits(),
-            step.emits()
+            "{at}: the emits were {:?}, the recording under the single-syncing rule says {want_emits:?}",
+            emitter.emits()
         ));
     }
 
@@ -986,7 +1033,7 @@ fn every_named_case_is_in_the_family() {
 }
 
 #[test]
-fn the_documented_deltas_are_exactly_the_cases_the_two_rules_change() {
+fn the_documented_deltas_are_exactly_the_cases_the_three_rules_change() {
     let text = fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join(GOLDEN_ROOT)
@@ -998,14 +1045,15 @@ fn the_documented_deltas_are_exactly_the_cases_the_two_rules_change() {
     let deltas = deltas.as_object().expect("deltas.json is an object");
     let mut keys: Vec<&str> = deltas.keys().map(String::as_str).collect();
     keys.sort_unstable();
-    let mut both: Vec<&str> = REFUSED_APPLY_DELTAS
+    let mut all: Vec<&str> = REFUSED_APPLY_DELTAS
         .iter()
         .chain(ONE_SHAPE_DELTAS)
+        .chain(SINGLE_SYNCING_DELTAS)
         .copied()
         .collect();
-    both.sort_unstable();
-    both.dedup();
-    assert_eq!(keys, both, "deltas.json names the replay's delta cases");
+    all.sort_unstable();
+    all.dedup();
+    assert_eq!(keys, all, "deltas.json names the replay's delta cases");
     let mut wanted: Vec<&str> = REFUSED_APPLY_DELTAS.to_vec();
     wanted.sort_unstable();
 
@@ -1054,9 +1102,28 @@ fn the_documented_deltas_are_exactly_the_cases_the_two_rules_change() {
         "the cases the one-shape rule changes are the delta table"
     );
 
+    // And the single-syncing rule changes the recorded emits of exactly its table.
+    let mut resynced: Vec<&str> = cases
+        .iter()
+        .filter(|case| !TS_ONLY.contains(&case.id.as_str()) && !PENDING.contains(&case.id.as_str()))
+        .filter(|case| {
+            let step = &case.steps()[0];
+            single_syncing_emits(step) != step.emits()
+        })
+        .map(|case| case.id.as_str())
+        .collect();
+    resynced.sort_unstable();
+    let mut single_syncing: Vec<&str> = SINGLE_SYNCING_DELTAS.to_vec();
+    single_syncing.sort_unstable();
+    assert_eq!(
+        resynced, single_syncing,
+        "the cases the single-syncing rule changes are the delta table"
+    );
+
     for (table, quick) in [
         (REFUSED_APPLY_DELTAS, REFUSED_APPLY_QUICK),
         (ONE_SHAPE_DELTAS, ONE_SHAPE_QUICK),
+        (SINGLE_SYNCING_DELTAS, SINGLE_SYNCING_QUICK),
     ] {
         for id in table {
             let why = deltas[*id].as_str().unwrap_or_default();
