@@ -699,6 +699,17 @@ fn ts_write(store: &Store, id: &str, entry: &Value) {
         .expect("stamp a TS write");
 }
 
+/// How many times a Refresh reads its inputs (the ACF scans, the `steam_metadata` snapshot, the owner's library),
+/// stated once (quick 261206-kqw). One read when the recorded script holds a `steamcm_refresh` call, and one when the
+/// case is [`INPUTS_FAIL_ALWAYS`] (its read failed, and the Refresh answered `sync-failed`). A Mac Steam fallback
+/// hands the CM attempt the inputs the Mac attempt read, so it reads once; [`INPUTS_FAIL_ONCE`] is the exception,
+/// because the Mac attempt's own read failed and the CM attempt reads afresh, one more. A Refresh that deferred, was
+/// refused or found no SteamID never reads.
+fn expected_reads(id: &str, script: &[Value]) -> usize {
+    let called = script.iter().any(|c| c["channel"] == "steamcm_refresh");
+    usize::from(called || id == INPUTS_FAIL_ALWAYS) + usize::from(id == INPUTS_FAIL_ONCE)
+}
+
 async fn replay(case: &Case) -> Vec<String> {
     let id = case.id.as_str();
     let start = tokio::time::Instant::now();
@@ -799,16 +810,19 @@ async fn replay(case: &Case) -> Vec<String> {
         Shutdown::new(),
         host,
     );
-    if id == INPUTS_FAIL_ALWAYS || id == INPUTS_FAIL_ONCE {
-        // The oracle scripted the manifest scan to reject. The Rust read is a file read that cannot be made to
-        // fail on demand, so the builder is replaced and fails the same calls.
-        let calls = Arc::new(Mutex::new(0usize));
+    // Every case reads its inputs through one counting builder (quick 261206-kqw): the count is pinned below.
+    let reads = Arc::new(Mutex::new(0usize));
+    {
+        let reads = Arc::clone(&reads);
         let always = id == INPUTS_FAIL_ALWAYS;
+        let once = id == INPUTS_FAIL_ONCE;
         deps = deps.with_inputs_builder(Arc::new(
             move |roots, in_flight, metadata, previous, host| {
-                let mut n = locked(&calls);
+                let mut n = locked(&reads);
                 *n += 1;
-                if always || *n == 1 {
+                // The oracle scripted the manifest scan to reject. The Rust read is a file read that cannot be made
+                // to fail on demand, so the builder fails the same calls.
+                if always || (once && *n == 1) {
                     // Any InputsError stands in for the scripted scan rejection.
                     return Err(InputsError::Allowlist);
                 }
@@ -843,6 +857,16 @@ async fn replay(case: &Case) -> Vec<String> {
 
     let outcome = refresh(&deps, call_of(step.input(), &profile)).await;
     let at = format!("{id} step 0");
+
+    // How often the Refresh read its inputs (quick 261206-kqw). The recordings do not record reads, so this is a
+    // Rust-side pin, not a difference from a recording.
+    let read_count = *locked(&reads);
+    let want_reads = expected_reads(id, &script);
+    if read_count != want_reads {
+        problems.push(format!(
+            "{at}: the inputs were read {read_count} times, expected {want_reads}"
+        ));
+    }
 
     // The answer the shim receives, in the one shape (the 261205-402 delta, `refresh/deltas.json`).
     let got = serde_json::to_value(&outcome.exec).expect("exec serialises");
