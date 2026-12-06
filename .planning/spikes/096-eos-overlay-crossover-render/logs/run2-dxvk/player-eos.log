@@ -1,0 +1,18 @@
+kGfxThreadingModeSplitJobs is not supported on Direct3D 11. Reverting to kGfxThreadingModeClientWorkerJobs instead.
+Direct3D:
+    Version:  Direct3D 11.0 [level 11.0]
+    Renderer: Apple M5 Ultra (ID=0x1b0203f1)
+SystemInfo.graphicsDeviceType:Direct3D11
+SystemInfo.graphicsDeviceVersion:Direct3D 11.0 [level 11.0]
+Overlay not ready to load <Redacted>, WidgetManager=0, TickThread=0, RenderProcess=0, GraphicsReady=0
+Social Overlay: Load not ready. will retry in 10.000000s.
+Overlay not ready to load <Redacted>, WidgetManager=0, TickThread=0, RenderProcess=0, GraphicsReady=0
+Social Overlay: Load not ready. will retry in 10.000000s.
+Overlay not ready to load <Redacted>, WidgetManager=0, TickThread=0, RenderProcess=0, GraphicsReady=0
+Social Overlay: Load not ready. will retry in 10.000000s.
+Overlay not ready to load <Redacted>, WidgetManager=0, TickThread=0, RenderProcess=0, GraphicsReady=0
+Social Overlay: Load not ready. will retry in 10.000000s.
+Overlay not ready to load <Redacted>, WidgetManager=0, TickThread=0, RenderProcess=0, GraphicsReady=0
+Social Overlay: Load not ready. will retry in 10.000000s.
+Overlay not ready to load <Redacted>, WidgetManager=0, TickThread=0, RenderProcess=0, GraphicsReady=0
+Social Overlay: Load not ready. will retry in 10.000000s.

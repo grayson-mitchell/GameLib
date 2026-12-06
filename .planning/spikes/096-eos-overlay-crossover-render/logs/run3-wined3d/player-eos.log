@@ -1,0 +1,14 @@
+kGfxThreadingModeSplitJobs is not supported on Direct3D 11. Reverting to kGfxThreadingModeClientWorkerJobs instead.
+Direct3D:
+    Version:  Direct3D 11.0 [level 11.1]
+    Renderer: Apple M5 Ultra (ID=0x1b0203f1)
+SystemInfo.graphicsDeviceType:Direct3D11
+SystemInfo.graphicsDeviceVersion:Direct3D 11.0 [level 11.1]
+Render process closed with exit code 2147483651
+Social Overlay: browser was closed. Reopening...
+Social Overlay: LoadComplete called with new result code: existing 'EOS_Success'; new 'EOS_UnexpectedError'.
+Direct3D: detected that using refresh rate causes time drift. Will stop trusting refresh rate until the game window is moved.
+Render process closed with exit code 2147483651
+Social Overlay: browser was closed. Reopening...
+Social Overlay: LoadComplete called with new result code: existing 'EOS_Success'; new 'EOS_UnexpectedError'.
+Quitting Game

@@ -1,0 +1,29 @@
+Initialize engine version: 6000.0.60f1 (61dfb374e36f)
+kGfxThreadingModeSplitJobs is not supported on Direct3D 11. Reverting to kGfxThreadingModeClientWorkerJobs instead.
+Direct3D:
+    Version:  Direct3D 11.0 [level 11.1]
+    Renderer: AMD Compatibility Mode (ID=0x66af)
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+Dedicated video D3D11 device multithread protection failed (error: 0x80004002). Will use software video decoding.
+SystemInfo.graphicsDeviceType:Direct3D11
+SystemInfo.graphicsDeviceVersion:Direct3D 11.0 [level 11.1]
+EOS command line args detected
+Social Overlay: browser was closed. Reopening...
+Social Overlay: LoadComplete called with new result code: existing 'EOS_Success'; new 'EOS_UnexpectedError'.
+Social Overlay: browser was closed. Reopening...
+Social Overlay: LoadComplete called with new result code: existing 'EOS_Success'; new 'EOS_UnexpectedError'.
+Social Overlay: browser was closed. Reopening...
+Social Overlay: LoadComplete called with new result code: existing 'EOS_Success'; new 'EOS_UnexpectedError'.
+Social Overlay: browser was closed. Reopening...
+Social Overlay: LoadComplete called with new result code: existing 'EOS_Success'; new 'EOS_UnexpectedError'.
+Social Overlay: browser was closed. Reopening...
+Social Overlay: LoadComplete called with new result code: existing 'EOS_Success'; new 'EOS_UnexpectedError'.
+Overlay not ready to load <Redacted>, WidgetManager=1, TickThread=0, RenderProcess=0, GraphicsReady=1
+Social Overlay: Load not ready. will retry in 10.000000s.
+Overlay not ready to load <Redacted>, WidgetManager=1, TickThread=0, RenderProcess=0, GraphicsReady=1
+Social Overlay: Load not ready. will retry in 10.000000s.
+Overlay not ready to load <Redacted>, WidgetManager=1, TickThread=0, RenderProcess=0, GraphicsReady=1
+Social Overlay: Load not ready. will retry in 10.000000s.
+Overlay not ready to load <Redacted>, WidgetManager=1, TickThread=0, RenderProcess=0, GraphicsReady=1
+Social Overlay: Load not ready. will retry in 10.000000s.

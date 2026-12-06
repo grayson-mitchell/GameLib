@@ -1,0 +1,6 @@
+[2712:2716:1206/161920.269:WARNING:chrome_main_delegate.cc(745)] This is Chrome version 128.0.6613.138 (not a warning)
+[2712:2716:1206/161920.629:ERROR:network_change_notifier_win.cc(188)] WSALookupServiceBegin failed with: 8
+[2712:2716:1206/161921.035:WARNING:account_consistency_mode_manager.cc(77)] Desktop Identity Consistency cannot be enabled as no OAuth client ID and client secret have been configured.
+[2832:2948:1206/161921.534:ERROR:network_change_notifier_win.cc(188)] WSALookupServiceBegin failed with: 8
+[2712:2820:1206/161933.391:FATAL:check.cc(376)] Check failed: false. NOTREACHED log messages are omitted in official builds. Sorry!
+[3020:3096:1206/161933.421:ERROR:ffmpeg_common.cc(965)] Unsupported pixel format: -1

@@ -703,9 +703,11 @@ it in a game's CrossOver bottle works and whether the overlay draws under CrossO
   `winePrefix` is stale for CrossOver games).
 - **Never toggle the overlay while the game's bottle is running**, or write the key through the
   wineserver (095: a running server erases legendary's user.reg edit on exit).
+- **No per-game EOS overlay switch on macOS while the overlay cannot draw under CrossOver** (096).
 
 ### Spikes (Idea F)
 
 | # | Name | Type | Validates | Verdict | Tags |
 |---|------|------|-----------|---------|------|
 | 095 | eos-overlay-bottle-enable | standard | Given the EOS overlay installed through GameLib's legendary, when `legendary eos-overlay enable --prefix <CrossOver bottle>` runs, then Wine reads the overlay key back and `disable` removes it | ✓ VALIDATED (Trash Goblin bottle, CrossOver 26.3, overlay 1.3.8: one HKCU `Software\Epic Games\EOS\OverlayPath` value, Z: path, read by Wine; `--bottle <name>` resolves the same path; idempotent; no Vulkan layer keys off Windows. **A running bottle wineserver never sees the file edit and erases it on exit**, so toggle only while the game is stopped or go through `wine reg add`. CrossOver's bare `wineserver` ignores `CX_BOTTLE`) | epic, legendary, eos-overlay, crossover, bottle, wine-registry, wineserver, macos |
+| 096 | eos-overlay-crossover-render | standard | Given the EOS overlay enabled in a game's CrossOver bottle, when Trash Goblin launches as GameLib launches it, then EOSOVH loads and Shift+F3 draws the overlay | ✗ INVALIDATED (CrossOver 26.3, overlay 1.3.8, n=1: D3DMetal (default) — hook attaches (`GraphicsReady=1`) but the CEF 128 renderer (`--in-process-gpu --use-gl=angle`) dies ~13 s in on `NOTREACHED` (0x80000003), 5 retries, operator: Shift+F3 does nothing; forced DXVK — hook never attaches, renderer never starts; wined3d — renderer crashes with the same code. Likely gap: cross-process shared D3D11 textures (inferred, unsymbolised). Do not ship the macOS per-game switch; hiding the 625 MiB macOS install is a follow-up decision) | epic, legendary, eos-overlay, crossover, d3dmetal, dxvk, wined3d, cef, shared-texture, macos, live |

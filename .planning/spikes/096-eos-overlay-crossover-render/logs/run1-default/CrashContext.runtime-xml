@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FGenericCrashContext>
+	<RuntimeProperties>
+		<CrashVersion>3</CrashVersion>
+		<IsEnsure>false</IsEnsure>
+		<IsAssert>false</IsAssert>
+		<CrashType>Crash</CrashType>
+		<GameName>EOSOverlayRenderer</GameName>
+		<Symbols>**EOSSDK*Release-Overlay-CL-59787405-Win64-Shipping</Symbols>
+		<PlatformName>Windows</PlatformName>
+		<PlatformNameIni>Windows</PlatformNameIni>
+		<BaseDir>Win64</BaseDir>
+		<CallStack></CallStack>
+		<PCallStack>libcef 0x00006FFFEE188FBF + 4d98fbf
+libcef 0x00006FFFEE188BBA + 4d98bba
+libcef 0x00006FFFEE188668 + 4d98668
+libcef 0x00006FFFEE1A3948 + 4db3948
+libcef 0x00006FFFEE1A336C + 4db336c
+libcef 0x00006FFFEE1A354D + 4db354d
+libcef 0x00006FFFEA12C02E + d3c02e
+libcef 0x00006FFFEF5C4051 + 61d4051
+libcef 0x00006FFFEF5B8B4C + 61c8b4c
+libcef 0x00006FFFEA785809 + 1395809
+libcef 0x00006FFFF2654632 + 9264632
+libcef 0x00006FFFF0BABDA9 + 77bbda9
+libcef 0x00006FFFF0BAD902 + 77bd902
+libcef 0x00006FFFF0BC07FF + 77d07ff
+libcef 0x00006FFFF0BCBA60 + 77dba60
+libcef 0x00006FFFF3D91062 + a9a1062
+libcef 0x00006FFFF3D908DC + a9a08dc
+libcef 0x00006FFFF3D90F5D + a9a0f5d
+libcef 0x00006FFFF3D92004 + a9a2004
+libcef 0x00006FFFF265BD43 + 926bd43
+libcef 0x00006FFFF2657214 + 9267214
+libcef 0x00006FFFF26563FF + 92663ff
+libcef 0x00006FFFEE121E5D + 4d31e5d
+libcef 0x00006FFFEE135404 + 4d45404
+libcef 0x00006FFFEF7AA3BC + 63ba3bc
+libcef 0x00006FFFEF7A9D4F + 63b9d4f
+libcef 0x00006FFFEF7BBAC9 + 63cbac9
+libcef 0x00006FFFEF7AAC25 + 63bac25
+libcef 0x00006FFFEE156785 + 4d66785
+libcef 0x00006FFFEE1258C4 + 4d358c4
+libcef 0x00006FFFEE125AE8 + 4d35ae8
+libcef 0x00006FFFEE0F1301 + 4d01301
+kernel32 0x00006FFFFFED14A9 + 114a9
+ntdll 0x00006FFFFFF50DA3 + 10da3
+</PCallStack>
+		<CommandLine>&quot;Z:\Users\graysonmitchell\Library\Application Support\GameLib\tools\eos_overlay\EOSOverlayRenderer-Win64-Shipping.exe&quot; --eos-ver=1 --eos-pid=308 --eos-shm=YfgBDIeTkaLuqOlIe4f2Kyq8vhVZOJWo --eos-dxgi-luid=1009 --eos-user-agent=&quot;EOSOverlay/1.3.8.1200 UnrealEngine/EOS-SDK/1.19.0.7-52449437 (Wine/11.0) Trash Goblin/1.6&quot; --in-process-gpu --use-gl=angle</CommandLine>
+		<BuildVersion>++EOSSDK+Release-Overlay-CL-59787405</BuildVersion>
+		<BuildConfiguration>Shipping</BuildConfiguration>
+		<ErrorMessage>Unhandled exception (code 2147483651)</ErrorMessage>
+	</RuntimeProperties>
+</FGenericCrashContext>
