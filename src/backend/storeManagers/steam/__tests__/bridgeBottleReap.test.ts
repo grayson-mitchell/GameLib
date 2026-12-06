@@ -5,15 +5,20 @@
  */
 import { RUST_ENGINE_BOTTLE_REAP_SURVIVORS } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
-import { logWarning } from 'backend/logger'
+import * as logger from 'backend/logger'
 import { reapBottleSurvivors } from '../bridgeBottleReap'
 
-jest.mock('backend/logger', () => ({
-  logWarning: jest.fn(),
-  LogPrefix: { Steam: 'Steam' }
-}))
+let mockedLogWarning: jest.SpyInstance
 
-const mockedLogWarning = jest.mocked(logWarning)
+beforeEach(() => {
+  mockedLogWarning = jest
+    .spyOn(logger, 'logWarning')
+    .mockImplementation(() => undefined)
+})
+
+afterEach(() => {
+  jest.restoreAllMocks()
+})
 
 function transport(
   answer: () => Promise<unknown>
