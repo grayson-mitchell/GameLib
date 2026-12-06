@@ -11,6 +11,7 @@ files:
 severity: medium
 platform: any
 ready: human
+resolved: 2026-12-06
 ---
 
 ## Problem
@@ -29,3 +30,7 @@ the two agree with each other and are both off from the name.
 Needs a decision before it is code: the threshold the toolkit really needs (Sonoma is 23; the Game Porting Toolkit 2
 needs Sonoma, an older one ran on Ventura). When decided, change the TS and the Rust port in one deliberate step,
 recorded in the check_wine `deltas.json`, and add the Darwin 22 case's new answer to the golden.
+
+## Resolution (quick 261206-foe, 2026-12-06)
+
+Decided: the check is Darwin major 23 or more, because Sonoma is Darwin 23 and the Game Porting Toolkit requires it. The TS functions were already deleted by the 87/88.1 ports, so the fix is the Rust `is_mac_sonoma_or_higher` in `gamelib-wine`, shared by `download_default_wine`, the builders' wrapper and `valid_wine`. Darwin 14 to 22 now install Wine-Crossover and report a toolkit invalid. Recorded as the check_wine delta `sonoma-is-darwin-23` (cases renamed to `download-mac-darwin-14-crossover` and `download-mac-darwin-22-crossover`), four builders `replace` deltas, and the `valid_wine.json` 22/23 vectors.
