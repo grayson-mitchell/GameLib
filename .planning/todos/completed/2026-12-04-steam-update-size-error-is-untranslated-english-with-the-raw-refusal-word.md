@@ -25,3 +25,13 @@ The TypeScript `estimateBridgeUpdate` did the same (`update_estimate--estimate-s
 Render both through `ctx.catalog` with `gamelib:steam.update.*` keys, mapping each refusal word to a user sentence
 (sign in, Steam not ready) rather than printing it. Add the keys to the en catalogue, re-record the two golden cases
 and compare the keys in `golden_update_estimate.rs` the way `golden_install_flow.rs` compares a keyed copy.
+
+## Resolution 2026-12-06: fixed in 90.3-02
+
+The update size error is keyed copy. The 60 s timeout renders `gamelib:steam.update.estimateTimedOut` (param `seconds`);
+a refused sign-in lease renders `gamelib:steam.update.estimateSignIn` for `not-signed-in`, `token-absent`,
+`token-unreadable` and `logon-rejected`, and `gamelib:steam.update.estimateNotReady` for every other word. The refusal
+word is logged and never shown. `golden_update_estimate` compares the rendered default of the recorded key; the three
+goldens are amended with `deltas.json` lines. The catalogue entries land in 90.3-08 (the inline defaults work until
+then). `No bridge install found` and `The install manifest could not be read` are left as they were. Fix commit
+`60063f6ea`.

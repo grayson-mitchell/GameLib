@@ -26,3 +26,10 @@ The `selectDepots` comment notes that every real shared depot captured so far (3
 
 Read `sharedinstall` as a flag (`"1"`, `1` or `true`), in the Rust, then re-record the case so the golden holds the
 corrected answer. Retire the TypeScript copy with the rest of the sidecar install path rather than fixing it twice.
+
+## Resolution 2026-12-06: fixed in 90.3-02
+
+`select.rs` reads `sharedinstall` as a flag (`is_shared_install`): only `"1"`, `1` or `true` mark a shared
+redistributable, so a depot with `"0"`, `0`, `false` or no value is selected. The four plan_build PICS fixtures that pin
+real shared depots are unchanged and green. The golden is renamed `plan_select--sharedinstall-zero-string-keeps` (its
+depot 271 is now kept) with a `deltas.json` line, and the oracle test's id list follows. Fix commit `197008236`.
