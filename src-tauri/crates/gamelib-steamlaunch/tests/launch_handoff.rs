@@ -8,6 +8,10 @@
 //! reports the appId at the Nth read (the last entry repeats). A test then ends the leader's run through
 //! the callback the direct launch handed the (fake) funnel, waits until the follow has left the registry,
 //! and compares the `gameStatusUpdate` frames it saw.
+//!
+//! POSIX only. `launch_mac_native_without_steam` is the Mac native path: its install folder, binary and the fake
+//! file table are POSIX paths, and `is_inside`/`stat` over a Windows host spell them with `\` (90.2-38, CI).
+#![cfg(unix)]
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
