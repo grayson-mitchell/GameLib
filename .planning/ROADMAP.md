@@ -1603,7 +1603,7 @@ Plans:
   3. The Humble and shortcut test oracles are ported as Rust tests or recorded fixtures
   4. The Humble and shortcuts TypeScript and their sidecar registrations are deleted in this phase, except scheduled survivors listed in the schedule test (D-03, D-04, D-24, D-27)
 
-**Plans:** 25/32 plans executed in 18 waves; planned 2026-11-24 (runs in `.claude/worktrees/phase-94`, rebased onto main before each wave, D-02)
+**Plans:** 26/32 plans executed in 18 waves; planned 2026-11-24 (runs in `.claude/worktrees/phase-94`, rebased onto main before each wave, D-02)
 
 Plans:
 **Wave 1**
@@ -1654,7 +1654,7 @@ Plans:
 - [x] 94-25-PLAN.md — Library sync, ownership recompute and key reads in Rust; the sync-level D-07 round trip
 
 **Wave 12** *(blocked on Wave 11 completion)*
-- [ ] 94-26-PLAN.md — Reveal (C2, C4, bounded, D-26 hidden-window fallback), mark/undo, overrides and gift link in Rust
+- [x] 94-26-PLAN.md — Reveal (C2, C4, bounded, D-26 hidden-window fallback), mark/undo, overrides and gift link in Rust
 
 **Wave 13** *(blocked on Wave 12 completion)*
 - [ ] 94-27-PLAN.md — Login watch over the Rust login window, reconnect, disconnect, probe, and Rust-owned sign-in state (D-24)

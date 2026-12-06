@@ -69,3 +69,19 @@
   `cf1ee60c4` and after). Not caused by 94-23 and not touched by it. Every other `gamelib-humble` test binary passes
   (lib 318, http_replay 21, golden_reads, golden_secrets, golden_alerts, state_roundtrip, vectors_*). Whoever owns the
   app-id resolver capture decides whether to un-ignore the real-capture test or move the tripwire.
+
+## Found by 94-26 (2026-12-07)
+
+- `cargo clippy --bin gamelib-shell -- -D warnings` fails with 12 errors in files 94-26 did not touch
+  (`store_embed/state.rs` x2, `native_gamepad_shape.rs` (MSRV 1.82 item), `login_window/humble_open.rs` x2,
+  `login_window/devtools.rs` x5, `login_window/humble_helpers.rs`, `shell_state.rs`): toolchain 1.99 lints against
+  the 1.77.2 MSRV. None is in `humble_action_transport.rs`, `humble_dispatch.rs` or `humble_action.rs`. The
+  crate's own `cargo clippy -p gamelib-humble --all-targets -- -D warnings` is clean.
+- `cargo fmt -p gamelib-shell` reformats the generated `src-tauri/src/ipc_contract.rs` (about 1,400 lines of
+  line wrapping). Never run it package-wide: format single files with `rustfmt --edition 2021 <file>`. 94-26 ran
+  it once by mistake; the working-tree diff of `ipc_contract.rs` is that formatting only and is not committed.
+- The reveal's order-page address is now `/home/library/content/<id>` (`adapter::redeem::key_page_path`), with
+  `<id>` taken to be the library row's `id` (the gamekey the TypeScript used). The 94-10 HAR cannot say it is
+  (`recorded/real/NOTES.md` item 21). A wrong id fails safe (no redeem action on the page, so a schema error
+  and no post, no key consumed). 94-32 item 2 proves it live; if the page 404s or lacks the action, the field to
+  try instead is the row's `contentId` or `productEntitlementId`, and `key_page_path` is the one place to change.
