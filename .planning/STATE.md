@@ -6,10 +6,10 @@ current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
 stopped_at: Completed 90.2-41-PLAN.md
-last_updated: "2026-12-05T22:15:33.890Z"
+last_updated: "2026-12-06T00:26:02.089Z"
 last_activity: 2026-12-06
 last_activity_desc: Phase 90.2 execution started
-state_head: 0388cc5cd75659d01c43d81595b0242ea9e00fae
+state_head: c732600ec417f8c0a694e1484d64b6b42c0af965
 progress:
   total_phases: 26
   completed_phases: 23
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
 Plan: 36 of 41
 Status: Ready to execute
-Last activity: 2026-12-06 - Completed quick task 261206-fdi: valveClient rejects symlink zip entries at the listing step
+Last activity: 2026-12-06 - Completed quick task 261206-foe: isMacSonomaOrHigher: Darwin threshold 14 -> 23 so Ventura gets Wine-Crossover
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1932,6 +1932,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261206-dgv | prepareWineLaunch logs the stored winePrefix as the Wineprefix it created when the folder was a CrossOver bottle | 2026-12-06 | b68d2ebe9 | — | [261206-dgv-preparewinelaunch-logs-the-stored-winepr](./quick/261206-dgv-preparewinelaunch-logs-the-stored-winepr/) |
 | 261206-d5u | Crop the macOS shortcut icon from the top, after recording the icon_geometry goldens | 2026-12-06 | 768702993 | — | [261206-d5u-crop-the-macos-shortcut-icon-from-the-to](./quick/261206-d5u-crop-the-macos-shortcut-icon-from-the-to/) |
 | 261206-fdi | valveClient: reject symlink zip entries at the listing step (macOS 27.2 unzip refuses symlinks) | 2026-12-06 | 062656c11 | — | [261206-fdi-valveclient-reject-symlink-zip-entries-a](./quick/261206-fdi-valveclient-reject-symlink-zip-entries-a/) |
+| 261206-foe | isMacSonomaOrHigher: Darwin threshold 14 -> 23 so Ventura gets Wine-Crossover | 2026-12-06 | 16d0d995b | — | [261206-foe-ismacsonomaorhigher-darwin-threshold-14-](./quick/261206-foe-ismacsonomaorhigher-darwin-threshold-14-/) |
 
 ## Deferred Items
 
