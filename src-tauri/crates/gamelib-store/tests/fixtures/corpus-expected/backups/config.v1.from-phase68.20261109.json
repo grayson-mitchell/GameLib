@@ -70,7 +70,6 @@
 		"disableGOGPresence": false,
 		"disableController": true,
 		"enableSteamNativeDelete": true,
-		"discordRPC": false,
 		"experimentalFeatures": {
 			"cometSupport": true
 		}

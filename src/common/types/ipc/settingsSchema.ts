@@ -157,13 +157,6 @@ export const appSettingsShape = {
   disablePlaytimeSync: z.boolean(),
   disableLogs: z.boolean(),
   disableAnimations: z.boolean(),
-  // Retired (quick 261128-tpe): nothing reads this key and no UI sets it. It
-  // stays declared because meta/genStoreSchemas.ts turns this strict schema
-  // into gamelib-store's schemas.json. Dropping it would make the Rust v1 -> v2
-  // strip delete it from older configs, and those configs would then stop
-  // matching the recorded TS-oracle outputs in tests/fixtures/corpus-expected,
-  // which carry the key and cannot be re-recorded (the TS chains went in 85-24).
-  discordRPC: z.boolean(),
   disableGOGPresence: z.boolean(),
   downloadNoHttps: z.boolean(),
   downloadProtonToSteam: z.boolean(),

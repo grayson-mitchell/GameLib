@@ -6363,7 +6363,6 @@
                   "disablePlaytimeSync",
                   "disableLogs",
                   "disableAnimations",
-                  "discordRPC",
                   "disableGOGPresence",
                   "downloadNoHttps",
                   "downloadProtonToSteam",
@@ -10067,9 +10066,6 @@
                     "type": "boolean"
                   },
                   "disableAnimations": {
-                    "type": "boolean"
-                  },
-                  "discordRPC": {
                     "type": "boolean"
                   },
                   "disableGOGPresence": {
