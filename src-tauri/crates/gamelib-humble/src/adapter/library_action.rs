@@ -19,11 +19,15 @@
 //! (`error: "not_authenticated"` is session expired, any other error is a schema error), where the
 //! TypeScript would have parsed it as an empty library.
 
+use std::collections::HashSet;
+
+use super::action_ids::{discover_action_id, ActionIdEntry, Discovery, ServerAction};
 use super::flight::{
-    js_to_number, mirror_prev_state, parse_library_flight, to_json, FlightPage, RowFailure,
+    initial_library_state, item_to_order_detail, js_to_number, mirror_prev_state,
+    parse_library_flight, to_json, FlightPage, RowFailure,
 };
 use super::session::HUMBLE_BASE_URL;
-use super::{action_error, js_length, AdapterError, ServerCall};
+use super::{action_error, gap, js_length, AdapterError, Fetched, ServerCall};
 use crate::action::{
     ActionBody, ActionError, ActionPost, ActionRedirect, ActionReply, ActionReplyKind,
     ActionSessionGuard,
@@ -233,20 +237,181 @@ pub async fn library_page(
     }
 }
 
-/// The whole library. RED stub: the paged run is written in the next commit.
+fn not_found(found: Discovery) -> Option<Fetched<Vec<JsValue>>> {
+    match found {
+        Discovery::Found(_) => None,
+        Discovery::SessionExpired => Some(Fetched::SessionExpired),
+        Discovery::AccessDenied => Some(Fetched::AccessDenied),
+        Discovery::NotFound => Some(Fetched::SchemaError(Some(
+            "action id not found".to_string(),
+        ))),
+    }
+}
+
+/// Fetches the WHOLE Humble library (every page of `filterUserLibrary`) and maps each item to an
+/// order-detail-shaped object (`libraryItemToOrderDetail`). All-or-nothing: any failure mid-run
+/// discards the partial result so the caller never commits a truncated library.
+///
+/// Failure mapping: 401, a redirect to the auth host, a page that landed off `www` and the
+/// `not_authenticated` reply are session expired; 403 and 429 are access denied; an unrecognised
+/// shape or an undiscoverable action id is a schema error; a 5xx and a transport failure are errors,
+/// like the TypeScript's throws.
 pub async fn get_library_orders(
-    _ctx: &HumbleCtx,
-    _cookie: &str,
-) -> Result<super::Fetched<Vec<JsValue>>, AdapterError> {
-    Ok(super::Fetched::SchemaError(Some(
-        "not implemented".to_string(),
-    )))
+    ctx: &HumbleCtx,
+    cookie: &str,
+) -> Result<Fetched<Vec<JsValue>>, AdapterError> {
+    let _registrant = ctx.shutdown.register("humble-adapter");
+    let cache = &ctx.action_ids;
+    let mut reused_cached = false;
+    let mut action: ActionIdEntry = match cache.get(ServerAction::Library) {
+        Some(entry) => {
+            reused_cached = true;
+            ctx.info("Humble library: reusing cached filterUserLibrary action id");
+            entry
+        }
+        None => {
+            let found =
+                discover_action_id(ctx, cookie, LIBRARY_PATH, ServerAction::Library, None).await?;
+            match found {
+                Discovery::Found(entry) => {
+                    cache.set(ServerAction::Library, Some(entry.clone()));
+                    entry
+                }
+                other => return Ok(not_found(other).unwrap_or(Fetched::SessionExpired)),
+            }
+        }
+    };
+
+    // The one session of the run: after any discovery, before the first post.
+    let session = match open_session(ctx, LIBRARY_PATH).await {
+        Ok(session) => session,
+        Err(e) if is_signed_out(&e) => return Ok(Fetched::SessionExpired),
+        Err(e) => return Err(action_error(&e)),
+    };
+
+    let token = ctx.shutdown.token();
+    let mut orders: Vec<JsValue> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut seen_ids: HashSet<String> = HashSet::new();
+    let mut total_pages = 1.0_f64;
+    let mut total_docs: Option<f64> = None;
+    let mut rediscovered = !reused_cached;
+    let mut pages_fetched = 0u32;
+    let mut prev_state = initial_library_state();
+
+    let mut page: u32 = 1;
+    while f64::from(page) <= total_pages {
+        if page > HUMBLE_LIBRARY_MAX_PAGES {
+            ctx.warn(&format!(
+                "Humble library: page cap {HUMBLE_LIBRARY_MAX_PAGES} exceeded"
+            ));
+            return Ok(Fetched::SchemaError(Some("page cap exceeded".to_string())));
+        }
+        if token.is_cancelled() {
+            return Err(AdapterError::Shutdown);
+        }
+        if page > 1 {
+            gap(ctx, LIBRARY_PAGE_GAP_MS).await?;
+        }
+
+        let mut outcome = library_page(ctx, &session, &action.id, page, &prev_state).await?;
+        if matches!(outcome, PageOutcome::Stale) && !rediscovered {
+            // The id changed (a deploy) or the cache was wrong: re-scrape once, in the same session.
+            rediscovered = true;
+            ctx.info("Humble library: action id stale, re-discovering");
+            let found = discover_action_id(
+                ctx,
+                cookie,
+                LIBRARY_PATH,
+                ServerAction::Library,
+                Some(&action),
+            )
+            .await?;
+            match found {
+                Discovery::Found(entry) => {
+                    cache.set(ServerAction::Library, Some(entry.clone()));
+                    action = entry;
+                }
+                other => {
+                    cache.set(ServerAction::Library, None);
+                    return Ok(not_found(other).unwrap_or(Fetched::SessionExpired));
+                }
+            }
+            outcome = library_page(ctx, &session, &action.id, page, &prev_state).await?;
+        }
+        let parsed = match outcome {
+            PageOutcome::Ok(parsed) => parsed,
+            PageOutcome::Stale => {
+                cache.set(ServerAction::Library, None);
+                return Ok(Fetched::SchemaError(Some("action rejected".to_string())));
+            }
+            PageOutcome::SchemaError(raw) => return Ok(Fetched::SchemaError(Some(raw))),
+            PageOutcome::SessionExpired => return Ok(Fetched::SessionExpired),
+            PageOutcome::AccessDenied => return Ok(Fetched::AccessDenied),
+        };
+
+        pages_fetched += 1;
+        if page == 1 {
+            total_pages = parsed.total_pages;
+            total_docs = parsed.total_docs;
+        }
+        // Paging self-check: a server that ignores the paging fields silently re-serves page 1. A
+        // partial library must never be returned as complete (the caller prunes the cache against it).
+        let reported_page = parsed.page;
+        let mut fresh = 0usize;
+        for item in &parsed.results {
+            if let Some(JsValue::String(id)) = item.get("id") {
+                if seen_ids.insert(id.clone()) {
+                    fresh += 1;
+                }
+            }
+            if let Some(order) = item_to_order_detail(ctx, item) {
+                if let Some(JsValue::String(gamekey)) = order.get("gamekey") {
+                    if !gamekey.is_empty() && seen.insert(gamekey.clone()) {
+                        orders.push(order);
+                    }
+                }
+            }
+        }
+        let page_differs = reported_page.is_some_and(|reported| reported != f64::from(page));
+        if page_differs || (!parsed.results.is_empty() && fresh == 0) {
+            ctx.warn(&format!(
+                "Humble library: paging not honored (requested page {page}, server reported {}, {fresh} new items) - refusing a partial library",
+                reported_page.map_or_else(|| "none".to_string(), js_number_to_string)
+            ));
+            return Ok(Fetched::SchemaError(Some("paging not honored".to_string())));
+        }
+        let empty = parsed.results.is_empty();
+        prev_state = parsed.raw_row;
+        if empty {
+            break;
+        }
+        page += 1;
+    }
+
+    if let Some(docs) = total_docs {
+        if (seen_ids.len() as f64) < docs {
+            ctx.warn(&format!(
+                "Humble library: incomplete ({} of totalDocs={}) - refusing a partial library",
+                seen_ids.len(),
+                js_number_to_string(docs)
+            ));
+            return Ok(Fetched::SchemaError(Some("incomplete library".to_string())));
+        }
+    }
+
+    ctx.info(&format!(
+        "Humble library: fetched totalDocs={} totalPages={} pagesFetched={pages_fetched} items={}",
+        total_docs.map_or_else(|| "unknown".to_string(), js_number_to_string),
+        js_number_to_string(total_pages),
+        orders.len()
+    ));
+    Ok(Fetched::Ok(orders))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adapter::flight::initial_library_state;
 
     fn parse(text: &str) -> JsValue {
         serde_json::from_str(text).expect("valid JSON")
