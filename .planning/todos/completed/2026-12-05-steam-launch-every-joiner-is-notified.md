@@ -7,6 +7,7 @@ files:
 severity: minor
 platform: any
 ready: human
+status: "CLOSED 2026-12-06 as accepted. A notice per extra press is reasonable feedback; the only cost is a few toasts when the button is mashed."
 ---
 
 ## Problem

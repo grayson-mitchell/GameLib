@@ -7,6 +7,7 @@ files:
 severity: minor
 platform: any
 ready: human
+status: "FOLDED 2026-12-06 into item 12 of 81-HUMAN-UAT.md (the 1026 waiting edge, blocked). The silent card is observed there; no code change until it is seen."
 ---
 
 ## Problem

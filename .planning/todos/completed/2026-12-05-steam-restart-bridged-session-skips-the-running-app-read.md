@@ -7,6 +7,7 @@ files:
 severity: minor
 platform: any
 ready: human
+status: "CLOSED 2026-12-06 as accepted. The bridged refusal fails closed and is correct; only the notice copy is imprecise. Reopen if a user is confused by it."
 ---
 
 ## Problem
