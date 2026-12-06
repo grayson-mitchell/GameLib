@@ -1,7 +1,9 @@
 //! What every op is handed. The crate reads no environment variable and no profile path of its own:
 //! the shell builds one `HumbleCtx` and every op takes `&HumbleCtx`. Later plans add fields.
 
+use std::future::Future;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::sync::Arc;
 
 use gamelib_core::clock::Clock;
@@ -18,6 +20,8 @@ use crate::js_date::LocalZone;
 use crate::library::reveal::RevealFlight;
 use crate::secrets::{HumbleSecretSource, HumbleSecrets, UnavailableSecretSource};
 use crate::sync_fence::SyncFence;
+use crate::user::login::WatchSlot;
+use crate::user::sign_in::HumbleSignIn;
 
 /// The platform the app runs on, as the shell reports it (the crate never asks the OS).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,6 +93,105 @@ pub trait HumbleUi: Send + Sync + 'static {
     }
 }
 
+/// A boxed `Send` future of the login-window seam, as [`crate::action::ActionFuture`] is for the action
+/// seam. It owns what it needs (`'static`): the watch hands a pending `open` to a task of its own when it
+/// ends before the window opened.
+pub type LoginFuture<T> = Pin<Box<dyn Future<Output = Result<T, LoginWindowError>> + Send>>;
+
+/// Why a login-window call produced nothing: a fixed word (`no-window`, `bad-args`, `failed`, ...),
+/// never the shell's own message, which can carry a window label or an engine error text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LoginWindowError(pub &'static str);
+
+/// One cookie of the login window's jar. It carries a session value, so it has no `Debug`: a stray
+/// format call cannot print it (T-94-53).
+pub struct LoginCookie {
+    pub name: String,
+    pub domain: Option<String>,
+    pub value: String,
+}
+
+/// A jar read: every cookie of the jar counted (the liveness proof: a live jar holds some) and the
+/// cookies that matched the filter.
+pub struct CookieRead {
+    pub total: u64,
+    pub matched: Vec<LoginCookie>,
+}
+
+/// A main-frame navigation event of the login window. The page address is dropped: it can carry a
+/// token, and no decision here reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NavEvent {
+    Started,
+    Finished,
+    /// The window was destroyed (the user closing it is the ordinary way to back out of a sign-in).
+    Closed,
+}
+
+/// What one web-storage category reports: a count, or that the engine cannot clear it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StorageCount {
+    Count(u64),
+    Unsupported,
+}
+
+impl StorageCount {
+    /// The text a log line shows it as.
+    pub fn text(self) -> String {
+        match self {
+            StorageCount::Count(n) => n.to_string(),
+            StorageCount::Unsupported => "unsupported".to_string(),
+        }
+    }
+}
+
+/// The per-category report of an origin-scoped storage clear.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StorageClearReport {
+    pub local_storage: StorageCount,
+    pub session_storage: StorageCount,
+    pub indexed_db: StorageCount,
+    pub caches: StorageCount,
+    pub service_workers: StorageCount,
+}
+
+/// The login-window seam the shell implements over its Rust-owned login windows
+/// (`login_window/humble_*.rs`). Every method is one call of the existing window ops; the crate owns the
+/// watch loop around them (D-03). The login poll reads through [`LoginWindow::cookies`] and never through
+/// a per-URL cookie read, which macOS WKWebView answers wrongly for an apex-domain cookie.
+///
+/// A method records its call when it is CALLED, not when its future is first polled: the watch races each
+/// future against its deadline, and the call has been made either way.
+pub trait LoginWindow: Send + Sync {
+    /// Opens a window on `url` with `user_agent`; resolves the window's label.
+    fn open(&self, url: String, visible: bool, user_agent: String) -> LoginFuture<String>;
+
+    /// The jar read filtered by `host` (the cookie's domain must cover the page host: the apex-domain
+    /// cookie IS returned for a `www.` host) and by cookie name (empty: every name).
+    fn cookies(&self, label: String, host: String, names: Vec<String>) -> LoginFuture<CookieRead>;
+
+    /// The jar read in the OPPOSITE direction: the cookie's own domain first, `domain` second (the
+    /// census of a clear).
+    fn cookies_for_domain(
+        &self,
+        label: String,
+        domain: String,
+        names: Vec<String>,
+    ) -> LoginFuture<CookieRead>;
+
+    /// Drains the window's queued main-frame navigation events.
+    fn take_events(&self, label: String) -> LoginFuture<Vec<NavEvent>>;
+
+    /// Closes the window; `true` when a window with that label existed.
+    fn close(&self, label: String) -> LoginFuture<bool>;
+
+    /// The domain-scoped cookie clear (never a blanket wipe); how many cookies it deleted.
+    fn clear_cookies(&self, label: String, domain: String) -> LoginFuture<u64>;
+
+    /// The origin-scoped web-storage clear, in a hidden window the call opens and closes itself.
+    fn clear_storage(&self, origin: String, user_agent: String) -> LoginFuture<StorageClearReport>;
+}
+
 /// Everything an op needs from outside the crate. Fields are public so the shell can fill the ones a
 /// later plan adds; [`HumbleCtx::new`] gives each a neutral default.
 ///
@@ -139,6 +242,18 @@ pub struct HumbleCtx {
     /// without reaching the adapter, so the irreversible reveal post can never double-fire. Shared by
     /// every clone of the context.
     pub reveal_flight: Arc<RevealFlight>,
+    /// The Rust-owned login windows (D-03): the shell's implementation, or `None` for a headless run,
+    /// where a sign-in cannot start and a disconnect has no cookie to wipe.
+    pub login: Option<Arc<dyn LoginWindow>>,
+    /// The running login watch (one at a time), shared by every clone.
+    pub login_watch: Arc<WatchSlot>,
+    /// The runtime's own user agent string (the sidecar's `appInfo.userAgentFallback`): every login window
+    /// opens with the plain Chrome user agent rebuilt from it. Derived from the platform until the shell
+    /// sets its own.
+    pub user_agent_fallback: String,
+    /// The Humble sign-in epoch (D-24): Rust is its one owner; bumped on a completed sign-in and on a
+    /// disconnect so a probe that began before either applies nothing.
+    pub sign_in: Arc<HumbleSignIn>,
 }
 
 impl HumbleCtx {
@@ -167,7 +282,22 @@ impl HumbleCtx {
             action_ids: Arc::new(HumbleActionIdCache::new()),
             sync_fence: Arc::new(SyncFence::new()),
             reveal_flight: Arc::new(RevealFlight::default()),
+            login: None,
+            user_agent_fallback: crate::user_agent::user_agent_fallback(platform),
+            login_watch: Arc::new(WatchSlot::default()),
+            sign_in: Arc::new(HumbleSignIn::default()),
         }
+    }
+
+    /// The plain Chrome user agent every Humble login window opens with.
+    pub fn login_user_agent(&self) -> String {
+        crate::user_agent::standard_browser_user_agent(&self.user_agent_fallback)
+    }
+
+    /// The login windows the sign-in watch and the disconnect wipe drive (the shell's, or a test's).
+    pub fn with_login(mut self, login: Arc<dyn LoginWindow>) -> HumbleCtx {
+        self.login = Some(login);
+        self
     }
 
     /// The transport server-action posts go through (the shell's hidden webview, or a test's replay).

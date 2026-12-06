@@ -532,6 +532,14 @@ pub fn set_config_flag(ctx: &HumbleCtx, flag: ConfigFlag, value: bool) -> Result
     })
 }
 
+/// `configStore.delete(flag)`: the key goes (the verdict's `healthy` branch deletes `expired` rather than
+/// writing `false`, so the file loses the key). Deleting an absent key writes nothing.
+pub fn clear_config_flag(ctx: &HumbleCtx, flag: ConfigFlag) -> Result<(), WriteError> {
+    write_with(ctx, HumbleStore::Config, |store| {
+        store.remove(flag.key()).map(|_| ())
+    })
+}
+
 /// `configStore.set('userData', {...userData, username})`.
 pub fn set_username(ctx: &HumbleCtx, username: &str) -> Result<(), WriteError> {
     write_with(ctx, HumbleStore::Config, |store| {

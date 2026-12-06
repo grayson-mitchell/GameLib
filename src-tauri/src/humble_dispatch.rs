@@ -204,6 +204,8 @@ pub(crate) fn install(app: &AppHandle, user_data: &Path) {
     .with_action(Arc::new(
         humble_action_transport::ShellActionTransport::new(app.clone()),
     ))
+    // D-24: the sign-in watch, the CSRF backfill and the disconnect wipe drive the Humble login webview.
+    .with_login(Arc::new(humble_login::ShellLoginWindow::new(app.clone())))
     // D-18: the Keychain (or the dev vault, in a dev run that asks for it) behind the secret owner.
     .with_secrets(humble_secrets::secret_source());
     // The same locales folder and language the steampoll host renders its notifications from.

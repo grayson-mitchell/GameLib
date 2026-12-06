@@ -23,6 +23,7 @@ pub mod secrets;
 pub mod stores;
 pub mod sync_fence;
 pub mod title_match;
+pub mod user;
 pub mod user_agent;
 
 use ctx::HumbleCtx;
@@ -36,18 +37,27 @@ use tokio::runtime::{Builder, Handle, Runtime};
 
 /// Ops reachable from the shell. Keep sorted; each plan adds its own.
 pub const OPS: &[&str] = &[
+    "humble_check_health",
     "humble_clear_ownership_override",
+    "humble_disconnect",
     "humble_get_claim_annotations",
     "humble_get_gifted_at",
     "humble_get_keys",
     "humble_get_ownership_overrides",
     "humble_get_revealed_key_value",
     "humble_get_sync_state",
+    "humble_get_user_info",
+    "humble_is_logged_in",
+    "humble_login_navigated",
     "humble_mark_redeemed",
     "humble_recompute_ownership",
+    "humble_reconnect",
     "humble_record_gift_link_opened",
     "humble_reveal_key",
     "humble_set_ownership_override",
+    "humble_sign_in_probe",
+    "humble_start_login",
+    "humble_stop_login",
     "humble_sync",
     "humble_undo_redeemed",
 ];
@@ -161,6 +171,52 @@ async fn route(op: &str, args: &[Value], ctx: &HumbleCtx) -> Result<Value, Strin
                     .map_or(Value::Null, Value::String),
             )
         }
+        "humble_start_login" => {
+            no_args(op, args)?;
+            Ok(user::login::start_login(ctx).await.to_value())
+        }
+        "humble_reconnect" => {
+            no_args(op, args)?;
+            Ok(user::login::reconnect(ctx).await.to_value())
+        }
+        "humble_stop_login" => {
+            no_args(op, args)?;
+            user::login::stop_login(ctx);
+            Ok(Value::Null)
+        }
+        "humble_login_navigated" => {
+            no_args(op, args)?;
+            user::login::notify_login_navigated(ctx);
+            Ok(Value::Null)
+        }
+        "humble_disconnect" => {
+            no_args(op, args)?;
+            user::disconnect::disconnect(ctx).await;
+            Ok(Value::Null)
+        }
+        "humble_is_logged_in" => {
+            no_args(op, args)?;
+            Ok(Value::Bool(user::probe::is_logged_in(ctx)))
+        }
+        "humble_get_user_info" => {
+            no_args(op, args)?;
+            Ok(user::probe::get_user_details(ctx))
+        }
+        "humble_check_health" => {
+            no_args(op, args)?;
+            Ok(Value::String(
+                user::probe::check_health_and_flag_expiry(ctx)
+                    .await
+                    .word()
+                    .to_string(),
+            ))
+        }
+        "humble_sign_in_probe" => {
+            let trigger: TriggerArgs = decode(op, args)?;
+            let trigger = user::probe::ProbeTrigger::parse(&trigger.trigger)
+                .ok_or_else(|| format!("{op}:bad-args"))?;
+            Ok(user::sign_in::sign_in_probe(ctx, trigger).await.to_value())
+        }
         "humble_sync" => {
             no_args(op, args)?;
             let outcome = library::sync::sync(ctx).await;
@@ -219,6 +275,14 @@ fn write_failed(op: &str, error: &stores::WriteError) -> String {
 struct KeyArgs {
     gamekey: String,
     machine_name: String,
+}
+
+/// The trigger the sign-in probe op takes: `{ trigger }`, one of the two labels
+/// ([`user::probe::ProbeTrigger`]). The sidecar's pass sends `boot-probe`.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TriggerArgs {
+    trigger: String,
 }
 
 /// The machine name the override and gift-link ops take: `{ machineName }`. (The TypeScript handlers took
