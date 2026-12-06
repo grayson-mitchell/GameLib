@@ -96,6 +96,7 @@ import { registerEngineSelectionView } from 'backend/enginewine/selectionView'
 import { registerSteamLibraryMirror } from 'backend/storeManagers/steam/mirror/SteamLibraryMirror'
 import { registerSteamMacArchVerdictListener } from 'backend/storeManagers/steam/mirror/oneWayFrames'
 import { registerSteamSignInChangedListener } from 'backend/storeManagers/steam/session/signInFrames'
+import { registerHumbleSignInChangedListener } from 'backend/humble/signInFrames'
 import { registerSteamInstallProgressListener } from 'backend/storeManagers/steam/session/installProgressFrames'
 import {
   registerLaunchManagerHooks,
@@ -429,6 +430,11 @@ export function registerHandlers(deps: {
   // A Steam sign-in changed in Rust (90-15, P-10): the TS sign-in probe state (the fence, the outcome map and the
   // `credentialsMissing` flag) follows through one ordered frame until Phase 94 ports its owner.
   registerSteamSignInChangedListener(ipc, () =>
+    managerDepsFromServices(deps.services)
+  )
+  // A Humble sign-in completed or a disconnect finished in Rust (94-28, D-24): the TS sign-in probe state follows through one
+  // ordered frame until 94-29 deletes its owner. Idle until the Humble channels are native.
+  registerHumbleSignInChangedListener(ipc, () =>
     managerDepsFromServices(deps.services)
   )
   // A Rust Steam install's progress (90.1-20, Pitfall 1): re-emitted on the sidecar bus so the download manager's stall
