@@ -203,7 +203,8 @@ impl RefreshDeps {
     }
 }
 
-/// The inputs of one attempt, and what the apply compares against afterwards.
+/// The inputs of one Refresh, read once by the first attempt that reaches the read, and what the apply compares
+/// against afterwards.
 struct Built {
     /// The `steamcm_refresh` wire object without its `source`.
     args: Value,
@@ -215,10 +216,25 @@ struct Built {
 /// What a Mac Steam attempt that fell back leaves for the CM path (quick 261206-kqw): the work it already did, so
 /// the CM attempt does not do it again. Threaded explicitly from [`Run::mac_source`] to [`Run::sync_cm`], never held
 /// on [`Run`]: the shell awaits this future on tokio, and a plain value keeps it `Send`.
+///
+/// Reusing the inputs is safe because every consumer already tolerates inputs older than the apply, however much
+/// older. The `steam_metadata` snapshot feeds only the CM arguments and the compare-and-set, which skips every entry
+/// a concurrent writer changed, so an older snapshot lets a writer win more often and overwrites nothing newer. The
+/// owner's merge never writes an install, resume or `mac_arch` key onto an entry it holds. The extra age is one Mac
+/// attempt (the helper is bounded at 30 s) plus the logon, against a CM call that already ages the inputs by up to
+/// 150 s. When the Mac attempt's own read failed there is nothing to reuse, and the CM attempt reads afresh.
 #[derive(Default)]
 struct Carry {
     /// `steamSyncStatus` `syncing` is already out, so the CM attempt does not emit it again.
     syncing: bool,
+    /// The inputs the Mac attempt read, or `None` when it never read them or its read failed.
+    built: Option<Built>,
+}
+
+/// A Mac Steam attempt that did not finish: why, and the inputs it had read by then.
+struct MacFallback {
+    reason: String,
+    built: Option<Built>,
 }
 
 /// How the Mac Steam gate ended.
@@ -342,23 +358,45 @@ impl Run<'_> {
         };
         match self.try_mac(helper, &steam_id).await {
             Ok(exec) => MacSource::Finished(done(exec, Vec::new())),
-            Err(reason) => {
-                log::info!("Steam Refresh: Mac Steam path unavailable ({reason}), using CM");
-                MacSource::Fallback(Carry { syncing: true })
+            Err(fallback) => {
+                log::info!(
+                    "Steam Refresh: Mac Steam path unavailable ({}), using CM",
+                    fallback.reason
+                );
+                MacSource::Fallback(Carry {
+                    syncing: true,
+                    built: fallback.built,
+                })
             }
         }
     }
 
     /// One Refresh from the running Mac Steam client. `Ok(exec)` is a finished Refresh (synced, stopped, or
-    /// `sync-failed` after an apply failure), `Err(reason)` is a fallback. Its first statement emits `syncing`, so
-    /// every fallback has already sent it and the CM attempt must not (quick 261206-kqw).
+    /// `sync-failed` after an apply failure), `Err` is a fallback. Its first statement emits `syncing`, so every
+    /// fallback has already sent it and the CM attempt must not. A fallback after a successful read hands back the
+    /// inputs it read, so the CM attempt does not read them again (quick 261206-kqw).
     /// The bridge backfill the CM path runs is not run here: it needs a token-bearing PICS read on a signed-in
     /// lease and this path holds none, so a missing target is resolved at launch instead.
-    async fn try_mac(&self, helper_path: &str, steam_id: &str) -> Result<ExecResult, String> {
+    async fn try_mac(
+        &self,
+        helper_path: &str,
+        steam_id: &str,
+    ) -> Result<ExecResult, Box<MacFallback>> {
         self.status(json!({ "status": "syncing" }));
         let built = match self.build_inputs() {
             Ok(built) => built,
-            Err(err) => return Err(format!("inputs: {err}")),
+            Err(err) => {
+                return Err(Box::new(MacFallback {
+                    reason: format!("inputs: {err}"),
+                    built: None,
+                }))
+            }
+        };
+        let fallback = |reason: String, built: Built| {
+            Box::new(MacFallback {
+                reason,
+                built: Some(built),
+            })
         };
         let mut args = built.args.clone();
         args["source"] =
@@ -366,7 +404,7 @@ impl Run<'_> {
         let reply = match self.call_cm(args).await {
             CmCall::Reply(reply) => reply,
             CmCall::Stopped => return Ok(self.stopped()),
-            CmCall::Transport(err) => return Err(format!("transport: {err}")),
+            CmCall::Transport(err) => return Err(fallback(format!("transport: {err}"), built)),
         };
         if reply["ok"].as_bool() != Some(true) {
             let kind = reply["kind"].as_str().unwrap_or("unknown");
@@ -375,7 +413,7 @@ impl Run<'_> {
             } else {
                 kind
             };
-            return Err(reason.to_string());
+            return Err(fallback(reason.to_string(), built));
         }
         let result = &reply["result"];
         log_summary(result);
@@ -408,9 +446,13 @@ impl Run<'_> {
         if !carry.syncing {
             self.status(json!({ "status": "syncing" }));
         }
-        let built = match self.build_inputs() {
-            Ok(built) => built,
-            Err(err) => return done(self.sync_failed(err), Vec::new()),
+        // The inputs the Mac attempt read, or a read of its own when it left none (quick 261206-kqw).
+        let built = match carry.built {
+            Some(built) => built,
+            None => match self.build_inputs() {
+                Ok(built) => built,
+                Err(err) => return done(self.sync_failed(err), Vec::new()),
+            },
         };
         let mut args = built.args.clone();
         args["source"] =
