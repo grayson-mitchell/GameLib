@@ -260,7 +260,8 @@ describe('a runner-scoped refresh whose store push lands after the RPC response 
 })
 
 /**
- * Todo 2026-11-25-gog-double-refresh-on-reconnect (quick 261128-u6z).
+ * Todo 2026-11-25-gog-double-refresh-on-reconnect (quick 261128-u6z and quick 261129-cn6, two
+ * machines that fixed it separately; this block folds their two tests into one).
  *
  * After an offline version-change launch, `Connectivity: online` runs the deferred clear
  * (`clearAndRefresh` in shellFilesFlowRegistration.ts), which empties the GOG, Epic and Amazon caches
@@ -269,9 +270,11 @@ describe('a runner-scoped refresh whose store push lands after the RPC response 
  * awaits ONE all-runner backend refresh and then calls `refresh()`. `refresh()` reads each runner's
  * cache from the store snapshot, still empty because that write's `storeChanged` has not landed (the
  * same 85-17 Pitfall 8 order the describe above reproduces: this file's test shell answers the RPC at
- * once and sends no push), so its empty-cache guard fetched the store a second time.
+ * once and sends no push), so its empty-cache guard fetched the store a second time. For GOG and
+ * Amazon that was a second `refreshLibrary(runner)`; for Epic it is `readConfig('library')`, which
+ * runs a legendary refresh in the backend, so both channels are counted.
  */
-describe('a push refresh after the version-change clear fetches each signed-in store once (quick 261128-u6z)', () => {
+describe('the push-origin refresh after a version-change clear fetches each signed-in store once (todo 2026-11-25-gog-double-refresh-on-reconnect)', () => {
   it.each([
     ['gog', 'gogUsername', 'gogLibrary', 'gog_library', 'games'],
     [
@@ -283,65 +286,16 @@ describe('a push refresh after the version-change clear fetches each signed-in s
     ],
     ['nile', 'amazonUserId', 'amazonLibrary', 'nile_library', 'library']
   ] as const)(
-    '%s: one backend refresh, and the library fills when the push lands',
+    '%s: a cleared cache makes one backend request, and the library fills when the store push lands',
     async (runner, authKey, stateKey, store, key) => {
       disposeFollowers = registerLibraryStoreFollowers()
+      // Only this runner is signed in, so only its no-cache branch is armed.
       useAuthState.setState({
         epicUsername: null,
         gogUsername: null,
         amazonUserId: null
       })
       useAuthState.setState({ [authKey]: 'signed-in' })
-      // The version-change clear has landed in the renderer's snapshot.
-      pushCacheWrite(store, key, [])
-
-      const invokes: { channel: string; args: unknown[] }[] = []
-      const previous = route.handler
-      route.handler = (cmd, payload) => {
-        if (cmd === SIDECAR_INVOKE) {
-          invokes.push(payload as { channel: string; args: unknown[] })
-        }
-        return previous(cmd, payload)
-      }
-
-      // The push handler's exact options.
-      await useLibraryState.getState().refreshLibrary({
-        checkForUpdates: false,
-        runInBackground: true,
-        origin: 'push'
-      })
-
-      const fetches = invokes.filter(
-        (i) => i.channel === 'refreshLibrary' || i.channel === 'readConfig'
-      )
-      expect(fetches.map((i) => i.channel)).toEqual(['refreshLibrary'])
-      expect(fetches[0]?.args[0] ?? null).toBeNull()
-
-      // The write's push lands afterwards and the follower fills the library.
-      const fresh = [game('fresh-1', runner), game('fresh-2', runner)]
-      pushCacheWrite(store, key, fresh)
-      expect(names(useLibraryState.getState()[stateKey])).toEqual([
-        'fresh-1',
-        'fresh-2'
-      ])
-    }
-  )
-})
-
-describe('the push-origin refresh after a version-change clear (todo 2026-11-25-gog-double-refresh-on-reconnect)', () => {
-  it.each([
-    ['gog', 'gogLibrary', 'gog_library', 'games'],
-    ['nile', 'amazonLibrary', 'nile_library', 'library']
-  ] as const)(
-    '%s: a cleared cache makes one backend request, and the library fills when the store push lands',
-    async (runner, stateKey, store, key) => {
-      disposeFollowers = registerLibraryStoreFollowers()
-      // Only this runner is signed in, so only its no-cache branch is armed.
-      useAuthState.setState({
-        epicUsername: null,
-        gogUsername: runner === 'gog' ? 'g' : null,
-        amazonUserId: runner === 'nile' ? 'a' : null
-      })
 
       // The shell announces a Store.clear() as one invalidating push; the transport re-fetches and
       // the route answers with no values, so the snapshot is empty, as a cleared store is.
@@ -352,15 +306,17 @@ describe('the push-origin refresh after a version-change clear (todo 2026-11-25-
       await new Promise((resolve) => setTimeout(resolve, 0))
       expect(useLibraryState.getState()[stateKey]).toEqual([])
 
-      const requests: unknown[][] = []
+      const fetches: { channel: string; args: unknown[] }[] = []
       const previous = route.handler
       route.handler = (cmd, payload) => {
         if (cmd === SIDECAR_INVOKE) {
-          const { channel, args } = payload as {
-            channel: string
-            args: unknown[]
+          const invoke = payload as { channel: string; args: unknown[] }
+          if (
+            invoke.channel === 'refreshLibrary' ||
+            invoke.channel === 'readConfig'
+          ) {
+            fetches.push(invoke)
           }
-          if (channel === 'refreshLibrary') requests.push(args)
         }
         return previous(cmd, payload)
       }
@@ -374,13 +330,17 @@ describe('the push-origin refresh after a version-change clear (todo 2026-11-25-
         origin: 'push'
       })
 
-      expect(requests).toHaveLength(1)
-      expect(requests[0]?.[0] ?? null).toBeNull()
+      expect(fetches.map((f) => f.channel)).toEqual(['refreshLibrary'])
+      expect(fetches[0]?.args[0] ?? null).toBeNull()
 
       // The shell's post-persist push for the refilled cache lands after the RPC reply.
-      pushCacheWrite(store, key, [game('back', runner)])
-      expect(names(useLibraryState.getState()[stateKey])).toEqual(['back'])
-      expect(requests).toHaveLength(1)
+      const fresh = [game('fresh-1', runner), game('fresh-2', runner)]
+      pushCacheWrite(store, key, fresh)
+      expect(names(useLibraryState.getState()[stateKey])).toEqual([
+        'fresh-1',
+        'fresh-2'
+      ])
+      expect(fetches).toHaveLength(1)
     }
   )
 })
