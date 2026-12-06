@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
 Plan: 41 of 41
 Status: 90.2-39 done; Gate (90.2 gap) failed 4/5, another gap-closure round needed for G-90.2-4-WATCH
-Last activity: 2026-12-06 - Completed quick task 261206-shw: Launch without Steam follows a Paradox Launcher hand-off outside the install folder (Stellaris)
+Last activity: 2026-12-06 - Completed quick task 261206-ta1: Drop the retired discordRPC setting key from the settings type and schemas
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1948,6 +1948,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261206-kqw | Steam Refresh: a Mac Steam attempt that falls back to CM emits syncing twice and builds the inputs twice | 2026-12-06 | a6f037a48 | — | [261206-kqw-steam-refresh-a-mac-steam-attempt-that-f](./quick/261206-kqw-steam-refresh-a-mac-steam-attempt-that-f/) |
 | 261128-tpe | Remove the dead DiscordRPC settings toggle now that Discord presence is gone | 2026-12-06 | da7a005bf | — | [261128-tpe-remove-the-dead-discordrpc-settings-togg](./quick/261128-tpe-remove-the-dead-discordrpc-settings-togg/) |
 | 261206-shw | Launch without Steam follows a Paradox Launcher hand-off outside the install folder (Stellaris); no false needs-Steam notice | 2026-12-06 | ad2701c50 | — | [261206-shw-launch-without-steam-follow-a-launcher-h](./quick/261206-shw-launch-without-steam-follow-a-launcher-h/) |
+| 261206-ta1 | Drop the retired discordRPC setting key from the settings type and schemas | 2026-12-06 | 2844255e8 | — | [261206-ta1-drop-the-retired-discordrpc-setting-key-](./quick/261206-ta1-drop-the-retired-discordrpc-setting-key-/) |
 
 ## Deferred Items
 
