@@ -1003,6 +1003,9 @@ impl ClearReport {
     }
 }
 
+/// The key a no-op clear sets and removes to persist the version envelope.
+const ENVELOPE_PROBE_KEY: &str = "gamelib_envelope_probe";
+
 /// `configStore.clear()`, `humbleLibraryStore.clear()`, `humbleSyncStore.clear()`, each through the host
 /// (`Op::Clear`: the document becomes `{}` and the version envelope is stamped back). Every store is
 /// attempted whatever an earlier one did, and a file the host could not read is reported, never
@@ -1011,10 +1014,17 @@ pub fn clear_on_disconnect(ctx: &HumbleCtx) -> ClearReport {
     let mut report = ClearReport::default();
     for which in CLEAR_ON_DISCONNECT {
         let done = write_with(ctx, which, |store| {
-            store
-                .apply(Op::Clear, Origin::Rust)
-                .map(|_| ())
-                .map_err(io::Error::from)
+            let (_, changed) = store
+                .apply_reporting(Op::Clear, Origin::Rust)
+                .map_err(io::Error::from)?;
+            if !changed {
+                // The store was already empty, so the host wrote nothing. The TypeScript's `clear()`
+                // always rewrites the file, which leaves the version envelope on disk even for a profile
+                // that never signed in; a set and a remove of a throwaway key persist it the same way.
+                store.set(ENVELOPE_PROBE_KEY, Json::Bool(true))?;
+                store.remove(ENVELOPE_PROBE_KEY)?;
+            }
+            Ok(())
         });
         match done {
             Ok(()) => report.cleared.push(which),
