@@ -3,6 +3,10 @@
 //!
 //! A scripted [`HelperRun`] answers the `/bin/ps -A -ww -o args=` argv; no process is spawned and the
 //! install folder lives under a fresh temp home (D-20: no real Steam, no real profile).
+//!
+//! POSIX only. The folder is a fake HOME under a temp dir, matched against `ps` lines with POSIX separators;
+//! a Windows host spells it with `\`, and the running check answers `false` on win32 anyway (90.2-38, CI).
+#![cfg(unix)]
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};

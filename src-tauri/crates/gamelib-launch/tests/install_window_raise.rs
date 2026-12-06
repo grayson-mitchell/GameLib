@@ -8,6 +8,10 @@
 //! 2.5 s waits are exact and nothing sleeps. The one case that matters most is the Unreal stub: the exe a runner
 //! declares (`CaravanSandWitch.exe`) has no window, its `-Win64-Shipping.exe` child does, and the child shows up
 //! after the stub.
+//!
+//! POSIX only. The install raise is a macOS behaviour (`osascript`); the scripted `ps` listings and install folders
+//! are POSIX, so a Windows host does not run it (90.2-38, CI).
+#![cfg(unix)]
 
 mod common;
 

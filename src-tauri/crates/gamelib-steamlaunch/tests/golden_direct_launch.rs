@@ -29,6 +29,7 @@
 //!   started, at `afterMs` on the step's clock.
 //! - **`cached`.** The `steam_direct_launch_verdict` record after the step (the recorded `files.created`
 //!   names the same store file).
+#![cfg_attr(not(unix), allow(dead_code, unused_imports))]
 
 mod common;
 
@@ -396,6 +397,9 @@ fn mac_native_arm64_clean_applies_and_is_cached() {
 }
 
 /// Every recorded case: the verdicts, the cache, the launch and the early-exit report.
+// POSIX only (90.2-38, CI): the cases launch a Mac native binary at POSIX paths, and `launch_mac_native_without_steam`
+// over a Windows host spells them with `\`, so the follow's `ps` scan the recording holds never runs there.
+#[cfg(unix)]
 #[test]
 fn every_direct_launch_case_does_what_the_typescript_did() {
     let (cases, manifest) = load_family_in(&golden_root(), "direct_launch");

@@ -5,6 +5,10 @@
 //! `needs_pics` with the cache rules of `UpdateCache::set` (the state, and the PICS time kept, set or
 //! cleared), so what the pass decides is the production decision. The CM answers a scripted PICS reply
 //! and counts every call. Nothing reaches the network, a process or the real profile (D-20).
+//!
+//! POSIX only. The fake HOME and its `steamapps` are POSIX paths, and the real poll crate reads the ACFs
+//! under them; a Windows host spells them with `\` (90.2-38, CI).
+#![cfg(unix)]
 
 use std::collections::HashMap;
 use std::fs;
