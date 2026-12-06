@@ -161,13 +161,74 @@ pub struct HelperOutput {
     pub code: Option<i32>,
 }
 
+/// Why a helper run has no exit code (see [`HelperRun::run_explained`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HelperFailure {
+    /// The argv is not one the port admits (T-90.1-54); nothing was spawned.
+    Refused,
+    /// The program could not be started.
+    SpawnFailed,
+    /// The blocking call that runs the child failed before it answered.
+    BlockingCallFailed,
+    /// The run passed its timeout.
+    TimedOut,
+    /// The run's cancel token, or the app's shutdown, ended it.
+    Cancelled,
+    /// A signal ended the child.
+    Killed,
+    /// A stream passed its stdout bound; `kept_bytes` is how much of stdout was kept.
+    Truncated { kept_bytes: usize },
+    /// A port that does not say why: the run has no code and nothing more is known.
+    Unexplained,
+}
+
+impl HelperFailure {
+    /// A fixed phrase for the cause, never the argv or the output (T-90.2-75: the process table carries
+    /// other programs' arguments).
+    pub fn describe(&self) -> String {
+        match self {
+            HelperFailure::Refused => "is not an admitted probe".to_string(),
+            HelperFailure::SpawnFailed => "could not start".to_string(),
+            HelperFailure::BlockingCallFailed => {
+                "could not run: the blocking call failed".to_string()
+            }
+            HelperFailure::TimedOut => "timed out".to_string(),
+            HelperFailure::Cancelled => "was cancelled".to_string(),
+            HelperFailure::Killed => "was killed".to_string(),
+            HelperFailure::Truncated { kept_bytes } => {
+                format!("output passed the {kept_bytes}-byte cap")
+            }
+            HelperFailure::Unexplained => "ended with no exit code".to_string(),
+        }
+    }
+}
+
+/// A helper run's answer with the reason it has no code, when it has none.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ExplainedOutput {
+    pub output: HelperOutput,
+    /// `None` when the run ended with an exit code; otherwise why it did not.
+    pub failure: Option<HelperFailure>,
+}
+
 /// Runs a helper to completion within `timeout` (the shell spawns it through `gamelib-proc`).
 ///
 /// The contract the callers read (90.1-13): `code` is `None` for a spawn failure, a timeout, a kill
-/// or a stdout over the 64 KiB cap, and a spawn failure answers empty output. The callers never read
-/// `code` for a decision (the TS `callHelper` did not): they parse the last non-empty stdout line.
+/// or a stdout over the cap, and a spawn failure answers empty output. The cap is per probe kind
+/// (64 KiB for the helper and the fixed probes; the uninstall's process-table read has a far larger
+/// one, 90.2-32). The callers never read `code` for a decision (the TS `callHelper` did not): they
+/// parse the last non-empty stdout line. [`HelperRun::run_explained`] says why a run has no code.
 pub trait HelperRun: Send + Sync + 'static {
     fn run(&self, argv: Vec<String>, timeout: Duration) -> HelperOutput;
+
+    /// [`HelperRun::run`] that also says why the run has no exit code. The default calls `run` and
+    /// answers [`HelperFailure::Unexplained`] for a `None` code, so a port that cannot tell keeps the
+    /// 90.1 contract; the shell's port overrides it.
+    fn run_explained(&self, argv: Vec<String>, timeout: Duration) -> ExplainedOutput {
+        let output = self.run(argv, timeout);
+        let failure = output.code.is_none().then_some(HelperFailure::Unexplained);
+        ExplainedOutput { output, failure }
+    }
 
     /// The bundled `steam-bridge-helper`, or `None` when this build has none. Only the shell knows it
     /// (no channel carries a helper path, T-90.1-54). The default answers `None`, so a port that does

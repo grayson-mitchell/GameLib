@@ -14,8 +14,8 @@ use gamelib_depot::JobHost;
 use gamelib_i18n::Catalog;
 use gamelib_steaminstall::delete::is_process_running_from_folder;
 use gamelib_steaminstall::ports::{
-    Acquired, Frontend, HelperOutput, HelperRun, InstallCm, InstallCtx, InstallPaths, JobRunner,
-    LibOwner, Opener, PollOps, PromptAcks, SafetyOps, Sleeper,
+    Acquired, ExplainedOutput, Frontend, HelperFailure, HelperOutput, HelperRun, InstallCm,
+    InstallCtx, InstallPaths, JobRunner, LibOwner, Opener, PollOps, PromptAcks, SafetyOps, Sleeper,
 };
 use serde_json::{json, Value};
 
@@ -23,6 +23,8 @@ use serde_json::{json, Value};
 struct World {
     home: tempfile::TempDir,
     reply: Mutex<HelperOutput>,
+    /// Why the scripted run has no code, when the test says (an explaining port).
+    failure: Mutex<Option<HelperFailure>>,
 }
 
 impl World {
@@ -30,6 +32,7 @@ impl World {
         Arc::new(World {
             home: tempfile::tempdir().expect("a temp home"),
             reply: Mutex::new(reply),
+            failure: Mutex::new(None),
         })
     }
 
@@ -195,6 +198,25 @@ impl HelperRun for World {
         assert_eq!(argv, ["/bin/ps", "-A", "-ww", "-o", "args="]);
         self.reply.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
+
+    fn run_explained(&self, argv: Vec<String>, timeout: Duration) -> ExplainedOutput {
+        let output = HelperRun::run(self, argv, timeout);
+        let failure = self
+            .failure
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        ExplainedOutput { output, failure }
+    }
+}
+
+/// A port that only implements `run`, so `run_explained` is the trait's default.
+struct PlainPort(HelperOutput);
+
+impl HelperRun for PlainPort {
+    fn run(&self, _argv: Vec<String>, _timeout: Duration) -> HelperOutput {
+        self.0.clone()
+    }
 }
 
 /// `lines` of unrelated `args` text, about `bytes` long in all.
@@ -233,5 +255,77 @@ fn running_check_finds_a_game_line_past_the_old_cap() {
     assert_eq!(
         is_process_running_from_folder(&world.ctx(), &world.folder()),
         Ok(true)
+    );
+}
+
+/// A run with no code, `stdout` kept, and `failure` as the explaining port's reason.
+fn failed_run(stdout: String, failure: HelperFailure) -> Arc<World> {
+    let world = World::answering(HelperOutput {
+        stdout,
+        stderr: String::new(),
+        code: None,
+    });
+    *world.failure.lock().unwrap() = Some(failure);
+    world
+}
+
+fn check(world: &Arc<World>) -> Result<bool, String> {
+    is_process_running_from_folder(&world.ctx(), &world.folder())
+}
+
+#[test]
+fn running_check_over_a_truncated_table_with_the_game_answers_running() {
+    let world = failed_run(
+        String::new(),
+        HelperFailure::Truncated { kept_bytes: 65_536 },
+    );
+    let kept = format!(
+        "{}\n{}/Game.app/run\n",
+        unrelated_table(1000),
+        world.folder()
+    );
+    world.reply.lock().unwrap().stdout = kept;
+    assert_eq!(check(&world), Ok(true));
+}
+
+#[test]
+fn running_check_over_a_truncated_table_without_the_game_refuses_with_the_cap() {
+    let world = failed_run(
+        unrelated_table(4000),
+        HelperFailure::Truncated { kept_bytes: 65_536 },
+    );
+    let err = check(&world).expect_err("a truncated table that does not show the game refuses");
+    assert!(err.contains("cap"), "{err}");
+    assert!(!err.contains("timed out"), "{err}");
+}
+
+#[test]
+fn running_check_timeout_says_timed_out() {
+    let world = failed_run(String::new(), HelperFailure::TimedOut);
+    assert_eq!(check(&world), Err("ps timed out after 2000 ms".to_string()));
+}
+
+#[test]
+fn running_check_spawn_failure_says_it_could_not_start() {
+    let world = failed_run(String::new(), HelperFailure::SpawnFailed);
+    let err = check(&world).expect_err("a spawn failure refuses");
+    assert!(err.contains("could not start"), "{err}");
+}
+
+#[test]
+fn running_check_blocking_call_failure_says_so() {
+    let world = failed_run(String::new(), HelperFailure::BlockingCallFailed);
+    let err = check(&world).expect_err("a blocking call failure refuses");
+    assert!(err.contains("blocking call"), "{err}");
+}
+
+#[test]
+fn running_check_on_a_port_that_does_not_explain_keeps_the_90_1_message() {
+    let world = World::answering(HelperOutput::default());
+    let mut ctx = world.ctx();
+    ctx.helper = Arc::new(PlainPort(HelperOutput::default()));
+    assert_eq!(
+        is_process_running_from_folder(&ctx, &world.folder()),
+        Err("ps timed out after 2000 ms".to_string())
     );
 }
