@@ -21,6 +21,12 @@
 //! first). The last cases pin the 87-77 fix: the plain branch stops that server before it hands the launch
 //! over, unless a game is running in the bottle.
 //!
+//! The last cases are the twin of that fix for an AUTOMATIC fallback to the built-in engine (debug
+//! `rust-nonsteam-fallback-relaunch`, the Steam bridge's `7806116fd`): the same probe boots the same bottle's
+//! CrossOver wineserver, the pinned Wine-Staging client then meets it in the same prefix and exits at once
+//! (`version mismatch 1809/965`, reproduced by hand on the Steam side), and the engine switch stops it only on
+//! launch 1 (marker crossover -> pin). A relaunch finds the marker already on the pin.
+//!
 //! POSIX only, like the other engine goldens: the fake profile lays CrossOver and the bottles out as real
 //! files.
 #![cfg(unix)]
@@ -80,13 +86,14 @@ fn ok(stdout: &str) -> SpecOutput {
     }
 }
 
-/// The settings `launcher.ts` sends for the re-run 1 game: the stored ones, as the step's request carries them.
-fn stored_settings(profile: &Profile, bottle: &str) -> Value {
+/// The settings `launcher.ts` sends for the re-run 1 game: the stored ones, as the step's request carries them,
+/// with the game's stored `engineOverride` named (the re-run 1 game is on `automatic`).
+fn stored_settings_for(profile: &Profile, bottle: &str, override_id: &str) -> Value {
     json!({
         "wineVersion": {"type": "wine", "name": "Default Wine - Not Found", "bin": ""},
         "wineCrossoverBottle": bottle,
         "winePrefix": profile.root().join("Games/GameLib/Prefixes/shared").to_string_lossy(),
-        "engineOverride": "automatic",
+        "engineOverride": override_id,
     })
 }
 
@@ -95,27 +102,67 @@ struct Rig {
     ctx: EngineCtx,
     runner: Arc<ScriptedSpecRunner>,
     bottle: String,
+    /// The game's stored `engineOverride`.
+    override_id: &'static str,
+}
+
+/// How a rig differs from the healthy-CrossOver default of [`rig`].
+struct Setup<'a> {
+    /// The fixture bottle laid down as the game's own bottle.
+    marker: &'a str,
+    /// What the scripted `wine --demo-status` prints.
+    probe: &'a str,
+    /// The game's stored `engineOverride`.
+    override_id: &'static str,
+    /// Whether a CrossOver install is laid down at all (`false` is the `cx-missing` pre-flight).
+    crossover: bool,
+    /// Whether the current pinned engine is installed (a fallback launch needs it, or it would download).
+    pin_installed: bool,
+}
+
+impl<'a> Setup<'a> {
+    fn new(marker: &'a str) -> Setup<'a> {
+        Setup {
+            marker,
+            probe: "Standard version\n",
+            override_id: "automatic",
+            crossover: true,
+            pin_installed: false,
+        }
+    }
 }
 
 /// A fake profile with a healthy CrossOver (real files, a scripted `--demo-status` and build read), the
 /// game's own bottle laid down from `marker_fixture`, and the stored game config on disk.
 fn rig(marker_fixture: &str) -> Rig {
+    rig_with(&Setup::new(marker_fixture))
+}
+
+fn rig_with(setup: &Setup<'_>) -> Rig {
     let profile = Profile::new();
     let bottle = per_game_bottle_name(RUNNER, APP).expect("a clean per-game bottle name");
-    profile.build_bottle_as(marker_fixture, &bottle);
+    profile.build_bottle_as(setup.marker, &bottle);
 
     let bin_dir = profile.root().join(BIN_REL);
-    write_file(&bin_dir.join("cxbottle"), 0o644);
-    write_file(&bin_dir.join("wine"), 0o755);
-    write_file(&bin_dir.join("wineserver"), 0o755);
+    if setup.crossover {
+        write_file(&bin_dir.join("cxbottle"), 0o644);
+        write_file(&bin_dir.join("wine"), 0o755);
+        write_file(&bin_dir.join("wineserver"), 0o755);
+    }
 
     let config = profile.app_folder.join("GamesConfig");
     std::fs::create_dir_all(&config).unwrap();
     std::fs::write(
         config.join(format!("{APP}.json")),
-        serde_json::to_vec(&json!({ APP: stored_settings(&profile, &bottle) })).unwrap(),
+        serde_json::to_vec(
+            &json!({ APP: stored_settings_for(&profile, &bottle, setup.override_id) }),
+        )
+        .unwrap(),
     )
     .unwrap();
+    if setup.pin_installed {
+        profile.build_engines("installed");
+    }
     std::fs::create_dir_all(profile.tools.join("steam-engines")).unwrap();
     std::fs::create_dir_all(profile.root().join("tmp")).unwrap();
 
@@ -128,7 +175,7 @@ fn rig(marker_fixture: &str) -> Rig {
     let wine = bin_dir.join("wine").to_string_lossy().into_owned();
     let runner = Arc::new(
         ScriptedSpecRunner::new(base_env)
-            .on(&wine, &["--demo-status"], ok("Standard version\n"))
+            .on(&wine, &["--demo-status"], ok(setup.probe))
             .on_program("/usr/bin/plutil", ok(&format!("{BUILD}\n")))
             .on_program(&bin_dir.join("wineserver").to_string_lossy(), ok("")),
     );
@@ -149,6 +196,7 @@ fn rig(marker_fixture: &str) -> Rig {
         ctx,
         runner,
         bottle,
+        override_id: setup.override_id,
     }
 }
 
@@ -161,7 +209,7 @@ fn request(rig: &Rig) -> Value {
         "installPath": rig.profile.root().join("Games/Trash Goblin").to_string_lossy(),
         "platform": "Windows",
         "isNative": false,
-        "settings": stored_settings(&rig.profile, &rig.bottle),
+        "settings": stored_settings_for(&rig.profile, &rig.bottle, rig.override_id),
         "offline": false,
     })
 }
@@ -180,7 +228,7 @@ fn select_args(rig: &Rig) -> SelectArgs {
         ),
         platform: Some("Windows".to_string()),
         is_native: false,
-        settings: stored_settings(&rig.profile, &rig.bottle),
+        settings: stored_settings_for(&rig.profile, &rig.bottle, rig.override_id),
         offline: false,
         purpose: Purpose::Launch,
     }
@@ -539,6 +587,260 @@ async fn the_restore_branch_does_not_add_a_second_kill_after_its_switch() {
     assert!(
         wineserver_kills(&rig).is_empty(),
         "the step does not kill after a switch that ran: {:?}",
+        rig.runner.spawns()
+    );
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The twin for an AUTOMATIC fallback to the built-in engine (debug `rust-nonsteam-fallback-relaunch`).
+//
+// The pre-flight probe runs for every Automatic or CrossOver title and boots the bottle's CrossOver wineserver;
+// when it says Expired or Broken the launch runs on the built-in engine in that same bottle directory, and a
+// Wine-Staging client that meets the CrossOver server exits at once. Nothing stopped it on a relaunch: the
+// marker is already on the pin, so the switch is a no-op, and the RF1 stop covered a healthy CrossOver only.
+// ---------------------------------------------------------------------------------------------------------
+
+/// What the probe prints for an expired CrossOver (`parse_demo_status`'s `Expired`).
+const EXPIRED: &str = "Demo version (expired 3 days ago)\n";
+/// What it prints when it answers but nothing the parser knows: `Broken`, not inconclusive, no retry.
+const UNRECOGNISED: &str = "something else entirely\n";
+
+/// A fallback rig: the bottle's marker already on the current pin (a relaunch), that pin installed, and the
+/// probe saying `probe`.
+fn fallback_rig(probe: &'static str) -> Rig {
+    rig_with(&Setup {
+        probe,
+        pin_installed: true,
+        ..Setup::new("fx-pinned-current")
+    })
+}
+
+/// The probe spawns a case recorded.
+fn probes(rig: &Rig) -> Vec<gamelib_engine::testing::RecordedSpawn> {
+    rig.runner
+        .spawns()
+        .into_iter()
+        .filter(|spawn| spawn.label == "engine-demo-status")
+        .collect()
+}
+
+/// What the step handed back for a fallback launch: the built-in engine, for `reason`, in the game's bottle.
+fn assert_fallback_reply(reply: &Value, reason: &str) {
+    assert_eq!(reply["kind"], "use", "reply: {reply}");
+    assert_eq!(
+        reply["selection"]["kind"], "pinned",
+        "selection: {}",
+        reply["selection"]
+    );
+    assert_eq!(
+        reply["selection"]["reason"], reason,
+        "selection: {}",
+        reply["selection"]
+    );
+}
+
+#[tokio::test]
+async fn a_fallback_launch_runs_in_the_bottle_the_probe_named() {
+    // The open question of the todo, settled at the desk: the probe's `CX_BOTTLE` and the fallback launch's
+    // `winePrefix` are the one bottle directory, so the probe's CrossOver wineserver is in the client's prefix.
+    let rig = fallback_rig(EXPIRED);
+    let reply = dispatch("engine_launch_select", &[request(&rig)], &rig.ctx)
+        .await
+        .expect("the step answers");
+    assert_fallback_reply(&reply, "cx-expired");
+    let probes = probes(&rig);
+    assert_eq!(probes.len(), 1, "one probe: {:?}", rig.runner.spawns());
+    assert_eq!(
+        probes[0].env_set.get("CX_BOTTLE").map(String::as_str),
+        Some(rig.bottle.as_str()),
+        "the probe names the game's own bottle"
+    );
+    let bottle_dir = rig
+        .profile
+        .bottles_root()
+        .join(&rig.bottle)
+        .to_string_lossy()
+        .into_owned();
+    assert_eq!(
+        reply["launchSettings"]["winePrefix"], bottle_dir,
+        "the fallback client's prefix is that bottle's directory"
+    );
+    assert_eq!(reply["launchSettings"]["wineCrossoverBottle"], rig.bottle);
+}
+
+#[tokio::test]
+async fn a_fallback_relaunch_stops_the_wineserver_its_own_probe_started_before_the_launch() {
+    // The marker is already on the pin (launch 2 and later): the switch is a no-op, so the probe's CrossOver
+    // server would still be up when the Staging client spawns in the same prefix.
+    let rig = fallback_rig(EXPIRED);
+    let reply = dispatch("engine_launch_select", &[request(&rig)], &rig.ctx)
+        .await
+        .expect("the step answers");
+    assert_fallback_reply(&reply, "cx-expired");
+    let kills = wineserver_kills(&rig);
+    assert_eq!(
+        kills.len(),
+        1,
+        "one stock wineserver kill for the game's bottle on a fallback relaunch: {:?}",
+        rig.runner.spawns()
+    );
+    let bin_dir = rig.profile.root().join(BIN_REL);
+    assert_eq!(
+        kills[0].program,
+        bin_dir.join("wineserver").to_string_lossy().as_ref(),
+        "the kill runs CrossOver's own wineserver, the one the probe started"
+    );
+    assert_eq!(kills[0].argv, ["-k"]);
+    assert_eq!(
+        kills[0].env_set.get("WINEPREFIX").map(String::as_str),
+        Some(
+            rig.profile
+                .bottles_root()
+                .join(&rig.bottle)
+                .to_string_lossy()
+                .as_ref()
+        ),
+        "the kill is aimed at the game's own bottle directory"
+    );
+    assert_eq!(
+        kills[0].env_set.get("CX_ROOT").map(String::as_str),
+        Some(
+            rig.profile
+                .root()
+                .join("Applications/CrossOver.app/Contents/SharedSupport/CrossOver")
+                .to_string_lossy()
+                .as_ref()
+        ),
+        "CrossOver's wineserver is given its root, as the RF1 stop and the switch's kill give it"
+    );
+    let order: Vec<&str> = rig
+        .runner
+        .spawns()
+        .iter()
+        .map(|spawn| spawn.label)
+        .collect();
+    let probe_at = order
+        .iter()
+        .position(|label| *label == "engine-demo-status");
+    let kill_at = order
+        .iter()
+        .position(|label| *label == "engine-wineserver-kill");
+    assert!(
+        probe_at.is_some() && probe_at < kill_at,
+        "the kill comes after the demo-status probe that started the server: {order:?}"
+    );
+    assert!(
+        rig.runner.unscripted().is_empty(),
+        "no spawn the case did not script: {:?}",
+        rig.runner.unscripted()
+    );
+}
+
+#[tokio::test]
+async fn a_fallback_whose_probe_found_crossover_broken_stops_the_probes_wineserver_too() {
+    // `cx-broken` (the probe answered, nothing the parser knows) leaves the same server up as `cx-expired`.
+    let rig = fallback_rig(UNRECOGNISED);
+    let reply = dispatch("engine_launch_select", &[request(&rig)], &rig.ctx)
+        .await
+        .expect("the step answers");
+    assert_fallback_reply(&reply, "cx-broken");
+    assert_eq!(
+        wineserver_kills(&rig).len(),
+        1,
+        "one stock wineserver kill: {:?}",
+        rig.runner.spawns()
+    );
+}
+
+#[tokio::test]
+async fn a_fallback_stops_the_probes_wineserver_whether_or_not_the_switch_says_it_switched() {
+    // `switched` is not a promise that the probe's server is gone: the switch's DXVK-retry path (the last
+    // switch into this engine left DXVK uninstalled) answers `switched` with no kill at all. Here the switch is
+    // scripted to answer `switched` and kill nothing, so the stop is the step's own.
+    let rig = fallback_rig(EXPIRED);
+    let deps = ScriptedSwitch {
+        real: CtxStepDeps,
+        handed: Mutex::new(Vec::new()),
+    };
+    let reply = select_engine_for_launch(&rig.ctx, &deps, &select_args(&rig)).await;
+    assert_eq!(reply.kind, SelectKind::Use, "reply: {reply:?}");
+    assert_eq!(
+        deps.handed.lock().unwrap_or_else(|e| e.into_inner()).len(),
+        1,
+        "the switch ran once"
+    );
+    assert_eq!(
+        wineserver_kills(&rig).len(),
+        1,
+        "one stock wineserver kill after a switch that kills nothing itself: {:?}",
+        rig.runner.spawns()
+    );
+}
+
+#[tokio::test]
+async fn a_fallback_leaves_the_bottles_wineserver_alone_while_another_game_runs_in_it() {
+    // 59-REVIEW WR-07 again: never stop a server under a running game, whatever the engine.
+    let rig = fallback_rig(EXPIRED);
+    assert!(rig
+        .ctx
+        .ledger
+        .mark_game_running(None, &rig.bottle, "legendary:other-game"));
+    let reply = dispatch("engine_launch_select", &[request(&rig)], &rig.ctx)
+        .await
+        .expect("the step answers");
+    assert_fallback_reply(&reply, "cx-expired");
+    assert!(
+        wineserver_kills(&rig).is_empty(),
+        "no kill with another game running in the bottle: {:?}",
+        rig.runner.spawns()
+    );
+}
+
+#[tokio::test]
+async fn an_engine_override_to_the_built_in_engine_runs_no_probe_and_stops_nothing() {
+    // `decide_launch_engine` returns before any probe for a `pinned:` override, so no CrossOver server exists:
+    // a stop would only cost a CrossOver lookup per launch.
+    let rig = rig_with(&Setup {
+        override_id: "pinned:wine-staging-11.20",
+        pin_installed: true,
+        ..Setup::new("fx-pinned-current")
+    });
+    let reply = dispatch("engine_launch_select", &[request(&rig)], &rig.ctx)
+        .await
+        .expect("the step answers");
+    assert_fallback_reply(&reply, "override");
+    assert!(
+        probes(&rig).is_empty(),
+        "an override is never pre-flighted: {:?}",
+        rig.runner.spawns()
+    );
+    assert!(
+        wineserver_kills(&rig).is_empty(),
+        "no kill for an override: {:?}",
+        rig.runner.spawns()
+    );
+}
+
+#[tokio::test]
+async fn a_fallback_with_no_crossover_installed_stops_nothing() {
+    // `cx-missing`: there is no CrossOver to probe and no CrossOver wineserver to ask to stop.
+    let rig = rig_with(&Setup {
+        crossover: false,
+        pin_installed: true,
+        ..Setup::new("fx-pinned-current")
+    });
+    let reply = dispatch("engine_launch_select", &[request(&rig)], &rig.ctx)
+        .await
+        .expect("the step answers");
+    assert_fallback_reply(&reply, "cx-missing");
+    assert!(
+        probes(&rig).is_empty(),
+        "no CrossOver, no probe: {:?}",
+        rig.runner.spawns()
+    );
+    assert!(
+        wineserver_kills(&rig).is_empty(),
+        "no kill without a CrossOver: {:?}",
         rig.runner.spawns()
     );
 }
