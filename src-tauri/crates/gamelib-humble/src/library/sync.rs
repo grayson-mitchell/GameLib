@@ -782,3 +782,92 @@ fn patch_cached_app_ids(ctx: &HumbleCtx) -> Result<bool, WriteError> {
     }
     Ok(changed)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn result(outcome: OrderOutcome) -> OrderResult {
+        OrderResult {
+            outcome,
+            zero_keys: false,
+        }
+    }
+
+    #[test]
+    fn the_pool_visits_every_item_in_order_when_nothing_is_denied() {
+        let mut seen = Vec::new();
+        let done = run_bounded(&[1, 2, 3, 4], HUMBLE_SYNC_CONCURRENCY, |n| {
+            seen.push(*n);
+            Ok(result(OrderOutcome::Ok))
+        })
+        .ok()
+        .expect("no abort");
+        assert_eq!(seen, [1, 2, 3, 4]);
+        assert_eq!(done.len(), 4);
+    }
+
+    #[test]
+    fn the_pool_stops_dispatching_at_a_denial_or_an_expiry() {
+        for stop in [OrderOutcome::AccessDenied, OrderOutcome::SessionExpired] {
+            let mut seen = Vec::new();
+            let done = run_bounded(&[1, 2, 3, 4], HUMBLE_SYNC_CONCURRENCY, |n| {
+                seen.push(*n);
+                Ok(result(if *n == 2 { stop } else { OrderOutcome::Ok }))
+            })
+            .ok()
+            .expect("no abort");
+            assert_eq!(seen, [1, 2], "nothing after the stop is dispatched");
+            assert_eq!(done.len(), 2);
+        }
+    }
+
+    #[test]
+    fn a_transient_order_does_not_stop_the_pool() {
+        let done = run_bounded(&[1, 2, 3], HUMBLE_SYNC_CONCURRENCY, |n| {
+            Ok(result(if *n == 1 {
+                OrderOutcome::Transient
+            } else {
+                OrderOutcome::Ok
+            }))
+        })
+        .ok()
+        .expect("no abort");
+        assert_eq!(done.len(), 3);
+    }
+
+    #[test]
+    fn an_abort_from_a_worker_ends_the_pool_with_that_abort() {
+        let mut seen = 0;
+        let got = run_bounded(&[1, 2, 3], HUMBLE_SYNC_CONCURRENCY, |_| {
+            seen += 1;
+            Err(Abort::Shutdown)
+        });
+        assert!(matches!(got, Err(Abort::Shutdown)));
+        assert_eq!(seen, 1);
+    }
+
+    #[test]
+    fn a_key_index_is_stored_as_the_text_or_the_number_it_was() {
+        assert_eq!(
+            key_index_json(&KeyIndex::Text("steam".to_string())),
+            Json::Str("steam".to_string())
+        );
+        assert_eq!(key_index_json(&KeyIndex::Number(3.0)), Json::Num(Num::U(3)));
+        assert_eq!(
+            key_index_json(&KeyIndex::Number(-2.0)),
+            Json::Num(Num::I(-2))
+        );
+        assert_eq!(
+            key_index_json(&KeyIndex::Number(1.5)),
+            Json::Num(Num::F(1.5))
+        );
+    }
+
+    #[test]
+    fn a_status_is_the_word_the_renderer_reads() {
+        assert_eq!(SyncStatus::Ok.word(), "ok");
+        assert_eq!(SyncStatus::Partial.word(), "partial");
+        assert_eq!(SyncStatus::Failed.word(), "failed");
+    }
+}

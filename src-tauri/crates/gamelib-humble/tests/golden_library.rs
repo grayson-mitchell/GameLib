@@ -30,7 +30,10 @@ use std::sync::{Arc, Mutex};
 use gamelib_core::clock::Clock;
 use gamelib_core::emitter::FrontendEmitter;
 use gamelib_core::shutdown::Shutdown;
-use gamelib_humble::action::{split_recorded, ActionReplay, HumbleActionTransport};
+use gamelib_humble::action::{
+    split_recorded, ActionError, ActionFuture, ActionOpened, ActionPost, ActionReplay, ActionReply,
+    HumbleActionTransport,
+};
 use gamelib_humble::ctx::{HumbleCtx, HumbleLog, Platform};
 use gamelib_humble::expiration_alerts::AlertKey;
 use gamelib_humble::http::Replay;
@@ -39,6 +42,7 @@ use gamelib_humble::library::ownership::recompute_ownership;
 use gamelib_humble::library::sync::{run_app_id_pass, sync_with, AppIdPass, SyncHooks, SyncStatus};
 use gamelib_humble::secrets::{HumbleSecretSource, HumbleSlot};
 use gamelib_humble::stores::HumbleStore;
+use gamelib_humble::sync_fence::SyncFence;
 use gamelib_store::host::StoreHost;
 use gamelib_store::json::{Json, Obj};
 use gamelib_store::table::row_for_key;
@@ -331,6 +335,8 @@ fn advance_before_sync(case: &str, nth: usize) -> u64 {
     }
 }
 
+const FENCED: &str = "sync-fenced-off-by-a-disconnect-commits-nothing";
+
 /// The calls a case may hold for this plan to run it. A case with any other call (a reveal, a mark, an
 /// override, a gift link) belongs to a later plan.
 const RUNNABLE: [&str; 7] = [
@@ -359,6 +365,18 @@ fn is_runnable(case: &Value) -> bool {
     call_names(case)
         .iter()
         .all(|n| RUNNABLE.contains(&n.as_str()) || SKIPPED.contains(&n.as_str()))
+}
+
+fn library_case_ids() -> Vec<String> {
+    let mut ids: Vec<String> = fs::read_dir(fixtures().join("golden/library"))
+        .expect("golden/library")
+        .filter_map(|e| e.ok())
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| n.ends_with(".json") && n != "MANIFEST.json")
+        .map(|n| n.trim_end_matches(".json").to_string())
+        .collect();
+    ids.sort();
+    ids
 }
 
 /// How many `POST /home/library` (no query: page one) the recording holds. Each is one action session.
@@ -407,6 +425,16 @@ async fn replay_case(id: &str) {
             steam["loggedIn"].as_bool().expect("loggedIn"),
             &steam_games(&case),
         );
+    }
+
+    if id == FENCED {
+        // The TypeScript's `env.onEvent`: a disconnect lands as the first progress push goes out.
+        let fence = rig.ctx.sync_fence.clone();
+        *rig.emitter.hook.lock().unwrap() = Some(Arc::new(move |channel: &str| {
+            if channel == "humbleSyncProgress" {
+                fence.invalidate();
+            }
+        }));
     }
 
     let mut syncs = 0usize;
@@ -517,4 +545,237 @@ async fn replay_case(id: &str) {
 #[tokio::test(start_paused = true)]
 async fn the_fresh_sync_of_three_pages_replays_the_golden() {
     replay_case("sync-fresh-three-pages").await;
+}
+
+/// Every golden this plan can run: the sync cases, the Steam cross-reference cases and the recompute case.
+fn runnable_ids() -> Vec<String> {
+    library_case_ids()
+        .into_iter()
+        .filter(|id| is_runnable(&golden(id)))
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn every_runnable_golden_replays() {
+    let ids = runnable_ids();
+    // A floor, so a renamed recording or a harness that skips everything cannot pass by running nothing.
+    assert!(
+        ids.len() >= 20,
+        "only {} runnable goldens: {ids:?}",
+        ids.len()
+    );
+    for prefix in ["sync-", "steam-", "recompute-ownership-"] {
+        assert!(
+            ids.iter().any(|id| id.starts_with(prefix)),
+            "no runnable {prefix} case"
+        );
+    }
+    for id in &ids {
+        replay_case(id).await;
+    }
+}
+
+#[test]
+fn the_manifest_counts_every_library_golden() {
+    let manifest: Value = serde_json::from_str(
+        &fs::read_to_string(fixtures().join("golden/library/MANIFEST.json")).expect("MANIFEST"),
+    )
+    .expect("MANIFEST is JSON");
+    let count = library_case_ids().len();
+    assert_eq!(manifest["count"], json!(count));
+    assert!(count >= manifest["floor"].as_u64().unwrap() as usize);
+    // Every golden has its recording beside it.
+    for id in library_case_ids() {
+        assert!(
+            fixtures()
+                .join("recorded/library")
+                .join(&id)
+                .join("exchanges.json")
+                .exists(),
+            "{id} has no recording"
+        );
+    }
+}
+
+// ------------------------------------------------------------------------------------------------
+// Rust-only cases
+// ------------------------------------------------------------------------------------------------
+
+fn state_events(events: &[Value]) -> Vec<Value> {
+    events
+        .iter()
+        .filter(|e| e["channel"] == "humbleSyncStateChanged")
+        .cloned()
+        .collect()
+}
+
+/// An action transport that cancels the shutdown token as the first post goes out, then lets it through.
+struct CancelOnPost {
+    inner: Arc<ActionReplay>,
+    shutdown: Shutdown,
+}
+
+impl HumbleActionTransport for CancelOnPost {
+    fn open(&self, page_url: String) -> ActionFuture<'_, ActionOpened> {
+        self.inner.open(page_url)
+    }
+    fn post(&self, post: ActionPost) -> ActionFuture<'_, ActionReply> {
+        self.shutdown.token().cancel();
+        self.inner.post(post)
+    }
+    fn close(&self, session_id: &str) -> bool {
+        self.inner.close(session_id)
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_open_that_lands_off_its_origin_is_failed_with_no_post_and_no_session() {
+    // The recording holds a POST the TypeScript made (a 307 to the auth host); here the open itself lands
+    // there, so no post is made and no session exists to close.
+    let id = "sync-session-expired-by-a-redirect-to-the-auth-host";
+    let mut rig = Rig::over(id, true, &["4"]);
+    rig.action.script_open(ActionError::Redirected {
+        host: "auth.humblebundle.com".to_string(),
+    });
+    assert_eq!(rig.sync().await, SyncStatus::Failed);
+    assert_eq!((rig.action.opens(), rig.action.closes()), (0, 0));
+    // The same renderer truth as the recorded redirect: the state push and nothing else, no file.
+    assert_eq!(
+        rig.emitter.take(),
+        golden(id)["calls"][0]["events"].as_array().unwrap().clone()
+    );
+    assert!(rig.hooks.take().is_empty());
+    assert!(rig.humble_files().is_empty());
+    rig.replay.finish().expect("the discovery GETs were made");
+    rig.action.finish().expect("no post was made");
+    assert_no_secret_in(&rig, id);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_shutdown_at_the_first_post_writes_nothing_and_closes_the_session() {
+    let id = "sync-fresh-three-pages";
+    let mut rig = Rig::over(id, true, &[]);
+    rig.ctx = rig.ctx.clone().with_action(Arc::new(CancelOnPost {
+        inner: rig.action.clone(),
+        shutdown: rig.ctx.shutdown.clone(),
+    }));
+    assert_eq!(rig.sync().await, SyncStatus::Failed);
+    assert_eq!(rig.action.opens(), 1, "the session was opened");
+    assert_eq!(rig.action.closes(), 1, "and closed on the shutdown path");
+    assert!(rig.humble_files().is_empty(), "no partial write");
+    assert!(rig.hooks.take().is_empty(), "no digest after a cancel");
+    let events = rig.emitter.take();
+    assert!(
+        events
+            .iter()
+            .all(|e| e["channel"] == "humbleSyncStateChanged"),
+        "no progress, no keys: {events:?}"
+    );
+    assert_eq!(state_events(&events).len(), 1);
+    assert_no_secret_in(&rig, id);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_shutdown_between_two_orders_keeps_whole_writes_and_no_sync_state() {
+    let id = "sync-fresh-three-pages";
+    let mut rig = Rig::over(id, true, &[]);
+    let token = rig.ctx.shutdown.token();
+    *rig.emitter.hook.lock().unwrap() = Some(Arc::new(move |channel: &str| {
+        if channel == "humbleKeysUpdated" {
+            token.cancel();
+        }
+    }));
+    assert_eq!(rig.sync().await, SyncStatus::Failed);
+    assert_eq!((rig.action.opens(), rig.action.closes()), (1, 1));
+    // One order committed and no more: the library file is whole JSON with one entry, and there is no
+    // sync record (the sync did not finish).
+    let library = rig
+        .file("store_cache/humble_library.json")
+        .expect("one order landed");
+    let parsed: Value = serde_json::from_str(&library).expect("a whole file, never half written");
+    let orders = parsed
+        .as_object()
+        .unwrap()
+        .keys()
+        .filter(|k| k.starts_with("fake-gamekey-"))
+        .count();
+    assert_eq!(orders, 1);
+    assert!(rig.file("store_cache/humble_sync.json").is_none());
+    assert!(rig.hooks.take().is_empty());
+    assert_eq!(
+        get_sync_state(&rig.ctx),
+        json!({ "syncedAt": null, "syncError": "none" })
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_second_sync_after_the_first_finished_leads_again_and_the_fence_stays_current() {
+    let mut rig = Rig::over("sync-twice-reuses-the-cached-action-id", true, &[]);
+    let fence: Arc<SyncFence> = rig.ctx.sync_fence.clone();
+    let captured = fence.current();
+    assert_eq!(rig.sync().await, SyncStatus::Ok);
+    assert!(!fence.sync_running(), "the slot is free after a sync");
+    rig.clock.0.fetch_add(60_000, Ordering::SeqCst);
+    assert_eq!(rig.sync().await, SyncStatus::Ok);
+    assert_eq!(
+        fence.current(),
+        captured,
+        "a sync never moves the generation"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_digest_runs_before_the_app_id_pass_which_the_caller_drives() {
+    let id = "steam-signed-in-resolves-the-exact-and-the-fuzzy-tier";
+    let case = golden(id);
+    let mut rig = Rig::over(id, true, &[]);
+    rig.set_steam(true, &steam_games(&case));
+    assert_eq!(rig.sync().await, SyncStatus::Ok);
+    // The sync's reply did not wait for the pass: it is pending, the digest ran once, and no title has been
+    // looked up yet.
+    assert_eq!(rig.hooks.take().len(), 1);
+    assert!(rig.file("store_cache/humble_steam_appid.json").is_none());
+    let pass = rig.pending.take().expect("the sync started a pass");
+    // A second pass cannot start while this one holds the slot.
+    run_app_id_pass(&rig.ctx, pass).await;
+    assert!(rig.file("store_cache/humble_steam_appid.json").is_some());
+    rig.replay.finish().expect("the Steam searches were made");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_ops_dispatch_to_the_same_library() {
+    let id = "sync-without-credentials-fails-without-a-request";
+    let rig = Rig::over(id, false, &[]);
+    use gamelib_humble::{dispatch, OPS};
+    for op in [
+        "humble_get_keys",
+        "humble_get_sync_state",
+        "humble_recompute_ownership",
+        "humble_sync",
+    ] {
+        assert!(OPS.contains(&op), "{op} is registered");
+    }
+    assert_eq!(
+        dispatch("humble_sync", &[], &rig.ctx).await,
+        Ok(json!({ "status": "failed" }))
+    );
+    assert_eq!(
+        dispatch("humble_get_keys", &[], &rig.ctx).await,
+        Ok(json!([]))
+    );
+    assert_eq!(
+        dispatch("humble_get_sync_state", &[], &rig.ctx).await,
+        Ok(json!({ "syncedAt": null, "syncError": "none" }))
+    );
+    assert_eq!(
+        dispatch("humble_recompute_ownership", &[], &rig.ctx).await,
+        Ok(Value::Null)
+    );
+    // An argument is refused with the fixed word, never echoed.
+    assert_eq!(
+        dispatch("humble_sync", &[json!("LIVE-SECRET")], &rig.ctx).await,
+        Err("humble_sync:bad-args".to_string())
+    );
+    assert_eq!(rig.action.opens(), 0);
+    rig.replay.finish().expect("no request was made");
 }
