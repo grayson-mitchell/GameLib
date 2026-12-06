@@ -24,6 +24,8 @@ const REQUEST_KINDS: ReadonlySet<string> = new Set([
   'uninstall-refused-running',
   'uninstall-steam-error',
   'uninstall-check-failed',
+  'verify-helper-failed',
+  'uninstall-refused-unverified',
   'uninstall-refused-installing',
   'uninstall-failed',
   'adopt-restart-game-running',

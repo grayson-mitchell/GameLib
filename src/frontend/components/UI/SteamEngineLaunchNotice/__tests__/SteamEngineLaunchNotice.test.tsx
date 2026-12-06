@@ -670,6 +670,14 @@ describe('SteamEngineLaunchNotice request slot (quick 261106-pvk)', () => {
       'WazHack WazHack is being installed or updated, so it was not uninstalled. Try again when that finishes.'
     ],
     [
+      { kind: 'uninstall-refused-unverified', title: 'WazHack' },
+      "WazHack GameLib couldn't confirm WazHack's install folder is safe to remove, so nothing was deleted."
+    ],
+    [
+      { kind: 'verify-helper-failed', title: 'WazHack' },
+      "WazHack GameLib's Steam helper failed while verifying WazHack, so Steam was asked to verify it instead."
+    ],
+    [
       { kind: 'uninstall-failed', title: 'WazHack' },
       "WazHack Couldn't finish uninstalling WazHack. Some files may remain; try uninstalling again."
     ],

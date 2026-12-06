@@ -61,6 +61,8 @@ type RequestKind =
   | 'uninstall-refused-running'
   | 'uninstall-steam-error'
   | 'uninstall-check-failed'
+  | 'verify-helper-failed'
+  | 'uninstall-refused-unverified'
   | 'uninstall-refused-installing'
   | 'uninstall-failed'
   | 'adopt-restart-game-running'
@@ -76,6 +78,8 @@ const REQUEST_KINDS: readonly string[] = [
   'uninstall-refused-running',
   'uninstall-steam-error',
   'uninstall-check-failed',
+  'verify-helper-failed',
+  'uninstall-refused-unverified',
   'uninstall-refused-installing',
   'uninstall-failed',
   'adopt-restart-game-running',
@@ -781,6 +785,18 @@ export default function SteamEngineLaunchNotice() {
         return t(
           'steam.uninstall.refusedInstalling',
           '{{game}} is being installed or updated, so it was not uninstalled. Try again when that finishes.',
+          { game }
+        )
+      case 'uninstall-refused-unverified':
+        return t(
+          'steam.uninstall.refusedUnverified',
+          "GameLib couldn't confirm {{game}}'s install folder is safe to remove, so nothing was deleted.",
+          { game }
+        )
+      case 'verify-helper-failed':
+        return t(
+          'steam.verify.helperFailed',
+          "GameLib's Steam helper failed while verifying {{game}}, so Steam was asked to verify it instead.",
           { game }
         )
       case 'uninstall-failed':
