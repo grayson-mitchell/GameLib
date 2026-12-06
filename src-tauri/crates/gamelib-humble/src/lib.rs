@@ -39,8 +39,10 @@ pub const OPS: &[&str] = &[
     "humble_get_gifted_at",
     "humble_get_keys",
     "humble_get_ownership_overrides",
+    "humble_get_revealed_key_value",
     "humble_get_sync_state",
     "humble_recompute_ownership",
+    "humble_reveal_key",
     "humble_sync",
 ];
 
@@ -101,16 +103,23 @@ async fn route(op: &str, args: &[Value], ctx: &HumbleCtx) -> Result<Value, Strin
             no_args(op, args)?;
             library::ownership::recompute_ownership(ctx)
                 .map(|()| Value::Null)
-                .map_err(|e| {
-                    format!(
-                        "{op}:{}",
-                        match e {
-                            stores::WriteError::Unavailable(_) => "store-unavailable",
-                            stores::WriteError::Unreadable(_) => "store-unreadable",
-                            stores::WriteError::Io(_) => "store-write-failed",
-                        }
-                    )
-                })
+                .map_err(|e| write_failed(op, &e))
+        }
+        "humble_reveal_key" => {
+            let key: KeyArgs = decode(op, args)?;
+            Ok(
+                library::reveal::reveal_key(ctx, &key.gamekey, &key.machine_name)
+                    .await
+                    .to_value(),
+            )
+        }
+        "humble_get_revealed_key_value" => {
+            // C4: the one op that returns a stored key value, and only on this explicit read.
+            let key: KeyArgs = decode(op, args)?;
+            Ok(
+                library::reveal::get_revealed_key_value(ctx, &key.gamekey, &key.machine_name)
+                    .map_or(Value::Null, Value::String),
+            )
         }
         "humble_sync" => {
             no_args(op, args)?;
@@ -152,9 +161,28 @@ fn map_value(map: std::collections::BTreeMap<String, Value>) -> Value {
     Value::Object(map.into_iter().collect())
 }
 
+/// A store write that did not happen, as the fixed word an op answers with (never a path or a value).
+fn write_failed(op: &str, error: &stores::WriteError) -> String {
+    format!(
+        "{op}:{}",
+        match error {
+            stores::WriteError::Unavailable(_) => "store-unavailable",
+            stores::WriteError::Unreadable(_) => "store-unreadable",
+            stores::WriteError::Io(_) => "store-write-failed",
+        }
+    )
+}
+
+/// The key identity the claim ops take: `{ gamekey, machineName }`.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct KeyArgs {
+    gamekey: String,
+    machine_name: String,
+}
+
 /// The one object argument of an op, decoded strictly (the arg structs deny unknown fields). The
 /// error is a fixed `<op>:bad-args`: a renderer or sidecar string never reaches it.
-#[allow(dead_code)]
 fn decode<T: serde::de::DeserializeOwned>(op: &str, args: &[Value]) -> Result<T, String> {
     let [arg] = args else {
         return Err(format!("{op}:bad-args"));

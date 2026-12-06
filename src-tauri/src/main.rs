@@ -123,6 +123,7 @@ mod depot_dispatch;
 mod dialogs;
 mod engine_dispatch;
 mod engine_log;
+mod humble_action_transport;
 mod humble_dispatch;
 mod humble_secrets;
 mod info_dispatch;
@@ -2526,6 +2527,7 @@ mod tests {
         "dialogs.rs",
         "engine_dispatch.rs",
         "engine_log.rs",
+        "humble_action_transport.rs",
         "humble_dispatch.rs",
         "humble_secrets.rs",
         "info_dispatch.rs",
@@ -2603,6 +2605,7 @@ mod tests {
         include_str!("dialogs.rs"),
         include_str!("engine_dispatch.rs"),
         include_str!("engine_log.rs"),
+        include_str!("humble_action_transport.rs"),
         include_str!("humble_dispatch.rs"),
         include_str!("humble_secrets.rs"),
         include_str!("info_dispatch.rs"),

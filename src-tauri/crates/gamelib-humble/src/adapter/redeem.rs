@@ -1,7 +1,7 @@
 //! The redeem action (`redeemEntitlementAction`, `postRedeemAction` and `revealKey` in `adapter.ts`),
 //! posted through the action transport.
 //!
-//! The action id is scraped from the chunks of the key's own detail page `/home/library/<gamekey>`
+//! The action id is scraped from the chunks of the key's own order page `/home/library/content/<id>`
 //! (the library scan does not find it: `recorded/real/NOTES.md` item 19), cached per boot, and
 //! re-discovered once if a post proves it stale. One action session is opened on that same page after
 //! the discovery and closed on every path; the single post is a text body, `JSON.stringify` of
@@ -42,9 +42,16 @@ pub fn encode_uri_component(text: &str) -> String {
     utf8_percent_encode(text, URI_COMPONENT).to_string()
 }
 
-/// The key's own page path: `/home/library/<encodeURIComponent(gamekey)>`.
+/// The key's own order page path: `/home/library/content/<encodeURIComponent(id)>`, where `id` is the
+/// library row's `id` (the one this app calls the gamekey).
+///
+/// The segment is the address the operator's browser really used (the 94-10 HAR: one page GET and the
+/// server-action POSTs to it), not the `/home/library/<gamekey>` the TypeScript built. The capture stores
+/// the whole tail as `REDACTED`, so it cannot say that `<id>` is the row's `id`; 94-32 item 2 proves it live.
+/// A wrong id fails safe: the page carries no redeem action, so discovery answers a schema error and no
+/// post is sent, and no key is consumed. This is the single place the address is built.
 pub fn key_page_path(gamekey: &str) -> String {
-    format!("{LIBRARY_PATH}/{}", encode_uri_component(gamekey))
+    format!("{LIBRARY_PATH}/content/{}", encode_uri_component(gamekey))
 }
 
 /// What a reveal answered. Holds a key value: nothing here derives `Debug`.
@@ -278,7 +285,7 @@ mod tests {
             "fake-gamekey_0001.~!*'()"
         );
         assert_eq!(encode_uri_component("a b/c?d=é"), "a%20b%2Fc%3Fd%3D%C3%A9");
-        assert_eq!(key_page_path("a/b"), "/home/library/a%2Fb");
+        assert_eq!(key_page_path("a/b"), "/home/library/content/a%2Fb");
     }
 
     #[test]

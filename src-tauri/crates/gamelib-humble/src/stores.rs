@@ -742,6 +742,25 @@ pub fn put_stamp(
     })
 }
 
+/// `store.delete(key)` on a keyed cache store: the entry and its `__timestamp.<key>` stamp go. `Ok(false)`
+/// when the entry was not there (nothing is written then).
+fn delete_keyed(ctx: &HumbleCtx, which: HumbleStore, key: &str) -> Result<bool, WriteError> {
+    let mut had = false;
+    write_with(ctx, which, |store| {
+        had = store.remove(key)?;
+        if had {
+            store.remove(&format!("__timestamp.{key}"))?;
+        }
+        Ok(())
+    })?;
+    Ok(had)
+}
+
+/// `humbleRevealedStore.delete(machineName)` and the three like it: the record and its stamp go.
+pub fn delete_stamp(ctx: &HumbleCtx, which: StampStore, key: &str) -> Result<bool, WriteError> {
+    delete_keyed(ctx, which.store(), key)
+}
+
 // ---- humble_local_redeemed -----------------------------------------------------------------------
 
 /// Where a local-redeemed record came from (D-42-01).
@@ -815,6 +834,11 @@ pub fn put_local_redeemed(
     })
 }
 
+/// `humbleLocalRedeemedStore.delete(composite)`: the record and its stamp go.
+pub fn delete_local_redeemed(ctx: &HumbleCtx, key: &str) -> Result<bool, WriteError> {
+    delete_keyed(ctx, HumbleStore::LocalRedeemed, key)
+}
+
 // ---- humble_notified_expiration ------------------------------------------------------------------
 
 /// `gamekey:machineName` (or a legacy bare machine name) to the expiration last notified.
@@ -860,17 +884,18 @@ pub struct AuditRecord {
 }
 
 impl AuditRecord {
-    /// The fields in the order the TypeScript interface lists them.
+    /// The fields in the order `appendAudit` builds the record (`event`, `at`, `title`, `platform`, then
+    /// `outcome` when there is one): the order the reveal goldens' bytes carry, not the interface's own.
     fn to_entry(&self) -> Entry {
-        let mut entry = Entry::default()
+        let entry = Entry::default()
             .with("event", Json::Str(self.event.clone()))
-            .with("at", ms_json(self.at));
-        if let Some(outcome) = &self.outcome {
-            entry = entry.with("outcome", Json::Str(outcome.clone()));
-        }
-        entry
+            .with("at", ms_json(self.at))
             .with("title", Json::Str(self.title.clone()))
-            .with("platform", Json::Str(self.platform.clone()))
+            .with("platform", Json::Str(self.platform.clone()));
+        match &self.outcome {
+            Some(outcome) => entry.with("outcome", Json::Str(outcome.clone())),
+            None => entry,
+        }
     }
 }
 

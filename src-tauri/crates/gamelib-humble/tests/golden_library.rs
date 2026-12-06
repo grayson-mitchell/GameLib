@@ -35,6 +35,7 @@ use gamelib_humble::action::{
     HumbleActionTransport,
 };
 use gamelib_humble::ctx::{HumbleCtx, HumbleLog, Platform};
+use gamelib_humble::dispatch;
 use gamelib_humble::expiration_alerts::AlertKey;
 use gamelib_humble::http::Replay;
 use gamelib_humble::library::keys::{get_keys, get_sync_state};
@@ -139,13 +140,13 @@ impl HumbleLog for RecordingLog {
     }
 }
 
-/// A secret source holding the session cookie (or nothing).
-struct CookieSource(Option<String>);
+/// A secret source holding the session cookie (or nothing), which a case can take away.
+struct CookieSource(Mutex<Option<String>>);
 
 impl HumbleSecretSource for CookieSource {
     fn get(&self, slot: HumbleSlot) -> Result<Option<String>, String> {
         Ok(match slot {
-            HumbleSlot::Session => self.0.clone(),
+            HumbleSlot::Session => self.0.lock().unwrap().clone(),
             _ => None,
         })
     }
@@ -169,6 +170,7 @@ struct Rig {
     log: Arc<RecordingLog>,
     replay: Arc<Replay>,
     action: Arc<ActionReplay>,
+    cookie: Arc<CookieSource>,
     /// The pass the last sync started and the case has not yet settled.
     pending: Option<AppIdPass>,
 }
@@ -176,8 +178,17 @@ struct Rig {
 impl Rig {
     /// A rig over a recorded case, signed in with a cookie unless `cookie` is `None`.
     fn over(case: &str, cookie: bool, ts_only: &[&str]) -> Rig {
-        let (replay, action) = split_recorded(&fixtures().join("recorded/library").join(case))
-            .unwrap_or_else(|e| panic!("case {case}: {e}"));
+        Rig::over_dir(
+            &fixtures().join("recorded/library").join(case),
+            cookie,
+            ts_only,
+        )
+    }
+
+    /// A rig over a recording in `dir` (a case's own, or a copy a test altered).
+    fn over_dir(dir: &Path, cookie: bool, ts_only: &[&str]) -> Rig {
+        let (replay, action) =
+            split_recorded(dir).unwrap_or_else(|e| panic!("recording {}: {e}", dir.display()));
         let action = if ts_only.is_empty() {
             action
         } else {
@@ -196,6 +207,9 @@ impl Rig {
         let clock = Arc::new(TestClock(AtomicU64::new(BASE_MS)));
         let emitter = Arc::new(RecordingEmitter::default());
         let log = Arc::new(RecordingLog::default());
+        let source = Arc::new(CookieSource(Mutex::new(
+            cookie.then(|| LIVE_COOKIE.to_string()),
+        )));
         let ctx = HumbleCtx::new(
             Arc::new(StoreHost::new()),
             home.root().to_path_buf(),
@@ -207,9 +221,7 @@ impl Rig {
         .with_action(transport.unwrap_or_else(|| action.clone()))
         .with_emitter(emitter.clone())
         .with_log(log.clone())
-        .with_secrets(Arc::new(CookieSource(
-            cookie.then(|| LIVE_COOKIE.to_string()),
-        )));
+        .with_secrets(source.clone());
         Rig {
             home,
             ctx,
@@ -219,8 +231,15 @@ impl Rig {
             log,
             replay,
             action,
+            cookie: source,
             pending: None,
         }
+    }
+
+    /// The session is gone from the secret store (the cached read is dropped with it).
+    fn sign_out(&self) {
+        *self.cookie.0.lock().unwrap() = None;
+        self.ctx.secrets.invalidate(HumbleSlot::Session);
     }
 
     fn set_steam(&self, logged_in: bool, games: &[(String, String)]) {
@@ -288,6 +307,50 @@ impl Rig {
     }
 }
 
+/// A transport that yields once at the open, then serves the recording: the stand-in for a webview that
+/// takes time, so a second call can arrive while the first is still in flight.
+struct YieldOnOpen(Arc<ActionReplay>);
+
+impl HumbleActionTransport for YieldOnOpen {
+    fn open(&self, page_url: String) -> ActionFuture<'_, ActionOpened> {
+        Box::pin(async move {
+            tokio::task::yield_now().await;
+            self.0.open(page_url).await
+        })
+    }
+    fn post(&self, post: ActionPost) -> ActionFuture<'_, ActionReply> {
+        self.0.post(post)
+    }
+    fn close(&self, session_id: &str) -> bool {
+        self.0.close(session_id)
+    }
+}
+
+/// Removes `keyindex` from every key of one cached order, as the TypeScript harness's helper did.
+fn drop_keyindex(rig: &Rig, gamekey: &str) {
+    use gamelib_humble::stores::{load_library, put_library_entry};
+    let entries = load_library(&rig.ctx).ok().expect("the library reads");
+    let (_, entry) = entries
+        .into_iter()
+        .find(|(key, _)| key == gamekey)
+        .expect("the order is cached");
+    let Some(Json::Arr(items)) = entry.get("keys").cloned() else {
+        panic!("an order has keys");
+    };
+    let stripped: Vec<Json> = items
+        .into_iter()
+        .map(|item| match item {
+            Json::Obj(mut key) => {
+                key.remove("keyindex");
+                Json::Obj(key)
+            }
+            other => other,
+        })
+        .collect();
+    let written = entry.with("keys", Json::Arr(stripped));
+    put_library_entry(&rig.ctx, gamekey, &written, BASE_MS).expect("writes");
+}
+
 fn rel_of(store: HumbleStore) -> String {
     format!("{}/{}.json", store.dir(), store.name())
 }
@@ -328,6 +391,7 @@ fn advance_before_sync(case: &str, nth: usize) -> u64 {
         ("sync-twice-reuses-the-cached-action-id", 1)
         | ("sync-network-failure-keeps-the-cache-and-records-a-network-error", 1)
         | ("sync-prunes-items-absent-from-the-fresh-library", 1)
+        | ("reveal-then-resync-carries-the-value-forward", 1)
         | ("steam-an-unanswered-title-is-cached-as-a-miss-and-not-asked-again", 1) => 60_000,
         ("sync-denied-403-starts-the-cooldown-then-blocks-then-lapses", 1) => 5 * 60_000,
         ("sync-denied-403-starts-the-cooldown-then-blocks-then-lapses", 2) => 11 * 60_000,
@@ -337,9 +401,13 @@ fn advance_before_sync(case: &str, nth: usize) -> u64 {
 
 const FENCED: &str = "sync-fenced-off-by-a-disconnect-commits-nothing";
 
-/// The calls a case may hold for this plan to run it. A case with any other call (a reveal, a mark, an
-/// override, a gift link) belongs to a later plan.
-const RUNNABLE: [&str; 7] = [
+/// The case whose TypeScript harness took the session away between the sync and the reveal (an unrecorded
+/// harness step, like the clock advances).
+const NO_CREDENTIALS: &str = "reveal-without-credentials-fails-before-the-write-ahead";
+
+/// The calls a case may hold to be run here. A case with any other call (a mark, an override, a gift
+/// link) belongs to a later task of the plan.
+const RUNNABLE: [&str; 11] = [
     "humbleSync",
     "humbleSync x3",
     "humbleGetKeys",
@@ -347,6 +415,10 @@ const RUNNABLE: [&str; 7] = [
     "settleAppIdPass",
     "seedSteamLibrary",
     "recomputeOwnership",
+    "revealKey",
+    "revealKey x2",
+    "humbleGetRevealedKeyValue",
+    "dropKeyindexFromTheCachedRow",
 ];
 
 /// A call that only reads annotations (a later plan's op): skipped, not run.
@@ -379,13 +451,19 @@ fn library_case_ids() -> Vec<String> {
     ids
 }
 
-/// How many `POST /home/library` (no query: page one) the recording holds. Each is one action session.
+/// How many action sessions the recording holds: each `POST /home/library` (no query: page one) is one
+/// sync's session, and each `POST /home/library/<gamekey>` is one reveal's, opened on the key's own page.
 fn recorded_session_opens(case: &Value) -> usize {
     case["requests"]
         .as_array()
         .expect("requests")
         .iter()
-        .filter(|r| r["method"] == "POST" && r["target"] == "/home/library")
+        .filter(|r| {
+            r["method"] == "POST"
+                && r["target"]
+                    .as_str()
+                    .is_some_and(|t| t == "/home/library" || t.starts_with("/home/library/"))
+        })
         .count()
 }
 
@@ -491,6 +569,43 @@ async fn replay_case(id: &str) {
             }
             "recomputeOwnership" => {
                 recompute_ownership(&rig.ctx).expect("recompute writes");
+                Some(Value::Null)
+            }
+            "revealKey" => {
+                if id == NO_CREDENTIALS {
+                    rig.sign_out();
+                }
+                let (gamekey, machine_name) = (args[0].clone(), args[1].clone());
+                let got = dispatch(
+                    "humble_reveal_key",
+                    &[json!({ "gamekey": gamekey, "machineName": machine_name })],
+                    &rig.ctx,
+                )
+                .await;
+                Some(got.unwrap_or_else(|e| panic!("{id}: humble_reveal_key: {e}")))
+            }
+            "revealKey x2" => {
+                let one = [json!({ "gamekey": args[0], "machineName": args[1] })];
+                // The recorded transport answers at once, so the first reveal would finish before the
+                // second is polled. The real one takes a while: yield at the open so the two interleave.
+                let slow = rig
+                    .ctx
+                    .clone()
+                    .with_action(Arc::new(YieldOnOpen(rig.action.clone())));
+                let (a, b) = tokio::join!(
+                    dispatch("humble_reveal_key", &one, &slow),
+                    dispatch("humble_reveal_key", &one, &slow),
+                );
+                Some(json!([a.expect("first reveal"), b.expect("second reveal")]))
+            }
+            "humbleGetRevealedKeyValue" => Some(
+                dispatch("humble_get_revealed_key_value", args, &rig.ctx)
+                    .await
+                    .unwrap_or_else(|e| panic!("{id}: humble_get_revealed_key_value: {e}")),
+            ),
+            "dropKeyindexFromTheCachedRow" => {
+                // The TypeScript harness's own helper: a pre-Phase-14 cached row has no `keyindex`.
+                drop_keyindex(&rig, args[0].as_str().expect("a gamekey"));
                 Some(Value::Null)
             }
             skipped if SKIPPED.contains(&skipped) => None,
@@ -746,7 +861,7 @@ async fn the_digest_runs_before_the_app_id_pass_which_the_caller_drives() {
 async fn the_ops_dispatch_to_the_same_library() {
     let id = "sync-without-credentials-fails-without-a-request";
     let rig = Rig::over(id, false, &[]);
-    use gamelib_humble::{dispatch, OPS};
+    use gamelib_humble::OPS;
     for op in [
         "humble_get_keys",
         "humble_get_sync_state",
@@ -778,4 +893,225 @@ async fn the_ops_dispatch_to_the_same_library() {
     );
     assert_eq!(rig.action.opens(), 0);
     rig.replay.finish().expect("no request was made");
+}
+
+// ------------------------------------------------------------------------------------------------
+// The reveal (94-26): the route, C2, C4 and the write-ahead
+// ------------------------------------------------------------------------------------------------
+
+const REVEAL_OK: &str = "reveal-success-stores-the-value-and-flags-the-key-revealed";
+
+fn reveal_args(gamekey: &str, machine_name: &str) -> [Value; 1] {
+    [json!({ "gamekey": gamekey, "machineName": machine_name })]
+}
+
+/// A copy of a case's recording with the revealed key replaced by `key`, a value no fixture holds, so a
+/// leak of it anywhere is unmistakable. Returns the home that keeps the copy alive, and its path.
+fn recording_with_key(case: &str, key: &str) -> (FakeHome, PathBuf) {
+    let home = FakeHome::new("humble-c4-recording-");
+    let dir = home.root().join("recording");
+    fs::create_dir_all(&dir).expect("creates the copy");
+    let from = fixtures().join("recorded/library").join(case);
+    for entry in fs::read_dir(&from).expect("the recording") {
+        let entry = entry.expect("an entry");
+        let text = fs::read(entry.path()).expect("reads");
+        let altered = String::from_utf8_lossy(&text)
+            .replace("\"key\":\"REDACTED\"", &format!("\"key\":\"{key}\""))
+            .into_bytes();
+        fs::write(dir.join(entry.file_name()), altered).expect("writes the copy");
+    }
+    (home, dir)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reveal_opens_one_session_on_the_orders_page_and_posts_once_through_the_action_transport()
+{
+    let mut rig = Rig::over(REVEAL_OK, true, &[]);
+    assert_eq!(rig.sync().await, SyncStatus::Ok);
+    assert_eq!((rig.action.opens(), rig.action.closes()), (1, 1));
+    let outcome = dispatch(
+        "humble_reveal_key",
+        &reveal_args("fake-gamekey-0003", "other_steam"),
+        &rig.ctx,
+    )
+    .await
+    .expect("the op answers");
+    assert_eq!(outcome["status"], "revealed");
+    // One more session, opened on the real order-page address (94-23's carry-forward: a `content`
+    // segment, then the id), and closed.
+    assert_eq!((rig.action.opens(), rig.action.closes()), (2, 2));
+    assert_eq!(
+        rig.action.opened_urls()[1],
+        "https://www.humblebundle.com/home/library/content/fake-gamekey-0003"
+    );
+    // The recorded GETs and posts were all consumed in order and nothing else was sent on either seam:
+    // in particular no next-action request reached `Http` (it would be unmatched there).
+    rig.replay.finish().expect("no stray request on Http");
+    rig.action.finish().expect("exactly the recorded posts");
+    assert_eq!(
+        rig.action.exchange_count(),
+        2,
+        "the sync's post and the reveal's"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_owned_elsewhere_key_opens_no_session_and_makes_no_request() {
+    let id = "reveal-owned-elsewhere-is-blocked-without-a-redeem-request";
+    let case = golden(id);
+    let mut rig = Rig::over(id, true, &[]);
+    rig.set_steam(true, &steam_games(&case));
+    assert_eq!(rig.sync().await, SyncStatus::Ok);
+    let pass = rig
+        .pending
+        .take()
+        .expect("the sync started the app-id pass");
+    run_app_id_pass(&rig.ctx, pass).await;
+    let keys = get_keys(&rig.ctx);
+    let blocked = keys
+        .as_array()
+        .expect("keys")
+        .iter()
+        .find(|k| k["ownedElsewhere"] == true && k["state"] == "UNREVEALED")
+        .expect("the pass flags an owned key");
+    let (opens, urls) = (rig.action.opens(), rig.action.opened_urls().len());
+    let outcome = dispatch(
+        "humble_reveal_key",
+        &reveal_args(
+            blocked["gamekey"].as_str().unwrap(),
+            blocked["machineName"].as_str().unwrap(),
+        ),
+        &rig.ctx,
+    )
+    .await
+    .expect("the op answers");
+    assert_eq!(outcome, json!({ "status": "owned_blocked" }));
+    assert_eq!(rig.action.opens(), opens, "no session was opened");
+    assert_eq!(rig.action.opened_urls().len(), urls);
+    // Nothing recorded was left over and nothing unrecorded was sent, on either seam.
+    rig.replay.finish().expect("no request was made for it");
+    rig.action.finish().expect("no post was made for it");
+    // The block is on the record: the audit trail names it, with no key value.
+    let audit = rig
+        .file("store_cache/humble_audit.json")
+        .expect("the audit");
+    assert!(audit.contains("\"event\": \"c2_block\""), "{audit}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_revealed_key_value_reaches_no_log_line_event_or_other_result() {
+    const KEY: &str = "ZQ7K9-DISTINCT-KEY-4491";
+    let (_keep, dir) = recording_with_key(REVEAL_OK, KEY);
+    let mut rig = Rig::over_dir(&dir, true, &[]);
+    assert_eq!(rig.sync().await, SyncStatus::Ok);
+
+    // The reveal's own result and the explicit read are the only places the value may appear.
+    let revealed = dispatch(
+        "humble_reveal_key",
+        &reveal_args("fake-gamekey-0003", "other_steam"),
+        &rig.ctx,
+    )
+    .await
+    .expect("the op answers");
+    assert_eq!(revealed, json!({ "status": "revealed", "key": KEY }));
+    let read = dispatch(
+        "humble_get_revealed_key_value",
+        &reveal_args("fake-gamekey-0003", "other_steam"),
+        &rig.ctx,
+    )
+    .await
+    .expect("the read answers");
+    assert_eq!(read, json!(KEY));
+
+    // Everything else a caller or the renderer can see: every pushed event (the sync's and the reveal's),
+    // every log line, every other op's answer, and every Humble file but the library cache that holds the
+    // value by design.
+    let mut seen = String::new();
+    seen.push_str(&Value::Array(rig.emitter.take()).to_string());
+    seen.push_str(&rig.log.0.lock().unwrap().join("\n"));
+    for op in [
+        "humble_get_keys",
+        "humble_get_sync_state",
+        "humble_get_gifted_at",
+        "humble_get_ownership_overrides",
+    ] {
+        seen.push_str(&dispatch(op, &[], &rig.ctx).await.expect(op).to_string());
+    }
+    for store in HumbleStore::ALL {
+        if store != HumbleStore::Library {
+            if let Some(text) = rig.file(&rel_of(store)) {
+                seen.push_str(&text);
+            }
+        }
+    }
+    assert!(!seen.contains(KEY), "the key value leaked");
+    // It is stored once, in the cache's internal field, and nowhere a push reads.
+    let library = rig
+        .file("store_cache/humble_library.json")
+        .expect("the cache");
+    assert_eq!(library.matches(KEY).count(), 1);
+    assert!(library.contains(&format!("\"revealedKeyValue\": \"{KEY}\"")));
+    assert_no_secret_in(&rig, "c4");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reveal_that_cannot_write_its_write_ahead_record_sends_nothing() {
+    let mut rig = Rig::over(REVEAL_OK, true, &[]);
+    assert_eq!(rig.sync().await, SyncStatus::Ok);
+    // The audit file is one the host cannot read: the record before the post cannot be written.
+    fs::write(rig.rel("store_cache/humble_audit.json"), b"{ not json").expect("seeds");
+    let outcome = dispatch(
+        "humble_reveal_key",
+        &reveal_args("fake-gamekey-0003", "other_steam"),
+        &rig.ctx,
+    )
+    .await
+    .expect("the op answers");
+    assert_eq!(outcome, json!({ "status": "failed" }));
+    assert_eq!(rig.action.opens(), 1, "no session for the reveal");
+    assert!(rig.file("store_cache/humble_revealed.json").is_none());
+    assert_eq!(
+        get_keys(&rig.ctx)[0]["state"],
+        "UNREVEALED",
+        "the key is still claimable"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_reveal_ops_refuse_a_bad_argument_with_a_fixed_word() {
+    let rig = Rig::over(
+        "sync-without-credentials-fails-without-a-request",
+        false,
+        &[],
+    );
+    use gamelib_humble::OPS;
+    for op in ["humble_reveal_key", "humble_get_revealed_key_value"] {
+        assert!(OPS.contains(&op), "{op} is registered");
+        for bad in [
+            vec![],
+            vec![json!({ "gamekey": "SECRET-GK" })],
+            vec![json!({ "gamekey": "a", "machineName": "b", "extra": "SECRET-X" })],
+            vec![json!("SECRET-STRING")],
+            vec![json!({ "gamekey": 1, "machineName": "b" })],
+        ] {
+            let error = dispatch(op, &bad, &rig.ctx).await.unwrap_err();
+            assert_eq!(error, format!("{op}:bad-args"));
+            assert!(!error.contains("SECRET"));
+        }
+    }
+    // A key that is not cached is ineligible, and reading a value for it is null.
+    assert_eq!(
+        dispatch("humble_reveal_key", &reveal_args("none", "none"), &rig.ctx).await,
+        Ok(json!({ "status": "ineligible" }))
+    );
+    assert_eq!(
+        dispatch(
+            "humble_get_revealed_key_value",
+            &reveal_args("none", "none"),
+            &rig.ctx
+        )
+        .await,
+        Ok(Value::Null)
+    );
+    assert_eq!(rig.action.opens(), 0);
 }

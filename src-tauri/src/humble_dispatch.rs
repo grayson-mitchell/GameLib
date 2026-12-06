@@ -200,6 +200,10 @@ pub(crate) fn install(app: &AppHandle, user_data: &Path) {
         gamelib_core::shutdown::global().clone(),
     )
     .with_ui(Arc::new(ShellHumbleUi::for_app(app)))
+    // D-26 (94-26): every server-action post goes through the hidden Humble webview.
+    .with_action(Arc::new(
+        humble_action_transport::ShellActionTransport::new(app.clone()),
+    ))
     // D-18: the Keychain (or the dev vault, in a dev run that asks for it) behind the secret owner.
     .with_secrets(humble_secrets::secret_source());
     // The same locales folder and language the steampoll host renders its notifications from.

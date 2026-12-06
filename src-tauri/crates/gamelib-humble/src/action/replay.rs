@@ -53,7 +53,8 @@ const ALLOWED_HEADERS: [&str; 5] = [
 /// [`ActionReplay`], everything else to the [`Replay`], with the case's global order pinned through one
 /// shared consumption log.
 pub fn split_recorded(dir: &Path) -> Result<(Replay, ActionReplay), String> {
-    let exchanges = load_exchanges(dir)?;
+    let mut exchanges = load_exchanges(dir)?;
+    map_order_page_address(&mut exchanges);
     let order = Arc::new(OrderLog::new(&exchanges));
     let (posts, gets): (Vec<Exchange>, Vec<Exchange>) = exchanges
         .into_iter()
@@ -62,6 +63,32 @@ pub fn split_recorded(dir: &Path) -> Result<(Replay, ActionReplay), String> {
         Replay::from_exchanges(gets, Some(order.clone())),
         ActionReplay::from_exchanges(posts, Some(order)),
     ))
+}
+
+/// The recorded address of a key's order page, as the TypeScript's mocks built it.
+const RECORDED_ORDER_PAGE: &str = "/home/library/REDACTED";
+/// The address the operator's browser really used (the 94-10 HAR), which 94-26 builds: a `content`
+/// segment, then the id.
+const REAL_ORDER_PAGE: &str = "/home/library/content/REDACTED";
+
+/// Maps the order-page address the TypeScript recorded (`/home/library/<gamekey>`) to the real one
+/// (`/home/library/content/<id>`), in the request path and in the `Referer` a post presents. The goldens
+/// were recorded against a mock that took the TypeScript's address; the Rust reveal builds the real one
+/// (`adapter::redeem::key_page_path`), and every other part of a recorded exchange still pins it. An
+/// address already in the real shape (the HAR's) is left as it is.
+fn map_order_page_address(exchanges: &mut [Exchange]) {
+    for exchange in exchanges {
+        if exchange.path == RECORDED_ORDER_PAGE {
+            exchange.path = REAL_ORDER_PAGE.to_string();
+        }
+        for (name, value) in &mut exchange.headers {
+            if name.eq_ignore_ascii_case("referer") {
+                if let Some(head) = value.strip_suffix(RECORDED_ORDER_PAGE) {
+                    *value = format!("{head}{REAL_ORDER_PAGE}");
+                }
+            }
+        }
+    }
 }
 
 #[derive(Default)]

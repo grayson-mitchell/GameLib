@@ -6,6 +6,8 @@
 //!   Steam app-id pass).
 //! - [`ownership`]: the ownership overlay recompute (the op the Steam refresh calls) and its auto-settle.
 //! - [`keys`]: `getKeys` and `getSyncState`.
+//! - [`reveal`]: the key reveal (Phase 94, plan 26): the server-side re-validation, the C2 block, the
+//!   bounded redeem through the action transport and the write-ahead record.
 //!
 //! A cached key is an ordered JSON object, not a struct: its key order is part of the bytes of
 //! `humble_library.json`, and the file also holds the internal-only `keyindex` and `revealedKeyValue`
@@ -17,6 +19,7 @@
 
 pub mod keys;
 pub mod ownership;
+pub mod reveal;
 pub mod sync;
 
 use std::sync::Arc;
@@ -29,7 +32,9 @@ use serde_json::{json, Value};
 use crate::classify::{HumbleKey, HumbleKeyState, MatchConfidence};
 use crate::ctx::HumbleCtx;
 use crate::dedup::SteamGame;
-use crate::stores::{self, Entry, HumbleStore, StoreRead};
+use crate::stores::{
+    self, append_audit, put_library_entry, AuditRecord, Entry, HumbleStore, StoreRead, WriteError,
+};
 
 /// The two fields of a cached key that never reach the renderer (C4, T-14-02): the reveal's `keyindex` and
 /// the plaintext of a revealed key.
@@ -229,6 +234,127 @@ pub(crate) fn set_overlay(key: &mut Obj, owned_elsewhere: bool, confidence: Matc
         "matchConfidence",
         Json::Str(confidence_word(confidence).to_string()),
     );
+}
+
+// ------------------------------------------------------------------------------------------------
+// The guided claim flow's shared pieces
+// ------------------------------------------------------------------------------------------------
+
+/// `getKeys().find(...)`: the first cached key (in store order) whose `machineName` matches and, when a
+/// gamekey is given, whose own `gamekey` field matches. The stored object, so a caller reads its state,
+/// overlay, title and platform from one place; nothing returned here leaves the crate.
+pub(crate) fn find_key(ctx: &HumbleCtx, gamekey: Option<&str>, machine_name: &str) -> Option<Obj> {
+    cached_orders(ctx)
+        .iter()
+        .flat_map(|(_, entry)| entry_keys(entry))
+        .find(|key| {
+            key.get("machineName").and_then(Json::as_str) == Some(machine_name)
+                && gamekey.map_or(true, |wanted| {
+                    key.get("gamekey").and_then(Json::as_str) == Some(wanted)
+                })
+        })
+}
+
+/// The stored key of the cached entry `gamekey` (the entry's own key, not the key objects' `gamekey`
+/// field) whose machine name matches: what `lookupKeyindex` and `getRevealedKeyValue` read.
+pub(crate) fn entry_key(ctx: &HumbleCtx, gamekey: &str, machine_name: &str) -> Option<Obj> {
+    let entry = HumbleStore::Library
+        .open(ctx)?
+        .get(gamekey)
+        .as_ref()
+        .and_then(Entry::from_json)?;
+    entry_keys(&entry)
+        .into_iter()
+        .find(|key| key.get("machineName").and_then(Json::as_str) == Some(machine_name))
+}
+
+/// A string field of a stored key, or empty (a typed key always has its title and platform).
+pub(crate) fn text_of(key: &Obj, field: &str) -> String {
+    key.get(field)
+        .and_then(Json::as_str)
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// `appendAudit(gamekey, machineName, event, { title, platform, outcome? })`: one identity and outcome
+/// record under `gamekey:machineName`. Never a key value (D-76, C4).
+pub(crate) fn audit(
+    ctx: &HumbleCtx,
+    gamekey: &str,
+    machine_name: &str,
+    event: &str,
+    key: &Obj,
+    outcome: Option<&str>,
+) -> Result<(), WriteError> {
+    let now = ctx.clock.now_ms();
+    append_audit(
+        ctx,
+        &composite(gamekey, machine_name),
+        &AuditRecord {
+            event: event.to_string(),
+            at: now,
+            outcome: outcome.map(str::to_string),
+            title: text_of(key, "title"),
+            platform: text_of(key, "platform"),
+        },
+        now,
+    )
+}
+
+/// `patchCachedState`: patches exactly ONE key's `state` (and, for a reveal, the internal
+/// `revealedKeyValue`) on the cached entry `gamekey`, then re-pushes the display-safe inventory. A no-op
+/// (no write, no push) when the entry or the key is not in the cache.
+///
+/// WR-01 (14-REVIEW): `allTerminal` and `freezeEligible` are RECOMPUTED from the patched key set, never
+/// spread forward: an Undo that flips a key back to REVEALED must unfreeze its order, or every later sync
+/// skips it. Each key is patched in place (a missing `revealedKeyValue` goes last), as `{...key, state}`.
+pub(crate) fn patch_cached_state(
+    ctx: &HumbleCtx,
+    gamekey: &str,
+    machine_name: &str,
+    new_state: &str,
+    revealed_value: Option<&str>,
+) -> Result<(), WriteError> {
+    let store = match HumbleStore::Library.open_checked(ctx) {
+        StoreRead::Ok(store) => store,
+        StoreRead::Unreadable(unreadable) => return Err(WriteError::Unreadable(unreadable)),
+        StoreRead::Unavailable(which) => return Err(WriteError::Unavailable(which)),
+    };
+    let Some(entry) = store.get(gamekey).as_ref().and_then(Entry::from_json) else {
+        return Ok(());
+    };
+    let Some(Json::Arr(mut items)) = entry.get("keys").cloned() else {
+        return Ok(());
+    };
+    let Some(at) = items.iter().position(|item| {
+        item.as_object()
+            .and_then(|key| key.get("machineName"))
+            .and_then(Json::as_str)
+            == Some(machine_name)
+    }) else {
+        return Ok(());
+    };
+    if let Json::Obj(key) = &mut items[at] {
+        key.insert_js("state", Json::Str(new_state.to_string()));
+        if let Some(value) = revealed_value {
+            key.insert_js("revealedKeyValue", Json::Str(value.to_string()));
+        }
+    }
+    let all_terminal = !items.is_empty()
+        && items
+            .iter()
+            .all(|item| matches!(item, Json::Obj(key) if ownership::is_terminal_key(key)));
+    let freezable = !items.is_empty()
+        && items
+            .iter()
+            .all(|item| matches!(item, Json::Obj(key) if ownership::is_freezable_key(key)));
+    let written = entry
+        .with("keys", Json::Arr(items))
+        .with("allTerminal", Json::Bool(all_terminal))
+        .with("freezeEligible", Json::Bool(freezable));
+    put_library_entry(ctx, gamekey, &written, ctx.clock.now_ms())?;
+    emit_keys_updated(ctx);
+    Ok(())
 }
 
 // ------------------------------------------------------------------------------------------------

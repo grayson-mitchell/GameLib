@@ -678,7 +678,7 @@ fn spawn_action_idle_watch(session_id: String) {
                     IdleState::Live => {}
                     IdleState::Idle => {
                         close_action_session(&session_id);
-                        shell_eprintln!("[shell] humble_action: closed an idle session");
+                        crate::shell_log("humble_action: closed an idle session");
                         return;
                     }
                 }
@@ -792,7 +792,7 @@ pub(crate) fn open_action_session(
         builder = builder.user_agent(ua);
     }
     let window = builder.build().map_err(|e| {
-        shell_eprintln!("[shell] humble_action_open: window build failed: {e}");
+        crate::shell_log_detail("humble_action_open: window build failed", &e);
         format!("humble_action_open:window:{e}")
     })?;
 
@@ -833,7 +833,7 @@ pub(crate) fn open_action_session(
     };
     if let Err(e) = check_landed_origin(&origin, &landed_url) {
         close_action_window(&window);
-        shell_eprintln!("[shell] humble_action_open: the page redirected off its origin");
+        crate::shell_log("humble_action_open: the page redirected off its origin");
         return Err(e);
     }
 
@@ -849,7 +849,7 @@ pub(crate) fn open_action_session(
         return Err(e);
     }
     spawn_action_idle_watch(label.clone());
-    shell_eprintln!("[shell] humble_action_open: page loaded, session open");
+    crate::shell_log("humble_action_open: page loaded, session open");
     Ok(ActionOpened {
         session_id: label,
         landed_url,
@@ -870,7 +870,7 @@ pub(crate) fn post_action(req: &ActionPostRequest) -> Result<Value, String> {
     let request_id = next_action_request_id();
     let script = action_post_script(&request_id, &session.origin, ACTION_EXFIL_HOST, req);
     if let Err(e) = session.window.eval(&script) {
-        shell_eprintln!("[shell] humble_action_post: script injection failed: {e}");
+        crate::shell_log_detail("humble_action_post: script injection failed", &e);
         return Err(format!("humble_action_post:script:{e}"));
     }
     let token = shutdown.token();
@@ -892,7 +892,9 @@ pub(crate) fn post_action(req: &ActionPostRequest) -> Result<Value, String> {
             if let Ok(v) = &result {
                 let status = v.get("status").and_then(Value::as_u64).unwrap_or(0);
                 let bytes = v.get("body").and_then(Value::as_str).map_or(0, str::len);
-                shell_eprintln!("[shell] humble_action_post: status={status} bytes={bytes}");
+                crate::shell_log(&format!(
+                    "humble_action_post: status={status} bytes={bytes}"
+                ));
             }
             result
         }

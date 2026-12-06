@@ -15,6 +15,7 @@ use crate::action::{HumbleActionTransport, NoActionTransport};
 use crate::adapter::action_ids::HumbleActionIdCache;
 use crate::http::Http;
 use crate::js_date::LocalZone;
+use crate::library::reveal::RevealFlight;
 use crate::secrets::{HumbleSecretSource, HumbleSecrets, UnavailableSecretSource};
 use crate::sync_fence::SyncFence;
 
@@ -134,6 +135,10 @@ pub struct HumbleCtx {
     pub action_ids: Arc<HumbleActionIdCache>,
     /// The disconnect fence and the single in-flight sync (D-21), shared with whoever disconnects.
     pub sync_fence: Arc<SyncFence>,
+    /// The keys with a reveal in flight (WR-01, T-14-03): a second reveal of one key answers `failed`
+    /// without reaching the adapter, so the irreversible reveal post can never double-fire. Shared by
+    /// every clone of the context.
+    pub reveal_flight: Arc<RevealFlight>,
 }
 
 impl HumbleCtx {
@@ -161,6 +166,7 @@ impl HumbleCtx {
             action: Arc::new(NoActionTransport),
             action_ids: Arc::new(HumbleActionIdCache::new()),
             sync_fence: Arc::new(SyncFence::new()),
+            reveal_flight: Arc::new(RevealFlight::default()),
         }
     }
 
