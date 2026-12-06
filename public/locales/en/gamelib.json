@@ -586,6 +586,12 @@
         "mtNotice": "Some text in this language was machine-translated and may contain mistakes.",
         "reportTranslationProblem": "Report a translation problem"
     },
+    "launch": {
+        "scriptMissing": {
+            "message": "{{game}} was not started because its before-launch script could not be found: {{path}}. Choose another script or clear the Before launch setting in the game's settings.",
+            "title": "Launch script not found"
+        }
+    },
     "library": {
         "filterPanel": {
             "chipHiddenIncluded": "Including hidden",
@@ -703,6 +709,10 @@
                 "body": "GameLib needs it to uninstall {{title}}. The prompt may name Windows PowerShell, which runs the uninstaller.",
                 "title": "Windows will ask for permission"
             }
+        },
+        "steamCancelDelete": {
+            "keptShared": "Download removed. Its folder was kept because another Steam game uses it.",
+            "refused": "Couldn't delete the downloaded files. Some or all of them may still be on disk."
         }
     },
     "pathSelectionBox": {
@@ -1113,6 +1123,7 @@
                 "connectionDroppedV2": "Steam servers dropped the connection.",
                 "decodeFailed": "Downloaded game data could not be unpacked. This is not a network problem.",
                 "genericV2": "The Steam download failed.",
+                "noLibrary": "Your Steam library folder couldn't be found. Check that Steam is installed and has been opened at least once, and that the library's drive is connected.",
                 "notSignedIn": "You are not signed in to Steam, so this download could not start."
             }
         },
@@ -1279,6 +1290,8 @@
             "failed": "Couldn't finish uninstalling {{game}}. Some files may remain; try uninstalling again.",
             "gameRunning": "{{game}} is running. Quit it, then uninstall again.",
             "notStarted": "Steam didn't start the uninstall. Make sure Steam is signed in, then try again.",
+            "refusedInstalling": "{{game}} is being installed or updated, so it was not uninstalled. Try again when that finishes.",
+            "refusedUnverified": "GameLib couldn't confirm {{game}}'s install folder is safe to remove, so nothing was deleted.",
             "removeAllCopiesConfirmMessage": "This removes every installed copy of this game across all install locations. This cannot be undone.",
             "removeAllCopiesConfirmTitle": "Remove all copies?",
             "removeAllCopiesLabel": "Remove all copies…",
@@ -1286,6 +1299,9 @@
         },
         "update": {
             "branchUnknown": "GameLib can't see the {{branch}} branch of {{title}}, so it can't update it.",
+            "estimateNotReady": "Steam isn't ready, so the size of this update couldn't be checked. Try again in a moment.",
+            "estimateSignIn": "Sign in to Steam to see the size of this update.",
+            "estimateTimedOut": "Checking the update size took longer than {{seconds}} seconds, so it was stopped.",
             "finished": "Update finished",
             "handoff": "Steam opened {{title}}. Update it from Steam.",
             "installAppRefused": "Steam refused the update (EAppUpdateError {{code}}).",
@@ -1298,11 +1314,15 @@
                 "messagePartial": "{{title}} has a partly downloaded update (build {{targetBuild}}). Update now to resume it, or play the build you have?",
                 "playAnyway": "Play anyway",
                 "queued": "An update for {{title}} is waiting in Downloads. Play after it finishes, or remove it from the queue.",
+                "queuedPaused": "An update for {{title}} is waiting in Downloads, but downloads are paused. Resume downloads to update it, or remove it from the queue.",
                 "title": "Update available",
                 "updateNow": "Update now",
                 "updating": "{{title}} is updating. Play it when the update finishes, or pause the update in Downloads."
             },
             "refusedRunning": "Quit {{title}} before updating it."
+        },
+        "verify": {
+            "helperFailed": "GameLib's Steam helper failed while verifying {{game}}, so Steam was asked to verify it instead."
         }
     },
     "steamgriddb": {
