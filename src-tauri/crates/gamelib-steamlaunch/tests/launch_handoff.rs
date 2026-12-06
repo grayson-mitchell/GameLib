@@ -9,6 +9,11 @@
 //! the callback the direct launch handed the (fake) funnel, waits until the follow has left the registry,
 //! and compares the `gameStatusUpdate` frames it saw.
 //!
+//! A second, time-scripted table ([`Timed`]) lists processes by the world's own clock: a process is in
+//! every `ps` listing from its `from_ms` to its `until_ms`, counted from [`START_MS`]. The launcher
+//! hand-off tests (quick 261206-shw) use it, with a readable `launcher-settings.json` in the install
+//! folder, because a launcher's processes come and go on the clock rather than by scan number.
+//!
 //! POSIX only. `launch_mac_native_without_steam` is the Mac native path: its install folder, binary and the fake
 //! file table are POSIX paths, and `is_inside`/`stat` over a Windows host spell them with `\` (90.2-38, CI).
 #![cfg(unix)]
@@ -48,6 +53,22 @@ use gamelib_steamlaunch::watch::{
 use serde_json::{json, Value};
 
 const STEAM_ROOT: &str = "/lib/Steam";
+/// The world's clock at the launch (and at the world's start).
+const START_MS: u64 = 1_800_000_000_000;
+/// The ctx's home, and the Paradox root, bootstrapper and launcher under it.
+const PARADOX_ROOT: &str = "/nonexistent-home/Library/Application Support/Paradox Interactive";
+const PARADOX_LAUNCHER: &str = "/nonexistent-home/Library/Application Support/Paradox Interactive/launcher-v2.2026.15/Paradox Launcher.app/Contents/MacOS/Paradox Launcher";
+const PARADOX_BOOTSTRAPPER: &str =
+    "/nonexistent-home/Library/Application Support/Paradox Interactive/bootstrapper-v2";
+/// A Stellaris-shaped `launcher-settings.json`.
+const STELLARIS_SETTINGS: &str = r#"{"gameId":"stellaris","version":"v4.0.0","distPlatform":"steam","exePath":"./stellaris.app/Contents/MacOS/stellaris","exeArgs":[]}"#;
+/// A process that runs from `from_ms` to `until_ms` after [`START_MS`].
+struct Timed {
+    pid: u32,
+    argv: String,
+    from_ms: u64,
+    until_ms: u64,
+}
 const LIMIT: Duration = Duration::from_secs(10);
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -121,6 +142,12 @@ struct World {
     statuses: Mutex<Vec<String>>,
     channels: Mutex<Vec<String>>,
     exits: Mutex<Vec<OnDirectExit>>,
+    /// The time-scripted processes every `ps` lists while their span covers the clock.
+    timed: Mutex<Vec<Timed>>,
+    /// The body `{install folder}/launcher-settings.json` reads as, when the game declares a launcher.
+    settings: Mutex<Option<String>>,
+    /// Every frame and channel emitted, in order (`status:<status>`, `channel:<name>`).
+    order: Mutex<Vec<String>>,
     /// The appIds whose per-game "Launch without Steam" setting is on.
     setting_on: Mutex<HashSet<String>>,
     shutdown: Shutdown,
@@ -137,7 +164,7 @@ impl World {
             app_id: app_id.to_string(),
             scans,
             claims,
-            now: AtomicU64::new(1_800_000_000_000),
+            now: AtomicU64::new(START_MS),
             scan_count: AtomicU64::new(0),
             claim_reads: AtomicU64::new(0),
             alive: Mutex::new(alive),
@@ -145,6 +172,9 @@ impl World {
             statuses: Mutex::new(Vec::new()),
             channels: Mutex::new(Vec::new()),
             exits: Mutex::new(Vec::new()),
+            timed: Mutex::new(Vec::new()),
+            settings: Mutex::new(None),
+            order: Mutex::new(Vec::new()),
             setting_on: Mutex::new(HashSet::new()),
             shutdown: Shutdown::new(),
         })
@@ -156,6 +186,28 @@ impl World {
 
     fn statuses(&self) -> Vec<String> {
         locked(&self.statuses).clone()
+    }
+
+    fn elapsed(&self) -> u64 {
+        self.now.load(Ordering::SeqCst) - START_MS
+    }
+
+    /// Scripts a process on the clock; its stamp is readable for as long as the world runs.
+    fn script(&self, pid: u32, argv: &str, from_ms: u64, until_ms: u64) {
+        locked(&self.timed).push(Timed {
+            pid,
+            argv: argv.to_string(),
+            from_ms,
+            until_ms,
+        });
+        let mut alive = locked(&self.alive);
+        if !alive.contains(&pid) {
+            alive.push(pid);
+        }
+    }
+
+    fn order(&self) -> Vec<String> {
+        locked(&self.order).clone()
     }
 
     fn scans_made(&self) -> u64 {
@@ -269,8 +321,10 @@ impl Frontend for World {
     fn emit(&self, channel: &str, payload: Value) {
         if channel == "gameStatusUpdate" {
             let status = payload[0]["status"].as_str().unwrap_or("?").to_string();
+            locked(&self.order).push(format!("status:{status}"));
             locked(&self.statuses).push(status);
         } else {
+            locked(&self.order).push(format!("channel:{channel}"));
             locked(&self.channels).push(channel.to_string());
         }
     }
@@ -310,6 +364,12 @@ impl ProcSpawn for World {
         );
         for pid in World::pick(&self.scans, n, Vec::new()) {
             out.push_str(&format!("{pid} {folder}/Game.app/Contents/MacOS/Game\n"));
+        }
+        let elapsed = self.elapsed();
+        for t in locked(&self.timed).iter() {
+            if t.from_ms <= elapsed && elapsed < t.until_ms {
+                out.push_str(&format!("{} {}\n", t.pid, t.argv));
+            }
         }
         SpawnOutput {
             code: Some(0),
@@ -389,8 +449,12 @@ impl Files for World {
             mtime_ms: Some(1),
         })
     }
-    fn read(&self, _path: &Path, _max_len: u64) -> Result<Vec<u8>, String> {
-        Err("world:files".to_string())
+    fn read(&self, path: &Path, _max_len: u64) -> Result<Vec<u8>, String> {
+        let marker = PathBuf::from(folder_of("")).join("launcher-settings.json");
+        match locked(&self.settings).as_ref() {
+            Some(body) if path == marker => Ok(body.clone().into_bytes()),
+            _ => Err("world:files".to_string()),
+        }
     }
     fn read_range(&self, _path: &Path, _offset: u64, _len: u64) -> Result<Vec<u8>, String> {
         Err("world:files".to_string())
@@ -649,6 +713,11 @@ impl Rig {
         }
     }
 
+    /// The game declares the Paradox Launcher (a `launcher-settings.json` at its install root).
+    fn declare_launcher(&self) {
+        *locked(&self.world.settings) = Some(STELLARIS_SETTINGS.to_string());
+    }
+
     fn notices(&self) -> usize {
         locked(&self.world.channels)
             .iter()
@@ -707,6 +776,175 @@ fn direct_launch_handed_to_a_launcher_follows_the_game_from_the_install_folder()
         "the follow kept looking until the game started: {}",
         rig.world.scans_made()
     );
+}
+
+/// Stellaris, live-shaped (quick 261206-shw): `dowser` exits at 3.3 s, the Paradox bootstrapper and the
+/// Paradox Launcher run from outside the install folder, and the game starts from the install folder after
+/// the 3 s start window. The game declares the launcher, so playing holds through all of it, the launcher's
+/// processes are followed, and no needs-Steam notice is pushed.
+#[test]
+fn direct_launch_handed_to_its_declared_launcher_follows_it_and_pushes_no_notice() {
+    let rig = rig("910020", vec![vec![]], vec![false]);
+    rig.declare_launcher();
+    rig.world.script(5001, PARADOX_BOOTSTRAPPER, 3_300, 4_000);
+    rig.world.script(5000, PARADOX_LAUNCHER, 3_500, 9_000);
+    let game = format!("{}/stellaris.app/Contents/MacOS/stellaris", folder_of(""));
+    rig.world.script(5088, &game, 7_000, 8_500);
+    rig.launch("910020");
+    rig.leader_exits(3_300, false);
+    assert_eq!(
+        rig.notices(),
+        0,
+        "the notice waits for the follow, not the exit"
+    );
+    rig.wait_follow_over("910020");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.notices(), 0, "a successor was seen: no notice");
+    assert!(locked(&rig.world.signals).is_empty());
+    assert!(
+        rig.world.elapsed() >= 9_000,
+        "the follow outlived the 3 s window (ends at 6300) and the launcher: {} ms",
+        rig.world.elapsed()
+    );
+    let lines = lines_for("910020");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("Paradox Launcher") && l.contains("following")),
+        "{lines:?}"
+    );
+    assert!(
+        has(&lines, "no needs-Steam notice"),
+        "the dropped notice is logged: {lines:?}"
+    );
+    for line in &lines {
+        assert!(!line.contains(PARADOX_ROOT), "the root in a line: {line}");
+    }
+}
+
+/// A launcher that was already open for another game started before the launch process: not a successor.
+/// Neither is a process that only names the root in its args, or one in a sibling folder. With nothing
+/// else, the window ends and the one needs-Steam notice goes out before the `done`.
+#[test]
+fn an_already_running_launcher_is_not_a_successor_and_the_notice_waits_for_the_window() {
+    let rig = rig("910021", vec![vec![]], vec![false]);
+    rig.declare_launcher();
+    rig.world.script(3000, PARADOX_LAUNCHER, 0, 1_000_000_000);
+    rig.world.script(
+        5100,
+        &format!("/usr/bin/tail -f {PARADOX_ROOT}/launcher-v2/logs/launcher.log"),
+        3_400,
+        1_000_000_000,
+    );
+    rig.world.script(
+        5200,
+        "/nonexistent-home/Library/Application Support/Paradox Interactive Old/launcher-v2/Paradox Launcher.app/Contents/MacOS/Paradox Launcher",
+        3_400,
+        1_000_000_000,
+    );
+    rig.launch("910021");
+    rig.leader_exits(3_300, false);
+    assert_eq!(rig.notices(), 0, "the notice waits for the window");
+    rig.wait_follow_over("910021");
+    assert!(
+        rig.world.elapsed() >= 3_300 + 3_000,
+        "the follow looked for the whole window: {} ms",
+        rig.world.elapsed()
+    );
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.notices(), 1, "exactly one notice");
+    let order = rig.world.order();
+    let notice = order
+        .iter()
+        .position(|e| e == "channel:steamRequestNotice")
+        .expect("the notice was pushed");
+    let done = order
+        .iter()
+        .position(|e| e == "status:done")
+        .expect("done was sent");
+    assert!(notice < done, "the notice comes before the done: {order:?}");
+    let lines = lines_for("910021");
+    assert!(!has(&lines, "took the launch over"), "{lines:?}");
+}
+
+/// A game that declares no launcher: the launcher folder is never looked at, and the notice comes at the
+/// exit as before (the WazHack path).
+#[test]
+fn an_app_that_declares_no_launcher_ignores_the_launcher_folder() {
+    let rig = rig("910022", vec![vec![]], vec![false]);
+    rig.world
+        .script(5000, PARADOX_LAUNCHER, 3_400, 1_000_000_000);
+    rig.launch("910022");
+    rig.leader_exits(3_300, false);
+    assert_eq!(rig.notices(), 1, "today's timing: the notice at the exit");
+    rig.wait_follow_over("910022");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert!(
+        rig.world.elapsed() >= 3_300 + 3_000 && rig.world.elapsed() < 3_300 + 3_000 + 1_000,
+        "the follow ended at the window: {} ms",
+        rig.world.elapsed()
+    );
+    let lines = lines_for("910022");
+    assert!(!has(&lines, "Paradox Launcher"), "{lines:?}");
+}
+
+/// Stop during a launcher follow ends it with one `done`; it signals only the stamped pid under the install
+/// folder and never the launcher outside it.
+#[test]
+fn stop_during_a_launcher_follow_ends_it_and_signals_only_the_install_folder() {
+    let rig = rig("910023", vec![vec![]], vec![false]);
+    rig.declare_launcher();
+    rig.world
+        .script(5000, PARADOX_LAUNCHER, 3_400, 1_000_000_000);
+    let game = format!("{}/stellaris.app/Contents/MacOS/stellaris", folder_of(""));
+    rig.world.script(5088, &game, 4_000, 1_000_000_000);
+    rig.launch("910023");
+    rig.leader_exits(3_300, false);
+    let start = Instant::now();
+    while !has(&lines_for("910023"), "process(es) running under") {
+        assert!(
+            start.elapsed() < LIMIT,
+            "the follow never picked the game up"
+        );
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let phase = stop::stop_native(&rig.ctx, &rig.watch.stop, "910023", StopPhase::AfterBridge);
+    let PhaseResult::Finished { done_sent, .. } = phase else {
+        panic!("the stop did not finish");
+    };
+    assert!(done_sent);
+    let gone = Instant::now();
+    while rig.watch.stop.watches.get("910023").is_some() {
+        assert!(gone.elapsed() < LIMIT);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        *locked(&rig.world.signals),
+        vec![(5088, "term")],
+        "only the stamped pid under the install folder is signalled, never the launcher"
+    );
+    assert_eq!(rig.notices(), 0);
+}
+
+/// A leader that exits late (20 s) with its launcher still open: the confirm look picks the launcher up and
+/// the follow holds `playing` until it is gone. No notice for a late exit.
+#[test]
+fn a_late_exit_with_its_launcher_still_open_keeps_following_it() {
+    let rig = rig("910024", vec![vec![]], vec![false]);
+    rig.declare_launcher();
+    rig.world.script(5000, PARADOX_LAUNCHER, 1_000, 26_000);
+    rig.launch("910024");
+    rig.leader_exits(20_000, false);
+    rig.wait_follow_over("910024");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert!(
+        rig.world.elapsed() >= 26_000,
+        "done only after the launcher was gone: {} ms",
+        rig.world.elapsed()
+    );
+    assert_eq!(rig.notices(), 0);
 }
 
 /// Steam relaunch seen through the RunningAppID poller rather than the folder.
