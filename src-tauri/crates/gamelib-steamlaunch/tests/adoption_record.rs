@@ -17,7 +17,7 @@ use std::time::{Duration, SystemTime};
 use common::{build_ctx, golden_root, load_family_in, FakeHome, GoldenCase, GoldenStep, Scripted};
 use gamelib_steamlaunch::adoption::{self, AdoptionHost, AdoptionState, SteamfilesAcfParse};
 use gamelib_steamlaunch::direct::NoticeSeq;
-use gamelib_steamlaunch::ports::{Frontend, LaunchCtx, LaunchOwner, LaunchStoreName};
+use gamelib_steamlaunch::ports::{Frontend, LaunchCtx, LaunchOwner, LaunchStore, LaunchStoreName};
 use gamelib_steamlaunch::prod::SettingsSteamLibraries;
 use serde_json::{json, Value};
 
@@ -99,6 +99,25 @@ impl LaunchOwner for BridgedOwner {
     }
     fn running_bridged_app_id(&self) -> Result<u32, String> {
         Ok(self.bridged.load(Ordering::SeqCst))
+    }
+}
+
+/// A frontend that, when `channel` is emitted, removes the app's record from the store first: another path
+/// clearing it in the middle of a refusal, which is what the "kept" line has to notice.
+struct DropsRecordOn {
+    inner: Arc<Scripted>,
+    channel: &'static str,
+}
+
+impl Frontend for DropsRecordOn {
+    fn emit(&self, channel: &str, payload: Value) {
+        if channel == self.channel {
+            let _ = LaunchStore::remove(&*self.inner, LaunchStoreName::PendingAdoption, APP);
+        }
+        self.inner.emit(channel, payload);
+    }
+    fn bus(&self, event: &str, payload: Value) {
+        self.inner.bus(event, payload);
     }
 }
 
@@ -294,4 +313,51 @@ fn record_survives_install_adopt_reinstall_and_a_refused_restart() {
             "the clear names its cause: {line}"
         );
     }
+}
+
+/// A refused Restart Steam now whose record is in the store when the line is written says "pending
+/// adoption kept", and never "is gone".
+#[test]
+fn kept_line_is_written_only_when_the_record_is_read_back() {
+    let _serial = begin_test();
+    let after = run(&case(REFUSED), vec![refused_step()], None);
+    assert!(after[0].problems.is_empty(), "{:#?}", after[0].problems);
+    assert_eq!(after[0].answer, json!("game-running"));
+    assert!(after[0].record_present);
+    let lines = records();
+    let kept = lines
+        .iter()
+        .find(|l| l.contains("pending adoption kept"))
+        .unwrap_or_else(|| panic!("the refusal says the record was kept: {lines:#?}"));
+    assert!(kept.contains("refused (game-running)"), "{kept}");
+    assert!(
+        !lines.iter().any(|l| l.contains("is gone")),
+        "no gone line while the record is there: {lines:#?}"
+    );
+}
+
+/// The same refusal with the record removed before the line is written (another path cleared it): the
+/// line must not claim it was kept. A WARN says the record is gone instead.
+#[test]
+fn gone_line_replaces_kept_when_the_record_is_missing() {
+    let _serial = begin_test();
+    let drop_record = |scripted: &Arc<Scripted>| -> Arc<dyn Frontend> {
+        Arc::new(DropsRecordOn {
+            inner: scripted.clone(),
+            channel: "steamRequestNotice",
+        })
+    };
+    let after = run(&case(REFUSED), vec![refused_step()], Some(&drop_record));
+    assert!(after[0].problems.is_empty(), "{:#?}", after[0].problems);
+    assert!(!after[0].record_present, "the frontend removed the record");
+    let lines = records();
+    assert!(
+        !lines.iter().any(|l| l.contains("pending adoption kept")),
+        "kept is not claimed for a record the store does not hold: {lines:#?}"
+    );
+    let said = lines
+        .iter()
+        .find(|l| l.contains(&format!("pending adoption for {APP} is gone")))
+        .unwrap_or_else(|| panic!("a line says the record is gone: {lines:#?}"));
+    assert!(said.starts_with("WARN"), "{said}");
 }
