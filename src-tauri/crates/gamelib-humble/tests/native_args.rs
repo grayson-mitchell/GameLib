@@ -1,7 +1,8 @@
 //! The argument decode of every remaining Humble renderer channel (Phase 94, 94-28, D-16: the Rust decode is
-//! the schema), proven against what the zod schemas in `src/common/types/ipc/humble.ts` and
-//! `humbleLogin.ts` accept and reject. The vectors here are the ones 94-29 writes into
-//! `nativeChannels.json`, so the manifest and the decode cannot disagree at the switch.
+//! the schema). 94-28 proved it against what the zod schemas accepted and rejected; 94-29 deleted those schemas
+//! with the TypeScript registrations, so the manifest `src/common/types/ipc/nativeChannels.json` is the
+//! cross-check now: every channel is in it, in the `humble` slice, of the right kind, and its valid and invalid
+//! vectors decode the way the manifest says.
 //!
 //! The renderer's value never reaches a rejection (T-94-55): a rejection is a fixed path and code.
 
@@ -11,8 +12,7 @@ use gamelib_humble::{
 };
 use serde_json::{json, Value};
 
-const HUMBLE_TS: &str = include_str!("../../../../src/common/types/ipc/humble.ts");
-const HUMBLE_LOGIN_TS: &str = include_str!("../../../../src/common/types/ipc/humbleLogin.ts");
+const MANIFEST: &str = include_str!("../../../../src/common/types/ipc/nativeChannels.json");
 
 /// What one shape accepts: the renderer's list and the op's list it decodes to.
 fn accepted(shape: RendererArgs) -> Vec<(Vec<Value>, Vec<Value>)> {
@@ -145,27 +145,58 @@ fn the_table_names_exactly_the_seventeen_remaining_channels() {
 }
 
 #[test]
-fn every_channel_is_a_channel_the_zod_schemas_register_and_runs_a_real_op() {
+fn every_channel_is_in_the_manifest_and_runs_a_real_op() {
+    let manifest: Value = serde_json::from_str(MANIFEST).expect("the manifest parses");
+    let channels = manifest["channels"].as_object().expect("channels object");
     for c in RENDERER_CHANNELS {
-        let in_ts = HUMBLE_TS.contains(&format!("{}:", c.channel))
-            || HUMBLE_LOGIN_TS.contains(&format!("{}:", c.channel));
-        assert!(in_ts, "{} is in neither zod schema file", c.channel);
+        let spec = channels
+            .get(c.channel)
+            .unwrap_or_else(|| panic!("{} is not in the manifest", c.channel));
+        assert_eq!(spec["slice"], "humble", "{}", c.channel);
+        assert_eq!(
+            spec["kind"],
+            if c.send { "send" } else { "invoke" },
+            "{}: the manifest kind and the table disagree",
+            c.channel
+        );
         assert!(
             OPS.contains(&c.op),
             "{} runs no known op: {}",
             c.channel,
             c.op
         );
-        // The zod schemas file the two sends under their sync (send) tables.
-        let send_table = if c.channel == "humbleDisconnect" {
-            "humbleSyncArgs"
-        } else {
-            "humbleLoginSyncArgs"
+    }
+}
+
+/// The manifest's own valid and invalid vectors against the decode: a valid vector decodes, an invalid one is
+/// rejected, so the manifest the router tests and the decode the handlers run cannot disagree.
+#[test]
+fn the_manifest_vectors_decode_the_way_the_manifest_says() {
+    let manifest: Value = serde_json::from_str(MANIFEST).expect("the manifest parses");
+    let channels = manifest["channels"].as_object().expect("channels object");
+    for c in RENDERER_CHANNELS {
+        let spec = &channels[c.channel];
+        let vectors = |key: &str| -> Vec<Vec<Value>> {
+            spec[key]
+                .as_array()
+                .unwrap_or_else(|| panic!("{} has no {key} vectors", c.channel))
+                .iter()
+                .map(|v| v.as_array().expect("a vector is an argument list").clone())
+                .collect()
         };
-        if c.send {
+        for valid in vectors("valid") {
             assert!(
-                HUMBLE_TS.contains(send_table) || HUMBLE_LOGIN_TS.contains(send_table),
-                "{}",
+                c.args.decode(&valid).is_ok(),
+                "{}: the decode rejects the manifest's valid vector {valid:?}",
+                c.channel
+            );
+        }
+        let invalid = vectors("invalid");
+        assert!(!invalid.is_empty(), "{} has no invalid vector", c.channel);
+        for bad in invalid {
+            assert!(
+                c.args.decode(&bad).is_err(),
+                "{}: the decode accepts the manifest's invalid vector {bad:?}",
                 c.channel
             );
         }

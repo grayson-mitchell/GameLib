@@ -115,14 +115,10 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 86 Plan 10 (D-17): invoke 16 -> 14 -- `getAllGameOverrides` and
   // `getGameMetadataOverride` are native `info` channels.
   'gameDetailsFlowRegistration.ts': { invoke: 14, send: 3 },
-  // Phase 94 Plan 13 (D-16): invoke 15 -> 13 -- `humbleGetGiftedAt` and `humbleGetOwnershipOverrides` are
-  // native `humble` channels.
-  'humbleFlowRegistration.ts': { invoke: 13, send: 1 },
-  // Phase 40 Plan 03 (D-11): invoke 4 -> 3, send 2 -> 1 -- `humbleGetLoginUserAgent`
-  // (invoke-kind) and `humbleLoginNavigated` (send-kind) removed after a four-surface sweep
-  // found zero remaining callers (see 40-CHANNEL-RECENSUS.md); their only renderer caller was
-  // the deleted `<webview>`-era HumbleLoginSurface.
-  'humbleLoginFlowRegistration.ts': { invoke: 3, send: 1 },
+  // Phase 94 Plan 29 (D-16): the `humbleFlowRegistration.ts` row (invoke 13, send 1, after 94-13 made
+  // `humbleGetGiftedAt` and `humbleGetOwnershipOverrides` native) and the `humbleLoginFlowRegistration.ts` row
+  // (invoke 3, send 1) are gone -- every Humble renderer channel is a native `humble` channel, so both modules
+  // registered nothing and were deleted.
   // Phase 34.6 Plan 06 (2026-08-24): invoke 5 -> 7 -- moveInstall/importGame
   // ported byte-equivalently from main.ts (D-02); send count unchanged.
   // Phase 74 Plan 11 (2026-11-12): invoke 9 -> 10 -- getSteamUpdateInfo (STEAM-01).
@@ -357,8 +353,11 @@ function callSiteComments(): { call: string; comment: string }[] {
  * Floor on registrations counted across the family (D-05); the self-test asserts it too. Lowered 151 -> 140 by 90.2-22
  * (2026-12-05): eight Steam channels went native (the `steamlaunch` slice), so the family counts 150 at that plan and
  * keeps shrinking as the sidecar retires; 140 still fails a scan that silently returns nothing.
+ *
+ * Lowered 140 -> 122 by 94-29 (2026-12-07): the two Humble registrations (13 + 1 and 3 + 1 registrations, 18) are deleted
+ * with every Humble renderer channel native, so the family counts 132 and the floor keeps the same 10-wide margin.
  */
-const REGISTRATIONS_FLOOR = 140
+const REGISTRATIONS_FLOOR = 122
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -430,7 +429,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=140 registrations, >=15 modules with at least one)', () => {
+    it('the registration counter finds the family (>=122 registrations, >=15 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send

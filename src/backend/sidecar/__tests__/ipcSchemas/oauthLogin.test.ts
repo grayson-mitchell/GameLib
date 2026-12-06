@@ -1,7 +1,3 @@
-import {
-  humbleLoginAsyncArgs,
-  humbleLoginSyncArgs
-} from 'common/types/ipc/humbleLogin'
 import { oauthLoginAsyncArgs } from 'common/types/ipc/oauthLogin'
 import {
   expectFixtureCoverage,
@@ -30,35 +26,13 @@ const oauthTable: FixtureTable<typeof oauthLoginAsyncArgs> = {
   }
 }
 
-const humbleSyncTable: FixtureTable<typeof humbleLoginSyncArgs> = {
-  humbleStopLogin: { valid: [[]], invalid: [['extra']] }
-}
-
-const humbleTable: FixtureTable<typeof humbleLoginAsyncArgs> = {
-  humbleStartLogin: { valid: [[]], invalid: [['extra']] },
-  humbleReconnect: { valid: [[]], invalid: [[1]] },
-  humbleRevealKey: {
-    valid: [[{ gamekey: 'AbC123', machineName: 'game_windows' }]],
-    invalid: [
-      [{ gamekey: 'AbC123' }],
-      [{ gamekey: '', machineName: 'm' }],
-      [{ gamekey: 'a', machineName: 'm', extra: true }],
-      []
-    ]
-  }
-}
-
-describe('oauthLogin and humbleLogin IPC schemas', () => {
+describe('oauthLogin IPC schemas', () => {
   it('has a fixture for every channel', () => {
     expectFixtureCoverage(oauthLoginAsyncArgs, oauthTable)
-    expectFixtureCoverage(humbleLoginSyncArgs, humbleSyncTable)
-    expectFixtureCoverage(humbleLoginAsyncArgs, humbleTable)
   })
   runFixtureTable(oauthLoginAsyncArgs, oauthTable)
-  runFixtureTable(humbleLoginSyncArgs, humbleSyncTable)
-  runFixtureTable(humbleLoginAsyncArgs, humbleTable)
 
-  // D-10 / T-67-30: a rejection never carries the OAuth params or key identifiers.
+  // D-10 / T-67-30: a rejection never carries the OAuth params.
   describe.each([
     [
       'oauthCaptureLogin',
@@ -70,8 +44,7 @@ describe('oauthLogin and humbleLogin IPC schemas', () => {
         }
       ]
     ],
-    ['oauthCaptureLogin', [{ runner: SENTINEL, url: SENTINEL }]],
-    ['humbleRevealKey', [{ gamekey: SENTINEL, machineName: 1, [SENTINEL]: 1 }]]
+    ['oauthCaptureLogin', [{ runner: SENTINEL, url: SENTINEL }]]
   ])('%s rejection', (channel, badArgs) => {
     it('is value-free', () => {
       const verdict = validateInbound(

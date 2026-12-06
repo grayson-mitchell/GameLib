@@ -15,8 +15,7 @@ import type { EnrichmentAsync } from './enrichment'
 import type { EosOverlayAsync } from './eosOverlay'
 import type { GameDetailsSync, GameDetailsAsync } from './gameDetails'
 import type { GogFrontendMessages } from './gog'
-import type { HumbleSync, HumbleAsync, HumbleFrontendMessages } from './humble'
-import type { HumbleLoginSync, HumbleLoginAsync } from './humbleLogin'
+import type { HumbleFrontendMessages } from './humble'
 import type { InstallAsync } from './install'
 import type { LegendaryFrontendMessages } from './legendary'
 import type { LoggerFrontendMessages } from './logger'
@@ -41,8 +40,6 @@ export type SyncIPCFunctions = AppShellSync &
   ClipboardSync &
   DownloadQueueSync &
   GameDetailsSync &
-  HumbleSync &
-  HumbleLoginSync &
   MainProcessSync &
   NativeSync &
   RunnerAuthSync &
@@ -60,8 +57,6 @@ export type AsyncIPCFunctions = AppShellAsync &
   EnrichmentAsync &
   EosOverlayAsync &
   GameDetailsAsync &
-  HumbleAsync &
-  HumbleLoginAsync &
   InstallAsync &
   MainProcessAsync &
   NativeAsync &

@@ -4,16 +4,15 @@
  * Extracted here by Phase 35 plan 04 (D-14/D-19 half (b)) out of
  * `humbleFlowRegistration.ts`, where it had lived since Phase 34.4 plan 05.
  * It was moved rather than copied so that all THREE of its consumers —
- * `humbleFlowRegistration.ts`'s `humbleRunValidation` gate, `devSecretVault.ts`'s
- * fail-closed guardrail (c), and `platform/index.ts`'s `app.isPackaged` getter —
- * are callers of ONE function and never independent derivations of the same
+ * `humbleFlowRegistration.ts`'s `humbleRunValidation` gate (both deleted by 94-29, D-28),
+ * `devSecretVault.ts`'s fail-closed guardrail (c), and `platform/index.ts`'s `app.isPackaged` getter —
+ * were callers of ONE function and never independent derivations of the same
  * fact. Two derivations that can drift apart is a latent bypass of a
  * fail-closed security guard (T-35-11), not untidiness: the moment
  * `app.isPackaged` answers "not packaged" while `isPackagedSidecar()` answers
  * "packaged", one of the two answers is unlocking something.
  *
- * `humbleFlowRegistration.ts` re-exports this symbol rather than keeping a
- * copy, so any caller the extraction's grep did not find still resolves.
+ * (`humbleFlowRegistration.ts` re-exported this symbol until 94-29 deleted it.)
  *
  * REJECTED ALTERNATIVE — a build-time stamped constant (e.g. a `define` or a
  * generated `const IS_PACKAGED = true`). It is faster and statically

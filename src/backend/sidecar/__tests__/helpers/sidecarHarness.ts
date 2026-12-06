@@ -120,7 +120,11 @@ const DEFAULT_RUST_ANSWERS: Record<string, (args: unknown[]) => unknown> = {
   // 86-23: no umu id for any game, no wiki entry for any game, and the wiki cache clear answers null.
   info_umu_get: () => null,
   info_wiki_get: () => null,
-  info_wiki_cache_clear: () => null
+  info_wiki_cache_clear: () => null,
+  // 94-29 (D-24): the boot seeds the Humble signed-in view and a Steam refresh awaits the Humble ownership recompute,
+  // both Rust calls now. The shell is signed out of Humble and the recompute answers null.
+  humble_is_logged_in: () => false,
+  humble_recompute_ownership: () => null
 }
 
 export interface FreshSidecar {

@@ -271,7 +271,9 @@ describe('66.1 end state: no direct child_process', () => {
     // 23 -> 22 (Phase 87 Plan 53): `engineFlowRegistration.ts` is deleted.
     // 22 -> 21 (Phase 89 Plan 15): `steamPollEventRegistration.ts` is deleted.
     // 21 -> 20 (2026-12-04, Phase 90.1 Plan 26): `depotHostRegistration.ts` is deleted.
-    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 20)
+    // 20 -> 18 (2026-12-07, Phase 94 Plan 29): `humbleFlowRegistration.ts` and `humbleLoginFlowRegistration.ts` are
+    // deleted (every Humble renderer channel is native); the measured count is 18.
+    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 18)
   })
 
   it('launcher, runner front doors and every registration import no child_process', () => {

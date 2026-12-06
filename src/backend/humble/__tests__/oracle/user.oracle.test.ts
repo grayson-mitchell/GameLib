@@ -24,7 +24,7 @@
  * `GAMELIB_WRITE_HUMBLE_GOLDEN=1` writes the goldens and the wire recordings; the default compares
  * and replays offline.
  */
-import { applySignInVerdict } from 'backend/signInProbe/verdict'
+import { applyHumbleVerdict } from './humbleVerdict'
 import { createTestSignInProbe } from 'backend/testUtils/testSignInProbe'
 import {
   assertManifest,
@@ -1051,7 +1051,7 @@ async function runVerdictCase(c: VerdictCase): Promise<unknown> {
         const epochAtStart = probe.epochs.capture('humble')
         if (c.epochMoves) probe.outcomes.noteSignInSucceeded('humble')
         const pushes: unknown[] = []
-        const result = applySignInVerdict(
+        const result = applyHumbleVerdict(
           {
             stores: { humble: stores },
             epochs: probe.epochs,
@@ -1063,7 +1063,6 @@ async function runVerdictCase(c: VerdictCase): Promise<unknown> {
               return true
             }) as never
           },
-          'humble',
           c.outcome,
           epochAtStart
         )

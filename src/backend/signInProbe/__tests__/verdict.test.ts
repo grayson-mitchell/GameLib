@@ -1,6 +1,6 @@
 /**
  * 49-04 Task 3 (R2, P1, D-10, D-18): `applySignInVerdict` is the single, fenced,
- * write-if-changed latch for all five stores. `unknown` never writes (the
+ * write-if-changed latch for the four stores whose verdict TypeScript writes (Humble's is Rust's since 94-29). `unknown` never writes (the
  * 260822-vov negative); a moved session epoch refuses the write (T-49-10).
  */
 import { readdirSync, readFileSync } from 'fs'
@@ -8,8 +8,14 @@ import { join } from 'path'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
 import { logInfo } from 'backend/logger'
 const sendFrontendMessage = jest.fn()
-import type { SignInProbeOutcome, SignInStore } from 'common/signInState'
+import type { SignInProbeOutcome } from 'common/signInState'
 import { SIGN_IN_STORES } from 'common/signInState'
+import type { VerdictStore } from '../verdict'
+
+// 94-29 (D-24): Humble's verdict is applied by Rust (`humble_sign_in_probe`), so the arm is gone from verdict.ts.
+const VERDICT_STORES: readonly VerdictStore[] = SIGN_IN_STORES.filter(
+  (store): store is VerdictStore => store !== 'humble'
+)
 import { createSignInEpochs } from '../sessionEpoch'
 import { applySignInVerdict } from '../verdict'
 import { makeFakeSignInStores } from './fakeFlagStore'
@@ -32,17 +38,16 @@ const deps = {
     return epochs
   }
 }
-const bumpSignInEpoch = (store: SignInStore) => epochs.bump(store)
-const captureSignInEpoch = (store: SignInStore) => epochs.capture(store)
+const bumpSignInEpoch = (store: VerdictStore) => epochs.bump(store)
+const captureSignInEpoch = (store: VerdictStore) => epochs.capture(store)
 
 const stores: Record<
-  SignInStore,
-  { fake: (typeof fakes)[SignInStore]; flag: string }
+  VerdictStore,
+  { fake: (typeof fakes)[VerdictStore]; flag: string }
 > = {
   legendary: { fake: fakes.legendary, flag: 'expired' },
   gog: { fake: fakes.gog, flag: 'expired' },
   nile: { fake: fakes.nile, flag: 'expired' },
-  humble: { fake: fakes.humble, flag: 'expired' },
   steam: { fake: fakes.steam, flag: 'credentialsMissing' }
 }
 
@@ -56,7 +61,7 @@ beforeEach(() => {
 const allWrites = () =>
   Object.values(stores).flatMap(({ fake }) => [...fake.sets, ...fake.deletes])
 
-describe.each(SIGN_IN_STORES)('applySignInVerdict (%s)', (store) => {
+describe.each(VERDICT_STORES)('applySignInVerdict (%s)', (store) => {
   const { fake, flag } = stores[store]
   const epoch = () => captureSignInEpoch(store)
 
@@ -127,7 +132,7 @@ describe.each(SIGN_IN_STORES)('applySignInVerdict (%s)', (store) => {
 
   it('touches no other store and only its own flag key', () => {
     applySignInVerdict(deps, store, 'expired', epoch())
-    for (const other of SIGN_IN_STORES) {
+    for (const other of VERDICT_STORES) {
       if (other === store) {
         continue
       }
@@ -150,70 +155,25 @@ describe.each(SIGN_IN_STORES)('applySignInVerdict (%s)', (store) => {
 describe('applySignInVerdict (Steam writes credentialsMissing, the rest write expired)', () => {
   it('the flag key per store', () => {
     expect(stores.steam.flag).toBe('credentialsMissing')
-    for (const store of ['legendary', 'gog', 'nile', 'humble'] as const) {
+    for (const store of ['legendary', 'gog', 'nile'] as const) {
       expect(stores[store].flag).toBe('expired')
     }
   })
 })
 
-describe('Humble push (D-18)', () => {
-  const humble = stores.humble.fake
-
-  it('latched pushes humbleAuthState once with the cookie-free payload', () => {
-    humble.data.set('userData', { username: 'ada' })
-    applySignInVerdict(deps, 'humble', 'expired', captureSignInEpoch('humble'))
-
-    expect(sendMock).toHaveBeenCalledTimes(1)
-    const [channel, payload] = sendMock.mock.calls[0]
-    expect(channel).toBe('humbleAuthState')
-    expect(payload).toEqual({
-      isLoggedIn: true,
-      username: 'ada',
-      expired: true
-    })
-    expect(Object.keys(payload).sort()).toEqual([
-      'expired',
-      'isLoggedIn',
-      'username'
-    ])
-    expect(JSON.stringify(payload)).not.toMatch(/sessionCookie|csrfToken/)
-  })
-
-  it('cleared pushes humbleAuthState with expired false', () => {
-    humble.data.set('userData', { username: 'ada' })
-    humble.data.set('expired', true)
-    applySignInVerdict(deps, 'humble', 'healthy', captureSignInEpoch('humble'))
-
-    expect(sendMock).toHaveBeenCalledTimes(1)
-    expect(sendMock).toHaveBeenCalledWith('humbleAuthState', {
-      isLoggedIn: true,
-      username: 'ada',
-      expired: false
-    })
-  })
-
-  it('unchanged pushes nothing', () => {
-    humble.data.set('expired', true)
-    applySignInVerdict(deps, 'humble', 'expired', captureSignInEpoch('humble'))
-    applySignInVerdict(deps, 'humble', 'unknown', captureSignInEpoch('humble'))
-    applySignInVerdict(deps, 'humble', 'healthy', captureSignInEpoch('humble'))
-    applySignInVerdict(deps, 'humble', 'healthy', captureSignInEpoch('humble'))
-    // expired->unchanged, unknown->unchanged, healthy->cleared (1 push), healthy->unchanged
-    expect(sendMock).toHaveBeenCalledTimes(1)
-  })
-
-  it('stale pushes nothing', () => {
-    const captured = captureSignInEpoch('humble')
-    bumpSignInEpoch('humble')
-    applySignInVerdict(deps, 'humble', 'expired', captured)
-    expect(sendMock).not.toHaveBeenCalled()
-  })
-
-  it('no other store pushes humbleAuthState', () => {
-    for (const store of ['legendary', 'gog', 'nile', 'steam'] as const) {
+describe('Humble is not a verdict store (94-29, D-24)', () => {
+  it("no store pushes humbleAuthState from here: the verdict and its push are Rust's", () => {
+    for (const store of VERDICT_STORES) {
       applySignInVerdict(deps, store, 'expired', captureSignInEpoch(store))
     }
     expect(sendMock).not.toHaveBeenCalled()
+  })
+
+  it('verdict.ts names neither the Humble store nor its push', () => {
+    const code = stripSourceComments(
+      readFileSync(join(__dirname, '..', 'verdict.ts'), 'utf8')
+    )
+    expect(code).not.toMatch(/humbleConfigStore|humbleAuthState|stores\.humble/)
   })
 })
 

@@ -45,10 +45,12 @@
  *     `callRunner` does not `unref()` it, so it is in-flight work and is
  *     bounded here: at the bound the pass calls
  *     `aborts.call(SIGN_IN_PROBE_ABORT_IDS[store])`.
- *   - `keyring_get` invoke (Steam, Humble): rides the sidecar RPC timer, which
+ *   - `keyring_get` invoke (Steam): rides the sidecar RPC timer, which
  *     is already `unref()`'d; bounded by Rust's 45 s and the 60 s invoke
  *     ceiling, and the pass resolves `unknown` at the bound.
- *   - Humble `getGamekeys` HTTP request: bounded by `REQUEST_TIMEOUT_MS`.
+ *   - `humble_sign_in_probe` invoke (Humble, 94-29): the same transport timer.
+ *     Rust reads the session, issues its own bounded request and applies the
+ *     verdict, so the pass resolves `unknown` at the bound and writes nothing.
  *   - connectivity listener: an `EventEmitter` listener holds no libuv handle.
  * There is no `setInterval` and no re-run timer; exit stays by event-loop drain
  * at stdin EOF.
@@ -61,10 +63,15 @@ import type { AbortRegistry } from 'backend/utils/aborthandler/aborthandler'
 import { LegendaryUser } from 'backend/storeManagers/legendary/user'
 import { GOGUser } from 'backend/storeManagers/gog/user'
 import { NileUser } from 'backend/storeManagers/nile/user'
-import type { HumbleUser } from 'backend/humble/user'
+import type { RequestRustInvoke } from 'backend/host'
+import {
+  humbleSignInView,
+  probeHumbleSignIn
+} from 'backend/humbleshortcuts/humbleSignIn'
 import type { SteamSessionShim } from 'backend/storeManagers/steam/session/sessionShim'
 import type { SignInProbeOutcome, SignInStore } from 'common/signInState'
 import { SIGN_IN_STORES } from 'common/signInState'
+import { isStore } from 'common/storeCapabilities'
 import type { SignInProbeOutcomes } from './outcomes'
 import {
   probeGogSession,
@@ -74,7 +81,11 @@ import {
 } from './runnerProbes'
 import type { SignInEpochs } from './sessionEpoch'
 import { applySignInVerdict } from './verdict'
-import type { SignInVerdictDeps, SignInVerdictResult } from './verdict'
+import type {
+  SignInVerdictDeps,
+  SignInVerdictResult,
+  VerdictStore
+} from './verdict'
 import type { ManagerDeps, Stores } from 'backend/services/types'
 
 /**
@@ -85,12 +96,26 @@ import type { ManagerDeps, Stores } from 'backend/services/types'
  */
 export const SIGN_IN_PROBE_BOUND_MS = 45_000
 
+/**
+ * What Rust answers a probe whose verdict it applies itself (Humble, 94-29, D-24): the outcome, and whether the
+ * verdict was applied (`false` when a sign-in or a sign-out landed while the probe ran).
+ */
+export interface RustVerdictAnswer {
+  outcome: SignInProbeOutcome
+  applied: boolean
+}
+
 export interface SignInProbeRegistration {
   /** The store's own logged-in flag; a store that is not logged in is not probed. */
   isLoggedIn: () => boolean
   probe: () => Promise<SignInProbeOutcome>
   /** Set for spawn-based probes: aborted at the bound so the child cannot outlive it. */
   abortId?: string
+  /**
+   * Set for a store whose verdict Rust applies (Humble, 94-29, D-24). The pass uses it instead of `probe`, records the
+   * outcome and writes nothing itself: `applied: false`, or a moved epoch, is stale and records nothing.
+   */
+  probeVerdict?: () => Promise<RustVerdictAnswer>
 }
 
 export interface SignInProbePassDeps {
@@ -122,8 +147,8 @@ export interface SignInProbeDeps {
   aborts: Pick<AbortRegistry, 'call'>
   /** The boot-owned Steam session; the probe reads the keyring slot only, never the CM (D-66.3-16). */
   steamUser: Pick<SteamSessionShim, 'isLoggedIn' | 'probeCredentialPresence'>
-  /** The boot-owned Humble user (D-66.3-17): the Humble registration reads and probes through it. */
-  humbleUser: Pick<HumbleUser, 'isLoggedIn' | 'probeSession'>
+  /** The Rust transport the Humble probe is made over (94-29, D-24): Rust reads the session and applies the verdict. */
+  requestRustInvoke: RequestRustInvoke
   onlineMonitor: Pick<
     ManagerDeps['onlineMonitor'],
     'isOnline' | 'onConnectivityChange'
@@ -132,6 +157,32 @@ export interface SignInProbeDeps {
   gogRuntime: Pick<ManagerDeps['gogRuntime'], 'credentials'>
   paths: Pick<ManagerDeps['paths'], 'appFolder' | 'toolsPath' | 'userData'>
   sendFrontendMessage: SignInVerdictDeps['sendFrontendMessage']
+}
+
+const OUTCOMES: readonly SignInProbeOutcome[] = [
+  'healthy',
+  'expired',
+  'unknown'
+]
+
+/**
+ * Rust's `{ outcome, applied }` answer, narrowed. Anything else is a failed probe: it rejects, which the bound turns
+ * into `unknown` (never a write).
+ */
+async function probeHumbleVerdict(
+  deps: Pick<SignInProbeDeps, 'requestRustInvoke'>
+): Promise<RustVerdictAnswer> {
+  const answer = await probeHumbleSignIn(deps, 'boot-probe')
+  if (typeof answer === 'object' && answer !== null) {
+    const { outcome, applied } = answer as Record<string, unknown>
+    if (
+      typeof applied === 'boolean' &&
+      OUTCOMES.some((known) => known === outcome)
+    ) {
+      return { outcome: outcome as SignInProbeOutcome, applied }
+    }
+  }
+  throw new Error('humble sign-in probe answered an unexpected shape')
 }
 
 export function createSignInProbePassDeps(
@@ -168,10 +219,12 @@ export function createSignInProbePassDeps(
         probe: () => probeNileSession(deps),
         abortId: SIGN_IN_PROBE_ABORT_IDS.nile
       },
-      // D-15: the Humble read carries `trigger=boot-probe` through `readSecret`.
+      // 94-29 (D-24): Rust's Humble owner reads the session, decides and APPLIES the verdict; the pass reads the
+      // signed-in flag from the view and records the outcome. D-15: the read carries `trigger=boot-probe`.
       humble: {
-        isLoggedIn: () => Boolean(deps.humbleUser.isLoggedIn()),
-        probe: () => deps.humbleUser.probeSession('boot-probe')
+        isLoggedIn: () => humbleSignInView.isLoggedIn(),
+        probe: async () => (await probeHumbleVerdict(deps)).outcome,
+        probeVerdict: () => probeHumbleVerdict(deps)
       },
       // D-14, D-21: credential presence only -- never opens the Steam CM.
       steam: {
@@ -235,6 +288,14 @@ export async function boundedSignInProbe(
   }
 }
 
+/** The stores whose verdict the pass writes itself: every one but Humble, whose verdict is Rust's (94-29). */
+function verdictStoreOf(store: SignInStore): VerdictStore {
+  if (isStore(store, 'humble')) {
+    throw new Error('the humble verdict is applied by Rust')
+  }
+  return store as VerdictStore
+}
+
 function loggedInStores(deps: SignInProbePassDeps): SignInStore[] {
   return SIGN_IN_STORES.filter((store) => {
     try {
@@ -267,7 +328,17 @@ export async function runSignInProbePass(
       const epoch = deps.epochs.capture(store)
       const startedAt = Date.now()
 
-      const outcome = await boundedSignInProbe(registration.probe, () => {
+      // A Rust-applied verdict (Humble) says whether it landed; the answer is read once the probe settles.
+      let rustApplied: boolean | undefined
+      const verdictProbe = registration.probeVerdict
+      const run = verdictProbe
+        ? async (): Promise<SignInProbeOutcome> => {
+            const answer = await verdictProbe()
+            rustApplied = answer.applied
+            return answer.outcome
+          }
+        : registration.probe
+      const outcome = await boundedSignInProbe(run, () => {
         logInfo(`[signInProbe] ${store} bound reached`, LogPrefix.Backend)
         if (registration.abortId) {
           deps.aborts.call(registration.abortId)
@@ -280,7 +351,21 @@ export async function runSignInProbePass(
 
       let result: SignInVerdictResult
       try {
-        result = applySignInVerdict(deps, store, outcome, epoch)
+        if (verdictProbe) {
+          // Rust already wrote (or declined to write) the verdict. Stale when it says so, or when the TS fence moved
+          // (a sign-in frame landed). A bound that fired recorded no answer: `unknown`, which never writes.
+          result =
+            rustApplied === false || !deps.epochs.isCurrent(store, epoch)
+              ? 'stale'
+              : 'unchanged'
+        } else {
+          result = applySignInVerdict(
+            deps,
+            verdictStoreOf(store),
+            outcome,
+            epoch
+          )
+        }
       } catch {
         // A failed store write must not fail the pass; nothing is recorded.
         return `${store}:error`
@@ -319,7 +404,17 @@ export interface SignInProbePass {
    */
   start(
     slice: SignInProbeDeps,
-    options?: { allowInTestWorker?: boolean; deps?: SignInProbePassDeps }
+    options?: {
+      allowInTestWorker?: boolean
+      deps?: SignInProbePassDeps
+      /**
+       * A promise that settles (it never needs to resolve to anything) once everything the first pass reads has been
+       * seeded: the Humble signed-in view, 94-29 (D-24). Every request the pass starts waits for it, so the pass never
+       * decides a store is signed out before its flag has arrived. It is the seed's own promise, bounded by the
+       * transport's timer, and `start` itself stays registration only.
+       */
+      whenReady?: Promise<unknown>
+    }
   ): void
 }
 
@@ -370,7 +465,11 @@ export function createSignInProbePass(
 
   function start(
     slice: SignInProbeDeps,
-    options: { allowInTestWorker?: boolean; deps?: SignInProbePassDeps } = {}
+    options: {
+      allowInTestWorker?: boolean
+      deps?: SignInProbePassDeps
+      whenReady?: Promise<unknown>
+    } = {}
   ): void {
     if (
       process.env.JEST_WORKER_ID !== undefined &&
@@ -387,18 +486,33 @@ export function createSignInProbePass(
     const { isOnline, onConnectivityChange } = slice.onlineMonitor
     lastStatus = isOnline() ? 'online' : 'offline'
 
+    // 94-29 (D-24): a request waits for the seed the caller named, so the first pass reads a seeded Humble view.
+    // A seed that rejects still releases it (the seed never rejects; this is belt and braces).
+    // The handlers are attached now, so a seed that rejects before the first request is never unhandled.
+    const ready = options.whenReady?.then(
+      () => undefined,
+      () => undefined
+    )
+    const requestWhenReady = (): void => {
+      if (ready === undefined) {
+        request()
+      } else {
+        void ready.then(() => request())
+      }
+    }
+
     // D-03: only a non-online -> online EDGE starts a pass. A repeated `online`
     // is not an edge (RESEARCH Pitfall 7).
     onConnectivityChange((status) => {
       const edge = status === 'online' && lastStatus !== 'online'
       lastStatus = status
       if (edge) {
-        request()
+        requestWhenReady()
       }
     })
 
     if (isOnline()) {
-      setImmediate(() => request()).unref?.()
+      setImmediate(() => requestWhenReady()).unref?.()
     }
   }
 

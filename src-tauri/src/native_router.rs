@@ -218,6 +218,11 @@ pub(crate) enum SendPayload {
     CopySystemInfo,
     /// `logoutSteam` (90-15): no argument; the `steamsvc` slice worker starts the services' sign-out.
     SteamLogout,
+    /// `humbleDisconnect` (94-29): no argument; the `humble` slice worker wipes the session and the login
+    /// webview's storage.
+    HumbleDisconnect,
+    /// `humbleStopLogin` (94-29): no argument; the `humble` slice worker cancels a sign-in watch silently.
+    HumbleStopLogin,
 }
 
 /// Where the store slice worker answers a confirmed write: a one-slot channel the invoke handler
@@ -458,10 +463,10 @@ pub(crate) const ENGINE_SLICE: &str = "engine";
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) const KNOWNFIX_SLICE: &str = "knownfix";
 
-/// The slice that owns the Humble channels in `nativeChannels.json` (Phase 94): invoke channels only, so
-/// it has no send queue; the handler runs the `gamelib-humble` op on the blocking pool. Named here, with
-/// the other slices, for the manifest-slice test.
-#[cfg_attr(not(test), allow(dead_code))]
+/// The slice that owns the Humble channels in `nativeChannels.json` (Phase 94, 94-13 and 94-29): the invoke
+/// handlers run the `gamelib-humble` op on the blocking pool. It has two sends, `humbleDisconnect` and
+/// `humbleStopLogin`, so it has a FIFO worker too: a stop-login queued behind a disconnect runs after the
+/// wipe, which is the order the renderer fired them in.
 pub(crate) const HUMBLE_SLICE: &str = "humble";
 
 /// The slice that owns the Steam sign-in, redeem, identity, client-setup and synced-at channels in
@@ -522,6 +527,12 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
             Ok(())
         }
         ("logoutSteam", SendPayload::SteamLogout) => steamsvc_dispatch::steam_logout(),
+        ("humbleDisconnect", SendPayload::HumbleDisconnect) => {
+            humble_dispatch::disconnect(ctx, Vec::new())
+        }
+        ("humbleStopLogin", SendPayload::HumbleStopLogin) => {
+            humble_dispatch::stop_login(ctx, Vec::new())
+        }
         (other, _) => Err(format!(
             "no native send handler for {}",
             echo_channel(other)
@@ -684,6 +695,39 @@ impl NativeRouter {
             "humbleGetOwnershipOverrides",
             humble_dispatch::get_ownership_overrides,
         );
+        // Phase 94 (94-29, D-16, D-24): every other Humble renderer channel, run by the same slice over the
+        // crate's ops: the library sync and reads, the key state, the overrides, the sign-in and the reveal.
+        // The sidecar no longer registers any of them (one owner, D-06).
+        invoke.insert("humbleGetUserInfo", humble_dispatch::get_user_info);
+        invoke.insert("humbleCheckHealth", humble_dispatch::check_health);
+        invoke.insert("humbleSync", humble_dispatch::sync);
+        invoke.insert("humbleGetKeys", humble_dispatch::get_keys);
+        invoke.insert("humbleGetSyncState", humble_dispatch::get_sync_state);
+        invoke.insert("humbleMarkRedeemed", humble_dispatch::mark_redeemed);
+        invoke.insert("humbleUndoRedeemed", humble_dispatch::undo_redeemed);
+        invoke.insert(
+            "humbleGetRevealedKeyValue",
+            humble_dispatch::get_revealed_key_value,
+        );
+        invoke.insert(
+            "humbleGetClaimAnnotations",
+            humble_dispatch::get_claim_annotations,
+        );
+        invoke.insert(
+            "humbleSetOwnershipOverride",
+            humble_dispatch::set_ownership_override,
+        );
+        invoke.insert(
+            "humbleClearOwnershipOverride",
+            humble_dispatch::clear_ownership_override,
+        );
+        invoke.insert(
+            "humbleRecordGiftLinkOpened",
+            humble_dispatch::record_gift_link_opened,
+        );
+        invoke.insert("humbleStartLogin", humble_dispatch::start_login);
+        invoke.insert("humbleReconnect", humble_dispatch::reconnect);
+        invoke.insert("humbleRevealKey", humble_dispatch::reveal_key);
         // Phase 90 (90-15, SC1, D-06): the QR sign-in the renderer's login window drives, run by the `steamsvc`
         // slice over the installed services. The sidecar no longer registers either (one owner, D-06).
         invoke.insert("steamStartQR", steamsvc_dispatch::steam_start_qr);
@@ -839,6 +883,37 @@ impl NativeRouter {
                 },
             },
         );
+        // Phase 94 (94-29, D-16): the Humble sign-out and the silent sign-in cancel are sends of the `humble` slice
+        // (G-30-01: the renderer fires them and awaits nothing, so an invoke would fail silently). They take no
+        // argument and queue on the slice's one FIFO worker. A disconnect runs the crate's synchronous entry point
+        // and holds the worker through the webview wipe, so a stop-login behind it waits and then runs, in the
+        // order the renderer sent them. The sidecar no longer registers either (one owner).
+        send.insert(
+            "humbleDisconnect",
+            SendRoute {
+                slice: HUMBLE_SLICE,
+                validate: |args| {
+                    if args.is_empty() {
+                        Ok(SendPayload::HumbleDisconnect)
+                    } else {
+                        Err("too_big")
+                    }
+                },
+            },
+        );
+        send.insert(
+            "humbleStopLogin",
+            SendRoute {
+                slice: HUMBLE_SLICE,
+                validate: |args| {
+                    if args.is_empty() {
+                        Ok(SendPayload::HumbleStopLogin)
+                    } else {
+                        Err("too_big")
+                    }
+                },
+            },
+        );
         let mut queues: HashMap<&'static str, SliceQueue> = HashMap::new();
         for slice in [
             APP_SHELL_SLICE,
@@ -846,6 +921,7 @@ impl NativeRouter {
             STORE_SLICE,
             INFO_SLICE,
             STEAMSVC_SLICE,
+            HUMBLE_SLICE,
         ] {
             let worker_ctx = Arc::clone(&ctx);
             queues.insert(
@@ -1315,20 +1391,33 @@ mod tests {
             .filter(|(_, spec)| spec["slice"] == HUMBLE_SLICE)
             .map(|(name, _)| name.as_str())
             .collect();
+        // 94-13's two reads, 94-29's fifteen invokes and the two sends.
+        assert_eq!(humble.len(), 19, "{humble:?}");
         assert!(humble.contains(&"humbleGetGiftedAt"), "{humble:?}");
         assert!(
             humble.contains(&"humbleGetOwnershipOverrides"),
             "{humble:?}"
         );
+        for channel in gamelib_humble::RENDERER_CHANNELS {
+            assert!(humble.contains(&channel.channel), "{}", channel.channel);
+        }
         for name in humble {
-            // The humble slice is invoke-only: no send queue exists for it.
+            // The Humble slice is invoke-only but for the two sends, which is why it has a send queue.
+            if name == "humbleDisconnect" || name == "humbleStopLogin" {
+                assert_eq!(m["channels"][name]["kind"], "send", "{name}");
+                assert!(router.send_validator(name).is_some(), "{name}");
+                // A send registered as an invoke fails silently (G-30-01): it must be absent from the invoke map.
+                assert!(router.invoke_handler(name).is_none(), "{name}");
+                continue;
+            }
             assert_eq!(m["channels"][name]["kind"], "invoke", "{name}");
             assert!(
                 router.invoke_handler(name).is_some(),
                 "{name} has no handler"
             );
+            assert!(router.send_validator(name).is_none(), "{name}");
         }
-        assert!(!router.queues.contains_key(HUMBLE_SLICE));
+        assert!(router.queues.contains_key(HUMBLE_SLICE));
     }
 
     #[test]

@@ -89,7 +89,7 @@ const ENTRY_POINTS = [
   // (added in Phase 34.2)" does not hold against the actual seven-entry list
   // read at plan time. Adding all three is what makes the committed baseline
   // below a trustworthy Phase 35 cutover work-list rather than a partial one.
-  join(REPO_ROOT, 'src/backend/sidecar/humbleFlowRegistration.ts'),
+  // 94-29: humbleFlowRegistration.ts is deleted (every Humble channel is native); its entry line is gone.
   join(REPO_ROOT, 'src/backend/sidecar/steamAuthFlowRegistration.ts'),
   join(REPO_ROOT, 'src/backend/sidecar/settingsFlowRegistration.ts'),
   // Phase 34.4.1 Plan 06 (REQ-34.4.1-06/09/11, D-08): this phase's two new
@@ -99,7 +99,7 @@ const ENTRY_POINTS = [
   // (wave 5), specifically so this regeneration sees the phase's COMPLETE
   // diff -- a ledger measured before the last code plan lands is a ledger
   // that has to be measured twice.
-  join(REPO_ROOT, 'src/backend/sidecar/humbleLoginFlowRegistration.ts'),
+  // 94-29: humbleLoginFlowRegistration.ts is deleted likewise; loginSeamRegistration.ts (last entry) keeps the seam walked.
   join(REPO_ROOT, 'src/backend/sidecar/oauthLoginFlowRegistration.ts'),
   // Phase 34.5 Plan 13 (REQ-34.5-10, 34.3 D-10 / 34.4 D-10 standing obligation): this
   // slice's four registration modules. See SUMMARY for the full before/after measurement --

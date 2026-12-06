@@ -10,7 +10,7 @@
  *     resolver, and a recording `sendFrontendMessage`;
  *   - the wire recorder as the network (`withWireRecorder`): the adapter's and the resolver's
  *     requests land on it, in synthetic mode when writing and replayed offline when comparing;
- *   - the channel handlers `registerHumbleFlows` registers, called through an IPC registry, so the
+ *   - the channel handlers `registerOracleHumbleFlows` registers (`oracleFlows.ts`, the helper 94-29 kept), called through an IPC registry, so the
  *     server-side re-validation of the override and gift-link channels is part of what is recorded;
  *   - the date pinned to 2026-11-24T12:00Z (only `Date`, no timer is faked) and the host time zone
  *     switched to UTC, because `CacheStore.set` writes `Date()` (a local-zone string) into every
@@ -30,7 +30,7 @@ import type { GameInfo } from 'common/types'
 import type { SteamGameInfo } from 'common/types/steam'
 import type { FrontendMessages } from 'common/types/ipc'
 import * as expirationAlerts from '../../expirationAlerts'
-import { registerHumbleFlows } from '../../../sidecar/humbleFlowRegistration'
+import { registerOracleHumbleFlows } from './oracleFlows'
 import {
   createIpcRegistry,
   type IpcRegistry
@@ -328,7 +328,7 @@ export async function runFlowCase(options: FlowOptions): Promise<unknown> {
             shown.push(plain(n))
           }
         }
-        registerHumbleFlows({
+        registerOracleHumbleFlows({
           config,
           notifications: notifications as never,
           ipc,

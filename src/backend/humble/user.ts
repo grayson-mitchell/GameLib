@@ -945,7 +945,7 @@ export class HumbleUser {
    * `opts.isMac` overrides the host platform for the cookie-clear window's
    * origin only. Tests pass it so they need no module mock (the
    * backend-di-ceilings jestMock ratchet). The production caller,
-   * the `humbleDisconnect` handler in humbleFlowRegistration.ts,
+   * the `humbleDisconnect` handler (a Rust native send since 94-29),
    * passes nothing, so the real host `isMac` decides.
    */
   async disconnect(opts: { isMac?: boolean } = {}): Promise<void> {

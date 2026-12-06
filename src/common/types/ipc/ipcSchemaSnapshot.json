@@ -1,6 +1,6 @@
 {
   "generatedBy": "meta/genIpcContract.ts",
-  "channelCount": 239,
+  "channelCount": 238,
   "channels": [
     {
       "channel": "abort",
@@ -1993,53 +1993,38 @@
     {
       "channel": "humbleCheckHealth",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "void"
     },
     {
       "channel": "humbleClearOwnershipOverride",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "machineName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "humbleDisconnect",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "void"
     },
     {
       "channel": "humbleGetClaimAnnotations",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "{ [key]: ClaimAnnotation }"
     },
     {
       "channel": "humbleGetGiftedAt",
@@ -2051,13 +2036,9 @@
     {
       "channel": "humbleGetKeys",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "HumbleKey[]"
     },
     {
       "channel": "humbleGetOwnershipOverrides",
@@ -2069,247 +2050,166 @@
     {
       "channel": "humbleGetRevealedKeyValue",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "gamekey": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 256
-              },
-              "machineName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 256
-              }
-            },
-            "required": [
-              "gamekey",
-              "machineName"
-            ],
-            "additionalProperties": false
+      "owner": "native",
+      "args": [
+        {
+          "name": "identity",
+          "type": "{ gamekey, machineName }",
+          "strict": true,
+          "gamekey": {
+            "minLength": 1,
+            "maxLength": 256,
+            "maxLengthUnit": "utf16"
+          },
+          "machineName": {
+            "minLength": 1,
+            "maxLength": 256,
+            "maxLengthUnit": "utf16"
           }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+        }
+      ],
+      "returns": "string | null"
     },
     {
       "channel": "humbleGetSyncState",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "HumbleSyncState"
     },
     {
       "channel": "humbleGetUserInfo",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "HumbleUserData | undefined"
     },
     {
       "channel": "humbleMarkRedeemed",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "gamekey": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 256
-              },
-              "machineName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 256
-              }
-            },
-            "required": [
-              "gamekey",
-              "machineName"
-            ],
-            "additionalProperties": false
+      "owner": "native",
+      "args": [
+        {
+          "name": "identity",
+          "type": "{ gamekey, machineName }",
+          "strict": true,
+          "gamekey": {
+            "minLength": 1,
+            "maxLength": 256,
+            "maxLengthUnit": "utf16"
+          },
+          "machineName": {
+            "minLength": 1,
+            "maxLength": 256,
+            "maxLengthUnit": "utf16"
           }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+        }
+      ],
+      "returns": "RedeemOutcome"
     },
     {
       "channel": "humbleReconnect",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "{ status: 'done' | 'waiting' | 'error' | 'cancelled', username?: string }"
     },
     {
       "channel": "humbleRecordGiftLinkOpened",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "machineName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "humbleRevealKey",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "gamekey": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 256
-              },
-              "machineName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 256
-              }
-            },
-            "required": [
-              "gamekey",
-              "machineName"
-            ],
-            "additionalProperties": false
+      "owner": "native",
+      "args": [
+        {
+          "name": "identity",
+          "type": "{ gamekey, machineName }",
+          "strict": true,
+          "gamekey": {
+            "minLength": 1,
+            "maxLength": 256,
+            "maxLengthUnit": "utf16"
+          },
+          "machineName": {
+            "minLength": 1,
+            "maxLength": 256,
+            "maxLengthUnit": "utf16"
           }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
-    },
-    {
-      "channel": "humbleRunValidation",
-      "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+        }
+      ],
+      "returns": "RevealOutcome"
     },
     {
       "channel": "humbleSetOwnershipOverride",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "machineName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "humbleStartLogin",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "{ status: 'done' | 'waiting' | 'error' | 'cancelled', username?: string }"
     },
     {
       "channel": "humbleStopLogin",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "void"
     },
     {
       "channel": "humbleSync",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "{ status: 'ok' | 'partial' | 'failed' }"
     },
     {
       "channel": "humbleUndoRedeemed",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "gamekey": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 256
-              },
-              "machineName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 256
-              }
-            },
-            "required": [
-              "gamekey",
-              "machineName"
-            ],
-            "additionalProperties": false
+      "owner": "native",
+      "args": [
+        {
+          "name": "identity",
+          "type": "{ gamekey, machineName }",
+          "strict": true,
+          "gamekey": {
+            "minLength": 1,
+            "maxLength": 256,
+            "maxLengthUnit": "utf16"
+          },
+          "machineName": {
+            "minLength": 1,
+            "maxLength": 256,
+            "maxLengthUnit": "utf16"
           }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "importGame",

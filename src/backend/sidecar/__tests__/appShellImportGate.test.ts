@@ -43,7 +43,10 @@ function listTsFiles(dir: string): string[] {
  * pinned with a margin just below the measure so a legitimate merge does not turn the gate red,
  * while a mis-rooted or emptied scan still does. Never lower.
  */
-const SIDECAR_FILES_FLOOR = 45
+// 94-29 (2026-12-07): 45 -> 42. The drop is the deliberate deletion of `humbleFlowRegistration.ts` and
+// `humbleLoginFlowRegistration.ts` (measured files, not a scan miss; the scan reads 44), with the same 2-wide margin
+// of safety left under the measure.
+const SIDECAR_FILES_FLOOR = 42
 const APPSHELL_FILES_FLOOR = 3
 
 describe('appShellImportGate (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-12)', () => {

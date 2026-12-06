@@ -283,11 +283,35 @@ pub(crate) fn get_ownership_overrides(_ctx: Arc<NativeCtx>, args: Vec<Value>) ->
     ))
 }
 
-/// The handlers below are the switch's other half (94-28): one native handler per remaining Humble renderer
-/// channel, decoded and tested but NOT registered. No manifest entry and no router insert names them, so
-/// the TypeScript registrations still own these channels and no channel has two owners; 94-29 registers
-/// every one of them, deletes the TypeScript, and wires the sign-in seam in one commit. Until then they
-/// are called only from this module's tests.
+/// One `rustInvoke` call from the sidecar into a Humble op (D-24, 94-29): the three the sidecar's TypeScript
+/// still needs until Phase 92 (the sign-in probe pass, the view's seed and the post-Steam-refresh recompute).
+/// `dispatch_rust_channel` runs on a short-lived spawned thread, so the crate's synchronous entry point is
+/// right (it refuses a thread inside a runtime). An op before [`install`] answers `<op>:not-ready`; the op
+/// decodes its own arguments strictly, so this validates nothing and logs nothing.
+fn rpc_humble_op(op: &'static str, args: &[Value]) -> Result<Value, String> {
+    let humble = humble_ctx().ok_or_else(|| format!("{op}:not-ready"))?;
+    gamelib_humble::dispatch_sync(op, args, humble)
+}
+
+/// `humble_sign_in_probe`: the boot probe pass's Humble probe. Rust reads the stored session, decides, applies
+/// the verdict and answers `{ outcome, applied }`.
+pub(crate) fn rpc_humble_sign_in_probe(args: &[Value]) -> Result<Value, String> {
+    rpc_humble_op("humble_sign_in_probe", args)
+}
+
+/// `humble_is_logged_in`: whether a Humble user is stored, answered as a boolean (the view's seed).
+pub(crate) fn rpc_humble_is_logged_in(args: &[Value]) -> Result<Value, String> {
+    rpc_humble_op("humble_is_logged_in", args)
+}
+
+/// `humble_recompute_ownership`: re-derives the owned-elsewhere flags after a Steam library refresh.
+pub(crate) fn rpc_humble_recompute_ownership(args: &[Value]) -> Result<Value, String> {
+    rpc_humble_op("humble_recompute_ownership", args)
+}
+
+/// The handlers below are one native handler per remaining Humble renderer channel (94-28 wrote them, 94-29
+/// registered them in `nativeChannels.json` and the router and deleted the TypeScript registrations in the one
+/// commit, so each channel has exactly one owner).
 ///
 /// One channel call, shared by every invoke handler: the channel's decode first (so a bad call is
 /// rejected the same way before and after the context is installed, with the marker and fixed literals,
@@ -295,8 +319,6 @@ pub(crate) fn get_ownership_overrides(_ctx: Arc<NativeCtx>, args: Vec<Value>) ->
 /// registrant like the two 94-13 reads. `humble` is the installed context, passed in so a test drives
 /// this over a real one. The channel names its op and its argument tuple in the crate's
 /// `RENDERER_CHANNELS`, the one table the decode tests also read.
-// Unregistered until 94-29 flips the channels.
-#[cfg_attr(not(test), allow(dead_code))]
 async fn humble_channel(
     humble: Option<Arc<HumbleCtx>>,
     channel: &'static str,
@@ -319,8 +341,6 @@ async fn humble_channel(
 /// One send, run on the send worker's own plain thread: the same decode, then the crate's synchronous
 /// entry point (which refuses a thread inside a runtime). The op's answer is dropped, as a send has no
 /// reply; an error is the fixed text the worker logs by channel only.
-// Unregistered until 94-29 flips the channels.
-#[cfg_attr(not(test), allow(dead_code))]
 fn humble_send(
     humble: Option<Arc<HumbleCtx>>,
     channel: &'static str,
@@ -340,8 +360,6 @@ fn humble_send(
 macro_rules! invoke_handlers {
     ($($(#[$doc:meta])* $name:ident => $channel:literal),+ $(,)?) => {$(
         $(#[$doc])*
-        // Unregistered until 94-29 flips the channels.
-        #[cfg_attr(not(test), allow(dead_code))]
         pub(crate) fn $name(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
             Box::pin(humble_channel(humble_ctx().cloned(), $channel, args))
         }
@@ -383,15 +401,11 @@ invoke_handlers! {
 
 /// The native `humbleDisconnect` send: wipes the session and the login webview's storage. Handler shape
 /// of `run_send_job` (the context, the renderer's arguments).
-// Unregistered until 94-29 flips the channels.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn disconnect(_ctx: &Arc<NativeCtx>, args: Vec<Value>) -> Result<(), String> {
     humble_send(humble_ctx().cloned(), "humbleDisconnect", args)
 }
 
 /// The native `humbleStopLogin` send: the silent cancel when the sign-in route unmounts.
-// Unregistered until 94-29 flips the channels.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn stop_login(_ctx: &Arc<NativeCtx>, args: Vec<Value>) -> Result<(), String> {
     humble_send(humble_ctx().cloned(), "humbleStopLogin", args)
 }
@@ -458,6 +472,24 @@ mod tests {
             Arc::new(RecordingLog::default()),
             Shutdown::new(),
         ))
+    }
+
+    #[test]
+    fn the_three_rpc_ops_answer_not_ready_before_install() {
+        // No test installs the global context (94-29, D-24).
+        assert!(humble_ctx().is_none());
+        assert_eq!(
+            rpc_humble_sign_in_probe(&[json!({"trigger": "boot-probe"})]),
+            Err("humble_sign_in_probe:not-ready".to_string())
+        );
+        assert_eq!(
+            rpc_humble_is_logged_in(&[]),
+            Err("humble_is_logged_in:not-ready".to_string())
+        );
+        assert_eq!(
+            rpc_humble_recompute_ownership(&[]),
+            Err("humble_recompute_ownership:not-ready".to_string())
+        );
     }
 
     #[test]
@@ -686,7 +718,7 @@ mod tests {
         );
     }
 
-    // ---- 94-28: the unregistered handlers for the remaining Humble channels ----
+    // ---- 94-28: the handlers for the remaining Humble channels (registered by 94-29) ----
 
     use gamelib_humble::action::split_recorded;
     use gamelib_humble::secrets::{HumbleSecretSource, HumbleSlot};

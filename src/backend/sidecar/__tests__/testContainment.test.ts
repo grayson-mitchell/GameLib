@@ -930,8 +930,8 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'gameSettingWrite.test.ts',
   'gamelibNamespaceLoad.test.ts',
   'gogPresenceBootWire.test.ts',
-  'humbleFlows.test.ts',
-  'humbleLoginFlows.test.ts',
+  // 94-29: humbleFlows.test.ts and humbleLoginFlows.test.ts are deleted with the two Humble registrations (every Humble
+  // renderer channel is native).
   'humbleSecretStore.test.ts',
   'importGameEngine.test.ts',
   'installFlows.test.ts',

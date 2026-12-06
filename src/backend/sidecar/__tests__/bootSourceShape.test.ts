@@ -207,7 +207,9 @@ describe('66.1 MH-3: registrations take slices', () => {
     // 24 -> 23 (Phase 87 Plan 53): `engineFlowRegistration.ts` is deleted.
     // 23 -> 22 (Phase 89 Plan 15): `steamPollEventRegistration.ts` is deleted.
     // 22 -> 21 (2026-12-04, Phase 90.1 Plan 26): `depotHostRegistration.ts` is deleted.
-    expect(allFiles.length).toBeGreaterThanOrEqual(21)
+    // 21 -> 19 (2026-12-07, Phase 94 Plan 29): `humbleFlowRegistration.ts` and `humbleLoginFlowRegistration.ts` are deleted
+    // (every Humble renderer channel is native); the scan reads 19.
+    expect(allFiles.length).toBeGreaterThanOrEqual(19)
     const offenders: string[] = []
     for (const { name, source } of sources) {
       for (const { clause, path } of valueImports(source)) {

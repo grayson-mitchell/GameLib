@@ -13,6 +13,9 @@ import {
   RUST_HUMBLE_ACTION_CLOSE,
   RUST_HUMBLE_ACTION_OPEN,
   RUST_HUMBLE_ACTION_POST,
+  RUST_HUMBLE_IS_LOGGED_IN,
+  RUST_HUMBLE_RECOMPUTE_OWNERSHIP,
+  RUST_HUMBLE_SIGN_IN_PROBE,
   RUST_HUMBLE_LOGIN_CLEAR_COOKIES,
   RUST_HUMBLE_LOGIN_CLEAR_STORAGE,
   RUST_HUMBLE_LOGIN_CLOSE,
@@ -718,6 +721,15 @@ export const rustInvokeArgs = {
   [RUST_HUMBLE_ACTION_CLOSE]: z
     .tuple([z.object({ sessionId: z.string() }).strict()])
     .meta({ 'x-field-errors': true }),
+  // Phase 94 (94-29, D-24): the sidecar's three remaining Humble calls. The probe names why it reads the stored
+  // session (the read's trigger label); the other two take nothing.
+  [RUST_HUMBLE_SIGN_IN_PROBE]: z.tuple([
+    z
+      .object({ trigger: z.enum(['boot-probe', 'humble-health-check']) })
+      .strict()
+  ]),
+  [RUST_HUMBLE_IS_LOGGED_IN]: z.tuple([]),
+  [RUST_HUMBLE_RECOMPUTE_OWNERSHIP]: z.tuple([]),
   // ---- Store embed
   [RUST_STORE_EMBED_OPEN]: z
     .tuple([

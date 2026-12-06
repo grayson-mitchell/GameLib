@@ -26,11 +26,7 @@
  * 34.3 Plan 06, REQ-34.3-03/-04/-13 — clipboardWriteText/clipboardReadText/
  * copySystemInfoToClipboard, the ONLY consumers of this slice's two new
  * Rust arms), the curated
- * Humble library/sync + key-state channels (`registerHumbleFlows()`,
- * `humbleFlowRegistration.ts` — Phase 34.4 Plans 04+05, REQ-34.4-07;
- * curated-imports `humble/user.ts`/`humble/library.ts` directly, never
- * `humble/ipc_handler.ts`, which also registers the channels Phase 34.4.1
- * owns), the curated in-app store-embed channels (`registerStoreEmbedFlows()`,
+ * in-app store-embed channels (`registerStoreEmbedFlows()`,
  * `storeEmbedFlowRegistration.ts` -- Phase 40 Plan 05, REQ-40-02/REQ-40-05, which also installs
  * the `rustInvoke`-backed `StoreEmbedSeam` implementation via `storeEmbed.set()`). The renderer's
  * store reads (the boot snapshot and the lazy fetch) are answered by the Rust shell from its
@@ -85,8 +81,6 @@ import { registerGameDetailsFlows } from './gameDetailsFlowRegistration'
 import { registerEnrichmentFlows } from './enrichmentFlowRegistration'
 import { registerShellFilesFlows } from './shellFilesFlowRegistration'
 import { registerClipboardFlows } from './clipboardFlowRegistration'
-import { registerHumbleFlows } from './humbleFlowRegistration'
-import { registerHumbleLoginFlows } from './humbleLoginFlowRegistration'
 import { registerLoginWindowSeam } from './loginSeamRegistration'
 import { registerOAuthLoginFlows } from './oauthLoginFlowRegistration'
 import { registerRunnerAuthFlows } from './runnerAuthFlowRegistration'
@@ -96,7 +90,7 @@ import { registerEngineSelectionView } from 'backend/enginewine/selectionView'
 import { registerSteamLibraryMirror } from 'backend/storeManagers/steam/mirror/SteamLibraryMirror'
 import { registerSteamMacArchVerdictListener } from 'backend/storeManagers/steam/mirror/oneWayFrames'
 import { registerSteamSignInChangedListener } from 'backend/storeManagers/steam/session/signInFrames'
-import { registerHumbleSignInChangedListener } from 'backend/humble/signInFrames'
+import { registerHumbleSignInView } from 'backend/humbleshortcuts/humbleSignIn'
 import { registerSteamInstallProgressListener } from 'backend/storeManagers/steam/session/installProgressFrames'
 import {
   registerLaunchManagerHooks,
@@ -178,7 +172,7 @@ export function registerHandlers(deps: {
     notifications: deps.services.host.notifications,
     sendFrontendMessage: deps.services.host.sendFrontendMessage,
     steamSession: deps.services.steamSession,
-    humble: deps.services.humble
+    humble: deps.services.host
   })
   registerSteamAuthFlows({ ...deps.services, ipc })
   registerInstallFlows({ ...deps.services, ipc })
@@ -330,27 +324,10 @@ export function registerHandlers(deps: {
   // Phase 84 plan 84-06: the sidecar serves no logger channel. Every renderer logger channel
   // (logError, logInfo, showLogFileInFolder, getLogContent, uploadLogFile, getUploadedLogFiles,
   // deleteUploadedLogFile) is answered by the Rust native router (nativeChannels.json).
-  // Phase 34.4 Plans 04+05 (REQ-34.4-07): the library/sync + key-state Humble
-  // channels — no ordering constraint relative to the other calls above (own channel
-  // names, no cross-module runtime dependency at registration time), placed
-  // alongside them, before `registerStoreWriteHandlers()`. Every store this module
-  // needs (all 9 Humble stores) is already registered by createStores
-  // — zero new store plumbing.
-  registerHumbleFlows({
-    ipc,
-    humble: deps.services.humble,
-    config: deps.services.config,
-    notifications: deps.services.host.notifications
-  })
-  // Phase 34.4.1 Plan 02 (REQ-34.4.1-02/-03/-04/-05/-13): the browser-auth channels (the
-  // login-window seam they drive is installed by registerLoginWindowSeam, above)
-  // — no ordering constraint relative to the
-  // other calls above (own channel names, no cross-module runtime dependency at
-  // registration time), placed alongside them, before `registerStoreWriteHandlers()`.
-  registerHumbleLoginFlows({
-    ipc,
-    humble: deps.services.humble
-  })
+  // Phase 94 (94-29, D-16): every Humble renderer channel (the library, the key state, the overrides, the
+  // sign-in and the reveal) is a native `humble` channel answered by Rust (nativeChannels.json); the sidecar
+  // registers none of them. The login-window seam they drove is still installed by registerLoginWindowSeam,
+  // above, for the GOG, Epic and Amazon sign-in flows.
   // Phase 34.4.1 Plan 09 (REQ-34.4.1-08): the `oauthCaptureLogin` handle channel, which
   // drives the four OAuth runners' (legendary/gog/nile) redirect capture through the SAME
   // login-window seam registerLoginWindowSeam installed above -- a completely separate concern from
@@ -432,11 +409,9 @@ export function registerHandlers(deps: {
   registerSteamSignInChangedListener(ipc, () =>
     managerDepsFromServices(deps.services)
   )
-  // A Humble sign-in completed or a disconnect finished in Rust (94-28, D-24): the TS sign-in probe state follows through one
-  // ordered frame until 94-29 deletes its owner. Idle until the Humble channels are native.
-  registerHumbleSignInChangedListener(ipc, () =>
-    managerDepsFromServices(deps.services)
-  )
+  // A Humble sign-in completed or a disconnect finished in Rust (94-28, 94-29, D-24): the signed-in view and the TS sign-in
+  // probe state (the fence and the outcome map) follow through one ordered frame until Phase 92 ports the probe pass.
+  registerHumbleSignInView(ipc, deps.services.signInProbe.outcomes)
   // A Rust Steam install's progress (90.1-20, Pitfall 1): re-emitted on the sidecar bus so the download manager's stall
   // watchdog re-arms during a Rust install, until Phase 93 ports the watchdog. Synchronous; no timer or handle.
   registerSteamInstallProgressListener(ipc, () => ({

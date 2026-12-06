@@ -192,7 +192,7 @@ const steamFlowDeps = () => ({
   notifications: createTestHostServices().notifications,
   steamSession: createTestSteamSession(),
   steamInstallRuntime: createTestSteamInstallRuntime(),
-  humble: { library: { recomputeOwnership: () => undefined } },
+  humble: { requestRustInvoke: async () => null },
   launcher: {
     launchEventCallback: (...args: unknown[]) =>
       launchEventCallbackMock(...args)

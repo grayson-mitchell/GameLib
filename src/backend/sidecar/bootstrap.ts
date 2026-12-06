@@ -144,6 +144,7 @@ import gogPresence from '../storeManagers/gog/presence'
 // writers; `pass.ts` is new but only composes modules already resident (the five store users and
 // the online monitor). `pass.ts` imports from `backend/platform` only, never `electron`
 // (electronReachLedger.test.ts).
+import { humbleSignInView } from '../humbleshortcuts/humbleSignIn'
 import { createSignInProbePass } from '../signInProbe/pass'
 import { createSignInProbeOutcomes } from '../signInProbe/outcomes'
 import { createSignInEpochs } from '../signInProbe/sessionEpoch'
@@ -2831,19 +2832,28 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
         // connectivity listener and an unref()'d setImmediate -- so it cannot delay the protocol-URL
         // delivery below. It creates no handle of its own beyond those the pass enumerates in its
         // exit-contract header (every timer unref()'d, spawned children aborted at the bound).
+        //
+        // Phase 94 (94-29, D-24): the pass's Humble arm reads Rust's signed-in flag through the view, so the view is seeded
+        // first: one `humble_is_logged_in` call that never rejects, started here (a boot step is synchronous) and handed to
+        // the pass as `whenReady`, so no request the pass starts runs before the seed settles. It rides the transport's own
+        // bounded (60 s, unref'd) timer and adds no handle of its own.
         const services = requireServices(state)
-        services.signInProbe.pass.start({
-          libraryManagers: services.managers.library,
-          stores: services.stores,
-          appInfo: services.appInfo,
-          aborts: services.aborts,
-          steamUser: services.steamUser,
-          humbleUser: services.humble.user,
-          onlineMonitor: services.onlineMonitor,
-          gogRuntime: services.gogRuntime,
-          paths: services.paths,
-          sendFrontendMessage: services.host.sendFrontendMessage
-        })
+        const seeded = humbleSignInView.seed(services.host.requestRustInvoke)
+        services.signInProbe.pass.start(
+          {
+            libraryManagers: services.managers.library,
+            stores: services.stores,
+            appInfo: services.appInfo,
+            aborts: services.aborts,
+            steamUser: services.steamUser,
+            requestRustInvoke: services.host.requestRustInvoke,
+            onlineMonitor: services.onlineMonitor,
+            gogRuntime: services.gogRuntime,
+            paths: services.paths,
+            sendFrontendMessage: services.host.sendFrontendMessage
+          },
+          { whenReady: seeded }
+        )
       }
     },
     {

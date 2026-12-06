@@ -3,8 +3,10 @@
  * probe pass writes a verdict.
  *
  *   - `expired` latches the store's persisted flag: `legendaryConfigStore`,
- *     `gogConfigStore`, `nileConfigStore` and `humbleConfigStore` take
- *     `expired`; Steam takes `steamConfigStore.credentialsMissing`.
+ *     `gogConfigStore` and `nileConfigStore` take `expired`; Steam takes
+ *     `steamConfigStore.credentialsMissing`. Humble is not here: its verdict is
+ *     Rust's (94-29, D-24), applied by `humble_sign_in_probe`, which also
+ *     pushes the cookie-free `humbleAuthState`.
  *   - `healthy` deletes it.
  *   - `unknown` NEVER writes (P1, 260822-vov): "we could not tell" is not
  *     evidence of a signed-out store.
@@ -20,11 +22,6 @@
  * pass runs cannot be clobbered by it. A source gate in verdict.test.ts pins
  * that for the whole `signInProbe` directory.
  *
- * D-18: Humble's latch lives here now (its library sync never latched, and the
- * renderer health call is removed), so a Humble `latched` or `cleared` still
- * pushes the cookie-free `humbleAuthState` that the expiry toast and the Humble
- * tile react to.
- *
  * Logs one line per call: the store and the result label, nothing else.
  *
  * Sidecar exit contract: synchronous -- store writes and one frame write. No
@@ -32,18 +29,20 @@
  * It is only called after a probe has resolved or been bounded by 49-08's
  * `boundedSignInProbe`.
  */
-import { isStore } from 'common/storeCapabilities'
 import type { SendFrontendMessage } from 'backend/host/frontendMessage'
 import { logInfo, LogPrefix } from 'backend/logger'
 import type { Stores } from 'backend/services/types'
 import type { SignInProbeOutcome, SignInStore } from 'common/signInState'
 import type { SignInEpochs } from './sessionEpoch'
 
+/** The stores whose verdict this module writes: every sign-in store but Humble, whose verdict is Rust's (94-29). */
+export type VerdictStore = Exclude<SignInStore, 'humble'>
+
 /**
- * The store family a verdict reads and writes (66.1, R3). `SignInStore` names are
+ * The store family a verdict reads and writes (66.1, R3). `VerdictStore` names are
  * `Stores` keys, so a caller deciding for one store injects only that family.
  */
-export interface SignInVerdictDeps<S extends SignInStore = SignInStore> {
+export interface SignInVerdictDeps<S extends VerdictStore = VerdictStore> {
   stores: Pick<Stores, S>
   /** The boot's shared epoch fence (D-66.3-13); the verdict only reads it. */
   epochs: Pick<SignInEpochs, 'isCurrent'>
@@ -64,18 +63,17 @@ interface PersistedFlag {
  * `expired` branch of `applySignInVerdict`; `clear` only from the `healthy`
  * branch.
  */
-function flagFor<S extends SignInStore>(
+function flagFor<S extends VerdictStore>(
   deps: SignInVerdictDeps<S>,
   store: S
 ): PersistedFlag {
   // Only `store`'s family is injected for a single-store caller; the lookups
   // below touch nothing else.
-  const stores = deps.stores as Pick<Stores, SignInStore>
-  const accessors: Record<SignInStore, () => PersistedFlag> = {
+  const stores = deps.stores as Pick<Stores, VerdictStore>
+  const accessors: Record<VerdictStore, () => PersistedFlag> = {
     legendary: () => flagOver(stores.legendary.legendaryConfigStore, 'expired'),
     gog: () => flagOver(stores.gog.configStore, 'expired'),
     nile: () => flagOver(stores.nile.configStore, 'expired'),
-    humble: () => flagOver(stores.humble.configStore, 'expired'),
     steam: () => flagOver(stores.steam.configStore, 'credentialsMissing')
   }
   return accessors[store]()
@@ -97,20 +95,7 @@ function flagOver(
   }
 }
 
-/** Display-safe by construction: the same cookie-free shape as before D-18. */
-function pushHumbleAuthState(
-  { stores, sendFrontendMessage }: SignInVerdictDeps<'humble'>,
-  expired: boolean
-): void {
-  const userData = stores.humble.configStore.get_nodefault('userData')
-  sendFrontendMessage('humbleAuthState', {
-    isLoggedIn: true,
-    username: userData?.username,
-    expired
-  })
-}
-
-function decide<S extends SignInStore>(
+function decide<S extends VerdictStore>(
   deps: SignInVerdictDeps<S>,
   store: S,
   outcome: SignInProbeOutcome,
@@ -129,9 +114,6 @@ function decide<S extends SignInStore>(
       return 'unchanged'
     }
     flag.latch()
-    if (isStore(store, 'humble')) {
-      pushHumbleAuthState(deps as unknown as SignInVerdictDeps<'humble'>, true)
-    }
     return 'latched'
   }
 
@@ -140,13 +122,10 @@ function decide<S extends SignInStore>(
     return 'unchanged'
   }
   flag.clear()
-  if (isStore(store, 'humble')) {
-    pushHumbleAuthState(deps as unknown as SignInVerdictDeps<'humble'>, false)
-  }
   return 'cleared'
 }
 
-export function applySignInVerdict<S extends SignInStore>(
+export function applySignInVerdict<S extends VerdictStore>(
   deps: SignInVerdictDeps<S>,
   store: S,
   outcome: SignInProbeOutcome,

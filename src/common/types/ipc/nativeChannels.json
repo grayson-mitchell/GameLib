@@ -2129,6 +2129,605 @@
       "valid": [[]],
       "invalid": [[1], ["x"]]
     },
+    "humbleGetUserInfo": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [],
+      "returns": "HumbleUserData | undefined",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "humbleCheckHealth": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "humbleSync": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [],
+      "returns": "{ status: 'ok' | 'partial' | 'failed' }",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "humbleGetKeys": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [],
+      "returns": "HumbleKey[]",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "humbleGetSyncState": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [],
+      "returns": "HumbleSyncState",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "humbleGetClaimAnnotations": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [],
+      "returns": "{ [key]: ClaimAnnotation }",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "humbleStartLogin": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [],
+      "returns": "{ status: 'done' | 'waiting' | 'error' | 'cancelled', username?: string }",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "humbleReconnect": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [],
+      "returns": "{ status: 'done' | 'waiting' | 'error' | 'cancelled', username?: string }",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "humbleSetOwnershipOverride": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [
+        {
+          "name": "machineName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        ["cactus_steam"],
+        ["café_game"],
+        [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ]
+      ],
+      "invalid": [
+        [],
+        ["a", "b"],
+        [""],
+        [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ],
+        [1],
+        [null],
+        [
+          {
+            "machineName": "m"
+          }
+        ],
+        [["m"]]
+      ]
+    },
+    "humbleClearOwnershipOverride": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [
+        {
+          "name": "machineName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        ["cactus_steam"],
+        ["café_game"],
+        [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ]
+      ],
+      "invalid": [
+        [],
+        ["a", "b"],
+        [""],
+        [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ],
+        [1],
+        [null],
+        [
+          {
+            "machineName": "m"
+          }
+        ],
+        [["m"]]
+      ]
+    },
+    "humbleRecordGiftLinkOpened": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [
+        {
+          "name": "machineName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        ["cactus_steam"],
+        ["café_game"],
+        [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ]
+      ],
+      "invalid": [
+        [],
+        ["a", "b"],
+        [""],
+        [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ],
+        [1],
+        [null],
+        [
+          {
+            "machineName": "m"
+          }
+        ],
+        [["m"]]
+      ]
+    },
+    "humbleMarkRedeemed": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [
+        {
+          "name": "identity",
+          "type": "{ gamekey, machineName }",
+          "strict": true,
+          "gamekey": {
+            "minLength": 1,
+            "maxLength": 256,
+            "maxLengthUnit": "utf16"
+          },
+          "machineName": {
+            "minLength": 1,
+            "maxLength": 256,
+            "maxLengthUnit": "utf16"
+          }
+        }
+      ],
+      "returns": "RedeemOutcome",
+      "valid": [
+        [
+          {
+            "gamekey": "GK1",
+            "machineName": "cactus_steam"
+          }
+        ],
+        [
+          {
+            "machineName": "m",
+            "gamekey": "g"
+          }
+        ]
+      ],
+      "invalid": [
+        [],
+        [
+          {
+            "gamekey": "g",
+            "machineName": "m"
+          },
+          1
+        ],
+        ["g"],
+        [null],
+        [["g", "m"]],
+        [
+          {
+            "gamekey": "g",
+            "machineName": "m",
+            "extra": 1
+          }
+        ],
+        [
+          {
+            "gamekey": "g"
+          }
+        ],
+        [
+          {
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": 1,
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": "g",
+            "machineName": null
+          }
+        ],
+        [
+          {
+            "gamekey": "",
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": "g",
+            "machineName": ""
+          }
+        ],
+        [
+          {
+            "gamekey": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": "g",
+            "machineName": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        ]
+      ]
+    },
+    "humbleUndoRedeemed": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [
+        {
+          "name": "identity",
+          "type": "{ gamekey, machineName }",
+          "strict": true,
+          "gamekey": {
+            "minLength": 1,
+            "maxLength": 256,
+            "maxLengthUnit": "utf16"
+          },
+          "machineName": {
+            "minLength": 1,
+            "maxLength": 256,
+            "maxLengthUnit": "utf16"
+          }
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        [
+          {
+            "gamekey": "GK1",
+            "machineName": "cactus_steam"
+          }
+        ],
+        [
+          {
+            "machineName": "m",
+            "gamekey": "g"
+          }
+        ]
+      ],
+      "invalid": [
+        [],
+        [
+          {
+            "gamekey": "g",
+            "machineName": "m"
+          },
+          1
+        ],
+        ["g"],
+        [null],
+        [["g", "m"]],
+        [
+          {
+            "gamekey": "g",
+            "machineName": "m",
+            "extra": 1
+          }
+        ],
+        [
+          {
+            "gamekey": "g"
+          }
+        ],
+        [
+          {
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": 1,
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": "g",
+            "machineName": null
+          }
+        ],
+        [
+          {
+            "gamekey": "",
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": "g",
+            "machineName": ""
+          }
+        ],
+        [
+          {
+            "gamekey": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": "g",
+            "machineName": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        ]
+      ]
+    },
+    "humbleGetRevealedKeyValue": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [
+        {
+          "name": "identity",
+          "type": "{ gamekey, machineName }",
+          "strict": true,
+          "gamekey": {
+            "minLength": 1,
+            "maxLength": 256,
+            "maxLengthUnit": "utf16"
+          },
+          "machineName": {
+            "minLength": 1,
+            "maxLength": 256,
+            "maxLengthUnit": "utf16"
+          }
+        }
+      ],
+      "returns": "string | null",
+      "valid": [
+        [
+          {
+            "gamekey": "GK1",
+            "machineName": "cactus_steam"
+          }
+        ],
+        [
+          {
+            "machineName": "m",
+            "gamekey": "g"
+          }
+        ]
+      ],
+      "invalid": [
+        [],
+        [
+          {
+            "gamekey": "g",
+            "machineName": "m"
+          },
+          1
+        ],
+        ["g"],
+        [null],
+        [["g", "m"]],
+        [
+          {
+            "gamekey": "g",
+            "machineName": "m",
+            "extra": 1
+          }
+        ],
+        [
+          {
+            "gamekey": "g"
+          }
+        ],
+        [
+          {
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": 1,
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": "g",
+            "machineName": null
+          }
+        ],
+        [
+          {
+            "gamekey": "",
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": "g",
+            "machineName": ""
+          }
+        ],
+        [
+          {
+            "gamekey": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": "g",
+            "machineName": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        ]
+      ]
+    },
+    "humbleRevealKey": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [
+        {
+          "name": "identity",
+          "type": "{ gamekey, machineName }",
+          "strict": true,
+          "gamekey": {
+            "minLength": 1,
+            "maxLength": 256,
+            "maxLengthUnit": "utf16"
+          },
+          "machineName": {
+            "minLength": 1,
+            "maxLength": 256,
+            "maxLengthUnit": "utf16"
+          }
+        }
+      ],
+      "returns": "RevealOutcome",
+      "valid": [
+        [
+          {
+            "gamekey": "GK1",
+            "machineName": "cactus_steam"
+          }
+        ],
+        [
+          {
+            "machineName": "m",
+            "gamekey": "g"
+          }
+        ]
+      ],
+      "invalid": [
+        [],
+        [
+          {
+            "gamekey": "g",
+            "machineName": "m"
+          },
+          1
+        ],
+        ["g"],
+        [null],
+        [["g", "m"]],
+        [
+          {
+            "gamekey": "g",
+            "machineName": "m",
+            "extra": 1
+          }
+        ],
+        [
+          {
+            "gamekey": "g"
+          }
+        ],
+        [
+          {
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": 1,
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": "g",
+            "machineName": null
+          }
+        ],
+        [
+          {
+            "gamekey": "",
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": "g",
+            "machineName": ""
+          }
+        ],
+        [
+          {
+            "gamekey": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": "g",
+            "machineName": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        ]
+      ]
+    },
+    "humbleDisconnect": {
+      "kind": "send",
+      "slice": "humble",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [true], [{}]]
+    },
+    "humbleStopLogin": {
+      "kind": "send",
+      "slice": "humble",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [true], [{}]]
+    },
     "steamStartQR": {
       "kind": "invoke",
       "slice": "steamsvc",

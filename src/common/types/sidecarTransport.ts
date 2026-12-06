@@ -2035,6 +2035,24 @@ export const RUST_HUMBLE_ACTION_POST = 'humble_action_post' as const
 export const RUST_HUMBLE_ACTION_CLOSE = 'humble_action_close' as const
 
 /**
+ * Phase 94 (94-29, D-24): the sidecar's three remaining Humble calls, served by `gamelib-humble` (the renderer's
+ * Humble channels are native and never reach the sidecar).
+ *
+ * - `humble_sign_in_probe`: `[{ trigger: 'boot-probe' | 'humble-health-check' }]`. Rust captures its sign-in epoch,
+ *   reads the stored session, decides and APPLIES the verdict to the Humble config store, then resolves
+ *   `{ outcome: 'healthy' | 'expired' | 'unknown', applied: boolean }` (`applied` is false when a sign-in or a
+ *   sign-out landed while the probe ran). The one caller is `probeHumbleSignIn` (`humbleshortcuts/humbleSignIn.ts`).
+ * - `humble_is_logged_in`: no args. Resolves a boolean: whether a Humble user is stored. The one caller seeds the
+ *   sign-in view at boot (`seedHumbleSignInView`).
+ * - `humble_recompute_ownership`: no args. Resolves `null`: re-derives which Humble keys the user already owns on
+ *   Steam. The one caller is `recomputeHumbleOwnership` (`humbleshortcuts/humbleOwnership.ts`), after a Steam refresh.
+ */
+export const RUST_HUMBLE_SIGN_IN_PROBE = 'humble_sign_in_probe' as const
+export const RUST_HUMBLE_IS_LOGGED_IN = 'humble_is_logged_in' as const
+export const RUST_HUMBLE_RECOMPUTE_OWNERSHIP =
+  'humble_recompute_ownership' as const
+
+/**
  * Rust-side channel names for the in-app store embed (Phase 40 Plan 02 shipped the first five;
  * Plan 05, D-01/D-03/D-17/D-18/D-21/D-22/D-25/D-29, defines the full set here — including the
  * four navigation arms plan `40-07` implements — so that plan never has to edit this file and
@@ -2141,6 +2159,9 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_HUMBLE_ACTION_OPEN,
   RUST_HUMBLE_ACTION_POST,
   RUST_HUMBLE_ACTION_CLOSE,
+  RUST_HUMBLE_SIGN_IN_PROBE,
+  RUST_HUMBLE_IS_LOGGED_IN,
+  RUST_HUMBLE_RECOMPUTE_OWNERSHIP,
   RUST_STORE_EMBED_OPEN,
   RUST_STORE_EMBED_SET_BOUNDS,
   RUST_STORE_EMBED_HIDE,
