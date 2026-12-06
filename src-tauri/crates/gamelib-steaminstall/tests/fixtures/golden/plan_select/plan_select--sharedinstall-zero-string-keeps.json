@@ -1,6 +1,6 @@
 {
   "family": "plan_select",
-  "case": "plan_select--sharedinstall-zero-string-skips",
+  "case": "plan_select--sharedinstall-zero-string-keeps",
   "tag": "refresh-during-install",
   "platform": "darwin",
   "seed": {
@@ -60,6 +60,12 @@
         "baseAppId": "100"
       },
       "result": [
+        {
+          "id": "271",
+          "manifest": "9000000000000000271",
+          "size": 271,
+          "ownerAppId": "100"
+        },
         {
           "id": "272",
           "manifest": "9000000000000000272",

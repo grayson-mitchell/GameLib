@@ -77,7 +77,7 @@ const PLAN_SELECT_CASE_IDS: readonly string[] = [
   'plan_select--select-depots-disabled-opt-in',
   'plan_select--select-depots-non-numeric-keys',
   'plan_select--select-depots-numeric-order',
-  'plan_select--sharedinstall-zero-string-skips',
+  'plan_select--sharedinstall-zero-string-keeps',
   'plan_select--steamdeck'
 ]
 

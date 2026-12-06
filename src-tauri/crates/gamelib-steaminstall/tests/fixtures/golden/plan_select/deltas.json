@@ -1,0 +1,3 @@
+{
+  "plan_select--sharedinstall-zero-string-keeps": "90.3-02 (todo 14). Renamed from plan_select--sharedinstall-zero-string-skips because the depot is now kept. `sharedinstall` is read as a flag: only \"1\", 1 or true mark a shared redistributable, so depot 271 (sharedinstall: \"0\") is selected along with 272 (0) and 273 (absent). The recorded TypeScript read it truthy and skipped the \"0\" string depot, which Steam writes for \"not shared\"."
+}

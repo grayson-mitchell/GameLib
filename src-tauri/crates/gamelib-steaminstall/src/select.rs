@@ -13,8 +13,9 @@
 //! VDF order (the steamcm result's `depotOrder`) is a separate fact the TypeScript only recorded
 //! (`appinfoOrder.ts`); [`AppinfoOrder`] holds it, and selection does not use it, as the TypeScript did not.
 //!
-//! The values PICS carries are loosely typed (a flag is `"1"`, `1` or `true`; `sharedinstall: "0"` is
-//! truthy), and the TypeScript read them with JavaScript coercion. `js` reproduces the coercions the
+//! The values PICS carries are loosely typed (a flag is `"1"`, `1` or `true`; `"0"`, `0` and `false` are
+//! not set, and `sharedinstall` is read as a flag, 90.3-02), and the TypeScript read the rest with
+//! JavaScript coercion. `js` reproduces the coercions the
 //! recorded rules depend on, so each rule here reads the same way the TypeScript line it ports reads.
 //!
 //! Every depot GID stays a string end to end (T-21-04). Log lines name app and depot ids, gids, sizes
@@ -403,6 +404,16 @@ fn entry_size(entry: Option<&Value>) -> f64 {
 }
 
 /// `String(cfg).split(',').includes(want)`.
+/// Whether PICS marks `depot` a shared redistributable: `sharedinstall` is a flag, set only by `"1"`,
+/// `1` or `true` (the `steamdeck` flag reads the same way). A truthy read selected nothing for a depot
+/// that said `"0"`, which Steam writes for "not shared" (90.3-02, todo 14).
+fn is_shared_install(depot: &Value) -> bool {
+    match js::prop(Some(depot), "sharedinstall") {
+        Some(Value::Bool(set)) => *set,
+        value => js::to_string(value) == "1",
+    }
+}
+
 fn list_includes(value: Option<&Value>, want: &str) -> bool {
     js::to_string(value).split(',').any(|part| part == want)
 }
@@ -436,7 +447,7 @@ pub fn select_depots(
             continue;
         }
 
-        if js::truthy(js::prop(Some(depot), "sharedinstall")) {
+        if is_shared_install(depot) {
             log::info!("Steam depot selection: skipped depot {id} (sharedinstall: shared redistributable, mounted from its parent app)");
             continue;
         }
@@ -804,6 +815,22 @@ mod tests {
 
     fn depot(gid: &str, size: u64) -> Value {
         json!({ "manifests": { "public": { "gid": gid, "size": size } } })
+    }
+
+    #[test]
+    fn sharedinstall_is_a_flag_not_a_truthy_string() {
+        for (spelling, shared) in [
+            (json!("1"), true),
+            (json!(1), true),
+            (json!(true), true),
+            (json!("0"), false),
+            (json!(0), false),
+            (json!(false), false),
+        ] {
+            let depot = json!({ "sharedinstall": spelling });
+            assert_eq!(is_shared_install(&depot), shared, "{spelling}");
+        }
+        assert!(!is_shared_install(&json!({})), "absent is not shared");
     }
 
     #[test]
