@@ -352,8 +352,36 @@ fn every_cancel_delete_case_does_what_the_typescript_did() {
         }
     }
     assert!(failed.is_empty(), "{}", failed.join("\n"));
-    assert_eq!(compared, 20, "three deletes and seventeen refusals");
-    assert_eq!(refusals, 17);
+    assert_eq!(compared, 20, "two deletes and eighteen refusals");
+    assert_eq!(refusals, 18);
+}
+
+/// 90.3 (todo 8, T-75-55 tightened): a conflict scan that cannot run refuses the whole delete before
+/// anything is removed, so the manifest, its `.tmp`, the breadcrumb and the partial tree all stay and the
+/// partial install stays resumable and visible.
+#[test]
+fn a_failed_conflict_scan_refuses_the_whole_delete_and_keeps_the_breadcrumb() {
+    let (cases, _) = load_family("resume_cancel").expect("golden/resume_cancel loads");
+    let case = case(
+        &cases,
+        "resume_cancel--cancel-delete-conflict-check-failed-keeps-tree",
+    );
+    let step = &case.steps()[0];
+    assert_eq!(
+        step.result(),
+        &json!({ "status": "refused", "reason": "conflict check failed" })
+    );
+    assert!(step.files_removed().is_empty(), "nothing is removed");
+    assert!(
+        step.rust()
+            .iter()
+            .all(|c| c["channel"] != "steamlib_resume"),
+        "the breadcrumb is not cleared"
+    );
+    assert!(step.emits().is_empty(), "no progress frame is sent");
+
+    let problems = replay(case);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
 #[test]

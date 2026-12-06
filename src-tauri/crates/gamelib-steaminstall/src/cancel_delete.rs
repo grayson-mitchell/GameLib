@@ -39,9 +39,6 @@ pub const CANCEL_DELETE_POLL_MS: u64 = 100;
 /// How long it waits for that install to settle before refusing.
 pub const CANCEL_DELETE_TIMEOUT_MS: u64 = 60_000;
 
-/// The conflict the TS put in place of a manifest scan that could not run (T-75-55).
-const UNKNOWN_CONFLICT: &str = "<unknown>";
-
 /// What [`delete_cancelled_install`] takes: the golden `deleteCancelledSteamInstall` op's `input`
 /// (`appId`), plus what only the shell knows, as an uninstall takes it (`RemovalInputs`): the
 /// cross-store known installs with their titles (`None` is "could not be read", which gamelib-safety
@@ -381,8 +378,11 @@ pub fn delete_cancelled_install(
             .iter()
             .map(|id| crate::select::js::to_string(Some(id)))
             .collect(),
-        // T-75-55: a failed scan must not read as "no conflict".
-        _ => vec![UNKNOWN_CONFLICT.to_string()],
+        // T-75-55, tightened by 90.3 (todo 8): a scan that cannot run must not read as "no conflict",
+        // and it must not delete anything either. The TS turned it into a shared-folder keep, which still
+        // removed the manifest and the breadcrumb and left the partial tree untracked and invisible. Now
+        // the whole delete is refused before anything is removed, so the partial stays resumable.
+        _ => return refuse(app_id, "conflict check failed"),
     };
 
     let title = entry

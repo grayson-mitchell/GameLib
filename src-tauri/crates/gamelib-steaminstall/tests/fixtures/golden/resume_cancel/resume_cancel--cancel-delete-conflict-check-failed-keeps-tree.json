@@ -99,8 +99,8 @@
         "appId": "100"
       },
       "result": {
-        "status": "deleted",
-        "keptSharedDirectory": true
+        "status": "refused",
+        "reason": "conflict check failed"
       },
       "rust": [
         {
@@ -113,72 +113,15 @@
             }
           ],
           "reject": "steampoll unavailable"
-        },
-        {
-          "channel": "steamlib_resume",
-          "args": [
-            {
-              "appId": "100",
-              "op": "clear"
-            }
-          ],
-          "reply": {
-            "rev": 1001,
-            "entry": {
-              "app_name": "100",
-              "art_cover": "",
-              "art_square": "",
-              "install": {
-                "steamResumePending": false
-              },
-              "is_installed": false,
-              "title": "Oracle Game",
-              "canRunOffline": true,
-              "runner": "steam"
-            }
-          }
         }
       ],
-      "emits": [
-        {
-          "channel": "progressUpdate",
-          "args": [
-            {
-              "appName": "100",
-              "runner": "steam",
-              "status": "done",
-              "progress": {
-                "percent": 0,
-                "bytes": "0.00MB",
-                "eta": ""
-              }
-            }
-          ]
-        }
-      ],
-      "bus": [
-        {
-          "event": "progressUpdate-100",
-          "payload": {
-            "appName": "100",
-            "runner": "steam",
-            "status": "done",
-            "progress": {
-              "percent": 0,
-              "bytes": "0.00MB",
-              "eta": ""
-            }
-          }
-        }
-      ],
+      "emits": [],
+      "bus": [],
       "opens": [],
       "spawns": [],
       "files": {
         "created": [],
-        "removed": [
-          "<HOME>/Library/Application Support/Steam/steamapps/appmanifest_100.acf",
-          "<HOME>/Library/Application Support/Steam/steamapps/appmanifest_100.acf.tmp"
-        ]
+        "removed": []
       },
       "atMs": 0
     }
