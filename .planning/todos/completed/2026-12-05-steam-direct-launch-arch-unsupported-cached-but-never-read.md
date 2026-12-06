@@ -7,6 +7,7 @@ files:
 severity: minor
 platform: any
 ready: code
+status: "DROPPED 2026-12-06. Accepted quirk: the v4 cache write for an arch-unsupported verdict is dead but harmless; the verdict is recomputed each launch. Revisit only if that recompute shows up as a cost."
 ---
 
 ## Problem

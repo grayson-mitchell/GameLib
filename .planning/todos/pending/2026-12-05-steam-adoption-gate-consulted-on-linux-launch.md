@@ -17,6 +17,8 @@ The adoption gate exists for Mac Steam, but the Linux launch path calls it too; 
 
 Source: 90.2-01 quirk 8; case `route--launch-native-off-mac`. Filed by 90.2-27 (D-18: quirks are filed, never fixed in the port).
 
+**Merged 2026-12-06:** this todo also covers the full Play path on Windows (route quirk 8 extended; the todo `launch-adoption-gate-consulted-on-windows-and-linux` is closed into this one). One fix: gate the adoption check on macOS in the Play op.
+
 ## Fix
 
 Skip the adoption gate off macOS in the Play op, and re-record the off-Mac launch cases (this one, `launch--windows-native-launch-dialog`, `launch--linux-native-rungameid`).

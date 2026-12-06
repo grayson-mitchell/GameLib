@@ -8,6 +8,7 @@ files:
 severity: minor
 platform: any
 ready: code
+status: "MERGED 2026-12-06 into 2026-12-05-steam-adoption-gate-consulted-on-linux-launch.md (same fix: gate the adoption check on macOS in the Play op)."
 ---
 
 ## Problem
