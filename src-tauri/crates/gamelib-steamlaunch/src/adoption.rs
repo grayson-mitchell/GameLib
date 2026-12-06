@@ -777,9 +777,53 @@ fn clear_record(ctx: &LaunchCtx, app_id: &str) {
     }
 }
 
-/// `clearAndUnwatchPendingAdoption`: clears the record, drops its signed-in note, pushes the page status
-/// (the note goes away on its own) and unwatches it (a failure is logged).
-pub fn clear_and_unwatch(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str) {
+/// Why a pending-adoption record was cleared: one cause per call site of [`clear_and_unwatch`] (90.2-33,
+/// G-90.2-4-ADOPT: a record vanished live and the log could not say which path took it). The word is what
+/// gamelib.log carries; it names a path, never an account or a token.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClearCause {
+    /// The adoption watch reported `adopted` ([`on_adoption_state`]).
+    AdoptedByWatch,
+    /// The boot re-watch found the record's manifest gone ([`boot_rewatch`], T-81-07).
+    ManifestGoneAtBoot,
+    /// Restart Steam now relaunched Steam ([`restart_now`]).
+    RestartNowRelaunched,
+    /// Play's decision cleared the record: Steam adopted it, or is not running, or is a new Steam, or
+    /// rewrote the ACF ([`play_gate`]).
+    PlayFoundAdopted,
+    /// Play restarted Steam and relaunched the game ([`play_gate`]).
+    PlayRelaunched,
+    /// Steam adopted the install through InstallApp at install end ([`adoption_tail`]).
+    InstallAppAdopted,
+    /// Steam had already adopted the install at install end ([`adoption_tail`]).
+    AdoptedAtInstallEnd,
+    /// Steam was not running (or its probe failed) at install end, so a stale record is dropped
+    /// ([`adoption_tail`]).
+    SteamNotRunningAtInstallEnd,
+}
+
+impl ClearCause {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ClearCause::AdoptedByWatch => "adopted-by-watch",
+            ClearCause::ManifestGoneAtBoot => "manifest-gone-at-boot",
+            ClearCause::RestartNowRelaunched => "restart-now-relaunched",
+            ClearCause::PlayFoundAdopted => "play-found-adopted",
+            ClearCause::PlayRelaunched => "play-relaunched",
+            ClearCause::InstallAppAdopted => "installapp-adopted",
+            ClearCause::AdoptedAtInstallEnd => "adopted-at-install-end",
+            ClearCause::SteamNotRunningAtInstallEnd => "steam-not-running-at-install-end",
+        }
+    }
+}
+
+/// `clearAndUnwatchPendingAdoption`: says why (INFO, `cause`), clears the record, drops its signed-in note,
+/// pushes the page status (the note goes away on its own) and unwatches it (a failure is logged).
+pub fn clear_and_unwatch(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str, cause: ClearCause) {
+    log::info!(
+        "[Steam] pending adoption for {app_id} cleared: {}",
+        cause.as_str()
+    );
     clear_record(ctx, app_id);
     host.state.forget_signed_in(app_id);
     push_status(ctx, host, app_id);
@@ -850,7 +894,7 @@ pub fn on_adoption_state(ctx: &LaunchCtx, host: &AdoptionHost, payload: &Value) 
         _ => return,
     };
     if adopted {
-        clear_and_unwatch(ctx, host, app_id);
+        clear_and_unwatch(ctx, host, app_id, ClearCause::AdoptedByWatch);
         log::info!("steamAdoptionState appId={app_id} adopted");
     } else {
         note_signed_in(ctx, host, app_id, signed_in);
@@ -876,7 +920,7 @@ pub fn boot_rewatch(ctx: &LaunchCtx, host: &AdoptionHost) -> usize {
             continue;
         };
         if ctx.files.stat(Path::new(&record.manifest_path)).is_none() {
-            clear_and_unwatch(ctx, host, &app_id);
+            clear_and_unwatch(ctx, host, &app_id, ClearCause::ManifestGoneAtBoot);
             continue;
         }
         if watch_record(ctx, &app_id, &record) {
@@ -1378,7 +1422,7 @@ fn run_restart_now(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str) -> Restar
     }
     let outcome = restart_steam(ctx, host, app_id, true, &Relaunch::OpenMain);
     if outcome == RestartResult::Relaunched {
-        clear_and_unwatch(ctx, host, app_id);
+        clear_and_unwatch(ctx, host, app_id, ClearCause::RestartNowRelaunched);
         return RestartNowOutcome::Relaunched;
     }
     let Some(refusal) = Refusal::of(outcome) else {
@@ -1504,7 +1548,7 @@ pub fn play_gate(
     );
     match decision {
         PlayDecision::ClearAndLaunch => {
-            clear_and_unwatch(ctx, host, app_id);
+            clear_and_unwatch(ctx, host, app_id, ClearCause::PlayFoundAdopted);
             PlayGate::Proceed
         }
         PlayDecision::Unknown => {
@@ -1532,7 +1576,7 @@ pub fn play_gate(
             let url = format!("steam://rungameid/{app_id}");
             let outcome = restart_steam(ctx, host, app_id, true, &Relaunch::RunGame(url));
             if outcome == RestartResult::Relaunched {
-                clear_and_unwatch(ctx, host, app_id);
+                clear_and_unwatch(ctx, host, app_id, ClearCause::PlayRelaunched);
                 return PlayGate::Launched;
             }
             let Some(refusal) = Refusal::of(outcome) else {
@@ -1602,7 +1646,7 @@ pub fn adoption_tail(
         match install_app_ok(&reply) {
             Ok(()) => {
                 steam_adopted = true;
-                clear_and_unwatch(ctx, host, app_id);
+                clear_and_unwatch(ctx, host, app_id, ClearCause::InstallAppAdopted);
                 log::info!(
                     "SteamGame: Steam adopted appId {app_id} via InstallApp without a restart"
                 );
@@ -1629,7 +1673,7 @@ pub fn adoption_tail(
                 );
                 if reading.as_ref().is_some_and(|r| r.adopted) {
                     steam_adopted = true;
-                    clear_and_unwatch(ctx, host, app_id);
+                    clear_and_unwatch(ctx, host, app_id, ClearCause::AdoptedAtInstallEnd);
                     log::info!(
                         "SteamGame: Steam already adopted appId {app_id} at install end; no restart-on-Play record"
                     );
@@ -1645,7 +1689,7 @@ pub fn adoption_tail(
             ),
         }
     } else {
-        clear_and_unwatch(ctx, host, app_id);
+        clear_and_unwatch(ctx, host, app_id, ClearCause::SteamNotRunningAtInstallEnd);
     }
     steam_adopted
 }
