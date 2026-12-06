@@ -1,9 +1,10 @@
 ---
 created: 2026-12-03T22:00:00.000Z
-title: "Steam bridge relaunch after a probe, one gap left (DRM-mode gap fixed and the silent fast exit now notified, 2026-12-06): a built-in-engine (fallback) launch after the probe is unchecked"
+title: "Steam bridge relaunch after a probe: all three gaps resolved 2026-12-06 (DRM-mode stop, built-in-engine fallback stop, silent fast exit notified)"
 area: steam
+status: "RESOLVED 2026-12-06. Item 1 fixed in b0f4e08ee (debug steam-drm-relaunch-same-boot), item 2 fixed in 7806116fd (debug steam-fallback-engine-relaunch), item 3 in quick 261206-cqj (ace985bfd, 75819723a)."
 files:
-  - src/backend/storeManagers/steam/gameLaunchOverlay.ts (prepareTcpOverlay: the `!fallbackEngine` stock stop; item 2 is the fallback branch it skips)
+  - src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts (prepareTcpOverlay, moved here from gameLaunchOverlay.ts by 90.2-16: the stock stop, now `probeStartedStockServer`; item 2, FIXED in 7806116fd; listed for reference only)
   - src/backend/storeManagers/steam/bottleProcessMonitor.ts (the silent 'launcher exited before any game process matched' stop, ~line 620; item 3, RESOLVED in quick 261206-cqj; listed for reference only)
   - src/backend/storeManagers/steam/gameBridgeWineLaunch.ts (item 3 fix: reportExitedBeforeStartIfDue, called from the monitor's onStopped; reference only)
   - src/backend/storeManagers/steam/bridge/drm/drmLaunchSetup.ts (item 1, FIXED in b0f4e08ee; listed for reference only)
@@ -21,8 +22,8 @@ WINEMSYNC=1 (the macOS default) that meets that server exits 1 at once. `prepare
 when the overlay runner changed, which is true for launch 1 of a boot and false afterwards (the registry entry outlives
 the game). The fix stops the stock wineserver on every CrossOver launch there.
 
-Three related gaps were left alone on purpose. None is reproduced. Items 1 and 3 are resolved (2026-12-06); item 2
-remains open.
+Three related gaps were left alone on purpose. All three are resolved (2026-12-06): items 1 and 3 earlier that day, item 2
+by debug session `steam-fallback-engine-relaunch`. Items 1 and 2 were reproduced or measured only partly (see each).
 
 ### 1. DRM-mode relaunch: RESOLVED 2026-12-06
 
@@ -38,12 +39,37 @@ Live-confirmed 2026-12-06 on Grim Dawn (219990): the same-boot relaunch logged t
 matched `grim dawn.exe`, and never logged `launcher exited before any game process matched`. Caveat: there was no
 pre-fix live repro, so that the relaunch failed before the fix rests on the code reading plus the Gothic Remake twin.
 
-### 2. Built-in-engine (fallback) launches after a probe
+### 2. Built-in-engine (fallback) launches after a probe: RESOLVED 2026-12-06
 
-The fix skips the stop when the selection is a fallback (Wine-Staging) engine, and a unit test pins that no CrossOver
-session end happens there. The probe still runs first, so its CrossOver wineserver lingers about 3 s while a Staging
-client starts. Not checked whether a Staging client is hurt by that (a different wine build normally refuses a foreign
-wineserver rather than joining it). Needs one live relaunch on a Staging-engine title.
+Debug session `steam-fallback-engine-relaunch` (`.planning/debug/resolved/steam-fallback-engine-relaunch.md`), fix commit
+`7806116fd`. The item as first written assumed an engine OVERRIDE to the built-in engine put the probe's CrossOver
+wineserver in front of the Staging client. That is false: `decide_launch_engine` returns before any probe for a `pinned:`
+or `wine-manager:` override, so there is no probe and no CrossOver server. The real case is an AUTOMATIC fallback, where the
+pre-flight said `cx-expired`, `cx-broken` or `cx-inconclusive` and the engine is the built-in one because of that verdict.
+There the stock `wine --demo-status` probe re-runs on every launch and boots the bottle's CrossOver wineserver, which lingers
+about 3.2 s after the probe wrapper exits (about 1.2 s past GameLib's runner returning). The Staging client in the same
+prefix then exits 1 within 0.05 s with `wine client error:0: version mismatch 1809/965` (CrossOver server 965, Staging 1809):
+a different wine build DOES refuse a foreign server, and the refusal IS a fast exit, the "launcher exited before any game
+process matched" shape. Launch 1 of a fallback is covered by the engine switch's `kill_previous` (marker crossover ->
+pinned); a relaunch has the marker already on the pin, so nothing stopped the server, and the `!fallbackEngine` skip in
+`prepareTcpOverlay` added none. Reproduced by hand with the real CrossOver 26.3 probe and the pinned Staging 11.20 client on
+an APFS clone of a real bottle (rc 1 at 0/1/2/3.5 s after the probe, rc 0 at 5 s and 7 s, and rc 0 after the stock
+`wineserver -k`).
+
+The fix stops the stock wineserver whenever the probe ran on this launch and the launch is not on CrossOver
+(`probeStartedStockServer` in `launchOverlay.ts`: every CrossOver launch, plus a built-in engine whose reason is not
+`override` or `cx-missing`), the same call as `a947febd2`. New `launchOverlay.stockStop.test.ts` (13 cases), RED at HEAD
+(6 failed) and GREEN with the fix; it also restores coverage of the CrossOver stop, whose `a947febd2` tests were deleted
+with `games.test.ts` by 90.2-25 (`ec3deff1f`).
+
+Live no-regression check passed 2026-12-06 on All Will Fall (2706020, override `pinned:wine-staging-11.20`): three same-boot
+launches (`reason=override`, each matched and started, gone after 48 s, 40 s, 50 s), no probe, no stock stop, no
+`launcher exited`, no `didn't start`. Caveat: the automatic-fallback (probe) path the fix targets is NOT live-verified, since
+it needs CrossOver expired or broken, which cannot be arranged without damaging the setup. It rests on the hand experiment
+(version mismatch 1809/965), the code reading and the RED/GREEN unit tests.
+
+The Rust non-Steam twin (`prepare_left_server_warm`, a legendary/nile/GOG automatic-fallback relaunch) was left alone and is
+filed as `2026-12-06-rust-non-steam-automatic-fallback-relaunch-meets-the-probes-crossover-wineserver.md`.
 
 ### 3. The failure is silent to the user: RESOLVED 2026-12-06
 
