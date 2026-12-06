@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "90.2"
-current_phase_name: Steam launch, Mac Steam adoption and the router
+current_phase: 94
+current_phase_name: Humble Bundle and shortcuts
 status: executing
-stopped_at: Completed 90.2-39-PLAN.md
-last_updated: "2026-12-06T08:09:47.869Z"
-last_activity: 2026-12-06
-last_activity_desc: Phase 90.2 execution started
-state_head: 1821f97832cc1ff54da0960ab4864fa0a0dc0ea4
+stopped_at: Completed 94-23-PLAN.md
+last_updated: "2026-12-06T19:21:52.363Z"
+last_activity: 2026-12-07
+last_activity_desc: Phase 94 execution started
+state_head: 7f3cc489748e6f9917b2d2afd749fc2b6ecde8a8
 progress:
-  total_phases: 26
+  total_phases: 28
   completed_phases: 23
-  total_plans: 433
+  total_plans: 443
   completed_plans: 531
-  percent: 88
+  percent: 82
 ---
 
 # Project State
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-29)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 90.2 — Steam launch, Mac Steam adoption and the router
+**Current focus:** Phase 94 — Humble Bundle and shortcuts
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,11 +76,11 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 ## Current Position
 
-Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
-Plan: 41 of 41
-Status: 90.2-39 done; Gate (90.2 gap) failed 4/5, another gap-closure round needed for G-90.2-4-WATCH
-Last activity: 2026-12-06 - Completed quick task 261206-ta1: Drop the retired discordRPC setting key from the settings type and schemas
-Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
+Phase: 94 (Humble Bundle and shortcuts) — EXECUTING
+Plan: 26 of 32
+Status: Ready to execute
+Last activity: 2026-12-07 — Phase 94 execution started
+Progress: [███████████████████░] 334/344 plans ([████████░░] 82%)
 
 ## Native-Install Arc Phase Map (21–25)
 
@@ -707,6 +707,16 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.2 P37 | 75min | 2 tasks | 6 files |
 | Phase 90.2 P38 | about 4h | 3 tasks | 10 files |
 | Phase 90.2 P39 | 2h | 3 tasks | 9 files |
+| Phase 90.3 P01 | 40min | 3 tasks | 14 files |
+| Phase 90.3 P02 | 25min | 3 tasks | 14 files |
+| Phase 90.3 P03 | 30min | 2 tasks | 6 files |
+| Phase 90.3 P04 | 40min | 3 tasks | 13 files |
+| Phase 90.3 P05 | 25min | 2 tasks | 9 files |
+| Phase 90.3 P06 | 60min | 3 tasks | 15 files |
+| Phase 90.3 P07 | 20min | 2 tasks | 9 files |
+| Phase 90.3 P08 | 70min | 2 tasks | 3 files |
+| Phase 90.3 P09 | 21 min | 2 tasks | 5 files |
+| Phase 94 P23 | 180min | 3 tasks | 14 files |
 
 ## Accumulated Context
 
@@ -1700,6 +1710,16 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.2]: 90.2-37: a cached registered stale state is checked against its ACF before the Steam-running gate; ACF at the target answers current with no PICS, a gone pending marker is forgotten
 - [Phase 90.2]: 90.2-38: gap build is release/v0.15.1 (draft v0.15.1, run 47608784458), designated 68d712d0 as the installed v0.15.0; Windows CI replays of Mac-native/POSIX gap tests are cfg(unix)
 - [Phase 90.2]: 90.2-39: Gate (90.2 gap) failed 4/5 on signed v0.15.1; item 4 (Stellaris launcher hand-off, G-90.2-4-WATCH) needs another gap-closure round
+- [Phase 90.3]: D-01 library list: a missing or unparsed libraryfolders.vdf is an empty list on every OS; /usr/share/steam is appended last, Linux only, only when it exists and a vdf library exists
+- [Phase 90.3]: 90.3-02: a queued update always answers an abort-notice (queuedPaused when the queue is paused); the update-size refusal word is logged only, copy is keyed; sharedinstall is a flag (only "1", 1, true)
+- [Phase 90.3]: 90.3-03: only an absolute script path that try_exists() answers Ok(false) is missing; the dialog is asked after the engine release; a missing after script asks nothing
+- [Phase 90.3]: 90.3-06: the lease refusal word picks the install copy and affordance; NO_STEAM_LIBRARY stays out of errors::COPIES; Thrown::text() untouched, has_real_message gates the depot detail
+- [Phase 90.3]: 90.3-07: a bridge-helper run with no exit code is helper-failed even with a complete result line (the poll twin's rule); Verify's helper-failed fallback keeps steam://validate and pushes a verify-helper-failed notice
+- [Phase 90.3]: 90.3-08: the 12 phase strings are catalogued in en/gamelib.json only (5 via the parser, 7 Rust-only by hand); baseline +576 pairs; the single_flight stub follows 90.3-05's refuse-on-failed-scan
+- [Phase 90.3]: 90.3-09: a posix watch that sent nothing when the poller first reports the appId follows the game through the install folder (running_at_play) instead of ending; the poller is not read again while it is set
+- [Phase 94]: 94-23: a redirected Next-Action post is session_expired because a webview cannot read a manual redirect's Location; two goldens differ by design (deltas.json)
+- [Phase 94]: 94-23: GET Accept-Encoding is 'gzip, deflate, br' (the TS also sent 'compress'); reqwest gzip/brotli/deflate features enabled because the real GET responses were gzip
+- [Phase 94]: 94-23: session-status answers Expired for a 401 or a 302 to the auth host where the TS answered unknown (two goldens differ by design)
 
 ### Pending Todos
 
@@ -1947,6 +1967,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261206-foe | isMacSonomaOrHigher: Darwin threshold 14 -> 23 so Ventura gets Wine-Crossover | 2026-12-06 | 16d0d995b | — | [261206-foe-ismacsonomaorhigher-darwin-threshold-14-](./quick/261206-foe-ismacsonomaorhigher-darwin-threshold-14-/) |
 | 261206-kqw | Steam Refresh: a Mac Steam attempt that falls back to CM emits syncing twice and builds the inputs twice | 2026-12-06 | a6f037a48 | — | [261206-kqw-steam-refresh-a-mac-steam-attempt-that-f](./quick/261206-kqw-steam-refresh-a-mac-steam-attempt-that-f/) |
 | 261128-tpe | Remove the dead DiscordRPC settings toggle now that Discord presence is gone | 2026-12-06 | da7a005bf | — | [261128-tpe-remove-the-dead-discordrpc-settings-togg](./quick/261128-tpe-remove-the-dead-discordrpc-settings-togg/) |
+| 202 | Fold the duplicate u6z/cn6 version-change double-refresh test blocks into one | 2026-12-06 | 1821f9783 | — | — |
 | 261206-shw | Launch without Steam follows a Paradox Launcher hand-off outside the install folder (Stellaris); no false needs-Steam notice | 2026-12-06 | ad2701c50 | — | [261206-shw-launch-without-steam-follow-a-launcher-h](./quick/261206-shw-launch-without-steam-follow-a-launcher-h/) |
 | 261206-ta1 | Drop the retired discordRPC setting key from the settings type and schemas | 2026-12-06 | 2844255e8 | — | [261206-ta1-drop-the-retired-discordrpc-setting-key-](./quick/261206-ta1-drop-the-retired-discordrpc-setting-key-/) |
 
@@ -2147,8 +2168,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-06T07:32:37.632Z
-Stopped at: Completed 90.2-39-PLAN.md
+Last session: 2026-12-06T19:21:43.401Z
+Stopped at: Completed 94-23-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
