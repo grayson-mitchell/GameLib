@@ -122,6 +122,16 @@ export class UnsafeInstalldirError extends Error {}
 const INSTALLDIR_DENYLIST = /[/\\]|^\.|\.$|[\x00-\x1F\x7F]|:|"/ // eslint-disable-line no-control-regex
 
 /**
+ * A Windows reserved device name: the text before the first `.`, trailing
+ * spaces trimmed, is CON, PRN, AUX, NUL, COM0-COM9 or LPT0-LPT9 in any case
+ * (`LPT1.txt` is as reserved as `LPT1`). Rejected on every platform through
+ * the same denylist message. Only the exact stem matches, so `CONSOLE`,
+ * `COM10`, `Nullify` and `LPT` stay ordinary names.
+ */
+const RESERVED_WINDOWS_STEM =
+  /^(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]) *(?:\.|$)/i
+
+/**
  * Sanitizes a PICS/ACF-sourced installdir (T-21-01, D-02/D-03/D-04).
  * Acceptability is decided by CONTAINMENT against the resolved install
  * root — resolve the candidate against `steamapps/common` and verify with
@@ -186,7 +196,10 @@ export function sanitizeInstalldir(
     return fallback
   }
 
-  if (INSTALLDIR_DENYLIST.test(candidate)) {
+  if (
+    INSTALLDIR_DENYLIST.test(candidate) ||
+    RESERVED_WINDOWS_STEM.test(candidate)
+  ) {
     throw new UnsafeInstalldirError(
       `SteamGame: rejected unsafe PICS installdir "${candidate}" for appId ${appId} (denylisted shape — traversal/separator/dot/control-char/colon/quote)`
     )

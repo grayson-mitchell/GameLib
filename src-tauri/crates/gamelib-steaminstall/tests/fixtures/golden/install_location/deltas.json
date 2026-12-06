@@ -1,3 +1,4 @@
 {
-  "install_location--sanitize-safe-names": "90.3-01 (todo 12). The `a..b` step now answers the name unchanged: a `..` inside a contained name is accepted. Only the double-dot substring rule was removed; the sanitize-unsafe-traversal case (`..`, `../x` and friends) is unchanged and still rejects."
+  "install_location--sanitize-safe-names": "90.3-01 (todo 12). The `a..b` step now answers the name unchanged: a `..` inside a contained name is accepted. Only the double-dot substring rule was removed; the sanitize-unsafe-traversal case (`..`, `../x` and friends) is unchanged and still rejects.",
+  "install_location--sanitize-unsafe-reserved-windows-name": "90.3-01 (todo 13). Renamed from install_location--sanitize-reserved-windows-name so the four rejections count under the unsafe guard. CON, nul, COM1 and LPT1.txt are now rejected with the denylist message (the recorded TypeScript accepted all four)."
 }

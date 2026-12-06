@@ -250,14 +250,34 @@ pub fn fallback_installdir_for(app_id: &str) -> String {
     format!("{FALLBACK_INSTALLDIR_PREFIX}{}", safe_fallback_id(app_id))
 }
 
-/// `INSTALLDIR_DENYLIST`: a separator, a leading or trailing dot, an ASCII control character, `:` or
-/// `"`. A `..` inside a name (`a..b`) is allowed: `..` and `../x` still reject through the leading-dot
+/// `INSTALLDIR_DENYLIST`: a separator, a leading or trailing dot, an ASCII control character, `:`, `"`
+/// or a Windows reserved device name. A `..` inside a name (`a..b`) is allowed: `..` and `../x` still reject through the leading-dot
 /// rule, `foo..` through the trailing-dot rule, and the containment check backs them all.
 fn is_denylisted(candidate: &str) -> bool {
     candidate.contains(['/', '\\', ':', '"'])
         || candidate.starts_with('.')
         || candidate.ends_with('.')
         || candidate.chars().any(|c| c.is_ascii_control())
+        || is_reserved_windows_stem(candidate)
+}
+
+/// A Windows reserved device name: the text before the first `.`, trailing spaces trimmed, is CON, PRN,
+/// AUX, NUL, COM0 to COM9 or LPT0 to LPT9 in any case (`LPT1.txt` is as reserved as `LPT1`). Checked on
+/// every platform, so a Windows-hostile name never reaches a library another machine may open. Only the
+/// exact stem matches: `CONSOLE`, `COM10`, `Nullify` and `LPT` are ordinary names.
+fn is_reserved_windows_stem(candidate: &str) -> bool {
+    let stem = candidate
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches(' ');
+    let upper = stem.to_ascii_uppercase();
+    matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || ["COM", "LPT"].iter().any(|prefix| {
+            upper
+                .strip_prefix(prefix)
+                .is_some_and(|n| n.len() == 1 && n.bytes().all(|b| b.is_ascii_digit()))
+        })
 }
 
 /// `sanitizeInstalldir`: an absent or blank candidate is [`fallback_installdir_for`] (logged, never an
@@ -512,6 +532,24 @@ mod tests {
         assert_eq!(normalize_lexical(Path::new("/../a")), PathBuf::from("/a"));
         assert_eq!(normalize_lexical(Path::new("../a")), PathBuf::from("../a"));
         assert_eq!(normalize_lexical(Path::new("a/..")), PathBuf::from("."));
+    }
+
+    #[test]
+    fn reserved_windows_device_names_are_denylisted_in_any_case_with_any_extension() {
+        for name in [
+            "CON", "nul", "COM1", "LPT1.txt", "Aux.log", "prn", "com0", "LPT9", "CON .x",
+        ] {
+            assert!(is_denylisted(name), "{name} is a reserved device name");
+        }
+    }
+
+    #[test]
+    fn names_that_merely_start_with_a_reserved_stem_are_not_denylisted() {
+        for name in [
+            "CONSOLE", "COM10", "Nullify", "LPT", "COM", "xCON", "My.CON",
+        ] {
+            assert!(!is_denylisted(name), "{name} is an ordinary name");
+        }
     }
 
     #[test]
