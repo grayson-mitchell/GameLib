@@ -133,6 +133,13 @@ const LOGIN_SEAM_CALLERS: readonly string[] = [
   'src/backend/testUtils/testServices.ts'
 ]
 
+/** The non-test importers of `src/backend/humbleshortcuts/humbleSignIn.ts` (94-29): the boot seed, the frame wiring and the probe pass. */
+const HUMBLE_SIGN_IN_CALLERS: readonly string[] = [
+  'src/backend/sidecar/bootstrap.ts',
+  'src/backend/sidecar/handlers.ts',
+  'src/backend/signInProbe/pass.ts'
+]
+
 /**
  * The non-test importers of `src/backend/humbleshortcuts/shortcuts.ts` (94-22): the renderer handles' module and
  * the five store managers (D-04). The schedule checks a file's callers as a set, so every row of the file lists all
@@ -317,6 +324,43 @@ export const SCHEDULE: readonly ScheduleRow[] = [
       'src/backend/testUtils/testShellState.ts'
     ],
     deletedBy: 98
+  },
+  // 94-29 (D-24): the sidecar's three remaining Humble calls, each a one-call seam to Rust's Humble owner until Phase 92
+  // ports the sign-in probe pass and the Steam refresh trigger. The signed-in view is a write-through mirror of Rust's flag
+  // (the boot seed, then the `humbleSignInChanged` frames `registerHumbleSignInView` installs), pinned to Rust's frame
+  // vectors; the probe and the seed are shims; the ownership recompute is a shim the Steam refresh flow calls.
+  {
+    name: 'humbleSignInView',
+    file: 'src/backend/humbleshortcuts/humbleSignIn.ts',
+    shape: 'view',
+    vectors: 'src/backend/humbleshortcuts/__tests__/humbleSignIn.test.ts',
+    wiring: ['registerHumbleSignInView'],
+    callers: HUMBLE_SIGN_IN_CALLERS,
+    deletedBy: 92
+  },
+  {
+    name: 'seedHumbleSignInView',
+    file: 'src/backend/humbleshortcuts/humbleSignIn.ts',
+    shape: 'shim',
+    channel: 'RUST_HUMBLE_IS_LOGGED_IN',
+    callers: HUMBLE_SIGN_IN_CALLERS,
+    deletedBy: 92
+  },
+  {
+    name: 'probeHumbleSignIn',
+    file: 'src/backend/humbleshortcuts/humbleSignIn.ts',
+    shape: 'shim',
+    channel: 'RUST_HUMBLE_SIGN_IN_PROBE',
+    callers: HUMBLE_SIGN_IN_CALLERS,
+    deletedBy: 92
+  },
+  {
+    name: 'recomputeHumbleOwnership',
+    file: 'src/backend/humbleshortcuts/humbleOwnership.ts',
+    shape: 'shim',
+    channel: 'RUST_HUMBLE_RECOMPUTE_OWNERSHIP',
+    callers: ['src/backend/sidecar/steamFlowRegistration.ts'],
+    deletedBy: 92
   },
   // 94-22: the renderer-facing handles of every shortcut resolver. It holds no logic of its own (each handle
   // calls its resolver and projects the answer), so it is scheduled with the resolvers it installs and goes with

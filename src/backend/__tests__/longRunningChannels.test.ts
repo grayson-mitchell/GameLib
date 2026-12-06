@@ -51,12 +51,10 @@ const EXPECTED_LONG_RUNNING_CHANNELS = [
   'repair',
   'readConfig',
   // Phase 34.5 gap cycle 3, F-34.5-G6-02 (plan 34.5-23): oauthCaptureLogin's own
-  // DEFAULT_DEADLINE_MS (300_000ms, src/backend/sidecar/oauthLoginCapture.ts) and
-  // humbleStartLogin/humbleReconnect's shared LOGIN_WATCH_TIMEOUT_MS (600_000ms,
-  // src/backend/humble/user.ts) both far exceed the 60s INVOKE_TIMEOUT bound.
+  // DEFAULT_DEADLINE_MS (300_000ms, src/backend/sidecar/oauthLoginCapture.ts) far exceeds the
+  // 60s INVOKE_TIMEOUT bound. 94-29: humbleStartLogin and humbleReconnect left this list with
+  // their sidecar handlers (they are native invokes now; a native invoke has no sidecar bound).
   'oauthCaptureLogin',
-  'humbleStartLogin',
-  'humbleReconnect',
   // Phase 34.5 gap cycle 6 plan 44 Task 4 (closes ledger row U-34.5-16, T-34.5-C6-06):
   // getInstallInfo (ported to the sidecar by plan 34.5-43) spawns gogdl over the network
   // (gog/library.ts:624) and can re-enter itself on a retry (legendary/library.ts:260) --
@@ -533,11 +531,10 @@ describe('REQ-34.2-12 main.rs LONG_RUNNING_CHANNELS exemption list (D-10)', () =
     expect(extractLongRunningChannels()).not.toContain('getWikiGameInfo')
   })
 
-  test('F-34.5-G6-02 oauthCaptureLogin, humbleStartLogin and humbleReconnect are members (plan 34.5-23, gap cycle 3)', () => {
+  test('F-34.5-G6-02 oauthCaptureLogin is a member (plan 34.5-23, gap cycle 3); 94-29 removed the two native Humble login channels', () => {
     const channels = extractLongRunningChannels()
     expect(channels).toContain('oauthCaptureLogin')
-    expect(channels).toContain('humbleStartLogin')
-    expect(channels).toContain('humbleReconnect')
+    expect(channels.filter((c) => c.startsWith('humble'))).toEqual([])
   })
 
   test.each([
@@ -860,9 +857,9 @@ describe('stripper integrity (WR-08)', () => {
  *
  * `DEADLINE_CONSTANT_TABLE` is a declared, explicit table (channel name -> the source file/
  * constant that bounds it) rather than a scan, per the plan's own scope: at minimum
- * `oauthCaptureLogin` -> `DEFAULT_DEADLINE_MS` (`oauthLoginCapture.ts`) and
- * `humbleStartLogin`/`humbleReconnect` -> `LOGIN_WATCH_TIMEOUT_MS` (`humble/user.ts`), the exact
- * three channels 34.5-22 Task 2's recurrence count named.
+ * `oauthCaptureLogin` -> `DEFAULT_DEADLINE_MS` (`oauthLoginCapture.ts`). It named
+ * `humbleStartLogin`/`humbleReconnect` -> `LOGIN_WATCH_TIMEOUT_MS` (`humble/user.ts`) too (34.5-22 Task 2's
+ * recurrence count) until 94-29 made both native.
  */
 const DEADLINE_CONSTANT_TABLE: Array<{
   channel: string
@@ -873,17 +870,9 @@ const DEADLINE_CONSTANT_TABLE: Array<{
     channel: 'oauthCaptureLogin',
     sourcePath: join(__dirname, '..', 'sidecar', 'oauthLoginCapture.ts'),
     constantName: 'DEFAULT_DEADLINE_MS'
-  },
-  {
-    channel: 'humbleStartLogin',
-    sourcePath: join(__dirname, '..', 'humble', 'user.ts'),
-    constantName: 'LOGIN_WATCH_TIMEOUT_MS'
-  },
-  {
-    channel: 'humbleReconnect',
-    sourcePath: join(__dirname, '..', 'humble', 'user.ts'),
-    constantName: 'LOGIN_WATCH_TIMEOUT_MS'
   }
+  // 94-29: the `humbleStartLogin` and `humbleReconnect` rows (-> `LOGIN_WATCH_TIMEOUT_MS`, `humble/user.ts`) are gone:
+  // both are native invokes with no sidecar bound.
 ]
 
 /**

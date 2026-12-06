@@ -6,7 +6,7 @@
  * in non-test code, a TS `ipc.handle` or `ipc.on` registers one of the slice's native channels, or a
  * rollback flag string appears under src/ or src-tauri/src.
  *
- * The sub-slices, each added red by the plan that deletes it: `humbleRegistrations` (94-29) and `humbleServices` (94-30). A sub-slice with no describe yet has none because a `SliceSpec` with nothing deleted would pass
+ * The sub-slices, each added red by the plan that deletes it: `humbleRegistrations` (94-29, below; run it alone with `-t humbleRegistrations`) and `humbleServices` (94-30). A sub-slice with no describe yet has none because a `SliceSpec` with nothing deleted would pass
  * vacuously, so the plan that deletes it adds its `describe('<name>PortComplete', () => runSlice(SPEC))`
  * here RED first (the files and identifiers still exist), then deletes the TS and watches it go green.
  * Never lower a floor or widen an allow-list to turn a red run green.
@@ -26,17 +26,43 @@ import { findRollbackFlag, walkStripped } from 'backend/testUtils/infoPortGate'
 import {
   BACKEND_FILES_FLOOR,
   flagWalk,
+  runSlice,
   rustWalk,
   RUST_FILES_FLOOR,
   SCANNED_FILES_FLOOR,
   tsWalk
 } from 'backend/testUtils/portSliceGate'
+import type { SliceSpec } from 'backend/testUtils/portSliceGate'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
 /** The rollback flag D-15 forbids; named here once so the scan and its self-tests agree. */
 const FORBIDDEN_FLAG = 'GAMELIB_HUMBLE'
+
+/**
+ * 94-29, D-16 and D-28: every Humble renderer channel is a native `humble`-slice channel (19 with the two reads 94-13 moved),
+ * so the two TypeScript registrations, their tests and the dev-only `humbleRunValidation` trigger are deleted. The
+ * `humble` manifest slice has no TS `ipc.handle` or `ipc.on`; the sidecar's one listener is the Rust-originated
+ * `humbleSignInChanged` frame, which is not a manifest channel.
+ */
+const REGISTRATIONS: SliceSpec = {
+  deleted: [
+    'src/backend/sidecar/humbleFlowRegistration.ts',
+    'src/backend/sidecar/humbleLoginFlowRegistration.ts',
+    'src/backend/sidecar/__tests__/humbleFlows.test.ts',
+    'src/backend/sidecar/__tests__/humbleLoginFlows.test.ts'
+  ],
+  forbiddenIdentifiers: ['registerHumbleFlows', 'registerHumbleLoginFlows'],
+  identifierRoot: 'src/backend',
+  flag: FORBIDDEN_FLAG,
+  manifestSlice: 'humble',
+  channelsFloor: 19
+}
+
+describe('humbleRegistrations', () => {
+  runSlice(REGISTRATIONS)
+})
 
 describe('noRollbackFlag', () => {
   it('anti-vacuity: the walks read real trees', () => {
