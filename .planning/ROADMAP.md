@@ -1479,7 +1479,7 @@ Gap closure (12 plans in 4 waves, planned 2026-12-06 from `90.2-VERIFICATION.md`
 **Goal:** Fix the real defects found in the Steam install, uninstall, cancel and launch paths during the 90/90.1/90.2 ports and live gates, as triaged on 2026-12-06 (the "section A" fixes): wrong install target, uninstalls and cancels that fail silently or report the wrong outcome, installdir sanitiser errors, misleading refusal and error copy, and a few launch and library-state bugs.
 **Requirements**: TBD
 **Depends on:** Phase 90.2 (re-check `watch-posix-already-running` after 90.2-34 lands; the adopted-record uninstall fix waits for 90.2-33)
-**Plans:** 7/10 plans executed
+**Plans:** 8/10 plans executed
 
 Source todos (`.planning/todos/pending/`):
 - Install and uninstall data safety: `2026-12-03-steam-install-target-is-usr-share-steam-when-libraryfolders-vdf-is-missing` (major), `2026-12-03-steam-uninstall-part-way-remove-failure-reads-as-a-quiet-refusal` (major), `2026-12-03-steam-uninstall-remove-copy-refusal-sends-no-notice`, `2026-12-03-steam-uninstall-root-null-and-invalid-appid-refusals-send-no-done`, `2026-12-03-steam-uninstall-observe-failure-leaves-the-mirror-installed`, `2026-12-05-steam-uninstall-adopted-leaves-the-record-to-the-reply` (after 90.2-33)
@@ -1502,7 +1502,7 @@ Plans (4 waves; planned 2026-12-06 with user decisions D-01..D-07):
 - [x] 90.3-07-PLAN.md — killed helper is helper-failed, Verify fallback says so (todos 10, 11; depends on 90.3-04)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 90.3-08-PLAN.md — the 12 new keys in the English catalogue, presence baseline, phase gate
+- [x] 90.3-08-PLAN.md — the 12 new keys in the English catalogue, presence baseline, phase gate
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 90.3-09-PLAN.md — posix watch tracks a game already running at Play (todo 22; D-05 precondition: the 90.2 gap round for G-90.2-4-WATCH has landed)
