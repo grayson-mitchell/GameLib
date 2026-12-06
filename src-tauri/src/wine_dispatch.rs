@@ -561,7 +561,7 @@ fn parse_wine_installation(args: &[Value]) -> Result<&Map<String, Value>, Reject
     Ok(wine)
 }
 
-/// The Darwin kernel release (`os.release()` on macOS, `24.1.0`), which `validWine` compares to 14 for a
+/// The Darwin kernel release (`os.release()` on macOS, `24.1.0`), which `validWine` compares to 23 (Sonoma, Darwin 23) for a
 /// toolkit. `None` off macOS (the crate ignores it there) or when `uname` fails.
 #[cfg(target_os = "macos")]
 fn darwin_release() -> Option<String> {

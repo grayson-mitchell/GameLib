@@ -26,9 +26,10 @@
 //! question is open (the question is a future that races the shutdown token), which ends in "User canceled the
 //! launch".
 //!
-//! D-20 quirk kept as the TS has it (todo filed by 88.1-04): `isMacSonomaOrHigher` tests the Darwin major against
-//! 14, so Ventura gets the Game Porting Toolkit. A failed alternative-wine discovery is no wine found since quick
-//! 261128-tot: it is logged as fixed text with the discovery's category word, the way `downloadDefaultWine` logs its
+//! Since quick 261206-foe, `isMacSonomaOrHigher` (`is_mac_sonoma_or_higher`) compares the Darwin major to 23, because
+//! Sonoma is Darwin 23 and the Game Porting Toolkit needs it. The TS compared it to 14, so Darwin 14 to 22 got the
+//! toolkit; the change is the delta `sonoma-is-darwin-23` in `golden/check_wine/deltas.json`. A failed
+//! alternative-wine discovery is no wine found since quick 261128-tot: it is logged as fixed text with the discovery's category word, the way `downloadDefaultWine` logs its
 //! own, and the check goes on to the default-wine download as for an empty list. The TS let it escape as a
 //! rejection, and the change is the delta `discovery-rejection-is-no-wine-found` in `golden/check_wine/deltas.json`.
 
@@ -190,7 +191,7 @@ async fn continue_with_found_wine(ctx: &LaunchCtx, selected_wine: &str, found_wi
 
 /// `downloadDefaultWine`: the wine to use when none installed works. Windows has none (`None`, no request). Else it
 /// refreshes the release list, picks the release for the OS by type (`Proton-CachyOS` on Linux; on macOS
-/// `Game-Porting-Toolkit` when the Darwin major is 14 or more and `Wine-Crossover` below, with the TS's two backend
+/// `Game-Porting-Toolkit` when the Darwin major is 23 or more (Sonoma) and `Wine-Crossover` below, with the TS's two backend
 /// lines), installs it and answers the first alternative wine discovery then lists. `None` when there is no such
 /// release, the install did not succeed or no wine is found after it (each logged as the TS logged it). The
 /// caller reports the answer as the global `wineVersion` write (the TS wrote it here).

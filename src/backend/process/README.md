@@ -278,9 +278,9 @@ Phase 66.4 owns:
 - **D-66.3-08:** the 66.2 Windows spawn-path live gate (passed since: quick 261111-5fw).
 - **D-17 (open until 66.4-22/23):** the non-autonomous live smoke.
 
-Known loose ends, status after 66.4: the quit-handler release of the anonymous Steam client has no unit test (still open; 66.4-16 did not pick it up); `isMacSonomaOrHigher()` compares the Darwin kernel
-major (`os.release()`) with the macOS major 14, which is not the same number (open: a behaviour change, out of scope for 66.4). Fixed since: `SteamUser.logout()`
-now calls `resetSteamAuthTrigger()` (quick 261112-7wv).
+Known loose ends, status after 66.4: the quit-handler release of the anonymous Steam client has no unit test (still open; 66.4-16 did not pick it up). Fixed since: `SteamUser.logout()`
+now calls `resetSteamAuthTrigger()` (quick 261112-7wv); the Darwin threshold of `isMacSonomaOrHigher()` (now the Rust `is_mac_sonoma_or_higher`) is 23, Sonoma's kernel major
+(quick 261206-foe).
 
 ## Ratchets
 
