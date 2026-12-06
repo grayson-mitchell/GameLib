@@ -418,8 +418,12 @@ impl Run {
 }
 
 fn replay(original: &GoldenCase) -> Vec<String> {
-    let case = at_oracle_home(original);
-    let (mut run, scripted, _home) = Run::new(&case);
+    replay_at_oracle_home(&at_oracle_home(original))
+}
+
+/// One replay of a case whose `<HOME>` is already [`ORACLE_HOME`].
+fn replay_at_oracle_home(case: &GoldenCase) -> Vec<String> {
+    let (mut run, scripted, _home) = Run::new(case);
     let mut problems = Vec::new();
     for (i, step) in case.steps.iter().enumerate() {
         let at = format!("{} step {i} ({})", case.case, step.op);
@@ -497,4 +501,46 @@ fn every_launch_watch_case_does_what_the_typescript_did() {
         assert_eq!(compared, manifest.count, "every manifest case ran");
     }
     report("launch_watch", compared, manifest.floor);
+}
+
+/// 90.3-09: a game already running at Play with no process under the install folder. The watch follows
+/// it through the folder, finds nothing, and ends at the start window without a frame of its own (no
+/// `launching`, no lone `done`). Built in memory from the amended already-running case: the scan finds
+/// no pid and the start window is 6 s.
+#[test]
+fn an_already_running_game_outside_the_install_folder_ends_silently() {
+    let path = golden_root()
+        .join("launch_watch")
+        .join("watch--posix-already-running-at-play.json");
+    let text = std::fs::read_to_string(&path).expect("read the amended case");
+    let mut value: Value = serde_json::from_str(&text.replace(common::HOME_TOKEN, ORACLE_HOME))
+        .expect("the case parses");
+    let none = json!({ "code": 0, "stdout": "  311 -zsh\n" });
+    value["seed"]["bridge"]["spawns"] = json!([none, none, none]);
+    let steps = value["steps"].as_array().expect("steps").clone();
+    let mut start = steps[0].clone();
+    start["input"]["opts"] = json!({ "startWindowMs": 6000 });
+    let tick = |at: u64, reads_poller: bool, settled: bool| {
+        let mut t = steps[2].clone();
+        t["rust"] = if reads_poller {
+            steps[1]["rust"].clone()
+        } else {
+            json!([])
+        };
+        t["emits"] = json!([]);
+        t["bus"] = json!([]);
+        t["spawns"][0]["reply"] = none.clone();
+        t["result"] = json!({ "decided": true, "settled": settled, "watching": !settled });
+        t["atMs"] = json!(at);
+        t
+    };
+    value["steps"] = json!([
+        start,
+        tick(2000, true, false),
+        tick(4000, false, false),
+        tick(6000, false, true),
+    ]);
+    let case: GoldenCase = serde_json::from_value(value).expect("the variant parses");
+    let problems = replay_at_oracle_home(&case);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
