@@ -22,6 +22,7 @@ use gamelib_steaminstall::ports::{
     LibOwner, Opener, PollOps, PromptAcks, SafetyOps, Sleeper,
 };
 use gamelib_steaminstall::update::{detect_updates, DetectArgs, UpdateSettings};
+use gamelib_steaminstall::update_info::{get_update_info_with, InfoArgs};
 use gamelib_steamlib::updates::{
     decide, needs_pics, PicsAt, PicsInput, UpdateKind, UpdateObservation, UpdateState,
     STEAM_UPDATE_PICS_TTL_MS,
@@ -514,4 +515,72 @@ fn a_pending_marker_the_acf_no_longer_carries_does_not_keep_a_stale_state() {
         "no stale badge from a marker that is gone: {answered}"
     );
     assert_ne!(world.cached_state().as_deref(), Some("\"stale\""));
+}
+
+#[test]
+fn restored_acf_get_update_info_answers_current_and_the_next_pass_agrees() {
+    let world = World::new();
+    stale_by_pics(&world);
+
+    world.write_acf(200, 0, 4);
+    world.set_steam(Steam::Running);
+    let info = get_update_info_with(
+        &world.ctx(),
+        &world.settings(),
+        &InfoArgs {
+            app_id: APP.to_string(),
+            compute_size: false,
+        },
+        &|| "job".to_string(),
+    );
+    assert_eq!(info["state"], json!("current"), "{info}");
+    assert_eq!(world.cached_state().as_deref(), Some("\"current\""));
+
+    // The next pass agrees, with no network.
+    assert_eq!(words(&world.pass()), ["current"]);
+    assert_eq!(world.pics_call_count(), 1, "no PICS read after the restore");
+}
+
+#[test]
+fn a_cached_stale_state_the_pass_cannot_rederive_is_dropped_when_the_acf_is_at_the_target() {
+    let world = World::new();
+    stale_by_pics(&world);
+
+    // The ACF reached the target, but the library no longer lists the game as installed, so the
+    // pass has no candidate to re-derive: the page still must not answer stale.
+    world.write_acf(200, 0, 4);
+    world.set_steam(Steam::Running);
+    *locked(&world.installed) = false;
+    let info = get_update_info_with(
+        &world.ctx(),
+        &world.settings(),
+        &InfoArgs {
+            app_id: APP.to_string(),
+            compute_size: false,
+        },
+        &|| "job".to_string(),
+    );
+
+    assert_eq!(info, Value::Null, "{info}");
+    assert_eq!(world.cached_state(), None, "the cache agrees");
+}
+
+#[test]
+fn get_update_info_for_a_game_still_behind_answers_stale() {
+    let world = World::new();
+    stale_by_pics(&world);
+
+    // Nothing changed in the ACF: the cached state answers, with no network.
+    world.set_steam(Steam::Running);
+    let info = get_update_info_with(
+        &world.ctx(),
+        &world.settings(),
+        &InfoArgs {
+            app_id: APP.to_string(),
+            compute_size: false,
+        },
+        &|| "job".to_string(),
+    );
+    assert_eq!(info["state"], json!("stale"), "{info}");
+    assert_eq!(world.pics_call_count(), 1);
 }

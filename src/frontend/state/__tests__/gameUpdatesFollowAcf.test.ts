@@ -14,6 +14,7 @@
 import 'frontend/testUtils/jsdomNoticeEnv'
 import { act, cleanup, render } from '@testing-library/react'
 import { createElement } from 'react'
+import SteamUpdateInfo from 'frontend/screens/Game/GamePage/components/SteamUpdateInfo'
 import { resetAllStores } from '../storeKit'
 import useLibraryState, { registerLibrarySideEffects } from '../libraryState'
 
@@ -22,6 +23,9 @@ const WAZHACK = '264160'
 const OTHER = '41900'
 
 let listed: string[] = []
+let infoState: 'stale' | 'current' | 'unknown' | null = 'stale'
+let infoCalls = 0
+let infos: string[] = []
 
 /** What `GamesList` and `GamePage` derive: one badge line per game that `gameUpdates` lists. */
 function Badges() {
@@ -45,16 +49,31 @@ beforeAll(() => {
 
 beforeEach(() => {
   listed = []
+  infoState = 'stale'
+  infoCalls = 0
+  infos = []
   ;(window as unknown as { api: unknown }).api = {
     logError: () => undefined,
-    logInfo: () => undefined,
+    logInfo: (m: string) => infos.push(m),
     storeNew: () => undefined,
     storeHas: () => false,
     storeGet: (_store: string, key: string, dflt?: unknown) =>
       key.startsWith('__timestamp.') ? '2026-01-01T00:00:00Z' : dflt,
     storeSet: () => undefined,
     refreshLibrary: async () => undefined,
-    checkGameUpdates: async () => listed
+    checkGameUpdates: async () => listed,
+    getSteamUpdateInfo: async () => {
+      infoCalls += 1
+      return infoState === null
+        ? null
+        : {
+            kind: 'registered',
+            state: infoState,
+            installedBuild: '100',
+            targetBuild: '200',
+            branch: 'public'
+          }
+    }
   }
   window.localStorage.clear()
 })
@@ -108,5 +127,70 @@ describe('a Refresh follows the detection pass', () => {
       JSON.parse(window.localStorage.getItem('updates') ?? 'null')
     ).toEqual([WAZHACK])
     expect(view.getByTestId(WAZHACK).textContent).toBe('update available')
+  })
+})
+
+describe('the game page follows the ACF', () => {
+  async function mountInfo(appName: string) {
+    const view = render(
+      createElement(
+        'div',
+        null,
+        createElement(Badges),
+        createElement(SteamUpdateInfo, { appName, hasUpdate: true })
+      )
+    )
+    await act(async () => {
+      await Promise.resolve()
+    })
+    return view
+  }
+
+  it('drops the badge, in the store and localStorage, when the info answers current', async () => {
+    useLibraryState.setState({ gameUpdates: [WAZHACK, OTHER] })
+    infoState = 'current'
+    const view = await mountInfo(WAZHACK)
+
+    expect(infoCalls).toBeGreaterThan(0)
+    expect(lib().gameUpdates).toEqual([OTHER])
+    expect(
+      JSON.parse(window.localStorage.getItem('updates') ?? 'null')
+    ).toEqual([OTHER])
+    expect(view.getByTestId(WAZHACK).textContent).toBe('current')
+    expect(
+      infos.filter((m) => m.includes('[gameUpdates] dropped appIds=264160'))
+    ).toHaveLength(1)
+  })
+
+  it('drops the badge when the info answers unknown', async () => {
+    useLibraryState.setState({ gameUpdates: [WAZHACK] })
+    infoState = 'unknown'
+    await mountInfo(WAZHACK)
+    expect(lib().gameUpdates).toEqual([])
+  })
+
+  it('keeps the badge when the info answers stale', async () => {
+    useLibraryState.setState({ gameUpdates: [WAZHACK] })
+    infoState = 'stale'
+    const view = await mountInfo(WAZHACK)
+
+    expect(infoCalls).toBeGreaterThan(0)
+    expect(lib().gameUpdates).toEqual([WAZHACK])
+    expect(view.getByTestId(WAZHACK).textContent).toBe('update available')
+  })
+
+  it('keeps the badge when the info could not be read (null)', async () => {
+    useLibraryState.setState({ gameUpdates: [WAZHACK] })
+    infoState = null
+    await mountInfo(WAZHACK)
+    expect(lib().gameUpdates).toEqual([WAZHACK])
+  })
+
+  it('dropGameUpdate leaves other badges and a game not listed alone', () => {
+    useLibraryState.setState({ gameUpdates: [WAZHACK, OTHER] })
+    lib().dropGameUpdate('999', 'test')
+    expect(lib().gameUpdates).toEqual([WAZHACK, OTHER])
+    lib().dropGameUpdate(OTHER, 'test')
+    expect(lib().gameUpdates).toEqual([WAZHACK])
   })
 })
