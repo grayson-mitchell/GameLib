@@ -780,11 +780,15 @@ struct Scripted {
 
 impl Scripted {
     fn answering(body: &str) -> Arc<Scripted> {
+        Scripted::replying(200, "text/x-component", body)
+    }
+
+    fn replying(status: u16, content_type: &str, body: &str) -> Arc<Scripted> {
         Arc::new(Scripted {
             reply: Mutex::new(Some(ActionReply {
-                status: 200,
+                status,
                 body: body.to_string(),
-                content_type: Some("text/x-component".to_string()),
+                content_type: Some(content_type.to_string()),
                 redirected: false,
                 kind: ActionReplyKind::Basic,
             })),
@@ -1043,8 +1047,15 @@ async fn run_reveal(id: &str) -> (Rig, Result<RedeemResult, AdapterError>, JsVal
         Rig::adapter_case(id)
     };
     let input = case.get("input").expect("input");
-    if let Some(entry) = entry_of(input.get("primedRedeemAction")) {
-        rig.ctx.action_ids.set(ServerAction::Redeem, Some(entry));
+    // The oracle primes the redeem slot with `b` x 42 and the first chunk path (a flag in the golden).
+    if input.get("primedRedeemAction") == Some(&JsValue::Bool(true)) {
+        rig.ctx.action_ids.set(
+            ServerAction::Redeem,
+            Some(ActionIdEntry {
+                id: "b".repeat(42),
+                chunk: "/_next/static/chunks/aaa.js".to_string(),
+            }),
+        );
     }
     let text = |key: &str| {
         input
@@ -1110,9 +1121,48 @@ async fn the_reveal_session_is_opened_on_the_keys_own_page_after_the_discovery()
     assert!(!rig.http_requests().is_empty());
 }
 
+/// A Cloudflare block page is told by its own markers (never by the word "blocked", never by the
+/// requester's address); the status and the byte count are all the log carries. The golden's 403 body
+/// is a short challenge stub with no marker, so it classifies as not an edge block; a body with the
+/// real page's markers is served by a scripted transport.
 #[tokio::test(start_paused = true)]
 async fn a_cloudflare_style_403_is_access_denied_and_logged_as_an_edge_block_by_its_markers() {
-    let (rig, got, _) = run_reveal("reveal-403-cloudflare-style-html").await;
+    // The recorded 403s: access denied, one diagnostic line each, no edge-block claim without markers.
+    for id in ["reveal-403-cloudflare-style-html", "reveal-403-json"] {
+        let (rig, got, _) = run_reveal(id).await;
+        assert!(matches!(got, Ok(RedeemResult::AccessDenied)), "{id}");
+        let lines = rig.log.0.lock().unwrap().clone();
+        let denied: Vec<&String> = lines
+            .iter()
+            .filter(|l| l.contains("HTTP failure diagnostic"))
+            .collect();
+        assert_eq!(denied.len(), 1, "{id}: {lines:?}");
+        assert!(denied[0].contains("status=403"), "{}", denied[0]);
+        assert!(denied[0].contains("edgeBlock=false"), "{}", denied[0]);
+        assert!(denied[0].contains("bodyBytes="), "{}", denied[0]);
+        rig.assert_finished(id);
+    }
+    // A body with the block page's markers: an edge block, the same access denied, nothing retried.
+    let page = "<html><body><div class=\"cf-error-details\"><h1>Sorry, you have been blocked</h1>\
+                <p>Cloudflare Ray ID: 0123456789abcdef</p><p>Your IP: 203.0.113.9</p></div></body></html>";
+    let transport = Scripted::replying(403, "text/html; charset=UTF-8", page);
+    let rig = Rig::bare();
+    let ctx = rig.ctx.with_action(transport.clone());
+    ctx.action_ids.set(
+        ServerAction::Redeem,
+        Some(ActionIdEntry {
+            id: "b".repeat(42),
+            chunk: "/_next/static/chunks/aaa.js".to_string(),
+        }),
+    );
+    let got = redeem_entitlement(
+        &ctx,
+        &live_cookie("ory_session_fake=REDACTED"),
+        "gk",
+        "m",
+        "steam",
+    )
+    .await;
     assert!(matches!(got, Ok(RedeemResult::AccessDenied)));
     let lines = rig.log.0.lock().unwrap().clone();
     let denied: Vec<&String> = lines
@@ -1125,17 +1175,29 @@ async fn a_cloudflare_style_403_is_access_denied_and_logged_as_an_edge_block_by_
         "{}",
         denied[0]
     );
-    assert!(denied[0].contains("bodyBytes="), "{}", denied[0]);
-    rig.assert_finished("reveal-403-cloudflare-style-html");
-    // A JSON 403 is the same answer, not an edge block.
-    let (rig, got, _) = run_reveal("reveal-403-json").await;
-    assert!(matches!(got, Ok(RedeemResult::AccessDenied)));
-    let lines = rig.log.0.lock().unwrap().clone();
     assert!(
-        lines.iter().any(|l| l.contains("edgeBlock=false")),
-        "{lines:?}"
+        denied[0].contains(&format!("bodyBytes={}", page.len())),
+        "{}",
+        denied[0]
     );
-    rig.assert_finished("reveal-403-json");
+    for banned in [
+        "203.0.113.9",
+        "0123456789abcdef",
+        "cf-error-details",
+        "blocked",
+    ] {
+        assert!(
+            !lines.iter().any(|l| l.contains(banned)),
+            "a log line carries `{banned}`"
+        );
+    }
+    assert_eq!(
+        (
+            *transport.opens.lock().unwrap(),
+            *transport.closes.lock().unwrap()
+        ),
+        (1, 1)
+    );
 }
 
 /// The order page the browser loaded (`har/`) replays on the unpinned `Http`; the HAR holds the page and

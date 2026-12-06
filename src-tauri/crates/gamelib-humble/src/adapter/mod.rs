@@ -29,8 +29,8 @@ use crate::ctx::HumbleCtx;
 use crate::http::{HttpError, Request, Response};
 
 /// What an adapter call that reached Humble answered. A call that threw in the TypeScript is an
-/// [`AdapterError`] instead.
-#[derive(Debug, Clone, PartialEq)]
+/// [`AdapterError`] instead. The payload can hold a revealed key, so `Debug` prints the variant only.
+#[derive(Clone, PartialEq)]
 pub enum Fetched<T> {
     Ok(T),
     /// A 401, a redirect to the auth host, or (for a server action) a page that landed off `www`.
@@ -40,6 +40,17 @@ pub enum Fetched<T> {
     /// An unrecognised shape, or an action id that could not be found. The text is a fixed category
     /// or a shape (a byte count), never a body.
     SchemaError(Option<String>),
+}
+
+impl<T> std::fmt::Debug for Fetched<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Fetched::Ok(_) => "Fetched::Ok(..)",
+            Fetched::SessionExpired => "Fetched::SessionExpired",
+            Fetched::AccessDenied => "Fetched::AccessDenied",
+            Fetched::SchemaError(_) => "Fetched::SchemaError(..)",
+        })
+    }
 }
 
 /// Which call a 5xx belongs to; the word is the TypeScript's own error text.

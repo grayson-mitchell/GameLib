@@ -28,8 +28,9 @@ pub enum RowFailure {
     Other,
 }
 
-/// One decoded library page (`FlightPage`).
-#[derive(Debug, Clone, PartialEq)]
+/// One decoded library page (`FlightPage`). Its items can hold a revealed key (`keyFormatted`), so it
+/// has no `Debug` that prints them.
+#[derive(Clone, PartialEq)]
 pub struct FlightPage {
     pub results: Vec<JsValue>,
     pub total_pages: f64,
@@ -41,6 +42,18 @@ pub struct FlightPage {
     pub raw_row: JsValue,
     /// `Some` when the row says `success: false`; such a row is never read as a page.
     pub failure: Option<RowFailure>,
+}
+
+impl std::fmt::Debug for FlightPage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FlightPage")
+            .field("items", &self.results.len())
+            .field("total_pages", &self.total_pages)
+            .field("page", &self.page)
+            .field("total_docs", &self.total_docs)
+            .field("failure", &self.failure)
+            .finish_non_exhaustive()
+    }
 }
 
 /// `<hex id>:<json object>` for one flight line, `None` for anything else.
