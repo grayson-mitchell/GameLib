@@ -307,6 +307,13 @@ impl Rig {
     }
 }
 
+/// One op over the golden's recorded arguments; an op that errors fails the case.
+async fn op_result(op: &str, args: &[Value], rig: &Rig, id: &str) -> Value {
+    dispatch(op, args, &rig.ctx)
+        .await
+        .unwrap_or_else(|e| panic!("{id}: {op}: {e}"))
+}
+
 /// A transport that yields once at the open, then serves the recording: the stand-in for a webview that
 /// takes time, so a second call can arrive while the first is still in flight.
 struct YieldOnOpen(Arc<ActionReplay>);
@@ -405,9 +412,9 @@ const FENCED: &str = "sync-fenced-off-by-a-disconnect-commits-nothing";
 /// harness step, like the clock advances).
 const NO_CREDENTIALS: &str = "reveal-without-credentials-fails-before-the-write-ahead";
 
-/// The calls a case may hold to be run here. A case with any other call (a mark, an override, a gift
-/// link) belongs to a later task of the plan.
-const RUNNABLE: [&str; 11] = [
+/// The calls a case may hold to be run here. A case with any other call (an override, a gift link)
+/// belongs to a later task of the plan.
+const RUNNABLE: [&str; 14] = [
     "humbleSync",
     "humbleSync x3",
     "humbleGetKeys",
@@ -419,10 +426,10 @@ const RUNNABLE: [&str; 11] = [
     "revealKey x2",
     "humbleGetRevealedKeyValue",
     "dropKeyindexFromTheCachedRow",
+    "humbleMarkRedeemed",
+    "humbleUndoRedeemed",
+    "humbleGetClaimAnnotations",
 ];
-
-/// A call that only reads annotations (a later plan's op): skipped, not run.
-const SKIPPED: [&str; 1] = ["humbleGetClaimAnnotations"];
 
 fn call_names(case: &Value) -> Vec<String> {
     case["calls"]
@@ -436,7 +443,7 @@ fn call_names(case: &Value) -> Vec<String> {
 fn is_runnable(case: &Value) -> bool {
     call_names(case)
         .iter()
-        .all(|n| RUNNABLE.contains(&n.as_str()) || SKIPPED.contains(&n.as_str()))
+        .all(|n| RUNNABLE.contains(&n.as_str()))
 }
 
 fn library_case_ids() -> Vec<String> {
@@ -608,7 +615,11 @@ async fn replay_case(id: &str) {
                 drop_keyindex(&rig, args[0].as_str().expect("a gamekey"));
                 Some(Value::Null)
             }
-            skipped if SKIPPED.contains(&skipped) => None,
+            "humbleMarkRedeemed" => Some(op_result("humble_mark_redeemed", args, &rig, id).await),
+            "humbleUndoRedeemed" => Some(op_result("humble_undo_redeemed", args, &rig, id).await),
+            "humbleGetClaimAnnotations" => {
+                Some(op_result("humble_get_claim_annotations", &[], &rig, id).await)
+            }
             other => panic!("{id}: unknown call {other}"),
         };
         let Some(got) = got else { continue };
