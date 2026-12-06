@@ -51,3 +51,41 @@ Fix on top of the list above: when the direct start exits early, decide "needs S
 anywhere; follow a launcher hand-off by a known launcher mapping (Paradox Launcher for Paradox titles) or by a process
 whose parent chain or start time ties it to the launch, not only by the install folder, and make Stop reach it. Re-run
 item 4 on a signed build. See also `2026-12-06-steam-direct-launch-early-exit-should-offer-to-start-steam-and-turn-off-the-setting.md`.
+
+## Resolution 2026-12-06: fixed in code (quick task 261206-shw); the live re-run is owed by 90.2-GAP-HUMAN-UAT item 4
+
+What changed. The follow now recognises a launcher that the game's own files declare. Paradox's
+`launcher-settings.json` at the install root (string `gameId` and `exePath`) maps to
+`~/Library/Application Support/Paradox Interactive/`, on macOS only. A process under that root counts as a
+successor when it started at or after the launch process (both start stamps come from the same source), alongside the
+install folder and the RunningAppID claim. So playing holds through the launcher and the game it starts, and Stop is
+reachable throughout.
+
+For a declared game, the needs-Steam notice waits for the follow. It is dropped when any successor shows inside the
+start window, and pushed once, before the follow's `done`, when the window ends with none. Games that declare no
+launcher keep the notice at the exit, which is the WazHack path the 90.2-39 run passed.
+
+Item 1 of the todo (the launch and watch lines) and the Steam-relaunch half of item 2 were done by 90.2-34.
+
+Options weighed. Argv naming the install path: rejected, the Paradox argv was never captured. The parent chain:
+rejected, `dowser` has exited and its children are reparented to launchd before the first look. A LaunchServices
+relationship: rejected, no API ties a launched app to its opener after the fact. Chosen: the declared root plus the
+start-stamp rule.
+
+Known limits.
+
+- A Paradox Launcher already open before Play is not followed (its stamp is earlier), and the game is found only if
+  it starts from the install folder inside the start window.
+- An argv[0] outside the root (for example, App Translocation) falls back to today's folder-only look, and the notice
+  then comes at the window end instead of at the exit.
+- Stop ends the follow and closes the game from the install folder, but leaves the launcher open. The Stop kill set
+  stays inside the install folder.
+
+The live proof still owed: item 4 of
+`.planning/phases/90.2-steam-launch-mac-steam-adoption-and-the-router/90.2-GAP-HUMAN-UAT.md`, re-run on a signed
+build.
+
+The related UX todo `2026-12-06-steam-direct-launch-early-exit-should-offer-to-start-steam-and-turn-off-the-setting.md`
+stays open and is untouched.
+
+Commits: 614f14e2d (tests, RED), ad2701c50 (the fix, GREEN).
