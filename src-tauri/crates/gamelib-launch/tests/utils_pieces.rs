@@ -30,11 +30,14 @@
 //! compares the answer, the wine the caller ends up with, the settings writes (which Rust returns as data, never
 //! writes), the dialogs with their answers, the per-game log lines, and the in-process calls, the dialogs and the
 //! backend log lines in the one order the TS made them (each golden entry carries a `seq` from one counter, so the
-//! three are merged by it and compared as one timeline). The one documented difference is
-//! `discovery-rejection-is-no-wine-found` in `golden/check_wine/deltas.json` (quick 261128-tot): the TS let a
+//! three are merged by it and compared as one timeline). There are two documented differences in
+//! `golden/check_wine/deltas.json`. `discovery-rejection-is-no-wine-found` (quick 261128-tot): the TS let a
 //! rejected alternative-wine discovery escape `checkWineBeforeLaunch`, and Rust treats it as no wine found, so the
 //! one case that scripts it, `check-alternatives-discovery-rejects`, holds hand-edited outputs over the input the
-//! TS recorded. A documented delta no case uses, or a used one not documented, fails the test. The backend log
+//! TS recorded. `sonoma-is-darwin-23` (quick 261206-foe): the TS compared the Darwin major to 14, so a Mac on
+//! Darwin 14 to 22 got the Game Porting Toolkit; Rust compares to 23 (Sonoma), so the two cases on those releases
+//! hold hand-edited Wine-Crossover outputs over the inputs the TS recorded. A documented delta no case uses, or a
+//! used one not documented, fails the test. The backend log
 //! lines are compared by level and text; the line
 //! prefix (`Backend`) is the shell log's, not the crate's.
 
@@ -84,8 +87,24 @@ const CHECK_WINE_FLOOR: usize = 49;
 /// is not listed, so a new kind cannot be counted without being compared.
 const CHECK_WINE_CALLS: [&str; 2] = ["check", "download"];
 
-/// The delta `golden/check_wine/deltas.json` documents.
+/// The deltas `golden/check_wine/deltas.json` documents.
 const NO_WINE_FOUND_DELTA: &str = "discovery-rejection-is-no-wine-found";
+/// The Sonoma threshold delta: a mac case on Darwin 14 to 22 installs Wine-Crossover (quick 261206-foe).
+const SONOMA_DARWIN_23_DELTA: &str = "sonoma-is-darwin-23";
+
+/// The Darwin major of a check_wine input's `osRelease`: the text before the first `.`, as a number.
+fn darwin_major(input: &Value) -> Option<u64> {
+    input["osRelease"]
+        .as_str()
+        .and_then(|release| release.split('.').next())
+        .and_then(|major| major.trim().parse::<u64>().ok())
+}
+
+/// Whether a check_wine input is a mac case on a Darwin release the old threshold (14) took for Sonoma.
+fn is_pre_sonoma_mac(input: &Value) -> bool {
+    input["platform"] == "mac"
+        && darwin_major(input).is_some_and(|major| (14..=22).contains(&major))
+}
 
 /// The `call.op` kinds this file replays. The test fails when `cases.json` holds a kind that is not listed, so
 /// a new kind cannot be counted without being compared.
@@ -1104,6 +1123,9 @@ fn replay_check_wine(case: &Value, used: &mut BTreeSet<&'static str>) -> Result<
     let id = case["id"].as_str().unwrap();
     let dir = check_wine_dir().join("expected").join(id);
     let input = read_json(&dir.join("input.json"));
+    if is_pre_sonoma_mac(&input) {
+        used.insert(SONOMA_DARWIN_23_DELTA);
+    }
     let scripted = &input["scripted"];
     let rig = CheckRig::new(
         platform_named(input["platform"].as_str().unwrap()),
@@ -1298,14 +1320,79 @@ fn every_golden_check_wine_case_replays() {
         .collect();
     assert_eq!(
         documented,
-        BTreeSet::from([NO_WINE_FOUND_DELTA]),
-        "deltas.json documents exactly the no-wine-found delta"
+        BTreeSet::from([NO_WINE_FOUND_DELTA, SONOMA_DARWIN_23_DELTA]),
+        "deltas.json documents exactly the no-wine-found and Sonoma deltas"
     );
+    for key in [NO_WINE_FOUND_DELTA, SONOMA_DARWIN_23_DELTA] {
+        assert!(
+            deltas[key].as_str().unwrap().len() > 40,
+            "{key}: a delta without a reason of its own is not documented"
+        );
+    }
     assert!(
-        deltas[NO_WINE_FOUND_DELTA].as_str().unwrap().len() > 40,
-        "a delta without a reason of its own is not documented"
+        deltas[SONOMA_DARWIN_23_DELTA]
+            .as_str()
+            .unwrap()
+            .starts_with("quick 261206-foe:"),
+        "the Sonoma delta's reason opens with its quick task"
     );
-    assert_eq!(used, BTreeSet::from([NO_WINE_FOUND_DELTA]));
+    assert_eq!(
+        used,
+        BTreeSet::from([NO_WINE_FOUND_DELTA, SONOMA_DARWIN_23_DELTA])
+    );
+}
+
+#[test]
+fn the_check_wine_sonoma_delta_names_exactly_the_cases_it_changes() {
+    let cases = read_json(&check_wine_dir().join("cases.json"));
+    let affected: BTreeSet<String> = cases
+        .as_array()
+        .expect("cases.json is an array")
+        .iter()
+        .map(|case| case["id"].as_str().unwrap().to_string())
+        .filter(|id| {
+            let input = read_json(
+                &check_wine_dir()
+                    .join("expected")
+                    .join(id)
+                    .join("input.json"),
+            );
+            is_pre_sonoma_mac(&input)
+        })
+        .collect();
+    let expected: BTreeSet<String> = [
+        "download-mac-darwin-14-crossover",
+        "download-mac-darwin-22-crossover",
+    ]
+    .iter()
+    .map(|id| id.to_string())
+    .collect();
+    assert_eq!(affected, expected, "the cases on Darwin 14 to 22");
+
+    let deltas = read_json(&check_wine_dir().join("deltas.json"));
+    let reason = deltas[SONOMA_DARWIN_23_DELTA].as_str().unwrap();
+    for id in &expected {
+        assert!(reason.contains(id.as_str()), "the delta does not name {id}");
+        let dir = check_wine_dir().join("expected").join(id);
+        // The release list the case scripts holds both types; the install request is what shows the pick.
+        let requests = read_json(&dir.join("requests.json"));
+        let installs: Vec<&Value> = requests
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|request| request["channel"] == "wine_manager_install")
+            .collect();
+        assert_eq!(installs.len(), 1, "{id}: one install request");
+        assert_eq!(
+            installs[0]["args"][0]["type"], "Wine-Crossover",
+            "{id}: the install request must be Wine-Crossover"
+        );
+        let events = std::fs::read_to_string(dir.join("events.json")).unwrap();
+        assert!(
+            events.contains("macOS is not Sonoma or higher"),
+            "{id}: events.json must log the not-Sonoma line"
+        );
+    }
 }
 
 #[test]

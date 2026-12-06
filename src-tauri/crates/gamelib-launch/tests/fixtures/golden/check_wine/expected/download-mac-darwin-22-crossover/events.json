@@ -9,7 +9,7 @@
     "seq": 3,
     "level": "info",
     "prefix": "Backend",
-    "text": "macOS is Sonoma or higher"
+    "text": "macOS is not Sonoma or higher"
   },
   {
     "seq": 6,

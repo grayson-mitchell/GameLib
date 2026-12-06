@@ -1972,7 +1972,7 @@
     "osRelease": "23.1.0"
   },
   {
-    "id": "download-mac-darwin-22-toolkit",
+    "id": "download-mac-darwin-22-crossover",
     "call": "download",
     "gameWine": {
       "name": "Wine-Game-8.0",
@@ -2031,7 +2031,7 @@
     "osRelease": "22.6.0"
   },
   {
-    "id": "download-mac-darwin-14-toolkit",
+    "id": "download-mac-darwin-14-crossover",
     "call": "download",
     "gameWine": {
       "name": "Wine-Game-8.0",

@@ -5,7 +5,9 @@
 //! - the binary is tested as stored, quotes included, so a wine whose `bin` is `'/path'` is invalid;
 //! - only a `wine` type needs its `wineserver`; a proton or crossover `wineserver` is never checked,
 //!   and a wine whose `wineserver` is absent or empty is invalid;
-//! - the macOS version check compares the Darwin kernel major to 14, so every macOS from 10.10 passes.
+//! - the macOS version check compares the Darwin kernel major to 23 (Sonoma). The TS compared it to
+//!   14, so every macOS from OS X 10.10 passed; that was fixed in quick 261206-foe, recorded as the
+//!   check_wine delta `sonoma-is-darwin-23`.
 
 use super::{WineInstallation, WineKind};
 use gamelib_engine::ctx::Platform;
@@ -39,8 +41,9 @@ pub fn valid_wine(
     have_all
 }
 
-/// `isMacSonomaOrHigher`: on macOS, the major of the Darwin release is at least 14. Any other OS,
-/// an unknown release or one whose major is not a number is `false`.
+/// `isMacSonomaOrHigher`: on macOS, the major of the Darwin release is at least 23, because Sonoma
+/// is Darwin 23 and the Game Porting Toolkit needs Sonoma. Any other OS, an unknown release or one
+/// whose major is not a number is `false`.
 pub fn is_mac_sonoma_or_higher(platform: Platform, darwin_release: Option<&str>) -> bool {
     if platform != Platform::Mac {
         return false;
@@ -48,7 +51,7 @@ pub fn is_mac_sonoma_or_higher(platform: Platform, darwin_release: Option<&str>)
     darwin_release
         .and_then(|release| release.split('.').next())
         .and_then(|major| major.trim().parse::<u64>().ok())
-        .is_some_and(|major| major >= 14)
+        .is_some_and(|major| major >= 23)
 }
 
 #[cfg(test)]
@@ -99,11 +102,13 @@ mod tests {
     }
 
     #[test]
-    fn the_toolkit_needs_darwin_14_on_macos_only() {
+    fn the_toolkit_needs_darwin_23_on_macos_only() {
         let toolkit = wine(WineKind::Toolkit, None);
         for (platform, release, expected) in [
-            (Platform::Mac, Some("14.0.0"), true),
+            (Platform::Mac, Some("23.0.0"), true),
             (Platform::Mac, Some("24.1.0"), true),
+            (Platform::Mac, Some("22.6.0"), false),
+            (Platform::Mac, Some("14.0.0"), false),
             (Platform::Mac, Some("13.6.0"), false),
             (Platform::Mac, Some("x"), false),
             (Platform::Mac, None, false),
@@ -112,6 +117,30 @@ mod tests {
         ] {
             assert_eq!(
                 valid_wine(Some(&toolkit), platform, release, &all),
+                expected,
+                "{platform:?} {release:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn sonoma_is_darwin_23() {
+        for (platform, release, expected) in [
+            (Platform::Mac, Some("23.0.0"), true),
+            (Platform::Mac, Some("23"), true),
+            (Platform::Mac, Some("26.1.0"), true),
+            (Platform::Mac, Some("22.6.0"), false),
+            (Platform::Mac, Some("22"), false),
+            (Platform::Mac, Some("14.0.0"), false),
+            (Platform::Mac, Some("13.6.0"), false),
+            (Platform::Mac, Some(""), false),
+            (Platform::Mac, Some("abc"), false),
+            (Platform::Mac, None, false),
+            (Platform::Linux, Some("24.1.0"), false),
+            (Platform::Windows, Some("24.1.0"), false),
+        ] {
+            assert_eq!(
+                is_mac_sonoma_or_higher(platform, release),
                 expected,
                 "{platform:?} {release:?}"
             );

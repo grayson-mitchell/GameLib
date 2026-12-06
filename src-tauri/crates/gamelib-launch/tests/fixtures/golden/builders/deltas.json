@@ -131,6 +131,52 @@
     "reason": "The TS line names the wine installation and interpolates the two library paths, which print as the word 'undefined' when unset. The Rust note logs fixed text through the engine log, which never carries a wine name or a path (T-88.1-12), so the line keeps its first and last sentence and drops the name and the 'Missing undefined and/or undefined!' middle. The level (error), the platform it fires on (Linux, never macOS) and the env map are unchanged."
   },
   {
+    "id": "sonoma-mac-bare-14",
+    "file": "events.json",
+    "kind": "replace",
+    "rust": [
+      {
+        "level": "info",
+        "text": "Checking if macOS is Sonoma or higher"
+      },
+      {
+        "level": "info",
+        "text": "macOS is not Sonoma or higher"
+      }
+    ],
+    "reason": "quick 261206-foe: the TS isMacSonomaOrHigher compared the Darwin major to 14 (OS X 10.10), so the release 14 answered true. Sonoma is Darwin 23 and the Game Porting Toolkit needs Sonoma, so the Rust compares to 23 and answers false, logging 'macOS is not Sonoma or higher'."
+  },
+  {
+    "id": "sonoma-mac-bare-14",
+    "file": "result.json",
+    "kind": "replace",
+    "rust": false,
+    "reason": "quick 261206-foe: the TS isMacSonomaOrHigher compared the Darwin major to 14 (OS X 10.10), so the release 14 answered true. Sonoma is Darwin 23 and the Game Porting Toolkit needs Sonoma, so the Rust compares to 23 and answers false, logging 'macOS is not Sonoma or higher'."
+  },
+  {
+    "id": "sonoma-mac-darwin-22",
+    "file": "events.json",
+    "kind": "replace",
+    "rust": [
+      {
+        "level": "info",
+        "text": "Checking if macOS is Sonoma or higher"
+      },
+      {
+        "level": "info",
+        "text": "macOS is not Sonoma or higher"
+      }
+    ],
+    "reason": "quick 261206-foe: the TS isMacSonomaOrHigher compared the Darwin major to 14 (OS X 10.10), so the release 22.6.0 answered true. Sonoma is Darwin 23 and the Game Porting Toolkit needs Sonoma, so the Rust compares to 23 and answers false, logging 'macOS is not Sonoma or higher'."
+  },
+  {
+    "id": "sonoma-mac-darwin-22",
+    "file": "result.json",
+    "kind": "replace",
+    "rust": false,
+    "reason": "quick 261206-foe: the TS isMacSonomaOrHigher compared the Darwin major to 14 (OS X 10.10), so the release 22.6.0 answered true. Sonoma is Darwin 23 and the Game Porting Toolkit needs Sonoma, so the Rust compares to 23 and answers false, logging 'macOS is not Sonoma or higher'."
+  },
+  {
     "id": "wrappers-pairwise-010",
     "file": "result.json",
     "kind": "replace",
