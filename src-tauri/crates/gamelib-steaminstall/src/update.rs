@@ -25,6 +25,7 @@ use crate::bridge_facts::{
 };
 use crate::ports::{InstallCtx, TIMEOUT};
 use crate::select::js;
+use crate::update_native::is_acf_update_pending;
 
 /// How long an answered PICS build is reused before the owner asks again (the owner applies it; kept
 /// here beside the other two so the three TS constants live together).
@@ -264,6 +265,58 @@ pub fn list_steam_client_pids(ctx: &InstallCtx) -> Option<Vec<u32>> {
     }
 }
 
+/// What the ACF alone says about a registered candidate whose cached state is `stale`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AcfVerdict {
+    /// Nothing in the ACF contradicts the cached state: the normal path decides.
+    NoChange,
+    /// The ACF is fully installed, not pending, and at the build the cached state names as the target:
+    /// current, with no network (G-90.2-2-STALE).
+    ReachedTarget,
+    /// The cached state was derived from a pending marker the ACF no longer carries.
+    PendingGone,
+}
+
+/// StateFlags bit 4: "fully installed".
+const ACF_FULLY_INSTALLED: i64 = 4;
+
+/// Whether `fields` (a registered app's ACF) shows the build a cached `stale` state names as its target,
+/// fully installed and with no update pending: the game is current by its ACF alone.
+pub(crate) fn acf_reached_target(fields: &Map<String, Value>, cached: &Value) -> bool {
+    let word = |key: &str| cached.get(key).and_then(Value::as_str);
+    if word("kind") != Some("registered")
+        || word("state") != Some("stale")
+        || is_acf_update_pending(fields)
+    {
+        return false;
+    }
+    let build = fields.get("buildid").and_then(Value::as_str);
+    let fully_installed = js::to_number(fields.get("stateFlags")) as i64 & ACF_FULLY_INSTALLED != 0;
+    fully_installed && build.is_some() && build == word("targetBuild")
+}
+
+/// Whether a registered app's ACF contradicts the `stale` state the owner holds for it, with no network
+/// (G-90.2-2-STALE). A candidate whose cached state is not `stale`, or whose ACF is still behind the
+/// target with its update still pending, is [`AcfVerdict::NoChange`].
+fn acf_verdict(ctx: &InstallCtx, c: &Candidate) -> AcfVerdict {
+    let (Kind::Registered, Some(fields)) = (c.kind, c.fields.as_ref()) else {
+        return AcfVerdict::NoChange;
+    };
+    let Some(cached) = ctx.owner.update_state(&c.app_id) else {
+        return AcfVerdict::NoChange;
+    };
+    if acf_reached_target(fields, &cached) {
+        return AcfVerdict::ReachedTarget;
+    }
+    let stale_registered = cached.get("kind").and_then(Value::as_str) == Some("registered")
+        && cached.get("state").and_then(Value::as_str) == Some("stale");
+    let had_pending = cached.get("pending").is_some_and(Value::is_object);
+    if stale_registered && had_pending && !is_acf_update_pending(fields) {
+        return AcfVerdict::PendingGone;
+    }
+    AcfVerdict::NoChange
+}
+
 /// What one pass carries into every observation.
 struct Pass {
     now_ms: u64,
@@ -444,12 +497,27 @@ fn run_pass(
         force: args.force,
     };
 
+    // G-90.2-2-STALE: the ACF answers a cached `stale` state without the network when it reached the
+    // target (answered current, PICS not asked) or no longer carries the pending marker the state was
+    // derived from (the state is forgotten, so a failed PICS read cannot keep it).
+    let mut acf_led = Vec::with_capacity(candidates.len());
+    for c in &candidates {
+        match acf_verdict(ctx, c) {
+            AcfVerdict::NoChange => acf_led.push(false),
+            AcfVerdict::ReachedTarget => acf_led.push(true),
+            AcfVerdict::PendingGone => {
+                let _ = invalidate_update_state(ctx, &c.app_id);
+                acf_led.push(false);
+            }
+        }
+    }
+
     // The owner holds the cache, so it says which candidates the one batched call has to name. An app
     // with no ACF fields is never asked about (the owner's answer would be false), and `asked` stays
     // aligned with `candidates`.
     let mut asked = Vec::with_capacity(candidates.len());
-    for c in &candidates {
-        if c.fields.is_none() {
+    for (c, led) in candidates.iter().zip(&acf_led) {
+        if c.fields.is_none() || *led {
             asked.push(false);
             continue;
         }
@@ -477,8 +545,18 @@ fn run_pass(
     };
 
     // One observation per app, in turn: an app's decision starts from what its own last one left.
-    for (c, ask) in candidates.iter().zip(&asked) {
-        let obs = observation(c, &pass, pics_outcome(c, *ask, pics.as_ref()));
+    for ((c, ask), led) in candidates.iter().zip(&asked).zip(&acf_led) {
+        // An ACF-led app is observed as "Steam running, nothing asked": the owner's own rule for that
+        // is current from the ACF alone.
+        let obs = if *led {
+            let by_acf = Pass {
+                steam_not_running: false,
+                ..pass
+            };
+            observation(c, &by_acf, json!({ "outcome": "notAsked" }))
+        } else {
+            observation(c, &pass, pics_outcome(c, *ask, pics.as_ref()))
+        };
         let reply = match ctx.owner.op("steamlib_update_observe", obs) {
             Ok(reply) => reply,
             Err(_) => break,
