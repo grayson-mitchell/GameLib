@@ -1603,7 +1603,7 @@ Plans:
   3. The Humble and shortcut test oracles are ported as Rust tests or recorded fixtures
   4. The Humble and shortcuts TypeScript and their sidecar registrations are deleted in this phase, except scheduled survivors listed in the schedule test (D-03, D-04, D-24, D-27)
 
-**Plans:** 27/32 plans executed in 18 waves; planned 2026-11-24 (runs in `.claude/worktrees/phase-94`, rebased onto main before each wave, D-02)
+**Plans:** 28/32 plans executed in 18 waves; planned 2026-11-24 (runs in `.claude/worktrees/phase-94`, rebased onto main before each wave, D-02)
 
 Plans:
 **Wave 1**
@@ -1660,7 +1660,7 @@ Plans:
 - [x] 94-27-PLAN.md — Login watch over the Rust login window, reconnect, disconnect, probe, and Rust-owned sign-in state (D-24)
 
 **Wave 14** *(blocked on Wave 13 completion)*
-- [ ] 94-28-PLAN.md — Native handlers for every remaining Humble channel (unregistered) and the sign-in frame schema
+- [x] 94-28-PLAN.md — Native handlers for every remaining Humble channel (unregistered) and the sign-in frame schema
 
 **Wave 15** *(blocked on Wave 14 completion)*
 - [ ] 94-29-PLAN.md — The one-commit Humble switch: seventeen native channels, both registrations deleted, the sign-in resolver and view, the recompute shim
