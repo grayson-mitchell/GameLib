@@ -434,15 +434,41 @@ impl LibOwner for World {
 impl PollOps for World {
     fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
         self.note(op);
+        // 90.3-05: a conflict scan that does not answer an array refuses the whole cancel-delete, so
+        // the stub answers "no other manifest" for it.
+        if op == "steampoll_acf_find_other_manifests" {
+            return Ok(json!([]));
+        }
         Ok(Value::Null)
     }
 }
 
 impl SafetyOps for World {
-    fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
+    fn op(&self, op: &str, args: Value) -> Result<Value, String> {
         self.note(op);
         if op == "safety_remove_tree" {
             self.remove.pass();
+        }
+        // 90.3-05: the cancel-delete asks the guard about the partial tree once the conflict scan is
+        // clean, so the stub answers an all-clear for every target it is asked about.
+        if op == "safety_check_removal" {
+            let items: Vec<Value> = args["targets"]
+                .as_array()
+                .map(|t| {
+                    t.iter()
+                        .map(|t| {
+                            json!({
+                                "id": t["id"],
+                                "verdict": "yes",
+                                "reason": "ok",
+                                "isLink": false,
+                                "absent": false,
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            return Ok(json!({ "overall": "yes", "items": items }));
         }
         Ok(Value::Null)
     }
