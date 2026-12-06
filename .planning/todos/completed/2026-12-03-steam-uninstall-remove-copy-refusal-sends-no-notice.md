@@ -23,3 +23,7 @@ and copied as recorded by 90.1-13 (D-18).
 
 Push a notice for a `remove_copy` refusal too: either the generic removal notice with a reason mapped from the
 `remove_copy` reason, or a `steamRequestNotice` kind for it. Add the catalog copy and re-record the two cases.
+
+## Resolution 2026-12-06
+
+Fixed in Phase 90.3 plan 04. A `remove_copy` guard refusal now pushes a `steamRequestNotice` before the `done`: kind `uninstall-refused-installing` for `install in progress`, `uninstall-refused-unverified` for every other guard reason. `removalRefusedNotice` was not reused because its in-use copy would mislead for an install in progress. The renderer's closed kind set, copy and tests gained both kinds; the amended goldens are listed in `golden/uninstall/deltas.json`.

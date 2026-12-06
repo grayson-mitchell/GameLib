@@ -23,3 +23,7 @@ Recorded by the 90.1-08 oracle (`uninstall--refused-root-null-no-install-path`, 
 
 Send the terminal `done` on these refusals as the other uninstall refusals do (in the Rust op and the TS route shell
 that runs the same check), and re-record the three cases.
+
+## Resolution 2026-12-06
+
+Closed with no code change (Phase 90.3 decision D-03): the premise no longer holds. `src/backend/utils/uninstaller.ts` sends `done` for any refused result before the Steam-suppressed tail, and `uninstaller.test.ts` ("a refused uninstall keeps settings, prefix and fix file, sends done, no notify") pins it, so the tile settles on these refusals.

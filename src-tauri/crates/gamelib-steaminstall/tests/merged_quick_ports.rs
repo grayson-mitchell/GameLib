@@ -341,7 +341,10 @@ fn a_remove_copy_refusal_without_a_failed_delete_stays_refused() {
                 "refused": true
             })
         );
-        assert!(world.emits_on("steamRequestNotice").is_empty());
+        // 90.3-04: a guard refusal says so, with the unverified kind (the reason stays in the log).
+        let notices = world.emits_on("steamRequestNotice");
+        assert_eq!(notices.len(), 1, "the refusal shows one notice");
+        assert_eq!(notices[0][0]["kind"], json!("uninstall-refused-unverified"));
         assert_eq!(
             world.emits_on("gameStatusUpdate").len(),
             1,

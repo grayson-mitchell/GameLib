@@ -19,3 +19,7 @@ Source: 90.2-04 quirk 11; case `adoption--uninstall-adopted-delegates`. Filed by
 ## Fix
 
 Decide whether an adopted reading should clear the record itself; if so, change and re-record the case.
+
+## Resolution 2026-12-06
+
+Closed with no code change (Phase 90.3 decision D-03): the record is kept on refusals and `delete_failed` by design, so a retry finds it. `gamelib-steaminstall` sets `clearPendingAdoption` on every success path and on the observe-failure path, and `gamelib-steamlaunch/src/adoption.rs` clears the record only when the reply asks, so no adopted reading needs to clear it itself.

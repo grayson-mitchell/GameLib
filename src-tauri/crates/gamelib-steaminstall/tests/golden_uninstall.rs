@@ -38,6 +38,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use common::*;
 use gamelib_steaminstall::bridge_facts::{bottle_steamapps_dir, bridge_bottle_name_for};
@@ -178,6 +179,11 @@ fn seeded_install_folder(case: &Case, home: &FakeHome, app_id: &str) -> Option<S
 
 /// Replays one case; every problem names the case and the step.
 fn replay(case: &Case) -> Vec<String> {
+    replay_with_sleeps(case).0
+}
+
+/// [`replay`], and every sleep the Rust made through the scripted sleeper.
+fn replay_with_sleeps(case: &Case) -> (Vec<String>, Vec<Duration>) {
     let home = FakeHome::for_case(case);
     seed_symlinks(case, &home);
     let scripted = Scripted::new(case, &home);
@@ -191,6 +197,7 @@ fn replay(case: &Case) -> Vec<String> {
     ctx.poll = poll.clone();
 
     let mut problems = Vec::new();
+    let mut sleeps = Vec::new();
     for (index, recorded) in case.steps().iter().enumerate() {
         let at = format!("{} step {index} ({})", case.id, recorded.op());
         if recorded.op() != "uninstallNative" {
@@ -215,6 +222,7 @@ fn replay(case: &Case) -> Vec<String> {
         if let Err(lines) = scripted.finish() {
             problems.extend(lines.into_iter().map(|l| format!("{at}: {l}")));
         }
+        sleeps.extend(scripted.sleeps());
 
         let cleared = reply
             .as_object_mut()
@@ -248,7 +256,7 @@ fn replay(case: &Case) -> Vec<String> {
             }
         }
     }
-    problems
+    (problems, sleeps)
 }
 
 fn host_guard() {
@@ -307,12 +315,56 @@ fn every_refusal_keeps_the_install_and_removes_nothing() {
             }
             refusals += 1;
             assert!(
-                step.files_removed().is_empty()
-                    || case.id == "uninstall--gamelib-remove-failed-part-way",
+                step.files_removed().is_empty(),
                 "{}: a refusal recorded a removal",
                 case.id
             );
         }
     }
     assert!(refusals >= 14, "only {refusals} refusal steps");
+}
+
+/// 90.3-04 (todo 5): the completion tick that fails once after the files went is retried once after a
+/// bounded wait through the sleeper; a retry that answers ok is a plain success, no notice. The case is
+/// `observe-rejected-fails` with its second observe answered, the way `delete-ok` records it.
+#[test]
+fn an_observe_that_fails_once_then_succeeds_answers_ok_with_no_notice() {
+    host_guard();
+    let (cases, _) = load_family("uninstall").expect("golden/uninstall loads");
+    let mut case = cases
+        .iter()
+        .find(|c| c.id == "uninstall--gamelib-observe-rejected-fails")
+        .expect("the observe-rejected case is recorded")
+        .clone();
+    let step = &mut case.value["steps"][0];
+    let rust = step["rust"].as_array_mut().expect("rust calls");
+    let observes: Vec<usize> = rust
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c["channel"] == json!("steamlib_uninstall_observe"))
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(observes.len(), 2, "the recording rejects the tick twice");
+    rust[observes[1]]
+        .as_object_mut()
+        .expect("call")
+        .remove("reject");
+    rust[observes[1]]["reply"] = json!({
+        "rev": 2002,
+        "entry": { "app_name": "730", "is_installed": false, "runner": "steam" }
+    });
+    rust.retain(|c| c["channel"] != json!("steampoll_next_notice_seq"));
+    step["emits"]
+        .as_array_mut()
+        .expect("emits")
+        .retain(|e| e["channel"] != json!("steamRequestNotice"));
+    step["result"]["result"] = json!({ "stdout": "", "stderr": "" });
+
+    let (problems, sleeps) = replay_with_sleeps(&case);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    assert_eq!(
+        sleeps,
+        vec![Duration::from_millis(250)],
+        "one bounded wait before the one retry"
+    );
 }

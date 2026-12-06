@@ -49,8 +49,8 @@
       "result": {
         "result": {
           "stdout": "",
-          "stderr": "Refused to uninstall: remove failed for appId 730",
-          "refused": true
+          "stderr": "Failed to remove native install: remove failed for appId 730",
+          "failed": true
         },
         "entry": {
           "app_name": "730",
@@ -149,18 +149,25 @@
           "reply": {
             "status": "refused",
             "source": "native",
-            "reason": "remove failed"
+            "reason": "remove failed",
+            "deleteFailed": true
           }
+        },
+        {
+          "channel": "steampoll_next_notice_seq",
+          "args": [],
+          "reply": 41
         }
       ],
       "emits": [
         {
-          "channel": "gameStatusUpdate",
+          "channel": "steamRequestNotice",
           "args": [
             {
-              "appName": "730",
-              "runner": "steam",
-              "status": "done"
+              "appId": "730",
+              "title": "Oracle Game 730",
+              "kind": "uninstall-failed",
+              "seq": 41
             }
           ]
         }

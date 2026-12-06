@@ -179,6 +179,22 @@
           "reject": "steamlib owner unavailable"
         },
         {
+          "channel": "steamlib_uninstall_observe",
+          "args": [
+            {
+              "appId": "730",
+              "source": "native",
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "bridgeAuthoritative": false
+            }
+          ],
+          "reject": "steamlib owner unavailable"
+        },
+        {
           "channel": "steampoll_next_notice_seq",
           "args": [],
           "reply": 41

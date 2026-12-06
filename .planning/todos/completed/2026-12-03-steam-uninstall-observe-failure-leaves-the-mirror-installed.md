@@ -21,3 +21,7 @@ Recorded by the 90.1-08 oracle (`uninstall--gamelib-observe-rejected-fails`) and
 
 Retry the observe once, or ask the owner for a reconcile of this app, before answering `failed`; or word the notice so
 it says the files were removed and the list will catch up. Re-record the case.
+
+## Resolution 2026-12-06
+
+Fixed in Phase 90.3 plan 04. When `steamlib_uninstall_observe` fails once after the files went, `remove_native_install_directly` waits `OBSERVE_RETRY_DELAY` (250 ms, through `ctx.sleeper`) and calls it once more. A retry that succeeds answers ok with no notice; two failures keep the `failed` answer and the retry notice. Pinned by `an_observe_that_fails_once_then_succeeds_answers_ok_with_no_notice` and the amended `observe-rejected-fails` golden.
