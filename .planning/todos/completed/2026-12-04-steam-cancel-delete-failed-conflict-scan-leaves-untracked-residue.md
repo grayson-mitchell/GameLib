@@ -27,3 +27,12 @@ Split the two conflict kinds. A real shared installdir (another manifest names i
 An unknown conflict (the scan failed) should refuse the whole delete with a reason such as `conflict check failed`,
 keeping the manifest and the breadcrumb so the partial stays resumable and visible. Re-record the golden case and pin
 the refusal in `golden_resume_cancel.rs`.
+
+## Resolution 2026-12-06: fixed in 90.3-05 (D-04)
+
+The scan's failure arm in `cancel_delete.rs` now refuses the whole delete with `conflict check failed` before anything
+is removed, so the manifest, its `.tmp`, the breadcrumb and the partial tree all stay and the partial install remains
+resumable and visible. The unknown-conflict sentinel is gone. The `conflict-check-failed-keeps-tree` golden is re-recorded
+(its `deltas.json` line says why) and `a_failed_conflict_scan_refuses_the_whole_delete_and_keeps_the_breadcrumb` pins
+the refusal. The refusal also shows the D-04 toast (the downloaded files could not be deleted and some may still be
+on disk). Commits 94a2e43aa (fix) and dcd0d717b (the toast).

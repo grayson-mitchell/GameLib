@@ -22,3 +22,11 @@ oracle). 90.1-16 copied it (D-18).
 
 Add a `keptSharedDirectory: true` (or similar) member to the deleted answer when the tree was kept, and have the
 renderer's Delete Files toast say the folder is shared with another game. Re-record the golden case.
+
+## Resolution 2026-12-06: fixed in 90.3-05 (D-04)
+
+A shared installdir still keeps its tree and loses only this app's manifest, but `steaminstall_delete_cancelled` now
+answers `{ status: 'deleted', keptSharedDirectory: true }`. `parseCancelDeleteReply` carries the member only when it is
+exactly `true`, and `deleteCancelledSteamInstall` in `downloadqueue.ts` shows a toast (game title, "Download removed. Its
+folder was kept because another Steam game uses it.") through the existing `notify` path. The shared-installdir golden is
+re-recorded with a `deltas.json` line. Commit dcd0d717b.
