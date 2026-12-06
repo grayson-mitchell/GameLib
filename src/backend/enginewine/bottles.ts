@@ -6,6 +6,7 @@ import {
   RUST_ENGINE_BOTTLE_CREATE_FALLBACK,
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
   RUST_ENGINE_BOTTLE_PREPARE,
+  RUST_ENGINE_BOTTLE_REAP_SURVIVORS,
   RUST_ENGINE_BOTTLE_RECONCILE_MARKER,
   RUST_ENGINE_BOTTLE_RECORD_CROSSOVER,
   RUST_ENGINE_BOTTLE_RECORD_PINNED,
@@ -92,6 +93,25 @@ export async function killBottleWineServerWith(
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_ENGINE_BOTTLE_KILL_WINESERVER, [
     { bottleName, wineserverBin, extraEnv, timeoutMs }
+  ])
+}
+
+/**
+ * Ends the Wine processes of a per-game bottle that outlived its wineserver (debug orphan-winedevice-stale-claim):
+ * SIGTERM, a bounded grace, SIGKILL, each pid checked against its start stamp. `scope: 'all'` ends every member (the
+ * caller's own `wineserver -k` already declared the prefix dead); `'idle-only'` ends them only while every member is
+ * Wine plumbing. Resolves `{ found, terminated, killed, kept }`; an unsafe name, a platform that is not macOS and a
+ * failed probe each resolve an empty report. Never rejects for a failed reap, only for an argument the crate refused.
+ * The never-rejecting caller is `steam/bridgeBottleReap.ts`.
+ */
+export async function requestBottleReap(
+  deps: RustInvokeDeps,
+  bottleName: string,
+  scope: 'all' | 'idle-only',
+  graceMs?: number
+): Promise<unknown> {
+  return deps.requestRustInvoke(RUST_ENGINE_BOTTLE_REAP_SURVIVORS, [
+    { bottleName, scope, graceMs }
   ])
 }
 

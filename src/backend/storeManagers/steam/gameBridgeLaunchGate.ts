@@ -85,6 +85,11 @@ async function runBridgeLaunch(
 ): Promise<boolean> {
   let started = false
   try {
+    // The previous run's exit settle may still be waiting to end this bottle's idle Wine services, or be doing it:
+    // let it finish or never fire before this launch starts a session in the same bottle.
+    await steamGame.deps.steamSession.gameSession.bottleSettles.cancel(
+      steamGame.appId
+    )
     started = await launchBridgeGameBody(steamGame, opts)
     return started
   } finally {

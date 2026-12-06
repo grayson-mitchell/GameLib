@@ -6,7 +6,7 @@
 //! byte as the released TS builds wrote them, and a marker a newer build wrote is never overwritten.
 //! The ledger and the registry are in memory only (no file); [`crate::ctx::EngineCtx`] holds them.
 //! [`lifecycle`] is the destructive half: CrossOver bottle creation, the wineserver kill and the guarded,
-//! sibling-safe removal (D-17, D-19). [`switch`] is the engine switch: a bottle moves from one engine to
+//! sibling-safe removal (D-17, D-19). [`reap`] ends the Wine processes a bottle's wineserver left behind. [`switch`] is the engine switch: a bottle moves from one engine to
 //! another (the tracer path, D-07). [`fallback_bottle`] creates a bottle with the built-in engine and
 //! [`per_game`] creates a game's bottle once, with CrossOver or the built-in engine.
 
@@ -19,6 +19,7 @@ pub mod paths;
 pub mod per_game;
 pub mod pin_marker;
 pub mod prefix;
+pub mod reap;
 pub mod registry;
 pub mod remove_per_game;
 pub mod switch;

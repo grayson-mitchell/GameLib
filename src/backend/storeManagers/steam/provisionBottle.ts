@@ -10,6 +10,7 @@ import type { AbortRegistry } from 'backend/utils/aborthandler/aborthandler'
 import type { GlobalConfigSlice } from 'backend/config'
 import type { AppPaths } from 'backend/process/context'
 import { crossoverBinDir } from './engine/crossoverBinDir'
+import { reapBottleSurvivors } from './bridgeBottleReap'
 import type { GameConfigs } from 'backend/game_config'
 import type { AppState } from 'backend/host/appState'
 import type { Dialogs } from 'backend/host/dialogs'
@@ -105,7 +106,31 @@ export type KillBottleDeps = SpawnDeps & {
   requestRustInvoke: RustInvokeDeps['requestRustInvoke']
 }
 
+/**
+ * `wineserver -k` for one bottle, then an end to whatever Wine process of that bottle outlived it (debug
+ * orphan-winedevice-stale-claim). `-k` signals the bottle's wineserver, so when the server is already gone it reaches
+ * nothing, and the clients it left (services, the HID-hosting `winedevice.exe`) carry on as orphans that ignore
+ * SIGTERM and keep Mac Steam's game tracker, and so the account's "playing" claim, open. Rust reaps them (`scope: all`:
+ * this call has just declared the prefix dead). The reap runs whatever the kill did, including when no CrossOver
+ * install was found, because it needs none; it never changes the answer, which is still whether `-k` ran to completion.
+ */
 export async function killBottleWineServer(
+  deps: KillBottleDeps,
+  bottleName: string,
+  knownBinDir?: string,
+  timeoutMs?: number
+): Promise<boolean> {
+  const killed = await killWineServerOnly(
+    deps,
+    bottleName,
+    knownBinDir,
+    timeoutMs
+  )
+  await reapBottleSurvivors(deps, bottleName, { scope: 'all' })
+  return killed
+}
+
+async function killWineServerOnly(
   deps: KillBottleDeps,
   bottleName: string,
   knownBinDir?: string,

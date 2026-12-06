@@ -8,6 +8,7 @@ import {
   RUST_ENGINE_BOTTLE_CREATE_FALLBACK,
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
   RUST_ENGINE_BOTTLE_PREPARE,
+  RUST_ENGINE_BOTTLE_REAP_SURVIVORS,
   RUST_ENGINE_BOTTLE_RECONCILE_MARKER,
   RUST_ENGINE_BOTTLE_RECORD_CROSSOVER,
   RUST_ENGINE_BOTTLE_RECORD_PINNED,
@@ -29,7 +30,8 @@ import {
   reconcileBottleEngineMarker,
   recordCrossoverBottleEngine,
   recordPinnedBottleEngine,
-  removeCreatedBottleDir
+  removeCreatedBottleDir,
+  requestBottleReap
 } from '../bottles'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
@@ -110,6 +112,17 @@ describe('the other bottle, ledger and selection shims', () => {
         wineserverBin: '/engines/wineserver',
         extraEnv: { USER: 'crossover' },
         timeoutMs: 15_000
+      }
+    ],
+    [
+      'requestBottleReap',
+      (d: RustInvokeDeps) =>
+        requestBottleReap(d, 'GameLibSteamBridge-1297900', 'idle-only', 1_500),
+      RUST_ENGINE_BOTTLE_REAP_SURVIVORS,
+      {
+        bottleName: 'GameLibSteamBridge-1297900',
+        scope: 'idle-only',
+        graceMs: 1_500
       }
     ],
     [

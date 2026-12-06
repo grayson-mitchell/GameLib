@@ -757,6 +757,7 @@ engine_op_arms! {
     rpc_bottle_create_fallback => "engine_bottle_create_fallback",
     rpc_bottle_cancel_create => "engine_bottle_cancel_create",
     rpc_bottle_kill_wineserver => "engine_bottle_kill_wineserver",
+    rpc_bottle_reap_survivors => "engine_bottle_reap_survivors",
     rpc_bottle_remove_created => "engine_bottle_remove_created",
     rpc_bottle_remove_per_game => "engine_bottle_remove_per_game",
     rpc_bottle_reconcile_marker => "engine_bottle_reconcile_marker",
@@ -1368,6 +1369,7 @@ mod tests {
             (rpc_bottle_create_fallback, "engine_bottle_create_fallback"),
             (rpc_bottle_cancel_create, "engine_bottle_cancel_create"),
             (rpc_bottle_kill_wineserver, "engine_bottle_kill_wineserver"),
+            (rpc_bottle_reap_survivors, "engine_bottle_reap_survivors"),
             (rpc_bottle_remove_created, "engine_bottle_remove_created"),
             (rpc_bottle_remove_per_game, "engine_bottle_remove_per_game"),
             (

@@ -278,6 +278,9 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::EngineBottleKillWineserver => {
             engine_dispatch::rpc_bottle_kill_wineserver(args)
         }
+        RustInvokeChannel::EngineBottleReapSurvivors => {
+            engine_dispatch::rpc_bottle_reap_survivors(args)
+        }
         RustInvokeChannel::EngineBottleRemoveCreated => {
             engine_dispatch::rpc_bottle_remove_created(args)
         }

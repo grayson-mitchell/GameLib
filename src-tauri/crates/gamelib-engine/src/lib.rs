@@ -51,6 +51,7 @@ pub const OPS: &[&str] = &[
     "engine_bottle_is_provisioned",
     "engine_bottle_kill_wineserver",
     "engine_bottle_prepare",
+    "engine_bottle_reap_survivors",
     "engine_bottle_reconcile_marker",
     "engine_bottle_record_crossover",
     "engine_bottle_record_pinned",
@@ -243,6 +244,29 @@ async fn route(op: &str, args: &[Value], ctx: &EngineCtx) -> Result<Value, Strin
             )
             .await;
             Ok(Value::Bool(killed))
+        }
+        // Ends the Wine processes of a per-game bottle that outlived its wineserver (`wineserver -k` reaches
+        // nothing once the server is gone, and the orphans ignore SIGTERM): SIGTERM, a bounded grace, SIGKILL,
+        // each pid checked against its start stamp. Answers `{found, terminated, killed, kept}`. `idle-only`
+        // leaves everything alone while a member that is not Wine plumbing still runs. An unsafe name, a
+        // platform that is not macOS and a failed probe each answer an empty report.
+        "engine_bottle_reap_survivors" => {
+            let request: ReapSurvivorsRequest = decode(op, args)?;
+            let grace = Duration::from_millis(
+                request
+                    .grace_ms
+                    .unwrap_or(bottles::reap::DEFAULT_GRACE_MS)
+                    .min(bottles::reap::MAX_GRACE_MS),
+            );
+            let report = bottles::reap::reap_bottle_survivors(
+                ctx,
+                &request.bottle_name,
+                request.scope.into(),
+                grace,
+                std::sync::Arc::new(bottles::reap::ProcTerminator),
+            )
+            .await;
+            Ok(report.to_value())
         }
         // The guarded removal of a bottle this process created (D-19): `true` when the bottle is gone
         // (an absent one counts), `false` when the name or the guard refused or the delete failed.
@@ -836,6 +860,33 @@ struct KillWineserverRequest {
     extra_env: serde_json::Map<String, Value>,
     #[serde(default)]
     timeout_ms: Option<u64>,
+}
+
+/// The argument of `engine_bottle_reap_survivors`.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ReapSurvivorsRequest {
+    bottle_name: String,
+    scope: ReapScope,
+    #[serde(default)]
+    grace_ms: Option<u64>,
+}
+
+/// Which members `engine_bottle_reap_survivors` may end (`all`, or `idle-only`).
+#[derive(serde::Deserialize, Clone, Copy)]
+#[serde(rename_all = "kebab-case")]
+enum ReapScope {
+    All,
+    IdleOnly,
+}
+
+impl From<ReapScope> for bottles::reap::Scope {
+    fn from(scope: ReapScope) -> bottles::reap::Scope {
+        match scope {
+            ReapScope::All => bottles::reap::Scope::All,
+            ReapScope::IdleOnly => bottles::reap::Scope::IdleOnly,
+        }
+    }
 }
 
 /// The argument of `engine_bottle_record_crossover`: the bottle and the CrossOver `bin` directory.
@@ -1470,6 +1521,7 @@ mod tests {
             "engine_bottle_is_provisioned",
             "engine_bottle_kill_wineserver",
             "engine_bottle_prepare",
+            "engine_bottle_reap_survivors",
             "engine_bottle_reconcile_marker",
             "engine_bottle_record_crossover",
             "engine_bottle_record_pinned",

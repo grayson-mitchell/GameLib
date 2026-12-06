@@ -2,6 +2,7 @@ import { InstallResult } from 'common/types/game_manager'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { SteamStoresDeps } from './library/installRoot'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
+import { createBottleSettles, type BottleSettles } from './bridgeBottleSettle'
 import type { SteamLibraryStateDeps } from 'backend/services/types'
 import { RUST_STEAMLIB_SESSION_NATIVE } from 'common/types/sidecarTransport'
 import {
@@ -61,6 +62,11 @@ export interface SteamGameSessionState {
    * the Steam restart guards (runningBridgedAppId, quick 261119-se9).
    */
   bridgeLaunchBottles: Map<string, { bottle: string }>
+  /**
+   * The exit settles of bridged games' per-game bottles (debug orphan-winedevice-stale-claim): a self-exit schedules
+   * one, the next launch of the same appId cancels it. See `bridgeBottleSettle.ts`.
+   */
+  bottleSettles: BottleSettles
   /**
    * 90.2-07 (ruling 5): the tail of the {@link syncBridgeRunning} chain. Each sync waits for the one before it, so the
    * owner receives this boot's set and clear calls in the order the tables changed: the shell runs every rustInvoke
@@ -333,6 +339,7 @@ export function createSteamGameSessionState(
     nativeInstallsInFlight,
     bridgeLaunchesInFlight: new Map<string, Promise<boolean>>(),
     bridgeLaunchBottles: new Map<string, { bottle: string }>(),
+    bottleSettles: createBottleSettles(),
     bridgeRunningSync: Promise.resolve(),
     loggedEmptyGameInfoMisses: new Set<string>(),
     isNativeInstallInFlight: (appId) => nativeInstallsInFlight.has(appId)

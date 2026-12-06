@@ -551,7 +551,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 90.2 plan 26 task 2 (2026-12-05): 254 -> 250, steamlib_resume, steamlib_update_needs_pics, steamlib_update_observe
     // (crate ops kept for gamelib-steaminstall's in-process callers) and steamsvc_ensure_client_ready (no caller).
     // Quick 261204-l6w (merged in 90.2-28): 250 -> 251, launch_games_list.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(251)
+    // Debug orphan-winedevice-stale-claim (2026-12-06): 251 -> 252, engine_bottle_reap_survivors.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(252)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1085,6 +1086,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'engine_bottle_create_fallback',
       'engine_bottle_cancel_create',
       'engine_bottle_kill_wineserver',
+      'engine_bottle_reap_survivors',
       'engine_bottle_remove_created',
       'engine_bottle_reconcile_marker',
       'engine_bottle_record_pinned',

@@ -16,6 +16,7 @@ import {
   RUST_ENGINE_BOTTLE_CANCEL_CREATE,
   RUST_ENGINE_BOTTLE_CREATE_FALLBACK,
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
+  RUST_ENGINE_BOTTLE_REAP_SURVIVORS,
   RUST_ENGINE_BOTTLE_RECONCILE_MARKER,
   RUST_ENGINE_BOTTLE_RECORD_CROSSOVER,
   RUST_ENGINE_BOTTLE_RECORD_PINNED,
@@ -31,6 +32,13 @@ export interface FakeBottleRust extends RustInvokeDeps {
 /** The answer each bottle channel gets when a test scripts none. */
 const DEFAULT_ANSWERS: Record<string, unknown> = {
   [RUST_ENGINE_BOTTLE_KILL_WINESERVER]: true,
+  // No process of the bottle outlived its session unless a test scripts one.
+  [RUST_ENGINE_BOTTLE_REAP_SURVIVORS]: {
+    found: [],
+    terminated: 0,
+    killed: 0,
+    kept: []
+  },
   [RUST_ENGINE_BOTTLE_REMOVE_CREATED]: true,
   [RUST_ENGINE_BOTTLE_CREATE_FALLBACK]: { status: 'done', createdHere: true },
   [RUST_ENGINE_BOTTLE_CANCEL_CREATE]: false,

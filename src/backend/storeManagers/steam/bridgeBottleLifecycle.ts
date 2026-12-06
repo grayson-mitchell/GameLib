@@ -51,6 +51,7 @@ import type { RemovalReason } from 'common/types/safety'
 import { steamSafetyRequest, type SteamSafetyDeps } from './safeSteamRemove'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { crossoverBinDir } from './engine/crossoverBinDir'
+import { reapBottleSurvivors } from './bridgeBottleReap'
 
 /**
  * The guard chain shared by removePerGameBridgeBottle and
@@ -360,6 +361,12 @@ async function killWith(
     wineserverBin,
     extraEnv,
     timeoutMs
+  )
+  // `-k` reaches the bottle's server only; end what a dead server left behind (see killBottleWineServer).
+  await reapBottleSurvivors(
+    { requestRustInvoke: deps.requestRustInvoke },
+    bottleName,
+    { scope: 'all' }
   )
   return killed === true
 }

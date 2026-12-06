@@ -206,6 +206,7 @@ pub(crate) enum RustInvokeChannel {
     EngineBottleCreateFallback,
     EngineBottleCancelCreate,
     EngineBottleKillWineserver,
+    EngineBottleReapSurvivors,
     EngineBottleRemoveCreated,
     EngineBottleRemovePerGame,
     EngineBottleReconcileMarker,
@@ -461,6 +462,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::EngineBottleCreateFallback,
         RustInvokeChannel::EngineBottleCancelCreate,
         RustInvokeChannel::EngineBottleKillWineserver,
+        RustInvokeChannel::EngineBottleReapSurvivors,
         RustInvokeChannel::EngineBottleRemoveCreated,
         RustInvokeChannel::EngineBottleRemovePerGame,
         RustInvokeChannel::EngineBottleReconcileMarker,
@@ -716,6 +718,7 @@ impl RustInvokeChannel {
             "engine_bottle_create_fallback" => Some(RustInvokeChannel::EngineBottleCreateFallback),
             "engine_bottle_cancel_create" => Some(RustInvokeChannel::EngineBottleCancelCreate),
             "engine_bottle_kill_wineserver" => Some(RustInvokeChannel::EngineBottleKillWineserver),
+            "engine_bottle_reap_survivors" => Some(RustInvokeChannel::EngineBottleReapSurvivors),
             "engine_bottle_remove_created" => Some(RustInvokeChannel::EngineBottleRemoveCreated),
             "engine_bottle_remove_per_game" => Some(RustInvokeChannel::EngineBottleRemovePerGame),
             "engine_bottle_reconcile_marker" => Some(RustInvokeChannel::EngineBottleReconcileMarker),
@@ -973,6 +976,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::EngineBottleCreateFallback => "engine_bottle_create_fallback",
             RustInvokeChannel::EngineBottleCancelCreate => "engine_bottle_cancel_create",
             RustInvokeChannel::EngineBottleKillWineserver => "engine_bottle_kill_wineserver",
+            RustInvokeChannel::EngineBottleReapSurvivors => "engine_bottle_reap_survivors",
             RustInvokeChannel::EngineBottleRemoveCreated => "engine_bottle_remove_created",
             RustInvokeChannel::EngineBottleRemovePerGame => "engine_bottle_remove_per_game",
             RustInvokeChannel::EngineBottleReconcileMarker => "engine_bottle_reconcile_marker",
@@ -5006,6 +5010,18 @@ pub(crate) struct EngineBottleKillWineserverArgs {
 impl EngineBottleKillWineserverArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let request = serde_json::from_value(args.first().ok_or_else(|| "engine_bottle_kill_wineserver:bad-args".to_string())?.clone()).map_err(|_| "engine_bottle_kill_wineserver:bad-args".to_string())?;
+        Ok(Self { request })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct EngineBottleReapSurvivorsArgs {
+    pub(crate) request: Value,
+}
+
+impl EngineBottleReapSurvivorsArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_bottle_reap_survivors:bad-args".to_string())?.clone()).map_err(|_| "engine_bottle_reap_survivors:bad-args".to_string())?;
         Ok(Self { request })
     }
 }

@@ -220,6 +220,8 @@ const KNOWN_FIX_TWIN_IMPORTERS: readonly string[] = [
 /** Every non-test importer of `enginewine/bottles.ts` (the check is per file, so every row of that file lists them all). */
 const BOTTLES_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/bridgeBottleLifecycle.ts',
+  // debug orphan-winedevice-stale-claim: the never-rejecting caller of the reap op.
+  'src/backend/storeManagers/steam/bridgeBottleReap.ts',
   'src/backend/storeManagers/steam/engine/engineSync.ts',
   'src/backend/storeManagers/steam/engine/fallbackBottleCall.ts',
   'src/backend/storeManagers/steam/engine/prepareBottle.ts',
@@ -407,6 +409,14 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     file: 'src/backend/enginewine/bottles.ts',
     shape: 'shim',
     channel: 'RUST_ENGINE_BOTTLE_KILL_WINESERVER',
+    callers: BOTTLES_SHIM_IMPORTERS,
+    deletedBy: 96
+  },
+  {
+    name: 'requestBottleReap',
+    file: 'src/backend/enginewine/bottles.ts',
+    shape: 'shim',
+    channel: 'RUST_ENGINE_BOTTLE_REAP_SURVIVORS',
     callers: BOTTLES_SHIM_IMPORTERS,
     deletedBy: 96
   },

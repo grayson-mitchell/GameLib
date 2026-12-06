@@ -562,7 +562,8 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
     rows: [
       'nativeInstallsInFlight',
       'bridgeLaunchesInFlight',
-      'bridgeLaunchBottles'
+      'bridgeLaunchBottles',
+      'bottleSettles'
     ]
   },
   // Non-state helpers kept for Phase 90's Steam services. None holds a module-level collection.

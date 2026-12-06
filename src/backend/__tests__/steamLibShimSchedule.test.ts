@@ -357,6 +357,14 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'a spawned bridge game not yet seen to end, keyed to its bottle; the launch is Phase 96 TS',
     deletedBy: 96
   },
+  {
+    name: 'bottleSettles',
+    file: SESSION_FILE,
+    shape: 'survivor',
+    member: true,
+    why: "the exit settles of bridged games' per-game bottles (debug orphan-winedevice-stale-claim); a settle is scheduled by the TS launch's stop hook and cancelled by the next TS launch, both Phase 96",
+    deletedBy: 96
+  },
   // D-30/D-07: the poll controls. The polls run in Rust; these start, stop and read them for callers that are later-phase TS.
   // `startInstallPolling`: census of the export is 90.1 (`gameInstall`, `gameInstallDepot`, `updateNative`, `resume`), but
   // its file also serves `games.ts` (`cancelDelegatedInstall`, 90.2) and `gamedetails/dispatch.ts`
@@ -783,7 +791,8 @@ describe('steamLibShimSchedule', () => {
       SCHEDULE.filter((r) => r.shape === shape).length
     expect(count('view')).toBe(1)
     expect(count('listener')).toBe(1)
-    expect(SCHEDULE.filter((r) => r.file === SESSION_FILE)).toHaveLength(3)
+    // Three join tables, and the exit settles of the bridged games' bottles (debug orphan-winedevice-stale-claim).
+    expect(SCHEDULE.filter((r) => r.file === SESSION_FILE)).toHaveLength(4)
     expect(
       SCHEDULE.filter((r) => r.shape === 'survivor' && r.why === D30)
     ).toHaveLength(3)
