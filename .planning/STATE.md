@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
-stopped_at: Completed 90.2-36-PLAN.md
-last_updated: "2026-12-06T01:34:22.210Z"
+stopped_at: Completed 90.2-37-PLAN.md
+last_updated: "2026-12-06T01:56:45.852Z"
 last_activity: 2026-12-06
 last_activity_desc: Phase 90.2 execution started
-state_head: 6984eedb3c123cfb50674b947a0c3cb59adb40c6
+state_head: 0a6e6863b54a2e05999f70357e8b89b7a2142d8d
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
-Plan: 39 of 41
+Plan: 40 of 41
 Status: Ready to execute
 Last activity: 2026-12-06 - Completed quick task 261206-foe: isMacSonomaOrHigher: Darwin threshold 14 -> 23 so Ventura gets Wine-Crossover
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -704,6 +704,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.2 P32 | 75min | 2 tasks | 4 files |
 | Phase 90.2 P33 | 55min | 2 tasks | 2 files |
 | Phase 90.2 P36 | ~2h | 2 tasks | 9 files |
+| Phase 90.2 P37 | 75min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -1694,6 +1695,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.2]: 90.2-32: a truncated process-table read answers running only when the kept part shows the game, else refuses with the cap reason; timed out and non-explaining ports keep the 90.1 message
 - [Phase 90.2]: 90.2-33: no clear condition changed; every pending-adoption clear logs a ClearCause and every 'kept' line is written only after a store read-back (G-90.2-4-ADOPT)
 - [Phase 90.2]: 90.2-36: an update handed to Steam notifies 'Update handed to Steam'; the update poll counts an unknown target as reached only when the ACF build moved, and a panicking poll task ends its updating status with one done
+- [Phase 90.2]: 90.2-37: a cached registered stale state is checked against its ACF before the Steam-running gate; ACF at the target answers current with no PICS, a gone pending marker is forgotten
 
 ### Pending Todos
 
@@ -2137,8 +2139,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-06T01:34:13.343Z
-Stopped at: Completed 90.2-36-PLAN.md
+Last session: 2026-12-06T01:56:37.228Z
+Stopped at: Completed 90.2-37-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
