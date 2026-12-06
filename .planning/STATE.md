@@ -6,10 +6,10 @@ current_phase: 94
 current_phase_name: Humble Bundle and shortcuts
 status: executing
 stopped_at: Completed 94-28-PLAN.md
-last_updated: "2026-12-06T23:19:20.846Z"
+last_updated: "2026-12-06T23:27:02.922Z"
 last_activity: 2026-12-07
 last_activity_desc: Phase 94 execution started
-state_head: 47a1c175c9fd98e4104eb6f36865898083263c6e
+state_head: f84988cba77728bc34d6900a8049f3dce129d963
 progress:
   total_phases: 28
   completed_phases: 23
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 Phase: 94 (Humble Bundle and shortcuts) — EXECUTING
 Plan: 28 of 32 complete (next: 94-29)
 Status: Ready to execute
-Last activity: 2026-12-07 — Phase 94 execution started
+Last activity: 2026-12-07 - Completed quick task 261207-h4c: whole-number % and MB on the game-page download line
 Progress: [███████████████████░] 334/344 plans ([████████░░] 82%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1982,6 +1982,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 202 | Fold the duplicate u6z/cn6 version-change double-refresh test blocks into one | 2026-12-06 | 1821f9783 | — | — |
 | 261206-shw | Launch without Steam follows a Paradox Launcher hand-off outside the install folder (Stellaris); no false needs-Steam notice | 2026-12-06 | ad2701c50 | — | [261206-shw-launch-without-steam-follow-a-launcher-h](./quick/261206-shw-launch-without-steam-follow-a-launcher-h/) |
 | 261206-ta1 | Drop the retired discordRPC setting key from the settings type and schemas | 2026-12-06 | 2844255e8 | — | [261206-ta1-drop-the-retired-discordrpc-setting-key-](./quick/261206-ta1-drop-the-retired-discordrpc-setting-key-/) |
+| 261207-h4c | downloads in gamepage show fractions of mb, remove 2 decimal places from both % and mb downloaded | 2026-12-07 | f84988cba | — | [261207-h4c-downloads-in-gamepage-show-fractions-of-](./quick/261207-h4c-downloads-in-gamepage-show-fractions-of-/) |
 
 ## Deferred Items
 
