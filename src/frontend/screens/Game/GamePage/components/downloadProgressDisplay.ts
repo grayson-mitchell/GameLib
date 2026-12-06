@@ -25,7 +25,7 @@ const WHOLE_NUMBER_UNITS = new Set(['B', 'kB', 'KB', 'KiB', 'MB', 'MiB'])
 export function formatProgressBytes(bytes: string): string {
   const match = BYTES_PATTERN.exec(bytes.trim())
   if (!match) return bytes
-  const [, amount, separator, unit] = match
+  const [, amount = '', separator = '', unit = ''] = match
   if (!WHOLE_NUMBER_UNITS.has(unit)) return bytes
   return `${Math.floor(Number(amount))}${separator}${unit}`
 }
