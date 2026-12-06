@@ -26,8 +26,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The shell's pin (src-tauri/Cargo.toml): no default features, the TLS provider is installed by the
 # shell. The `query` feature stays OFF: query strings are built by hand, because reqwest's `.query()`
-# encodes differently from axios.
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+# encodes differently from axios. `gzip`, `brotli` and `deflate` decode the GETs' answers: the TypeScript
+# sent `Accept-Encoding: gzip, compress, deflate, br` and the real session-status, library page and chunk
+# responses were gzip (recorded/real/WIRE_HEADERS.json, `responseCompression`). The session is an
+# explicit `Cookie` header, never a jar, so no jar feature is enabled here.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "gzip", "brotli", "deflate"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 # Order and redeem URLs, and the host check on a download link.
 url = "2"

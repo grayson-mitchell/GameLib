@@ -8,6 +8,8 @@
 //!
 //! This crate depends on neither `gamelib-shortcuts` nor `tauri`; `cargo tree` proves it (94-02).
 
+pub mod action;
+pub mod adapter;
 pub mod app_id_resolver;
 pub mod classify;
 pub mod ctx;

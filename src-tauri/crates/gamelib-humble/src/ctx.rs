@@ -11,6 +11,8 @@ use gamelib_i18n::Catalog;
 use gamelib_store::host::StoreHost;
 use serde_json::Value;
 
+use crate::action::{HumbleActionTransport, NoActionTransport};
+use crate::adapter::action_ids::HumbleActionIdCache;
 use crate::http::Http;
 use crate::js_date::LocalZone;
 use crate::secrets::{HumbleSecretSource, HumbleSecrets, UnavailableSecretSource};
@@ -104,6 +106,14 @@ pub struct HumbleCtx {
     /// The session cookie and CSRF token owner (D-18): the cache, dedupe and failure memo over the
     /// shell's Keychain (or dev vault) source. [`UnavailableSecretSource`] until the shell's is wired in.
     pub secrets: Arc<HumbleSecrets>,
+    /// Every Humble server-action POST (`filterUserLibrary`, `redeemEntitlementAction`): Cloudflare
+    /// blocks them from any non-browser stack (debug `humble-library-cloudflare-403`), so they are
+    /// posted from the app's own webview. The shell passes its implementation; a test passes an
+    /// `ActionReplay`. [`NoActionTransport`] until then. `http` carries the GETs, `action` the posts.
+    pub action: Arc<dyn HumbleActionTransport>,
+    /// The boot's server-action ids, discovered from Humble's public chunks and re-discovered only when a
+    /// post proves one stale. Never shared across boots.
+    pub action_ids: HumbleActionIdCache,
 }
 
 impl HumbleCtx {
@@ -128,7 +138,15 @@ impl HumbleCtx {
             http,
             zone: Arc::new(UtcZone),
             secrets: Arc::new(HumbleSecrets::new(Arc::new(UnavailableSecretSource))),
+            action: Arc::new(NoActionTransport),
+            action_ids: HumbleActionIdCache::new(),
         }
+    }
+
+    /// The transport server-action posts go through (the shell's hidden webview, or a test's replay).
+    pub fn with_action(mut self, action: Arc<dyn HumbleActionTransport>) -> HumbleCtx {
+        self.action = action;
+        self
     }
 
     /// The source the secrets are read from and written to: the Keychain in the shell, a scripted fake in

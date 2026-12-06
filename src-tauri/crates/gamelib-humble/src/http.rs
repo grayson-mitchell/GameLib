@@ -25,7 +25,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 #[cfg(feature = "testing")]
-mod replay;
+pub(crate) mod replay;
 #[cfg(feature = "testing")]
 pub use replay::{Replay, PINNED_HEADERS, TRANSPORT_HEADERS};
 
