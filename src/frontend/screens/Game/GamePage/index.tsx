@@ -28,6 +28,7 @@ import GamePageGate from './GamePageGate'
 import AdoptionNote from './components/AdoptionNote'
 import SteamUpdateButton from './components/SteamUpdateButton'
 import {
+  useAmazonAccount,
   useEpicAccount,
   useGogAccount,
   useSteamAccount
@@ -118,6 +119,7 @@ const GamePageContent = React.memo(function GamePageContent({
 
   const epic = useEpicAccount()
   const gog = useGogAccount()
+  const amazon = useAmazonAccount()
   const steam = useSteamAccount()
   const gameUpdates = useLibraryState((s) => s.gameUpdates)
   const platform = useUiState((s) => s.platform)
@@ -274,7 +276,7 @@ const GamePageContent = React.memo(function GamePageContent({
       }
     }
     updateGameInfo()
-    // GAP-17-BOTTLE-INSTALL-NOT-RECOGNIZED: steam.library must be a dependency
+    // GAP-17-BOTTLE-INSTALL-NOT-RECOGNIZED: steam.library (and amazon.library) must be a dependency
     // here (mirroring gog.library/epic.library) so a backend-pushed install-state
     // change (focus-triggered reconcile or the bottle install poller's 'done'
     // completion) actually triggers a getGameInfo() refetch for the steam runner.
@@ -282,7 +284,17 @@ const GamePageContent = React.memo(function GamePageContent({
     // from the gate's resolved GameInfo (router state, the library store, or
     // getGameInfo) — never refreshes, and the button stays stuck on
     // Install even after the ACF confirms the game is fully installed.
-  }, [status, gog.library, epic.library, steam.library, isMoving])
+    // Amazon (nile) is the same: its install-end library refresh lands after
+    // the `done` status, so the library store only learns the game is installed
+    // when that refresh arrives, and only a library change tells the open page.
+  }, [
+    status,
+    gog.library,
+    epic.library,
+    amazon.library,
+    steam.library,
+    isMoving
+  ])
 
   useEffect(() => {
     const updateConfig = async () => {
@@ -340,6 +352,7 @@ const GamePageContent = React.memo(function GamePageContent({
     status,
     epic.library,
     gog.library,
+    amazon.library,
     gameInfo,
     settingsModalProps.isOpen,
     isOffline
