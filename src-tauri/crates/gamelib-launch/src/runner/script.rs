@@ -52,6 +52,11 @@ impl ScriptStage {
     }
 }
 
+/// The text a script run answers when the script's absolute path names no file (90.3-03, D-02). The funnel reads
+/// it as the one failure that gets a dialog: a before script that is there but cannot start keeps today's
+/// behaviour.
+pub const SCRIPT_MISSING: &str = "launch:script:missing";
+
 /// The text a script run answers when GameLib is closing and the script was stopped with it.
 const STOPPED: &str = "the launch script was stopped because GameLib is closing";
 
@@ -112,6 +117,10 @@ fn script_env(args: &ScriptRunArgs, host: &RunnerHost) -> Vec<(String, String)> 
 
 /// `runScriptForGame`: runs the script and answers `Ok(true)` when it ran to an exit (whatever its code), or
 /// `Err(text)` when it could not be started. Never answers `Ok(false)`.
+///
+/// An absolute script path that names no file answers `Err(`[`SCRIPT_MISSING`]`)` before anything is registered or
+/// spawned, with one error line in the game's log (verbose runs) naming the path. A relative path is left to the
+/// spawn: how it resolves against the child's working directory is platform specific.
 pub async fn run_script_for_game(
     ctx: &LaunchCtx,
     args: ScriptRunArgs,
@@ -122,6 +131,17 @@ pub async fn run_script_for_game(
     } else {
         LogTargets::default()
     }));
+
+    // The check is a probe, not a guard: a file removed after it falls through to the cannot-start path below.
+    let script = std::path::Path::new(&args.script_path);
+    if script.is_absolute() && matches!(script.try_exists(), Ok(false)) {
+        write_error_line(
+            ctx,
+            &targets,
+            &format!("launch script not found: {}", args.script_path),
+        );
+        return Err(SCRIPT_MISSING.to_string());
+    }
 
     // Held for the whole run: the exit path waits for a running script (or cancels it).
     let _registrant = ctx.engine.shutdown.register("launch-script");
@@ -155,23 +175,28 @@ pub async fn run_script_for_game(
     // The spawn seam answers no code, no signal and no flag when the program could not be started.
     if out.code.is_none() && out.signal.is_none() && !out.cancelled && !out.timed_out {
         let message = out.stderr;
-        let (ts, tz) = ctx.log_sink.stamp();
-        let batches = lock(&targets).batches(|_| {
-            vec![Entry::Line {
-                ts,
-                tz,
-                level: Level::Error,
-                prefix: Prefix::General,
-                msg: format!("Error: {message}"),
-            }]
-        });
-        if !batches.is_empty() {
-            ctx.log_sink.submit(batches);
-        }
+        write_error_line(ctx, &targets, &message);
         return Err(message);
     }
     if out.cancelled {
         return Err(STOPPED.to_string());
     }
     Ok(true)
+}
+
+/// One `Error: {message}` line to the verbose game-log targets; nothing when they are off.
+fn write_error_line(ctx: &LaunchCtx, targets: &Mutex<LogTargets>, message: &str) {
+    let (ts, tz) = ctx.log_sink.stamp();
+    let batches = lock(targets).batches(|_| {
+        vec![Entry::Line {
+            ts,
+            tz,
+            level: Level::Error,
+            prefix: Prefix::General,
+            msg: format!("Error: {message}"),
+        }]
+    });
+    if !batches.is_empty() {
+        ctx.log_sink.submit(batches);
+    }
 }

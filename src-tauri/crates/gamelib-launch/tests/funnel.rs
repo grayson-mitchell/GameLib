@@ -72,6 +72,8 @@ use gamelib_launch::funnel::testing::Tape;
 use gamelib_launch::funnel::{run::run_launch, FunnelHost, LaunchParams};
 use gamelib_launch::hooks::testing::RecordingHooks;
 use gamelib_launch::hooks::{HookError, LaunchFacts, LaunchHookReply};
+use gamelib_launch::prepare::dialogs::testing::ScriptedDialogs;
+use gamelib_launch::runner::script::SCRIPT_MISSING;
 use gamelib_launch::runner::RunnerName;
 use serde_json::{json, Value};
 
@@ -193,6 +195,16 @@ fn replay_with(
     case: &Value,
     used: &Used,
     adjust: impl FnOnce(RecordingHooks) -> RecordingHooks,
+) -> Replay {
+    replay_asking(case, used, adjust, None)
+}
+
+/// `replay_with`, with a dialog source on the context when `dialogs` is given (the missing-script question).
+fn replay_asking(
+    case: &Value,
+    used: &Used,
+    adjust: impl FnOnce(RecordingHooks) -> RecordingHooks,
+    dialogs: Option<Arc<ScriptedDialogs>>,
 ) -> Replay {
     let s = &case["scenario"];
     let runner = runner_of(s["runner"].as_str().unwrap());
@@ -321,6 +333,10 @@ fn replay_with(
     }
     hooks = adjust(hooks);
     let ctx = ctx.with_hooks(Arc::new(hooks));
+    let ctx = match dialogs {
+        Some(dialogs) => ctx.with_dialogs(dialogs),
+        None => ctx,
+    };
 
     let params = LaunchParams {
         app_name: app_name.clone(),
@@ -903,6 +919,83 @@ fn a_rejected_before_script_ends_like_a_failed_engine_step() {
         got.plays,
         vec![json!({ "rejected": "launch:script:before-failed" })]
     );
+}
+
+#[test]
+fn a_missing_before_script_asks_one_dialog_naming_the_path_and_ends_like_a_failed_engine_step() {
+    let id = "funnel--before-script-rejects-releases-engine";
+    let mut case = case_named(id);
+    case["scenario"]["scripts"]["before"] = json!({ "rejects": SCRIPT_MISSING });
+    let dialogs = Arc::new(ScriptedDialogs::new(vec![Some(0)]));
+    let got = replay_asking(&case, &Arc::default(), |hooks| hooks, Some(dialogs.clone()));
+
+    // The events are those of any rejected before script: the release, then the tail.
+    let cut = got
+        .events
+        .iter()
+        .position(|e| e["channel"] == "engine_launch_end")
+        .unwrap_or_else(|| panic!("no engine release in\n{}", pretty(&got.events)));
+    let want = expected_events(id, &Arc::default());
+    assert_eq!(
+        got.events[..=cut],
+        want[..=cut],
+        "the recorded prefix of {id}"
+    );
+    assert_eq!(got.events[cut + 1..], release_tail(false));
+    assert_eq!(
+        got.plays,
+        vec![json!({ "rejected": "launch:script:before-failed" })]
+    );
+
+    let asked = dialogs.asked();
+    assert_eq!(asked.len(), 1, "exactly one dialog: {asked:?}");
+    let title = case["scenario"]["title"].as_str().unwrap();
+    assert!(
+        asked[0].message.contains(title),
+        "names the game: {asked:?}"
+    );
+    assert!(
+        asked[0].message.contains("Before launch"),
+        "says where to fix it: {asked:?}"
+    );
+    assert_eq!(asked[0].buttons, vec!["OK".to_string()]);
+}
+
+#[test]
+fn a_before_script_that_fails_for_another_reason_asks_nothing() {
+    let id = "funnel--before-script-rejects-releases-engine";
+    let dialogs = Arc::new(ScriptedDialogs::new(vec![]));
+    let got = replay_asking(
+        &case_named(id),
+        &Arc::default(),
+        |hooks| hooks,
+        Some(dialogs.clone()),
+    );
+    assert_eq!(
+        got.plays,
+        vec![json!({ "rejected": "launch:script:before-failed" })]
+    );
+    assert!(dialogs.asked().is_empty(), "{:?}", dialogs.asked());
+}
+
+#[test]
+fn a_missing_after_script_asks_nothing_and_the_tail_runs() {
+    let id = "funnel--after-script-rejects";
+    let mut case = case_named(id);
+    case["scenario"]["scripts"]["after"] = json!({ "rejects": SCRIPT_MISSING });
+    let dialogs = Arc::new(ScriptedDialogs::new(vec![]));
+    let got = replay_asking(&case, &Arc::default(), |hooks| hooks, Some(dialogs.clone()));
+    assert!(dialogs.asked().is_empty(), "{:?}", dialogs.asked());
+    let s = got
+        .events
+        .iter()
+        .position(|e| e["kind"] == "script" && e["when"] == "after")
+        .unwrap_or_else(|| panic!("no after script in\n{}", pretty(&got.events)));
+    assert_eq!(
+        got.events[s + 1]["text"],
+        "The after script of Alpha (alpha) could not be started; finishing the launch without it"
+    );
+    assert_eq!(got.events[s + 3]["channel"], "engine_launch_end");
 }
 
 #[test]

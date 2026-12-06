@@ -57,7 +57,7 @@ use crate::hooks::{
 };
 use crate::prepare::check_wine::CheckWineArgs;
 use crate::prepare::launch::RunnerArg;
-use crate::runner::script::{ScriptRunArgs, ScriptStage};
+use crate::runner::script::{ScriptRunArgs, ScriptStage, SCRIPT_MISSING};
 use crate::runner::RunnerName;
 
 /// What a launch ends with when it is not a status: a fixed text, never an error message.
@@ -320,10 +320,18 @@ fn launch_script_args(
     })
 }
 
+/// Why a launch script did not run (90.3-03, D-02). Only a missing script has something to tell the user.
+enum ScriptFailure {
+    /// The script's absolute path names no file.
+    Missing { path: String },
+    /// It exists but could not be started, or the run was stopped.
+    Failed,
+}
+
 /// `runBeforeLaunchScript` / `runAfterLaunchScript`: a game with no script of this stage is a no-op; otherwise the
 /// `Running script ...` line goes to the game's log and the script runs through the step. `Err` is a script that
-/// could not be started: the before stage ends the launch with it, the after stage is logged and the tail runs
-/// (quick 261128-dt9).
+/// could not be started: the before stage ends the launch with it (asking one dialog first when the script is
+/// missing), the after stage is logged and the tail runs (quick 261128-dt9).
 #[allow(clippy::too_many_arguments)]
 async fn run_launch_script(
     ctx: &LaunchCtx,
@@ -336,7 +344,7 @@ async fn run_launch_script(
     title: &str,
     game_info: &Value,
     settings: &Value,
-) -> Result<(), ()> {
+) -> Result<(), ScriptFailure> {
     let Some(mut args) = launch_script_args(stage, runner, app_name, title, game_info, settings)
     else {
         return Ok(());
@@ -351,11 +359,40 @@ async fn run_launch_script(
     );
     // After the line above: writing it may have claimed the rotation the hand-off carries.
     args.log_target = args.verbose.then(|| log.hand_off().to_runner_hand_off());
+    let path = args.script_path.clone();
     steps
         .run_script(ctx, args, &host.runner)
         .await
         .map(|_| ())
-        .map_err(|_| ())
+        .map_err(|e| {
+            if e == SCRIPT_MISSING {
+                ScriptFailure::Missing { path }
+            } else {
+                ScriptFailure::Failed
+            }
+        })
+}
+
+/// The one dialog a missing before-launch script gets: the game, the path, and where to fix it. A context with no
+/// dialog source answers a dismissal at once, so the CLI never blocks (D-07).
+async fn tell_script_missing(ctx: &LaunchCtx, title: &str, path: &str) {
+    let i18n = &ctx.engine.i18n;
+    let none = Map::<String, Value>::new();
+    let mut params = Map::new();
+    params.insert("game".to_string(), Value::String(title.to_string()));
+    params.insert("path".to_string(), Value::String(path.to_string()));
+    let heading = i18n.t_unescaped(
+        "gamelib:launch.scriptMissing.title",
+        "Launch script not found",
+        &none,
+    );
+    let message = i18n.t_unescaped(
+        "gamelib:launch.scriptMissing.message",
+        "{{game}} was not started because its before-launch script could not be found: {{path}}. Choose another script or clear the Before launch setting in the game's settings.",
+        &params,
+    );
+    let buttons = [i18n.t_unescaped("box.ok", "OK", &none)];
+    crate::prepare::dialogs::ask(ctx, &heading, &message, &buttons).await;
 }
 
 /// A hook the TS wrote with `?.` (a store may not define it) or whose rejection the TS let escape the launch:
@@ -652,7 +689,7 @@ async fn lead(
     // started releases the engine selection ("must not outlive a launch that never got going") and then ends the
     // launch as a failed engine step does (quick 261128-dt8), where the TS let it escape with the blocker held, no
     // `done` and the log open.
-    if run_launch_script(
+    if let Err(failure) = run_launch_script(
         ctx,
         steps,
         host,
@@ -665,10 +702,12 @@ async fn lead(
         &settings,
     )
     .await
-    .is_err()
     {
         release_engine(ctx, steps, release_key.as_deref());
         end_before_launch(ctx, &app_name, runner, &mut log);
+        if let ScriptFailure::Missing { path } = failure {
+            tell_script_missing(ctx, &title, &path).await;
+        }
         return Err("launch:script:before-failed".to_string());
     }
 
