@@ -43,6 +43,7 @@ use gamelib_humble::ctx::{
 use gamelib_humble::dispatch;
 use gamelib_humble::http::{Http, HttpError, HttpFuture, Replay, Request};
 use gamelib_humble::secrets::{CacheState, HumbleSecretSource, HumbleSecrets, HumbleSlot};
+use gamelib_humble::user::probe::{probe_session, ProbeTrigger};
 use gamelib_store::host::StoreHost;
 use gamelib_testutil::FakeHome;
 use serde::Deserialize;
@@ -606,12 +607,17 @@ impl Http for CaseHttp {
 // The scenarios
 // ------------------------------------------------------------------------------------------------
 
+/// A watch a scenario began: the op's answer when it ends.
+type Watch = JoinHandle<Result<Value, String>>;
+
 /// What a scenario drives.
 struct Env {
     ctx: HumbleCtx,
     activity: Arc<Activity>,
     /// A watch a scenario began and has not yet collected.
-    watches: Mutex<Vec<JoinHandle<Result<Value, String>>>>,
+    watches: Mutex<Vec<Option<Watch>>>,
+    /// End a watch by cancelling the shutdown token rather than by `humble_stop_login`.
+    end_with_token: bool,
 }
 
 impl Env {
@@ -658,7 +664,7 @@ impl Env {
         let handle = tokio::spawn(async move { dispatch(op, &[], &ctx).await });
         let index = {
             let mut watches = locked(&self.watches);
-            watches.push(handle);
+            watches.push(Some(handle));
             watches.len() - 1
         };
         self.settle().await;
@@ -669,15 +675,31 @@ impl Env {
     /// something to wait for (waiting would let the paused clock jump to its deadline).
     async fn collect(&self, index: usize) -> Value {
         self.settle().await;
-        let handle = locked(&self.watches).remove(index);
+        let handle = locked(&self.watches)[index]
+            .take()
+            .expect("a watch is collected once");
         assert!(
             handle.is_finished(),
             "the watch had not settled where the TS's had"
         );
-        handle
-            .await
-            .expect("the watch task did not panic")
-            .expect("the op answered")
+        match handle.await.expect("the watch task did not panic") {
+            Ok(answer) => answer,
+            // Once the app is shutting down the op answers its shutdown refusal in place of the watch's
+            // outcome; the watch itself ended silently (its seam calls and writes are what is compared).
+            Err(refusal) if self.end_with_token && refusal.ends_with(":shutdown") => {
+                json!({ "status": "waiting" })
+            }
+            Err(refusal) => panic!("the op answered {refusal}"),
+        }
+    }
+
+    /// Ends the running watch the way the case says: the stop op, or the app's shutdown token.
+    async fn end_watch(&self) {
+        if self.end_with_token {
+            self.ctx.shutdown.token().cancel();
+        } else {
+            self.op("humble_stop_login").await;
+        }
     }
 
     async fn op(&self, op: &str) -> Value {
@@ -740,7 +762,7 @@ async fn scenario(id: &str, env: &Env) -> Value {
         "login-live-then-empty-jar-keeps-polling" => {
             let login = env.begin("humble_start_login").await;
             env.tick(4).await;
-            env.op("humble_stop_login").await;
+            env.end_watch().await;
             env.settle().await;
             env.collect(login).await
         }
@@ -754,7 +776,7 @@ async fn scenario(id: &str, env: &Env) -> Value {
         "login-stop-while-watching" => {
             let login = env.begin("humble_start_login").await;
             env.tick(2).await;
-            env.op("humble_stop_login").await;
+            env.end_watch().await;
             env.settle().await;
             env.tick(2).await;
             env.collect(login).await
@@ -806,11 +828,10 @@ async fn scenario(id: &str, env: &Env) -> Value {
         "probe-reads-the-secret-once" => {
             let first = probe(env, "boot-probe").await;
             let second = probe(env, "humble-health-check").await;
-            json!({ "first": first["outcome"], "second": second["outcome"] })
+            json!({ "first": first, "second": second })
         }
         id if id.starts_with("probe-") => {
-            let answer = probe(env, "boot-probe").await;
-            json!({ "outcome": answer["outcome"] })
+            json!({ "outcome": probe(env, "boot-probe").await })
         }
         id if id.starts_with("health-") => {
             json!({ "outcome": env.op("humble_check_health").await })
@@ -832,17 +853,11 @@ async fn watch(env: &Env, op: &'static str, ticks: u32) -> Value {
     env.collect(login).await
 }
 
-/// The sign-in probe op, which runs the three-state probe under `trigger` and applies the verdict.
-/// The golden's probe cases never apply one (a fresh profile with no flag set and a stable epoch), so the
-/// outcome is the probe's own.
+/// The three-state probe under `trigger`: the outcome word. `probeSession` writes and pushes nothing (the
+/// verdict is the sign-in probe's), so this is the probe itself, not the op that applies one.
 async fn probe(env: &Env, trigger: &str) -> Value {
-    dispatch(
-        "humble_sign_in_probe",
-        &[json!({ "trigger": trigger })],
-        &env.ctx,
-    )
-    .await
-    .unwrap_or_else(|e| panic!("humble_sign_in_probe: {e}"))
+    let trigger = ProbeTrigger::parse(trigger).expect("a trigger");
+    json!(probe_session(&env.ctx, trigger).await.word())
 }
 
 /// Per case: the session-status requests that failed before the wire, a hook that stops the watch as the
@@ -925,6 +940,16 @@ struct Coverage {
 }
 
 async fn replay(id: &str, case: &Case, coverage: &mut Coverage) -> Vec<String> {
+    replay_ending(id, case, coverage, false).await
+}
+
+/// [`replay`], ending a watch the case stops with the shutdown token instead when `end_with_token`.
+async fn replay_ending(
+    id: &str,
+    case: &Case,
+    coverage: &mut Coverage,
+    end_with_token: bool,
+) -> Vec<String> {
     let mut failures = Vec::new();
     let script = script_of(id);
     let home = FakeHome::new("humble-user-golden-");
@@ -999,6 +1024,7 @@ async fn replay(id: &str, case: &Case, coverage: &mut Coverage) -> Vec<String> {
         ctx: ctx.clone(),
         activity: Arc::clone(&activity),
         watches: Mutex::new(Vec::new()),
+        end_with_token,
     };
     let got = scenario(id, &env).await;
     env.settle().await;
@@ -1071,9 +1097,16 @@ async fn replay(id: &str, case: &Case, coverage: &mut Coverage) -> Vec<String> {
         ));
     }
 
-    let recorded_warns = case.logs.iter().filter(|l| l.level == "warn").count();
+    // A shutdown-ended watch writes one more line than a stopped one: the op's own "stopped by shutdown".
+    let recorded_warns =
+        case.logs.iter().filter(|l| l.level == "warn").count() + usize::from(end_with_token);
     let text = locked(&lines.0).clone();
-    let warns = text.iter().filter(|l| l.starts_with("warn ")).count();
+    // The secret owner's own warnings (a keyring delete or write that failed) are written through its
+    // own logger in the TS, which this oracle's log list does not capture.
+    let warns = text
+        .iter()
+        .filter(|l| l.starts_with("warn ") && !l.starts_with("warn secret "))
+        .count();
     if warns != recorded_warns {
         failures.push(format!(
             "{id}: {warns} warning(s) where the TS wrote {recorded_warns}: {text:?}"
@@ -1147,9 +1180,9 @@ fn run_paused<F: std::future::Future>(future: F) -> F::Output {
         .block_on(future)
 }
 
-/// The ids of the flows this plan's task has built so far: the login watch and its tracer.
+/// The goldens this build replays through the scripted window: the login watch and disconnect.
 fn is_runnable(id: &str) -> bool {
-    id == "login-ory-session-authenticated"
+    id.starts_with("login-") || id.starts_with("disconnect-")
 }
 
 #[test]
@@ -1173,7 +1206,20 @@ fn every_runnable_user_golden_replays() {
     let mut failures = Vec::new();
     for id in ids.iter().filter(|id| is_runnable(id)) {
         let case = load_case(id);
-        failures.extend(run_paused(replay(id, &case, &mut coverage)));
+        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            run_paused(replay(id, &case, &mut coverage))
+        }));
+        match ran {
+            Ok(found) => failures.extend(found),
+            Err(panic) => {
+                let why = panic
+                    .downcast_ref::<String>()
+                    .cloned()
+                    .or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string()))
+                    .unwrap_or_default();
+                failures.push(format!("{id}: the scenario panicked: {why}"));
+            }
+        }
     }
     assert!(
         failures.is_empty(),
@@ -1182,4 +1228,24 @@ fn every_runnable_user_golden_replays() {
         failures.join("\n")
     );
     assert!(coverage.cases >= 1);
+}
+
+/// The app's shutdown token ends a running watch exactly as a stop does: the same seam calls (the window
+/// closed), the same silent `waiting`, nothing stored, and the watch task is gone.
+#[test]
+fn a_cancelled_shutdown_token_ends_a_running_watch_and_closes_its_window() {
+    for id in [
+        "login-stop-while-watching",
+        "login-live-then-empty-jar-keeps-polling",
+    ] {
+        let case = load_case(id);
+        let mut coverage = Coverage::default();
+        let failures = run_paused(replay_ending(id, &case, &mut coverage, true));
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+        assert!(
+            case.seam_calls.iter().any(|c| c.op == "close"),
+            "{id}: the recorded stop closes the window"
+        );
+        assert_eq!(case.result, Some(json!({ "status": "waiting" })), "{id}");
+    }
 }
