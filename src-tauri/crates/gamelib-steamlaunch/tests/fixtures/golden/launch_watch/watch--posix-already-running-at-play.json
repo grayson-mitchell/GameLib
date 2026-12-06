@@ -25,7 +25,20 @@
         "exes": {},
         "holdPending": false
       },
-      "spawns": []
+      "spawns": [
+        {
+          "code": 0,
+          "stdout": "23175 <HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game/Oracle Game.app/Contents/MacOS/Oracle Game\n  311 -zsh\n"
+        },
+        {
+          "code": 0,
+          "stdout": "  311 -zsh\n"
+        },
+        {
+          "code": 0,
+          "stdout": "  311 -zsh\n"
+        }
+      ]
     }
   },
   "steps": [
@@ -76,8 +89,8 @@
       },
       "result": {
         "decided": true,
-        "settled": true,
-        "watching": false
+        "settled": false,
+        "watching": true
       },
       "rust": [
         {
@@ -86,16 +99,148 @@
           "reply": 900300
         }
       ],
-      "emits": [],
-      "bus": [],
+      "emits": [
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "900300",
+              "runner": "steam",
+              "status": "playing"
+            }
+          ]
+        }
+      ],
+      "bus": [
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "900300",
+            "runner": "steam",
+            "status": "playing"
+          }
+        }
+      ],
       "opens": [],
-      "spawns": [],
+      "spawns": [
+        {
+          "argv": [
+            "/bin/ps",
+            "-A",
+            "-ww",
+            "-o",
+            "pid=,args="
+          ],
+          "class": "helper",
+          "timeoutMs": 5000,
+          "reply": {
+            "code": 0,
+            "stdout": "23175 <HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game/Oracle Game.app/Contents/MacOS/Oracle Game\n  311 -zsh\n"
+          }
+        }
+      ],
       "kills": [],
       "files": {
         "created": [],
         "removed": []
       },
       "atMs": 2000
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 2000
+      },
+      "result": {
+        "decided": true,
+        "settled": false,
+        "watching": true
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "/bin/ps",
+            "-A",
+            "-ww",
+            "-o",
+            "pid=,args="
+          ],
+          "class": "helper",
+          "timeoutMs": 5000,
+          "reply": {
+            "code": 0,
+            "stdout": "  311 -zsh\n"
+          }
+        }
+      ],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 4000
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 2000
+      },
+      "result": {
+        "decided": true,
+        "settled": true,
+        "watching": false
+      },
+      "rust": [],
+      "emits": [
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "900300",
+              "runner": "steam",
+              "status": "done"
+            }
+          ]
+        }
+      ],
+      "bus": [
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "900300",
+            "runner": "steam",
+            "status": "done"
+          }
+        }
+      ],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "/bin/ps",
+            "-A",
+            "-ww",
+            "-o",
+            "pid=,args="
+          ],
+          "class": "helper",
+          "timeoutMs": 5000,
+          "reply": {
+            "code": 0,
+            "stdout": "  311 -zsh\n"
+          }
+        }
+      ],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 6000
     }
   ]
 }
