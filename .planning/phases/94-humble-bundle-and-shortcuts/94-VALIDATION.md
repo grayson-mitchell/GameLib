@@ -226,3 +226,66 @@ on `GameStatus.progressRounding.test.tsx` is authorised to be fixed before the p
 Second operator decision, on the `pnpm find-deadcode` checkpoint (two knip findings 94-29 left: `createRustLoginWindowSeam` export,
 `RustVerdictAnswer` type), verbatim: "a" (Option A: `@public` tag on `createRustLoginWindowSeam` citing the shim-schedule test that
 discovers it by export; drop `export` from the type-only `RustVerdictAnswer`; one small fix commit).
+
+## CI proof
+
+Pushed `main` (`d0c3b9733..9291975eb`, 19 commits including the 261207-h4c commits `5bebf4db2 f84988cba 074bd2aed 12b7a3a94`); the push triggers
+every workflow itself, so nothing was dispatched by hand. Head `9291975ebd9a1d2e7b5b1cbeccb74ca4e7aaa8b8`, 2026-12-07.
+
+| Workflow | Run | Conclusion |
+|---|---|---|
+| Rust test (`cargo-test (macos-latest)`) | 47733243162 / job 146347230027 | failure (1 binary, below) |
+| Rust test (`cargo-test (ubuntu-latest)`) | 47733243162 / job 146347230334 | failure (1 binary, below) |
+| Rust test (`cargo-test (windows-latest)`) | 47733243162 / job 146347230376 | failure (2 binaries, below) |
+| Test (`ci`) | 47733243070 | failure (the 4 carried jest suites, below) |
+| Code check | 47733243095 | failure (1 planning gate, below) |
+| Lint | 47733243145 | success |
+| Supply-chain audit | 47733243182 | success |
+
+D-11 golden replays: the `cargo test ... --no-fail-fast` step ran `tests/golden_text.rs` and `tests/golden_windows.rs` (gamelib-shortcuts) on all three legs.
+Log lines: macOS `test darwin_iconless_text_goldens_replay_byte_for_byte ... ok`, `test every_windows_golden_belongs_to_a_replayed_family ... ok`;
+Linux `test darwin_iconless_text_goldens_replay_byte_for_byte ... ok`, `test every_windows_golden_belongs_to_a_replayed_family ... ok`;
+Windows `test linux_with_icon_text_goldens_replay_byte_for_byte ... ok`, `test every_windows_golden_belongs_to_a_replayed_family ... ok`. No golden test failed on any OS.
+
+What failed, and whose it is:
+
+- Rust, all three OSes: `gamelib-humble` `golden_app_id_resolver::the_real_capture_check_runs_once_it_is_recorded` (golden_app_id_resolver.rs:671), the carried pre-existing failure above.
+- Rust, Windows only: `gamelib-steamlaunch` `direct::tests::launcher_settings_declare_the_paradox_launcher` (direct.rs:1427): expected `/h/Library/Application Support/Paradox Interactive`,
+  got `/h\Library\Application Support\Paradox Interactive` (a Windows path separator). Not Phase 94: it comes from the other session's `ad2701c50 fix(quick-261206-shw)`.
+  The previous main run (47713212953 at `d0c3b9733`) also failed all three Rust legs.
+- Test: `cargoFeatures`, `steamLibShimSchedule`, `steamServicesShimSchedule`, `hardcodedStringGate`: the carried jest failures; nothing new (4 suites failed, 1100 passed).
+- Code check: the planning gate `.planning/milestones/v0.8-phases/34.4.1-.../seam-parity-sweep-gate.py` fails with "Axis A survivor set changed: the deliberately-kept smoke guard is
+  MISSING: ['src/backend/sidecar/loginSeamRegistration.ts:331']". **Phase 94's own regression**: the 3-line `@public` doc added by `79052b870` moved the smoke guard from line 331 to 334.
+  tsc, eslint and prettier in that job are green. The pre-push hook does not run `pnpm planning-gates`, so it was not caught locally.
+  No fix was committed (the operator chose -ask); see the checkpoint.
+
+## Signed builds (D-10)
+
+Base: the signed, notarised draft release `GameLib v0.13.0` is reused (operator: "reuse-base v0.13.0"), no base build was made. Phase 94 build: `release-tauri.yml` run
+`47733954373`, `workflow_dispatch` on branch `release/v0.15.2`, headSha `c39a8e366b1ae253380f3feb26812a72a25f7262` = `main@9291975eb` + `c39a8e366` `chore(94-31): bump version to 0.15.2`
+(package.json, public/changelog.json, src-tauri/Cargo.toml, src-tauri/Cargo.lock, src-tauri/tauri.conf.json), `dry_run=false`. The bump commit was built with git plumbing
+(temporary index, no hook run), same five files as the 90.2-38 bump. All three legs succeeded (ubuntu, windows, macos aarch64). Draft release `GameLib v0.15.2`
+(tag `v0.15.2`, draft and prerelease, NOT published; 0.15.1 was the highest draft before it). Downloaded to the session scratchpad; the checks ran on `GameLib.app`
+extracted from the app tar. Nothing installed or launched. Note the `0.15.2` build contains the Code-check regression above; the app code is identical to `main@9291975eb`.
+
+- Phase 94 assets: `GameLib_0.15.2_aarch64.app.tar.gz` (103278729 bytes) sha256 `e21d09faedb932610e4002795b93c0ff6da421aef85f659317da1e3de5a1ca8f`;
+  `GameLib_0.15.2_aarch64.dmg` (101673635 bytes) sha256 `fada2b505de9385ac059c9ade0e1d7e1bdd90a949a5ee1b3101e974a1592df1e`.
+- Base asset: `GameLib_0.13.0_aarch64.app.tar.gz` sha256 `a48937edd93b760b41bdd60c67896a04f04d8dc73b39baa86b683e53af94027c`.
+
+| Property | Base v0.13.0 (run 45314401170, `release/v0.13` @ 8a0096baee3a) | Phase 94 v0.15.2 (run 47733954373, `release/v0.15.2` @ c39a8e366) | Equal |
+|---|---|---|---|
+| Identifier | `com.gamelib.shell` | `com.gamelib.shell` | yes |
+| Authority chain | Developer ID Application: grayson mitchell (S7U223QWXJ) -> Developer ID Certification Authority -> Apple Root CA | same | yes |
+| TeamIdentifier | `S7U223QWXJ` | `S7U223QWXJ` | yes |
+| Designated requirement | `identifier "com.gamelib.shell" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = S7U223QWXJ`, sha256 of the `codesign -d -r-` line `68d712d0...8b91` | byte-identical (same sha256 `68d712d0b6d7e715a10a8e79e81b6a50faf2098af411591169238f56d7888b91`) | yes |
+| spctl -a -vv | accepted, source=Notarized Developer ID, origin=Developer ID Application: grayson mitchell (S7U223QWXJ) | same | yes |
+| stapler validate | The validate action worked | The validate action worked | yes |
+| codesign --verify --deep --strict | n/a (recorded at 94 open) | passes (no output, exit 0) | n/a |
+| Notarization Ticket | stapled | stapled | yes |
+| Version (CFBundleShortVersionString) | 0.13.0 | 0.15.2 | differs, as intended |
+| CDHash | `18d7ea76c1f0758325b0976c643496d28c3b861d` | `f19ca325d697303ccf34d0b10e8dea67875b465f` | differs, as expected |
+
+The Phase 94 build also reports `flags=0x10000(runtime)`, `Format=app bundle with Mach-O thin (arm64)`, `Timestamp=7 Dec 2026 at 3:31:07 PM`. This Mac currently has
+`/Applications/GameLib.app` at `0.15.1` (CDHash `b80ca4a21ae22228ba4dd1f4727948047dc27445`); for 94-32 the base `v0.13.0` must be installed with Humble signed in first, then the 94 build installed over it.
+
+Gate: pending (owed by 94-32: signed Phase 94 build v0.15.2, run 47733954373, identity equal to the signed base build v0.13.0, run 45314401170: same Identifier, Developer ID leaf, TeamIdentifier S7U223QWXJ and byte-identical designated requirement; both notarised and stapled)
