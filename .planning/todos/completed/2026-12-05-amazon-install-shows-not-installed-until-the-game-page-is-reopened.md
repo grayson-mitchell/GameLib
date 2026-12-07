@@ -7,6 +7,8 @@ severity: medium
 platform: windows
 ready: live-gate
 found_by: 'The 2026-12-05 Windows live check of 2026-12-03-nile-post-install-wait-and-retry-live-check.md, recorded by quick 261205-dn0: seen after both Squirrel with a Gun installs that finished'
+status: CLOSED
+resolution: "installState left the in-memory entry and the stored list stale until the next refresh; fixed in 90.3-11 (568ccbc16, 15a67c592) and confirmed on Windows 2026-12-07"
 ---
 
 ## Problem
@@ -99,3 +101,41 @@ closes once the store write lands; `installState` now writes the changed entry b
 helper (`installFieldsFor`) shared with `loadGamesInAccount`, and `install()` calls it after the setup check. Pinned by
 `src/backend/storeManagers/nile/__tests__/installStateEntry.test.ts` (real library manager, real `install()` and
 `uninstall()`). Fixed in code only: the second Windows run is owed (`ready: live-gate`).
+
+## Live re-check 2026-12-07 (90.3-11)
+
+Windows 11, `pnpm build:sidecar` then `pnpm tauri:dev`, main with 15a67c592. Game: Caravan SandWitch
+(`amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b`). Operator saw: the game page and the Library tile flipped right
+away at the end of both the install and the uninstall, and were still correct 30 s later. Squirrel with a Gun was not
+re-run (it was already installed).
+
+Log lines (`%LOCALAPPDATA%\gamelib\logs\gamelib.log`):
+
+Install
+- 16:42:56 `[Frontend] [Library] nile <id> status done: renderer says installed=false`
+- 16:42:56 `[Nile] install end for <id>: library says installed=true`
+- 16:42:56 `[Nile] Refreshing library...`
+- 16:42:58 `[Nile] Game list updated, got 3 games`
+- No `refreshLibrary push received` after the install (none is sent, by design). The stored installed count right after
+  the install was not captured separately; the install end line and the page and tile flip are the install-side evidence.
+
+Uninstall
+- 16:45:27 `[Nile] Uninstalling <id>: ... nile.exe uninstall ...`
+- 16:45:29 `[Frontend] [Library] refreshLibrary push received for nile`
+- 16:45:29 `[Frontend] [Library] nile <id> status done: renderer says installed=true`
+- 16:45:29 `[Backend] Finished uninstalling`, then `[Nile] Refreshing library...`
+- 16:45:32 `[Frontend] [Library] nile refresh applied: 2 installed` (stored installed count in
+  `store_cache/nile_library.json` after the uninstall: 2, Kiborg and Squirrel with a Gun: equal; it read 3 against 2 before)
+- 16:45:32 `[Nile] Game list updated, got 3 games`
+
+No errors or warnings in that window. Result: PASS. The `status done: renderer says installed=` flag still shows the old
+value for a moment on both, as the plan expected (the store announcement trails the status frame); the page and tile were
+right.
+
+## Resolution
+
+Closed 2026-12-07. Cause: `NileLibraryManager.installState` updated `installedGames` only, so the in-memory entry that
+`getGameInfo` returns and the stored library list stayed stale until the next `refresh()`. Fix: `installState` now also
+replaces the in-memory entry and patches one entry of a copy of the stored list through `installFieldsFor`, and `install()`
+calls it after the setup check (test `568ccbc16`, fix `15a67c592`; mechanism pinned by `installStateEntry.test.ts`).
+Verified live on Windows 2026-12-07 (see Live re-check above).
