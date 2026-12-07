@@ -7,7 +7,7 @@ files:
   - src-tauri/src/login_window/humble_action.rs:836 (the log line `humble_action_open: the page redirected off its origin` omits the host)
   - src-tauri/src/humble_dispatch.rs (sign-in probe verdict, reqwest session check)
   - .planning/phases/94-humble-bundle-and-shortcuts/94-29-SUMMARY.md (the smoke that found it)
-severity: medium
+severity: major
 platform: any
 ready: code
 ---
@@ -39,3 +39,19 @@ its WebView jar, Sync fails and tells the user nothing:
 The hidden webview reads the cookie from the WebView jar, which only the app's own Humble login window
 fills; a vault-only session is not enough. Decide whether the probe should also consult the jar or whether
 the redirect alone should flip the signed-in state.
+
+## Escalated by the 94-32 live gate (2026-12-07): this is the upgrade path
+
+The signed-over-signed gate (item 1, `.planning/phases/94-humble-bundle-and-shortcuts/94-HUMAN-UAT.md`) reproduced the
+shape on the real upgrade, not only on a dev build. The base build v0.13.0 was signed in to Humble through its OWN login
+window (the sign-in probe and the Keychain `humble-session` slot both healthy), then v0.15.2 was installed over it. The
+94 build's boot sync and its first Refresh both logged `humble_action_open: the page redirected off its origin` (2 in
+all), zero opens, zero posts, no keys, no message. A disconnect and a re-sign-in through the 94 build's own login window
+cleared it at once (1 open, 0 redirects, 10 posts all status 200, 47 items).
+
+So the jar the v0.13.0 login window filled was not the jar the 94 hidden action webview reads (or its cookies did not
+survive the install). Every user upgrading from a build older than the action webview would see an empty Keys screen
+until they re-sign in, with the Humble tile still reading connected. That raises the severity: the redirect must flip
+the signed-in state (so the tile reads expired and offers Reconnect) rather than ending as a silent empty sync.
+
+Also found: the redirect log line carries no host (item 1 above), and the Keys screen gave the operator no hint.

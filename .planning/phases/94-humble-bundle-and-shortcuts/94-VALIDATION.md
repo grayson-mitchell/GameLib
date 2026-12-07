@@ -310,4 +310,32 @@ extracted from the app tar. Nothing installed or launched. Note the `0.15.2` bui
 The Phase 94 build also reports `flags=0x10000(runtime)`, `Format=app bundle with Mach-O thin (arm64)`, `Timestamp=7 Dec 2026 at 3:31:07 PM`. This Mac currently has
 `/Applications/GameLib.app` at `0.15.1` (CDHash `b80ca4a21ae22228ba4dd1f4727948047dc27445`); for 94-32 the base `v0.13.0` must be installed with Humble signed in first, then the 94 build installed over it.
 
-Gate: pending (owed by 94-32: signed Phase 94 build v0.15.2, run 47733954373, identity equal to the signed base build v0.13.0, run 45314401170: same Identifier, Developer ID leaf, TeamIdentifier S7U223QWXJ and byte-identical designated requirement; both notarised and stapled)
+Gate: run by 94-32 on 2026-12-07, 4 of 5 items pass, item 1 issue (the first Sync after the upgrade redirected off origin; see `## Live gate (94-32)`)
+
+## Live gate (94-32)
+
+Run 2026-12-07 (17:08 to 18:35 local) on this Mac with the signed base v0.13.0 installed first, Humble signed in through its own login window, then the signed Phase 94 v0.15.2 installed over it (identity table above). Scored in `94-HUMAN-UAT.md` (status `complete`, 4 passed, 1 issue, 0 blocked). Evidence is under `/tmp/gamelib-gate-94-2026-12-07T04:24:55Z` (never committed).
+
+| Item | Result | Evidence in one line |
+|---|---|---|
+| 1 Humble account on the upgraded build | issue | no Keychain prompt (0 SecurityAgent events by the `log show` substitute; `humble-session` only, `humble-csrf` absent on the base); but the first Sync after the upgrade redirected off origin twice, 0 posts, no keys, until a disconnect and re-sign-in (then 10 posts, all 200, 47 items) |
+| 2 Reveal on the named key | pass (action transport) | one `humble_action_post: status=200 bytes=104`, `reveal succeeded keyPresent=true`; the Steam Activate path took it, so Mark and Undo were not exercised |
+| 3 Applications and Desktop `.app` | pass | bundle, symlink, icon, launch, removal |
+| 4 Add to Steam | pass (adapted) | remove and add with Steam closed, 3 entries before and after |
+| 5 Iconless fallback | pass | `CFBundleIconFile` 0, `shortcut.icns` absent |
+
+Deviations: the Keychain capture is a `log show --info` over the same predicate and window, not a live `log stream`, and no screen recording exists; the base and the 94 build were installed by `ditto` from the downloaded assets; the 0.15.1 app was backed up to `~/gamelib-0.15.1-backup.app` and no profile backup was taken.
+
+### Debug humble-library-cloudflare-403 `unverified` items
+
+| Item | Status | Where |
+|---|---|---|
+| an authenticated in-webview library POST through the Tauri hidden window on a signed build | DISCHARGED on macOS: 10 posts at status 200 (2550 to 7302 bytes), 0 `access_denied`, 0 redirects after re-sign-in | item 1, second Sync |
+| the authenticated reveal POST (94-32 item 2, D-08) | DISCHARGED on macOS: one post, status 200, 104 bytes (a key reply, not the 4550-byte block page) | item 2 |
+| the Tauri and wry plumbing in a live signed app (`window.eval`, `on_navigation`, `on_page_load`, a window built from a worker thread) | DISCHARGED on macOS by the same lines: sessions open, posts return | items 1 and 2 |
+| a Cloudflare interactive challenge on the page GET (`humble_action_open:page-timeout`) | not observed; still open as a possibility, not provoked | n/a |
+| WebKitGTK on Linux, WebView2 on Windows, the 2 MB URL cap, `init.referrer` per engine | OPEN, withdrawn to Phase 99 (D-11) | n/a |
+
+### Finding carried forward
+
+On the real 0.13 to 94 upgrade path the hidden action webview had no usable Humble cookie after the base build's login-window sign-in, so the first Sync redirected off origin and showed no keys silently; a disconnect and re-sign-in through the 94 build's own login window cleared it. Every user upgrading from a build whose session predates the action webview would see this. It extends todo 2026-12-07-humble-vault-only-session-redirects-sync-off-origin-silently, which now carries this evidence.
