@@ -78,7 +78,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 Phase: 94 (Humble Bundle and shortcuts) — EXECUTING
 Plan: 32 of 32 complete
-Status: Phase complete — ready for verification
+Status: Verification gaps_found (5/6; SVC-04 upgrade-path session gap, CR-01) — next: /gsd-plan-phase 94 --gaps
 Last activity: 2026-12-07 - Completed quick task 261207-h4c: whole-number % and MB on the game-page download line
 Progress: [███████████████████░] 334/344 plans ([████████░░] 82%)
 
