@@ -5,7 +5,7 @@ area: library-ui
 files: []
 severity: medium
 platform: windows
-ready: live-gate
+ready: code
 found_by: 'The 2026-12-05 Windows live check of 2026-12-03-nile-post-install-wait-and-retry-live-check.md, recorded by quick 261205-dn0: seen after both Squirrel with a Gun installs that finished'
 ---
 
@@ -44,3 +44,46 @@ change.
 - `.planning/todos/completed/2026-12-03-nile-post-install-wait-and-retry-live-check.md` (the closed live check, where
   it was found)
 - Quick 261205-dn0 (recorded it)
+
+## Investigation 2026-12-07 (90.3-10)
+
+Windows 11, `pnpm tauri:dev` on main with quick 261207-hqh (`c0ceb9996`, the game page watches `amazon.library`) and the
+90.3-10 diagnostics (`12374f857`). Game: Caravan SandWitch (`amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b`),
+no PostInstall programs. Operator saw: the game page updated for the install and for the uninstall (did not reproduce on
+the game page). Library tile not reported either way (open question).
+
+Log lines (`%LOCALAPPDATA%\gamelib\logs\gamelib.log`):
+
+Install
+- 13:52:22 `[Frontend] [refreshLibrary] runner=nile origin=game-status`
+- 13:52:22 `[Frontend] [Library] nile <id> status done: renderer says installed=false`
+- 13:52:22 `[Nile] install end for <id>: library says installed=false`
+- 13:52:22 `Finished Installation`, then `[Nile] Refreshing library...`
+- 13:52:24 `[Nile] Game list updated, got 3 games`
+- No `refreshLibrary push received for nile` and no `nile refresh applied` after the install.
+
+Uninstall
+- 13:52:53 `[Frontend] [Library] refreshLibrary push received for nile`
+- 13:52:53 `[Frontend] [Library] nile <id> status done: renderer says installed=true`
+- 13:52:53 `Finished uninstalling`, then `[Nile] Refreshing library...`
+- 13:52:55 `[Frontend] [Library] nile refresh applied: 3 installed`
+- 13:52:55 `[Nile] Game list updated, got 3 games`
+- `store_cache/nile_library.json` afterwards: Kiborg true, Caravan SandWitch false, Squirrel with a Gun true (2 installed).
+
+Findings
+- Install: the backend's own library said `installed=false` at install end although `install()` had called
+  `installState(id, true)`, so the backend entry was stale at that point. `install()` sends no `refreshLibrary` push; the
+  only renderer refresh was the one the `done` status triggered, and it ran before the backend library sync finished
+  (:22 vs :24).
+- Uninstall: the push refresh applied at :55 counted 3 installed while the store holds 2, so the renderer's nile library
+  was one entry behind the backend when that refresh landed (Caravan still counted installed).
+- Both are renderer-library lag. The game page recovers (consistent with 261207-hqh's `amazon.library` dependency). Not
+  established: whether the library grid / tile stays stale, and why `installState(id, true)` is not visible to
+  `getGameInfo` at install end.
+
+Cause: not proven. Candidates, from the log order only: `install()` sends no post-sync `refreshLibrary` push, and the
+`done`-triggered refresh runs before the library sync; the uninstall push refresh reads the library before the backend
+sync completes.
+
+Next: check the library tile after an install and an uninstall; then `/gsd-plan-phase 90.3 --gaps` for the fix, its
+mechanism test and a second Windows run.
