@@ -6,10 +6,10 @@ current_phase: "90.4"
 current_phase_name: Steam redundant-work and consistency tidy-up
 status: verifying
 stopped_at: Completed 90.4-08-PLAN.md
-last_updated: "2026-12-07T21:59:20.990Z"
+last_updated: "2026-12-07T23:29:41.957Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 90.4 execution started
-state_head: 46aad224f783ead86585985460da3a9a6061f9e3
+state_head: 3dde5996f46e29b88e7e2850c892f4b4ed50c464
 progress:
   total_phases: 28
   completed_phases: 23
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 Phase: 90.4 (Steam redundant-work and consistency tidy-up) — EXECUTING
 Plan: 8 of 8
 Status: Phase complete — ready for verification
-Last activity: 2026-12-08 — Phase 90.4 execution started
+Last activity: 2026-12-08 — Completed quick task 261208-h2x: gamelib-legendary-cli starts online by default (--offline flag), logs on stderr
 Progress: [███████████████████░] 334/344 plans ([████████░░] 82%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -2014,6 +2014,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261207-hqh | Fix Amazon GamePage not refetching after install: watch amazon.library | 2026-12-07 | c0ceb9996 | — | [261207-hqh-fix-amazon-gamepage-not-refetching-after](./quick/261207-hqh-fix-amazon-gamepage-not-refetching-after/) |
 | 261207-h4c | downloads in gamepage show fractions of mb, remove 2 decimal places from both % and mb downloaded | 2026-12-07 | f84988cba | — | [261207-h4c-downloads-in-gamepage-show-fractions-of-](./quick/261207-h4c-downloads-in-gamepage-show-fractions-of-/) |
 | 261207-pbv | Remove jest.mock from the two Amazon tests flagged by backend-di-ceilings | 2026-12-07 | 832a80809 | — | [261207-pbv-remove-jest-mock-from-the-two-amazon-tes](./quick/261207-pbv-remove-jest-mock-from-the-two-amazon-tes/) |
+| 261208-h2x | Start gamelib-legendary-cli online by default with an --offline flag; print its log lines on stderr | 2026-12-08 | d01e347c8 | — | [261208-h2x-start-gamelib-legendary-cli-online-by-de](./quick/261208-h2x-start-gamelib-legendary-cli-online-by-de/) |
 
 ## Deferred Items
 
