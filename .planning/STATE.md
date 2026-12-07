@@ -5,15 +5,15 @@ milestone_name: Node Sidecar Retirement
 current_phase: 91
 current_phase_name: Epic (legendary) runner
 status: executing
-stopped_at: Completed 91-22-PLAN.md
-last_updated: "2026-12-03T03:32:12.039Z"
-last_activity: 2026-12-02
+stopped_at: Completed 91-23-PLAN.md
+last_updated: "2026-12-07T17:04:12.195Z"
+last_activity: 2026-12-08
 last_activity_desc: Phase 91 execution started
-state_head: 0c9a2e870383fbc37701ca8ddc7e2fa468f5017d
+state_head: 8cd6fd9533697c9a2316aaa252874a2651f5c0c9
 progress:
   total_phases: 27
   completed_phases: 23
-  total_plans: 345
+  total_plans: 347
   completed_plans: 531
   percent: 85
 ---
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 
 ## Current Position
 
-Phase: 91 (Epic (legendary) runner) — EXECUTING
-Plan: 20 of 20 (all 20 plans have a SUMMARY; 19 and 20 ran before 17 and 18)
-Status: All plans executed, ready for phase verification
-Last activity: 2026-12-02 — Phase 91 execution started
+Phase: 91 (Epic (legendary) runner) — EXECUTING (gap closure 91-23, 91-24)
+Plan: 24 of 24
+Status: Ready to execute
+Last activity: 2026-12-08 — Phase 91 execution started
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 85%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -619,6 +619,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91 P18 | 25 min | 2 tasks | 9 files |
 | Phase 91 P21 | 12 min | 2 tasks | 8 files |
 | Phase 91 P22 | 5min | 2 tasks | 3 files |
+| Phase 91 P23 | 40 min | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -1405,6 +1406,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91]: [91-18] Log lines the TS ended with an axios or JS error object end in the engine's fetch category (network, status(n)) or unexpected-shape, and a thrown override failure is legendary_game_override:failed: one delta, legendary-log-fixed-text, proved per case by mapping each golden error text to its category
 - [Phase 91]: 91-22: STO-01 stays Phase 91 | Pending in REQUIREMENTS-v0.11.md; the rule lives in the Phase 91.1 ROADMAP entry's Carried from 91 line, with the launch-options todo
 - [Phase 91]: 91-22: 91-VALIDATION.md is validated for the Phase 91 rows only (all 11 green in 91-22's runs); (91.1), Manual-Only, three-OS CI and live-gate items stay open
+- [Phase 91]: 91-23: a move's destination and legendary --skip-move folder are built for the target platform (join_path/dirname with a windows flag), never the host's; windows golden cases are rewritten to win32 in the replay under the move-windows-destination-is-win32 delta, case JSON untouched (D-13)
+- [Phase 91]: 91-23: the progress-pattern shorthand guard is a source scan with a self-test, because cargo unifies regex features across the build graph
 
 ### Pending Todos
 
@@ -1713,8 +1716,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-03T03:32:06.432Z
-Stopped at: Completed 91-22-PLAN.md
+Last session: 2026-12-07T17:04:05.290Z
+Stopped at: Completed 91-23-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
