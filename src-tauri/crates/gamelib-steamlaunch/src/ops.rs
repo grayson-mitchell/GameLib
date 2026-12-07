@@ -525,7 +525,9 @@ fn fetch_word(fetch: Fetch) -> &'static str {
     match fetch {
         Fetch::Joined => "joined",
         Fetch::Refused => "refused",
-        Fetch::Settled => "settled",
+        // No new wire word: the TypeScript `parseEnrichAnswer` accepts only joined, refused, settled and
+        // no-entry, and an entry that needs no fetch is settled for the caller.
+        Fetch::Settled | Fetch::Fresh => "settled",
     }
 }
 
