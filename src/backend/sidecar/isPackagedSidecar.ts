@@ -1,18 +1,15 @@
 /**
  * The SINGLE dev-vs-packaged derivation for the sidecar process.
  *
- * Extracted here by Phase 35 plan 04 (D-14/D-19 half (b)) out of
- * `humbleFlowRegistration.ts`, where it had lived since Phase 34.4 plan 05.
- * It was moved rather than copied so that all THREE of its consumers —
- * `humbleFlowRegistration.ts`'s `humbleRunValidation` gate (both deleted by 94-29, D-28),
+ * Extracted here by Phase 35 plan 04 (D-14/D-19 half (b)) out of the Humble flow registration, where it had lived since
+ * Phase 34.4 plan 05 (that file and its dev-only validation gate are deleted: 94-29, D-28). It was moved rather than copied
+ * so that its consumers — the Humble dev-only validation gate (since deleted),
  * `devSecretVault.ts`'s fail-closed guardrail (c), and `platform/index.ts`'s `app.isPackaged` getter —
  * were callers of ONE function and never independent derivations of the same
  * fact. Two derivations that can drift apart is a latent bypass of a
  * fail-closed security guard (T-35-11), not untidiness: the moment
  * `app.isPackaged` answers "not packaged" while `isPackagedSidecar()` answers
  * "packaged", one of the two answers is unlocking something.
- *
- * (`humbleFlowRegistration.ts` re-exported this symbol until 94-29 deleted it.)
  *
  * REJECTED ALTERNATIVE — a build-time stamped constant (e.g. a `define` or a
  * generated `const IS_PACKAGED = true`). It is faster and statically
@@ -34,11 +31,11 @@
  * Application (SEA), as opposed to the plain dev script run under `node`
  * (Phase 34.4 Plan 05, REQ-34.4-08).
  *
- * Resolves the `humbleRunValidation` dev-vs-packaged divergence that reusing
- * Electron's negated `app` "already packaged" flag guard verbatim cannot:
+ * Resolves the dev-vs-packaged divergence (the deleted Humble dev-only validation trigger was its first consumer) that
+ * reusing Electron's negated `app` "already packaged" flag guard verbatim cannot:
  * `platformApi`'s `app` shim (see `./platform/index.ts`) hardcoded that same
  * flag to `false` always until Phase 35 plan 04, so that guard would always
- * pass and register this dev-only trigger in every Tauri build. `main.rs`
+ * pass and register a dev-only trigger in every Tauri build. `main.rs`
  * confirms there is no env var or CLI flag distinguishing the two spawn paths
  * (`use_dev_sidecar()` L737-739 reduces to `cfg!(debug_assertions)`; neither
  * `spawn_sidecar_dev()` L745-767 nor `spawn_sidecar_packaged()` L775-800 calls
@@ -59,7 +56,7 @@
  *
  * Guarded: an older or unavailable Node runtime must not throw at
  * registration time. On any failure to determine, choose the SAFE default —
- * treat the build as packaged (i.e. do NOT register the dev-only channel) —
+ * treat the build as packaged (i.e. do NOT unlock anything dev-only) —
  * and log the fallback once, mirroring `platform/index.ts`'s own "fails loudly
  * with a clear log line" house style (D-09/D-06).
  *
@@ -67,11 +64,9 @@
  * REUSE this exact fail-closed detector rather than re-deriving a second copy — see that
  * module's own header for why a second copy is the exact hazard this avoids.
  *
- * The warning text below still names `humbleFlowRegistration` and
- * `humbleRunValidation`. That is deliberate and NOT a stale reference: the
- * body was moved byte-for-byte, and `humbleFlows.test.ts`'s fallback-logging
- * assertion pins the `node:sea unavailable` substring. Rewording it is a
- * behaviour change to a log a test reads, so it was left alone.
+ * The warning text below keeps its `node:sea unavailable` wording, which
+ * `isPackagedSidecar.test.ts` pins; 94-30 dropped the deleted Humble channel's
+ * name from it.
  */
 export function isPackagedSidecar(): boolean {
   try {
@@ -83,7 +78,7 @@ export function isPackagedSidecar(): boolean {
     return nodeSea.isSea()
   } catch (err) {
     console.warn(
-      '[humbleFlowRegistration] node:sea unavailable -- defaulting humbleRunValidation to PACKAGED (dev-only channel NOT registered):',
+      '[isPackagedSidecar] node:sea unavailable -- defaulting to PACKAGED (dev-only paths stay locked):',
       err
     )
     return true
