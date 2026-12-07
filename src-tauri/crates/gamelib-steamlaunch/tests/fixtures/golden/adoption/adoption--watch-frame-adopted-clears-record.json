@@ -87,17 +87,7 @@
           "steamSignedIn": null
         }
       },
-      "rust": [
-        {
-          "channel": "steampoll_adoption_unwatch",
-          "args": [
-            {
-              "appId": "900200"
-            }
-          ],
-          "reply": null
-        }
-      ],
+      "rust": [],
       "emits": [
         {
           "channel": "steamAdoptionStatusChanged",

@@ -17,7 +17,7 @@
 //! | `openSteamForAdoption`, `answerSteamAdoptionOpenSteam` | [`open_steam`] |
 //! | `gatePlayOnAdoption`, `pushAdoptRestartRefusal` | [`play_gate`] |
 //! | `recordAndWatchPendingAdoption`, `readSteamAdoption` | [`watch_pending`], [`read_adoption`] |
-//! | `clearAndUnwatchPendingAdoption` | [`clear_and_unwatch`] |
+//! | `clearAndUnwatchPendingAdoption` | [`clear_and_unwatch`], [`clear_and_push`] (the clear without the unwatch) |
 //! | `registerSteamAdoptionStateListener` (the frame) | [`on_adoption_state`] |
 //! | `resumeAdoptionWatches`, `migrateRestartHolds` | [`boot_rewatch`], [`boot_migrate`] |
 //! | `adoptionTail` | [`adoption_tail`] |
@@ -777,9 +777,9 @@ fn clear_record(ctx: &LaunchCtx, app_id: &str) {
     }
 }
 
-/// Why a pending-adoption record was cleared: one cause per call site of [`clear_and_unwatch`] (90.2-33,
-/// G-90.2-4-ADOPT: a record vanished live and the log could not say which path took it). The word is what
-/// gamelib.log carries; it names a path, never an account or a token.
+/// Why a pending-adoption record was cleared: one cause per call site of [`clear_and_unwatch`] and
+/// [`clear_and_push`] (90.2-33, G-90.2-4-ADOPT: a record vanished live and the log could not say which path
+/// took it). The word is what gamelib.log carries; it names a path, never an account or a token.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClearCause {
     /// The adoption watch reported `adopted` ([`on_adoption_state`]).
@@ -817,9 +817,11 @@ impl ClearCause {
     }
 }
 
-/// `clearAndUnwatchPendingAdoption`: says why (INFO, `cause`), clears the record, drops its signed-in note,
-/// pushes the page status (the note goes away on its own) and unwatches it (a failure is logged).
-pub fn clear_and_unwatch(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str, cause: ClearCause) {
+/// The first half of `clearAndUnwatchPendingAdoption`: says why (INFO, `cause`), clears the record, drops
+/// its signed-in note and pushes the page status once (the note goes away on its own). It leaves the poll
+/// crate's watch alone: [`on_adoption_state`] uses it because the poll crate has already removed the watch
+/// it is reporting (90.4-01).
+pub fn clear_and_push(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str, cause: ClearCause) {
     log::info!(
         "[Steam] pending adoption for {app_id} cleared: {}",
         cause.as_str()
@@ -827,6 +829,11 @@ pub fn clear_and_unwatch(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str, cau
     clear_record(ctx, app_id);
     host.state.forget_signed_in(app_id);
     push_status(ctx, host, app_id);
+}
+
+/// `clearAndUnwatchPendingAdoption`: [`clear_and_push`], then unwatches the app (a failure is logged).
+pub fn clear_and_unwatch(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str, cause: ClearCause) {
+    clear_and_push(ctx, host, app_id, cause);
     if let Err(e) = ctx.poll.op(ADOPTION_UNWATCH, json!({ "appId": app_id })) {
         log::warn!("[Steam] adoption unwatch failed for {app_id} ({ADOPTION_UNWATCH}): {e}");
     }
@@ -871,7 +878,10 @@ pub fn watch_pending(
 
 /// The adoption watch's event (`steamAdoptionState`, `{appId, adopted, signedIn}`), handled in process as
 /// `registerSteamAdoptionStateListener` did: a payload that is not exactly that shape is dropped; adopted
-/// clears and unwatches; otherwise the signed-in reading is noted and the page status pushed.
+/// clears the record and pushes the page status (no unwatch: the poll crate removed its own entry as it
+/// emitted adopted, and only for its own version, so a second unwatch from here could drop a replacement
+/// watch for the same app; the recorded TypeScript sent one anyway); otherwise the signed-in reading is
+/// noted and the page status pushed.
 pub fn on_adoption_state(ctx: &LaunchCtx, host: &AdoptionHost, payload: &Value) {
     let Some(obj) = payload.as_object() else {
         return;
@@ -894,7 +904,7 @@ pub fn on_adoption_state(ctx: &LaunchCtx, host: &AdoptionHost, payload: &Value) 
         _ => return,
     };
     if adopted {
-        clear_and_unwatch(ctx, host, app_id, ClearCause::AdoptedByWatch);
+        clear_and_push(ctx, host, app_id, ClearCause::AdoptedByWatch);
         log::info!("steamAdoptionState appId={app_id} adopted");
     } else {
         note_signed_in(ctx, host, app_id, signed_in);

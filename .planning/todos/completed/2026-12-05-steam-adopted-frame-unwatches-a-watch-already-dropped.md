@@ -18,3 +18,8 @@ Source: 90.2-04 quirk 12; case `adoption--watch-frame-adopted-clears-record`. Fi
 ## Fix
 
 Skip the unwatch on an adopted event; re-record the case.
+
+
+## Resolution 2026-12-08
+
+Fixed in 90.4-01. `on_adoption_state` now calls the new `clear_and_push` (the INFO cause line, record clear, signed-in note dropped, one status push) and sends no `steampoll_adoption_unwatch`; `clear_and_unwatch` is unchanged for its other callers and now calls `clear_and_push` first. The poll crate removes its own entry, only for its own version, as it emits adopted, so the second removal was redundant and could drop a replacement watch. Case `adoption--watch-frame-adopted-clears-record` was re-recorded by hand (the unwatch element removed, the one status push kept) and the new `adoption/deltas.json` carries its line.

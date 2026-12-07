@@ -1,0 +1,3 @@
+{
+  "adoption--watch-frame-adopted-clears-record": "90.4-01 (todo steam-adopted-frame-unwatches-a-watch-already-dropped). The adopted frame no longer sends steampoll_adoption_unwatch: the poll crate removed its own watch entry as it emitted adopted, so the unwatch was a second removal that could drop a replacement watch. The record clear and the one status push are the recorded ones. The recorded TypeScript sent the unwatch."
+}
