@@ -100,15 +100,13 @@ export function followBootLanguage(): void {
 }
 
 /**
- * 90.3-10 (todo 23): a diagnostic line for gamelib.log. It never throws, so a logging failure cannot
- * break the listener that called it.
+ * 90.3-10 (todo 23): a diagnostic line for gamelib.log. The body is deliberately the single
+ * `window.api.logInfo(...)` statement: hardcodedStringGate exempts a local wrapper's arguments as
+ * developer-only log text only when the wrapper is exactly that, so a try/catch here would turn each
+ * log string into a flagged user-facing literal. `logInfo` is a fire-and-forget void IPC call.
  */
 function logNileDiagnostic(message: string): void {
-  try {
-    window.api.logInfo(message)
-  } catch {
-    // diagnostics only
-  }
+  window.api.logInfo(message)
 }
 
 let initialised = false
