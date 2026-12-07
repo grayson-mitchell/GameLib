@@ -33,9 +33,10 @@ serde_json = "1"
 # JSON is built on the same crate, already locked at 2.14.0: no new package).
 indexmap = "2"
 # The parsers' patterns. Every pattern spells its JS semantics out (`.` as not-a-line-terminator including
-# `\r`, digits as `[0-9]`, `\S` as the JS non-space set), so no Unicode table feature is on: a stray `\d`, `\s`
-# or `\w` fails to compile rather than quietly matching the Rust set (the gamelib-humble rule). The version the
-# lockfile already holds.
+# `\r`, digits as `[0-9]`, `\S` as the JS non-space set). This crate asks for no Unicode table feature, but cargo
+# unifies features across the build graph (gamelib-humble and gamelib-shortcuts turn on `unicode-gencat`), so a
+# stray `\d` can still compile. The patterns are guarded by the source scan in `src/parse/progress.rs`. The
+# version the lockfile already holds.
 regex = { version = "1", default-features = false, features = ["std", "perf"] }
 
 [features]

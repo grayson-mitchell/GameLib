@@ -27,9 +27,11 @@
 //!   update resets them);
 //! - `legendary-progress-mid-line-split-loses-the-value` (nothing is buffered across chunks).
 //!
-//! Every pattern spells its JS semantics out over a `regex` without Unicode tables: `.` is "not a line
-//! terminator" including `\r`, digits are `[0-9]`, and `\S` is the JS non-white-space set, so a stray `\d`,
-//! `\s` or `\w` fails to compile. Percent, speeds and sizes use JS `parseFloat`, `Number` and `Math.round`
+//! Every pattern spells its JS semantics out as explicit classes: `.` is "not a line terminator" including `\r`,
+//! digits are `[0-9]`, and `\S` is the JS non-white-space set. A build's `regex` features are unified across every
+//! crate in it, and gamelib-humble and gamelib-shortcuts turn on `unicode-gencat`, so `\d` compiles in CI's
+//! multi-crate cargo test and in the shell. A stray class shorthand is kept out by the source-scan test in this
+//! file, not by the build. Percent, speeds and sizes use JS `parseFloat`, `Number` and `Math.round`
 //! (`parse::js`), and the log line and payload print JS number text.
 
 use std::sync::OnceLock;
@@ -384,10 +386,49 @@ mod tests {
         assert_eq!(state.pending().eta, "00:00:05");
     }
 
+    /// The non-comment lines of `text` that hold a backslash followed by one of `d D s S w W`. The single-backslash
+    /// match also catches the doubled form a normal string literal needs.
+    fn class_shorthands_in(text: &str) -> Vec<String> {
+        text.lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .filter(|line| {
+                line.match_indices('\\').any(|(i, _)| {
+                    matches!(
+                        line[i + 1..].chars().next(),
+                        Some('d' | 'D' | 's' | 'S' | 'w' | 'W')
+                    )
+                })
+            })
+            .map(str::to_string)
+            .collect()
+    }
+
     #[test]
-    fn a_stray_class_shorthand_does_not_compile() {
-        assert!(Regex::new(r"\d").is_err());
-        assert!(Regex::new(r"\s").is_err());
-        assert!(Regex::new(r"\S").is_err());
+    fn the_shorthand_scan_flags_code_and_skips_comments() {
+        let text = [
+            r#"let a = r"\d+";"#,
+            r#"let b = "x\\s";"#,
+            r"// a comment holding \d",
+            r"//! a doc line holding \s",
+            r#"let c = "\t\n\x{0B}";"#,
+        ]
+        .join("\n");
+        assert_eq!(
+            class_shorthands_in(&text),
+            [r#"let a = r"\d+";"#, r#"let b = "x\\s";"#]
+        );
+    }
+
+    /// The guard on the patterns. It reads their source, so it does not depend on which `regex` features cargo unifies
+    /// into the build (`\d` compiles whenever gamelib-humble is in it).
+    #[test]
+    fn no_progress_pattern_uses_a_class_shorthand() {
+        let source = include_str!("progress.rs");
+        let code: Vec<&str> = source
+            .lines()
+            .take_while(|line| !line.starts_with("#[cfg(test)]"))
+            .collect();
+        assert!(code.len() > 50, "the scan read the code above the tests");
+        assert_eq!(class_shorthands_in(&code.join("\n")), Vec::<String>::new());
     }
 }

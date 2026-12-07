@@ -219,7 +219,7 @@ pub fn scrub_paths(text: &str, paths: &[&str]) -> String {
 // The progress parsers
 // ---------------------------------------------------------------------------------------------------------
 
-/// JS `\s`, spelled out (the `regex` crate here has no Unicode tables).
+/// JS `\s`, spelled out so it matches whatever Unicode features the build unifies into `regex`.
 const JS_SPACE: &str = r"\t\n\x{0B}\x{0C}\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}";
 
 fn bytes_re() -> &'static Regex {
