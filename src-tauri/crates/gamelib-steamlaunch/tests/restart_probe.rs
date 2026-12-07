@@ -116,6 +116,17 @@ fn restart_now_with(
     spawns: Vec<SpawnRecord>,
     tweak: impl FnOnce(&mut GoldenCase),
 ) -> Outcome {
+    replay(id, spawns, tweak, false)
+}
+
+/// [`restart_now_with`], with GameLib's exit already begun when `cancelled` (every clock sleep answers
+/// cancelled, so a quit wait stops at its first sleep).
+fn replay(
+    id: &str,
+    spawns: Vec<SpawnRecord>,
+    tweak: impl FnOnce(&mut GoldenCase),
+    cancelled: bool,
+) -> Outcome {
     let mut case = case(id);
     case.steps[0].spawns = spawns;
     tweak(&mut case);
@@ -141,6 +152,9 @@ fn restart_now_with(
         acf: Arc::new(SteamfilesAcfParse),
         system_root: None,
     };
+    if cancelled {
+        scripted.cancel();
+    }
     scripted.begin(&case.steps[0]);
     let answer = adoption::restart_now(&ctx, &host, APP).as_str().to_string();
     let mut problems = scripted.finish().err().unwrap_or_default();
@@ -287,6 +301,112 @@ fn restart_now_refuses_when_the_running_app_read_fails() {
         records()
             .iter()
             .any(|l| l.starts_with("WARN") && l.contains("running-app read failed")),
+        "{:#?}",
+        records()
+    );
+}
+
+/// A pre-probe that cannot run is said once and read as running (the quit wait's rule): the press still
+/// quits, waits and relaunches, so a broken probe can never skip the quit over a running Steam.
+#[test]
+fn restart_now_with_a_record_reads_a_failed_first_probe_as_running_and_says_so() {
+    let _serial = begin_test();
+    let out = restart_now(
+        QUITS,
+        vec![
+            pgrep(unrun()),
+            steam_exit(),
+            pgrep(running()),
+            pgrep(quit()),
+        ],
+    );
+    assert!(out.problems.is_empty(), "{:#?}", out.problems);
+    assert_eq!(out.answer, "relaunched");
+    assert!(!out.record_kept, "a relaunch clears the record");
+    let said: Vec<String> = records()
+        .into_iter()
+        .filter(|l| l.starts_with("WARN") && l.contains("could not tell whether Steam runs"))
+        .collect();
+    assert_eq!(said.len(), 1, "said once: {said:#?}");
+    assert!(
+        said[0].contains("steamlaunch:nested-runtime"),
+        "it names the cause: {}",
+        said[0]
+    );
+}
+
+/// Item 13 (todo steam-launch-joiner-takes-a-non-restart-flight-value): a Play that joins a Restart Steam
+/// now flight re-enters only when the flight settled [`adoption::restart_flight_value`], and it cannot tell a
+/// restart flight from a Play flight, so `restart_now` must settle that value on every way out. Every
+/// recorded restart press that began a flight ended it with exactly that value.
+#[test]
+fn every_recorded_restart_now_flight_settles_the_restart_value() {
+    let _serial = begin_test();
+    let (cases, _) = load_family_in(&golden_root(), "adoption");
+    let want = adoption::restart_flight_value();
+    let mut checked = 0;
+    for case in cases
+        .iter()
+        .filter(|c| c.steps.iter().any(|s| s.op.starts_with("restart-now")))
+    {
+        let ends: Vec<&Value> = case
+            .steps
+            .iter()
+            .flat_map(|s| s.rust.iter())
+            .filter(|call| call.channel == "launch_flight_end")
+            .map(|call| &call.args[0]["result"])
+            .collect();
+        // A bad appId refuses before the flight begins, so it records no end.
+        if case.case == "adoption--restart-bad-appid-error" {
+            assert!(ends.is_empty(), "{}: {ends:?}", case.case);
+            continue;
+        }
+        assert!(
+            !ends.is_empty(),
+            "{}: a restart press that began a flight records its end",
+            case.case
+        );
+        for end in ends {
+            assert_eq!(
+                end, &want,
+                "{}: the flight settled another value",
+                case.case
+            );
+        }
+        checked += 1;
+    }
+    assert!(checked >= 15, "only {checked} restart cases were checked");
+}
+
+/// GameLib exiting during the quit wait: the restart answers `error`, keeps the record, and still ends the
+/// flight with the restart value (the replay compares the end call's arguments), so a Play that joined
+/// re-enters instead of adopting a foreign value. Built from the recorded quit-and-relaunch step, trimmed to
+/// what a restart cancelled at the first sleep does.
+#[test]
+fn a_restart_now_cancelled_by_exit_still_settles_the_restart_value() {
+    let _serial = begin_test();
+    let out = replay(
+        QUITS,
+        vec![pgrep(running()), steam_exit()],
+        |case| {
+            let step = &mut case.steps[0];
+            step.rust
+                .retain(|c| c.channel != "steampoll_adoption_unwatch");
+            step.emits.retain(|e| e.channel == "gameStatusUpdate");
+            step.opens.clear();
+        },
+        true,
+    );
+    assert!(out.problems.is_empty(), "{:#?}", out.problems);
+    assert_eq!(out.answer, "error");
+    assert!(
+        out.record_kept,
+        "a cancelled restart keeps the pending record"
+    );
+    assert!(
+        records()
+            .iter()
+            .any(|l| l.starts_with("WARN") && l.contains("GameLib is exiting")),
         "{:#?}",
         records()
     );
