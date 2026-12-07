@@ -577,7 +577,7 @@ async fn shutdown_cancels_a_request_in_flight() {
 }
 
 // ------------------------------------------------------------------------------------------------
-// PENDING (94-10): the real capture's request shape
+// The real capture's request shape (94-10)
 // ------------------------------------------------------------------------------------------------
 
 fn real_dir() -> PathBuf {
@@ -598,8 +598,48 @@ fn real_cases() -> Vec<PathBuf> {
     cases
 }
 
+/// Headers the real capture carries that the browser or the Humble page's own scripts supply, never
+/// the seam. Since 94-29 Humble's authenticated POSTs run as `fetch` inside a hidden in-app webview
+/// whose allowlist admits only accept, content-type, next-action, next-router-state-tree and next-url,
+/// so none of these is set by GameLib; the seam neither pins nor can drop them.
+const BROWSER_SUPPLIED_HEADERS: [(&str, &str); 12] = [
+    (
+        "baggage",
+        "Sentry trace context the Humble page's scripts attach",
+    ),
+    (
+        "cache-control",
+        "browser cache directive on a reload or navigation",
+    ),
+    (
+        "pragma",
+        "legacy browser cache directive paired with cache-control",
+    ),
+    ("priority", "browser fetch-priority hint (RFC 9218)"),
+    ("sec-ch-ua", "browser client hint: brand list"),
+    ("sec-ch-ua-mobile", "browser client hint: mobile flag"),
+    ("sec-ch-ua-platform", "browser client hint: platform"),
+    (
+        "sec-fetch-dest",
+        "browser fetch metadata: request destination",
+    ),
+    (
+        "sec-fetch-site",
+        "browser fetch metadata: same-origin or not",
+    ),
+    (
+        "sec-fetch-user",
+        "browser fetch metadata: user-activated navigation",
+    ),
+    (
+        "sentry-trace",
+        "Sentry tracing id the Humble page's scripts attach",
+    ),
+    ("upgrade-insecure-requests", "browser navigation hint"),
+];
+
 /// The header names the real capture's requests carry, none of which may be a header the seam neither
-/// pins nor knowingly leaves to the HTTP stack. An unlisted header would mean the real TypeScript sent
+/// pins nor knowingly leaves to the HTTP stack or the browser. An unlisted header would mean the real TypeScript sent
 /// something the Rust replay would never notice dropping.
 fn real_header_gaps() -> Vec<String> {
     let mut gaps = Vec::new();
@@ -617,7 +657,8 @@ fn real_header_gaps() -> Vec<String> {
             {
                 let name = pair[0].as_str().unwrap_or_default().to_ascii_lowercase();
                 let known = gamelib_humble::http::PINNED_HEADERS.contains(&name.as_str())
-                    || gamelib_humble::http::TRANSPORT_HEADERS.contains(&name.as_str());
+                    || gamelib_humble::http::TRANSPORT_HEADERS.contains(&name.as_str())
+                    || BROWSER_SUPPLIED_HEADERS.iter().any(|(n, _)| *n == name);
                 if !known {
                     gaps.push(format!("{}: header {name}", dir.display()));
                 }
@@ -640,12 +681,9 @@ fn real_header_gaps() -> Vec<String> {
     gaps
 }
 
-/// PENDING: `recorded/real/` and `WIRE_HEADERS.json` come from plan 94-10 (a live Humble capture, run
-/// by the operator after 94-24). Un-ignore this once they are committed (the guard below fails until
-/// you do). Until then the seam is pinned to the 94-06 recordings and the 94-08 wire goldens only, and
-/// no header value was typed by hand.
+/// `recorded/real/` and `WIRE_HEADERS.json` are plan 94-10's live Humble capture; no header value
+/// was typed by hand. Every header in it is pinned, left to the HTTP stack, or left to the browser.
 #[test]
-#[ignore = "pending: 94-10 live Humble capture (recorded/real/WIRE_HEADERS.json); the seam is pinned to the 94-06 wire recordings until then"]
 fn the_real_capture_sends_no_header_the_seam_does_not_pin() {
     let gaps = real_header_gaps();
     assert!(
