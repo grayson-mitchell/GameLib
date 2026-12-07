@@ -5,7 +5,7 @@ area: library-ui
 files: []
 severity: medium
 platform: windows
-ready: code
+ready: live-gate
 found_by: 'The 2026-12-05 Windows live check of 2026-12-03-nile-post-install-wait-and-retry-live-check.md, recorded by quick 261205-dn0: seen after both Squirrel with a Gun installs that finished'
 ---
 
@@ -87,3 +87,15 @@ sync completes.
 
 Next: check the library tile after an install and an uninstall; then `/gsd-plan-phase 90.3 --gaps` for the fix, its
 mechanism test and a second Windows run.
+
+## Cause 2026-12-07 (90.3-11)
+
+`NileLibraryManager.installState` updated `installedGames` only. The two things readers see, the in-memory entry that
+`getGameInfo` returns and the stored list `libraryStore['library']`, were rebuilt only by the next `refresh()` (it awaits
+`nile library sync`, about 2 s), so at install end the entry still said `is_installed: false` and the page's refetch at
+`done` read that (the `install end ... installed=false` line). The uninstall mirrors it. The renderer's one-behind
+`applied: 3 installed` was the 85-17 race between the RPC reply and the store push, which the renderer's store follower
+closes once the store write lands; `installState` now writes the changed entry before the operation answers, through one
+helper (`installFieldsFor`) shared with `loadGamesInAccount`, and `install()` calls it after the setup check. Pinned by
+`src/backend/storeManagers/nile/__tests__/installStateEntry.test.ts` (real library manager, real `install()` and
+`uninstall()`). Fixed in code only: the second Windows run is owed (`ready: live-gate`).
