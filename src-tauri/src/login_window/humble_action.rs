@@ -747,8 +747,26 @@ pub(crate) fn check_landed_origin(requested_origin: &str, landed_url: &str) -> R
     }
     Err(format!(
         "humble_action_open:redirected:{}",
-        landed.host_str().unwrap_or("unknown")
+        landed_host_of(landed_url)
     ))
+}
+
+/// The host a page landed on, and nothing else of its URL: never the port, path, query, fragment or
+/// user info (T-94-77). `unknown` when the text is not a URL or has no host.
+pub(crate) fn landed_host_of(landed_url: &str) -> String {
+    tauri::Url::parse(landed_url)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_string))
+        .unwrap_or_else(|| "unknown".to_string())
+}
+
+/// The shell-log line for an open that landed off its origin (IN-07): the literal prefix the gate's grep
+/// matches, then the landed host alone.
+pub(crate) fn redirect_log_line(landed_url: &str) -> String {
+    format!(
+        "humble_action_open: the page redirected off its origin (landed host: {})",
+        landed_host_of(landed_url)
+    )
 }
 
 /// Opens the hidden window on `req.page_url`, waits for its main frame's page-load-finished event
@@ -833,7 +851,7 @@ pub(crate) fn open_action_session(
     };
     if let Err(e) = check_landed_origin(&origin, &landed_url) {
         close_action_window(&window);
-        crate::shell_log("humble_action_open: the page redirected off its origin");
+        crate::shell_log(&redirect_log_line(&landed_url));
         return Err(e);
     }
 
@@ -1968,6 +1986,29 @@ mod tests {
             err_of(check_landed_origin(origin, "not a url")),
             "humble_action_open:redirected:unknown"
         );
+    }
+
+    #[test]
+    fn the_redirect_log_line_names_only_the_landed_host() {
+        let landed = "https://user:pw@auth.humblebundle.com:8443/login?return_to=%2Fhome%2Flibrary&flow=abc123#frag";
+        let line = redirect_log_line(landed);
+        assert_eq!(
+            line,
+            "humble_action_open: the page redirected off its origin (landed host: auth.humblebundle.com)"
+        );
+        for leak in [
+            "login",
+            "return_to",
+            "abc123",
+            "frag",
+            "user",
+            "pw",
+            "8443",
+            "?",
+        ] {
+            assert!(!line.contains(leak), "the line leaks {leak}: {line}");
+        }
+        assert!(redirect_log_line("not a url").ends_with("(landed host: unknown)"));
     }
 
     #[test]

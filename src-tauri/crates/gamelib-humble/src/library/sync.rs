@@ -49,6 +49,7 @@ use crate::stores::{
     SyncPatch, WriteError,
 };
 use crate::sync_fence::{join, Begin, PassGuard};
+use crate::user::probe::{flag_expired_and_push, ExpiryOrigin};
 
 /// D-25: the bound on the sync's fan-out. The library arrives in one paged fetch, so what is fanned out
 /// is local work with nothing to overlap; the bound is kept for the pool's shape ([`run_bounded`]).
@@ -186,8 +187,11 @@ pub async fn sync_with(ctx: &HumbleCtx, hooks: &dyn SyncHooks) -> SyncOutcome {
     };
     let _registrant = ctx.shutdown.register("humble-sync");
     let generation = ctx.sync_fence.current();
+    // CR-01: the sign-in epoch this sync began under, so a session-expired verdict it reports cannot
+    // land on a sign-in or a disconnect that arrived meanwhile.
+    let epoch_at_start = ctx.sign_in.capture();
 
-    let (status, app_id_pass) = match run_sync(ctx, generation, hooks).await {
+    let (status, app_id_pass) = match run_sync(ctx, generation, epoch_at_start, hooks).await {
         Ok(done) => done,
         Err(Abort::Shutdown) => {
             ctx.warn("Humble sync: stopped by shutdown");
@@ -223,6 +227,7 @@ fn set_sync_state(ctx: &HumbleCtx, patch: &SyncPatch) -> Result<(), WriteError> 
 async fn run_sync(
     ctx: &HumbleCtx,
     generation: u64,
+    epoch_at_start: u64,
     hooks: &dyn SyncHooks,
 ) -> Result<(SyncStatus, Option<AppIdPass>), Abort> {
     // CR-01 disconnect fence: `disconnect` bumps the generation BEFORE it wipes the stores, so from then
@@ -264,8 +269,12 @@ async fn run_sync(
     };
     let orders = match fetched {
         Fetched::Ok(orders) => orders,
-        // Expiry is the session owner's (Phase 10, D-08/D-09): no syncError and no cooldown here.
-        Fetched::SessionExpired => return failed,
+        // Expiry is the session owner's (Phase 10, D-08/D-09): no syncError and no cooldown here. The arm
+        // reports it through the owner's helper (CR-01), so the flag latches and the renderer is told.
+        Fetched::SessionExpired => {
+            flag_expired_and_push(ctx, epoch_at_start, ExpiryOrigin::Sync);
+            return failed;
+        }
         Fetched::AccessDenied => {
             ctx.warn("Humble sync: library fetch access_denied, cache untouched");
             if !is_stale() {

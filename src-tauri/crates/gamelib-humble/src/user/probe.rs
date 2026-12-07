@@ -11,7 +11,7 @@
 
 use serde_json::{json, Value};
 
-use super::sign_in::push_auth_state;
+use super::sign_in::{push_auth_state, VerdictResult};
 use super::HUMBLE_COOKIE_HOST;
 use crate::adapter::session::{session_status_of, SessionStatus, HUMBLE_BASE_URL};
 use crate::ctx::HumbleCtx;
@@ -89,18 +89,85 @@ pub async fn probe_session(ctx: &HumbleCtx, trigger: ProbeTrigger) -> ProbeOutco
     }
 }
 
+/// Which path reported a session the Humble site no longer honours: a word in the log line, nothing more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExpiryOrigin {
+    /// The library sync (its discovery or its hidden action page).
+    Sync,
+    /// A key reveal answered session-expired.
+    Reveal,
+    /// The retained health check's probe.
+    HealthCheck,
+}
+
+impl ExpiryOrigin {
+    /// The word the log line carries, a fixed word.
+    pub fn word(self) -> &'static str {
+        match self {
+            ExpiryOrigin::Sync => "sync",
+            ExpiryOrigin::Reveal => "reveal",
+            ExpiryOrigin::HealthCheck => "health-check",
+        }
+    }
+}
+
+/// Latches the stored `expired` flag and pushes the display-safe `humbleAuthState` for a session some
+/// operation found unusable. The one place that does it (CR-01): the sync's two session-expired arms, the
+/// reveal's session-expired path and the health check all end here, so the renderer's expiry surfaces (the
+/// "Humble Bundle session expired" notice, the Library's expired row, the Login tile) fire whichever path
+/// noticed. Rust stays the only writer of the flag (D-24).
+///
+/// Each guard has a reason. The epoch is checked first: a sign-in or a disconnect that landed since the
+/// operation began (`epoch_at_start` is captured before its first network call) makes the verdict about an
+/// old session, so it applies nothing (`stale`; T-94-78). A config that does not read, or does not read
+/// signed in, has no session to expire, and `push_auth_state` would claim `isLoggedIn: true` for it, so
+/// nothing is written. A flag already latched is not written or pushed again. It writes the flag and
+/// pushes, and touches no other store: no library, user-state or sync file is cleared on expiry.
+pub fn flag_expired_and_push(
+    ctx: &HumbleCtx,
+    epoch_at_start: u64,
+    origin: ExpiryOrigin,
+) -> VerdictResult {
+    let result = latch_expired(ctx, epoch_at_start);
+    ctx.info(&format!(
+        "Humble session expired ({}): {}",
+        origin.word(),
+        result.word()
+    ));
+    result
+}
+
+fn latch_expired(ctx: &HumbleCtx, epoch_at_start: u64) -> VerdictResult {
+    if !ctx.sign_in.is_current(epoch_at_start) {
+        return VerdictResult::Stale;
+    }
+    // A config file this host cannot read is never overwritten.
+    let Some(config) = load_config(ctx).ok() else {
+        ctx.warn("Humble session expired: the config store is unreadable");
+        return VerdictResult::Unchanged;
+    };
+    if !config.is_logged_in || config.expired == Some(true) {
+        return VerdictResult::Unchanged;
+    }
+    if set_config_flag(ctx, ConfigFlag::Expired, true).is_err() {
+        ctx.warn("Humble session expired: the expired flag could not be written");
+        return VerdictResult::Unchanged;
+    }
+    push_auth_state(ctx, true);
+    VerdictResult::Latched
+}
+
 /// `checkHealthAndFlagExpiry`: the probe, plus its original effects on top: an `expired` outcome flags
-/// `expired` and pushes the cookie-free state, and a healthy session with no stored CSRF token backfills
-/// it through a hidden window.
+/// `expired` and pushes the cookie-free state (through [`flag_expired_and_push`], fenced by an epoch
+/// captured before the probe), and a healthy session with no stored CSRF token backfills it through a
+/// hidden window.
 ///
 /// A 403 is Humble's own backoff signal, not a re-login trigger: it is `unknown`, so nothing changes.
 pub async fn check_health_and_flag_expiry(ctx: &HumbleCtx) -> ProbeOutcome {
+    let epoch = ctx.sign_in.capture();
     let outcome = probe_session(ctx, ProbeTrigger::HealthCheck).await;
     if outcome == ProbeOutcome::Expired {
-        if set_config_flag(ctx, ConfigFlag::Expired, true).is_err() {
-            ctx.warn("Humble health check: the expired flag could not be written");
-        }
-        push_auth_state(ctx, true);
+        flag_expired_and_push(ctx, epoch, ExpiryOrigin::HealthCheck);
     }
     if outcome == ProbeOutcome::Healthy && ctx.secrets.get(ctx, HumbleSlot::Csrf).await.is_empty() {
         backfill_csrf(ctx).await;
