@@ -1605,7 +1605,7 @@ Plans:
   3. The Humble and shortcut test oracles are ported as Rust tests or recorded fixtures
   4. The Humble and shortcuts TypeScript and their sidecar registrations are deleted in this phase, except scheduled survivors listed in the schedule test (D-03, D-04, D-24, D-27)
 
-**Plans:** 34/37 plans executed (32 in 18 waves + 5 gap closure in 3 gap waves); planned 2026-11-24 (runs in `.claude/worktrees/phase-94`, rebased onto main before each wave, D-02); gap closure 94-33..37 planned 2026-12-07 from 94-VERIFICATION (CR-01, SVC-04 upgrade path) and 94-REVIEW (WR-04, WR-05)
+**Plans:** 35/37 plans executed (32 in 18 waves + 5 gap closure in 3 gap waves); planned 2026-11-24 (runs in `.claude/worktrees/phase-94`, rebased onto main before each wave, D-02); gap closure 94-33..37 planned 2026-12-07 from 94-VERIFICATION (CR-01, SVC-04 upgrade path) and 94-REVIEW (WR-04, WR-05)
 
 Plans:
 **Wave 1**
@@ -1682,7 +1682,7 @@ Plans:
 **Gap wave 1** *(gap closure from 94-VERIFICATION CR-01 and 94-REVIEW WR-04/WR-05, planned 2026-12-07)*
 - [x] 94-33-PLAN.md — One epoch-fenced flag-expired-and-push helper from both sync SessionExpired arms, the reveal and the health check; the probe measures the action path; the redirect line names its host (CR-01, IN-07)
 - [x] 94-34-PLAN.md — run.sh single-quotes the executable path (WR-05, recorded golden delta); no control character in an icon name or `.desktop` `Icon=` line (WR-04)
-- [ ] 94-35-PLAN.md — The Keys screen shows an expired-session warning with Reconnect while Humble's `expired` flag is set
+- [x] 94-35-PLAN.md — The Keys screen shows an expired-session warning with Reconnect while Humble's `expired` flag is set
 
 **Gap wave 2** *(blocked on Gap wave 1 completion)*
 - [ ] 94-36-PLAN.md — 94-HUMAN-UAT.md item 6 (re-run of item 1), push checkpoint, signed re-run build and its identity beside v0.13.0 (D-10)
