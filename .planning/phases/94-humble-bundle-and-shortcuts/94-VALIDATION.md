@@ -310,7 +310,17 @@ extracted from the app tar. Nothing installed or launched. Note the `0.15.2` bui
 The Phase 94 build also reports `flags=0x10000(runtime)`, `Format=app bundle with Mach-O thin (arm64)`, `Timestamp=7 Dec 2026 at 3:31:07 PM`. This Mac currently has
 `/Applications/GameLib.app` at `0.15.1` (CDHash `b80ca4a21ae22228ba4dd1f4727948047dc27445`); for 94-32 the base `v0.13.0` must be installed with Humble signed in first, then the 94 build installed over it.
 
-Gate: run by 94-32 on 2026-12-07, 4 of 5 items pass, item 1 issue (the first Sync after the upgrade redirected off origin; see `## Live gate (94-32)`)
+Gate: run by 94-32 on 2026-12-07, 4 of 5 items pass, item 1 issue (the first Sync after the upgrade redirected off origin; see `### Re-run build (94-36)
+
+Operator's choice (Task 2, recorded 2026-12-07 before any push, tag or dispatch), verbatim from the orchestrator's question dialog:
+
+- Push/build choice: `push-main-and-build`. Push main and let rust-test.yml run on it, then bump, push release/v0.15.3 and build the signed draft. Follow-up fix commits for CI-only failures in files 94-33 to 94-35 touched are allowed without asking again.
+- The 6 failing jest suites: "Fix first". Done before this resume by an orchestrator-dispatched fix task (commits daab3e950 hardcodedStringGate, 4c7279e94 steamLibPortComplete with nile `installFieldsFor` renamed to `nileInstallFields`, fc184fef9 genI18nGateScope regenerated, 870b3cec4 shim-schedule sample changed 90.4 to 90.77). updaterSigningKey was a local-load flake and passes in isolation, 8/8.
+- Dirty `src-tauri/crates/gamelib-steamlib/tests/persist_window.rs` (another session's uncommitted edit): "Ignore for push". Task 3's `git status --porcelain -- src src-tauri` guard is overridden for this one path only; the guard still halts if any other path under src/ or src-tauri/ is dirty. That file is never staged, committed, stashed or reverted by this plan.
+
+Measured before the push: `origin/main..main` is 41 commits (Phase 94 plus other sessions' phase 90.2, 90.4 and quick-prepush commits), highest release branch `origin/release/v0.15.2`, highest draft `GameLib v0.15.2`, `gh auth status` logged in.
+
+## Live gate (94-32)`)
 
 ## Live gate (94-32)
 
