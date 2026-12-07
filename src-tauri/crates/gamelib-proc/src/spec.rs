@@ -15,6 +15,7 @@ use crate::spawn::spawn_helper_tokio;
 use gamelib_core::process::{
     BoxFuture, ChunkSink, LineSink, Pipe, PostExit, ProcSpec, SpecOutput, SpecRunner,
 };
+use std::path::{Path, PathBuf};
 use std::pin::pin;
 use std::process::Stdio;
 use std::sync::Mutex;
@@ -36,6 +37,36 @@ fn creation_flags(base: u32, hide_window: bool) -> u32 {
     } else {
         base
     }
+}
+
+/// The program a spec's child is started from. Unix `exec` and Node (libuv, which the TS spawns
+/// used) resolve a relative program that names a folder (`./x`, `sub/x`) against the child's working
+/// directory, while Rust's std on Windows resolves it against the parent's. That made the
+/// Linux-pinned stub rigs' `./gamelib-legendary-stub.exe` fail to start on Windows CI (os error 2).
+/// Resolving it here gives every OS the unix and Node meaning.
+///
+/// When `windows` is true and `cwd` is set, a program that holds a `/` or a backslash, does not
+/// start with a separator and is not drive-qualified is joined onto `cwd` (one leading `./` or
+/// `.\` dropped). Every other program is returned as given: bare names keep the OS's own search
+/// (a cwd search for them would be the current-directory binary-planting class Rust's std dropped),
+/// and absolute, rooted and drive-qualified programs and specs without a cwd are not touched.
+/// Pure and compiled on every OS, so every OS tests it.
+fn spawn_program(program: &str, cwd: Option<&Path>, windows: bool) -> PathBuf {
+    let Some(dir) = cwd.filter(|_| windows) else {
+        return PathBuf::from(program);
+    };
+    let names_a_folder = program.contains(['/', '\\']);
+    let rooted = program.starts_with(['/', '\\']);
+    let bytes = program.as_bytes();
+    let drive_qualified = bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':';
+    if !names_a_folder || rooted || drive_qualified {
+        return PathBuf::from(program);
+    }
+    let rest = program
+        .strip_prefix("./")
+        .or_else(|| program.strip_prefix(".\\"))
+        .unwrap_or(program);
+    dir.join(rest)
 }
 
 /// How long the readers get, after the child has exited, to drain what is still in the pipes. A
@@ -307,7 +338,8 @@ async fn run_spec(spec: ProcSpec, feed: Feed, shutdown: CancellationToken) -> Sp
     // Held for exactly as long as the child is in flight, so exit waits for (and cancels) it.
     let _registrant = gamelib_core::shutdown::global().register(spec.label);
 
-    let mut cmd = tokio::process::Command::new(&spec.program);
+    let program = spawn_program(&spec.program, spec.cwd.as_deref(), cfg!(windows));
+    let mut cmd = tokio::process::Command::new(program);
     cmd.args(&spec.argv);
     if spec.replace_env {
         cmd.env_clear();
@@ -450,6 +482,75 @@ mod creation_flag_tests {
             creation_flags(CREATE_NO_WINDOW, true),
             creation_flags(0, true)
         );
+    }
+}
+
+#[cfg(test)]
+mod spawn_program_tests {
+    use super::*;
+
+    const DIR: &str = "stubdir";
+
+    fn win(program: &str) -> PathBuf {
+        spawn_program(program, Some(Path::new(DIR)), true)
+    }
+
+    #[test]
+    fn a_dot_slash_program_resolves_against_the_cwd() {
+        assert_eq!(
+            win("./gamelib-legendary-stub.exe"),
+            Path::new(DIR).join("gamelib-legendary-stub.exe")
+        );
+    }
+
+    #[test]
+    fn a_dot_backslash_program_resolves_against_the_cwd() {
+        assert_eq!(win(".\\stub.exe"), Path::new(DIR).join("stub.exe"));
+    }
+
+    #[test]
+    fn a_program_in_a_subfolder_resolves_against_the_cwd() {
+        assert_eq!(win("sub/stub.exe"), Path::new(DIR).join("sub/stub.exe"));
+        assert_eq!(win("sub\\stub.exe"), Path::new(DIR).join("sub\\stub.exe"));
+    }
+
+    #[test]
+    fn a_bare_name_is_left_to_the_os() {
+        assert_eq!(win("stub.exe"), PathBuf::from("stub.exe"));
+    }
+
+    #[test]
+    fn absolute_rooted_and_drive_qualified_programs_are_unchanged() {
+        for program in [
+            "C:\\tools\\stub.exe",
+            "C:stub.exe",
+            "\\tools\\stub.exe",
+            "/tools/stub",
+        ] {
+            assert_eq!(win(program), PathBuf::from(program), "{program}");
+        }
+    }
+
+    #[test]
+    fn without_a_cwd_every_program_is_unchanged() {
+        for program in ["./stub.exe", ".\\stub.exe", "sub/stub.exe", "stub.exe"] {
+            assert_eq!(
+                spawn_program(program, None, true),
+                PathBuf::from(program),
+                "{program}"
+            );
+        }
+    }
+
+    #[test]
+    fn off_windows_every_program_is_unchanged_even_with_a_cwd() {
+        for program in ["./stub", "sub/stub", "stub"] {
+            assert_eq!(
+                spawn_program(program, Some(Path::new(DIR)), false),
+                PathBuf::from(program),
+                "{program}"
+            );
+        }
     }
 }
 

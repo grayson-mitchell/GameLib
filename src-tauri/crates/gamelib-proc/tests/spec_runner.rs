@@ -126,6 +126,53 @@ async fn the_working_directory_is_honoured() {
     );
 }
 
+/// G-91-1 G3: a relative program that names a folder (`./<bin>`) with a cwd starts the program in
+/// that cwd on every OS, as unix exec and Node do. The test process's own cwd is elsewhere, so
+/// resolving against the parent (Rust's std on Windows, before the fix) cannot pass.
+#[tokio::test]
+async fn a_relative_program_with_a_folder_runs_from_the_spec_cwd() {
+    let home = FakeHome::new("gamelib-spec-relative");
+    let bin = std::path::Path::new(env!("CARGO_BIN_EXE_gamelib-proc-standin"));
+    let dir = bin.parent().expect("the stand-in's folder");
+    assert_ne!(
+        std::fs::canonicalize(std::env::current_dir().expect("test cwd")).expect("test cwd path"),
+        std::fs::canonicalize(dir).expect("stand-in folder"),
+        "the test would pass by resolving against the parent"
+    );
+    let label = "spec-test-relative-program";
+    let token = CancellationToken::new();
+    let mut spec = ProcSpec::new(
+        label,
+        format!(
+            "./{}",
+            bin.file_name().expect("file name").to_string_lossy()
+        ),
+    );
+    spec.argv = vec!["lines".into()];
+    spec.env = fake_env(&home);
+    spec.cwd = Some(dir.to_path_buf());
+    spec.cancel = Some(token.clone());
+    spec.timeout = Some(Duration::from_secs(30));
+    let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+    let (sink, stop) = (seen.clone(), token.clone());
+    let on_line: LineSink = Box::new(move |l: &str| {
+        sink.lock().expect("sink").push(l.trim().to_string());
+        stop.cancel();
+    });
+    let out = SpecProcRunner.run(spec, Some(on_line)).await;
+    let seen = seen.lock().expect("seen");
+    assert!(
+        seen.first().is_some_and(|l| l.parse::<u32>().is_ok()),
+        "no pid line from the started program: {out:?}"
+    );
+    assert!(out.cancelled, "{out:?}");
+    assert!(!out.timed_out, "{out:?}");
+    assert!(
+        !global().labels().contains(&label),
+        "a finished run must leave nothing registered"
+    );
+}
+
 #[tokio::test]
 async fn stdin_text_is_read_by_the_child() {
     let mut spec = if cfg!(windows) {
