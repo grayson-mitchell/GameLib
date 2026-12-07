@@ -339,7 +339,6 @@ export default class NileGameManager implements Game {
       }
       return { status: 'error', error: res.error }
     }
-    this.deps.libraryManagers.nile.installState(this.id, true)
     const metadata = this.deps.libraryManagers.nile.getInstallMetadata(this.id)
 
     if (isWindows) {
@@ -358,7 +357,9 @@ export default class NileGameManager implements Game {
       }
     }
 
-    // After the setup check, so a withdrawn install creates no shortcut.
+    // After the setup check, so a withdrawn install is never recorded as installed (90.3-11) and
+    // creates no shortcut. installState also brings the library entry and the stored entry in step.
+    this.deps.libraryManagers.nile.installState(this.id, true)
     void this.addShortcuts().catch((error) =>
       logWarning(
         ['Could not add shortcuts for', this.id, error],

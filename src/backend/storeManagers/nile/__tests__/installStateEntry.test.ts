@@ -208,7 +208,7 @@ function build(): Harness {
 
 beforeEach(() => {
   // jest.config.js sets resetMocks, so every implementation is given here, per test.
-  jest.mocked(NileUser.isLoggedIn).mockReturnValue(true)
+  ;(NileUser.isLoggedIn as unknown as jest.Mock).mockReturnValue(true)
   jest.mocked(setup).mockResolvedValue({ blockingFailures: 0 })
   frames.length = 0
   mockInstalledFile = []

@@ -20,6 +20,7 @@ import {
 import { existsSync, readFileSync, writeFileSync } from 'graceful-fs'
 import { getFileSize, getNileBin, removeSpecialcharacters } from 'backend/utils'
 import { dirname, join } from 'path'
+import { isDeepStrictEqual } from 'util'
 import { copySync } from 'fs-extra'
 import { NileUser } from './user'
 import { deriveNilePaths } from './constants'
@@ -64,6 +65,29 @@ export default class NileLibraryManager implements LibraryManager {
   }
 
   /**
+   * The `is_installed` and `install` pair of a library entry, built from the game's installed.json
+   * metadata (none when it is not installed). Shared by `loadGamesInAccount` and `installState`, so
+   * what `installState` writes is what the next `refresh()` would build.
+   */
+  private installFieldsFor(
+    info: NileInstallMetadataInfo | undefined
+  ): Pick<NileGameInfo, 'install' | 'is_installed'> {
+    return {
+      install: info
+        ? {
+            install_path: info.path,
+            // For some time size was undefined in installed.json, that's why we
+            // need to keep this fallback to 0
+            install_size: getFileSize(info.size ?? 0),
+            version: info.version,
+            platform: 'Windows' // Amazon Games only supports Windows
+          }
+        : {},
+      is_installed: info !== undefined
+    }
+  }
+
+  /**
    * Loads all the user's games into `library`
    */
   loadGamesInAccount() {
@@ -89,7 +113,9 @@ export default class NileLibraryManager implements LibraryManager {
         iconUrl
       } = productDetail
 
-      const info = this.installedGames.get(product.id)
+      const { install, is_installed } = this.installFieldsFor(
+        this.installedGames.get(product.id)
+      )
       // Create save folder name like nile
       const safeFolderName = removeSpecialcharacters(title ?? '')
       this.library.set(product.id, {
@@ -99,18 +125,9 @@ export default class NileLibraryManager implements LibraryManager {
         art_background: backgroundUrl1 || backgroundUrl2,
         art_square: iconUrl,
         canRunOffline: true, // Amazon Games only has offline games
-        install: info
-          ? {
-              install_path: info.path,
-              // For some time size was undefined in installed.json, that's why we
-              // need to keep this fallback to 0
-              install_size: getFileSize(info.size ?? 0),
-              version: info.version,
-              platform: 'Windows' // Amazon Games only supports Windows
-            }
-          : {},
+        install,
         folder_name: safeFolderName,
-        is_installed: info !== undefined,
+        is_installed,
         runner: 'nile',
         title: title ?? '???',
         description: shortDescription,
@@ -525,6 +542,10 @@ export default class NileLibraryManager implements LibraryManager {
   /**
    * Change the install state of a game without a complete library reload.
    *
+   * Also brings the game's in-memory entry (what `getGameInfo` returns) and its entry in the stored
+   * library list (what the renderer mirrors) in step with `installedGames`, so both are right as
+   * soon as an install or an uninstall answers, not only after the next `refresh()` (90.3-11).
+   *
    * @param appName
    * @param state true if its installed, false otherwise.
    */
@@ -532,6 +553,7 @@ export default class NileLibraryManager implements LibraryManager {
     if (!state) {
       this.installedGames.delete(appName)
       this.deps.stores.nile.installStore.delete(appName)
+      this.syncEntryInstallFields(appName)
       return
     }
 
@@ -541,6 +563,36 @@ export default class NileLibraryManager implements LibraryManager {
       return
     }
     this.installedGames.set(appName, metadata)
+    this.syncEntryInstallFields(appName)
+  }
+
+  /**
+   * Replaces the install fields of one game's in-memory entry and of its entry in the stored list.
+   * The in-memory entry is replaced, never mutated: the same object sits in the stored list. The
+   * stored list is read, patched on a copy and written back only when the game is in it and its
+   * fields differ. The in-memory map is never written to the store: it is empty or partial until the
+   * first `refresh()` ends, and writing it would shrink the stored list.
+   */
+  private syncEntryInstallFields(appName: string) {
+    const fields = this.installFieldsFor(this.installedGames.get(appName))
+
+    const inMemory = this.library.get(appName)
+    if (inMemory) this.library.set(appName, { ...inMemory, ...fields })
+
+    const { libraryStore } = this.deps.stores.nile
+    const stored = libraryStore.get('library', [])
+    const index = stored.findIndex((game) => game.app_name === appName)
+    const entry = stored[index]
+    if (!entry) return
+    if (
+      entry.is_installed === fields.is_installed &&
+      isDeepStrictEqual(entry.install, fields.install)
+    ) {
+      return
+    }
+    const next = [...stored]
+    next[index] = { ...entry, ...fields }
+    libraryStore.set('library', next)
   }
 
   async runRunnerCommand(
