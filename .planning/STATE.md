@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 94
 current_phase_name: Humble Bundle and shortcuts
 status: executing
-stopped_at: Completed 94-33-PLAN.md
-last_updated: "2026-12-07T09:03:52.882Z"
+stopped_at: Completed 94-34-PLAN.md
+last_updated: "2026-12-07T09:32:39.873Z"
 last_activity: 2026-12-07
 last_activity_desc: Phase 94 execution started
-state_head: 93f7731508482461128c7122ced5a120aae2c0da
+state_head: 367c492c7b1502a157cfd8b77db851877d96ed66
 progress:
   total_phases: 28
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 94 (Humble Bundle and shortcuts) — EXECUTING
-Plan: 34 of 37
+Plan: 35 of 37
 Status: Ready to execute
 Last activity: 2026-12-07 — Phase 94 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 82%)
@@ -722,6 +722,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 94 P27 | 46min | 3 tasks | 13 files |
 | Phase 94 P28 | 75min | 2 tasks | 9 files |
 | Phase 94 P33 | 66 min | 3 tasks | 6 files |
+| Phase 94 P34 | 40min | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -2185,8 +2186,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-07T09:03:40.392Z
-Stopped at: Completed 94-33-PLAN.md
+Last session: 2026-12-07T09:32:29.941Z
+Stopped at: Completed 94-34-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
