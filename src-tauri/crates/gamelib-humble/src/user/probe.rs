@@ -164,6 +164,9 @@ impl ExpiryOrigin {
 /// signed in, has no session to expire, and `push_auth_state` would claim `isLoggedIn: true` for it, so
 /// nothing is written. A flag already latched is not written or pushed again. It writes the flag and
 /// pushes, and touches no other store: no library, user-state or sync file is cleared on expiry.
+///
+/// [`latch_expired`] is the one latch routine: the sign-in probe's verdict (`sign_in::apply_verdict`) goes
+/// through it too, so every path applies the same guards, the signed-in one included (IN-08).
 pub fn flag_expired_and_push(
     ctx: &HumbleCtx,
     epoch_at_start: u64,
@@ -178,7 +181,7 @@ pub fn flag_expired_and_push(
     result
 }
 
-fn latch_expired(ctx: &HumbleCtx, epoch_at_start: u64) -> VerdictResult {
+pub(super) fn latch_expired(ctx: &HumbleCtx, epoch_at_start: u64) -> VerdictResult {
     if !ctx.sign_in.is_current(epoch_at_start) {
         return VerdictResult::Stale;
     }

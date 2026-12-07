@@ -209,6 +209,24 @@ async fn a_vault_healthy_session_whose_action_page_redirects_probes_expired_and_
     rig.assert_no_cookie_in_the_log();
 }
 
+/// IN-08: an expired verdict is applied by one latch routine, so a config that is not signed in has no
+/// session to expire on the sign-in probe's path either: nothing is written or pushed.
+#[tokio::test(start_paused = true)]
+async fn an_expired_verdict_against_a_not_signed_in_config_does_not_latch_and_pushes_nothing() {
+    let rig = Rig::healthy_vault(true);
+    rig.action.script_open(redirected());
+    let answer = sign_in_probe(&rig.ctx, ProbeTrigger::BootProbe).await;
+    assert_eq!(answer.outcome, ProbeOutcome::Expired);
+    assert!(answer.applied, "the epoch did not move");
+    assert_eq!(
+        rig.expired(),
+        None,
+        "no flag is written for a signed-out config"
+    );
+    assert!(rig.auth_pushes().is_empty(), "nothing is pushed");
+    rig.assert_no_cookie_in_the_log();
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_vault_healthy_session_whose_action_page_opens_probes_healthy_and_closes_it() {
     let rig = Rig::healthy_vault(true);
