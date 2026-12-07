@@ -39,8 +39,8 @@ names the key and the games under `## Named inputs`; Claude never picks a key to
 - A dev build (`pnpm tauri:dev`, which uses the dev vault and never touches the Keychain) or an unsigned build scores item 1
   `blocked` (D-10), and nothing else stands in for it. Items 2 to 5 also run on the signed 94 build only, in one session.
 - **Re-run build (item 6):** the signed and notarized draft release 94-36 Task 3 builds from `main` with the 94-33, 94-34 and
-  94-35 commits, recorded in `94-VALIDATION.md` under `### Re-run build (94-36)`; Task 3 adds its version, run id, head and
-  CDHash to this bullet. The base build stays v0.13.0 (same identity rule). Rows marked "94-36" in `## Required literals`
+  94-35 commits, recorded in `94-VALIDATION.md` under `### Re-run build (94-36)`. Filled by 94-36 Task 3: version `0.15.3`, `release-tauri.yml` run `47804695951`, head `69fa1db29b94848fdcecf45a2961d23fb8bca428`
+  (`release/v0.15.3`, bump on pushed `main` `3d00a1603`), CDHash `c23abdf2ef471da4e497df899db8e77ed49498fe`, app tar sha256 `c323d66e...2892`. The base build stays v0.13.0 (same identity rule). Rows marked "94-36" in `## Required literals`
   were re-checked at this build's head.
 - Launch ordinals below (launch 1, launch 2, ...) count launches of the Phase 94 build only. The launches of the base build
   in the run order are not numbered.

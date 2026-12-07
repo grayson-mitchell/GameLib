@@ -310,7 +310,9 @@ extracted from the app tar. Nothing installed or launched. Note the `0.15.2` bui
 The Phase 94 build also reports `flags=0x10000(runtime)`, `Format=app bundle with Mach-O thin (arm64)`, `Timestamp=7 Dec 2026 at 3:31:07 PM`. This Mac currently has
 `/Applications/GameLib.app` at `0.15.1` (CDHash `b80ca4a21ae22228ba4dd1f4727948047dc27445`); for 94-32 the base `v0.13.0` must be installed with Humble signed in first, then the 94 build installed over it.
 
-Gate: run by 94-32 on 2026-12-07, 4 of 5 items pass, item 1 issue (the first Sync after the upgrade redirected off origin; see `### Re-run build (94-36)
+Gate: run by 94-32 on 2026-12-07, 4 of 5 items pass, item 1 issue (the first Sync after the upgrade redirected off origin; see `## Live gate (94-32)`)
+
+### Re-run build (94-36)
 
 Operator's choice (Task 2, recorded 2026-12-07 before any push, tag or dispatch), verbatim from the orchestrator's question dialog:
 
@@ -320,7 +322,49 @@ Operator's choice (Task 2, recorded 2026-12-07 before any push, tag or dispatch)
 
 Measured before the push: `origin/main..main` is 41 commits (Phase 94 plus other sessions' phase 90.2, 90.4 and quick-prepush commits), highest release branch `origin/release/v0.15.2`, highest draft `GameLib v0.15.2`, `gh auth status` logged in.
 
-## Live gate (94-32)`)
+Version: `0.15.3` (highest `origin/release/v*` branch and highest release were `v0.15.2`; `release/v0.15.3`, tag `v0.15.3` and the release did not exist).
+
+Push: `main` `a5a7b52f8..3d00a1603` (42 commits ahead of origin: Phase 94's, 90.2, 90.4, quick-prepush and this plan's two docs commits), pre-push hook run, no `--no-verify`, no force. The first `git push origin main` ended `failed to push some refs` after the hook passed (a concurrent session had moved `origin/main` in the meantime); a hook dry run and a second push succeeded. The one dirty path under `src/` and `src-tauri/` was `src-tauri/crates/gamelib-steamlib/tests/persist_window.rs` (the operator's exemption above); it was never staged.
+
+CI on `main` @ `3d00a160335640aa70e16f6e6fd7df08fd1b6c11` (the push triggered every workflow itself; nothing was dispatched for `main`):
+
+| Workflow | Run | Conclusion |
+|---|---|---|
+| Rust test (`cargo-test (macos-latest)`) | 47800056377 / job 146563484970 | failure: exactly 1 test, `steamlaunch_dispatch::tests::steamlaunch_dispatch_delete_route_reads_the_root_the_setting_and_the_record` (src/steamlaunch_dispatch.rs:2318), a carried failure |
+| Rust test (`cargo-test (ubuntu-latest)`) | 47800056377 / job 146563484916 | failure: exactly that same test |
+| Rust test (`cargo-test (windows-latest)`) | 47800056377 / job 146563484551 | failure: exactly 1 test, `gamelib-steamlaunch` `direct::tests::launcher_settings_declare_the_paradox_launcher` (direct.rs:1427), a carried failure |
+| Test (`ci`) | 47800056376 | success (the jest fix commits cleared the four carried suites) |
+| Code check | 47800056341 | success |
+| Lint | 47800056271 | success |
+| Supply-chain audit | 47800056600 | failure: `cargo deny` advisories RUSTSEC-2026-0649 and RUSTSEC-2026-0650 on `serde_json` (fix: `cargo update -p serde_json` to >=1.0.157); new since the last green run (a5a7b52f8), an advisory published after it, not a file 94-33 to 94-35 touched; recorded, not fixed here |
+
+`golden_app_id_resolver::the_real_capture_check_runs_once_it_is_recorded` now prints `ok` on all three legs (it failed on the earlier runs). D-11 golden replays on all three legs: `golden_text_matches_ts_shape ... ok`, `darwin_iconless_text_goldens_replay_byte_for_byte ... ok`, `darwin_with_icon_text_goldens_replay_byte_for_byte ... ok`, `every_windows_add_golden_replays_through_the_op ... ok`, and the 94-34 tests `darwin_writes_run_sh_with_the_quoted_steam_url_and_an_iconless_plist ... ok`, `an_icon_path_with_a_control_character_adds_no_key_and_no_icon ... ok`, `mac::tests::sh_single_quote_takes_every_byte_literally ... ok`. No failing test is in a file 94-33 to 94-35 touched, so no follow-up fix commit was made.
+
+Bump commit `69fa1db29b94848fdcecf45a2961d23fb8bca428` (`chore(94-36): bump version to 0.15.3 for the signed re-run build (D-10)`), parent `3d00a160335640aa70e16f6e6fd7df08fd1b6c11` (the pushed `main` head, not the local head: another session had since committed `96b05121b` to local `main`, which is not pushed and not in the build). Built with git plumbing and a temporary index (no hook ran), exactly package.json, public/changelog.json, src-tauri/Cargo.toml, src-tauri/Cargo.lock (the `gamelib-shell` package line only; the `sha1 0.11.0` entries stay) and src-tauri/tauri.conf.json (8 insertions, 8 deletions). Pushed as `release/v0.15.3` (pre-push hook ran). `main`'s working tree is untouched.
+
+Build: `release-tauri.yml` run `47804695951`, `workflow_dispatch` on `release/v0.15.3`, `dry_run=false`, headSha `69fa1db29b94848fdcecf45a2961d23fb8bca428`; ubuntu, windows and macos aarch64 legs all `success`. Draft release `GameLib v0.15.3` (tag `v0.15.3`, `isDraft` true, `isPrerelease` true, NOT published). Downloaded to the session scratchpad and extracted there; nothing installed, opened or launched.
+
+- Re-run assets: `GameLib_0.15.3_aarch64.app.tar.gz` (103287057 bytes) sha256 `c323d66e082d20c5b3bed83c1dbc850d06895d6a8666520065a8e285e7d52892`; `GameLib_0.15.3_aarch64.dmg` (101682366 bytes) sha256 `544f786bd7e48c99ed5577d5c1c35ff4a6a5d225614b32519c6d757b4fd3fb7e`.
+- Base asset (unchanged): `GameLib_0.13.0_aarch64.app.tar.gz` sha256 `a48937edd93b760b41bdd60c67896a04f04d8dc73b39baa86b683e53af94027c`.
+
+| Property | Base v0.13.0 (run 45314401170, `release/v0.13` @ 8a0096baee3a) | Re-run v0.15.3 (run 47804695951, `release/v0.15.3` @ 69fa1db29) | Equal |
+|---|---|---|---|
+| Identifier | `com.gamelib.shell` | `com.gamelib.shell` | yes |
+| Authority chain | Developer ID Application: grayson mitchell (S7U223QWXJ) -> Developer ID Certification Authority -> Apple Root CA | same | yes |
+| TeamIdentifier | `S7U223QWXJ` | `S7U223QWXJ` | yes |
+| Designated requirement | sha256 of the `codesign -d -r-` designated line `68d712d0b6d7e715a10a8e79e81b6a50faf2098af411591169238f56d7888b91` | `68d712d0b6d7e715a10a8e79e81b6a50faf2098af411591169238f56d7888b91` (byte-identical line) | yes |
+| spctl -a -vv | accepted, source=Notarized Developer ID, origin=Developer ID Application: grayson mitchell (S7U223QWXJ) | accepted, source=Notarized Developer ID, origin=Developer ID Application: grayson mitchell (S7U223QWXJ) | yes |
+| stapler validate | The validate action worked | The validate action worked | yes |
+| codesign --verify --deep --strict | n/a (recorded at 94 open) | passes (no output, exit 0) | n/a |
+| Notarization Ticket | stapled | stapled | yes |
+| Version (CFBundleShortVersionString) | 0.13.0 | 0.15.3 | differs, as intended |
+| CDHash | `18d7ea76c1f0758325b0976c643496d28c3b861d` | `c23abdf2ef471da4e497df899db8e77ed49498fe` | differs, as expected |
+
+The re-run build reports `flags=0x10000(runtime)`, `Format=app bundle with Mach-O thin (arm64)`, `Timestamp=8 Dec 2026 at 12:08:56 AM`.
+
+Re-run head: 69fa1db29b94848fdcecf45a2961d23fb8bca428
+
+Re-run gate: pending (owed by 94-37)
 
 ## Live gate (94-32)
 
