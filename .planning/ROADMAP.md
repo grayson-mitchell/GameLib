@@ -1267,7 +1267,7 @@ Plans:
   3. Output parsers pass against real captured legendary transcripts
   4. The legendary TypeScript and its sidecar registrations are deleted in this phase
 
-**Plans:** 23/24 plans executed (91's half of the D-21 split; SC1's sign-in half, SC2's launch half and SC4 are proven in 91.1; 91-21 and 91-22 close the 91-VERIFICATION gaps; 91-23 and 91-24 close UAT gap G-91-1)
+**Plans:** 24/24 plans executed (91's half of the D-21 split; SC1's sign-in half, SC2's launch half and SC4 are proven in 91.1; 91-21 and 91-22 close the 91-VERIFICATION gaps; 91-23 and 91-24 close UAT gap G-91-1)
 
 Plans:
 **Wave 1**

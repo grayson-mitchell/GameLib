@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 91
 current_phase_name: Epic (legendary) runner
 status: executing
-stopped_at: Completed 91-23-PLAN.md
-last_updated: "2026-12-07T17:04:12.195Z"
+stopped_at: Completed 91-24-PLAN.md (Windows leg red on one new test; see SUMMARY)
+last_updated: "2026-12-07T17:28:38.244Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 91 execution started
-state_head: 8cd6fd9533697c9a2316aaa252874a2651f5c0c9
+state_head: c8fb79ceb19b773c6e60603dc1119fe4ee417d6e
 progress:
   total_phases: 27
   completed_phases: 23
@@ -78,7 +78,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 
 Phase: 91 (Epic (legendary) runner) — EXECUTING (gap closure 91-23, 91-24)
 Plan: 24 of 24
-Status: Ready to execute
+Status: 91-24 code landed (G3 closed on CI); rust-test.yml run 47875014120 Windows leg red on eos_stub (new gap candidate), awaiting re-diagnosis
 Last activity: 2026-12-08 — Phase 91 execution started
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 85%)
 
@@ -620,6 +620,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91 P21 | 12 min | 2 tasks | 8 files |
 | Phase 91 P22 | 5min | 2 tasks | 3 files |
 | Phase 91 P23 | 40 min | 3 tasks | 9 files |
+| Phase 91 P24 | 37min | 3 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -1408,6 +1409,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91]: 91-22: 91-VALIDATION.md is validated for the Phase 91 rows only (all 11 green in 91-22's runs); (91.1), Manual-Only, three-OS CI and live-gate items stay open
 - [Phase 91]: 91-23: a move's destination and legendary --skip-move folder are built for the target platform (join_path/dirname with a windows flag), never the host's; windows golden cases are rewritten to win32 in the replay under the move-windows-destination-is-win32 delta, case JSON untouched (D-13)
 - [Phase 91]: 91-23: the progress-pattern shorthand guard is a source scan with a self-test, because cargo unifies regex features across the build graph
+- [Phase 91]: 91-24: spawn_program resolves a relative folder-naming program against the spec cwd on Windows inside gamelib-proc; runner text, goldens and Linux-pinned stub rigs unchanged. CI run 47875014120 on c8fb79ceb: macOS and Linux green, Windows red on eos_stub::the_linux_prefix_comes_through_the_settings_seam (posix proton/pfx vs host join, new gap candidate, not fixed)
 
 ### Pending Todos
 
@@ -1716,8 +1718,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-07T17:04:05.290Z
-Stopped at: Completed 91-23-PLAN.md
+Last session: 2026-12-07T17:28:31.449Z
+Stopped at: Completed 91-24-PLAN.md (Windows leg red on one new test; see SUMMARY)
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
