@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.4"
 current_phase_name: Steam redundant-work and consistency tidy-up
 status: executing
-stopped_at: Completed 90.4-05-PLAN.md
-last_updated: "2026-12-07T20:29:33.665Z"
+stopped_at: Completed 90.4-06-PLAN.md
+last_updated: "2026-12-07T20:32:09.331Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 90.4 execution started
-state_head: a9ff0215a75ddf779512e7a3fe1f5ad5829a9f1f
+state_head: 348a355a09e0ea6f732e4d361173dd6db446c89b
 progress:
   total_phases: 28
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.4 (Steam redundant-work and consistency tidy-up) — EXECUTING
-Plan: 6 of 8
+Plan: 7 of 8
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 90.4 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 82%)
@@ -731,6 +731,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.4 P03 | 80 min | 2 tasks | 20 files |
 | Phase 90.4 P04 | 45min | 3 tasks | 7 files |
 | Phase 90.4 P05 | 1h | 2 tasks | 7 files |
+| Phase 90.4 P06 | 5min | 2 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -1755,6 +1756,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.4]: 90.4-04: Fetch::Fresh maps to the existing wire word settled (parseEnrichAnswer is strict); the freshness return follows the Joined and Refused tests
 - [Phase 90.4]: 90.4-04: the direct-launch host check runs before resolve_input; items 10/11/12 and the unreachable launch candidate closed with no code; adoption-gate and install-tail todos left pending as ready: human
 - [Phase 90.4]: 90.4-05: item 6 ruled c1-lib. An abort that raced a Completed depot job reports cancelled and marks the library entry incomplete from map_outcome; the ACF is not rewritten; DepotOutcome.marked_incomplete stops install_native writing the mark twice
+- [Phase 90.4]: 90.4-06: item 9 ruled option-a by the operator on 2026-12-08 - the metadata syncing indicator keeps meaning network work in flight; todo closed, no code
 
 ### Pending Todos
 
@@ -2206,8 +2208,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-07T20:29:21.785Z
-Stopped at: Completed 90.4-05-PLAN.md
+Last session: 2026-12-07T20:31:57.477Z
+Stopped at: Completed 90.4-06-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
