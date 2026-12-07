@@ -3,9 +3,9 @@ phase: "94"
 slug: "humble-bundle-and-shortcuts"
 # status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
 # audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: false) (#2117)
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-11-24"
 ---
 
@@ -42,19 +42,19 @@ Filled in by the planner and executor. Requirement → test map from research:
 
 | Req | Behavior | Test Type | Automated Command | Plan | File Exists | Status |
 |-----|----------|-----------|-------------------|------|-------------|--------|
-| SVC-04 | classify/dedup/title-match/alerts/app-id resolver port | Rust unit | `cargo test -p gamelib-humble` | 94-12, 94-15, 94-17, 94-25 | ❌ W0 | ⬜ pending |
-| SVC-04 | sync/reveal/mark/undo/overrides/gift/audit golden replay | Rust golden + Jest oracle | `cargo test -p gamelib-humble --test golden_library` | 94-08, 94-23, 94-25, 94-26 | ❌ W0 | ⬜ pending |
-| SVC-04 | request pinning (URL/method/headers/multipart order/no-redirect) | Rust replay | `cargo test -p gamelib-humble --test http_replay` | 94-08, 94-15, 94-23 | ❌ W0 | ⬜ pending |
-| SVC-04 | state files round-trip, legacy backfill, corrupt copy-aside | Rust golden | `cargo test -p gamelib-humble --test state_roundtrip` | 94-19 | ❌ W0 | ⬜ pending |
-| SVC-04 | secrets: cache, memo, invalidate-before-delete, no value in logs | Rust unit | `cargo test -p gamelib-humble secrets` | 94-21 | ❌ W0 | ⬜ pending |
-| SVC-04 | shell wiring: native channel vectors, ownership | Rust + Jest | `cargo test --bin gamelib-shell`; sidecar census Jest tests | 94-13, 94-28, 94-29 | ✅ | ⬜ pending |
-| SVC-04 | digest strings equal i18next | Rust + Jest | `cargo test -p gamelib-i18n`; `i18nGolden.test.ts` | 94-17 | ✅ extend | ⬜ pending |
-| SVC-05 | `run.sh`/`Info.plist`/`.desktop` byte-identical incl. hostile names | Rust golden | `cargo test -p gamelib-shortcuts --test golden_text` | 94-05, 94-14 | ❌ W0 | ⬜ pending |
-| SVC-05 | icns decodable; iconless omits `CFBundleIconFile` | Rust test | `cargo test -p gamelib-shortcuts icns` | 94-14 | ❌ W0 | ⬜ pending |
-| SVC-05 | `.lnk` argv/env/stdin/timeout; reg query; icon chain | Rust golden | `cargo test -p gamelib-shortcuts --test golden_windows` | 94-07, 94-16 | ❌ W0 | ⬜ pending |
-| SVC-05 | removal proof / refuse on unknown | Rust test (FakeHome) | `cargo test -p gamelib-shortcuts remove` | 94-18 | ❌ W0 | ⬜ pending |
-| SVC-05 | add/remove to Steam: ids, entry fields, atomic vdf, grid art | Rust golden | `cargo test -p gamelib-shortcuts --test golden_steam` | 94-20 | ❌ W0 | ⬜ pending |
-| both | shim schedule, deletion gates and survivor list | Jest | `humbleShortcutsShimSchedule.test.ts`, `humblePortComplete.test.ts`, `shortcutsPortComplete.test.ts` | 94-03, 94-11, 94-22, 94-24, 94-30, 94-31 | ❌ new / ✅ amend | ⬜ pending |
+| SVC-04 | classify/dedup/title-match/alerts/app-id resolver port | Rust unit | `cargo test -p gamelib-humble` | 94-12, 94-15, 94-17, 94-25 | ✅ | ✅ green |
+| SVC-04 | sync/reveal/mark/undo/overrides/gift/audit golden replay (Jest oracle retired in 94-30) | Rust golden + Jest oracle | `cargo test -p gamelib-humble --test golden_library` | 94-08, 94-23, 94-25, 94-26 | ✅ | ✅ green |
+| SVC-04 | request pinning (URL/method/headers/multipart order/no-redirect), incl. the real 94-10 capture's headers | Rust replay | `cargo test -p gamelib-humble --test http_replay`; `--test golden_app_id_resolver` (real-capture header check, un-ignored by f8b997e70) | 94-08, 94-15, 94-23 | ✅ | ✅ green |
+| SVC-04 | state files round-trip, legacy backfill, corrupt copy-aside | Rust golden | `cargo test -p gamelib-humble --test state_roundtrip` | 94-19 | ✅ | ✅ green |
+| SVC-04 | secrets: cache, memo, invalidate-before-delete, no value in logs | Rust unit | `cargo test -p gamelib-humble secrets` | 94-21 | ✅ | ✅ green |
+| SVC-04 | shell wiring: native channel vectors, ownership | Rust + Jest | `cargo test --bin gamelib-shell`; sidecar census Jest tests | 94-13, 94-28, 94-29 | ✅ | ✅ green |
+| SVC-04 | digest strings equal i18next | Rust + Jest | `cargo test -p gamelib-i18n`; `i18nGolden.test.ts` | 94-17 | ✅ | ✅ green |
+| SVC-05 | `run.sh`/`Info.plist`/`.desktop` byte-identical incl. hostile names | Rust golden | `cargo test -p gamelib-shortcuts --test golden_text` | 94-05, 94-14 | ✅ | ✅ green |
+| SVC-05 | icns decodable; iconless omits `CFBundleIconFile` | Rust test | `cargo test -p gamelib-shortcuts icns` | 94-14 | ✅ | ✅ green |
+| SVC-05 | `.lnk` argv/env/stdin/timeout; reg query; icon chain | Rust golden | `cargo test -p gamelib-shortcuts --test golden_windows` | 94-07, 94-16 | ✅ | ✅ green |
+| SVC-05 | removal proof / refuse on unknown | Rust test (FakeHome) | `cargo test -p gamelib-shortcuts remove` | 94-18 | ✅ | ✅ green |
+| SVC-05 | add/remove to Steam: ids, entry fields, atomic vdf, grid art | Rust golden | `cargo test -p gamelib-shortcuts --test golden_steam` | 94-20 | ✅ | ✅ green |
+| both | shim schedule, deletion gates and survivor list | Jest | `humbleShortcutsShimSchedule.test.ts`, `humblePortComplete.test.ts`, `shortcutsPortComplete.test.ts` | 94-03, 94-11, 94-22, 94-24, 94-30, 94-31 | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -62,12 +62,12 @@ Filled in by the planner and executor. Requirement → test map from research:
 
 ## Wave 0 Requirements
 
-- [ ] TS golden harness for Humble (fake-HOME) emitting goldens; wire-level recorder and one operator-redacted real capture (redaction check as a permanent test)
-- [ ] TS golden harness for shortcuts: per-OS text outputs, hostile names, `sanitize` vectors, icon chain, `.lnk` env/stdin, Steam entry/ids; sips icon geometry vectors
-- [ ] `gamelib-humble` and `gamelib-shortcuts` crate scaffolds; `Cargo.lock` names in `cargoFeatures.test.ts`; `rust-test.yml` `-p` entries
-- [ ] Vacuous-pass guards on every golden (fixture-count floor; empty input fails)
-- [ ] `gamelib-proc` hide-window flag; `genI18nGolden.ts` cases for Humble and shortcut keys
-- [ ] Live gate file authored before code (D-23), with Structural Reachability Review
+- [x] TS golden harness for Humble (fake-HOME) emitting goldens; wire-level recorder and one operator-redacted real capture (redaction check as a permanent test)
+- [x] TS golden harness for shortcuts: per-OS text outputs, hostile names, `sanitize` vectors, icon chain, `.lnk` env/stdin, Steam entry/ids; sips icon geometry vectors
+- [x] `gamelib-humble` and `gamelib-shortcuts` crate scaffolds; `Cargo.lock` names in `cargoFeatures.test.ts`; `rust-test.yml` `-p` entries
+- [x] Vacuous-pass guards on every golden (fixture-count floor; empty input fails)
+- [x] `gamelib-proc` hide-window flag; `genI18nGolden.ts` cases for Humble and shortcut keys
+- [x] Live gate file authored before code (D-23), with Structural Reachability Review
 
 ---
 
@@ -82,14 +82,14 @@ Filled in by the planner and executor. Requirement → test map from research:
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 60s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 60s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** validated 2026-12-07 (validate-phase audit at verify:post; live gate 94-32 scored 4 pass / 1 issue — item 1 tracked by todo 2026-12-07-humble-vault-only-session-redirects-sync-off-origin-silently)
 
 ---
 
@@ -339,3 +339,11 @@ Deviations: the Keychain capture is a `log show --info` over the same predicate 
 ### Finding carried forward
 
 On the real 0.13 to 94 upgrade path the hidden action webview had no usable Humble cookie after the base build's login-window sign-in, so the first Sync redirected off origin and showed no keys silently; a disconnect and re-sign-in through the 94 build's own login window cleared it. Every user upgrading from a build whose session predates the action webview would see this. It extends todo 2026-12-07-humble-vault-only-session-redirects-sync-off-origin-silently, which now carries this evidence.
+
+## Validation Audit 2026-12-07
+
+| Metric | Count |
+|---|---|
+| Gaps found | 1 |
+| Resolved | 1 |
+| Escalated | 0 |
