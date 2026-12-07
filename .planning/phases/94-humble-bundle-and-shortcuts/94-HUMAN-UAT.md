@@ -525,6 +525,10 @@ Run by 94-32 on 2026-12-07 (17:08 to 18:35 local) from `/tmp/gamelib-gate-94-202
 - The runbook's expectation of reveal post bytes "in the thousands" was wrong: a key reply is about 100 bytes (amended in the Required literals row).
 - Named inputs were recorded in `notes.log`: N1 Dying Light Essentials Edition, N2 Balrum, N3 Deus Ex: Human Revolution. Nothing in a capture holds a key value (the only key-shaped matches are the frontend's `BLANKPROBE` text and the literal `SEVEN-FILES-EQUAL`).
 
+### Re-run record (94-37)
+
+- Task 1 build-head check, 2026-12-08, head `69fa1db29b94` (the `Re-run head:` line of 94-VALIDATION.md; release/v0.15.3 bump commit, parent the pushed main head): 94-33 commit is an ancestor yes, 94-34 commit is an ancestor yes, 94-35 commit is an ancestor yes; at that head (`git grep` against the commit, not the working tree) `landed host:` in `humble_action.rs` yes, `fn flag_expired_and_push` in `probe.rs` yes, `open_session(ctx, LIBRARY_PATH)` in `probe.rs` yes, `humbleExpiredBanner` in `Keys/index.tsx` yes, `fn sh_single_quote` in `mac.rs` yes. All eight yes: the build under test carries the gap-closure changes.
+
 ## Gaps
 
 - truth: "On the signed Phase 94 build installed over v0.13.0, the first Sync after the upgrade completes with the library fetched and keys shown (denied=0 expired=0, every post status=200)."
