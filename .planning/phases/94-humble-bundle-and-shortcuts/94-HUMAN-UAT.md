@@ -1,11 +1,13 @@
 ---
-status: complete
+status: partial
 phase: 94-humble-bundle-and-shortcuts
 source: [94-CONTEXT.md D-08 D-09 D-10 D-11 D-23 D-26 D-29]
 authored_by: 94-01
 run_by: 94-32
+amended_by: 94-36
+rerun_by: 94-37
 started: 2026-12-07T04:10:00Z
-updated: 2026-12-07T18:50:00Z
+updated: 2026-12-07T09:50:00Z
 ---
 
 This is the live macOS gate contract for SVC-04 and SVC-05. SVC-04 asks that Humble key handling (account sign-in and
@@ -14,7 +16,7 @@ the keyring dispatch and with no new Keychain prompt. SVC-05 asks that desktop a
 bundle with its icon) and add and remove to Steam are written and removed from Rust with the same results. It was authored by
 plan 94-01 before any Phase 94 code plan runs and is run by plan 94-32, never by its author (live-gate-contract-authoring
 standing rule D-E). Nothing in this file had run when it was authored. Plan 94-32 Task 1 re-checked every Required literals row against the built
-code on 2026-12-07 and amended it where the built code differs (marked "amended by 94-32 Task 1"). The gate is macOS only: Windows and Linux are covered by CI goldens, and their live check rides with
+code on 2026-12-07 and amended it where the built code differs (marked "amended by 94-32 Task 1"). Plan 94-36 then added item 6 for the CR-01 gap (the Humble session the hidden webview cannot use, found by item 1); 94-37, not its author, runs it. The gate is macOS only: Windows and Linux are covered by CI goldens, and their live check rides with
 Phase 99 (D-11).
 
 The gate touches the operator's real Humble account, one real key, the Mac Steam shortcut list and the home folders. Nothing
@@ -36,6 +38,10 @@ names the key and the games under `## Named inputs`; Claude never picks a key to
   makes a Keychain prompt, or its absence, prove nothing about Phase 94.
 - A dev build (`pnpm tauri:dev`, which uses the dev vault and never touches the Keychain) or an unsigned build scores item 1
   `blocked` (D-10), and nothing else stands in for it. Items 2 to 5 also run on the signed 94 build only, in one session.
+- **Re-run build (item 6):** the signed and notarized draft release 94-36 Task 3 builds from `main` with the 94-33, 94-34 and
+  94-35 commits, recorded in `94-VALIDATION.md` under `### Re-run build (94-36)`; Task 3 adds its version, run id, head and
+  CDHash to this bullet. The base build stays v0.13.0 (same identity rule). Rows marked "94-36" in `## Required literals`
+  were re-checked at this build's head.
 - Launch ordinals below (launch 1, launch 2, ...) count launches of the Phase 94 build only. The launches of the base build
   in the run order are not numbered.
 
@@ -54,6 +60,12 @@ Each is one line, with the decision that makes it deliberate. None is a regressi
   payloads (D-17), so the renderer is untouched.
 - The macOS icon is cropped from the centre of the artwork, as the shipped `sips` shim did, not from the top-left corner
   (D-25).
+- A Humble session the hidden webview cannot use is flagged expired and shown (the expiry notice with Reconnect, the Library's
+  expired row, the Login tile's reconnect state and the Keys screen's warning) instead of an empty sync (CR-01, 94-33 and
+  94-35, D-24).
+- The macOS `run.sh` writes the GameLib executable single-quoted (WR-05, 94-34, under D-20 amended; D-14's parity for that
+  line is given up deliberately).
+- A Linux `.desktop` file gets no `Icon=` line when the icon path holds a control character (WR-04, 94-34).
 
 ## Named inputs
 
@@ -158,6 +170,10 @@ result: pass — launch 1, adapted. N2 = Balrum, which was already in `shortcuts
 expected: Adding the shortcut for the artwork-less game named in N3 still writes the `.app` with its Info.plist and run.sh, and that Info.plist has no `CFBundleIconFile` key and the bundle has no `Resources/shortcut.icns`; removing it deletes the bundle.
 result: pass — launch 1, `gamelib-launch-1.log` (18:24:50). N3 = Deus Ex: Human Revolution (installed during the gate; no cover art). The bundle name is sanitized to `Deus Ex Human Revolution.app` (the colon is stripped by `sanitize.rs`); the first check used the unsanitized name and was redone. `shortcuts add: no icon available, creating an iconless macOS shortcut` 1 (0 in item 3's span), `Info.plist` and `run.sh` present, `CFBundleIconFile` 0 (item 3's was 1), `Resources/shortcut.icns` absent, the bundle gone after the switch-off.
 
+### 6. Humble account on the upgraded build, re-run after the CR-01 fix
+expected: The re-run build (signed, from `### Re-run build (94-36)`) is installed over the signed v0.13.0 base (matching identities) after the R-steps below, with the jar premise met (R2's cookie census after side reads `matched=0` with no census warning) and the R1 and R3 jar-file counts recorded; zero SecurityAgent events for a GameLib process in `keychain-1.log` (the no-prompt half, for `humble-session`); EITHER (a) the session is surfaced as expired within the first launch: the `Humble Bundle session expired` notice with Reconnect appears, the Keys screen shows `Your Humble Bundle sign-in expired` with a Reconnect button and no silent empty list, `gamelib.log` holds `[signInProbe] humble verdict=latched` or `Humble session expired (sync): latched`, and every redirect line ends `(landed host: <host>)` with no path or query; then Reconnect shows the sign-in form, signing in and one Refresh log `Humble sync finished:` with `denied=0 expired=0`, every `humble_action_post: status=` pair is 200 with bytes in the thousands (`status=403 bytes=4550` absent), the keys are listed and the expired warning is gone; OR (b) no redirect line at all, and the first Refresh alone meets the same sync expectations: branch (b) scores the sync half only, the expiry half is untested live (the 94-33 Rust tests are its only evidence), and it does not close the CR-01 todo; then, in both branches, disconnect from the Login screen keeps the seven user-state files byte-equal to their record taken just before it and wipes `humble_library`; the result names the branch observed as the literal `branch (a)` or `branch (b)` (a branch (b) pass carries the words `sync half only, expiry half untested live`) and the jar premise as `jar premise: met` or `jar premise: not met (<what>)` with the R1 and R3 counts; no key is revealed; a dev or unsigned build scores this item blocked.
+result: pending
+
 ## Run order
 
 P1 and P2, P5 (on the base build: sign in to Humble through the app's own login window, press Refresh once and record its
@@ -182,12 +198,43 @@ P4, P6 and P8 on the base build with the app closed. Then install the signed Pha
 The restore step for each item is the P3 copy of what it touched, taken with the app closed (P2 first), and the operator
 decides whether to restore.
 
+### Re-run order (item 6, 94-37)
+
+Item 6 is run by 94-37, never by its author. It starts from an action-webview jar with no Humble session, as a real v0.13.0
+user's is: item 1 (94-32) measured that P5's claim, that the base build's own login window fills the WebView jar the 94
+build's hidden window posts from, did not hold (2 redirects, 0 posts after the upgrade), so P5 is superseded below. No item 2
+to 5 is re-run, and no key is revealed (the two Humble test games stay unrevealed).
+
+- **R1** P1 (a new session directory) and P2, then, with no GameLib running, the jar-file positive control `strings
+  ~/Library/HTTPStorages/com.gamelib.shell.binarycookies | grep -c 'humblebundle\.com'` (a count only: never print the matched
+  lines, never copy the file into `$S`), expected above 0 while the installed build is signed in to Humble; a 0 means the file
+  check has no positive control and the jar premise rests on R2's census alone.
+- **R2** with the currently installed build (0.15.2) launched once, disconnect Humble from the Login screen's Humble tile (if
+  the tile reads disconnected, sign in through it first, so the census reads a live jar); record from `gamelib.log` the
+  `Humble disconnect: cookie census before(...) after(...)` line's two sides (counts and verdict words only) and the `Humble
+  disconnect: cleared <n> humblebundle.com cookie(s)` count; the jar premise is met only when the after side reads `matched=0`
+  and neither `cookie census discrepancy` nor `cookie census incomplete` is logged; quit, P2, then the jar-file count again
+  (expected 0); if the premise is not met, stop before R3 and ask the operator whether to go on, because item 6 can then reach
+  only branch (b), which cannot close the CR-01 todo.
+- **R3** install v0.13.0 by `ditto` from its downloaded asset (sha256 equal to the recorded `a48937ed...`), launch it, P5 as
+  written (its claim about the jar is superseded, see above), quit, then P3, P4 and P8, then, at least 10 s after the quit, the
+  jar-file count a third time: what the re-run build will find (a count above 0 means the base build's own login window wrote
+  Humble cookies into the shared jar; it is recorded, and the run's log, not this count, decides the branch).
+- **R4** wait until at least 16 minutes after the base Sync.
+- **R5** install the re-run build by `ditto` (sha256 equal to `94-VALIDATION.md`'s), then `codesign -dv --verbose=4` and `spctl
+  -a -vv` on `/Applications/GameLib.app`.
+- **R6** the Keychain capture and the launch delimiter per `## Evidence capture`, launch 1, idle 30 s, open the Keys screen,
+  record what both surfaces show (the expiry notice, the Keys screen's warning).
+- **R7** Reconnect, sign in, one Refresh, read the Keys screen, the seven-file record, disconnect, the seven-file comparison,
+  sign in again.
+- **R8** quit, archive `gamelib.log`, stop the capture, the redaction counts and the closing inventory.
+
 ## Summary
 
-total: 5
+total: 6
 passed: 4
 issues: 1
-pending: 0
+pending: 1
 skipped: 0
 blocked: 0
 
@@ -372,6 +419,9 @@ the archived `gamelib-launch-N.log`. Every Rust crate line reaches it as a `[She
 crate's lines are written as `humble: <line>` (`humble_dispatch.rs` `ShellHumbleLog`, a warning as `WARN: humble: <line>`), the
 shortcuts crate's as the bare text (`shortcuts_dispatch.rs` `ShellShortcutsLog`), and the shell's own `humble_action_*`
 lines as the bare text (`login_window/humble_action.rs`). A grep for the literal after the prefix matches all of them.
+Rows marked "94-36" were re-checked by 94-36 at the build head named under `## Builds under test` (the census row also at
+`origin/release/v0.15.2`, the build installed at R2). The `file:line` values for the redirect row and the Humble crate rows
+below moved when 94-33 changed those files.
 Status words: CONFIRMED (emitter and sink found, literal as written), AMENDED (the built code differs; the row now carries
 the real literal), NO EMITTER (the TypeScript line has no Rust counterpart; the evidence moves to the named observable, and
 the row is never scored from a log). Rows marked "amended by 94-32 Task 1 from debug humble-library-cloudflare-403" were
@@ -393,9 +443,13 @@ here. For a row that must be ABSENT the presence case is confirmed to log.
 | `Humble reveal: failed (no stored credentials)` (ABSENT in item 2: its presence means the secret read missed the Keychain slot) | `gamelib-humble/src/library/reveal.rs:195` (`ctx.warn`) | `gamelib.log` as `[Shell]`, `WARN: humble: ` prefix | CONFIRMED |
 | `humble_action_open: page loaded, session open`: at least one per Sync in item 1 and at least one in item 2's launch span (the reveal opens its own session on the key page) (amended by 94-32 Task 1 from debug humble-library-cloudflare-403 `live_gate_recipe`) | `login_window/humble_action.rs:852` (`shell_log`) | `gamelib.log` as `[Shell]` (bare text) | CONFIRMED |
 | `humble_action_post: status=<n> bytes=<n>`: every library page and the reveal show `status=200`; a library page carries bytes in the thousands (the 94-29 dev smoke and the gate measured 2550 to 7302) and a reveal reply about 100 (the gate measured 104), where Cloudflare's block page is 4550 (amended by the gate run: the first runbook said the reveal also carries thousands); `status=403 bytes=4550` is Cloudflare's block page and must be ABSENT. Report only the sorted unique pairs and their counts (amended by 94-32 Task 1 from debug humble-library-cloudflare-403 `live_gate_recipe`) | `login_window/humble_action.rs:896` (`shell_log`, after every post that returns) | `gamelib.log` as `[Shell]` (bare text) | CONFIRMED |
-| `humble_action_open: the page redirected off its origin` (ABSENT in items 1 and 2 before the disconnect: a count above 0 means the hidden webview had no Humble cookie in the WebView jar, the vault-only session of todo 2026-12-07-humble-vault-only-session-redirects-sync-off-origin-silently, and the Sync then shows no keys silently; it is a finding about the session, not a contract defect) (amended by 94-32 Task 1 from debug humble-library-cloudflare-403 `unverified`) | `login_window/humble_action.rs:836` (`shell_log`; it omits the host by design) | `gamelib.log` as `[Shell]` (bare text) | CONFIRMED |
+| `humble_action_open: the page redirected off its origin (landed host: <host>)`: item 6 branch (a) only, each line with a host and nothing after it, never a path or query; ABSENT in items 1 and 2 before the disconnect on a build whose session works (a count above 0 means the hidden webview had no Humble cookie in the WebView jar, the vault-only session of todo 2026-12-07-humble-vault-only-session-redirects-sync-off-origin-silently, and it is the expected observation in item 6's branch (a), where the app must then show the session as expired) | `login_window/humble_action.rs:854` (`crate::shell_log(&redirect_log_line(&landed_url))`; the format string is `:767`) | `gamelib.log` as `[Shell]` (bare text) | AMENDED by 94-36 (CR-01/IN-07: the host is now logged; path and query never are) |
 | `access_denied` (ABSENT in item 1's Sync): the Sync's `Humble sync: library fetch access_denied, cache untouched` (`sync.rs:270`) and the reveal's `status=access_denied` (`reveal.rs:257`, inside the `definitive failure` line); an `access_denied` also writes a 15-minute denial cooldown (`sync.rs:59`, `:272`) (amended by 94-32 Task 1 from debug humble-library-cloudflare-403) | `gamelib-humble/src/library/sync.rs:270` (`ctx.warn`) | `gamelib.log` as `[Shell]`, `WARN: humble: ` prefix | CONFIRMED |
 | `Humble sync: skipped - denial cooldown active` (ABSENT in item 1's Sync: the base build's blocked Sync wrote a 15-minute cooldown into `humble_sync` that gates EVERY sync, the manual Refresh included; its presence means the 94 Sync ran inside that window and says nothing about the build) | `gamelib-humble/src/library/sync.rs:245` (`ctx.warn`) | `gamelib.log` as `[Shell]`, `WARN: humble: ` prefix | CONFIRMED (added by 94-32 Task 1: the cooldown the base build's expected `access_denied` leaves behind) |
+| `[signInProbe] humble verdict=<latched\|cleared\|unchanged\|stale>` (item 6: `latched` when the probe finds the session unusable) | `gamelib-humble/src/user/sign_in.rs:139` (`apply_verdict`, `ctx.info`) | `gamelib.log` as `[Shell]`, `humble: ` prefix | CONFIRMED (94-36) |
+| `Humble session expired (<sync\|reveal\|health-check>): <latched\|unchanged\|stale>` (item 6: `latched` on the first flag of the expiry) | `gamelib-humble/src/user/probe.rs:174` (`flag_expired_and_push`, `ctx.info`) | `gamelib.log` as `[Shell]`, `humble: ` prefix | CONFIRMED (94-36) |
+| `Humble sign-in probe: the action path is signed out, health expired` and `Humble sign-in probe: the action path could not be measured (<word>), health unknown` (the first is item 6's probe reading a vault-only session as expired) | `gamelib-humble/src/user/probe.rs:119` and `:125` (`ctx.warn`) | `gamelib.log` as `[Shell]`, `WARN: humble: ` prefix | CONFIRMED (94-36) |
+| the R2 jar premise: `Humble disconnect: cookie census before(total=<n>, matched=<n>, verdict=<word>) after(total=<n>, matched=<n>, verdict=<word>) deleted=<n> survivingNonHumble=<n>`, with `Humble disconnect: cookie census discrepancy` and `Humble disconnect: cookie census incomplete` as its warning forms (the premise is met only with `after(... matched=0 ...)` and neither warning) | `gamelib-humble/src/user/disconnect.rs:204` (info), `:233` and `:239` (warnings); the same lines at `origin/release/v0.15.2` (`c39a8e366`), the build that emits it at R2 | `gamelib.log` as `[Shell]`, `humble: ` and `WARN: humble: ` prefixes | CONFIRMED (94-36) |
 
 ## Withdrawn from live scoring
 
@@ -470,3 +524,19 @@ Run by 94-32 on 2026-12-07 (17:08 to 18:35 local) from `/tmp/gamelib-gate-94-202
 - Item 2 took the one-click Activate path for a Steam key (see its result).
 - The runbook's expectation of reveal post bytes "in the thousands" was wrong: a key reply is about 100 bytes (amended in the Required literals row).
 - Named inputs were recorded in `notes.log`: N1 Dying Light Essentials Edition, N2 Balrum, N3 Deus Ex: Human Revolution. Nothing in a capture holds a key value (the only key-shaped matches are the frontend's `BLANKPROBE` text and the literal `SEVEN-FILES-EQUAL`).
+
+## Gaps
+
+- truth: "On the signed Phase 94 build installed over v0.13.0, the first Sync after the upgrade completes with the library fetched and keys shown (denied=0 expired=0, every post status=200)."
+  status: failed
+  reason: "Item 1 measured opens 0, redirects 2, posts 0, library 0 and no keys shown after the upgrade: the Keys screen was silently empty and nothing told the operator the session was unusable."
+  severity: major
+  test: 1
+  root_cause: "CR-01: the sign-in probe judged only the vault cookie, the sync's SessionExpired arms flagged nothing, and the redirect log line carried no host."
+  artifacts:
+    - src-tauri/crates/gamelib-humble/src/user/probe.rs
+    - src-tauri/crates/gamelib-humble/src/library/sync.rs
+    - src-tauri/crates/gamelib-humble/src/library/reveal.rs
+    - src-tauri/src/login_window/humble_action.rs
+  missing: []
+  debug_session: ""
