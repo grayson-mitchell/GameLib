@@ -1629,11 +1629,12 @@ describe('steamServicesShimSchedule detector (planted fixtures)', () => {
         deletedByProblems([row({ deletedBy: 90 }), row({ deletedBy: 99 })])
       ).toEqual([])
       // 90.2-14: 100 and 101 are declared by the real roadmap, so the undeclared later phase is 189.
-      for (const bad of [89, 189, 0, 92.5, 90.4, 101.5, Number.NaN]) {
+      // 90.77 stands for a decimal the roadmap does not declare (90.4 became a real phase, so it no longer can).
+      for (const bad of [89, 189, 0, 92.5, 90.77, 101.5, Number.NaN]) {
         expect(deletedByProblems([row({ deletedBy: bad })])).toHaveLength(1)
       }
-      expect(deletedByProblems([row({ deletedBy: 90.4 })])[0]).toMatch(
-        /deletedBy 90\.4 is not a phase in 90\.\.99/
+      expect(deletedByProblems([row({ deletedBy: 90.77 })])[0]).toMatch(
+        /deletedBy 90\.77 is not a phase in 90\.\.99/
       )
     })
 
