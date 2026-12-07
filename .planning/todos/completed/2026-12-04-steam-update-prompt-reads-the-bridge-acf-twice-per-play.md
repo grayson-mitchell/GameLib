@@ -23,3 +23,14 @@ The TypeScript `gateBridgeLaunchOnUpdate` did the same (`update_detect--prompt-*
 
 Let `detect_updates` take the fields the prompt already read for that app, so the pass skips the second read. Then
 re-record the prompt cases.
+
+## Resolution 2026-12-08
+
+Fixed in 90.4-03. `DetectArgs` gained an in-process, serde-skipped `prefetched_bridge_acf` (app id plus the ACF
+fields); `update_prompt_plan` hands over its own bridge read and `classify` reuses it when the app id and the
+`steamappsDir` match the bottle it found, else reads from the directory as before. A prompt read that answered nothing
+hands nothing over, so an unreadable manifest is still observed by the check's own read. The nine
+`update_detect--prompt-*` cases that recorded the second read were hand-edited (one
+`steampoll_acf_read_update_from_dir` dropped each, with a line in `deltas.json`); a detect-only run still reads each
+bridge ACF from its directory (the 25 recorded reads are unchanged). The payload still rejects the field
+(`detect_args_still_reject_a_prefetched_field_in_the_payload`).

@@ -142,25 +142,6 @@
           }
         },
         {
-          "channel": "steampoll_acf_read_update_from_dir",
-          "args": [
-            {
-              "steamappsDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/drive_c/Program Files (x86)/Steam/steamapps",
-              "appId": "440"
-            }
-          ],
-          "reply": {
-            "steamappsDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/drive_c/Program Files (x86)/Steam/steamapps",
-            "buildid": "100",
-            "targetBuildId": null,
-            "stateFlags": 4,
-            "bytesToDownload": 0,
-            "bytesDownloaded": 0,
-            "scheduledAutoUpdate": 0,
-            "betaKey": null
-          }
-        },
-        {
           "channel": "steamlib_update_needs_pics",
           "args": [
             {

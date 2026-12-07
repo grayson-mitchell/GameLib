@@ -63,6 +63,7 @@ fn detect_one(ctx: &InstallCtx, settings: &UpdateSettings, app_id: &str) -> Opti
             app_ids: Some(vec![app_id.to_string()]),
             force: false,
             timeout_ms: Some(STEAM_UPDATE_REFRESH_TIMEOUT_MS),
+            prefetched_bridge_acf: None,
         },
     );
     states.as_array()?.first().cloned()

@@ -152,6 +152,7 @@ impl World {
                 app_ids: None,
                 force: false,
                 timeout_ms: None,
+                prefetched_bridge_acf: None,
             },
         )
     }

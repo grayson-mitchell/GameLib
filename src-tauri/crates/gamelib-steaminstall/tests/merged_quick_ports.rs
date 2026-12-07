@@ -389,6 +389,7 @@ fn a_bridge_app_whose_acf_does_not_read_is_observed_with_no_candidate() {
             app_ids: None,
             force: false,
             timeout_ms: None,
+            prefetched_bridge_acf: None,
         },
     );
 
@@ -432,6 +433,7 @@ fn an_app_with_no_bridge_bottle_and_no_native_manifest_is_still_left_out() {
             app_ids: None,
             force: false,
             timeout_ms: None,
+            prefetched_bridge_acf: None,
         },
     );
 

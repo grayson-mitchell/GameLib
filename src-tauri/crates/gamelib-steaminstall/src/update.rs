@@ -75,6 +75,15 @@ pub struct DetectArgs {
     /// The PICS bound; `None` is [`STEAM_UPDATE_REFRESH_TIMEOUT_MS`].
     #[serde(default)]
     pub timeout_ms: Option<u64>,
+    /// The app id and the ACF fields a caller already read with [`AcfSource::Bridge`], handed over
+    /// in-process so the check does not read the same manifest again (the update prompt does: one
+    /// bridge ACF read per Play, not two). [`classify`] reuses it only for that app id and only when the
+    /// fields' `steamappsDir` is the bottle directory `classify` found; a caller whose read answered
+    /// nothing hands nothing over, so the check observes the unreadable manifest itself. Never read
+    /// from the IPC payload: `skip` keeps it out of deserialisation and `deny_unknown_fields` rejects
+    /// a payload that names it.
+    #[serde(skip)]
+    pub prefetched_bridge_acf: Option<(String, Map<String, Value>)>,
 }
 
 /// Where an install lives, which decides how it is checked.
@@ -206,16 +215,30 @@ fn read_acf_update_from_dir(
 /// `classify`: a bridge install when a bridge bottle holds the app's manifest (its ACF fields `None`
 /// when that manifest cannot be read now), else a registered one when a native root's manifest reads.
 /// `None` when no bridge bottle holds the app and no native manifest reads.
-fn classify(ctx: &InstallCtx, settings: &UpdateSettings, app_id: &str) -> Option<Candidate> {
+///
+/// `prefetched` is a bridge ACF read the caller already made ([`DetectArgs::prefetched_bridge_acf`]):
+/// its fields stand in for the from-directory read when they are for this app and name the same
+/// `steamapps` directory, otherwise the manifest is read from the directory as before.
+fn classify(
+    ctx: &InstallCtx,
+    settings: &UpdateSettings,
+    app_id: &str,
+    prefetched: Option<&(String, Map<String, Value>)>,
+) -> Option<Candidate> {
     let home = ctx.paths.home.as_path();
     if let Some(bottle) = find_bridge_install_bottle(home, app_id) {
         let dir = path_text(&bottle_steamapps_dir(home, &bottle));
+        let reused = prefetched
+            .filter(|(id, fields)| {
+                id == app_id && fields.get("steamappsDir").and_then(Value::as_str) == Some(&dir)
+            })
+            .map(|(_, fields)| fields.clone());
         // Present at find time but unreadable now: still a candidate, observed with no ACF fields
         // (`candidate: null`), and the owner reports it unknown/acf-unreadable (quick 261203-qaq).
         return Some(Candidate {
             app_id: app_id.to_string(),
             kind: Kind::Bridge,
-            fields: read_acf_update_from_dir(ctx, &dir, app_id),
+            fields: reused.or_else(|| read_acf_update_from_dir(ctx, &dir, app_id)),
         });
     }
     // A native read that answers nothing means no Steam-registered install was found: not a candidate.
@@ -478,7 +501,7 @@ fn run_pass(
         if !installed {
             continue;
         }
-        if let Some(c) = classify(ctx, settings, &app_id) {
+        if let Some(c) = classify(ctx, settings, &app_id, args.prefetched_bridge_acf.as_ref()) {
             candidates.push(c);
         }
     }
@@ -748,6 +771,9 @@ fn has_partial_update(steamapps_dir: Option<&str>, app_id: &str) -> bool {
 /// - `{ kind: 'invalid-args' }` for a non-numeric app id.
 ///
 /// Steam-registered games never reach this (D-07): the caller asks only for bridge launches.
+///
+/// The bridge ACF is read once: the prompt's own read is handed to the update check
+/// ([`DetectArgs::prefetched_bridge_acf`]), which would otherwise read the same manifest again.
 pub fn update_prompt_plan(ctx: &InstallCtx, settings: &UpdateSettings, args: &PromptArgs) -> Value {
     let app_id = args.app_id.as_str();
     if !is_numeric_app_id(app_id) {
@@ -807,6 +833,10 @@ pub fn update_prompt_plan(ctx: &InstallCtx, settings: &UpdateSettings, args: &Pr
             app_ids: Some(vec![app_id.to_string()]),
             force: true,
             timeout_ms: Some(STEAM_UPDATE_PRELAUNCH_TIMEOUT_MS),
+            // The prompt's own bridge read, so the check does not read the same manifest again. `Some`
+            // only when that read answered fields: an unreadable manifest hands nothing over and the
+            // check observes it for itself (research pitfall 4).
+            prefetched_bridge_acf: acf.clone().map(|fields| (app_id.to_string(), fields)),
         },
     );
     let state = states.as_array().and_then(|s| s.first());

@@ -238,6 +238,8 @@ fn detect_args(input: &Value) -> DetectArgs {
         }),
         force: input["force"] == json!(true),
         timeout_ms: input["timeoutMs"].as_u64(),
+        // In-process only: a recorded input never carries it.
+        prefetched_bridge_acf: None,
     }
 }
 
@@ -572,4 +574,19 @@ fn a_malformed_prompt_payload_is_invalid_args_and_writes_no_ack() {
             "{payload}"
         );
     }
+}
+
+/// The prompt's bridge ACF hand-over is in-process only (T-90.4-07): the field is `serde(skip)` and the
+/// struct denies unknown fields, so an IPC payload naming it is rejected and one without it leaves it
+/// `None`.
+#[test]
+fn detect_args_still_reject_a_prefetched_field_in_the_payload() {
+    let named = json!({ "appIds": ["440"], "prefetchedBridgeAcf": ["440", {}] });
+    assert!(
+        serde_json::from_value::<DetectArgs>(named).is_err(),
+        "a payload naming prefetchedBridgeAcf must not deserialise"
+    );
+    let plain = serde_json::from_value::<DetectArgs>(json!({ "appIds": ["440"] }))
+        .expect("a payload without the field deserialises");
+    assert_eq!(plain.prefetched_bridge_acf, None);
 }
