@@ -100,6 +100,9 @@ function coerceStorageClearCategory(raw: unknown): StorageClearCategoryResult {
 }
 
 /**
+ * @public exported on purpose: src/backend/__tests__/humbleShortcutsShimSchedule.test.ts finds it by export discovery
+ * (it must stay scheduled) and no importer outside this file remains since 94-29 deleted the TS Humble callers.
+ *
  * Constructs the `rustInvoke`-backed `LoginWindowSeam` implementation. Every method coerces the
  * response into the declared return type and THROWS a descriptive Error on a malformed shape --
  * this is load-bearing, not defensive: `classifyCookieRead` (`loginWindowSeam.ts`) must see

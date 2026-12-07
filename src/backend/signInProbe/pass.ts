@@ -100,7 +100,7 @@ export const SIGN_IN_PROBE_BOUND_MS = 45_000
  * What Rust answers a probe whose verdict it applies itself (Humble, 94-29, D-24): the outcome, and whether the
  * verdict was applied (`false` when a sign-in or a sign-out landed while the probe ran).
  */
-export interface RustVerdictAnswer {
+interface RustVerdictAnswer {
   outcome: SignInProbeOutcome
   applied: boolean
 }
