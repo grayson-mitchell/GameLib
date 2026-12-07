@@ -3,9 +3,17 @@ phase: 94
 review: 94-REVIEW.md
 titles: json
 findings:
+  - id: WR-07
+    severity: warning
+    disposition: open
+    title: "The per-order session-expired arm in the sync is unreachable, and the new `flag_expired_and_push` call in it is untested dead code"
+  - id: IN-08
+    severity: info
+    disposition: open
+    title: "`latch_expired` duplicates the Expired branch of `decide`, with a different signed-in guard"
   - id: CR-01
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "A redirect or session-expired result from the action webview never flips signed-in state, so sync fails silently while the probe reports healthy"
   - id: WR-01
     severity: warning
@@ -13,7 +21,7 @@ findings:
     title: "A reveal that fails before the POST is treated as ambiguous and keeps the write-ahead REVEALED stamp"
   - id: WR-02
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "The health check has no epoch fence"
   - id: WR-03
     severity: warning
@@ -21,11 +29,11 @@ findings:
     title: "Sign-in commit ignores a secret-store write failure"
   - id: WR-04
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "`Icon=` line injection through control characters in an icon name (Linux .desktop)"
   - id: WR-05
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "macOS `run.sh` embeds the executable path in a double-quoted shell string"
   - id: WR-06
     severity: warning
@@ -57,31 +65,33 @@ findings:
     title: "The settle logic relies on the post-time origin guard alone"
   - id: IN-07
     severity: info
-    disposition: open
+    disposition: fixed
     title: "Redirect log line gives no landed host"
-open: 14
-total: 14
-recorded: 2026-12-07T06:38:48.448Z
+open: 11
+total: 16
+recorded: 2026-12-07T17:28:49.829Z
 ---
 
 # Phase 94: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-01 | critical | open | - |
-| WR-01 | warning | open | - |
-| WR-02 | warning | open | - |
-| WR-03 | warning | open | - |
-| WR-04 | warning | open | - |
-| WR-05 | warning | open | - |
-| WR-06 | warning | open | - |
-| IN-01 | info | open | - |
-| IN-02 | info | open | - |
-| IN-03 | info | open | - |
-| IN-04 | info | open | - |
-| IN-05 | info | open | - |
-| IN-06 | info | open | - |
-| IN-07 | info | open | - |
+| WR-07 | warning | open | - |
+| IN-08 | info | open | - |
+| CR-01 | critical | fixed | 94-33 dbce44c90, b7af3b7be, 6d6bf136b (verified round 2) (not in the current review) |
+| WR-01 | warning | open | - (not in the current review) |
+| WR-02 | warning | fixed | 94-33 dbce44c90: health check captures the epoch before the probe and latches through the fenced flag_expired_and_push (verified round 2) (not in the current review) |
+| WR-03 | warning | open | - (not in the current review) |
+| WR-04 | warning | fixed | 94-34 367c492c7 (verified round 2) (not in the current review) |
+| WR-05 | warning | fixed | 94-34 9ff98b7af (verified round 2) (not in the current review) |
+| WR-06 | warning | open | - (not in the current review) |
+| IN-01 | info | open | - (not in the current review) |
+| IN-02 | info | open | - (not in the current review) |
+| IN-03 | info | open | - (not in the current review) |
+| IN-04 | info | open | - (not in the current review) |
+| IN-05 | info | open | - (not in the current review) |
+| IN-06 | info | open | - (not in the current review) |
+| IN-07 | info | fixed | 94-33 dbce44c90 (verified round 2) (not in the current review) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
