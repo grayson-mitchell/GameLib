@@ -540,7 +540,14 @@ export default function HumbleKeys() {
     ? Math.max(1, Math.ceil((cooldownUntil - now) / 60000))
     : 0
 
-  const showBanner = !!humble.syncError && humble.syncError !== 'none'
+  // 94-35 (user scope for the CR-01 gap): an expired session's sync sets no
+  // `syncError` (sync.rs's SessionExpired arm, by design) and the global
+  // expiry toast is shown once and can be dismissed, so the screen the user
+  // is looking at must say why it is empty. The warning follows the flag, not
+  // the toast. One message at a time: the sync-error banner yields to it.
+  const showExpiredBanner = !!humble.expired
+  const showBanner =
+    !showExpiredBanner && !!humble.syncError && humble.syncError !== 'none'
 
   // D-43-21: search and the redeemable-only checkbox combine with AND.
   // D-43-10: search matches `key.title` only. D-43-06: "Expiring soonest"
@@ -642,6 +649,25 @@ export default function HumbleKeys() {
           )
         )}
       </div>
+
+      {showExpiredBanner && (
+        <WarningMessage className="humbleExpiredBanner">
+          <span>
+            {tGamelib(
+              'gamelib:library.signIn.expired',
+              'Your {{store}} sign-in expired',
+              { store: 'Humble Bundle' }
+            )}
+          </span>
+          <button
+            type="button"
+            className="button is-footer"
+            onClick={() => navigate(humbleLoginPath)}
+          >
+            {tGamelib('gamelib:library.signIn.reconnect', 'Reconnect')}
+          </button>
+        </WarningMessage>
+      )}
 
       {showBanner && (
         <WarningMessage className="humbleSyncBanner">

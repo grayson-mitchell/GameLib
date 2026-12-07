@@ -268,7 +268,10 @@ const mockApi = {
   humbleSync: jest.fn(),
   humbleRecordGiftLinkOpened: jest.fn(),
   openExternalUrl: jest.fn(),
-  clipboardWriteText: jest.fn()
+  clipboardWriteText: jest.fn(),
+  // 94-35: `applyHumbleAuthState` re-arms the sign-in notices, which read the
+  // expiry flags from the config store.
+  storeGet: jest.fn()
 }
 
 // Imported after the mocks above (textual order -- this project's ts-jest
@@ -1431,6 +1434,9 @@ describe('HumbleKeys (unified list, Phase 43 plan 07)', () => {
 
     beforeEach(() => {
       mockNavigate.mockClear()
+      // The push handler runs before the first `mount()` installs `window.api`.
+      ;(globalThis as unknown as { window: { api: unknown } }).window.api =
+        mockApi
     })
 
     it('navigates to the store-page deep link instead of opening the reveal wizard', async () => {
