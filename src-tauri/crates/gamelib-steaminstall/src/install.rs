@@ -776,11 +776,14 @@ fn run_native(
     let cancelled = outcome.status == DepotStatus::Cancelled
         || (outcome.status == DepotStatus::Done && cancel.is_cancelled() && !committed);
     if cancelled {
-        // D-UAT-09: the entry reads incomplete and resumable for the rest of this session.
-        let mark = json!({ "appId": app_id, "op": "markIncomplete" });
-        if let Err(e) = ctx.owner.op("steamlib_resume", mark) {
-            log::warn!("SteamGame: appId {app_id} was cancelled but not marked incomplete");
-            return json!({ "result": error_result(e) });
+        // D-UAT-09: the entry reads incomplete and resumable for the rest of this session. An abort
+        // that raced a finished job was already marked by the job's outcome (90.4-05): not twice.
+        if !outcome.marked_incomplete {
+            let mark = json!({ "appId": app_id, "op": "markIncomplete" });
+            if let Err(e) = ctx.owner.op("steamlib_resume", mark) {
+                log::warn!("SteamGame: appId {app_id} was cancelled but not marked incomplete");
+                return json!({ "result": error_result(e) });
+            }
         }
         return json!({ "result": status("abort") });
     }

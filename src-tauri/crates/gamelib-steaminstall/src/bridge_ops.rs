@@ -126,6 +126,7 @@ fn outcome_of(status: DepotStatus) -> DepotOutcome {
         skipped_depots: None,
         delta: None,
         classified: None,
+        marked_incomplete: false,
     }
 }
 

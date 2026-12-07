@@ -663,6 +663,10 @@ pub struct DepotOutcome {
     /// The classification behind `error` (its key is what the download-failed log line names).
     #[serde(skip)]
     pub classified: Option<ClassifiedError>,
+    /// The run already wrote the library entry's `markIncomplete` (an abort that raced a finished
+    /// job, 90.4-05), so the caller that marks a cancelled install incomplete does not write it again.
+    #[serde(skip)]
+    pub marked_incomplete: bool,
 }
 
 /// `rustOutcomeToDepotOutcome`: the job outcome as the UI sees it. The primary failure is picked by
@@ -679,6 +683,7 @@ pub fn rust_outcome_to_depot_outcome(
         skipped_depots,
         delta: o.delta.clone(),
         classified: None,
+        marked_incomplete: false,
     };
     match o.status {
         Status::Cancelled => out.status = DepotStatus::Cancelled,

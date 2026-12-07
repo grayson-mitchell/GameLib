@@ -26,3 +26,15 @@ aborted run whose job did not.
 Decide whether a completed job raced by an abort should report `done` (as a committed update already does) or
 `cancelled`. If `done`, drop the second abort branch in `map_outcome` and re-record the case; the cancel to the finished
 job then only costs a no-op registry lookup.
+
+## Resolution 2026-12-08: fixed in 90.4-05 (c1-lib, ruled by the operator 2026-12-08)
+
+The cancel stays: it is sent only while the run is in progress, and the registry answers a finished job with a no-op.
+The reporting question was ruled c1-lib. An abort that raced a depot job which had already Completed (nothing
+committed) keeps reporting `cancelled` (D-UAT-09, the user's cancel intent), and `map_outcome` now also writes the
+library entry's `steamlib_resume` `markIncomplete`, the same owner op `install_native` uses after a cancel, so the entry
+reads incomplete and resumable on the bridge download path too. The ACF is not rewritten (a later scan may read it
+installed again, which is true). An aborted `Error` stays `cancelled` with no mark; an aborted committed update stays
+`done`. `DepotOutcome.marked_incomplete` (not serialized) tells `install_native` the mark is already written, so the
+native path does not write it twice. Golden `install_job--abort-raced-finished-job` keeps `{"status":"cancelled"}` and
+records the owner op, with a line in the new `install_job/deltas.json`.

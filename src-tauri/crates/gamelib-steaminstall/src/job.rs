@@ -441,6 +441,28 @@ fn log_failure_summary(ctx: &InstallCtx, app_id: &str, o: &Outcome) {
     }
 }
 
+/// D-UAT-09: the library entry reads incomplete and resumable (`steamlib_resume` `markIncomplete`).
+/// `false` when the owner refused (logged); the caller that owns the install then writes it itself.
+fn mark_incomplete(ctx: &InstallCtx, app_id: &str) -> bool {
+    match ctx.owner.op(
+        "steamlib_resume",
+        json!({ "appId": app_id, "op": "markIncomplete" }),
+    ) {
+        Ok(_) => {
+            log::info!(
+                "downloadSteamDepotsRust: appId {app_id} abort raced a finished job; reporting cancelled and marked incomplete (90.4-05)"
+            );
+            true
+        }
+        Err(_) => {
+            log::warn!(
+                "downloadSteamDepotsRust: appId {app_id} abort raced a finished job but the entry was not marked incomplete"
+            );
+            false
+        }
+    }
+}
+
 /// The outcome of `downloadSteamDepotsRust` after a job ran.
 ///
 /// - `skippedDepots`: the plan's key-level skips, then the job's manifest-level ones; but when every
@@ -448,7 +470,8 @@ fn log_failure_summary(ctx: &InstallCtx, app_id: &str, o: &Outcome) {
 /// - An abort raced against a committed update reports the job's own outcome (done), so the
 ///   follow-ups run.
 /// - An abort raced against any other job that did not report cancelled reports cancelled (D-UAT-09),
-///   with the job's delta when it has one.
+///   with the job's delta when it has one. When that job had Completed, the library entry is also
+///   marked incomplete here (90.4-05), and `marked_incomplete` says so.
 pub fn map_outcome(
     ctx: &InstallCtx,
     job: &DepotJobRequest,
@@ -479,6 +502,12 @@ pub fn map_outcome(
             "downloadSteamDepotsRust: appId {app_id} abort raced a committed update; reporting done so follow-ups run"
         );
     } else if aborted && o.status != Status::Cancelled {
+        // 90.4-05 (c1-lib): a job that had already Completed when the abort reached it is still
+        // reported cancelled, and the library entry now reads incomplete and resumable, as
+        // `install_native` marks it (D-UAT-09), so the bridge download path leaves the same state. The
+        // ACF is not rewritten: a later scan may read it installed, which is true. An aborted Error
+        // stays cancelled with no mark.
+        let marked_incomplete = o.status == Status::Completed && mark_incomplete(ctx, app_id);
         return Ok(DepotOutcome {
             status: DepotStatus::Cancelled,
             error: None,
@@ -486,6 +515,7 @@ pub fn map_outcome(
             skipped_depots: skipped,
             delta: o.delta.clone(),
             classified: None,
+            marked_incomplete,
         });
     }
     Ok(rust_outcome_to_depot_outcome(&o, skipped, &ctx.catalog))
@@ -511,6 +541,7 @@ fn cancelled(skipped: Option<Vec<String>>) -> DepotOutcome {
         skipped_depots: skipped,
         delta: None,
         classified: None,
+        marked_incomplete: false,
     }
 }
 
@@ -726,6 +757,7 @@ pub fn download_steam_depots(
             skipped_depots: skipped,
             delta: None,
             classified: Some(classified),
+            marked_incomplete: false,
         }
     })
 }
