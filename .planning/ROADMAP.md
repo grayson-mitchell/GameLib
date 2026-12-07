@@ -1322,7 +1322,7 @@ Plans:
 - [x] 91-23-PLAN.md — move destination and parent joined for the target platform (win32 for robocopy, UNC kept) with the windows golden_move cases replayed under a documented delta; progress-pattern guard made independent of cargo feature unification; G4 PowerShell flake filed as a todo
 
 **Gap closure (UAT G-91-1), wave 3** *(blocked on 91-23)*
-- [ ] 91-24-PLAN.md — Windows spawns resolve a relative folder-naming program against the spec cwd (gamelib-proc); operator-authorised push and rust-test.yml dispatch, green on all three legs
+- [x] 91-24-PLAN.md — Windows spawns resolve a relative folder-naming program against the spec cwd (gamelib-proc); operator-authorised push and rust-test.yml dispatch, green on all three legs
 
 ### Phase 91.1: Epic sign-in, launch hooks, native channels and the live gate (INSERTED)
 

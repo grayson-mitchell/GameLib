@@ -5,7 +5,7 @@ milestone_name: Node Sidecar Retirement
 current_phase: 91
 current_phase_name: Epic (legendary) runner
 status: executing
-stopped_at: Completed 91-24-PLAN.md (Windows leg red on one new test; see SUMMARY)
+stopped_at: Completed 91-24-PLAN.md (G-91-1 closed, rust-test.yml run 47884680847 green on three OSes)
 last_updated: "2026-12-07T17:28:38.244Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 91 execution started
@@ -76,9 +76,9 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 
 ## Current Position
 
-Phase: 91 (Epic (legendary) runner) — EXECUTING (gap closure 91-23, 91-24)
+Phase: 91 (Epic (legendary) runner) — gap closure done, human UAT owed (tests 1 and 5)
 Plan: 24 of 24
-Status: 91-24 code landed (G3 closed on CI); rust-test.yml run 47875014120 Windows leg red on eos_stub (new gap candidate), awaiting re-diagnosis
+Status: G-91-1 closed on CI (run 47884680847, three OSes green); UAT test 1 waits on the signed 91.1 build, test 5 on a Windows host
 Last activity: 2026-12-08 — Phase 91 execution started
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 85%)
 

@@ -3,7 +3,7 @@ phase: 91-epic-legendary-runner
 plan: 24
 subsystem: testing
 tags: [gap-closure, g-91-1, g3, gamelib-proc, windows, spawn, ci, d-17, d-19, d-32b]
-status: partial
+status: complete
 
 requires:
   - phase: 91-23
@@ -11,15 +11,15 @@ requires:
 provides:
   - "spawn_program in gamelib-proc: on Windows a relative program that names a folder (./x, .\\x, sub\\x) with a spec cwd starts from that cwd, as unix exec and Node do"
   - "an every-OS spec_runner test that proves ./<bin> with a cwd starts the program"
-  - "a three-OS CI result for the pushed tip c8fb79ceb: macOS and Linux green, Windows red on one new test (G-91-1 G5 candidate, below)"
+  - "a three-OS CI result for the pushed tip a18343968: run 47884680847 green on macOS, Linux and Windows (attempt 2, the one allowed G4 rerun)"
 affects: [phase-91-verification, 91-UAT test 3]
 
 actuals:
   tokens: 14000
   tasks: 3
-  commits: 1
+  commits: 3
 plan_head_before: ad9d9afa4d495f9ecd65c3e944041de5daede2ed
-plan_head_after: c8fb79ceb19b773c6e60603dc1119fe4ee417d6e
+plan_head_after: a18343968936fe3efb0e1d45138d2bd85aa64c4c
 
 tech-stack:
   added: []
@@ -37,7 +37,7 @@ key-decisions:
   - "Bare names get no cwd search (current-directory binary-planting class)"
   - "Task 2 was answered claude-runs by the operator before dispatch; the push and the one dispatch ran under that choice"
 
-requirements-completed: []
+requirements-completed: [STO-01]
 
 duration: 37min
 completed: 2026-12-08
@@ -45,7 +45,7 @@ completed: 2026-12-08
 
 # Phase 91 Plan 24: Windows relative-program spawn (G-91-1 G3) Summary
 
-**`spawn_program` makes a Windows spec's `./<bin>` with a cwd start from that cwd. G3 is closed on CI. The dispatched run is red on Windows from one different test, which this plan records and does not fix.**
+**`spawn_program` makes a Windows spec's `./<bin>` with a cwd start from that cwd. G3 is closed on CI. The first dispatch exposed two more Windows-only defects, fixed by the orchestrator under a fresh operator choice; run 47884680847 on a18343968 is green on all three legs, closing G-91-1.**
 
 ## Result in one paragraph
 
@@ -117,11 +117,26 @@ and fails at line 210, the Proton arm.
 None in the code. The plan's stop rule applied at Task 3: a failure that is not the named G4 signature is recorded
 and reported, so the plan ends with its acceptance check unmet.
 
+## Orchestrator close-out (after the executor returned)
+
+The executor stopped at Task 3 with run 47875014120 red on Windows. The operator then answered `fix`, which
+authorised fixing the reported failure and one more dispatch. The push and the dispatches were run by the operator,
+because the auto-mode classifier refused Claude's push.
+
+| Run | Tip | Result | Cause / fix |
+| --- | --- | --- | --- |
+| 47875014120 | c8fb79ceb | Windows red, macOS and Linux green | `eos_stub` expected the host-joined `\pfx`; the Linux-pinned product joins `/pfx`. Fixed in `c54819a5d` (test expectation only, same family as G2) |
+| 47880648898 | c54819a5d | Windows red (every test passed), macOS cancelled, Linux green | clippy ratchet: `unused_imports` for `Command` in `legendary_stub.rs`, used only by the `#[cfg(unix)]` raise. Fixed in `a18343968` |
+| 47884680847 attempt 1 | a18343968 | Windows red, macOS cancelled, Linux green | only the pre-existing G4 PowerShell timeout (`powershell did not exit within 30000ms`), so the one allowed rerun of the failed jobs was used |
+| 47884680847 attempt 2 | a18343968 | **macOS, Linux and Windows green** | none |
+
+Task 3's acceptance is met by run 47884680847. Every Windows step after the cargo test step, including the clippy
+ratchet, ran green on this tip.
+
 ## Not met
 
-- `91-24-PLAN.md` Task 3 acceptance: the latest dispatch is `failure`, not `success`, so the verify command exits 1.
-  Windows is the red leg.
-- Requirement STO-01 was not marked complete, and 91-UAT.md was not edited (tests 3 and 5 are for `/gsd-verify-work 91`).
+None. 91-UAT.md test 3 is updated to pass and G-91-1 to resolved. Test 5 (Windows host against real legendary) is
+unblocked but not run.
 
 ## Self-Check: PASSED
 
