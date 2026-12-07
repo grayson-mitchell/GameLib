@@ -353,9 +353,12 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     ]
     // Phase 90.2 plan 20 (2026-12-05): the route reads and the direct-launch verdict, each bounded in Rust and outlasting the
     // generic 60 s cap. (The install, uninstall and update routes are unbounded since the code review's CR-01.)
+    // Phase 90.2 code review (WR-02): steamlaunch_enrich queues for one of five fetch slots, so a render of many un-enriched
+    // games passes the generic 60 s cap.
     const STEAMLAUNCH = [
       'RUST_STEAMLAUNCH_ROUTE',
-      'RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT'
+      'RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT',
+      'RUST_STEAMLAUNCH_ENRICH'
     ]
     for (const channel of [
       ...KNOWNFIX,

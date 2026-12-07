@@ -396,6 +396,10 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
  * CrossOver preflight) and the direct-launch verdict (a PICS read). Rust bounds each step; the ceiling only ends a lost
  * reply. (The install, uninstall and update routes are NOT here: they run the unbounded `steaminstall_*` ops in process, so
  * they are unbounded; see the thirty-second note on `UNBOUNDED_RUST_CHANNELS`.)
+ *
+ * Phase 90.2 code review (WR-02) adds `steamlaunch_enrich`: the op waits for one of five metadata fetch slots (each fetch is
+ * bounded at 15 s in Rust), so a library render that asks about more than about 20 un-enriched games queues each request
+ * past the generic 60 s cap, while Rust runs on. Rust bounds each wait; the ceiling only ends a lost reply.
  */
 const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_KNOWNFIX_APPLY_REGISTRY,
@@ -408,7 +412,8 @@ const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMINSTALL_ESTIMATE_UPDATE,
   RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMLAUNCH_ROUTE,
-  RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT
+  RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
+  RUST_STEAMLAUNCH_ENRICH
 ]
 
 /** The ceiling for a [`LONG_RUST_CHANNELS`] channel. */

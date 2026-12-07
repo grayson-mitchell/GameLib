@@ -1058,7 +1058,7 @@ export const RUST_STEAMLAUNCH_ROUTE = 'steamlaunch_route' as const
 // prettier-ignore
 export const RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT = 'steamlaunch_direct_launch_verdict' as const
 
-/** Rust-side channel name: `steamlaunch_enrich`. `fetchMetadataIfNeeded` for one game. Args `{ appId }`; answers `joined`, `refused`, `settled` or `no-entry`. */
+/** Rust-side channel name: `steamlaunch_enrich`. `fetchMetadataIfNeeded` for one game. Args `{ appId }`; answers `joined`, `refused`, `settled` or `no-entry`. Long ceiling (it can queue for a fetch slot). */
 export const RUST_STEAMLAUNCH_ENRICH = 'steamlaunch_enrich' as const
 
 /**
