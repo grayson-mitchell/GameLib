@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.4"
 current_phase_name: Steam redundant-work and consistency tidy-up
 status: executing
-stopped_at: Completed 90.4-03-PLAN.md
-last_updated: "2026-12-07T19:22:13.968Z"
+stopped_at: Completed 90.4-04-PLAN.md
+last_updated: "2026-12-07T19:47:04.716Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 90.4 execution started
-state_head: 1e9df3d1f2082d4e1b9d3d81e6f3c6d0e58f3765
+state_head: 707b58f48264a2247b885299a4a1c7361be18baf
 progress:
   total_phases: 28
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.4 (Steam redundant-work and consistency tidy-up) — EXECUTING
-Plan: 4 of 8
+Plan: 5 of 8
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 90.4 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 82%)
@@ -729,6 +729,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.4 P01 | 35min | 3 tasks | 22 files |
 | Phase 90.4 P02 | 45 min | 2 tasks | 19 files |
 | Phase 90.4 P03 | 80 min | 2 tasks | 20 files |
+| Phase 90.4 P04 | 45min | 3 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -1750,6 +1751,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.4]: 90.4-02: Restart Steam now with a record probes first; a stopped Steam starts via start_steam_for_pending_record with no quit URL or wait; a failed probe reads as running
 - [Phase 90.4]: 90.4-02: item 13 pinned not changed - the joiner's re-enter rule stays; restart_probe.rs tests guard restart_now's single flights.end value
 - [Phase 90.4]: 90.4-03: run's lease guard and resolved bridge context travel in one Kept struct, not two out-params (clippy too_many_arguments); the prompt hands its bridge ACF read to the update check only when it answered fields
+- [Phase 90.4]: 90.4-04: Fetch::Fresh maps to the existing wire word settled (parseEnrichAnswer is strict); the freshness return follows the Joined and Refused tests
+- [Phase 90.4]: 90.4-04: the direct-launch host check runs before resolve_input; items 10/11/12 and the unreachable launch candidate closed with no code; adoption-gate and install-tail todos left pending as ready: human
 
 ### Pending Todos
 
@@ -2201,8 +2204,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-07T19:22:02.214Z
-Stopped at: Completed 90.4-03-PLAN.md
+Last session: 2026-12-07T19:46:52.752Z
+Stopped at: Completed 90.4-04-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
