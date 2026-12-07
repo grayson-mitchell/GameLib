@@ -284,6 +284,7 @@ import {
 import SearchBarStub from 'frontend/components/UI/SearchBar'
 import SelectFieldStub from 'frontend/components/UI/SelectField'
 import ToggleSwitchStub from 'frontend/components/UI/ToggleSwitch'
+import WarningMessageStub from 'frontend/components/UI/WarningMessage'
 import { at } from '../../../__tests__/fixtures/indexed'
 import useAuthState from 'frontend/state/authState'
 import useUiState from 'frontend/state/uiState'
@@ -1605,6 +1606,80 @@ describe('HumbleKeys (unified list, Phase 43 plan 07)', () => {
       )
       expect(resolveStoreForUrl(url)?.key).toBe('humble')
       expect(isEmbeddableOrigin(url, 'linux')).toBe(true)
+    })
+  })
+
+  // 94-35 (user scope for the CR-01 gap): an expired session's sync sets no
+  // `syncError`, and the global expiry toast is shown once and dismissible, so
+  // the Keys screen itself must say why it is empty. The state is driven
+  // through `applyHumbleAuthState` (the `humbleAuthState` push handler), not
+  // seeded, so these cases cover the path from the Rust push to the screen.
+  describe('94-35: an expired Humble session on the Keys screen', () => {
+    const signedIn = { isLoggedIn: true, username: 'tester' }
+
+    function expiredBanner(tree: ReactElement) {
+      return findByClassName(tree, 'humbleExpiredBanner')
+    }
+
+    beforeEach(() => {
+      mockNavigate.mockClear()
+    })
+
+    it('shows the expired warning with a Reconnect button that opens the Humble sign-in route', () => {
+      useAuthState
+        .getState()
+        .applyHumbleAuthState({ ...signedIn, expired: true })
+
+      const banner = expiredBanner(mount())
+      expect(banner).toBeDefined()
+      expect(textContent(banner)).toContain(
+        'Your Humble Bundle sign-in expired'
+      )
+      // Never the account name (T-94-85).
+      expect(textContent(banner)).not.toContain('tester')
+
+      const buttons = collectElements(banner).filter(
+        (el) => el.type === 'button'
+      )
+      expect(buttons).toHaveLength(1)
+      expect(textContent(buttons[0])).toBe('Reconnect')
+      ;(buttons[0]!.props as unknown as { onClick: () => void }).onClick()
+      // T-94-84: the fixed in-app route only.
+      expect(mockNavigate).toHaveBeenCalledTimes(1)
+      expect(mockNavigate).toHaveBeenCalledWith('/loginweb/humble')
+    })
+
+    it('drops the warning when a later push clears the flag, leaving the not-expired render', () => {
+      useAuthState
+        .getState()
+        .applyHumbleAuthState({ ...signedIn, expired: false })
+      const baseline = textContent(mount())
+
+      useAuthState
+        .getState()
+        .applyHumbleAuthState({ ...signedIn, expired: true })
+      expect(expiredBanner(rerender())).toBeDefined()
+
+      useAuthState
+        .getState()
+        .applyHumbleAuthState({ ...signedIn, expired: false })
+      const cleared = rerender()
+      expect(expiredBanner(cleared)).toBeUndefined()
+      expect(textContent(cleared)).toBe(baseline)
+    })
+
+    it('shows only the expired warning when a sync error is also set', () => {
+      contextValue.humble.syncError = 'failed'
+      useAuthState
+        .getState()
+        .applyHumbleAuthState({ ...signedIn, expired: true })
+
+      const tree = mount()
+      expect(expiredBanner(tree)).toBeDefined()
+      expect(findByClassName(tree, 'humbleSyncBanner')).toBeUndefined()
+      expect(
+        collectElements(tree).filter((el) => el.type === WarningMessageStub)
+      ).toHaveLength(1)
     })
   })
 })
