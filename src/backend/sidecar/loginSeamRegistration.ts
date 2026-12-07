@@ -9,7 +9,7 @@
  * die with the Humble registration, so it lives here, in a registration of its own that
  * `handlers.ts` calls before any registration that reads the slot (T-94-07).
  *
- * The channel names (`RUST_HUMBLE_LOGIN_*`, `RUST_HUMBLE_REVEAL_POST`) and the argument shapes are
+ * The channel names (`RUST_HUMBLE_LOGIN_*`) and the argument shapes are
  * unchanged.
  *
  * D-08 (Assumption A4 smoke hook, see the bottom of `registerLoginWindowSeam()`): env-gated,
@@ -25,7 +25,6 @@ import {
   RUST_HUMBLE_LOGIN_TAKE_EVENTS,
   RUST_HUMBLE_LOGIN_CLOSE,
   RUST_HUMBLE_LOGIN_CLEAR_COOKIES,
-  RUST_HUMBLE_REVEAL_POST,
   RUST_HUMBLE_LOGIN_CLEAR_STORAGE
 } from '../../common/types/sidecarTransport'
 import type { AppInfo } from '../process/context'
@@ -210,35 +209,6 @@ export function createRustLoginWindowSeam(
         )
       }
       return result
-    },
-
-    // Phase 34.4.1 Plan 04 (D-07/D-08, REQ-34.4.1-05): `humblePostRequest`'s ONE Tauri
-    // transport branch. `csrfToken` crosses the wire as `null` (never `undefined`, which JSON
-    // cannot represent) when absent -- the Rust arm's own `reveal_post_args` maps a missing
-    // arg AND an explicit `null` to the same `None`, so either shape round-trips correctly.
-    // `status`/`body` are load-bearing, not defensive, exactly like every other coercion in
-    // this seam (see this function's own doc comment above): a malformed shape here must
-    // throw, never silently coerce a missing status/body into a value the caller's
-    // 2xx/non-2xx branch could misclassify.
-    async revealPost(input) {
-      const result = await requestRustInvoke(RUST_HUMBLE_REVEAL_POST, [
-        input.originUrl,
-        input.path,
-        input.body,
-        input.csrfToken ?? null,
-        input.userAgent
-      ])
-      const record = result as { status?: unknown; body?: unknown } | null
-      if (
-        !record ||
-        typeof record.status !== 'number' ||
-        typeof record.body !== 'string'
-      ) {
-        throw new Error(
-          `humble_reveal_post: malformed response (missing/non-numeric status, or non-string body): ${JSON.stringify(result)}`
-        )
-      }
-      return { status: record.status, body: record.body }
     },
 
     // 34.4.1 gap cycle plan 15 (F-6 BLOCKING, D-08/Pitfall 3, T-34.4.1-66/-67/-70,

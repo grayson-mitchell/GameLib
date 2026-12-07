@@ -434,7 +434,7 @@ pub(crate) fn keyring_get_outcome(value: &Value) -> KeyringOutcome {
 
 /// Runs `read` on a worker thread and bounds the wait for its result at `bound`, returning
 /// `Err("keyring:timeout")` if `read` has not completed in time (34.4.1 gap cycle 2 plan 26,
-/// T-34.4.1-114/T-34.4.1-115). Follows `humble_reveal_post`'s existing `mpsc_channel` +
+/// T-34.4.1-114/T-34.4.1-115). Follows the `mpsc_channel` +
 /// `rx.recv_timeout()` shape rather than inventing a second one. Generic over the read
 /// operation specifically so the timeout path is provable in a unit test with an injected
 /// slow/never-returning closure, never by waiting on a real Keychain (this plan's own

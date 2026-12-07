@@ -143,7 +143,6 @@ function makeMockSeam(
     takeEvents: jest.fn(),
     close: jest.fn().mockResolvedValue(true),
     clearCookies: jest.fn().mockResolvedValue(3),
-    revealPost: jest.fn(),
     // Phase 34.4.1 gap-cycle plan 16 (F-6's verbatim twin): LoginWindowSeam
     // gained clearStorage in plan 15; logout()'s Tauri branch now calls it
     // (this task). Default a healthy, fully-numeric report.

@@ -553,7 +553,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Quick 261204-l6w (merged in 90.2-28): 250 -> 251, launch_games_list.
     // Debug orphan-winedevice-stale-claim (2026-12-06): 251 -> 252, engine_bottle_reap_survivors.
     // Phase 94 plan 29 (2026-12-07): 252 -> 255, humble_sign_in_probe, humble_is_logged_in and humble_recompute_ownership.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(255)
+    // Phase 94 plan 32 (D-26, 2026-12-07): 255 -> 254, humble_reveal_post, deleted once item 2 of the live gate reveal-posted through humble_action_post.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(254)
     expect(router).not.toContain('_ =>')
   })
 
@@ -603,11 +604,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'humble_login_take_events',
       'humble_login_close',
       'humble_login_clear_cookies',
-      // Phase 34.4.1 Plan 04 (D-07/D-08, REQ-34.4.1-05) legitimately added exactly this one
-      // reveal-POST arm -- main.rs's own #[cfg(test)] mod is the behavioral proof for its pure
-      // logic (arg validation, script templating/escaping); this gate only pins that no
-      // OTHER, undeclared arm has crept in since.
-      'humble_reveal_post',
       // 34.4.1 gap cycle plan 15 (F-6 BLOCKING, REQ-34.4.1-06/REQ-34.4.1-GAP-03) legitimately
       // added exactly this one origin-scoped storage-clear arm -- main.rs's own #[cfg(test)]
       // mod is the behavioral proof for its pure logic (arg validation, script templating/
@@ -2116,8 +2112,8 @@ describe('WR-07 (Plan 24) title-tracking hook + F-4 visible-only presentation ga
   // `.title(login_window_title(...))`, because it rejected both.
   test("no WebviewWindowBuilder chain passes a STRING LITERAL to .title( -- WR-07's negative half, amended: the prohibited thing is a hard-coded title, not the method", () => {
     const code = loadMainRsCode()
-    // All three WebviewWindowBuilder call sites in this file (humble_login_open,
-    // humble_reveal_post, humble_login_clear_storage) -- each chain runs from its
+    // All the WebviewWindowBuilder call sites in this file (humble_login_open,
+    // humble_login_clear_storage; the reveal post's chain was deleted by 94-32) -- each chain runs from its
     // `tauri::WebviewWindowBuilder::new(` call to its own `.build()`.
     const chainStarts = [
       ...code.matchAll(/tauri::WebviewWindowBuilder::new\(/g)
@@ -2189,12 +2185,12 @@ describe('WR-07 (Plan 24) title-tracking hook + F-4 visible-only presentation ga
     }
   })
 
-  test('the hidden reveal-post and storage-clear WebviewWindowBuilder chains gained neither the title hook nor the F-4 presentation calls', () => {
+  test('the hidden storage-clear WebviewWindowBuilder chain gained neither the title hook nor the F-4 presentation calls', () => {
     const code = loadMainRsCode()
-    const hiddenWindowsBody = [
-      readHandlerBody(code, 'humble_reveal_post'),
-      readHandlerBody(code, 'humble_login_clear_storage')
-    ].join('\n')
+    const hiddenWindowsBody = readHandlerBody(
+      code,
+      'humble_login_clear_storage'
+    )
 
     for (const token of [
       'on_document_title_changed',
@@ -2204,9 +2200,9 @@ describe('WR-07 (Plan 24) title-tracking hook + F-4 visible-only presentation ga
     ]) {
       expect(hiddenWindowsBody).not.toContain(token)
     }
-    // Both hidden builders stay explicitly non-visible.
+    // The one hidden builder left (the reveal post's was deleted by 94-32) stays explicitly non-visible.
     expect((hiddenWindowsBody.match(/\.visible\(false\)/g) ?? []).length).toBe(
-      2
+      1
     )
   })
 

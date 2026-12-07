@@ -104,7 +104,7 @@ define_class!(
             handler: &block2::Block<dyn Fn(WKNavigationActionPolicy)>,
         ) {
             // Mirrors this file's OTHER `on_navigation` cancellation arms
-            // (`humble_reveal_post`): never `eprintln!`s the captured url
+            // (`humble_login_clear_storage`): never `eprintln!`s the captured url
             // (T-34.4.1-21/T-28-04) -- it is a live OAuth authorization code.
             let url_string = unsafe {
                 action

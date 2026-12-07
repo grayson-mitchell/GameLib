@@ -48,7 +48,6 @@ pub(crate) enum RustInvokeChannel {
     HumbleLoginTakeEvents,
     HumbleLoginClose,
     HumbleLoginClearCookies,
-    HumbleRevealPost,
     HumbleLoginClearStorage,
     HumbleActionOpen,
     HumbleActionPost,
@@ -307,7 +306,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::HumbleLoginTakeEvents,
         RustInvokeChannel::HumbleLoginClose,
         RustInvokeChannel::HumbleLoginClearCookies,
-        RustInvokeChannel::HumbleRevealPost,
         RustInvokeChannel::HumbleLoginClearStorage,
         RustInvokeChannel::HumbleActionOpen,
         RustInvokeChannel::HumbleActionPost,
@@ -566,7 +564,6 @@ impl RustInvokeChannel {
             "humble_login_take_events" => Some(RustInvokeChannel::HumbleLoginTakeEvents),
             "humble_login_close" => Some(RustInvokeChannel::HumbleLoginClose),
             "humble_login_clear_cookies" => Some(RustInvokeChannel::HumbleLoginClearCookies),
-            "humble_reveal_post" => Some(RustInvokeChannel::HumbleRevealPost),
             "humble_login_clear_storage" => Some(RustInvokeChannel::HumbleLoginClearStorage),
             "humble_action_open" => Some(RustInvokeChannel::HumbleActionOpen),
             "humble_action_post" => Some(RustInvokeChannel::HumbleActionPost),
@@ -827,7 +824,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::HumbleLoginTakeEvents => "humble_login_take_events",
             RustInvokeChannel::HumbleLoginClose => "humble_login_close",
             RustInvokeChannel::HumbleLoginClearCookies => "humble_login_clear_cookies",
-            RustInvokeChannel::HumbleRevealPost => "humble_reveal_post",
             RustInvokeChannel::HumbleLoginClearStorage => "humble_login_clear_storage",
             RustInvokeChannel::HumbleActionOpen => "humble_action_open",
             RustInvokeChannel::HumbleActionPost => "humble_action_post",
@@ -1763,26 +1759,6 @@ impl HumbleLoginClearCookiesArgs {
         let label = serde_json::from_value(args.first().ok_or_else(|| "humble_login_clear_cookies:bad-args".to_string())?.clone()).map_err(|_| "humble_login_clear_cookies:bad-args".to_string())?;
         let domain = serde_json::from_value(args.get(1).ok_or_else(|| "humble_login_clear_cookies:bad-args".to_string())?.clone()).map_err(|_| "humble_login_clear_cookies:bad-args".to_string())?;
         Ok(Self { label, domain })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct HumbleRevealPostArgs {
-    pub(crate) origin_url: String,
-    pub(crate) path: String,
-    pub(crate) body: String,
-    pub(crate) csrf_token: Option<String>,
-    pub(crate) user_agent: String,
-}
-
-impl HumbleRevealPostArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let origin_url = serde_json::from_value(args.first().ok_or_else(|| "humble_reveal_post:bad-args".to_string())?.clone()).map_err(|_| "humble_reveal_post:bad-args".to_string())?;
-        let path = serde_json::from_value(args.get(1).ok_or_else(|| "humble_reveal_post:bad-args".to_string())?.clone()).map_err(|_| "humble_reveal_post:bad-args".to_string())?;
-        let body = serde_json::from_value(args.get(2).ok_or_else(|| "humble_reveal_post:bad-args".to_string())?.clone()).map_err(|_| "humble_reveal_post:bad-args".to_string())?;
-        let csrf_token = serde_json::from_value(args.get(3).ok_or_else(|| "humble_reveal_post:bad-args".to_string())?.clone()).map_err(|_| "humble_reveal_post:bad-args".to_string())?;
-        let user_agent = serde_json::from_value(args.get(4).ok_or_else(|| "humble_reveal_post:bad-args".to_string())?.clone()).map_err(|_| "humble_reveal_post:bad-args".to_string())?;
-        Ok(Self { origin_url, path, body, csrf_token, user_agent })
     }
 }
 

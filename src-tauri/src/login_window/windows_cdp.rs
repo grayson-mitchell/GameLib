@@ -6,7 +6,7 @@ use super::*;
 /// Bound on how long `humble_login_clear_cookies` waits, on macOS, for
 /// `removeDataOfTypes_forDataRecords_completionHandler`'s completion block to fire before
 /// falling through to the post-removal re-read anyway (Phase 34.4.1 Plan 23, F-6 Defect B,
-/// D-08: must not linger). Mirrors `REVEAL_POST_TIMEOUT`'s reasoning -- a backstop underneath
+/// D-08: must not linger). Mirrors the reasoning of `CLEAR_STORAGE_TIMEOUT` -- a backstop underneath
 /// the sidecar's own 60s `RUST_INVOKE_TIMEOUT_MS`. A timeout here does NOT short-circuit to an
 /// error: the verified count always comes from re-reading the jar, never from whether this
 /// signal arrived, so a missed signal still yields an honest (possibly zero) count rather than

@@ -174,7 +174,8 @@ describe('rustInvokeArgs', () => {
     // 90.2-38 clean-worktree proof caught it.
     // Phase 94 plan 29 (2026-12-07): 252 -> 255, humble_sign_in_probe, humble_is_logged_in and humble_recompute_ownership (the
     // sidecar's three remaining Humble calls, D-24).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(255)
+    // Phase 94 plan 32 (D-26, 2026-12-07): 255 -> 254, humble_reveal_post, deleted after the live gate reveal-posted through humble_action_post.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(254)
   })
 
   it('parses the store-embed wire fixtures', () => {

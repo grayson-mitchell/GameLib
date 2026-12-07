@@ -36,7 +36,7 @@
  * 94-03 started this schedule empty on a tree with no `humbleshortcuts` directory and no
  * `shortcutsResolvers.ts`, so the discovered set equalled it. The tree already held one pre-94 survivor
  * that discovery finds: `createRustLoginWindowSeam`, the Phase 91 login-window seam implementation, whose
- * eight methods call the `RUST_HUMBLE_LOGIN_*` and `RUST_HUMBLE_REVEAL_POST` channels. It is scheduled
+ * methods call the `RUST_HUMBLE_LOGIN_*` channels (it had a reveal-post method until 94-32 deleted it, D-26). It is scheduled
  * below as a relocated row; 94-04 moved the factory to `sidecar/loginSeamRegistration.ts`, repointed the
  * row and added the rows for the seam module, its install and the user agent (all deletedBy 92).
  * The planted fixtures keep each detector proven rather than vacuous (82 D-05).

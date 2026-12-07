@@ -139,16 +139,6 @@ pub(crate) fn push_login_window_event(label: &str, event: Value) {
     }
 }
 
-// ---- humble_reveal_post support (Phase 34.4.1 Plan 04, D-07/D-08, REQ-34.4.1-05) ----
-//
-// `humblePostRequest` (`backend/humble/adapter.ts`) routes its ONE write-style Humble call
-// (the reveal-key POST) through this arm under Tauri instead of Electron's `net.request`.
-// Design: open a HIDDEN, on-demand child window on the real Humble origin, run the POST from
-// the page's OWN JS `fetch()` (a genuine WKWebView network stack -- the one structurally-new
-// transport with its own real browser TLS/HTTP fingerprint), and read the result back via a
-// navigation-intercept exfil the arm itself cancels before it can resolve anywhere (Open
-// Question 1, RESEARCH.md -- discharged below).
-
 /// Builds the JS injected as an `initialization_script()` into the Tauri-managed login
 /// surface's VISIBLE builder ONLY (`humble_login_open`'s `if visible` block), deliberately
 /// WITHOUT a `#[cfg(target_os = "macos")]` gate (D-2, quick task 260822-di1). (The macOS sheet

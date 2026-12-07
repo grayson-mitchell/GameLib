@@ -61,7 +61,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::HumbleLoginTakeEvents => rpc_humble_login_take_events(args),
         RustInvokeChannel::HumbleLoginClose => rpc_humble_login_close(args, app),
         RustInvokeChannel::HumbleLoginClearCookies => rpc_humble_login_clear_cookies(args, app),
-        RustInvokeChannel::HumbleRevealPost => rpc_humble_reveal_post(args, app),
         RustInvokeChannel::HumbleLoginClearStorage => rpc_humble_login_clear_storage(args, app),
         // Humble server-action session (debug humble-library-cloudflare-403): one hidden window,
         // in-page fetch() POSTs, because Cloudflare blocks Next-Action POSTs from non-browser clients.

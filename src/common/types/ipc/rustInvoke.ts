@@ -23,7 +23,6 @@ import {
   RUST_HUMBLE_LOGIN_COOKIES_FOR_DOMAIN,
   RUST_HUMBLE_LOGIN_OPEN,
   RUST_HUMBLE_LOGIN_TAKE_EVENTS,
-  RUST_HUMBLE_REVEAL_POST,
   RUST_KEYRING_AVAILABLE,
   RUST_KEYRING_DELETE,
   RUST_KEYRING_GET,
@@ -680,13 +679,6 @@ export const rustInvokeArgs = {
   [RUST_HUMBLE_LOGIN_CLEAR_COOKIES]: z.tuple([
     label,
     z.string().meta({ title: 'domain' })
-  ]),
-  [RUST_HUMBLE_REVEAL_POST]: z.tuple([
-    z.string().meta({ title: 'origin_url' }),
-    z.string().meta({ title: 'path' }),
-    z.string().meta({ title: 'body' }),
-    z.string().nullable().meta({ title: 'csrf_token' }),
-    z.string().meta({ title: 'user_agent' })
   ]),
   [RUST_HUMBLE_LOGIN_CLEAR_STORAGE]: z.tuple([
     z.string().meta({ title: 'origin_url' }),

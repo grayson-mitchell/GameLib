@@ -9,7 +9,7 @@
 //! (`filterUserLibrary` library pages and `redeemEntitlementAction` reveal) are therefore posted
 //! from inside the app's own webview. GETs stay on the normal HTTP client.
 //!
-//! SHAPE. A SESSION, not a one-shot like `humble_reveal_post`. One hidden window is opened on a
+//! SHAPE. A SESSION, not a one-shot like the reveal post this replaced (deleted by 94-32). One hidden window is opened on a
 //! Humble page (for example `/home/library`), the open call waits for the main frame's
 //! page-load-finished event and then for the page to go quiet (an unauthenticated page finishes on
 //! www and redirects to the auth host about 0.7 s later), and then any number of POSTs run from
@@ -22,7 +22,7 @@
 //!
 //! RETURN CHANNEL. The in-page script reports through a `location.href` assignment to the
 //! non-resolvable `gamelib.invalid` host, which `on_navigation` cancels and reads (the same
-//! channel `humble_reveal_post` uses; see `REVEAL_EXFIL_HOST`). The result is JSON, UTF-8
+//! channel `humble_login_clear_storage` uses; see `REVEAL_EXFIL_HOST`). The result is JSON, UTF-8
 //! encoded and base64url-encoded, so the URL grows by about a third, not the up-to-6x that
 //! `encodeURIComponent(JSON.stringify(..))` costs on quote-dense JSON (Chromium caps a URL at
 //! 2 MB). A response over `ACTION_MAX_RESPONSE_BYTES` is reported as `response-too-large` rather
@@ -47,7 +47,7 @@ use std::time::Instant;
 /// Name this module registers with the shutdown registry while work is in flight.
 pub(crate) const ACTION_REGISTRANT: &str = "humble_action";
 
-/// Return-channel host: the same RFC 2606 `.invalid` host `humble_reveal_post` uses, so a late
+/// Return-channel host: the same RFC 2606 `.invalid` host `humble_login_clear_storage` uses, so a late
 /// cancellation can never resolve to a real resolver.
 pub(crate) const ACTION_EXFIL_HOST: &str = REVEAL_EXFIL_HOST;
 

@@ -2475,11 +2475,9 @@ fn install_os_deep_link_handler(app: &tauri::App, state: &Arc<SidecarState>) {
 /// proven the same way (a `#[test]` cannot construct a live `WebviewWindowBuilder`); the
 /// arms' actual window/cookie API calls are proven by REQ-34.4.1-12's live gate instead.
 ///
-/// Phase 34.4.1 Plan 04 / REQ-34.4.1-05 extends this module further with `reveal_post_args`
-/// and `reveal_post_script` — the pure arg-validation and script-templating logic behind the
-/// `humble_reveal_post` dispatch arm, proven the same way; the arm's actual window/eval/
-/// navigation-intercept calls are proven empirically instead, by this plan's Task 1
-/// (RESEARCH.md Open Question 1) and by `34.4.1-08`'s live gate item 4 (Open Question 2).
+/// Phase 34.4.1 Plan 04 added `reveal_post_args` and `reveal_post_script` here for the `humble_reveal_post`
+/// dispatch arm; Phase 94 plan 32 deleted that arm after the live gate proved the reveal on `humble_action`'s
+/// transport (D-26).
 ///
 /// 34.4.1 gap cycle plan 15 (F-6 BLOCKING, REQ-34.4.1-06/REQ-34.4.1-GAP-03) extends this module
 /// further with `clear_storage_args` and `clear_storage_script` — the pure arg-validation and

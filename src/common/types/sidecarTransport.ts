@@ -1962,26 +1962,9 @@ export const RUST_HUMBLE_LOGIN_CLEAR_COOKIES =
   'humble_login_clear_cookies' as const
 
 /**
- * Rust-side channel name: issue the Humble reveal-key POST from a hidden, on-demand login
- * window's own JS context (Phase 34.4.1 Plan 04, D-07/D-08, REQ-34.4.1-05). `humblePostRequest`
- * (`backend/humble/adapter.ts`) routes here under Tauri instead of Electron's `net.request` --
- * a genuine WKWebView `fetch()` is the one structurally-new transport with its own real
- * browser TLS/HTTP fingerprint (the `humble-reveal-key-fails` debug session's rounds 1-5
- * already falsified cookie/header fidelity as the cause; this channel does not re-run them).
- * Args: `[originUrl: string, path: string, body: string, csrfToken: string | null,
- * userAgent: string]`. Resolves `{ status: number, body: string }` -- a non-2xx `status` is a
- * normal, DECLARED outcome (D-07), never an error thrown by this channel itself; only a
- * structural failure (bad args, no window, a script error, or a timeout) rejects. The hidden
- * window this arm opens is per-call: opened on demand and closed on EVERY exit path (success,
- * script error, and timeout alike) -- no idle authenticated window persists between reveals
- * (D-08, the orphan-session concern Phase 34 WR-03 raised for the sidecar itself).
- */
-export const RUST_HUMBLE_REVEAL_POST = 'humble_reveal_post' as const
-
-/**
  * Rust-side channel name: origin-scoped storage clear (34.4.1 gap cycle plan 15, F-6 BLOCKING,
  * REQ-34.4.1-06/REQ-34.4.1-GAP-03). Same hidden-window + navigation-intercept-exfil template as
- * `RUST_HUMBLE_REVEAL_POST` -- clears `localStorage`, `sessionStorage`, IndexedDB, Cache Storage
+ * the reveal post deleted by 94-32 (D-26) -- clears `localStorage`, `sessionStorage`, IndexedDB, Cache Storage
  * and service-worker registrations for the loaded page's OWN origin only, scoped by construction
  * via same-origin policy rather than by a filter that could be got wrong. Args:
  * `[originUrl: string, userAgent: string]`. Resolves `{ localStorage, sessionStorage, indexedDB,
@@ -2001,7 +1984,7 @@ export const RUST_HUMBLE_LOGIN_CLEAR_STORAGE =
  * client (Node undici, curl and reqwest/rustls all get the WAF block page; Chrome and WKWebView
  * pass), so the `filterUserLibrary` library pages and the `redeemEntitlementAction` reveal must
  * be posted from inside a webview. These three channels are that op; GETs stay on the normal
- * HTTP client. They are a SESSION, not a one-shot like `RUST_HUMBLE_REVEAL_POST`: one hidden
+ * HTTP client. They are a SESSION, not a one-shot like the reveal post they replaced (deleted by 94-32, D-26): one hidden
  * window serves a whole sync, so the page load is paid once.
  *
  * `humble_action_open`: `[{ pageUrl, userAgent? }]`. Opens ONE hidden window on `pageUrl` (https,
@@ -2154,7 +2137,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_HUMBLE_LOGIN_TAKE_EVENTS,
   RUST_HUMBLE_LOGIN_CLOSE,
   RUST_HUMBLE_LOGIN_CLEAR_COOKIES,
-  RUST_HUMBLE_REVEAL_POST,
   RUST_HUMBLE_LOGIN_CLEAR_STORAGE,
   RUST_HUMBLE_ACTION_OPEN,
   RUST_HUMBLE_ACTION_POST,
