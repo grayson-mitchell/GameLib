@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.4"
 current_phase_name: Steam redundant-work and consistency tidy-up
 status: executing
-stopped_at: Completed 90.4-01-PLAN.md
-last_updated: "2026-12-07T17:26:15.347Z"
+stopped_at: Completed 90.4-02-PLAN.md
+last_updated: "2026-12-07T17:59:11.011Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 90.4 execution started
-state_head: 47843165c095a41ea973d02e87cc9a8bd433204a
+state_head: 462c10d922261354b8634d7d53a1db1e2df3da80
 progress:
   total_phases: 28
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.4 (Steam redundant-work and consistency tidy-up) — EXECUTING
-Plan: 2 of 8
+Plan: 3 of 8
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 90.4 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 82%)
@@ -727,6 +727,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 94 P36 | ~1h40m (resume) | 3 tasks | 2 files |
 | Phase 94 P37 | 1 session | 3 tasks | 5 files |
 | Phase 90.4 P01 | 35min | 3 tasks | 22 files |
+| Phase 90.4 P02 | 45 min | 2 tasks | 19 files |
 
 ## Accumulated Context
 
@@ -1745,6 +1746,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.4]: 90.4-01: the adopted watch frame clears through clear_and_push (no unwatch); the poll crate already removed its own watch entry as it emitted adopted
 - [Phase 90.4]: 90.4-01: the install tail's record-presence test is the raw stored value (pending_adoption(..).is_some()), never read_pending, so a malformed stored record is still cleared
 - [Phase 90.4]: 90.4-01: play_gate reads the adoption first and probes the Steam pid only when the reading is None; adoption/deltas.json created by this plan (quick 261206-cgk must add keys, not replace)
+- [Phase 90.4]: 90.4-02: Restart Steam now with a record probes first; a stopped Steam starts via start_steam_for_pending_record with no quit URL or wait; a failed probe reads as running
+- [Phase 90.4]: 90.4-02: item 13 pinned not changed - the joiner's re-enter rule stays; restart_probe.rs tests guard restart_now's single flights.end value
 
 ### Pending Todos
 
@@ -2196,8 +2199,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-07T17:26:04.695Z
-Stopped at: Completed 90.4-01-PLAN.md
+Last session: 2026-12-07T17:59:00.043Z
+Stopped at: Completed 90.4-02-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
