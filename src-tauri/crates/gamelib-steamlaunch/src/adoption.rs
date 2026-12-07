@@ -1143,8 +1143,8 @@ fn relaunch(ctx: &LaunchCtx, how: &Relaunch) {
 }
 
 /// Ruling 5: a game running in Steam, or a bridged session GameLib launched. The owner's `bridge_running`
-/// set first (a read that cannot be slow), then the Mac running-appId read. `true` refuses; an owner that
-/// cannot say refuses too.
+/// set first (a read that cannot be slow), then the Mac running-appId read. `true` refuses; an owner or a
+/// poll read that cannot say refuses too.
 fn game_running(ctx: &LaunchCtx, app_id: &str) -> bool {
     match ctx.owner.running_bridged_app_id() {
         Ok(0) => {}
@@ -1161,10 +1161,18 @@ fn game_running(ctx: &LaunchCtx, app_id: &str) -> bool {
             return true;
         }
     }
-    let running = ctx
-        .poll
-        .op(READ_RUNNING_APP_ID, json!({ "strict": false }))
-        .unwrap_or_else(|_| json!(0));
+    // WR-03: a failed read fails closed, like the bridged-session read above and a malformed reply below.
+    // The TS read a failure as idle; that is a deliberate delta, because Ruling 5 is to never quit Steam
+    // under a running game.
+    let running = match ctx.poll.op(READ_RUNNING_APP_ID, json!({ "strict": false })) {
+        Ok(running) => running,
+        Err(e) => {
+            log::warn!(
+                "[Steam] not restarting Steam for {app_id}: the running-app read failed ({e})"
+            );
+            return true;
+        }
+    };
     let idle = running.as_f64() == Some(0.0);
     if !idle {
         log::warn!("[Steam] not restarting Steam for {app_id}: game {running} is running");

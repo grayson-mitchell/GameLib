@@ -107,8 +107,18 @@ struct Outcome {
 
 /// Restart Steam now over the recorded case `id`, its step's spawns replaced by `spawns`.
 fn restart_now(id: &str, spawns: Vec<SpawnRecord>) -> Outcome {
+    restart_now_with(id, spawns, |_| {})
+}
+
+/// [`restart_now`] with `tweak` applied to the recorded case first (a recorded reply turned into a failure).
+fn restart_now_with(
+    id: &str,
+    spawns: Vec<SpawnRecord>,
+    tweak: impl FnOnce(&mut GoldenCase),
+) -> Outcome {
     let mut case = case(id);
     case.steps[0].spawns = spawns;
+    tweak(&mut case);
     let home = FakeHome::for_case(&case);
     for (relative, content) in &case.seed.files {
         let path = relative
@@ -229,4 +239,34 @@ fn restart_now_counts_only_consecutive_unrun_probes() {
     assert!(out.problems.is_empty(), "{:#?}", out.problems);
     assert_eq!(out.answer, "relaunched");
     assert!(!out.record_kept);
+}
+
+/// WR-03 (Phase 90.2 code review): a running-app read that FAILS refuses the restart like a game running
+/// does (Ruling 5, never quit Steam under a running game). The TS read a failure as idle; that is a
+/// deliberate delta. The recorded refusal's flight, notice and record are still asserted by the replay.
+#[test]
+fn restart_now_refuses_when_the_running_app_read_fails() {
+    let _serial = begin_test();
+    let out = restart_now_with("adoption--restart-refused-game-running", vec![], |case| {
+        // The scripted owner answers `seed.bridge.runningAppId` as its bridged-session read; the golden
+        // replay overrides it with `seed.bridge.running`. Idle here, so the poll read is the one that decides.
+        case.seed.bridge["runningAppId"] = json!(0);
+        let call = case.steps[0]
+            .rust
+            .iter_mut()
+            .find(|c| c.channel == "steampoll_read_running_app_id")
+            .expect("the recording reads the running appId");
+        call.reply = Value::Null;
+        call.reject = Some(json!("steampoll: read failed"));
+    });
+    assert!(out.problems.is_empty(), "{:#?}", out.problems);
+    assert_eq!(out.answer, "game-running");
+    assert!(out.record_kept, "a refusal keeps the pending record");
+    assert!(
+        records()
+            .iter()
+            .any(|l| l.starts_with("WARN") && l.contains("running-app read failed")),
+        "{:#?}",
+        records()
+    );
 }
