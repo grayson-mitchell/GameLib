@@ -3,7 +3,7 @@
 //!
 //! `ops`
 //!     print the op names, one per line (the ops with an app channel, then the CLI-only ones)
-//! `op <name> <json-args> --user-data <dir> [--home <dir>] [--public <dir>]`
+//! `op <name> <json-args> --user-data <dir> [--home <dir>] [--public <dir>] [--offline]`
 //!     run one op through `dispatch_sync` over a context rooted in `<dir>` (the app folder; the tools
 //!     directory is `<dir>/tools`, legendary's config lives under `<dir>/legendaryConfig/legendary`) and
 //!     print the JSON result. `<json-args>` is a JSON array of the op's arguments. An op error prints on
@@ -12,6 +12,13 @@
 //!     handed the runner host as its trailing argument, built here from this process's environment with the
 //!     home and config variables pointed at the fake profile (the crate never reads the environment); pass
 //!     the op's own arguments only. To run a stand-in binary, set `altLegendaryBin` in `<dir>/config.json`.
+//!     The engine starts online, as the app's does when its online monitor reports a connection. So an
+//!     online-gated op runs for real: the Epic status check fetches Epic's status page, `legendary_refresh`
+//!     runs `legendary list --third-party`, and `legendary_list_updateable` checks for updates. `--offline`
+//!     (no value, anywhere after `<json-args>`) starts it offline. Those ops then answer as the app does
+//!     without a connection: the refresh skips `legendary list`, the update check answers `[]`, and the
+//!     status check makes no request. It does not keep every op off the network: `legendary_install` and the
+//!     like still run legendary, which this flag is not passed to.
 //! anything else: usage on stderr (exit 64); bad input (arguments that are not a JSON array) exits 2.
 
 use std::path::PathBuf;
@@ -83,7 +90,7 @@ fn runner_host(home: &std::path::Path) -> serde_json::Value {
     serde_json::json!({ "env": env, "path": path })
 }
 
-const USAGE: &str = "usage: gamelib-legendary-cli ops\n       gamelib-legendary-cli op <name> <json-args> --user-data <dir> [--home <dir>] [--public <dir>]";
+const USAGE: &str = "usage: gamelib-legendary-cli ops\n       gamelib-legendary-cli op <name> <json-args> --user-data <dir> [--home <dir>] [--public <dir>] [--offline]";
 
 fn usage() -> ! {
     eprintln!("{USAGE}");
@@ -141,23 +148,36 @@ fn info_platform() -> InfoPlatform {
     }
 }
 
-fn run_op(args: &[String]) {
-    let [name, json_args, rest @ ..] = args else {
-        usage()
-    };
+/// What the flags of an `op` run say.
+struct CliOptions {
+    user_data: PathBuf,
+    home: PathBuf,
+    bundled_fixes: Option<PathBuf>,
+    /// `false` only with `--offline`.
+    online: bool,
+}
+
+/// Read `--user-data` (required), `--home`, `--public` and the bare `--offline` out of the arguments after
+/// `<json-args>`.
+fn parse_options(rest: &[String]) -> CliOptions {
     let user_data = PathBuf::from(flag(rest, "--user-data"));
-    let mut op_args: Vec<serde_json::Value> = match serde_json::from_str(json_args) {
-        Ok(serde_json::Value::Array(items)) => items,
-        _ => bad("<json-args> must be a JSON array"),
-    };
     let home = match opt_flag(rest, "--home") {
         Some(dir) => PathBuf::from(dir),
         None => user_data.join("home"),
     };
-    if RUNNER_OPS.contains(&name.as_str()) {
-        op_args.push(runner_host(&home));
+    let bundled_fixes = opt_flag(rest, "--public").map(|dir| PathBuf::from(dir).join("fixes"));
+    CliOptions {
+        user_data,
+        home,
+        bundled_fixes,
+        online: !rest.iter().any(|a| a == "--offline"),
     }
-    let bundled = opt_flag(rest, "--public").map(|dir| PathBuf::from(dir).join("fixes"));
+}
+
+/// The context an op runs over, rooted in the fake profile.
+fn build_ctx(options: &CliOptions) -> LegendaryCtx {
+    let user_data = options.user_data.clone();
+    let home = options.home.clone();
     // Fails closed: a headless run answers `no-relay` and never posts to the deployed relay.
     let relay_url = gamelib_knownfix::report::RELAY_URL_PENDING_SENTINEL;
     let app_version = env!("CARGO_PKG_VERSION");
@@ -178,29 +198,47 @@ fn run_op(args: &[String]) {
         Shutdown::new(),
         Arc::new(ReqwestHttp::new()),
     ));
-    let engine = Arc::new(EngineCtx::new(
-        Arc::new(StoreHost::new()),
-        Arc::new(SystemClock),
-        engine_platform(),
-        EnginePaths {
-            app_folder: user_data.clone(),
-            tools_path: tools_path.clone(),
-            user_home: home.clone(),
-            temp: user_data.join("temp"),
-            user_data: user_data.clone(),
-        },
-        Shutdown::new(),
-    ));
+    let engine = Arc::new(
+        EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            engine_platform(),
+            EnginePaths {
+                app_folder: user_data.clone(),
+                tools_path: tools_path.clone(),
+                user_home: home,
+                temp: user_data.join("temp"),
+                user_data: user_data.clone(),
+            },
+            Shutdown::new(),
+        )
+        .with_online(options.online),
+    );
     let knownfix = Arc::new(KnownFixCtx::new(
         engine.clone(),
-        bundled,
+        options.bundled_fixes.clone(),
         relay_url,
         app_version,
     ));
     let wine = Arc::new(WineCtx::new(engine.clone(), tools_path.join("runtimes")));
     let launch = Arc::new(LaunchCtx::new(engine, knownfix, wine, info));
     let paths = LegendaryPaths::derive(&user_data, &tools_path, None);
-    let ctx = LegendaryCtx::new(launch, paths, platform(), false);
+    LegendaryCtx::new(launch, paths, platform(), false)
+}
+
+fn run_op(args: &[String]) {
+    let [name, json_args, rest @ ..] = args else {
+        usage()
+    };
+    let options = parse_options(rest);
+    let mut op_args: Vec<serde_json::Value> = match serde_json::from_str(json_args) {
+        Ok(serde_json::Value::Array(items)) => items,
+        _ => bad("<json-args> must be a JSON array"),
+    };
+    if RUNNER_OPS.contains(&name.as_str()) {
+        op_args.push(runner_host(&options.home));
+    }
+    let ctx = build_ctx(&options);
     match gamelib_legendary::dispatch_sync(name, &op_args, &ctx) {
         Ok(value) => println!("{value}"),
         Err(e) => bad(&e),
@@ -224,5 +262,40 @@ fn main() {
         }
         Some("op") => run_op(&argv[1..]),
         _ => usage(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gamelib_testutil::FakeHome;
+
+    fn strings(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn the_engine_starts_online_without_the_offline_flag() {
+        let home = FakeHome::new("legendary-cli-");
+        let user_data = home.root().join("userData");
+        let rest = strings(&["--user-data", &user_data.to_string_lossy()]);
+        let options = parse_options(&rest);
+        let ctx = build_ctx(&options);
+        assert!(ctx.launch.engine.is_online());
+    }
+
+    #[test]
+    fn the_offline_flag_starts_the_engine_offline_wherever_it_sits() {
+        let home = FakeHome::new("legendary-cli-");
+        let user_data = home.root().join("userData");
+        let dir = user_data.to_string_lossy().into_owned();
+        for rest in [
+            strings(&["--user-data", &dir, "--offline"]),
+            strings(&["--offline", "--user-data", &dir]),
+        ] {
+            let options = parse_options(&rest);
+            assert_eq!(options.user_data, user_data, "{rest:?}");
+            assert!(!build_ctx(&options).launch.engine.is_online(), "{rest:?}");
+        }
     }
 }

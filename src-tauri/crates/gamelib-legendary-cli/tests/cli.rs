@@ -100,9 +100,33 @@ fn usage_errors_exit_64() {
         vec!["nonsense"],
         vec!["ops", "extra"],
         vec!["op", "legendary_is_logged_in", "[]"],
+        vec!["op", "legendary_is_logged_in", "[]", "--offline"],
         vec!["op"],
     ] {
         let out = cli().args(&args).output().unwrap();
         assert_eq!(out.status.code(), Some(64), "{args:?}");
+    }
+}
+
+#[test]
+fn the_offline_flag_is_accepted_before_or_after_user_data() {
+    let home = FakeHome::new("legendary-cli-");
+    let user_data = home.root().join("userData");
+    for before_user_data in [false, true] {
+        let mut c = cli();
+        c.args(["op", "legendary_is_logged_in", "[]"]);
+        if before_user_data {
+            c.arg("--offline").arg("--user-data").arg(&user_data);
+        } else {
+            c.arg("--user-data").arg(&user_data).arg("--offline");
+        }
+        let out = c.output().unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(String::from_utf8(out.stdout).unwrap().trim(), "false");
     }
 }
