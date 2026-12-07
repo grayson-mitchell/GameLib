@@ -164,6 +164,9 @@ pub fn estimate_bridge_update(
 /// `estimateBridgeUpdate`: the `SteamUpdateEstimate` (`{ targetBuild, downloadBytes, peakBytes,
 /// oldManifestAvailable, computedAt }`), recorded through the owner, or `{ error }`. `cancel` is the
 /// caller's abort (the TS `opts.signal`); `new_id` names the summary job (`summary-<appId>-<id>`).
+///
+/// A caller that also needs where the install lives uses [`estimate_bridge_update_resolved`], which
+/// answers the context the estimate resolved instead of making the caller resolve it again.
 pub fn estimate_bridge_update_with(
     ctx: &InstallCtx,
     settings: &UpdateSettings,
@@ -171,16 +174,30 @@ pub fn estimate_bridge_update_with(
     cancel: &CancelToken,
     new_id: &dyn Fn() -> String,
 ) -> Value {
+    estimate_bridge_update_resolved(ctx, settings, args, cancel, new_id).0
+}
+
+/// [`estimate_bridge_update_with`] that also answers the [`BridgeUpdateContext`] the estimate resolved
+/// (`None` when it never got that far: an invalid app id, or no readable bridge install). The size
+/// click uses it to read the free-space figure from the directory the estimate itself used, so the
+/// bridge install is resolved once per click and cannot change between the estimate and the probe.
+pub fn estimate_bridge_update_resolved(
+    ctx: &InstallCtx,
+    settings: &UpdateSettings,
+    args: &EstimateArgs,
+    cancel: &CancelToken,
+    new_id: &dyn Fn() -> String,
+) -> (Value, Option<BridgeUpdateContext>) {
     let app_id = args.app_id.as_str();
     let timeout_ms = args.timeout_ms.unwrap_or(ESTIMATE_TIMEOUT_MS);
     let deadline = ctx.clock.now_ms().saturating_add(timeout_ms);
     let quit = cancel.clone();
     let _watch = ShutdownWatch::start_with(ctx, "update estimate", app_id, move || quit.cancel());
 
-    let mut held: Option<crate::install::LeaseGuard> = None;
-    let out = run(ctx, settings, args, cancel, new_id, deadline, &mut held);
-    drop(held);
-    match out {
+    let mut kept = Kept::default();
+    let out = run(ctx, settings, args, cancel, new_id, deadline, &mut kept);
+    drop(kept.lease);
+    let answer = match out {
         Ok(answer) => answer,
         Err(Stop::TimedOut) => {
             log::warn!("estimateBridgeUpdate: appId {app_id} timed out after {timeout_ms} ms");
@@ -196,7 +213,8 @@ pub fn estimate_bridge_update_with(
             log::warn!("estimateBridgeUpdate: appId {app_id} failed: {message}");
             json!({ "error": message })
         }
-    }
+    };
+    (answer, kept.context)
 }
 
 /// The size error for a refused signed-in acquire. The session policy's refusal word (`not-signed-in`,
@@ -222,6 +240,14 @@ fn refusal_text(refusal: &str) -> (&'static str, &'static str) {
     }
 }
 
+/// What [`run`] hands back besides its answer, so the caller still has them when it stops early: the
+/// signed-in lease (released on drop, whatever the outcome) and the bridge context it resolved.
+#[derive(Default)]
+struct Kept {
+    lease: Option<crate::install::LeaseGuard>,
+    context: Option<BridgeUpdateContext>,
+}
+
 /// The TS `try` body. An early `{ error }` the TS returned (no context, no sign-in, a summary error) is
 /// an `Ok`; a throw is an `Err`, read as a timeout when the bound has passed by then.
 fn run(
@@ -231,7 +257,7 @@ fn run(
     cancel: &CancelToken,
     new_id: &dyn Fn() -> String,
     deadline: u64,
-    held: &mut Option<crate::install::LeaseGuard>,
+    kept: &mut Kept,
 ) -> Result<Value, Stop> {
     let app_id = args.app_id.as_str();
     let timed_out = || ctx.clock.now_ms() >= deadline;
@@ -255,6 +281,7 @@ fn run(
         Ok(found) => found,
         Err(error) => return Ok(json!({ "error": error })),
     };
+    kept.context = Some(context.clone());
     checkpoint()?;
     // The reason stays `user-install` for attended and unattended runs alike.
     let acquired = ctx.cm.acquire("user-install", Some(app_id));
@@ -267,7 +294,7 @@ fn run(
         }
         (Acquired::Granted { .. }, None) => return Err(Stop::Failed("no lease".to_string())),
     };
-    *held = Some(crate::install::LeaseGuard::new(
+    kept.lease = Some(crate::install::LeaseGuard::new(
         ctx.cm.clone(),
         lease.lease_id,
     ));
