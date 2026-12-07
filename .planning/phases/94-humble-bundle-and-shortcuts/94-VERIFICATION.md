@@ -104,7 +104,7 @@ covered_files:
   - "src/frontend/screens/Humble/Keys/__tests__/index.test.tsx"
   - "src/frontend/screens/Humble/Keys/index.css"
   - "src/frontend/screens/Humble/Keys/index.tsx"
-covered_digest: "v4:sha256:4344582d35b3ee271d00deb2b78d0ca85e5a0feaad9503f0b6a15e82d553a5e8"
+covered_digest: "v4:sha256:af8302a8de9dafeaa37210a2b58c876838122c9f5f19f1dc76cd8f2a1e9c9d13"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
