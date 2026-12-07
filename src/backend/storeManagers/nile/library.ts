@@ -69,7 +69,7 @@ export default class NileLibraryManager implements LibraryManager {
    * metadata (none when it is not installed). Shared by `loadGamesInAccount` and `installState`, so
    * what `installState` writes is what the next `refresh()` would build.
    */
-  private installFieldsFor(
+  private nileInstallFields(
     info: NileInstallMetadataInfo | undefined
   ): Pick<NileGameInfo, 'install' | 'is_installed'> {
     return {
@@ -113,7 +113,7 @@ export default class NileLibraryManager implements LibraryManager {
         iconUrl
       } = productDetail
 
-      const { install, is_installed } = this.installFieldsFor(
+      const { install, is_installed } = this.nileInstallFields(
         this.installedGames.get(product.id)
       )
       // Create save folder name like nile
@@ -574,7 +574,7 @@ export default class NileLibraryManager implements LibraryManager {
    * first `refresh()` ends, and writing it would shrink the stored list.
    */
   private syncEntryInstallFields(appName: string) {
-    const fields = this.installFieldsFor(this.installedGames.get(appName))
+    const fields = this.nileInstallFields(this.installedGames.get(appName))
 
     const inMemory = this.library.get(appName)
     if (inMemory) this.library.set(appName, { ...inMemory, ...fields })
