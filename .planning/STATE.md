@@ -6,10 +6,10 @@ current_phase: 94
 current_phase_name: Humble Bundle and shortcuts
 status: executing
 stopped_at: Completed 94-27-PLAN.md
-last_updated: "2026-12-06T21:49:44.348Z"
+last_updated: "2026-12-07T00:01:16.359Z"
 last_activity: 2026-12-07
 last_activity_desc: Phase 94 execution started
-state_head: 419dd05c245cdb0dabb58670af0b32805337162a
+state_head: c0ceb999654d19782fb5d0ffa922b87e7edf7261
 progress:
   total_phases: 28
   completed_phases: 23
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 Phase: 94 (Humble Bundle and shortcuts) — EXECUTING
 Plan: 29 of 32
 Status: Ready to execute
-Last activity: 2026-12-07 — Phase 94 execution started
+Last activity: 2026-12-07 - Completed quick task 261207-hqh: Fix Amazon GamePage not refetching after install: watch amazon.library
 Progress: [███████████████████░] 334/344 plans ([████████░░] 82%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1979,6 +1979,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 202 | Fold the duplicate u6z/cn6 version-change double-refresh test blocks into one | 2026-12-06 | 1821f9783 | — | — |
 | 261206-shw | Launch without Steam follows a Paradox Launcher hand-off outside the install folder (Stellaris); no false needs-Steam notice | 2026-12-06 | ad2701c50 | — | [261206-shw-launch-without-steam-follow-a-launcher-h](./quick/261206-shw-launch-without-steam-follow-a-launcher-h/) |
 | 261206-ta1 | Drop the retired discordRPC setting key from the settings type and schemas | 2026-12-06 | 2844255e8 | — | [261206-ta1-drop-the-retired-discordrpc-setting-key-](./quick/261206-ta1-drop-the-retired-discordrpc-setting-key-/) |
+| 261207-hqh | Fix Amazon GamePage not refetching after install: watch amazon.library | 2026-12-07 | c0ceb9996 | — | [261207-hqh-fix-amazon-gamepage-not-refetching-after](./quick/261207-hqh-fix-amazon-gamepage-not-refetching-after/) |
 
 ## Deferred Items
 
