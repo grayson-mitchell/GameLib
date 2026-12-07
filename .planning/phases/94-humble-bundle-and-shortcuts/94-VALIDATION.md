@@ -310,7 +310,7 @@ extracted from the app tar. Nothing installed or launched. Note the `0.15.2` bui
 The Phase 94 build also reports `flags=0x10000(runtime)`, `Format=app bundle with Mach-O thin (arm64)`, `Timestamp=7 Dec 2026 at 3:31:07 PM`. This Mac currently has
 `/Applications/GameLib.app` at `0.15.1` (CDHash `b80ca4a21ae22228ba4dd1f4727948047dc27445`); for 94-32 the base `v0.13.0` must be installed with Humble signed in first, then the 94 build installed over it.
 
-Gate: run by 94-32 on 2026-12-07, 4 of 5 items pass, item 1 issue (the first Sync after the upgrade redirected off origin; see `## Live gate (94-32)`)
+Gate: run by 94-32 on 2026-12-07, 4 of 5 items pass, item 1 issue (the first Sync after the upgrade redirected off origin; see `## Live gate (94-32)`); re-run by 94-37 on 2026-12-08: item 6 pass, branch (a), jar premise met (the vault-only session surfaced as expired with the Keys screen's Reconnect warning, keys returned after reconnecting)
 
 ### Re-run build (94-36)
 
@@ -364,7 +364,7 @@ The re-run build reports `flags=0x10000(runtime)`, `Format=app bundle with Mach-
 
 Re-run head: 69fa1db29b94848fdcecf45a2961d23fb8bca428
 
-Re-run gate: pending (owed by 94-37)
+Re-run gate: run by 94-37 on 2026-12-08, item 6 pass
 
 ## Live gate (94-32)
 

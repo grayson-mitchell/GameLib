@@ -1,5 +1,5 @@
 ---
-status: partial
+status: complete
 phase: 94-humble-bundle-and-shortcuts
 source: [94-CONTEXT.md D-08 D-09 D-10 D-11 D-23 D-26 D-29]
 authored_by: 94-01
@@ -7,7 +7,7 @@ run_by: 94-32
 amended_by: 94-36
 rerun_by: 94-37
 started: 2026-12-07T04:10:00Z
-updated: 2026-12-07T09:50:00Z
+updated: 2026-12-07T17:19:00Z
 ---
 
 This is the live macOS gate contract for SVC-04 and SVC-05. SVC-04 asks that Humble key handling (account sign-in and
@@ -172,7 +172,7 @@ result: pass — launch 1, `gamelib-launch-1.log` (18:24:50). N3 = Deus Ex: Huma
 
 ### 6. Humble account on the upgraded build, re-run after the CR-01 fix
 expected: The re-run build (signed, from `### Re-run build (94-36)`) is installed over the signed v0.13.0 base (matching identities) after the R-steps below, with the jar premise met (R2's cookie census after side reads `matched=0` with no census warning) and the R1 and R3 jar-file counts recorded; zero SecurityAgent events for a GameLib process in `keychain-1.log` (the no-prompt half, for `humble-session`); EITHER (a) the session is surfaced as expired within the first launch: the `Humble Bundle session expired` notice with Reconnect appears, the Keys screen shows `Your Humble Bundle sign-in expired` with a Reconnect button and no silent empty list, `gamelib.log` holds `[signInProbe] humble verdict=latched` or `Humble session expired (sync): latched`, and every redirect line ends `(landed host: <host>)` with no path or query; then Reconnect shows the sign-in form, signing in and one Refresh log `Humble sync finished:` with `denied=0 expired=0`, every `humble_action_post: status=` pair is 200 with bytes in the thousands (`status=403 bytes=4550` absent), the keys are listed and the expired warning is gone; OR (b) no redirect line at all, and the first Refresh alone meets the same sync expectations: branch (b) scores the sync half only, the expiry half is untested live (the 94-33 Rust tests are its only evidence), and it does not close the CR-01 todo; then, in both branches, disconnect from the Login screen keeps the seven user-state files byte-equal to their record taken just before it and wipes `humble_library`; the result names the branch observed as the literal `branch (a)` or `branch (b)` (a branch (b) pass carries the words `sync half only, expiry half untested live`) and the jar premise as `jar premise: met` or `jar premise: not met (<what>)` with the R1 and R3 counts; no key is revealed; a dev or unsigned build scores this item blocked.
-result: pending
+result: pass — launch 1 (2026-12-08 06:02 local, 2026-12-07T17:02:15Z delimiter), `gamelib-launch-1.log` and `.old`, `r6-gamelib.log`, `r7-gamelib.log`, `keychain-1.log` (22332 lines), `r2-gamelib.log`, `r3-gamelib.log`, `preexisting-gamelib.log` and `.old`, `p3/`, `baseline.txt`, `p4-before-disconnect.txt`, `p4-after-disconnect.txt`, `shell-pid-1.txt`, `closing-inventory.txt`, `listings-after.txt`, `notes.log`; branch (a); jar premise: met (R1 jar-file count 23, above 0, so the file check is not blind; R2 census before(total=62, matched=21) after(total=41, matched=0), cleared 21, 0 census discrepancy and 0 incomplete warnings, jar count after 0; R3 jar-file count 8, the base build's login window wrote Humble cookies into the shared jar, recorded and the log decided the branch). Build: 0.15.3 installed by `ditto` from a tar whose sha256 matches 94-VALIDATION.md (c323d66e...2892), CDHash c23abdf2ef47..., TeamIdentifier S7U223QWXJ, spctl accepted (Notarized Developer ID), `codesign --verify --deep --strict` OK; the base v0.13.0 was installed with its tar hash and codesign verified, its Sync at 05:45:26 local logged `library fetch access_denied` and its Keys screen was empty, P8 `humble-session` found and `humble-csrf` absent; the launch was at 06:02, past the 06:01:26 end of the 15-minute cooldown. No Keychain prompt: 0 SecurityAgent events naming GameLib in `keychain-1.log` (1 SecurityAgent line in total, not GameLib) and the operator saw no dialog. Branch (a) on the first launch: exactly one instance, 2 redirect lines, each `redirected off its origin (landed host: auth.humblebundle.com)` with nothing after the host, `[signInProbe] humble verdict=latched` 1, `[signInProbe] humble outcome=expired` 1, `Humble session expired (sync): unchanged` 1 (the probe had already latched it), opens 0; the operator saw the `Humble Bundle session expired` notice with Reconnect, the Keys screen showing `Your Humble Bundle sign-in expired` with Reconnect and no keys listed (the prompt was shown, so not a silent empty list), and no Keychain or password dialog. After Reconnect, sign-in and one Refresh: `Humble sync finished: libraryItems=47 committed=47/47 ok=47 schema_error=0 denied=0 expired=0 transient=0 zeroKeyOrders=9 keysCached=38`, 10 `humble_action_post: status=200` pairs (bytes 2550, 5044, 6493, 6589, 6623, 6847, 7213, 7224, 7280, 7302; `status=403 bytes=4550` 0), keys listed and the expired warning gone. Disconnect: SEVEN-FILES-EQUAL (the 7 user-state `humble_*` files byte-identical to `p4-before-disconnect.txt`; `humble_store/config.json` lost only the session keys `isLoggedIn`, `expired` and `encryptionDegraded`, which is the disconnect), `humble_library` 0 entries; the operator signed in again and the account was left connected. No key revealed, redeemed or marked. Redaction: key-shaped pattern hits all benign (the literal `SEVEN-FILES-EQUAL`, `[BLANKPROBE-MARK] ROOT-EMPTIED` diagnostic tags, 18204 hardware UUIDs and 1 non-key token in the Keychain stream), machine-name hits 0; listings before and after hold the same entries. Outside the item's scoring, the operator found the global `Humble Bundle session expired` toast redundant beside the Keys and Library banners and decided to drop it (a todo is filed).
 
 ## Run order
 
@@ -232,9 +232,9 @@ to 5 is re-run, and no key is revealed (the two Humble test games stay unreveale
 ## Summary
 
 total: 6
-passed: 4
+passed: 5
 issues: 1
-pending: 1
+pending: 0
 skipped: 0
 blocked: 0
 
@@ -528,6 +528,15 @@ Run by 94-32 on 2026-12-07 (17:08 to 18:35 local) from `/tmp/gamelib-gate-94-202
 ### Re-run record (94-37)
 
 - Task 1 build-head check, 2026-12-08, head `69fa1db29b94` (the `Re-run head:` line of 94-VALIDATION.md; release/v0.15.3 bump commit, parent the pushed main head): 94-33 commit is an ancestor yes, 94-34 commit is an ancestor yes, 94-35 commit is an ancestor yes; at that head (`git grep` against the commit, not the working tree) `landed host:` in `humble_action.rs` yes, `fn flag_expired_and_push` in `probe.rs` yes, `open_session(ctx, LIBRARY_PATH)` in `probe.rs` yes, `humbleExpiredBanner` in `Keys/index.tsx` yes, `fn sh_single_quote` in `mac.rs` yes. All eight yes: the build under test carries the gap-closure changes.
+- Item 6 run, 2026-12-08 (local 05:39 to 06:17), by 94-37 with the operator, on the signed 0.15.3 re-run build installed over the signed v0.13.0 base, from `/tmp/gamelib-gate-94-2026-12-07T16:39:25Z` (never committed). Scored `pass`, `branch (a)`, `jar premise: met`: the vault-only session redirected the hidden webview to `auth.humblebundle.com`, the probe latched it, the expired notice and the Keys screen's Reconnect warning appeared on the first launch, and Reconnect, sign-in and one Refresh brought 47 library items and 38 cached keys back with `denied=0 expired=0`.
+- Deviations from the contract and the runbook, recorded here and not scored as defects:
+  - The orchestrator ran the command-side steps (P2, the jar-file counts, installs, log counts, the seven-file record) and the operator drove the app and reported the screens.
+  - The Keychain evidence is a live capture this time: `keychain-1.log` (22332 lines, started at launch) holds 0 SecurityAgent events naming GameLib, unlike item 1's `log show` substitute. No screen recording was made.
+  - R3's third jar-file count was 8, above the 0 R2 left: the base build's login window wrote Humble cookies into the shared jar. The jar premise was set at R2 (after side `matched=0`) before the base installed; the launch log, not the count, decided the branch, and branch (a) followed.
+  - The seven-file comparison reported a `humble_store/config.json` diff beyond the seven files; it is the disconnect removing the session keys `isLoggedIn`, `expired` and `encryptionDegraded`, as expected, and the seven user-state files are byte-identical.
+  - The `humble_action_post` byte list has 7213 where item 1's list has 7176; both are in the thousands and all are status 200.
+  - The operator decided, outside item 6's scoring, to drop the global `Humble Bundle session expired` toast: the Keys and Library banners and the Login tile cover each Humble surface, so the toast duplicates them. Filed as the pending todo `2026-12-08-remove-the-humble-session-expired-toast-rely-on-the-per-screen-banners.md`; no code changed here.
+- Truth hand-off (for /gsd-verify-work 94): the 94-VERIFICATION.md gap truth's clause `sees their keys sync without re-signing in` is superseded by the behaviour the user scoped for CR-01 and this run measured (a Humble session the sync cannot use is surfaced as signed out with a Reconnect prompt on the Keys screen; keys return after reconnect); the verify-work or verifier pass must reword that truth before it judges the gap. Live evidence from item 6, `branch (a)` with `jar premise: met`: the reworded truth in full, on launch 1 of the 0.15.3 re-run build over v0.13.0 (2 redirect lines each ending `(landed host: auth.humblebundle.com)`, `[signInProbe] humble verdict=latched`, the expired notice and the Keys screen's Reconnect warning, no silent empty list, then after Reconnect and one Refresh `denied=0 expired=0`, 10 posts all status 200 and the keys listed). The `## Gaps` entry for test 1 is left as it is for `/gsd-verify-work 94` to reconcile.
 
 ## Gaps
 
