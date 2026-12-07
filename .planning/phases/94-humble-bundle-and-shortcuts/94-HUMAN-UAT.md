@@ -7,7 +7,7 @@ run_by: 94-32
 amended_by: 94-36
 rerun_by: 94-37
 started: 2026-12-07T04:10:00Z
-updated: 2026-12-07T17:19:00Z
+updated: 2026-12-07T18:03:08.135Z
 ---
 
 This is the live macOS gate contract for SVC-04 and SVC-05. SVC-04 asks that Humble key handling (account sign-in and
@@ -540,8 +540,9 @@ Run by 94-32 on 2026-12-07 (17:08 to 18:35 local) from `/tmp/gamelib-gate-94-202
 
 ## Gaps
 
-- truth: "On the signed Phase 94 build installed over v0.13.0, the first Sync after the upgrade completes with the library fetched and keys shown (denied=0 expired=0, every post status=200)."
-  status: failed
+- gap_id: G-94-1
+  truth: "On the signed Phase 94 build installed over v0.13.0, the first Sync after the upgrade completes with the library fetched and keys shown (denied=0 expired=0, every post status=200)."
+  status: resolved
   reason: "Item 1 measured opens 0, redirects 2, posts 0, library 0 and no keys shown after the upgrade: the Keys screen was silently empty and nothing told the operator the session was unusable."
   severity: major
   test: 1
@@ -553,3 +554,5 @@ Run by 94-32 on 2026-12-07 (17:08 to 18:35 local) from `/tmp/gamelib-gate-94-202
     - src-tauri/src/login_window/humble_action.rs
   missing: []
   debug_session: ""
+  resolved_by: 94-33-PLAN.md
+  resolved_at: 2026-12-08
