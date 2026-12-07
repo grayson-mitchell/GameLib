@@ -1,18 +1,30 @@
 //! The session probe, the health check, user details and `is_logged_in` (D-17).
 //!
 //! `probe_session` reads the stored session ONCE through the three-state read under a never-secret
-//! trigger label and decides from `session-status`. It writes nothing and pushes nothing: applying the
-//! verdict is `sign_in::apply_verdict`'s. It never reads the CSRF slot and never opens a window (a
-//! boot-time probe must not): the CSRF backfill stays in [`check_health_and_flag_expiry`].
+//! trigger label and decides from `session-status` (the vault stage). It writes nothing and pushes
+//! nothing: applying the verdict is `sign_in::apply_verdict`'s. It never reads the CSRF slot and never
+//! opens a login window (a boot-time probe must not): the CSRF backfill stays in
+//! [`check_health_and_flag_expiry`].
 //!
-//! Only an anonymous (or ended) session is `expired`. An unreadable read is never evidence of absence,
-//! and an absent slot behind a connected flag is not proof of expiry either, so both are `unknown` and
-//! no request is made. A failed request, a 403 and an unrecognised answer are `unknown` too.
+//! A healthy vault is not a usable session (CR-01): the sync's server-action posts run in the hidden
+//! webview, which reads the WebView jar, not the vault. After a healthy vault verdict the probe opens one
+//! hidden action session on the sync's own page and lets that answer decide: a signed-out open is
+//! `expired`, an opened session is `healthy`, and an open that could not be measured is `unknown`. The
+//! open is bounded by the shell's page timeout and settle window, cancelled by the shutdown token inside
+//! `open_session`, closed on every path by its guard, and capped by the shell's two-session limit.
+//!
+//! Only an anonymous (or ended) session, or a signed-out action page, is `expired`. An unreadable read is
+//! never evidence of absence, and an absent slot behind a connected flag is not proof of expiry either,
+//! so both are `unknown` and no request is made. A failed request, a 403, an unrecognised answer and a
+//! transient action-path failure are `unknown` too.
 
 use serde_json::{json, Value};
 
 use super::sign_in::{push_auth_state, VerdictResult};
 use super::HUMBLE_COOKIE_HOST;
+use crate::action::ActionError;
+use crate::adapter::action_error_word;
+use crate::adapter::library_action::{is_signed_out, open_session, LIBRARY_PATH};
 use crate::adapter::session::{session_status_of, SessionStatus, HUMBLE_BASE_URL};
 use crate::ctx::HumbleCtx;
 use crate::secrets::{HumbleSlot, SecretRead};
@@ -64,7 +76,8 @@ impl ProbeTrigger {
     }
 }
 
-/// `probeSession`: the three-state outcome, never an error.
+/// `probeSession`: the three-state outcome, never an error. The vault stage reads `session-status`; a
+/// healthy answer is then confirmed on the action path the sync uses ([`action_path_outcome`]).
 pub async fn probe_session(ctx: &HumbleCtx, trigger: ProbeTrigger) -> ProbeOutcome {
     let cookie = match ctx
         .secrets
@@ -79,11 +92,39 @@ pub async fn probe_session(ctx: &HumbleCtx, trigger: ProbeTrigger) -> ProbeOutco
     }
     match session_status_of(ctx, &cookie).await {
         Ok(SessionStatus::Anonymous | SessionStatus::Expired) => ProbeOutcome::Expired,
-        Ok(SessionStatus::Authenticated) => ProbeOutcome::Healthy,
+        Ok(SessionStatus::Authenticated) => action_path_outcome(ctx).await,
         Ok(SessionStatus::Unknown) => ProbeOutcome::Unknown,
         Err(_) => {
             // A transient failure (an offline start): health is unknown. A word only, never the cookie.
             ctx.warn("Humble sign-in probe failed (transient, health unknown)");
+            ProbeOutcome::Unknown
+        }
+    }
+}
+
+/// The second stage of the probe: opens one action session on `/home/library` (the same open the sync
+/// makes, so the probe measures the sync's own path and the WebView jar it reads) and maps the answer.
+/// The session is closed at once, by its guard.
+///
+/// Only a signed-out open reads `expired`. A context with no webview (`Unavailable`: a headless run) keeps
+/// the vault verdict. Any other failure is transient and reads `unknown`, which never latches and never
+/// clears a flag (T-94-79). Words only are logged, never a URL or a cookie.
+async fn action_path_outcome(ctx: &HumbleCtx) -> ProbeOutcome {
+    match open_session(ctx, LIBRARY_PATH).await {
+        Ok(guard) => {
+            drop(guard);
+            ProbeOutcome::Healthy
+        }
+        Err(e) if is_signed_out(&e) => {
+            ctx.warn("Humble sign-in probe: the action path is signed out, health expired");
+            ProbeOutcome::Expired
+        }
+        Err(ActionError::Unavailable) => ProbeOutcome::Healthy,
+        Err(e) => {
+            ctx.warn(&format!(
+                "Humble sign-in probe: the action path could not be measured ({}), health unknown",
+                action_error_word(&e)
+            ));
             ProbeOutcome::Unknown
         }
     }
