@@ -44,7 +44,7 @@ use gamelib_humble::library::sync::{run_app_id_pass, sync_with, AppIdPass, SyncH
 use gamelib_humble::secrets::{HumbleSecretSource, HumbleSlot};
 use gamelib_humble::stores::{load_config, set_config_flag, set_username, ConfigFlag, HumbleStore};
 use gamelib_humble::sync_fence::SyncFence;
-use gamelib_humble::user::sign_in::auth_state_value;
+use gamelib_humble::user::sign_in::{auth_state_value, note_signed_in};
 use gamelib_store::host::StoreHost;
 use gamelib_store::json::{Json, Obj};
 use gamelib_store::table::row_for_key;
@@ -889,6 +889,125 @@ async fn a_signed_in_sync_redirected_off_origin_flags_the_session_expired_and_pu
     rig.replay.finish().expect("the discovery GETs were made");
     rig.action.finish().expect("no post was made");
     assert_no_secret_in(&rig, id);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_signed_in_reveal_answered_401_rolls_back_flags_expired_and_pushes() {
+    // CR-01 (reveal): a 401 on the post is a definitive failure, rolled back exactly as the golden records,
+    // and the session it found unusable is flagged and pushed. Nothing is retried or re-posted.
+    let id = "reveal-401-is-a-definitive-failure";
+    let case = golden(id);
+    let mut rig = Rig::over(id, true, &[]);
+    seed_signed_in(&rig);
+    assert_eq!(rig.sync().await, SyncStatus::Ok);
+    rig.emitter.take();
+    let args = case["calls"][1]["args"].as_array().unwrap().clone();
+    let got = dispatch(
+        "humble_reveal_key",
+        &[json!({ "gamekey": args[0], "machineName": args[1] })],
+        &rig.ctx,
+    )
+    .await
+    .expect("the reveal answers");
+    assert_eq!(got, case["calls"][1]["result"]);
+    assert_eq!(
+        rig.emitter.take(),
+        vec![json!({
+            "channel": "humbleAuthState",
+            "payload": auth_state_value(Some(TEST_USER), true),
+        })],
+        "one humbleAuthState and no other event"
+    );
+    assert_eq!(
+        load_config(&rig.ctx).ok().and_then(|c| c.expired),
+        Some(true)
+    );
+    // The write-ahead stamp is rolled back to the golden's bytes, and the other files are unchanged.
+    for (rel, file) in case["stateAfter"].as_object().unwrap() {
+        assert_eq!(
+            rig.file(rel).as_deref(),
+            file["utf8"].as_str(),
+            "{rel} bytes"
+        );
+    }
+    rig.replay.finish().expect("the recorded GETs were made");
+    rig.action
+        .finish()
+        .expect("the recorded post was made once");
+    assert_eq!(rig.action.opens(), rig.action.closes());
+    assert_no_secret_in(&rig, id);
+}
+
+/// A transport that lands a sign-in at the open, as one arriving while the hidden page loads would, then
+/// answers the redirect: the verdict about the old session must not touch the fresh one.
+struct SignInOnOpen {
+    /// A clone of the rig's context: it shares the sign-in epoch with the one the sync runs on.
+    ctx: HumbleCtx,
+}
+
+impl HumbleActionTransport for SignInOnOpen {
+    fn open(&self, _page_url: String) -> ActionFuture<'_, ActionOpened> {
+        Box::pin(async move {
+            note_signed_in(&self.ctx);
+            Err(ActionError::Redirected {
+                host: "auth.humblebundle.com".to_string(),
+            })
+        })
+    }
+    fn post(&self, _post: ActionPost) -> ActionFuture<'_, ActionReply> {
+        Box::pin(async { Err(ActionError::NoSession) })
+    }
+    fn close(&self, _session_id: &str) -> bool {
+        false
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sign_in_that_lands_during_the_sync_leaves_the_fresh_session_unflagged() {
+    let id = "sync-session-expired-by-a-redirect-to-the-auth-host";
+    let mut rig = Rig::over(id, true, &["4"]);
+    seed_signed_in(&rig);
+    rig.ctx = rig.ctx.clone().with_action(Arc::new(SignInOnOpen {
+        ctx: rig.ctx.clone(),
+    }));
+    assert_eq!(rig.sync().await, SyncStatus::Failed);
+    assert_eq!(
+        load_config(&rig.ctx).ok().and_then(|c| c.expired),
+        None,
+        "the fresh session is not flagged"
+    );
+    let (auth, _) = split_auth_state(rig.emitter.take());
+    assert!(auth.is_empty(), "no humbleAuthState: {auth:?}");
+    let log = rig.log.0.lock().unwrap();
+    assert!(
+        log.iter()
+            .any(|line| line == "info Humble session expired (sync): stale"),
+        "the stale verdict is logged: {log:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_already_latched_session_is_not_written_or_pushed_again() {
+    let id = "sync-session-expired-by-a-redirect-to-the-auth-host";
+    let mut rig = Rig::over(id, true, &["4"]);
+    rig.action.script_open(ActionError::Redirected {
+        host: "auth.humblebundle.com".to_string(),
+    });
+    seed_signed_in(&rig);
+    set_config_flag(&rig.ctx, ConfigFlag::Expired, true).expect("latches");
+    let before = rig.file("humble_store/config.json").expect("the config");
+    assert_eq!(rig.sync().await, SyncStatus::Failed);
+    assert_eq!(
+        rig.file("humble_store/config.json").as_deref(),
+        Some(before.as_str()),
+        "no config byte changed"
+    );
+    let (auth, _) = split_auth_state(rig.emitter.take());
+    assert!(auth.is_empty(), "no second push: {auth:?}");
+    let log = rig.log.0.lock().unwrap();
+    assert!(log
+        .iter()
+        .any(|line| line == "info Humble session expired (sync): unchanged"));
 }
 
 #[tokio::test(start_paused = true)]
