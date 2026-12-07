@@ -40,12 +40,6 @@ jest.mock('../../../bottle', () => ({
 jest.mock('../../../bridgeBottle', () => ({
   resolveBridgeBottleName: (a: string) => `GameLibSteamBridge-${a}`
 }))
-jest.mock('../../../depot', () => ({
-  downloadSelectedDepotFiles: jest.fn(),
-  normalizeDepotPath: (p: string) => p,
-  resolveContainedPath: (r: string, f: string) => join(r, f),
-  sha1File: jest.fn()
-}))
 
 import { removeTcpBridgeArtifacts, restoreDrmOriginals } from '../drmRestore'
 

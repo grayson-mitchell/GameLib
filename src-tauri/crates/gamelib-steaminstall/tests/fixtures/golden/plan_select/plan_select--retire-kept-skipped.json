@@ -1,0 +1,61 @@
+{
+  "family": "plan_select",
+  "case": "plan_select--retire-kept-skipped",
+  "tag": "update-badge",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "decideRetirement",
+      "input": {
+        "appId": "10",
+        "oldGidByDepot": [
+          [
+            "12",
+            "9000000000000000012"
+          ]
+        ],
+        "refs": {
+          "depots": [
+            {
+              "depotId": "11"
+            }
+          ],
+          "skippedDepots": [
+            "12"
+          ],
+          "branchDepotIds": [
+            "11"
+          ],
+          "fetchedDlcAppIds": [],
+          "branchDepotListComplete": true
+        },
+        "acfDlcOwner": []
+      },
+      "result": {
+        "retire": [],
+        "kept": [
+          {
+            "depotId": "12",
+            "reason": "skipped"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

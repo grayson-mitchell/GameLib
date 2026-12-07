@@ -26,7 +26,7 @@
  *
  * Phase 94 plan 24 deleted the two production call sites this shim was written for (the TypeScript
  * shortcuts service moved to Rust); the host `imageTools` service still wraps it until Phase 98, and
- * the macOS icon geometry oracle (`testUtils/shortcutsIconGeometry`) still drives it. They were, cited
+ * it drove the macOS icon geometry oracle until that oracle's goldens were recorded (quick 261206-d5u). They were, cited
  * here so a future reader can find the history without re-deriving the trace:
  *   - `shortcuts.ts:259` `nativeImage.createFromBuffer(iconBuffer)` — the macOS `.app` shortcut's
  *     `convertPngToICNS` chain, previously dead for EVERY macOS game (F-34.5-G6-07).
@@ -43,6 +43,8 @@
  * — only `width`/`height` affect the sips invocation. `convertPngToICNS` always passes
  * `{x: 0, y: 0}`, so this divergence is unobservable for the one production caller today; a
  * future caller passing a non-zero origin needs to find this comment before relying on it.
+ * `-c` also pads an image smaller than the box with opaque black, centred, measured 2026-12-06 by the
+ * icon_geometry goldens.
  */
 
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

@@ -2,8 +2,16 @@ import { InstallResult } from 'common/types/game_manager'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { SteamStoresDeps } from './library/installRoot'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
-import { RUST_STEAMPOLL_NATIVE_IN_FLIGHT } from 'common/types/sidecarTransport'
-import { invokeSteamPoll } from './pollRust/rustSteamPoll'
+import { createBottleSettles, type BottleSettles } from './bridgeBottleSettle'
+import type { SteamLibraryStateDeps } from 'backend/services/types'
+import { RUST_STEAMLIB_SESSION_NATIVE } from 'common/types/sidecarTransport'
+import {
+  steamlibBridgeFailed,
+  steamlibBridgeRunningClear,
+  steamlibBridgeRunningSet,
+  steamlibSessionNative,
+  type SessionNativeOp
+} from './mirror/sessionShims'
 
 /**
  * A single tracked native depot-download run for one appId — the value type
@@ -34,7 +42,7 @@ export interface SteamGameSessionState {
    * `finally` on success, error, or cancel (T-23-13) so a crashed/aborted run
    * can never permanently block a later re-install of that appId.
    */
-  nativeInstallsInFlight: Map<string, NativeInstallEntry>
+  nativeInstallsInFlight: TokenedInFlightMap
   /**
    * G26: a second Play during bridge pre-flight joined nothing and ran a
    * concurrent engine switch in the same bottle (UAT 38: DXVK removal failed,
@@ -55,40 +63,27 @@ export interface SteamGameSessionState {
    */
   bridgeLaunchBottles: Map<string, { bottle: string }>
   /**
-   * Phase 24 Plan 08 (R7, review finding #3 -- fallback-bypass): appIds whose
-   * bridge path has already failed THIS SESSION (bridge-bottle provisioning
-   * failure, depot/shim placement failure, or an unreachable/not-inited
-   * helper at launch). `isBridgeEligible()` consults this set so a user's D-05
-   * fallback re-invocation of install()/launch() routes to the existing
-   * bottled-Steam branch instead of looping back into the SAME failing bridge
-   * (T-24-17). Session-scoped only (never persisted) -- a fresh GameLib process
-   * gets a clean slate to retry the bridge for an appId whose earlier failure
-   * may have been transient (e.g. Steam not yet signed in).
+   * The exit settles of bridged games' per-game bottles (debug orphan-winedevice-stale-claim): a self-exit schedules
+   * one, the next launch of the same appId cancels it. See `bridgeBottleSettle.ts`.
    */
-  bridgeFailedThisSession: Set<string>
+  bottleSettles: BottleSettles
+  /**
+   * 90.2-07 (ruling 5): the tail of the {@link syncBridgeRunning} chain. Each sync waits for the one before it, so the
+   * owner receives this boot's set and clear calls in the order the tables changed: the shell runs every rustInvoke
+   * on its own worker thread, so two calls in flight at once could land in either order and leave a stale `set`.
+   * Never rejects.
+   */
+  bridgeRunningSync: Promise<void>
   /**
    * Quick task 260905-luf (D-01): appIds for which `getGameInfo()`'s double
-   * cache miss (both the in-memory `library` Map AND the persisted
-   * `steamLibraryStore` missed) has already been logged THIS PROCESS.
+   * cache miss (the library mirror missed; the persisted store fallback it once had is gone, 89-20) has already been
+   * logged THIS PROCESS.
    * `getGameInfo()` runs on every library render, so an ungated warning would
    * flood `gamelib.log` on a cold boot with a large, not-yet-hydrated library
    * (T-luf-02). Session-scoped only, per appId -- a later miss for a DIFFERENT
    * appId still warns.
    */
   loggedEmptyGameInfoMisses: Set<string>
-  /**
-   * Marks appId as bridge-failed for the remainder of this GameLib process.
-   * Called from every terminal bridge-failure branch in install()/launch() --
-   * never reset except by process restart.
-   */
-  markBridgeFailedThisSession(appId: string): void
-  /**
-   * D-UAT-24-03 cascade (a) -- un-poisons the session for appId after a
-   * successful bridge (re)install. Called from installBridgeGame's success path
-   * only; a FAILED install still calls markBridgeFailedThisSession and must NOT
-   * call this.
-   */
-  clearBridgeFailedThisSession(appId: string): void
   /**
    * T-23-14 read seam: true if a native depot download is currently tracked
    * (live OR tearing down) for this appId. Exposes a minimal boolean over
@@ -101,62 +96,153 @@ export interface SteamGameSessionState {
 }
 
 /**
- * R7: every change to the in-flight set is pushed to Rust (fire and forget), so Rust
- * never calls back into TS per tick. The read API is a plain Map's.
+ * The native in-flight join table (D-26). The promises stay here (a promise cannot cross the process boundary, and the
+ * single-flight check-then-register must stay synchronous, RESEARCH Pitfall 1); the FLAG is Rust's. Each new entry gets
+ * a per-boot run token, and `set` sends a Begin, `delete` and `clear` an End with the entry's token, and `markAborted`
+ * an Aborted: `steamlib_session_native`, fire and forget, after the synchronous register and never awaited. The owner
+ * keeps a max register per op, so the shell answering each invoke on its own worker thread cannot leave an app marked
+ * in flight (80-REVIEW C-WR-06 moved from the sender to the receiver, 89-10). A failure is logged once per boot.
  *
- * The pushes are serialised on one promise chain (80-REVIEW C-WR-06): the shell answers each
- * rustInvoke on its own worker thread, so two independent invokes for a fast set -> delete could
- * land in Rust as false-then-true and leave the app marked in flight. Each push is sent only
- * after the previous one settled, so Rust applies them in call order.
+ * A rejected End is sent once more with the token of the run it closes, because a lost End would leave the owner holding
+ * the app in flight until a later run of that app ends (quick 261203-chz, golden/session delta). The owner's max
+ * registers make a repeated or late End harmless to a newer run. There is no delay: the rejection that loses a message is
+ * the transport's 60 s timeout, and the refusals that come back at once are permanent. The owner does not time a flag
+ * out, because a native download has no install poll behind it. A Begin and an Aborted are still sent once, and an End
+ * that is lost twice is logged.
+ *
+ * The read API is a plain Map's, so the set and delete call sites keep their shape.
  */
-class MirroredInFlightMap extends Map<string, NativeInstallEntry> {
-  private tail: Promise<void> = Promise.resolve()
+class TokenedInFlightMap extends Map<string, NativeInstallEntry> {
+  private nextToken = 1
+  /** The run token each app's current entry carries, kept beside the entries so no caller-owned object is edited. */
+  private readonly tokens = new Map<string, number>()
+  private failureLogged = false
 
   constructor(private readonly rust?: Partial<RustInvokeDeps>) {
     super()
   }
 
-  private push(appId: string, inFlight: boolean): void {
+  /**
+   * One push, and for an End one more if the first is rejected. The push object is built once and sent again as it is:
+   * by the time the first answer comes back the app may hold a newer run's token, and an End with that token would
+   * clear a live download. A second rejection propagates to the caller's warning.
+   */
+  private async deliver(
+    requestRustInvoke: RustInvokeDeps['requestRustInvoke'],
+    push: { appId: string; token: number; op: SessionNativeOp }
+  ): Promise<void> {
+    try {
+      await steamlibSessionNative({ requestRustInvoke }, push)
+    } catch (error) {
+      if (push.op !== 'end') throw error
+      await steamlibSessionNative({ requestRustInvoke }, push)
+    }
+  }
+
+  private send(appId: string, token: number, op: SessionNativeOp): void {
     const requestRustInvoke = this.rust?.requestRustInvoke
     if (!requestRustInvoke) return
-    this.tail = this.tail.then(() =>
-      invokeSteamPoll({ requestRustInvoke }, RUST_STEAMPOLL_NATIVE_IN_FLIGHT, {
-        appId,
-        inFlight
-      }).then(
-        () => undefined,
-        (error: unknown) => {
-          logWarning(
-            [
-              `steampoll native in-flight push failed (${RUST_STEAMPOLL_NATIVE_IN_FLIGHT}, appId ${appId}):`,
-              error
-            ],
-            LogPrefix.Steam
-          )
-        }
-      )
+    void this.deliver(requestRustInvoke, { appId, token, op }).catch(
+      (error: unknown) => {
+        if (this.failureLogged) return
+        this.failureLogged = true
+        logWarning(
+          [
+            `steamlib native in-flight push failed (${RUST_STEAMLIB_SESSION_NATIVE}, ${op}, appId ${appId}); further failures are not logged:`,
+            error
+          ],
+          LogPrefix.Steam
+        )
+      }
     )
   }
 
   override set(appId: string, entry: NativeInstallEntry): this {
-    const isNew = !this.has(appId)
     super.set(appId, entry)
-    if (isNew) this.push(appId, true)
+    // A replacement of a live entry is the same run: it keeps the token its Begin carried.
+    if (this.tokens.has(appId)) return this
+    const token = this.nextToken++
+    this.tokens.set(appId, token)
+    this.send(appId, token, 'begin')
     return this
   }
 
   override delete(appId: string): boolean {
     const had = super.delete(appId)
-    if (had) this.push(appId, false)
+    const token = this.tokens.get(appId)
+    this.tokens.delete(appId)
+    if (had && token !== undefined) this.send(appId, token, 'end')
     return had
   }
 
-  // A plain Map.clear() would skip the mirror and leave Rust's set stale (80-REVIEW C-WR-06).
+  // A plain Map.clear() would skip the End and leave Rust's flag stale (80-REVIEW C-WR-06).
   override clear(): void {
-    const appIds = [...this.keys()]
+    const held = [...this.tokens]
     super.clear()
-    for (const appId of appIds) this.push(appId, false)
+    this.tokens.clear()
+    for (const [appId, token] of held) this.send(appId, token, 'end')
   }
+
+  /** stop() tears the run down: flips the entry's `aborted` and tells the owner (T-23-15). */
+  markAborted(appId: string): void {
+    const held = this.get(appId)
+    if (!held) return
+    held.aborted = true
+    const token = this.tokens.get(appId)
+    if (token !== undefined) this.send(appId, token, 'aborted')
+  }
+}
+
+/**
+ * The bridge-failed op as the callers want it: awaited, so a later read sees it, but never throwing. Every caller of
+ * {@link markBridgeFailedThisSession} is a terminal failure branch that goes on to tell the user (the setup-required
+ * message or the error result), and the old Set could not fail, so an owner that cannot be reached is logged and the
+ * branch carries on. The flag is then not set and the bridge is retried, which is the safe direction.
+ */
+async function settleBridgeFailed(
+  deps: RustInvokeDeps & SteamLibraryStateDeps,
+  appId: string,
+  op: 'mark' | 'clear'
+): Promise<void> {
+  try {
+    await steamlibBridgeFailed(deps, appId, op)
+  } catch (error) {
+    logWarning(
+      [
+        `steamlib bridge-failed ${op} for appId ${appId} did not reach the owner; the flag is unchanged:`,
+        error
+      ],
+      LogPrefix.Steam
+    )
+  }
+}
+
+/**
+ * Marks `appId` bridge-failed for the remainder of this GameLib process (Phase 24 Plan 08, R7, review finding #3 --
+ * fallback-bypass): bridge-bottle provisioning failure, depot/shim placement failure, or an unreachable/not-inited
+ * helper at launch. `isBridgeEligible()` reads it through the mirror so a user's D-05 fallback re-invocation of
+ * install()/launch() routes to the bottled-Steam branch instead of looping back into the SAME failing bridge
+ * (T-24-17). Rust owns the set now (89-18, D-26, D-02): the call is awaited and the owner's answer is applied to the
+ * mirror before it resolves, so the next read sees the mark. Called from every terminal bridge-failure branch in
+ * install()/launch(); never reset except by process restart or {@link clearBridgeFailedThisSession}.
+ */
+export async function markBridgeFailedThisSession(
+  deps: RustInvokeDeps & SteamLibraryStateDeps,
+  appId: string
+): Promise<void> {
+  await settleBridgeFailed(deps, appId, 'mark')
+}
+
+/**
+ * D-UAT-24-03 cascade (a) -- un-poisons the session for appId after a successful bridge (re)install. Called from
+ * installBridgeGame's success path only; a FAILED install still calls {@link markBridgeFailedThisSession} and must NOT
+ * call this.
+ */
+export async function clearBridgeFailedThisSession(
+  deps: RustInvokeDeps & SteamLibraryStateDeps,
+  appId: string
+): Promise<void> {
+  await settleBridgeFailed(deps, appId, 'clear')
 }
 
 /**
@@ -190,24 +276,72 @@ export function runningBridgedAppId(
   return lowest
 }
 
+/**
+ * Tells the owner whether a bridged launch of `appId` is still active (90.2-07, ruling 5, D-17): `set` when the appId
+ * is in `bridgeLaunchesInFlight` or `bridgeLaunchBottles`, `clear` when it is in neither. Call it right after every
+ * `set` or `delete` on either table, so the owner's bridge-running set is their union and the Rust Mac Steam restart
+ * check reads it without asking the TS (Rust never calls TS).
+ *
+ * Fire and forget: it returns at once and never throws, so it never holds up a launch or a stop. The call joins the
+ * session's sync chain ({@link SteamGameSessionState.bridgeRunningSync}) with the answer the tables give now, and goes
+ * out after every call before it, so the owner's last op for an appId is the one made after the last table change. A
+ * rejection from Rust is logged and the chain goes on: the owner keeps what it had, and the shell empties the set when
+ * the sidecar's stdout ends. A session that cannot be read (a partial test double) is logged and sends nothing.
+ */
+export function syncBridgeRunning(
+  deps: RustInvokeDeps & {
+    steamSession: {
+      gameSession: Pick<
+        SteamGameSessionState,
+        'bridgeLaunchesInFlight' | 'bridgeLaunchBottles' | 'bridgeRunningSync'
+      >
+    }
+  },
+  appId: string
+): void {
+  try {
+    const session = deps.steamSession.gameSession
+    const running =
+      session.bridgeLaunchesInFlight.has(appId) ||
+      session.bridgeLaunchBottles.has(appId)
+    const send = async (): Promise<void> => {
+      try {
+        if (running) await steamlibBridgeRunningSet(deps, appId)
+        else await steamlibBridgeRunningClear(deps, appId)
+      } catch (error) {
+        logWarning(
+          [
+            `steamlib bridge-running ${running ? 'set' : 'clear'} for appId ${appId} did not reach the owner; the owner keeps its previous answer:`,
+            error
+          ],
+          LogPrefix.Steam
+        )
+      }
+    }
+    session.bridgeRunningSync = session.bridgeRunningSync.then(send)
+  } catch (error) {
+    logWarning(
+      [
+        `steamlib bridge-running sync for appId ${appId} could not read the bridge tables; nothing was sent:`,
+        error
+      ],
+      LogPrefix.Steam
+    )
+  }
+}
+
 /** One instance per boot (D-05, D-66.3-13): every map and set is per-instance, so two boots never share a session. */
 export function createSteamGameSessionState(
   rust?: Partial<RustInvokeDeps>
 ): SteamGameSessionState {
-  const nativeInstallsInFlight = new MirroredInFlightMap(rust)
-  const bridgeFailedThisSession = new Set<string>()
+  const nativeInstallsInFlight = new TokenedInFlightMap(rust)
   return {
     nativeInstallsInFlight,
     bridgeLaunchesInFlight: new Map<string, Promise<boolean>>(),
     bridgeLaunchBottles: new Map<string, { bottle: string }>(),
-    bridgeFailedThisSession,
+    bottleSettles: createBottleSettles(),
+    bridgeRunningSync: Promise.resolve(),
     loggedEmptyGameInfoMisses: new Set<string>(),
-    markBridgeFailedThisSession: (appId) => {
-      bridgeFailedThisSession.add(appId)
-    },
-    clearBridgeFailedThisSession: (appId) => {
-      bridgeFailedThisSession.delete(appId)
-    },
     isNativeInstallInFlight: (appId) => nativeInstallsInFlight.has(appId)
   }
 }
@@ -256,39 +390,6 @@ export function markForcedWindowsViaBottle(
   })
   logInfo(
     `SteamGame: appId ${appId} — persisted forced Windows-via-bottle verdict after a committed install`,
-    LogPrefix.Steam
-  )
-}
-
-/**
- * The reversibility half of the pair above — cleared only on an
- * ACF-CONFIRMED bottle or bridge-bottle uninstall (library.ts's
- * pollUninstallOnce, Task 3; bridge added by quick 261107-lum),
- * never at dispatch time. Early-returns when no metadata entry exists at
- * all: without that guard, every native uninstall of a never-forced game
- * would fabricate a metadata entry purely to record `false`.
- *
- * 34.13 review A-09 / A-14: it ALSO early-returns when the flag was never
- * set. The previous shape computed `wasForced` and then used it only to gate
- * the LOG LINE — the `steamMetadataStore.set` ran regardless. Since `.set()`
- * REPLACES the whole entry (T-18-02-04), every confirmed-absent bottle tick
- * performed a full read-rewrite of a game's metadata to write a value it
- * already had. A-09 noted this was moot until A-01 landed, because nothing
- * ever set the flag; A-01 landed in 996c192d1, so it is live.
- */
-export function clearForcedWindowsViaBottle(
-  deps: SteamStoresDeps,
-  appId: string
-): void {
-  const { steamMetadataStore } = deps.stores.steam
-  const existing = steamMetadataStore.get(appId)
-  if (!existing || existing.forcedWindowsViaBottle !== true) return
-  steamMetadataStore.set(appId, {
-    ...existing,
-    forcedWindowsViaBottle: false
-  })
-  logInfo(
-    `SteamGame: appId ${appId} — cleared forced Windows-via-bottle verdict (bottle ACF confirmed absent)`,
     LogPrefix.Steam
   )
 }

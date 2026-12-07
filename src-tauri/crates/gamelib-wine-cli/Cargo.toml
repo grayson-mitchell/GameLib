@@ -11,12 +11,25 @@ path = "src/main.rs"
 
 [dependencies]
 gamelib-core = { path = "../gamelib-core" }
-gamelib-engine = { path = "../gamelib-engine", features = ["testing"] }
-gamelib-wine = { path = "../gamelib-wine", features = ["testing"] }
+# No feature: a test feature on a normal dependency would compile gamelib-engine's test doubles into every build that
+# includes this binary (`cargo build --workspace`, the shell's gamelib-engine included). `--replay` takes them through
+# this crate's own `replay` feature instead (quick 261204-bju). gamelib-wine takes no feature either: the binary uses
+# nothing from gamelib-wine's test surface.
+gamelib-engine = { path = "../gamelib-engine" }
+gamelib-wine = { path = "../gamelib-wine" }
 gamelib-store = { path = "../gamelib-store" }
 serde_json = "1"
 
+[features]
+# `--replay`: gamelib-engine's recorded-case `Replay`, one of its test doubles. Off in `cargo build`, on in
+# `cargo test` through the dev-dependency on this package below. By hand:
+# `cargo build -p gamelib-wine-cli --features replay`.
+replay = ["gamelib-engine/testing"]
+
 [dev-dependencies]
+# This package with `replay` on, so the binary tests/cli.rs spawns has `--replay`. src/lib.rs is what makes this
+# dependency valid.
+gamelib-wine-cli = { path = ".", features = ["replay"] }
 gamelib-testutil = { path = "../gamelib-testutil" }
 tempfile = "3"
 

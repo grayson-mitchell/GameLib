@@ -1,0 +1,46 @@
+{
+  "tag": "none",
+  "steps": [
+    {
+      "input": {
+        "ops": [
+          {
+            "op": "inFlightSet",
+            "appId": "1000"
+          },
+          {
+            "op": "inFlightSet",
+            "appId": "2000"
+          },
+          {
+            "op": "inFlightDelete",
+            "appId": "1000"
+          },
+          {
+            "op": "inFlightClear"
+          }
+        ]
+      },
+      "flagsAtOnce": {
+        "nativeInFlight": [],
+        "isNativeInstallInFlight": {
+          "1000": false,
+          "2000": false
+        },
+        "bridgeFailedThisSession": []
+      },
+      "flagsAfter": {
+        "nativeInFlight": [],
+        "isNativeInstallInFlight": {
+          "1000": false,
+          "2000": false
+        },
+        "bridgeFailedThisSession": []
+      },
+      "events": [],
+      "rustView": {},
+      "aborts": [],
+      "warnings": []
+    }
+  ]
+}

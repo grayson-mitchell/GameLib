@@ -1,0 +1,74 @@
+{
+  "family": "helper",
+  "case": "helper--move-refused",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "bin/steam-bridge-helper": ""
+    }
+  },
+  "steps": [
+    {
+      "op": "requestSteamMoveApp",
+      "input": {
+        "appId": "100",
+        "platform": "darwin",
+        "libraryPath": "/Volumes/Games Drive/SteamLibrary",
+        "wait": true
+      },
+      "result": {
+        "outcome": {
+          "kind": "refused",
+          "reason": "already-in-folder"
+        },
+        "run": [
+          {
+            "timeoutMs": 21720000,
+            "maxBufferBytes": 65536,
+            "windowsHide": true,
+            "stdin": "",
+            "signal": true
+          }
+        ],
+        "logs": [
+          {
+            "level": "warning",
+            "prefix": "Steam",
+            "text": "Steam InstallApp helper for 100: MoveApp refused: already-in-folder"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HOME>/bin/steam-bridge-helper",
+            "--steam-moveapp",
+            "100",
+            "--library",
+            "/Volumes/Games Drive/SteamLibrary",
+            "--wait"
+          ],
+          "timeoutMs": 21720000,
+          "reply": {
+            "stdout": "{\"result\":\"refused\",\"reason\":\"already-in-folder\"}\n",
+            "stderr": "",
+            "code": 0
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

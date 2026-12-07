@@ -44,9 +44,10 @@ const FORBIDDEN_FLAG = 'GAMELIB_SHORTCUTS'
  * 94-24, D-15, D-23 and SC4: the non-Steam shortcuts service is Rust's (`gamelib-shortcuts`) and every caller reaches it
  * through the scheduled resolvers. The TypeScript service, its TS oracle and the oracle harness are deleted. The golden
  * fixtures stay: the Rust replays hold the writers to them, and the redaction scan over them stays too. Their provenance
- * is the TS that wrote them, so a golden is never re-recorded from a deleted file. The one exception is the four macOS
- * `icon_geometry` goldens, which 94-07 could not record on its Windows host: the oracle that records them is kept as a
- * scheduled survivor (`testUtils/shortcutsIconGeometry`, deletedBy 99 in the Phase 94 schedule) until a Mac records them.
+ * is the TS that wrote them, so a golden is never re-recorded from a deleted file. The four macOS `icon_geometry`
+ * goldens, which 94-07 could not record on its Windows host, were recorded from the shipped sips chain on a Mac on
+ * 2026-12-06 (quick 261206-d5u), and the oracle that recorded them was deleted with them. How they change after that is
+ * described in `gamelib-shortcuts/tests/icns.rs`.
  */
 const SHORTCUTS: SliceSpec = {
   deleted: [
@@ -80,14 +81,14 @@ const SHORTCUTS: SliceSpec = {
     'src/backend/shortcuts/shortcuts/windowsShortcutIcon.ts',
     'src/backend/shortcuts/types.ts',
     'src/backend/shortcuts/utils.ts',
+    'src/backend/testUtils/shortcutsIconGeometry/__tests__/iconGeometry.oracle.test.ts',
+    'src/backend/testUtils/shortcutsIconGeometry/iconGeometryGoldens.ts',
     'src/backend/testUtils/shortcutsOracle/__tests__/harness.test.ts',
     'src/backend/testUtils/shortcutsOracle/harness.ts'
   ],
   kept: [
     'src-tauri/crates/gamelib-shortcuts/tests/fixtures/golden',
-    'src/backend/__tests__/shortcutsFixtureRedaction.test.ts',
-    'src/backend/testUtils/shortcutsIconGeometry/iconGeometryGoldens.ts',
-    'src/backend/testUtils/shortcutsIconGeometry/__tests__/iconGeometry.oracle.test.ts'
+    'src/backend/__tests__/shortcutsFixtureRedaction.test.ts'
   ],
   forbiddenIdentifiers: [
     'addNonSteamGame',

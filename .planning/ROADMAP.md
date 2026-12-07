@@ -192,17 +192,19 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 88: Launch scaffolding and known fixes** — 17/17 plans in 14 waves; completed 2026-11-25 (SVC-03 part 1 of 4; split 2026-11-25, 88-CONTEXT D-30)
 - [x] **Phase 88.1: Launch builders and prepare steps** — 24/24 plans (20 in 15 waves + 4 gap closure for CR-01); completed 2026-11-28, re-verified passed 8/8 after gap closure (SVC-03 part 2 of 4; D-30)
 - [x] **Phase 88.2: Command runner and game processes** — 31/31 plans (25 in 18 waves + 6 gap closure for G-88.2-1, G-88.2-2); completed 2026-11-28, UAT complete and re-verified passed 13/13 after gap closure (SVC-03 part 3 of 4; D-30)
-- [ ] **Phase 88.3: Launch funnel, re-adoption and the live gate** — not planned (runs the Phase 88 live gate)
-- [ ] **Phase 89: Steam library state** — not planned
-- [ ] **Phase 90: Steam services and TypeScript depot path** — not planned (session, sign-in and redeem; split 2026-11-24, 90-CONTEXT D-01)
+- [x] **Phase 88.3: Launch funnel, re-adoption and the live gate** — 22/22 plans in 16 waves; completed 2026-11-30, UAT 15/16 passed (test 12 deferred), re-verified passed 4/4 after two code-review fix rounds (SVC-03 part 4 of 4; real Windows and Linux titles carried to Phase 99)
+- [x] **Phase 89: Steam library state** — 21/21 plans in 17 waves; completed 2026-11-29, verified passed 4/4 (STM-01); live checks carried to the Phase 90.2 gate (D-14)
+- [x] **Phase 90: Steam services and TypeScript depot path** — complete 2026-12-03, live gate items deferred to 90.2 (D-03) (session, sign-in and redeem; split 2026-11-24, 90-CONTEXT D-01)
 - [ ] **Phase 90.1: Steam install, update, uninstall and the depot path** — not planned
-- [ ] **Phase 90.2: Steam launch, Mac Steam adoption and the router** — not planned (runs the 90/89 live gate)
-- [ ] **Phase 91: Epic (legendary) runner** — not planned (split 2026-11-28, `91-CONTEXT.md` D-09/D-21; 91.1 shares the CONTEXT)
+- [x] **Phase 90.2: Steam launch, Mac Steam adoption and the router** — 41/41 plans in 13 waves plus 4 gap waves; completed 2026-12-08, verified passed 4/4 (STM-02 part 3); Gate (90.2): passed 6/6 (first run 3/6 on v0.15.0, gaps re-run 5/5 on v0.15.1 and v0.15.2)
+- [x] **Phase 90.3: Steam install, uninstall and launch defect fixes** — 11/11 plans; UAT, Nyquist validation and security verified (completed 2026-12-07)
+- [ ] **Phase 90.4: Steam redundant-work and consistency tidy-up**
+- [ ] **Phase 91: Epic (legendary) runner** — 24/24 plans executed; UAT gap G-91-1 closed on three-OS CI 2026-12-08; human UAT owed (test 1 on the signed 91.1 build, test 5 on a Windows host) (split 2026-11-28, `91-CONTEXT.md` D-09/D-21; 91.1 shares the CONTEXT)
 - [ ] **Phase 91.1: Epic sign-in, launch hooks, native channels and the live gate** — not planned (runs the 91 live gate)
 - [ ] **Phase 92: GOG runner** — not planned (split 2026-11-27, `92-CONTEXT.md` D-01; 92.1 shares the CONTEXT)
 - [ ] **Phase 92.1: Amazon and sideloaded runners** — not planned
 - [ ] **Phase 93: Download manager** — not planned
-- [ ] **Phase 94: Humble Bundle and shortcuts** — 32 plans in 18 waves; planned 2026-11-24 (Lane C, its own worktree, parallel with 87; D-01, D-02)
+- [x] **Phase 94: Humble Bundle and shortcuts** — 37/37 plans (32 in 18 waves + 5 gap closure 94-33..37 for CR-01, WR-04/05); completed 2026-12-08, re-verified passed 6/6, UAT item 6 passed live on signed v0.15.3 (SVC-04, SVC-05; D-01, D-02)
 - [ ] **Phase 95: Steam bridge install** — not planned
 - [ ] **Phase 96: Steam bridge launch and bottle lifecycle** — not planned
 - [ ] **Phase 97: Steam bridge DRM mode, overlay and known fixes** — not planned
@@ -1122,7 +1124,7 @@ Plans:
   3. A game launched from the UI starts and runs on macOS (live, signed 88.3 build over the signed 87 gap build) and on Windows and Linux (CI plus Phase 99)
   4. `launcher.ts` and every remaining ported TS and registration are deleted, leaving only scheduled shims
 
-**Plans:** 21/22 plans executed in 16 waves; planned 2026-11-27 (goldens are recorded from the TS before each Rust slice, D-25; every plan fits the 100k budget and stays below 15 files; no 88.3 commit outside .planning/ lands before the 88.1-24 and 88.2-25 pushes)
+**Plans:** 22/22 plans complete in 16 waves; planned 2026-11-27 (goldens are recorded from the TS before each Rust slice, D-25; every plan fits the 100k budget and stays below 15 files; no 88.3 commit outside .planning/ lands before the 88.1-24 and 88.2-25 pushes)
 
 Plans:
 **Wave 1**
@@ -1177,7 +1179,7 @@ Plans:
 - [x] 88.3-21-PLAN.md — Clean-worktree proof, push checkpoint, three-OS CI, Phase 99 handoff, the signed Phase 88 build
 
 **Wave 16** *(blocked on Wave 15 completion)*
-- [ ] 88.3-22-PLAN.md — The live gate: 88-HUMAN-UAT.md re-checked, run by the operator on the signed build, scored
+- [x] 88.3-22-PLAN.md — The live gate: 88-HUMAN-UAT.md re-checked, run by the operator on the signed build, scored
 
 **Cross-cutting constraints:** <!-- gsd:generated -->
 - Flagged assumption (spec-less edge probe): SVC-03's edge-coverage row is `unclassified` and unresolved; the D-14 matrix stands in for edge coverage and is not claimed as a verified edge
@@ -1186,23 +1188,75 @@ Plans:
 - D-20: a recorded behaviour that looks wrong is kept; the recording plans list it and the porting plan files its todo with the three triage keys
 - Re-adoption is outside the golden oracle (D-10): Rust tests, three-OS stub-game arms and live-gate item 3 prove it
 
-
 ### Phase 89: Steam library state
 
 **Goal**: Steam library state, game sessions and update detection live in one Rust owner, and the TypeScript poll event machinery is gone.
 **Requirements**: STM-01
 **Depends on**: Phase 88.3
-**Research flag**: Needs deeper research (Phase 80 open warnings A-WR-01, A-WR-02 and the poison-event cap resolved first or inside)
+**Research flag**: Done (`89-RESEARCH.md`; Phase 80 warnings A-WR-01 and A-WR-02 closed in 89-02, the poison-event cap retires with the outbox, D-08)
 **Success Criteria** (what must be TRUE):
-  1. The Steam library, installed state, game sessions and update-available badges update live in the UI with no TypeScript state owner
+  1. The Steam library, installed state and game sessions update live in the UI with no TypeScript state owner, and update-available badges are pulled on demand from the Rust-owned update cache (`getSteamUpdateInfo`), with no badge push (D-31)
   2. The Phase 80 state-event handler, the outbox/ack/seq code and the `polls=ts` fallback are deleted from the repo
   3. Installing, updating and launching a Steam game still moves its state correctly with no stale write-back
-  4. `steamPollEventRegistration.ts` and the TS poll remnants and their sidecar registrations are deleted in this phase
+  4. `steamPollEventRegistration.ts` and the event-path TS poll remnants and their sidecar registrations are deleted in this phase; `installPolling.ts`, `uninstallPolling.ts` (start/stop), `runningPoll.ts` and `pollRust/rustSteamPoll.ts` stay as schedule-test rows deleted in Phase 90, because their callers are Phase 90 TS (D-30)
 
-**Plans:** 0 plans
+**Plans:** 21/21 plans complete in 17 waves; planned 2026-11-28, revised 2026-11-29 so every plan fits the 100k smart-zone budget (89-13 and 89-17 each split in two)
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 89 to break down)
+**Wave 1**
+- [x] 89-01-PLAN.md — golden harness and golden/poll_events, recorded from the TS handler
+- [x] 89-02-PLAN.md — close Phase 80 A-WR-01/A-WR-02 with the missing tests; file the D-09 and IN-04 todos
+- [x] 89-03-PLAN.md — one test seam for every Steam test write to the library
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 89-04-PLAN.md — goldens: Refresh apply, enrichment and the direct write sites
+- [x] 89-05-PLAN.md — goldens: persist bytes, resume breadcrumbs and reconcile
+- [x] 89-06-PLAN.md — goldens: Mac arch, update cache and session flags
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 89-07-PLAN.md — gamelib-steamlib owner, install field group and coalesced byte-compatible persistence
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 89-08-PLAN.md — resume and owner_meta field groups: breadcrumbs, Refresh merge, enrichment
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 89-09-PLAN.md — boot hydration, the bounded reconcile and the uninstall observation
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 89-10-PLAN.md — session flags (token registers), the run ledger and the update-state cache
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [x] 89-11-PLAN.md — Mac arch group, one-way frames and the StateSink apply of every poll event
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [x] 89-12-PLAN.md — mirror protocol, op table and the sixteen steamlib native channels
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [x] 89-13-PLAN.md — shell installs the owner: boot open, frames, READY resend, exit flush; opens the no-live-run window (A11)
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [x] 89-14-PLAN.md — polls feed the owner in-process; outbox/ack/seq deleted in the crate and the shell
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [x] 89-15-PLAN.md — sidecar read-only mirror, boot pull, one-way listeners; the Phase 80 handler deleted
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [x] 89-16-PLAN.md — install and resume writers to shims
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [x] 89-17-PLAN.md — Refresh, enrichment, reconcile and restore-local writers to shims
+
+**Wave 14** *(blocked on Wave 13 completion)*
+- [x] 89-18-PLAN.md — session flags to shims; the native in-flight push deleted
+
+**Wave 15** *(blocked on Wave 14 completion)*
+- [x] 89-19-PLAN.md — update-cache and Mac arch writers to shims (badges stay pulled, D-31); the repo-wide write ban
+
+**Wave 16** *(blocked on Wave 15 completion)*
+- [x] 89-20-PLAN.md — steam_library/steam_sync TS mirrors deleted; read-only mirror; the 82-STATE-OWNERSHIP amendment; closes the A11 window
+
+**Wave 17** *(blocked on Wave 16 completion)*
+- [x] 89-21-PLAN.md — D-25 census (D-30 survivors), design records, ROADMAP SC1/SC4 wording, D-20 sweep and the full gate
 
 ### Phase 90: Steam services and TypeScript depot path
 
@@ -1211,15 +1265,55 @@ Plans:
 **Depends on**: Phase 89
 **Research flag**: Standard
 **Success Criteria** (what must be TRUE):
-  1. Sign-in (QR, credentials, SteamGuard), sign-out, redeem and Refresh run on native Rust channels and match goldens recorded from the TypeScript (live proof in 90.2's gate)
+  1. Sign-in (QR, credentials, SteamGuard), sign-out and redeem run on native Rust channels, and Refresh runs in Rust behind the scheduled manager shim (P-02), all matching goldens recorded from the TypeScript (live proof in 90.2's gate)
   2. The CM session, anonymous client, token store and configure gate are in-process Rust state; the token stays in the keyring with no new Keychain prompt
-  3. The `user*`, `authTrigger`, `tokenStore`, `rustSession`, `logonVerdict`, `anonymousClient`, `clientSetup` and `cm/` TypeScript and their sidecar registrations are deleted in this phase
+  3. The `user*`, `authTrigger`, `tokenStore`, `rustSession`, `logonVerdict`, `anonymousClient`, `clientSetup` and `cm/` TypeScript and their sidecar registrations are deleted in this phase (by name, D-08; the TS that 90.1, 90.2, 94 and 95-97 still call reaches Rust through the scheduled `steam/session/` shims)
   4. Phase 90 closes on goldens and three-OS CI; no signed build checkpoint or live gate (D-03)
 
-**Plans:** 0 plans
+**Plans:** 20/20 plans executed in 11 waves; planned 2026-12-02 (decisions P-01 and P-02, how SC3 and SC1 read, user-approved 2026-12-02 as 90-CONTEXT D-23/D-24)
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 90 to break down)
+**Wave 1**
+- [x] 90-01-PLAN.md — steamServicesOracle harness; golden/token, golden/trigger, golden/probe from the TS
+- [x] 90-02-PLAN.md — gamelib-steamsvc crate skeleton, steamcm async facade, ports, test loader, CI wiring
+- [x] 90-03-PLAN.md — D-07 re-schedule: 89 survivor rows, store mirrors (steamConfigStore 96), 82 table, empty steamsvc schedule
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 90-04-PLAN.md — goldens: session policy, sign-out order, redeem
+- [x] 90-05-PLAN.md — goldens: QR and credential/SteamGuard sign-in
+- [x] 90-06-PLAN.md — goldens: Refresh orchestration and guided client setup
+- [x] 90-07-PLAN.md — Rust token cache (no new Keychain prompt), Keychain source, auth trigger, boot probe
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 90-08-PLAN.md — Rust session policy and in-process configure gate
+- [x] 90-09-PLAN.md — Rust guided Steam-client setup
+- [x] 90-10-PLAN.md — StoreHost compare-and-set and Rust-built Refresh inputs
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 90-11-PLAN.md — Rust sign-in (QR, credentials, SteamGuard) and sign-out
+- [x] 90-12-PLAN.md — Rust redeem
+- [x] 90-13-PLAN.md — Rust Refresh orchestration
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 90-14-PLAN.md — shell installs the services: boot jobs in-process, steamsvc rustInvoke channels, sign-in frame, exit
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 90-15-PLAN.md — twelve Steam channels native; sidecar registrations and zod entries deleted; sign-in frame listener
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [x] 90-16-PLAN.md — scheduled TS shim layer under steam/session/
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [x] 90-17-PLAN.md — sidecar rewired onto the shims; session, sign-in, redeem, anon client and client setup TS deleted
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [x] 90-18-PLAN.md — Refresh and auth trigger cut over to Rust; Refresh TS and authTrigger deleted; window closed
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [x] 90-19-PLAN.md — cm/, userTypes, tokenStore relocated and deleted; token-carrying channels retired; port-complete gate
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [x] 90-20-PLAN.md — full gate, README worked example, gate-item map, ROADMAP SC wording
 
 ### Phase 90.1: Steam install, update, uninstall and the depot path (INSERTED)
 
@@ -1231,12 +1325,62 @@ Plans:
   1. Native depot install, update (with the update badge and prompt), uninstall and verify match goldens recorded from the TypeScript
   2. The depot job registry, progress and CDN-token asks are in-process Rust calls; `ShellJobHost` is deleted
   3. The Steamworks Common Redistributables (228980) download is a Rust depot job that the bridge reaches through a shim deleted in 95; `sharedRedistLocks.ts` moves to `bridge/` (D-09)
-  4. `depot/`, `depotRust/` and the install, update and uninstall TypeScript and their sidecar registrations are deleted in this phase; it closes on goldens and three-OS CI (D-03)
+  4. `depot/`, `depotRust/`, `ShellJobHost` and the install, update and uninstall TypeScript are deleted by name with their sidecar registrations; routing and the Mac Steam adoption tail live in the scheduled interim route shells (`installRouteShell.ts`, `uninstallRouteShell.ts`, deleted in 90.2; user ruling 1), the bridge and bottle halves in scheduled files (95, 96), and the stragglers whose last caller is later (`installFormIpc` 90.2, `setupDownloads` and `safeSteamRemove` 96, `autoUpdateAttempts` 98, the shrunk `steamInstallRuntime`) are schedule rows; it closes on goldens and three-OS CI (D-03)
 
-**Plans:** 0 plans
+**Plans:** 28/28 plans executed in 12 waves; planned 2026-12-03 (user rulings 1 and 2, the interim route shells and the update-prompt split, recorded in `90-CONTEXT.md`'s 90.1 execution amendments)
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 90.1 to break down)
+**Wave 1**
+- [x] 90.1-01-PLAN.md — Steam install oracle harness; golden/plan_select and golden/install_location from the TS
+- [x] 90.1-02-PLAN.md — gamelib-steaminstall crate, its ports, call_blocking and the shared golden loader
+- [x] 90.1-03-PLAN.md — 90.1 survivor census, two type relocations and the D-07 re-schedule
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 90.1-04-PLAN.md — goldens: plan_build, install_job, bridge_job
+- [x] 90.1-05-PLAN.md — goldens: install_flow, resume_cancel
+- [x] 90.1-06-PLAN.md — goldens: progress, errors, helper
+- [x] 90.1-07-PLAN.md — goldens: update_detect, update_native, update_estimate (the prompt split along ruling 2)
+- [x] 90.1-08-PLAN.md — goldens: uninstall, validate, redist
+- [x] 90.1-09-PLAN.md — Rust depot selection, retirement, beta branch, install location and bridge-bottle facts
+- [x] 90.1-10-PLAN.md — the in-process depot JobHost
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 90.1-11-PLAN.md — Rust progress mapper and install-error classifier
+- [x] 90.1-12-PLAN.md — Rust depot plan and depot job
+- [x] 90.1-13-PLAN.md — Rust helper requests, native uninstall and delete, validate
+- [x] 90.1-14-PLAN.md — Rust update detection I/O and the update prompt (ruling 2)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 90.1-15-PLAN.md — Rust native install terminal and the steam://install route
+- [x] 90.1-16-PLAN.md — Rust resume, cancel-delete and queue-head revalidation
+- [x] 90.1-17-PLAN.md — Rust native update hand-off, update estimate, opt-in DLC and update info
+- [x] 90.1-18-PLAN.md — Rust shared redistributables (D-09) and the bridge depot entry points
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 90.1-19-PLAN.md — the steaminstall context in the shell and its 23 rustInvoke channels
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 90.1-20-PLAN.md — the steamInstallProgress frame and the two native Steam install reads
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [x] 90.1-21-PLAN.md — the steaminstall shim layer and its reply narrowers
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [x] 90.1-22-PLAN.md — the install route shell (ruling 1), the in-flight join and the install cut
+- [x] 90.1-23-PLAN.md — the bridge on the steaminstall shims; the D-09 lock and the installdir twin
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [x] 90.1-24-PLAN.md — the uninstall route shell (ruling 1) and the uninstall cut
+- [x] 90.1-25-PLAN.md — the non-bridge survivors on the Rust shims; launchUpdateGate.ts (ruling 2)
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [x] 90.1-26-PLAN.md — the TS 90.1 ported, deleted: depot/, depotRust/ and the named files
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [x] 90.1-27-PLAN.md — the depot job channels and ShellJobHost retired; steamInstallPortComplete and the gate-tag floors
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [x] 90.1-28-PLAN.md — full gate, README worked example, gate-item map, ROADMAP SC4 wording and the CONTEXT amendment
 
 ### Phase 90.2: Steam launch, Mac Steam adoption and the router (INSERTED)
 
@@ -1248,12 +1392,148 @@ Plans:
   1. A user can sign in to Steam (QR, credentials, SteamGuard), get the right redeem errors, and install, update, uninstall and launch a Steam game end to end on a signed 90.2 build installed over a signed 88 build (the six-item gate in `90-CONTEXT.md` D-12, which also carries Phase 89's live items, D-13)
   2. Mac Steam adoption of a GameLib install, including the pending-adoption record and restart-on-Play, works as before
   3. The route verdict is Rust; the thin TS router branches only between bridge TS and Rust shims, and each bridge branch is a schedule row deleted in 95/96/97 (D-04/D-05)
-  4. `games.ts`, `gameLaunch`, `steamLaunchWatch`, `directLaunch/`, `macSteam*` and the remaining non-bridge Steam TS shims and their sidecar registrations are deleted in this phase; no mirror row or shim with only non-bridge callers remains (D-07/D-08)
+  4. `games.ts`, `gameLaunch`, `steamLaunchWatch`, `directLaunch/`, `macSteam*`, the 90.1 interim route shells (`installRouteShell.ts`, `uninstallRouteShell.ts`) and the remaining non-bridge Steam TS shims and their sidecar registrations are deleted in this phase; no mirror row or shim with only non-bridge callers remains (D-07/D-08)
 
-**Plans:** 0 plans
+**Plans:** 41/41 plans complete in 13 waves; planned 2026-12-04 (`f52e28a2f`; user rulings 3 to 8 in `90-CONTEXT.md`'s 90.2 plan-time rulings, the executed reschedules and deviations in its 90.2 execution amendments); 90.2-28 cut the signed v0.15.0 draft; 90.2-29 ran the live gate on it: Gate (90.2): failed (3/6 passed, 3 issue), D-12 not passed, six gaps filed for a gap-closure plan (`90.2-HUMAN-UAT.md` `## Gaps`); gap closure: 12 more plans (90.2-30 to 90.2-41) in 4 gap waves, 12/12 executed, plus quick task 261206-shw; gap re-run (90.2-39) passed 5/5 on v0.15.1 and v0.15.2: Gate (90.2): passed (6/6); code review CR-01 and WR-01 to WR-04 fixed (`90.2-REVIEW-FIX.md`), IN-01 to IN-05 open; verified passed 4/4 on 2026-12-08
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 90.2 to break down)
+**Wave 1**
+- [x] 90.2-01-PLAN.md — W1: 90.1 disposition precondition, the launch oracle harness, the D-12 live gate file, the route golden family
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 90.2-02-PLAN.md — W2: launch and launch_watch goldens (incl. the native no-prompt parity case)
+- [x] 90.2-03-PLAN.md — W2: stop and direct_launch (Mac-native arm) goldens
+- [x] 90.2-04-PLAN.md — W2: adoption (mac-steam-managed) and enrich goldens
+- [x] 90.2-05-PLAN.md — W2: `gamelib-steamlaunch` crate scaffold, ports, prod, loader, CI wiring
+- [x] 90.2-06-PLAN.md — W2: `gamelib-proc` stamped kill (`terminate_stamped_pids`) and `LaunchFlights::adopt_guard`
+- [x] 90.2-07-PLAN.md — W2: steamlib `bridge_running` set and its TS write sites (ruling 5)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 90.2-08-PLAN.md — W3: generated `shim_tables.rs` with a parity test (ruling 3)
+- [x] 90.2-09-PLAN.md — W3: Rust metadata enrichment
+- [x] 90.2-11-PLAN.md — W3: process scan, stamped stop and the native stop cascade
+- [x] 90.2-12-PLAN.md — W3: Mach-O probe and the Mac-native direct launch
+- [x] 90.2-13-PLAN.md — W3: Mac Steam adoption in Rust and the gate-tag floors
+- [x] 90.2-14-PLAN.md — W3: shim census and the D-07 plan-time reschedules
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 90.2-10-PLAN.md — W4: the launch watch
+- [x] 90.2-15-PLAN.md — W4: the Rust route verdict and the single isNative copy
+- [x] 90.2-16-PLAN.md — W4: bridge launch, stop, DRM, overlay, update-gate and direct-launch lifts
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 90.2-17-PLAN.md — W5: the Rust Play op on the one launch flight
+- [x] 90.2-18-PLAN.md — W5: Rust install, uninstall and update routes
+- [x] 90.2-19-PLAN.md — W5: uninstall facts and the bottle-or-bridge install lift
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 90.2-20-PLAN.md — W6: shell wiring of nine steamlaunch ops, boot, EOF and exit
+- [x] 90.2-21-PLAN.md — W6: `SteamGameHandle` for every bridge and bottle module
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [x] 90.2-22-PLAN.md — W7: eight non-bridge renderer channels go native (D-06)
+- [x] 90.2-23-PLAN.md — W7: steamlaunch TS shims, sync mirror reads with parity, last bridge lifts
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [x] 90.2-24-PLAN.md — W8: the thin TS router and its D-04 gate
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [x] 90.2-25-PLAN.md — W9: SC4 deletions, the adoption-state cutover, the port-complete gate
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [x] 90.2-26-PLAN.md — W10: the 90.1 deferred sweep
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [x] 90.2-27-PLAN.md — W11: README section 16, 90-CONTEXT execution amendments, quirk todos, candidate head
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [x] 90.2-28-PLAN.md — W12: clean-worktree proof, three-OS CI, the signed build above v0.14.0 and its identity check
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [x] 90.2-29-PLAN.md — W13: the operator's six-item live gate on the signed build (D-12)
+
+Gap closure (12 plans in 4 waves, planned 2026-12-06 from `90.2-VERIFICATION.md` `gaps:`; 90.2-40 and 90.2-41 split from 90.2-34 and 90.2-31 at plan check):
+
+**Gap wave 1** *(blocked on Wave 13 completion)*
+- [x] 90.2-30-PLAN.md — GW1: the five-item gap re-run file, authored before the fixes, and the VALIDATION gap map
+- [x] 90.2-31-PLAN.md — GW1: native reads off the blocking pool (`on_plain_thread`) and the audit of every Steam native read (G-90.2-1-HELPER restart half, shell side)
+- [x] 90.2-34-PLAN.md — GW1: the direct-launch hand-off follow, launch and watch lines (G-90.2-4-WATCH)
+- [x] 90.2-35-PLAN.md — GW1: Refresh traced end to end and the Steam library following its snapshot (G-90.2-X-REFRESH)
+- [x] 90.2-40-PLAN.md — GW1: steamlaunch/steaminstall INFO reaches gamelib.log on a release build, and the INFO census (G-90.2-4-WATCH)
+- [x] 90.2-41-PLAN.md — GW1: a loud runtime-safe ProcSpawner and Restart Steam now's probe failure bounded (G-90.2-1-HELPER restart half, crate side)
+
+**Gap wave 2** *(blocked on Gap wave 1 completion)*
+- [x] 90.2-32-PLAN.md — GW2: the process-table bound and `HelperFailure` causes for the uninstall running check (G-90.2-1-HELPER uninstall half)
+- [x] 90.2-33-PLAN.md — GW2: the dropped pending-adoption record traced, every clear logged with its cause, "kept" true by construction (G-90.2-4-ADOPT)
+- [x] 90.2-36-PLAN.md — GW2: an update hand-off says "handed to Steam" and the update poll always ends "updating" (G-90.2-2-HANDOFF)
+- [x] 90.2-37-PLAN.md — GW2: update-available follows the ACF and Refresh (G-90.2-2-STALE)
+
+**Gap wave 3** *(blocked on Gap wave 2 completion)*
+- [x] 90.2-38-PLAN.md — GW3: clean-worktree gap proof, three-OS CI, the signed gap build above v0.15.0 and its identity check
+
+**Gap wave 4** *(blocked on Gap wave 3 completion)*
+- [x] 90.2-39-PLAN.md — GW4: the operator's five-item gap re-run on the signed gap build (D-12 items 1, 2, 4 and Refresh)
+
+### Phase 90.3: Steam install, uninstall and launch defect fixes (INSERTED)
+
+**Goal:** Fix the real defects found in the Steam install, uninstall, cancel and launch paths during the 90/90.1/90.2 ports and live gates, as triaged on 2026-12-06 (the "section A" fixes): wrong install target, uninstalls and cancels that fail silently or report the wrong outcome, installdir sanitiser errors, misleading refusal and error copy, and a few launch and library-state bugs.
+**Requirements**: TBD
+**Depends on:** Phase 90.2 (re-check `watch-posix-already-running` after 90.2-34 lands; the adopted-record uninstall fix waits for 90.2-33)
+**Plans:** 11/11 plans complete
+
+Source todos (`.planning/todos/pending/`):
+- Install and uninstall data safety: `2026-12-03-steam-install-target-is-usr-share-steam-when-libraryfolders-vdf-is-missing` (major), `2026-12-03-steam-uninstall-part-way-remove-failure-reads-as-a-quiet-refusal` (major), `2026-12-03-steam-uninstall-remove-copy-refusal-sends-no-notice`, `2026-12-03-steam-uninstall-root-null-and-invalid-appid-refusals-send-no-done`, `2026-12-03-steam-uninstall-observe-failure-leaves-the-mirror-installed`, `2026-12-05-steam-uninstall-adopted-leaves-the-record-to-the-reply` (after 90.2-33)
+- ACF, cancel and helper: `2026-12-03-steam-acf-installed-depots-reads-a-malformed-acf-as-an-install-with-no-depots`, `2026-12-04-steam-cancel-delete-failed-conflict-scan-leaves-untracked-residue`, `2026-12-04-steam-cancel-delete-shared-installdir-reports-deleted`, `2026-12-03-steam-helper-requests-trust-a-result-line-from-a-killed-helper`, `2026-12-03-steam-validate-crashed-helper-reports-asked-steam-to-verify`
+- Installdir and depots: `2026-12-03-steam-sanitize-installdir-rejects-a-contained-name-with-two-dots`, `2026-12-03-steam-sanitize-installdir-accepts-reserved-windows-device-names`, `2026-12-03-steam-depot-selection-skips-a-depot-whose-sharedinstall-is-the-string-0`
+- Copy and refusals: `2026-12-04-steam-install-lease-refusal-always-says-sign-in`, `2026-12-04-steam-update-prompt-offers-update-now-for-an-update-already-queued`, `2026-12-03-steam-depot-unavailable-copy-appends-object-object-for-a-plain-object`, `2026-12-04-steam-update-size-error-is-untranslated-english-with-the-raw-refusal-word`, `2026-12-03-steam-unsafe-installdir-message-says-pics-for-an-acf-candidate`, `2026-12-03-steam-stall-copy-without-a-duration-reads-no-progress-for-minutes`
+- Launch and library state: `2026-12-06-missing-launch-script-blocks-launch-with-a-vague-error`, `2026-12-05-steam-watch-posix-already-running-at-play-is-never-tracked`, `2026-12-05-amazon-install-shows-not-installed-until-the-game-page-is-reopened`
+
+Plans (5 waves; planned 2026-12-06 with user decisions D-01..D-07; 90.3-11 added 2026-12-07 as the gap closure for todo 23):
+
+**Wave 1**
+- [x] 90.3-01-PLAN.md — install target and installdir: D-01 library list, unparsed ACF reads as unknown, `a..b` accepted, reserved device names rejected, ACF wording (todos 1 location half, 7, 12, 13, 19 message half)
+- [x] 90.3-02-PLAN.md — queued update behind a paused queue gets a notice, keyed update-size errors, `sharedinstall` read as a flag (todos 14, 16, 18)
+- [x] 90.3-03-PLAN.md — a missing before-launch script blocks Play with a dialog naming the path (todo 21, D-02)
+- [x] 90.3-04-PLAN.md — uninstall refusal notices, one bounded observe retry, part-way golden made current, three renderer notice kinds; todos 4 and 6 closed per D-03 (todos 2-6)
+- [x] 90.3-05-PLAN.md — cancel-delete: failed conflict scan refuses, shared folder reported, D-04 toasts (todos 8, 9)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 90.3-06-PLAN.md — lease refusal word picks copy and affordance, no-library copy, no `[object Object]`, one-minute stall floor (todos 1 install half, 15, 17, 19 log half, 20; depends on 90.3-01)
+- [x] 90.3-07-PLAN.md — killed helper is helper-failed, Verify fallback says so (todos 10, 11; depends on 90.3-04)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 90.3-08-PLAN.md — the 12 new keys in the English catalogue, presence baseline, phase gate
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 90.3-09-PLAN.md — posix watch tracks a game already running at Play (todo 22; D-05 precondition: the 90.2 gap round for G-90.2-4-WATCH has landed)
+- [x] 90.3-10-PLAN.md — Amazon stale installed state: diagnostics, then the operator's Windows live run (todo 23; D-06, not autonomous)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 90.3-11-PLAN.md — Amazon stale installed state, the fix: nile `installState` keeps the library entry and the stored entry in step (install call moves after the setup check), the missing 90.3-10 SUMMARY, then the operator's second Windows run (todo 23 gap closure; D-06, not autonomous)
+
+### Phase 90.4: Steam redundant-work and consistency tidy-up (INSERTED)
+
+**Goal:** Remove redundant work and inconsistencies that the 90.2 and 90.1 ports kept on purpose (decision D-18: match the old TS exactly). Each item is "skip the redundant call, frame or read, or make the code consistent, then re-record the golden case". No user-visible bug is expected; the point is code quality and pinning shut a latent hazard. Source: the 2026-12-06 todo triage ("tidy-up worth doing" group).
+**Requirements**: TBD
+**Depends on:** Phase 90.2 (start after it closes, so the gap plans do not change the same code). Once 90.2 closes, re-check the remaining 12-05 quirk todos: any still real join this phase.
+**Plans:** 2/8 plans executed
+
+Source todos (`.planning/todos/pending/`):
+- Redundant calls and reads: `2026-12-05-steam-adopted-frame-unwatches-a-watch-already-dropped`, `2026-12-05-steam-install-tail-unwatches-and-pushes-with-no-record`, `2026-12-04-steam-update-prompt-reads-the-bridge-acf-twice-per-play`, `2026-12-04-steam-update-info-size-click-resolves-the-bridge-context-twice`, `2026-12-05-steam-enrich-sequential-fetch-calls-the-store-again`, `2026-12-03-steam-depot-job-cancel-is-sent-to-a-job-that-already-finished`, `2026-12-05-steam-direct-launch-acf-read-before-host-check`, `2026-12-05-steam-play-gate-probes-steam-pid-when-the-reading-decides`
+- Redundant frames and indicators: `2026-12-05-steam-enrich-syncing-indicator-flips-when-the-store-answers-nothing`, `2026-12-05-steam-watch-posix-relaunch-while-playing-sends-second-playing`
+- Stop path: `2026-12-05-steam-stop-kill-tracked-consulted-on-every-stop`, `2026-12-05-steam-stop-sigterm-attempted-on-a-gone-pid`
+- Consistency and latent hazards: `2026-12-04-steam-bridge-resume-verify-takes-a-user-install-lease`, `2026-12-05-steam-launch-joiner-takes-a-non-restart-flight-value`, `2026-12-03-steam-plan-retry-lease-is-released-before-the-next-attempt-uses-it`
+- Joined at planning (12-05 re-check): `2026-12-05-steam-restart-now-with-record-fires-exit-at-a-stopped-steam` (fixed in 90.4-02), `2026-12-05-steam-launch-non-numeric-app-id-notes-auth-and-seeds-known-fix` (closed as unreachable in 90.4-04); `...-adoption-gate-consulted-on-linux-launch` and `...-install-tail-no-manifest-still-starts-the-native-handoff-poll` stay pending (not redundant work; behaviour decisions)
+
+Plans (one per wave; Rust plans are chained because the tree is shared and steamlaunch depends on steaminstall):
+- [x] 90.4-01-PLAN.md — Wave 1: full-suite baseline; adoption redundant unwatch, install-tail push and Play-gate probe (items 1, 2, 8)
+- [x] 90.4-02-PLAN.md — Wave 2: Restart Steam now with a record probes first (12-05 candidate); pin the restart flight value (item 13)
+- [ ] 90.4-03-PLAN.md — Wave 3: update prompt reuses its bridge ACF read; size click resolves the bridge context once (items 3, 4)
+- [ ] 90.4-04-PLAN.md — Wave 4: enrich skips complete entries; direct-launch host check first; close items 10, 11, 12 and the unreachable candidate (items 5, 7, 10, 11, 12)
+- [ ] 90.4-05-PLAN.md — Wave 5 (decision): depot job abort report (item 6)
+- [ ] 90.4-06-PLAN.md — Wave 6 (decision): metadata syncing indicator (item 9)
+- [ ] 90.4-07-PLAN.md — Wave 7 (decision): resume lease reason and policy, Rust and TS (item 14a)
+- [ ] 90.4-08-PLAN.md — Wave 8 (decision): plan-build retry lease (item 14b); VALIDATION sign-off
 
 ### Phase 91: Epic (legendary) runner
 
@@ -1398,7 +1678,7 @@ Plans:
   3. The Humble and shortcut test oracles are ported as Rust tests or recorded fixtures
   4. The Humble and shortcuts TypeScript and their sidecar registrations are deleted in this phase, except scheduled survivors listed in the schedule test (D-03, D-04, D-24, D-27)
 
-**Plans:** 22/32 plans executed (94-07 partial and 94-14 partial, awaiting macOS icon_geometry goldens) in 18 waves; planned 2026-11-24 (runs in `.claude/worktrees/phase-94`, rebased onto main before each wave, D-02)
+**Plans:** 37/37 plans complete (32 in 18 waves + 5 gap closure in 3 gap waves); planned 2026-11-24 (runs in `.claude/worktrees/phase-94`, rebased onto main before each wave, D-02); gap closure 94-33..37 planned 2026-12-07 from 94-VERIFICATION (CR-01, SVC-04 upgrade path) and 94-REVIEW (WR-04, WR-05)
 
 Plans:
 **Wave 1**
@@ -1412,10 +1692,10 @@ Plans:
 - [x] 94-06-PLAN.md — Humble TS oracle: the wire-level recorder, redaction scan, classify/dedup vectors and the shared title-match vectors
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 94-07-PLAN.md — Shortcut goldens: Windows `.lnk` spawn, registry and icon chain, Add to Steam, removal with the D-29 deltas, the sips icon geometry, getIcon
+- [x] 94-07-PLAN.md — Shortcut goldens: Windows `.lnk` spawn, registry and icon chain, Add to Steam, removal with the D-29 deltas, the sips icon geometry, getIcon
 - [x] 94-08-PLAN.md — Humble goldens: adapter request pinning on the wire, every library and reveal flow, the D-07 byte set
 - [x] 94-09-PLAN.md — Humble goldens: login watch, disconnect, probe and verdict, secrets and migration, digest, resolver, user agent; i18n cases and `t_unescaped`
-- [ ] 94-10-PLAN.md — One redacted real Humble capture from the operator's account and the pinned real request shape (D-05)
+- [x] 94-10-PLAN.md — One redacted real Humble capture from the operator's account and the pinned real request shape (D-05)
 - [x] 94-12-PLAN.md — Classifier in Rust with JS regex and date parity, classify.test.ts as named Rust tests
 
 **Wave 4** *(blocked on Wave 3 completion)*
@@ -1423,7 +1703,7 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [x] 94-13-PLAN.md — Tracer: native `humble` slice with two StoreHost reads; the Humble context seams
-- [x] 94-14-PLAN.md — macOS `.app` (run.sh, Info.plist, centred-crop icns, proof-guarded Desktop link) and Linux `.desktop` writers, byte-identical (icon_geometry pending Mac goldens)
+- [x] 94-14-PLAN.md — macOS `.app` (run.sh, Info.plist, centred-crop icns, proof-guarded Desktop link) and Linux `.desktop` writers, byte-identical
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [x] 94-15-PLAN.md — Humble HTTP seam (no redirects, multipart, request pinning); app-id resolver, title match and dedup
@@ -1442,32 +1722,46 @@ Plans:
 - [x] 94-22-PLAN.md — Every shortcut caller switched to Rust through resolvers; `processShortcut` relocated (D-27); shortcutsFlowRegistration deleted
 
 **Wave 10** *(blocked on Wave 9 completion)*
-- [ ] 94-23-PLAN.md — Humble server-action adapter in Rust, pinned on the wire to the TS and the real capture
+- [x] 94-23-PLAN.md — Humble server-action adapter in Rust, pinned on the wire to the TS and the real capture
 - [x] 94-24-PLAN.md — Shortcuts TS deleted behind its delete gate; wiki resolver retired; dependencies pruned; quirk todos
 
 **Wave 11** *(blocked on Wave 10 completion)*
-- [ ] 94-25-PLAN.md — Library sync, ownership recompute and key reads in Rust; the sync-level D-07 round trip
+- [x] 94-25-PLAN.md — Library sync, ownership recompute and key reads in Rust; the sync-level D-07 round trip
 
 **Wave 12** *(blocked on Wave 11 completion)*
-- [ ] 94-26-PLAN.md — Reveal (C2, C4, bounded, D-26 hidden-window fallback), mark/undo, overrides and gift link in Rust
+- [x] 94-26-PLAN.md — Reveal (C2, C4, bounded, D-26 hidden-window fallback), mark/undo, overrides and gift link in Rust
 
 **Wave 13** *(blocked on Wave 12 completion)*
-- [ ] 94-27-PLAN.md — Login watch over the Rust login window, reconnect, disconnect, probe, and Rust-owned sign-in state (D-24)
+- [x] 94-27-PLAN.md — Login watch over the Rust login window, reconnect, disconnect, probe, and Rust-owned sign-in state (D-24)
 
 **Wave 14** *(blocked on Wave 13 completion)*
-- [ ] 94-28-PLAN.md — Native handlers for every remaining Humble channel (unregistered) and the sign-in frame schema
+- [x] 94-28-PLAN.md — Native handlers for every remaining Humble channel (unregistered) and the sign-in frame schema
 
 **Wave 15** *(blocked on Wave 14 completion)*
-- [ ] 94-29-PLAN.md — The one-commit Humble switch: seventeen native channels, both registrations deleted, the sign-in resolver and view, the recompute shim
+- [x] 94-29-PLAN.md — The one-commit Humble switch: seventeen native channels, both registrations deleted, the sign-in resolver and view, the recompute shim
 
 **Wave 16** *(blocked on Wave 15 completion)*
-- [ ] 94-30-PLAN.md — Humble TS deleted behind its delete gate; common suites and the config mirror kept (D-28, D-24)
+- [x] 94-30-PLAN.md — Humble TS deleted behind its delete gate; common suites and the config mirror kept (D-28, D-24)
 
 **Wave 17** *(blocked on Wave 16 completion)*
-- [ ] 94-31-PLAN.md — Clean-worktree proof, SC4 and survivor sweep, push checkpoint, three-OS CI, signed base and Phase 94 builds (D-10, D-11)
+- [x] 94-31-PLAN.md — Clean-worktree proof, SC4 and survivor sweep, push checkpoint, three-OS CI, signed base and Phase 94 builds (D-10, D-11)
 
 **Wave 18** *(blocked on Wave 17 completion)*
-- [ ] 94-32-PLAN.md — Run the live macOS gate (signed base -> signed Phase 94); delete the reveal fallback only if the Rust reveal passed (D-26)
+- [x] 94-32-PLAN.md — Run the live macOS gate (signed base -> signed Phase 94); delete the reveal fallback only if the Rust reveal passed (D-26)
+
+**Cross-cutting constraints:** <!-- gsd:generated -->
+- 82 D-05: every golden slice carries `MANIFEST.json` `{count, floor}` and every case runs on a fresh createFakeHomeProfile()
+
+**Gap wave 1** *(gap closure from 94-VERIFICATION CR-01 and 94-REVIEW WR-04/WR-05, planned 2026-12-07)*
+- [x] 94-33-PLAN.md — One epoch-fenced flag-expired-and-push helper from both sync SessionExpired arms, the reveal and the health check; the probe measures the action path; the redirect line names its host (CR-01, IN-07)
+- [x] 94-34-PLAN.md — run.sh single-quotes the executable path (WR-05, recorded golden delta); no control character in an icon name or `.desktop` `Icon=` line (WR-04)
+- [x] 94-35-PLAN.md — The Keys screen shows an expired-session warning with Reconnect while Humble's `expired` flag is set
+
+**Gap wave 2** *(blocked on Gap wave 1 completion)*
+- [x] 94-36-PLAN.md — 94-HUMAN-UAT.md item 6 (re-run of item 1), push checkpoint, signed re-run build and its identity beside v0.13.0 (D-10)
+
+**Gap wave 3** *(blocked on Gap wave 2 completion)*
+- [x] 94-37-PLAN.md — Run item 6 with the operator on the signed upgrade path; record it; close the vault-only-session todo only on a pass
 
 **Cross-cutting constraints:** <!-- gsd:generated -->
 - 82 D-05: every golden slice carries `MANIFEST.json` `{count, floor}` and every case runs on a fresh createFakeHomeProfile()

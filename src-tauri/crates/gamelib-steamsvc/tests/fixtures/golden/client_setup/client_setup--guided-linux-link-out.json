@@ -1,0 +1,35 @@
+{
+  "family": "client_setup",
+  "case": "client_setup--guided-linux-link-out",
+  "tag": "refresh-during-install",
+  "platform": "linux",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/.local/share/Steam"
+    },
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "startGuidedClientInstall",
+      "input": {},
+      "result": {
+        "status": "link-opened"
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [
+        {
+          "call": "openExternal",
+          "args": [
+            "https://store.steampowered.com/about/"
+          ]
+        }
+      ],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

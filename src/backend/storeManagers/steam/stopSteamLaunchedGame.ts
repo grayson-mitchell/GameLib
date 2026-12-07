@@ -55,7 +55,7 @@ export type StopSteamLaunchedOutcome =
   | { kind: 'stopped'; folder: string; termed: number[]; killed: number[] }
   | { kind: 'failed'; error: string }
 
-export async function resolveSteamLaunchedInstallFolder(
+async function resolveSteamLaunchedInstallFolder(
   deps: Pick<
     StopSteamLaunchedGameDeps,
     'getSteamLibraries' | 'readAcfInstalldir' | 'sanitizeInstalldir'
@@ -117,7 +117,7 @@ function errCode(e: unknown): string | undefined {
  * /proc exe filter. Shared by stop (261111-9b7) and the launch watch
  * (261111-9mj). Throws when ps does.
  */
-export async function scanSteamLaunchedPids(
+async function scanSteamLaunchedPids(
   deps: Pick<
     StopSteamLaunchedGameDeps,
     'runner' | 'platform' | 'readExe' | 'realpath' | 'selfPids'

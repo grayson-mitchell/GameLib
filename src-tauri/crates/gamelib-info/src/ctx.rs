@@ -111,6 +111,9 @@ pub struct InfoCtx {
     /// The user's alternative runner binaries (`altLegendaryBin` and the other three), read when a
     /// system-information fetch starts. `None` until the shell installs its settings reader.
     pub runner_settings: Option<Arc<dyn RunnerBinSettings>>,
+    /// The library art cache's fetch permits and byte account (quick 261204-pn0): one per context, so
+    /// one per process in the shell, and the concurrency and disk bounds hold across every art request.
+    pub art_cache: crate::art_cache::ArtCacheState,
 }
 
 impl InfoCtx {
@@ -145,6 +148,7 @@ impl InfoCtx {
             sysinfo: SystemInfoCache::new(),
             host_env: HostEnv::default(),
             runner_settings: None,
+            art_cache: crate::art_cache::ArtCacheState::new(),
         }
     }
 

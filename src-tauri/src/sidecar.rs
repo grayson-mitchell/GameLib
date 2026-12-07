@@ -444,7 +444,8 @@ pub(crate) fn start_reader(
             if trimmed == READY_SENTINEL {
                 // Sidecar bootstrapped; commands may already be queued and will now flow.
                 shell_eprintln!("[shell] sidecar signalled READY ({READY_SENTINEL})");
-                on_sidecar_ready_steampoll();
+                // Phase 89 (89-13): one full mirror frame, since any sent before this was dropped.
+                on_sidecar_ready_steamlib();
                 continue;
             }
             let value: Value = match serde_json::from_str(trimmed) {
@@ -644,14 +645,26 @@ pub(crate) fn start_reader(
         // D-08: no consumer remains for any depot job's events or responses, so stop them all.
         // Runs for an intentional shutdown too; the exit path then waits for finalize.
         on_sidecar_eof_cancel_jobs();
-        on_sidecar_eof_steampoll();
+        // Phase 90.1 (90.1-19, D-19): no caller remains for a Steam install run or op either; cancel every one (no wait).
+        on_sidecar_eof_cancel_installs();
+        // Phase 90.2 (90.2-07, ruling 5): the bridge launch tables the owner's bridge-running set mirrors died with the
+        // sidecar; empty the set so a dead sidecar cannot refuse a Mac Steam restart for the rest of the boot.
+        on_sidecar_eof_steamlib();
+        // Phase 90.2 (90.2-20, D-19): no caller remains for a Steam launch, stop, install, route or enrich op either; cancel
+        // the session they run on (their watches and adoption waits end with it) and open a fresh one. No wait.
+        steamlaunch_dispatch::on_sidecar_eof_steamlaunch();
 
         // Leases never outlive a dead sidecar; owed goonline is paid (Pitfall 1, D-03).
         // D-01/D-02: an EOF outside an intentional shutdown means the sidecar died. Tell the user.
         sidecar_eof_teardown(
             &state.shutting_down,
             &state.eof_surfaced,
-            on_sidecar_eof_drop_steamcm,
+            || {
+                // `SteamUser.releaseForShutdown`'s parity (90-14, D-19): the sidecar is gone, so the Rust Steam
+                // services open no new session; then the steamcm close, which pays any owed go-online.
+                steamsvc_mark_shutting_down();
+                on_sidecar_eof_drop_steamcm();
+            },
             || state.reap_dead_sidecar_tree(),
             || show_dead_sidecar_dialog(&app, &state),
         );

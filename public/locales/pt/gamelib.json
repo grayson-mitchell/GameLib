@@ -483,10 +483,7 @@
                 "label": "Use antes o cliente do Steam do Windows"
             },
             "knownBad": {
-                "doesNotRun": "não funciona através da ponte",
-                "drmWrapped": "protegido com DRM abaixo da API do Steam",
-                "p2pRequired": "requer multijogador ponto a ponto",
-                "win64Only": "apenas 64 bits"
+                "drmWrapped": "protegido com DRM abaixo da API do Steam"
             },
             "limited": {
                 "body": "As conquistas e os jogos guardados na nuvem não sincronizam para este jogo através da ponte.",

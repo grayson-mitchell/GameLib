@@ -36,7 +36,7 @@
  * 94-03 started this schedule empty on a tree with no `humbleshortcuts` directory and no
  * `shortcutsResolvers.ts`, so the discovered set equalled it. The tree already held one pre-94 survivor
  * that discovery finds: `createRustLoginWindowSeam`, the Phase 91 login-window seam implementation, whose
- * eight methods call the `RUST_HUMBLE_LOGIN_*` and `RUST_HUMBLE_REVEAL_POST` channels. It is scheduled
+ * methods call the `RUST_HUMBLE_LOGIN_*` channels (it had a reveal-post method until 94-32 deleted it, D-26). It is scheduled
  * below as a relocated row; 94-04 moved the factory to `sidecar/loginSeamRegistration.ts`, repointed the
  * row and added the rows for the seam module, its install and the user agent (all deletedBy 92).
  * The planted fixtures keep each detector proven rather than vacuous (82 D-05).
@@ -115,11 +115,8 @@ interface ScheduleRow {
  * Rows are added by the plan that creates the survivor, in the same commit. Each row needs its file,
  * name, shape and callers; shims and resolvers a channel; twins and views a vectors test.
  */
-/** The non-test importers of `src/backend/login/loginWindowSeam.ts` (94-04): Humble, the boot, the OAuth flows and the test services. */
+/** The non-test importers of `src/backend/login/loginWindowSeam.ts` (94-04): the boot, the OAuth flows and the test services (Humble's three importers and testHumble.ts left with the Humble TS, 94-30). */
 const LOGIN_SEAM_CALLERS: readonly string[] = [
-  'src/backend/humble/adapter.ts',
-  'src/backend/humble/index.ts',
-  'src/backend/humble/user.ts',
   'src/backend/services/types.ts',
   'src/backend/sidecar/bootstrap.ts',
   'src/backend/sidecar/devEpicCookieSweepRegistration.ts',
@@ -129,8 +126,14 @@ const LOGIN_SEAM_CALLERS: readonly string[] = [
   'src/backend/storeManagers/gog/user.ts',
   'src/backend/storeManagers/legendary/user.ts',
   'src/backend/storeManagers/nile/user.ts',
-  'src/backend/testUtils/testHumble.ts',
   'src/backend/testUtils/testServices.ts'
+]
+
+/** The non-test importers of `src/backend/humbleshortcuts/humbleSignIn.ts` (94-29): the boot seed, the frame wiring and the probe pass. */
+const HUMBLE_SIGN_IN_CALLERS: readonly string[] = [
+  'src/backend/sidecar/bootstrap.ts',
+  'src/backend/sidecar/handlers.ts',
+  'src/backend/signInProbe/pass.ts'
 ]
 
 /**
@@ -146,7 +149,9 @@ const SHORTCUT_RESOLVER_CALLERS: readonly string[] = [
   'src/backend/storeManagers/nile/games.ts',
   'src/backend/storeManagers/sideload/games.ts',
   'src/backend/storeManagers/sideload/library.ts',
-  'src/backend/storeManagers/steam/games.ts'
+  // 90.2-25: steam/games.ts is deleted; the router is the Steam caller.
+  // 90.2-24: the Steam router's addShortcuts/removeShortcuts (the cross-store util, D-04).
+  'src/backend/storeManagers/steam/router/steamRouter.ts'
 ]
 
 export const SCHEDULE: readonly ScheduleRow[] = [
@@ -194,7 +199,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/login/__tests__/userAgent.test.ts',
     callers: [
-      'src/backend/humble/user.ts',
       'src/backend/sidecar/loginSeamRegistration.ts',
       'src/backend/storeManagers/legendary/user.ts'
     ],
@@ -316,6 +320,43 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     ],
     deletedBy: 98
   },
+  // 94-29 (D-24): the sidecar's three remaining Humble calls, each a one-call seam to Rust's Humble owner until Phase 92
+  // ports the sign-in probe pass and the Steam refresh trigger. The signed-in view is a write-through mirror of Rust's flag
+  // (the boot seed, then the `humbleSignInChanged` frames `registerHumbleSignInView` installs), pinned to Rust's frame
+  // vectors; the probe and the seed are shims; the ownership recompute is a shim the Steam refresh flow calls.
+  {
+    name: 'humbleSignInView',
+    file: 'src/backend/humbleshortcuts/humbleSignIn.ts',
+    shape: 'view',
+    vectors: 'src/backend/humbleshortcuts/__tests__/humbleSignIn.test.ts',
+    wiring: ['registerHumbleSignInView'],
+    callers: HUMBLE_SIGN_IN_CALLERS,
+    deletedBy: 92
+  },
+  {
+    name: 'seedHumbleSignInView',
+    file: 'src/backend/humbleshortcuts/humbleSignIn.ts',
+    shape: 'shim',
+    channel: 'RUST_HUMBLE_IS_LOGGED_IN',
+    callers: HUMBLE_SIGN_IN_CALLERS,
+    deletedBy: 92
+  },
+  {
+    name: 'probeHumbleSignIn',
+    file: 'src/backend/humbleshortcuts/humbleSignIn.ts',
+    shape: 'shim',
+    channel: 'RUST_HUMBLE_SIGN_IN_PROBE',
+    callers: HUMBLE_SIGN_IN_CALLERS,
+    deletedBy: 92
+  },
+  {
+    name: 'recomputeHumbleOwnership',
+    file: 'src/backend/humbleshortcuts/humbleOwnership.ts',
+    shape: 'shim',
+    channel: 'RUST_HUMBLE_RECOMPUTE_OWNERSHIP',
+    callers: ['src/backend/sidecar/steamFlowRegistration.ts'],
+    deletedBy: 92
+  },
   // 94-22: the renderer-facing handles of every shortcut resolver. It holds no logic of its own (each handle
   // calls its resolver and projects the answer), so it is scheduled with the resolvers it installs and goes with
   // them when Rust holds the library (92).
@@ -325,19 +366,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'relocated',
     callers: ['src/backend/sidecar/handlers.ts'],
     deletedBy: 92
-  },
-  // 94-24, D-23, D-25: the one piece of the deleted TS shortcuts oracle that stays. The four macOS `icon_geometry`
-  // goldens (the shipped `sips` crop) could not be recorded on the Windows host that ran 94-07, and the Rust replay
-  // (`icon_geometry_goldens_replay`, #[ignore]d) waits for them. This is the cut-down golden writer, PNG codec and
-  // four inputs, driven by `testUtils/shortcutsIconGeometry/__tests__/iconGeometry.oracle.test.ts` (a test, so the
-  // file has no non-test importer). It is deleted in the commit that records the goldens (the todo
-  // `2026-11-24-record-macos-icon-geometry-goldens-on-a-mac` carries the steps), and Phase 99 at the latest.
-  {
-    name: 'writeOrCompareIconGeometryGolden',
-    file: 'src/backend/testUtils/shortcutsIconGeometry/iconGeometryGoldens.ts',
-    shape: 'relocated',
-    callers: [],
-    deletedBy: 99
   }
 ]
 

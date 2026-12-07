@@ -38,7 +38,7 @@ export function readStoredOverlayOverride(
   return readStoredTitleConfig(appId, deps)?.steamOverlayOverride
 }
 
-export const OVERLAY_ABNORMAL_EXIT_WINDOW_MS = 30_000
+const OVERLAY_ABNORMAL_EXIT_WINDOW_MS = 30_000
 
 /**
  * D-10: a game seen and then gone within the window, with a non-zero or

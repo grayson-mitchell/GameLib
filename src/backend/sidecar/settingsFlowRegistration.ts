@@ -62,7 +62,7 @@ import type { GameConfigs } from '../game_config'
 import type { GlobalConfigSlice } from '../config'
 import type { AppInfo } from '../process/context'
 import { cpus } from 'os'
-import { isAbsolute, relative, resolve } from 'path'
+import { isAbsolute, relative, resolve, sep } from 'path'
 
 import type { IpcRegistry } from './ipcRegistry'
 import { applyGameSetting } from './gameSettingWrite'
@@ -86,14 +86,23 @@ import type { BootServices, Stores, StoreManagers } from '../services/types'
  * `resolve()`+`relative()` containment idiom already proven at
  * `library.ts:1114-1119` (`locateMachOBinary`) — `join()` alone is NOT
  * containment, it does not prevent `'../../'` traversal.
+ *
+ * Since quick 261204-9n7 the containment half compares the first
+ * `relative()` segment. A name carrying a `..` run is refused by name first:
+ * that is the store's own rule, gamelib-store `host.rs` `plain_segment` (the
+ * one definition the shell's dispatcher calls, B-WR-07, which names this
+ * function as its TS side) and storeFrames.ts `isPlainAppName`. So `..foo` is
+ * still dropped, now for the stated reason, and `a..b` is dropped here rather
+ * than failing later in `writeSettingsDoc`.
  */
 function isContainedGameConfig(
   gamesConfigPath: string,
   appName: string
 ): boolean {
+  if (appName.includes('..')) return false
   const target = resolve(gamesConfigPath, appName + '.json')
   const rel = relative(gamesConfigPath, target)
-  return !(rel.startsWith('..') || isAbsolute(rel))
+  return !(rel.split(sep)[0] === '..' || isAbsolute(rel))
 }
 
 /**

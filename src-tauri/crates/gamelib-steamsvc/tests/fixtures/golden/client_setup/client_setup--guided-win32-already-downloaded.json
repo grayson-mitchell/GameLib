@@ -1,0 +1,51 @@
+{
+  "family": "client_setup",
+  "case": "client_setup--guided-win32-already-downloaded",
+  "tag": "refresh-during-install",
+  "platform": "win32",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Program Files (x86)/Steam"
+    },
+    "metadata": null,
+    "files": {
+      "steam_store/redist/SteamSetup.exe": "synthetic exe\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "startGuidedClientInstall",
+      "input": {},
+      "result": {
+        "status": "started"
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [
+        {
+          "call": "spawnAsync",
+          "args": [
+            "powershell",
+            [
+              "-NoProfile",
+              "-NonInteractive",
+              "Start-Process",
+              "-FilePath",
+              "'<HOME>/steam_store/redist/SteamSetup.exe'",
+              "-Verb",
+              "RunAs",
+              "-ErrorAction",
+              "Stop"
+            ],
+            {
+              "windowsHide": true
+            }
+          ]
+        }
+      ],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

@@ -81,6 +81,7 @@ interface Rig {
   setSetting: jest.Mock
   gameSetSetting: jest.Mock
   gameConfigGet: jest.Mock
+  configGetSettings: jest.Mock
   hooks: Record<
     (typeof RUNNERS)[number],
     {
@@ -113,24 +114,33 @@ function rigOver(game: FakeGame, isCLINoGui = false): Rig {
     getSettings: jest.fn(async () => ({ verboseLogs: true })),
     setSetting: gameSetSetting
   }))
+  const configGetSettings = jest.fn(() => ({
+    minimizeOnLaunch: true,
+    noTrayIcon: false,
+    disableLogs: false,
+    disablePlaytimeSync: true
+  }))
   const kvs = { marker: 'kvs' }
   const deps = {
     libraryManagers: library,
     launchHooks: hooks,
     config: {
-      getSettings: jest.fn(() => ({
-        minimizeOnLaunch: true,
-        noTrayIcon: false,
-        disableLogs: false,
-        disablePlaytimeSync: true
-      })),
+      getSettings: configGetSettings,
       setSetting
     },
     gameConfigs: { get: gameConfigGet },
     stores: { kvs },
     isCLINoGui
   } as unknown as FunnelHookDeps
-  return { deps, getGame, setSetting, gameSetSetting, gameConfigGet, hooks }
+  return {
+    deps,
+    getGame,
+    setSetting,
+    gameSetSetting,
+    gameConfigGet,
+    configGetSettings,
+    hooks
+  }
 }
 
 function registered(game: FakeGame, isCLINoGui = false) {
@@ -452,17 +462,20 @@ const GOOD: Record<string, unknown> = {
 }
 
 describe('the funnel ops answer exactly what the TS funnel called (88.3-08, D-26)', () => {
-  it('launch_facts answers the info, the settings, nativeness, the per-game verboseLogs, the four global settings and cliNoGui', async () => {
+  it('launch_facts answers the info, the settings (which own verboseLogs, quick 261128-dtd), nativeness, the four global settings read once and cliNoGui', async () => {
     const game = fakeGame('Some Game')
-    game.getSettings.mockResolvedValue({ autoSyncSaves: true, savesPath: '/s' })
+    game.getSettings.mockResolvedValue({
+      autoSyncSaves: true,
+      savesPath: '/s',
+      verboseLogs: false
+    })
     game.isNative.mockReturnValue(false)
     const { call, rig } = registered(game, true)
     const answer = await call('launch_facts', GOOD.launch_facts)
     expect(answer).toEqual({
       gameInfo: { title: 'Some Game' },
-      settings: { autoSyncSaves: true, savesPath: '/s' },
+      settings: { autoSyncSaves: true, savesPath: '/s', verboseLogs: false },
       isNative: false,
-      verboseLogs: true,
       global: {
         minimizeOnLaunch: true,
         noTrayIcon: false,
@@ -471,8 +484,10 @@ describe('the funnel ops answer exactly what the TS funnel called (88.3-08, D-26
       },
       cliNoGui: true
     })
-    // The per-game verboseLogs came from the game config store, a read of its own.
-    expect(rig.gameConfigGet).toHaveBeenCalledWith('some-app')
+    // The rig's game config store still answers verboseLogs: true, so the two stores disagree. The answer carries the
+    // game's settings alone, and the game config store is never asked (quick 261128-dtd).
+    expect(rig.gameConfigGet).not.toHaveBeenCalled()
+    expect(rig.configGetSettings).toHaveBeenCalledTimes(1)
   })
 
   it('sync_saves passes the direction flag, the path and the GOG saves to the manager and answers true', async () => {

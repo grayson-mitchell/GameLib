@@ -12,8 +12,10 @@
 //! and the renderer's dialog frame) with the notice text rendered from the bundled `locales` in the user's
 //! language, both installed in the context.
 //!
-//! D-21: the only child processes an op may start are `reg.exe` (the Windows Desktop folder) and
-//! `powershell.exe` (the Windows `.lnk` writer), through `SpecProcRunner` as a helper, hidden and bounded. The crate reads no environment variable; this file
+//! D-21: the only child processes an op may start are `reg.exe` (the Windows Desktop folder, now only the
+//! fallback: the Desktop is read natively through `RegGetValueW`, UTF-16, installed in the context as
+//! `Win32ShellFolders`) and `powershell.exe` (the Windows `.lnk` writer), through `SpecProcRunner` as a
+//! helper, hidden and bounded. The crate reads no environment variable; this file
 //! supplies the home, the app data folder, the Linux Desktop folder and the Windows expansion
 //! environment.
 //!
@@ -33,6 +35,9 @@ use gamelib_shortcuts::ctx::{
     ShortcutsMutation, ShortcutsSummary, ShortcutsUi, SteamShortcutsFile, WikiLookup,
 };
 use gamelib_shortcuts::http::ReqwestHttp;
+#[cfg(windows)]
+use gamelib_shortcuts::registry::Win32ShellFolders;
+use gamelib_shortcuts::registry::{ShellFolderSource, WindowsShellFolder};
 use gamelib_store::host::StoreHost;
 
 /// The one context, set once by [`install`].
@@ -148,7 +153,7 @@ type DialogSink = Box<dyn Fn(&str, &str, &str) + Send + Sync>;
 
 /// The `showDialog` frame the renderer's dialog handler takes (`dialog.ts` `showDialogBoxModalAuto`: title,
 /// message, type, no buttons). It carries no ack id: nothing waits on this dialog being shown.
-fn dialog_frame(title: &str, body: &str, kind: &str) -> Vec<Value> {
+pub(crate) fn dialog_frame(title: &str, body: &str, kind: &str) -> Vec<Value> {
     vec![
         Value::String(title.to_string()),
         Value::String(body.to_string()),
@@ -309,14 +314,18 @@ pub(crate) fn build_ctx(
 ) -> ShortcutsCtx {
     // The Windows `.lnk` writer hands PowerShell exactly this snapshot (plus its own variables).
     let system_root = system_root_of(&expand_env);
-    ShortcutsCtx::new(host, Arc::new(SystemClock), platform, shutdown)
+    let ctx = ShortcutsCtx::new(host, Arc::new(SystemClock), platform, shutdown)
         .with_paths(paths)
         .with_proc(Arc::new(SpecProcRunner))
         .with_base_env(expand_env.clone())
         .with_system_root(system_root)
         .with_http(Arc::new(ReqwestHttp::new()))
         .with_expand_env(expand_env)
-        .with_log(Arc::new(ShellShortcutsLog))
+        .with_log(Arc::new(ShellShortcutsLog));
+    // The Windows shell folders are read natively (RegGetValueW); `reg.exe` stays the fallback.
+    #[cfg(windows)]
+    let ctx = ctx.with_shell_folders(Arc::new(Win32ShellFolders));
+    ctx
 }
 
 /// Builds the one context and stores it. Called from `run_setup` after the store host opened and
@@ -429,9 +438,40 @@ pub(crate) fn rpc_shortcuts_steam_is_added(args: &[Value]) -> Result<Value, Stri
     gamelib_shortcuts::dispatch_sync("shortcuts_steam_is_added", args, ctx)
 }
 
+/// `windows_shell_folder_read` (quick 261128-7wv): the raw, unexpanded `User Shell Folders` value of the
+/// folder named in `args` with its registry type, `{ "type": "REG_SZ" | "REG_EXPAND_SZ", "data": ... }`, or
+/// `null` when `source` is absent or cannot read it. The sidecar expands `%VAR%` only for a
+/// `REG_EXPAND_SZ` value (quick 261128-810). Bad args answer a fixed literal that never echoes the input.
+fn shell_folder_read_with(
+    source: Option<&dyn ShellFolderSource>,
+    args: &[Value],
+) -> Result<Value, String> {
+    let folder = match WindowsShellFolderReadArgs::from_args(args)?.name {
+        WindowsShellFolderReadArgsName::Desktop => WindowsShellFolder::Desktop,
+        WindowsShellFolderReadArgsName::Personal => WindowsShellFolder::Personal,
+    };
+    Ok(source.and_then(|s| s.read(folder)).map_or(
+        Value::Null,
+        |value| serde_json::json!({ "type": value.value_type.as_str(), "data": value.data }),
+    ))
+}
+
+/// `windows_shell_folder_read`: the native read on Windows (`RegGetValueW`), `null` elsewhere. The answer
+/// is the raw value, unexpanded, with its type, so the sidecar applies the same rule as the Rust read. It
+/// needs no installed context, so it answers before [`install`] too. It logs nothing: the value holds the
+/// user's name and never reaches a log (T-28-04).
+pub(crate) fn rpc_windows_shell_folder_read(args: &[Value]) -> Result<Value, String> {
+    #[cfg(windows)]
+    let source: Option<&dyn ShellFolderSource> = Some(&Win32ShellFolders);
+    #[cfg(not(windows))]
+    let source: Option<&dyn ShellFolderSource> = None;
+    shell_folder_read_with(source, args)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gamelib_shortcuts::registry::{RegValue, RegValueType};
     use gamelib_testutil::FakeHome;
     use serde_json::json;
     use std::sync::Mutex;
@@ -461,6 +501,81 @@ mod tests {
             Some(title) => vec![json!({ "appName": "App", "runner": "legendary", "title": title })],
             None => vec![json!({ "appName": "App", "runner": "legendary" })],
         }
+    }
+
+    /// A source answering a fixed raw value and recording which folder it was asked for.
+    struct FakeFolders {
+        answer: Option<RegValue>,
+        asked: Mutex<Vec<WindowsShellFolder>>,
+    }
+
+    impl ShellFolderSource for FakeFolders {
+        fn read(&self, folder: WindowsShellFolder) -> Option<RegValue> {
+            if let Ok(mut asked) = self.asked.lock() {
+                asked.push(folder);
+            }
+            self.answer.clone()
+        }
+    }
+
+    #[test]
+    fn the_shell_folder_channel_answers_the_raw_value_or_null() {
+        let fake = FakeFolders {
+            answer: Some(RegValue {
+                value_type: RegValueType::ExpandSz,
+                data: "%USERPROFILE%\\ドキュメント".to_string(),
+            }),
+            asked: Mutex::new(Vec::new()),
+        };
+        assert_eq!(
+            shell_folder_read_with(Some(&fake), &[json!({ "name": "Personal" })]),
+            Ok(json!({ "type": "REG_EXPAND_SZ", "data": "%USERPROFILE%\\ドキュメント" }))
+        );
+        assert_eq!(
+            fake.asked.lock().map(|a| a.clone()).unwrap_or_default(),
+            vec![WindowsShellFolder::Personal]
+        );
+        let literal = FakeFolders {
+            answer: Some(RegValue {
+                value_type: RegValueType::Sz,
+                data: "D:\\50%\\Games\\10%".to_string(),
+            }),
+            asked: Mutex::new(Vec::new()),
+        };
+        assert_eq!(
+            shell_folder_read_with(Some(&literal), &[json!({ "name": "Desktop" })]),
+            Ok(json!({ "type": "REG_SZ", "data": "D:\\50%\\Games\\10%" }))
+        );
+        let none = FakeFolders {
+            answer: None,
+            asked: Mutex::new(Vec::new()),
+        };
+        assert_eq!(
+            shell_folder_read_with(Some(&none), &[json!({ "name": "Desktop" })]),
+            Ok(Value::Null)
+        );
+        assert_eq!(
+            shell_folder_read_with(None, &[json!({ "name": "Desktop" })]),
+            Ok(Value::Null)
+        );
+    }
+
+    #[test]
+    fn the_shell_folder_channel_rejects_bad_args_without_echoing_them() {
+        let want = Err("windows_shell_folder_read:bad-args".to_string());
+        for bad in [vec![json!({ "name": "Startup" })], vec![json!({})], vec![]] {
+            assert_eq!(shell_folder_read_with(None, &bad), want, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_native_shell_folder_reader_is_installed_on_windows_only() {
+        let home = FakeHome::new("gamelib-shortcuts-dispatch-");
+        let ctx = test_ctx(&home, platform());
+        #[cfg(windows)]
+        assert!(ctx.shell_folders.is_some());
+        #[cfg(not(windows))]
+        assert!(ctx.shell_folders.is_none());
     }
 
     #[test]
@@ -570,8 +685,17 @@ mod tests {
             exist_with(&ctx, &args(Some("Plain Game"))),
             Ok(json!(false))
         );
+        // Quick 261204-oyh: a bare bundle GameLib did not write is not a shortcut.
         let bundle = home.root().join("Applications").join("Plain Game.app");
         std::fs::create_dir_all(bundle.join("Contents")).unwrap();
+        assert_eq!(
+            exist_with(&ctx, &args(Some("Plain Game"))),
+            Ok(json!(false))
+        );
+        std::fs::remove_dir_all(&bundle).unwrap();
+        let add = json!({ "game": game_json(), "settings": settings_json(), "notify": false });
+        let added = gamelib_shortcuts::dispatch_sync("shortcuts_add", &[add], &ctx).expect("added");
+        assert_eq!(added["failed"], json!([]));
         assert_eq!(exist_with(&ctx, &args(Some("Plain Game"))), Ok(json!(true)));
     }
 
@@ -585,26 +709,39 @@ mod tests {
         assert_eq!(exist_with(&ctx, &args(Some(""))), Ok(json!(false)));
     }
 
+    /// Quick 261204-oyh: a Desktop link counts exactly when its target is the Applications bundle path, so
+    /// a dangling one Remove would delete (261026-ctm) reads present, and one to anywhere else does not.
     #[test]
-    fn a_dangling_desktop_link_counts_as_present() {
+    fn a_dangling_desktop_link_counts_only_when_it_targets_the_bundle_path() {
         let home = FakeHome::new("gamelib-shortcuts-dispatch-");
         let ctx = test_ctx(&home, Platform::Mac);
         let desktop = home.root().join("Desktop");
         std::fs::create_dir_all(&desktop).unwrap();
         let link = desktop.join("Plain Game.app");
-        let target = home.root().join("Applications").join("gone.app");
-        #[cfg(unix)]
-        let made = std::os::unix::fs::symlink(&target, &link);
-        #[cfg(windows)]
-        let made = std::os::windows::fs::symlink_file(&target, &link);
-        if !gamelib_testutil::require_link(
-            made,
-            "a dangling desktop link",
-            std::env::var_os("CI").is_some(),
-        ) {
-            return;
+        let applications = home.root().join("Applications");
+        for (target, want) in [
+            (applications.join("Plain Game.app"), true),
+            (applications.join("gone.app"), false),
+        ] {
+            #[cfg(unix)]
+            let made = std::os::unix::fs::symlink(&target, &link);
+            #[cfg(windows)]
+            let made = std::os::windows::fs::symlink_file(&target, &link);
+            if !gamelib_testutil::require_link(
+                made,
+                "a dangling desktop link",
+                std::env::var_os("CI").is_some(),
+            ) {
+                return;
+            }
+            assert_eq!(
+                exist_with(&ctx, &args(Some("Plain Game"))),
+                Ok(json!(want)),
+                "{}",
+                target.display()
+            );
+            std::fs::remove_file(&link).unwrap();
         }
-        assert_eq!(exist_with(&ctx, &args(Some("Plain Game"))), Ok(json!(true)));
     }
 
     #[test]

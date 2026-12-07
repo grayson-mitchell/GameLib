@@ -1,0 +1,46 @@
+{
+  "family": "trigger",
+  "case": "trigger--boot-probe-note-does-not-grant-logon",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "noteSteamAuthTrigger",
+      "input": {
+        "op": "noteSteamAuthTrigger",
+        "trigger": "boot-probe"
+      },
+      "result": {
+        "returned": null,
+        "label": "boot-probe"
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "consume",
+      "input": {
+        "op": "consume"
+      },
+      "result": {
+        "returned": null,
+        "label": "boot-probe"
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

@@ -1,0 +1,156 @@
+{
+  "family": "plan_select",
+  "case": "plan_select--appinfo-order-raw",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "withAppInfoOrderCapture",
+      "input": {
+        "apps": {
+          "100": {
+            "appinfo": {
+              "depots": {
+                "7": {
+                  "manifests": {
+                    "public": {
+                      "gid": "9000000000000000007",
+                      "size": 1
+                    }
+                  }
+                },
+                "45": {
+                  "manifests": {
+                    "public": {
+                      "gid": "9000000000000000045",
+                      "size": 2
+                    }
+                  }
+                },
+                "123": {
+                  "manifests": {
+                    "public": {
+                      "gid": "9000000000000000123",
+                      "size": 3
+                    }
+                  }
+                }
+              }
+            },
+            "depotOrder": [
+              "123",
+              "7",
+              "45"
+            ]
+          },
+          "200": {
+            "appinfo": {},
+            "depotOrder": [
+              45,
+              7
+            ]
+          },
+          "300": {
+            "appinfo": {},
+            "depotOrder": [
+              "7",
+              "branches"
+            ]
+          }
+        }
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "getAppInfoDepotOrder",
+      "input": {
+        "appId": "100"
+      },
+      "result": [
+        "123",
+        "7",
+        "45"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "getAppInfoDepotOrder",
+      "input": {
+        "appId": "200"
+      },
+      "result": [
+        "45",
+        "7"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "getAppInfoDepotOrder",
+      "input": {
+        "appId": "300"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "getAppInfoDepotOrder",
+      "input": {
+        "appId": "400"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

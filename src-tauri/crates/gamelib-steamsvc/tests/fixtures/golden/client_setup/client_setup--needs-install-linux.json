@@ -1,0 +1,54 @@
+{
+  "family": "client_setup",
+  "case": "client_setup--needs-install-linux",
+  "tag": "refresh-during-install",
+  "platform": "linux",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/.local/share/Steam"
+    },
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "ensureSteamClientReady",
+      "input": {
+        "appId": "220"
+      },
+      "result": {
+        "status": "needs-install",
+        "ready": false
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [
+        {
+          "channel": "steamClientSetupRequired",
+          "args": [
+            {
+              "appName": "220",
+              "reason": "install"
+            }
+          ]
+        }
+      ],
+      "outcomes": [
+        {
+          "call": "existsSync",
+          "args": [
+            "/usr/bin/steam"
+          ]
+        },
+        {
+          "call": "existsSync",
+          "args": [
+            "<HOME>/.steam/steam"
+          ]
+        }
+      ],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

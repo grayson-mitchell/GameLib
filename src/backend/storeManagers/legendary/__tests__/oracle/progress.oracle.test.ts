@@ -23,7 +23,10 @@
  * `GAMELIB_WRITE_LEGENDARY_GOLDEN=1` writes the goldens; the default compares. Deleted with the TS in 91.1;
  * the goldens stay.
  */
-import { spyLogs, type LogLine } from 'backend/__tests__/oracle/oracleCommon'
+import {
+  spyLogs,
+  type LogLine
+} from 'backend/testUtils/legendaryOracle/oracleCommon'
 import { createTestManagerDeps } from 'backend/testUtils/testServices'
 import {
   assertManifest,

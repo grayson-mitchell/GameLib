@@ -1,0 +1,66 @@
+{
+  "family": "enrich",
+  "case": "enrich--capture-double-miss-no-fetch",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "settings": {
+        "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+      },
+      "paths": {
+        "userHome": "<HOME>",
+        "localFixesPath": "<HOME>/Library/Application Support/GameLib/fixes/local"
+      }
+    },
+    "library": {},
+    "stores": {},
+    "files": {},
+    "metadata": {},
+    "bridge": {
+      "store": "enriched",
+      "hold": false,
+      "concurrentWrites": 0,
+      "applyMalformed": false
+    }
+  },
+  "steps": [
+    {
+      "op": "capture",
+      "input": {
+        "appId": "900300"
+      },
+      "result": {
+        "answer": null,
+        "metadata": {},
+        "pendingFetches": []
+      },
+      "rust": [
+        {
+          "channel": "steamlib_mac_arch",
+          "args": [
+            {
+              "appId": "900300",
+              "op": "seedKnownFix",
+              "saysMac32": false
+            }
+          ],
+          "reply": {
+            "rev": 101,
+            "entry": null
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -20,10 +20,10 @@ import {
 import { backupOriginalBeforeOverwrite } from '../shimOriginals'
 import { placeShimForGame } from '../shimGenerate'
 import { resolveBridgeLaunchExe } from '../launchTarget'
-import { prefetchBridgeDrmDownloads } from '../../gameLaunch'
+import { prefetchBridgeDrmDownloads } from '../drm/drmModeLaunch'
 import { resolveInstallEngineSettings } from '../../gameInstallBridge'
 import { removePerGameBridgeBottle } from '../../bridgeBottleLifecycle'
-import type SteamGame from '../../games'
+import type { SteamGameHandle } from '../../router/steamGameHandle'
 
 jest.mock('backend/logger', () => ({
   logInfo: jest.fn(),
@@ -42,14 +42,14 @@ jest.mock('../../bridgeInstallState', () => ({
   reconcileBridgePrescreen: jest.fn(),
   resolveBridgeGameInstallRoot: jest.fn()
 }))
-jest.mock('../../gameLaunch', () => ({
+jest.mock('../drm/drmModeLaunch', () => ({
   prefetchBridgeDrmDownloads: jest.fn()
 }))
 jest.mock('../../gameInstallBridge', () => ({
   resolveInstallEngineSettings: jest.fn(),
   // The real owner of the logon-permitted redist run, routed to this file's deps mock.
   // A plain function, not jest.fn: resetMocks would wipe a mock implementation.
-  installSharedRedistsWithLogon: (game: SteamGame, settings: unknown) =>
+  installSharedRedistsWithLogon: (game: SteamGameHandle, settings: unknown) =>
     game.deps.bridgeRuntime.sharedRedist.installSteamBridgeSharedRedists(
       game.deps,
       game.appId,
@@ -64,21 +64,20 @@ jest.mock('../../bridgeBottleLifecycle', () => ({
 
 const SHIM = Buffer.from('xxGameLibSteamBridgeShim/2xx')
 const installRedists = jest.fn()
-const markFailed = jest.fn()
+// A follow-up step that failed must not mark the bridge failed: that is a call to the owner's bridge-failed op.
+const requestRustInvoke = jest.fn()
 
-function makeGame(): SteamGame {
+function makeGame(): SteamGameHandle {
   return {
     appId: '123',
     deps: {
       paths: { userHome: '/h' },
-      steamSession: {
-        gameSession: { markBridgeFailedThisSession: markFailed }
-      },
+      requestRustInvoke,
       bridgeRuntime: {
         sharedRedist: { installSteamBridgeSharedRedists: installRedists }
       }
     }
-  } as unknown as SteamGame
+  } as unknown as SteamGameHandle
 }
 
 describe('isSteamApiDllPath', () => {
@@ -169,7 +168,10 @@ describe('runBridgeUpdateFollowUps', () => {
     expect(prefetchBridgeDrmDownloads).toHaveBeenCalled()
     expect(report.drmPrefetched).toBe(true)
     expect(removePerGameBridgeBottle).not.toHaveBeenCalled()
-    expect(markFailed).not.toHaveBeenCalled()
+    expect(requestRustInvoke).not.toHaveBeenCalledWith(
+      'steamlib_bridge_failed',
+      expect.anything()
+    )
   })
 
   it('records an error and skips the shim when no launch exe resolves', async () => {

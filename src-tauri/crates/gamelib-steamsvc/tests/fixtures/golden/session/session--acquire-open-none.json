@@ -1,0 +1,142 @@
+{
+  "family": "session",
+  "case": "session--acquire-open-none",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "isLoggedIn": true,
+      "__internal__": {
+        "gamelib": {
+          "schemaVersion": 1
+        }
+      },
+      "userData": {
+        "username": "synthetic-user",
+        "steamId": "76561190000000001"
+      }
+    },
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "acquireOpenAuthenticated",
+      "input": {
+        "reason": "prescreen",
+        "scripted": "not-open"
+      },
+      "result": {
+        "lease": null
+      },
+      "rust": [
+        {
+          "channel": "steamcm_session_acquire_open",
+          "args": [
+            {
+              "reason": "prescreen"
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": false
+          }
+        }
+      ],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": {
+        "isLoggedIn": true,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "userData": {
+          "username": "synthetic-user",
+          "steamId": "76561190000000001"
+        }
+      },
+      "atMs": 0
+    },
+    {
+      "op": "acquireOpenAuthenticated",
+      "input": {
+        "reason": "prescreen",
+        "scripted": "no-ids"
+      },
+      "result": {
+        "lease": null
+      },
+      "rust": [
+        {
+          "channel": "steamcm_session_acquire_open",
+          "args": [
+            {
+              "reason": "prescreen"
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true
+          }
+        }
+      ],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": {
+        "isLoggedIn": true,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "userData": {
+          "username": "synthetic-user",
+          "steamId": "76561190000000001"
+        }
+      },
+      "atMs": 0
+    },
+    {
+      "op": "acquireOpenAuthenticated",
+      "input": {
+        "reason": "prescreen",
+        "scripted": "rejects"
+      },
+      "result": {
+        "lease": null
+      },
+      "rust": [
+        {
+          "channel": "steamcm_session_acquire_open",
+          "args": [
+            {
+              "reason": "prescreen"
+            }
+          ],
+          "leg": "main",
+          "reject": "rustInvoke timed out"
+        }
+      ],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": {
+        "isLoggedIn": true,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "userData": {
+          "username": "synthetic-user",
+          "steamId": "76561190000000001"
+        }
+      },
+      "atMs": 0
+    }
+  ]
+}

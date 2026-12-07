@@ -481,7 +481,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     expect(matches.length).toBe(1)
   })
 
-  test('71-07 rust_dispatch.rs is a flat router: 225 one-line arms and no catch-all arm', () => {
+  test('71-07 rust_dispatch.rs is a flat router: 256 one-line arms and no catch-all arm', () => {
     const router = readTauriShellProductionFile('rust_dispatch.rs')
     // Phase 85 plan 16: 122 -> 123, store_read_only_notice.
     // Phase 86 plan 08: 123 -> 125, info_recent_add and info_recent_remove.
@@ -533,8 +533,29 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 88.3 plan 12: 222 -> 223, launch_readopted_announce.
     // Phase 88.3 plan 13: 223 -> 224, launch_window_raise.
     // Phase 88.3 plan 19: 224 -> 223, launch_script_run, which no TS caller reaches any more (the Rust funnel runs the launch scripts).
-    // Phase 91 plan 19: 223 -> 225, legendary_install and legendary_update.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(225)
+    // Phase 89 plan 12: 223 -> 240, the seventeen steamlib_* channels (the sixteen of the plan and steamlib_update_needs_pics).
+    // Phase 89 plan 18: 240 -> 239, steampoll_native_in_flight (the owner holds the flag, 89-18, D-26).
+    // Quick 261128-7wv: 239 -> 240, windows_shell_folder_read.
+    // Phase 90 plan 14: 240 -> 247, the seven steamsvc_* channels.
+    // Phase 90 plan 19: 247 -> 226, the twenty steamcm_* channels and steamlib_apply_refresh that carried session policy or a
+    // token (P-11).
+    // Phase 90.1 plan 19 (2026-12-04): 226 -> 227, steaminstall_install.
+    // Phase 90.1 plan 19 task 2 (2026-12-04): 227 -> 249, the other twenty-two steaminstall_* ops.
+    // Phase 90.1 plan 27 (2026-12-04): 249 -> 245, the four depot job channels (depot_job_run, depot_job_cancel, depot_finalize,
+    // depot_manifest_summary): gamelib-steaminstall runs depot jobs in process (SC2).
+    // Phase 90.2 plan 07 (2026-12-05): 245 -> 246, steamlib_bridge_running (ruling 5).
+    // Phase 90.2 plan 20 (2026-12-05): 246 -> 247, steamlaunch_play.
+    // Phase 90.2 plan 20 task 2 (2026-12-05): 247 -> 255, the other eight steamlaunch_* ops.
+    // Phase 90.2 plan 26 (2026-12-05): 255 -> 254, steamlib_update_set_estimate (the 90.1 deferred sweep): gamelib-steaminstall
+    // records the estimate on the owner in process, so the crate op stays and no TS caller reaches the channel.
+    // Phase 90.2 plan 26 task 2 (2026-12-05): 254 -> 250, steamlib_resume, steamlib_update_needs_pics, steamlib_update_observe
+    // (crate ops kept for gamelib-steaminstall's in-process callers) and steamsvc_ensure_client_ready (no caller).
+    // Quick 261204-l6w (merged in 90.2-28): 250 -> 251, launch_games_list.
+    // Debug orphan-winedevice-stale-claim (2026-12-06): 251 -> 252, engine_bottle_reap_survivors.
+    // Phase 94 plan 29 (2026-12-07): 252 -> 255, humble_sign_in_probe, humble_is_logged_in and humble_recompute_ownership.
+    // Phase 94 plan 32 (D-26, 2026-12-07): 255 -> 254, humble_reveal_post, deleted once item 2 of the live gate reveal-posted through humble_action_post.
+    // Phase 91 plan 19 (merged 2026-12-08): 254 -> 256, legendary_install and legendary_update.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(256)
     expect(router).not.toContain('_ =>')
   })
 
@@ -584,11 +605,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'humble_login_take_events',
       'humble_login_close',
       'humble_login_clear_cookies',
-      // Phase 34.4.1 Plan 04 (D-07/D-08, REQ-34.4.1-05) legitimately added exactly this one
-      // reveal-POST arm -- main.rs's own #[cfg(test)] mod is the behavioral proof for its pure
-      // logic (arg validation, script templating/escaping); this gate only pins that no
-      // OTHER, undeclared arm has crept in since.
-      'humble_reveal_post',
       // 34.4.1 gap cycle plan 15 (F-6 BLOCKING, REQ-34.4.1-06/REQ-34.4.1-GAP-03) legitimately
       // added exactly this one origin-scoped storage-clear arm -- main.rs's own #[cfg(test)]
       // mod is the behavioral proof for its pure logic (arg validation, script templating/
@@ -803,15 +819,10 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // rust-mode case for the sidecar side. NOT ATTEMPTED here: a live sidecar round trip.
       'store_read_only_notice',
 
-      // Phase 73 plan 12 (D-03, D-06, D-08) -- three pass-through arms into the Tauri-free
-      // `gamelib-depot` crate, one per RUST_DEPOT_* channel. PROVEN: `depotChannelParity.test.ts`
-      // pins arms == crate OPS == RUST_DEPOT_CHANNELS, and the shell tests in depot_dispatch.rs
-      // cover the install-root guard and the sidecar-EOF cancel. NOT ATTEMPTED here: a live
-      // job round trip; that is the live gate in plans 17/18.
-      'depot_finalize',
-      'depot_job_cancel',
-      'depot_job_run',
-      'depot_manifest_summary',
+      // Phase 73 plan 12 (D-03, D-06, D-08) added four pass-through arms into `gamelib-depot`
+      // (depot_finalize, depot_job_cancel, depot_job_run, depot_manifest_summary). Phase 90.1 plan 27
+      // (2026-12-04, SC2) retired all four: gamelib-steaminstall runs depot jobs in process, and
+      // `depotChannelParity.test.ts` pins that no constant, allowlist entry or arm remains.
 
       // Phase 75 plan 12 (P75-F) -- ten pass-through arms into the Tauri-free `gamelib-steamfiles`
       // crate. PROVEN: `steamFilesChannelParity.test.ts` pins arms == crate OPS minus CLI-only ==
@@ -832,34 +843,14 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 79 -- the gamelib-steamcm pass-through arms, declared late (they were never added to
       // this list). PROVEN: `steamCmChannelParity.test.ts`.
 
-      'steamcm_anon_close',
       'steamcm_anon_product_info',
-      'steamcm_configure',
       'steamcm_content_servers',
       'steamcm_depot_key',
-      'steamcm_licenses',
-      'steamcm_mac_owned_apps',
       'steamcm_manifest_request_code',
-      'steamcm_owned_apps',
-      'steamcm_personas',
       'steamcm_product_info',
-      'steamcm_redeem_key',
-      'steamcm_refresh',
-      'steamcm_session_acquire',
-      'steamcm_session_acquire_open',
-      'steamcm_session_ensure_connected',
-      'steamcm_session_logout',
       'steamcm_session_release',
-      'steamcm_session_shutdown',
-      'steamcm_session_status',
-      'steamcm_signin_cancel',
-      'steamcm_signin_credentials_start',
-      'steamcm_signin_guard_submit',
-      'steamcm_signin_qr_start',
-      'steamcm_signin_status',
       'steamcm_store_appdetails',
       'steamcm_store_enrich',
-      'steamcm_wrap_restore_if_owed',
 
       // Phase 80 plan 18 -- 24 pass-through arms into the Tauri-free `gamelib-steampoll` crate.
       // PROVEN: `steamPollChannelParity.test.ts` pins arms == crate OPS == RUST_STEAMPOLL_CHANNELS.
@@ -882,7 +873,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steampoll_install_start',
       'steampoll_install_stop',
       'steampoll_mac_arch_verdict',
-      'steampoll_native_in_flight',
       'steampoll_next_notice_seq',
       'steampoll_read_running_app_id',
       'steampoll_running_hold',
@@ -893,6 +883,78 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steampoll_status',
       'steampoll_uninstall_start',
       'steampoll_uninstall_stop',
+
+      // Phase 89 plan 12 (D-19) -- the Steam library owner's channels, pass-through arms into the
+      // Tauri-free `gamelib-steamlib` dispatch (seventeen ops). No sidecar fallback; until plan 89-13 installs the owner
+      // each answers `{op}:no-owner`. PROVEN: `gamelib-steamlib` `tests/dispatch.rs` drives the op table
+      // (reply shape, bad-args, no-owner) and `rustInvokeSchemas.test.ts` the zod schemas. NOT ATTEMPTED
+      // here: a live rustInvoke round trip (no TS caller until 89-16).
+      'steamlib_install_set',
+      'steamlib_apply_enrichment',
+      'steamlib_bridge_failed',
+      'steamlib_bridge_installed',
+      // Phase 90.2 plan 07 (ruling 5): the bridge TS writes the union of its launch tables to the owner. PROVEN: the
+      // crate's `tests/bridge_running.rs` and `steamlib_dispatch::tests` drive the op and the EOF clear.
+      'steamlib_bridge_running',
+      'steamlib_bridge_uninstalled',
+      'steamlib_install_clear',
+      'steamlib_mac_arch',
+      'steamlib_reconcile',
+      'steamlib_session_native',
+      'steamlib_snapshot',
+      'steamlib_uninstall_observe',
+      'steamlib_update_invalidate',
+      // Phase 90.2 plan 26 (2026-12-05): steamlib_resume, steamlib_update_needs_pics, steamlib_update_observe and
+      // steamlib_update_set_estimate are retired as channels (the 90.1 deferred sweep). `steamLibChannelParity.test.ts`
+      // pins that no constant, allowlist entry or arm remains; the crate ops stay for gamelib-steaminstall's in-process
+      // callers.
+      // Phase 90 plan 14: the Steam services channels. PROVEN: `steamsvc_dispatch::tests` drives each arm's decode, not-ready and answer
+      // over fake ports; `gamelib-steamsvc`'s own goldens replay the crate.
+      'steamsvc_probe_credential',
+      'steamsvc_session_acquire',
+      'steamsvc_session_acquire_open',
+      // Phase 90.2 plan 26 (2026-12-05): steamsvc_ensure_client_ready is retired with its uncalled shim; the gate runs in
+      // process inside steaminstall_install and steaminstall_handoff.
+      'steamsvc_note_auth_trigger',
+      'steamsvc_note_refresh_trigger',
+      'steamsvc_refresh',
+      // Phase 90.1 plan 19: the Steam install ops. PROVEN: `steaminstall_dispatch::tests` drives each arm's two decodes, the
+      // not-ready answer and a scripted crate answer over fake ports; `gamelib-steaminstall`'s goldens replay the crate.
+      'steaminstall_bridge_update_context',
+      'steaminstall_cancel',
+      'steaminstall_delete_cancelled',
+      'steaminstall_detect_updates',
+      'steaminstall_download_depots',
+      'steaminstall_estimate_update',
+      'steaminstall_handoff',
+      'steaminstall_helper_request',
+      'steaminstall_install',
+      'steaminstall_library_targets',
+      'steaminstall_prescreen',
+      'steaminstall_queue_head_installed',
+      'steaminstall_read_acf_installdir',
+      'steaminstall_read_acf_installed_depots',
+      'steaminstall_resume',
+      'steaminstall_select_files',
+      'steaminstall_shared_redist',
+      'steaminstall_uninstall_native',
+      'steaminstall_update_native',
+      'steaminstall_update_prompt_answer',
+      'steaminstall_update_prompt_plan',
+      'steaminstall_validate',
+      'steaminstall_verify',
+      // Phase 90.2 plan 20: the Steam launch, adoption and route ops. PROVEN: `steamlaunch_dispatch::tests` drives the arm's
+      // two decodes, the not-ready answer and Play and route answers over scripted hosts wired as the boot wires them;
+      // `gamelib-steamlaunch`'s `ops` tests decode every op strictly and its goldens replay the crate.
+      'steamlaunch_direct_launch_verdict',
+      'steamlaunch_enrich',
+      'steamlaunch_install',
+      'steamlaunch_launch_without_steam_once',
+      'steamlaunch_play',
+      'steamlaunch_route',
+      'steamlaunch_stop',
+      'steamlaunch_uninstall',
+      'steamlaunch_update',
 
       // Quick 261117-ubb -- the pinned libsteam_api.dylib resolver (macOS bridge helper).
       // PROVEN: `gamelib_depot::steam_api_pin` tests (cache, snapshot, CDN, every integrity failure).
@@ -1022,6 +1084,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'engine_bottle_create_fallback',
       'engine_bottle_cancel_create',
       'engine_bottle_kill_wineserver',
+      'engine_bottle_reap_survivors',
       'engine_bottle_remove_created',
       'engine_bottle_reconcile_marker',
       'engine_bottle_record_pinned',
@@ -1129,6 +1192,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'launch_tracked_kill',
       'launch_tracked_kill_all',
       'launch_games_running',
+      // Quick 261204-l6w: the running-game list the quit dialog names (`gamesList` in `launchrust/runner.ts`). PROVEN: `launch_dispatch::tests` drives the arm's not-ready, the fixed
+      // bad-args, `[]` over an empty registry and over helper-only runs (helpers are not games); `gamelib-launch`'s `stub_game.rs` reads the list over a real running game.
+      'launch_games_list',
       // Phase 88.2 plan 20: the deleted-folder prompt (`askForceUninstall` in `launchrust/runner.ts`). PROVEN: `launch_dispatch::tests` drives the arm's decode, not-ready and the fixed bad-args;
       // `gamelib-launch`'s `ask_force_uninstall` tests drive the crate op and the shell's EOF test drives a Yes over hooks the sidecar never answers.
       'launch_ask_force_uninstall',
@@ -1163,7 +1229,15 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'shortcuts_remove',
       'shortcuts_steam_add',
       'shortcuts_steam_remove',
-      'shortcuts_steam_is_added'
+      'shortcuts_steam_is_added',
+      // Quick 261128-7wv: the raw Windows shell-folder read (`readWindowsShellFolder`). PROVEN: `shortcuts_dispatch::tests` drives the arm's decode,
+      // its fixed bad-args and the fake-source answers; `gamelib-shortcuts`' `registry` tests drive the real read on Windows.
+      'windows_shell_folder_read',
+      // Phase 94 plan 29 (D-24): the sidecar's three remaining Humble calls (`humbleSignIn.ts`, `humbleOwnership.ts`). PROVEN: `humble_dispatch::tests`
+      // drives each op through `gamelib_humble::dispatch_sync` (not-ready before the context installs, the fixed bad-args, and the recorded answers).
+      'humble_sign_in_probe',
+      'humble_is_logged_in',
+      'humble_recompute_ownership'
     ]
     const newArms = armNames.filter(
       (name) => name && !preExistingArms.includes(name)
@@ -2044,8 +2118,8 @@ describe('WR-07 (Plan 24) title-tracking hook + F-4 visible-only presentation ga
   // `.title(login_window_title(...))`, because it rejected both.
   test("no WebviewWindowBuilder chain passes a STRING LITERAL to .title( -- WR-07's negative half, amended: the prohibited thing is a hard-coded title, not the method", () => {
     const code = loadMainRsCode()
-    // All three WebviewWindowBuilder call sites in this file (humble_login_open,
-    // humble_reveal_post, humble_login_clear_storage) -- each chain runs from its
+    // All the WebviewWindowBuilder call sites in this file (humble_login_open,
+    // humble_login_clear_storage; the reveal post's chain was deleted by 94-32) -- each chain runs from its
     // `tauri::WebviewWindowBuilder::new(` call to its own `.build()`.
     const chainStarts = [
       ...code.matchAll(/tauri::WebviewWindowBuilder::new\(/g)
@@ -2117,12 +2191,12 @@ describe('WR-07 (Plan 24) title-tracking hook + F-4 visible-only presentation ga
     }
   })
 
-  test('the hidden reveal-post and storage-clear WebviewWindowBuilder chains gained neither the title hook nor the F-4 presentation calls', () => {
+  test('the hidden storage-clear WebviewWindowBuilder chain gained neither the title hook nor the F-4 presentation calls', () => {
     const code = loadMainRsCode()
-    const hiddenWindowsBody = [
-      readHandlerBody(code, 'humble_reveal_post'),
-      readHandlerBody(code, 'humble_login_clear_storage')
-    ].join('\n')
+    const hiddenWindowsBody = readHandlerBody(
+      code,
+      'humble_login_clear_storage'
+    )
 
     for (const token of [
       'on_document_title_changed',
@@ -2132,9 +2206,9 @@ describe('WR-07 (Plan 24) title-tracking hook + F-4 visible-only presentation ga
     ]) {
       expect(hiddenWindowsBody).not.toContain(token)
     }
-    // Both hidden builders stay explicitly non-visible.
+    // The one hidden builder left (the reveal post's was deleted by 94-32) stays explicitly non-visible.
     expect((hiddenWindowsBody.match(/\.visible\(false\)/g) ?? []).length).toBe(
-      2
+      1
     )
   })
 
@@ -3872,7 +3946,7 @@ describe('Phase 46 Windows single-instance guard (REQ-46-01/03/04/07/08, U-34.5-
     const hasAllTokens =
       region.includes('protocol_url_arg(&[trimmed.to_string()])') &&
       region.includes('.take(4096)') &&
-      region.includes('ERROR_PIPE_CONNECTED') &&
+      region.includes('wait_for_pipe_client(') &&
       region.includes('bytes={}')
     const validateIdx = region.indexOf(
       'protocol_url_arg(&[trimmed.to_string()])'
@@ -3883,7 +3957,7 @@ describe('Phase 46 Windows single-instance guard (REQ-46-01/03/04/07/08, U-34.5-
     return { region, hasAllTokens, validatesBeforeDispatch }
   }
 
-  test('Region (T-34.5-G6-20/23/25): run_windows_single_instance_accept_loop pins protocol_url_arg(&[trimmed.to_string()]), .take(4096), ERROR_PIPE_CONNECTED, and bytes={}, validating BEFORE dispatch', () => {
+  test('Region (T-34.5-G6-20/23/25): run_windows_single_instance_accept_loop pins protocol_url_arg(&[trimmed.to_string()]), .take(4096), wait_for_pipe_client(, and bytes={}, validating BEFORE dispatch', () => {
     const props = acceptLoopProperties(loadMainRsCode())
     expect(props.hasAllTokens).toBe(true)
     expect(props.validatesBeforeDispatch).toBe(true)
@@ -3899,11 +3973,50 @@ describe('Phase 46 Windows single-instance guard (REQ-46-01/03/04/07/08, U-34.5-
       '    }\n' +
       '    let _ = protocol_url_arg(&[trimmed.to_string()]);\n' +
       '    eprintln!("bytes={}", trimmed.len());\n' +
-      '    let _ = ERROR_PIPE_CONNECTED;\n' +
+      '    let _ = wait_for_pipe_client(&current);\n' +
       '}\n'
     const props = acceptLoopProperties(regressed)
     expect(props.hasAllTokens).toBe(true)
     expect(props.validatesBeforeDispatch).toBe(false)
+  })
+
+  // ---- wait_for_pipe_client: a client that wrote and left before the loop listened is accepted ----
+  // (quick 261203-7g1) At a simultaneous cold start the winner listens only after run_setup, so the
+  // loser has already written and closed: ConnectNamedPipe reports ERROR_NO_DATA (232) while the
+  // written line stays readable. Treating 232 as a failure dropped the link and the instance.
+
+  function waitForPipeClientProperties(code: string): {
+    region: string | null
+    acceptsBothCodes: boolean
+  } {
+    const region = fnRegion(code, 'fn wait_for_pipe_client(')
+    if (region === null) return { region: null, acceptsBothCodes: false }
+    return {
+      region,
+      acceptsBothCodes:
+        region.includes('ERROR_PIPE_CONNECTED') &&
+        region.includes('ERROR_NO_DATA')
+    }
+  }
+
+  test('Region (quick 261203-7g1): wait_for_pipe_client accepts both ERROR_PIPE_CONNECTED and ERROR_NO_DATA', () => {
+    const props = waitForPipeClientProperties(loadMainRsCode())
+    expect(props.region).not.toBeNull()
+    expect(props.acceptsBothCodes).toBe(true)
+  })
+
+  test('self-test (RED proof): a helper that accepts only ERROR_PIPE_CONNECTED fails the gate', () => {
+    const regressed =
+      'fn wait_for_pipe_client(pipe: &OwnedHandle) -> std::io::Result<()> {\n' +
+      '    let connected = unsafe { ConnectNamedPipe(pipe.as_raw_handle() as HANDLE, std::ptr::null_mut()) };\n' +
+      '    if connected != 0 { return Ok(()); }\n' +
+      '    let last_error = unsafe { GetLastError() };\n' +
+      '    if last_error == ERROR_PIPE_CONNECTED { return Ok(()); }\n' +
+      '    Err(std::io::Error::from_raw_os_error(last_error as i32))\n' +
+      '}\n'
+    const props = waitForPipeClientProperties(regressed)
+    expect(props.region).not.toBeNull()
+    expect(props.acceptsBothCodes).toBe(false)
   })
 
   // ---- windows_pipe_sddl: DACL trustee is the validated SID, never a well-known alias ------
@@ -5606,29 +5719,78 @@ describe('raw shell-source readers are allow-listed (D-10, 71-19 WR-01)', () => 
 
 // Phase 80 plan 21 (D-07, D-08): the poll lifecycle hooks and their order.
 describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
-  test('the READY branch and the EOF branch call the steampoll hooks', () => {
-    const code = loadMainRsCode(readTauriShellProductionSource())
-    expect(code).toContain('on_sidecar_ready_steampoll();')
-    expect(code).toContain('on_sidecar_eof_steampoll();')
+  test('the polls apply their state events in process: no ack, outbox, retry loop or READY/EOF poll hook is left (Phase 89, D-08, T-89-22)', () => {
+    const all = readTauriShellProductionSource()
+    for (const gone of [
+      'steamPollStateEvent',
+      'STATE_EVENT_INVOKE_BOUND',
+      'STATE_EVENT_MIN_WRITE_LEFT',
+      'SIDECAR_READY',
+      'mark_sidecar_ready',
+      'run_outbox_retry_loop',
+      'start_outbox_retry',
+      'RETRY_STOP',
+      'STEAMPOLL_SIDECAR',
+      'set_steampoll_sidecar_state',
+      'ack_from_invoke',
+      'on_sidecar_ready_steampoll',
+      'on_sidecar_eof_steampoll',
+      'invoke_until',
+      'AckReply',
+      'ACK_TIMEOUT_MS'
+    ]) {
+      // `READY_SENTINEL` and `__GAMELIB_SIDECAR_READY__` are the sidecar's own line, not the old flag.
+      const hits = all
+        .split('\n')
+        .filter(
+          (l) => !/^\s*\/\//.test(l) && new RegExp(`\\b${gone}\\b`).test(l)
+        )
+      expect({ gone, hits }).toEqual({ gone, hits: [] })
+    }
   })
 
-  test('handle_exit drains depot, steamcm, steampoll and store before the children stage signals the sidecar (Phase 83, D-12; Phase 85 adds store)', () => {
+  test('the polls get the library owner as their sink, and no owner means no poll facade (Phase 89, D-08, D-16, T-89-39)', () => {
+    const code = loadMainRsCode(readTauriShellProductionSource())
+    // One install site, over the owner the steamlib facade holds.
+    expect(code.split('install_polls_over(').length - 1).toBe(2) // the fn and its one call
+    expect(code).toContain(
+      'install_polls_over(host, profile, steamlib_facade::current());'
+    )
+    // The facade install is only reached once an owner is in hand.
+    const body = readTopLevelFnBody(code, 'install_polls_over', 4)
+    const noOwner = body.indexOf('let Some(owner) = owner else')
+    const install = body.indexOf('facade::install(')
+    expect(noOwner).toBeGreaterThan(-1)
+    expect(install).toBeGreaterThan(noOwner)
+    expect(body).toContain('Arc::new(owner)')
+  })
+
+  test('handle_exit drains depot, steamcm, steampoll, steamlib and store before the children stage signals the sidecar (Phase 83, D-12; Phase 85 adds store; Phase 89 adds steamlib)', () => {
     const body = readTopLevelFnBody(loadMainRsCode(), 'handle_exit', 5)
     const depot = body.indexOf('"depot"')
     const steamcm = body.indexOf('"steamcm"')
     const steampoll = body.indexOf('"steampoll"')
+    const steamlib = body.indexOf('"steamlib"')
     const store = body.indexOf('"store"')
-    for (const at of [depot, steamcm, steampoll, store])
+    for (const at of [depot, steamcm, steampoll, steamlib, store])
       expect(at).toBeGreaterThan(-1)
     // Each named drain runs its own subsystem's exit call with the drain bound it is handed.
     const cancel = body.indexOf('cancel_all_and_wait(bound)')
     const cm = body.indexOf('steamcm_exit_shutdown(bound)')
     const poll = body.indexOf('steampoll_exit_shutdown(bound)')
+    const libDrain = body.indexOf('steamlib_exit_flush(bound)')
     const storeDrain = body.indexOf('store_boot::drain(bound)')
     expect(cancel).toBeGreaterThan(depot)
     expect(cm).toBeGreaterThan(steamcm)
     expect(poll).toBeGreaterThan(steampoll)
+    expect(libDrain).toBeGreaterThan(steamlib)
     expect(storeDrain).toBeGreaterThan(store)
+    // The owner's last write overruns the drain only when it did not land inside the bound, and then
+    // holds the drain open so the deadline line names `steamlib` (T-89-23); it takes the bound it is
+    // handed and does not lean on the `store` drain that runs beside it.
+    expect(body.slice(libDrain, body.indexOf('}),', libDrain))).toContain(
+      'hold_exit_drain_open()'
+    )
     // An in-flight store write that overruns the drain holds it open, like every other drain, so
     // the one deadline line names `store` (T-85-21).
     expect(body.slice(storeDrain, body.indexOf('}),', storeDrain))).toContain(
@@ -5642,12 +5804,128 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     const run = body.search(
       /run_exit\(global\(\),\s*ExitBudget::DEFAULT,\s*drains,\s*children,\s*finish\s*\)/
     )
-    expect(children).toBeGreaterThan(Math.max(cancel, cm, poll, storeDrain))
+    expect(children).toBeGreaterThan(
+      Math.max(cancel, cm, poll, libDrain, storeDrain)
+    )
     expect(sidecar).toBeGreaterThan(children)
     expect(helpers).toBeGreaterThan(sidecar)
     expect(run).toBeGreaterThan(helpers)
     // The one deadline is the shared default budget, never a hand-rolled one.
     expect(body).toContain('ExitBudget::DEFAULT')
+  })
+
+  test('handle_exit marks the Steam services shutting down before the steamcm drain, adding no wait (Phase 90, D-19)', () => {
+    const code = loadMainRsCode()
+    const body = readTopLevelFnBody(code, 'handle_exit', 5)
+    const mark = body.indexOf('steamsvc_mark_shutting_down()')
+    const drains = body.indexOf('let drains')
+    const steamcm = body.indexOf('"steamcm"')
+    const cm = body.indexOf('steamcm_exit_shutdown(bound)')
+    expect(mark).toBeGreaterThan(-1)
+    // A flag set before any drain is built, so before the steamcm drain's closure and the call inside it.
+    expect(mark).toBeLessThan(drains)
+    expect(mark).toBeLessThan(steamcm)
+    expect(mark).toBeLessThan(cm)
+    // Exactly one call, no new drain named for it and no wait beside it.
+    expect(body.match(/steamsvc_mark_shutting_down\(\)/g)).toHaveLength(1)
+    expect(body).not.toContain('"steamsvc"')
+    expect(body.slice(mark, drains)).not.toMatch(
+      /sleep|recv_timeout|join\(|wait/
+    )
+  })
+
+  test('the sidecar EOF hook cancels every Steam install run beside the depot jobs (Phase 90.1, 90.1-19, D-19)', () => {
+    const src = readTauriShellProductionFile('sidecar.rs')
+    const jobs = src.indexOf('on_sidecar_eof_cancel_jobs();')
+    const installs = src.indexOf('on_sidecar_eof_cancel_installs();')
+    const teardown = src.indexOf('sidecar_eof_teardown(\n')
+    expect(jobs).toBeGreaterThan(-1)
+    // Right after the depot cancel and before the slow teardown, exactly once.
+    expect(installs).toBeGreaterThan(jobs)
+    expect(installs).toBeLessThan(teardown)
+    expect(src.match(/on_sidecar_eof_cancel_installs\(\)/g)).toHaveLength(1)
+    // The hook cancels the install runs and the cancellable ops, logs the count only and waits for nothing.
+    const dispatch = readTauriShellProductionFile('steaminstall_dispatch.rs')
+    const hook = readTopLevelFnBody(
+      dispatch,
+      'on_sidecar_eof_cancel_installs',
+      3
+    )
+    const cancel = readTopLevelFnBody(dispatch, 'cancel_install_runs', 1)
+    expect(hook).toContain('cancel_install_runs()')
+    expect(cancel).toContain('gamelib_steaminstall::install::cancel_all()')
+    expect(cancel).toContain('gamelib_steaminstall::ops::cancel_all_tracked()')
+    for (const body of [hook, cancel]) {
+      expect(body).not.toMatch(/sleep|recv_timeout|join\(|wait/)
+    }
+  })
+
+  test('handle_exit cancels the Steam install runs inside the depot drain, before its wait, adding no drain and no wait (Phase 90.1, 90.1-19, D-19)', () => {
+    const body = readTopLevelFnBody(loadMainRsCode(), 'handle_exit', 5)
+    const depot = body.indexOf('"depot"')
+    const runs = body.indexOf('cancel_install_runs()')
+    const wait = body.indexOf('cancel_all_and_wait(bound)')
+    const steamcm = body.indexOf('"steamcm"')
+    expect(depot).toBeGreaterThan(-1)
+    // Inside the depot drain's closure, before its one wait.
+    expect(runs).toBeGreaterThan(depot)
+    expect(runs).toBeLessThan(wait)
+    expect(wait).toBeLessThan(steamcm)
+    expect(body.match(/cancel_install_runs\(\)/g)).toHaveLength(1)
+    // No drain of its own and no wait of its own between the drain's start and the depot wait.
+    expect(body).not.toContain('"steaminstall"')
+    expect(body.slice(depot, wait)).not.toMatch(
+      /sleep|recv_timeout|join\(|wait/
+    )
+  })
+
+  test('the sidecar EOF hook cancels the Steam launch session beside the install runs, waiting for nothing (Phase 90.2, 90.2-20, D-19)', () => {
+    const src = readTauriShellProductionFile('sidecar.rs')
+    const installs = src.indexOf('on_sidecar_eof_cancel_installs();')
+    const launch = src.indexOf(
+      'steamlaunch_dispatch::on_sidecar_eof_steamlaunch();'
+    )
+    const teardown = src.indexOf('sidecar_eof_teardown(\n')
+    expect(launch).toBeGreaterThan(installs)
+    expect(launch).toBeLessThan(teardown)
+    expect(src.match(/on_sidecar_eof_steamlaunch\(\)/g)).toHaveLength(1)
+    const dispatch = readTauriShellProductionFile('steamlaunch_dispatch.rs')
+    const hook = readTopLevelFnBody(dispatch, 'on_sidecar_eof_steamlaunch', 3)
+    expect(hook).toContain('registry().cancel_all()')
+    expect(hook).not.toMatch(/sleep|recv_timeout|join\(|wait/)
+  })
+
+  test('handle_exit drains the Steam launch ops inside the bound it is handed and names them when they overrun (Phase 90.2, 90.2-20, D-19)', () => {
+    const body = readTopLevelFnBody(loadMainRsCode(), 'handle_exit', 5)
+    const drain = body.indexOf('"steamlaunch"')
+    const call = body.indexOf('steamlaunch_exit_drain(bound)')
+    const children = body.indexOf('let children = |grace')
+    expect(drain).toBeGreaterThan(-1)
+    expect(call).toBeGreaterThan(drain)
+    expect(children).toBeGreaterThan(call)
+    expect(body.slice(call, body.indexOf('}),', call))).toContain(
+      'hold_exit_drain_open()'
+    )
+    // The boot pass is started only once the launch path installed, on a thread of its own.
+    const code = loadMainRsCode()
+    const install = code.indexOf('steamlaunch_dispatch::install_steamlaunch(')
+    const boot = code.indexOf(
+      'steamlaunch_dispatch::start_steamlaunch_boot_pass();'
+    )
+    expect(boot).toBeGreaterThan(install)
+    expect(
+      code.match(/steamlaunch_dispatch::start_steamlaunch_boot_pass\(\)/g)
+    ).toHaveLength(1)
+  })
+
+  test('the sidecar EOF hook marks the Steam services shutting down before the steamcm close (Phase 90, D-19)', () => {
+    const src = readTauriShellProductionFile('sidecar.rs')
+    const teardown = src.indexOf('sidecar_eof_teardown(\n')
+    const mark = src.indexOf('steamsvc_mark_shutting_down()', teardown)
+    const drop = src.indexOf('on_sidecar_eof_drop_steamcm()', teardown)
+    expect(teardown).toBeGreaterThan(-1)
+    expect(mark).toBeGreaterThan(teardown)
+    expect(drop).toBeGreaterThan(mark)
   })
 
   test('handle_exit finishes with reaper disarm, wake-lock release, socket removal, the two exit lines and the writer flush last (D-13 as amended, D-21)', () => {
@@ -5686,6 +5964,23 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     // The old per-subsystem lines carried the same phrase and would muddy the overrun scoring.
     expect(code).not.toContain('jobs still running at exit deadline')
     expect(code).not.toContain('polls still running at exit deadline')
+  })
+
+  test('the Steam library owner is installed before the poll host, and READY resends its mirror (Phase 89, D-21)', () => {
+    const code = loadMainRsCode(readTauriShellProductionSource())
+    const owner = code.indexOf('install_steamlib_owner(app.handle());')
+    const pollHost = code.indexOf('install_steampoll_host(app.handle());')
+    const spawn = code.indexOf('spawn_sidecar_state(app, store_boot_env')
+    expect(owner).toBeGreaterThan(-1)
+    expect(pollHost).toBeGreaterThan(owner)
+    expect(spawn).toBeGreaterThan(pollHost)
+    // One call each: a second install site would be a second owner.
+    expect(code.split('install_steamlib_owner(app.handle());').length - 1).toBe(
+      1
+    )
+    // The READY branch resends one full frame; the poll hook it once stood beside is gone (89-14).
+    expect(code).toContain('on_sidecar_ready_steamlib();')
+    expect(code).not.toContain('on_sidecar_ready_steampoll();')
   })
 
   test('steampoll_boot runs after the host install and before spawn_sidecar_state', () => {
@@ -5798,6 +6093,104 @@ describe('the tray recent-games feed is Rust-only (Phase 86 plan 09, D-08)', () 
     expect(code).toContain('struct TrayRecentSink')
     expect(code).toMatch(
       /run_on_main_thread\(move \|\| update_tray_recent_games\(/
+    )
+  })
+})
+
+describe('dialog_message: a custom-label box on macOS is an in-process NSAlert, never rfd (88-HUMAN-UAT item 2, R88F1)', () => {
+  // rfd's parentless macOS message box is an out-of-process CFUserNotification. It binds Esc to a
+  // button titled "Cancel" only, so a box with custom labels (the quit confirm's No/Yes) beeps on Esc
+  // and stays open. 74-26 moved the THREE-button launch prompt to an in-process NSAlert with an Esc
+  // monitor but gated that on the third label, which left the TWO-button quit confirm on rfd. This
+  // pins the shape that closed it: rfd's custom-label constructors are reachable only off macOS, and
+  // the macOS branch takes every label set, with no label-count condition. The live half (Esc closes
+  // the real quit dialog, no beep) cannot run in CI; it is 88-HUMAN-UAT item 2.
+  const MACOS = '#[cfg(target_os = "macos")]'
+  const NOT_MACOS = '#[cfg(not(target_os = "macos"))]'
+
+  /** What is wrong with a `rpc_dialog_message` body, as plain sentences; empty means the shape holds. */
+  function customLabelBoxProblems(body: string): string[] {
+    const problems: string[] = []
+    const macos = body.indexOf(MACOS)
+    const notMacos = body.indexOf(NOT_MACOS)
+    if (macos < 0) problems.push('no macOS-gated branch')
+    if (notMacos < 0) problems.push('no non-macOS-gated branch')
+    if (macos < 0 || notMacos < 0) return problems
+    // The macOS branch is the text from its gate to the non-macOS gate (it is written first).
+    const macosBranch = body.slice(macos, notMacos)
+    if (macos > notMacos)
+      problems.push('the macOS branch is not written before the non-macOS one')
+    if (!macosBranch.includes('show_button_alert_macos('))
+      problems.push('the macOS branch does not show an in-process NSAlert')
+    if (
+      /\bif let Some\(|\bif labels\.len\(\)|\bmatch label2\b/.test(macosBranch)
+    )
+      problems.push(
+        'the macOS branch is conditional on the label count, so one count falls through to rfd'
+      )
+    // rfd's custom-label constructors may only follow the non-macOS gate.
+    const ctor = /MessageButtons::(?:OkCancelCustom|YesNoCancelCustom)/g
+    for (const m of body.matchAll(ctor)) {
+      if (m.index < notMacos)
+        problems.push(
+          `${m[0]} is reachable on macOS (before the non-macOS gate)`
+        )
+    }
+    return problems
+  }
+
+  const realBody = (): string =>
+    readTopLevelFnBody(
+      loadMainRsCode(readTauriShellProductionFile('dialogs.rs')),
+      'rpc_dialog_message',
+      10
+    )
+
+  test('the shipped rpc_dialog_message sends every macOS custom-label box to the NSAlert', () => {
+    expect(customLabelBoxProblems(realBody())).toEqual([])
+  })
+
+  test('the guard bites: the pre-fix shape (NSAlert only for three labels, rfd for two) is reported', () => {
+    const preFix = [
+      `    ${MACOS}`,
+      '    if let Some(l2) = &label2 {',
+      '        let labels = [label0.clone(), label1.clone(), l2.clone()];',
+      '        show_three_button_alert_macos(mtm, &title, &message, level, &labels);',
+      '        return Ok(Value::Null);',
+      '    }',
+      '    let buttons = match &label2 {',
+      '        Some(l2) => rfd::MessageButtons::YesNoCancelCustom(a, b, l2.clone()),',
+      '        None => rfd::MessageButtons::OkCancelCustom(a, b),',
+      '    };',
+      `    ${NOT_MACOS}`,
+      '    let choice = { three_button_choice(&r, &l) };'
+    ].join('\n')
+    const problems = customLabelBoxProblems(preFix)
+    expect(problems.length).toBeGreaterThan(0)
+    expect(problems.join('\n')).toContain('conditional on the label count')
+    expect(problems.join('\n')).toContain('reachable on macOS')
+    expect(problems.join('\n')).toContain('does not show an in-process NSAlert')
+  })
+
+  test('the guard bites: a macOS branch that drops the NSAlert, or an rfd constructor before the gate, is reported', () => {
+    const noAlert = [
+      `    ${MACOS}`,
+      '    let choice = { 0u8 };',
+      `    ${NOT_MACOS}`,
+      '    let choice = { rfd::MessageButtons::OkCancelCustom(a, b) };'
+    ].join('\n')
+    expect(customLabelBoxProblems(noAlert)).toContain(
+      'the macOS branch does not show an in-process NSAlert'
+    )
+    const rfdFirst = [
+      '    let b = rfd::MessageButtons::OkCancelCustom(a, b);',
+      `    ${MACOS}`,
+      '    let choice = { show_button_alert_macos(mtm, &t, &m, l, &labels) };',
+      `    ${NOT_MACOS}`,
+      '    let choice = { 0u8 };'
+    ].join('\n')
+    expect(customLabelBoxProblems(rfdFirst).join('\n')).toContain(
+      'reachable on macOS'
     )
   })
 })

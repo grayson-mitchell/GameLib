@@ -1,0 +1,3 @@
+{
+  "watch--posix-already-running-at-play": "90.3-09 (todo 22). A game already running at Play on macOS or Linux is now followed through the install folder instead of ending the watch at its first look: the first tick's poller read sets the already-running flag, the scan finds the pid and sends playing, and done follows after goneScans empty scans. The win32 twin (watch--win32-already-running-at-play) already tracked this and is unchanged, as is watch--posix-poller-hand-back."
+}

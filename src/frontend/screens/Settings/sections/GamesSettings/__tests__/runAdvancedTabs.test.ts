@@ -150,6 +150,16 @@ describe('Run + Advanced settings tabs (quick 261104-unp)', () => {
     }
   })
 
+  test('the Launch target card renders only where the Alternative executable is offered (quick 261128-r52)', () => {
+    const advanced = slice("index={'advanced'}>")
+    const gate = advanced.indexOf('offersAlternativeExe(')
+    expect(gate).toBeGreaterThan(-1)
+    expect(gate).toBeLessThan(
+      advanced.indexOf("'gamelib:settings.cards.launchTarget'")
+    )
+    expect(count(advanced, '<AlternativeExe />')).toBe(1)
+  })
+
   test('each moved component tag appears exactly once', () => {
     for (const tag of [...runTags, ...advancedTags]) {
       expect(count(source, tag)).toBe(1)

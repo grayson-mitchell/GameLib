@@ -1,0 +1,47 @@
+{
+  "family": "trigger",
+  "case": "trigger--note-user-play-sets-label",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "noteSteamAuthTrigger",
+      "input": {
+        "op": "noteSteamAuthTrigger",
+        "trigger": "user-play"
+      },
+      "result": {
+        "returned": null,
+        "label": "user-play"
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "noteSteamAuthTrigger",
+      "input": {
+        "op": "noteSteamAuthTrigger",
+        "trigger": "user-play"
+      },
+      "result": {
+        "returned": null,
+        "label": "user-play"
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

@@ -43,8 +43,11 @@ impl std::fmt::Display for StoreError {
 
 impl std::error::Error for StoreError {}
 
-/// The parsed appdetails envelope for one app.
-#[derive(Debug, Clone, PartialEq)]
+/// The parsed appdetails envelope for one app. Deserialize reads back exactly what the store ops
+/// write for it (`details_json`: camelCase keys, `null` or absent read as `None`), so a caller that
+/// kept a `steamcm_store_enrich` reply's `details` can merge it again without fetching.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StoreDetails {
     /// `success: false` -- Steam says the app no longer exists.
     pub delisted: bool,

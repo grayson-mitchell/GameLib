@@ -1,0 +1,106 @@
+{
+  "family": "errors",
+  "case": "errors--rust-failure-to-error--no_content_servers",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "rustFailureToError",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "no_content_servers",
+        "message": "rust says no_content_servers",
+        "code": null,
+        "eresult": null,
+        "httpStatus": null,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "error": {
+          "name": "Error",
+          "message": "no content servers: rust says no_content_servers",
+          "props": {}
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "rustFailureToError",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "no_content_servers",
+        "message": "no content servers available",
+        "code": null,
+        "eresult": null,
+        "httpStatus": null,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "error": {
+          "name": "Error",
+          "message": "no content servers available",
+          "props": {}
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyRustFailure",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "no_content_servers",
+        "message": "rust says no_content_servers",
+        "code": null,
+        "eresult": null,
+        "httpStatus": null,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.connectionDroppedV2",
+        "default": "Steam servers dropped the connection.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.connectionDroppedV2",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.connectionDropped",
+        "message": "gamelib:steam.download.error.connectionDroppedV2"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

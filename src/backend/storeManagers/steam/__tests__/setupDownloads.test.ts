@@ -69,6 +69,29 @@ describe('downloadSetupPayload', () => {
     ).rejects.toBe(boom)
     const states = (emitted() as { state: string }[]).map((e) => e.state)
     expect(states).toEqual(['running', 'error'])
+    expect(emitted()).toEqual([
+      { kind: 'steam-bottle', state: 'running', bytes: 0, percent: 0 },
+      { kind: 'steam-bottle', state: 'error', bytes: 0, percent: 0 }
+    ])
+  })
+
+  it('the error frame keeps the bytes and percent of the last running frame', async () => {
+    const boom = new Error('connection reset')
+    mockedDownload.mockImplementation(async ({ progressCallback }) => {
+      progressCallback?.(500, 10, 25, 10)
+      throw boom
+    })
+    await expect(
+      downloadSetupPayload({ sendFrontendMessage }, 'steam-bottle', {
+        url: URL_,
+        dest: DEST
+      })
+    ).rejects.toBe(boom)
+    expect(emitted()).toEqual([
+      { kind: 'steam-bottle', state: 'running', bytes: 0, percent: 0 },
+      { kind: 'steam-bottle', state: 'running', bytes: 500, percent: 25 },
+      { kind: 'steam-bottle', state: 'error', bytes: 500, percent: 25 }
+    ])
   })
 
   it('never emits the url or dest', async () => {

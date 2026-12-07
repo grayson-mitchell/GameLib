@@ -1,0 +1,105 @@
+{
+  "family": "client_setup",
+  "case": "client_setup--guided-darwin-spawn-fails",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+    },
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "startGuidedClientInstall",
+      "input": {},
+      "result": {
+        "status": "error",
+        "error": "The Steam installer disk image did not open"
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [
+        {
+          "channel": "steamSetupDownloadProgress",
+          "args": [
+            {
+              "kind": "steam-client",
+              "state": "running",
+              "bytes": 0,
+              "percent": 0
+            }
+          ]
+        },
+        {
+          "channel": "steamSetupDownloadProgress",
+          "args": [
+            {
+              "kind": "steam-client",
+              "state": "running",
+              "bytes": 1048576,
+              "percent": 25
+            }
+          ]
+        },
+        {
+          "channel": "steamSetupDownloadProgress",
+          "args": [
+            {
+              "kind": "steam-client",
+              "state": "running",
+              "bytes": 2097152,
+              "percent": 50
+            }
+          ]
+        },
+        {
+          "channel": "steamSetupDownloadProgress",
+          "args": [
+            {
+              "kind": "steam-client",
+              "state": "running",
+              "bytes": 4194304,
+              "percent": 100
+            }
+          ]
+        },
+        {
+          "channel": "steamSetupDownloadProgress",
+          "args": [
+            {
+              "kind": "steam-client",
+              "state": "done",
+              "bytes": 4194304,
+              "percent": 100
+            }
+          ]
+        }
+      ],
+      "outcomes": [
+        {
+          "call": "downloadFile",
+          "args": [
+            {
+              "url": "https://cdn.cloudflare.steamstatic.com/client/installer/steam.dmg",
+              "dest": "<HOME>/steam_store/redist/steam.dmg"
+            }
+          ]
+        },
+        {
+          "call": "spawnAsync",
+          "args": [
+            "open",
+            [
+              "<HOME>/steam_store/redist/steam.dmg"
+            ],
+            null
+          ]
+        }
+      ],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

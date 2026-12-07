@@ -64,14 +64,14 @@ describe('resolveBridgeRouteDisplay', () => {
       makeVerdict({
         route: 'bottle',
         reason: 'known-bad',
-        knownBadReason: 'does-not-run',
+        knownBadReason: 'drm-wrapped',
         installedIn: 'bottle'
       })
     )
     expect(display.routeKey).toBe('bottled')
     expect(display.reasonKey).toBe('steam.bridge.route.reason.knownBad')
     expect(display.reasonParams).toEqual({
-      reasonKey: 'steam.bridge.knownBad.doesNotRun'
+      reasonKey: 'steam.bridge.knownBad.drmWrapped'
     })
   })
 

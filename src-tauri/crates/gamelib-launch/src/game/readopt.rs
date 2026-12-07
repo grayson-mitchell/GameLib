@@ -12,8 +12,8 @@
 //!   exit watch;
 //! - a `running` record whose game is gone, or whose pid now belongs to another process, is removed. Nothing is
 //!   signalled and no play time is recorded: nothing proves when the game ended;
-//! - a `quitKilled` record is a launch the quit ended: its play time was recorded then, and its after-script is
-//!   owed (D-31). It runs as a Helper in a bounded task, and the record is removed after it;
+//! - a `quitKilled` record is a launch the quit ended that owes its after-script (D-31): its play time was
+//!   recorded then. It runs as a Helper in a bounded task, and the record is removed after it;
 //! - a file that cannot be read as a record is removed only when it is a regular file the current user owns.
 //!
 //! **A record is only a claim.** Nothing here signals a process on a record's word: the proof is repeated by
@@ -22,12 +22,23 @@
 //! **The exit watch** holds a shutdown registrant from adoption to the end of its tail and ends on the shutdown
 //! token with nothing signalled and the record kept. When the game is over it records play time, runs the
 //! after-script (bounded by the shutdown token and [`READOPT_SCRIPT_LIMIT`]), sends `done`, removes the record and
-//! unregisters. If the quit's kill ended the game, the kill's observer already recorded play time and marked the
-//! record `quitKilled`, so the tail only says so and leaves the record for the next start.
+//! unregisters. If the quit's kill ended the game, the kill's observer already recorded play time, and kept the
+//! record as `quitKilled` for the next start when an after script is owed or removed it when none is; the tail only
+//! says which.
 //!
-//! **Not captured (D-09).** A re-adopted game's output is not tailed any more: the game's log gains one fixed line
-//! saying so, appended with no rotation. `.planning/todos/pending/2026-11-27-resume-log-capture-for-a-re-adopted-game-from-its-capture-file.md`
-//! owns the idea of resuming from the capture file.
+//! **Resumed capture (D-09, D-29).** A re-adopted game keeps writing to its private capture file. When its record
+//! carries a `captureOffset` (the live run's tail had been writing to the game's own launch log) and the capture
+//! file passes `capture::open_resumable`'s checks (exactly one candidate file, a regular file of ours at mode
+//! 0600, never a symlink, at least the offset long), the exit watch tails it from that offset into the game's log
+//! through the same append-only writer as the re-adopted line, and the log gains [`RE_ADOPTED_RESUMED_LINE`].
+//! Otherwise (no offset, or a check failed) the game's log gains [`RE_ADOPTED_LINE`], the D-09 fallback, nothing is
+//! tailed, and a refusal also costs one `gamelib.log` line of fixed words. The file is read on the handle that
+//! passed the checks. The resumed tail drains the file to its end after the game is proved over and before the
+//! watch removes it (the live arms' order); it keeps the record's offset current as the live run did, and when
+//! the shutdown token stops it first it stops at once with no drain, flushes the offset it reached, and leaves
+//! the record and the file for the next start. The file is removed once the game is proved over: a running
+//! record whose game is gone or not ours, a `quitKilled` record, and the exit watch after `finish_session` (not
+//! when the watch ends on the shutdown token, since the game runs on).
 //!
 //! Every line written to `gamelib.log` is fixed text: a count, a word, never a path, a pid or a record's content.
 
@@ -36,21 +47,25 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use gamelib_log::{Level, Prefix};
-use gamelib_proc::adopt::{identify, AdoptProof, Identity, Member};
+use gamelib_proc::adopt::{identify, snapshot_members, AdoptProof, Identity, Member};
+use gamelib_proc::probe;
 use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
+use super::capture::{capture_files_of_launch, discard_capture, resumable_capture, tail_file};
 use super::end::GROUP_POLL;
 use super::record::{
-    is_ours_regular_file, read_record, record_path, remove_record, LaunchRecord, RecordError,
-    RecordState,
+    is_ours_regular_file, read_record, record_path, remove_record, CaptureOffsetKeeper,
+    LaunchRecord, MemberKeeper, RecordError, RecordState,
 };
 use super::registry::{AdoptedEntry, EntryId, RunIds};
 use crate::ctx::LaunchCtx;
+use crate::funnel::flights::Enter;
 use crate::funnel::log::LaunchLog;
 use crate::funnel::playtime::record_session_playtime;
 use crate::funnel::run::begin_session;
-use crate::funnel::session::SessionGuard;
+use crate::funnel::session::{SessionGuard, SessionId};
+use crate::funnel::LaunchStatus;
 use crate::runner::call_runner::RunnerHost;
 use crate::runner::script::{run_script_for_game, ScriptRunArgs};
 use crate::runner::RunnerName;
@@ -69,7 +84,12 @@ pub const READOPT_SCRIPT_LIMIT: Duration = Duration::from_secs(5 * 60);
 /// record is read.
 const ENUMERATE_LIMIT: usize = 1024;
 
-/// The one line a re-adopted game's own log gains (D-09): fixed, naming no path.
+/// The one line a re-adopted game's own log gains when its capture is resumed: fixed, naming no path, pid or name.
+pub const RE_ADOPTED_RESUMED_LINE: &str =
+    "GameLib restarted while this game was running and has re-adopted it. Capture of this session's output resumed; the last few seconds before the restart may appear twice.";
+
+/// The one line a re-adopted game's own log gains when its capture is not resumed (D-09): the fallback, fixed,
+/// naming no path.
 pub const RE_ADOPTED_LINE: &str =
     "GameLib restarted while this game was running and has re-adopted it. No further output of this session is captured.";
 
@@ -152,6 +172,15 @@ fn record_names(dir: &Path) -> Vec<String> {
         .collect();
     names.sort_unstable();
     names
+}
+
+/// Removes every capture file of a launch whose game is proved over. Called only where the game is known to be
+/// over (a record's game gone or not ours, a `quitKilled` record, the exit watch after `finish_session`), never
+/// for a misfiled or unreadable record, whose fields are untrusted.
+fn discard_launch_captures(ctx: &LaunchCtx, runner: RunnerName, app_name: &str) {
+    for path in capture_files_of_launch(&ctx.engine.paths.app_folder, runner, app_name) {
+        discard_capture(ctx, &path);
+    }
 }
 
 fn general(ctx: &LaunchCtx, level: Level, text: &str) {
@@ -247,6 +276,8 @@ fn process_record(ctx: &LaunchCtx, host: &RunnerHost, path: &Path, report: &mut 
                     } else {
                         report.skipped += 1;
                     }
+                    // The game is gone either way, so its output has nothing left to be resumed for.
+                    discard_launch_captures(ctx, runner, &record.app_name);
                 }
             }
         }
@@ -265,8 +296,11 @@ fn owed_script(
     path: &Path,
     report: &mut ReadoptReport,
 ) {
+    // The quit's kill ended the game: its output has nothing left to be resumed for.
+    discard_launch_captures(ctx, runner, &record.app_name);
     let Some(args) = record.after_script.clone() else {
-        // Owes nothing: its play time was recorded at the quit.
+        // Owes nothing: a `quitKilled` record with no after script is one an earlier build wrote, since the kill now
+        // removes such a record itself (quick 261128-dth). Its play time was recorded at the quit.
         if remove_record(path).is_ok() {
             report.removed += 1;
         } else {
@@ -286,10 +320,25 @@ fn owed_script(
         let log = LaunchLog::open_appending(ctx.log_sink.clone(), &record.app_name, runner);
         let end = run_after_script(&ctx, &host, args, &log).await;
         // A script the shutdown stopped is still owed: its record stays for the next start.
-        if end != ScriptEnd::Stopped {
+        if end != ScriptEnd::Stopped && still_the_owed_record(&path, &record) {
             let _ = remove_record(&path);
         }
     });
+}
+
+/// Whether the file at `path` is still the owed record this task started from (the same quit-killed launch).
+/// A Play on the game while the script ran wrote its own `running` record to the same path; that one is the new
+/// launch's and must outlive the script (88.3 WR-02). A file that cannot be read has nothing to protect.
+fn still_the_owed_record(path: &Path, owed: &LaunchRecord) -> bool {
+    match read_record(path) {
+        Ok(now) => {
+            now.state == RecordState::QuitKilled
+                && now.pid == owed.pid
+                && now.stamp == owed.stamp
+                && now.killed_at_ms == owed.killed_at_ms
+        }
+        Err(_) => true,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -364,6 +413,23 @@ fn adopt(
         return false;
     };
     let app_name = record.app_name.clone();
+    // The game's single-flight key is led for as long as the game runs, as a live launch's is (88.3 WR-03): a
+    // second Play of it, from any entry point, joins this one and never starts a second copy. A key already in
+    // flight is a Play that began before this adoption registered anything (88.3 WR-12): its funnel checked the
+    // registry before this entry existed and goes on to start the game, so adopting too would put two sessions
+    // over one game. The key being taken is the proof, so nothing is adopted here; the record stays for the next
+    // boot.
+    let flight = match ctx.flights.enter(runner.as_str(), &app_name) {
+        Enter::Lead(guard) => guard,
+        Enter::Join(_) => {
+            general(
+                ctx,
+                Level::Warning,
+                "Launch record left for the next start: a launch of the game is already in progress",
+            );
+            return false;
+        }
+    };
     // The session first: the quit's kill finds the game through it the moment the entry is registered.
     let session = begin_session(
         ctx,
@@ -385,9 +451,31 @@ fn adopt(
         .register_adopted(ids, ctx.engine.clock.now_ms(), proof);
     ctx.sessions.attach_entry(session.id(), entry);
 
-    // D-09: one line, appended to the log the crashed GameLib was writing.
+    // D-09: one line, appended to the log the crashed GameLib was writing. The resume is decided first: the line
+    // says which of the two happened.
     let mut log = LaunchLog::open_appending(ctx.log_sink.clone(), &app_name, runner);
-    log.write_line(Level::Info, Prefix::General, RE_ADOPTED_LINE, true);
+    let resume = record.capture_offset.and_then(|offset| {
+        match resumable_capture(&ctx.engine.paths.app_folder, runner, &app_name, offset) {
+            Ok(file) => Some((file, offset)),
+            Err(why) => {
+                general(
+                    ctx,
+                    Level::Warning,
+                    &format!(
+                        "Game output of a re-adopted launch not resumed ({})",
+                        why.word()
+                    ),
+                );
+                None
+            }
+        }
+    });
+    let line = if resume.is_some() {
+        RE_ADOPTED_RESUMED_LINE
+    } else {
+        RE_ADOPTED_LINE
+    };
+    log.write_line(Level::Info, Prefix::General, line, true);
 
     // Pitfall 9: a renderer that is already listening hears of it at once; otherwise `announce` will.
     if ctx.frontend_ready.load(Ordering::SeqCst) {
@@ -396,7 +484,11 @@ fn adopt(
 
     let (ctx, host) = (ctx.clone(), host.clone());
     handle.spawn(async move {
-        watch(ctx, host, runner, entry, session, record, log).await;
+        let ended = watch(ctx, host, runner, entry, session, record, log, resume).await;
+        // The game ended (or GameLib is closing, which drops the guard and tells the joiners `abandoned`).
+        if ended {
+            flight.settle(LaunchStatus::Done.to_value());
+        }
     });
     true
 }
@@ -423,7 +515,10 @@ async fn cancelled_during(token: &CancellationToken, period: Duration) -> bool {
     }
 }
 
-/// The adopted game's exit watch and the tail of its session.
+/// The adopted game's exit watch and the tail of its session. `resume` is the capture file that passed its
+/// checks and the offset to read it from. Answers `true` when the game ended (its single-flight key is settled
+/// `done`), `false` when GameLib is closing first (the record stays and the key is only released).
+#[allow(clippy::too_many_arguments)]
 async fn watch(
     ctx: LaunchCtx,
     host: RunnerHost,
@@ -432,7 +527,8 @@ async fn watch(
     session: SessionGuard,
     record: LaunchRecord,
     mut log: LaunchLog,
-) {
+    resume: Option<(std::fs::File, u64)>,
+) -> bool {
     // Held from adoption to the end of the tail, and no longer.
     let _registrant = ctx.engine.shutdown.register("readopt-watch");
     let token = ctx.engine.shutdown.token();
@@ -441,63 +537,146 @@ async fn watch(
         id: entry,
     };
     let Some(adopted) = ctx.registry.adopted_entry(entry) else {
-        return;
+        return false;
     };
     let app_name = record.app_name.as_str();
 
-    // GameLib is closing: nothing is signalled and the record stays for the next start.
-    if !wait_for_end(&adopted, &token).await {
-        return;
+    // The resumed tail and the wait for the game's end run together. The tail drains the file to its end once
+    // the game is proved over, and the removal below comes after that. The shutdown token stops the tail at
+    // once with no drain (a large backlog must not hold the exit): the next start resumes from the record.
+    let (done_tx, done_rx) = tokio::sync::watch::channel(false);
+    // Only a resumed tail keeps its record's offset current; a record with no offset never gets a keeper.
+    let mut keeper = CaptureOffsetKeeper::new(
+        resume.as_ref().map(|_| session.id()),
+        resume.as_ref().map_or(0, |(_, offset)| *offset),
+    );
+    let tail = async {
+        let Some((file, offset)) = resume else {
+            return true;
+        };
+        let tail = tail_file(
+            tokio::fs::File::from_std(file),
+            offset,
+            |text| log.write_raw(text, false),
+            |offset| keeper.report(&ctx, offset),
+            done_rx,
+        );
+        tokio::select! {
+            biased;
+            _ = token.cancelled() => false,
+            _ = tail => true,
+        }
+    };
+    let end = async {
+        let over = wait_for_end(&ctx, session.id(), &adopted, &token).await;
+        if over {
+            let _ = done_tx.send(true);
+        }
+        over
+    };
+    let (drained, over) = tokio::join!(tail, end);
+    // GameLib is closing: nothing is signalled and the record stays for the next start, with the offset the
+    // tail reached, so the next start resumes where this one stopped.
+    if !over || !drained {
+        keeper.flush(&ctx);
+        return false;
     }
     // A kill in progress holds the gate until its bookkeeping is done; after this nothing signals the game.
     if !adopted.finish_session(&token, GROUP_POLL).await {
-        return;
+        return false;
     }
+    // The game is proved over, whichever branch follows: its capture file is not needed any more. The adopted
+    // entry and the session are still registered, so a new launch of this game cannot have recreated it.
+    discard_launch_captures(&ctx, runner, app_name);
 
     if session.quit_killed() {
-        // Play time was recorded at the kill and the record says `quitKilled` (the kill's observer).
-        general(
-            &ctx,
-            Level::Info,
-            &format!(
-                "{app_name} was ended by the quit; its after script is owed to the next start"
-            ),
-        );
+        // Play time was recorded at the kill. The kill's observer marked the record `quitKilled` when an after script
+        // is owed, or removed it when none is (quick 261128-dth).
+        let line = if session.owes_after_script() {
+            format!("{app_name} was ended by the quit; its after script is owed to the next start")
+        } else {
+            format!("{app_name} was ended by the quit")
+        };
+        general(&ctx, Level::Info, &line);
         log.close();
         emit_status(&ctx, runner.as_str(), app_name, "done");
-        return;
+        return true;
     }
 
     let ended_ms = ctx.engine.clock.now_ms();
-    record_session_playtime(
-        &ctx,
-        runner,
-        app_name,
-        record.launch_started_at_ms,
-        record.start_playing_at_ms,
-        ended_ms,
-    );
+    record_session_playtime(&ctx, runner, app_name, record.start_playing_at_ms, ended_ms);
     if let Some(args) = record.after_script.clone() {
         if run_after_script(&ctx, &host, args, &log).await == ScriptEnd::Stopped {
             // The play time is recorded: what is owed now is only the script, as after a quit.
             super::record::mark_quit_killed(&ctx, session.id(), ended_ms);
-            return;
+            return false;
         }
     }
     log.close();
     emit_status(&ctx, runner.as_str(), app_name, "done");
     // The game and its after script are over: the record has nothing left to prove.
     session.finish();
+    true
 }
 
 /// Polls the proof until the game is over. `false` when the shutdown token fired first.
-async fn wait_for_end(entry: &AdoptedEntry, token: &CancellationToken) -> bool {
+///
+/// "Over" is the live path's definition: the leader is gone and its group is empty. While the leader or a
+/// recorded member is alive the tree's members are read again each poll and kept in the proof and the record, so
+/// a leader that exits while its children live on (a Wine loader, a launcher that forks the game) leaves a proof
+/// that still names them. Once this run has proved the leader, a group that still has a member is a running game
+/// even if no recorded member survives: a pgid is not reissued while the group has a member (88.3 WR-01).
+async fn wait_for_end(
+    ctx: &LaunchCtx,
+    session: SessionId,
+    entry: &AdoptedEntry,
+    token: &CancellationToken,
+) -> bool {
+    let mut leader_proved = false;
+    // The record's member list is written when due and off this task (88.3 WR-15); the proof's own list below is
+    // updated at every poll, since a kill reads it.
+    let mut keeper = MemberKeeper::new();
     loop {
-        if matches!(identify(&entry.proof), Identity::Gone | Identity::NotOurs) {
-            return true;
+        let proof = entry.proof();
+        match identify(&proof) {
+            Identity::NotOurs => return true,
+            Identity::Leader => {
+                leader_proved = true;
+                keep_members(ctx, session, entry, &proof, &mut keeper, false);
+            }
+            Identity::Member(_) => keep_members(ctx, session, entry, &proof, &mut keeper, false),
+            Identity::Job => {}
+            Identity::Gone => {
+                if !(leader_proved && probe::group_alive(proof.leader_pid)) {
+                    return true;
+                }
+                keep_members(ctx, session, entry, &proof, &mut keeper, true);
+            }
         }
         if cancelled_during(token, GROUP_POLL).await {
+            // The game runs on and its record stays: the newest set noted is written before the watch ends.
+            keeper.flush(ctx, session, None);
             return false;
         }
     }
+}
+
+/// Reads the group's members again and keeps them in the adopted proof (at once) and the launch record (when the
+/// keeper says it is due). `leader_gone` is whether the leader has been seen gone.
+fn keep_members(
+    ctx: &LaunchCtx,
+    session: SessionId,
+    entry: &AdoptedEntry,
+    proof: &AdoptProof,
+    keeper: &mut MemberKeeper,
+    leader_gone: bool,
+) {
+    let members = snapshot_members(proof.leader_pid, proof.leader_pid);
+    // An empty read proves nothing (a listing that failed, or a tree that has just ended): the last known
+    // members stay.
+    if !(members.is_empty() || members == proof.members) {
+        entry.set_members(members.clone());
+        keeper.note(members);
+    }
+    keeper.write_noted_if_due(ctx, session, leader_gone);
 }

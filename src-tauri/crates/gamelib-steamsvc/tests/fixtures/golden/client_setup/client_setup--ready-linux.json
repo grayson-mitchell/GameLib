@@ -1,0 +1,40 @@
+{
+  "family": "client_setup",
+  "case": "client_setup--ready-linux",
+  "tag": "refresh-during-install",
+  "platform": "linux",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/.local/share/Steam"
+    },
+    "metadata": null,
+    "files": {
+      ".local/share/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "ensureSteamClientReady",
+      "input": {
+        "appId": "220"
+      },
+      "result": {
+        "status": "ready",
+        "ready": true
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [
+        {
+          "call": "existsSync",
+          "args": [
+            "/usr/bin/steam"
+          ]
+        }
+      ],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

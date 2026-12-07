@@ -1,0 +1,67 @@
+{
+  "family": "signin_qr",
+  "case": "signin_qr--poll-without-start",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "pollQRLogin",
+      "input": {},
+      "result": {
+        "reply": {
+          "status": "waiting"
+        },
+        "order": [],
+        "state": {
+          "session": null,
+          "qr": {
+            "status": "waiting"
+          },
+          "qrLastLogged": null,
+          "cred": {
+            "status": "waiting"
+          },
+          "signOutCount": 0
+        }
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "pollQRLogin",
+      "input": {},
+      "result": {
+        "reply": {
+          "status": "waiting"
+        },
+        "order": [],
+        "state": {
+          "session": null,
+          "qr": {
+            "status": "waiting"
+          },
+          "qrLastLogged": null,
+          "cred": {
+            "status": "waiting"
+          },
+          "signOutCount": 0
+        }
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

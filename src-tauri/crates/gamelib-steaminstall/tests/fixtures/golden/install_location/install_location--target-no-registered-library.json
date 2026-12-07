@@ -1,0 +1,40 @@
+{
+  "family": "install_location",
+  "case": "install_location--target-no-registered-library",
+  "tag": "refresh-during-install",
+  "platform": "linux",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/.local/share/Steam"
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      ".local/share/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/SteamLibrary2\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"1000\"\n\t\t\"totalsize\"\t\t\"0\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "resolveSteamInstallTarget",
+      "input": {
+        "appId": "440",
+        "args": {},
+        "openSession": null
+      },
+      "result": {
+        "threw": "Error",
+        "message": "resolveSteamInstallTarget: no registered Steam libraries found for appId 440"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

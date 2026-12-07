@@ -1,0 +1,69 @@
+{
+  "family": "install_location",
+  "case": "install_location--target-fallback-public-only",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"1000\"\n\t\t\"totalsize\"\t\t\"0\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "resolveSteamInstallTarget",
+      "input": {
+        "appId": "440",
+        "args": {},
+        "openSession": null
+      },
+      "result": {
+        "targetSteamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+        "installdir": "app_440",
+        "installdirFallbackUsed": true
+      },
+      "rust": [
+        {
+          "channel": "steamcm_anon_product_info",
+          "args": [
+            {
+              "apps": [
+                440
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "440": {
+                  "missingToken": true,
+                  "appinfo": {
+                    "common": {
+                      "name": "TF2"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

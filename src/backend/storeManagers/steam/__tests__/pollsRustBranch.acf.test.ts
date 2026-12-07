@@ -1,8 +1,8 @@
+import { createTestSteamLibraryState } from 'backend/testUtils/steamLibrarySeed'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import * as logger from 'backend/logger'
 import type { ManagerDeps } from 'backend/services/types'
-import type { SteamInstalledInfo } from 'common/types/steam'
 import * as lifecycle from '../bridgeBottleLifecycle'
 import {
   enumerateSteamInstallCopies,
@@ -19,16 +19,17 @@ import {
   type AcfUpdateFields
 } from '../library/acfUpdateState'
 import { verifyMacArchGroundTruth } from '../library/macArch'
-import { breadcrumbAppIsFullyInstalledOnDisk } from '../library/resumeBreadcrumbs'
 
 type Call = { channel: string; args: unknown[] }
 
-function makeDeps(handler: (channel: string) => unknown = () => null) {
+function makeDeps(
+  handler: (channel: string, args: unknown[]) => unknown = () => null
+) {
   const calls: Call[] = []
   const deps = {
     requestRustInvoke: jest.fn((channel: string, args: unknown[]) => {
       calls.push({ channel, args })
-      return Promise.resolve().then(() => handler(channel))
+      return Promise.resolve().then(() => handler(channel, args))
     }),
     config: {
       getSettings: () => ({ defaultSteamPath: "'/steam'", wineVersion: {} })
@@ -39,12 +40,11 @@ function makeDeps(handler: (channel: string) => unknown = () => null) {
       getSteamBottleSettings: () => ({ wineCrossoverBottle: 'GameLibSteam' })
     },
     steamSession: {
-      libraryState: { library: new Map([['10', { title: 'Ten' }]]) }
+      libraryState: createTestSteamLibraryState([['10', { title: 'Ten' }]])
     },
     stores: {
       steam: {
-        steamMetadataStore: { get: () => undefined, set: jest.fn() },
-        steamLibraryStore: { set: jest.fn() }
+        steamMetadataStore: { get: () => undefined, set: jest.fn() }
       }
     },
     steamLaunchRuntime: {
@@ -165,6 +165,34 @@ describe('removeSteamInstallCopy rust arm', () => {
       status: 'absent',
       source: 'native'
     })
+  })
+
+  it('carries deleteFailed through only when Rust says true (quick 261203-7g0)', async () => {
+    const failed = makeDeps(() => ({
+      status: 'refused',
+      source: 'native',
+      reason: 'manifest remove failed',
+      deleteFailed: true
+    }))
+    expect(await removeSteamInstallCopy(failed.deps, '10', 'native')).toEqual({
+      status: 'refused',
+      source: 'native',
+      reason: 'manifest remove failed',
+      deleteFailed: true
+    })
+    const guard = makeDeps(() => ({
+      status: 'refused',
+      source: 'native',
+      reason: 'install in progress',
+      deleteFailed: false
+    }))
+    const res = await removeSteamInstallCopy(guard.deps, '10', 'native')
+    expect(res).toEqual({
+      status: 'refused',
+      source: 'native',
+      reason: 'install in progress'
+    })
+    expect(res).not.toHaveProperty('deleteFailed')
   })
 
   it('maps a rejection to refused', async () => {
@@ -325,61 +353,57 @@ describe('acfUpdateState rust arm', () => {
   })
 })
 
-describe('mac arch and breadcrumb rust arms', () => {
-  it('breadcrumbAppIsFullyInstalledOnDisk calls the Rust op and is false on rejection', async () => {
-    const install = {
-      steamResumeTargetSteamappsDir: '/s/steamapps'
-    } as Partial<SteamInstalledInfo>
-    const ok = makeDeps(() => true)
-    expect(
-      await breadcrumbAppIsFullyInstalledOnDisk(ok.deps, '10', install)
-    ).toBe(true)
-    expect(ok.calls[0]).toEqual({
-      channel: 'steampoll_breadcrumb_installed_on_disk',
-      args: [{ steamappsDir: '/s/steamapps', appId: '10' }]
-    })
-    const bad = makeDeps(() => {
-      throw new Error('x')
-    })
-    expect(
-      await breadcrumbAppIsFullyInstalledOnDisk(bad.deps, '10', install)
-    ).toBe(false)
-    expect(
-      await breadcrumbAppIsFullyInstalledOnDisk(ok.deps, '10', undefined)
-    ).toBe(false)
-  })
+describe('mac arch rust arms', () => {
+  /** The owner answers `steamlib_mac_arch` (89-19); the probe answers `steampoll_mac_arch_verdict`. */
+  const macArchOwner =
+    (needed: boolean, probe: '32' | '64' | null) =>
+    (channel: string, args: unknown[]) => {
+      if (channel === 'steampoll_mac_arch_verdict') return probe
+      if ((args[0] as { op?: string } | undefined)?.op === 'check') {
+        return { needed }
+      }
+      return { rev: 1, entry: null }
+    }
 
-  it('verifyMacArchGroundTruth keeps the source gate before calling Rust', async () => {
-    const { deps, calls } = makeDeps(() => '64')
+  it('verifyMacArchGroundTruth asks the owner before any probe: a no makes no poll call', async () => {
+    const { deps, calls } = makeDeps(macArchOwner(false, '64'))
     await verifyMacArchGroundTruth(deps, '10', '/p', 'bottle')
-    expect(calls).toHaveLength(0)
+    expect(calls).toEqual([
+      {
+        channel: 'steamlib_mac_arch',
+        args: [{ appId: '10', op: 'check', source: 'bottle' }]
+      }
+    ])
   })
 
-  it('verifyMacArchGroundTruth applies a Rust verdict and no-ops on null', async () => {
-    // The host gate is isMac; skip the rust call assertions off macOS.
-    if (process.platform !== 'darwin') return
-    const ok = makeDeps(() => '64')
+  it('verifyMacArchGroundTruth hands the owner a Rust verdict and sends none on null', async () => {
+    const ok = makeDeps(macArchOwner(true, '64'))
     await verifyMacArchGroundTruth(ok.deps, '10', '/p', 'native')
-    expect(ok.calls[0]).toEqual({
-      channel: 'steampoll_mac_arch_verdict',
-      args: [{ installPath: '/p' }]
-    })
+    expect(ok.calls).toEqual([
+      {
+        channel: 'steamlib_mac_arch',
+        args: [{ appId: '10', op: 'check', source: 'native' }]
+      },
+      { channel: 'steampoll_mac_arch_verdict', args: [{ installPath: '/p' }] },
+      {
+        channel: 'steamlib_mac_arch',
+        args: [{ appId: '10', op: 'verdict', verdict: '64' }]
+      }
+    ])
+    // The TS no longer writes the metadata store (the owner does).
     expect(
       (
         ok.deps.stores.steam.steamMetadataStore as unknown as {
           set: jest.Mock
         }
       ).set
-    ).toHaveBeenCalled()
-
-    const none = makeDeps(() => null)
-    await verifyMacArchGroundTruth(none.deps, '10', '/p', 'native')
-    expect(
-      (
-        none.deps.stores.steam.steamMetadataStore as unknown as {
-          set: jest.Mock
-        }
-      ).set
     ).not.toHaveBeenCalled()
+
+    const none = makeDeps(macArchOwner(true, null))
+    await verifyMacArchGroundTruth(none.deps, '10', '/p', 'native')
+    expect(none.calls.map((c) => c.channel)).toEqual([
+      'steamlib_mac_arch',
+      'steampoll_mac_arch_verdict'
+    ])
   })
 })

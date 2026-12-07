@@ -58,10 +58,9 @@ describe('bootstrap.ts source shape (D-08)', () => {
       'i18n',
       'register-handlers',
       'rpc-server',
-      // T-28-10 / T-66-27: the keyring/dev-vault arm and the orphaned-token cleanup run after
-      // the RPC server is bound, and the cleanup after the store it sweeps is installed.
+      // T-28-10 / T-66-27: the keyring/dev-vault arm (the Humble store only since 90-17) runs after the RPC server
+      // is bound. The orphaned-token cleanup is Rust's now.
       'secret-stores',
-      'orphaned-token-cleanup',
       'online-monitor',
       // Runs after the RPC server and transport are bound, before READY.
       'rosetta',
@@ -80,7 +79,7 @@ describe('stores modules construct nothing at import (66.1-25, MH-1)', () => {
   const STORE_MODULES = [
     'constants/key_value_stores.ts',
     'downloadmanager/stores.ts',
-    'humble/stores.ts',
+    'stores/humbleConfigStore.ts', // 94-30: moved from humble/stores.ts, which is deleted
     'macArch/stores.ts',
     'runsForMe/stores.ts',
     'storeManagers/gog/stores.ts',
@@ -206,7 +205,11 @@ describe('66.1 MH-3: registrations take slices', () => {
   it('no registration value-imports a singleton, a stores module or a legacy accessor', () => {
     // 25 -> 24 (Phase 87 Plan 36): `wineToolsFlowRegistration.ts` is deleted.
     // 24 -> 23 (Phase 87 Plan 53): `engineFlowRegistration.ts` is deleted.
-    expect(allFiles.length).toBeGreaterThanOrEqual(23)
+    // 23 -> 22 (Phase 89 Plan 15): `steamPollEventRegistration.ts` is deleted.
+    // 22 -> 21 (2026-12-04, Phase 90.1 Plan 26): `depotHostRegistration.ts` is deleted.
+    // 21 -> 19 (2026-12-07, Phase 94 Plan 29): `humbleFlowRegistration.ts` and `humbleLoginFlowRegistration.ts` are deleted
+    // (every Humble renderer channel is native); the scan reads 19.
+    expect(allFiles.length).toBeGreaterThanOrEqual(19)
     const offenders: string[] = []
     for (const { name, source } of sources) {
       for (const { clause, path } of valueImports(source)) {

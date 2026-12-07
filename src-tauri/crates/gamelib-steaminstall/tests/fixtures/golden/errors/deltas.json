@@ -1,0 +1,4 @@
+{
+  "errors--classify-depot-unavailable-plain-object": "90.3-06 (todo 17). A depot error whose thrown value is a plain object carries no real message, so the depot copy no longer ends in the bracketed `([object Object])`: message is the rendered copy alone. An Error message or a string is still appended. The recorded TypeScript appended String(err) whatever it was.",
+  "errors--classify-stalled-without-duration": "90.3-06 (todo 20). A stall marker with no msSinceProgress now counts one minute (the max(1, ..) floor), so the singular copy reads 'No download progress for 1 minute'. The recorded TypeScript passed NaN, which reached the copy as an empty number (count recorded as null)."
+}

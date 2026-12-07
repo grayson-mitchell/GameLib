@@ -8,19 +8,15 @@ import {
 } from 'common/types'
 import { LibraryManager } from 'common/types/game_manager'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
-import { notify } from '../../../dialog/dialog'
-import i18next from 'i18next'
-import SteamGame from '../games'
-import { scanDownloadingAppIds } from './acfState'
-import {
-  clearSteamResumeBreadcrumb,
-  getSteamResumeBreadcrumbAppIds,
-  breadcrumbAppIsFullyInstalledOnDisk
-} from './resumeBreadcrumbs'
-import { refresh, refreshInstallState } from './refresh'
-import { detectSteamUpdates, type SteamUpdateState } from '../updateDetection'
+import { SteamRouterGame } from '../router/steamRouter'
+import { findSteamGameInfo } from '../router/memberReads'
+import { steamlibReconcile } from '../mirror/libraryShims'
+import { refreshThroughRust } from '../session/refreshShim'
+import { refreshInstallState, verifyFlippedNative } from './installReconcile'
+import { steaminstallDetectUpdates } from '../session/installShims'
+import { parseUpdateStates } from '../session/installReplies'
+import type { SteamUpdateState } from '../mirror/updateTypes'
 import { wasAutoUpdateAttempted } from '../autoUpdateAttempts'
-import type { SteamLaunchWatchRegistry } from '../steamLaunchWatch'
 
 /** The collaborators SteamLibraryManager uses; narrowed by its own plan. */
 export type SteamManagerDeps = ManagerDeps
@@ -29,243 +25,67 @@ export default class SteamLibraryManager implements LibraryManager {
   constructor(private readonly deps: SteamManagerDeps) {}
 
   /**
-   * Per-boot holder of the Steam launch watches (261111-9mj). An instance
-   * field by design, not module state (backend-di-ceilings).
-   */
-  readonly launchWatches: SteamLaunchWatchRegistry = new Map()
-
-  /**
-   * On startup: load the cached library immediately, SURFACE (never
-   * auto-drive) any in-progress install detected on disk (D-07, softened by
-   * steam-startup-resume-crash / D-04), then trigger a background sync when
-   * online and logged in (D-01 / D-09).
+   * On startup: the owner serves the persisted library at once (it hydrates the mirror at boot), then one bounded boot
+   * reconcile (D-13) SURFACES (never auto-drives) any in-progress install detected on disk or by breadcrumb as
+   * resumable (D-07, softened by steam-startup-resume-crash / D-04), clears a breadcrumb whose manifest is already
+   * fully installed (260821-rb5), diffs the install state and rewrites stale art URLs, all in Rust. It is bounded at
+   * 12 s here over the owner's 10 s: on a timeout or a refusal one line is logged and startup goes on. The native
+   * installs in flight are named in the call so the surface skips a title a live install owns (T-23-14). Then a
+   * background sync when online and logged in (D-01 / D-09).
    */
   async init(): Promise<void> {
-    // One-time migration: portrait library capsule replaced the cropped
-    // landscape capsule. Rewrite any stale art URLs already in the caches so
-    // existing libraries pick up the new art without a manual cache clear.
-    this.migrateStaleArtUrls()
-
-    const cached = this.deps.stores.steam.steamLibraryStore.get('games', [])
-    if (cached.length) {
-      this.deps.steamSession.libraryState.library.clear()
-      cached.forEach((g) => {
-        this.deps.steamSession.libraryState.library.set(g.app_name, g)
-        this.deps.sendFrontendMessage('pushGameToLibrary', g)
-      })
-      logInfo(
-        `Steam: loaded ${cached.length} games from cache`,
-        LogPrefix.Steam
-      )
-    }
-
     // quick 261029-pkp / D-09: the shell used to re-arm persisted "Restart Steam to finish" holds
     // at start. Phase 81 removed that re-arm; boot migrates any hold an older build persisted into
     // a watched pending-adoption record (adoptionWatch.migrateRestartHolds) and no hold survives.
-
-    // steam-startup-resume-crash (2026-07-18) / D-04 softened: DETECT any
-    // in-progress download left on disk (D-07) and SURFACE it as resumable —
-    // never auto-drive it. Previously this block ran the full
-    // locate->rebuild-plan->reconcile->finalize->watch sequence UNATTENDED on
-    // every launch; a native fatal in that heavy machinery (buildDepotPlan's
-    // PICS/manifest fetch and everything chained after it) running
-    // immediately after startup was the confirmed root cause of a silent
-    // whole-app crash. That sequence now lives in resumeInterruptedSteamInstall()
-    // above and only runs when the user explicitly triggers it (their own
-    // Install click — see SteamGame.install()). Wrapped in try/catch (outer
-    // AND per-appId inner) so neither a scan failure nor a single game's
-    // surface step can ever block startup or take down the others.
-    // 260821-rb5: case C of the aborted-depot-residue todo (a hard kill —
-    // kill -9, crash, power loss — mid native-depot-download) leaves NO
-    // appmanifest_*.acf at all, so scanDownloadingAppIds(this.deps) below can never
-    // see it. getSteamResumeBreadcrumbAppIds(this.deps) is the in-memory (never
-    // throws) counterpart, sourced from the install-start breadcrumb
-    // (markSteamNativeInstallStarted, games.ts). Unioning the two lists is
-    // load-bearing, not additive convenience: without it, case C has no
-    // record ANYWHERE after a restart. The ACF scan is narrowed to its own
-    // try so a scan failure (which case C triggers by definition — there IS
-    // no ACF) can never skip breadcrumb surfacing.
-    const breadcrumbIds = getSteamResumeBreadcrumbAppIds(this.deps)
-    const breadcrumbSet = new Set(breadcrumbIds)
-    let downloadingIds: string[] = []
     try {
-      downloadingIds = await scanDownloadingAppIds(this.deps)
+      const outcome = await steamlibReconcile(this.deps, { mode: 'boot' })
+      await verifyFlippedNative(this.deps, outcome.flippedNative)
     } catch (err) {
       logWarning(
         [
-          'Steam: scanDownloadingAppIds failed during init, skipping resume:',
+          'Steam: the boot install-state reconcile did not finish (never blocks startup):',
           err
         ],
         LogPrefix.Steam
       )
     }
 
-    for (const appId of new Set([...downloadingIds, ...breadcrumbIds])) {
-      // T-23-14: a stale on-disk StateFlags=1026 manifest for an appId
-      // already owned by a LIVE in-process install (games.ts's
-      // nativeInstallsInFlight) must never spawn a phantom concurrent
-      // resume path racing it — skip entirely and let the live install own
-      // this appId's finalize + poll start (installDepotDownload calls
-      // startInstallPolling itself once its own run completes).
-      if (this.deps.steamSession.gameSession.isNativeInstallInFlight(appId)) {
-        logInfo(
-          `Steam: skipping startup resume-surface for appId ${appId} — already owned by a live in-process install`,
-          LogPrefix.Steam
-        )
-        continue
-      }
-
-      // Per-appId hardening: surfacing one game's resumable state must
-      // never throw out of this loop and never block startup or the
-      // other appIds in this list.
-      try {
-        const existing = this.deps.steamSession.libraryState.library.get(appId)
-
-        // 260821-rb5 self-heal: a breadcrumb-carrying appId whose on-disk
-        // manifest turns out to be fully installed (e.g. Steam itself
-        // finished the download after the kill, or a stale breadcrumb from
-        // a completed update) must be CLEARED, not surfaced. Without this,
-        // a killed-then-Steam-completed install would nag "resume" on
-        // every launch forever — the breadcrumb has no other clear point,
-        // since case C never reaches the success-route clear in
-        // runNativeDepotDownload.
-        if (
-          breadcrumbSet.has(appId) &&
-          (await breadcrumbAppIsFullyInstalledOnDisk(
-            this.deps,
-            appId,
-            existing?.install
-          ))
-        ) {
-          clearSteamResumeBreadcrumb(this.deps, appId)
-          logInfo(
-            `Steam: appId ${appId} carried a 260821-rb5 install-start breadcrumb but its on-disk manifest is fully installed — clearing the breadcrumb instead of surfacing it`,
-            LogPrefix.Steam
-          )
-          continue
-        }
-
-        if (existing) {
-          const updated: SteamGameInfo = {
-            ...existing,
-            install: { ...existing.install, steamResumePending: true }
-          }
-          this.deps.steamSession.libraryState.library.set(appId, updated)
-          this.deps.sendFrontendMessage('pushGameToLibrary', updated)
-        }
-
-        logInfo(
-          `Steam: appId ${appId} has an interrupted install detected on startup — surfacing as resumable, NOT auto-resuming`,
-          LogPrefix.Steam
-        )
-
-        notify(this.deps, {
-          title: existing?.title ?? '',
-          body: i18next.t(
-            'gamelib:steam.resumeAvailable.notify',
-            'An interrupted install for {{game}} is ready to resume — click Install to continue',
-            { game: existing?.title ?? '' }
-          )
-        })
-      } catch (surfaceErr) {
-        logWarning(
-          [
-            `Steam: failed to surface resumable install for appId ${appId} (never blocks startup):`,
-            surfaceErr
-          ],
-          LogPrefix.Steam
-        )
-      }
-    }
-
     // Background sync once per session (D-01 / D-03). quick-260817-d61: names
     // the deferral's log line 'startup' rather than an empty label — the gate
-    // itself lives at the top of refresh() below, not here; this call never
-    // unlocks anything (noteSteamAuthTrigger('startup') is never deliberate).
+    // itself lives at the top of refresh() below, not here; this call only
+    // sets the label (a 'startup' note arms no grant).
     if (this.deps.steamUser.isLoggedIn()) {
       this.deps.steamSession.authTrigger.noteSteamAuthTrigger('startup')
       this.deps.onlineMonitor.runOnceWhenOnline(() => this.refresh())
     }
   }
 
-  getGame(id: string): SteamGame {
-    return new SteamGame(id, this.deps)
+  /** The thin router over Rust's Steam launch, install and route ops (90.2-24, SC3). */
+  getGame(id: string): SteamRouterGame {
+    return new SteamRouterGame(id, this.deps)
+  }
+
+  /** A Refresh that did not sync resolves with its reason word in `stderr`; a rejection is a call that did not run. */
+  async refresh(): Promise<ExecResult> {
+    return refreshThroughRust(this.deps)
   }
 
   /**
-   * Rewrite cached `art_square` URLs from the old landscape capsule
-   * (capsule_616x353) to the portrait library capsule (library_600x900) in both
-   * the per-game metadata cache and the persisted library list. Idempotent — a
-   * no-op once every entry has been migrated. Done in place so games keep their
-   * art (the new URL resolves for the same appId) with no blank-art flash.
-   */
-  private migrateStaleArtUrls(): void {
-    const OLD_ART = 'capsule_616x353.jpg'
-    const NEW_ART = 'library_600x900.jpg'
-
-    // Per-game metadata cache (refresh() rebuilds art_square from here, so this
-    // must be fixed or the next sync would re-apply the old URL).
-    for (const [
-      appId,
-      meta
-    ] of this.deps.stores.steam.steamMetadataStore.entries()) {
-      if (meta?.art_square?.includes(OLD_ART)) {
-        this.deps.stores.steam.steamMetadataStore.set(appId, {
-          ...meta,
-          art_square: meta.art_square.replace(OLD_ART, NEW_ART)
-        })
-      }
-    }
-
-    // Persisted library list (what init() loads and pushes to the frontend).
-    const games = this.deps.stores.steam.steamLibraryStore.get('games', [])
-    let changed = false
-    const migrated = games.map((game) => {
-      if (game.art_square?.includes(OLD_ART)) {
-        changed = true
-        return {
-          ...game,
-          art_square: game.art_square.replace(OLD_ART, NEW_ART)
-        }
-      }
-      return game
-    })
-    if (changed) {
-      this.deps.stores.steam.steamLibraryStore.set('games', migrated)
-      logInfo(
-        `Steam: migrated ${migrated.filter((g) => g.art_square.includes(NEW_ART)).length} cached cover URLs to portrait art`,
-        LogPrefix.Steam
-      )
-    }
-  }
-
-  async refresh(): Promise<ExecResult | null> {
-    return refresh(this.deps)
-  }
-
-  /**
-   * Returns the GameInfo for a given appName.  Delegates to SteamGame so that
-   * the lazy metadata fetch (artwork, description, genres — LIB-04) is
-   * triggered regardless of whether callers use the library manager or the
-   * per-game entry point.  Falls back to the persisted library cache when the
-   * in-memory Map has not been populated yet (e.g. before init() fires).
+   * Returns the GameInfo for a given appName: the library mirror read `getGame(appName).findGameInfo()` makes, so the
+   * lazy metadata enrichment (artwork, description, genres — LIB-04, in Rust since 90.2) fires whether callers use the
+   * library manager or the per-game entry point. The library is the read-only mirror of Rust's owner (D-01), hydrated
+   * at boot; an app it does not hold is a miss.
    */
   getGameInfo(
     appName: string,
     _forceReload?: boolean
   ): SteamGameInfo | undefined {
-    // Delegate to SteamGame — reads shared library Map and fires lazy fetch
-    // (fetchMetadataIfNeeded) when art_cover is empty (plan 02-03)
-    const fromGame = new SteamGame(appName, this.deps).findGameInfo()
-    if (fromGame?.app_name) return fromGame
-
-    // Fallback: consult persistent cache (useful if init() hasn't fired yet)
-    const cached = this.deps.stores.steam.steamLibraryStore.get('games', [])
-    return cached.find((g) => g.app_name === appName)
+    const fromGame = findSteamGameInfo(this.deps, appName)
+    return fromGame?.app_name ? fromGame : undefined
   }
 
   getListOfGames(): SteamGameInfo[] {
-    return this.deps.stores.steam.steamLibraryStore.get('games', [])
+    return [...this.deps.steamSession.libraryState.library.values()]
   }
 
   /**
@@ -300,9 +120,17 @@ export default class SteamLibraryManager implements LibraryManager {
    */
   private pendingDetection: Promise<SteamUpdateState[]> | undefined
 
+  /**
+   * One whole-library detection pass, in Rust (`steaminstall_detect_updates`, 90.1-25). A malformed reply is no
+   * states; a rejection propagates to the callers' own catch, which logs it as the TS pass's failure did.
+   */
+  private detectUpdates(): Promise<SteamUpdateState[]> {
+    return steaminstallDetectUpdates(this.deps).then(parseUpdateStates)
+  }
+
   /** Phase 74: stale appIds (bridge and registered) for the badge list; 'unknown' is never listed (D-15). */
   async listUpdateableGames(): Promise<string[]> {
-    const p = detectSteamUpdates(this.deps)
+    const p = this.detectUpdates()
     this.pendingDetection = p
     // Nobody may await it (no auto list follows): never an unhandled rejection.
     p.catch(() => undefined)
@@ -319,7 +147,7 @@ export default class SteamLibraryManager implements LibraryManager {
 
   /** Phase 74 D-02: only bridge games are ever queued without a click; CR-02 drops an already-attempted build. */
   async listAutoUpdateableGames(): Promise<string[]> {
-    const p = this.pendingDetection ?? detectSteamUpdates(this.deps)
+    const p = this.pendingDetection ?? this.detectUpdates()
     this.pendingDetection = undefined
     try {
       const out: string[] = []

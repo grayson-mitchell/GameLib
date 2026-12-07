@@ -1,0 +1,81 @@
+{
+  "family": "redist",
+  "case": "redist--read-installscript",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/GameLib/steam/sharedRedist/steamapps/common/Steamworks Shared/_CommonRedist/DirectX/Jun2010/installscript.vdf": "\"installscript\"\n{\n\t\"Run Process\"\n\t{\n\t\t\"dxsetup\"\n\t\t{\n\t\t\t\"hasrunkey\"\t\t\"HKEY_LOCAL_MACHINE\\\\Software\\\\Valve\\\\Steam\\\\Apps\\\\CommonRedist\\\\DirectX\\\\Jun2010\"\n\t\t\t\"process 1\"\t\t\"%INSTALLDIR%\\\\_CommonRedist\\\\DirectX\\\\Jun2010\\\\DXSETUP.exe\"\n\t\t\t\"command 1\"\t\t\"/silent\"\n\t\t\t\"nocleanup\"\t\t\"1\"\n\t\t}\n\t}\n}\n\"kvsignatures\"\n{\n\t\"installscript\"\t\t\"a798497171dc164eff50c91fee5b984f3631001e4a6187e3e965adb19d2e11e3235672035ee16ce88bb0ae82f83662705ade0e152c3dbb53ee1383ceec864f800ac6cec398cac11db998b6842c372224ed85c3cdbf92993b0a437bcc2b39c4ddf108874b85bddf671d50fd20aa9cdf871d8ca7385d4852a1a8eb64fb295f0db1\"\n}\n",
+      "Library/Application Support/GameLib/steam/sharedRedist/steamapps/common/Steamworks Shared/_CommonRedist/vcredist/2015/installscript.vdf": "\"installscript\" { torn"
+    }
+  },
+  "steps": [
+    {
+      "op": "readInstallScript",
+      "input": {
+        "path": "<HOME>/Library/Application Support/GameLib/steam/sharedRedist/steamapps/common/Steamworks Shared/_CommonRedist/DirectX/Jun2010/installscript.vdf"
+      },
+      "result": [
+        {
+          "name": "dxsetup",
+          "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\DirectX\\Jun2010",
+          "minimumHasRunValue": 1,
+          "processes": [
+            {
+              "process": "%INSTALLDIR%\\_CommonRedist\\DirectX\\Jun2010\\DXSETUP.exe",
+              "command": "/silent"
+            }
+          ],
+          "requirementOs": null
+        }
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "readInstallScript",
+      "input": {
+        "path": "<HOME>/Library/Application Support/GameLib/steam/sharedRedist/steamapps/common/Steamworks Shared/_CommonRedist/vcredist/2015/installscript.vdf"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "readInstallScript",
+      "input": {
+        "path": "<HOME>/Library/Application Support/GameLib/steam/sharedRedist/steamapps/common/Steamworks Shared/_CommonRedist/DotNet/4.5.2/installscript.vdf"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

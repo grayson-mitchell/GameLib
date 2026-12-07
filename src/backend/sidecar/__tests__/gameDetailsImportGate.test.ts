@@ -65,7 +65,10 @@ function listTsFiles(dir: string): string[] {
  * a margin just below the sidecar measure and at the exact gamedetails measure (a one-file scan of
  * that directory is no longer the gate's subject). Never lower.
  */
-const SIDECAR_FILES_FLOOR = 45
+// 94-29 (2026-12-07): 45 -> 42. The drop is the deliberate deletion of `humbleFlowRegistration.ts` and
+// `humbleLoginFlowRegistration.ts` (measured files, not a scan miss; the scan reads 44), with the same 2-wide margin
+// of safety left under the measure.
+const SIDECAR_FILES_FLOOR = 42
 const GAMEDETAILS_FILES_FLOOR = 2
 
 describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/REQ-34.2-10/REQ-34.2-14)', () => {
@@ -272,8 +275,13 @@ describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/
   // drop `infoCaches` and `stores` narrows to `Pick<Stores, 'kvs'>` (two type lines gone, none touched in a
   // handler body). No channel, argument, guard or `steamLibrary.has` gate moved. Prior digest:
   // f49eb0439c169c0755527e3654b7cd3497f7225589a13aca89d26ee7011085da
+  // Quick 261204-9n7 (2026-12-04), re-pinned when 90.2-28 merged it: `isContainedGameConfig` refuses an
+  // appName carrying a `..` run by name first (gamelib-store `plain_segment`'s rule) and its containment half
+  // compares the first `relative()` segment; the diff is that function, its docstring and the `sep` import. No
+  // channel, argument or `steamLibrary.has` gate moved. Prior digest:
+  // 5b02bd5a10d2e1f28af0b619700870a4e3a6100746ff41e3f6126f2ba2dd016a
   const SETTINGS_FLOW_REGISTRATION_SHA256 =
-    '5b02bd5a10d2e1f28af0b619700870a4e3a6100746ff41e3f6126f2ba2dd016a'
+    'b414452b06be9b2d42896028df30b2e85e65866d0075efff960608c168711515'
 
   it('REQ-34.2-10/D-09 Gate 7: settingsFlowRegistration.ts matches its committed sha256 digest', () => {
     const filePath = join(__dirname, '../settingsFlowRegistration.ts')
@@ -460,8 +468,15 @@ describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/
   // describing that mock and the store's default filename are reworded to match. No assertion,
   // fixture or proof was altered, weakened or repurposed. Prior digest:
   // 31a3129090194f5d79152bd4f762863c4d48d64931d73490c890529002bc637e
+  // 90-19 (SC3, P-11): re-pin -- the Steam token machinery is deleted (the refresh token is Rust's, T-90-49), so
+  // `SidecarKeyringTokenStore` and the `TokenStore` slot (`createTokenStoreSlot`, `steam/tokenStore.ts`) no longer
+  // exist. The byte-identity proofs now drive `SidecarKeyringSlotStore` over a stand-in slot (the same four
+  // operations, the same success and failure scripts, the same `configStore` snapshot assertions); the one seam proof
+  // that built `createTokenStoreSlot` is removed with its subject, and its synthetic-source helper case (g) with it.
+  // No assertion over `configStore` was altered or weakened. Prior digest:
+  // cd814b5e76c2086cf42637e0ba615815e0c2c8e5e15c9b96f55e0ffba466ad86
   const ELECTRON_UNTOUCHED_SHA256 =
-    'cd814b5e76c2086cf42637e0ba615815e0c2c8e5e15c9b96f55e0ffba466ad86'
+    '32e2183e68c5ce9ad58fe10b2c25bad934110e6a4e84e29b43b3df9ab26e3d70'
 
   it('REQ-34.2-14 Gate 8: electronUntouched.test.ts matches its committed sha256 digest', () => {
     const filePath = join(__dirname, 'electronUntouched.test.ts')

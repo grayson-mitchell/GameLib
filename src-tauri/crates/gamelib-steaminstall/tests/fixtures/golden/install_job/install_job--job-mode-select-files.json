@@ -1,0 +1,119 @@
+{
+  "family": "install_job",
+  "case": "install_job--job-mode-select-files",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "buildDepotJob",
+      "input": {
+        "appId": "100",
+        "mode": "select_files",
+        "installRoot": "Library/Application Support/Steam/steamapps/common/Oracle Game",
+        "refs": [
+          {
+            "depotId": "101",
+            "gid": "9000000000000000101",
+            "ownerAppId": "100"
+          }
+        ],
+        "hosts": {
+          "hosts": [
+            "cdn-a.oracle.invalid",
+            "cache-b.oracle.invalid"
+          ],
+          "weightedLoads": [
+            [
+              "cdn-a.oracle.invalid",
+              130
+            ],
+            [
+              "cache-b.oracle.invalid",
+              200
+            ]
+          ],
+          "hostMeta": [
+            [
+              "cdn-a.oracle.invalid",
+              {
+                "httpsSupport": "mandatory",
+                "usetokenauth": false,
+                "type": "CDN"
+              }
+            ],
+            [
+              "cache-b.oracle.invalid",
+              {
+                "httpsSupport": "optional",
+                "usetokenauth": false,
+                "type": "SteamCache"
+              }
+            ]
+          ]
+        },
+        "finalize": null,
+        "selectPaths": [
+          "bin\\steam_api64.dll",
+          "bin\\steam_api.dll"
+        ]
+      },
+      "result": {
+        "jobId": "<UUID-1>",
+        "mode": "select_files",
+        "appId": "100",
+        "installRoot": "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game",
+        "depots": [
+          {
+            "depotId": "101",
+            "manifestId": "9000000000000000101",
+            "requestCode": null,
+            "key": "fa4e000000000000000000000000000000000000000000000000000000000065",
+            "ownerAppId": "100",
+            "fromManifest": null
+          }
+        ],
+        "hosts": [
+          {
+            "host": "cdn-a.oracle.invalid",
+            "vhost": null,
+            "kind": "CDN",
+            "httpsSupport": "mandatory",
+            "useTokenAuth": true,
+            "weightedLoad": 130
+          },
+          {
+            "host": "cache-b.oracle.invalid",
+            "vhost": null,
+            "kind": "SteamCache",
+            "httpsSupport": "optional",
+            "useTokenAuth": false,
+            "weightedLoad": 200
+          }
+        ],
+        "selectPaths": [
+          "bin\\steam_api64.dll",
+          "bin\\steam_api.dll"
+        ],
+        "finalize": null,
+        "limits": null,
+        "retiredDepots": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

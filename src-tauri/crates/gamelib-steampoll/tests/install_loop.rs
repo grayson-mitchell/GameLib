@@ -9,17 +9,19 @@ use gamelib_steampoll::acf_state::{AcfSource, PollRoots};
 use gamelib_steampoll::constants::{
     GRACE_TICKS, MANIFEST_GONE_TICKS, MAX_TICKS, STEAM_REQUEST_NO_ACTIVITY_TICKS,
 };
-use gamelib_steampoll::events::{AckReply, StateEvent};
-use gamelib_steampoll::host::RunOutput;
+use gamelib_steampoll::events::StateEvent;
+use gamelib_steampoll::host::{ApplyOutcome, RunOutput};
 use gamelib_steampoll::install_loop::{
     AwaitingUpdateOpt, InstallAppRetryOpt, InstallPolls, PollOptions, StartInstallArgs,
 };
 use gamelib_steampoll::monitor::DownloadMonitor;
-use gamelib_steampoll::outbox::Outbox;
 use gamelib_steampoll::profile::Platform;
 use gamelib_steampoll::registry::{PollKind, Registry};
-use gamelib_steampoll::testing::{AckMode, FakeClock, RecordingHost, ScriptedRunner, StreamRecord};
+use gamelib_steampoll::testing::{
+    FakeClock, RecordingHost, RecordingSink, ScriptedRunner, StreamRecord,
+};
 use gamelib_steampoll::uninstall::{start_uninstall, stop_uninstall, StartUninstallArgs};
+use gamelib_steampoll::update::InstallAppRetry;
 use gamelib_steampoll::win_live::{CounterSample, CounterSource};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -31,7 +33,9 @@ const APP: &str = "730";
 struct Rig {
     polls: InstallPolls,
     reg: Registry,
+    clock: Arc<FakeClock>,
     host: Arc<RecordingHost>,
+    sink: Arc<RecordingSink>,
     runner: Arc<ScriptedRunner>,
     roots: PollRoots,
     steamapps: std::path::PathBuf,
@@ -54,8 +58,8 @@ fn manifest(app: &str, flags: &str) -> AppManifestParams {
     }
 }
 
-async fn rig_with(platform: Platform, darwin_monitor: bool, ack: AckReply) -> Rig {
-    rig_build(platform, darwin_monitor, None, ack).await
+async fn rig_with(platform: Platform, darwin_monitor: bool, outcome: ApplyOutcome) -> Rig {
+    rig_build(platform, darwin_monitor, None, outcome).await
 }
 
 /// `win_source` injects the Windows live source's counter reader (steam.exe's write counter).
@@ -63,7 +67,7 @@ async fn rig_build(
     platform: Platform,
     darwin_monitor: bool,
     win_source: Option<Arc<CounterSource>>,
-    ack: AckReply,
+    outcome: ApplyOutcome,
 ) -> Rig {
     let tmp = TempDir::new().unwrap();
     let steam = tmp.path().join("steam");
@@ -79,11 +83,10 @@ async fn rig_build(
     .unwrap();
     let bottle = tmp.path().join("bottle");
     std::fs::create_dir_all(&bottle).unwrap();
-    let host = Arc::new(RecordingHost::new(AckMode::Reply(ack)));
+    let host = Arc::new(RecordingHost::new());
+    let sink = Arc::new(RecordingSink::with_outcome(&host, outcome));
     let runner = Arc::new(ScriptedRunner::default());
     let clock = Arc::new(FakeClock::new(1_000_000));
-    let outbox = Arc::new(Outbox::new());
-    outbox.mark_ready(host.as_ref()).await;
     let reg = Registry::new(
         tokio::runtime::Handle::current(),
         host.clone(),
@@ -91,12 +94,12 @@ async fn rig_build(
         clock.clone(),
     );
     let mut monitor =
-        DownloadMonitor::with_platform(host.clone(), runner.clone(), clock, darwin_monitor);
+        DownloadMonitor::with_platform(host.clone(), runner.clone(), clock.clone(), darwin_monitor);
     if let Some(source) = win_source {
         monitor = monitor.with_windows_source(source);
     }
     let monitor = Arc::new(monitor);
-    let polls = InstallPolls::new(reg.clone(), outbox, monitor, platform);
+    let polls = InstallPolls::new(reg.clone(), sink.clone(), monitor, platform);
     let roots = PollRoots {
         steam_root: steam.to_string_lossy().into_owned(),
         bottle_steamapps_root: Some(bottle.to_string_lossy().into_owned()),
@@ -105,7 +108,9 @@ async fn rig_build(
     Rig {
         polls,
         reg,
+        clock,
         host,
+        sink,
         runner,
         roots,
         steamapps,
@@ -118,10 +123,9 @@ async fn rig() -> Rig {
     rig_with(
         Platform::Linux,
         false,
-        AckReply {
-            applied: true,
-            title: Some("Game".into()),
-            ..AckReply::default()
+        ApplyOutcome {
+            title: "Game".into(),
+            ..ApplyOutcome::default()
         },
     )
     .await
@@ -248,13 +252,13 @@ async fn cr01_done_after_the_grace_window_when_no_manifest_appears() {
 #[tokio::test(start_paused = true)]
 async fn test_a_live_native_download_survives_the_grace_window() {
     let r = rig().await;
-    r.polls.set_native_in_flight(APP, true);
+    r.sink.set_native_in_flight(APP, true);
     start(&r, PollOptions::default());
     ticks(GRACE_TICKS + 5).await;
     assert!(labels(&r.host).is_empty());
     assert!(active(&r, APP));
     // The mirror is read per tick: once the run ends, the next tick applies the grace rule.
-    r.polls.set_native_in_flight(APP, false);
+    r.sink.set_native_in_flight(APP, false);
     ticks(1).await;
     assert_eq!(labels(&r.host), vec!["status:done"]);
     assert!(!active(&r, APP));
@@ -318,7 +322,7 @@ async fn test_d_a_bare_call_never_clears_the_handoff_flag() {
 async fn test_e_bare_native_poll_upgraded_by_the_bottle_handoff_reaches_installed() {
     let r = rig().await;
     write_app_manifest(&r.bottle, &manifest(APP, "4"), 1).unwrap();
-    r.polls.set_native_in_flight(APP, true);
+    r.sink.set_native_in_flight(APP, true);
     start(&r, PollOptions::default());
     // 2 ticks on the native root (no manifest there), then the finalize call retargets.
     ticks(2).await;
@@ -501,12 +505,99 @@ async fn the_install_app_outcome_feeds_back_into_the_next_update_tick() {
     r.polls.stop_install(APP);
 }
 
+/// The retry the poll holds now.
+fn retry_of(r: &Rig) -> InstallAppRetry {
+    r.polls
+        .snapshot_poll(APP)
+        .unwrap()
+        .awaiting_update
+        .unwrap()
+        .install_app_retry
+        .unwrap()
+}
+
+/// An update poll with its retry armed (2 attempts) over a manifest with flags 4, three ticks in.
+/// Tick 3 asked for InstallApp, the helper is missing, and the `Unavailable` outcome is pending
+/// with the retry still in flight.
+async fn rig_with_a_pending_outcome() -> Rig {
+    let r = rig().await;
+    write_app_manifest(&r.steamapps, &manifest(APP, "4"), 1).unwrap();
+    start(&r, awaiting(true));
+    ticks(3).await;
+    let retry = retry_of(&r);
+    assert!(retry.in_flight, "request made on tick 3");
+    assert_eq!((retry.attempts, retry.request_tick), (2, 3));
+    r
+}
+
+/// Start the poll again with `options` inside the next tick. A tick reads the registry clock once,
+/// while it builds its observation: after its disk reads and before its step takes the poll lock.
+/// So the hook lands the start exactly where a retarget lands mid-tick.
+fn start_inside_the_next_tick(r: &Rig, options: PollOptions) {
+    let (polls, a) = (r.polls.clone(), args(r, APP, options));
+    r.clock.on_next_read(move || {
+        polls.start_install(a).unwrap();
+    });
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_mid_tick_retarget_keeps_the_install_app_outcome_for_the_next_tick() {
+    let r = rig_with_a_pending_outcome().await;
+    start_inside_the_next_tick(&r, handoff(Some(AcfSource::Bottle)));
+    ticks(1).await;
+    let p = r.polls.snapshot_poll(APP).unwrap();
+    assert_eq!((p.source, p.ticks), (AcfSource::Bottle, 4));
+    let retry = retry_of(&r);
+    assert!(retry.in_flight, "tick 4 stopped at the retarget guard");
+    assert_eq!(retry.attempts, 2);
+    ticks(1).await;
+    let retry = retry_of(&r);
+    assert!(!retry.in_flight, "tick 5 applied the outcome");
+    assert_eq!(retry.attempts, 3);
+    ticks(1).await;
+    let retry = retry_of(&r);
+    assert!(retry.in_flight, "the retry asks again on its cadence");
+    assert_eq!(retry.request_tick, 6);
+    r.polls.stop_install(APP);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_outcome_is_not_counted_against_a_replaced_update_watch() {
+    let r = rig_with_a_pending_outcome().await;
+    start(&r, awaiting(true)); // between ticks 3 and 4: a fresh retry, nothing in flight
+    ticks(1).await;
+    let retry = retry_of(&r);
+    assert!(!retry.in_flight);
+    assert_eq!(
+        retry.attempts, 2,
+        "the old watch's answer is not this one's"
+    );
+    r.polls.stop_install(APP);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_retarget_that_also_replaces_the_watch_drops_the_old_outcome() {
+    let r = rig_with_a_pending_outcome().await;
+    start_inside_the_next_tick(
+        &r,
+        PollOptions {
+            awaiting_update: awaiting(true).awaiting_update,
+            ..handoff(Some(AcfSource::Bottle))
+        },
+    );
+    ticks(2).await;
+    let retry = retry_of(&r);
+    assert!(!retry.in_flight);
+    assert_eq!(retry.attempts, 2);
+    r.polls.stop_install(APP);
+}
+
 // ---- MAX_TICKS (74-27) -----------------------------------------------------------------------
 
 #[tokio::test(start_paused = true)]
 async fn an_install_poll_at_the_cap_stays_silent_and_stops_after_7200_ticks() {
     let r = rig().await;
-    r.polls.set_native_in_flight(APP, true);
+    r.sink.set_native_in_flight(APP, true);
     start(&r, PollOptions::default());
     ticks(MAX_TICKS - 1).await;
     assert!(active(&r, APP));
@@ -634,7 +725,7 @@ async fn vfq1_a_manifest_that_stays_downloading_disarms_the_no_activity_timeout(
 #[tokio::test(start_paused = true)]
 async fn vfq3_upgrading_a_bare_poll_to_delegated_counts_the_window_from_the_upgrade() {
     let r = rig().await;
-    r.polls.set_native_in_flight(APP, true);
+    r.sink.set_native_in_flight(APP, true);
     start(&r, PollOptions::default());
     ticks(30).await;
     start(&r, delegated());
@@ -669,7 +760,7 @@ async fn vfq4_cancel_delegated_stops_a_delegated_poll_with_one_done_and_false_ot
 }
 
 #[tokio::test(start_paused = true)]
-async fn pvk3_two_give_ups_carry_strictly_increasing_seq() {
+async fn pvk3_two_give_ups_carry_strictly_increasing_notice_seq() {
     let r = rig().await;
     r.polls.start_install(args(&r, "100", delegated())).unwrap();
     r.polls.start_install(args(&r, "200", delegated())).unwrap();
@@ -733,10 +824,93 @@ async fn d4_d5_only_a_delegated_download_flags_managed_by_steam() {
     r2.polls.stop_install(APP);
 }
 
+// ---- run tokens (D-29) -----------------------------------------------------------------------
+
+use gamelib_steampoll::host::{PollRun, PollRunKind};
+
+fn status_count(host: &RecordingHost) -> usize {
+    host.records()
+        .iter()
+        .filter(|r| matches!(r, StreamRecord::Frontend { channel, .. } if channel == "gameStatusUpdate"))
+        .count()
+}
+
+/// Every `gameStatusUpdate` of an install poll goes through the sink with the poll's own run: the
+/// kind it started as and a positive generation. None reaches the host directly, so the ledger
+/// sees every status.
+#[tokio::test(start_paused = true)]
+async fn an_install_polls_statuses_all_carry_its_run() {
+    let r = rig().await;
+    r.polls.start_install(args(&r, APP, delegated())).unwrap();
+    write(&r, "4");
+    ticks(1).await;
+    let seen = r.sink.statuses();
+    assert_eq!(seen.len(), status_count(&r.host), "none bypasses the sink");
+    assert!(seen.len() >= 2, "managedBySteam at registration, then done");
+    let (first, _) = &seen[0];
+    assert_eq!(first.kind, PollRunKind::Install);
+    assert!(first.gen >= 1, "run tokens are positive");
+    assert!(
+        seen.iter().all(|(run, _)| run == first),
+        "one poll, one run"
+    );
+}
+
+/// A poll that starts watching an update is an update run; a later poll of the same app is a newer
+/// run with a greater generation, and an uninstall poll draws from the same counter.
+#[tokio::test(start_paused = true)]
+async fn update_polls_are_update_runs_and_generations_only_rise() {
+    let r = rig().await;
+    let opts = PollOptions {
+        awaiting_update: Some(AwaitingUpdateOpt {
+            from_build: "7".into(),
+            ..AwaitingUpdateOpt::default()
+        }),
+        delegated_to_steam_client: Some(true),
+        ..PollOptions::default()
+    };
+    r.polls.start_install(args(&r, APP, opts)).unwrap();
+    let first: PollRun = r.sink.statuses()[0].0;
+    assert_eq!(first.kind, PollRunKind::Update);
+    r.polls.stop_install(APP);
+
+    r.polls.start_install(args(&r, APP, delegated())).unwrap();
+    let second: PollRun = r.sink.statuses()[1].0;
+    assert_eq!(second.kind, PollRunKind::Install);
+    assert!(
+        second.gen > first.gen,
+        "a later run has the greater generation"
+    );
+    r.polls.stop_install(APP);
+
+    write(&r, "2052");
+    start_uninstall(
+        &r.reg,
+        r.sink.clone(),
+        StartUninstallArgs {
+            app_id: APP.into(),
+            title: "Game".into(),
+            roots: r.roots.clone(),
+            source: AcfSource::Native,
+            interval_ms: None,
+            bridge_authoritative: false,
+        },
+    )
+    .unwrap();
+    remove(&r);
+    ticks(1).await;
+    let last: PollRun = r.sink.statuses().last().unwrap().0;
+    assert_eq!(last.kind, PollRunKind::Uninstall);
+    assert!(
+        last.gen > second.gen,
+        "one counter across every kind of poll"
+    );
+}
+
 // ---- stop, completion ------------------------------------------------------------------
 
 #[tokio::test(start_paused = true)]
-async fn installed_ack_then_done_and_the_poll_ends() {
+async fn installed_apply_then_done_and_the_poll_ends() {
     let r = rig().await;
     write(&r, "4");
     start(&r, PollOptions::default());
@@ -778,14 +952,13 @@ async fn bridge_finalized_mirror_decides_finishing_versus_silent() {
     }
 }
 
-/// 80-REVIEW C-WR-05: the installer finalizes while the `installed` ack is still out. The tick
-/// observed the marker unset, but the status decision is made after the ack, so no finishing
-/// status follows the installer's own `done`.
+/// 80-REVIEW C-WR-05: the installer finalizes while the `installed` apply is still awaited. The
+/// tick observed the marker unset, but the status decision is made after the apply, so no
+/// finishing status follows the installer's own `done`.
 #[tokio::test(start_paused = true)]
-async fn bridge_finalized_during_the_ack_sends_no_finishing_status() {
-    use gamelib_steampoll::testing::AckMode;
+async fn bridge_finalized_during_the_apply_sends_no_finishing_status() {
     let r = rig().await;
-    r.host.set_ack(AckMode::Never);
+    r.sink.hold_applies();
     r.polls.set_bridge_finalized(APP, false);
     let mut r_roots = r.roots.clone();
     r_roots.bridge_steamapps_root = Some(r.bottle.to_string_lossy().into_owned());
@@ -801,13 +974,13 @@ async fn bridge_finalized_during_the_ack_sends_no_finishing_status() {
             },
         })
         .unwrap();
-    // The first tick (3 s) observes the manifest and sends `installed`; its ack never comes.
+    // The first tick (3 s) observes the manifest and applies `installed`; the await does not return.
     tokio::time::sleep(Duration::from_millis(4000)).await;
     settle().await;
     assert_eq!(labels(&r.host), vec!["state:installed"]);
     r.polls.set_bridge_finalized(APP, true);
-    // Past the 5 s ack timeout: the continuation runs now.
-    tokio::time::sleep(Duration::from_millis(6000)).await;
+    // The apply returns: the continuation runs now.
+    r.sink.release_applies();
     settle().await;
     assert_eq!(labels(&r.host), vec!["state:installed"]);
 }
@@ -815,16 +988,14 @@ async fn bridge_finalized_during_the_ack_sends_no_finishing_status() {
 // ---- Mac arch follow-up (R6) -----------------------------------------------------------------
 
 #[tokio::test(start_paused = true)]
-async fn the_mac_arch_probe_runs_off_tick_only_when_the_ack_asks_for_it() {
+async fn the_mac_arch_probe_runs_off_tick_only_when_the_apply_asks_for_it() {
     for ask in [false, true] {
         let r = rig_with(
             Platform::Darwin,
             false,
-            AckReply {
-                applied: true,
-                title: Some("Game".into()),
-                mac_arch_check: Some(ask),
-                ..AckReply::default()
+            ApplyOutcome {
+                title: "Game".into(),
+                mac_arch_check: ask,
             },
         )
         .await;
@@ -861,7 +1032,7 @@ async fn the_mac_arch_probe_runs_off_tick_only_when_the_ack_asks_for_it() {
 #[tokio::test(start_paused = true)]
 async fn the_monitor_starts_only_for_native_non_handoff_polls_on_macos() {
     let pgrep = "/usr/bin/pgrep -x steam_osx";
-    let none = AckReply::default();
+    let none = ApplyOutcome::default();
 
     let r = rig_with(Platform::Darwin, true, none.clone()).await;
     start(&r, PollOptions::default());
@@ -899,7 +1070,7 @@ async fn the_monitor_starts_only_for_native_non_handoff_polls_on_macos() {
 #[tokio::test(start_paused = true)]
 async fn upgrading_a_poll_to_delegated_or_handoff_reevaluates_the_monitor() {
     let pgrep = "/usr/bin/pgrep -x steam_osx";
-    let r = rig_with(Platform::Darwin, true, AckReply::default()).await;
+    let r = rig_with(Platform::Darwin, true, ApplyOutcome::default()).await;
     start(&r, handoff(None));
     settle().await;
     assert!(!r.runner.calls().iter().any(|c| c == pgrep));
@@ -916,9 +1087,9 @@ async fn upgrading_a_poll_to_delegated_or_handoff_reevaluates_the_monitor() {
 #[tokio::test(start_paused = true)]
 async fn an_eligible_poll_retries_a_dead_monitor_every_five_ticks() {
     let pgrep = "/usr/bin/pgrep -x steam_osx";
-    let r = rig_with(Platform::Darwin, true, AckReply::default()).await;
+    let r = rig_with(Platform::Darwin, true, ApplyOutcome::default()).await;
     // Keep the poll alive past the grace window with a live download in flight.
-    r.polls.set_native_in_flight(APP, true);
+    r.sink.set_native_in_flight(APP, true);
     r.runner.on(
         pgrep,
         vec![RunOutput {
@@ -1033,7 +1204,13 @@ fn percents(host: &RecordingHost) -> Vec<i64> {
 #[tokio::test(start_paused = true)]
 async fn a_windows_delegated_poll_climbs_with_the_write_counter_then_flips_to_installed() {
     let (source, counter) = Counter::new();
-    let r = rig_build(Platform::Win32, false, Some(source), AckReply::default()).await;
+    let r = rig_build(
+        Platform::Win32,
+        false,
+        Some(source),
+        ApplyOutcome::default(),
+    )
+    .await;
     write_win_downloading(&r);
     start(&r, delegated());
     ticks(1).await;
@@ -1062,7 +1239,13 @@ async fn a_windows_delegated_poll_climbs_with_the_write_counter_then_flips_to_in
 #[tokio::test(start_paused = true)]
 async fn a_windows_update_poll_climbs_with_the_write_counter_then_completes() {
     let (source, counter) = Counter::new();
-    let r = rig_build(Platform::Win32, false, Some(source), AckReply::default()).await;
+    let r = rig_build(
+        Platform::Win32,
+        false,
+        Some(source),
+        ApplyOutcome::default(),
+    )
+    .await;
     // FullyInstalled | UpdateRequired | UpdateStarted: the ACF byte fields stay frozen.
     write_win_update_in(&r.steamapps, "1030", "7");
     start(
@@ -1091,9 +1274,15 @@ async fn a_windows_update_poll_climbs_with_the_write_counter_then_completes() {
 #[tokio::test(start_paused = true)]
 async fn the_windows_baseline_is_the_first_downloading_tick_not_the_poll_start() {
     let (source, counter) = Counter::new();
-    let r = rig_build(Platform::Win32, false, Some(source), AckReply::default()).await;
+    let r = rig_build(
+        Platform::Win32,
+        false,
+        Some(source),
+        ApplyOutcome::default(),
+    )
+    .await;
     // Delegated, but Steam has not written the ACF yet: no reading, and no counter read at all.
-    r.polls.set_native_in_flight(APP, true);
+    r.sink.set_native_in_flight(APP, true);
     start(&r, delegated());
     ticks(2).await;
     assert_eq!(counter.calls(), 0);
@@ -1113,7 +1302,13 @@ async fn the_windows_baseline_is_the_first_downloading_tick_not_the_poll_start()
 #[tokio::test(start_paused = true)]
 async fn the_windows_baseline_survives_a_repeat_start_of_the_same_delegated_poll() {
     let (source, counter) = Counter::new();
-    let r = rig_build(Platform::Win32, false, Some(source), AckReply::default()).await;
+    let r = rig_build(
+        Platform::Win32,
+        false,
+        Some(source),
+        ApplyOutcome::default(),
+    )
+    .await;
     write_win_downloading(&r);
     start(&r, delegated());
     ticks(1).await;
@@ -1155,11 +1350,11 @@ async fn only_a_windows_delegated_native_install_poll_reads_the_counter() {
     ];
     for (name, platform, options) in cases {
         let (source, counter) = Counter::new();
-        let r = rig_build(platform, false, Some(source), AckReply::default()).await;
+        let r = rig_build(platform, false, Some(source), ApplyOutcome::default()).await;
         // Downloading ACFs on both roots, so each poll source has one to read.
         write_win_downloading(&r);
         write_win_downloading_in(&r.bottle);
-        r.polls.set_native_in_flight(APP, true);
+        r.sink.set_native_in_flight(APP, true);
         start(&r, options);
         ticks(3).await;
         assert_eq!(counter.calls(), 0, "{name}: the counter must not be read");
@@ -1177,7 +1372,13 @@ fn delegated_update() -> PollOptions {
 #[tokio::test(start_paused = true)]
 async fn the_windows_update_baseline_is_the_first_running_tick_not_the_hand_off() {
     let (source, counter) = Counter::new();
-    let r = rig_build(Platform::Win32, false, Some(source), AckReply::default()).await;
+    let r = rig_build(
+        Platform::Win32,
+        false,
+        Some(source),
+        ApplyOutcome::default(),
+    )
+    .await;
     // Pending (UpdateRequired) but not running: Steam has not started the update yet.
     write_win_update_in(&r.steamapps, "6", "7");
     start(&r, delegated_update());
@@ -1226,7 +1427,7 @@ async fn only_a_windows_delegated_native_update_poll_reads_the_counter() {
     ];
     for (name, platform, options) in cases {
         let (source, counter) = Counter::new();
-        let r = rig_build(platform, false, Some(source), AckReply::default()).await;
+        let r = rig_build(platform, false, Some(source), ApplyOutcome::default()).await;
         write_win_update_in(&r.steamapps, "1030", "7");
         write_win_update_in(&r.bottle, "1030", "7");
         start(&r, options);
@@ -1239,7 +1440,13 @@ async fn only_a_windows_delegated_native_update_poll_reads_the_counter() {
 #[tokio::test(start_paused = true)]
 async fn the_windows_update_baseline_survives_a_repeat_start_of_the_same_update_poll() {
     let (source, counter) = Counter::new();
-    let r = rig_build(Platform::Win32, false, Some(source), AckReply::default()).await;
+    let r = rig_build(
+        Platform::Win32,
+        false,
+        Some(source),
+        ApplyOutcome::default(),
+    )
+    .await;
     write_win_update_in(&r.steamapps, "1030", "7");
     start(&r, delegated_update());
     ticks(1).await;
@@ -1255,7 +1462,13 @@ async fn the_windows_update_baseline_survives_a_repeat_start_of_the_same_update_
 #[tokio::test(start_paused = true)]
 async fn an_install_poll_upgraded_to_an_update_takes_a_fresh_baseline() {
     let (source, counter) = Counter::new();
-    let r = rig_build(Platform::Win32, false, Some(source), AckReply::default()).await;
+    let r = rig_build(
+        Platform::Win32,
+        false,
+        Some(source),
+        ApplyOutcome::default(),
+    )
+    .await;
     write_win_downloading(&r);
     start(&r, delegated());
     ticks(1).await;
@@ -1288,11 +1501,12 @@ async fn concurrent_uninstall_starts_spawn_exactly_one_poll() {
                 let reg = r.reg.clone();
                 let roots = r.roots.clone();
                 let barrier = barrier.clone();
+                let sink = r.sink.clone();
                 std::thread::spawn(move || {
                     barrier.wait();
                     start_uninstall(
                         &reg,
-                        Arc::new(Outbox::new()),
+                        sink,
                         StartUninstallArgs {
                             app_id: APP.into(),
                             title: "Game".into(),
@@ -1370,11 +1584,10 @@ async fn status_wire_shape_carries_no_hold_for_any_install() {
 #[tokio::test(start_paused = true)]
 async fn status_lists_uninstall_polls_too() {
     let r = rig().await;
-    let outbox = Arc::new(Outbox::new());
     write(&r, "2052");
     start_uninstall(
         &r.reg,
-        outbox,
+        r.sink.clone(),
         StartUninstallArgs {
             app_id: APP.into(),
             title: "Game".into(),

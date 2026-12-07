@@ -1,0 +1,227 @@
+{
+  "family": "enrich",
+  "case": "enrich--capture-known-fix-seeds-mac-arch-before-fetch",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "settings": {
+        "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+      },
+      "paths": {
+        "userHome": "<HOME>",
+        "localFixesPath": "<HOME>/Library/Application Support/GameLib/fixes/local"
+      }
+    },
+    "library": {
+      "900300": {
+        "app_name": "900300",
+        "art_cover": "https://oracle.invalid/900300/header.jpg",
+        "art_square": "",
+        "install": {},
+        "is_installed": false,
+        "title": "Oracle Game 900300",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {},
+    "files": {
+      "Library/Application Support/GameLib/fixes/local/900300-steam.json": "{\"macArch\":\"32\"}\n"
+    },
+    "metadata": {
+      "900300": {
+        "art_cover": "",
+        "art_square": "",
+        "extra": {
+          "reqs": []
+        },
+        "platformsCaptured": false
+      }
+    },
+    "bridge": {
+      "store": "enriched",
+      "hold": false,
+      "concurrentWrites": 0,
+      "applyMalformed": false
+    }
+  },
+  "steps": [
+    {
+      "op": "capture",
+      "input": {
+        "appId": "900300"
+      },
+      "result": {
+        "answer": null,
+        "metadata": {
+          "900300": {
+            "art_cover": "https://oracle.invalid/900300/library_600x900.jpg",
+            "art_square": "https://oracle.invalid/900300/header.jpg",
+            "extra": {
+              "reqs": [],
+              "about": {
+                "description": "About 900300"
+              }
+            },
+            "platformsCaptured": true,
+            "is_mac_native": true,
+            "is_windows_native": true,
+            "is_linux_native": false
+          }
+        },
+        "pendingFetches": []
+      },
+      "rust": [
+        {
+          "channel": "steamlib_mac_arch",
+          "args": [
+            {
+              "appId": "900300",
+              "op": "seedKnownFix",
+              "saysMac32": true
+            }
+          ],
+          "reply": {
+            "rev": 101,
+            "entry": {
+              "app_name": "900300",
+              "art_cover": "https://oracle.invalid/900300/header.jpg",
+              "art_square": "",
+              "install": {},
+              "is_installed": false,
+              "title": "Oracle Game 900300",
+              "canRunOffline": true,
+              "runner": "steam",
+              "mac_arch": "32"
+            }
+          }
+        },
+        {
+          "channel": "steamcm_store_enrich",
+          "args": [
+            {
+              "appId": "900300",
+              "cached": {
+                "art_cover": "",
+                "art_square": "",
+                "extra": {
+                  "reqs": []
+                },
+                "platformsCaptured": false,
+                "mac_arch": "32",
+                "mac_arch_source": "known-fix"
+              },
+              "current": {
+                "app_name": "900300",
+                "art_cover": "https://oracle.invalid/900300/header.jpg",
+                "art_square": "",
+                "install": {},
+                "is_installed": false,
+                "title": "Oracle Game 900300",
+                "canRunOffline": true,
+                "mac_arch": "32",
+                "runner": "steam"
+              },
+              "knownFixMac32": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "kind": "enriched",
+              "entry": {
+                "art_cover": "https://oracle.invalid/900300/library_600x900.jpg",
+                "art_square": "https://oracle.invalid/900300/header.jpg",
+                "extra": {
+                  "reqs": [],
+                  "about": {
+                    "description": "About 900300"
+                  }
+                },
+                "platformsCaptured": true,
+                "is_mac_native": true,
+                "is_windows_native": true,
+                "is_linux_native": false
+              },
+              "game": {
+                "app_name": "900300",
+                "art_cover": "https://oracle.invalid/900300/library_600x900.jpg",
+                "art_square": "https://oracle.invalid/900300/header.jpg",
+                "install": {},
+                "is_installed": false,
+                "title": "Oracle Game 900300",
+                "canRunOffline": true,
+                "runner": "steam",
+                "description": "About 900300",
+                "is_delisted": false
+              }
+            }
+          }
+        },
+        {
+          "channel": "steamlib_apply_enrichment",
+          "args": [
+            {
+              "appId": "900300",
+              "game": {
+                "app_name": "900300",
+                "art_cover": "https://oracle.invalid/900300/library_600x900.jpg",
+                "art_square": "https://oracle.invalid/900300/header.jpg",
+                "install": {},
+                "is_installed": false,
+                "title": "Oracle Game 900300",
+                "canRunOffline": true,
+                "runner": "steam",
+                "description": "About 900300",
+                "is_delisted": false
+              }
+            }
+          ],
+          "reply": {
+            "rev": 102,
+            "entry": {
+              "app_name": "900300",
+              "art_cover": "https://oracle.invalid/900300/library_600x900.jpg",
+              "art_square": "https://oracle.invalid/900300/header.jpg",
+              "install": {},
+              "is_installed": false,
+              "title": "Oracle Game 900300",
+              "canRunOffline": true,
+              "runner": "steam",
+              "description": "About 900300",
+              "is_delisted": false
+            }
+          }
+        }
+      ],
+      "emits": [
+        {
+          "channel": "steamMetadataSyncing",
+          "args": [
+            {
+              "syncing": true
+            }
+          ]
+        },
+        {
+          "channel": "steamMetadataSyncing",
+          "args": [
+            {
+              "syncing": false
+            }
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

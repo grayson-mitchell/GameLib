@@ -1,0 +1,124 @@
+{
+  "tag": "refresh-during-install",
+  "seed": {
+    "library": [
+      {
+        "runner": "steam",
+        "app_name": "1000",
+        "title": "Test Game 1000",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": true,
+        "install": {
+          "install_path": "/fake/bottle/steamapps/common/TestGame",
+          "install_size": "1 MiB",
+          "platform": "Windows",
+          "version": "100"
+        },
+        "canRunOffline": false
+      }
+    ],
+    "syncedAt": 1795953600000
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "installed",
+        "appId": "1000",
+        "seq": 1,
+        "source": "native",
+        "installPath": "/fake/steam/steamapps/common/TestGame",
+        "sizeOnDisk": "5368709120",
+        "buildid": "300"
+      },
+      "entryAfter": {
+        "runner": "steam",
+        "app_name": "1000",
+        "title": "Test Game 1000",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": true,
+        "install": {
+          "install_path": "/fake/steam/steamapps/common/TestGame",
+          "install_size": "5 GiB",
+          "platform": "Mac",
+          "version": "300"
+        },
+        "canRunOffline": false
+      },
+      "emits": [
+        {
+          "channel": "pushGameToLibrary",
+          "args": [
+            {
+              "runner": "steam",
+              "app_name": "1000",
+              "title": "Test Game 1000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": true,
+              "install": {
+                "install_path": "/fake/steam/steamapps/common/TestGame",
+                "install_size": "5 GiB",
+                "platform": "Mac",
+                "version": "300"
+              },
+              "canRunOffline": false
+            }
+          ]
+        }
+      ],
+      "reply": {
+        "title": "Test Game 1000",
+        "macArchCheck": true
+      },
+      "rust": [],
+      "files": {
+        "steam_library": {
+          "games": [
+            {
+              "runner": "steam",
+              "app_name": "1000",
+              "title": "Test Game 1000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": true,
+              "install": {
+                "install_path": "/fake/steam/steamapps/common/TestGame",
+                "install_size": "5 GiB",
+                "platform": "Mac",
+                "version": "300"
+              },
+              "canRunOffline": false
+            }
+          ],
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 3
+            }
+          },
+          "__timestamp": {
+            "games": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_sync": {
+          "syncedAt": 1795953600000,
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 1
+            }
+          },
+          "__timestamp": {
+            "syncedAt": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_metadata": null
+      },
+      "fileSha256": {
+        "steam_library": "407463053dbc8101043f5b190f0047628ef60bddb8a212004a5e26bf6c99785f",
+        "steam_sync": "d94b657ccadf12ee5cfae719a56a0697ee2466e2b4274c59be9e08186917f4a4",
+        "steam_metadata": null
+      }
+    }
+  ]
+}

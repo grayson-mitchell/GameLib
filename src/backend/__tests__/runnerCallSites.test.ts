@@ -118,9 +118,12 @@ describe("the managers' stop() ends a Rust-launched game through trackedKill (D-
     }
   })
 
-  it("the Steam direct launch's stop keeps the TS killTracked (Phase 90's)", () => {
-    const steam = source('storeManagers/steam/games.ts')
-    expect(steam).toMatch(/this\.deps\.runner\.killTracked\(/)
+  // 90.2-25: games.ts is deleted. The Steam stop is Rust's (`steamlaunch_stop` ends the direct launch's tracked child),
+  // so the router reaches neither the TS registry nor the tracked-kill transport.
+  it('the Steam router stop reaches neither the TS killTracked nor trackedKill (Rust stops it, 90.2-17)', () => {
+    const steam = source('storeManagers/steam/router/steamRouter.ts')
+    expect(steam).toMatch(/steamlaunchStop\(/)
+    expect(steam).not.toMatch(/runner\s*\.\s*killTracked/)
     expect(steam).not.toMatch(/trackedKill/)
   })
 })

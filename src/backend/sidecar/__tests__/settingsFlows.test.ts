@@ -135,6 +135,10 @@ jest.mock('backend/utils/os/path', () => ({
 }))
 
 // ── Imports (after mocks) ────────────────────────────────────────────────────
+import {
+  steamLibraryTestHandle,
+  type SteamLibraryTestHandle
+} from 'backend/testUtils/steamLibrarySeed'
 import { bootFresh, writeInvoke, writeSend } from './helpers/sidecarHarness'
 import { UNPORTED_CHANNEL_MARKER } from 'common/types/sidecarTransport'
 import type { AppSettings, GameSettings } from 'common/types'
@@ -145,7 +149,7 @@ import type { AppSettings, GameSettings } from 'common/types'
 // boot() then boots without a second reset.
 // One boot-owned Steam session cluster per case (D-05, D-66.3-13); the boot is handed it as a prebuilt service.
 let steamSession: import('backend/services/types').SteamSessionServices
-let steamLibrary: Map<string, import('common/types').GameInfo>
+let steamLibrary: SteamLibraryTestHandle
 let mockedHasExecutable: typeof import('backend/utils/os/path').hasExecutable
 let mockedGlobalConfigGet: jest.Mock
 let mockedGameConfigGet: jest.Mock
@@ -159,7 +163,7 @@ function freshRegistry(): void {
   steamSession = (
     require('backend/testUtils/testSteamSession') as typeof import('backend/testUtils/testSteamSession')
   ).createTestSteamSession()
-  steamLibrary = steamSession.libraryState.library
+  steamLibrary = steamLibraryTestHandle(steamSession.libraryState)
   ;({ hasExecutable: mockedHasExecutable } = require('backend/utils/os/path'))
   const { createGlobalConfig } = require('backend/config')
   const { gameConfigFor } = require('backend/game_config')
@@ -468,6 +472,50 @@ describe('sidecar settings WRITE flows (Phase 31 Plan 01 — setSetting/writeCon
     ) as { ok: boolean; error?: string } | undefined
     expect(response?.ok).toBe(true)
     expect(mockedGameConfigGet).not.toHaveBeenCalledWith('../../etc/passwd')
+  })
+
+  // The per-game gate refuses an appName carrying a `..` run by name — the
+  // store's own rule (gamelib-store `plain_segment`, storeFrames.ts
+  // `isPlainAppName`) — and keeps the segment rule for containment. Each case
+  // warms requestAppSettings first, as the Game123 case does, so an appName
+  // that is NOT dropped really reaches gameConfigs.get().
+  it('setSetting (send) for an appName that begins with two dots is dropped by the name rule (quick 261204-9n7)', async () => {
+    const { input } = boot()
+    writeInvoke(input, 'warm-app-settings-dots-1', 'requestAppSettings', [])
+    await flush()
+
+    writeSend(input, 'set-setting-dots-1', 'setSetting', [
+      { appName: '..foo', key: 'language', value: 'fr' }
+    ])
+    await flush()
+
+    expect(mockedGameConfigGet).not.toHaveBeenCalledWith('..foo')
+  })
+
+  it('setSetting (send) for an appName with a `..` run inside it is dropped at the gate (quick 261204-9n7)', async () => {
+    const { input } = boot()
+    writeInvoke(input, 'warm-app-settings-dots-2', 'requestAppSettings', [])
+    await flush()
+
+    writeSend(input, 'set-setting-dots-2', 'setSetting', [
+      { appName: 'a..b', key: 'language', value: 'fr' }
+    ])
+    await flush()
+
+    expect(mockedGameConfigGet).not.toHaveBeenCalledWith('a..b')
+  })
+
+  it('setSetting (send) for an appName with single dots still reaches the per-game config (quick 261204-9n7)', async () => {
+    const { input } = boot()
+    writeInvoke(input, 'warm-app-settings-dots-3', 'requestAppSettings', [])
+    await flush()
+
+    writeSend(input, 'set-setting-dots-3', 'setSetting', [
+      { appName: 'amzn1.adg.product.x', key: 'language', value: 'fr' }
+    ])
+    await flush()
+
+    expect(mockedGameConfigGet).toHaveBeenCalledWith('amzn1.adg.product.x')
   })
 })
 

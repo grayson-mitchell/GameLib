@@ -1,0 +1,102 @@
+{
+  "family": "install_location",
+  "case": "install_location--sanitize-unsafe-reserved-windows-name",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "sanitizeInstalldir",
+      "input": {
+        "candidate": "CON",
+        "appId": "440",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
+      },
+      "result": {
+        "threw": "UnsafeInstalldirError",
+        "message": "SteamGame: rejected unsafe PICS installdir \"CON\" for appId 440 (denylisted shape — traversal/separator/dot/control-char/colon/quote)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sanitizeInstalldir",
+      "input": {
+        "candidate": "nul",
+        "appId": "440",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
+      },
+      "result": {
+        "threw": "UnsafeInstalldirError",
+        "message": "SteamGame: rejected unsafe PICS installdir \"nul\" for appId 440 (denylisted shape — traversal/separator/dot/control-char/colon/quote)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sanitizeInstalldir",
+      "input": {
+        "candidate": "COM1",
+        "appId": "440",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
+      },
+      "result": {
+        "threw": "UnsafeInstalldirError",
+        "message": "SteamGame: rejected unsafe PICS installdir \"COM1\" for appId 440 (denylisted shape — traversal/separator/dot/control-char/colon/quote)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sanitizeInstalldir",
+      "input": {
+        "candidate": "LPT1.txt",
+        "appId": "440",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
+      },
+      "result": {
+        "threw": "UnsafeInstalldirError",
+        "message": "SteamGame: rejected unsafe PICS installdir \"LPT1.txt\" for appId 440 (denylisted shape — traversal/separator/dot/control-char/colon/quote)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

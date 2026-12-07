@@ -1,0 +1,78 @@
+{
+  "family": "errors",
+  "case": "errors--rust-failure-to-error--manifest_unavailable",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "rustFailureToError",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "manifest_unavailable",
+        "message": "rust says manifest_unavailable",
+        "code": null,
+        "eresult": 9,
+        "httpStatus": null,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "error": {
+          "name": "Error",
+          "message": "rust says manifest_unavailable",
+          "props": {
+            "eresult": 9
+          }
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyRustFailure",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "manifest_unavailable",
+        "message": "rust says manifest_unavailable",
+        "code": null,
+        "eresult": 9,
+        "httpStatus": null,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "key": "steam.download.error.depotUnavailable",
+        "default": "This game's content isn't available to download right now.",
+        "params": null,
+        "rendered": "steam.download.error.depotUnavailable",
+        "action": "none",
+        "classifiedKey": "steam.download.error.depotUnavailable",
+        "message": "steam.download.error.depotUnavailable (rust says manifest_unavailable)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

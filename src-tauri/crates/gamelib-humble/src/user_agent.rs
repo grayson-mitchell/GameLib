@@ -68,6 +68,18 @@ pub fn standard_browser_user_agent(user_agent_fallback: &str) -> String {
     }
 }
 
+/// The runtime's own user agent string for `platform`, as the sidecar's `appInfo.userAgentFallback` built
+/// it (`buildUserAgentFallback` in `src/backend/host/appInfo.ts`): no `Electron/x.y.z` token, the Chromium
+/// build of the pinned engine, the platform token following the host.
+pub fn user_agent_fallback(platform: crate::ctx::Platform) -> String {
+    let platform_token = match platform {
+        crate::ctx::Platform::Mac => "Macintosh; Intel Mac OS X 10_15_7",
+        crate::ctx::Platform::Windows => "Windows NT 10.0; Win64; x64",
+        crate::ctx::Platform::Linux => "X11; Linux x86_64",
+    };
+    format!("Mozilla/5.0 ({platform_token}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.7444.52 Safari/537.36")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,5 +188,19 @@ mod tests {
                 "U+{unit:04X}"
             );
         }
+    }
+
+    #[test]
+    fn the_fallback_of_each_platform_rebuilds_to_the_plain_chrome_string() {
+        use crate::ctx::Platform;
+        let mac = standard_browser_user_agent(&user_agent_fallback(Platform::Mac));
+        assert_eq!(
+            mac,
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.7444.52 Safari/537.36"
+        );
+        // The fallback carries no Electron token already, so rebuilding it changes nothing.
+        assert_eq!(mac, user_agent_fallback(Platform::Mac));
+        assert!(user_agent_fallback(Platform::Windows).contains("(Windows NT 10.0; Win64; x64)"));
+        assert!(user_agent_fallback(Platform::Linux).contains("(X11; Linux x86_64)"));
     }
 }

@@ -89,6 +89,12 @@ export interface LibraryState {
    * Installed entries stay, as on a signed-out boot.
    */
   reconcileSteamLibrary: (ownedAppNames: ReadonlySet<string>) => void
+  /**
+   * G-90.2-2-STALE: drops one appId from `gameUpdates` and from the localStorage `updates` copy, for a
+   * game whose update the backend now answers is not stale (the game page's `getSteamUpdateInfo` read
+   * of the ACF). `source` names the caller in the drop's log line. A game not listed is left alone.
+   */
+  dropGameUpdate: (appName: string, source: string) => void
   refresh: (
     library?: Runner | 'all',
     checkUpdates?: boolean,
@@ -348,6 +354,9 @@ const useLibraryStateRaw = create<LibraryState>()(
         )
 
         // in these cases we just add the new status
+        // A game that ends into its save upload goes playing -> syncing-saves -> done. The funnel no longer sends a
+        // done between the first two (quick 261128-dtb), so syncing-saves has to replace the entry; before, the done
+        // had removed it first.
         if (
           [
             'installing',
@@ -355,6 +364,7 @@ const useLibraryStateRaw = create<LibraryState>()(
             'playing',
             'extracting',
             'launching',
+            'syncing-saves',
             'winetricks',
             'redist',
             'drm-setup',
@@ -570,6 +580,17 @@ const useLibraryStateRaw = create<LibraryState>()(
         if (Object.keys(next).length) set(next)
       },
 
+      dropGameUpdate: (appName, source) => {
+        const { gameUpdates } = get()
+        if (!gameUpdates.includes(appName)) return
+        const remaining = gameUpdates.filter((game) => game !== appName)
+        window.localStorage.setItem('updates', JSON.stringify(remaining))
+        window.api.logInfo(
+          `[gameUpdates] dropped appIds=${appName} path=${source}`
+        )
+        set({ gameUpdates: remaining })
+      },
+
       reconcileSteamLibrary: (ownedAppNames) => {
         const current = get().steamLibrary
         const kept = current.filter(
@@ -621,24 +642,27 @@ const useLibraryStateRaw = create<LibraryState>()(
 
         const currentLibraryLength = startEpic?.length
 
-        // Each block asks only "is the CACHE empty, so we must fetch?". Testing
-        // the length of the in-memory array too made a fresh login (which empties
-        // it before refreshing) refetch data the cache already held (measured:
-        // debug/resolved/gog-login-ui-never-updates.md, ~10s for nothing). A
-        // genuinely empty cache still refetches. Each block is also gated on its
-        // `includesX` flag: a runner-scoped call never re-reads the other
-        // runners' caches, and a variable that was not recomputed defaults to
-        // the UNCHANGED current value, never an empty placeholder.
+        // This reads the caches. For GOG and Amazon it never asks the backend to
+        // refresh the runner: `refreshLibrary` has already asked it for the same
+        // scope before it calls `refresh()`. Testing the length of the in-memory
+        // array too made a fresh login (which empties it before refreshing)
+        // refetch data the cache already held (measured:
+        // debug/resolved/gog-login-ui-never-updates.md, ~10s for nothing). Since
+        // 85-17 the RPC reply and the store push have no relative order, so an
+        // empty read here means the refill has not landed yet, and
+        // `registerLibraryStoreFollowers` applies it when it does
+        // (debug/scoped-refresh-stale-library). Asking the backend again for it
+        // cost a second full GOG library + gamesdb fetch on every reconnect after
+        // an offline version-change launch
+        // (todo 2026-11-25-gog-double-refresh-on-reconnect).
         //
-        // Reconnect after an offline version-change launch (todo
-        // 2026-11-25-gog-double-refresh-on-reconnect, quick 261128-u6z): the
-        // push-driven refreshLibrary awaits one backend refresh, and its store
-        // write reaches this snapshot only after the RPC answers, so the cache
-        // reads empty here and this guard fetched a second time. The snapshot
-        // cannot tell "not pushed yet" from "not fetched", so after a backend
-        // refresh (`afterBackendRefresh`) the fill is left to
-        // registerLibraryStoreFollowers. A standalone call, with no backend
-        // refresh before it, keeps the empty-cache fetch.
+        // Epic's empty-cache fill is not only a read: `readConfig('library')`
+        // runs a legendary refresh in the backend. So it is skipped after a
+        // backend refresh (`afterBackendRefresh`, quick 261128-u6z) and kept for
+        // a standalone call. Each block is also gated on its `includesX` flag: a
+        // runner-scoped call never re-reads the other runners' caches, and a
+        // variable that was not recomputed defaults to the UNCHANGED current
+        // value, never an empty placeholder.
         let epicLibrary = startEpic
         if (includesEpic) {
           epicLibrary = libraryStore.get('library', [])
@@ -656,24 +680,20 @@ const useLibraryStateRaw = create<LibraryState>()(
         let gogLibrary = startGog
         if (includesGog) {
           gogLibrary = loadGOGLibrary(overrides)
-          if (auth.gogUsername && !gogLibrary.length && !afterBackendRefresh) {
-            window.api.logInfo('No cache found, getting data from gog...')
-            await window.api.refreshLibrary('gog')
-            gogLibrary = loadGOGLibrary(overrides)
+          if (auth.gogUsername && !gogLibrary.length) {
+            window.api.logInfo(
+              'GOG cache is empty after the library refresh; the library shows it when the store write lands'
+            )
           }
         }
 
         let amazonLibrary = startAmazon
         if (includesAmazon) {
           amazonLibrary = nileLibraryStore.get('library', [])
-          if (
-            auth.amazonUserId &&
-            !amazonLibrary.length &&
-            !afterBackendRefresh
-          ) {
-            window.api.logInfo('No cache found, getting data from nile...')
-            await window.api.refreshLibrary('nile')
-            amazonLibrary = loadAmazonLibrary(overrides)
+          if (auth.amazonUserId && !amazonLibrary.length) {
+            window.api.logInfo(
+              'Amazon cache is empty after the library refresh; the library shows it when the store write lands'
+            )
           }
         }
 
@@ -931,7 +951,58 @@ export function registerLibrarySideEffects(): void {
 interface LibraryFollower {
   subscribe: ReadonlyArray<(callback: () => void) => () => void>
   raw: () => readonly unknown[]
-  derive: () => Partial<LibraryState>
+  /**
+   * `state` is the library state at commit time; `previous` and `raw` are the snapshot values the
+   * follower last applied and the ones it applies now. A follower that rebuilds its whole list from
+   * the snapshot ignores all three.
+   */
+  derive: (
+    state: LibraryState,
+    previous: readonly unknown[],
+    raw: readonly unknown[]
+  ) => Partial<LibraryState>
+  /** Runs before this follower applies a snapshot (Steam: the buffered per-game pushes). */
+  flushFirst?: boolean
+}
+
+/** One Steam entry as the snapshot holds it; unchanged entries compare equal however they were parsed. */
+const sameSteamEntry = (a: GameInfo, b: GameInfo): boolean =>
+  a === b || JSON.stringify(a) === JSON.stringify(b)
+
+/**
+ * Applies the entries the Steam snapshot itself changed since the one last applied: the entries it
+ * gained or changed are upserted (with the current overrides) and the ones it no longer holds are
+ * dropped. Every other entry in `steamLibrary` is left as it is, so a per-game push that ran ahead
+ * of the snapshot survives a snapshot that changed something else (T-90.2-83, Pitfall 8).
+ */
+function deriveSteamFromSnapshot(
+  state: LibraryState,
+  previous: readonly unknown[],
+  raw: readonly unknown[]
+): Partial<LibraryState> {
+  const before = (previous[0] as GameInfo[] | undefined) ?? []
+  const after = (raw[0] as GameInfo[] | undefined) ?? []
+  if (!Array.isArray(after)) return {}
+
+  const beforeByName = new Map(before.map((g) => [g.app_name, g]))
+  const afterNames = new Set(after.map((g) => g.app_name))
+  const dropped = new Set(
+    before.map((g) => g.app_name).filter((name) => !afterNames.has(name))
+  )
+  const changed = after.filter((g) => {
+    const old = beforeByName.get(g.app_name)
+    return old === undefined || !sameSteamEntry(old, g)
+  })
+
+  let library = state.steamLibrary
+  if (dropped.size) library = library.filter((g) => !dropped.has(g.app_name))
+  if (changed.length) {
+    library = upsertManyByAppName(
+      library,
+      applyGameOverrides(changed, state.gameOverrides)
+    )
+  }
+  return library === state.steamLibrary ? {} : { steamLibrary: library }
 }
 
 const LIBRARY_FOLLOWERS: readonly LibraryFollower[] = [
@@ -955,11 +1026,17 @@ const LIBRARY_FOLLOWERS: readonly LibraryFollower[] = [
     subscribe: [(cb) => nileLibraryStore.onChange(cb)],
     raw: () => [nileLibraryStore.get('library')],
     derive: () => ({ amazonLibrary: loadAmazonLibrary() })
+  },
+  {
+    subscribe: [(cb) => steamLibraryStore.onChange(cb)],
+    raw: () => [steamLibraryStore.get('games')],
+    derive: deriveSteamFromSnapshot,
+    flushFirst: true
   }
 ]
 
 /**
- * Keeps the Epic, GOG and Amazon library arrays following the renderer's store snapshot, so a list
+ * Keeps the Epic, GOG, Amazon and Steam library arrays following the renderer's store snapshot, so a list
  * the backend writes becomes visible however its push is ordered against the RPC that caused it.
  *
  * Why this exists: `refresh()` reads each runner's cache from the snapshot, and a scoped
@@ -972,22 +1049,33 @@ const LIBRARY_FOLLOWERS: readonly LibraryFollower[] = [
  * values change, as `updateGameOverrides` already does from the same loaders, so `refresh()` can
  * keep reading the snapshot without having to be the only thing that does.
  *
- * Steam is not followed: its list is also fed by per-game pushes that run ahead of the persisted
- * set (`applyGamePushes`, `reconcileSteamLibrary`), so a snapshot re-derive could drop them.
+ * Steam follows too, but at entry level (G-90.2-X-REFRESH). Its list is also fed by per-game pushes
+ * that run ahead of the persisted set (`applyGamePushes`), so rebuilding the whole array from a
+ * snapshot could undo a newer push with an older value. The Steam follower applies only the entries
+ * the snapshot changed since the one it last applied (`deriveSteamFromSnapshot`); a pushed entry the
+ * snapshot did not touch keeps its pushed state. Before it applies, `flushPendingGamePushes` runs so
+ * pushes buffered in the renderer land first, as `reconcileSteamLibraryWithBackend` does. That
+ * reconcile stays a removal-only pass (`reconcileSteamLibrary` never adds an entry), so it cannot
+ * resurrect an app the follower removed.
  *
  * A cache write arrives as two pushes (the value, then its `__timestamp`), so a change is applied
  * only when one of the raw values differs from the last one seen: one commit per write. The
  * returned function unsubscribes (tests); the app registers once and never disposes (D-07).
  */
-export function registerLibraryStoreFollowers(): () => void {
+export function registerLibraryStoreFollowers(
+  flushPendingGamePushes: () => void = () => undefined
+): () => void {
   const disposers: Array<() => void> = []
   for (const follower of LIBRARY_FOLLOWERS) {
     let seen = follower.raw()
     const onChange = () => {
       const raw = follower.raw()
       if (raw.every((value, i) => value === seen[i])) return
+      const previous = seen
       seen = raw
-      useLibraryStateRaw.setState(follower.derive())
+      if (follower.flushFirst) flushPendingGamePushes()
+      const next = follower.derive(useLibraryStateRaw.getState(), previous, raw)
+      if (Object.keys(next).length) useLibraryStateRaw.setState(next)
     }
     for (const subscribe of follower.subscribe) {
       disposers.push(subscribe(onChange))

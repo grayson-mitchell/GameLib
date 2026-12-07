@@ -432,10 +432,12 @@ describe('logSecretGate', () => {
     // Down to 12 by Phase 88.2 Plan 24 (D-02): the stderr of `cmd /c winepath` (path translation) in
     // commandRunner.ts was deleted with the runner (Rust writes the one redacted command line now). A deletion, not a
     // loosened gate.
-    it('carries exactly 12 exemptions — adding a 13th must be a conscious act', () => {
+    // Down to 11 by Phase 90 Plan 17 (D-08): the stderr of the Steam installer launch in steam/clientSetup.ts was deleted
+    // with that module (Rust's client setup launches the installer now). A deletion, not a loosened gate.
+    it('carries exactly 11 exemptions — adding a 12th must be a conscious act', () => {
       const report = auditReport()
 
-      expect(report.exemptions).toHaveLength(12)
+      expect(report.exemptions).toHaveLength(11)
     })
 
     it('pins WHICH files hold them, so a silent swap at the same count still fails', () => {
@@ -447,7 +449,6 @@ describe('logSecretGate', () => {
         'src/backend/storeManagers/legendary/library.ts',
         'src/backend/storeManagers/steam/bridge/bottleDllOverrides.ts',
         'src/backend/storeManagers/steam/bridgeBottleLifecycle.ts',
-        'src/backend/storeManagers/steam/clientSetup.ts',
         'src/backend/storeManagers/steam/provisionBottle.ts',
         'src/backend/utils.ts'
       ])

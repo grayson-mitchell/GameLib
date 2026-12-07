@@ -476,10 +476,7 @@
                 "label": "Brug Windows Steam-klienten i stedet"
             },
             "knownBad": {
-                "doesNotRun": "kører ikke gennem broen",
-                "drmWrapped": "beskyttet af DRM under Steams API",
-                "p2pRequired": "kræver peer-to-peer multiplayer",
-                "win64Only": "kun 64-bit"
+                "drmWrapped": "beskyttet af DRM under Steams API"
             },
             "limited": {
                 "body": "Præstationer og cloud-gemte data synkroniseres ikke for dette spil via broen.",

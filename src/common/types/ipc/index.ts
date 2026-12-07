@@ -15,8 +15,7 @@ import type { EnrichmentAsync } from './enrichment'
 import type { EosOverlayAsync } from './eosOverlay'
 import type { GameDetailsSync, GameDetailsAsync } from './gameDetails'
 import type { GogFrontendMessages } from './gog'
-import type { HumbleSync, HumbleAsync, HumbleFrontendMessages } from './humble'
-import type { HumbleLoginSync, HumbleLoginAsync } from './humbleLogin'
+import type { HumbleFrontendMessages } from './humble'
 import type { InstallAsync } from './install'
 import type { LegendaryFrontendMessages } from './legendary'
 import type { LoggerFrontendMessages } from './logger'
@@ -29,7 +28,7 @@ import type { SettingsSync, SettingsAsync } from './settings'
 import type { ShellFilesSync, ShellFilesAsync } from './shellFiles'
 import type { ShortcutsAsync } from './shortcuts'
 import type { SteamAsync, SteamFrontendMessages } from './steam'
-import type { SteamAuthSync, SteamAuthAsync } from './steamAuth'
+import type { SteamAuthAsync } from './steamAuth'
 import type { StoreEmbedSync, StoreEmbedAsync } from './storeEmbed'
 import type { TestStubsSync, TestStubsAsync } from './testStubs'
 import type { WindowSync, WindowAsync } from './window'
@@ -41,14 +40,11 @@ export type SyncIPCFunctions = AppShellSync &
   ClipboardSync &
   DownloadQueueSync &
   GameDetailsSync &
-  HumbleSync &
-  HumbleLoginSync &
   MainProcessSync &
   NativeSync &
   RunnerAuthSync &
   SettingsSync &
   ShellFilesSync &
-  SteamAuthSync &
   StoreEmbedSync &
   TestStubsSync &
   WindowSync
@@ -61,8 +57,6 @@ export type AsyncIPCFunctions = AppShellAsync &
   EnrichmentAsync &
   EosOverlayAsync &
   GameDetailsAsync &
-  HumbleAsync &
-  HumbleLoginAsync &
   InstallAsync &
   MainProcessAsync &
   NativeAsync &

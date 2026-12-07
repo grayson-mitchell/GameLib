@@ -1,9 +1,14 @@
 /**
  * Quick 261026-lif: restoreBridgeSteamApiOriginals. Real fs under
- * mkdtempSync(tmpdir()), an injected `downloadSelected`, no network, no spawn.
+ * mkdtempSync(tmpdir()), no network, no spawn. 90.1-23: the select-files download is
+ * `steaminstall_select_files`, so the spec scripts that channel's reply (a double over
+ * rustInvoke that writes the selected files into the staging tree) and reads what the TS sent.
  */
-import { createInertTestSteamUser } from 'backend/testUtils/testSteamUser'
-import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
+import {
+  RUST_STEAMINSTALL_CANCEL,
+  RUST_STEAMINSTALL_SELECT_FILES
+} from 'common/types/sidecarTransport'
+import type { SelectFilesArgs } from '../originalRestore'
 import { at } from '../../__tests__/fixtures/indexed'
 import {
   existsSync,
@@ -19,7 +24,7 @@ import { createHash } from 'node:crypto'
 import { dirname, join } from 'node:path'
 
 import { restoreBridgeSteamApiOriginals } from '../originalRestore'
-import { createTestSteamInstallRuntime } from 'backend/testUtils/testSteamInstallRuntime'
+import { yieldUntil } from 'backend/testUtils/yieldUntil'
 
 jest.mock('backend/logger', () => ({
   logInfo: jest.fn(),
@@ -44,25 +49,11 @@ jest.mock('../../bridgeBottle', () => ({
   resolveBridgeBottleName: (a: string) => `GameLibSteamBridge-${a}`
 }))
 
-// The real depot barrel pulls in the whole steam-user stack; the restore helper only needs
-// these two from it. resolveContainedPath and sha1File come from the real, dependency-free
-// ../../depotPaths (73-20).
-jest.mock('../../depot', () => ({
-  downloadSelectedDepotFiles: jest.fn(),
-  normalizeDepotPath: (p: string) =>
-    p.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase()
-}))
-
 const SHIM = Buffer.from('MZ....GameLibSteamBridgeShim....')
 const ORIG = Buffer.from('MZ-original-steam-api-bytes')
 const sha1 = (b: Buffer) => createHash('sha1').update(b).digest('hex')
 
-type Dl = NonNullable<
-  NonNullable<
-    Parameters<typeof restoreBridgeSteamApiOriginals>[1]
-  >['downloadSelected']
->
-type DlOpts = Parameters<Dl>[1]
+const CONFIG = { getSettings: () => ({ defaultSteamPath: '/steam' }) }
 
 let bottle: string
 let root: string
@@ -85,19 +76,30 @@ const put = (rel: string, b: Buffer) => {
   return p
 }
 
-/** Fake download: writes `files[rel]` bytes into staging for each selected path. */
+/**
+ * The channel double: `steaminstall_select_files` writes `files[rel]` bytes into staging for each
+ * selected path and answers what Rust does; `steaminstall_cancel` answers true. Every call is recorded.
+ */
 function fakeDownload(
   files: Record<string, Buffer>,
   over: { status?: 'error' | 'cancelled'; sha1Override?: string } = {}
 ) {
-  return jest.fn((_appId: string, o: DlOpts) => {
+  return jest.fn((channel: string, args: unknown[]): Promise<unknown> => {
+    if (channel === RUST_STEAMINSTALL_CANCEL) return Promise.resolve(true)
+    expect(channel).toBe(RUST_STEAMINSTALL_SELECT_FILES)
+    const o = args[0] as SelectFilesArgs
     if (over.status) {
       return Promise.resolve({ status: over.status, files: [], error: 'boom' })
     }
     const out: Array<{ filename: string; size: number; sha1: string }> = []
     for (const [rel, bytes] of Object.entries(files)) {
       if (!o.selectPaths.includes(rel.toLowerCase())) continue
-      const target = join(o.targetSteamappsDir, 'common', o.installdir, rel)
+      const target = join(
+        o.opts.targetSteamappsDir,
+        'common',
+        o.opts.installdir,
+        rel
+      )
       mkdirSync(dirname(target), { recursive: true })
       writeFileSync(target, bytes)
       out.push({
@@ -111,19 +113,15 @@ function fakeDownload(
 }
 
 const run = (dl: jest.Mock, extra: Partial<{ signal: AbortSignal }> = {}) =>
-  restoreBridgeSteamApiOriginals(
-    {
-      installRuntime: createTestSteamInstallRuntime(),
-      steamUser: createInertTestSteamUser(),
-      config: createTestGlobalConfig(),
-      appId: '123',
-      bottleDir: bottle,
-      installRoot: root,
-      installdir: INSTALLDIR,
-      ...extra
-    },
-    { downloadSelected: dl as unknown as Dl }
-  )
+  restoreBridgeSteamApiOriginals({
+    rust: { requestRustInvoke: dl } as never,
+    config: CONFIG,
+    appId: '123',
+    bottleDir: bottle,
+    installRoot: root,
+    installdir: INSTALLDIR,
+    ...extra
+  })
 
 describe('restoreBridgeSteamApiOriginals', () => {
   it('writes .gamelib-orig from sha1-verified bytes, leaves the shim, removes staging', async () => {
@@ -219,31 +217,100 @@ describe('restoreBridgeSteamApiOriginals', () => {
 
   it('returns error with no outcomes for a non-numeric appId or an escaping root', async () => {
     const dl = fakeDownload({})
-    const bad = await restoreBridgeSteamApiOriginals(
-      {
-        installRuntime: createTestSteamInstallRuntime(),
-        steamUser: createInertTestSteamUser(),
-        config: createTestGlobalConfig(),
-        appId: '1/..',
-        bottleDir: bottle,
-        installRoot: root,
-        installdir: 'G'
-      },
-      { downloadSelected: dl as unknown as Dl }
-    )
+    const bad = await restoreBridgeSteamApiOriginals({
+      rust: { requestRustInvoke: dl } as never,
+      config: CONFIG,
+      appId: '1/..',
+      bottleDir: bottle,
+      installRoot: root,
+      installdir: 'G'
+    })
     expect(bad).toEqual({ status: 'error', outcomes: [] })
-    const out = await restoreBridgeSteamApiOriginals(
-      {
-        installRuntime: createTestSteamInstallRuntime(),
-        steamUser: createInertTestSteamUser(),
-        config: createTestGlobalConfig(),
-        appId: '1',
-        bottleDir: bottle,
-        installRoot: tmpdir(),
-        installdir: 'G'
-      },
-      { downloadSelected: dl as unknown as Dl }
-    )
+    const out = await restoreBridgeSteamApiOriginals({
+      rust: { requestRustInvoke: dl } as never,
+      config: CONFIG,
+      appId: '1',
+      bottleDir: bottle,
+      installRoot: tmpdir(),
+      installdir: 'G'
+    })
     expect(out).toEqual({ status: 'error', outcomes: [] })
+    expect(dl).not.toHaveBeenCalled()
+  })
+
+  it('sends steaminstall_select_files with the staging target and the normalised selection', async () => {
+    put('bin/steam_api64.dll', SHIM)
+    const dl = fakeDownload({ 'bin/steam_api64.dll': ORIG })
+    await run(dl)
+    expect(dl.mock.calls).toEqual([
+      [
+        RUST_STEAMINSTALL_SELECT_FILES,
+        [
+          {
+            appId: '123',
+            opts: {
+              os: 'windows',
+              targetSteamappsDir: join(
+                bottle,
+                '.gamelib-restore',
+                '123',
+                'steamapps'
+              ),
+              installdir: INSTALLDIR,
+              defaultSteamPath: '/steam'
+            },
+            selectPaths: ['bin/steam_api64.dll']
+          }
+        ]
+      ]
+    ])
+  })
+
+  it('a malformed or rejected reply is download-failed, never a restore', async () => {
+    const shim = put('bin/steam_api64.dll', SHIM)
+    const malformed = jest.fn(() =>
+      Promise.resolve({ status: 'done', files: [{ filename: 7 }] })
+    )
+    const r = await run(malformed)
+    expect(r.status).toBe('error')
+    expect(at(r.outcomes, 0).outcome).toBe('download-failed')
+    const rejected = jest.fn(() =>
+      Promise.reject(new Error('steaminstall:not-ready'))
+    )
+    expect((await run(rejected)).status).toBe('error')
+    expect(existsSync(shim + '.gamelib-orig')).toBe(false)
+  })
+
+  it('an aborted signal sends no select-files job and reports cancelled', async () => {
+    put('bin/steam_api64.dll', SHIM)
+    const dl = fakeDownload({ 'bin/steam_api64.dll': ORIG })
+    const ctl = new AbortController()
+    ctl.abort()
+    const r = await run(dl, { signal: ctl.signal })
+    expect(r.outcomes[0]).toMatchObject({
+      outcome: 'download-failed',
+      detail: 'cancelled'
+    })
+    expect(dl).not.toHaveBeenCalled()
+  })
+
+  it('an abort during the job sends steaminstall_cancel for the app', async () => {
+    put('bin/steam_api64.dll', SHIM)
+    const ctl = new AbortController()
+    let finish: (v: unknown) => void = () => undefined
+    const dl = jest.fn((channel: string): Promise<unknown> => {
+      if (channel === RUST_STEAMINSTALL_CANCEL) return Promise.resolve(true)
+      return new Promise((res) => {
+        finish = res
+      })
+    })
+    const p = run(dl, { signal: ctl.signal })
+    await yieldUntil(() => dl.mock.calls.length > 0)
+    ctl.abort()
+    expect(dl).toHaveBeenCalledWith(RUST_STEAMINSTALL_CANCEL, [
+      { appId: '123' }
+    ])
+    finish({ status: 'cancelled', files: [] })
+    expect((await p).status).toBe('error')
   })
 })

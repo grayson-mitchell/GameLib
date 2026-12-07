@@ -1,0 +1,63 @@
+{
+  "family": "session",
+  "case": "session--not-signed-in",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "isLoggedIn": false,
+      "__internal__": {
+        "gamelib": {
+          "schemaVersion": 1
+        }
+      }
+    },
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "acquireAuthenticated",
+      "input": {
+        "reason": "user-install"
+      },
+      "result": {
+        "ok": false,
+        "reason": "not-signed-in"
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": {
+        "isLoggedIn": false,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        }
+      },
+      "atMs": 0
+    },
+    {
+      "op": "getClient",
+      "input": {},
+      "result": {
+        "held": false
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": {
+        "isLoggedIn": false,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        }
+      },
+      "atMs": 0
+    }
+  ]
+}

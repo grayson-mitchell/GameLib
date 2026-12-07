@@ -51,6 +51,7 @@ pub const OPS: &[&str] = &[
     "engine_bottle_is_provisioned",
     "engine_bottle_kill_wineserver",
     "engine_bottle_prepare",
+    "engine_bottle_reap_survivors",
     "engine_bottle_reconcile_marker",
     "engine_bottle_record_crossover",
     "engine_bottle_record_pinned",
@@ -244,6 +245,30 @@ async fn route(op: &str, args: &[Value], ctx: &EngineCtx) -> Result<Value, Strin
             .await;
             Ok(Value::Bool(killed))
         }
+        // Ends the Wine processes of a per-game bottle that outlived its wineserver (`wineserver -k` reaches
+        // nothing once the server is gone, and the orphans ignore SIGTERM): SIGTERM, a bounded grace, SIGKILL,
+        // each pid checked against its start stamp. Answers `{found, terminated, killed, kept}`. `idle-only`
+        // leaves everything alone while a member that is not Wine plumbing still runs; `observe` signals
+        // nothing and only reports `found` (the live-session watch reads the wineserver's pid from it). An
+        // unsafe name, a platform that is not macOS and a failed probe each answer an empty report.
+        "engine_bottle_reap_survivors" => {
+            let request: ReapSurvivorsRequest = decode(op, args)?;
+            let grace = Duration::from_millis(
+                request
+                    .grace_ms
+                    .unwrap_or(bottles::reap::DEFAULT_GRACE_MS)
+                    .min(bottles::reap::MAX_GRACE_MS),
+            );
+            let report = bottles::reap::reap_bottle_survivors(
+                ctx,
+                &request.bottle_name,
+                request.scope.into(),
+                grace,
+                std::sync::Arc::new(bottles::reap::ProcTerminator),
+            )
+            .await;
+            Ok(report.to_value())
+        }
         // The guarded removal of a bottle this process created (D-19): `true` when the bottle is gone
         // (an absent one counts), `false` when the name or the guard refused or the delete failed.
         "engine_bottle_remove_created" => {
@@ -279,12 +304,15 @@ async fn route(op: &str, args: &[Value], ctx: &EngineCtx) -> Result<Value, Strin
         }
         // Drops the registry's selection for a title (the launch stopped, the deadline fired, the launch
         // failed). `true` when one was removed. The reply is the sidecar view's own update, so the change
-        // hook stays quiet.
+        // hook stays quiet. The clear is logged (one `selection cleared` line per real removal, 261128-acl) so
+        // the live gate can see a Stop's clear: TS `dropEngineSelection` reaches this op on every Steam Stop,
+        // launch deadline and launch error.
         "engine_selection_clear" => {
             let request: SelectionClearRequest = decode(op, args)?;
-            Ok(Value::Bool(
-                ctx.registry.clear_engine_selection_quiet(&request.key),
-            ))
+            Ok(Value::Bool(ctx.registry.clear_engine_selection_quiet(
+                ctx.log.as_deref(),
+                &request.key,
+            )))
         }
         // D-09: the global default engine, derived or stored, Legacy included.
         "engine_default_engine" => {
@@ -833,6 +861,35 @@ struct KillWineserverRequest {
     extra_env: serde_json::Map<String, Value>,
     #[serde(default)]
     timeout_ms: Option<u64>,
+}
+
+/// The argument of `engine_bottle_reap_survivors`.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ReapSurvivorsRequest {
+    bottle_name: String,
+    scope: ReapScope,
+    #[serde(default)]
+    grace_ms: Option<u64>,
+}
+
+/// Which members `engine_bottle_reap_survivors` may end (`all`, `idle-only`, or `observe`: none).
+#[derive(serde::Deserialize, Clone, Copy)]
+#[serde(rename_all = "kebab-case")]
+enum ReapScope {
+    All,
+    IdleOnly,
+    Observe,
+}
+
+impl From<ReapScope> for bottles::reap::Scope {
+    fn from(scope: ReapScope) -> bottles::reap::Scope {
+        match scope {
+            ReapScope::All => bottles::reap::Scope::All,
+            ReapScope::IdleOnly => bottles::reap::Scope::IdleOnly,
+            ReapScope::Observe => bottles::reap::Scope::Observe,
+        }
+    }
 }
 
 /// The argument of `engine_bottle_record_crossover`: the bottle and the CrossOver `bin` directory.
@@ -1452,6 +1509,21 @@ mod tests {
         std::future::poll_fn(|_| -> Poll<Result<Value, String>> { panic!("test-only op panic") })
     }
 
+    /// The scope word on the wire is the scope the reap runs with: `observe` ends nothing, `idle-only` ends only
+    /// plumbing, `all` ends every member. A mapping that crossed two of them would end a live session's processes.
+    #[test]
+    fn the_reap_scopes_on_the_wire_map_to_their_own_scope() {
+        for (wire, expected) in [
+            ("all", bottles::reap::Scope::All),
+            ("idle-only", bottles::reap::Scope::IdleOnly),
+            ("observe", bottles::reap::Scope::Observe),
+        ] {
+            let scope: ReapScope = serde_json::from_value(json!(wire)).unwrap();
+            assert_eq!(bottles::reap::Scope::from(scope), expected, "{wire}");
+        }
+        assert!(serde_json::from_value::<ReapScope>(json!("everything")).is_err());
+    }
+
     #[test]
     fn ops_are_sorted_and_unique() {
         let mut sorted = OPS.to_vec();
@@ -1467,6 +1539,7 @@ mod tests {
             "engine_bottle_is_provisioned",
             "engine_bottle_kill_wineserver",
             "engine_bottle_prepare",
+            "engine_bottle_reap_survivors",
             "engine_bottle_reconcile_marker",
             "engine_bottle_record_crossover",
             "engine_bottle_record_pinned",
@@ -1993,7 +2066,8 @@ mod tests {
     async fn the_selection_clear_op_drops_a_selection_quietly() {
         use std::sync::atomic::{AtomicUsize, Ordering};
         let home = FakeHome::new("engine-lib-");
-        let ctx = ctx(&home);
+        let log = Arc::new(testing::RecordingLog::new());
+        let ctx = ctx(&home).with_log(log.clone());
         let heard = Arc::new(AtomicUsize::new(0));
         let counter = Arc::clone(&heard);
         ctx.registry.set_change_hook(Some(Arc::new(move |_, _| {
@@ -2015,6 +2089,15 @@ mod tests {
             .unwrap();
         assert_eq!(again, json!(false));
         assert_eq!(heard.load(Ordering::SeqCst), 0, "the reply is the update");
+        // 261128-acl: the clear is logged (once, for the real removal) so a live Stop is observable.
+        assert_eq!(
+            log.lines(),
+            [(
+                "info",
+                "Engine: 620 selection cleared (was engine=crossover build=unknown reason=cx-healthy)"
+                    .to_string()
+            )]
+        );
         for bad in [
             vec![],
             vec![json!({"key": "620", "x": 1})],

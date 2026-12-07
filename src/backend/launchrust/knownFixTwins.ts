@@ -14,8 +14,14 @@
  * Copied verbatim from `backend/knownFixes.ts`, `backend/knownFixLaunch.ts`, `backend/knownFixOverlays.ts` and
  * `backend/knownFixOverlayArchive.ts` with their private helpers (`readFixesFileWithin`, `filterTier1KnownFixes`,
  * `filterTier2Profile`, `isValidExeOverrideShape`, `resolveKnownFixExeOverride`, the key lists, the tar
- * header helpers), and never edited to fix a quirk: a twin that differs from a golden is a todo, not an edit to
- * either side (D-20). Only the exports changed (`filterTier1KnownFixes`, `filterTier2Profile`,
+ * header helpers), and never edited to fix a quirk alone: a twin that differs from a golden is a todo, not an edit to
+ * either side (D-20). It changes together with its Rust owner and a named golden delta when the behaviour is
+ * decided (`readFixesFileWithin`: quick 261129-cn3, delta `sideload-has-no-fix-file`). There are two more deliberate
+ * behaviour changes since the copy: quick 261129-cn4 made `readOverlayTarGz` refuse an entry smaller than its pin, in
+ * the Rust reader, this twin and `golden/overlay_archive` together; and quick 261204-5kv made `readFixesFileWithin`
+ * and `escapes` compare path segments, in the Rust reader and launch owners, this twin and the reader delta
+ * `two-dot-name-is-inside-the-layer` together. Only the exports changed
+ * (`filterTier1KnownFixes`, `filterTier2Profile`,
  * `isValidExeOverrideShape` and `resolveKnownFixExeOverride` are private here, `readKnownFixLaunchOverrides` is
  * named `readKnownFixLaunchOverridesSync` so it is never confused with the async shim of the same job, and the
  * readers and helpers nothing synchronous calls were not copied).
@@ -25,7 +31,7 @@
  * Steam bridge stop importing those modules.
  */
 
-import { isAbsolute, posix, relative, resolve, win32 } from 'path'
+import { isAbsolute, posix, relative, resolve, sep, win32 } from 'path'
 import { existsSync } from 'graceful-fs'
 import { readFileSync, realpathSync, statSync } from 'fs'
 import { gunzip, gzipSync } from 'zlib'
@@ -128,7 +134,11 @@ function readFixesFileWithin(
   suffix: string,
   layerLabel?: string
 ): unknown {
-  const fixPath = resolve(dir, `${appName}-${storeMap[runner]}${suffix}`)
+  // quick 261129-cn3: a runner with no store word (`sideload`) has no fix file, as in the Rust owner
+  // (`gamelib-knownfix` `read_within`). Before any name is built, so nothing is resolved, opened or logged.
+  const store = storeMap[runner]
+  if (store === undefined) return null
+  const fixPath = resolve(dir, `${appName}-${store}${suffix}`)
 
   // WR-06 (34.2-REVIEW.md round 1): `appName` arrives as a free string from the
   // renderer via the `getKnownFixes` channel. `join`/`resolve` NORMALISE `..`
@@ -144,9 +154,12 @@ function readFixesFileWithin(
   // Returns null rather than throwing, unlike `assertContained`: every failure mode of
   // this function (absent file, malformed JSON) already yields null and callers
   // depend on that. The `logWarning` keeps it loud rather than silent.
+  //
+  // Since quick 261204-5kv the test compares the first path segment, so a file whose own name begins with
+  // two dots is inside (delta `two-dot-name-is-inside-the-layer`).
   const relativeToFixes = relative(resolve(dir), fixPath)
   if (
-    relativeToFixes.startsWith('..') ||
+    relativeToFixes.split(sep)[0] === '..' ||
     isAbsolute(relativeToFixes) ||
     relativeToFixes === ''
   ) {
@@ -340,7 +353,7 @@ export function readKnownFixProfile(
 }
 
 function escapes(rel: string): boolean {
-  return rel === '' || rel.startsWith('..') || isAbsolute(rel)
+  return rel === '' || rel.split(sep)[0] === '..' || isAbsolute(rel)
 }
 
 function resolveKnownFixExeOverride(
@@ -635,6 +648,9 @@ export async function readOverlayTarGz(
     }
     if (size > want) {
       throw new Error(`overlay archive: entry larger than expected: ${name}`)
+    }
+    if (size < want) {
+      throw new Error(`overlay archive: entry smaller than expected: ${name}`)
     }
     const dataStart = pos + BLOCK
     if (dataStart + size > tar.length) {

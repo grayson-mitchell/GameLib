@@ -476,10 +476,7 @@
                 "label": "代わりにWindows版Steamクライアントを使用する"
             },
             "knownBad": {
-                "doesNotRun": "ブリッジを通して動作しない",
-                "drmWrapped": "Steam APIの下でDRMによって保護されている",
-                "p2pRequired": "ピアツーピアのマルチプレイヤーが必要",
-                "win64Only": "64ビットのみ"
+                "drmWrapped": "Steam APIの下でDRMによって保護されている"
             },
             "limited": {
                 "body": "実績とクラウドセーブはブリッジ経由でこのゲームに同期されない。",

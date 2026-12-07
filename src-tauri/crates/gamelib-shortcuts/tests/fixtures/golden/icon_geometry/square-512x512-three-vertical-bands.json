@@ -1,0 +1,131 @@
+{
+  "input": {
+    "width": 512,
+    "height": 512,
+    "orientation": "vertical",
+    "bands": [
+      [
+        220,
+        30,
+        30
+      ],
+      [
+        30,
+        200,
+        30
+      ],
+      [
+        30,
+        30,
+        220
+      ]
+    ]
+  },
+  "chain": "gamelib-shortcuts icns::png_to_icns (the Rust port), re-recorded with GAMELIB_WRITE_SHORTCUTS_GOLDEN=1 after the sips recording (quick 261206-d5u); the sips recording is in git history",
+  "output": {
+    "width": 512,
+    "height": 512,
+    "samples": [
+      {
+        "x": 256,
+        "y": 15,
+        "rgba": [
+          30,
+          200,
+          30,
+          255
+        ]
+      },
+      {
+        "x": 256,
+        "y": 61,
+        "rgba": [
+          30,
+          200,
+          30,
+          255
+        ]
+      },
+      {
+        "x": 256,
+        "y": 256,
+        "rgba": [
+          30,
+          200,
+          30,
+          255
+        ]
+      },
+      {
+        "x": 256,
+        "y": 450,
+        "rgba": [
+          30,
+          200,
+          30,
+          255
+        ]
+      },
+      {
+        "x": 256,
+        "y": 496,
+        "rgba": [
+          30,
+          200,
+          30,
+          255
+        ]
+      },
+      {
+        "x": 15,
+        "y": 256,
+        "rgba": [
+          220,
+          30,
+          30,
+          255
+        ]
+      },
+      {
+        "x": 61,
+        "y": 256,
+        "rgba": [
+          220,
+          30,
+          30,
+          255
+        ]
+      },
+      {
+        "x": 256,
+        "y": 256,
+        "rgba": [
+          30,
+          200,
+          30,
+          255
+        ]
+      },
+      {
+        "x": 450,
+        "y": 256,
+        "rgba": [
+          30,
+          30,
+          220,
+          255
+        ]
+      },
+      {
+        "x": 496,
+        "y": 256,
+        "rgba": [
+          30,
+          30,
+          220,
+          255
+        ]
+      }
+    ]
+  }
+}

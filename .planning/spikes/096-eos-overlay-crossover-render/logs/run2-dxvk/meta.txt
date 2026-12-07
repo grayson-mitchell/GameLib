@@ -1,0 +1,8 @@
+label=run2-dxvk backend=dxvk start=2026-12-06T03:20:35Z
+msync: bootstrapped mach port on wine-54d269a-msync.
+msync: up and running.
+
+HKEY_CURRENT_USER\Software\Epic Games\EOS
+    OverlayPath    REG_SZ    Z:/Users/graysonmitchell/Library/Application Support/GameLib/tools/eos_overlay
+
+exit=0 end=2026-12-06T03:20:39Z

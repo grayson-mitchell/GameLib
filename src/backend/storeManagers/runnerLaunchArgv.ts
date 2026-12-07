@@ -7,8 +7,9 @@ import shlex from 'shlex'
  *
  * Passthrough game args (`args`) go after a `--` end-of-options marker. Both runners parse
  * `launch` with argparse `parse_known_args()`, so without it a passthrough `--wrapper ...`
- * or `--override-exe ...` is accepted as the RUNNER's option -- a `gamelib://launch?arg=`
- * deep link could pick the command the runner executes. Measured against legendary 0.21.0
+ * or `--override-exe ...` is accepted as the RUNNER's option (`--wrapper` exists for both
+ * runners, `--override-exe` only for legendary) -- a `gamelib://launch?arg=` deep link could
+ * pick the command the runner executes. Measured against legendary 0.21.0
  * (`cli.py`) and nile v1.2.0 (`arguments.py`) under Python 3.10-3.13: both drop the `--`
  * and hand everything after it to the game unparsed. The marker is added only when there
  * are passthrough args, so a launch without any keeps its exact argv.
@@ -22,6 +23,10 @@ import shlex from 'shlex'
  *
  * The user's game-settings launcher args and a launch option's parameters stay where they
  * were (before the runner options / app id), so nothing a user configured changes meaning.
+ *
+ * nile 1.2.0's `launch` takes only `-h/--help`, `--bottle/-b`, `--wine-prefix`, `--wine`,
+ * `--json/-j`, `--no-wine` and `--wrapper` plus the positional id, so the nile builder emits
+ * nothing else; in particular no executable override (quick 261128-r52).
  */
 
 interface LaunchArgvInputs {
@@ -58,7 +63,6 @@ export function legendaryLaunchArgumentFields({
 }
 
 export function nileLaunchCommandParts({
-  exeOverrideFlag,
   wineFlag,
   launchArgumentArgs,
   launcherArgs,
@@ -66,14 +70,12 @@ export function nileLaunchCommandParts({
   id,
   args
 }: LaunchArgvInputs & {
-  exeOverrideFlag: string[]
   wineFlag: string[]
   id: string
 }): string[] {
   const tail = [...(knownFixLaunchArgs ?? []), ...args]
   return [
     'launch',
-    ...exeOverrideFlag, // Check if this works
     ...wineFlag,
     ...shlex.split(launchArgumentArgs ?? ''),
     ...shlex.split(launcherArgs ?? ''),

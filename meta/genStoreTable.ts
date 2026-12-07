@@ -102,9 +102,10 @@ const ACCOUNT_CONFIG_DIRS = new Set([
 /**
  * Rows no TS construction in `registeredStores.json` reaches.
  *
- * `steam_update_prompt_ack` and `steam_engine_notices` are CacheStores built through a helper the
- * registration scan does not see; `EXPECTED_KINDS` in `storeKinds.test.ts` names both as user-state
- * and 82-STATE-OWNERSHIP lists them under "Persisted stores". `uploadedLogs` flipped to the native
+ * `steam_update_prompt_ack` and `steam_engine_notices` were CacheStores built through a helper the
+ * registration scan did not see; both lost their TS stores (87-56c and 90.1-26: the engine notices and the
+ * update prompt's acks are Rust's), and their rows stay for the Rust host. 82-STATE-OWNERSHIP lists them
+ * under "Persisted stores". `uploadedLogs` flipped to the native
  * logger in Phase 84 (no TS store is built for it any more) and uses a literal URL as a key, so its
  * dot paths are off. `store/migrations` lost its TS store in 85-21 with the TS migration system (D-06);
  * the file stays on disk (D-07) and its row stays so the table still records that Rust never opens it
@@ -117,7 +118,13 @@ const ACCOUNT_CONFIG_DIRS = new Set([
  * stay cache rows and keep their `tsNames`. Each later 86 delete (86-24) adds its store here.
  */
 const EXTRA_ROWS: Omit<Row, 'family' | 'chain'>[] = [
-  ...['steam_update_prompt_ack', 'steam_engine_notices'].map((name) => ({
+  // 90.2-25: `steam_pending_adoption` lost its TS store with the Mac Steam adoption TS (the watch list is Rust's,
+  // gamelib-steamlaunch `adoption`); its row stays here for the Rust host, user-state as before.
+  ...[
+    'steam_update_prompt_ack',
+    'steam_engine_notices',
+    'steam_pending_adoption'
+  ].map((name) => ({
     key: `store_cache/${name}`,
     dir: 'store_cache',
     name,
@@ -147,6 +154,33 @@ const EXTRA_ROWS: Omit<Row, 'family' | 'chain'>[] = [
     dotPaths: true,
     flavour: 'store'
   },
+  // 94-30 (D-24, D-29 row 5): the ten TS `store_cache/humble_*` mirrors are deleted with `src/backend/humble/`; the Rust
+  // `gamelib-humble` owner still opens every file (the library, the sync state, the reveal, ownership override, gift,
+  // audit, local-redeemed, notified-expiration and settle-declined records, and the public Steam app id cache), so the
+  // rows live here with the kinds unchanged. `humble_store/config` keeps its TS registration (`humbleConfigStore`, 92).
+  ...(
+    [
+      ['humble_audit', 'user-state'],
+      ['humble_gifted_at', 'user-state'],
+      ['humble_library', 'user-state'],
+      ['humble_local_redeemed', 'user-state'],
+      ['humble_notified_expiration', 'user-state'],
+      ['humble_ownership_override', 'user-state'],
+      ['humble_revealed', 'user-state'],
+      ['humble_settle_declined', 'user-state'],
+      ['humble_steam_appid', 'cache'],
+      ['humble_sync', 'cache']
+    ] as const
+  ).map(([name, kind]) => ({
+    key: `store_cache/${name}`,
+    dir: 'store_cache',
+    name,
+    tsNames: [name],
+    kind,
+    tokenBearing: false,
+    dotPaths: true,
+    flavour: 'store' as const
+  })),
   // 87-37 (D-29 row 5): the TS wine manager mirror is deleted; the Rust `gamelib-wine` manager still owns the
   // `wine-downloader-info` cache (key `wine-releases`) and the renderer's release read resolves it through ts_names,
   // so the row lives here with the cache kind unchanged.
@@ -186,6 +220,29 @@ const EXTRA_ROWS: Omit<Row, 'family' | 'chain'>[] = [
     dotPaths: true,
     flavour: 'store' as const
   })),
+  // 89-20 (D-28, D-29 row 5): the TS `steam_library` and `steam_sync` store mirrors are deleted; the Rust `gamelib-steamlib`
+  // owner still persists both files (the library with its v3 chain, the Refresh stamp), and the sidecar reads the library
+  // through the D-01 mirror, so the rows live here with the kinds unchanged.
+  {
+    key: 'store_cache/steam_library',
+    dir: 'store_cache',
+    name: 'steam_library',
+    tsNames: ['steam_library'],
+    kind: 'user-state',
+    tokenBearing: false,
+    dotPaths: true,
+    flavour: 'store'
+  },
+  {
+    key: 'store_cache/steam_sync',
+    dir: 'store_cache',
+    name: 'steam_sync',
+    tsNames: ['steam_sync'],
+    kind: 'cache',
+    tokenBearing: false,
+    dotPaths: true,
+    flavour: 'store'
+  },
   ...['itad_prices', 'itad_steam_gids'].map((name) => ({
     key: `store_cache/${name}`,
     dir: 'store_cache',

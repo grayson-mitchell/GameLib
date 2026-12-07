@@ -642,7 +642,7 @@ pub(crate) fn store_embed_state() -> &'static Mutex<StoreEmbedState> {
 }
 
 /// Parse `store_embed_open`'s `{ url, x, y, w, h, storeKey }` args. Extracted pure-parse, same
-/// discipline as `reveal_post_args`/`clear_storage_args` above: the decision is testable without
+/// discipline as `clear_storage_args` above: the decision is testable without
 /// a window. `storeKey` (Phase 50 Plan 01) is read with the same `.and_then(...).ok_or_else(...)`
 /// chain as every other field here -- required, never defaulted -- so `store_embed_open` always
 /// knows which store is opening and can route macOS's Epic key to `macos_epic_embed::open`

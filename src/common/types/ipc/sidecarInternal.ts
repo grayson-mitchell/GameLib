@@ -2,7 +2,7 @@
  * Schemas for channels no `<Domain>` file declares (Phase 67, plan 18; RESEARCH open question 2).
  *
  * These are shell-originated (`health`, `trayResolveRunner`, `shellWindowFocused`,
- * `handleProtocolUrl`, the depot and steam-poll callbacks, `storeMirrorEvent`), and the
+ * `handleProtocolUrl`, the steam-poll callbacks, `storeMirrorEvent`), and the
  * DEV-ONLY `devSweepEpicCookieDomain` (deliberately not on the preload surface; see
  * devEpicCookieSweepRegistration.ts). They are NOT part of the `ipc/index.ts` umbrella types, so
  * they never appear on `window.api`. The map names carry no Sync/Async suffix so the census
@@ -14,146 +14,8 @@
  */
 import { z } from 'zod'
 
+import { steamGameInfoSchema } from './gameInfoSchema'
 import { nonEmptyString } from './schemaTypes'
-
-// Phase 73 (73-11): the Rust depot job calls back into Node. Every id is a decimal string
-// (64-bit ids never cross as JS numbers); every payload is a single strict object.
-const numericId = z.string().regex(/^\d+$/).max(20)
-const jobId = nonEmptyString(64)
-const count = z.number().nonnegative().finite()
-
-const depotCdnTokenRequest = z.strictObject({
-  jobId,
-  appId: numericId,
-  depotId: numericId,
-  host: nonEmptyString(253),
-  force: z.boolean()
-})
-
-const depotManifestRequestCodeRequest = z.strictObject({
-  jobId,
-  appId: numericId,
-  depotId: numericId,
-  manifestId: numericId
-})
-
-const depotJobEvent = z.discriminatedUnion('kind', [
-  z.strictObject({
-    jobId,
-    seq: count,
-    kind: z.literal('planned'),
-    totalBytes: count,
-    totalFiles: count,
-    depots: z
-      .array(
-        z.strictObject({ depotId: numericId, gid: numericId, size: count })
-      )
-      .max(512)
-  }),
-  z.strictObject({
-    jobId,
-    seq: count,
-    kind: z.literal('progress'),
-    doneBytes: count,
-    netBytes: count,
-    totalBytes: count,
-    filesDone: count,
-    filesTotal: count,
-    host: z.string().max(253).nullable(),
-    elapsedMs: count
-  }),
-  z.strictObject({
-    jobId,
-    seq: count,
-    kind: z.literal('warning'),
-    message: nonEmptyString(512),
-    count
-  }),
-  z.strictObject({
-    jobId,
-    seq: count,
-    kind: z.literal('hostSummary'),
-    hosts: z
-      .array(
-        z.strictObject({
-          host: z.string().max(253),
-          bytes: count,
-          chunks: count,
-          failures: count
-        })
-      )
-      .max(256)
-  }),
-  // Phase 74: Rust JobEventBody::Stage (delta_planning / delta_committing); keep in lockstep with RustJobEvent.
-  z.strictObject({
-    jobId,
-    seq: count,
-    kind: z.literal('stage'),
-    stage: z.enum(['delta_planning', 'delta_committing'])
-  })
-])
-
-// Phase 80 (80-11): the Rust steampoll state events (gamelib-steampoll events.rs). Every event
-// carries the full resulting state and a monotonic seq; keep in lockstep with `StateEvent`.
-// 80-REVIEW C-WR-08: the bounds match what Rust can actually emit, not what a well-formed ACF
-// holds. `sizeOnDisk` and `buildid` are raw ACF strings Rust passes through unvalidated (an empty
-// or non-numeric SizeOnDisk is possible), and `installPath` is a steamapps dir joined with the
-// raw installdir. An event this schema rejects is re-sent by the shell every 10 s for the rest of
-// the session, so it must not be stricter than its producer. The handler sanitises the values.
-// steamPollStateEventParity.test.ts parses the crate's serialised fixture of every variant.
-const pollSource = z.enum(['native', 'bottle', 'bridge'])
-const pollBuildId = z.string().max(256).nullable().optional()
-const pollSizeOnDisk = z.string().max(256)
-const pollInstallPath = nonEmptyString(65536)
-const pollBase = { appId: numericId, seq: count }
-
-const steamPollStateEvent = z.discriminatedUnion('kind', [
-  z.strictObject({
-    ...pollBase,
-    kind: z.literal('installed'),
-    source: pollSource,
-    installPath: pollInstallPath,
-    sizeOnDisk: pollSizeOnDisk,
-    buildid: pollBuildId
-  }),
-  z.strictObject({ ...pollBase, kind: z.literal('installIncomplete') }),
-  z.strictObject({
-    ...pollBase,
-    kind: z.literal('updateDone'),
-    completed: z.boolean()
-  }),
-  z.strictObject({
-    ...pollBase,
-    kind: z.literal('uninstalled'),
-    source: pollSource,
-    survivor: z
-      .strictObject({
-        source: pollSource,
-        installPath: pollInstallPath,
-        sizeOnDisk: pollSizeOnDisk,
-        buildid: pollBuildId
-      })
-      .nullable()
-  }),
-  z.strictObject({ ...pollBase, kind: z.literal('bridgeUninstalled') }),
-  z.strictObject({
-    ...pollBase,
-    kind: z.literal('forcedWindowsViaBottleCleared')
-  }),
-  z.strictObject({
-    ...pollBase,
-    kind: z.literal('macArchVerdict'),
-    verdict: z.enum(['32', '64'])
-  }),
-  // Phase 81 D-07: Steam adopted (or has not adopted) a GameLib-written install. `signedIn` is
-  // the latest signed-in reading, null when unknown.
-  z.strictObject({
-    ...pollBase,
-    kind: z.literal('adoptionState'),
-    adopted: z.boolean(),
-    signedIn: z.boolean().nullable()
-  })
-])
 
 // Phase 85 (FND-06): what the shell tells the sidecar's mirror about a Rust-owned store, in the
 // host's rev order. Keep in lockstep with `store_dispatch.rs` (`reply`, `mirror_event_for`).
@@ -226,6 +88,140 @@ const engineSelectionWire = z.discriminatedUnion('kind', [
 const engineSelectionChanged = z.strictObject({
   key: nonEmptyString(256),
   selection: engineSelectionWire.nullable()
+})
+
+// Phase 89 (89-15, D-01, D-02): what Rust's Steam library owner tells the sidecar's read-only mirror. Keep in lockstep with
+// `gamelib-steamlib` `mirror.rs` (`MirrorFrame::to_value`, `Snapshot::to_value`) and `updates.rs` (`UpdateState`). A
+// `steamLibraryChanged` frame is one owner `rev`: `upserts` are whole entries (the strict Steam GameInfo schema, at most
+// 20000 as one Refresh can carry), `removed` are appIds, `bridgeFailed` is the whole set when it changed and `updates` a
+// list of `{ appId, state }` where a null state drops the app's. Every array is bounded so one frame cannot be oversized.
+const steamLibraryMax = 20000
+const steamLibraryAppId = z.string().regex(/^\d{1,10}$/)
+const steamLibraryRev = z
+  .number()
+  .int()
+  .nonnegative()
+  .max(Number.MAX_SAFE_INTEGER)
+const steamLibraryCount = z
+  .number()
+  .int()
+  .nonnegative()
+  .max(Number.MAX_SAFE_INTEGER)
+export const steamUpdateState = z.strictObject({
+  appId: steamLibraryAppId,
+  kind: z.enum(['bridge', 'registered']),
+  state: z.enum(['stale', 'current', 'unknown']),
+  installedBuild: z.string().max(256),
+  targetBuild: z.string().max(256).optional(),
+  branch: z.string().max(256),
+  reason: z
+    .enum([
+      'branch-unresolved',
+      'pics-timeout',
+      'pics-failed',
+      'acf-unreadable'
+    ])
+    .optional(),
+  checkedAt: steamLibraryCount,
+  pending: z
+    .strictObject({
+      bytesToDownload: steamLibraryCount,
+      bytesDownloaded: steamLibraryCount,
+      scheduledAutoUpdate: steamLibraryCount
+    })
+    .optional(),
+  estimate: z
+    .strictObject({
+      targetBuild: z.string().max(256),
+      downloadBytes: steamLibraryCount,
+      peakBytes: steamLibraryCount,
+      oldManifestAvailable: z.boolean(),
+      computedAt: steamLibraryCount
+    })
+    .optional()
+})
+const steamLibraryChanged = z.strictObject({
+  rev: steamLibraryRev,
+  full: z.boolean(),
+  upserts: z.array(steamGameInfoSchema).max(steamLibraryMax),
+  removed: z.array(steamLibraryAppId).max(steamLibraryMax),
+  syncedAt: steamLibraryCount.optional(),
+  bridgeFailed: z.array(steamLibraryAppId).max(steamLibraryMax).optional(),
+  updates: z
+    .array(
+      z.strictObject({
+        appId: steamLibraryAppId,
+        state: steamUpdateState.nullable()
+      })
+    )
+    .max(steamLibraryMax)
+    .optional()
+})
+// Phase 89 (89-15, D-27): the one-way frame the Rust steam poll sink sends the sidecar for the state that stays TS-side
+// (the i386 recovery prompt). No ack and no reply: the owner has already applied the state, so a frame lost or dropped
+// here costs a prompt, never a state. Keep in lockstep with `gamelib-steamlib` `mac_arch.rs` (`MAC_ARCH_VERDICT_FRAME`).
+// The adoption reading (`ADOPTION_STATE_FRAME`) is handled in process by Rust's steamlaunch slice since 90.2-25.
+const steamMacArchVerdict = z.strictObject({
+  appId: steamLibraryAppId,
+  verdict: z.enum(['32', '64'])
+})
+// Phase 90 (90-14, P-10): a Steam sign-in change, sent by the Rust Steam services (`gamelib-steamsvc`'s `SignInSink`, through
+// the shell's `ShellSignInSink`), ack-less, labels only: no token, account name or SteamID. The sign-in probe owner is TS
+// until 94, so a listener applies it (`noteSignInSucceeded`, `noteSignedOut`, `applySignInVerdict`). A `verdict` carries its
+// outcome and the others carry none. Keep in lockstep with `steamsvc_dispatch.rs` (`SIGN_IN_FRAME`, `sign_in_payload`).
+const steamSignInChanged = z
+  .strictObject({
+    kind: z.enum(['signedIn', 'signedOut', 'verdict']),
+    outcome: z.enum(['healthy', 'expired', 'unknown']).optional()
+  })
+  .refine(
+    ({ kind, outcome }) => (kind === 'verdict') === (outcome !== undefined),
+    'a verdict carries an outcome, and no other kind does'
+  )
+// Phase 94 (94-28, D-24): the Humble sign-in frame, sent by the Rust sign-in owner (`gamelib-humble`'s `user::sign_in`,
+// `frame_args`), ack-less, flags and labels only: no cookie, username or key. `note` names a completed sign-in or a
+// disconnect (the TypeScript's `noteSignInSucceeded` and `noteSignedOut`) and is null for a state change that is neither.
+// Keep in lockstep with `sign_in.rs` (`SIGN_IN_FRAME_CHANNEL`, `frame_args`, `SignInNote::word`).
+const humbleSignInChangedFrame = z.strictObject({
+  isLoggedIn: z.boolean(),
+  note: z.enum(['signedIn', 'signedOut']).nullable()
+})
+// Phase 90.1 (90.1-20, Headline 4, Pitfall 1): one progress payload of a Rust Steam install (`gamelib-steaminstall`'s
+// `ProgressMapper`, through the shell's `ShellFrontend::bus`), ack-less and ordered. The sidecar re-emits it on its event
+// bus so the download manager's stall watchdog (`withStallTimeout`, `progressUpdate-<appName>`) re-arms during a Rust
+// install; without it every install longer than the no-progress window is aborted. Labels and counts only: the event
+// names the game's numeric app id and the payload is the mapper's bounded `GameStatus` progress shape, with the event
+// and the payload naming the same game. Keep in lockstep with `progress.rs` (`ProgressMapper::on_progress`) and
+// `steaminstall_dispatch.rs` (`PROGRESS_FRAME`, `progress_frame_payload`).
+const steamInstallProgressSpeed = z.number().finite().nonnegative().max(1e9)
+const steamInstallProgressPayload = z.strictObject({
+  appName: steamLibraryAppId,
+  runner: z.literal('steam'),
+  status: z.enum(['installing', 'repairing']),
+  progress: z.strictObject({
+    percent: z.number().finite().min(0).max(100),
+    bytes: z.string().max(64),
+    eta: z.string().max(64),
+    downSpeed: steamInstallProgressSpeed,
+    diskSpeed: steamInstallProgressSpeed
+  })
+})
+const steamInstallProgress = z
+  .strictObject({
+    event: z.string().regex(/^progressUpdate-[0-9]{1,10}$/),
+    payload: steamInstallProgressPayload
+  })
+  .refine(
+    ({ event, payload }) => event === `progressUpdate-${payload.appName}`,
+    'the event and the payload name the same game'
+  )
+/** The answer to `steamlib_snapshot`, validated by the boot pull before the mirror takes it. */
+export const steamLibrarySnapshotReply = z.strictObject({
+  rev: steamLibraryRev,
+  games: z.array(steamGameInfoSchema).max(steamLibraryMax),
+  syncedAt: steamLibraryCount.nullable(),
+  bridgeFailed: z.array(steamLibraryAppId).max(steamLibraryMax),
+  updates: z.array(steamUpdateState).max(steamLibraryMax)
 })
 
 // Phase 87 (87-54, D-17): a Steam bridge launch's deadline passed in Rust with no game process seen; the sidecar's
@@ -421,11 +417,6 @@ export const sidecarInternalInvokeArgs = {
   trayResolveRunner: z.tuple([nonEmptyString(256)]),
   // The `gamelib://` prefix check stays in bootstrap.ts (D-05).
   handleProtocolUrl: z.tuple([nonEmptyString(8192)]),
-  // Shell-originated: the Rust depot job asks Node for a CDN token / manifest request code.
-  depotCdnToken: z.tuple([depotCdnTokenRequest]),
-  depotManifestRequestCode: z.tuple([depotManifestRequestCodeRequest]),
-  // Shell-originated: the Rust steam poll tells Node about sidecar-owned state changes (D-02).
-  steamPollStateEvent: z.tuple([steamPollStateEvent]),
   // Shell-originated: the Rust launch crate asks a TS manager for a game's title, to remove a game (88.2-18, 88.2-20, D-26) or
   // one of the funnel's eight hook ops (88.3-06, 88.3-08).
   launchManagerCall
@@ -433,12 +424,21 @@ export const sidecarInternalInvokeArgs = {
 
 export const sidecarInternalSendArgs = {
   shellWindowFocused: noArgs,
-  // Shell-originated: Rust depot job progress events.
-  depotJobEvent: z.tuple([depotJobEvent]),
   // Shell-originated: the answer to one sidecar store frame (Phase 85).
   storeMirrorEvent: z.tuple([storeMirrorEvent]),
   // Shell-originated: Rust's engine registry changed by itself (87-42). Never renderer-reachable.
   engineSelectionChanged: z.tuple([engineSelectionChanged]),
+  // Shell-originated: one rev of Rust's Steam library owner, for the sidecar's read-only mirror (89-15). Never renderer-reachable.
+  steamLibraryChanged: z.tuple([steamLibraryChanged]),
+  // Shell-originated, ack-less (89-15, D-27): the Mach-O arch verdict. Never renderer-reachable.
+  steamMacArchVerdict: z.tuple([steamMacArchVerdict]),
+  // Shell-originated, ack-less (90-14, P-10): a Steam sign-in change from the Rust services. Never renderer-reachable.
+  steamSignInChanged: z.tuple([steamSignInChanged]),
+  // Shell-originated, ack-less (94-28, D-24): the Humble sign-in state changed in Rust. Never renderer-reachable.
+  humbleSignInChanged: z.tuple([humbleSignInChangedFrame]),
+  // Shell-originated, ack-less, ordered (90.1-20, Pitfall 1): a Rust Steam install's progress, re-emitted on the sidecar
+  // bus for the stall watchdog. Never renderer-reachable.
+  steamInstallProgress: z.tuple([steamInstallProgress]),
   // Shell-originated: a Steam bridge launch's deadline fired in Rust (87-54). Never renderer-reachable.
   engineDeadlineFired: z.tuple([engineDeadlineFired]),
   // Shell-originated: a runner call's output chunk and its child's spawn (88.2-15). Never renderer-reachable.
@@ -455,21 +455,19 @@ export const sidecarInternalCallers = {
   trayResolveRunner: 'shell',
   handleProtocolUrl: 'shell',
   shellWindowFocused: 'shell',
-  depotCdnToken: 'shell',
-  depotManifestRequestCode: 'shell',
-  depotJobEvent: 'shell',
   storeMirrorEvent: 'shell',
-  steamPollStateEvent: 'shell',
   launchManagerCall: 'shell',
   engineSelectionChanged: 'shell',
+  steamLibraryChanged: 'shell',
+  steamMacArchVerdict: 'shell',
+  steamSignInChanged: 'shell',
+  humbleSignInChanged: 'shell',
+  steamInstallProgress: 'shell',
   engineDeadlineFired: 'shell',
   runnerOutput: 'shell',
   runnerSpawned: 'shell',
   legendaryProgress: 'shell'
 } as const
-
-/** One Rust steampoll state event, as validated off the wire. */
-export type SteamPollStateEvent = z.infer<typeof steamPollStateEvent>
 
 /** One `runnerOutput` frame, as validated off the wire. */
 export type RunnerOutputFrame = z.infer<typeof runnerOutputFrame>

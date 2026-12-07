@@ -1,0 +1,5 @@
+{
+  "update_estimate--estimate-sign-in-unavailable": "90.3-02 (todo 18). A refused signed-in acquire answers the keyed copy gamelib:steam.update.estimateSignIn (\"Sign in to Steam to see the size of this update.\") instead of the recorded English sentence that printed the session policy's refusal word in brackets. The refusal word is logged, never shown. The four sign-in words (not-signed-in, token-absent, token-unreadable, logon-rejected) share this copy; client-not-ready, shutting-down and any unknown word answer gamelib:steam.update.estimateNotReady. The golden test compares the rendered default of the recorded key.",
+  "update_estimate--info-compute-size-error": "90.3-02 (todo 18). The same refusal reaches the update dialog as sizeError: now the keyed copy gamelib:steam.update.estimateSignIn instead of the recorded English sentence that printed the refusal word.",
+  "update_estimate--estimate-timeout": "90.3-02 (todo 18). The 60 s timeout answers the keyed copy gamelib:steam.update.estimateTimedOut with seconds 60 (\"Checking the update size took longer than 60 seconds, so it was stopped.\") instead of the recorded terse English sentence."
+}

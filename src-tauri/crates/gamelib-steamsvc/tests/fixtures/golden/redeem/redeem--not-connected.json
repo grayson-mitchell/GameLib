@@ -1,0 +1,49 @@
+{
+  "family": "redeem",
+  "case": "redeem--not-connected",
+  "tag": "redeem-errors",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "isLoggedIn": false,
+      "__internal__": {
+        "gamelib": {
+          "schemaVersion": 1
+        }
+      }
+    },
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "redeemSteamKey",
+      "input": {
+        "store": "steam",
+        "key": "AAAAA-BBBBB-CCCCC"
+      },
+      "result": {
+        "validated": true,
+        "answer": {
+          "store": "steam",
+          "outcome": "error",
+          "message": "not-connected"
+        },
+        "keyFreeLogs": true
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": {
+        "isLoggedIn": false,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        }
+      },
+      "atMs": 0
+    }
+  ]
+}

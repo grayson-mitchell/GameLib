@@ -28,7 +28,8 @@
 //!
 //! 88.1-14 (D-28): the context carries a dialog source, [`ShellDialogs`], the same native message box
 //! `dialog_message` shows, so `checkWineBeforeLaunch` asks its question from Rust. A dismissal is `None`, never
-//! index 0 (CR-04).
+//! index 0 (CR-04). The box is shown on a thread of its own, so the op awaits a future and a quit with the question
+//! open ends the op at once.
 
 use super::*;
 
@@ -44,28 +45,59 @@ pub(crate) fn launch_ctx() -> Option<&'static Arc<LaunchCtx>> {
     LAUNCH_CTX.get()
 }
 
+/// The name of the thread each launch question's native box is shown and awaited on (never the shared blocking
+/// pool: the user may take as long as they like to answer, and a pool worker held that long is one the rest of
+/// the shell needs; and dropping a runtime waits without limit for its blocking tasks).
+const DIALOG_THREAD_NAME: &str = "launch-dialog";
+
 /// The prepare steps' modal over the shell's native message box: the same box `dialog_message` builds
 /// ([`dialogs::rpc_dialog_message`]: two labels are an `OkCancelCustom`, built and shown on the main thread and
-/// awaited on a spawned one). The call blocks the worker thread that runs the op until the user answers, as the
-/// `dialog_message` arm blocks its own. A dismissal, a failure to show it and any answer that is not a button index
-/// are all `None` (CR-04, T-88.1-34): a failed dialog is never read as "Yes".
+/// awaited on the calling one). The call is awaited on a `launch-dialog` thread of its own ([`ask_on_own_thread`]),
+/// and the op awaits a future, so `guarded` and the funnel's launch task still poll their shutdown `select!` while
+/// the question is open (88.1-REVIEW WR-04). A thread still waiting for an answer at exit holds no registrant and
+/// ends with the process. A dismissal, a failure to show it, a thread that would not start or ended without
+/// answering, and any answer that is not a button index are all `None` (CR-04, T-88.1-34): a failed dialog is
+/// never read as "Yes".
 struct ShellDialogs {
     app: AppHandle,
 }
 
 impl LaunchDialogs for ShellDialogs {
-    fn ask(&self, title: &str, message: &str, buttons: &[String]) -> Option<usize> {
-        let answer = dialogs::rpc_dialog_message(
-            &[serde_json::json!({ "title": title, "message": message, "buttons": buttons })],
-            &self.app,
-        )
-        .ok()?;
-        // A dismissal is `null`; a click is the button's index, which must be one of the labels shown.
-        answer
-            .as_u64()
-            .map(|index| index as usize)
-            .filter(|index| *index < buttons.len())
+    fn ask(
+        &self,
+        title: &str,
+        message: &str,
+        buttons: &[String],
+    ) -> gamelib_core::process::BoxFuture<Option<usize>> {
+        let app = self.app.clone();
+        let argument =
+            serde_json::json!({ "title": title, "message": message, "buttons": buttons });
+        let shown = buttons.len();
+        ask_on_own_thread(move || {
+            let answer = dialogs::rpc_dialog_message(&[argument], &app).ok()?;
+            // A dismissal is `null`; a click is the button's index, which must be one of the labels shown.
+            answer
+                .as_u64()
+                .map(|index| index as usize)
+                .filter(|index| *index < shown)
+        })
     }
+}
+
+/// Runs `show` (the native box, which waits for the user) on a thread named [`DIALOG_THREAD_NAME`] and answers
+/// what it answers through a one-shot slot, so the caller is never parked. A thread that would not start, and one
+/// that ended without answering (a panic), answer `None`: a failed dialog is never read as "Yes".
+fn ask_on_own_thread(
+    show: impl FnOnce() -> Option<usize> + Send + 'static,
+) -> gamelib_core::process::BoxFuture<Option<usize>> {
+    let (tx, rx) = hook_slot::<Option<usize>>();
+    let spawned = thread::Builder::new()
+        .name(DIALOG_THREAD_NAME.into())
+        .spawn(move || tx.send(show()));
+    if spawned.is_err() {
+        return Box::pin(std::future::ready(None));
+    }
+    Box::pin(async move { rx.await.flatten() })
 }
 
 /// The Rust-to-sidecar invoke channel the TS managers answer (88.2-18, D-26). Called as `[op, payload]`: 88.2's
@@ -684,8 +716,9 @@ fn known_fix_env_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Va
 }
 
 /// The `launch_known_fix_env` `rustInvoke` arm (the managers' `getKnownFixesEnvVariables` shim, 88.1-07): the
-/// game's tier-1 `envVariables` as the file holds them, `{}` when there is none. A disk read, so the sidecar keeps
-/// it inside the 60 s `RUST_INVOKE_TIMEOUT_MS`.
+/// game's tier-1 `envVariables` as an object of string values (numbers and booleans as their `String()` text, anything
+/// else dropped with a warning), `{}` when there is none (quick 261129-cn8). A disk read, so the sidecar keeps it
+/// inside the 60 s `RUST_INVOKE_TIMEOUT_MS`.
 pub(crate) fn rpc_launch_known_fix_env(args: &[Value]) -> Result<Value, String> {
     known_fix_env_over(launch_ctx(), args)
 }
@@ -1035,15 +1068,16 @@ fn flight_begin_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Val
 }
 
 /// The `launch_flight_begin` `rustInvoke` arm (88.3-11, D-04, D-19): a leader outside the Rust funnel (the TS Steam dispatch until
-/// 90.2) asks to lead `<runner>:<appName>` in the one single-flight table. It answers `{ lead: <flightId> }` or `{ join: true }`. A
+/// 90.2) asks to lead `<runner>:<appName>` in the one single-flight table. It answers `{ lead: <flightId> }` or `{ join: <joinId> }`. A
 /// lookup under one lock, so the sidecar keeps it inside the 60 s `RUST_INVOKE_TIMEOUT_MS`. There is no sidecar fallback: before
 /// [`install`] the answer is `launch_flight_begin:not-ready`.
 pub(crate) fn rpc_launch_flight_begin(args: &[Value]) -> Result<Value, String> {
     flight_begin_over(launch_ctx(), args)
 }
 
-/// The body of the `launch_flight_wait` arm over a given context: the generated decode and an arity check first (the fixed
-/// `<op>:bad-args` literal), then the crate, which waits for the leader of the key on the context's shutdown token (the shell's own).
+/// The body of the `launch_flight_wait` arm over a given context: the generated decode (`[{ joinId }]`) and an arity check first
+/// (the fixed `<op>:bad-args` literal), then the crate, which waits for the flight the named join belongs to on the context's
+/// shutdown token (the shell's own).
 fn flight_wait_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Value, String> {
     LaunchFlightWaitArgs::from_args(args)?;
     if args.len() != 1 {
@@ -1052,9 +1086,10 @@ fn flight_wait_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Valu
     rpc_launch_op(ctx, "launch_flight_wait", args)
 }
 
-/// The `launch_flight_wait` `rustInvoke` arm (88.3-11, D-04, D-19): the joiner half. It waits for the leader of the key, a Rust
-/// funnel launch or a sidecar leader, and answers the leader's settled value, or the word `abandoned` when the leader ended without
-/// one or was released at sidecar EOF. It waits on the dispatcher's worker thread for this one request (never the reply thread)
+/// The `launch_flight_wait` `rustInvoke` arm (88.3-11, D-04, D-19): the joiner half. It takes the join id a `launch_flight_begin`
+/// answered (88.3 WR-13), waits for the leader of the flight that begin joined, a Rust funnel launch or a sidecar leader, and
+/// answers the leader's settled value, or the word `abandoned` when the leader ended without one, was released at sidecar EOF or the
+/// id holds no join. It waits on the dispatcher's worker thread for this one request (never the reply thread)
 /// for the whole dispatch of the leader, so the sidecar lists the channel as unbounded (`UNBOUNDED_RUST_CHANNELS`); the crate's
 /// `guarded` registrant, the leader's settle, [`release_sidecar_flights`] and the shutdown token end it.
 pub(crate) fn rpc_launch_flight_wait(args: &[Value]) -> Result<Value, String> {
@@ -1163,7 +1198,8 @@ fn window_raise_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Val
 
 /// The `launch_window_raise` `rustInvoke` arm (88.3-13, D-19, D-21): brings a Wine game's window to the front on macOS. The raise
 /// runs `osascript` as a Helper through the context's spawn seam, at most 12 attempts 1.5 s apart and one 2.5 s settle re-raise
-/// (about 21 s), so the sidecar keeps it inside the 60 s `RUST_INVOKE_TIMEOUT_MS`; the app shutdown ends it. It answers `null`, and a
+/// (about 21 s without a prompt; the `osascript` itself has no limit, since a first run waits on the Automation consent
+/// prompt), so the sidecar lists the channel as unbounded (`UNBOUNDED_RUST_CHANNELS`); the app shutdown ends it. It answers `null`, and a
 /// failed `osascript` is a warning line, never an error. There is no sidecar fallback: before [`install`] the answer is
 /// `launch_window_raise:not-ready`.
 pub(crate) fn rpc_launch_window_raise(args: &[Value]) -> Result<Value, String> {
@@ -1339,6 +1375,22 @@ fn games_running_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Va
 /// check reads. A registry read, so the sidecar keeps it inside the 60 s `RUST_INVOKE_TIMEOUT_MS`.
 pub(crate) fn rpc_launch_games_running(args: &[Value]) -> Result<Value, String> {
     games_running_over(launch_ctx(), args)
+}
+
+/// The body of the `launch_games_list` arm over a given context: no argument, then the crate's registry read.
+fn games_list_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Value, String> {
+    LaunchGamesListArgs::from_args(args)?;
+    if !args.is_empty() {
+        return Err("launch_games_list:bad-args".to_string());
+    }
+    rpc_launch_op(ctx, "launch_games_list", args)
+}
+
+/// The `launch_games_list` `rustInvoke` arm (quick 261204-l6w): the running games as `[{ runner, key }]`, the names the quit
+/// dialog reads, and nothing else of a run. A registry read under one lock, so the sidecar keeps it inside the 60 s
+/// `RUST_INVOKE_TIMEOUT_MS`.
+pub(crate) fn rpc_launch_games_list(args: &[Value]) -> Result<Value, String> {
+    games_list_over(launch_ctx(), args)
 }
 
 /// The body of the `launch_ask_force_uninstall` arm over a given context: the generated decode (`[{ runner, appName }]`, the
@@ -2066,7 +2118,9 @@ mod tests {
         assert!(ctx.dialogs.is_none());
         let buttons = ["YES".to_string(), "NO".to_string()];
         assert_eq!(
-            gamelib_launch::prepare::dialogs::ask(&ctx, "title", "message", &buttons),
+            block_on(gamelib_launch::prepare::dialogs::ask(
+                &ctx, "title", "message", &buttons
+            )),
             None
         );
     }
@@ -2450,6 +2504,10 @@ mod tests {
             games_running_over(None, &[]),
             Err("launch_games_running:not-ready".to_string())
         );
+        assert_eq!(
+            games_list_over(None, &[]),
+            Err("launch_games_list:not-ready".to_string())
+        );
 
         let mut stray_timeout = spawn_async_args("true");
         stray_timeout["timeoutMs"] = json!(secret);
@@ -2503,13 +2561,16 @@ mod tests {
             assert_eq!(err, "launch_tracked_kill:bad-args");
             assert!(!err.contains(secret));
         }
-        // The two queries take nothing: anything sent is the fixed literal, before and after the install.
+        // The three queries take nothing: anything sent is the fixed literal, before and after the install.
         for args in [vec![json!(secret)], vec![json!({}), json!(1)]] {
             for ctx in [None, Some(&ctx)] {
                 let err = tracked_kill_all_over(ctx, &args).unwrap_err();
                 assert_eq!(err, "launch_tracked_kill_all:bad-args");
                 let err = games_running_over(ctx, &args).unwrap_err();
                 assert_eq!(err, "launch_games_running:bad-args");
+                assert!(!err.contains(secret));
+                let err = games_list_over(ctx, &args).unwrap_err();
+                assert_eq!(err, "launch_games_list:bad-args");
                 assert!(!err.contains(secret));
             }
         }
@@ -2520,6 +2581,7 @@ mod tests {
         let home = FakeHome::new("launch-shell-");
         let ctx = ctx_over(&home);
         assert_eq!(games_running_over(Some(&ctx), &[]), Ok(json!(false)));
+        assert_eq!(games_list_over(Some(&ctx), &[]), Ok(json!([])));
         assert_eq!(tracked_kill_all_over(Some(&ctx), &[]), Ok(json!(0)));
         assert_eq!(tracked_kill_over(Some(&ctx), &[json!({})]), Ok(json!(0)));
         assert_eq!(
@@ -2634,6 +2696,7 @@ mod tests {
         wait_for_markers(&markers);
         // The helper runs are not games.
         assert_eq!(games_running_over(Some(&ctx), &[]), Ok(json!(false)));
+        assert_eq!(games_list_over(Some(&ctx), &[]), Ok(json!([])));
 
         // A filter that names nothing registered ends nothing.
         assert_eq!(
@@ -2690,6 +2753,41 @@ mod tests {
             }
             thread::park_timeout(Duration::from_millis(50));
         }
+    }
+
+    #[test]
+    fn a_launch_dialog_is_shown_on_a_thread_of_its_own_and_never_blocks_the_caller() {
+        let (name_tx, name_rx) = std::sync::mpsc::channel::<Option<String>>();
+        let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+        let future = ask_on_own_thread(move || {
+            name_tx
+                .send(thread::current().name().map(str::to_string))
+                .ok();
+            // A closure run inline on the caller would answer `Some(9)` here, after the timeout.
+            match release_rx.recv_timeout(Duration::from_secs(10)) {
+                Ok(()) => Some(0),
+                Err(_) => Some(9),
+            }
+        });
+        // The caller got its future back while the box is still waiting for an answer.
+        let name = name_rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the dialog closure never ran");
+        assert_eq!(name.as_deref(), Some(DIALOG_THREAD_NAME));
+        assert_ne!(
+            name.as_deref(),
+            thread::current().name(),
+            "the box was shown on the caller's thread"
+        );
+        release_tx.send(()).unwrap();
+        assert_eq!(block_on(future), Some(0));
+    }
+
+    #[test]
+    fn a_launch_dialog_thread_that_ends_without_answering_is_a_dismissal() {
+        // A box that could not be shown (here a panic on its thread) is never read as "Yes".
+        let answer = block_on(ask_on_own_thread(|| panic!("the box could not be shown")));
+        assert_eq!(answer, None);
     }
 
     /// What a scripted invoke saw: the channel, its arguments and the name of the thread it ran on.
@@ -2935,10 +3033,15 @@ mod tests {
 
     #[cfg(unix)]
     impl LaunchDialogs for YesDialogs {
-        fn ask(&self, title: &str, _message: &str, buttons: &[String]) -> Option<usize> {
+        fn ask(
+            &self,
+            title: &str,
+            _message: &str,
+            buttons: &[String],
+        ) -> gamelib_core::process::BoxFuture<Option<usize>> {
             self.0.lock().unwrap().push(title.to_string());
             assert_eq!(buttons.len(), 2);
-            Some(1)
+            Box::pin(std::future::ready(Some(1)))
         }
     }
 
@@ -3489,8 +3592,6 @@ mod tests {
         assert_eq!(shell.matches("shell_log(\"launch funnel: ").count(), 3);
     }
 
-    type FlightOver = fn(Option<&Arc<LaunchCtx>>, &[Value]) -> Result<Value, String>;
-
     fn flight_key() -> Value {
         json!({ "runner": "steam", "appName": "480" })
     }
@@ -3507,10 +3608,8 @@ mod tests {
         assert_eq!(id.len(), 32);
         assert_eq!(ctx.flights.len(), 1);
         // A second caller of the same key joins; a different key leads on its own.
-        assert_eq!(
-            flight_begin_over(Some(&ctx), &[flight_key()]).unwrap(),
-            json!({ "join": true })
-        );
+        let joined = flight_begin_over(Some(&ctx), &[flight_key()]).unwrap();
+        assert_eq!(joined["join"].as_str().map(str::len), Some(32), "{joined}");
         let other = flight_begin_over(
             Some(&ctx),
             &[json!({ "runner": "legendary", "appName": "480" })],
@@ -3548,11 +3647,16 @@ mod tests {
         let ctx = ctx_over(&home);
         let led = flight_begin_over(Some(&ctx), &[flight_key()]).unwrap();
         let id = led["lead"].as_str().unwrap().to_string();
+        let joined = flight_begin_over(Some(&ctx), &[flight_key()]).unwrap();
+        let join_id = joined["join"].as_str().expect("a joiner").to_string();
         let (answered, answer) = std::sync::mpsc::channel();
         let waiter = {
             let ctx = Arc::clone(&ctx);
             thread::spawn(move || {
-                let _ = answered.send(flight_wait_over(Some(&ctx), &[flight_key()]));
+                let _ = answered.send(flight_wait_over(
+                    Some(&ctx),
+                    &[json!({ "joinId": join_id })],
+                ));
             })
         };
         assert!(
@@ -3576,11 +3680,16 @@ mod tests {
         let home = FakeHome::new("launch-shell-");
         let ctx = ctx_over(&home);
         flight_begin_over(Some(&ctx), &[flight_key()]).unwrap();
+        let joined = flight_begin_over(Some(&ctx), &[flight_key()]).unwrap();
+        let join_id = joined["join"].as_str().expect("a joiner").to_string();
         let (answered, answer) = std::sync::mpsc::channel();
         let waiter = {
             let ctx = Arc::clone(&ctx);
             thread::spawn(move || {
-                let _ = answered.send(flight_wait_over(Some(&ctx), &[flight_key()]));
+                let _ = answered.send(flight_wait_over(
+                    Some(&ctx),
+                    &[json!({ "joinId": join_id })],
+                ));
             })
         };
         assert!(
@@ -3629,7 +3738,7 @@ mod tests {
             Err("launch_flight_begin:not-ready".to_string())
         );
         assert_eq!(
-            flight_wait_over(None, &[flight_key()]),
+            flight_wait_over(None, &[json!({ "joinId": "a".repeat(32) })]),
             Err("launch_flight_wait:not-ready".to_string())
         );
         assert_eq!(
@@ -3651,14 +3760,25 @@ mod tests {
         ];
         for args in &wrong_key {
             for ctx in [None, Some(&ctx)] {
-                for (op, over) in [
-                    ("launch_flight_begin", flight_begin_over as FlightOver),
-                    ("launch_flight_wait", flight_wait_over as FlightOver),
-                ] {
-                    let err = over(ctx, args).unwrap_err();
-                    assert_eq!(err, format!("{op}:bad-args"), "{args:?}");
-                    assert!(!err.contains(secret), "{args:?}");
-                }
+                let err = flight_begin_over(ctx, args).unwrap_err();
+                assert_eq!(err, "launch_flight_begin:bad-args", "{args:?}");
+                assert!(!err.contains(secret), "{args:?}");
+            }
+        }
+        let wrong_wait: Vec<Vec<Value>> = vec![
+            vec![],
+            vec![json!(secret)],
+            vec![json!({})],
+            vec![json!({ "joinId": 7 })],
+            // The key is no longer a wait's argument (88.3 WR-13): a wait is bound to its join, not to a key.
+            vec![flight_key()],
+            vec![json!({ "joinId": "a".repeat(32) }), json!(secret)],
+        ];
+        for args in &wrong_wait {
+            for ctx in [None, Some(&ctx)] {
+                let err = flight_wait_over(ctx, args).unwrap_err();
+                assert_eq!(err, "launch_flight_wait:bad-args", "{args:?}");
+                assert!(!err.contains(secret), "{args:?}");
             }
         }
         // An unknown key and a name the crate bounds (empty, a path separator) are the crate's to refuse, which needs the context.
@@ -3667,14 +3787,19 @@ mod tests {
             json!({ "runner": "steam", "appName": "" }),
             json!({ "runner": "a/b", "appName": secret }),
         ] {
-            for (op, over) in [
-                ("launch_flight_begin", flight_begin_over as FlightOver),
-                ("launch_flight_wait", flight_wait_over as FlightOver),
-            ] {
-                let err = over(Some(&ctx), std::slice::from_ref(&bad)).unwrap_err();
-                assert_eq!(err, format!("{op}:bad-args"));
-                assert!(!err.contains(secret));
-            }
+            let err = flight_begin_over(Some(&ctx), std::slice::from_ref(&bad)).unwrap_err();
+            assert_eq!(err, "launch_flight_begin:bad-args");
+            assert!(!err.contains(secret));
+        }
+        // A join id of the wrong shape and an unknown key are the crate's to refuse.
+        for bad in [
+            json!({ "joinId": secret }),
+            json!({ "joinId": "A".repeat(32) }),
+            json!({ "joinId": "a".repeat(32), "runner": secret }),
+        ] {
+            let err = flight_wait_over(Some(&ctx), &[bad]).unwrap_err();
+            assert_eq!(err, "launch_flight_wait:bad-args");
+            assert!(!err.contains(secret));
         }
         assert!(ctx.flights.is_empty(), "no refused call led a flight");
 
@@ -3862,7 +3987,7 @@ mod tests {
     #[test]
     fn a_surviving_game_is_adopted_at_boot_announced_and_killed_by_the_quit() {
         use gamelib_launch::game::record::{
-            read_record, record_path, write_atomic, LaunchRecord, RecordState, RECORD_VERSION,
+            record_path, write_atomic, LaunchRecord, RecordState, RECORD_VERSION,
         };
         let home = FakeHome::new("launch-shell-");
         let pushed = Arc::new(Pushed::default());
@@ -3901,6 +4026,7 @@ mod tests {
                 state: RecordState::Running,
                 killed_at_ms: None,
                 after_script: None,
+                capture_offset: None,
             },
         )
         .expect("the record is written");
@@ -3919,21 +4045,24 @@ mod tests {
             pushed.statuses(),
             vec![json!({ "appName": "survivor", "runner": "sideload", "status": "playing" })]
         );
-        // The quit dialog sees it.
+        // The quit dialog sees it, and names it by its runner and key alone.
         assert_eq!(games_running_over(Some(&ctx), &[]), Ok(json!(true)));
+        assert_eq!(
+            games_list_over(Some(&ctx), &[]),
+            Ok(json!([{ "runner": "sideload", "key": "survivor" }]))
+        );
         assert!(gamelib_proc::probe::is_alive(pid));
 
-        // The quit's kill ends it through its proof, and its record is owed (`quitKilled`).
+        // The quit's kill ends it through its proof, and its record, which owes no after script, is
+        // removed at the kill (quick 261128-dth)..
         assert_eq!(tracked_kill_all_over(Some(&ctx), &[]), Ok(json!(1)));
         assert!(
             wait_until(|| !gamelib_proc::probe::is_alive(pid)),
             "the game was not ended"
         );
         assert!(
-            wait_until(
-                || read_record(&path).is_ok_and(|record| record.state == RecordState::QuitKilled)
-            ),
-            "the record never read quitKilled"
+            wait_until(|| !path.exists()),
+            "a record that owes nothing was kept"
         );
         assert!(
             wait_until(|| games_running_over(Some(&ctx), &[]) == Ok(json!(false))),

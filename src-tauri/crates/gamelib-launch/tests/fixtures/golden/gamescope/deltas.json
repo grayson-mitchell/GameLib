@@ -1,1 +1,68 @@
-[]
+[
+  {
+    "id": "cmd-pairwise-004",
+    "file": "result.json",
+    "kind": "replace",
+    "rust": [
+      {
+        "error": "The Gamescope additional options have an unterminated quote. Fix them in the game's settings, under Gamescope, and launch again."
+      }
+    ],
+    "reason": "quick 261129-adw: the TS let shlex's own 'Got EOF while in a quoted string' escape buildGameScopeCommand, so prepareLaunch threw and the launch failed with no hint of which setting caused it. The Rust names the setting in fixed text that never carries the options, and prepareLaunch answers it as a refusal (success false, the text as failureReason), which the managers show in the Launch aborted dialog."
+  },
+  {
+    "id": "cmd-pairwise-006",
+    "file": "result.json",
+    "kind": "replace",
+    "rust": [
+      {
+        "error": "The Gamescope additional options have an unterminated quote. Fix them in the game's settings, under Gamescope, and launch again."
+      }
+    ],
+    "reason": "quick 261129-adw: the TS let shlex's own 'Got EOF while in a quoted string' escape buildGameScopeCommand, so prepareLaunch threw and the launch failed with no hint of which setting caused it. The Rust names the setting in fixed text that never carries the options, and prepareLaunch answers it as a refusal (success false, the text as failureReason), which the managers show in the Launch aborted dialog."
+  },
+  {
+    "id": "cmd-pairwise-009",
+    "file": "result.json",
+    "kind": "replace",
+    "rust": [
+      {
+        "error": "The Gamescope additional options have an unterminated quote. Fix them in the game's settings, under Gamescope, and launch again."
+      }
+    ],
+    "reason": "quick 261129-adw: the TS let shlex's own 'Got EOF while in a quoted string' escape buildGameScopeCommand, so prepareLaunch threw and the launch failed with no hint of which setting caused it. The Rust names the setting in fixed text that never carries the options, and prepareLaunch answers it as a refusal (success false, the text as failureReason), which the managers show in the Launch aborted dialog."
+  },
+  {
+    "id": "cmd-pairwise-016",
+    "file": "result.json",
+    "kind": "replace",
+    "rust": [
+      {
+        "error": "The Gamescope additional options have an unterminated quote. Fix them in the game's settings, under Gamescope, and launch again."
+      }
+    ],
+    "reason": "quick 261129-adw: the TS let shlex's own 'Got EOF while in a quoted string' escape buildGameScopeCommand, so prepareLaunch threw and the launch failed with no hint of which setting caused it. The Rust names the setting in fixed text that never carries the options, and prepareLaunch answers it as a refusal (success false, the text as failureReason), which the managers show in the Launch aborted dialog."
+  },
+  {
+    "id": "cmd-pairwise-019",
+    "file": "result.json",
+    "kind": "replace",
+    "rust": [
+      {
+        "error": "The Gamescope additional options have an unterminated quote. Fix them in the game's settings, under Gamescope, and launch again."
+      }
+    ],
+    "reason": "quick 261129-adw: the TS let shlex's own 'Got EOF while in a quoted string' escape buildGameScopeCommand, so prepareLaunch threw and the launch failed with no hint of which setting caused it. The Rust names the setting in fixed text that never carries the options, and prepareLaunch answers it as a refusal (success false, the text as failureReason), which the managers show in the Launch aborted dialog."
+  },
+  {
+    "id": "cmd-pairwise-022",
+    "file": "result.json",
+    "kind": "replace",
+    "rust": [
+      {
+        "error": "The Gamescope additional options have an unterminated quote. Fix them in the game's settings, under Gamescope, and launch again."
+      }
+    ],
+    "reason": "quick 261129-adw: the TS let shlex's own 'Got EOF while in a quoted string' escape buildGameScopeCommand, so prepareLaunch threw and the launch failed with no hint of which setting caused it. The Rust names the setting in fixed text that never carries the options, and prepareLaunch answers it as a refusal (success false, the text as failureReason), which the managers show in the Launch aborted dialog."
+  }
+]

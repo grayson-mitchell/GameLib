@@ -26,6 +26,9 @@ use crate::log_dispatch;
 use crate::log_upload::{self, PasteClient};
 use crate::native_handlers;
 use crate::relay_commands::echo_channel;
+use crate::steaminstall_dispatch;
+use crate::steamlaunch_dispatch;
+use crate::steamsvc_dispatch;
 use crate::store_native;
 use crate::wine_dispatch;
 use gamelib_core::emitter::FrontendEmitter;
@@ -40,7 +43,8 @@ use std::future::Future;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::pin::Pin;
 use std::sync::mpsc::{channel as mpsc_channel, Sender};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::task::{Poll, Waker};
 use std::thread;
 use tauri::AppHandle;
 use tauri_plugin_opener::OpenerExt;
@@ -109,8 +113,85 @@ pub(crate) type NativeFuture = Pin<Box<dyn Future<Output = Result<Value, String>
 
 /// A native invoke handler: the shared context and the positional args in, the future of the
 /// invoke's value or its error string out. `sidecar_invoke` awaits it directly, so a handler that
-/// blocks moves its own work onto `spawn_blocking`.
+/// blocks moves its own work off the async runtime: onto [`on_plain_thread`] when the work reaches
+/// a crate port (the steamlaunch `ProcSpawner`, the steampoll and steamlib dispatch ops), onto
+/// `spawn_blocking` for any other blocking work.
 pub(crate) type InvokeHandler = fn(Arc<NativeCtx>, Vec<Value>) -> NativeFuture;
+
+/// Runs `work` on one named plain `std` thread and awaits its answer.
+///
+/// Crate ports (the steamlaunch `ProcSpawner` and `FunnelFlights::wait`, the steampoll and steamlib
+/// dispatch ops) drive their futures with a runtime of their own and refuse when a tokio runtime
+/// context is current. Every Tauri blocking-pool worker carries one, so a read run there is refused
+/// (`steamlaunch:nested-runtime`, `{op}:wrong-thread`). A plain thread carries none. The thread
+/// holds no registrant of its own: the caller's `work` holds the op registry's registrant for
+/// exactly as long as it runs (D-19), so exit cancels or waits for it within the one budget.
+///
+/// A thread that cannot start, a panic and a dropped answer are each an `Err` naming `name`.
+pub(crate) async fn on_plain_thread<T, F>(name: &'static str, work: F) -> Result<T, String>
+where
+    F: FnOnce() -> T + Send + 'static,
+    T: Send + 'static,
+{
+    let slot = Arc::new(Mutex::new(AnswerSlot {
+        answer: None,
+        waker: None,
+        sender_gone: false,
+    }));
+    let sender = AnswerSender(Arc::clone(&slot));
+    let spawned = thread::Builder::new()
+        .name(name.to_string())
+        .spawn(move || {
+            let answer = catch_unwind(AssertUnwindSafe(work)).map_err(|_| format!("{name}: panic"));
+            sender.send(answer);
+        });
+    if spawned.is_err() {
+        return Err(format!("{name}: could not start a thread"));
+    }
+    std::future::poll_fn(move |cx| {
+        let mut slot = slot.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(answer) = slot.answer.take() {
+            return Poll::Ready(answer);
+        }
+        if slot.sender_gone {
+            return Poll::Ready(Err(format!("{name}: the read did not finish")));
+        }
+        slot.waker = Some(cx.waker().clone());
+        Poll::Pending
+    })
+    .await
+}
+
+/// The one-shot answer cell between [`on_plain_thread`]'s thread and its awaiting future (the shell has no
+/// direct async-runtime dependency to take a oneshot channel from).
+struct AnswerSlot<T> {
+    answer: Option<Result<T, String>>,
+    waker: Option<Waker>,
+    sender_gone: bool,
+}
+
+/// The thread's half of the cell: sends once, and wakes the awaiting future when it is dropped, answered
+/// or not, so a thread that dies without answering never leaves the future parked.
+struct AnswerSender<T>(Arc<Mutex<AnswerSlot<T>>>);
+
+impl<T> AnswerSender<T> {
+    fn send(&self, answer: Result<T, String>) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).answer = Some(answer);
+    }
+}
+
+impl<T> Drop for AnswerSender<T> {
+    fn drop(&mut self) {
+        let waker = {
+            let mut slot = self.0.lock().unwrap_or_else(|e| e.into_inner());
+            slot.sender_gone = true;
+            slot.waker.take()
+        };
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+    }
+}
 
 /// A validated native send, decoded on the caller's thread and carried to its slice worker.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -135,6 +216,13 @@ pub(crate) enum SendPayload {
     /// `copySystemInfoToClipboard` (88.1-10): no argument; the `info` slice worker reads the cached
     /// system information, formats it and writes the clipboard.
     CopySystemInfo,
+    /// `logoutSteam` (90-15): no argument; the `steamsvc` slice worker starts the services' sign-out.
+    SteamLogout,
+    /// `humbleDisconnect` (94-29): no argument; the `humble` slice worker wipes the session and the login
+    /// webview's storage.
+    HumbleDisconnect,
+    /// `humbleStopLogin` (94-29): no argument; the `humble` slice worker cancels a sign-in watch silently.
+    HumbleStopLogin,
 }
 
 /// Where the store slice worker answers a confirmed write: a one-slot channel the invoke handler
@@ -375,11 +463,31 @@ pub(crate) const ENGINE_SLICE: &str = "engine";
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) const KNOWNFIX_SLICE: &str = "knownfix";
 
-/// The slice that owns the Humble channels in `nativeChannels.json` (Phase 94): invoke channels only, so
-/// it has no send queue; the handler runs the `gamelib-humble` op on the blocking pool. Named here, with
+/// The slice that owns the Humble channels in `nativeChannels.json` (Phase 94, 94-13 and 94-29): the invoke
+/// handlers run the `gamelib-humble` op on the blocking pool. It has two sends, `humbleDisconnect` and
+/// `humbleStopLogin`, so it has a FIFO worker too: a stop-login queued behind a disconnect runs after the
+/// wipe, which is the order the renderer fired them in.
+pub(crate) const HUMBLE_SLICE: &str = "humble";
+
+/// The slice that owns the Steam sign-in, redeem, identity, client-setup and synced-at channels in
+/// `nativeChannels.json` (Phase 90, 90-15): the invoke handlers drive the installed `gamelib-steamsvc` services on
+/// the async runtime (never `block_on`, P-06). It has one send, `logoutSteam`, so it has a FIFO worker too (a sign-out
+/// waits for the earlier one).
+pub(crate) const STEAMSVC_SLICE: &str = "steamsvc";
+
+/// The slice that owns the Steam install path's renderer reads in `nativeChannels.json` (Phase 90.1,
+/// 90.1-20, D-06): invoke channels only, so it has no send queue; each handler runs its
+/// `gamelib-steaminstall` read on the blocking pool over the installed install context. Named here, with
 /// the other slices, for the manifest-slice test.
 #[cfg_attr(not(test), allow(dead_code))]
-pub(crate) const HUMBLE_SLICE: &str = "humble";
+pub(crate) const STEAMINSTALL_SLICE: &str = "steaminstall";
+
+/// The slice that owns the Steam launch path's renderer reads and the adoption note's actions in
+/// `nativeChannels.json` (Phase 90.2, 90.2-22, D-06): invoke channels only, so it has no send queue; each handler
+/// runs its `gamelib-steamlaunch` read on the blocking pool over the installed launch path. Named here, with the
+/// other slices, for the manifest-slice test.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const STEAMLAUNCH_SLICE: &str = "steamlaunch";
 
 /// Run one queued send on its slice worker: the channel picks the handler.
 fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> {
@@ -417,6 +525,13 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
         ("copySystemInfoToClipboard", SendPayload::CopySystemInfo) => {
             info_dispatch::copy_system_info_to_clipboard();
             Ok(())
+        }
+        ("logoutSteam", SendPayload::SteamLogout) => steamsvc_dispatch::steam_logout(),
+        ("humbleDisconnect", SendPayload::HumbleDisconnect) => {
+            humble_dispatch::disconnect(ctx, Vec::new())
+        }
+        ("humbleStopLogin", SendPayload::HumbleStopLogin) => {
+            humble_dispatch::stop_login(ctx, Vec::new())
         }
         (other, _) => Err(format!(
             "no native send handler for {}",
@@ -580,6 +695,124 @@ impl NativeRouter {
             "humbleGetOwnershipOverrides",
             humble_dispatch::get_ownership_overrides,
         );
+        // Phase 94 (94-29, D-16, D-24): every other Humble renderer channel, run by the same slice over the
+        // crate's ops: the library sync and reads, the key state, the overrides, the sign-in and the reveal.
+        // The sidecar no longer registers any of them (one owner, D-06).
+        invoke.insert("humbleGetUserInfo", humble_dispatch::get_user_info);
+        invoke.insert("humbleCheckHealth", humble_dispatch::check_health);
+        invoke.insert("humbleSync", humble_dispatch::sync);
+        invoke.insert("humbleGetKeys", humble_dispatch::get_keys);
+        invoke.insert("humbleGetSyncState", humble_dispatch::get_sync_state);
+        invoke.insert("humbleMarkRedeemed", humble_dispatch::mark_redeemed);
+        invoke.insert("humbleUndoRedeemed", humble_dispatch::undo_redeemed);
+        invoke.insert(
+            "humbleGetRevealedKeyValue",
+            humble_dispatch::get_revealed_key_value,
+        );
+        invoke.insert(
+            "humbleGetClaimAnnotations",
+            humble_dispatch::get_claim_annotations,
+        );
+        invoke.insert(
+            "humbleSetOwnershipOverride",
+            humble_dispatch::set_ownership_override,
+        );
+        invoke.insert(
+            "humbleClearOwnershipOverride",
+            humble_dispatch::clear_ownership_override,
+        );
+        invoke.insert(
+            "humbleRecordGiftLinkOpened",
+            humble_dispatch::record_gift_link_opened,
+        );
+        invoke.insert("humbleStartLogin", humble_dispatch::start_login);
+        invoke.insert("humbleReconnect", humble_dispatch::reconnect);
+        invoke.insert("humbleRevealKey", humble_dispatch::reveal_key);
+        // Phase 90 (90-15, SC1, D-06): the QR sign-in the renderer's login window drives, run by the `steamsvc`
+        // slice over the installed services. The sidecar no longer registers either (one owner, D-06).
+        invoke.insert("steamStartQR", steamsvc_dispatch::steam_start_qr);
+        invoke.insert("steamPollQR", steamsvc_dispatch::steam_poll_qr);
+        // The credential and SteamGuard sign-in, the identity and synced-at reads, the key redeem and the guided
+        // client install, run by the same slice. The sidecar no longer registers any of them (one owner, D-06).
+        invoke.insert(
+            "steamPollCredential",
+            steamsvc_dispatch::steam_poll_credential,
+        );
+        invoke.insert(
+            "steamStartCredentials",
+            steamsvc_dispatch::steam_start_credentials,
+        );
+        invoke.insert("steamSubmitGuard", steamsvc_dispatch::steam_submit_guard);
+        invoke.insert("getSteamUserInfo", steamsvc_dispatch::get_steam_user_info);
+        invoke.insert(
+            "checkSteamInstalled",
+            steamsvc_dispatch::check_steam_installed,
+        );
+        invoke.insert("getSteamSyncedAt", steamsvc_dispatch::get_steam_synced_at);
+        invoke.insert("redeemSteamKey", steamsvc_dispatch::redeem_steam_key);
+        invoke.insert(
+            "steamClientSetupStart",
+            steamsvc_dispatch::steam_client_setup_start,
+        );
+        invoke.insert(
+            "steamClientSetupRecheck",
+            steamsvc_dispatch::steam_client_setup_recheck,
+        );
+        // Phase 90.1 (90.1-20, D-06, D-15): the game page's Steam update row and the update confirm, run by the
+        // `steaminstall` slice over the installed install context. The sidecar no longer registers it (one owner,
+        // no fallback), and the reply is byte-equal to the TypeScript's, so the renderer is unchanged.
+        invoke.insert(
+            "getSteamUpdateInfo",
+            steaminstall_dispatch::get_steam_update_info,
+        );
+        // The install dialog's and the Install tab's opt-in DLC, the same slice. It never logs on.
+        invoke.insert(
+            "getSteamOptInDlc",
+            steaminstall_dispatch::get_steam_opt_in_dlc,
+        );
+        // Phase 90.2 (90.2-22, D-06): the game page's pending-adoption note, run by the `steamlaunch` slice over the
+        // installed launch path's one `AdoptionHost`. The sidecar no longer registers it (one owner, no fallback), and
+        // the reply is byte-equal to the TypeScript's.
+        invoke.insert(
+            "steamAdoptionStatus",
+            steamlaunch_dispatch::steam_adoption_status,
+        );
+        // The note's two actions (D-02, D-03) and the install form's bottle-eligibility and bridge-route verdicts, the
+        // same slice. The crate decides each (a restart refused while a bridged game runs); its spawns are Helper
+        // class with fixed argv. The bridge writes (`setSteamBridgeUserRoute`, `persistBottleWineVersion`) stay on the
+        // sidecar.
+        invoke.insert(
+            "steamAdoptionRestartNow",
+            steamlaunch_dispatch::steam_adoption_restart_now,
+        );
+        invoke.insert(
+            "steamAdoptionOpenSteam",
+            steamlaunch_dispatch::steam_adoption_open_steam,
+        );
+        invoke.insert(
+            "isSteamBottleEligible",
+            steamlaunch_dispatch::is_steam_bottle_eligible,
+        );
+        invoke.insert(
+            "getSteamBridgeRoute",
+            steamlaunch_dispatch::get_steam_bridge_route,
+        );
+        // The install form's Steam targets (the native-install and experimental InstallApp settings, the Rust
+        // eligibility verdict and `steaminstall`'s registered libraries) and the delete route (the install root and the
+        // pending adoption record), the same slice. Each keeps the TS's closed reply for a non-numeric appName and for
+        // every failure.
+        invoke.insert(
+            "listSteamLibraryTargets",
+            steamlaunch_dispatch::list_steam_library_targets,
+        );
+        invoke.insert(
+            "getSteamInstallAppTargets",
+            steamlaunch_dispatch::get_steam_install_app_targets,
+        );
+        invoke.insert(
+            "getSteamDeleteRoute",
+            steamlaunch_dispatch::get_steam_delete_route,
+        );
         invoke.insert("getLogContent", log_dispatch::get_log_content);
         invoke.insert("uploadLogFile", log_upload::upload_log_file);
         invoke.insert("getUploadedLogFiles", log_upload::get_uploaded_log_files);
@@ -634,8 +867,62 @@ impl NativeRouter {
                 },
             },
         );
+        // Phase 90 (90-15, G-30-01): "Sign out" is a send of the `steamsvc` slice (the renderer fires it and awaits
+        // nothing), never an invoke: it takes no argument and is queued behind an earlier sign-out; the worker
+        // starts the services' sign-out on the async runtime. The sidecar no longer registers it (one owner).
+        send.insert(
+            "logoutSteam",
+            SendRoute {
+                slice: STEAMSVC_SLICE,
+                validate: |args| {
+                    if args.is_empty() {
+                        Ok(SendPayload::SteamLogout)
+                    } else {
+                        Err("too_big")
+                    }
+                },
+            },
+        );
+        // Phase 94 (94-29, D-16): the Humble sign-out and the silent sign-in cancel are sends of the `humble` slice
+        // (G-30-01: the renderer fires them and awaits nothing, so an invoke would fail silently). They take no
+        // argument and queue on the slice's one FIFO worker. A disconnect runs the crate's synchronous entry point
+        // and holds the worker through the webview wipe, so a stop-login behind it waits and then runs, in the
+        // order the renderer sent them. The sidecar no longer registers either (one owner).
+        send.insert(
+            "humbleDisconnect",
+            SendRoute {
+                slice: HUMBLE_SLICE,
+                validate: |args| {
+                    if args.is_empty() {
+                        Ok(SendPayload::HumbleDisconnect)
+                    } else {
+                        Err("too_big")
+                    }
+                },
+            },
+        );
+        send.insert(
+            "humbleStopLogin",
+            SendRoute {
+                slice: HUMBLE_SLICE,
+                validate: |args| {
+                    if args.is_empty() {
+                        Ok(SendPayload::HumbleStopLogin)
+                    } else {
+                        Err("too_big")
+                    }
+                },
+            },
+        );
         let mut queues: HashMap<&'static str, SliceQueue> = HashMap::new();
-        for slice in [APP_SHELL_SLICE, LOGGER_SLICE, STORE_SLICE, INFO_SLICE] {
+        for slice in [
+            APP_SHELL_SLICE,
+            LOGGER_SLICE,
+            STORE_SLICE,
+            INFO_SLICE,
+            STEAMSVC_SLICE,
+            HUMBLE_SLICE,
+        ] {
             let worker_ctx = Arc::clone(&ctx);
             queues.insert(
                 slice,
@@ -770,6 +1057,36 @@ mod tests {
     use std::time::Duration;
 
     const MANIFEST: &str = include_str!("../../src/common/types/ipc/nativeChannels.json");
+
+    /// The thread `run_native` now uses carries no tokio runtime context, so the production
+    /// `ProcSpawner` (which refuses inside one) runs an Output spawn and answers its exit code.
+    #[cfg(unix)]
+    #[test]
+    fn on_plain_thread_runs_the_production_spawner_with_no_runtime_context() {
+        use gamelib_steamlaunch::ports::{ProcSpawn, SpawnRequest};
+        let out = tauri::async_runtime::block_on(on_plain_thread("test-plain", || {
+            let spawner = gamelib_steamlaunch::prod::ProcSpawner::new(Shutdown::new());
+            let answer = spawner.spawn(SpawnRequest::helper_output(
+                "test-probe",
+                vec!["/bin/sh".into(), "-c".into(), "exit 0".into()],
+                Duration::from_secs(2),
+            ));
+            answer.code
+        }))
+        .expect("the thread answers");
+        // `ProcSpawner` refuses every Output spawn inside a tokio runtime context (`code` is `None`), so
+        // `Some(0)` is the proof that this thread carries none.
+        assert_eq!(out, Some(0));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn on_plain_thread_answers_a_panic_as_an_error() {
+        let out = tauri::async_runtime::block_on(on_plain_thread("test-panic", || -> u8 {
+            panic!("boom")
+        }));
+        assert_eq!(out, Err("test-panic: panic".to_string()));
+    }
 
     /// A recording host: every `open_url` reports the URL and the name of the thread it ran on.
     struct RecordingHost {
@@ -1074,20 +1391,156 @@ mod tests {
             .filter(|(_, spec)| spec["slice"] == HUMBLE_SLICE)
             .map(|(name, _)| name.as_str())
             .collect();
+        // 94-13's two reads, 94-29's fifteen invokes and the two sends.
+        assert_eq!(humble.len(), 19, "{humble:?}");
         assert!(humble.contains(&"humbleGetGiftedAt"), "{humble:?}");
         assert!(
             humble.contains(&"humbleGetOwnershipOverrides"),
             "{humble:?}"
         );
+        for channel in gamelib_humble::RENDERER_CHANNELS {
+            assert!(humble.contains(&channel.channel), "{}", channel.channel);
+        }
         for name in humble {
-            // The humble slice is invoke-only: no send queue exists for it.
+            // The Humble slice is invoke-only but for the two sends, which is why it has a send queue.
+            if name == "humbleDisconnect" || name == "humbleStopLogin" {
+                assert_eq!(m["channels"][name]["kind"], "send", "{name}");
+                assert!(router.send_validator(name).is_some(), "{name}");
+                // A send registered as an invoke fails silently (G-30-01): it must be absent from the invoke map.
+                assert!(router.invoke_handler(name).is_none(), "{name}");
+                continue;
+            }
             assert_eq!(m["channels"][name]["kind"], "invoke", "{name}");
             assert!(
                 router.invoke_handler(name).is_some(),
                 "{name} has no handler"
             );
+            assert!(router.send_validator(name).is_none(), "{name}");
         }
-        assert!(!router.queues.contains_key(HUMBLE_SLICE));
+        assert!(router.queues.contains_key(HUMBLE_SLICE));
+    }
+
+    #[test]
+    fn native_manifest_steamsvc_channels_are_registered_in_the_steamsvc_slice() {
+        let m = manifest();
+        let channels = m["channels"].as_object().expect("channels object");
+        let router = router();
+        let steamsvc: Vec<&str> = channels
+            .iter()
+            .filter(|(_, spec)| spec["slice"] == STEAMSVC_SLICE)
+            .map(|(name, _)| name.as_str())
+            .collect();
+        for name in [
+            "steamStartQR",
+            "steamPollQR",
+            "steamPollCredential",
+            "steamStartCredentials",
+            "steamSubmitGuard",
+            "getSteamUserInfo",
+            "checkSteamInstalled",
+            "getSteamSyncedAt",
+            "redeemSteamKey",
+            "steamClientSetupStart",
+            "steamClientSetupRecheck",
+            "logoutSteam",
+        ] {
+            assert!(steamsvc.contains(&name), "{name}: {steamsvc:?}");
+        }
+        assert_eq!(steamsvc.len(), 12, "{steamsvc:?}");
+        for name in steamsvc {
+            // The steamsvc slice is invoke-only but for one send, the sign-out (G-30-01), which is why it has a
+            // send queue.
+            if name == "logoutSteam" {
+                assert_eq!(m["channels"][name]["kind"], "send", "{name}");
+                assert!(router.send_validator(name).is_some(), "{name}");
+                // A send registered as an invoke fails silently (G-30-01): it must be absent from the invoke map.
+                assert!(router.invoke_handler(name).is_none(), "{name}");
+                continue;
+            }
+            assert_eq!(m["channels"][name]["kind"], "invoke", "{name}");
+            assert!(
+                router.invoke_handler(name).is_some(),
+                "{name} has no handler"
+            );
+            assert!(router.send_validator(name).is_none(), "{name}");
+        }
+        assert!(router.queues.contains_key(STEAMSVC_SLICE));
+    }
+
+    /// 90.1-20 (D-06): the Steam install path's renderer reads, invoke-only on the `steaminstall` slice.
+    const STEAMINSTALL_CHANNELS: &[&str] = &["getSteamUpdateInfo", "getSteamOptInDlc"];
+
+    #[test]
+    fn native_manifest_steaminstall_channels_are_registered_in_the_steaminstall_slice() {
+        let m = manifest();
+        let channels = m["channels"].as_object().expect("channels object");
+        let router = router();
+        let steaminstall: Vec<&str> = channels
+            .iter()
+            .filter(|(_, spec)| spec["slice"] == STEAMINSTALL_SLICE)
+            .map(|(name, _)| name.as_str())
+            .collect();
+        for name in STEAMINSTALL_CHANNELS {
+            assert!(steaminstall.contains(name), "{name}: {steaminstall:?}");
+        }
+        assert_eq!(
+            steaminstall.len(),
+            STEAMINSTALL_CHANNELS.len(),
+            "{steaminstall:?}"
+        );
+        for name in steaminstall {
+            // The steaminstall slice is invoke-only: no send queue exists for it.
+            assert_eq!(m["channels"][name]["kind"], "invoke", "{name}");
+            assert!(
+                router.invoke_handler(name).is_some(),
+                "{name} has no handler"
+            );
+            assert!(router.send_validator(name).is_none(), "{name}");
+        }
+        assert!(!router.queues.contains_key(STEAMINSTALL_SLICE));
+    }
+
+    /// 90.2-22 (D-06): the Steam launch path's renderer reads and adoption actions, invoke-only on the
+    /// `steamlaunch` slice.
+    const STEAMLAUNCH_CHANNELS: &[&str] = &[
+        "steamAdoptionStatus",
+        "steamAdoptionRestartNow",
+        "steamAdoptionOpenSteam",
+        "isSteamBottleEligible",
+        "getSteamBridgeRoute",
+        "listSteamLibraryTargets",
+        "getSteamInstallAppTargets",
+        "getSteamDeleteRoute",
+    ];
+
+    #[test]
+    fn native_manifest_steamlaunch_channels_are_registered_in_the_steamlaunch_slice() {
+        let m = manifest();
+        let channels = m["channels"].as_object().expect("channels object");
+        let router = router();
+        let steamlaunch: Vec<&str> = channels
+            .iter()
+            .filter(|(_, spec)| spec["slice"] == STEAMLAUNCH_SLICE)
+            .map(|(name, _)| name.as_str())
+            .collect();
+        for name in STEAMLAUNCH_CHANNELS {
+            assert!(steamlaunch.contains(name), "{name}: {steamlaunch:?}");
+        }
+        assert_eq!(
+            steamlaunch.len(),
+            STEAMLAUNCH_CHANNELS.len(),
+            "{steamlaunch:?}"
+        );
+        for name in steamlaunch {
+            // The steamlaunch slice is invoke-only: no send queue exists for it.
+            assert_eq!(m["channels"][name]["kind"], "invoke", "{name}");
+            assert!(
+                router.invoke_handler(name).is_some(),
+                "{name} has no handler"
+            );
+            assert!(router.send_validator(name).is_none(), "{name}");
+        }
+        assert!(!router.queues.contains_key(STEAMLAUNCH_SLICE));
     }
 
     #[test]

@@ -1,0 +1,125 @@
+{
+  "family": "client_setup",
+  "case": "client_setup--guided-win32-progress-clamped",
+  "tag": "refresh-during-install",
+  "platform": "win32",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Program Files (x86)/Steam"
+    },
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "startGuidedClientInstall",
+      "input": {},
+      "result": {
+        "status": "started"
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [
+        {
+          "channel": "steamSetupDownloadProgress",
+          "args": [
+            {
+              "kind": "steam-client",
+              "state": "running",
+              "bytes": 0,
+              "percent": 0
+            }
+          ]
+        },
+        {
+          "channel": "steamSetupDownloadProgress",
+          "args": [
+            {
+              "kind": "steam-client",
+              "state": "running",
+              "bytes": 1000,
+              "percent": 13
+            }
+          ]
+        },
+        {
+          "channel": "steamSetupDownloadProgress",
+          "args": [
+            {
+              "kind": "steam-client",
+              "state": "running",
+              "bytes": 2000,
+              "percent": 100
+            }
+          ]
+        },
+        {
+          "channel": "steamSetupDownloadProgress",
+          "args": [
+            {
+              "kind": "steam-client",
+              "state": "running",
+              "bytes": 3000,
+              "percent": 0
+            }
+          ]
+        },
+        {
+          "channel": "steamSetupDownloadProgress",
+          "args": [
+            {
+              "kind": "steam-client",
+              "state": "running",
+              "bytes": 4000,
+              "percent": 0
+            }
+          ]
+        },
+        {
+          "channel": "steamSetupDownloadProgress",
+          "args": [
+            {
+              "kind": "steam-client",
+              "state": "done",
+              "bytes": 4000,
+              "percent": 100
+            }
+          ]
+        }
+      ],
+      "outcomes": [
+        {
+          "call": "downloadFile",
+          "args": [
+            {
+              "url": "https://cdn.cloudflare.steamstatic.com/client/installer/SteamSetup.exe",
+              "dest": "<HOME>/steam_store/redist/SteamSetup.exe"
+            }
+          ]
+        },
+        {
+          "call": "spawnAsync",
+          "args": [
+            "powershell",
+            [
+              "-NoProfile",
+              "-NonInteractive",
+              "Start-Process",
+              "-FilePath",
+              "'<HOME>/steam_store/redist/SteamSetup.exe'",
+              "-Verb",
+              "RunAs",
+              "-ErrorAction",
+              "Stop"
+            ],
+            {
+              "windowsHide": true
+            }
+          ]
+        }
+      ],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

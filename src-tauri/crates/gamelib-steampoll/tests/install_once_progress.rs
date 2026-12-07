@@ -4,7 +4,8 @@
 use gamelib_steampoll::acf_state::{AcfSource, AcfState, PollRoots};
 use gamelib_steampoll::constants::{MANIFEST_GONE_TICKS, STALLED_TICKS_THRESHOLD};
 use gamelib_steampoll::effects::{Continuation, Effect, LogLevel};
-use gamelib_steampoll::events::{AckReply, StateEvent};
+use gamelib_steampoll::events::StateEvent;
+use gamelib_steampoll::host::ApplyOutcome;
 use gamelib_steampoll::host::NotifyText;
 use gamelib_steampoll::install_once::{
     install_step, restart_to_finish_notification, windows_live_applies, ActiveInstall,
@@ -54,7 +55,6 @@ fn obs(acf: AcfState, now_ms: u64) -> InstallObservation {
         platform: Platform::Linux,
         bridge_finalized: false,
         install_app_outcome: None,
-        seq: 1,
     }
 }
 
@@ -603,7 +603,7 @@ fn bottle_1026_marks_incomplete_before_done_and_stops() {
     p.ticks += 1;
     let step = install_step(APP, &mut p, &obs(dl(1026, 0, 0, 0, 0), 0));
     assert!(step.stop);
-    // The installIncomplete state event is queued; gameStatusUpdate done only follows its ack.
+    // The installIncomplete state event is applied first; gameStatusUpdate done only follows it.
     let Some(Effect::Transition { event, then }) = step
         .effects
         .iter()
@@ -611,21 +611,12 @@ fn bottle_1026_marks_incomplete_before_done_and_stops() {
     else {
         panic!("no transition");
     };
-    assert_eq!(
-        event,
-        &StateEvent::InstallIncomplete {
-            app_id: APP.into(),
-            seq: 1
-        }
-    );
-    let after = then.clone().resolve(&AckReply {
-        applied: true,
-        ..Default::default()
-    });
+    assert_eq!(event, &StateEvent::InstallIncomplete { app_id: APP.into() });
+    let after = then.clone().resolve(&ApplyOutcome::default());
     let s = statuses(&after);
     assert_eq!(s.len(), 1);
     assert_eq!(s[0]["status"], "done");
-    // nothing before the ack names a context or a notification
+    // nothing before the apply names a context or a notification
     assert!(statuses(&step.effects).is_empty());
     assert_eq!(notifies(&step.effects), 0);
     assert!(step.effects.iter().any(

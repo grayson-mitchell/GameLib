@@ -476,10 +476,7 @@
                 "label": "대신 Windows Steam 클라이언트 사용"
             },
             "knownBad": {
-                "doesNotRun": "브리지를 통해 작동하지 않음",
-                "drmWrapped": "Steam API 아래에서 DRM으로 보호됨",
-                "p2pRequired": "피어투피어 멀티플레이어 필요",
-                "win64Only": "64비트 전용"
+                "drmWrapped": "Steam API 아래에서 DRM으로 보호됨"
             },
             "limited": {
                 "body": "업적과 클라우드 저장은 브리지를 통해 이 게임에 동기화되지 않음.",

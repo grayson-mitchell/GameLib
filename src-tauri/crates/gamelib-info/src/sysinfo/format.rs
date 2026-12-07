@@ -1,9 +1,16 @@
 //! `formatSystemInfo` and the npm `filesize` (10.1.6) calls it and `fetchSystemInfo` make, byte for byte:
 //! `filesize(n, { base: 2 })` for the two sizes of the information object and plain `filesize(n)` for the
 //! two the text prints.
+//!
+//! One recorded difference from the TS: a GPU's absent subsystem ids or driver print `unknown`, where the
+//! TS interpolated the missing value and printed the word for it. See the `gpu-field-unknown` entry of
+//! `tests/fixtures/golden/sysinfo/deltas.json`.
 
 use super::SystemInformation;
 use crate::ctx::Platform;
+
+/// The word printed for a GPU field the probe did not report (a subsystem id or the driver).
+const UNKNOWN: &str = "unknown";
 
 const SYMBOLS_IEC: [&str; 9] = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB", "ZiB", "YiB"];
 const SYMBOLS_JEDEC: [&str; 9] = ["B", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"];
@@ -72,17 +79,17 @@ pub fn format_system_info(info: &SystemInformation, platform: Platform) -> Strin
         .iter()
         .enumerate()
         .map(|(index, gpu)| {
-            let undefined =
-                |value: &Option<String>| value.clone().unwrap_or_else(|| "undefined".to_string());
+            let or_unknown =
+                |value: &Option<String>| value.clone().unwrap_or_else(|| UNKNOWN.to_string());
             format!(
                 "  GPU {index}:\n    Name: {} {}\n    IDs: D={} V={} SD={} SV={}\n    Driver: {}",
                 gpu.vendor_string,
                 gpu.device_string,
                 gpu.gpu.device_id,
                 gpu.gpu.vendor_id,
-                undefined(&gpu.gpu.subdevice_id),
-                undefined(&gpu.gpu.subvendor_id),
-                undefined(&gpu.gpu.driver_version),
+                or_unknown(&gpu.gpu.subdevice_id),
+                or_unknown(&gpu.gpu.subvendor_id),
+                or_unknown(&gpu.gpu.driver_version),
             )
         })
         .collect::<Vec<_>>()
@@ -145,6 +152,146 @@ mod tests {
         assert_eq!(filesize(1536.0, true), "1.5 KiB");
         assert_eq!(filesize(16_642_998_272.0, true), "15.5 GiB");
         assert_eq!(filesize(16_642_998_272.0, false), "16.64 GB");
+    }
+
+    use crate::sysinfo::deck::SteamDeckInfo;
+    use crate::sysinfo::gpu::PartialGpu;
+    use crate::sysinfo::memory::MemoryInfo;
+    use crate::sysinfo::pci_ids::GpuInfo;
+    use crate::sysinfo::versions::SoftwareVersions;
+    use crate::sysinfo::SystemProbe;
+
+    fn gpu(
+        subdevice_id: Option<&str>,
+        subvendor_id: Option<&str>,
+        driver_version: Option<&str>,
+    ) -> GpuInfo {
+        GpuInfo {
+            gpu: PartialGpu {
+                vendor_id: "10de".to_string(),
+                device_id: "2860".to_string(),
+                subvendor_id: subvendor_id.map(str::to_string),
+                subdevice_id: subdevice_id.map(str::to_string),
+                driver_version: driver_version.map(str::to_string),
+            },
+            device_string: "AD107M".to_string(),
+            vendor_string: "NVIDIA Corporation".to_string(),
+        }
+    }
+
+    fn information(gpus: Vec<GpuInfo>) -> SystemInformation {
+        SystemInformation {
+            total_formatted: "16 GiB".to_string(),
+            used_formatted: "8 GiB".to_string(),
+            probe: SystemProbe {
+                cpu_model: "Test CPU".to_string(),
+                cores: 8,
+                memory: MemoryInfo {
+                    total: 16_000_000_000,
+                    used: 8_000_000_000,
+                },
+                gpus,
+                os_platform: "linux",
+                os_name: "Test OS".to_string(),
+                os_version: "1.0".to_string(),
+                steam_deck: SteamDeckInfo::NotDeck,
+                is_flatpak: false,
+                is_app_image: false,
+            },
+            software: SoftwareVersions {
+                heroic_version: "1.0.0".to_string(),
+                legendary_version: "0.1".to_string(),
+                gogdl_version: "0.2".to_string(),
+                comet_version: "0.3".to_string(),
+                nile_version: "0.4".to_string(),
+            },
+        }
+    }
+
+    /// The GPU lines of the text: everything between `GPUs:` and `OS:`.
+    fn gpu_lines(text: &str) -> Vec<&str> {
+        let after = text
+            .split(
+                "GPUs:
+",
+            )
+            .nth(1)
+            .unwrap();
+        after
+            .split(
+                "
+OS: ",
+            )
+            .next()
+            .unwrap()
+            .lines()
+            .collect()
+    }
+
+    #[test]
+    fn a_gpu_with_every_field_prints_each_one() {
+        let text = format_system_info(
+            &information(vec![gpu(Some("1234"), Some("5678"), Some("nvidia"))]),
+            Platform::Linux,
+        );
+        assert_eq!(
+            gpu_lines(&text),
+            [
+                "  GPU 0:",
+                "    Name: NVIDIA Corporation AD107M",
+                "    IDs: D=2860 V=10de SD=1234 SV=5678",
+                "    Driver: nvidia",
+            ]
+        );
+    }
+
+    #[test]
+    fn an_absent_sub_id_or_driver_prints_unknown_never_undefined() {
+        let text = format_system_info(&information(vec![gpu(None, None, None)]), Platform::Linux);
+        assert_eq!(
+            gpu_lines(&text),
+            [
+                "  GPU 0:",
+                "    Name: NVIDIA Corporation AD107M",
+                "    IDs: D=2860 V=10de SD=unknown SV=unknown",
+                "    Driver: unknown",
+            ]
+        );
+        assert!(!text.contains("undefined"), "{text}");
+    }
+
+    #[test]
+    fn each_absent_gpu_field_is_replaced_on_its_own() {
+        let text = format_system_info(
+            &information(vec![
+                gpu(Some("1234"), Some("5678"), None),
+                gpu(None, None, Some("nvidia")),
+            ]),
+            Platform::Linux,
+        );
+        assert_eq!(
+            gpu_lines(&text),
+            [
+                "  GPU 0:",
+                "    Name: NVIDIA Corporation AD107M",
+                "    IDs: D=2860 V=10de SD=1234 SV=5678",
+                "    Driver: unknown",
+                "  GPU 1:",
+                "    Name: NVIDIA Corporation AD107M",
+                "    IDs: D=2860 V=10de SD=unknown SV=unknown",
+                "    Driver: nvidia",
+            ]
+        );
+        assert!(!text.contains("undefined"), "{text}");
+
+        let two = format_system_info(
+            &information(vec![
+                gpu(Some("1234"), Some("5678"), Some("nvidia")),
+                gpu(None, None, None),
+            ]),
+            Platform::Linux,
+        );
+        assert_eq!(gpu_lines(&two).len(), 8);
     }
 
     #[test]

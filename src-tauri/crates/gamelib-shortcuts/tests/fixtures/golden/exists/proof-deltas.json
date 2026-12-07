@@ -1,0 +1,182 @@
+{
+  "darwin-astral-desktop-file-menu-none": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "darwin-astral-desktop-none-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "darwin-non-ascii-desktop-file-menu-none": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "darwin-non-ascii-desktop-none-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "darwin-plain-desktop-file-menu-none": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "darwin-plain-desktop-file-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "darwin-plain-desktop-legacy-bundle-menu-none": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "darwin-plain-desktop-legacy-bundle-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "darwin-plain-desktop-none-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "darwin-reserved-con-desktop-file-menu-none": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "darwin-reserved-con-desktop-none-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "darwin-separators-desktop-file-menu-none": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "darwin-separators-desktop-none-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "darwin-subshell-desktop-file-menu-none": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "darwin-subshell-desktop-none-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "linux-astral-desktop-file-menu-none": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "linux-astral-desktop-none-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "linux-non-ascii-desktop-file-menu-none": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "linux-non-ascii-desktop-none-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "linux-plain-desktop-file-menu-none": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "linux-plain-desktop-file-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "linux-plain-desktop-none-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "linux-plain-desktop-symlink-menu-none": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "linux-plain-desktop-symlink-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "linux-reserved-con-desktop-file-menu-none": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "linux-reserved-con-desktop-none-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "linux-separators-desktop-file-menu-none": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "linux-separators-desktop-none-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "linux-subshell-desktop-file-menu-none": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "linux-subshell-desktop-none-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "win32-noreg-plain-desktop-file-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "win32-noreg-plain-desktop-none-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "win32-reg-astral-desktop-file-menu-none": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "win32-reg-astral-desktop-none-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "win32-reg-non-ascii-desktop-file-menu-none": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "win32-reg-non-ascii-desktop-none-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "win32-reg-plain-desktop-file-menu-none": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "win32-reg-plain-desktop-file-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "win32-reg-plain-desktop-none-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "win32-reg-reserved-con-desktop-file-menu-none": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "win32-reg-reserved-con-desktop-none-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "win32-reg-separators-desktop-file-menu-none": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "win32-reg-separators-desktop-none-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "win32-reg-subshell-desktop-file-menu-none": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  },
+  "win32-reg-subshell-desktop-none-menu-present": {
+    "reason": "quick 261204-oyh: presence is judged with the creation proofs removal uses; the oracle seeded bare items GameLib did not write (an empty file, a bundle with no run.sh or Info.plist, a link that is not a macOS Desktop link to the bundle path), which read absent, and only a macOS Desktop link whose target is the bundle path is proven by its target alone.",
+    "exists": false
+  }
+}

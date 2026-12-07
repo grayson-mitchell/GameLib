@@ -28,6 +28,7 @@ describe('createSteamLaunchRuntime', () => {
     expect(a.drmRunners).not.toBe(b.drmRunners)
     expect(a.drmNotice).not.toBe(b.drmNotice)
     expect(a.platformCapture).not.toBe(b.platformCapture)
+    expect(a.setupPayload).not.toBe(b.setupPayload)
     expect(a.monitors.getBottleProcessMonitorPhase('1')).toBeNull()
     expect(a.monitors.getActiveMonitorKind('1')).toBeUndefined()
     a.monitors.stopBottleProcessMonitor('1')

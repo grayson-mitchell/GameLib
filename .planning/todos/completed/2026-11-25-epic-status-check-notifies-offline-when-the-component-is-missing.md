@@ -25,7 +25,7 @@ returns false when the component is absent"), so it may be intended as "status u
 Not part of the port. After the Rust check replays the golden, decide whether an absent component should
 warn at all, and with what wording, in one deliberate change recorded in `deltas.json`.
 
-## Resolution
+## Resolution (first machine, quick 261128)
 
 Fixed 2026-11-28 by quick 261128-twz (RED `8f07d1f98`, GREEN `c5179c813`).
 An absent component is now an unknown status, not an outage. `check_epic_service_offline` in
@@ -57,3 +57,32 @@ empty list, a components string, and another service listed as `major` asked for
 `every_golden_epic_status_case_replays` with both deltas documented and used.
 
 No follow-ups filed.
+
+## Resolution (second machine, quick 261129)
+
+**Cause.** When the components list named no component for the asked service, `check_epic_service_offline` showed the
+`<service> offline` notification and then answered online, so the user was told a service was down while the launcher
+behaved as if it was up.
+
+**Change.** The absent case answers online with the new `Callback::Absent`: no notification, and one fixed app-log
+warning, `The Epic status page does not list <service>, treating it as online` (`<service>` is one of the three fixed
+names; no URL, nothing from the response). A warning and not a notification because an absent component most likely
+means the page was reorganised and the check can no longer see the service.
+
+**Golden.** `golden/epic_status/deltas.json` records `epic-status-absent-component-warns`. The 5 cases (4 `isOffline`:
+`epic-epic-games-store-component-absent`, `epic-fortnite-component-absent`, `epic-rocket-league-component-absent` and
+`epic-epic-games-store-components-empty`; 1 `check`: `...notifies-and-returns-false-when-the-component-is-absent`) stay
+byte-identical, and the replay compares no notification plus the warning (callback `absent` in place of `notify`).
+
+**TS side.** The `files:` path `src/backend/utils/epicServiceStatus.ts` was deleted with its oracle in 88.1-17
+(`e250a0ec5`), so nothing on the TS side changes.
+
+**Verified.** On the Windows host (commit `c5457cf56`): lib `prepare::epic` 8 passed, lib 160 passed, `utils_pieces` 7
+passed, `golden_launch` 4 passed, clippy `-D warnings` and `cargo fmt --check` clean, recorded fixtures byte-identical
+to `34ea0ec81`. The cfg(unix) prepare_launch replay was not run here: its Epic inputs are pinned unchanged by
+`the_epic_status_deltas_name_exactly_the_cases_they_change`, and its run is owed to CI's `ubuntu-latest` and
+`macos-latest` legs of `rust-test.yml`.
+
+## Merge of the two fixes (2026-11-30)
+
+Both machines closed this separately. The code is quick 261129-21o's (`Callback::Absent`, delta `epic-status-absent-component-warns`). The 261128-twz delta and its `unlisted` replay were dropped.

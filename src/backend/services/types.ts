@@ -12,7 +12,6 @@
 import type { AppShellState } from '../sidecar/appShellFlowRegistration'
 import type { InstalledJsonWatcher } from '../sidecar/installedJsonWatcher'
 import type { StoreEmbedSeamHolder } from '../store/storeEmbedSeam'
-import type { TokenStoreSlot } from 'backend/storeManagers/steam/tokenStore'
 import type { StoreRegistry } from 'backend/stores/storeRegistry'
 import type { StoreRoot } from 'backend/stores/storeRoot'
 import type { SpawnAsync } from 'backend/spawnAsync'
@@ -49,13 +48,11 @@ import type {
   BridgeHelperRegistry,
   BridgeHelperSlice
 } from 'backend/storeManagers/steam/bridge/helperRegistry'
-import type { AnonymousClient } from 'backend/storeManagers/steam/anonymousClient'
-import type { SteamUser } from 'backend/storeManagers/steam/user'
-import type { HumbleServices } from 'backend/humble'
+import type { AnonymousPicsSource } from 'backend/storeManagers/steam/session/anonPics'
+import type { SteamSessionShim } from 'backend/storeManagers/steam/session/sessionShim'
 import type { LoginWindowSeamSlot } from 'backend/login/loginWindowSeam'
 import type { SteamBottle } from 'backend/storeManagers/steam/bottle'
-import type { SteamSignInState } from 'backend/storeManagers/steam/userSignInState'
-import type { SteamAuthTriggerState } from 'backend/storeManagers/steam/authTrigger'
+import type { AuthTriggerShim } from 'backend/storeManagers/steam/session/authTriggerShim'
 import type { SteamLibraryState } from 'backend/storeManagers/steam/state'
 import type { SteamGameSessionState } from 'backend/storeManagers/steam/gameSessionState'
 import type { RunnerAdapter } from 'backend/runnerAdapter'
@@ -75,7 +72,9 @@ export interface Stores {
   downloadManager: ReturnType<
     typeof import('backend/downloadmanager/stores').createDownloadManagerStores
   >
-  humble: ReturnType<typeof import('backend/humble/stores').createHumbleStores>
+  humble: ReturnType<
+    typeof import('backend/stores/humbleConfigStore').createHumbleStores
+  >
   macArch: ReturnType<
     typeof import('backend/macArch/stores').createMacArchStores
   >
@@ -203,14 +202,12 @@ export interface ManagerDeps {
   signIn: Pick<SignInProbeServices, 'epochs' | 'outcomes'>
   /** The boot-owned Steam sign-in session and auth-unlock state (D-66.3-13). */
   steamSession: SteamSessionServices
-  /** The boot-owned Steam token store slot the sign-in and user modules read through (66.4-07). */
-  tokenStore: Pick<TokenStoreSlot, 'current'>
   /** The boot-owned bridge-helper registry (D-66.3-14). */
   bridgeHelpers: BridgeHelperSlice
   /** The boot-owned Steam bottle helpers over the bottle config store (D-66.3-15). */
   steamBottle: SteamBottle
-  /** The boot-owned anonymous CM client for public PICS reads (D-66.3-14). */
-  anonymousClient: Pick<AnonymousClient, 'get' | 'close'>
+  /** The boot-owned anonymous PICS source for public PICS reads (D-66.3-14, 90-17: over the Rust anon actor). */
+  anonymousClient: Pick<AnonymousPicsSource, 'get'>
   /** The boot-owned authenticated Steam session, as the slice the managers call (D-66.3-16). */
   steamUser: SteamUserSlice
   /** The boot-owned login-window seam slot the store user modules wipe cookies through (D-66.3-17). */
@@ -226,22 +223,17 @@ export interface ManagerDeps {
   >
 }
 
-/** The members of the boot-owned SteamUser that production consumers call (D-66.3-16). */
-export type SteamUserSlice = Pick<
-  SteamUser,
+/** The members of the boot-owned SteamSessionShim that production consumers call (D-66.3-16, P-01). */
+type SteamUserSlice = Pick<
+  SteamSessionShim,
   | 'acquireAuthenticated'
-  | 'acquireAuthenticatedWithToken'
   | 'acquireOpenAuthenticated'
   | 'getClient'
-  | 'getLogonFailure'
-  | 'getPersistedSteamId64'
   | 'isLoggedIn'
-  | 'isSteamClientInstalled'
-  | 'getUserDetails'
-  | 'logout'
+  | 'dropLeases'
 >
 
-/** What a Steam function reads from the boot-owned SteamUser: exactly the members it calls. */
+/** What a Steam function reads from the boot-owned session shim: exactly the members it calls. */
 export interface SteamUserSliceDeps<K extends keyof SteamUserSlice> {
   steamUser: Pick<SteamUserSlice, K>
 }
@@ -258,12 +250,11 @@ export interface SignInProbeServices {
 
 /**
  * The boot-owned Steam session cluster (D-66.3-13), built by the 'steam-session-state' boot step:
- * the QR / credential sign-in state, the keyring auth-unlock latches, the in-memory library map and
- * the per-session game maps.
+ * the auth-trigger shim (the gate and grant are Rust's), the in-memory library map and the per-session game maps. The
+ * QR / credential sign-in state is Rust's since 90-15 (the sidecar holds none, 90-17).
  */
 export interface SteamSessionServices {
-  signIn: SteamSignInState
-  authTrigger: SteamAuthTriggerState
+  authTrigger: AuthTriggerShim
   /** The in-memory library map, the metadata-fetch dedup set and the metadata slot limiter. */
   libraryState: SteamLibraryState
   /** The per-session game maps: native installs, bridge launches and bridge failures in flight. */
@@ -273,11 +264,6 @@ export interface SteamSessionServices {
 /** What a Steam function reads from the boot-owned library map and metadata-slot limiter. */
 export interface SteamLibraryStateDeps {
   steamSession: Pick<SteamSessionServices, 'libraryState'>
-}
-
-/** What a Steam function reads from the boot-owned per-session game maps. */
-export interface SteamGameSessionDeps {
-  steamSession: Pick<SteamSessionServices, 'gameSession'>
 }
 
 /**
@@ -351,16 +337,17 @@ export interface BootServices {
   signInProbe: SignInProbeServices
   /** Built by the 'steam-session-state' boot step, before 'store-managers' (D-66.3-13). */
   steamSession: SteamSessionServices
-  /** Built by the 'steam-token-store' boot step before 'stores'; configured by 'secret-stores' (66.4-07). */
-  tokenStore: TokenStoreSlot
   /** Built by the 'steam-anonymous-client' boot step, before 'store-managers' (D-66.3-14). */
-  anonymousClient: AnonymousClient
+  anonymousClient: AnonymousPicsSource
   /** Built by the 'bridge-helper-registry' boot step, before 'store-managers' (D-66.3-14). */
   bridgeHelpers: BridgeHelperRegistry
   /** Built by the 'steam-bottle' boot step, before 'store-managers' (D-66.3-15). */
   steamBottle: SteamBottle
-  /** Built by the 'steam-user' boot step, after 'command-runner' and before 'store-managers' (D-66.3-16). */
-  steamUser: SteamUser
+  /**
+   * Built by the 'steam-user' boot step, after 'command-runner' and before 'store-managers' (D-66.3-16). The slot name
+   * is kept (P-01); the class is gone: the shim holds only the lease table, Rust owns the session policy.
+   */
+  steamUser: SteamSessionShim
   /**
    * Always `undefined`. The SteamGridDB key owner is Rust's now (Phase 86 Plan 15, D-19); this inert
    * member stays only because `sidecar/handlers.ts` still passes it on (a file another session had
@@ -376,15 +363,10 @@ export interface BootServices {
    */
   itadSecrets?: undefined
   /**
-   * Built by the 'humble-services' boot step, before the Humble services (94-04, D-03): the one
-   * login-window seam slot of this boot, installed by `registerLoginWindowSeam` and read by the
-   * Humble user and library and by the GOG, Epic and Amazon sign-in flows. A scheduled survivor,
-   * deleted by Phase 92.
+   * Built by the 'humble-services' boot step (94-04, D-03): the one login-window seam slot of this
+   * boot, installed by `registerLoginWindowSeam` and read by the GOG, Epic and Amazon sign-in
+   * flows. A scheduled survivor, deleted by Phase 92. The Humble user, library and fence that
+   * shared it are Rust's (94-30, D-23).
    */
   loginWindowSeam: LoginWindowSeamSlot
-  /**
-   * Built by the 'humble-services' boot step, after 'steam-user' and before 'store-managers'
-   * (D-66.3-17): the Humble user/library/fence of this boot.
-   */
-  humble: HumbleServices
 }

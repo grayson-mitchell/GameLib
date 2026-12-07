@@ -15,9 +15,11 @@
 //! - `{{name}}` interpolation is a single pass with i18next's default HTML escaping of `& < > " ' /`
 //!   (`escapeValue: true`: the backend init sets no `interpolation` option), `{{- name}}` is the
 //!   unescaped form, and an unknown name leaves the `{{name}}` token as written;
-//! - [`Catalog::t_unescaped`] is the call that passes `interpolation: { escapeValue: false }`
-//!   (a dialog message or the Humble expiry digest the TS renders verbatim): the same lookup, every
-//!   `{{name}}` verbatim.
+//! - [`Catalog::t_unescaped`] is the call that passes `interpolation: { escapeValue: false }`: the
+//!   same lookup, every `{{name}}` verbatim. The choice is made per surface (quick 261204-7je): a
+//!   plain-text surface (an OS notification, or a non-`ERROR` dialog frame, which MessageBoxModal
+//!   renders as React text) takes `t_unescaped`; an `ERROR` frame, whose `decodeHTML` turns the
+//!   entities back into text, takes [`Catalog::t`].
 //!
 //! Not ported: `{{name, format}}` formatters, `$t()` nesting and plural suffixes; none of the
 //! poll notifications use them.
@@ -137,15 +139,18 @@ impl Catalog {
     }
 
     /// Render `key` (optionally `ns:key`), falling back to `default`, with `params` interpolated
-    /// and HTML-escaped (i18next's default `escapeValue: true`).
+    /// and HTML-escaped (i18next's default `escapeValue: true`). This is the call for text shown in an
+    /// `ERROR` dialog frame, which MessageBoxModal's `decodeHTML` decodes back to what was written.
     pub fn t(&self, key: &str, default: &str, params: &Map<String, Value>) -> String {
         self.render(key, default, params, true)
     }
 
-    /// [`Catalog::t`] for a call the TS makes with `interpolation: { escapeValue: false }`: params
-    /// are placed verbatim. Use it only where the TS call does (a dialog message or an OS notification
-    /// shown as text); the golden (`tests/fixtures/rendered.json`) flags each such row with
-    /// `escapeValue: false`.
+    /// [`Catalog::t`] with `interpolation: { escapeValue: false }`: params are placed verbatim. Use it
+    /// for a plain-text surface: an OS notification, or a non-`ERROR` dialog frame, which
+    /// MessageBoxModal renders as React text. Keep [`Catalog::t`] for an `ERROR` frame, whose
+    /// `decodeHTML` turns the entities back into text (quick 261204-5ky pinned that pair; 261204-7je
+    /// applied the rule). The golden (`tests/fixtures/rendered.json`) still flags each row the TS
+    /// rendered unescaped with `escapeValue: false`.
     pub fn t_unescaped(&self, key: &str, default: &str, params: &Map<String, Value>) -> String {
         self.render(key, default, params, false)
     }

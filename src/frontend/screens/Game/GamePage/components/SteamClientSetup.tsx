@@ -130,8 +130,19 @@ const SteamClientSetup = () => {
         .steamClientSetupRecheck(appName)
         .then((result) => {
           if (cancelled) return
-          if (result.status !== 'ready') {
+          if (
+            result.status === 'needs-install' ||
+            result.status === 'needs-launch'
+          ) {
             setLiveStatus(result.status)
+            return
+          }
+          if (result.status !== 'ready') {
+            // `invalid-app-id` (quick 261204-vzf). Defensive: this dialog opens
+            // only from a `steamClientSetupRequired` push, which Rust sends only
+            // after its numeric guard, and the copy has no wording for a bad
+            // id. Treat it like a rejected recheck (C-19(b)): keep the last
+            // copy and the armed interval; install nothing, close nothing.
             return
           }
           if (pollRef.current) {

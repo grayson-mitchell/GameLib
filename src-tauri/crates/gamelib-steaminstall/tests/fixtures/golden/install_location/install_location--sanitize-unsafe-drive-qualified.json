@@ -1,0 +1,80 @@
+{
+  "family": "install_location",
+  "case": "install_location--sanitize-unsafe-drive-qualified",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "sanitizeInstalldir",
+      "input": {
+        "candidate": "C:\\Games",
+        "appId": "440",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
+      },
+      "result": {
+        "threw": "UnsafeInstalldirError",
+        "message": "SteamGame: rejected unsafe PICS installdir \"C:\\Games\" for appId 440 (denylisted shape — traversal/separator/dot/control-char/colon/quote)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sanitizeInstalldir",
+      "input": {
+        "candidate": "C:foo",
+        "appId": "440",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
+      },
+      "result": {
+        "threw": "UnsafeInstalldirError",
+        "message": "SteamGame: rejected unsafe PICS installdir \"C:foo\" for appId 440 (denylisted shape — traversal/separator/dot/control-char/colon/quote)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sanitizeInstalldir",
+      "input": {
+        "candidate": "D:",
+        "appId": "440",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
+      },
+      "result": {
+        "threw": "UnsafeInstalldirError",
+        "message": "SteamGame: rejected unsafe PICS installdir \"D:\" for appId 440 (denylisted shape — traversal/separator/dot/control-char/colon/quote)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

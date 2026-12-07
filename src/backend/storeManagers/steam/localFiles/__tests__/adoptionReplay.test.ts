@@ -8,7 +8,6 @@ import {
 } from 'common/types/sidecarTransport'
 import { readAppManifestFlags } from '../../library/manifestFlags'
 import { readMacRunningAppId } from '../../library/runningPoll'
-import { isSteamAdoptedAcf, readAcfSnapshot } from '../../macSteamAdoption'
 import { listFiles, normalizeForGolden } from './fixtures/fixtureCopy'
 import {
   expectedFor,
@@ -18,7 +17,10 @@ import {
 
 /**
  * P75-E: the real adoption wrappers, fed the RECORDED Rust results, equal the captured oracle for
- * the adoption area (or the case has an overrides/adoption.json entry with a divergenceNote).
+ * the adoption area (or the case has an overrides/adoption.json entry with a divergenceNote). 90.2-25 deleted the
+ * `isSteamAdoptedAcf` / `readAcfSnapshot` wrappers with `macSteamAdoption.ts` (the adoption check is Rust's,
+ * `gamelib-steamlaunch` `adoption.rs`), so their cases are no longer replayed here; the manifest-flag and
+ * running-app reads remain.
  *
  * The oracle read copies under `_adoption/<name>/appmanifest_77.acf` and
  * `_home/<name>/Library/Application Support/Steam/registry.vdf`; the recorded invocations name the
@@ -101,50 +103,14 @@ describe('adoption replay parity (TS wrappers over recorded Rust results)', () =
         }
         replayed.push(caseKey)
       }
-      // The snapshot of a fixture ACF as Rust parsed it, with the oracle's mtime.
-      const snapshot = async (name: string, mtimeMs: number) => ({
-        ...(await readAcfSnapshot(rust, join(root, 'acf', `${name}.acf`)))!,
-        mtimeMs
-      })
-
       for (const file of listFiles(join(root, 'acf'))) {
         const name = file.slice(0, -'.acf'.length)
         await check(`readAppManifestFlags/${name}`, () =>
           readAppManifestFlags(rust, join(root, '_adoption', name), '77')
         )
-        await check(`isSteamAdoptedAcf/null-baseline/${name}`, async () =>
-          isSteamAdoptedAcf(null, await snapshot(name, 1))
-        )
       }
       await check('readAppManifestFlags/missing', () =>
         readAppManifestFlags(rust, join(root, '_adoption'), '77')
-      )
-      await check('isSteamAdoptedAcf/null-current', async () =>
-        isSteamAdoptedAcf(await snapshot('installed', 1), null)
-      )
-      await check('isSteamAdoptedAcf/same-content-same-mtime', async () =>
-        isSteamAdoptedAcf(
-          await snapshot('installed', 5),
-          await snapshot('installed', 5)
-        )
-      )
-      await check('isSteamAdoptedAcf/same-content-new-mtime', async () =>
-        isSteamAdoptedAcf(
-          await snapshot('installed', 5),
-          await snapshot('installed', 6)
-        )
-      )
-      await check('isSteamAdoptedAcf/differs-downloading', async () =>
-        isSteamAdoptedAcf(
-          await snapshot('installed', 5),
-          await snapshot('downloading', 6)
-        )
-      )
-      await check('isSteamAdoptedAcf/differs-installed', async () =>
-        isSteamAdoptedAcf(
-          await snapshot('downloading', 5),
-          await snapshot('installed', 6)
-        )
       )
 
       for (const file of listFiles(join(root, 'registry'))) {

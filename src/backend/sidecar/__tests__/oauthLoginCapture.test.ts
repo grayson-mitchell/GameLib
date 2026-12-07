@@ -216,7 +216,6 @@ describe('captureOAuthLogin — seam-driven, deadline-bounded, close-guaranteed'
     close: (...args: Parameters<LoginWindowSeam['close']>) =>
       mockSeamClose(...args),
     clearCookies: jest.fn(),
-    revealPost: jest.fn(),
     clearStorage: jest.fn()
   }
 
@@ -599,7 +598,6 @@ describe('captureOAuthLogin — nav host logging (plan 34.5-24 Task 1)', () => {
     close: (...args: Parameters<LoginWindowSeam['close']>) =>
       mockSeamClose(...args),
     clearCookies: jest.fn(),
-    revealPost: jest.fn(),
     clearStorage: jest.fn()
   }
 
@@ -746,7 +744,6 @@ describe('resolveUserAgent — diagnostic UA override, exercised via captureOAut
     close: (...args: Parameters<LoginWindowSeam['close']>) =>
       mockSeamClose(...args),
     clearCookies: jest.fn(),
-    revealPost: jest.fn(),
     clearStorage: jest.fn()
   }
 
@@ -925,7 +922,6 @@ describe('registerOAuthLoginFlows() — registration kind (REQ-34.4.1-08)', () =
         takeEvents: jest.fn().mockResolvedValue([]),
         close: jest.fn().mockResolvedValue(true),
         clearCookies: jest.fn(),
-        revealPost: jest.fn(),
         clearStorage: jest.fn()
       }
       seamSlot.install(fakeSeam)

@@ -1,0 +1,41 @@
+{
+  "family": "client_setup",
+  "case": "client_setup--guided-darwin-already-downloaded",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+    },
+    "metadata": null,
+    "files": {
+      "steam_store/redist/steam.dmg": "synthetic dmg\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "startGuidedClientInstall",
+      "input": {},
+      "result": {
+        "status": "started"
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [
+        {
+          "call": "spawnAsync",
+          "args": [
+            "open",
+            [
+              "<HOME>/steam_store/redist/steam.dmg"
+            ],
+            null
+          ]
+        }
+      ],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

@@ -6,7 +6,7 @@ import { faCopy, faExternalLinkAlt } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 
 import { HumbleKey, RevealOutcome } from 'common/types/humble'
-import { RedeemKeyOutcome } from 'common/types/steam'
+import { RedeemErrorMessage, RedeemKeyOutcome } from 'common/types/steam'
 import {
   getKeyTypePresentation,
   getRedeemTarget
@@ -115,6 +115,11 @@ export default function HumbleClaimWizard({
   const [redeemedPackage, setRedeemedPackage] = useState<string | undefined>(
     undefined
   )
+  // Quick 261203-nwy: the cause an 'error' answer names, which picks the
+  // banner's copy (a sign-in prompt or the retry copy).
+  const [redeemMessage, setRedeemMessage] = useState<
+    RedeemErrorMessage | undefined
+  >(undefined)
 
   // 260823-ptz: re-entrancy guard for runActivate, NOT a mount latch —
   // 260823-op3's mount effect is gone and T-14-08 is restored (see
@@ -260,16 +265,20 @@ export default function HumbleClaimWizard({
 
       let outcome: RedeemKeyOutcome
       let packageName: string | undefined
+      let message: RedeemErrorMessage | undefined
       try {
         const result = await window.api.redeemSteamKey({ store: 'steam', key })
         outcome = result.outcome
+        message = result.message
         packageName = result.packageList
           ? Object.values(result.packageList)[0]
           : undefined
       } catch {
         outcome = 'error'
+        message = undefined
       }
       setRedeemOutcome(outcome)
+      setRedeemMessage(message)
       setRedeemedPackage(packageName)
 
       if (outcome === 'success' || outcome === 'already-owned') {
@@ -669,7 +678,14 @@ export default function HumbleClaimWizard({
           the hand-off is back on the table. */}
       {redeemOutcome !== null && (
         <p className="humbleClaimWizardRedeemFailedNote">
-          {redeemOutcomeCopy(redeemOutcome, tGamelib, redeemedPackage).message}
+          {
+            redeemOutcomeCopy(
+              redeemOutcome,
+              tGamelib,
+              redeemedPackage,
+              redeemMessage
+            ).message
+          }
         </p>
       )}
       {revealedKey === null ? (

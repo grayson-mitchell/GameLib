@@ -83,6 +83,22 @@ impl LogHandOffWire {
     }
 }
 
+/// The log target a game's launch log writes to: `{ kind: 'game', appName, runner, type: 'launch' }` resolved the
+/// way the log writer does. `None` for a target it would refuse. [`LaunchLog::open`] resolves its target here, so
+/// a call asking whether it writes to the game's launch log asks about the very target the funnel's writer uses.
+pub fn launch_log_target(
+    app_name: &str,
+    runner: RunnerName,
+) -> Option<gamelib_core::paths::LogTarget> {
+    target_of(FrameTarget {
+        kind: "game".to_string(),
+        app_name: Some(app_name.to_string()),
+        runner: Some(runner.as_str().to_string()),
+        log_type: Some("launch".to_string()),
+    })
+    .ok()
+}
+
 /// One game's launch log.
 pub struct LaunchLog {
     sink: Arc<dyn LaunchLogSink>,
@@ -104,13 +120,7 @@ impl LaunchLog {
         disable_logs: bool,
         verbose_logs: bool,
     ) -> LaunchLog {
-        let resolved = target_of(FrameTarget {
-            kind: "game".to_string(),
-            app_name: Some(app_name.to_string()),
-            runner: Some(runner.as_str().to_string()),
-            log_type: Some("launch".to_string()),
-        })
-        .ok();
+        let resolved = launch_log_target(app_name, runner);
         LaunchLog {
             sink,
             target: LogTargetWire {

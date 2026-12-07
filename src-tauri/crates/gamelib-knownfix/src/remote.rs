@@ -16,7 +16,7 @@
 //! A log line carries the file name (`<id>-<store>.json`), a source label and a status or a category,
 //! never a URL or a path of this machine (prohibition 1).
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 use gamelib_engine::fetch::FetchRequest;
@@ -41,19 +41,20 @@ fn heroic_covers(runner: Runner) -> bool {
     matches!(runner, Runner::Legendary | Runner::Gog | Runner::Nile)
 }
 
-/// `<root>/<file>` when `file` resolves to one plain entry directly inside `root`: the TS test is
-/// resolve plus relative, and the relative text must be non-empty, must not start with `..` (which also
-/// refuses a name that merely begins with two dots), must not be absolute and must hold no separator.
+/// `<root>/<file>` when `file` resolves to one plain entry directly inside `root`, compared by path
+/// segment: the destination relative to `root` must be exactly one `Component::Normal`. A `..` segment
+/// (`ParentDir`), `.` (`CurDir`), the folder itself (no component), an absolute path (a root or prefix)
+/// and a separator (two or more components) are all refused. A file whose name only begins with two
+/// dots, like `..dots-gog.json` or `..-gog.json`, is inside the folder and is accepted. Since quick
+/// 261129-cn2 this departs from the TS `relative.startsWith('..')`, which refused it. The store suffix
+/// means the file name is never a bare `..` segment.
 fn contained_dest(root: &Path, file: &str) -> Option<PathBuf> {
     let base = normalize(root);
     let full = normalize(&base.join(file));
     let rest = full.strip_prefix(&base).ok()?;
-    let parts: Vec<String> = rest
-        .components()
-        .map(|c| c.as_os_str().to_string_lossy().into_owned())
-        .collect();
-    match parts.as_slice() {
-        [one] if !one.starts_with("..") => Some(full),
+    let mut parts = rest.components();
+    match (parts.next(), parts.next()) {
+        (Some(Component::Normal(_)), None) => Some(full),
         _ => None,
     }
 }
@@ -254,18 +255,28 @@ mod tests {
             contained_dest(root, "1-gog.json"),
             Some(PathBuf::from("/data/fixes/1-gog.json"))
         );
-        assert_eq!(
-            contained_dest(root, "a.b-gog.json"),
-            Some(PathBuf::from("/data/fixes/a.b-gog.json"))
-        );
+        for accepted in [
+            "a.b-gog.json",
+            "..dots-gog.json",
+            "..-gog.json",
+            "...-gog.json",
+        ] {
+            assert_eq!(
+                contained_dest(root, accepted),
+                Some(PathBuf::from(format!("/data/fixes/{accepted}"))),
+                "{accepted}"
+            );
+        }
         for refused in [
             "../escape-gog.json",
-            "..-gog.json",
-            "..dots-gog.json",
+            "x/../../y-gog.json",
+            "..",
+            ".",
+            "",
             "a/b-gog.json",
             "/abs-gog.json",
         ] {
-            assert_eq!(contained_dest(root, refused), None, "{refused}");
+            assert_eq!(contained_dest(root, refused), None, "{refused:?}");
         }
     }
 

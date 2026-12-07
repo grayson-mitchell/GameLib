@@ -725,3 +725,188 @@ fn disconnect_reports_a_file_it_could_not_read_and_still_clears_the_rest() {
         assert_eq!(read_text(&home, rel), after[rel], "{rel}");
     }
 }
+
+// ---- a whole Rust sync over the recorded state (94-25) -------------------------------------------
+
+/// A secret source holding one session cookie.
+struct SessionCookie;
+
+impl gamelib_humble::secrets::HumbleSecretSource for SessionCookie {
+    fn get(&self, slot: gamelib_humble::secrets::HumbleSlot) -> Result<Option<String>, String> {
+        Ok(match slot {
+            gamelib_humble::secrets::HumbleSlot::Session => {
+                Some("ory_session_fake=LIVE-SECRET-COOKIE-VALUE".to_string())
+            }
+            _ => None,
+        })
+    }
+    fn set(&self, _: gamelib_humble::secrets::HumbleSlot, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn delete(&self, _: gamelib_humble::secrets::HumbleSlot) -> Result<(), String> {
+        Ok(())
+    }
+    fn available(&self) -> Result<bool, String> {
+        Ok(true)
+    }
+}
+
+/// Counts the digest calls without running the digest (the TypeScript's goldens did the same).
+struct CountingHooks(std::sync::atomic::AtomicUsize);
+
+impl gamelib_humble::library::sync::SyncHooks for CountingHooks {
+    fn digest(&self, _ctx: &HumbleCtx, _keys: &[AlertKey], _suppress: bool) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// The recorded case's final sync alone: its two library posts (ids 16 and 17), copied beside their bodies
+/// into a directory of their own. The earlier exchanges belong to the syncs, the Steam lookups and the
+/// reveal that built the `before` state.
+fn final_sync_recording(case: &str) -> (tempfile::TempDir, String) {
+    let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/recorded/state")
+        .join(case);
+    let all: Value =
+        serde_json::from_str(&fs::read_to_string(source.join("exchanges.json")).unwrap()).unwrap();
+    let last_two: Vec<Value> = {
+        let items = all.as_array().unwrap();
+        items[items.len() - 2..].to_vec()
+    };
+    assert!(
+        last_two.iter().all(|e| e["request"]["method"] == "POST"
+            && e["request"]["target"]
+                .as_str()
+                .unwrap()
+                .starts_with("/home/library")),
+        "the last two exchanges are the final sync's library posts"
+    );
+    let action_id = last_two[0]["request"]["headers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|h| h[0].as_str().unwrap().eq_ignore_ascii_case("next-action"))
+        .map(|h| h[1].as_str().unwrap().to_string())
+        .expect("the post carries its action id");
+    let dir = tempfile::tempdir().expect("a temp dir");
+    for entry in fs::read_dir(&source).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_name().to_string_lossy().starts_with("body-") {
+            fs::copy(entry.path(), dir.path().join(entry.file_name())).unwrap();
+        }
+    }
+    fs::write(
+        dir.path().join("exchanges.json"),
+        serde_json::to_string(&Value::Array(last_two)).unwrap(),
+    )
+    .unwrap();
+    (dir, action_id)
+}
+
+/// Seeds the case's `before` bytes, signs Steam in from the case's input, runs ONE Rust sync over the
+/// recorded final-sync posts at the case's last `syncedAt`, and compares every Humble file with the golden
+/// `after`, and the set of files that moved with the golden's `changed`.
+#[tokio::test(start_paused = true)]
+async fn a_whole_rust_sync_over_the_recorded_state_moves_only_what_the_typescript_moved() {
+    use gamelib_humble::action::split_recorded;
+    use gamelib_humble::adapter::action_ids::{ActionIdEntry, ServerAction};
+    use gamelib_humble::library::sync::{run_app_id_pass, sync_with};
+
+    for case_name in [
+        "noop-sync-within-a-second-changes-only-humble-sync",
+        "noop-sync-a-minute-later-rewrites-the-timestamps",
+    ] {
+        let case = golden(&format!("state/{case_name}.json"));
+        let (before, after) = before_after(&case);
+        assert_eq!(before.len(), 11);
+        let changed: BTreeSet<String> = case["result"]["changed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap().to_string())
+            .collect();
+
+        let home = FakeHome::new("humble-sync-rust-");
+        seed_all(&home, &before);
+        let state = last_sync_state(&case);
+        let (dir, action_id) = final_sync_recording(case_name);
+        let (replay, action) = split_recorded(dir.path()).expect("the recording loads");
+        let (replay, action) = (Arc::new(replay), Arc::new(action));
+        let ctx = HumbleCtx::new(
+            Arc::new(StoreHost::new()),
+            home.root().to_path_buf(),
+            Arc::new(PinnedClock(state["syncedAt"].as_u64().unwrap())),
+            Platform::Mac,
+            Shutdown::new(),
+            replay.clone(),
+        )
+        .with_action(action.clone())
+        .with_secrets(Arc::new(SessionCookie));
+        // The TypeScript's final sync reused the action id an earlier sync had discovered.
+        ctx.action_ids.set(
+            ServerAction::Library,
+            Some(ActionIdEntry {
+                id: action_id,
+                chunk: "/_next/static/chunks/bbb.js".to_string(),
+            }),
+        );
+
+        // Steam as the case signed it in (the games are the TypeScript harness's `OWNED`).
+        let steam_config = ctx
+            .host
+            .open_row(
+                gamelib_store::table::row_for_key("steam_store/config").unwrap(),
+                home.root().join("steam_store").join("config.json"),
+            )
+            .unwrap();
+        steam_config
+            .set("isLoggedIn", gamelib_store::json::Json::Bool(true))
+            .unwrap();
+        let library = ctx
+            .host
+            .open_row(
+                gamelib_store::table::row_for_key("store_cache/steam_library").unwrap(),
+                home.root().join("store_cache").join("steam_library.json"),
+            )
+            .unwrap();
+        let games: Vec<gamelib_store::json::Json> = case["input"]["steam"]["games"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|g| {
+                let mut obj = gamelib_store::json::Obj::new();
+                obj.insert_js(
+                    "app_name",
+                    gamelib_store::json::Json::Str(g["app_name"].as_str().unwrap().to_string()),
+                );
+                obj.insert_js(
+                    "title",
+                    gamelib_store::json::Json::Str(g["title"].as_str().unwrap().to_string()),
+                );
+                gamelib_store::json::Json::Obj(obj)
+            })
+            .collect();
+        library
+            .set("games", gamelib_store::json::Json::Arr(games))
+            .unwrap();
+
+        let hooks = CountingHooks(std::sync::atomic::AtomicUsize::new(0));
+        let outcome = sync_with(&ctx, &hooks).await;
+        assert_eq!(outcome.status.word(), "ok", "{case_name}");
+        if let Some(pass) = outcome.app_id_pass {
+            run_app_id_pass(&ctx, pass).await;
+        }
+        assert_eq!(
+            hooks.0.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "{case_name}: the digest ran once"
+        );
+        replay.finish().expect("no unrecorded GET");
+        action
+            .finish()
+            .expect("the two recorded posts, one session");
+
+        // The ten files a sync does not own are byte-identical; the golden says which moved.
+        compare_to_after(case_name, &home, &after, &changed, &before);
+    }
+}

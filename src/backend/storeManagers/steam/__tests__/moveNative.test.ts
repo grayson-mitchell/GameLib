@@ -3,6 +3,7 @@ import {
   chmodSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync
@@ -23,12 +24,10 @@ const requestMove = jest.fn()
 const readRunningApp = jest.fn()
 const listLibraries = jest.fn()
 const reconcile = jest.fn()
-const createRun = jest.fn()
 
 const makeCollab = (platform: NodeJS.Platform = 'darwin') => ({
   requestMove,
   readRunningApp,
-  createRun,
   listLibraries,
   reconcile,
   platform
@@ -44,10 +43,12 @@ const aborts = {
 
 let installPath: string | undefined
 const getGameInfo = jest.fn()
+// 90.1-25: the MoveApp request reaches Rust through the game's own deps (its rustInvoke transport).
+const gameDeps = { paths: { p: 1 }, runner: { r: 1 }, aborts }
 const game = {
   appId: '264160',
   getGameInfo,
-  deps: { paths: { p: 1 }, runner: { r: 1 }, aborts }
+  deps: gameDeps
 } as never
 
 const LIBS = [
@@ -75,7 +76,6 @@ describe('moveRegisteredSteamGame', () => {
       title: 'WazHack',
       install: installPath ? { install_path: installPath } : {}
     }))
-    createRun.mockReturnValue('run')
     readRunningApp.mockResolvedValue(0)
     listLibraries.mockResolvedValue(LIBS)
     aborts.has.mockReturnValue(false)
@@ -136,7 +136,7 @@ describe('moveRegisteredSteamGame', () => {
     expect(requestMove).toHaveBeenCalledWith(
       '264160',
       { libraryPath: '/libB/steamapps', wait: true, signal: controller.signal },
-      { paths: { p: 1 }, run: 'run' }
+      gameDeps
     )
   })
 
@@ -323,7 +323,6 @@ describe('add-library route (quick 261122-n4q)', () => {
       title: 'WazHack',
       install: installPath ? { install_path: installPath } : {}
     }))
-    createRun.mockReturnValue('run')
     readRunningApp.mockResolvedValue(0)
     listLibraries.mockResolvedValue([
       { path: lib, steamappsDir: join(lib, 'steamapps'), isPrimary: true }
@@ -365,7 +364,7 @@ describe('add-library route (quick 261122-n4q)', () => {
         signal: controller.signal,
         addLibrary: true
       },
-      { paths: { p: 1 }, run: 'run' }
+      gameDeps
     )
     expect(reconcile).toHaveBeenCalledTimes(1)
   })
@@ -529,6 +528,165 @@ describe('add-library route (quick 261122-n4q)', () => {
     expect(r.status).toBe('error')
     expect(r.error).toContain(text)
     expect(reconcile).not.toHaveBeenCalled()
+  })
+})
+
+describe('90.1-25: the MoveApp request and the library list through Rust', () => {
+  /** A rustInvoke double: `replies` answers a channel (a function may throw, which rejects); every call is recorded. */
+  function scriptedRust(replies: Record<string, () => unknown>) {
+    const calls: Array<{ channel: string; arg: unknown }> = []
+    const requestRustInvoke = (
+      channel: string,
+      args: unknown[]
+    ): Promise<unknown> => {
+      calls.push({ channel, arg: args[0] })
+      const reply = replies[channel]
+      return reply
+        ? Promise.resolve().then(reply)
+        : Promise.reject(new Error(`unscripted ${channel}`))
+    }
+    return { calls, rust: { requestRustInvoke } as never }
+  }
+
+  it('sends one steaminstall_helper_request of kind move and narrows the outcome', async () => {
+    const { calls, rust } = scriptedRust({
+      steaminstall_helper_request: () => ({ ...finished(), extra: 1 })
+    })
+    await expect(
+      moveNative.requestSteamMoveThroughRust(
+        '264160',
+        { libraryPath: '/libB', wait: true, addLibrary: true },
+        rust
+      )
+    ).resolves.toEqual(finished())
+    expect(calls).toEqual([
+      {
+        channel: 'steaminstall_helper_request',
+        arg: {
+          kind: 'move',
+          appId: '264160',
+          libraryPath: '/libB',
+          wait: true,
+          addLibrary: true
+        }
+      }
+    ])
+  })
+
+  it('a rejection or a malformed reply is unavailable (no move is claimed)', async () => {
+    for (const reply of [
+      () => {
+        throw new Error('steaminstall:not-ready')
+      },
+      () => ({ kind: 'ok', tracked: 'yes' })
+    ]) {
+      const { rust } = scriptedRust({ steaminstall_helper_request: reply })
+      await expect(
+        moveNative.requestSteamMoveThroughRust(
+          '264160',
+          { libraryPath: '/libB', wait: true },
+          rust
+        )
+      ).resolves.toEqual({ kind: 'unavailable', reason: 'unreadable-reply' })
+    }
+  })
+
+  it('an abort sends steaminstall_cancel without awaiting it, and only while the request is in flight', async () => {
+    let settle: (v: unknown) => void = () => undefined
+    const { calls, rust } = scriptedRust({
+      steaminstall_helper_request: () =>
+        new Promise((resolve) => {
+          settle = resolve
+        }),
+      // Never settles: the move must not wait on the cancel.
+      steaminstall_cancel: () => new Promise(() => undefined)
+    })
+    const abort = new AbortController()
+    const pending = moveNative.requestSteamMoveThroughRust(
+      '264160',
+      { libraryPath: '/libB', wait: true, signal: abort.signal },
+      rust
+    )
+    await Promise.resolve()
+    abort.abort()
+    settle({ kind: 'unavailable', reason: 'cancelled' })
+    await expect(pending).resolves.toEqual({
+      kind: 'unavailable',
+      reason: 'cancelled'
+    })
+    expect(calls.map((c) => c.channel)).toEqual([
+      'steaminstall_helper_request',
+      'steaminstall_cancel'
+    ])
+    expect(calls[1]?.arg).toEqual({ appId: '264160' })
+
+    // The listener is gone once the request settled.
+    const later = new AbortController()
+    const { calls: after, rust: rust2 } = scriptedRust({
+      steaminstall_helper_request: () => finished()
+    })
+    await moveNative.requestSteamMoveThroughRust(
+      '264160',
+      { libraryPath: '/libB', wait: true, signal: later.signal },
+      rust2
+    )
+    later.abort()
+    expect(after.map((c) => c.channel)).toEqual(['steaminstall_helper_request'])
+  })
+
+  it('the library list is steaminstall_library_targets; a rejection propagates so the move refuses', async () => {
+    const { calls, rust } = scriptedRust({
+      steaminstall_library_targets: () => LIBS
+    })
+    await expect(
+      moveNative.listSteamLibrariesThroughRust(rust)
+    ).resolves.toEqual(LIBS)
+    expect(calls).toEqual([
+      { channel: 'steaminstall_library_targets', arg: undefined }
+    ])
+    const { rust: failing } = scriptedRust({
+      steaminstall_library_targets: () => {
+        throw new Error('boom')
+      }
+    })
+    await expect(
+      moveNative.listSteamLibrariesThroughRust(failing)
+    ).rejects.toThrow('boom')
+  })
+
+  it('the picked-folder cap in the refusal tracks GL_IA_ADD_PATH_MAX in the helper header', async () => {
+    const header = readFileSync(
+      join(
+        __dirname,
+        '..',
+        '..',
+        '..',
+        '..',
+        '..',
+        'native',
+        'steam-bridge',
+        'helper',
+        'gamelib_installapp.h'
+      ),
+      'utf8'
+    )
+    const max = /#define GL_IA_ADD_PATH_MAX (\d+)/.exec(header)
+    expect(max).not.toBeNull()
+    const base = realpathSync(mkdtempSync(join(tmpdir(), 'gamelib-move-cap-')))
+    try {
+      let long = base
+      while (Buffer.byteLength(long) <= Number(max?.[1])) {
+        long = join(long, 'x'.repeat(60))
+      }
+      mkdirSync(long, { recursive: true })
+      readRunningApp.mockResolvedValue(0)
+      listLibraries.mockResolvedValue([])
+      getGameInfo.mockReturnValue({ title: 'WazHack', install: {} })
+      const r = await moveRegisteredSteamGame(game, long, makeCollab())
+      expect(r.error).toContain(`over ${max?.[1]} bytes`)
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
   })
 })
 

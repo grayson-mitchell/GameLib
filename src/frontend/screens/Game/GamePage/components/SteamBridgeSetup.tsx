@@ -51,6 +51,9 @@ const SteamBridgeSetup = () => {
 
   const [fallingBack, setFallingBack] = useState(false)
   const [fallbackError, setFallbackError] = useState<string>()
+  // Debug play-here-other-device: the "Play here" button's pending state and failure line.
+  const [playingHere, setPlayingHere] = useState(false)
+  const [playHereError, setPlayHereError] = useState<string>()
 
   // Reset local state whenever a NEW failure surface opens (a different
   // appName may trigger this after a previous one closed).
@@ -58,6 +61,8 @@ const SteamBridgeSetup = () => {
     if (!isOpen) return
     setFallingBack(false)
     setFallbackError(undefined)
+    setPlayingHere(false)
+    setPlayHereError(undefined)
   }, [isOpen, appName])
 
   if (!isOpen) {
@@ -66,6 +71,55 @@ const SteamBridgeSetup = () => {
 
   const handleCancel = () => {
     close()
+  }
+
+  // Debug play-here-other-device: "Play here" disconnects the OTHER device's Steam session (the
+  // backend asks the bridge helper, which only kicks when it reads another session playing), then
+  // the game is started through the same `launch` channel the fallback below uses -- what pressing
+  // Play again would do. A failed disconnect leaves this dialog open with one inline line and
+  // launches nothing: starting anyway is the unmediated kick this dialog exists to prevent.
+  const handlePlayHere = async () => {
+    if (!appName) return
+
+    setPlayingHere(true)
+    setPlayHereError(undefined)
+
+    let cleared = false
+    try {
+      cleared = await window.api.steamPlayHere(appName)
+    } catch {
+      cleared = false
+    } finally {
+      setPlayingHere(false)
+    }
+
+    if (!cleared) {
+      setPlayHereError(
+        tGamelib(
+          'steam.bridge.setup.playHereFailed',
+          'Could not disconnect the other device. Try again, or close the game on that device.'
+        )
+      )
+      return
+    }
+
+    // The user may have dismissed the dialog (Escape or the close button) or been shown a
+    // different one while the disconnect was running: then there is nothing left to confirm.
+    const current = useSteamBridgeSetup.getState()
+    if (!current.isOpen || current.appName !== appName) return
+
+    // Closed BEFORE the launch: that call can raise a fresh setup dialog of its own, and closing
+    // after it returned would close that one.
+    close()
+    try {
+      await window.api.launch({ appName, runner: 'steam', args: [] })
+    } catch (error) {
+      window.api.logError(
+        `Steam play-here: launch after disconnecting the other device failed for ${appName}: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      )
+    }
   }
 
   const handleFallback = async () => {
@@ -147,10 +201,13 @@ const SteamBridgeSetup = () => {
         {reason === 'other-session-playing' ? (
           // Debug bridged-launch-kicks-other-session: about the account, not the bridge. Nothing
           // was started, so nothing was signed out; Mac Steam's own launch would ask the same.
+          // Debug play-here-other-device: "Play here" below answers it the way Mac Steam's prompt
+          // does. Measured: the OTHER device is disconnected from Steam and its game is NOT closed,
+          // so the copy says that and never claims the game stops.
           <p>
             {tGamelib(
               'steam.bridge.setup.otherSessionPlaying',
-              'This Steam account is playing a game on another device. Starting this game here would sign one of the two devices out of Steam. Close the game on the other device, then press Play again.'
+              'This Steam account is playing a game on another device. Play here disconnects that device from Steam; its game may keep running offline.'
             )}
           </p>
         ) : reason === 'steam-not-running' ||
@@ -232,6 +289,11 @@ const SteamBridgeSetup = () => {
         {fallbackError ? (
           <p className="steamBridgeSetupError">{fallbackError}</p>
         ) : null}
+        {playHereError ? (
+          <p className="steamBridgeSetupError" role="alert">
+            {playHereError}
+          </p>
+        ) : null}
       </DialogContent>
       <DialogFooter>
         {fallbackAvailable ? (
@@ -252,9 +314,23 @@ const SteamBridgeSetup = () => {
               : t('bridge.setup.fallback', 'Fall back to bottled Steam')}
           </button>
         ) : null}
+        {reason === 'other-session-playing' ? (
+          <button
+            onClick={() => void handlePlayHere()}
+            disabled={playingHere}
+            className="button is-primary"
+          >
+            {playingHere
+              ? tGamelib(
+                  'steam.bridge.setup.playHerePending',
+                  'Disconnecting...'
+                )
+              : tGamelib('steam.bridge.setup.playHere', 'Play here')}
+          </button>
+        ) : null}
         <button
           onClick={handleCancel}
-          disabled={fallingBack}
+          disabled={fallingBack || playingHere}
           className="button is-secondary outline"
         >
           {t('bridge.setup.cancel', 'Cancel')}

@@ -4,7 +4,7 @@
  */
 import { logWarning, LogPrefix } from 'backend/logger'
 import { RUST_STEAMPOLL_NEXT_NOTICE_SEQ } from 'common/types/sidecarTransport'
-import type SteamGame from './games'
+import type { SteamGameHandle } from './router/steamGameHandle'
 
 /**
  * The next notice seq, from the Rust counter (steampoll_next_notice_seq).
@@ -14,7 +14,7 @@ import type SteamGame from './games'
  * already handed out here (the frontend drops an older or equal seq) and
  * never equal to, or ahead of, the next one Rust issues.
  */
-export async function noticeSeq(steamGame: SteamGame): Promise<number> {
+export async function noticeSeq(steamGame: SteamGameHandle): Promise<number> {
   // The highest seq handed out this boot lives on the boot-owned install runtime, not module state.
   const holder = steamGame.deps.steamInstallRuntime.noticeSeq
   try {

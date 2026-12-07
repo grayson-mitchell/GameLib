@@ -1,0 +1,66 @@
+{
+  "family": "errors",
+  "case": "errors--classify-not-signed-in",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "plan build aborted: no authenticated Steam CM connection (sign in to Steam)"
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.notSignedIn",
+        "default": "You are not signed in to Steam, so this download could not start.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.notSignedIn",
+        "action": "signIn",
+        "classifiedKey": "steam.download.error.notSignedIn",
+        "message": "gamelib:steam.download.error.notSignedIn"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "string",
+        "text": "No Authenticated Steam CM Connection"
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.notSignedIn",
+        "default": "You are not signed in to Steam, so this download could not start.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.notSignedIn",
+        "action": "signIn",
+        "classifiedKey": "steam.download.error.notSignedIn",
+        "message": "gamelib:steam.download.error.notSignedIn"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

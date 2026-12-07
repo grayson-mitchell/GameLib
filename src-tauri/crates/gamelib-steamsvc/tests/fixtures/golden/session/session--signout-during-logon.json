@@ -1,0 +1,123 @@
+{
+  "family": "session",
+  "case": "session--signout-during-logon",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "isLoggedIn": true,
+      "__internal__": {
+        "gamelib": {
+          "schemaVersion": 1
+        }
+      },
+      "userData": {
+        "username": "synthetic-user",
+        "steamId": "76561190000000001"
+      }
+    },
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "acquireAuthenticated",
+      "input": {
+        "reason": "user-install",
+        "signOutWhileLogonPending": true
+      },
+      "result": {
+        "ok": false,
+        "reason": "not-signed-in"
+      },
+      "rust": [
+        {
+          "channel": "steamcm_session_acquire",
+          "args": [
+            {
+              "refreshToken": "fake-refresh-token-0001",
+              "reason": "user-install",
+              "logonId": 0
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true,
+            "leaseId": 1,
+            "steamId": "76561190000000001"
+          }
+        },
+        {
+          "channel": "steamcm_session_logout",
+          "args": [],
+          "leg": "main",
+          "reply": {
+            "ok": true
+          }
+        },
+        {
+          "channel": "steamcm_session_release",
+          "args": [
+            {
+              "leaseId": 1
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true
+          }
+        }
+      ],
+      "keyring": [
+        {
+          "op": "get",
+          "slot": "steam-refresh-token",
+          "atMs": 0,
+          "reply": "fake-refresh-token-0001"
+        },
+        {
+          "op": "delete",
+          "slot": "steam-refresh-token",
+          "atMs": 0,
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "outcomes": [
+        {
+          "call": "noteSignedOut",
+          "args": [
+            "steam"
+          ]
+        }
+      ],
+      "config": {
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        }
+      },
+      "atMs": 0
+    },
+    {
+      "op": "getClient",
+      "input": {},
+      "result": {
+        "held": false
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": {
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        }
+      },
+      "atMs": 0
+    }
+  ]
+}

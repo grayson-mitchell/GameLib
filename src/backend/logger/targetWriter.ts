@@ -75,6 +75,12 @@ export default class LogWriter {
   #rotatePending: boolean
   /** True once this writer claimed a rotation: the funnel's hand-off asks it (88.3-08). */
   #rotationClaimed = false
+  /**
+   * True for the funnel's hand-off facade (`rotationOwed` given): a rotation it claimed and could not send goes back to the
+   * funnel (`rotationClaimed` false, so Rust rotates) and to this facade's own next entry, never to the forwarder, whose
+   * owed set is shared by every writer of the target (WR-14).
+   */
+  readonly #rotationReturnsToFunnel: boolean
   #closed = false
   /** Tail of the chain of Promise-valued raw messages, so one writer's entries keep their order. */
   #tail: Promise<void> = Promise.resolve()
@@ -94,6 +100,7 @@ export default class LogWriter {
     this.#target = target
     this.#logsDisabled = logsDisabled
     this.#rotatePending = options?.rotationOwed ?? target.kind !== 'general'
+    this.#rotationReturnsToFunnel = options?.rotationOwed !== undefined
     const refusal = logTargetRefusal(target)
     this.#refused = refusal !== null
     if (refusal !== null) {
@@ -105,7 +112,10 @@ export default class LogWriter {
     return this.#target
   }
 
-  /** Whether this writer claimed a rotation (its first accepted entry, or a hand-off): read-only, never resets. */
+  /**
+   * Whether this writer holds a claimed rotation (its first accepted entry, or a hand-off): read-only. It goes back to
+   * false only when the claiming entry never reached a frame and the rotation was handed back to the forwarder.
+   */
   public get rotationClaimed(): boolean {
     return this.#rotationClaimed
   }
@@ -116,6 +126,24 @@ export default class LogWriter {
     this.#rotatePending = false
     if (rotate) this.#rotationClaimed = true
     return rotate
+  }
+
+  /**
+   * The claimed rotation did not reach a frame (its Promise message rejected), so this writer no longer reports having
+   * claimed it and the answer to the funnel follows what reached a frame (WR-09). Who owes it then depends on the writer:
+   * an ordinary writer gives it to the forwarder, whose next entry for the target carries it (WR-05). The funnel's
+   * hand-off facade must not: the funnel is told `rotated: false` and rotates the file itself, so an owed entry left in
+   * the forwarder would rotate it a second time on the next TS line, mid-session, after Rust wrote its own (WR-14). Its
+   * own next entry owes it instead, so a line it writes before the funnel does still rotates once, and `rotationClaimed`
+   * follows that entry.
+   */
+  #giveRotationBack(): void {
+    if (this.#rotationReturnsToFunnel) {
+      this.#rotatePending = true
+    } else {
+      oweLogRotation(this.#target)
+    }
+    this.#rotationClaimed = false
   }
 
   /**
@@ -164,8 +192,9 @@ export default class LogWriter {
     const link = this.#tail
       .then(() => message)
       .then(send, (error: unknown) => {
-        // The entry never reaches a frame, so its rotation is not spent: the next write carries it.
-        if (rotate) oweLogRotation(this.#target)
+        // The entry never reaches a frame, so its rotation is not spent: the next write carries it. The claim
+        // goes back with it, so a hand-off reports `rotationClaimed` false and Rust rotates (WR-09).
+        if (rotate) this.#giveRotationBack()
         throw error
       })
     // The chain survives a rejected message; the caller of THIS write still sees the rejection.
@@ -234,7 +263,7 @@ export default class LogWriter {
               logLine(this.#target, rotate, level, prefix, text, at)
             },
             () => {
-              if (rotate) oweLogRotation(this.#target)
+              if (rotate) this.#giveRotationBack()
             }
           )
       )

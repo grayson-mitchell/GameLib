@@ -1,0 +1,215 @@
+{
+  "schema_version": 1,
+  "batch_id": "261129-ado",
+  "created_at": "2026-11-28T18:28:24.959Z",
+  "options": {},
+  "base_revision": "d4db04823f469c34ee9cd082f1fdf760d7a75682",
+  "items": [
+    {
+      "quick_id": "261129-adp",
+      "client_id": null,
+      "description": "Fix the todo at .planning/todos/pending/2026-11-25-one-missing-probe-binary-fails-the-whole-system-information-read.md (one missing probe binary — free, sysctl, the Windows OS PowerShell query — fails the whole System Information read; severity medium); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-info/src/sysinfo/memory.rs",
+        "src-tauri/crates/gamelib-info/src/sysinfo/os_info.rs",
+        "src-tauri/crates/gamelib-info/src/sysinfo/mod.rs",
+        "src-tauri/crates/gamelib-info/tests/golden_sysinfo.rs",
+        "src-tauri/crates/gamelib-info/tests/sysinfo_host.rs",
+        "src-tauri/crates/gamelib-info/tests/fixtures/golden/sysinfo/deltas.json",
+        "src-tauri/src/info_dispatch.rs",
+        ".planning/todos/pending/2026-11-25-one-missing-probe-binary-fails-the-whole-system-information-read.md",
+        ".planning/todos/completed/2026-11-25-one-missing-probe-binary-fails-the-whole-system-information-read.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "4f96de5fd",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261129-adq",
+      "client_id": null,
+      "description": "Fix the todo at .planning/todos/pending/2026-11-29-powershell-literal-builders-do-not-double-smart-quotes.md (the TS PowerShell literal builders double only the ASCII apostrophe, so a typographic apostrophe closes the literal; severity medium — also fold in the sibling todo .planning/todos/pending/2026-11-29-powershell-runner-form-mangles-a-double-quote-and-doubles-backslashes.md, same PowerShell quoting surface, and move both); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
+      "status": "complete",
+      "depends_on": [
+        "261129-adr",
+        "261129-adt"
+      ],
+      "planned_files": [
+        "src/backend/utils/powershellLiteral.ts",
+        "src/backend/utils/__tests__/powershellLiteral.test.ts",
+        "src/backend/storeManagers/gog/windowsElevation.ts",
+        "src/backend/storeManagers/gog/__tests__/windowsElevation.test.ts",
+        "src/backend/storeManagers/steam/clientSetup.ts",
+        "src/backend/storeManagers/steam/__tests__/clientSetup.test.ts",
+        "src-tauri/crates/gamelib-launch/src/runner/call_runner.rs",
+        "src-tauri/crates/gamelib-launch/tests/windows_quoting.rs",
+        "src-tauri/crates/gamelib-launch/tests/golden_runner.rs",
+        "src-tauri/crates/gamelib-launch/tests/ps_oracle/mod.rs",
+        "src-tauri/crates/gamelib-launch/tests/fixtures/golden/runner/deltas.json",
+        ".planning/todos/pending/2026-11-29-powershell-literal-builders-do-not-double-smart-quotes.md",
+        ".planning/todos/completed/2026-11-29-powershell-literal-builders-do-not-double-smart-quotes.md",
+        ".planning/todos/pending/2026-11-29-powershell-runner-form-mangles-a-double-quote-and-doubles-backslashes.md",
+        ".planning/todos/completed/2026-11-29-powershell-runner-form-mangles-a-double-quote-and-doubles-backslashes.md",
+        ".planning/todos/pending/2026-11-29-nile-setup-hands-powershell-its-post-install-command-unquoted.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 3,
+      "commit": "966230cab",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261129-adr",
+      "client_id": null,
+      "description": "Fix the todo at .planning/todos/pending/2026-11-27-call-runner-trims-each-chunk-so-a-token-split-across-chunks-loses-its-space.md (callRunner trims every output chunk before joining, so a space at a chunk boundary inside a token is lost; severity minor); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-launch/src/runner/stream.rs",
+        "src-tauri/crates/gamelib-launch/src/runner/call_runner.rs",
+        "src-tauri/crates/gamelib-launch/tests/chunk_oracle/mod.rs",
+        "src-tauri/crates/gamelib-launch/tests/golden_runner.rs",
+        "src-tauri/crates/gamelib-launch/tests/fixtures/golden/runner/deltas.json",
+        "src-tauri/crates/gamelib-launch/tests/runner_real.rs",
+        ".planning/todos/pending/2026-11-27-call-runner-trims-each-chunk-so-a-token-split-across-chunks-loses-its-space.md",
+        ".planning/todos/completed/2026-11-27-call-runner-trims-each-chunk-so-a-token-split-across-chunks-loses-its-space.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "ac1d6b31f",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261129-ads",
+      "client_id": null,
+      "description": "Fix the todo at .planning/todos/pending/2026-11-27-call-runner-appends-its-writer-to-the-callers-log-writers.md (callRunner appends its writer to the caller's options.logWriters; severity minor); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src/backend/runnerAdapter.ts",
+        "src/backend/__tests__/runnerAdapter.test.ts",
+        ".planning/todos/pending/2026-11-27-call-runner-appends-its-writer-to-the-callers-log-writers.md",
+        ".planning/todos/completed/2026-11-27-call-runner-appends-its-writer-to-the-callers-log-writers.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "3477e3502",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261129-adt",
+      "client_id": null,
+      "description": "Fix the todo at .planning/todos/pending/2026-11-27-runner-result-window-counts-chunks-not-bytes.md (the runner result keeps the last 50 chunks, not the last bytes; severity minor); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
+      "status": "complete",
+      "depends_on": [
+        "261129-adr"
+      ],
+      "planned_files": [
+        "src-tauri/crates/gamelib-launch/src/runner/stream.rs",
+        "src-tauri/crates/gamelib-launch/src/runner/call_runner.rs",
+        "src-tauri/crates/gamelib-launch/src/runner/mod.rs",
+        "src-tauri/crates/gamelib-launch/tests/golden_runner.rs",
+        "src-tauri/crates/gamelib-launch/tests/fixtures/golden/runner/deltas.json",
+        "src-tauri/crates/gamelib-launch/tests/runner_real.rs",
+        ".planning/todos/pending/2026-11-27-runner-result-window-counts-chunks-not-bytes.md",
+        ".planning/todos/completed/2026-11-27-runner-result-window-counts-chunks-not-bytes.md",
+        ".planning/todos/pending/2026-11-29-spawn-async-and-wine-command-results-count-chunks-not-bytes.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 2,
+      "commit": "049ed3ae5",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261129-adu",
+      "client_id": null,
+      "description": "Fix the todo at .planning/todos/pending/2026-11-27-run-wine-command-shifts-the-first-wrapper-off-the-callers-wrappers-array.md (runWineCommand shifts the first wrapper off the caller's options.wrappers array; severity minor); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src/backend/__tests__/runnerAdapter.test.ts",
+        ".planning/todos/pending/2026-11-27-run-wine-command-shifts-the-first-wrapper-off-the-callers-wrappers-array.md",
+        ".planning/todos/completed/2026-11-27-run-wine-command-shifts-the-first-wrapper-off-the-callers-wrappers-array.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 1,
+      "commit": "16cd5902b",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261129-adv",
+      "client_id": null,
+      "description": "Fix the todo at .planning/todos/pending/2026-11-25-os-release-quoted-version-id-and-single-quoted-values-keep-their-quotes.md (os-release: a quoted VERSION_ID and any single-quoted value keep their quotes in the System Information OS line; severity minor); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
+      "status": "complete",
+      "depends_on": [
+        "261129-adp"
+      ],
+      "planned_files": [
+        "src-tauri/crates/gamelib-info/src/sysinfo/os_info.rs",
+        "src-tauri/crates/gamelib-info/tests/golden_sysinfo.rs",
+        "src-tauri/crates/gamelib-info/tests/fixtures/golden/sysinfo/deltas.json",
+        ".planning/todos/pending/2026-11-25-os-release-quoted-version-id-and-single-quoted-values-keep-their-quotes.md",
+        ".planning/todos/completed/2026-11-25-os-release-quoted-version-id-and-single-quoted-values-keep-their-quotes.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 2,
+      "commit": "37d5c3ee0",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261129-adw",
+      "client_id": null,
+      "description": "Fix the todo at .planning/todos/pending/2026-11-25-wrapper-args-unbalanced-quote-throws-out-of-setup-wrappers.md (an unbalanced quote in a wrapper option's args or gamescope additional options throws shlex's raw error; severity minor); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-launch/src/builders/wrappers.rs",
+        "src-tauri/crates/gamelib-launch/src/builders/gamescope.rs",
+        "src-tauri/crates/gamelib-launch/src/prepare/launch.rs",
+        "src-tauri/crates/gamelib-launch/src/lib.rs",
+        "src-tauri/crates/gamelib-launch/tests/fixtures/golden/builders/deltas.json",
+        "src-tauri/crates/gamelib-launch/tests/fixtures/golden/gamescope/deltas.json",
+        "src/backend/storeManagers/storeManagerCommon/games.ts",
+        ".planning/todos/pending/2026-11-25-wrapper-args-unbalanced-quote-throws-out-of-setup-wrappers.md",
+        ".planning/todos/completed/2026-11-25-wrapper-args-unbalanced-quote-throws-out-of-setup-wrappers.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "3fa0b78d3",
+      "failure_reason": null
+    }
+  ]
+}

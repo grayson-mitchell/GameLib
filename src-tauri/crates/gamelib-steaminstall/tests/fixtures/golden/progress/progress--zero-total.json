@@ -1,0 +1,185 @@
+{
+  "family": "progress",
+  "case": "progress--zero-total",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "createProgressBridge",
+      "input": {
+        "appName": "100",
+        "runner": "steam",
+        "opts": {}
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "onEvent",
+      "input": {
+        "jobId": "job-100",
+        "seq": 0,
+        "kind": "progress",
+        "doneBytes": 0,
+        "netBytes": 0,
+        "totalBytes": 0,
+        "filesDone": 0,
+        "filesTotal": 3,
+        "host": "cache1.steamcontent.example",
+        "elapsedMs": 0
+      },
+      "result": {
+        "logs": []
+      },
+      "rust": [],
+      "emits": [
+        {
+          "channel": "progressUpdate",
+          "args": [
+            {
+              "appName": "100",
+              "runner": "steam",
+              "status": "installing",
+              "progress": {
+                "percent": 0,
+                "bytes": "0 B",
+                "downSpeed": 0,
+                "diskSpeed": 0,
+                "eta": ""
+              }
+            }
+          ]
+        }
+      ],
+      "bus": [
+        {
+          "event": "progressUpdate-100",
+          "payload": {
+            "appName": "100",
+            "runner": "steam",
+            "status": "installing",
+            "progress": {
+              "percent": 0,
+              "bytes": "0 B",
+              "downSpeed": 0,
+              "diskSpeed": 0,
+              "eta": ""
+            }
+          }
+        }
+      ],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "onEvent",
+      "input": {
+        "jobId": "job-100",
+        "seq": 1,
+        "kind": "progress",
+        "doneBytes": 5242880,
+        "netBytes": 5242880,
+        "totalBytes": 0,
+        "filesDone": 0,
+        "filesTotal": 3,
+        "host": "cache1.steamcontent.example",
+        "elapsedMs": 100
+      },
+      "result": {
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 100
+    },
+    {
+      "op": "onEvent",
+      "input": {
+        "jobId": "job-100",
+        "seq": 2,
+        "kind": "progress",
+        "doneBytes": 6291456,
+        "netBytes": 6291456,
+        "totalBytes": 0,
+        "filesDone": 0,
+        "filesTotal": 3,
+        "host": "cache1.steamcontent.example",
+        "elapsedMs": 600
+      },
+      "result": {
+        "logs": []
+      },
+      "rust": [],
+      "emits": [
+        {
+          "channel": "progressUpdate",
+          "args": [
+            {
+              "appName": "100",
+              "runner": "steam",
+              "status": "installing",
+              "progress": {
+                "percent": 0,
+                "bytes": "6 MiB",
+                "downSpeed": 10,
+                "diskSpeed": 10,
+                "eta": ""
+              }
+            }
+          ]
+        }
+      ],
+      "bus": [
+        {
+          "event": "progressUpdate-100",
+          "payload": {
+            "appName": "100",
+            "runner": "steam",
+            "status": "installing",
+            "progress": {
+              "percent": 0,
+              "bytes": "6 MiB",
+              "downSpeed": 10,
+              "diskSpeed": 10,
+              "eta": ""
+            }
+          }
+        }
+      ],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 600
+    }
+  ]
+}

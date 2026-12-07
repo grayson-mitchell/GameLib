@@ -483,10 +483,7 @@
                 "label": "Utilitza el client de Steam de Windows en el seu lloc"
             },
             "knownBad": {
-                "doesNotRun": "no funciona a través del pont",
-                "drmWrapped": "protegit amb DRM per sota de l'API de Steam",
-                "p2pRequired": "necessita multijugador d'igual a igual",
-                "win64Only": "només 64 bits"
+                "drmWrapped": "protegit amb DRM per sota de l'API de Steam"
             },
             "limited": {
                 "body": "Els assoliments i els desaments al núvol no se sincronitzen per a aquest joc mitjançant el pont.",

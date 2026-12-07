@@ -1,0 +1,51 @@
+{
+  "family": "install_location",
+  "case": "install_location--library-targets-several",
+  "tag": "refresh-during-install",
+  "platform": "linux",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/.local/share/Steam"
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      ".local/share/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/.local/share/Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"1000\"\n\t\t\"totalsize\"\t\t\"0\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/SteamLibrary2\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"1001\"\n\t\t\"totalsize\"\t\t\"0\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n\t\"2\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Games/SteamLibrary3\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"1002\"\n\t\t\"totalsize\"\t\t\"0\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n",
+      "SteamLibrary2/libraryfolder.vdf": "\"libraryfolder\"\n{\n\t\"contentid\"\t\t\"1\"\n\t\"label\"\t\t\"\"\n}\n",
+      "Games/SteamLibrary3/libraryfolder.vdf": "\"libraryfolder\"\n{\n\t\"contentid\"\t\t\"1\"\n\t\"label\"\t\t\"\"\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "listSteamLibraryTargets",
+      "input": null,
+      "result": [
+        {
+          "path": "<HOME>/.local/share/Steam",
+          "steamappsDir": "<HOME>/.local/share/Steam/steamapps",
+          "isPrimary": true
+        },
+        {
+          "path": "<HOME>/SteamLibrary2",
+          "steamappsDir": "<HOME>/SteamLibrary2/steamapps",
+          "isPrimary": false
+        },
+        {
+          "path": "<HOME>/Games/SteamLibrary3",
+          "steamappsDir": "<HOME>/Games/SteamLibrary3/steamapps",
+          "isPrimary": false
+        }
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

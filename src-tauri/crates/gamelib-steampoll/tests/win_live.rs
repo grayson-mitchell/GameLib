@@ -8,7 +8,7 @@
 use gamelib_steampoll::host::{Clock, PollHost, ProcessRunner};
 use gamelib_steampoll::monitor::DownloadMonitor;
 use gamelib_steampoll::progress::{live_progress, LiveProgressInput};
-use gamelib_steampoll::testing::{AckMode, FakeClock, RecordingHost, ScriptedRunner};
+use gamelib_steampoll::testing::{FakeClock, RecordingHost, ScriptedRunner};
 use gamelib_steampoll::win_live::{
     reading_from_write_delta, wide_image_name_is, CounterSample, WindowsLiveSource,
     WriteCounterTracker, MAX_FRACTION,
@@ -240,7 +240,7 @@ fn zero_totals_give_no_reading_but_still_take_the_baseline() {
 // ---- DownloadMonitor integration -------------------------------------------------------------
 
 fn monitor_with(source: Arc<dyn Fn() -> Option<CounterSample> + Send + Sync>) -> DownloadMonitor {
-    let host: Arc<dyn PollHost> = Arc::new(RecordingHost::new(AckMode::Reply(Default::default())));
+    let host: Arc<dyn PollHost> = Arc::new(RecordingHost::new());
     let runner: Arc<dyn ProcessRunner> = Arc::new(ScriptedRunner::default());
     let clock: Arc<dyn Clock> = Arc::new(FakeClock::new(1_000_000));
     DownloadMonitor::with_platform(host, runner, clock, false).with_windows_source(source)
@@ -276,7 +276,7 @@ fn the_monitor_serves_the_windows_reading_and_stop_resets_it() {
 
 #[test]
 fn a_monitor_built_without_a_source_has_no_windows_reading() {
-    let host: Arc<dyn PollHost> = Arc::new(RecordingHost::new(AckMode::Reply(Default::default())));
+    let host: Arc<dyn PollHost> = Arc::new(RecordingHost::new());
     let runner: Arc<dyn ProcessRunner> = Arc::new(ScriptedRunner::default());
     let clock: Arc<dyn Clock> = Arc::new(FakeClock::new(1_000_000));
     let m = DownloadMonitor::with_platform(host, runner, clock, false);

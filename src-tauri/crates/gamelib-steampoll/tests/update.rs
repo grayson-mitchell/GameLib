@@ -7,8 +7,8 @@ use gamelib_steampoll::constants::{
     STEAM_REQUEST_NO_ACTIVITY_TICKS, STEAM_UPDATE_ABANDONED_TICKS,
 };
 use gamelib_steampoll::effects::{Continuation, Effect, LogLevel};
-use gamelib_steampoll::events::{AckReply, StateEvent};
-use gamelib_steampoll::host::{BoxFuture, Notification, PollHost, RunOutput};
+use gamelib_steampoll::events::StateEvent;
+use gamelib_steampoll::host::{ApplyOutcome, Notification, PollHost, RunOutput};
 use gamelib_steampoll::monitor::DownloadReading;
 use gamelib_steampoll::testing::ScriptedRunner;
 use gamelib_steampoll::update::{
@@ -39,7 +39,6 @@ fn obs(f: Option<AcfUpdateFields>) -> UpdateObservation {
         fields: f,
         monitor: None,
         install_app_outcome: None,
-        seq: 1,
         is_mac: false,
         windows_live: false,
     }
@@ -155,11 +154,8 @@ fn build_change_completes() {
     ));
     let (completed, then) = update_done(&s.effects).unwrap();
     assert!(completed);
-    // after the ack the continuation sends updating (managedBySteam) then done
-    let after = then.resolve(&AckReply {
-        applied: true,
-        ..AckReply::default()
-    });
+    // after the apply the continuation sends updating (managedBySteam) then done
+    let after = then.resolve(&ApplyOutcome::default());
     assert_eq!(statuses(&after), ["updating", "done"]);
     assert_eq!(
         after[0],
@@ -172,8 +168,10 @@ fn build_change_completes() {
     );
 }
 
+// G-90.2-2-HANDOFF (90.2-36): was `quiet_end_completes_when_acf_already_current`. An unknown target at an
+// unchanged build used to count as reached, so a hand-off Steam never ran was reported as finished.
 #[test]
-fn quiet_end_completes_when_acf_already_current() {
+fn quiet_end_with_no_known_target_and_an_unchanged_build_does_not_complete() {
     let mut a = AwaitingUpdate::new("100", None, 0);
     let s = step(
         &mut a,
@@ -181,9 +179,12 @@ fn quiet_end_completes_when_acf_already_current() {
         fields(4, "100", None),
     );
     assert!(s.stop);
-    assert!(update_done(&s.effects).unwrap().0);
-    // the tick's own progress 'updating' is not emitted before a completion transition
-    assert!(statuses(&s.effects).len() <= 1);
+    assert!(!update_done(&s.effects).unwrap().0);
+    assert!(!has_log(&s.effects, "finished"));
+    assert_eq!(
+        statuses(&s.effects).iter().filter(|x| *x == "done").count(),
+        1
+    );
 }
 
 #[test]
@@ -236,15 +237,17 @@ fn uat19_reaching_pics_target_logs_finished() {
     ));
 }
 
+// G-90.2-2-HANDOFF (90.2-36): was `quiet_end_no_known_target_completes_when_current`; an unchanged build is
+// not a finished update. A build that moved completes through the main rule on its own tick.
 #[test]
-fn quiet_end_no_known_target_completes_when_current() {
+fn quiet_end_no_known_target_does_not_complete_at_the_starting_build() {
     let mut a = AwaitingUpdate::new("777", None, 0);
     let s = step(
         &mut a,
         STEAM_REQUEST_NO_ACTIVITY_TICKS,
         fields(4, "777", None),
     );
-    assert!(update_done(&s.effects).unwrap().0);
+    assert!(!update_done(&s.effects).unwrap().0);
 }
 
 #[test]
@@ -534,6 +537,27 @@ fn installapp_unavailable_counts_attempts_and_gives_up_at_max() {
     ));
 }
 
+/// An answer applies only to a request in flight: an upgrade can replace the update watch while a
+/// request is out, and the late answer belongs to the old watch.
+#[test]
+fn installapp_outcome_without_a_request_in_flight_changes_nothing() {
+    let mut a = armed();
+    a.delegated_since_tick = 6;
+    for outcome in [
+        SteamInstallAppOutcome::Ok { folder_index: 0 },
+        SteamInstallAppOutcome::Error { code: 9 },
+        SteamInstallAppOutcome::Unavailable {
+            reason: "steam-not-running".into(),
+        },
+    ] {
+        let s = update_step(&mut a, 7, AcfSource::Native, APP, &with_outcome(outcome));
+        let retry = a.install_app_retry.as_ref().expect("still armed");
+        assert_eq!((retry.attempts, retry.in_flight), (0, false));
+        assert_eq!(a.delegated_since_tick, 6);
+        assert!(!has_log(&s.effects, "InstallApp"));
+    }
+}
+
 #[test]
 fn installapp_error_disarms_and_logs_code() {
     let mut a = armed();
@@ -615,9 +639,6 @@ struct HelperHost(Option<PathBuf>);
 impl PollHost for HelperHost {
     fn emit_frontend(&self, _: &str, _: Vec<Value>) {}
     fn notify(&self, _: Notification) {}
-    fn state_event(&self, _: StateEvent) -> BoxFuture<AckReply> {
-        Box::pin(async { AckReply::default() })
-    }
     fn bridge_helper_path(&self) -> Option<PathBuf> {
         self.0.clone()
     }

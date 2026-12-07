@@ -1,0 +1,59 @@
+{
+  "family": "plan_select",
+  "case": "plan_select--retire-kept-list-incomplete",
+  "tag": "update-badge",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "decideRetirement",
+      "input": {
+        "appId": "10",
+        "oldGidByDepot": [
+          [
+            "13",
+            "9000000000000000013"
+          ]
+        ],
+        "refs": {
+          "depots": [
+            {
+              "depotId": "11"
+            }
+          ],
+          "skippedDepots": [],
+          "branchDepotIds": [
+            "11"
+          ],
+          "fetchedDlcAppIds": [],
+          "branchDepotListComplete": false
+        },
+        "acfDlcOwner": []
+      },
+      "result": {
+        "retire": [],
+        "kept": [
+          {
+            "depotId": "13",
+            "reason": "list-incomplete"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

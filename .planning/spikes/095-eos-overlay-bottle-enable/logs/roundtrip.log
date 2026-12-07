@@ -1,0 +1,26 @@
+== 1 enable --prefix (no server)
+[cli] INFO: Enabled overlay at: /Users/graysonmitchell/Library/Application Support/GameLib/tools/eos_overlay
+
+HKEY_CURRENT_USER\Software\Epic Games\EOS
+    OverlayPath    REG_SZ    Z:/Users/graysonmitchell/Library/Application Support/GameLib/tools/eos_overlay
+
+== 2 disable --prefix (no server)
+[cli] INFO: Disabling overlay (removing registry keys)..
+
+0
+== 3 enable --bottle
+[cli] INFO: Using prefix "/Users/graysonmitchell/Library/Application Support/CrossOver/Bottles/GameLib-legendary-54f7949350c949c6a2c47f12e7b15636"
+[cli] INFO: Enabled overlay at: /Users/graysonmitchell/Library/Application Support/GameLib/tools/eos_overlay
+
+HKEY_CURRENT_USER\Software\Epic Games\EOS
+    OverlayPath    REG_SZ    Z:/Users/graysonmitchell/Library/Application Support/GameLib/tools/eos_overlay
+
+== 4 info --bottle
+[cli] INFO: Using prefix "/Users/graysonmitchell/Library/Application Support/CrossOver/Bottles/GameLib-legendary-54f7949350c949c6a2c47f12e7b15636"
+[cli] INFO: Overlay enabled: Yes
+[cli] INFO: No enabled Vulkan layers.
+== 5 enable twice (idempotent?)
+1
+== 6 info with no prefix/app/bottle (macOS default?)
+[cli] INFO: Installed version: 1.3.8++EOSSDK+Release-Overlay-CL-59787405-Windows
+[cli] INFO: Installed path: /Users/graysonmitchell/Library/Application Support/GameLib/tools/eos_overlay

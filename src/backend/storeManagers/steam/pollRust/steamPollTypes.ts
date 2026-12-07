@@ -25,7 +25,6 @@ export const STEAMPOLL_OPS = [
   'steampoll_install_start',
   'steampoll_install_stop',
   'steampoll_mac_arch_verdict',
-  'steampoll_native_in_flight',
   'steampoll_next_notice_seq',
   'steampoll_read_running_app_id',
   'steampoll_running_hold',
@@ -87,7 +86,13 @@ export type RemoveCopyResult =
       bridgeBottle: string | null
     }
   | { status: 'absent'; source: AcfSource }
-  | { status: 'refused'; source: AcfSource; [field: string]: unknown }
+  | {
+      status: 'refused'
+      source: AcfSource
+      // Rust sends it on every refusal; true means a delete errored, so files may already be gone.
+      deleteFailed: boolean
+      [field: string]: unknown
+    }
 
 /** `steampoll_status` result. */
 export interface PollStatus {

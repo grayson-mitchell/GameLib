@@ -16,7 +16,8 @@
  *
  * `deletedBy` is the phase that deletes the row: an integer in 87..99, or an inserted decimal phase the
  * roadmap declares (88.1, 88.2, 88.3, 90.1, 90.2 at 88-02; read from the `### Phase N.M:` headings of
- * `.planning/ROADMAP.md`, D-30). 87 marks an intra-phase shim
+ * `.planning/ROADMAP.md`, D-30), or (90.2-14, ruling 7) an integer phase above 99 the roadmap declares with a
+ * `### Phase N:` heading. 87 marks an intra-phase shim
  * that a TS module still alive inside Phase 87 uses; 87-56c asserts no 87 row remains
  * (`noIntraPhaseRowsLeft`), and 87-57 compares the final schedule item by item with the D-22, D-23
  * and D-24 survivor list.
@@ -91,8 +92,8 @@ interface ScheduleRow extends ShimRow {
   /** Repo-relative non-test files that import `file`. */
   callers: readonly string[]
   /**
-   * The phase that deletes this row: an integer in 87..99 or an inserted decimal phase the roadmap
-   * declares. 87 is an intra-phase shim; 87-56c asserts none remain.
+   * The phase that deletes this row: an integer in 87..99, or an inserted decimal or later integer phase
+   * the roadmap declares. 87 is an intra-phase shim; 87-56c asserts none remain.
    */
   deletedBy: number
 }
@@ -125,7 +126,11 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/bottle.ts',
   'src/backend/storeManagers/steam/bottledSteam.ts',
   'src/backend/storeManagers/steam/bridge/bridgeConfig.ts',
+  'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
+  'src/backend/storeManagers/steam/bridge/directLaunchBridge.ts',
+  'src/backend/storeManagers/steam/bridge/drm/drmModeLaunch.ts',
   'src/backend/storeManagers/steam/bridge/drm/stageDrmBottle.ts',
+  'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
   'src/backend/storeManagers/steam/bridge/sharedRedistInstall.ts',
   'src/backend/storeManagers/steam/bridge/shimGenerate.ts',
   'src/backend/storeManagers/steam/bridge/shimPlacement.ts',
@@ -133,7 +138,6 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/bridgeBottleLifecycle.ts',
   'src/backend/storeManagers/steam/bridgeKnownFixes.ts',
   'src/backend/storeManagers/steam/bridgeWineTools.ts',
-  'src/backend/storeManagers/steam/directLaunch/directLaunchProbes.ts',
   'src/backend/storeManagers/steam/engine/engineSync.ts',
   'src/backend/storeManagers/steam/engine/pinnedEngine.ts',
   'src/backend/storeManagers/steam/engine/prepareBottle.ts',
@@ -141,8 +145,6 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/gameBridgeWineLaunch.ts',
   'src/backend/storeManagers/steam/gameEngineDialogs.ts',
   'src/backend/storeManagers/steam/gameInstallBridge.ts',
-  'src/backend/storeManagers/steam/gameLaunch.ts',
-  'src/backend/storeManagers/steam/gameLaunchOverlay.ts',
   'src/backend/storeManagers/steam/provisionBottle.ts',
   'src/backend/storeManagers/storeManagerCommon/games.ts',
   'src/backend/testUtils/testEngineTransport.ts'
@@ -185,7 +187,8 @@ const LAUNCH_UTILS_SHIM_IMPORTERS: readonly string[] = [
  * Every non-test importer of `launchrust/knownFixes.ts` (the check is per file, so every row of that file lists them
  * all): the three managers' `launch()` and the download manager's install-time fetch (88-12), and the shared
  * launcher's per-launch registry fixes and overlay env (88-13), and the Steam bridge's registry fixes and overlay env
- * (88-14), and the two Steam library call sites of the opt-in detected-fix report (88-15).
+ * (88-14), and the Steam bridge's call site of the opt-in detected-fix report (88-15; the Mach-O check's moved into the
+ * Rust owner in 89-19, which sends the report itself).
  */
 const KNOWN_FIX_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/downloadmanager/utils.ts',
@@ -193,8 +196,7 @@ const KNOWN_FIX_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/legendary/games.ts',
   'src/backend/storeManagers/nile/games.ts',
   'src/backend/storeManagers/steam/bridgeInstallState.ts',
-  'src/backend/storeManagers/steam/bridgeKnownFixes.ts',
-  'src/backend/storeManagers/steam/library/macArch.ts'
+  'src/backend/storeManagers/steam/bridgeKnownFixes.ts'
 ]
 /**
  * Every non-test importer of `launchrust/knownFixTwins.ts` (the check is per file, so every row of that file lists them
@@ -208,16 +210,18 @@ const KNOWN_FIX_TWIN_IMPORTERS: readonly string[] = [
   'meta/buildOverlayArchive.ts',
   'meta/buildSteamClientLayerArchive.ts',
   'src/backend/storeManagers/steam/bridge/drm/steamclientLayerInstall.ts',
+  'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
   'src/backend/storeManagers/steam/bridge/sharedRedistInstall.ts',
   'src/backend/storeManagers/steam/bridgeKnownFixes.ts',
   'src/backend/storeManagers/steam/drmKnownFix.ts',
-  'src/backend/storeManagers/steam/gameLaunchOverlay.ts',
   'src/backend/storeManagers/steam/macArchKnownFix.ts',
   'src/backend/storeManagers/storeManagerCommon/games.ts'
 ]
 /** Every non-test importer of `enginewine/bottles.ts` (the check is per file, so every row of that file lists them all). */
 const BOTTLES_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/bridgeBottleLifecycle.ts',
+  // debug orphan-winedevice-stale-claim: the never-rejecting caller of the reap op.
+  'src/backend/storeManagers/steam/bridgeBottleReap.ts',
   'src/backend/storeManagers/steam/engine/engineSync.ts',
   'src/backend/storeManagers/steam/engine/fallbackBottleCall.ts',
   'src/backend/storeManagers/steam/engine/prepareBottle.ts',
@@ -241,13 +245,15 @@ const LAUNCH_SHIM_IMPORTERS: readonly string[] = [
  */
 const DECISION_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/enginewine/state.ts',
+  'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
+  // 90.2-25: bridge/bridgeLaunchRoute.ts left the list with launchBridgeRoute (its bottled-Steam CrossOver pre-flight);
+  // Rust's steamlaunch_play answers crossover-required itself.
   'src/backend/storeManagers/steam/engine/crossoverBinDir.ts',
   'src/backend/storeManagers/steam/engine/engineDecisionReply.ts',
   'src/backend/storeManagers/steam/engine/steamEngineDeps.ts',
   'src/backend/storeManagers/steam/gameBridgeLaunch.ts',
   'src/backend/storeManagers/steam/gameEngineDialogs.ts',
-  'src/backend/storeManagers/steam/gameInstallBridge.ts',
-  'src/backend/storeManagers/steam/gameLaunch.ts'
+  'src/backend/storeManagers/steam/gameInstallBridge.ts'
 ]
 /**
  * Every non-test importer of `enginewine/runTool.ts` (the check is per file, so both rows list them): the one `RunTool`
@@ -279,9 +285,9 @@ const FALLBACK_SHIM_IMPORTERS: readonly string[] = [
  * Steam launch, its overlay policy and the wine launch that publishes the overlay exit notice.
  */
 const STATE_SHIM_IMPORTERS: readonly string[] = [
-  'src/backend/storeManagers/steam/gameBridgeWineLaunch.ts',
-  'src/backend/storeManagers/steam/gameLaunch.ts',
-  'src/backend/storeManagers/steam/gameLaunchOverlay.ts'
+  'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
+  'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
+  'src/backend/storeManagers/steam/gameBridgeWineLaunch.ts'
 ]
 /** Every non-test importer of `enginewine/deadline.ts` (the check is per file, so every row of that file lists them all). */
 const DEADLINE_SHIM_IMPORTERS: readonly string[] = [
@@ -296,9 +302,12 @@ const FUNNEL_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/sidecar/appShellFlowRegistration.ts'
 ]
 
-// 88.3-18: the importers of `launchrust/flights.ts`, every one counted per file. The app runtime builds the boot's launch
-// single-flight with `createRustLaunchFlights`; the three flight shims are called only from inside that glue.
-const FLIGHTS_SHIM_IMPORTERS: readonly string[] = ['src/backend/appRuntime.ts']
+// 88.3-18: the importers of `launchrust/flights.ts`, every one counted per file. 90.2-24: the router's bridge branch
+// (`bridge/bridgeLaunchRoute.ts`) calls `launchFlightEnd` on the flight Rust adopted for it. 90.2-25: the app runtime left
+// the list with the `createRustLaunchFlights` glue it built, deleted with the `begin` and `wait` shims.
+const FLIGHTS_SHIM_IMPORTERS: readonly string[] = [
+  'src/backend/storeManagers/steam/bridge/bridgeLaunchRoute.ts'
+]
 
 // 88.3-16: the importers of `launchrust/launcher.ts`, every one counted per file. `createStoreManagers` builds the launcher, the
 // service types name its interface and the prepare adapters read its deps (88.3-17 deleted the test-facing TS funnel that extended them).
@@ -400,6 +409,14 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     file: 'src/backend/enginewine/bottles.ts',
     shape: 'shim',
     channel: 'RUST_ENGINE_BOTTLE_KILL_WINESERVER',
+    callers: BOTTLES_SHIM_IMPORTERS,
+    deletedBy: 96
+  },
+  {
+    name: 'requestBottleReap',
+    file: 'src/backend/enginewine/bottles.ts',
+    shape: 'shim',
+    channel: 'RUST_ENGINE_BOTTLE_REAP_SURVIVORS',
     callers: BOTTLES_SHIM_IMPORTERS,
     deletedBy: 96
   },
@@ -694,8 +711,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
       'src/backend/storeManagers/steam/engine/engineSync.ts',
       'src/backend/storeManagers/steam/engine/prepareBottle.ts',
       'src/backend/storeManagers/steam/gameBridgeWineLaunch.ts',
-      'src/backend/storeManagers/steam/gameLaunch.ts',
-      'src/backend/storeManagers/steam/gameLaunchOverlay.ts',
+      // 90.2-16: moved out of gameLaunch.ts and gameLaunchOverlay.ts.
+      'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
+      'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
       // 87-56c: the test transport empties the view per test.
       'src/backend/testUtils/testEngineTransport.ts'
     ],
@@ -1054,9 +1072,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: KNOWN_FIX_SHIM_IMPORTERS,
     deletedBy: 97
   },
-  // 88-15 (D-03): the opt-in detected-fix report. The Steam library's two detector hooks (the CEG probe in
-  // `bridgeInstallState.persistBridgeDrmSignal`, the Mach-O check in `library/macArch.applyMacArchVerdict`) call it
-  // fire-and-forget with a logged rejection; `enabled` is their `shareDetectedFixes === true` setting fact (config is
+  // 88-15 (D-03): the opt-in detected-fix report. The Steam library's detector hook (the CEG probe in
+  // `bridgeInstallState.persistBridgeDrmSignal`) calls it fire-and-forget with a logged rejection (the Mach-O check's
+  // hook left in 89-19: the Rust owner reports its own verdicts); `enabled` is their `shareDetectedFixes === true` setting fact (config is
   // TS until 98). The bridge's launch files import bridgeInstallState, so the row goes with them in 97.
   {
     name: 'reportDetectedFix',
@@ -1268,6 +1286,14 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: RUNNER_SHIM_IMPORTERS,
     deletedBy: 98
   },
+  {
+    name: 'gamesList',
+    file: 'src/backend/launchrust/runner.ts',
+    shape: 'shim',
+    channel: 'RUST_LAUNCH_GAMES_LIST',
+    callers: RUNNER_SHIM_IMPORTERS,
+    deletedBy: 98
+  },
   // 88.2-20 (D-26, D-19): the deleted-folder prompt. `askForceUninstall` is the TS `askForceUninstall` of `utils.ts` as one call to
   // Rust, which asks the user and on Yes asks the managers back through `launchManagerCall`; `registerLaunchManagerHooks`
   // (named in `wiring`, one owner) answers that call with the title and the removal. Both leave with the managers in 92, which
@@ -1346,37 +1372,20 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // `restartSteamNowForAdoption`; 90.2 moves the Steam dispatch into Rust, the phase that deletes the shims and the glue. The glue is
   // the same kind as `createRustWindowRaiser`: a twin of the TS table's `singleFlightLaunch` call shape, pinned by
   // `flights.shims.test.ts` over a fake of the Rust table.
-  {
-    name: 'launchFlightBegin',
-    file: 'src/backend/launchrust/flights.ts',
-    shape: 'shim',
-    channel: 'RUST_LAUNCH_FLIGHT_BEGIN',
-    callers: FLIGHTS_SHIM_IMPORTERS,
-    deletedBy: 90.2
-  },
-  {
-    name: 'launchFlightWait',
-    file: 'src/backend/launchrust/flights.ts',
-    shape: 'shim',
-    channel: 'RUST_LAUNCH_FLIGHT_WAIT',
-    callers: FLIGHTS_SHIM_IMPORTERS,
-    deletedBy: 90.2
-  },
+  // 90.2-14 (D-16, ruling 6, D-07): `begin`, `wait` and the glue stay 90.2: their callers (launchDispatch.ts, the
+  // adoption restart in adoptionStatus.ts, directLaunch/) die, and Play, Restart and launch-without-Steam enter the flight
+  // in Rust (90.2-13, 90.2-17). `end` survives: the bridge launch branch ends the flight Rust adopted for it through this
+  // shim (D-16; bridge/bridgeLaunchRoute.ts, 96), and so does the bridge launch-without-Steam arm in
+  // bridge/directLaunchBridge.ts (ruling 6, 97), through that same one ending point (90.2-24: the arm runs inside
+  // `launchBridgeRouteInFlight`, which ends the flight once). The later caller wins: 90.2 -> 97.
+  // 90.2-25: `begin`, `wait` and the glue are deleted with their last callers (D-07); `end` is the file's one row.
   {
     name: 'launchFlightEnd',
     file: 'src/backend/launchrust/flights.ts',
     shape: 'shim',
     channel: 'RUST_LAUNCH_FLIGHT_END',
     callers: FLIGHTS_SHIM_IMPORTERS,
-    deletedBy: 90.2
-  },
-  {
-    name: 'createRustLaunchFlights',
-    file: 'src/backend/launchrust/flights.ts',
-    shape: 'twin',
-    vectors: 'src/backend/launchrust/__tests__/flights.shims.test.ts',
-    callers: FLIGHTS_SHIM_IMPORTERS,
-    deletedBy: 90.2
+    deletedBy: 97
   },
   // 88.3-13 (D-19, D-21): the Wine window raiser. `raiseWineWindow` is the one typed `RUST_LAUNCH_WINDOW_RAISE` call; its glue,
   // `createRustWindowRaiser`, is the raiser the boot's 'abort-registry' step builds (`bootstrap.ts`) and the bottle monitor, the
@@ -1608,9 +1617,10 @@ function twinViewProblems(
 const ROADMAP_FILE = '.planning/ROADMAP.md'
 
 /**
- * The legal `deletedBy` values (D-30): the integers 87..99 plus every inserted decimal phase the
- * roadmap declares with a `### Phase N.M:` heading whose N lies in 87..99. `roadmap` is the text of
- * `ROADMAP.md`; a missing file contributes no decimal phase.
+ * The legal `deletedBy` values (D-30): the integers 87..99, every inserted decimal phase the
+ * roadmap declares with a `### Phase N.M:` heading whose N lies in 87..99, and (90.2-14, ruling 7)
+ * every integer phase above 99 the roadmap declares with a `### Phase N:` heading. `roadmap` is the
+ * text of `ROADMAP.md`; a missing file contributes no decimal and no later phase.
  */
 function allowedDeletedBy(roadmap: string): ReadonlySet<number> {
   const allowed = new Set<number>()
@@ -1618,6 +1628,10 @@ function allowedDeletedBy(roadmap: string): ReadonlySet<number> {
   for (const m of roadmap.matchAll(/^### Phase (\d+)\.(\d+):/gm)) {
     const major = Number(m[1])
     if (major >= 87 && major <= 99) allowed.add(Number(`${m[1]}.${m[2]}`))
+  }
+  for (const m of roadmap.matchAll(/^### Phase (\d+):/gm)) {
+    const phase = Number(m[1])
+    if (phase > 99) allowed.add(phase)
   }
   return allowed
 }
@@ -1627,7 +1641,10 @@ const ROADMAP_TEXT = existsSync(join(REPO_ROOT, ROADMAP_FILE))
   : ''
 const ALLOWED_DELETED_BY = allowedDeletedBy(ROADMAP_TEXT)
 
-/** Why a row's `deletedBy` is not a phase in 87..99 (an integer, or a decimal the roadmap declares). */
+/**
+ * Why a row's `deletedBy` is not a phase in 87..99 (an integer, or a decimal the roadmap declares) or a later
+ * integer phase the roadmap declares.
+ */
 function deletedByProblems(
   schedule: readonly ScheduleRow[],
   allowed: ReadonlySet<number> = ALLOWED_DELETED_BY
@@ -1636,7 +1653,7 @@ function deletedByProblems(
     .filter((r) => !allowed.has(r.deletedBy))
     .map(
       (r) =>
-        `${key(r.file, r.name)}: deletedBy ${String(r.deletedBy)} is not a phase in 87..99`
+        `${key(r.file, r.name)}: deletedBy ${String(r.deletedBy)} is not a phase in 87..99 or a roadmap-declared phase above 99`
     )
 }
 
@@ -1737,7 +1754,7 @@ describe('engineWineShimSchedule', () => {
     }
   })
 
-  it('every row is scheduled for deletion in a roadmap phase in 87..99', () => {
+  it('every row is scheduled for deletion in a roadmap phase in 87..99 or a declared phase above 99', () => {
     expect(deletedByProblems(SCHEDULE)).toEqual([])
   })
 
@@ -2157,7 +2174,8 @@ describe('engineWineShimSchedule detector (planted fixtures)', () => {
 
     it('a deletedBy that is not a roadmap phase in 87..99 fails', () => {
       expect(deletedByProblems([row(87), row(99), row(93)])).toEqual([])
-      for (const bad of [86, 100, 0, 92.5, 88.4, 88.15, Number.NaN]) {
+      // 90.2-14: 100 and 101 are declared by the real roadmap, so the undeclared later phase is 189.
+      for (const bad of [86, 189, 0, 92.5, 88.4, 88.15, 101.5, Number.NaN]) {
         expect(deletedByProblems([row(bad)])).toHaveLength(1)
       }
       expect(deletedByProblems([row(88.4)])[0]).toMatch(
@@ -2176,6 +2194,19 @@ describe('engineWineShimSchedule detector (planted fixtures)', () => {
       expect(deletedByProblems([row(88.1)], allowedDeletedBy(''))).toHaveLength(
         1
       )
+    })
+
+    it('an integer phase above 99 passes only when the roadmap declares it (90.2-14, ruling 7)', () => {
+      const fixture = allowedDeletedBy(
+        '### Phase 101: Steam Verify & Move install\n### Phase 101.1: a decimal above the window\n'
+      )
+      expect(deletedByProblems([row(101)], fixture)).toEqual([])
+      expect(deletedByProblems([row(102)], fixture)).toHaveLength(1)
+      expect(deletedByProblems([row(101.1)], fixture)).toHaveLength(1)
+      expect(deletedByProblems([row(101)], allowedDeletedBy(''))).toHaveLength(
+        1
+      )
+      expect(ALLOWED_DELETED_BY.has(101)).toBe(true)
     })
 
     it('the real roadmap declares the five inserted decimal phases', () => {

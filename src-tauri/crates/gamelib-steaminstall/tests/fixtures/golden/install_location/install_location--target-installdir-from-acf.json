@@ -1,0 +1,41 @@
+{
+  "family": "install_location",
+  "case": "install_location--target-installdir-from-acf",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"1000\"\n\t\t\"totalsize\"\t\t\"0\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n",
+      "Library/Application Support/Steam/steamapps/appmanifest_257350.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"257350\"\n\t\"name\"\t\t\"Oracle Game\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"app_257350\"\n\t\"buildid\"\t\t\"8812345\"\n\t\"InstalledDepots\"\n\t{\n\t}\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "resolveSteamInstallTarget",
+      "input": {
+        "appId": "257350",
+        "args": {},
+        "openSession": null
+      },
+      "result": {
+        "targetSteamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+        "installdir": "app_257350"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

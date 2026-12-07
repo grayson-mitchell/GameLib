@@ -1,0 +1,196 @@
+{
+  "family": "install_job",
+  "case": "install_job--job-ref-order-collisions",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "buildDepotJob",
+      "input": {
+        "appId": "100",
+        "mode": "install",
+        "installRoot": "Library/Application Support/Steam/steamapps/common/Oracle Game",
+        "refs": [
+          {
+            "depotId": "7",
+            "gid": "9000000000000000007",
+            "ownerAppId": "100",
+            "appinfoRank": 1
+          },
+          {
+            "depotId": "45",
+            "gid": "9000000000000000045",
+            "ownerAppId": "100",
+            "appinfoRank": 2
+          },
+          {
+            "depotId": "600",
+            "gid": "9000000000000000600",
+            "ownerAppId": "500",
+            "appinfoRank": 1
+          },
+          {
+            "depotId": "9",
+            "gid": "9000000000000000009",
+            "ownerAppId": "100"
+          },
+          {
+            "depotId": "123",
+            "gid": "9000000000000000123",
+            "ownerAppId": "100",
+            "appinfoRank": 0
+          },
+          {
+            "depotId": "502",
+            "gid": "9000000000000000502",
+            "ownerAppId": "500",
+            "appinfoRank": 0
+          }
+        ],
+        "hosts": {
+          "hosts": [
+            "cdn-a.oracle.invalid",
+            "cache-b.oracle.invalid"
+          ],
+          "weightedLoads": [
+            [
+              "cdn-a.oracle.invalid",
+              130
+            ],
+            [
+              "cache-b.oracle.invalid",
+              200
+            ]
+          ],
+          "hostMeta": [
+            [
+              "cdn-a.oracle.invalid",
+              {
+                "httpsSupport": "mandatory",
+                "usetokenauth": false,
+                "type": "CDN"
+              }
+            ],
+            [
+              "cache-b.oracle.invalid",
+              {
+                "httpsSupport": "optional",
+                "usetokenauth": false,
+                "type": "SteamCache"
+              }
+            ]
+          ]
+        },
+        "finalize": {
+          "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+          "installdir": "Oracle Game",
+          "name": "Oracle Game",
+          "buildid": "9001",
+          "lastOwner": "76561197960265729",
+          "allowFullOwnership": true
+        }
+      },
+      "result": {
+        "jobId": "<UUID-1>",
+        "mode": "install",
+        "appId": "100",
+        "installRoot": "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game",
+        "depots": [
+          {
+            "depotId": "123",
+            "manifestId": "9000000000000000123",
+            "requestCode": null,
+            "key": "fa4e00000000000000000000000000000000000000000000000000000000007b",
+            "ownerAppId": "100",
+            "fromManifest": null
+          },
+          {
+            "depotId": "7",
+            "manifestId": "9000000000000000007",
+            "requestCode": null,
+            "key": "fa4e000000000000000000000000000000000000000000000000000000000007",
+            "ownerAppId": "100",
+            "fromManifest": null
+          },
+          {
+            "depotId": "45",
+            "manifestId": "9000000000000000045",
+            "requestCode": null,
+            "key": "fa4e00000000000000000000000000000000000000000000000000000000002d",
+            "ownerAppId": "100",
+            "fromManifest": null
+          },
+          {
+            "depotId": "9",
+            "manifestId": "9000000000000000009",
+            "requestCode": null,
+            "key": "fa4e000000000000000000000000000000000000000000000000000000000009",
+            "ownerAppId": "100",
+            "fromManifest": null
+          },
+          {
+            "depotId": "502",
+            "manifestId": "9000000000000000502",
+            "requestCode": null,
+            "key": "fa4e0000000000000000000000000000000000000000000000000000000001f6",
+            "ownerAppId": "500",
+            "fromManifest": null
+          },
+          {
+            "depotId": "600",
+            "manifestId": "9000000000000000600",
+            "requestCode": null,
+            "key": "fa4e000000000000000000000000000000000000000000000000000000000258",
+            "ownerAppId": "500",
+            "fromManifest": null
+          }
+        ],
+        "hosts": [
+          {
+            "host": "cdn-a.oracle.invalid",
+            "vhost": null,
+            "kind": "CDN",
+            "httpsSupport": "mandatory",
+            "useTokenAuth": true,
+            "weightedLoad": 130
+          },
+          {
+            "host": "cache-b.oracle.invalid",
+            "vhost": null,
+            "kind": "SteamCache",
+            "httpsSupport": "optional",
+            "useTokenAuth": false,
+            "weightedLoad": 200
+          }
+        ],
+        "selectPaths": null,
+        "finalize": {
+          "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+          "installdir": "Oracle Game",
+          "name": "Oracle Game",
+          "buildid": "9001",
+          "lastOwner": "76561197960265729",
+          "allowFullOwnership": true
+        },
+        "limits": null,
+        "retiredDepots": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

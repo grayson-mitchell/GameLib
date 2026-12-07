@@ -5,15 +5,19 @@
 //! writes `'` as `%27`; these tests prove the written script end to end, over the hostile names the
 //! goldens use.
 //!
-//! Three checks, each over every case:
+//! Four checks. The first three run over every case:
 //!
-//! - the command line holds exactly two `'` (the pair around the URL), and the URL between them decodes,
-//!   with form-urlencoded rules (the algorithm `URLSearchParams.get` applies at `src/backend/protocol.ts`
-//!   lines 172-173), back to the original app name and runner;
+//! - the command line holds exactly four `'`: the pair around the executable path (WR-05, 94-34), then the
+//!   pair around the URL. The executable between the first pair is the written path, and the URL between
+//!   the last pair decodes, with form-urlencoded rules (the algorithm `URLSearchParams.get` applies at
+//!   `src/backend/protocol.ts` lines 172-173), back to the original app name and runner;
 //! - the script parses under `/bin/sh -n` and `/bin/bash -n`;
 //! - the shell hands the shortcut executable exactly two arguments, `--no-gui` and one URL. This is the
 //!   check that cannot be dropped: a balanced pair of apostrophes (`Rock'n'Roll`) parses cleanly, yet the
 //!   shell quietly removes them and delivers `appName=RocknRoll`. Only the delivered argv sees that.
+//! - the fourth is one case, not every case: a GameLib executable whose install folder holds `$HOME`, a
+//!   backtick pair, `\`, `"`, `'` and `$(touch pwned)` is run as that exact file (WR-05). Inside double
+//!   quotes `$`, backtick and `\` still expand, so the old form ran whatever the path spelled.
 //!
 //! Spawns are short synchronous probes, so they stay on `Command::output()` as the spawn convention
 //! allows (`gamelib-launch/tests/spawn_async_real.rs`, `alive()`). None of them depends on the operator's
@@ -165,17 +169,31 @@ fn parse_problem(shell: &str, written: &Written) -> Option<String> {
 }
 
 #[test]
-fn the_command_line_holds_one_single_quoted_url_that_decodes_to_the_inputs() {
+fn the_command_line_holds_the_single_quoted_exe_then_one_single_quoted_url_that_decodes_to_the_inputs(
+) {
     over_every_case(|app_name, runner| {
         let written = write_case(app_name, runner);
         let line = command_line(&written.run_sh);
         let quotes = line.matches('\'').count();
-        if quotes != 2 {
+        if quotes != 4 {
             return Err(format!(
-                "the command line holds {quotes} quotes, not the pair around the URL: {line:?}"
+                "the command line holds {quotes} quotes, not the executable's pair then the URL's: {line:?}"
             ));
         }
-        let url = line.split('\'').nth(1).expect("text between the quotes");
+        let exe = line
+            .split('\'')
+            .nth(1)
+            .expect("text between the first quotes");
+        if Path::new(exe) != written.shell_exe {
+            return Err(format!(
+                "the quoted executable is {exe:?}, not {:?}",
+                written.shell_exe
+            ));
+        }
+        let url = line
+            .split('\'')
+            .nth(3)
+            .expect("text between the last quotes");
         if !url.starts_with("gamelib://launch?") {
             return Err(format!("unexpected URL {url:?}"));
         }
@@ -239,4 +257,67 @@ fn the_shell_hands_the_shortcut_exactly_one_url_argument() {
         }
         Ok(())
     });
+}
+
+/// WR-05: the executable's install folder holds every character the shell gives a meaning inside double
+/// quotes. The written script must still run that exact file with exactly `--no-gui` and the one URL, and
+/// run nothing the path spells.
+#[cfg(unix)]
+#[test]
+fn a_shell_exe_path_holding_shell_metacharacters_is_run_literally() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = FakeHome::new("gamelib-shortcuts-quote-");
+    let root = home.root().to_path_buf();
+    let hostile = root.join("a b $HOME `id` \\ \" ' $(touch pwned)");
+    fs::create_dir_all(&hostile).expect("the hostile folder");
+    let shell_exe = hostile.join("GameLib");
+    let paths = ShortcutPaths {
+        user_home: root.clone(),
+        app_data: Some(root.join("AppData").join("Roaming")),
+        desktop_dir: Some(root.join("Desktop")),
+        icon_folder: root.join(".config").join("GameLib").join("icons"),
+        shell_exe: shell_exe.clone(),
+        cwd: root.clone(),
+    };
+    let app_name = "plainapp";
+    let runner = "legendary";
+    let bundle = write_mac_app(&paths, "Quote Test", app_name, runner, &shell_exe, None)
+        .expect("the bundle is written")
+        .bundle;
+    let written = Written {
+        home,
+        run_sh: bundle.join("Contents").join("MacOS").join("run.sh"),
+        shell_exe: shell_exe.clone(),
+    };
+
+    // The stub prints each argument on its own line, so a wrong file or a changed argv shows up.
+    fs::write(&shell_exe, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n").expect("the stub");
+    fs::set_permissions(&shell_exe, fs::Permissions::from_mode(0o755))
+        .expect("the stub is executable");
+
+    if let Some(why) = parse_problem("/bin/bash", &written) {
+        panic!("{why}");
+    }
+    let out = probe("/bin/bash", &[&written.run_sh], &written.home, None);
+    assert!(
+        out.status.success() && out.stderr.is_empty(),
+        "run.sh failed: {:?} {:?}",
+        out.status,
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8(out.stdout).expect("the stub prints UTF-8");
+    let args: Vec<&str> = stdout
+        .strip_suffix('\n')
+        .unwrap_or(&stdout)
+        .split('\n')
+        .collect();
+    assert!(
+        args.len() == 2 && args[0] == "--no-gui",
+        "the shell delivered {args:?}"
+    );
+    assert_eq!(url_problem(args[1], app_name, runner), None);
+    assert!(
+        !written.home.root().join("pwned").exists(),
+        "the path ran a command"
+    );
 }

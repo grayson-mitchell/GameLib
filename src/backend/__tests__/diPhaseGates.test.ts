@@ -171,8 +171,10 @@ describe('66.1 end state: stores modules', () => {
   // were deleted (the wiki and CrossOver index slices are Rust's).
   // 11 -> 10 at Phase 87 plan 87-37 (2026-11-24): wine/manager/stores.ts was deleted (the wine manager and its
   // store are Rust's).
-  it('finds the 10 stores modules', () => {
-    expect(STORES_MODULES).toHaveLength(10)
+  // 10 -> 9 at Phase 94 plan 94-30 (2026-12-07): humble/stores.ts was deleted with src/backend/humble/; the surviving
+  // `humbleConfigStore` factory now lives in stores/humbleConfigStore.ts, which the `stores/` prefix filter excludes.
+  it('finds the 9 stores modules', () => {
+    expect(STORES_MODULES).toHaveLength(9)
     for (const m of STORES_MODULES) {
       expect(existsSync(join(BACKEND, m))).toBe(true)
     }
@@ -250,7 +252,9 @@ describe('66.1 end state: stores modules', () => {
     // crossover_index/stores.ts and wiki_game_info/stores.ts were deleted with their slices.
     // 12 -> 11 at Phase 87 plan 87-37 (2026-11-24): index.ts plus 10 stores modules now, after
     // wine/manager/stores.ts was deleted with the wine manager slice.
-    assertAtOrAboveFloor('66.1 stores modules', files.length, 11)
+    // 11 -> 10 at Phase 94 plan 94-30 (2026-12-07): index.ts plus 9 stores modules now, after humble/stores.ts was
+    // deleted with the Humble services (the relocated stores/humbleConfigStore.ts is excluded by the `stores/` prefix).
+    assertAtOrAboveFloor('66.1 stores modules', files.length, 10)
     const offenders: string[] = []
     for (const f of files) {
       const text = source(join(BACKEND, f))
@@ -269,7 +273,11 @@ describe('66.1 end state: no direct child_process', () => {
   it('finds the flow registrations', () => {
     // 24 -> 23 (Phase 87 Plan 36): `wineToolsFlowRegistration.ts` is deleted.
     // 23 -> 22 (Phase 87 Plan 53): `engineFlowRegistration.ts` is deleted.
-    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 22)
+    // 22 -> 21 (Phase 89 Plan 15): `steamPollEventRegistration.ts` is deleted.
+    // 21 -> 20 (2026-12-04, Phase 90.1 Plan 26): `depotHostRegistration.ts` is deleted.
+    // 20 -> 18 (2026-12-07, Phase 94 Plan 29): `humbleFlowRegistration.ts` and `humbleLoginFlowRegistration.ts` are
+    // deleted (every Humble renderer channel is native); the measured count is 18.
+    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 18)
   })
 
   it('launcher, runner front doors and every registration import no child_process', () => {
@@ -354,24 +362,15 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     'src/backend/game_config.ts',
     'src/backend/online_monitor.ts',
     'src/backend/sidecar/processGuards.ts',
-    'src/backend/storeManagers/steam/anonymousClient.ts',
     'src/backend/storeManagers/steam/gameSessionState.ts',
-    'src/backend/storeManagers/steam/userSignInState.ts',
-    'src/backend/storeManagers/steam/authTrigger.ts',
     'src/backend/storeManagers/steam/state.ts',
     'src/backend/storeManagers/steam/bridge/helperRegistry.ts',
     'src/backend/storeManagers/steam/bridge/shimCoverage.ts',
     'src/backend/signInProbe/pass.ts',
     'src/backend/signInProbe/outcomes.ts',
     'src/backend/signInProbe/sessionEpoch.ts',
-    'src/backend/storeManagers/steam/user.ts',
     'src/backend/storeManagers/steam/bottle.ts',
-    'src/backend/humble/classify.ts',
-    'src/backend/humble/library.ts',
-    'src/backend/login/loginWindowSeam.ts',
-    'src/backend/humble/secretStore.ts',
-    'src/backend/humble/syncFence.ts',
-    'src/backend/humble/user.ts'
+    'src/backend/login/loginWindowSeam.ts'
   ] as const
 
   it('scans a full backend tree', () => {
@@ -408,7 +407,7 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     expect(callsStaticConfigGet('gameConfigs.get(appName)')).toBe(false)
   })
 
-  it('OWNED_66_3 lists the 23 files 66.3 owns, all existing (but the deleted platform delegate) and none sanctioned', () => {
+  it('OWNED_66_3 lists the 14 files 66.3 owns, all existing (but the deleted platform delegate) and none sanctioned', () => {
     // 66.3-17 deleted humble/humbleStores.ts outright (its holder had no remaining reader), so it
     // leaves the owned list: the file went away, it did not move.
     // Phase 86 plan 86-15 (2026-11-23): 28 -> 26. The SteamGridDB secret store and its sidecar
@@ -416,7 +415,13 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // tracks the list this plan shrinks.
     // Phase 87 Plan 37 (D-06): 26 -> 24. tools/winetricksQueue.ts and tools/dxmt.ts were deleted with the TS tools tree.
     // Phase 87 Plan 56c (D-06): 24 -> 23. engine/engineState.ts was deleted with the engine directory.
-    expect(OWNED_66_3).toHaveLength(23)
+    // Phase 90 Plan 17: 23 -> 20. storeManagers/steam/user.ts, userSignInState.ts and anonymousClient.ts were deleted (the
+    // session and the sign-in are Rust's; the shim holds the leases and the PICS source is session/anonPics.ts).
+    // Phase 90 Plan 18: 20 -> 19. storeManagers/steam/authTrigger.ts was deleted (the gate and the grant are Rust's;
+    // the slot is session/authTriggerShim.ts, which holds no state).
+    // Phase 94 Plan 30: 19 -> 14. humble/classify.ts, library.ts, secretStore.ts, syncFence.ts and user.ts were deleted
+    // with src/backend/humble/ (the Humble library, session and secret are Rust's); loginWindowSeam.ts stays (92).
+    expect(OWNED_66_3).toHaveLength(14)
     const root = join(BACKEND, '..', '..')
     const sanctioned = [
       'src/backend/logger/index.ts',
@@ -677,11 +682,6 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     'src/backend/storeManagers/steam/bridge/overlay/overlayRunnerClone.ts',
     'src/backend/storeManagers/steam/bridge/sharedRedistInstall.ts',
     'src/backend/storeManagers/steam/bridgeBottle.ts',
-    'src/backend/storeManagers/steam/depot/appinfoOrder.ts',
-    'src/backend/storeManagers/steam/depot/sharedRedist.ts',
-    'src/backend/storeManagers/steam/depotDecodeErrors.ts',
-    'src/backend/storeManagers/steam/depotErrors.ts',
-    'src/backend/storeManagers/steam/depotRust/jobRegistry.ts',
     'src/backend/storeManagers/steam/gameDrmLaunch.ts',
     'src/backend/storeManagers/steam/gameLaunchOverlay.ts',
     'src/backend/storeManagers/steam/library/uninstallPolling.ts',
@@ -755,7 +755,10 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     // Phase 88.1 Plan 18 deleted utils/systeminfo/gpu/pci_ids.ts and utils/systeminfo/index.ts with the TS system-information tree (D-25): 51 -> 49.
     // Phase 88.3 Plan 18 deleted launchSingleFlight.ts with the TS launch single-flight table (D-04, D-18, SC4): 49 -> 48.
     // Phase 88.3 Plan 20 deleted utils/wineWindowRaise.ts with the TS window raiser (D-18, SC4): 48 -> 47.
-    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 47)
+    // Phase 90.1 Plan 26 (2026-12-04) deleted depot/appinfoOrder.ts, depot/sharedRedist.ts and depotRust/jobRegistry.ts
+    // with depot/ and depotRust/ (D-08, SC4): 47 -> 44. The same plan deleted depotDecodeErrors.ts and depotErrors.ts by
+    // name (D-08, SC4): 44 -> 42.
+    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 42)
   })
 
   it.each(OWNED_66_4)('%s is absent from the census', (file) => {

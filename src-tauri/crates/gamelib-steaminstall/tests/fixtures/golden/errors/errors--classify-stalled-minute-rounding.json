@@ -1,0 +1,212 @@
+{
+  "family": "errors",
+  "case": "errors--classify-stalled-minute-rounding",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "download stalled: no forward progress for 480000ms across the whole run — giving up with 3 file(s) unattempted",
+        "props": {
+          "isStall": true,
+          "msSinceProgress": 0
+        }
+      },
+      "result": {
+        "key": "gamelib:box.error.install.stalled",
+        "default": "No download progress for {{count}} minutes — the install was stopped",
+        "params": {
+          "count": 1,
+          "defaultValue_one": "No download progress for {{count}} minute — the install was stopped"
+        },
+        "rendered": "gamelib:box.error.install.stalled",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.stalled",
+        "message": "gamelib:box.error.install.stalled"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "download stalled: no forward progress for 480000ms across the whole run — giving up with 3 file(s) unattempted",
+        "props": {
+          "isStall": true,
+          "msSinceProgress": 30000
+        }
+      },
+      "result": {
+        "key": "gamelib:box.error.install.stalled",
+        "default": "No download progress for {{count}} minutes — the install was stopped",
+        "params": {
+          "count": 1,
+          "defaultValue_one": "No download progress for {{count}} minute — the install was stopped"
+        },
+        "rendered": "gamelib:box.error.install.stalled",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.stalled",
+        "message": "gamelib:box.error.install.stalled"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "download stalled: no forward progress for 480000ms across the whole run — giving up with 3 file(s) unattempted",
+        "props": {
+          "isStall": true,
+          "msSinceProgress": 89999
+        }
+      },
+      "result": {
+        "key": "gamelib:box.error.install.stalled",
+        "default": "No download progress for {{count}} minutes — the install was stopped",
+        "params": {
+          "count": 1,
+          "defaultValue_one": "No download progress for {{count}} minute — the install was stopped"
+        },
+        "rendered": "gamelib:box.error.install.stalled",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.stalled",
+        "message": "gamelib:box.error.install.stalled"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "download stalled: no forward progress for 480000ms across the whole run — giving up with 3 file(s) unattempted",
+        "props": {
+          "isStall": true,
+          "msSinceProgress": 90000
+        }
+      },
+      "result": {
+        "key": "gamelib:box.error.install.stalled",
+        "default": "No download progress for {{count}} minutes — the install was stopped",
+        "params": {
+          "count": 2,
+          "defaultValue_one": "No download progress for {{count}} minute — the install was stopped"
+        },
+        "rendered": "gamelib:box.error.install.stalled",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.stalled",
+        "message": "gamelib:box.error.install.stalled"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "download stalled: no forward progress for 480000ms across the whole run — giving up with 3 file(s) unattempted",
+        "props": {
+          "isStall": true,
+          "msSinceProgress": 150000
+        }
+      },
+      "result": {
+        "key": "gamelib:box.error.install.stalled",
+        "default": "No download progress for {{count}} minutes — the install was stopped",
+        "params": {
+          "count": 3,
+          "defaultValue_one": "No download progress for {{count}} minute — the install was stopped"
+        },
+        "rendered": "gamelib:box.error.install.stalled",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.stalled",
+        "message": "gamelib:box.error.install.stalled"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "download stalled: no forward progress for 480000ms across the whole run — giving up with 3 file(s) unattempted",
+        "props": {
+          "isStall": true,
+          "msSinceProgress": 3600000
+        }
+      },
+      "result": {
+        "key": "gamelib:box.error.install.stalled",
+        "default": "No download progress for {{count}} minutes — the install was stopped",
+        "params": {
+          "count": 60,
+          "defaultValue_one": "No download progress for {{count}} minute — the install was stopped"
+        },
+        "rendered": "gamelib:box.error.install.stalled",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.stalled",
+        "message": "gamelib:box.error.install.stalled"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

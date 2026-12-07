@@ -57,7 +57,15 @@
  * (`GAMELIB_STORE_BOOT`).
  */
 
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'path'
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep
+} from 'path'
 import type { StoreOptions } from 'common/types/typed_store'
 import type { MirrorCell } from './stores/mirrorCell'
 import { dotPathsFor, isMirrorStoreKey } from './stores/storeFrames'
@@ -87,10 +95,13 @@ type TranslatedOptions<T extends Record<string, unknown>> = Omit<
 
 /**
  * Phase 18's lesson: `path.join` is not containment — use resolve+relative.
+ * Since quick 261204-9n7 it compares the first `relative()` segment, so a store
+ * file whose own name begins with two dots is inside; the caller's name rule
+ * (CACHE_STORE_NAME_PATTERN) is unchanged.
  */
 function assertContained(candidate: string, root: string, label: string): void {
   const rel = relative(resolve(root), candidate)
-  if (rel.startsWith('..') || isAbsolute(rel) || rel === '') {
+  if (rel.split(sep)[0] === '..' || isAbsolute(rel) || rel === '') {
     throw new Error(
       `[backend/store_backend] refusing a store path that resolves outside ${label}`
     )

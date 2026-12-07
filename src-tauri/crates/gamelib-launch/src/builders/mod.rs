@@ -4,7 +4,7 @@
 //!
 //! - [`wrappers`]: `setupWrapperEnvVars`, `setupWrappers` and the npm-shlex `split` / `join` they use.
 //! - [`gamescope`]: `buildGameScopeCommand` and the bounded `gamescope --help` probe.
-//! - [`known_fix_env`]: the tier-1 `envVariables` of a game, raw.
+//! - [`known_fix_env`]: the tier-1 `envVariables` of a game, as an object of string values.
 //! - [`env`]: `setupEnvVars`, `setupWineEnvVars` and `isMacSonomaOrHigher` over the 87 wine core, called
 //!   in place (87 D-22), never re-ported.
 //!

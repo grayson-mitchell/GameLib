@@ -740,7 +740,11 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
       // `.unwrap_or("")` rendered a blank message with two blank buttons -- on a dialog
       // whose non-cancel branch kills in-flight downloads.
       const buttons = options.buttons as string[]
-      expect(buttons).toHaveLength(2)
+      expect(buttons).toEqual(['No', 'Yes'])
+      // The lock file is the only pending state here, so the download sentence is the whole message.
+      expect(options.message).toBe(
+        'A download is in progress. Quitting GameLib stops it. Quit anyway?'
+      )
       for (const label of [...buttons, options.message, options.title]) {
         expect(typeof label).toBe('string')
         expect(String(label).length).toBeGreaterThan(0)

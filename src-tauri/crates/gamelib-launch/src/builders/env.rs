@@ -78,7 +78,7 @@ pub fn setup_wine_env_vars(
     built.vars
 }
 
-/// `isMacSonomaOrHigher`: on macOS the Darwin release's major is at least 14. It logs its two info lines
+/// `isMacSonomaOrHigher`: on macOS the Darwin release's major is at least 23 (Sonoma). It logs its two info lines
 /// on macOS only, and answers `false` on any other platform without logging.
 pub fn is_mac_sonoma_or_higher(ctx: &LaunchCtx, darwin_release: Option<&str>) -> bool {
     use gamelib_engine::ctx::Platform;

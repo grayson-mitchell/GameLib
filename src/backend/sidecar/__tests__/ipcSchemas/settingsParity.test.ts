@@ -137,7 +137,6 @@ const validValues: { [K in keyof AppSettings]-?: AppSettings[K] } = {
   disablePlaytimeSync: false,
   disableLogs: false,
   disableAnimations: false,
-  discordRPC: false,
   disableGOGPresence: false,
   downloadNoHttps: false,
   downloadProtonToSteam: false,

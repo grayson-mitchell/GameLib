@@ -69,7 +69,18 @@ const EXEMPT_NAMES: readonly { name: string; reason: string }[] = [
 // 45 -> 43 at Phase 88.1 plan 88.1-18 (2026-11-26): deleting utils/systeminfo/gpu/pci_ids.ts removed exactly two
 // constructions (pci_ids_device, pci_ids_vendor), leaving 43. The floor tracks the construction list that plan shrank;
 // it is not lowered to turn a run green.
-const MIN_CONSTRUCTIONS = 43
+// 43 -> 41 at Phase 89 plan 89-20 (2026-11-29): deleting the steam_library and steam_sync CacheStore constructions in
+// steam/stores.ts removed exactly two, leaving 41; the file keeps its other constructions, so the file floor stays. The
+// floor tracks the construction list that plan shrank; it is not lowered to turn a run green.
+// 41 -> 40 at Phase 90.1 plan 90.1-26 (2026-12-04): deleting the steam_update_prompt_ack CacheStore construction in
+// steam/stores.ts removed exactly one, leaving 40; the file keeps its other constructions, so the file floor stays.
+// 40 -> 39 at Phase 90.2 plan 90.2-25 (2026-12-05): deleting the steam_pending_adoption CacheStore construction in
+// steam/stores.ts removed exactly one, leaving 39; the file keeps its other constructions, so the file floor stays.
+// 39 -> 29 at Phase 94 plan 94-30 (2026-12-07): deleting humble/stores.ts removed ten CacheStore constructions
+// (humble_library, humble_sync, humble_revealed, humble_ownership_override, humble_gifted_at, humble_audit,
+// humble_local_redeemed, humble_notified_expiration, humble_settle_declined, humble_steam_appid), leaving 29; the
+// humbleConfigStore construction moved with its factory to stores/humbleConfigStore.ts, so the file floor stays.
+const MIN_CONSTRUCTIONS = 29
 // 15 -> 13 at Phase 86 plan 86-24 (2026-11-23): the same two deleted files, wiki_game_info/stores.ts and
 // crossover_index/stores.ts, were two of the files holding a construction.
 // 13 -> 12 at Phase 87 plan 87-37 (2026-11-24): wine/manager/stores.ts was one of the files holding a construction.
@@ -98,22 +109,18 @@ const EXPECTED_KINDS: Record<string, Kind> = {
   downloadManager: 'user-state',
   macArchStore: 'user-state',
   runsForMeStore: 'user-state',
-  // CacheStore (32)
-  steam_library: 'user-state',
+  // CacheStore (29)
   gog_library: 'user-state',
   legendary_library: 'user-state',
   nile_library: 'user-state',
   steam_metadata: 'cache',
-  steam_sync: 'cache',
-  steam_pending_adoption: 'user-state',
-  // Phase 74 D-06: per-build "don't ask again" acks; losing them re-prompts the user.
-  steam_update_prompt_ack: 'user-state',
   steam_known_fix_reports: 'user-state',
   // quick 261117-p38: a derivable "Launch without Steam" eligibility verdict (appId ->
   // verdict), recomputed from the install on demand, so cache, not user state.
   steam_direct_launch_verdict: 'cache',
   // 87-56c: `steam_engine_notices` (user-state) lost its TS store with the engine directory; its `storeTable.json` row stays for
   // the Rust host (`EXTRA_ROWS`), so it is no longer a TS declaration named here.
+  // 90.1-26: `steam_update_prompt_ack` (user-state, Phase 74 D-06) lost its TS store the same way, with updatePromptAck.ts.
   gog_api_info: 'cache',
   gog_achievements: 'cache',
   gog_install_info: 'cache',
@@ -121,17 +128,10 @@ const EXPECTED_KINDS: Record<string, Kind> = {
   nile_install_info: 'cache',
   legendary_install_info: 'cache',
   legendary_games_override: 'cache',
-  legendary_gameinfo: 'cache',
-  humble_library: 'user-state',
-  humble_sync: 'cache',
-  humble_revealed: 'user-state',
-  humble_ownership_override: 'user-state',
-  humble_gifted_at: 'user-state',
-  humble_audit: 'user-state',
-  humble_local_redeemed: 'user-state',
-  humble_notified_expiration: 'user-state',
-  humble_settle_declined: 'user-state',
-  humble_steam_appid: 'cache'
+  legendary_gameinfo: 'cache'
+  // 94-30: the ten `humble_*` caches (library, sync, revealed, ownership_override, gifted_at, audit, local_redeemed,
+  // notified_expiration, settle_declined, steam_appid) lost their TS stores with src/backend/humble/; their
+  // `storeTable.json` rows stay for the Rust host (`EXTRA_ROWS`), so they are no longer TS declarations named here.
 }
 
 const EXPECTED_TOKEN_BEARING = [
@@ -264,7 +264,6 @@ describe('classification (D-02, D-13, D-14)', () => {
   })
 
   test.each([
-    'steam_library',
     'gog_library',
     'legendary_library',
     'nile_library',
@@ -273,14 +272,12 @@ describe('classification (D-02, D-13, D-14)', () => {
     expect(scannedKinds[name]).toBe('user-state')
   })
 
-  test.each([
-    'humble_library',
-    'steam_known_fix_reports',
-    'runsForMeStore',
-    'macArchStore'
-  ])('D-14 store %s is user-state', (name) => {
-    expect(scannedKinds[name]).toBe('user-state')
-  })
+  test.each(['steam_known_fix_reports', 'runsForMeStore', 'macArchStore'])(
+    'D-14 store %s is user-state',
+    (name) => {
+      expect(scannedKinds[name]).toBe('user-state')
+    }
+  )
 
   test('steamConfigStore and steamBottleConfigStore share a file and a kind', () => {
     expect(scannedKinds.steamConfigStore).toBe(
@@ -331,13 +328,37 @@ describe('renderer mirror parity (D-02)', () => {
     }
   })
 
+  test.each(['legendary_library', 'gog_library', 'nile_library'])(
+    'library mirror %s exists and is user-state',
+    (name) => {
+      expect(mirrors).toContain(name)
+      expect(EXPECTED_KINDS[name]).toBe('user-state')
+    }
+  )
+
+  // 89-20 (D-28): the TS constructions of steam_library and steam_sync are deleted; the rows stay for the Rust host.
+  // 90.2-25: steam_pending_adoption the same way (the adoption watch list is Rust's).
+  // 94-30: the ten `humble_*` caches the same way (Rust's `gamelib-humble` owns every file).
   test.each([
-    'legendary_library',
-    'gog_library',
-    'steam_library',
-    'nile_library'
-  ])('library mirror %s exists and is user-state', (name) => {
-    expect(mirrors).toContain(name)
-    expect(EXPECTED_KINDS[name]).toBe('user-state')
-  })
+    ['steam_library', 'user-state'],
+    ['steam_sync', 'cache'],
+    ['steam_pending_adoption', 'user-state'],
+    ['humble_library', 'user-state'],
+    ['humble_sync', 'cache'],
+    ['humble_revealed', 'user-state'],
+    ['humble_ownership_override', 'user-state'],
+    ['humble_gifted_at', 'user-state'],
+    ['humble_audit', 'user-state'],
+    ['humble_local_redeemed', 'user-state'],
+    ['humble_notified_expiration', 'user-state'],
+    ['humble_settle_declined', 'user-state'],
+    ['humble_steam_appid', 'cache']
+  ])(
+    '%s has no TS construction and stays a %s store-table row',
+    (name, kind) => {
+      expect(EXPECTED_KINDS[name]).toBeUndefined()
+      expect(scannedKinds[name]).toBeUndefined()
+      expect(tableKinds.get(name)).toBe(kind)
+    }
+  )
 })

@@ -334,7 +334,8 @@ fn store_failure(e: &StoreError) -> Value {
     }
 }
 
-/// `steamcm_store_enrich`: the same `enrich_entry` the Refresh stage uses, for one app.
+/// `steamcm_store_enrich`: the same `enrich_entry` the Refresh stage uses, for one app. The ok reply's
+/// `result` is [`store_enrich_result`]'s, so it carries the fetched `details` too.
 pub async fn store_enrich(
     client: &reqwest::Client,
     base_url: &str,
@@ -347,7 +348,23 @@ pub async fn store_enrich(
         Ok(d) => d,
         Err(e) => return store_failure(&e),
     };
-    let result = match enrich_entry(app_id, cached, current, &details, known_fix_mac32, now_ms()) {
+    json!({"ok": true, "result": store_enrich_result(app_id, cached, current, &details, known_fix_mac32, now_ms())})
+}
+
+/// The one merge-to-reply step: `enrich_entry` over fetched store details, as the `steamcm_store_enrich`
+/// reply's `result` (`{kind: "delisted"|"enriched", entry, game, details}` or `{kind: "noData", details}`,
+/// `details` in the `steamcm_store_appdetails` shape). The store op builds its reply with it, and
+/// steamlaunch's stale re-merge (quick 261205-vgs) runs it again over the reply's `details` onto the
+/// entries there now, so the two cannot drift. Pure: no fetch, no clock read.
+pub fn store_enrich_result(
+    app_id: &str,
+    cached: Option<&SteamMetadataEntry>,
+    current: &Value,
+    details: &StoreDetails,
+    known_fix_mac32: bool,
+    now_ms: i64,
+) -> Value {
+    let mut result = match enrich_entry(app_id, cached, current, details, known_fix_mac32, now_ms) {
         EnrichOutcome::Delisted { entry, game } => {
             json!({"kind": "delisted", "entry": entry, "game": game})
         }
@@ -356,7 +373,8 @@ pub async fn store_enrich(
         }
         EnrichOutcome::NoData => json!({"kind": "noData"}),
     };
-    json!({"ok": true, "result": result})
+    result["details"] = details_json(details);
+    result
 }
 
 /// `steamcm_store_appdetails`: the parsed envelope, for `getSteamInstallSize`.
@@ -776,5 +794,59 @@ mod tests {
         let d = store_appdetails_op(&c, &m.base, "10").await;
         assert_eq!(d["ok"], true);
         assert_eq!(d["result"]["delisted"], false);
+        // The enrich reply carries the same details the appdetails op answers (quick 261205-vgs).
+        assert_eq!(v["result"]["details"], d["result"]);
+    }
+
+    #[test]
+    fn details_json_reads_back_into_store_details() {
+        let full = StoreDetails {
+            delisted: true,
+            data: Some(json!({"name": "G", "platforms": {"mac": true}})),
+            storage_bytes: Some(1_234_567),
+            mac_min_os: Some("10.15".into()),
+            mac_arch: Some("64".into()),
+        };
+        let empty = StoreDetails {
+            delisted: false,
+            data: None,
+            storage_bytes: None,
+            mac_min_os: None,
+            mac_arch: None,
+        };
+        for d in [full, empty] {
+            let back: StoreDetails = serde_json::from_value(details_json(&d)).unwrap();
+            assert_eq!(back, d);
+        }
+    }
+
+    #[test]
+    fn store_enrich_result_carries_details_on_every_kind() {
+        let cur = json!({"app_name": "10", "title": "T"});
+        let enriched = StoreDetails {
+            delisted: false,
+            data: Some(json!({"name": "G", "platforms": {"windows": true}})),
+            storage_bytes: None,
+            mac_min_os: None,
+            mac_arch: Some("unknown".into()),
+        };
+        let delisted = StoreDetails {
+            delisted: true,
+            data: None,
+            ..enriched.clone()
+        };
+        let no_data = StoreDetails {
+            data: None,
+            ..enriched.clone()
+        };
+        for (d, kind) in [
+            (enriched, "enriched"),
+            (delisted, "delisted"),
+            (no_data, "noData"),
+        ] {
+            let r = store_enrich_result("10", None, &cur, &d, false, 1);
+            assert_eq!(r["kind"], kind);
+            assert_eq!(r["details"], details_json(&d));
+        }
     }
 }

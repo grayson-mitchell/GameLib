@@ -860,35 +860,15 @@ const IN_SCOPE_SUITES = [
  * pure `importEngineSettings` (grammar guard plus bottle-name derivation), which reads no
  * filesystem, `homedir()` or child process. Its landing commit classified it here.
  *
- * `depotHostChannels.test.ts` (Phase 73 Plan 11, T-73-41) is structurally contained: it mocks
- * `backend/logger`, drives the registered depot-host handlers against a fake `CdnAuthTokenCache`
- * and the in-memory job registry, and reaches no filesystem, `homedir()` or child process.
- *
- * `depotHostRegistration.rust.test.ts` (Phase 79 Plan 22) is structurally contained: it mocks
- * `backend/logger`, sets no environment, and drives the depot-host
- * handlers against jest.fn rustInvoke transports, so it reaches no filesystem, `homedir()` or child
- * process. Its landing commit did not classify it; the T-34.2-83 tripwire caught it.
- *
- * `steamPollEventRegistration.test.ts` (Phase 80 Plan 11) is structurally contained: it mocks
- * `backend/logger`, drives the poll-event handler against in-memory test stores and recording
- * fakes, and reaches no filesystem, `homedir()` or child process.
- *
- * `steamPollStateEventParity.test.ts` (80-REVIEW C-WR-08) is structurally contained: it spies
- * on `backend/logger`, reads one committed crate fixture (`state-events.json`) with
- * `fs.readFileSync` rooted at `__dirname`, and drives the poll-event handler against in-memory
- * test stores; it writes nothing and reaches no `homedir()` or child process.
+ * `depotHostChannels.test.ts` (Phase 73 Plan 11) and `depotHostRegistration.rust.test.ts` (Phase 79 Plan 22) were
+ * deleted by 90.1-26 with `depotHostRegistration.ts`; they are no longer classified below.
  *
  * `bootSourceShape.test.ts` (Phase 66 Plan 08, D-08) is structurally contained: it only reads
  * source text with `fs.readFileSync`/`readdirSync`, boots nothing and spawns nothing.
  *
- * `bootstrap.steamcm.test.ts` (Phase 79 Plan 19) is structurally contained: it calls the exported
- * `configureSteamCm` / `restoreOwedMacSteamOnlineAtBoot` helpers with jest.fn transports and reads
- * source text, so it boots nothing and reaches no filesystem write, `homedir()` or child process.
- *
- * `steamCmConfigGate.test.ts` (Phase 79 review C2/WR-04) is structurally contained: it drives the
- * configure gate with jest.fn transports, and its one boot case goes through `bootFresh` (a
- * createTestContext fake HOME and an in-memory output stream), so it reaches no real filesystem,
- * `homedir()` or child process.
+ * `bootstrap.steamcm.test.ts` (Phase 79 Plan 19, rewritten by 90-17) is structurally contained: it loads
+ * the boot step list in a fresh module registry and reads source text, so it boots nothing and reaches no filesystem
+ * write, `homedir()` or child process. `steamCmConfigGate.test.ts` was deleted by 90-17 with the gate it tested.
  *
  * `outboundHttpRegistry.test.ts` (quick-261110-9w2) is structurally contained: it drives the
  * `diagnostics_channel`-based outbound-request registry against a loopback `http` server it
@@ -934,8 +914,6 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'bootstrapWirings.test.ts',
   'clipboardFlows.test.ts',
   'configBootOrder.test.ts',
-  'depotHostChannels.test.ts',
-  'depotHostRegistration.rust.test.ts',
   'devSecretVault.test.ts',
   'dismissedSignInNoticesSetting.test.ts',
   'downloadQueueFlows.test.ts',
@@ -952,9 +930,9 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'gameSettingWrite.test.ts',
   'gamelibNamespaceLoad.test.ts',
   'gogPresenceBootWire.test.ts',
-  'humbleFlows.test.ts',
-  'humbleLoginFlows.test.ts',
-  'humbleSecretStore.test.ts',
+  // 94-29: humbleFlows.test.ts and humbleLoginFlows.test.ts are deleted with the two Humble registrations (every Humble
+  // renderer channel is native).
+  // 94-30: humbleSecretStore.test.ts is deleted with the sidecar's Humble secret store (the secret is Rust's, D-18).
   'importGameEngine.test.ts',
   'installFlows.test.ts',
   'installedJsonWatcher.test.ts',
@@ -997,11 +975,8 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'sidecarRpcFraming.test.ts',
   'sidecarStdoutFramesOnly.test.ts',
   'signInProbeBootWire.test.ts',
-  'steamPollEventRegistration.test.ts',
-  'steamPollStateEventParity.test.ts',
   'skeletonFlows.test.ts',
   'steamAuthFlows.test.ts',
-  'steamCmConfigGate.test.ts',
   'steamFlows.test.ts',
   'steamFocusRefreshWire.test.ts',
   'steamNativeInstallDefault.test.ts',

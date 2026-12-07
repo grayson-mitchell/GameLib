@@ -21,7 +21,7 @@ import type { CrossoverPreflight } from './decision'
  */
 
 /** The facts of a title's engine state the caller holds, as values (`getEngineState`'s facts, 87-52). */
-export interface EngineStateFactsRequest {
+interface EngineStateFactsRequest {
   bottle: string | null
   stateWithoutBottle?: boolean
   overrideEligible: boolean

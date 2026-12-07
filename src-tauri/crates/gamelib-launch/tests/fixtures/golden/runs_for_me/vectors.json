@@ -412,7 +412,7 @@
     }
   },
   {
-    "name": "map-array-keeps-valid-items-by-index",
+    "name": "map-array-is-empty",
     "kind": "map",
     "input": {
       "games": [
@@ -422,10 +422,7 @@
       ]
     },
     "output": {
-      "map": {
-        "0": "auto",
-        "2": "user-off"
-      }
+      "map": {}
     }
   },
   {
@@ -441,10 +438,6 @@
     "output": {
       "threw": null,
       "reads": [
-        {
-          "key": "games",
-          "fallback": {}
-        },
         {
           "key": "games",
           "fallback": {}
@@ -490,10 +483,6 @@
     "output": {
       "threw": null,
       "reads": [
-        {
-          "key": "games",
-          "fallback": {}
-        },
         {
           "key": "games",
           "fallback": {}
@@ -679,10 +668,6 @@
         {
           "key": "games",
           "fallback": {}
-        },
-        {
-          "key": "games",
-          "fallback": {}
         }
       ],
       "writes": [
@@ -736,10 +721,6 @@
         {
           "key": "games",
           "fallback": {}
-        },
-        {
-          "key": "games",
-          "fallback": {}
         }
       ],
       "writes": [
@@ -786,10 +767,6 @@
     "output": {
       "threw": null,
       "reads": [
-        {
-          "key": "games",
-          "fallback": {}
-        },
         {
           "key": "games",
           "fallback": {}
@@ -842,10 +819,6 @@
         {
           "key": "games",
           "fallback": {}
-        },
-        {
-          "key": "games",
-          "fallback": {}
         }
       ],
       "writes": [
@@ -890,10 +863,6 @@
     "output": {
       "threw": null,
       "reads": [
-        {
-          "key": "games",
-          "fallback": {}
-        },
         {
           "key": "games",
           "fallback": {}
@@ -942,10 +911,6 @@
         {
           "key": "games",
           "fallback": {}
-        },
-        {
-          "key": "games",
-          "fallback": {}
         }
       ],
       "writes": [
@@ -991,10 +956,6 @@
         {
           "key": "games",
           "fallback": {}
-        },
-        {
-          "key": "games",
-          "fallback": {}
         }
       ],
       "writes": [
@@ -1025,7 +986,7 @@
     }
   },
   {
-    "name": "record-darwin-array-store-value-is-read-by-index",
+    "name": "record-darwin-array-store-value-is-treated-as-empty",
     "kind": "record-session",
     "input": {
       "appName": "Quail",
@@ -1042,17 +1003,12 @@
         {
           "key": "games",
           "fallback": {}
-        },
-        {
-          "key": "games",
-          "fallback": {}
         }
       ],
       "writes": [
         {
           "key": "games",
           "value": {
-            "0": "auto",
             "Quail_legendary": "auto"
           }
         }
@@ -1062,7 +1018,6 @@
           "channel": "runsForMeChanged",
           "args": [
             {
-              "0": "auto",
               "Quail_legendary": "auto"
             }
           ]
@@ -1124,10 +1079,6 @@
         {
           "key": "games",
           "fallback": {}
-        },
-        {
-          "key": "games",
-          "fallback": {}
         }
       ],
       "writes": [],
@@ -1158,10 +1109,6 @@
         {
           "key": "games",
           "fallback": {}
-        },
-        {
-          "key": "games",
-          "fallback": {}
         }
       ],
       "writes": [
@@ -1186,7 +1133,12 @@
         {
           "level": "warning",
           "prefix": "Backend",
-          "text": "Runs for me: could not record play session for Quail: Error: renderer gone"
+          "text": "Runs for me: recorded the play session for Quail, but could not push it to the renderer: Error: renderer gone"
+        },
+        {
+          "level": "info",
+          "prefix": "Backend",
+          "text": "Runs for me: auto-set for Quail (legendary) after 60s of play"
         }
       ]
     }

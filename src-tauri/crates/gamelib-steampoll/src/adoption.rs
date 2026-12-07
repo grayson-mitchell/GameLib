@@ -2,7 +2,7 @@
 //!
 //! A depot install GameLib wrote is not "adopted" until the running Steam client has seen it.
 //! While at least one pending-adoption record exists, one slow task watches for the evidence and
-//! tells the sidecar through the `adoptionState` state event; the TS handler clears the record.
+//! tells the owner through the `adoptionState` state event, which forwards it to the TS side that clears the record.
 //!
 //! Evidence per platform (spikes 083, 087, 088):
 //!
@@ -54,9 +54,9 @@ use crate::constants::{
     ADOPTION_ACF_MAX_BYTES, ADOPTION_HELPER_SIGNED_IN_MIN_INTERVAL_MS,
     ADOPTION_INSTALLAPP_FALLBACK_DELAY_MS, ADOPTION_TICK_MS,
 };
-use crate::effects::{Continuation, Effect};
+use crate::effects::{apply_effects, Continuation, Effect};
 use crate::events::StateEvent;
-use crate::outbox::{apply_effects, Outbox};
+use crate::host::StateSink;
 use crate::profile::Platform;
 use crate::registry::{PollKind, Registry};
 use gamelib_steamfiles::readers::{RealRegistry, RegistryDword};
@@ -256,7 +256,7 @@ struct State {
 
 struct Inner {
     registry: Registry,
-    outbox: Arc<Outbox>,
+    sink: Arc<dyn StateSink>,
     platform: Platform,
     /// The Steam root the log readers use; `None` falls back to the discovered default.
     steam_root: Option<PathBuf>,
@@ -291,14 +291,14 @@ fn log_line(message: &str) {
 impl AdoptionWatch {
     pub fn new(
         registry: Registry,
-        outbox: Arc<Outbox>,
+        sink: Arc<dyn StateSink>,
         platform: Platform,
         steam_root: Option<PathBuf>,
     ) -> Self {
         AdoptionWatch {
             inner: Arc::new(Inner {
                 registry,
-                outbox,
+                sink,
                 platform,
                 steam_root,
                 resolved_root: OnceLock::new(),
@@ -316,7 +316,7 @@ impl AdoptionWatch {
         AdoptionWatch {
             inner: Arc::new(Inner {
                 registry: old.registry.clone(),
-                outbox: old.outbox.clone(),
+                sink: old.sink.clone(),
                 platform: old.platform,
                 steam_root: old.steam_root.clone(),
                 resolved_root: OnceLock::new(),
@@ -711,11 +711,11 @@ impl AdoptionWatch {
         let mut title = String::new();
         apply_effects(
             &**registry.host(),
-            &self.inner.outbox,
+            &*self.inner.sink,
+            None,
             vec![Effect::Transition {
                 event: StateEvent::AdoptionState {
                     app_id: app_id.to_string(),
-                    seq: registry.next_event_seq(),
                     adopted,
                     signed_in,
                 },

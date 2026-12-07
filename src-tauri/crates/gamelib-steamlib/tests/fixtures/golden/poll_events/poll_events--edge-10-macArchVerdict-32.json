@@ -1,0 +1,150 @@
+{
+  "tag": "none",
+  "seed": {
+    "library": [
+      {
+        "runner": "steam",
+        "app_name": "480",
+        "title": "Test Game 480",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": false,
+        "install": {},
+        "canRunOffline": false
+      }
+    ],
+    "syncedAt": 1795953600000
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "macArchVerdict",
+        "appId": "480",
+        "seq": 10,
+        "verdict": "32"
+      },
+      "entryAfter": {
+        "runner": "steam",
+        "app_name": "480",
+        "title": "Test Game 480",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": false,
+        "install": {},
+        "canRunOffline": false,
+        "mac_arch": "32"
+      },
+      "emits": [
+        {
+          "channel": "pushGameToLibrary",
+          "args": [
+            {
+              "runner": "steam",
+              "app_name": "480",
+              "title": "Test Game 480",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": false,
+              "install": {},
+              "canRunOffline": false,
+              "mac_arch": "32"
+            }
+          ]
+        },
+        {
+          "channel": "dialog:showMessageBox",
+          "args": [
+            {
+              "title": "gamelib:box.steam.mac32Detected.title",
+              "message": "gamelib:box.steam.mac32Detected.message",
+              "buttons": [
+                "gamelib:box.steam.mac32Detected.confirm",
+                "gamelib:box.cancel"
+              ],
+              "cancelId": 1
+            }
+          ]
+        }
+      ],
+      "reply": {
+        "title": "Test Game 480"
+      },
+      "rust": [
+        {
+          "channel": "knownfix_report_detected",
+          "args": [
+            {
+              "appId": "480",
+              "key": "macArch",
+              "op": "add",
+              "detector": "macho",
+              "enabled": false
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "files": {
+        "steam_library": {
+          "games": [
+            {
+              "runner": "steam",
+              "app_name": "480",
+              "title": "Test Game 480",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": false,
+              "install": {},
+              "canRunOffline": false,
+              "mac_arch": "32"
+            }
+          ],
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 3
+            }
+          },
+          "__timestamp": {
+            "games": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_sync": {
+          "syncedAt": 1795953600000,
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 1
+            }
+          },
+          "__timestamp": {
+            "syncedAt": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_metadata": {
+          "480": {
+            "art_cover": "",
+            "art_square": "",
+            "extra": {
+              "reqs": []
+            },
+            "mac_arch": "32",
+            "mac_arch_source": "macho",
+            "mac_arch_verified": true
+          },
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 1
+            }
+          },
+          "__timestamp": {
+            "480": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        }
+      },
+      "fileSha256": {
+        "steam_library": "229dda76e2895c3e24e078e840a767121c90153b47c8079550ea0b4546ddab07",
+        "steam_sync": "d94b657ccadf12ee5cfae719a56a0697ee2466e2b4274c59be9e08186917f4a4",
+        "steam_metadata": "9447f254a19ed4c67dbf19d4cd91b26f3a774269119cdf3e27c31f1cfd6f730e"
+      }
+    }
+  ]
+}

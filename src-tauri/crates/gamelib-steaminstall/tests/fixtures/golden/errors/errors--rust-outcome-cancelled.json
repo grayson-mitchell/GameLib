@@ -1,0 +1,72 @@
+{
+  "family": "errors",
+  "case": "errors--rust-outcome-cancelled",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "rustOutcomeToDepotOutcome",
+      "input": {
+        "outcome": {
+          "jobId": "job-100",
+          "status": "cancelled",
+          "failures": [
+            {
+              "file": "bin/game.bin",
+              "kind": "network",
+              "message": "rust says network",
+              "code": null,
+              "eresult": null,
+              "httpStatus": null,
+              "scope": null,
+              "msSinceProgress": null
+            }
+          ],
+          "allFilesVerified": false,
+          "allModesApplied": false,
+          "attemptedDepots": [],
+          "skippedDepots": [],
+          "acf": null,
+          "missing": null,
+          "files": null,
+          "stats": {
+            "bytesFetched": 0,
+            "chunksFetched": 0,
+            "containers": {
+              "vz": 0,
+              "vsza": 0,
+              "pk": 0
+            },
+            "machoExecApplied": 0,
+            "shebangExecApplied": 0,
+            "pathCollisions": 0,
+            "elapsedMs": 0
+          }
+        },
+        "skippedDepots": null
+      },
+      "result": {
+        "outcome": {
+          "status": "cancelled"
+        },
+        "copies": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -483,10 +483,7 @@
                 "label": "השתמש בלקוח Steam של Windows במקום זאת"
             },
             "knownBad": {
-                "doesNotRun": "לא פועל דרך הגשר",
-                "drmWrapped": "מוגן ב-DRM מתחת ל-API של Steam",
-                "p2pRequired": "דורש ריבוי משתתפים עמית-לעמית",
-                "win64Only": "64-ביט בלבד"
+                "drmWrapped": "מוגן ב-DRM מתחת ל-API של Steam"
             },
             "limited": {
                 "body": "הישגים ושמירות ענן אינם מסתנכרנים עבור המשחק הזה דרך הגשר.",

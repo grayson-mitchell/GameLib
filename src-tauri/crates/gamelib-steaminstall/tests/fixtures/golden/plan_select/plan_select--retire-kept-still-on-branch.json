@@ -1,0 +1,60 @@
+{
+  "family": "plan_select",
+  "case": "plan_select--retire-kept-still-on-branch",
+  "tag": "update-badge",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "decideRetirement",
+      "input": {
+        "appId": "10",
+        "oldGidByDepot": [
+          [
+            "14",
+            "9000000000000000014"
+          ]
+        ],
+        "refs": {
+          "depots": [
+            {
+              "depotId": "11"
+            }
+          ],
+          "skippedDepots": [],
+          "branchDepotIds": [
+            "11",
+            "14"
+          ],
+          "fetchedDlcAppIds": [],
+          "branchDepotListComplete": true
+        },
+        "acfDlcOwner": []
+      },
+      "result": {
+        "retire": [],
+        "kept": [
+          {
+            "depotId": "14",
+            "reason": "still-on-branch"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

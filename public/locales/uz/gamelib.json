@@ -476,10 +476,7 @@
                 "label": "Buning o'rniga Windows Steam klientidan foydalaning"
             },
             "knownBad": {
-                "doesNotRun": "ko'prik orqali ishlamaydi",
-                "drmWrapped": "Steam API ostida DRM bilan himoyalangan",
-                "p2pRequired": "peer-to-peer ko'p o'yinchi rejimini talab qiladi",
-                "win64Only": "faqat 64-bit"
+                "drmWrapped": "Steam API ostida DRM bilan himoyalangan"
             },
             "limited": {
                 "body": "Yutuqlar va bulutli saqlashlar bu o'yin uchun ko'prik orqali sinxronlanmaydi.",

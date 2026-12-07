@@ -17,10 +17,15 @@ use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
+use gamelib_launch::funnel::log::END_OF_LOG;
 use gamelib_launch::funnel::playtime::iso_string;
 use gamelib_launch::funnel::session::{SessionFacts, SessionGuard};
+use gamelib_launch::game::capture::{
+    capture_file, capture_file_labelled, capture_files_of_launch, create_capture,
+};
 use gamelib_launch::game::readopt::{
-    announce, start, start_bounded, start_with_host, READOPT_RECORD_CAP,
+    announce, start, start_bounded, start_with_host, READOPT_RECORD_CAP, RE_ADOPTED_LINE,
+    RE_ADOPTED_RESUMED_LINE,
 };
 use gamelib_launch::game::record::{
     read_record, record_path, remove_record, write_atomic, LaunchRecord, RecordError, RecordMember,
@@ -33,7 +38,7 @@ use gamelib_launch::runner::script::{ScriptRunArgs, ScriptStage};
 use gamelib_launch::runner::stream::{LaunchLogSink, NullSink};
 use gamelib_launch::runner::wine_command::run_prepared_game_for_test;
 use gamelib_launch::runner::RunnerName;
-use gamelib_log::{Level, Prefix, TargetBatch};
+use gamelib_log::{Entry, Level, Prefix, TargetBatch};
 use gamelib_proc::kill_tree::kill_game_tree;
 use gamelib_proc::probe;
 use gamelib_proc::{spawn_game_tracked, GameHandle};
@@ -180,6 +185,7 @@ fn sample() -> LaunchRecord {
         state: RecordState::Running,
         killed_at_ms: None,
         after_script: None,
+        capture_offset: None,
     }
 }
 
@@ -266,10 +272,10 @@ fn the_reader_refuses_an_unknown_field() {
 fn the_reader_refuses_a_wrong_version() {
     let dir = tempfile::tempdir().expect("tempdir");
     let mut value = serde_json::to_value(sample()).expect("value");
-    value["version"] = serde_json::json!(2);
+    value["version"] = serde_json::json!(RECORD_VERSION + 1);
     let path = plant(
         dir.path(),
-        "v2.json",
+        "newer.json",
         &serde_json::to_vec(&value).expect("json"),
     );
     assert_eq!(read_record(&path).err(), Some(RecordError::Version));
@@ -277,6 +283,47 @@ fn the_reader_refuses_a_wrong_version() {
     assert!(remove_record(&path).is_ok());
     assert_eq!(remove_record(dir.path()), Err(RecordError::NotRegular));
     assert!(dir.path().exists());
+}
+
+/// A record written before `captureOffset` existed (version 1) still reads, as a version-2 record with no offset:
+/// it gets the D-09 fallback and is not resumed from 0.
+#[test]
+fn a_version_1_record_reads_with_no_capture_offset() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut value = serde_json::to_value(sample()).expect("value");
+    let object = value.as_object_mut().expect("object");
+    object.remove("captureOffset");
+    object.insert("version".to_string(), serde_json::json!(1));
+    let path = plant(
+        dir.path(),
+        "v1.json",
+        &serde_json::to_vec(&value).expect("json"),
+    );
+    let read = read_record(&path).expect("a version-1 record reads");
+    assert_eq!(read.version, RECORD_VERSION);
+    assert_eq!(read.capture_offset, None);
+    // Even a version-1 file that somehow carries an offset is not trusted for one.
+    value["captureOffset"] = serde_json::json!(99);
+    let path = plant(
+        dir.path(),
+        "v1-offset.json",
+        &serde_json::to_vec(&value).expect("json"),
+    );
+    assert_eq!(read_record(&path).expect("reads").capture_offset, None);
+}
+
+/// A version-2 record carries its offset through the file.
+#[test]
+fn a_capture_offset_round_trips_through_the_record_file() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = record_path(dir.path(), RunnerName::Sideload, "alpha");
+    let mut record = sample();
+    record.capture_offset = Some(1234);
+    write_atomic(&path, &record).expect("writes");
+    assert_eq!(
+        read_record(&path).expect("reads").capture_offset,
+        Some(1234)
+    );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -439,10 +486,19 @@ async fn the_sideload_wine_site_finds_its_session() {
     assert_eq!(record.pid, pid);
     assert_eq!(record.runner, "sideload", "the funnel's runner, not `wine`");
     assert_eq!(record.app_name, app);
+    let capture = capture_file_labelled(&app_folder(&home), "wine", app);
+    assert!(
+        capture.exists(),
+        "the capture file lives while the game runs"
+    );
     tokio::time::timeout(LIMIT, run)
         .await
         .expect("the run settles")
         .expect("task");
+    assert!(
+        !capture.exists(),
+        "the Wine arm removes its capture file once the game is over"
+    );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -530,11 +586,17 @@ async fn the_record_keeps_the_members_when_the_leader_exits_and_its_child_lives(
 #[derive(Default)]
 struct Lines {
     general: Mutex<Vec<String>>,
+    /// What the per-game launch logs were given, in order: a raw chunk's text or a line's message.
+    game: Mutex<Vec<String>>,
 }
 
 impl Lines {
     fn general(&self) -> Vec<String> {
         lock(&self.general).clone()
+    }
+
+    fn game(&self) -> Vec<String> {
+        lock(&self.game).clone()
     }
 }
 
@@ -546,7 +608,16 @@ impl LaunchLogSink for Lines {
     fn stamp(&self) -> (u64, i32) {
         (0, 0)
     }
-    fn submit(&self, _batches: Vec<TargetBatch>) {}
+    fn submit(&self, batches: Vec<TargetBatch>) {
+        for batch in batches {
+            for entry in batch.entries {
+                lock(&self.game).push(match entry {
+                    Entry::Raw(text) => text,
+                    Entry::Line { msg, .. } => msg,
+                });
+            }
+        }
+    }
     fn general(&self, _prefix: Prefix, _level: Level, msg: &str) {
         lock(&self.general).push(msg.to_string());
     }
@@ -651,6 +722,7 @@ fn running_record(app: &str, pid: u32, stamp: u64) -> LaunchRecord {
         state: RecordState::Running,
         killed_at_ms: None,
         after_script: None,
+        capture_offset: None,
     }
 }
 
@@ -658,6 +730,52 @@ fn write_record(home: &FakeHome, record: &LaunchRecord) -> PathBuf {
     let path = record_path(&app_folder(home), RunnerName::Sideload, &record.app_name);
     write_atomic(&path, record).expect("the record is written");
     path
+}
+
+/// Plants a few bytes in every capture file `app` (under the sideload runner) may have, and answers them.
+fn plant_captures(home: &FakeHome, app: &str) -> Vec<PathBuf> {
+    let paths = capture_files_of_launch(&app_folder(home), RunnerName::Sideload, app);
+    for path in &paths {
+        create_capture(path).expect("create the capture file");
+        std::fs::write(path, b"game output\n").expect("write the capture file");
+    }
+    paths
+}
+
+/// Creates only the sideload runner arm's capture file of `app` (0600, as `create_capture` makes it) and writes
+/// `bytes` to it: what a crashed GameLib's one running game leaves behind.
+fn plant_resumable(home: &FakeHome, app: &str, bytes: &[u8]) -> PathBuf {
+    let path = capture_file(&app_folder(home), RunnerName::Sideload, app);
+    create_capture(&path).expect("create the capture file");
+    std::fs::write(&path, bytes).expect("write the capture file");
+    path
+}
+
+fn append(path: &Path, bytes: &[u8]) {
+    use std::io::Write;
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(path)
+        .expect("open the capture file")
+        .write_all(bytes)
+        .expect("append");
+}
+
+fn game_text(lines: &Lines) -> String {
+    lines.game().concat()
+}
+
+fn game_lines_with(lines: &Lines, needle: &str) -> usize {
+    lines.game().iter().filter(|l| l.contains(needle)).count()
+}
+
+/// Ends a test's adopted games the way a closing GameLib does, and waits for the watches.
+async fn close_gamelib(ctx: &LaunchCtx) {
+    ctx.engine.shutdown.token().cancel();
+    wait_async("the watches to end on the shutdown token", || {
+        !ctx.registry.games_running()
+    })
+    .await;
 }
 
 /// The stub as a game of its own session that idles until it is ended, with its handle kept by the caller (the
@@ -743,10 +861,23 @@ async fn a_record_whose_game_is_gone_is_removed_without_playtime() {
     let home = FakeHome::new("readopt-gone-");
     let ctx = ctx_over(&home);
     let path = write_record(&home, &running_record("stubapp", dead_pid(), 12345));
+    let captures = plant_captures(&home, "stubapp");
+    // Another game's capture is not this game's to remove.
+    let other = capture_file(&app_folder(&home), RunnerName::Sideload, "otherapp");
+    create_capture(&other).expect("create the other capture");
 
     let report = start(&ctx);
     assert_eq!((report.adopted, report.removed), (0, 1));
     assert!(!path.exists());
+    assert_eq!(
+        captures.len(),
+        2,
+        "a sideload has a runner and a wine capture"
+    );
+    for capture in &captures {
+        assert!(!capture.exists(), "a game that is gone keeps no capture");
+    }
+    assert!(other.exists(), "another game's capture is untouched");
     assert!(!ctx.registry.games_running());
     assert_eq!(stored(&home, "stubapp", "lastPlayed"), None);
     assert_eq!(stored(&home, "stubapp", "totalPlayed"), None);
@@ -765,12 +896,16 @@ async fn a_quit_killed_record_runs_its_after_script_at_boot_then_is_removed() {
     record.killed_at_ms = Some(now_ms());
     record.after_script = Some(after_script(&script, "stubapp"));
     let path = write_record(&home, &record);
+    let captures = plant_captures(&home, "stubapp");
 
     let report = start_with_host(&ctx, &script_host());
     assert_eq!(
         (report.adopted, report.owed_scripts, report.skipped),
         (0, 1, 0)
     );
+    for capture in &captures {
+        assert!(!capture.exists(), "the quit's kill ended the game");
+    }
     wait_async("the owed after script to run", || marker.exists()).await;
     wait_async("the record to be removed after the script", || {
         !path.exists()
@@ -787,6 +922,101 @@ async fn a_quit_killed_record_runs_its_after_script_at_boot_then_is_removed() {
         ctx.engine.shutdown.drain(Duration::from_secs(2)),
         Vec::<&'static str>::new()
     );
+}
+
+/// 88.3 WR-01: a record written while the leader lived carries no members. When the leader later exits and
+/// its child lives on, the re-adopted game is still running (the live path's definition of over is the leader
+/// gone and the group empty); only the group's end finishes the session.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_re_adopted_game_whose_leader_exits_is_over_only_when_its_group_is() {
+    let home = FakeHome::new("readopt-leader-exit-");
+    let ctx = ctx_over(&home);
+    let mut strays = Strays(Vec::new());
+    let pids_file = home.root().join("pids.txt");
+    let mut cmd = std::process::Command::new(STUB);
+    cmd.args([
+        "game",
+        "--pids",
+        &pids_file.to_string_lossy(),
+        "--child",
+        "--child-exit-ms",
+        "4000",
+        "--exit-after-ms",
+        "1500",
+    ])
+    .stdin(std::process::Stdio::null())
+    .stdout(std::process::Stdio::null())
+    .stderr(std::process::Stdio::null());
+    home.apply(&mut cmd);
+    let mut handle = spawn_game_tracked(cmd, None).expect("spawn the game");
+    let (pid, stamp) = (handle.pid, handle.stamp.expect("the game's start stamp"));
+    strays.add(pid);
+    // The record as the funnel writes it while the leader lives: no members.
+    let path = write_record(&home, &running_record("stubapp", pid, stamp));
+
+    let report = start_with_host(&ctx, &script_host());
+    assert_eq!(report.adopted, 1, "{report:?}");
+    // The leader exits (and is reaped, so it no longer reads as alive); its child lives on.
+    handle
+        .reap_status()
+        .expect("the leader exits and is reaped");
+    assert!(!probe::is_alive(pid), "the leader is gone");
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    assert!(probe::group_alive(pid), "the child still lives");
+    assert!(
+        ctx.registry.games_running(),
+        "a game whose leader exited but whose group lives is still running"
+    );
+    assert!(path.exists(), "its record stays while the group lives");
+    wait_async("the session to finish after the group ends", || {
+        !ctx.registry.games_running() && !path.exists()
+    })
+    .await;
+}
+
+/// 88.3 WR-02: a Play on the game while the owed script runs writes its own `running` record to the same path.
+/// The owed task's cleanup must not remove it.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_owed_script_leaves_a_newer_launchs_record_alone() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = FakeHome::new("readopt-owed-new-");
+    let ctx = ctx_over(&home);
+    let marker = home.root().join("owed-ran.txt");
+    let mut record = running_record("stubapp", dead_pid(), 12345);
+    record.state = RecordState::QuitKilled;
+    record.killed_at_ms = Some(now_ms());
+    // The newer launch's record, staged beside the home, then copied over the owed one by the script itself.
+    let newer = running_record("stubapp", std::process::id(), 777);
+    let staged = home.root().join("staged-record.json");
+    write_atomic(&staged, &newer).expect("staged");
+    let script = home.root().join("after.sh");
+    record.after_script = Some(after_script(&script, "stubapp"));
+    let path = write_record(&home, &record);
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\ncp '{}' '{}'\n: > '{}'\n",
+            staged.display(),
+            path.display(),
+            marker.display()
+        ),
+    )
+    .expect("script");
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("mode");
+
+    let report = start_with_host(&ctx, &script_host());
+    assert_eq!(report.owed_scripts, 1);
+    wait_async("the owed after script to run", || marker.exists()).await;
+    // The task's cleanup runs after the script returns: wait for its registrant to go, then look.
+    assert_eq!(
+        ctx.engine.shutdown.drain(Duration::from_secs(5)),
+        Vec::<&'static str>::new()
+    );
+    let kept = read_record(&path).expect("the newer launch's record stays");
+    assert_eq!(kept.state, RecordState::Running);
+    assert_eq!(kept.pid, newer.pid);
 }
 
 /// T-88.3-21: a boot reads at most 64 records and stops at its deadline; the rest stay on disk with one line.
@@ -903,11 +1133,18 @@ async fn a_stop_of_an_adopted_game_ends_it_through_its_proof() {
     let mut record = running_record("stubapp", pid, stamp);
     record.after_script = Some(after_script(&script, "stubapp"));
     let path = write_record(&home, &record);
+    let captures = plant_captures(&home, "stubapp");
 
     let report = start_with_host(&ctx, &script_host());
     assert_eq!(report.adopted, 1, "{report:?}");
     assert!(ctx.registry.games_running(), "the quit dialog would ask");
     assert!(probe::is_alive(pid));
+    for capture in &captures {
+        assert!(
+            capture.exists(),
+            "a running re-adopted game keeps its capture"
+        );
+    }
 
     let stopped = ctx
         .registry
@@ -919,9 +1156,121 @@ async fn a_stop_of_an_adopted_game_ends_it_through_its_proof() {
         !ctx.registry.games_running() && !path.exists() && ctx.sessions.is_empty()
     })
     .await;
+    for capture in &captures {
+        assert!(
+            !capture.exists(),
+            "the proved-over game's capture is removed"
+        );
+    }
     // A Stop is not the quit: play time and the after script, as at the end of a live launch.
     assert!(stored(&home, "stubapp", "lastPlayed").is_some());
     wait_async("the after script", || marker.exists()).await;
+}
+
+/// 88.3 WR-03: a re-adopted game leads its single-flight key while it runs, so a second Play of it joins instead
+/// of starting a second copy; the key is free again once the game has ended.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_re_adopted_game_holds_its_flight_until_it_ends() {
+    use gamelib_launch::funnel::flights::Enter;
+    let home = FakeHome::new("readopt-flight-");
+    let ctx = ctx_over(&home);
+    let mut strays = Strays(Vec::new());
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    write_record(&home, &running_record("stubapp", pid, stamp));
+
+    let report = start_with_host(&ctx, &script_host());
+    assert_eq!(report.adopted, 1, "{report:?}");
+    let join = match ctx.flights.enter("sideload", "stubapp") {
+        Enter::Join(join) => join,
+        Enter::Lead(_) => panic!("a second Play of a re-adopted game must join, not lead"),
+    };
+
+    let stopped = ctx
+        .registry
+        .kill_tracked(&ctx.engine.shutdown, Some("sideload"), Some("stubapp"))
+        .await;
+    assert_eq!(stopped, 1);
+    let value = join
+        .wait(&ctx.engine.shutdown)
+        .await
+        .expect("the joiner hears the game end");
+    assert_eq!(value, serde_json::json!({ "status": "done" }));
+    wait_async("the session to finish", || {
+        !ctx.registry.games_running() && ctx.sessions.is_empty()
+    })
+    .await;
+    assert!(
+        matches!(ctx.flights.enter("sideload", "stubapp"), Enter::Lead(_)),
+        "the key is free once the game has ended"
+    );
+}
+
+/// 88.3 WR-12: a Play already in flight when the boot scan finds a record for the same game owns the game, so the
+/// scan adopts nothing: no second session, no registry entry, the record stays for the next start and the process
+/// is left alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_play_already_in_flight_keeps_the_boot_scan_from_adopting_its_game() {
+    use gamelib_launch::funnel::flights::Enter;
+    let home = FakeHome::new("readopt-flight-first-");
+    let ctx = ctx_over(&home);
+    let mut strays = Strays(Vec::new());
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    let path = write_record(&home, &running_record("stubapp", pid, stamp));
+
+    // The Play leads the key first, as a launch that began before the scan reached the record.
+    let Enter::Lead(play) = ctx.flights.enter("sideload", "stubapp") else {
+        panic!("the key is free at the start");
+    };
+
+    let report = start_with_host(&ctx, &script_host());
+    assert_eq!(report.adopted, 0, "{report:?}");
+    assert_eq!(report.skipped, 1, "{report:?}");
+    assert!(!ctx.registry.games_running(), "nothing is registered");
+    assert!(
+        ctx.sessions.for_run("sideload", "stubapp").is_none(),
+        "no session began over the Play's game"
+    );
+    assert!(path.exists(), "the record stays for the next start");
+    assert!(probe::is_alive(pid), "the process is left alone");
+
+    // The key is still the Play's: it settles it as it would.
+    let Enter::Join(join) = ctx.flights.enter("sideload", "stubapp") else {
+        panic!("the Play still holds the key");
+    };
+    play.settle(serde_json::json!({ "status": "done" }));
+    let value = join
+        .wait(&ctx.engine.shutdown)
+        .await
+        .expect("the joiner hears the Play");
+    assert_eq!(value, serde_json::json!({ "status": "done" }));
+}
+
+/// A watch ended by the shutdown token leaves the game running and its record on disk, so its capture file
+/// stays too: a resumed tail would read from it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_adopted_game_keeps_its_capture_when_gamelib_closes_first() {
+    let home = FakeHome::new("readopt-keep-capture-");
+    let ctx = ctx_over(&home);
+    let mut strays = Strays(Vec::new());
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    let path = write_record(&home, &running_record("stubapp", pid, stamp));
+    let captures = plant_captures(&home, "stubapp");
+
+    let report = start(&ctx);
+    assert_eq!(report.adopted, 1, "{report:?}");
+    ctx.engine.shutdown.token().cancel();
+    wait_async("the watch to end on the shutdown token", || {
+        !ctx.registry.games_running()
+    })
+    .await;
+    assert!(
+        probe::is_alive(pid),
+        "the shutdown must leave the game running"
+    );
+    assert!(path.exists(), "the record stays for the next start");
+    for capture in &captures {
+        assert!(capture.exists(), "the capture stays while the game runs");
+    }
 }
 
 /// D-31 for a re-adopted game: the quit's kill (`kill_all`) records play time at the kill, marks the record
@@ -929,7 +1278,8 @@ async fn a_stop_of_an_adopted_game_ends_it_through_its_proof() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_quit_kill_of_an_adopted_game_records_playtime_at_the_kill() {
     let home = FakeHome::new("readopt-quit-");
-    let ctx = ctx_over(&home);
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx_over(&home).with_log_sink(lines.clone());
     let mut strays = Strays(Vec::new());
     let marker = home.root().join("quit-ran.txt");
     let script = marker_script(home.root(), &marker);
@@ -964,6 +1314,78 @@ async fn the_quit_kill_of_an_adopted_game_records_playtime_at_the_kill() {
     );
     assert!(stored(&home, "stubapp", "totalPlayed").is_some());
     assert!(!marker.exists(), "the after script ran at the quit");
+    assert_eq!(
+        lines_with(
+            &lines,
+            "stubapp was ended by the quit; its after script is owed to the next start"
+        ),
+        1,
+        "{:?}",
+        lines.general()
+    );
+}
+
+/// A launch with no after script owes nothing at the quit's kill: its record is removed at the kill, as the funnel's
+/// end would, its play time is recorded once there, and its line makes no owed claim (quick 261128-dth).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_quit_kill_of_an_adopted_game_with_no_after_script_removes_its_record() {
+    let home = FakeHome::new("readopt-quit-noscript-");
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx_over(&home).with_log_sink(lines.clone());
+    let mut strays = Strays(Vec::new());
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    let path = write_record(&home, &running_record("stubapp", pid, stamp));
+
+    assert_eq!(start(&ctx).adopted, 1);
+    let t0 = now_ms();
+    let killed = ctx.registry.kill_all(&ctx.engine.shutdown).await;
+    let t1 = now_ms();
+    assert_eq!(killed, 1);
+    wait_async("the game to end", || !probe::is_alive(pid)).await;
+    wait_async("the watch to finish", || {
+        !ctx.registry.games_running() && ctx.sessions.is_empty()
+    })
+    .await;
+
+    assert!(
+        !path.exists(),
+        "a quit-kill that owes no after script removes the record at the kill"
+    );
+    let last_played =
+        stored(&home, "stubapp", "lastPlayed").expect("play time is recorded at the kill");
+    let last_played = last_played.as_str().expect("an ISO string").to_string();
+    assert!(
+        iso_string(t0) <= last_played && last_played <= iso_string(t1),
+        "{last_played} not between the two instants around the kill"
+    );
+    let total_played = stored(&home, "stubapp", "totalPlayed").expect("total play time");
+    assert_eq!(
+        lines
+            .general()
+            .iter()
+            .filter(|line| line.as_str() == "stubapp was ended by the quit")
+            .count(),
+        1,
+        "{:?}",
+        lines.general()
+    );
+    assert_eq!(lines_with(&lines, "after script is owed"), 0);
+
+    let again = start(&ctx);
+    assert_eq!(
+        (
+            again.adopted,
+            again.removed,
+            again.owed_scripts,
+            again.skipped
+        ),
+        (0, 0, 0, 0)
+    );
+    assert_eq!(
+        stored(&home, "stubapp", "lastPlayed"),
+        Some(serde_json::json!(last_played))
+    );
+    assert_eq!(stored(&home, "stubapp", "totalPlayed"), Some(total_played));
 }
 
 /// Pitfall 9: nothing is announced until the renderer listens; `announce` then says Playing for every adopted
@@ -1008,4 +1430,249 @@ async fn announce_sends_playing_for_every_adopted_game_and_later_adoptions_at_on
     // Ended by the quit's kill, both leave the registry.
     assert_eq!(ctx.registry.kill_all(&ctx.engine.shutdown).await, 2);
     wait_async("both watches to finish", || !ctx.registry.games_running()).await;
+}
+
+// ---------------------------------------------------------------------------------------------
+// quick 261128-vqs: a re-adopted game's log resumes from its capture file
+// ---------------------------------------------------------------------------------------------
+
+/// THE TRACER: the record says the crashed GameLib had handed 7 bytes of the capture to the game's log. The
+/// re-adopted game's later output reaches that log under the resumed line, and the tail drains before the removal.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_re_adopted_game_resumes_its_capture_from_the_recorded_offset() {
+    let home = FakeHome::new("readopt-resume-");
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx_over(&home).with_log_sink(lines.clone());
+    let mut strays = Strays(Vec::new());
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    let mut record = running_record("stubapp", pid, stamp);
+    record.capture_offset = Some(7);
+    let path = write_record(&home, &record);
+    let capture = plant_resumable(&home, "stubapp", b"before\n");
+
+    let report = start(&ctx);
+    assert_eq!(report.adopted, 1, "{report:?}");
+    assert_eq!(game_lines_with(&lines, RE_ADOPTED_RESUMED_LINE), 1);
+    assert_eq!(game_lines_with(&lines, RE_ADOPTED_LINE), 0);
+    assert_eq!(lines_with(&lines, "not resumed"), 0);
+
+    append(&capture, b"after one\n");
+    wait_async("the appended output to reach the game's log", || {
+        game_text(&lines).contains("after one\n")
+    })
+    .await;
+
+    // Output written right before the game's end is drained before the capture goes.
+    append(&capture, b"last words\n");
+    let stopped = ctx
+        .registry
+        .kill_tracked(&ctx.engine.shutdown, Some("sideload"), Some("stubapp"))
+        .await;
+    assert_eq!(stopped, 1);
+    wait_async("the session to finish and the capture to go", || {
+        !capture.exists() && !path.exists() && ctx.sessions.is_empty()
+    })
+    .await;
+    let text = game_text(&lines);
+    assert!(text.contains("last words\n"), "{text:?}");
+    assert!(
+        !text.contains("before\n"),
+        "what was logged before the restart is not repeated: {text:?}"
+    );
+    assert_eq!(
+        lines.game().last().map(String::as_str),
+        Some(END_OF_LOG),
+        "the end marker comes after the drained output"
+    );
+    assert!(text.find("last words").expect("words") < text.find(END_OF_LOG).expect("end"));
+}
+
+/// T-261128-vqs-01 and -03: a capture path swapped for a symlink is not read, whatever it points at.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_swapped_capture_is_not_resumed() {
+    let home = FakeHome::new("readopt-swapped-");
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx_over(&home).with_log_sink(lines.clone());
+    let mut strays = Strays(Vec::new());
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    let mut record = running_record("stubapp", pid, stamp);
+    record.capture_offset = Some(0);
+    write_record(&home, &record);
+    let victim = home.root().join("victim.txt");
+    std::fs::write(&victim, b"secret\n").expect("victim");
+    let capture = capture_file(&app_folder(&home), RunnerName::Sideload, "stubapp");
+    std::fs::create_dir_all(capture.parent().expect("parent")).expect("launches");
+    std::os::unix::fs::symlink(&victim, &capture).expect("symlink");
+
+    assert_eq!(start(&ctx).adopted, 1);
+    assert_eq!(game_lines_with(&lines, RE_ADOPTED_LINE), 1);
+    assert_eq!(game_lines_with(&lines, RE_ADOPTED_RESUMED_LINE), 0);
+    assert!(!game_text(&lines).contains("secret"));
+    assert_eq!(lines_with(&lines, "not resumed (not-regular)"), 1);
+    let victim_path = victim.to_string_lossy().into_owned();
+    let capture_path = capture.to_string_lossy().into_owned();
+    let pid_text = pid.to_string();
+    for line in lines.general() {
+        for secret in [
+            &victim_path,
+            &capture_path,
+            &pid_text,
+            &"secret".to_string(),
+        ] {
+            assert!(
+                !line.contains(secret.as_str()),
+                "{line:?} carries {secret:?}"
+            );
+        }
+    }
+    close_gamelib(&ctx).await;
+    assert_eq!(std::fs::read(&victim).expect("victim"), b"secret\n");
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_capture_readable_by_others_is_not_resumed() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = FakeHome::new("readopt-loose-capture-");
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx_over(&home).with_log_sink(lines.clone());
+    let mut strays = Strays(Vec::new());
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    let mut record = running_record("stubapp", pid, stamp);
+    record.capture_offset = Some(0);
+    write_record(&home, &record);
+    let capture = plant_resumable(&home, "stubapp", b"zzloose\n");
+    std::fs::set_permissions(&capture, std::fs::Permissions::from_mode(0o644)).expect("mode");
+
+    assert_eq!(start(&ctx).adopted, 1);
+    assert_eq!(lines_with(&lines, "not resumed (insecure)"), 1);
+    assert_eq!(game_lines_with(&lines, RE_ADOPTED_LINE), 1);
+    assert!(!game_text(&lines).contains("zzloose"));
+    close_gamelib(&ctx).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_capture_shorter_than_its_offset_is_not_resumed() {
+    let home = FakeHome::new("readopt-short-capture-");
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx_over(&home).with_log_sink(lines.clone());
+    let mut strays = Strays(Vec::new());
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    let mut record = running_record("stubapp", pid, stamp);
+    record.capture_offset = Some(10);
+    write_record(&home, &record);
+    plant_resumable(&home, "stubapp", b"abc");
+
+    assert_eq!(start(&ctx).adopted, 1);
+    assert_eq!(lines_with(&lines, "not resumed (short)"), 1);
+    assert_eq!(game_lines_with(&lines, RE_ADOPTED_LINE), 1);
+    assert_eq!(game_lines_with(&lines, RE_ADOPTED_RESUMED_LINE), 0);
+    close_gamelib(&ctx).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_captures_of_one_sideload_launch_are_not_resumed() {
+    let home = FakeHome::new("readopt-ambiguous-capture-");
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx_over(&home).with_log_sink(lines.clone());
+    let mut strays = Strays(Vec::new());
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    let mut record = running_record("stubapp", pid, stamp);
+    record.capture_offset = Some(0);
+    write_record(&home, &record);
+    plant_captures(&home, "stubapp");
+
+    assert_eq!(start(&ctx).adopted, 1);
+    assert_eq!(lines_with(&lines, "not resumed (ambiguous)"), 1);
+    assert_eq!(game_lines_with(&lines, RE_ADOPTED_LINE), 1);
+    assert!(!game_text(&lines).contains("game output"));
+    close_gamelib(&ctx).await;
+}
+
+/// A record with no offset (the player's log was off, or the record is version 1) gets the D-09 line and no
+/// refusal line: there was nothing to resume.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_record_with_no_offset_gets_the_fallback_line_and_no_refusal() {
+    let home = FakeHome::new("readopt-no-offset-");
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx_over(&home).with_log_sink(lines.clone());
+    let mut strays = Strays(Vec::new());
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    write_record(&home, &running_record("stubapp", pid, stamp));
+    let capture = plant_resumable(&home, "stubapp", b"zzold\n");
+
+    assert_eq!(start(&ctx).adopted, 1);
+    assert_eq!(game_lines_with(&lines, RE_ADOPTED_LINE), 1);
+    assert_eq!(game_lines_with(&lines, RE_ADOPTED_RESUMED_LINE), 0);
+    assert_eq!(lines_with(&lines, "not resumed"), 0);
+    append(&capture, b"zzmore\n");
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    let text = game_text(&lines);
+    assert!(
+        !text.contains("zzold") && !text.contains("zzmore"),
+        "nothing is tailed"
+    );
+    close_gamelib(&ctx).await;
+}
+
+/// Task 3: a resumed tail keeps the record's offset current as the live run's did (the first advance at once).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_record_follows_a_resumed_tail() {
+    let home = FakeHome::new("readopt-resumed-tail-record-");
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx_over(&home).with_log_sink(lines.clone());
+    let mut strays = Strays(Vec::new());
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    let mut record = running_record("stubapp", pid, stamp);
+    record.capture_offset = Some(7);
+    let path = write_record(&home, &record);
+    let capture = plant_resumable(&home, "stubapp", b"before\n");
+
+    assert_eq!(start(&ctx).adopted, 1);
+    append(&capture, b"more\n");
+    wait_async("the appended output to reach the game's log", || {
+        game_text(&lines).contains("more\n")
+    })
+    .await;
+    wait_async("the record to carry the tail's offset", || {
+        read_record(&path).is_ok_and(|r| r.capture_offset == Some(12))
+    })
+    .await;
+    close_gamelib(&ctx).await;
+}
+
+/// T-261128-vqs-06: GameLib closing first stops the resumed tail at once with no drain and leaves the offset it
+/// reached in the record, with the record and the capture file in place, for the next start.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_resumed_tail_stopped_by_the_shutdown_leaves_its_offset_in_the_record() {
+    let home = FakeHome::new("readopt-resumed-tail-shutdown-");
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx_over(&home).with_log_sink(lines.clone());
+    let mut strays = Strays(Vec::new());
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    let mut record = running_record("stubapp", pid, stamp);
+    record.capture_offset = Some(7);
+    let path = write_record(&home, &record);
+    let capture = plant_resumable(&home, "stubapp", b"before\n");
+
+    assert_eq!(start(&ctx).adopted, 1);
+    // The first advance is written at once; the second is only noted until the period is up or the tail stops.
+    append(&capture, b"more\n");
+    wait_async("the first output to reach the game's log", || {
+        game_text(&lines).contains("more\n")
+    })
+    .await;
+    append(&capture, b"again\n");
+    wait_async("the second output to reach the game's log", || {
+        game_text(&lines).contains("again\n")
+    })
+    .await;
+
+    close_gamelib(&ctx).await;
+    assert!(probe::is_alive(pid), "the shutdown leaves the game running");
+    let kept = read_record(&path).expect("the record stays for the next start");
+    assert_eq!(kept.state, RecordState::Running);
+    assert_eq!(kept.capture_offset, Some(18));
+    assert!(capture.exists(), "the capture stays while the game runs");
 }

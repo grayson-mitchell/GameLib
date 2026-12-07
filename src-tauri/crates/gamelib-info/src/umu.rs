@@ -8,11 +8,14 @@
 //! way axios writes it. The result is cached in `store_cache/umu.json` over [`CacheView`] with the TS
 //! store's parameters (6 hours, `invalidate WhenFalsy`).
 //!
+//! Deliberate departure from the TS (todo `2026-11-22-umu-cached-null-refetched-every-call`): a cached
+//! `null` (a confirmed miss) is a cache hit, where the TS read it as falsy and asked umu again on every
+//! call. It is dropped once expired (`WhenFalsy`), so a miss is retried after the 6 hour lifespan.
+//!
 //! Parity points copied, not fixed (D-03):
 //! - a runner without a store catalog (sideload) answers `null` with no request and no cache read;
-//! - a cached value is used only when it is truthy, so a cached `null` (a confirmed miss) is asked for
-//!   again on every call (the todo `2026-11-22-umu-cached-null-refetched-every-call`), and because the
-//!   store only drops an expired entry whose value is falsy, an expired truthy id is kept and served;
+//! - because the store only drops an expired entry whose value is falsy, an expired truthy id is kept
+//!   and served;
 //! - a transport failure, a non-2xx status or a 2xx other than 200 answers `null` and writes nothing;
 //! - an empty list is a miss: `null` answered and cached;
 //! - an answer that is not a list, or whose first entry has no `umu_id`, made the TS throw (a failed
@@ -28,7 +31,7 @@ use gamelib_store::json::Json;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::cache_view::{is_falsy, CacheView, UMU};
+use crate::cache_view::{CacheView, UMU};
 use crate::ctx::InfoCtx;
 use crate::http::{axios_query, Request};
 use crate::runner_caps;
@@ -70,7 +73,9 @@ pub async fn get(ctx: &InfoCtx, args: UmuArgs) -> Result<Value, String> {
     let key = format!("{}_{}", args.runner, args.app_name);
     let view = CacheView::open(&ctx.host, &ctx.paths.user_data, UMU, ctx.clock.clone())
         .map_err(|_| format!("{OP}:store-unavailable"))?;
-    if let Some(cached) = view.get_opt(&key).filter(|value| !is_falsy(value)) {
+    // A stored `null` is a confirmed miss and a hit: `get_opt` already drops an expired falsy entry
+    // (`WhenFalsy`), so a miss is asked for again once its 6 hour lifespan has passed, not on every call.
+    if let Some(cached) = view.get_opt(&key) {
         return Ok(cached.to_value());
     }
 

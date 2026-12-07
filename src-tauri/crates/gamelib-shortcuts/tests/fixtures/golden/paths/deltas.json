@@ -1,0 +1,98 @@
+{
+  "darwin-dots": {
+    "reason": "quick 261129-cn1: a title that sanitizes to nothing names its shortcut files by the sanitized app name; the TS joined the empty name into a stem-less .desktop, .lnk or .app, so two such games shared one file; the case file stays as the TS recorded it, because the TS oracle was deleted in 94-24.",
+    "appName": "dotsapp",
+    "desktop": "<DESKTOP>/dotsapp.app",
+    "menu": "<HOME>/Applications/dotsapp.app"
+  },
+  "darwin-empty": {
+    "reason": "quick 261129-cn1: a title that sanitizes to nothing names its shortcut files by the sanitized app name; the TS joined the empty name into a stem-less .desktop, .lnk or .app, so two such games shared one file; the case file stays as the TS recorded it, because the TS oracle was deleted in 94-24.",
+    "appName": "emptyapp",
+    "desktop": "<DESKTOP>/emptyapp.app",
+    "menu": "<HOME>/Applications/emptyapp.app"
+  },
+  "darwin-reserved-aux-ext": {
+    "reason": "quick 261129-cn1: a title that sanitizes to nothing names its shortcut files by the sanitized app name; the TS joined the empty name into a stem-less .desktop, .lnk or .app, so two such games shared one file; the case file stays as the TS recorded it, because the TS oracle was deleted in 94-24.",
+    "appName": "auxapp",
+    "desktop": "<DESKTOP>/auxapp.app",
+    "menu": "<HOME>/Applications/auxapp.app"
+  },
+  "darwin-reserved-con": {
+    "reason": "quick 261129-cn1: a title that sanitizes to nothing names its shortcut files by the sanitized app name; the TS joined the empty name into a stem-less .desktop, .lnk or .app, so two such games shared one file; the case file stays as the TS recorded it, because the TS oracle was deleted in 94-24.",
+    "appName": "conapp",
+    "desktop": "<DESKTOP>/conapp.app",
+    "menu": "<HOME>/Applications/conapp.app"
+  },
+  "linux-dots": {
+    "reason": "quick 261129-cn1: a title that sanitizes to nothing names its shortcut files by the sanitized app name; the TS joined the empty name into a stem-less .desktop, .lnk or .app, so two such games shared one file; the case file stays as the TS recorded it, because the TS oracle was deleted in 94-24.",
+    "appName": "dotsapp",
+    "desktop": "<DESKTOP>/dotsapp.desktop",
+    "menu": "<HOME>/.local/share/applications/dotsapp.desktop"
+  },
+  "linux-empty": {
+    "reason": "quick 261129-cn1: a title that sanitizes to nothing names its shortcut files by the sanitized app name; the TS joined the empty name into a stem-less .desktop, .lnk or .app, so two such games shared one file; the case file stays as the TS recorded it, because the TS oracle was deleted in 94-24.",
+    "appName": "emptyapp",
+    "desktop": "<DESKTOP>/emptyapp.desktop",
+    "menu": "<HOME>/.local/share/applications/emptyapp.desktop"
+  },
+  "linux-reserved-aux-ext": {
+    "reason": "quick 261129-cn1: a title that sanitizes to nothing names its shortcut files by the sanitized app name; the TS joined the empty name into a stem-less .desktop, .lnk or .app, so two such games shared one file; the case file stays as the TS recorded it, because the TS oracle was deleted in 94-24.",
+    "appName": "auxapp",
+    "desktop": "<DESKTOP>/auxapp.desktop",
+    "menu": "<HOME>/.local/share/applications/auxapp.desktop"
+  },
+  "linux-reserved-con": {
+    "reason": "quick 261129-cn1: a title that sanitizes to nothing names its shortcut files by the sanitized app name; the TS joined the empty name into a stem-less .desktop, .lnk or .app, so two such games shared one file; the case file stays as the TS recorded it, because the TS oracle was deleted in 94-24.",
+    "appName": "conapp",
+    "desktop": "<DESKTOP>/conapp.desktop",
+    "menu": "<HOME>/.local/share/applications/conapp.desktop"
+  },
+  "win32-no-registry-dots": {
+    "reason": "quick 261129-cn1: a title that sanitizes to nothing names its shortcut files by the sanitized app name; the TS joined the empty name into a stem-less .desktop, .lnk or .app, so two such games shared one file; the case file stays as the TS recorded it, because the TS oracle was deleted in 94-24.",
+    "appName": "dotsapp",
+    "desktop": null,
+    "menu": "<APPDATA>\\Microsoft\\Windows\\Start Menu\\Programs\\dotsapp.lnk"
+  },
+  "win32-no-registry-empty": {
+    "reason": "quick 261129-cn1: a title that sanitizes to nothing names its shortcut files by the sanitized app name; the TS joined the empty name into a stem-less .desktop, .lnk or .app, so two such games shared one file; the case file stays as the TS recorded it, because the TS oracle was deleted in 94-24.",
+    "appName": "emptyapp",
+    "desktop": null,
+    "menu": "<APPDATA>\\Microsoft\\Windows\\Start Menu\\Programs\\emptyapp.lnk"
+  },
+  "win32-no-registry-reserved-aux-ext": {
+    "reason": "quick 261129-cn1: a title that sanitizes to nothing names its shortcut files by the sanitized app name; the TS joined the empty name into a stem-less .desktop, .lnk or .app, so two such games shared one file; the case file stays as the TS recorded it, because the TS oracle was deleted in 94-24.",
+    "appName": "auxapp",
+    "desktop": null,
+    "menu": "<APPDATA>\\Microsoft\\Windows\\Start Menu\\Programs\\auxapp.lnk"
+  },
+  "win32-no-registry-reserved-con": {
+    "reason": "quick 261129-cn1: a title that sanitizes to nothing names its shortcut files by the sanitized app name; the TS joined the empty name into a stem-less .desktop, .lnk or .app, so two such games shared one file; the case file stays as the TS recorded it, because the TS oracle was deleted in 94-24.",
+    "appName": "conapp",
+    "desktop": null,
+    "menu": "<APPDATA>\\Microsoft\\Windows\\Start Menu\\Programs\\conapp.lnk"
+  },
+  "win32-registry-dots": {
+    "reason": "quick 261129-cn1: a title that sanitizes to nothing names its shortcut files by the sanitized app name; the TS joined the empty name into a stem-less .desktop, .lnk or .app, so two such games shared one file; the case file stays as the TS recorded it, because the TS oracle was deleted in 94-24.",
+    "appName": "dotsapp",
+    "desktop": "Z:\\GameLibOracle\\Desktop\\dotsapp.lnk",
+    "menu": "<APPDATA>\\Microsoft\\Windows\\Start Menu\\Programs\\dotsapp.lnk"
+  },
+  "win32-registry-empty": {
+    "reason": "quick 261129-cn1: a title that sanitizes to nothing names its shortcut files by the sanitized app name; the TS joined the empty name into a stem-less .desktop, .lnk or .app, so two such games shared one file; the case file stays as the TS recorded it, because the TS oracle was deleted in 94-24.",
+    "appName": "emptyapp",
+    "desktop": "Z:\\GameLibOracle\\Desktop\\emptyapp.lnk",
+    "menu": "<APPDATA>\\Microsoft\\Windows\\Start Menu\\Programs\\emptyapp.lnk"
+  },
+  "win32-registry-reserved-aux-ext": {
+    "reason": "quick 261129-cn1: a title that sanitizes to nothing names its shortcut files by the sanitized app name; the TS joined the empty name into a stem-less .desktop, .lnk or .app, so two such games shared one file; the case file stays as the TS recorded it, because the TS oracle was deleted in 94-24.",
+    "appName": "auxapp",
+    "desktop": "Z:\\GameLibOracle\\Desktop\\auxapp.lnk",
+    "menu": "<APPDATA>\\Microsoft\\Windows\\Start Menu\\Programs\\auxapp.lnk"
+  },
+  "win32-registry-reserved-con": {
+    "reason": "quick 261129-cn1: a title that sanitizes to nothing names its shortcut files by the sanitized app name; the TS joined the empty name into a stem-less .desktop, .lnk or .app, so two such games shared one file; the case file stays as the TS recorded it, because the TS oracle was deleted in 94-24.",
+    "appName": "conapp",
+    "desktop": "Z:\\GameLibOracle\\Desktop\\conapp.lnk",
+    "menu": "<APPDATA>\\Microsoft\\Windows\\Start Menu\\Programs\\conapp.lnk"
+  }
+}

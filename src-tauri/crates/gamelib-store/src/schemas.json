@@ -681,10 +681,6 @@
         "optional": true,
         "node": { "kind": "optional", "inner": { "kind": "boolean" } }
       },
-      "discordRPC": {
-        "optional": true,
-        "node": { "kind": "optional", "inner": { "kind": "boolean" } }
-      },
       "disableGOGPresence": {
         "optional": true,
         "node": { "kind": "optional", "inner": { "kind": "boolean" } }

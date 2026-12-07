@@ -61,13 +61,19 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::HumbleLoginTakeEvents => rpc_humble_login_take_events(args),
         RustInvokeChannel::HumbleLoginClose => rpc_humble_login_close(args, app),
         RustInvokeChannel::HumbleLoginClearCookies => rpc_humble_login_clear_cookies(args, app),
-        RustInvokeChannel::HumbleRevealPost => rpc_humble_reveal_post(args, app),
         RustInvokeChannel::HumbleLoginClearStorage => rpc_humble_login_clear_storage(args, app),
         // Humble server-action session (debug humble-library-cloudflare-403): one hidden window,
         // in-page fetch() POSTs, because Cloudflare blocks Next-Action POSTs from non-browser clients.
         RustInvokeChannel::HumbleActionOpen => rpc_humble_action_open(args, app),
         RustInvokeChannel::HumbleActionPost => rpc_humble_action_post(args),
         RustInvokeChannel::HumbleActionClose => rpc_humble_action_close(args),
+        // The sidecar's remaining Humble needs (94-29, D-24): the sign-in probe pass, the view's seed and the
+        // recompute after a Steam refresh. The renderer's Humble channels are native (the `humble` slice).
+        RustInvokeChannel::HumbleSignInProbe => humble_dispatch::rpc_humble_sign_in_probe(args),
+        RustInvokeChannel::HumbleIsLoggedIn => humble_dispatch::rpc_humble_is_logged_in(args),
+        RustInvokeChannel::HumbleRecomputeOwnership => {
+            humble_dispatch::rpc_humble_recompute_ownership(args)
+        }
         RustInvokeChannel::HumbleLoginCookiesForDomain => {
             rpc_humble_login_cookies_for_domain(args, app)
         }
@@ -129,7 +135,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteampollInstallStart => rpc_steampoll_install_start(args),
         RustInvokeChannel::SteampollInstallStop => rpc_steampoll_install_stop(args),
         RustInvokeChannel::SteampollMacArchVerdict => rpc_steampoll_mac_arch_verdict(args),
-        RustInvokeChannel::SteampollNativeInFlight => rpc_steampoll_native_in_flight(args),
         RustInvokeChannel::SteampollNextNoticeSeq => rpc_steampoll_next_notice_seq(args),
         RustInvokeChannel::SteampollReadRunningAppId => rpc_steampoll_read_running_app_id(args),
         RustInvokeChannel::SteampollRunningHold => rpc_steampoll_running_hold(args),
@@ -140,38 +145,81 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteampollStatus => rpc_steampoll_status(args),
         RustInvokeChannel::SteampollUninstallStart => rpc_steampoll_uninstall_start(args),
         RustInvokeChannel::SteampollUninstallStop => rpc_steampoll_uninstall_stop(args),
-        RustInvokeChannel::SteamcmAnonClose => rpc_steamcm_anon_close(args),
+        RustInvokeChannel::SteamlibApplyEnrichment => rpc_steamlib_apply_enrichment(args),
+        RustInvokeChannel::SteamlibBridgeFailed => rpc_steamlib_bridge_failed(args),
+        RustInvokeChannel::SteamlibBridgeInstalled => rpc_steamlib_bridge_installed(args),
+        RustInvokeChannel::SteamlibBridgeRunning => rpc_steamlib_bridge_running(args),
+        RustInvokeChannel::SteamlibBridgeUninstalled => rpc_steamlib_bridge_uninstalled(args),
+        RustInvokeChannel::SteamlibInstallClear => rpc_steamlib_install_clear(args),
+        RustInvokeChannel::SteamlibInstallSet => rpc_steamlib_install_set(args),
+        RustInvokeChannel::SteamlibMacArch => rpc_steamlib_mac_arch(args),
+        RustInvokeChannel::SteamlibReconcile => rpc_steamlib_reconcile(args),
+        RustInvokeChannel::SteamlibSessionNative => rpc_steamlib_session_native(args),
+        RustInvokeChannel::SteamlibSnapshot => rpc_steamlib_snapshot(args),
+        RustInvokeChannel::SteamlibUninstallObserve => rpc_steamlib_uninstall_observe(args),
+        RustInvokeChannel::SteamlibUpdateInvalidate => rpc_steamlib_update_invalidate(args),
+        RustInvokeChannel::SteamsvcProbeCredential => rpc_steamsvc_probe_credential(args),
+        RustInvokeChannel::SteamsvcSessionAcquire => rpc_steamsvc_session_acquire(args),
+        RustInvokeChannel::SteamsvcSessionAcquireOpen => rpc_steamsvc_session_acquire_open(args),
+        RustInvokeChannel::SteamsvcNoteAuthTrigger => rpc_steamsvc_note_auth_trigger(args),
+        RustInvokeChannel::SteamsvcNoteRefreshTrigger => rpc_steamsvc_note_refresh_trigger(args),
+        RustInvokeChannel::SteamsvcRefresh => rpc_steamsvc_refresh(args),
+        RustInvokeChannel::SteaminstallInstall => rpc_steaminstall_install(args),
+        RustInvokeChannel::SteaminstallHandoff => rpc_steaminstall_handoff(args),
+        RustInvokeChannel::SteaminstallCancel => rpc_steaminstall_cancel(args),
+        RustInvokeChannel::SteaminstallResume => rpc_steaminstall_resume(args),
+        RustInvokeChannel::SteaminstallDeleteCancelled => rpc_steaminstall_delete_cancelled(args),
+        RustInvokeChannel::SteaminstallQueueHeadInstalled => {
+            rpc_steaminstall_queue_head_installed(args)
+        }
+        RustInvokeChannel::SteaminstallDetectUpdates => rpc_steaminstall_detect_updates(args),
+        RustInvokeChannel::SteaminstallUpdateNative => rpc_steaminstall_update_native(args),
+        RustInvokeChannel::SteaminstallUpdatePromptPlan => {
+            rpc_steaminstall_update_prompt_plan(args)
+        }
+        RustInvokeChannel::SteaminstallUpdatePromptAnswer => {
+            rpc_steaminstall_update_prompt_answer(args)
+        }
+        RustInvokeChannel::SteaminstallUninstallNative => rpc_steaminstall_uninstall_native(args),
+        RustInvokeChannel::SteaminstallValidate => rpc_steaminstall_validate(args),
+        RustInvokeChannel::SteaminstallHelperRequest => rpc_steaminstall_helper_request(args),
+        RustInvokeChannel::SteaminstallLibraryTargets => rpc_steaminstall_library_targets(args),
+        RustInvokeChannel::SteaminstallReadAcfInstalldir => {
+            rpc_steaminstall_read_acf_installdir(args)
+        }
+        RustInvokeChannel::SteaminstallReadAcfInstalledDepots => {
+            rpc_steaminstall_read_acf_installed_depots(args)
+        }
+        RustInvokeChannel::SteaminstallDownloadDepots => rpc_steaminstall_download_depots(args),
+        RustInvokeChannel::SteaminstallVerify => rpc_steaminstall_verify(args),
+        RustInvokeChannel::SteaminstallSelectFiles => rpc_steaminstall_select_files(args),
+        RustInvokeChannel::SteaminstallPrescreen => rpc_steaminstall_prescreen(args),
+        RustInvokeChannel::SteaminstallSharedRedist => rpc_steaminstall_shared_redist(args),
+        RustInvokeChannel::SteaminstallEstimateUpdate => rpc_steaminstall_estimate_update(args),
+        RustInvokeChannel::SteaminstallBridgeUpdateContext => {
+            rpc_steaminstall_bridge_update_context(args)
+        }
+        RustInvokeChannel::SteamlaunchPlay => rpc_steamlaunch_play(args),
+        RustInvokeChannel::SteamlaunchLaunchWithoutSteamOnce => {
+            rpc_steamlaunch_launch_without_steam_once(args)
+        }
+        RustInvokeChannel::SteamlaunchStop => rpc_steamlaunch_stop(args),
+        RustInvokeChannel::SteamlaunchInstall => rpc_steamlaunch_install(args),
+        RustInvokeChannel::SteamlaunchUninstall => rpc_steamlaunch_uninstall(args),
+        RustInvokeChannel::SteamlaunchUpdate => rpc_steamlaunch_update(args),
+        RustInvokeChannel::SteamlaunchRoute => rpc_steamlaunch_route(args),
+        RustInvokeChannel::SteamlaunchDirectLaunchVerdict => {
+            rpc_steamlaunch_direct_launch_verdict(args)
+        }
+        RustInvokeChannel::SteamlaunchEnrich => rpc_steamlaunch_enrich(args),
         RustInvokeChannel::SteamcmAnonProductInfo => rpc_steamcm_anon_product_info(args),
-        RustInvokeChannel::SteamcmConfigure => rpc_steamcm_configure(args),
         RustInvokeChannel::SteamcmContentServers => rpc_steamcm_content_servers(args),
         RustInvokeChannel::SteamcmDepotKey => rpc_steamcm_depot_key(args),
-        RustInvokeChannel::SteamcmLicenses => rpc_steamcm_licenses(args),
-        RustInvokeChannel::SteamcmMacOwnedApps => rpc_steamcm_mac_owned_apps(args),
         RustInvokeChannel::SteamcmManifestRequestCode => rpc_steamcm_manifest_request_code(args),
-        RustInvokeChannel::SteamcmOwnedApps => rpc_steamcm_owned_apps(args),
-        RustInvokeChannel::SteamcmPersonas => rpc_steamcm_personas(args),
         RustInvokeChannel::SteamcmProductInfo => rpc_steamcm_product_info(args),
-        RustInvokeChannel::SteamcmRedeemKey => rpc_steamcm_redeem_key(args),
-        RustInvokeChannel::SteamcmRefresh => rpc_steamcm_refresh(args),
-        RustInvokeChannel::SteamcmSessionAcquire => rpc_steamcm_session_acquire(args),
-        RustInvokeChannel::SteamcmSessionAcquireOpen => rpc_steamcm_session_acquire_open(args),
-        RustInvokeChannel::SteamcmSessionEnsureConnected => {
-            rpc_steamcm_session_ensure_connected(args)
-        }
-        RustInvokeChannel::SteamcmSessionLogout => rpc_steamcm_session_logout(args),
         RustInvokeChannel::SteamcmSessionRelease => rpc_steamcm_session_release(args),
-        RustInvokeChannel::SteamcmSessionShutdown => rpc_steamcm_session_shutdown(args),
-        RustInvokeChannel::SteamcmSessionStatus => rpc_steamcm_session_status(args),
-        RustInvokeChannel::SteamcmSigninCancel => rpc_steamcm_signin_cancel(args),
-        RustInvokeChannel::SteamcmSigninCredentialsStart => {
-            rpc_steamcm_signin_credentials_start(args)
-        }
-        RustInvokeChannel::SteamcmSigninGuardSubmit => rpc_steamcm_signin_guard_submit(args),
-        RustInvokeChannel::SteamcmSigninQrStart => rpc_steamcm_signin_qr_start(args),
-        RustInvokeChannel::SteamcmSigninStatus => rpc_steamcm_signin_status(args),
         RustInvokeChannel::SteamcmStoreAppdetails => rpc_steamcm_store_appdetails(args),
         RustInvokeChannel::SteamcmStoreEnrich => rpc_steamcm_store_enrich(args),
-        RustInvokeChannel::SteamcmWrapRestoreIfOwed => rpc_steamcm_wrap_restore_if_owed(args),
         RustInvokeChannel::InfoRecentAdd => rpc_info_recent_add(args),
         RustInvokeChannel::InfoRecentRemove => rpc_info_recent_remove(args),
         RustInvokeChannel::InfoOverridesGet => rpc_info_overrides_get(args),
@@ -187,10 +235,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::InfoWikiGet => rpc_info_wiki_get(args),
         RustInvokeChannel::InfoWikiCacheClear => rpc_info_wiki_cache_clear(args),
         RustInvokeChannel::SteamApiPinResolve => rpc_steam_api_pin_resolve(args),
-        RustInvokeChannel::DepotFinalize => rpc_depot_finalize(args, app),
-        RustInvokeChannel::DepotJobCancel => rpc_depot_job_cancel(args),
-        RustInvokeChannel::DepotJobRun => rpc_depot_job_run(args, app),
-        RustInvokeChannel::DepotManifestSummary => rpc_depot_manifest_summary(args, app),
         RustInvokeChannel::StoreEmbedOpen => rpc_store_embed_open(args, app),
         RustInvokeChannel::StoreEmbedSetBounds => rpc_store_embed_set_bounds(args, app),
         RustInvokeChannel::StoreEmbedHide => rpc_store_embed_hide(args, app),
@@ -239,6 +283,9 @@ pub(crate) fn dispatch_rust_channel(
         }
         RustInvokeChannel::EngineBottleKillWineserver => {
             engine_dispatch::rpc_bottle_kill_wineserver(args)
+        }
+        RustInvokeChannel::EngineBottleReapSurvivors => {
+            engine_dispatch::rpc_bottle_reap_survivors(args)
         }
         RustInvokeChannel::EngineBottleRemoveCreated => {
             engine_dispatch::rpc_bottle_remove_created(args)
@@ -359,6 +406,7 @@ pub(crate) fn dispatch_rust_channel(
             launch_dispatch::rpc_launch_tracked_kill_all(args)
         }
         RustInvokeChannel::LaunchGamesRunning => launch_dispatch::rpc_launch_games_running(args),
+        RustInvokeChannel::LaunchGamesList => launch_dispatch::rpc_launch_games_list(args),
         RustInvokeChannel::LaunchAskForceUninstall => {
             launch_dispatch::rpc_launch_ask_force_uninstall(args)
         }
@@ -371,6 +419,9 @@ pub(crate) fn dispatch_rust_channel(
         }
         RustInvokeChannel::ShortcutsSteamIsAdded => {
             shortcuts_dispatch::rpc_shortcuts_steam_is_added(args)
+        }
+        RustInvokeChannel::WindowsShellFolderRead => {
+            shortcuts_dispatch::rpc_windows_shell_folder_read(args)
         }
     }
 }

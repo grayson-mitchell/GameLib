@@ -887,7 +887,8 @@ describe('funnelPortComplete', () => {
  *
  * `forbiddenIdentifiers` is `createLaunchFlights`, checked with `git grep -w` on 2026-11-28: only the deleted file, its test and
  * the three importers this plan moved (`appRuntime.ts`, `adoptionStatus.test.ts`, a comment) named it. `LaunchFlights` is not listed:
- * the glue's interface in `launchrust/flights.ts` keeps the name.
+ * the glue's interface in `launchrust/flights.ts` kept the name. 90.2-25 deleted that glue and `appRuntime.launchFlights` with the
+ * Steam dispatch's last flight callers; `launchrust/flights.ts` keeps only the `end` shim.
  */
 const SINGLE_FLIGHT: SliceSpec = {
   deleted: [
@@ -1187,13 +1188,8 @@ const LAUNCH_GLUE: readonly GlueRow[] = [
     reason:
       'Answers the eight ManagerHooks ops the Rust funnel sends back for the managers that are still TypeScript; it leaves when the three launchers move out of TypeScript.'
   },
-  {
-    file: 'src/backend/launchrust/flights.ts',
-    exports: ['createRustLaunchFlights'],
-    deletedBy: 90.2,
-    reason:
-      'The boot launchFlights over the three flight shims, keeping the interface the Steam dispatch calls; the Steam dispatch moves into Rust in 90.2.'
-  },
+  // 90.2-25: the `createRustLaunchFlights` row (90.2) is deleted with the glue: its last callers, the Steam dispatch, the
+  // adoption restart and directLaunch/, moved into Rust. flights.ts keeps one shim row, launchFlightEnd (97).
   {
     file: 'src/backend/launchrust/raise.ts',
     exports: ['createRustWindowRaiser'],
@@ -1254,11 +1250,13 @@ const LAUNCH_GLUE: readonly GlueRow[] = [
   }
 ]
 
-/** Every file the glue table covers: four twins' files under `launchrust/` and the four glue files outside it. */
+/**
+ * Every file the glue table covers: three twins' files under `launchrust/` and the four glue files outside it. 90.2-25:
+ * `launchrust/flights.ts` left the list with its glue; it is still read as a shim file.
+ */
 const LAUNCH_GLUE_FILES: readonly string[] = [
   'src/backend/launchrust/launcher.ts',
   'src/backend/launchrust/funnelHooks.ts',
-  'src/backend/launchrust/flights.ts',
   'src/backend/launchrust/raise.ts',
   'src/backend/launchAdapters.ts',
   'src/backend/launchBuilderReply.ts',
@@ -1271,8 +1269,11 @@ const LAUNCH_GLUE_ONLY_FILES: readonly string[] = LAUNCH_GLUE_FILES.filter(
   (f) => !f.startsWith('src/backend/launchrust/')
 )
 
-/** The phases that may delete launch glue: the Steam dispatch (90.2), the managers (92), the bottle lifecycle (96), the bridge (97), the deep link and `frontendReady` (98). */
-const LAUNCH_GLUE_DELETED_BY: readonly number[] = [90.2, 92, 96, 97, 98]
+/**
+ * The phases that may delete launch glue: the managers (92), the bottle lifecycle (96), the bridge (97), the deep link and
+ * `frontendReady` (98). 90.2-25: 90.2 left the set with its one glue row, the Steam dispatch's flights glue.
+ */
+const LAUNCH_GLUE_DELETED_BY: readonly number[] = [92, 96, 97, 98]
 
 /** The TS Phase 88 deleted, one path per deleted module family; each slice's own describe holds its whole list. */
 const PHASE_88_DELETED_TS: readonly string[] = [
@@ -1303,6 +1304,22 @@ const flattenGlue = (glue: readonly GlueRow[]): SurvivorRow[] =>
     g.exports.map((name) => ({ file: g.file, name, deletedBy: g.deletedBy }))
   )
 
+/** The glue rows whose file the glue table does not list (WR-11: the gate and its self-test run this one predicate). */
+const strayGlueFiles = (
+  glue: readonly GlueRow[],
+  files: readonly string[]
+): GlueRow[] => glue.filter((g) => !files.includes(g.file))
+
+/** The glue rows that give no real reason (under 40 characters once trimmed). */
+const glueWithoutReason = (glue: readonly GlueRow[]): GlueRow[] =>
+  glue.filter((g) => g.reason.trim().length < 40)
+
+/** The glue rows whose deletion phase is outside the allowed set. */
+const glueOutsideAllowedPhases = (
+  glue: readonly GlueRow[],
+  phases: readonly number[]
+): GlueRow[] => glue.filter((g) => !phases.includes(g.deletedBy))
+
 /**
  * Both directions over everything Phase 88 leaves in TypeScript: every value export of the shim files is a schedule row (or the
  * `register*` helper a row names) or a glue export; every glue-only file's exports are all glue; and no schedule row or glue
@@ -1329,11 +1346,12 @@ describe('launchSurvivors', () => {
   const shimRows = SCHEDULE.filter((r) => shimFiles.includes(r.file))
   const glueExports = flattenGlue(LAUNCH_GLUE)
 
-  it('anti-vacuity: 12 shim files are read, 51 rows are scheduled in them, and the glue table names 18 exports in 8 files', () => {
+  it('anti-vacuity: 12 shim files are read, 48 rows are scheduled in them, and the glue table names 17 exports in 7 files', () => {
     // 11 files under launchrust/ plus enginewine/launch.ts; 51 schedule rows in them and 18 glue exports, measured on 2026-11-28.
+    // 90.2-25: 48 rows and 17 glue exports (launchFlightBegin, launchFlightWait and createRustLaunchFlights are deleted).
     assertAtOrAboveFloor('launch shim files', shimFiles.length, 12)
-    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 51)
-    assertAtOrAboveFloor('launch glue exports', glueExports.length, 18)
+    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 48)
+    assertAtOrAboveFloor('launch glue exports', glueExports.length, 17)
     assertAtOrAboveFloor(
       'launch glue files',
       new Set(LAUNCH_GLUE.map((g) => g.file)).size,
@@ -1351,19 +1369,17 @@ describe('launchSurvivors', () => {
     })
   })
 
-  it('every glue row is in a listed file, gives a reason and names a deletion phase from 90.2, 92, 96, 97 or 98', () => {
+  it('every glue row is in a listed file, gives a reason and names a deletion phase from 92, 96, 97 or 98', () => {
     expect(
-      LAUNCH_GLUE.filter((g) => !LAUNCH_GLUE_FILES.includes(g.file)).map(
-        (g) => g.file
-      )
+      strayGlueFiles(LAUNCH_GLUE, LAUNCH_GLUE_FILES).map((g) => g.file)
     ).toEqual([])
     expect(
-      LAUNCH_GLUE.filter((g) => g.reason.trim().length < 40).map(
+      glueWithoutReason(LAUNCH_GLUE).map(
         (g) => `${g.file}: ${g.exports.join(',')}`
       )
     ).toEqual([])
     expect(
-      LAUNCH_GLUE.filter((g) => !LAUNCH_GLUE_DELETED_BY.includes(g.deletedBy))
+      glueOutsideAllowedPhases(LAUNCH_GLUE, LAUNCH_GLUE_DELETED_BY)
         .map((g) => `${g.file}: ${String(g.deletedBy)}`)
         .sort()
     ).toEqual([])
@@ -1486,14 +1502,20 @@ describe('launchSurvivors', () => {
 
     it('self-test: a glue row in a file the table does not list, and a glue phase outside the allowed set, are found', () => {
       const stray = glue('src/backend/strayGlue.ts', ['x'])
+      const listed = glue(glueFile, ['x'])
+      // The same predicates the gate runs, over a planted row each.
+      expect(strayGlueFiles([stray, listed], LAUNCH_GLUE_FILES)).toEqual([
+        stray
+      ])
       expect(
-        [stray].filter((g) => !LAUNCH_GLUE_FILES.includes(g.file))
-      ).toHaveLength(1)
-      expect(
-        [{ ...stray, deletedBy: 88.3 }].filter(
-          (g) => !LAUNCH_GLUE_DELETED_BY.includes(g.deletedBy)
+        glueOutsideAllowedPhases(
+          [{ ...stray, deletedBy: 88.3 }, stray],
+          LAUNCH_GLUE_DELETED_BY
         )
-      ).toHaveLength(1)
+      ).toEqual([{ ...stray, deletedBy: 88.3 }])
+      expect(
+        glueWithoutReason([{ ...stray, reason: ' too short ' }, stray])
+      ).toEqual([{ ...stray, reason: ' too short ' }])
       expect(rowsDueIn([row(shim, 'a', 88.3)], 88.3)).toHaveLength(1)
     })
 

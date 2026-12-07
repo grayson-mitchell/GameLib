@@ -491,6 +491,69 @@ describe('applySteamBridgeKnownFixes', () => {
   })
 })
 
+describe('the tier-1 envVariables shape rule (quick 261129-cn8)', () => {
+  it('ignores an envVariables that is a string, with one warning and no index keys', async () => {
+    writeFixes({ title: 't', envVariables: 'A=1' })
+
+    const result = await applySteamBridgeKnownFixes(DEPS, APP_ID, BRIDGE, ROOT)
+
+    expect(result.enviromentOptions).toEqual(BRIDGE.enviromentOptions)
+    expect(mockLogWarning).toHaveBeenCalledTimes(1)
+    expect(mockLogWarning).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "'envVariables' must be an object of string values, ignoring a string"
+      ),
+      'Steam'
+    )
+  })
+
+  it('ignores an envVariables that is a list, with one warning', async () => {
+    writeFixes({ title: 't', envVariables: ['A=1'] })
+
+    const result = await applySteamBridgeKnownFixes(DEPS, APP_ID, BRIDGE, ROOT)
+
+    expect(result.enviromentOptions).toEqual(BRIDGE.enviromentOptions)
+    expect(mockLogWarning).toHaveBeenCalledTimes(1)
+    expect(mockLogWarning).toHaveBeenCalledWith(
+      expect.stringMatching(/ignoring a list\.$/),
+      'Steam'
+    )
+  })
+
+  it('keeps strings, numbers and booleans as text and drops null, list and object values with one warning each', async () => {
+    writeFixes({
+      title: 't',
+      envVariables: {
+        A: '1',
+        N: 5,
+        T: true,
+        Z: null,
+        L: [1],
+        O: { x: 1 }
+      }
+    })
+
+    const result = await applySteamBridgeKnownFixes(DEPS, APP_ID, BRIDGE, ROOT)
+
+    expect(result.enviromentOptions).toEqual([
+      { key: 'USER', value: 'x' },
+      { key: 'A', value: '1' },
+      { key: 'N', value: '5' },
+      { key: 'T', value: 'true' }
+    ])
+    const warnings = mockLogWarning.mock.calls.map((call) => String(call[0]))
+    expect(warnings).toHaveLength(3)
+    expect(warnings.some((text) => text.includes("value 'L'"))).toBe(true)
+    expect(warnings.some((text) => text.includes("value 'O'"))).toBe(true)
+    expect(warnings.some((text) => text.includes("value 'Z'"))).toBe(true)
+    for (const text of warnings) {
+      expect(text).not.toContain('[1]')
+      expect(text).not.toContain('"x"')
+      expect(text).not.toContain('[object Object]')
+    }
+  })
+})
+
 const WMP_KEY =
   'HKLM\\Software\\Microsoft\\Active Setup\\Installed Components\\{22d6f312-b0f6-11d0-94ab-0080c74c7e95}'
 const WMP = {

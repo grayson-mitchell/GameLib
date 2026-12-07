@@ -1,0 +1,202 @@
+{
+  "tag": "crash-boot-reconcile",
+  "seed": {
+    "library": [
+      {
+        "runner": "steam",
+        "app_name": "3000",
+        "title": "Test Game 3000",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": false,
+        "install": {},
+        "canRunOffline": false
+      },
+      {
+        "runner": "steam",
+        "app_name": "1000",
+        "title": "Test Game 1000",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": false,
+        "install": {},
+        "canRunOffline": false
+      }
+    ],
+    "syncedAt": 1795953540000
+  },
+  "mapEmpty": true,
+  "steps": [
+    {
+      "input": {
+        "op": "init"
+      },
+      "entryAfter": {
+        "runner": "steam",
+        "app_name": "3000",
+        "title": "Test Game 3000",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": false,
+        "install": {
+          "steamResumePending": true
+        },
+        "canRunOffline": false
+      },
+      "libraryAfter": [
+        {
+          "runner": "steam",
+          "app_name": "3000",
+          "title": "Test Game 3000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {
+            "steamResumePending": true
+          },
+          "canRunOffline": false
+        },
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        }
+      ],
+      "emits": [
+        {
+          "channel": "pushGameToLibrary",
+          "args": [
+            {
+              "runner": "steam",
+              "app_name": "3000",
+              "title": "Test Game 3000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": false,
+              "install": {},
+              "canRunOffline": false
+            }
+          ]
+        },
+        {
+          "channel": "pushGameToLibrary",
+          "args": [
+            {
+              "runner": "steam",
+              "app_name": "1000",
+              "title": "Test Game 1000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": false,
+              "install": {},
+              "canRunOffline": false
+            }
+          ]
+        },
+        {
+          "channel": "pushGameToLibrary",
+          "args": [
+            {
+              "runner": "steam",
+              "app_name": "3000",
+              "title": "Test Game 3000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": false,
+              "install": {
+                "steamResumePending": true
+              },
+              "canRunOffline": false
+            }
+          ]
+        },
+        {
+          "channel": "notification:show",
+          "args": [
+            {
+              "title": "Test Game 3000",
+              "body": "gamelib:steam.resumeAvailable.notify"
+            }
+          ]
+        }
+      ],
+      "rust": [
+        {
+          "channel": "steampoll_acf_scan_downloading",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Steam"
+              }
+            }
+          ],
+          "reply": [
+            "3000"
+          ]
+        }
+      ],
+      "storeWrites": [],
+      "fileText": {
+        "steam_library": "{\n\t\"games\": [\n\t\t{\n\t\t\t\"runner\": \"steam\",\n\t\t\t\"app_name\": \"3000\",\n\t\t\t\"title\": \"Test Game 3000\",\n\t\t\t\"art_cover\": \"\",\n\t\t\t\"art_square\": \"\",\n\t\t\t\"is_installed\": false,\n\t\t\t\"install\": {},\n\t\t\t\"canRunOffline\": false\n\t\t},\n\t\t{\n\t\t\t\"runner\": \"steam\",\n\t\t\t\"app_name\": \"1000\",\n\t\t\t\"title\": \"Test Game 1000\",\n\t\t\t\"art_cover\": \"\",\n\t\t\t\"art_square\": \"\",\n\t\t\t\"is_installed\": false,\n\t\t\t\"install\": {},\n\t\t\t\"canRunOffline\": false\n\t\t}\n\t],\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 3\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"games\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "steam_sync": "{\n\t\"syncedAt\": 1795953540000,\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"syncedAt\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "steam_metadata": null
+      },
+      "files": {
+        "steam_library": {
+          "games": [
+            {
+              "runner": "steam",
+              "app_name": "3000",
+              "title": "Test Game 3000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": false,
+              "install": {},
+              "canRunOffline": false
+            },
+            {
+              "runner": "steam",
+              "app_name": "1000",
+              "title": "Test Game 1000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": false,
+              "install": {},
+              "canRunOffline": false
+            }
+          ],
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 3
+            }
+          },
+          "__timestamp": {
+            "games": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_sync": {
+          "syncedAt": 1795953540000,
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 1
+            }
+          },
+          "__timestamp": {
+            "syncedAt": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_metadata": null
+      },
+      "fileSha256": {
+        "steam_library": "124d66c0c8acdb2e1e30f12efcbd3b99b7d743397fa8830a162ed804cba365d6",
+        "steam_sync": "57a47827e4c4d78cb8ac77d9a2c6e3f5c0c2655a8880af03c045322a92adbba0",
+        "steam_metadata": null
+      }
+    }
+  ]
+}

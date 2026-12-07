@@ -178,17 +178,14 @@ export function resolveRouteNoticeContent(
 }
 
 const KNOWN_BAD_REASON_KEYS: Record<SteamBridgeKnownBadReason, string> = {
-  'drm-wrapped': 'drmWrapped',
-  'win64-only': 'win64Only',
-  'p2p-required': 'p2pRequired',
-  'does-not-run': 'doesNotRun'
+  'drm-wrapped': 'drmWrapped'
 }
 
-// D-51-08: maps the bundled known-bad taxonomy (SteamBridgeKnownBadReason,
+// D-51-08: maps the known-bad reason (SteamBridgeKnownBadReason,
 // common/types/steam.ts) to the camelCase suffix used by the
 // `steam.bridge.knownBad.*` catalog keys (public/locales/en/gamelib.json,
-// Plan 04) -- the SAME four keys SteamBridgeSetup.tsx-adjacent copy never
-// reads but this dialog's known-bad body line does.
+// Plan 04) -- one key, `drmWrapped`, which this dialog's known-bad body line
+// reads.
 export function knownBadReasonKey(reason: SteamBridgeKnownBadReason): string {
   return KNOWN_BAD_REASON_KEYS[reason]
 }

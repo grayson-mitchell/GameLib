@@ -1,4 +1,5 @@
 import { defined } from 'backend/testUtils/indexed'
+import { steamGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
 import { channelSchemas } from 'common/types/ipc/channelSchemas'
 import {
   sidecarInternalInvokeArgs,
@@ -57,6 +58,29 @@ function withOver(
     if (out[key] === undefined) delete out[key]
   return out
 }
+/** One `steamInstallProgress` frame for app 70 as the Rust `ProgressMapper` builds it, with `over` and `progress` laid on top. */
+function installProgressFrame(
+  over: Record<string, unknown> = {},
+  progress: Record<string, unknown> = {}
+) {
+  return {
+    event: 'progressUpdate-70',
+    payload: {
+      appName: '70',
+      runner: 'steam',
+      status: 'installing',
+      progress: {
+        percent: 42,
+        bytes: '1.5 GiB',
+        eta: '00:03:10',
+        downSpeed: 12.25,
+        diskSpeed: 30,
+        ...progress
+      },
+      ...over
+    }
+  }
+}
 
 const invokeTable: FixtureTable<typeof sidecarInternalInvokeArgs> = {
   // terminate_veto.rs sends an empty arg list
@@ -74,71 +98,6 @@ const invokeTable: FixtureTable<typeof sidecarInternalInvokeArgs> = {
   handleProtocolUrl: {
     valid: [['gamelib://launch/steam/220']],
     invalid: [[], [''], [1], ['gamelib://x'.padEnd(9000, 'x')]]
-  },
-  // 73-11: gamelib-depot callbacks, one strict object each
-  depotCdnToken: {
-    valid: [
-      [{ jobId: 'j1', appId: '480', depotId: '481', host: 'a.b', force: false }]
-    ],
-    invalid: [
-      [],
-      [
-        { jobId: 'j1', appId: '48x', depotId: '481', host: 'a.b', force: false }
-      ],
-      [{ jobId: 'j1', appId: '480', depotId: '481', host: 'a.b' }],
-      [
-        {
-          jobId: 'j1',
-          appId: '480',
-          depotId: '481',
-          host: 'x'.repeat(254),
-          force: true
-        }
-      ],
-      [
-        {
-          jobId: 'j1',
-          appId: '480',
-          depotId: '481',
-          host: 'a',
-          force: true,
-          x: 1
-        }
-      ]
-    ]
-  },
-  depotManifestRequestCode: {
-    valid: [[{ jobId: 'j1', appId: '480', depotId: '481', manifestId: '123' }]],
-    invalid: [
-      [],
-      [{ jobId: 'j1', appId: '480', depotId: '481', manifestId: 'abc' }],
-      [{ jobId: '', appId: '480', depotId: '481', manifestId: '1' }]
-    ]
-  },
-  steamPollStateEvent: {
-    valid: [
-      [
-        {
-          kind: 'installed',
-          appId: '480',
-          seq: 1,
-          source: 'native',
-          installPath: '/g/480',
-          sizeOnDisk: '1024',
-          buildid: null
-        }
-      ],
-      [{ kind: 'macArchVerdict', appId: '480', seq: 3, verdict: '64' }]
-    ],
-    invalid: [
-      [],
-      [{ kind: 'bogus', appId: '480', seq: 1 }],
-      // Phase 81 D-11: the boot re-arm is gone, so its event is no longer a kind.
-      [{ kind: 'rearmSettled', seq: 2, needsReconcile: true }],
-      [{ kind: 'installIncomplete', appId: 'abc', seq: 1 }],
-      [{ kind: 'installIncomplete', appId: '480', seq: 1, extra: 1 }],
-      [{ kind: 'macArchVerdict', appId: '480', seq: 3, verdict: '16' }]
-    ]
   },
   // 88.2-18 / 88.2-20 / 88.3-08: the shell's ManagerHooks call, `[op, payload]`: 88.2's two ops carry `{ runner, appName }`,
   // each of the eight funnel ops (88.3-06) its own strict payload
@@ -308,6 +267,31 @@ const invokeTable: FixtureTable<typeof sidecarInternalInvokeArgs> = {
   }
 }
 
+const updateStateVector = {
+  appId: '220',
+  kind: 'registered',
+  state: 'stale',
+  installedBuild: '1',
+  targetBuild: '2',
+  branch: 'public',
+  checkedAt: 1000,
+  pending: { bytesToDownload: 5, bytesDownloaded: 1, scheduledAutoUpdate: 0 },
+  estimate: {
+    targetBuild: '2',
+    downloadBytes: 5,
+    peakBytes: 9,
+    oldManifestAvailable: false,
+    computedAt: 1000
+  }
+}
+const libraryFrame = (over: Record<string, unknown> = {}) => ({
+  rev: 3,
+  full: false,
+  upserts: [steamGameInfoFixture()],
+  removed: ['440'],
+  ...over
+})
+
 const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
   // main.rs SHELL_WINDOW_FOCUSED: empty args
   shellWindowFocused: noArgs,
@@ -348,6 +332,137 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [{ key: '620' }],
       [{ key: '620', selection: { kind: 'other' } }],
       [{ key: '620', selection: null, extra: 1 }]
+    ]
+  },
+  // 89-15: one rev of Rust's Steam library owner, for the sidecar's read-only mirror
+  steamLibraryChanged: {
+    valid: [
+      [libraryFrame()],
+      [libraryFrame({ rev: 0, full: true, upserts: [], removed: [] })],
+      [
+        libraryFrame({
+          syncedAt: 1700000000000,
+          bridgeFailed: ['220'],
+          updates: [
+            { appId: '220', state: updateStateVector },
+            { appId: '440', state: null }
+          ]
+        })
+      ]
+    ],
+    invalid: [
+      [],
+      [{}],
+      [libraryFrame({ rev: -1 })],
+      [libraryFrame({ rev: 1.5 })],
+      [libraryFrame({ full: undefined })],
+      [libraryFrame({ extra: 1 })],
+      [libraryFrame({ removed: ['x'] })],
+      [libraryFrame({ removed: [''] })],
+      [libraryFrame({ upserts: [{ ...steamGameInfoFixture(), extra: 1 }] })],
+      [libraryFrame({ upserts: [{ app_name: '220' }] })],
+      [libraryFrame({ bridgeFailed: ['nope'] })],
+      [libraryFrame({ updates: [{ appId: '220' }] })],
+      [
+        libraryFrame({
+          updates: [
+            { appId: '220', state: { ...updateStateVector, state: 'old' } }
+          ]
+        })
+      ],
+      [libraryFrame({ upserts: Array(20001).fill(steamGameInfoFixture()) })],
+      [libraryFrame({ removed: Array(20001).fill('1') })]
+    ]
+  },
+  // 89-15 (D-27): the Mach-O arch verdict, ack-less
+  steamMacArchVerdict: {
+    valid: [
+      [{ appId: '220', verdict: '32' }],
+      [{ appId: '220', verdict: '64' }]
+    ],
+    invalid: [
+      [],
+      [{ appId: '220' }],
+      [{ appId: '220', verdict: '16' }],
+      [{ appId: '', verdict: '32' }],
+      [{ appId: '220', verdict: '32', extra: 1 }]
+    ]
+  },
+  // 90-14 (P-10): a Steam sign-in change from the Rust services, ack-less; a verdict carries its outcome, no other kind does
+  steamSignInChanged: {
+    valid: [
+      [{ kind: 'signedIn' }],
+      [{ kind: 'signedOut' }],
+      [{ kind: 'verdict', outcome: 'healthy' }],
+      [{ kind: 'verdict', outcome: 'expired' }],
+      [{ kind: 'verdict', outcome: 'unknown' }]
+    ],
+    invalid: [
+      [],
+      [{}],
+      [{ kind: 'verdict' }],
+      [{ kind: 'signedIn', outcome: 'healthy' }],
+      [{ kind: 'verdict', outcome: 'maybe' }],
+      [{ kind: 'logout' }],
+      [{ kind: 'signedIn', extra: 1 }],
+      [{ kind: 'signedIn', refreshToken: 'x' }]
+    ]
+  },
+  // 94-28 (D-24): the Humble sign-in frame Rust's sign-in owner sends; the note is null for a state change that is neither
+  humbleSignInChanged: {
+    valid: [
+      [{ isLoggedIn: true, note: 'signedIn' }],
+      [{ isLoggedIn: false, note: 'signedOut' }],
+      [{ isLoggedIn: true, note: null }],
+      [{ isLoggedIn: false, note: null }]
+    ],
+    invalid: [
+      [],
+      [{}],
+      [{ isLoggedIn: true }],
+      [{ note: 'signedIn' }],
+      [{ isLoggedIn: true, note: 'signedIn', extra: 1 }],
+      [{ isLoggedIn: 'true', note: 'signedIn' }],
+      [{ isLoggedIn: 1, note: null }],
+      [{ isLoggedIn: true, note: 'verdict' }],
+      [{ isLoggedIn: true, note: '' }],
+      [{ isLoggedIn: true, note: undefined }],
+      [{ isLoggedIn: true, note: 'signedIn', cookie: 'x' }],
+      [
+        { isLoggedIn: true, note: 'signedIn' },
+        { isLoggedIn: true, note: 'signedIn' }
+      ]
+    ]
+  },
+  // 90.1-20 (Pitfall 1): a Rust Steam install's progress payload for the sidecar bus, as `ProgressMapper` builds it
+  steamInstallProgress: {
+    valid: [
+      [installProgressFrame()],
+      [installProgressFrame({ status: 'repairing' })],
+      [
+        installProgressFrame(
+          {},
+          { percent: 100, bytes: '0 B', eta: '', downSpeed: 0 }
+        )
+      ]
+    ],
+    invalid: [
+      [],
+      [{}],
+      [installProgressFrame(), installProgressFrame()],
+      [{ ...installProgressFrame(), event: 'progressUpdate-abc' }],
+      [{ ...installProgressFrame(), event: 'gameStatusUpdate' }],
+      [{ ...installProgressFrame(), event: 'progressUpdate-71' }],
+      [{ ...installProgressFrame(), extra: 1 }],
+      [installProgressFrame({ token: 'x' })],
+      [installProgressFrame({ runner: 'gog' })],
+      [installProgressFrame({ status: 'done' })],
+      [installProgressFrame({}, { percent: 101 })],
+      [installProgressFrame({}, { percent: -1 })],
+      [installProgressFrame({}, { downSpeed: -1 })],
+      [installProgressFrame({}, { diskSpeed: 2e9 })],
+      [installProgressFrame({}, { bytes: 'x'.repeat(65) })],
+      [installProgressFrame({}, { url: 'https://cdn/x' })]
     ]
   },
   // 87-54: a Steam bridge launch's deadline fired in Rust with no game process seen
@@ -445,58 +560,6 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [legendaryFrame(), 1]
     ]
   },
-  // 73-11: Rust depot job events (flattened kind tag)
-  depotJobEvent: {
-    valid: [
-      [{ jobId: 'j', seq: 1, kind: 'warning', message: 'm', count: 2 }],
-      [
-        {
-          jobId: 'j',
-          seq: 2,
-          kind: 'progress',
-          doneBytes: 1,
-          netBytes: 1,
-          totalBytes: 2,
-          filesDone: 0,
-          filesTotal: 1,
-          host: null,
-          elapsedMs: 5
-        }
-      ],
-      [{ jobId: 'j', seq: 3, kind: 'hostSummary', hosts: [] }],
-      [{ jobId: 'j', seq: 3, kind: 'stage', stage: 'delta_planning' }],
-      [{ jobId: 'j', seq: 4, kind: 'stage', stage: 'delta_committing' }],
-      [
-        {
-          jobId: 'j',
-          seq: 0,
-          kind: 'planned',
-          totalBytes: 1,
-          totalFiles: 1,
-          depots: [{ depotId: '1', gid: '2', size: 3 }]
-        }
-      ]
-    ],
-    invalid: [
-      [],
-      [{ jobId: 'j', seq: -1, kind: 'warning', message: 'm', count: 2 }],
-      [{ jobId: 'j', seq: 1, kind: 'warning', message: '', count: 2 }],
-      [{ jobId: 'j', seq: 1, kind: 'nope' }],
-      [{ jobId: 'j', seq: 1, kind: 'stage', stage: 'something_else' }],
-      [{ jobId: 'j', seq: 1, kind: 'stage' }],
-      [{ jobId: 'j', seq: 1, kind: 'stage', stage: 'delta_planning', x: 1 }],
-      [
-        {
-          jobId: 'j',
-          seq: 1,
-          kind: 'planned',
-          totalBytes: 1,
-          totalFiles: 1,
-          depots: [{ depotId: 'x', gid: '2', size: 3 }]
-        }
-      ]
-    ]
-  },
   // 85-10 store_dispatch.rs send_mirror_event: one answer per sidecar store frame
   storeMirrorEvent: {
     valid: [
@@ -564,19 +627,20 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalInvokeArgs, invokeTable)
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
-  it('registers the sixteen channels with the right kind and caller', () => {
+  it('registers the seventeen channels with the right kind and caller', () => {
     const shell = [
       'health',
       'trayResolveRunner',
       'handleProtocolUrl',
       'shellWindowFocused',
-      'depotCdnToken',
-      'depotManifestRequestCode',
-      'depotJobEvent',
       'storeMirrorEvent',
-      'steamPollStateEvent',
       'launchManagerCall',
       'engineSelectionChanged',
+      'steamLibraryChanged',
+      'steamMacArchVerdict',
+      'steamSignInChanged',
+      'humbleSignInChanged',
+      'steamInstallProgress',
       'engineDeadlineFired',
       'runnerOutput',
       'runnerSpawned',
@@ -594,9 +658,14 @@ describe('sidecarInternal schemas', () => {
         shell.includes(k) ? 'shell' : 'renderer'
       )
     }
+    // 2026-12-04 (90.1-26): 19 -> 16, the three depot callback channels (depotCdnToken,
+    // depotManifestRequestCode, depotJobEvent) are deleted with depotHostRegistration.ts.
+    // 2026-12-05 (90.2-25): 16 -> 15, steamAdoptionState: Rust's steamlaunch slice handles the reading in process.
+    // 2026-12-08 (merge of phase 91 into main): 16 -> 17, legendaryProgress (91-19), the Rust Epic install
+    // or update's progress frame.
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(16)
+    ).toBe(17)
   })
 })

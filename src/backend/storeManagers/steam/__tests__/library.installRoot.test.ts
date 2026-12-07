@@ -1,28 +1,21 @@
-import {
-  createTestManagerDeps,
-  createInertSteamProcesses,
-  createTestStores
-} from 'backend/testUtils/testServices'
 /**
  * Unit tests for steam/library/installRoot.ts (resolveInstallRoot, hostInstallPlatform).
  * Moved out of library.test.ts by Phase 65 plan 02 (D-03); mock preamble copied.
  */
 
 // ── Imports ───────────────────────────────────────────────────────────────────
-import SteamLibraryManager from '../library'
-import { resolveInstallRoot } from '../library/installRoot'
-import { existsSync, readdirSync, readFileSync } from 'graceful-fs'
 import {
-  vdf,
-  mockedFsSteamFiles
-} from '../localFiles/__tests__/fixtures/mockedFsSteamFiles'
-import { getSteamLibraries, getFileSize } from 'backend/utils'
+  hostInstallPlatform,
+  isPathContainedIn,
+  resolveInstallRoot
+} from '../library/installRoot'
+import { mockedFsSteamFiles } from '../localFiles/__tests__/fixtures/mockedFsSteamFiles'
+import { getSteamLibraries } from 'backend/utils'
 import { t as i18nextT } from 'i18next'
 import { backfillBridgeLaunchTargets } from '../bridge/launchTarget'
 import { getBottleSteamappsDir } from '../bottle'
 import { listReadyBridgeBottleNames } from '../bridgeBottle'
-import { join } from 'path'
-import type { Stores } from 'backend/services/types'
+import { join, resolve } from 'path'
 
 import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
 import { createTestSteamLaunchRuntime } from 'backend/testUtils/testSteamLaunchRuntime'
@@ -36,23 +29,6 @@ const libDeps = {
   paths: { userHome: '/test-gamelib/home' },
   steamLaunchRuntime: createTestSteamLaunchRuntime()
 }
-
-const { steamLibraryStore, steamMetadataStore } =
-  jest.requireMock<Stores['steam']>('../stores')
-const steamStoresModule = jest.requireMock<Stores['steam']>('../stores')
-
-const steamTestDeps = createTestManagerDeps({
-  requestRustInvoke: mockedFsSteamFiles().requestRustInvoke,
-  steamBottle: {
-    getSteamBottleSettings,
-    isSteamBottleProvisioned: jest.fn()
-  } as never,
-  steamProcesses: createInertSteamProcesses(),
-  stores: createTestStores({ steam: steamStoresModule })
-})
-
-// The boot-owned Steam library state the code under test reads (D-66.3-13): one instance per file.
-const library = steamTestDeps.steamSession.libraryState.library
 
 // ── Logger mock (factory form — prevents transitive fs-extra native crash) ───
 // steam/games.ts imports the shared shortcuts module, whose import graph does not load under
@@ -118,7 +94,7 @@ jest.mock('backend/constants/environment', () => ({
   isLinux: true
 }))
 
-// ── stores mock — steamLibraryStore, steamMetadataStore, etc. ────────
+// ── stores mock — steamMetadataStore, etc. ───────────────────────────
 jest.mock('../stores', () => ({
   configStore: {
     get: jest.fn(),
@@ -126,18 +102,10 @@ jest.mock('../stores', () => ({
     set: jest.fn(),
     clear: jest.fn()
   },
-  steamLibraryStore: {
-    get: jest.fn(),
-    set: jest.fn()
-  },
   steamMetadataStore: {
     get: jest.fn(),
     set: jest.fn(),
     entries: jest.fn()
-  },
-  steamSyncStore: {
-    get: jest.fn(),
-    set: jest.fn()
   }
 }))
 
@@ -150,12 +118,6 @@ jest.mock('../bridgeBottle', () => ({
   getBridgeBottleSettings: jest.fn(),
   listReadyBridgeBottleNames: jest.fn(),
   resolveBridgeBottleName: jest.fn()
-}))
-
-// ── depot mock — downloadSteamDepots
-// (must NEVER be invoked from startup resume — Pitfall 4, no silent re-download) ─
-jest.mock('../depot', () => ({
-  downloadSteamDepots: jest.fn()
 }))
 
 // ── backend/launcher mock — runWineCommand (D-05 no-auto-drive regression) ────
@@ -175,14 +137,6 @@ jest.mock('../bridge/launchTarget', () => ({
 }))
 jest.mock('../platformCapture', () => ({
   createPlatformCaptureQueue: () => ({})
-}))
-// D-UAT-13: the install poller asks which Steam client PIDs are alive when a
-// native handoff finalizes. A bare jest.fn() resolves undefined = "inconclusive"
-// = fail open (no hold), so every pre-existing test keeps its old behaviour;
-// the D-UAT-13 describe below drives it explicitly. Never a real child spawn.
-// quick 261029-sex: bare jest.fn = undefined = no live signal = ACF behaviour.
-jest.mock('../steamClientProcess', () => ({
-  listSteamClientPids: jest.fn()
 }))
 
 /** Bottle steamapps root used consistently across the bottle-path tests below. */
@@ -310,95 +264,55 @@ describe('resolveInstallRoot(libDeps) (debug/steam-bottle-uninstall-reverts, OPE
 
 // ── DETAIL-01 GAP2: hostInstallPlatform() — install.platform reflects host OS ──
 //
-// Verifies that the module-private hostInstallPlatform() helper in library.ts
-// returns the correct InstallPlatform for each OS, observable through
-// refreshInstallState() → install.platform on the resulting library entry.
-// Pattern: same envMock flipping used by readRunningAppId() describe (L1122-1261).
+// The install-state diff that stamps `install.platform` on an entry is the Rust owner's since Phase 89 (its goldens
+// pin the platform per host); this pins the TS helper for each OS.
 
-describe('hostInstallPlatform() via refreshInstallState() — install.platform reflects host OS (DETAIL-01 GAP2)', () => {
+describe('hostInstallPlatform() — install.platform reflects host OS (DETAIL-01 GAP2)', () => {
   let envMock: any
-  let manager: SteamLibraryManager
-
-  // Seed library with an uninstalled game, set up ACF mocks, call refreshInstallState.
-  // Uses the same ACF/vdf mock setup as the L508 refreshInstallState test.
-  const installGame570 = async (): Promise<void> => {
-    library.clear()
-    library.set('570', {
-      runner: 'steam',
-      app_name: '570',
-      title: 'Dota 2',
-      is_installed: false,
-      install: {},
-      art_cover: '',
-      art_square: '',
-      extra: { reqs: [] },
-      canRunOffline: true,
-      installable: true
-    } as any)
-
-    jest.mocked(getSteamLibraries).mockResolvedValue(['/steam'])
-    ;(existsSync as jest.Mock).mockReturnValue(true)
-    ;(readdirSync as jest.Mock).mockReturnValue(['appmanifest_570.acf'])
-    ;(readFileSync as jest.Mock).mockReturnValue('content')
-    vdf.parse.mockReturnValue({
-      AppState: {
-        appid: '570',
-        StateFlags: '4',
-        installdir: 'dota2',
-        SizeOnDisk: '50000'
-      }
-    })
-
-    await manager.refreshInstallState()
-  }
 
   beforeEach(() => {
-    manager = new SteamLibraryManager(steamTestDeps)
     envMock = jest.requireMock('backend/constants/environment')
-    // Default to Linux (matches the top-level module mock declaration at L99-104)
+    // Default to Linux (matches the top-level module mock declaration)
     envMock.isWindows = false
     envMock.isMac = false
     envMock.isLinux = true
-    // Provide empty caches so init()/migrateStaleArtUrls() are no-ops if called
-    ;(steamMetadataStore.entries as jest.Mock).mockReturnValue([])
-    jest.mocked(steamLibraryStore.get).mockReturnValue([])
-    jest
-      .mocked(getFileSize)
-      .mockImplementation((bytes: unknown) => `${String(bytes)} B`)
   })
 
   afterEach(() => {
-    // Restore Linux defaults to prevent cross-test bleed
     envMock.isWindows = false
     envMock.isMac = false
     envMock.isLinux = true
-    library.clear()
   })
 
-  it('install.platform resolves to "Mac" when host OS is macOS', async () => {
-    envMock.isWindows = false
+  it('resolves to "Mac" when host OS is macOS', () => {
     envMock.isMac = true
     envMock.isLinux = false
-
-    await installGame570()
-
-    expect(library.get('570')!.install.platform).toBe('Mac')
+    expect(hostInstallPlatform()).toBe('Mac')
   })
 
-  it('install.platform resolves to "linux" when host OS is Linux', async () => {
-    // envMock already set to Linux in beforeEach — no override needed
-    await installGame570()
-
-    expect(library.get('570')!.install.platform).toBe('linux')
+  it('resolves to "linux" when host OS is Linux', () => {
+    expect(hostInstallPlatform()).toBe('linux')
   })
 
-  it('install.platform resolves to "Windows" when host OS is Windows', async () => {
+  it('resolves to "Windows" when host OS is Windows', () => {
     envMock.isWindows = true
-    envMock.isMac = false
     envMock.isLinux = false
+    expect(hostInstallPlatform()).toBe('Windows')
+  })
+})
 
-    await installGame570()
+describe('isPathContainedIn (quick 261204-9n7)', () => {
+  const root = resolve('/lib/steamapps/common')
 
-    expect(library.get('570')!.install.platform).toBe('Windows')
+  it('a child named like ..x is inside', () => {
+    expect(isPathContainedIn(root, join(root, '..x'))).toBe(true)
+    expect(isPathContainedIn(root, join(root, '..x', 'y'))).toBe(true)
+  })
+
+  it('controls', () => {
+    expect(isPathContainedIn(root, root)).toBe(false)
+    expect(isPathContainedIn(root, resolve(root, '..'))).toBe(false)
+    expect(isPathContainedIn(root, resolve(root, '..', 'other'))).toBe(false)
+    expect(isPathContainedIn(root, root + '-evil')).toBe(false)
   })
 })

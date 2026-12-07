@@ -476,10 +476,7 @@
                 "label": "Använd Windows Steam-klienten istället"
             },
             "knownBad": {
-                "doesNotRun": "fungerar inte via bryggan",
-                "drmWrapped": "skyddad av DRM under Steams API",
-                "p2pRequired": "kräver peer-to-peer-multiplayer",
-                "win64Only": "endast 64-bitars"
+                "drmWrapped": "skyddad av DRM under Steams API"
             },
             "limited": {
                 "body": "Prestationer och molnsparningar synkroniseras inte för det här spelet via bryggan.",

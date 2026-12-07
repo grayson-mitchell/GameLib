@@ -1,0 +1,25 @@
+# Orchestrator notes — batch 261129-ado
+
+- **Isolation:** `workflow.use_worktrees=false`, so `ISOLATION=none`. All 8 executors ran inline on `main`, one at a time, so there was no merge step.
+- **Execution order:** adp, adr, ads, adw, adu, adv, adt, adq.
+  - Declared dependencies: adv → adp (shared `os_info.rs` and the sysinfo `deltas.json`); adt → adr; adq → adr, adt (shared `call_runner.rs`, `golden_runner.rs` and the runner `deltas.json`). No cycles.
+- **The planners found that most of the todos' TS files are gone.** `commandRunner.ts`, `launcher.ts`, `gamescopeCommand.ts` and `osInfo/linux.ts` were deleted by the Rust port. adp, adr, adt, adv and adw fixed the Rust code that replaced them.
+  - adu found the defect already fixed by `runnerAdapter.ts` and the Rust port. It only adds a test that pins the fix.
+- **A regression caught across items:** adp's change (a probe that cannot start no longer fails the read) broke `gamelib-launch`'s `the_prepare_op_answers_the_reply_with_its_log_over_a_context_with_no_tools`. adp's scoped run (gamelib-info only) missed it, and adr's whole-crate run found it.
+  - The coordinator fixed it in `854a8159c`.
+  - Every later executor was told to also run the crates and suites that use what it changed.
+- **Follow-up todos filed by items:**
+  - adt filed `2026-11-29-spawn-async-and-wine-command-results-count-chunks-not-bytes` (minor).
+  - adq filed `2026-11-29-nile-setup-hands-powershell-its-post-install-command-unquoted` (minor).
+  - adw's Resolution names TS `launcherArgs` splitting as the same defect class. It was not filed as a todo.
+- **Owed to CI or live checks, not observed here:**
+  - `runner_real.rs` (cfg(unix)) for adr and adt.
+  - The Linux `golden_launch` / `stub_gamescope` replays (adw).
+  - The windows-latest run of `windows_quoting.rs` (adq). It ran green locally against a real powershell.exe.
+  - The ubuntu jest legs.
+  - A live "Launch aborted" dialog for a bad wrapper argument (adw).
+  - A real missing `free`/`sysctl`/`powershell` (adp).
+  - An elevated `-Verb RunAs` run (adq).
+- **Known Windows-only jest failures seen, not caused by this batch:**
+  - `runnerLaunchClass` "exactly the five launch sites" (path separator).
+  - `gameCommandFacts` and steam `bottle` tests (path separators).

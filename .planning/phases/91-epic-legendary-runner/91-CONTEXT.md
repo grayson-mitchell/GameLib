@@ -102,8 +102,9 @@ Making the EOS overlay work in-game on macOS is a new capability (D-07).
   `clearCache('legendary')`), which a failed wipe step never skips. Per-step logging stays the same. A golden records the call sequence and the log lines. The
   `epicCookieCensus`, `epicLogoutDomains`, `expiryProbe` and `user` tests port as Rust tests.
   `.planning/debug/resolved/epic-cookie-clear-read-divergence.md` explains why the order matters:
-  nothing opens a window at the Epic login URL after the sweep. Any simplification is filed as a
-  todo, never mixed into the port (D-15).
+  nothing opens a window at the Epic login URL after the sweep. Any simplification follows D-15
+  (amended 2026-12-06): it is never mixed into the port, and lands in its own commit after the
+  golden, or as a todo when it is large, risky, or needs a human or live check.
 - **D-11:** **Sign-in keeps its behaviour.** `legendary auth --code` with the same
   `ERROR: Logging in` stderr check, the `expired` flag cleared on success, and
   `noteSignInSucceeded('legendary')`. User info is read from legendary's own `user.json` as today.
@@ -122,10 +123,15 @@ Making the EOS overlay work in-game on macOS is a new capability (D-07).
   failure is fixed in Rust, never by bringing the TS back (87 D-06, 88 D-18).
 - **D-14:** Event names and payloads stay the same, so the renderer is untouched (86 D-08, 88
   D-23).
-- **D-15:** Quirks are copied for parity and each one is filed as a todo with the three triage
-  keys. A golden diff never mixes a port with a fix (86 D-03, 88 D-20). The two folded status-check
-  todos are the only deliberate changes in 91, and each is recorded in `deltas.json` (see Folded
-  Todos).
+- **D-15:** A quirk found while porting is copied for parity so its golden passes, then fixed
+  right away in its own commit after that golden has landed, so a golden diff still never mixes
+  a port with a fix. A todo (with the three triage keys) is filed only when the fix is large,
+  risky, or needs a human or live check (superseded origin: 86 D-03, 88 D-20). Apart from quirk
+  fixes made under this rule, the two folded status-check todos are the only deliberate changes
+  in 91, and each is recorded in `deltas.json` (see Folded Todos); a quirk fix is recorded there
+  the same way.
+  *(Amended 2026-12-06, quick 261206-cz5: was "each quirk is filed as a todo"; fix-as-you-go
+  per user decision.)*
 - **D-16:** The launch funnel is already Rust (88.3). In 91, legendary's `launch()`, `syncSaves`,
   `forceUninstall`, `getSettings` and the settings write-back stop going through the TS
   `ManagerHooks` channel and become Rust implementations of the trait. The channel itself stays for

@@ -1,0 +1,222 @@
+{
+  "family": "errors",
+  "case": "errors--classify-connection-dropped",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "CDN 503"
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.connectionDroppedV2",
+        "default": "Steam servers dropped the connection.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.connectionDroppedV2",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.connectionDropped",
+        "message": "gamelib:steam.download.error.connectionDroppedV2"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "read ECONNRESET"
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.connectionDroppedV2",
+        "default": "Steam servers dropped the connection.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.connectionDroppedV2",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.connectionDropped",
+        "message": "gamelib:steam.download.error.connectionDroppedV2"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "connect ETIMEDOUT 1.2.3.4:443"
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.connectionDroppedV2",
+        "default": "Steam servers dropped the connection.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.connectionDroppedV2",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.connectionDropped",
+        "message": "gamelib:steam.download.error.connectionDroppedV2"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "getaddrinfo ENOTFOUND cache1.steamcontent.example"
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.connectionDroppedV2",
+        "default": "Steam servers dropped the connection.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.connectionDroppedV2",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.connectionDropped",
+        "message": "gamelib:steam.download.error.connectionDroppedV2"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "getaddrinfo EAI_AGAIN cache1.steamcontent.example"
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.connectionDroppedV2",
+        "default": "Steam servers dropped the connection.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.connectionDroppedV2",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.connectionDropped",
+        "message": "gamelib:steam.download.error.connectionDroppedV2"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "TypeError: fetch failed"
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.connectionDroppedV2",
+        "default": "Steam servers dropped the connection.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.connectionDroppedV2",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.connectionDropped",
+        "message": "gamelib:steam.download.error.connectionDroppedV2"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "no content servers available for app 100"
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.connectionDroppedV2",
+        "default": "Steam servers dropped the connection.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.connectionDroppedV2",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.connectionDropped",
+        "message": "gamelib:steam.download.error.connectionDroppedV2"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "econnreset"
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.connectionDroppedV2",
+        "default": "Steam servers dropped the connection.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.connectionDroppedV2",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.connectionDropped",
+        "message": "gamelib:steam.download.error.connectionDroppedV2"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

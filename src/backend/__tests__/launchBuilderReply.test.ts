@@ -49,12 +49,20 @@ describe('settleWordList', () => {
 })
 
 describe('settleKnownFixEnv', () => {
-  it('answers no fix as an empty map and any other reply as it came', () => {
+  it('answers no fix as an empty map and hands on a string map as an equal copy', () => {
     expect(settleKnownFixEnv(null)).toEqual({})
     expect(settleKnownFixEnv(undefined)).toEqual({})
-    const reply = { MY_VAR: '1' }
-    expect(settleKnownFixEnv(reply)).toBe(reply)
     expect(settleKnownFixEnv({})).toEqual({})
+    const reply = { MY_VAR: '1' }
+    expect(settleKnownFixEnv(reply)).toEqual(reply)
+  })
+
+  it('refuses a reply that is not a string map', () => {
+    for (const reply of ['A=1', ['A=1'], { N: 5 }, { L: ['a'] }, 5, true]) {
+      expect(() => settleKnownFixEnv(reply)).toThrow(
+        'getKnownFixesEnvVariables: the reply was not a string map'
+      )
+    }
   })
 })
 

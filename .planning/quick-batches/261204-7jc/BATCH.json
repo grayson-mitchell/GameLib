@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "batch_id": "261204-7jc",
+  "created_at": "2026-12-03T16:25:37.000Z",
+  "options": {},
+  "base_revision": "f0fcd399361b653eed25643e8e82ddf321065fc5",
+  "items": [
+    {
+      "quick_id": "261204-7jd",
+      "client_id": null,
+      "description": "Fix the todo .planning/todos/pending/2026-12-04-depot-engine-and-scan-containment-refuse-a-name-that-merely-starts-with-two-dots.md: make gamelib-depot post.rs `is_contained`, gamelib-engine bottles/paths.rs `is_inside` and gamelib-scan contain.rs compare path segments (as gamelib-knownfix `contained`/`escapes` do since quick 261204-5kv) so a name that merely starts with two dots is accepted; check each crate's goldens, deltas and TS twins first (D-20), record any golden change in that slice's deltas.json; move the todo to completed.",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-depot/src/post.rs",
+        "src-tauri/crates/gamelib-depot/tests/post.rs",
+        "src/backend/storeManagers/steam/depotPaths.ts",
+        "src/backend/storeManagers/steam/__tests__/depotPaths.test.ts",
+        "src-tauri/crates/gamelib-engine/src/bottles/paths.rs",
+        "src/backend/enginewine/twin.ts",
+        "src/backend/enginewine/__tests__/twinVectors.test.ts",
+        "src-tauri/crates/gamelib-scan/src/contain.rs",
+        ".planning/todos/pending/2026-12-04-depot-engine-and-scan-containment-refuse-a-name-that-merely-starts-with-two-dots.md",
+        ".planning/todos/completed/2026-12-04-depot-engine-and-scan-containment-refuse-a-name-that-merely-starts-with-two-dots.md",
+        ".planning/todos/pending/2026-12-04-ts-containment-checks-refuse-a-name-that-merely-starts-with-two-dots.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "9ed87f703",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261204-7je",
+      "client_id": null,
+      "description": "Fix the todo .planning/todos/pending/2026-12-04-escaped-interpolation-reaches-plain-text-notices.md: text bound for plain-text surfaces (ui.notify, MESSAGE frames) from gamelib-engine launch deadline.rs/step.rs/dialogs.rs uses the unescaped i18n call, and gamelib-shortcuts steam/mod.rs show_error (an ERROR frame that decodeHTML decodes) switches to the escaping call; add apostrophe/slash title cases; re-record affected goldens with deltas.json entries; move the todo to completed.",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-engine/src/launch/deadline.rs",
+        "src-tauri/crates/gamelib-engine/src/launch/step.rs",
+        "src-tauri/crates/gamelib-engine/src/launch/dialogs.rs",
+        "src-tauri/crates/gamelib-i18n/src/lib.rs",
+        "src/frontend/components/UI/DialogHandler/components/MessageBoxModal/__tests__/messageFramePlainText.test.tsx",
+        "src-tauri/crates/gamelib-shortcuts/src/steam/mod.rs",
+        "src-tauri/crates/gamelib-shortcuts/tests/golden_steam.rs",
+        "src-tauri/crates/gamelib-shortcuts/tests/fixtures/golden/steam/deltas.json",
+        ".planning/todos/pending/2026-12-04-escaped-interpolation-reaches-plain-text-notices.md",
+        ".planning/todos/completed/2026-12-04-escaped-interpolation-reaches-plain-text-notices.md",
+        ".planning/todos/pending/2026-12-04-escaped-interpolation-remaining-plain-text-sites.md",
+        ".planning/todos/pending/2026-12-04-linux-notification-body-may-be-parsed-as-markup.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "2c8726695",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261204-7jf",
+      "client_id": null,
+      "description": "Fix the todo .planning/todos/pending/2026-11-28-redaction-misses-flag-equals-value-env-values-and-multiline-powershell-values.md: decide and implement that a PowerShell-wrapped value in gamelib-launch runner/redact.rs may span a line terminator (redacted up to its closing text), replace the the_powershell_pattern_does_not_cross_a_line_terminator pin with a test of the new rule, record the delta in golden/redaction/deltas.json; move the todo to completed.",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-launch/src/runner/redact.rs",
+        "src-tauri/crates/gamelib-launch/tests/golden_redaction.rs",
+        "src-tauri/crates/gamelib-launch/tests/fixtures/golden/redaction/deltas.json",
+        ".planning/todos/pending/2026-11-28-redaction-misses-flag-equals-value-env-values-and-multiline-powershell-values.md",
+        ".planning/todos/completed/2026-11-28-redaction-misses-flag-equals-value-env-values-and-multiline-powershell-values.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "37a22d504",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261204-7jg",
+      "client_id": null,
+      "description": "Fix the todo .planning/todos/pending/2026-11-26-a-scoped-ipv6-only-resolver-sends-pci-ids-lookups-to-loopback.md: in gamelib-info sysinfo/dns.rs distinguish \"no nameserver lines\" (fall back to loopback) from \"lines present but all skipped\" (return None without querying), or parse zone-scoped IPv6 addresses; add unit tests; move the todo to completed.",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-info/src/sysinfo/dns.rs",
+        "src-tauri/crates/gamelib-info/Cargo.toml",
+        "src-tauri/Cargo.lock",
+        ".planning/todos/pending/2026-11-26-a-scoped-ipv6-only-resolver-sends-pci-ids-lookups-to-loopback.md",
+        ".planning/todos/completed/2026-11-26-a-scoped-ipv6-only-resolver-sends-pci-ids-lookups-to-loopback.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "f5615f87c",
+      "failure_reason": null
+    }
+  ]
+}

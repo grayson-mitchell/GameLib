@@ -41,7 +41,10 @@ import useSettingsState, {
   registerSettingsSideEffects,
   wasFocusRowPickedThisSession
 } from './settingsState'
-import useAuthState, { readInitialAuth } from './authState'
+import useAuthState, {
+  readInitialAuth,
+  registerSignInFlagFollower
+} from './authState'
 import useLibraryState, {
   readInitialLibrary,
   registerLibrarySideEffects,
@@ -94,6 +97,16 @@ export function followBootLanguage(): void {
       })
     }
   })
+}
+
+/**
+ * 90.3-10 (todo 23): a diagnostic line for gamelib.log. The body is deliberately the single
+ * `window.api.logInfo(...)` statement: hardcodedStringGate exempts a local wrapper's arguments as
+ * developer-only log text only when the wrapper is exactly that, so a try/catch here would turn each
+ * log string into a flagged user-facing literal. `logInfo` is a fire-and-forget void IPC call.
+ */
+function logNileDiagnostic(message: string): void {
+  window.api.logInfo(message)
 }
 
 let initialised = false
@@ -158,12 +171,31 @@ export function initStateSubscriptions(): void {
     if (status === 'idle') reconcileSteamLibraryWithBackend()
   })
   window.api.handleRefreshLibrary((e, runner) => {
-    void useLibraryState.getState().refreshLibrary({
+    if (isStore(runner, 'nile')) {
+      logNileDiagnostic('[Library] refreshLibrary push received for nile')
+    }
+    const refreshed = useLibraryState.getState().refreshLibrary({
       checkForUpdates: false,
       runInBackground: true,
       library: runner,
       origin: 'push'
     })
+    if (isStore(runner, 'nile')) {
+      // 90.3-10 (todo 23): the logging rides the existing promise and swallows its own error.
+      void refreshed
+        .then(() =>
+          logNileDiagnostic(
+            `[Library] nile refresh applied: ${
+              useLibraryState
+                .getState()
+                .amazonLibrary.filter((game) => game.is_installed).length
+            } installed`
+          )
+        )
+        .catch(() => undefined)
+    } else {
+      void refreshed
+    }
   })
 
   window.api.handleCrossoverIndexChanged((e, index) => {
@@ -251,6 +283,17 @@ export function initStateSubscriptions(): void {
   // Phase 69-19: the per-game status push (the hot path).
   window.api.handleGameStatus((e, args) => {
     void useLibraryState.getState().handleGameStatus({ ...args })
+    if (isStore(args.runner, 'nile') && args.status === 'done') {
+      // 90.3-10 (todo 23): the renderer's own installed flag when the install ends.
+      logNileDiagnostic(
+        `[Library] nile ${args.appName} status done: renderer says installed=${
+          useLibraryState
+            .getState()
+            .amazonLibrary.find((game) => game.app_name === args.appName)
+            ?.is_installed === true
+        }`
+      )
+    }
   })
 
   // Game metadata (override) changes and game pushes update the library.
@@ -269,7 +312,10 @@ export function initStateSubscriptions(): void {
   registerSettingsSideEffects()
   registerLibrarySideEffects()
   // After (1): the followers seed from the snapshot values `readInitialLibrary` just derived from.
-  registerLibraryStoreFollowers()
+  registerLibraryStoreFollowers(flushGamePushes)
+  // Seeds from the hydrated snapshot; redraws the sign-in surfaces when an expiry flag lands after its
+  // outcome (quick 261203-qar).
+  registerSignInFlagFollower()
   registerSleepAssertionSubscriber()
 }
 
@@ -394,9 +440,11 @@ function registerAuthListeners(): void {
     auth.applyHumbleAuthState(humbleState)
   )
 
-  // 49-07 (D-08): the sidecar writes the persisted expiry flags BEFORE it
-  // publishes, so a re-arm off this push reads fresh flags. Sanitised inside
-  // applySignInProbeOutcomes (T-49-20).
+  // 49-07 (D-08): this push can reach the renderer before the persisted expiry
+  // flags it goes with (the shell announces a flag only after persisting it,
+  // 85-17), so a redraw or re-arm off it may read the old flags;
+  // registerSignInFlagFollower re-publishes the map and re-arms when they land
+  // (quick 261203-qar). Sanitised inside applySignInProbeOutcomes (T-49-20).
   window.api.handleSignInProbeOutcomes((_e, { outcomes }) =>
     auth.applySignInProbeOutcomes(outcomes)
   )

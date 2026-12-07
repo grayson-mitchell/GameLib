@@ -62,7 +62,7 @@ describe('useSteamBridgeRouteNotice store', () => {
     useSteamBridgeRouteNotice.getState().open({
       appName: '63000',
       reason: 'known-bad',
-      knownBadReason: 'does-not-run',
+      knownBadReason: 'drm-wrapped',
       missingSymbols: [],
       route: 'bridge',
       userRoute: 'bottle'
@@ -167,7 +167,7 @@ describe('resolveRouteNoticeContent — D-51-08/11/13', () => {
   const payload = (
     reason: 'known-bad' | 'scan-miss' | 'win64-no-shim',
     route: 'bridge' | 'bottle',
-    knownBadReason: 'drm-wrapped' | 'does-not-run' | null = null
+    knownBadReason: 'drm-wrapped' | null = null
   ) => ({
     appName: '570',
     reason,
@@ -190,7 +190,7 @@ describe('resolveRouteNoticeContent — D-51-08/11/13', () => {
 
   it("'known-bad' on route 'bridge' -> informational, no Try-the-bridge-anyway (D-51-08 amendment)", () => {
     expect(
-      resolveRouteNoticeContent(payload('known-bad', 'bridge', 'does-not-run'))
+      resolveRouteNoticeContent(payload('known-bad', 'bridge', 'drm-wrapped'))
     ).toEqual({
       bodyKey: 'knownBad',
       showTryBridge: false,
@@ -210,7 +210,7 @@ describe('resolveRouteNoticeContent — D-51-08/11/13', () => {
 
   it("'scan-miss' + known-bad on route 'bridge' -> one combined dialog with the known-bad line", () => {
     expect(
-      resolveRouteNoticeContent(payload('scan-miss', 'bridge', 'does-not-run'))
+      resolveRouteNoticeContent(payload('scan-miss', 'bridge', 'drm-wrapped'))
     ).toEqual({
       bodyKey: 'scanMiss',
       showTryBridge: false,
@@ -239,10 +239,10 @@ describe('resolveRouteNoticeContent — D-51-08/11/13', () => {
     })
   })
 
-  it("'win64-no-shim' + does-not-run -> the known-bad line is shown", () => {
+  it("'win64-no-shim' + drm-wrapped -> the known-bad line is shown", () => {
     expect(
       resolveRouteNoticeContent(
-        payload('win64-no-shim', 'bottle', 'does-not-run')
+        payload('win64-no-shim', 'bottle', 'drm-wrapped')
       )
     ).toEqual({
       bodyKey: 'win64NoShim',
@@ -254,7 +254,7 @@ describe('resolveRouteNoticeContent — D-51-08/11/13', () => {
 
   it('default branch (unknown reason): scanMiss copy, no override, informational by route', () => {
     const unknown = {
-      ...payload('scan-miss', 'bridge', 'does-not-run'),
+      ...payload('scan-miss', 'bridge', 'drm-wrapped'),
       reason: 'seed'
     } as unknown as Parameters<typeof resolveRouteNoticeContent>[0]
     expect(resolveRouteNoticeContent(unknown)).toEqual({
@@ -267,12 +267,10 @@ describe('resolveRouteNoticeContent — D-51-08/11/13', () => {
 })
 
 describe('knownBadReasonKey — D-51-08 camelCase mapping for the catalog keys', () => {
-  it.each([
-    ['drm-wrapped', 'drmWrapped'],
-    ['win64-only', 'win64Only'],
-    ['p2p-required', 'p2pRequired'],
-    ['does-not-run', 'doesNotRun']
-  ] as const)('%s -> %s', (reason, expected) => {
-    expect(knownBadReasonKey(reason)).toBe(expected)
-  })
+  it.each([['drm-wrapped', 'drmWrapped']] as const)(
+    '%s -> %s',
+    (reason, expected) => {
+      expect(knownBadReasonKey(reason)).toBe(expected)
+    }
+  )
 })

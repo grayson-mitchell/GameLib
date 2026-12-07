@@ -124,8 +124,15 @@ fn replay(case: &Case) -> Result<(), String> {
         // The two JSON texts are what the sidecar's `JSON.stringify` wrote: handed over verbatim, so the
         // replay takes them from the golden's own environment (placeholders made real).
         let text = |key: &str| rig.expand(want["env"][key].as_str().unwrap_or_default());
+        // The scripted runner spawns nothing, but `run_script_for_game` refuses an absolute path that names no
+        // file (90.3-03, D-02), so the recorded script path has to exist in the fake HOME.
+        let script_path = rig.expand(&format!("<HOME>/scripts/{}.sh", call.stage));
+        if let Some(dir) = std::path::Path::new(&script_path).parent() {
+            std::fs::create_dir_all(dir).expect("the fake HOME takes a scripts folder");
+        }
+        std::fs::write(&script_path, "").expect("the fake HOME takes a script file");
         let args = ScriptRunArgs {
-            script_path: rig.expand(&format!("<HOME>/scripts/{}.sh", call.stage)),
+            script_path,
             stage: match call.stage.as_str() {
                 "before" => ScriptStage::Before,
                 _ => ScriptStage::After,

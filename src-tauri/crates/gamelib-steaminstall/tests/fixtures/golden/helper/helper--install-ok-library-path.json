@@ -1,0 +1,65 @@
+{
+  "family": "helper",
+  "case": "helper--install-ok-library-path",
+  "tag": "mac-steam-managed",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "bin/steam-bridge-helper": ""
+    }
+  },
+  "steps": [
+    {
+      "op": "requestSteamInstallApp",
+      "input": {
+        "appId": "100",
+        "libraryPath": "/Volumes/Games Drive/Steam's Library"
+      },
+      "result": {
+        "outcome": {
+          "kind": "ok",
+          "folderIndex": 2
+        },
+        "run": [
+          {
+            "timeoutMs": 30000,
+            "maxBufferBytes": 65536,
+            "windowsHide": true,
+            "stdin": "",
+            "signal": false
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HOME>/bin/steam-bridge-helper",
+            "--steam-installapp",
+            "100",
+            "--library",
+            "/Volumes/Games Drive/Steam's Library"
+          ],
+          "timeoutMs": 30000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"folderIndex\":2}\n",
+            "stderr": "",
+            "code": 0
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -1,12 +1,13 @@
 //! What the runner writes to and reads from while a child runs: the log hand-off (the caller's log
 //! writers, as typed targets), the log sink they go through, the output sink a caller that watches the
-//! stream is given, and the byte window the result is built from: the last 4 MiB of each stream
-//! (88.2-07, D-02, D-30 interim; counted in bytes since quick 261128-spr).
+//! stream is given, and the byte window a result is built from (88.2-07, D-02, D-30 interim): the last bytes of
+//! each stream as written, whatever the pipe's reads. callRunner keeps [`WINDOW_BYTES`] (quick 261129-adt);
+//! spawnAsync and runWineCommand keep [`WIDE_WINDOW_BYTES`] (quick 261128-spr) and answer
+//! [`ByteWindow::reply_text`], the tail whose JSON-escaped form fits that cap (quick 261204-5kx).
 //!
 //! Every log entry here is a `gamelib_log` entry for a typed target, never a path; the sink is the one
 //! seam, so the app writes through `gamelib-log` and a test records.
 
-use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
@@ -105,6 +106,12 @@ impl LogTargets {
         self.outs.is_empty()
     }
 
+    /// Whether an enabled out of this call has `target`: what a call that must know whether it writes to one
+    /// log (a game's own launch log) asks. A disabled hand-off was dropped by [`LogTargets::resolve`].
+    pub fn writes_to(&self, target: &LogTarget) -> bool {
+        self.outs.iter().any(|out| &out.target == target)
+    }
+
     /// One batch per target, each holding the entries `entries_for` builds for it, with the rotation
     /// claimed on the target's first batch only.
     pub fn batches<F>(&mut self, mut entries_for: F) -> Vec<TargetBatch>
@@ -186,66 +193,110 @@ impl OutputSink for UiOutputSink {
     }
 }
 
-/// How many bytes of each stream a result keeps: 4 MiB, just above 50 reads of 64 KiB (the old
-/// window's worst case, about 3.2 MiB), so a reply the old window held whole is not cut.
-pub const WINDOW_BYTES: usize = 4 * 1024 * 1024;
+/// How many bytes of each stream a callRunner result keeps. The result travels back to the sidecar as one
+/// JSON line on the unbounded `launch_runner_call` channel, and the sidecar drops a line over its 10 MiB
+/// `MAX_LINE_LENGTH` with no answer; a control byte serialises as six characters, so two windows come to at
+/// most 6 MiB, which fits (50 reads of 64 KiB per stream did not).
+pub const WINDOW_BYTES: usize = 512 * 1024;
 
-/// `memoryLog` counted in bytes (quick 261128-spr): the raw text of one stream as it arrives, of which
-/// a result keeps the last [`WINDOW_BYTES`], cut forward to a UTF-8 character boundary. A result is a
-/// pure function of the stream, so where the operating system cut the pipe into reads does not change
-/// it.
-///
-/// Memory stays at the cap plus one read: a push appends the read and drops whole front reads while the
-/// reads behind them still hold the cap. The cut to the cap itself happens when a result is read.
-#[derive(Debug, Default)]
+/// How many bytes of each stream a spawnAsync or runWineCommand result keeps, raw, and also each stream's
+/// escaped budget in that reply, because the answer is [`ByteWindow::reply_text`]: the tail whose JSON string
+/// form is at most 4 MiB. Two streams come to at most 8 MiB plus the `{ id, ok, result }` envelope, under the
+/// sidecar's 10 MiB `MAX_LINE_LENGTH` on these unbounded channels (a bound in UTF-8 bytes is also a bound in
+/// the sidecar's UTF-16 units). Text with nothing to escape keeps its last 4 MiB, as since quick 261128-spr
+/// (just above 50 reads of 64 KiB, the old chunk window's worst case); a control byte costs six characters
+/// and a quote, backslash or LF two, so escape-heavy output keeps less (quick 261204-5kx).
+pub const WIDE_WINDOW_BYTES: usize = 4 * 1024 * 1024;
+
+/// What a result is built from: the last bytes (the cap) of a stream exactly as the child wrote
+/// it, whatever the pipe's read boundaries (quick 261129-adt). The tail starts at the first UTF-8 character
+/// boundary at or after `len - cap`, so a character is never split, and it does not snap to a line start, so
+/// the same text always gives the same window. Nothing is inserted between reads. A callRunner result trims
+/// the tail once ([`ByteWindow::trimmed_text`]); a spawnAsync or runWineCommand result answers
+/// [`ByteWindow::reply_text`], cut further until its JSON-escaped form fits the cap (quick 261204-5kx).
+#[derive(Debug)]
 pub struct ByteWindow {
-    reads: VecDeque<String>,
-    bytes: usize,
+    buf: String,
+    cap: usize,
+}
+
+impl Default for ByteWindow {
+    fn default() -> ByteWindow {
+        ByteWindow::new()
+    }
 }
 
 impl ByteWindow {
     pub fn new() -> ByteWindow {
-        ByteWindow::default()
+        ByteWindow::with_cap(WINDOW_BYTES)
     }
 
-    /// Keeps `text` as it arrived (an empty read adds nothing).
-    pub fn push(&mut self, text: &str) {
-        if text.is_empty() {
-            return;
+    /// A window of `cap` bytes (at least 1); a test's small cap.
+    pub fn with_cap(cap: usize) -> ByteWindow {
+        ByteWindow {
+            buf: String::new(),
+            cap: cap.max(1),
         }
-        self.reads.push_back(text.to_string());
-        self.bytes += text.len();
-        while let Some(front) = self.reads.front() {
-            if self.bytes - front.len() < WINDOW_BYTES {
-                break;
+    }
+
+    /// Appends `chunk`. Once the buffer passes twice the cap the front is dropped down to the tail, so memory
+    /// stays under 2 x cap and the drop is amortised (a drop on every push would move up to a cap per chunk).
+    pub fn push(&mut self, chunk: &str) {
+        self.buf.push_str(chunk);
+        if self.buf.len() > 2 * self.cap {
+            let from = self.tail_start();
+            self.buf.drain(..from);
+        }
+    }
+
+    fn tail_start(&self) -> usize {
+        let mut from = self.buf.len().saturating_sub(self.cap);
+        while !self.buf.is_char_boundary(from) {
+            from += 1;
+        }
+        from
+    }
+
+    /// The last `cap` bytes of the stream, cut forward to a character boundary.
+    pub fn text(&self) -> &str {
+        &self.buf[self.tail_start()..]
+    }
+
+    /// The text a reply carries: [`ByteWindow::text`] cut further from the front, at a character boundary,
+    /// until its JSON-escaped form (serde_json's escaping, without the quotes) is at most the cap. Equal to
+    /// [`ByteWindow::text`] for text with nothing to escape. A character never costs less than its UTF-8
+    /// length, so this is always a tail of [`ByteWindow::text`] (quick 261204-5kx).
+    pub fn reply_text(&self) -> &str {
+        let text = self.text();
+        let mut total = 0;
+        for (at, c) in text.char_indices().rev() {
+            total += json_escaped_len(c);
+            if total > self.cap {
+                return &text[at + c.len_utf8()..];
             }
-            self.bytes -= front.len();
-            self.reads.pop_front();
         }
+        text
     }
 
-    /// The last [`WINDOW_BYTES`] of the stream, untrimmed, starting on a character boundary.
-    pub fn text(&self) -> String {
-        let all = self.reads.iter().map(String::as_str).collect::<String>();
-        if all.len() <= WINDOW_BYTES {
-            return all;
-        }
-        let mut cut = all.len() - WINDOW_BYTES;
-        while !all.is_char_boundary(cut) {
-            cut += 1;
-        }
-        all[cut..].to_string()
-    }
-
-    /// [`ByteWindow::text`] with the whitespace JavaScript's `trim` strips taken off both ends, once.
-    pub fn trimmed(&self) -> String {
+    /// [`ByteWindow::text`] trimmed once at both ends by the whitespace JavaScript's `trim` strips: a
+    /// result's text (quick 261129-adr).
+    pub fn trimmed_text(&self) -> String {
         self.text().trim_matches(is_js_space).to_string()
     }
 
-    /// The bytes held in memory (at most [`WINDOW_BYTES`] plus the largest single read).
-    #[cfg(test)]
-    fn held_bytes(&self) -> usize {
-        self.reads.iter().map(String::len).sum()
+    pub fn is_empty(&self) -> bool {
+        self.buf.is_empty()
+    }
+}
+
+/// How many bytes serde_json writes for `c` inside a JSON string: `"` and `\` two; backspace, tab, LF, form
+/// feed and CR two; every other character below U+0020 six (`\u00XX`); everything else, DEL and non-ASCII
+/// included, raw at its UTF-8 length.
+fn json_escaped_len(c: char) -> usize {
+    match c {
+        '"' | '\\' | '\u{8}' | '\t' | '\n' | '\u{c}' | '\r' => 2,
+        '\u{0}'..='\u{1f}' => 6,
+        _ => c.len_utf8(),
     }
 }
 
@@ -253,112 +304,146 @@ impl ByteWindow {
 mod tests {
     use super::*;
 
-    /// The characters a split has to keep whole: multi-byte letters, CJK, an emoji, CRLF, a tab, U+0085
-    /// (not JS whitespace) and U+FEFF (JS whitespace) at both ends and inside.
-    const SPLIT_STREAM: &str =
-        "\u{FEFF}\t \r\ncafé 日本語 \u{1F600} x\u{0085}y\r\n\u{FEFF}{\"k\": \"naïve Ж\"}\n\t\u{FEFF}";
-
-    fn window_of(reads: &[&str]) -> ByteWindow {
-        let mut window = ByteWindow::new();
-        for read in reads {
-            window.push(read);
-        }
-        window
-    }
-
-    /// Every way of cutting `stream` the test is about, as lists of reads.
-    fn splits(stream: &str) -> Vec<Vec<&str>> {
-        let bounds: Vec<usize> = stream
-            .char_indices()
-            .map(|(i, _)| i)
-            .chain(std::iter::once(stream.len()))
-            .collect();
-        let mut out = vec![vec![stream]];
-        out.push(bounds.windows(2).map(|w| &stream[w[0]..w[1]]).collect());
-        for n in [2usize, 3, 5] {
-            let picks: Vec<usize> = bounds.iter().copied().step_by(n).collect();
-            let mut cuts = picks;
-            if *cuts.last().unwrap() != stream.len() {
-                cuts.push(stream.len());
-            }
-            out.push(cuts.windows(2).map(|w| &stream[w[0]..w[1]]).collect());
-        }
-        for at in &bounds {
-            out.push(vec![&stream[..*at], &stream[*at..]]);
-        }
-        out
-    }
-
     #[test]
-    fn one_stream_gives_one_answer_however_it_was_cut_into_reads() {
-        let want_trimmed = SPLIT_STREAM.trim_matches(is_js_space);
-        assert_ne!(
-            want_trimmed, SPLIT_STREAM,
-            "the stream must have edge whitespace"
-        );
-        for reads in splits(SPLIT_STREAM) {
-            let window = window_of(&reads);
-            assert_eq!(window.text(), SPLIT_STREAM, "reads: {reads:?}");
-            assert_eq!(window.trimmed(), want_trimmed, "reads: {reads:?}");
+    fn the_escape_cost_of_every_ascii_character_is_what_serde_json_writes() {
+        let others = ['\u{e9}', '\u{20ac}', '\u{1f600}', '\u{2028}'];
+        for c in (0u8..=0x7f).map(char::from).chain(others) {
+            let want = serde_json::to_string(&c.to_string()).unwrap().len() - 2;
+            assert_eq!(json_escaped_len(c), want, "{c:?}");
         }
     }
 
     #[test]
-    fn a_result_is_the_raw_tail_trimmed_once() {
-        let window = window_of(&["  a\n", "\n \n", "\u{0085}b\u{FEFF}"]);
-        // U+0085 is not JS whitespace, U+FEFF is; whitespace inside is kept.
-        assert_eq!(window.text(), "  a\n\n \n\u{0085}b\u{FEFF}");
-        assert_eq!(window.trimmed(), "a\n\n \n\u{0085}b");
+    fn the_reply_text_keeps_plain_text_and_cuts_escapes_to_the_cap() {
+        let escaped = |text: &str| serde_json::to_string(text).unwrap().len() - 2;
 
-        let window = window_of(&["{\"title\": \"Alpha", " Game\"}\n"]);
-        assert_eq!(window.trimmed(), "{\"title\": \"Alpha Game\"}");
+        let mut plain = ByteWindow::with_cap(64);
+        plain.push(&"plain words ".repeat(20));
+        assert_eq!(plain.text().len(), 64);
+        assert_eq!(plain.reply_text(), plain.text());
 
-        let empty = ByteWindow::new();
-        assert_eq!(empty.text(), "");
-        assert_eq!(empty.trimmed(), "");
-    }
+        let mut many = ByteWindow::with_cap(64);
+        many.push(&"\u{1b}".repeat(100));
+        assert_eq!(many.reply_text(), "\u{1b}".repeat(10));
 
-    #[test]
-    fn a_stream_over_the_cap_keeps_its_last_four_mib_cut_on_a_character_boundary() {
-        let mut stream = "a".repeat(WINDOW_BYTES);
-        stream.push_str(&"é".repeat(WINDOW_BYTES / 2 + 1));
-        stream.push('z');
-        let raw_cut = stream.len() - WINDOW_BYTES;
+        // Raw 20 is under the cap; escaped 120 is over it.
+        let mut few = ByteWindow::with_cap(64);
+        few.push(&"\u{1b}".repeat(20));
+        assert_eq!(few.text().len(), 20);
+        assert_eq!(few.reply_text(), "\u{1b}".repeat(10));
+
+        let mut mixed = ByteWindow::with_cap(16);
+        mixed.push("\"q\" \\path\\ line\n\u{1}x\u{e9}\"\\\n\u{1}\u{e9}\u{e9}\"");
+        let (text, reply) = (mixed.text(), mixed.reply_text());
+        assert!(text.ends_with(reply));
+        assert!(escaped(reply) <= 16, "{reply:?}");
+        assert!(reply.len() < text.len(), "the mixed text is cut further");
+        let cut = text.len() - reply.len();
+        let previous = (0..cut).rev().find(|i| text.is_char_boundary(*i)).unwrap();
         assert!(
-            !stream.is_char_boundary(raw_cut),
-            "the raw cut must fall inside an é"
+            escaped(&text[previous..]) > 16,
+            "the reply is the longest that fits"
         );
-        let cut = (raw_cut..).find(|i| stream.is_char_boundary(*i)).unwrap();
-        let want = &stream[cut..];
-        assert!(want.len() <= WINDOW_BYTES && want.len() >= WINDOW_BYTES - 3);
-        assert!(want.ends_with('z'));
+    }
 
-        // Reads of 64 KiB and of 1000 bytes, each cut at the next character boundary.
-        let sized = |size: usize| {
-            let mut reads = Vec::new();
-            let mut start = 0;
-            while start < stream.len() {
-                let mut end = (start + size).min(stream.len());
-                while !stream.is_char_boundary(end) {
-                    end += 1;
-                }
-                reads.push(&stream[start..end]);
-                start = end;
+    #[test]
+    fn the_byte_window_cap_is_512_kib() {
+        assert_eq!(WINDOW_BYTES, 524_288);
+    }
+
+    #[test]
+    fn the_byte_window_gives_one_answer_however_the_reads_cut_the_stream() {
+        let line = "plain \u{e9}t\u{e9} \u{1f600} done\n";
+        let full = line.repeat(8);
+        let cap = 64;
+        let from = (full.len() - cap..)
+            .find(|i| full.is_char_boundary(*i))
+            .unwrap();
+        let want = &full[from..];
+
+        let run = |chunks: Vec<String>| {
+            let mut window = ByteWindow::with_cap(cap);
+            for chunk in &chunks {
+                window.push(chunk);
             }
-            reads
+            window.text().to_string()
         };
-        let largest = |reads: &[&str]| reads.iter().map(|r| r.len()).max().unwrap();
-        for reads in [vec![stream.as_str()], sized(64 * 1024), sized(1000)] {
-            let window = window_of(&reads);
-            assert_eq!(window.text(), want);
-            assert!(
-                window.held_bytes() <= WINDOW_BYTES + largest(&reads),
-                "held {} bytes",
-                window.held_bytes()
-            );
+        let chars: Vec<String> = full.chars().map(String::from).collect();
+        let sevens: Vec<String> = full
+            .chars()
+            .collect::<Vec<_>>()
+            .chunks(7)
+            .map(|c| c.iter().collect())
+            .collect();
+        let lines: Vec<String> = full.split_inclusive('\n').map(String::from).collect();
+        assert_eq!(run(vec![full.clone()]), want);
+        assert_eq!(run(chars), want);
+        assert_eq!(run(sevens), want);
+        assert_eq!(run(lines), want);
+    }
+
+    #[test]
+    fn sixty_progress_reads_under_the_cap_are_all_kept() {
+        let mut window = ByteWindow::new();
+        let mut written = String::new();
+        for i in 0..60 {
+            let line =
+                format!("[DLManager] INFO: = Progress: {i}% ({i}/60), Running for 00:00:{i:02}\n");
+            window.push(&line);
+            written.push_str(&line);
         }
-        // The filler is gone from memory, not only from the answer.
-        assert!(window_of(&sized(64 * 1024)).held_bytes() < stream.len() - WINDOW_BYTES / 2);
+        assert_eq!(window.text(), written);
+        assert!(window
+            .text()
+            .starts_with("[DLManager] INFO: = Progress: 0%"));
+    }
+
+    #[test]
+    fn a_cut_inside_a_character_drops_the_whole_character() {
+        let mut window = ByteWindow::with_cap(5);
+        window.push("x\u{e9}1234");
+        assert_eq!("x\u{e9}1234".len(), 7);
+        assert_eq!(window.text(), "1234");
+    }
+
+    #[test]
+    fn the_byte_window_memory_stays_under_twice_the_cap() {
+        let mut window = ByteWindow::with_cap(16);
+        let mut written = String::new();
+        for _ in 0..1000 {
+            window.push("abc\n");
+            written.push_str("abc\n");
+            assert!(window.buf.len() <= 32, "{}", window.buf.len());
+            assert!(window.text().len() <= 16);
+            assert!(written.ends_with(window.text()));
+        }
+        let long = "0123456789".repeat(10);
+        window.push(&long);
+        written.push_str(&long);
+        assert!(window.buf.len() <= 32);
+        assert!(window.text().len() <= 16);
+        assert!(written.ends_with(window.text()));
+    }
+
+    #[test]
+    fn an_empty_push_changes_nothing_and_a_new_byte_window_is_empty() {
+        let mut window = ByteWindow::with_cap(8);
+        assert!(window.is_empty());
+        assert_eq!(window.text(), "");
+        window.push("");
+        assert!(window.is_empty());
+        window.push("abc");
+        window.push("");
+        assert_eq!(window.text(), "abc");
+        assert_eq!(window.trimmed_text(), "abc");
+    }
+
+    #[test]
+    fn the_byte_window_trims_the_js_set_once_at_the_two_ends() {
+        let mut window = ByteWindow::new();
+        window.push("\u{FEFF} a\n");
+        window.push("\nb \u{0085}\n");
+        assert_eq!(window.trimmed_text(), "a\n\nb \u{0085}");
     }
 
     #[test]

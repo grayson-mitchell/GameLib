@@ -88,6 +88,21 @@
   margin-bottom: var(--space-md);
 }
 
+/* 94-35: the expired-session warning keeps WarningMessage's default red (a
+   session expiry is the severe case, see the comment above) and puts its
+   Reconnect button at the row's end, next to the sentence it answers. */
+.WarningMessage.humbleExpiredBanner {
+  margin-bottom: var(--space-md);
+}
+
+.WarningMessage.humbleExpiredBanner > div {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
 .humbleKeysEmptyState {
   padding: var(--space-xl) 0;
   text-align: center;

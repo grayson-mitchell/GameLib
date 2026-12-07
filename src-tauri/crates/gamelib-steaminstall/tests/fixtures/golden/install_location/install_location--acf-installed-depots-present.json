@@ -1,0 +1,72 @@
+{
+  "family": "install_location",
+  "case": "install_location--acf-installed-depots-present",
+  "tag": "update-badge",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/Steam/steamapps/appmanifest_440.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"440\"\n\t\"name\"\t\t\"Oracle Game\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Team Fortress 2\"\n\t\"buildid\"\t\t\"8812345\"\n\t\"InstalledDepots\"\n\t{\n\t\t\"441\"\n\t\t{\n\t\t\t\"manifest\"\t\t\"7546319473850542109\"\n\t\t\t\"size\"\t\t\"15832104822\"\n\t\t}\n\t\t\"442\"\n\t\t{\n\t\t\t\"manifest\"\t\t\"1234567890123456789\"\n\t\t\t\"size\"\t\t\"n/a\"\n\t\t\t\"dlcappid\"\t\t\"0\"\n\t\t}\n\t\t\"443\"\n\t\t{\n\t\t\t\"manifest\"\t\t\"not-a-gid\"\n\t\t\t\"size\"\t\t\"1\"\n\t\t}\n\t\t\"444\"\n\t\t{\n\t\t\t\"manifest\"\t\t\"9223372036854775807\"\n\t\t\t\"size\"\t\t\"2\"\n\t\t\t\"dlcappid\"\t\t\"445\"\n\t\t}\n\t}\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "readAcfInstalledDepots",
+      "input": {
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+        "appId": "440"
+      },
+      "result": {
+        "buildid": "8812345",
+        "installedDepots": [
+          {
+            "depotId": "441",
+            "manifest": "7546319473850542109",
+            "size": "15832104822"
+          },
+          {
+            "depotId": "442",
+            "manifest": "1234567890123456789",
+            "size": "0"
+          },
+          {
+            "depotId": "444",
+            "manifest": "9223372036854775807",
+            "size": "2",
+            "dlcAppId": "445"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "readAcfInstalledDepots",
+      "input": {
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+        "appId": "abc"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

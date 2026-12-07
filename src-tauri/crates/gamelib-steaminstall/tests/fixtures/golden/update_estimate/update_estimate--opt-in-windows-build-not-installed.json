@@ -1,0 +1,189 @@
+{
+  "family": "update_estimate",
+  "case": "update_estimate--opt-in-windows-build-not-installed",
+  "tag": "update-badge",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+    },
+    "library": {
+      "440": {
+        "app_name": "440",
+        "art_cover": "https://oracle.invalid/440/header.jpg",
+        "art_square": "",
+        "install": {},
+        "is_installed": false,
+        "title": "Oracle Game 440",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {
+      "steamMetadata": {
+        "440": {
+          "platformsCaptured": true,
+          "is_windows_native": true
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"1000\"\n\t\t\"totalsize\"\t\t\"0\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "getSteamOptInDlc",
+      "input": {
+        "appId": "440",
+        "opts": {
+          "windowsBuild": true
+        }
+      },
+      "result": {
+        "manage": "not-installed",
+        "entries": [
+          {
+            "appId": "4401",
+            "name": "Oracle Soundtrack",
+            "bytes": 1000,
+            "owned": null,
+            "installed": false
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steamsvc_session_acquire_open",
+          "args": [
+            {
+              "reason": "user-install"
+            }
+          ],
+          "reply": {
+            "ok": false,
+            "refusal": "not-signed-in"
+          }
+        },
+        {
+          "channel": "steamcm_anon_product_info",
+          "args": [
+            {
+              "apps": [
+                440
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "440": {
+                  "appinfo": {
+                    "common": {
+                      "name": "Oracle Bridge Game"
+                    },
+                    "config": {
+                      "installdir": "Oracle Bridge Game"
+                    },
+                    "extended": {
+                      "listofdlc": "4401"
+                    },
+                    "depots": {
+                      "441": {
+                        "manifests": {
+                          "public": {
+                            "gid": "9000000000000000441",
+                            "size": 1048576
+                          }
+                        },
+                        "config": {
+                          "oslist": "windows"
+                        }
+                      },
+                      "442": {
+                        "manifests": {
+                          "public": {
+                            "gid": "9000000000000000442",
+                            "size": 2097152
+                          }
+                        },
+                        "config": {
+                          "oslist": "windows"
+                        }
+                      },
+                      "4411": {
+                        "manifests": {
+                          "public": {
+                            "gid": "9000000000000004411",
+                            "size": 1000
+                          }
+                        },
+                        "dlcappid": "4401",
+                        "config": {
+                          "oslist": "windows",
+                          "optionaldlc": "4401"
+                        }
+                      },
+                      "branches": {
+                        "public": {
+                          "buildid": "200"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        },
+        {
+          "channel": "steamcm_anon_product_info",
+          "args": [
+            {
+              "apps": [
+                4401
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "4401": {
+                  "appinfo": {
+                    "common": {
+                      "name": "Oracle Soundtrack"
+                    },
+                    "extended": {
+                      "optionaldlc": "1"
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

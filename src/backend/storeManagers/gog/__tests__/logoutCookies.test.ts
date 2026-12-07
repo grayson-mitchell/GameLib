@@ -98,7 +98,6 @@ function makeMockSeam(
     takeEvents: jest.fn(),
     close: jest.fn().mockResolvedValue(true),
     clearCookies: jest.fn().mockResolvedValue(2),
-    revealPost: jest.fn(),
     clearStorage: jest.fn(),
     ...overrides
   } as unknown as LoginWindowSeam & {

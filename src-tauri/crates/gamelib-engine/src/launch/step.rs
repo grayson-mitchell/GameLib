@@ -416,12 +416,16 @@ impl Step<'_> {
 
     /// The refusal dialog: `i18n_key` (with its inline default) interpolated with `params`, shown with a
     /// window raise on every attempt.
+    ///
+    /// The body goes to an OS notification and a `MESSAGE` frame, both shown as text, so the params are
+    /// placed as written (`t_unescaped`). Only an `ERROR` frame stays escaped, because MessageBoxModal's
+    /// `decodeHTML` decodes it (quick 261204-7je).
     fn dialog(&self, i18n_key: &str, default: &str, params: &[(&str, &str)], tag: &str) {
         let params: Map<String, Value> = params
             .iter()
             .map(|(name, value)| ((*name).to_string(), Value::String((*value).to_string())))
             .collect();
-        let body = self.ctx.i18n.t(i18n_key, default, &params);
+        let body = self.ctx.i18n.t_unescaped(i18n_key, default, &params);
         show_engine_dialog(
             self.ctx,
             &Notice {
@@ -435,7 +439,9 @@ impl Step<'_> {
 
     /// `dropEngineSelection` and the overlay clear: nothing a refused launch registered stays.
     fn refuse(&mut self) -> SelectReply {
-        self.ctx.registry.clear_engine_selection_quiet(&self.key);
+        self.ctx
+            .registry
+            .clear_engine_selection_quiet(self.ctx.log.as_deref(), &self.key);
         self.ctx
             .launch_settings
             .clear_launch_overlay_context(&self.key);
@@ -491,6 +497,38 @@ fn prepare_left_server_warm(
         && !prepared.switched
         && matches!(prepared.outcome, PrepareOutcome::Prepared)
         && matches!(selection, EngineSelection::Crossover { .. })
+}
+
+/// The same server on a launch that does NOT run on CrossOver: an AUTOMATIC fallback to the built-in engine,
+/// chosen because the pre-flight said `cx-expired`, `cx-broken` or `cx-inconclusive` (debug
+/// `rust-nonsteam-fallback-relaunch`; the Steam bridge's twin is `probeStartedStockServer`, `7806116fd`).
+///
+/// The probe boots the bottle's CrossOver wineserver and leaves it up for about 3 s, and the fallback client
+/// runs in that same bottle directory (`build_fallback_game_settings`: `winePrefix` is the bottle's). A
+/// Wine-Staging client that meets that server does not join it: it exits 1 within 0.05 s with `version mismatch
+/// 1809/965` (CrossOver's protocol 965, Staging's 1809; reproduced by hand with the real binaries). The engine
+/// switch stops the server only on a real change (marker crossover -> pin, launch 1), so every relaunch, whose
+/// marker is already on the pin, met it.
+///
+/// So the stop is owed whenever the pre-flight found a CrossOver and so ran its probe, and the launch is not on
+/// CrossOver. Nothing here asks whether the switch ran: its DXVK-retry path answers `switched` without any kill,
+/// and a DXVK failure on the built-in engine does not refuse the launch (`PrepareReason::DxvkFailed` below), so
+/// neither `switched` nor a `Prepared` outcome says the server is gone. A second `wineserver -k` after a
+/// switch's own kill finds no server and returns at once. An engine override is decided before any probe
+/// (`decide_launch_engine`: no preflight), and `cx-missing` found no CrossOver to ask, so both stop nothing.
+fn probe_left_server_for_fallback(
+    selection: &EngineSelection,
+    preflight: Option<&CrossoverPreflight>,
+) -> bool {
+    !matches!(selection, EngineSelection::Crossover { .. })
+        && matches!(
+            preflight,
+            Some(
+                CrossoverPreflight::Healthy { .. }
+                    | CrossoverPreflight::Expired { .. }
+                    | CrossoverPreflight::Broken { .. }
+            )
+        )
 }
 
 /// Select and prepare the engine for one launch (`selectEngineForLaunch`). `Skip` means the engine layer
@@ -810,12 +848,15 @@ pub async fn select_engine_for_launch(
                 }
             }
         }
-        // RF1: a CrossOver bottle the pre-flight probe warmed must not reach the launch warm.
-        if prepare_left_server_warm(
+        // RF1: a CrossOver bottle the pre-flight probe warmed must not reach the launch warm. The same server
+        // is a hazard to a built-in-engine client in the bottle's directory (an automatic fallback), where the
+        // bin dir is the probe's: `cx_bin_dir` is empty for a built-in selection.
+        if (prepare_left_server_warm(
             &selection,
             &prepared,
             matches!(decision.preflight, Some(CrossoverPreflight::Healthy { .. })),
-        ) && ctx.ledger.games_running_in(&bottle_name).is_empty()
+        ) || probe_left_server_for_fallback(&selection, decision.preflight.as_ref()))
+            && ctx.ledger.games_running_in(&bottle_name).is_empty()
             && !bin_dir.is_empty()
         {
             kill_bottle_wineserver(
@@ -1017,14 +1058,217 @@ pub fn arm_engine_launch_deadline(
 
 /// `endEngineLaunch`: releases everything a launch held (the process watch, the overlay context, the
 /// deadline, the ledger entry and the registry selection) when the launcher exits. The registry is
-/// cleared quietly, as every op the sidecar starts does: its reply is the sidecar view's own update.
+/// cleared quietly (no change hook), as every op the sidecar starts does: its reply is the sidecar view's
+/// own update. A real clear still writes its one `selection cleared` line through `ctx.log` (261128-acl).
 pub fn end_engine_launch(ctx: &EngineCtx, key: &str) {
     ctx.launch_state.stop_watcher(key);
     ctx.launch_settings.clear_launch_overlay_context(key);
     deadline::cancel(ctx, key, deadline::CancelReason::LauncherExited);
     let bottle = ctx.launch_state.take_ledger_bottle(key);
-    ctx.registry.clear_engine_selection_quiet(key);
+    ctx.registry
+        .clear_engine_selection_quiet(ctx.log.as_deref(), key);
     if let Some(bottle) = bottle {
         ctx.ledger.mark_game_stopped(&bottle, key);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ctx::EnginePaths;
+    use crate::testing::{FixedClock, RecordingLog, RecordingUi, UiEvent};
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_i18n::Catalog;
+    use gamelib_store::host::StoreHost;
+    use gamelib_testutil::FakeHome;
+    use std::path::Path;
+
+    const TITLE: &str = "Baldur's Gate 3 / Director's Cut";
+
+    struct Fixture {
+        ctx: EngineCtx,
+        ui: Arc<RecordingUi>,
+        _home: FakeHome,
+    }
+
+    /// The dialogs.rs fixture, with the shipped English catalog so the real text renders.
+    fn fixture() -> Fixture {
+        let home = FakeHome::new("engine-step-");
+        let root = home.root().to_path_buf();
+        let ui = Arc::new(RecordingUi::new());
+        let locales = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../public/locales");
+        let ctx = EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(FixedClock::new(1_000)),
+            Platform::Mac,
+            EnginePaths {
+                app_folder: root.clone(),
+                user_data: root.clone(),
+                tools_path: root.join("tools"),
+                user_home: root.join("home"),
+                temp: root.join("temp"),
+            },
+            Shutdown::new(),
+        )
+        .with_ui(ui.clone())
+        .with_log(Arc::new(RecordingLog::new()))
+        .with_i18n(Arc::new(Catalog::load(&locales, "en")));
+        Fixture {
+            ctx,
+            ui,
+            _home: home,
+        }
+    }
+
+    fn step(ctx: &EngineCtx) -> Step<'_> {
+        Step {
+            ctx,
+            key: "gog:1".to_string(),
+            title: TITLE,
+            log_lines: Vec::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_refusal_dialog_shows_a_title_with_an_apostrophe_and_a_slash_as_written() {
+        let f = fixture();
+        step(&f.ctx).dialog(
+            RESTORE_FAILED.0,
+            RESTORE_FAILED.1,
+            &[("title", TITLE)],
+            "engine-restore-failed",
+        );
+        let body = "GameLib couldn't finish switching Baldur's Gate 3 / Director's Cut back to CrossOver, so it did not start. Check your connection and try again; GameLib retries the switch on the next launch.";
+        assert_eq!(
+            f.ui.events(),
+            [
+                UiEvent::Notify {
+                    title: TITLE.to_string(),
+                    body: body.to_string(),
+                },
+                UiEvent::RaiseMainWindow,
+                UiEvent::ShowDialog {
+                    title: TITLE.to_string(),
+                    body: body.to_string(),
+                    kind: "MESSAGE".to_string(),
+                    ack_id: "engine:1".to_string(),
+                },
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_refusal_reason_holding_markup_characters_reaches_the_dialog_as_written() {
+        let f = fixture();
+        step(&f.ctx).dialog(
+            BOTTLE_CREATE_FAILED.0,
+            BOTTLE_CREATE_FAILED.1,
+            &[("reason", "mkdir /Volumes/AT&T <Games> \"x\" can't")],
+            "engine-bottle-create-failed",
+        );
+        let want = "GameLib couldn't set up this game's bottle (mkdir /Volumes/AT&T <Games> \"x\" can't), so it did not start. Check the launch log (Settings > Logs).";
+        let bodies: Vec<String> =
+            f.ui.events()
+                .into_iter()
+                .filter_map(|e| match e {
+                    UiEvent::Notify { body, .. } | UiEvent::ShowDialog { body, .. } => Some(body),
+                    _ => None,
+                })
+                .collect();
+        assert_eq!(bodies, [want, want]);
+        for body in &bodies {
+            for entity in ["&#39;", "&#x2F;", "&amp;", "&lt;", "&gt;", "&quot;"] {
+                assert!(!body.contains(entity), "{entity} in {body}");
+            }
+        }
+    }
+
+    /// Which selection and which pre-flight verdict owe the probe's CrossOver server a stop (the fallback twin
+    /// of RF1): a built-in engine over a pre-flight that found CrossOver, and nothing else.
+    #[test]
+    fn the_probes_server_is_owed_a_stop_only_for_a_built_in_engine_over_a_found_crossover() {
+        use crate::engines::NonCrossoverEngine;
+        let engine = || NonCrossoverEngine {
+            wine_bin: "w".into(),
+            wineserver_bin: "s".into(),
+            label: "l".into(),
+            version: "v".into(),
+            dxvk: None,
+        };
+        let crossover = EngineSelection::Crossover {
+            reason: "cx-healthy".into(),
+            crossover_build: None,
+            bin_dir: "/cx/bin".into(),
+        };
+        let pinned = |reason: &str| EngineSelection::Pinned {
+            pin_id: "p".into(),
+            reason: reason.into(),
+            engine: engine(),
+        };
+        let wine_manager = |reason: &str| EngineSelection::WineManager {
+            manager_version: "11.20".into(),
+            reason: reason.into(),
+            engine: engine(),
+        };
+        let healthy = CrossoverPreflight::Healthy {
+            bin_dir: "/cx/bin".into(),
+            build: None,
+            trial_days_remaining: None,
+        };
+        let expired = CrossoverPreflight::Expired {
+            bin_dir: "/cx/bin".into(),
+            build: None,
+            days_ago: 3,
+        };
+        let broken = |inconclusive: bool| CrossoverPreflight::Broken {
+            bin_dir: "/cx/bin".into(),
+            build: None,
+            detail: "d".into(),
+            inconclusive,
+        };
+        let missing = CrossoverPreflight::Missing { detail: "d".into() };
+
+        // The probe ran and CrossOver was found: the three verdicts that carry a bin dir.
+        for (name, selection) in [
+            ("pinned, cx-expired", pinned("cx-expired")),
+            ("pinned, cx-broken", pinned("cx-broken")),
+            ("pinned, cx-inconclusive", pinned("cx-inconclusive")),
+            (
+                "wine-manager, cx-inconclusive",
+                wine_manager("cx-inconclusive"),
+            ),
+        ] {
+            for preflight in [&healthy, &expired, &broken(false), &broken(true)] {
+                assert!(
+                    probe_left_server_for_fallback(&selection, Some(preflight)),
+                    "{name} over {}: the probe's server is owed a stop",
+                    preflight.kind()
+                );
+            }
+        }
+        // No probe ran (an engine override), or no CrossOver was found to run it: nothing to stop.
+        for (name, selection) in [
+            ("pinned, override", pinned("override")),
+            ("pinned, cx-missing", pinned("cx-missing")),
+            ("wine-manager, override", wine_manager("override")),
+        ] {
+            assert!(
+                !probe_left_server_for_fallback(&selection, None),
+                "{name} with no pre-flight"
+            );
+            assert!(
+                !probe_left_server_for_fallback(&selection, Some(&missing)),
+                "{name} over a missing CrossOver"
+            );
+        }
+        // A CrossOver launch is RF1's, whatever the verdict.
+        for preflight in [&healthy, &expired, &broken(false), &missing] {
+            assert!(
+                !probe_left_server_for_fallback(&crossover, Some(preflight)),
+                "a CrossOver selection over {} is not the fallback's stop",
+                preflight.kind()
+            );
+        }
+        assert!(!probe_left_server_for_fallback(&crossover, None));
     }
 }

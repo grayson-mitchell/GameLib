@@ -51,6 +51,41 @@ import type LogWriter from 'backend/logger/targetWriter'
 import { engineKeyFor } from 'backend/enginewine/twin'
 import { launchSettingsFor } from 'backend/launchEngineStep'
 
+/**
+ * An install whose Windows setup did not finish (a post-install program did not start or reported
+ * an error, and the user chose Cancel) is not an installed game. Takes its entry back out of nile's
+ * installed.json, reads the other installed games back (the removal clears the whole in-memory
+ * map), drops the cached install info and refreshes the library. The downloaded files stay on
+ * disk, so Install again runs the setup again (quick 261203-nwx, modelled on GOG's
+ * withdrawInstallAfterSetupFailure).
+ */
+export function withdrawNileInstallAfterSetupFailure(
+  deps: Pick<ManagerDeps, 'libraryManagers' | 'sendFrontendMessage'>,
+  appName: string,
+  title: string,
+  blockingFailures: number
+): { status: 'error'; error: string } {
+  const library = deps.libraryManagers.nile
+  library.removeFromInstalledConfig(appName)
+  library.refreshInstalled()
+  library.installState(appName, false)
+  deps.sendFrontendMessage('refreshLibrary', 'nile')
+  logWarning(
+    [
+      'Amazon setup did not finish for',
+      title,
+      `failedPrograms=${blockingFailures}`,
+      'so it is not marked installed; its downloaded files were left in place'
+    ],
+    LogPrefix.Nile
+  )
+  return {
+    status: 'error',
+    error:
+      'Amazon setup did not finish (a setup program did not start or reported an error)'
+  }
+}
+
 export default class NileGameManager implements Game {
   private readonly id: string
 
@@ -304,18 +339,45 @@ export default class NileGameManager implements Game {
       }
       return { status: 'error', error: res.error }
     }
+    const metadata = this.deps.libraryManagers.nile.getInstallMetadata(this.id)
+
+    if (isWindows) {
+      const { blockingFailures } = await setup(
+        this.deps,
+        this.id,
+        metadata?.path
+      )
+      if (blockingFailures > 0) {
+        return withdrawNileInstallAfterSetupFailure(
+          this.deps,
+          this.id,
+          this.getGameInfo().title ?? this.id,
+          blockingFailures
+        )
+      }
+    }
+
+    // After the setup check, so a withdrawn install is never recorded as installed (90.3-11) and
+    // creates no shortcut. installState also brings the library entry and the stored entry in step.
+    this.deps.libraryManagers.nile.installState(this.id, true)
     void this.addShortcuts().catch((error) =>
       logWarning(
         ['Could not add shortcuts for', this.id, error],
         LogPrefix.Nile
       )
     )
-    this.deps.libraryManagers.nile.installState(this.id, true)
-    const metadata = this.deps.libraryManagers.nile.getInstallMetadata(this.id)
 
-    if (isWindows) {
-      await setup(this.deps, this.id, metadata?.path)
-    }
+    // Diagnostic for 90.3-10 (todo 23): where the installed state goes stale after an install.
+    // The appName and one boolean only, no path or account detail.
+    logInfo(
+      [
+        `install end for ${this.id}: library says installed=${
+          this.deps.libraryManagers.nile.getGameInfo(this.id)?.is_installed ===
+          true
+        }`
+      ],
+      LogPrefix.Nile
+    )
 
     return { status: 'done' }
   }
@@ -378,15 +440,8 @@ export default class NileGameManager implements Game {
       return false
     }
 
-    let exeOverrideFlag: string[] = []
-    if (launchArguments?.type === 'altExe') {
-      exeOverrideFlag = ['--override-exe', launchArguments.executable]
-    } else if (gameSettings.targetExe) {
-      exeOverrideFlag = ['--override-exe', gameSettings.targetExe]
-    }
-
-    // Known-fix launchArgs / exeOverride (quick 261029-mbl). Precedence:
-    // altExe > user targetExe > known-fix exeOverride > default.
+    // nile 1.2.0's launch takes no executable option (quick 261128-r52, r52-D1): its own fuel.json
+    // Main.Command runs. Every source of an override is ignored and logged once.
     const knownFix = await settleKnownFixLaunchOverrides(
       this.id,
       readKnownFixLaunchOverrides(
@@ -396,15 +451,26 @@ export default class NileGameManager implements Game {
         gameInfo.install.install_path
       )
     )
+    const ignoredExeSources: string[] = []
+    if (launchArguments?.type === 'altExe') {
+      ignoredExeSources.push(
+        `the link's alternative executable (${launchArguments.executable})`
+      )
+    }
+    if (gameSettings.targetExe) {
+      ignoredExeSources.push(
+        `the Alternative executable setting (${gameSettings.targetExe})`
+      )
+    }
     if (knownFix.exeOverride) {
-      if (exeOverrideFlag.length) {
-        logInfo(
-          `Known-fix exeOverride for ${this.id} not used, the user's executable setting wins`,
-          LogPrefix.Nile
-        )
-      } else {
-        exeOverrideFlag = ['--override-exe', knownFix.exeOverride]
-      }
+      ignoredExeSources.push(
+        `the known fix's exeOverride (${knownFix.exeOverride})`
+      )
+    }
+    if (ignoredExeSources.length) {
+      void logWriter.logWarning(
+        `Ignoring ${ignoredExeSources.join(' and ')}: nile cannot launch a different executable, so the game's own executable runs`
+      )
     }
 
     let commandEnv = {
@@ -486,7 +552,6 @@ export default class NileGameManager implements Game {
         : ''
 
     const commandParts = nileLaunchCommandParts({
-      exeOverrideFlag,
       wineFlag,
       launchArgumentArgs: launchArgumentsArgs,
       launcherArgs: gameSettings.launcherArgs,

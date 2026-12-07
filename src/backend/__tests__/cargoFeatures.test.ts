@@ -184,7 +184,13 @@ describe('Phase 34.4.2 Plan 13 (operator decision D-A) objc2-app-kit NSGraphicsC
  * gamelib-shortcuts: icns 0.5, the one new crate of the phase (the macOS .icns writer, D-13; default features off so no
  * JPEG 2000 decoder is linked; research Package Legitimacy Audit verdict OK). Its only dependency,
  * byteorder, was already locked, as were reqwest, rustls, url, percent-encoding, regex, jiff,
- * crc32fast, image, tokio, serde and serde_json), and by Phase 91-02 (gamelib-legendary and
+ * crc32fast, image, tokio, serde and serde_json), and by Phase 94-23 (44da86af6: gamelib-humble's
+ * reqwest gains its `gzip`, `brotli` and `deflate` decode features, because Humble's real
+ * session-status, library-page and chunk responses are compressed. That adds async-compression,
+ * compression-codecs and compression-core, the decoder glue published by the async-compression
+ * maintainers that reqwest's decode features have pulled in since 0.12; brotli, flate2 and their
+ * own dependencies were already locked. Accepted at the Phase 94 regression gate, operator
+ * decision 2026-12-07), and by Phase 91-02 (gamelib-legendary and
  * gamelib-legendary-cli alone: tokio, serde, serde_json and tempfile were already locked, so no
  * third-party name enters the tree).
  */
@@ -214,7 +220,7 @@ function extractLockfileCrateNames(source: string): string[] {
 const EXPECTED_LOCKFILE_CRATE_NAMES = [
   "adler2", "aes", "aho-corasick", "alloc-no-stdlib", "alloc-stdlib", "android_system_properties",
   "another-steam-totp", "anyhow", "arbitrary", "arboard", "array-init", "async-broadcast",
-  "async-channel", "async-executor", "async-io", "async-lock", "async-process", "async-recursion",
+  "async-channel", "async-compression", "async-executor", "async-io", "async-lock", "async-process", "async-recursion",
   "async-signal", "async-stream", "async-stream-impl", "async-task", "async-trait", "atk",
   "atk-sys", "atomic-waker", "autocfg", "aws-lc-rs", "aws-lc-sys", "base64",
   "base64ct", "binrw", "binrw_derive", "bit-set", "bit-vec", "bitflags",
@@ -223,7 +229,7 @@ const EXPECTED_LOCKFILE_CRATE_NAMES = [
   "bytes", "cairo-rs", "cairo-sys-rs", "camino", "cargo-platform", "cargo_metadata",
   "cargo_toml", "cbc", "cc", "cesu8", "cfb", "cfg-expr",
   "cfg-if", "cfg_aliases", "chacha20", "chrono", "cipher", "clipboard-win",
-  "cmake", "combine", "concurrent-queue", "const-oid", "const-random", "const-random-macro",
+  "cmake", "combine", "compression-codecs", "compression-core", "concurrent-queue", "const-oid", "const-random", "const-random-macro",
   "cookie", "core-foundation", "core-foundation-sys", "core-graphics", "core-graphics-types", "cpubits",
   "cpufeatures", "crc", "crc-catalog", "crc32fast", "crossbeam-channel", "crossbeam-utils",
   "crunchy", "crypto-common", "cssparser", "cssparser-macros", "ctor", "ctor-proc-macro",
@@ -239,7 +245,7 @@ const EXPECTED_LOCKFILE_CRATE_NAMES = [
   "foreign-types-macros", "foreign-types-shared", "form_urlencoded", "fs_extra", "futures-channel", "futures-core",
   "futures-executor", "futures-io", "futures-lite", "futures-macro", "futures-sink", "futures-task",
   "futures-util", "gamelib-core", "gamelib-depot", "gamelib-depot-cli", "gamelib-engine", "gamelib-engine-cli", "gamelib-humble", "gamelib-i18n", "gamelib-info", "gamelib-info-cli", "gamelib-knownfix", "gamelib-knownfix-cli", "gamelib-launch", "gamelib-launch-cli", "gamelib-legendary", "gamelib-legendary-cli", "gamelib-log", "gamelib-proc", "gamelib-safety", "gamelib-scan", "gamelib-scan-cli", "gamelib-shell", "gamelib-shortcuts",
-  "gamelib-steamcm", "gamelib-steamcm-cli", "gamelib-steamfiles", "gamelib-steamfiles-cli", "gamelib-steampoll", "gamelib-steampoll-cli", "gamelib-store", "gamelib-store-cli", "gamelib-testutil", "gamelib-wine", "gamelib-wine-cli", "gdk", "gdk-pixbuf",
+  "gamelib-steamcm", "gamelib-steamcm-cli", "gamelib-steamfiles", "gamelib-steamfiles-cli", "gamelib-steaminstall", "gamelib-steamlaunch", "gamelib-steamlib", "gamelib-steampoll", "gamelib-steampoll-cli", "gamelib-steamsvc", "gamelib-store", "gamelib-store-cli", "gamelib-testutil", "gamelib-wine", "gamelib-wine-cli", "gdk", "gdk-pixbuf",
   "gdk-pixbuf-sys", "gdk-sys", "gdkwayland-sys", "gdkx11", "gdkx11-sys", "generic-array",
   "gethostname", "getrandom", "gilrs", "gilrs-core", "gio", "gio-sys",
   "glib", "glib-macros", "glib-sys", "glob", "gobject-sys", "gtk",
@@ -344,5 +350,106 @@ describe('Cargo.lock crate-name set pin (AR-34.1-07 / FOLLOW-UP-1, GAP-3)', () =
       expect(actual).toContain(crate)
       expect(EXPECTED_LOCKFILE_CRATE_NAMES).toContain(crate)
     }
+  })
+})
+
+/**
+ * Quick 261204-djh: on Linux, rfd's GTK3 backend shows a native message box's description through
+ * `gtk_message_dialog_format_secondary_text`. rfd 0.16.0 and 0.17.0 to 0.17.2 pass the description
+ * to it AS the printf format, so a `%` in a game title, wine name or error string reads an argument
+ * that was never passed (garbage text, a crash on `%s`, a memory write on `%n`). 0.16.1 and 0.18.0
+ * pass `"%s"` first (read from each release's `src/backend/gtk3/message_dialog.rs`).
+ *
+ * tauri-plugin-dialog 2.8.x requires `rfd ^0.17`, so a plugin upgrade can bring the bug back with
+ * no compile error once the direct dependency is bumped to match. These tests fail on any Cargo.lock
+ * rfd entry, or a Cargo.toml floor, that is a release without the fix. Versions after 0.18 are
+ * assumed to keep it, which upstream master carries.
+ */
+function rfdGtkDescriptionIsNotAFormat(version: string): boolean {
+  const bare = version.trim().replace(/^[\^=]/, '')
+  const parts = bare.split('.')
+  if (
+    parts.length < 2 ||
+    parts.length > 3 ||
+    !parts.every((p) => /^\d+$/.test(p))
+  ) {
+    throw new Error(`Cannot parse rfd version or requirement: "${version}"`)
+  }
+  const [major, minor, patch] = parts.map(Number)
+  if (major === undefined || minor === undefined) {
+    throw new Error(`Cannot parse rfd version or requirement: "${version}"`)
+  }
+  if (major >= 1) return true
+  if (minor >= 18) return true
+  return minor === 16 && patch !== undefined && patch >= 1
+}
+
+/** Every `version = "..."` of a `[[package]]` entry named exactly `name` in Cargo.lock. */
+function extractLockfilePackageVersions(
+  source: string,
+  name: string
+): string[] {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const pattern = new RegExp(
+    `^name = "${escaped}"\\r?\\nversion = "([^"]+)"$`,
+    'gm'
+  )
+  return Array.from(source.matchAll(pattern), (match) =>
+    defined(match[1], `${name} version`)
+  )
+}
+
+function extractRfdVersionRequirement(source: string): string {
+  const lineMatch = source.match(/^rfd\s*=\s*\{[^}]*\}/m)
+  if (!lineMatch) {
+    throw new Error('No `rfd = { ... }` dependency line found in Cargo.toml')
+  }
+  const versionMatch = lineMatch[0].match(/version\s*=\s*"([^"]+)"/)
+  if (!versionMatch) {
+    throw new Error('No `version = "..."` found on the rfd dependency line')
+  }
+  return defined(versionMatch[1], 'rfd version requirement')
+}
+
+describe('quick 261204-djh rfd GTK3 message description is shown as given, not read as a printf format', () => {
+  test.each([
+    ['0.16.1', true],
+    ['0.16.9', true],
+    ['0.18.0', true],
+    ['0.19.0', true],
+    ['^0.16.1', true],
+    ['0.16.0', false],
+    ['0.17.0', false],
+    ['0.17.2', false],
+    ['0.15.3', false],
+    ['0.16', false]
+  ])(
+    'rfd %s is accepted as passing the description through "%%s": %s',
+    (version, fixed) => {
+      expect(rfdGtkDescriptionIsNotAFormat(version)).toBe(fixed)
+    }
+  )
+
+  test('a garbled version requirement throws instead of passing', () => {
+    expect(() => rfdGtkDescriptionIsNotAFormat('0.x.1')).toThrow()
+  })
+
+  test('every rfd entry in Cargo.lock is a release whose GTK3 backend passes "%s" first', () => {
+    const versions = extractLockfilePackageVersions(loadCargoLock(), 'rfd')
+    expect(versions.length).toBeGreaterThan(0)
+    const unfixed = versions.filter((v) => !rfdGtkDescriptionIsNotAFormat(v))
+    if (unfixed.length > 0) {
+      throw new Error(
+        `Cargo.lock resolves rfd to ${unfixed.join(', ')}, whose GTK3 backend reads a message ` +
+          'box description as a printf format. Keep rfd on a release that passes "%s" first ' +
+          '(0.16.1+ within 0.16, or 0.18+). See ' +
+          '.planning/todos/completed/2026-12-04-rfd-gtk-message-text-is-a-printf-format.md'
+      )
+    }
+  })
+
+  test('the Cargo.toml rfd floor is a release whose GTK3 backend passes "%s" first', () => {
+    const requirement = extractRfdVersionRequirement(loadCargoToml())
+    expect(rfdGtkDescriptionIsNotAFormat(requirement)).toBe(true)
   })
 })

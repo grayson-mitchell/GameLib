@@ -1,0 +1,66 @@
+{
+  "family": "errors",
+  "case": "errors--classify-verify-failed",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "SHA1 mismatch for bin/game.bin"
+      },
+      "result": {
+        "key": "steam.download.error.verifyFailed",
+        "default": "A downloaded file failed verification.",
+        "params": null,
+        "rendered": "steam.download.error.verifyFailed",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.verifyFailed",
+        "message": "steam.download.error.verifyFailed"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "string",
+        "text": "sha1 MISMATCH"
+      },
+      "result": {
+        "key": "steam.download.error.verifyFailed",
+        "default": "A downloaded file failed verification.",
+        "params": null,
+        "rendered": "steam.download.error.verifyFailed",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.verifyFailed",
+        "message": "steam.download.error.verifyFailed"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

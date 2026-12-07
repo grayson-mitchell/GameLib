@@ -1,0 +1,66 @@
+{
+  "family": "session",
+  "case": "session--ensure-connected-open",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "isLoggedIn": true,
+      "__internal__": {
+        "gamelib": {
+          "schemaVersion": 1
+        }
+      },
+      "userData": {
+        "username": "synthetic-user",
+        "steamId": "76561190000000001"
+      },
+      "credentialsMissing": true
+    },
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "ensureConnected",
+      "input": {},
+      "result": {
+        "connected": true
+      },
+      "rust": [
+        {
+          "channel": "steamcm_session_status",
+          "args": [],
+          "leg": "main",
+          "reply": {
+            "connected": true
+          }
+        },
+        {
+          "channel": "steamcm_session_ensure_connected",
+          "args": [],
+          "leg": "main",
+          "reply": {
+            "connected": true
+          }
+        }
+      ],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": {
+        "isLoggedIn": true,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "userData": {
+          "username": "synthetic-user",
+          "steamId": "76561190000000001"
+        }
+      },
+      "atMs": 0
+    }
+  ]
+}

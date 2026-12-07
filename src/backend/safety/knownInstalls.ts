@@ -6,7 +6,10 @@
  *
  * Per-store source of the path (pinned in knownInstalls.test.ts): legendary, gog, nile and steam
  * carry `install.install_path`; a sideloaded game carries only `install.executable`, so its folder
- * is `dirname(executable)` (the same folder `SideloadGame.uninstall` removes).
+ * is `dirname(executable)` (the same folder `SideloadGame.uninstall` removes). GOG's entries
+ * carry it because `GOGLibraryManager.getListOfGames` applies the installed.json overlay to
+ * entries the library store persists without install data, pinned against the real manager in
+ * `storeManagers/gog/__tests__/library.test.ts` (quick 261128-r50).
  *
  * IN-04: Steam's native installer writes into `steamapps/common/<installdir>` long before the
  * entry is `is_installed`, so an in-progress (or cancelled, or crashed) native install also counts:

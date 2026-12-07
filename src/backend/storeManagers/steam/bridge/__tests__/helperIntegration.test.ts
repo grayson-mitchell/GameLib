@@ -3100,5 +3100,142 @@ describeDarwinOnly(
         }, 40000)
       })
     })
+
+    // Debug helper-orphan-on-parent-kill. Every teardown this suite (and the backend) has --
+    // child.kill(), registry.shutdownAll(), the registry's process 'exit' listener -- runs
+    // inside the spawning process, so a parent killed by a bare SIGTERM/SIGKILL used to leave
+    // its helper reparented to launchd and listening forever (stdin is never read, and
+    // spawns use stdin 'ignore'). The helper now watches its parent itself (kqueue
+    // EVFILT_PROC / NOTE_EXIT, getppid() at start). The parent here is a throwaway `sh`
+    // between jest and the helper, so killing it never touches the test runner.
+    describe('parent death ends the helper (debug helper-orphan-on-parent-kill)', () => {
+      const isAlive = (pid: number) => {
+        try {
+          process.kill(pid, 0)
+          return true
+        } catch {
+          return false
+        }
+      }
+
+      const waitUntil = async (
+        predicate: () => boolean,
+        timeoutMs: number
+      ): Promise<boolean> => {
+        const deadline = Date.now() + timeoutMs
+        while (Date.now() < deadline) {
+          if (predicate()) return true
+          await new Promise((r) => setTimeout(r, 50))
+        }
+        return predicate()
+      }
+
+      const readStderr = (stageDir: string) => {
+        try {
+          return readFileSync(join(stageDir, 'stderr.log'), 'utf-8')
+        } catch {
+          return ''
+        }
+      }
+
+      // Runs `script` under `sh -c` with the compiled helper's path and argv as "$0" "$@",
+      // and returns what it printed on its first line (the pids it chose to report).
+      const runShell = async (script: string, stageDir: string) => {
+        const shell = spawn(
+          '/bin/sh',
+          [
+            '-c',
+            script,
+            compiledHelperPath,
+            '--appid',
+            AVERNUM_APP_ID,
+            '--port',
+            '0'
+          ],
+          {
+            cwd: stageDir,
+            stdio: ['ignore', 'pipe', 'ignore'],
+            env: authedEnv()
+          }
+        )
+        const line = await new Promise<string>((resolvePromise, reject) => {
+          let out = ''
+          const timeout = setTimeout(
+            () => reject(new Error(`shell reported no pids -- out: ${out}`)),
+            5000
+          )
+          shell.stdout?.on('data', (data: Buffer) => {
+            out += data.toString()
+            if (out.includes('\n')) {
+              clearTimeout(timeout)
+              resolvePromise(out.trim())
+            }
+          })
+        })
+        shell.stdout?.destroy()
+        return { shell, line }
+      }
+
+      test('SIGKILL of the spawning process ends a serving helper', async () => {
+        const stageDir = mkdtempSync(join(profile.root, 'parent-death-'))
+        // The helper's stderr goes to a file so the test can see it reach READY without holding
+        // a pipe open; sh prints "<its own pid> <the helper's pid>" and then waits on it.
+        const { shell, line } = await runShell(
+          '"$0" "$@" >/dev/null 2>stderr.log & echo "$$ $!"; wait',
+          stageDir
+        )
+        const [shellPid, helperPid] = line.split(' ').map(Number) as [
+          number,
+          number
+        ]
+        try {
+          expect(shellPid).toBe(shell.pid)
+          expect(
+            await waitUntil(() => /READY /.test(readStderr(stageDir)), 8000)
+          ).toBe(true)
+          expect(isAlive(helperPid)).toBe(true)
+          // The helper really is the shell's child, so the kill below is what orphans it.
+          expect(
+            execFileSync('ps', ['-o', 'ppid=', '-p', String(helperPid)], {
+              env: profile.childEnv(),
+              encoding: 'utf-8'
+            }).trim()
+          ).toBe(String(shellPid))
+
+          process.kill(shellPid, 'SIGKILL')
+
+          expect(await waitUntil(() => !isAlive(helperPid), 5000)).toBe(true)
+          expect(readStderr(stageDir)).toContain(
+            `PARENT parent pid=${shellPid} is gone`
+          )
+        } finally {
+          // A failing assertion must not itself leak the orphan this test is about.
+          if (isAlive(helperPid)) process.kill(helperPid, 'SIGKILL')
+          if (isAlive(shellPid)) process.kill(shellPid, 'SIGKILL')
+        }
+      }, 20000)
+
+      test('a helper started already reparented to launchd (ppid 1) exits before it serves', async () => {
+        const stageDir = mkdtempSync(join(profile.root, 'parent-gone-'))
+        // The outer sh exits at once; the background subshell is reparented to launchd and
+        // only then exec()s the helper, so the helper is born with ppid 1.
+        const { line } = await runShell(
+          '( sleep 1; exec "$0" "$@" >/dev/null 2>stderr.log ) & echo "$!"',
+          stageDir
+        )
+        const helperPid = Number(line)
+        try {
+          expect(
+            await waitUntil(() => readStderr(stageDir).includes('PARENT'), 8000)
+          ).toBe(true)
+          expect(await waitUntil(() => !isAlive(helperPid), 5000)).toBe(true)
+          const stderr = readStderr(stageDir)
+          expect(stderr).toContain('PARENT parent pid=1 is gone')
+          expect(stderr).not.toMatch(/LISTEN |READY /)
+        } finally {
+          if (isAlive(helperPid)) process.kill(helperPid, 'SIGKILL')
+        }
+      }, 20000)
+    })
   }
 )

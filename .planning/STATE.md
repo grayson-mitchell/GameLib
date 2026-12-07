@@ -2,30 +2,30 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: 91
-current_phase_name: Epic (legendary) runner
+current_phase: "90.4"
+current_phase_name: Steam redundant-work and consistency tidy-up
 status: executing
-stopped_at: Completed 91-24-PLAN.md (G-91-1 closed, rust-test.yml run 47884680847 green on three OSes)
-last_updated: "2026-12-07T17:28:38.244Z"
+stopped_at: Completed 90.4-02-PLAN.md
+last_updated: "2026-12-07T17:59:11.011Z"
 last_activity: 2026-12-08
-last_activity_desc: Phase 91 execution started
-state_head: c8fb79ceb19b773c6e60603dc1119fe4ee417d6e
+last_activity_desc: Phase 90.4 execution started
+state_head: 462c10d922261354b8634d7d53a1db1e2df3da80
 progress:
-  total_phases: 27
+  total_phases: 28
   completed_phases: 23
-  total_plans: 347
+  total_plans: 457
   completed_plans: 531
-  percent: 85
+  percent: 82
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-11-25)
+See: .planning/PROJECT.md (updated 2026-11-29)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 91 — Epic (legendary) runner
+**Current focus:** Phase 90.4 — Steam redundant-work and consistency tidy-up
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,11 +76,11 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 
 ## Current Position
 
-Phase: 91 (Epic (legendary) runner) — gap closure done, human UAT owed (tests 1 and 5)
-Plan: 24 of 24
-Status: G-91-1 closed on CI (run 47884680847, three OSes green); UAT test 1 waits on the signed 91.1 build, test 5 on a Windows host
-Last activity: 2026-12-08 — Phase 91 execution started
-Progress: [████████████████░░░░] 204/257 plans ([█████████░] 85%)
+Phase: 90.4 (Steam redundant-work and consistency tidy-up) — EXECUTING
+Plan: 3 of 8
+Status: Ready to execute
+Last activity: 2026-12-08 — Phase 90.4 execution started
+Progress: [███████████████████░] 334/344 plans ([████████░░] 82%)
 
 ## Native-Install Arc Phase Map (21–25)
 
@@ -598,29 +598,136 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 88.3 P19 | 25min | 2 tasks | 19 files |
 | Phase 88.3 P20 | ~40min | 2 tasks | 12 files |
 | Phase 88.3 P21 | ~3h (CI and release waits) | 3 tasks | 5 files |
-| Phase 91 P01 | 5 min | 2 tasks | 2 files |
-| Phase 91 P02 | 25 min | 2 tasks | 15 files |
-| Phase 91 P03 | 40 min | 2 tasks | 49 files |
-| Phase 91 P05 | 14 min | 2 tasks | 8 files |
-| Phase 91 P04 | 45 min | 2 tasks | 51 files |
-| Phase 91 P07 | 25 min | 2 tasks | 62 files |
-| Phase 91 P08 | 55 min | 3 tasks | 276 files |
-| Phase 91 P09 | 18 min | 3 tasks | 108 files |
-| Phase 91 P10 | 40 min | 3 tasks | 158 files |
-| Phase 91 P11 | 105 min | 3 tasks | 27 files |
-| Phase 91 P12 | 150 min | 2 tasks | 24 files |
-| Phase 91 P13 | 90 min | 3 tasks | 18 files |
-| Phase 91 P14 | 11min | 3 tasks | 22 files |
-| Phase 91 P15 | 13 min | 2 tasks | 21 files |
-| Phase 91 P19 | 17min | 3 tasks | 20 files |
-| Phase 91 P16 | 17 min | 2 tasks | 16 files |
-| Phase 91 P20 | 35 min | 3 tasks | 11 files |
-| Phase 91 P17 | about 10 min | 2 tasks | 16 files |
-| Phase 91 P18 | 25 min | 2 tasks | 9 files |
-| Phase 91 P21 | 12 min | 2 tasks | 8 files |
-| Phase 91 P22 | 5min | 2 tasks | 3 files |
-| Phase 91 P23 | 40 min | 3 tasks | 9 files |
-| Phase 91 P24 | 37min | 3 tasks | 2 files |
+| Phase 88.3 P22 | ~95min live run + scoring | 3 tasks | 6 files |
+| Phase 89 P01 | 35 min | 2 tasks | 68 files |
+| Phase 89 P02 | 20 min | 2 tasks | 10 files |
+| Phase 89 P03 | 25 min | 2 tasks | 35 files |
+| Phase 89 P04 | 50 min | 3 tasks | 4 files |
+| Phase 89 P05 | 25 min | 3 tasks | 47 files |
+| Phase 89 P06 | 50 min | 3 tasks | 101 files |
+| Phase 89 P07 | 70 min | 3 tasks | 17 files |
+| Phase 89 P08 | 20 min | 3 tasks | 17 files |
+| Phase 89 P09 | 45 min | 3 tasks | 14 files |
+| Phase 89 P10 | 35 min | 3 tasks | 11 files |
+| Phase 89 P11 | 80 min | 3 tasks | 12 files |
+| Phase 89 P12 | 60 min | 3 tasks | 20 files |
+| Phase 89 P13 | 40min | 3 tasks | 9 files |
+| Phase 89 P14 | not recorded | 3 tasks | 41 files |
+| Phase 89 P15 | 60 min | 3 tasks | 25 files |
+| Phase 89 P16 | 50 min | 3 tasks | 25 files |
+| Phase 89 P17 | 3 h | 3 tasks | 22 files |
+| Phase 89 P18 | 2 h | 3 tasks | 24 files |
+| Phase 89 P19 | 120 min | 3 tasks | 33 files |
+| Phase 89 P20 | 25 min | 3 tasks | 49 files |
+| Phase 89 P21 | 90min | 3 tasks | 21 files |
+| Phase 90 P01 | 25 min | 3 tasks | 85 files |
+| Phase 90 P02 | 21min | 3 tasks | 25 files |
+| Phase 90 P03 | 5min | 3 tasks | 4 files |
+| Phase 90 P04 | 9 min | 3 tasks | 63 files |
+| Phase 90 P05 | 10 min | 3 tasks | 51 files |
+| Phase 90 P06 | 13min | 3 tasks | 69 files |
+| Phase 90 P07 | 20 min | 3 tasks | 11 files |
+| Phase 90 P08 | 19 min | 3 tasks | 11 files |
+| Phase 90 P09 | 14min | 2 tasks | 2 files |
+| Phase 90 P10 | 19min | 3 tasks | 7 files |
+| Phase 90 P11 | 21min | 3 tasks | 12 files |
+| Phase 90 P12 | 13min | 2 tasks | 4 files |
+| Phase 90 P13 | 100 min | 3 tasks | 9 files |
+| Phase 90 P14 | 32 min | 3 tasks | 16 files |
+| Phase 90 P15 | 25min | 3 tasks | 24 files |
+| Phase 90 P16 | 12 min | 3 tasks | 9 files |
+| Phase 90 P17 | 23 min | 3 tasks | 79 files |
+| Phase 90 P18 | 20 min | 3 tasks | 46 files |
+| Phase 90 P19 | 31min | 3 tasks | 58 files |
+| Phase 90.1 P01 | 11 min | 3 tasks | 94 files |
+| Phase 90.1 P02 | 20min | 3 tasks | 41 files |
+| Phase 90.1 P03 | 9 min | 3 tasks | 20 files |
+| Phase 90.1 P04 | 13min | 3 tasks | 56 files |
+| Phase 90.1 P05 | 16min | 3 tasks | 67 files |
+| Phase 90.1 P06 | 11min | 3 tasks | 103 files |
+| Phase 90.1 P07 | 12min | 3 tasks | 81 files |
+| Phase 90.1 P08 | 15 min | 3 tasks | 73 files |
+| Phase 90.1 P09 | 18 min | 3 tasks | 14 files |
+| Phase 90.1 P10 | 21min | 3 tasks | 3 files |
+| Phase 90.1 P11 | 15min | 3 tasks | 10 files |
+| Phase 90.1 P12 | 18min | 3 tasks | 12 files |
+| Phase 90.1 P13 | 18min | 3 tasks | 9 files |
+| Phase 90.1 P14 | 19 min | 3 tasks | 6 files |
+| Phase 90.1 P15 | 1h 23m | 3 tasks | 7 files |
+| Phase 90.1 P16 | 1h 30m | 3 tasks | 9 files |
+| Phase 90.1 P17 | 42min | 3 tasks | 14 files |
+| Phase 90.1 P18 | 69 min | 3 tasks | 9 files |
+| Phase 90.1 P19 | 35min | 3 tasks | 14 files |
+| Phase 90.1 P20 | 16min | 3 tasks | 17 files |
+| Phase 90.1 P21 | 13min | 3 tasks | 5 files |
+| Phase 90.1 P22 | 31min | 3 tasks | 31 files |
+| Phase 90.1 P23 | 24min | 3 tasks | 29 files |
+| Phase 90.1 P24 | 22min | 3 tasks | 25 files |
+| Phase 90.1 P25 | 31min | 3 tasks | 23 files |
+| Phase 90.1 P26 | 34min | 3 tasks | 144 files |
+| Phase 90.1 P27 | 11min | 3 tasks | 13 files |
+| Phase 90.2 P01 | 13min | 3 tasks | 111 files |
+| Phase 90.2 P02 | 7min | 2 tasks | 57 files |
+| Phase 90.2 P03 | 10min | 2 tasks | 82 files |
+| Phase 90.2 P04 | 11min | 2 tasks | 88 files |
+| Phase 90.2 P05 | 27min | 3 tasks | 28 files |
+| Phase 90.2 P06 | 32min | 2 tasks | 6 files |
+| Phase 90.2 P07 | 27min | 3 tasks | 23 files |
+| Phase 90.2 P08 | 6 min | 2 tasks | 4 files |
+| Phase 90.2 P09 | 11min | 2 tasks | 3 files |
+| Phase 90.2 P11 | 20min | 3 tasks | 5 files |
+| Phase 90.2 P12 | 16min | 3 tasks | 3 files |
+| Phase 90.2 P13 | 15min | 3 tasks | 3 files |
+| Phase 90.2 P14 | 13 min | 3 tasks | 5 files |
+| Phase 90.2 P10 | 18 min | 2 tasks | 4 files |
+| Phase 90.2 P15 | 63 min | 3 tasks | 4 files |
+| Phase 90.2 P16 | 22 min | 3 tasks | 25 files |
+| Phase 90.2 P17 | 34min | 3 tasks | 4 files |
+| Phase 90.2 P18 | 23min | 3 tasks | 27 files |
+| Phase 90.2 P19 | 11min | 2 tasks | 10 files |
+| Phase 90.2 P20 | 30min | 3 tasks | 14 files |
+| Phase 90.2 P21 | 35 min | 3 tasks | 32 files |
+| Phase 90.2 P22 | ~3h | 3 tasks | 23 files |
+| Phase 90.2 P23 | 19 min | 3 tasks | 22 files |
+| Phase 90.2 P24 | 31min | 3 tasks | 24 files |
+| Phase 90.2 P25 | 50min | 3 tasks | 153 files |
+| Phase 90.2 P26 | 38min | 3 tasks | 17 files |
+| Phase 90.2 P27 | 109min | 3 tasks | 65 files |
+| Phase 90.2 P28 | 10h 59m | 3 tasks | 6 files |
+| Phase 90.2 P29 | 8h 43m | 3 tasks | 8 files |
+| Phase 90.2 P30 | 10 min | 2 tasks | 2 files |
+| Phase 90.2 P31 | 55min | 2 tasks | 3 files |
+| Phase 90.2 P34 | 65min | 2 tasks | 12 files |
+| Phase 90.2 P35 | 40min | 2 tasks | 4 files |
+| Phase 90.2 P40 | 25min | 2 tasks | 2 files |
+| Phase 90.2 P41 | 25min | 2 tasks | 3 files |
+| Phase 90.2 P32 | 75min | 2 tasks | 4 files |
+| Phase 90.2 P33 | 55min | 2 tasks | 2 files |
+| Phase 90.2 P36 | ~2h | 2 tasks | 9 files |
+| Phase 90.2 P37 | 75min | 2 tasks | 6 files |
+| Phase 90.2 P38 | about 4h | 3 tasks | 10 files |
+| Phase 90.2 P39 | 2h | 3 tasks | 9 files |
+| Phase 90.3 P01 | 40min | 3 tasks | 14 files |
+| Phase 90.3 P02 | 25min | 3 tasks | 14 files |
+| Phase 90.3 P03 | 30min | 2 tasks | 6 files |
+| Phase 90.3 P04 | 40min | 3 tasks | 13 files |
+| Phase 90.3 P05 | 25min | 2 tasks | 9 files |
+| Phase 90.3 P06 | 60min | 3 tasks | 15 files |
+| Phase 90.3 P07 | 20min | 2 tasks | 9 files |
+| Phase 90.3 P08 | 70min | 2 tasks | 3 files |
+| Phase 90.3 P09 | 21 min | 2 tasks | 5 files |
+| Phase 94 P23 | 180min | 3 tasks | 14 files |
+| Phase 94 P25 | 190min | 3 tasks | 10 files |
+| Phase 94 P26 | 150min | 3 tasks | 16 files |
+| Phase 94 P27 | 46min | 3 tasks | 13 files |
+| Phase 94 P28 | 75min | 2 tasks | 9 files |
+| Phase 94 P33 | 66 min | 3 tasks | 6 files |
+| Phase 94 P34 | 40min | 2 tasks | 8 files |
+| Phase 94 P35 | 15min | 1 tasks | 3 files |
+| Phase 94 P36 | ~1h40m (resume) | 3 tasks | 2 files |
+| Phase 94 P37 | 1 session | 3 tasks | 5 files |
+| Phase 90.4 P01 | 35min | 3 tasks | 22 files |
+| Phase 90.4 P02 | 45 min | 2 tasks | 19 files |
 
 ## Accumulated Context
 
@@ -677,6 +784,7 @@ Entries for phases before 44 live in STATE-HISTORY.md § Roadmap Evolution archi
 Decisions are logged in PROJECT.md Key Decisions table.
 Recent decisions affecting current work:
 - [Phase 88] Known-fixes ported to Rust behind TS-recorded goldens; sidecar reaches them through rustInvoke shims with settle helpers (a rejected call never fails a launch); 88.1–88.3 reuse the launchOracle harness and 88-VALIDATION.md
+
 Decisions for Phase 47 and earlier, pre-October quick tasks and untagged entries live in STATE-HISTORY.md § Decisions archive (2026-10-15).
 Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 2026-10-16) live in STATE-HISTORY.md § Decisions archive, Phases 48–49 (moved 2026-10-18).
 
@@ -1372,44 +1480,274 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 88.3]: 88.3-19: launch_script_run sidecar channel retired end to end; the crate op stays for the goldens. Channel pins 224 -> 223.
 - [Phase 88.3]: 88.3-20: windowsExeNameFromCommand is a twin in launchrust/raise.ts (deletedBy 96), pinned by golden/window_raise name vectors; settleLaunchStatus is scheduled for 98 with launchRun
 - [Phase 88.3]: 88.3-21: pushed head P' 703112588 (origin/main merged onto P in a separate worktree, one clippy-ratchet fix); three-OS CI green (rust-test.yml run 46124286666, attempt 2 after two non-88.3 timing flakes); signed Phase 88 build v0.14.0 (release-tauri.yml run 46127186829, release/v0.14.0 at 3c74ced18) has designated requirement 68d712d0... equal to 0.13.2's, Gate (88.3): pending; local main not integrated with origin (diverged)
-- [Phase 91]: 91-01: Epic gate preflight never copies user.json (Epic tokens); only presence, size and mtime are recorded
-- [Phase 91]: 91-01: gate contract adds N4 (slow title for the kill -9) and N5 (pending-update title) after the reachability review
-- [Phase 91]: 91-02: test-only dispatch ops (legendary_test_echo, legendary_test_panic) are gated on the testing feature, never in OPS or CLI_ONLY_OPS
-- [Phase 91]: 91-03: capture title is Our Free World Demo (a65a0afe57db4cd1ae1d3f38e5c536a2, Windows build, 145 MB); no owned base game has a real Mac build under 1 GiB
-- [Phase 91]: 91-03: the capture tool carries a refreshed user.json forward in memory only; list-network-down stays synthetic and owed (91-HUMAN-UAT item 5)
-- [Phase 91]: 91-05: major_outage and the literal major are offline (D-27), as the delta epic-status-major-outage-is-offline; the Epic status replay lives in tests/utils_pieces.rs, not golden_launch.rs; the live response holds no outage so major_outage rests on the documented Statuspage enum
-- [Phase 91]: 91-04: lifecycle captured in one scratch profile; aborted install runs after the final uninstall; launch dry-run uses --wine /usr/bin/true to reach the auth parameters; EOS mutations stay synthetic
-- [Phase 91]: 91-07: golden/progress records each piece's text with the events it caused, so the Rust replay needs no fragmentation code; a split-mid-line piece loses the value (0 emits) and is kept as recorded (D-20)
-- [Phase 91]: 91-08: library seeds are synthetic config trees built by the test and checked byte for byte in compare mode; the manifest-less `info` retry runs four times, not three (D-20); the staleness cases have short ids because the first title's slug is 309 characters
-- [Phase 91]: 91-09: the MemoryError retry is dead code on a non-zero exit (the runner replaces stderr), recorded over a synthetic exit-0 copy and the committed exit-1 transcript; the Windows manifests folder is probed by a recorded spy, never created; the robocopy exit code is read inverted and kept as recorded (D-20)
-- [Phase 91]: 91-10: the Fortnite sandbox `fn` is the live GraphQL and store-content title because the capture title's namespace is not committed anywhere and an ad-hoc catalog search was refused by the permission classifier; the enabled probe is a per-chunk substring test (one chunk with `Overlay enabled: No` and a `Yes` elsewhere reads true); `getGameSdl` rejects `application/json; charset=utf-8` (D-20)
-- [Phase 91]: 91-11: the progress parser takes the manifest total as an f64 with NaN for undefined, and a negative percent leaves bytes and eta stuck at their first match so a mismatched total (the EOS overlay's) keeps it silent for a whole run (D-20); a golden's input is read in file order because serde_json sorts Value keys here; the dialog texts stay renderer side, so golden/classify's dialog case pins only the kind vocabulary
-- [Phase 91]: 91-12: the library readers keep legendary's JSON as ordered Json and build the LegendaryGameInfo in the TS key order (the state is compared as ordered JSON); the TS LegendaryAppName is a bare string, so an app name with a separator or NUL is bad-args and a DLC name that climbs out of metadata/ is not read; legendary_launch_options answers install-info-not-cached until 91-13 adds the runner path; the thrown JS errors share the legendary-log-fixed-text delta with the log lines
-- [Phase 91]: legendary_get_install_info, legendary_refresh and legendary_list_updateable answer the TS thrown chain with the JS engine leaf as a fixed category (invalid-json, unexpected-shape); a log line names a file, never a path
-- [Phase 91]: Every legendary run goes through the LegendaryRunner seam over call_runner; run_legendary shortens the binary path to its file name in a failed run's text, and legendary_get_install_info refuses a leading-dash app name
-- [Phase 91]: The run-ends-and-no-orphan shutdown test is its own binary (the process-wide token cannot be reset); legendary_launch_options still answers install-info-not-cached
-- [Phase 91]: 91-14: legendary_install and legendary_update are in OPS; a failed EA or Ubisoft installer download answers the fixed FetchError category (failed-to-get-headers), not the JS error text or the URL
-- [Phase 91]: 91-14: install and update progress is the renderer's progressUpdate plus a legendaryProgress frame via EngineUi::send_to_sidecar (dropped headless) so the TS stall watchdog stays fed until 93; the bus gameStatusUpdate (one test listener) is not sent
-- [Phase 91]: 91-14: legendary_install refuses an app name or SDL tag starting with '-', an empty tag, a platform outside Win32/Windows/Mac and an unrooted path as <op>:bad-args before anything runs
-- [Phase 91]: 91-14: the post-steps delta now also names the macArch and shortcuts-warning log lines; deltas.json and the TS oracle DELTAS are changed together (jest compares them exactly)
-- [Phase 91]: 91-15: the seven command-flow ops (repair, uninstall, force-uninstall, import, sync-saves, egl-sync, change-install-path) are CLI-only until 91.1; OPS stays install and update — Plan acceptance; 91-19's channel parity reads OPS, native channels and ManagerHooks are 91.1 (D-16, D-22)
-- [Phase 91]: 91-15: uninstall's and import's TS post-steps (shortcuts, Steam non-Steam entry) stay in the TS caller; a runner that failed after it ran is a start failure in Rust — Deltas uninstall-post-steps-run-in-ts, import-post-steps-run-in-ts, legendary-run-failure-is-a-start-failure in golden/flows/deltas.json; 91.1 removes the post-steps keys
-- [Phase 91]: 91-15: a log line never names a path the caller gave (import folder, EGL wine prefix): game::scrub puts <path> in its place; the answer keeps legendary's text — Prohibition 1 (no path in gamelib.log)
-- [Phase 91]: legendary_install and legendary_update are sidecar-only rustInvoke channels with no native channel; the parity test fails if a CLI-only op gains a wire name or arm before 91.1 (D-14, D-22)
-- [Phase 91]: The shell's LegendaryCtx is built over launch_ctx() and snap is read in one place; a snap with no XDG_CONFIG_HOME gets the plain layout
-- [Phase 91]: legendaryProgress is a strict shell-only frame with nullable speeds; ipcSchemaCoverage lists it as awaiting its listener until 91-20 registers it (the entry goes red when stale)
-- [Phase 91]: 91-16: the move-install mover lives in gamelib-launch and knows no runner (probe, spawn and safety delete behind a MoveSpawner seam); the old folder is removed through gamelib-safety (check_removal then remove_tree), a refusal or Unknown is one fixed warning and the move is still done (D-30); the robocopy inverted exit code and /MIR purge are copied and filed as todos
-- [Phase 91]: 91-20: LegendaryGame.install/update hold the app name in the TS abort registry while the Rust call runs, so the stall watchdog's has() gate can still abort a Rust install
-- [Phase 91]: 91-20: registerLegendaryProgressListener is wired in handlers.ts beside registerRunnerOutputListener (not bootstrap.ts); install/update oracle cases retired via RETIRED_AFTER_CUTOVER, goldens kept for the Rust replay
-- [Phase 91]: 91-17: eos probe sinks end their run through LegendaryRunner::abort_run (production default run_abort, scripted override); the Linux prefix lookup is a GameSettingsSource seam on LegendaryCtx the 91.1 shell fills (default answers <op>:settings-unavailable); legendary_eos_remove compares the raw JSON confirmation with boolean true
-- [Phase 91]: [91-18] The Rust store-content GET sends no User-Agent: the recording pins the header absent and the engine Fetch adds none, so there is no User-Agent delta; whether the host accepts an anonymous agent is a live question (todo, ready: live-gate)
-- [Phase 91]: [91-18] An SDL app name that would change the unencoded heroic.legendary.gl URL (?, #, %, whitespace, control characters, separators) is legendary_game_sdl:bad-args and makes no request
-- [Phase 91]: [91-18] Log lines the TS ended with an axios or JS error object end in the engine's fetch category (network, status(n)) or unexpected-shape, and a thrown override failure is legendary_game_override:failed: one delta, legendary-log-fixed-text, proved per case by mapping each golden error text to its category
-- [Phase 91]: 91-22: STO-01 stays Phase 91 | Pending in REQUIREMENTS-v0.11.md; the rule lives in the Phase 91.1 ROADMAP entry's Carried from 91 line, with the launch-options todo
-- [Phase 91]: 91-22: 91-VALIDATION.md is validated for the Phase 91 rows only (all 11 green in 91-22's runs); (91.1), Manual-Only, three-OS CI and live-gate items stay open
-- [Phase 91]: 91-23: a move's destination and legendary --skip-move folder are built for the target platform (join_path/dirname with a windows flag), never the host's; windows golden cases are rewritten to win32 in the replay under the move-windows-destination-is-win32 delta, case JSON untouched (D-13)
-- [Phase 91]: 91-23: the progress-pattern shorthand guard is a source scan with a self-test, because cargo unifies regex features across the build graph
-- [Phase 91]: 91-24: spawn_program resolves a relative folder-naming program against the spec cwd on Windows inside gamelib-proc; runner text, goldens and Linux-pinned stub rigs unchanged. CI run 47875014120 on c8fb79ceb: macOS and Linux green, Windows red on eos_stub::the_linux_prefix_comes_through_the_settings_seam (posix proton/pfx vs host join, new gap candidate, not fixed)
+- [Phase 88.3]: 88.3-22: item 2 of 88-HUMAN-UAT scored issue, not pass, because Esc at the quit dialog does nothing on macOS (R88F1); SVC-03 left unmarked until it is fixed
+- [Phase 89]: 89-01: oracle step shape records files (parsed) and fileSha256 (exact bytes); platform injected as macOS on every host; cases.json is the compare-mode case list so the Phase 80 corpus can be deleted
+- [Phase 89]: 89-02: A-WR-01 and A-WR-02 closed with six new tests and no production change; ROADMAP Phase 89 research flag set to Done
+- [Phase 89]: 89-03: tests seed the Steam library only through steamLibraryTestHandle / createTestSteamLibraryState; 89-15 reroutes the helper's writes to the read-only mirror — D-01; behaviour-preserving, per-file pass counts equal before and after
+- [Phase 89]: 89-04: Refresh cases run buildRustRefreshInputs and applyRustRefreshResult directly (not syncOwnedLibraryRust) so a case controls what lands between snapshot and apply; floors refresh_apply 11, enrichment 8, write_sites 24
+- [Phase 89]: 89-05: the entry schema string bound is measured in code points (zod 4), not UTF-16 units; golden/persist records both measures and the Rust port must count chars()
+- [Phase 89]: 89-05: A6 recorded in golden/reconcile as separate init and focus steps (init-sequence, crash-mid-*); init runs no install-state reconcile, so 89-09 files the boot-time difference as a named delta
+- [Phase 89]: 89-06: golden floors are the recorded counts (updates 45, session 19, mac_arch 31); the Steam-running probe is spied, a bridge app is provisioned on disk, the session oracle records its own push chain, and the steam_metadata dual-writer is recorded in both orders
+- [Phase 89]: 89-07: steamlib entries are an insertion-ordered IndexMap keyed by appId (Obj::insert_js would sort integer-like appIds); each entry is ordered Json
+- [Phase 89]: 89-07: the 4096 string bound counts code points (zod 4); gamelib-store strip fixed to match; Rust truncates over-bound strings (named delta string-over-bound-truncated)
+- [Phase 89]: 89-07: a pending steamlib write holds the steamlib-persist registrant only until it lands or fails; Owner::flush(bound) writes on a helper thread so a 0 ms bound never blocks
+- [Phase 89]: 89-08: a Refresh is an owner_meta merge into the held entry (result key order, owner's other keys, new appIds whole and listed for reconcile, absent ones removed); its strip covers owner_meta keys only
+- [Phase 89]: 89-08: three golden cases are named deltas under D-10 (install-unchanged-keeps-rust-fields, enrichment absent-entry, enrichment install-moved-during-fetch), each checked against an independent reference
+- [Phase 89]: 89-08: the resume group is Owner::resume(ResumeOp): MarkStarted Immediate, Clear and MarkIncomplete Coalesced, ClearPending Skip (copied D-20 quirk, filed)
+- [Phase 89]: A6 boot runs the install-state diff once, after the resume surface (delta boot-runs-install-diff); boot pushes only what it surfaces, not the cache load (89-09)
+- [Phase 89]: Reconcile is bounded by RECONCILE_BOUND_MS 10 s, the shutdown token and a registrant held only while it runs; a stalled root leaves the entries that need it untouched, a failed read skips the pass (89-09)
+- [Phase 89]: steam_metadata is written by the owner one dot-path sub-key at a time, never a whole entry (89-09)
+- [Phase 89]: ReconcileInput carries bridge_allowlist and uninstall_observe a bridge_authoritative flag: the allowlist is TS state, the metadata half is read in Rust (89-09)
+- [Phase 89]: Session flags are three per-appId max registers (begun, ended, aborted) raised by token, so any delivery order converges and a late Begin cannot re-arm a finished run (89-10)
+- [Phase 89]: RunLedger orders statuses per run token and rank; begin_run is public for Phase 90, only Rust poll statuses use it in 89 (89-10)
+- [Phase 89]: decide takes the recorded PICS time beside the prior state and the owner exposes update_needs_pics, because the owner now holds the cache the TS consulted before its batched PICS call (89-10)
+- [Phase 89]: Frames and known-fix reports are ordered effects in the owner queue, so a verdict goes out push then report then frame
+- [Phase 89]: emit_status adopts a poll run only when its generation is newer than the current run, so a late older poll cannot supersede the run that replaced it
+- [Phase 89]: StateSink::apply does its work when called and returns a ready future; the owner has no seq
+- [Phase 89]: seed_known_fix takes the TS knownFixSaysMac32 answer as a bool; the verified-disagreement warning stays TS until Phase 90
+- [Phase 89]: 89-12: every rev bump sends one steamLibraryChanged frame appended under the owner lock into a queue with its own mutex; one writer thread sends it off every lock, and overflow collapses the queue to one full frame at the current rev
+- [Phase 89]: 89-12: seventeen steamlib_* native channels, not sixteen: steamlib_update_needs_pics added for 89-19's batched PICS shim; reconcile carries bridgeAllowlist and uninstall_observe a bridgeAuthoritative flag
+- [Phase 89]: 89-12: Owner::snapshot() returns Snapshot (rev, games, syncedAt, bridgeFailed, updates); steamlib_reconcile blocks on Owner::runtime_handle(), so 89-13 must open the owner on a multi-thread runtime
+- [Phase 89]: 89-13: a library file that is not a readable store opens through Owner::open_read_only (scratch stores behind an inert Persist), not the real file in a read-only mode; any open error takes this path so the steamlib channels keep answering and nothing is ever written.
+- [Phase 89]: 89-14: a poll's run generation is its Registry registration id (PollGuard::id, positive), one counter across every kind of poll, so the run ledger can order the runs of an app
+- [Phase 89]: 89-14: an install poll's run kind is fixed at start (Update when it starts watching an update, else Install); an upgrade into an update keeps it so the ledger never replaces the run mid-way
+- [Phase 89]: 89-14: no owner means no steampoll facade (install_polls_over takes Option<Owner>); the polls never run without an applier and never fall back to the TS handler
+- [Phase 89]: 89-15: the mirror keeps a per-app rev with tombstones and a floor per whole picture; a frame, snapshot or shim reply that is not newer is dropped, so a crossing frame and reply end on the newer in either order
+- [Phase 89]: 89-15: the steam-library-mirror boot step sits after rpc-server and is started, not awaited (boot steps are synchronous and the pull's reply comes over the stream rpc-server starts); the shell's READY full frame covers a late or lost pull
+- [Phase 89]: 89-15: steamLibPortComplete scans __tests__ too and exempts tauriShellSource.test.ts (it pins the shell's absence of the same names); steamLibShimSchedule discovers every typed RUST_STEAMLIB_ call outside mirror/, so 89-16 to 89-19 owe a row per shim
+- [Phase 89]: 89-16: every install and resume writer is one callAndApply shim (one typed steamlib_* call, strict { rev, entry } reply applied to the mirror before the promise resolves); a rejection from Rust propagates, a malformed reply is logged and not applied
+- [Phase 89]: 89-16: pollUninstallOnce stays as a thin delegate to steamlibUninstallObserve; the startup breadcrumb self-heal is the owner's boot reconcile, so between 89-16 and 89-17 init() surfaces a fully installed breadcrumb instead of clearing it
+- [Phase 89]: 89-16: the steampoll_breadcrumb_installed_on_disk channel stays (the owner's reconcile mirrors it in Rust); the delete gate forbids its constant in sidecar code outside tests only; removing the channel is a later Rust and contract change
+- [Phase 89]: 89-17: the reconcile makes one owner call per bridge root (titles grouped by the bridge bottle they resolve to) and the owner's reconcile takes an optional title list for every mode, because one bridge root is one bottle and each new bridge install has its own
+- [Phase 89]: 89-17: reconcileInstallState and verifyFlippedNative live in library/installReconcile.ts so refresh.ts, rustRefresh.ts and index.ts share restore-local and the arch check without an import cycle
+- [Phase 89]: 89-18: the native in-flight run token lives in a private map beside the entries, not on the caller's entry object
+- [Phase 89]: 89-18: the mirror's bridge-failed set is versioned per app (a reply applies one app at its rev), so a whole-set frame crossing a reply cannot undo it
+- [Phase 89]: 89-18: markBridgeFailedThisSession/clearBridgeFailedThisSession are awaited functions over deps that log and swallow an unreachable owner, so a terminal failure branch still reaches its user-facing step
+- [Phase 89]: 89-19: an owner-held cache the TS consulted is consulted through a read shim (steamlibUpdateNeedsPics) before the one batched PICS call; the update badge keeps its pull and reads mirror.updateState (D-31) — Without it every pass would ask PICS about every bridge app, because the TTL cache is the owner's now; the update wrappers (invalidate, record estimate) log and swallow a rejection since they run after the work is done.
+- [Phase 89]: 89-19: verifyMacArchGroundTruth is check, probe, verdict and never prompts; the steamMacArchVerdict listener is the only i386 prompt (T-89-34). No non-test file writes owner state, enforced repo-wide by steamLibPortComplete — Rust sends the verdict frame and the known-fix report itself; the last TS writers are gone, and A11 (no live run) stays open until 89-20 moves the last TS store readers to the mirror.
+- [Phase 89]: 89-20: steam_library and steam_sync have no TS store; every reader reads the library mirror, which has no writer besides applyFrame, applySnapshot and applyReply (pinned by @ts-expect-error and steamLibPortComplete). Humble's Steam gate reads it through an injected steamLibraryGames reader (survivor row, deleted 94). steam_metadata moves 89 -> 97 and macArchStore 89 -> 92 in the ownership table and the schedule test together. The A11 no-live-run window is closed; the first live run is the Phase 90 gate (D-14).
+- [Phase 89]: 89-21: the D-25 census has 21 rows (the plan's 20 was a miscount); a survivor names every schedule row of its file, and a non-state helper may hold no module-level Map or Set
+- [Phase 89]: 89-21: STM-01 marked complete by hand in REQUIREMENTS-v0.11.md because requirements.mark-complete reads a REQUIREMENTS.md this milestone does not have
+- [Phase 90]: 90-01: steamServicesOracle harness records keyring_* calls as keyring entries with pinned-clock atMs; goldens (token 27, trigger 40, probe 9) are recorded from the TypeScript only
+- [Phase 90]: 90-02: gamelib_steamcm::asyncapi is the only CM route for native handlers; the sync facade answers steamcm:nested-runtime from any thread holding a tokio context (spawn_blocking included), so only plain worker threads use asyncapi::block_on (Open Question 4)
+- [Phase 90]: 90-02: CmPort.refresh takes the rustInvoke wire Value and SteamCmPort parses it as RefreshArgs; CmPort.shutdown_all is scripted under steamcm_session_shutdown {boundMs}
+- [Phase 90]: D-07: nativeInstallsInFlight and steamlibSessionNative are scheduled 95 (bridge verify/update join the in-flight map), not the planned 90.1 / 90.2
+- [Phase 90]: D-07: startInstallPolling stays 90.2 (the file also serves games.ts and gamedetails/dispatch.ts); the export's own importers are all 90.1
+- [Phase 90]: 90-04: golden floors are the recorded counts (session 28, signout 6, redeem 23); the redeem boundary is recorded as validateInbound then the handler called directly, since zod refuses every malformed payload before the handler in the sidecar
+- [Phase 90]: 90-05: sign-in goldens floors are the recorded counts (signin_qr 21, signin_credentials 26); deps are the real token store, config store, sign-in state and SteamUser, with only setTimeout faked
+- [Phase 90]: 90-06: golden/refresh floor 42 and golden/client_setup floor 23; steamfiles reads are answered from the seeded files and not recorded; the bundled bridge allowlist is a fixed two-id list; a backfill leg is set by position (after the last steamcm_refresh, before the apply)
+- [Phase 90]: 90-07: CachedToken write/clear stay total and silent as the TS recorded (failed-clear todo filed, not fixed); ProbeOutcome aliases ports::Outcome; keyring log lines live in the shell TokenSource
+- [Phase 90]: The session policy and the configure gate are Rust state in gamelib-steamsvc: SessionPolicy replays all 28 golden/session cases (refusals, generation and epoch fences, healthy/expired verdicts as SignInChange, licences on the reply) and ConfigureGate shares one 10 s-bounded configure and retries a failed one on the next session op
+- [Phase 90]: The configure gate guards acquire, acquire_open and ensure_connected only; lease-bound calls are not gated, and a failed configure answers client-not-ready without sending the CM call
+- [Phase 90]: SessionPolicy remembers the lease ids it handed out so release is idempotent per lease; sign_out_fence does not clear them
+- [Phase 90]: 90-09: ClientSetup keeps the TS 'Error: ' prefix on download failures byte for byte; spawn_helper must hide the win32 window (windowsHide is not on the port); an invalid appId logs Debug-formatted
+- [Phase 90]: set_if_unchanged is a compare-and-set with its own absent-sent sibling (set_if_still_absent); the compare is isDeepStrictEqual, not key-order sensitive
+- [Phase 90]: build_refresh_inputs returns Result and InputHost holds an Arc<KnownFixCtx>; apply_metadata_updates takes a Clock and refuses non-numeric appId keys
+- [Phase 90]: 90-11: sign-in finalise and fire-and-forget cancels are spawned detached (polled once in the caller's turn, shutdown registrant held in flight, stop on the token); a done flow status with no refresh token is an error
+- [Phase 90]: 90-11: the config comparison treats a file holding only __internal__ as an absent one (the TS store writes the file on a no-op delete, the Rust store does not)
+- [Phase 90]: 90-12: RedeemPayload has no serde Deserialize (serde errors quote the offending value, a key leak); the boundary is hand-written validate and from_untrusted naming paths and codes only
+- [Phase 90]: 90-12: an ambiguous redeem is released then verified by a licence diff on a second lease, never resent; port error text is never logged
+- [Phase 90]: 90-13: RefreshDeps carries a Shutdown handle (the shell passes global().clone()); a Refresh reply with no games fails closed; a cancelled shutdown ends the run failed with no reconcile; OwnerPort::verify_flipped_native has no default and 90-14 must wrap the bare Owner
+- [Phase 90]: 90-14: ShellSignInSink sends the labels-only steamSignInChanged frame; the TS probe owner (listener in 90-15) latches and publishes, the Rust epoch has already fenced stale verdicts
+- [Phase 90]: 90-14: steamsvc_session_acquire and steamsvc_refresh get the finite 10-minute long rustInvoke ceiling (the steamcm pair is unbounded today, so the plan's as-today premise was wrong)
+- [Phase 90]: 90-15: the fire-and-forget sign-out lives in the crate (SignIn::sign_out_until_shutdown, registrant plus shutdown-token select) because the shell has no direct tokio dependency; logoutSteam is a send on the steamsvc slice, absent from the invoke map (G-30-01)
+- [Phase 90]: 90-15: native steamsvc channel decodes are hand-written, strict and bounded in steamsvc_dispatch.rs because nativeChannels.json emits no Args structs; a refusal names a zod path and code, never a value, and the password, guard code and key are in no Debug output
+- [Phase 90]: 90-15: steamSignInChanged is applied by registerSteamSignInChangedListener (deletedBy 94) with the epoch captured at receipt, record and publish only on latched or cleared; the P-13 no-live-run window opens here and closes at 90-18
+- [Phase 90]: 90-15: getSteamUserInfo answers null for a signed-out profile and the last native send removes the empty SteamAuthSync part (steamAuthSyncArgs) so the domain census and the index intersection agree
+- [Phase 90]: 90-16: the steamsvc shims answer Promise<unknown> (the 86 shape) and the session shim narrows the acquire pair with a strict parse, not a cast; isPublicOnlyEntry is defined once in session/anonPics.ts; a survivor no file calls yet is a wiredIn schedule row
+- [Phase 90]: 90-17: SteamUserSlice gains dropLeases so the sign-in frame listener uses SteamUserSliceDeps; the Refresh oracle family is retired a plan ahead of 90-18 because the shim's single steamsvc acquire no longer reproduces its goldens
+- [Phase 90]: 90-18: the no-live-run window P-13 closed; the sidecar holds no Steam session policy (the Refresh and the auth trigger are Rust's; the sidecar keeps the refreshThroughRust and auth-trigger shims)
+- [Phase 90]: 90-18: noteRefreshTrigger is awaited before the refreshLibrary fan-out but never rejects; a failed arm warns and defers the Steam Refresh instead of failing another store's refresh
+- [Phase 90]: 90-18: bridgeRootByApp covers the library ids, per-game bottle ids and every manifest a ready bridge bottle holds; getLogonFailure deleted with its only caller
+- [Phase 90]: 90-19: no rustInvoke channel accepts or returns a Steam refresh token: 20 steamcm_* channels and steamlib_apply_refresh are unregistered, the crate ops stay for the CLI and in-process callers
+- [Phase 90]: 90-19: the bundled-helper guard guards the in-process Refresh host (guarded_helper_path in steamsvc_dispatch.rs); steamsvc args carry no helper path, so TS cannot name one
+- [Phase 90]: 90-19: SidecarKeyringTokenStore and the dev vault's Steam token member are deleted; keyring tests run the generic slot store over a stand-in slot, electronUntouched re-pinned
+- [Phase 90.1]: 90.1-01: the steaminstall oracle harness answers steamfiles_* from the seeded fake HOME (fsBackedSteamFiles plus a localconfig hex reader); goldens never record steamfiles_* in rust
+- [Phase 90.1]: 90.1-01: install_location refuses a host where /usr/share/steam exists (getSteamLibraries reads it unconditionally); 7 D-18 candidates listed in 90.1-01-SUMMARY for the Rust plans to file
+- [Phase 90.1]: 90.1-02: asyncapi::call_blocking (oneshot blocking_recv on the steamcm runtime) is legal from a spawn_blocking worker of another runtime, where block_on refuses with steamcm:nested-runtime (A1 answered; no mpsc fallback needed)
+- [Phase 90.1]: 90.1-02: InstallCm::acquire carries appName (every TS install caller sends it to steamsvc_session_acquire), so a recorded acquire maps 1:1; production ignores it
+- [Phase 90.1]: 90.1-02: the in-process SafetyWire refuses an app-data removal (safety_remove_tree:app-data-via-shell), since it skips the shell's store pause and eviction
+- [Phase 90.1]: 90.1-03: steam_update_prompt_ack's TS mirror is deleted in 90.1 (its only readers updatePromptAck.ts and updateLaunchPrompt.ts leave in 90.1, ruling 2); steamlibUninstallObserve is 96 and steamlibUpdateInvalidate 95 (their callers outlive 90.1)
+- [Phase 90.1]: 90.1-03: noteSteamAuthTrigger and steamsvcNoteAuthTrigger are 98, not 90.2: library/index.ts notes 'startup' through them until the shell cutover
+- [Phase 90.1]: 90.1-03: S21 shim rows cannot use deletedBy 101 (the session schedule accepts 90..99): moveNative.ts and gameMaintenance.ts hang off games.ts (90.2); findImporters misses installFlowRegistration.ts imports, so censuses need a raw-text pass
+- [Phase 90.1]: 90.1-04: golden/plan_build's planBuild step is the CM half of downloadSteamDepotsRust up to the job (appId guard, abort check, user-install lease, abort check, buildDepotRefs, content servers when a depot is kept, abort check, release), driven through the exported pieces in production order
+- [Phase 90.1]: 90.1-04: there is no steamcm_licenses call since Phase 90; the licence list arrives in the steamsvc_session_acquire reply, so plan_build records that reply and the package product_info read in its place
+- [Phase 90.1]: 90.1-04: install_job/bridge_job error strings are the TS rendering with no i18n catalog (the i18next key, or key plus detail), the same rendered form golden/errors records; 90.1-12 compares against errors.rs with no catalog
+- [Phase 90.1]: 90.1-04: the zero-depot cancelled finalize is reachable in TS only by an abort after the plan's last check; the case injects it with a spy on buildDepotRefs, the window a Rust cancel token can hit
+- [Phase 90.1]: 90.1-05: install_flow records the install op as { result, handoff? }; the handoff is read from the TS adoption tail's own inputs and the tail's Rust calls are kept out of the golden
+- [Phase 90.1]: 90.1-05: install_flow records the steamlib_session_native begin/aborted/end pushes as production sends them; the Rust single-flight registry owns the equivalent
+- [Phase 90.1]: 90.1-05: the two-call single-flight cases are op installConcurrent and the hand-off route is op handoffInstall ({ appId, experimentalInstallApp }, { result })
+- [Phase 90.1]: 90.1-05: cancel-delete reaches only safety_check_removal (its delete is rmSync in the Phase 75 critical section); golden/resume_cancel scripts it per case
+- [Phase 90.1]: 90.1-06: golden/progress bus keeps only progressUpdate-<appName> (gameStatusUpdate mirror asserted equal to its emit, then dropped; A4), so the Rust frame count equals the progressUpdate emit count
+- [Phase 90.1]: 90.1-06: golden/errors classify answers are { key, default, params, rendered, action, classifiedKey, message }: key is the i18next lookup key, classifiedKey the classifier's semantic key, rendered the no-catalog return of t
+- [Phase 90.1]: 90.1-06: the over-long library path is pinned in moveRegisteredSteamGame (moveNative.ts), where the TS refuses it; requestSteamMoveApp has no length check. TS callHelper ignores code:null while the Rust install twin answers helper-failed (D-18, medium): helper.rs must copy or record a delta
+- [Phase 90.1]: 90.1-07: update prompt goldens split along ruling 2 — input holds the queue facts (inFlight, queuedUpdate, queueRunning, queueState), result.decision is abort-notice/ask/launch; the Rust replay compares the decision and the ack store document only
+- [Phase 90.1]: 90.1-07: the update oracles script the owner's steamlib_update_* cache with a TS port of updates.rs, and answer the host probes (pgrep/tasklist, df/powershell) off the record so every CI host records the same goldens
+- [Phase 90.1]: 90.1-08: uninstall goldens record input { appId, mode } (gamelib | direct | delegate); the route shell's calls (the known-fix steamlib_mac_arch seed, and for direct the pending-adoption reads) are kept out of rust, and the guarded removal records safety_check_removal then steampoll_acf_remove_copy (Rust deletes) then steamlib_uninstall_observe
+- [Phase 90.1]: 90.1-08: redist step results are { result, components, jobs, index, indexWrites }; the FIFO property is asserted on depot_job_run order (the locked section), since depot_manifest_summary runs before the lock in TS
+- [Phase 90.1]: 90.1-09: depot selection enumerates integer-like keys numerically (Object.entries order) and never reads depotOrder; the recorded TS selected 7, 45, 123 for a depotOrder of 123, 7, 45, so depotOrder stays a recorded fact (AppinfoOrder)
+- [Phase 90.1]: 90.1-09: resolve_steam_install_target takes defaultSteamPath as an argument and reaches the open-session installdir fallback only through InstallCm::acquire_open, never a new logon
+- [Phase 90.1]: 90.1-09: sanitize_installdir containment is 'exactly one plain path component equal to the candidate' (platform-independent) and returns the TS UnsafeInstalldirError text verbatim
+- [Phase 90.1]: 90.1-10: InProcessJobHost carries a CodeScope (branch, depot->owner app) beside new(job_id, lease_id, app_id, cm, sink); with_scope() asks request codes for each depot's owner on the plan's branch as requestCodeRefresher did
+- [Phase 90.1]: 90.1-10: the request-code mapping follows the TS end to end from the typed CM reply: decimal non-zero code Some, else None; EResult 40 BLOCKED_REPLY; leaseUnknown transient:not_signed_in; timeout/network transient:<kind>; anything else transient:failed; wrong shape depot:bad-reply
+- [Phase 90.1]: 90.1-11: classify_depot_error takes a &Thrown (the JS value), not a &str: the TS classifier branches on eresult, code and isStall properties
+- [Phase 90.1]: 90.1-11: Rust sends only progressUpdate-<appName> to the bus, one per progressUpdate emit; the gameStatusUpdate bus mirror is dropped (A4: no consumer)
+- [Phase 90.1]: 90.1-11: the stall copy uses i18next's _one/_other plural lookup with an English-only rule (todo filed for CLDR plurals in gamelib-i18n)
+- [Phase 90.1]: 90.1-12: Acquired::Granted carries the acquire reply's licence list and build_depot_refs takes a PlanLease {lease_id, licenses}; since Phase 90 there is no steamcm_licenses call on the install path
+- [Phase 90.1]: 90.1-12: job ids are injected (JobArgs.job_id, a new_id function on download_steam_depots and prescreen_bridge_depots; production passes job::random_job_id) and build_depot_job returns a DepotJobRequest whose Debug redacts the keys
+- [Phase 90.1]: 90.1-12: download_steam_depots (the Rust downloadSteamDepotsRust) lives in job.rs for 90.1-15/18; the retry pause goes through the Sleeper port, so a cancel during it is honoured within 500 ms (todo filed)
+- [Phase 90.1]: 90.1-13: steaminstall_uninstall_native args carry the shell's RemovalInputs (poll roots, bridgeAuthoritative, knownInstalls with titles, protectedRoots; absent knownInstalls fails closed, home-derived protected roots always added); the reply carries clearPendingAdoption: true where the TS cleared the record, and Rust already did steampoll_adoption_unwatch, so the 90.1-24 shell clears the record and pushes status without unwatching
+- [Phase 90.1]: 90.1-13: helper requests are ported from the TS and ignore the exit code (not delegated to the steampoll twin, which answers helper-failed on a missing code); the helper path reaches Rust only via HelperRun::helper_path, and the 90.1-19 HelperRun port must also admit /bin/ps under a fake HOME and override run_cancellable
+- [Phase 90.1]: 90.1-14: detect_updates and update_prompt_plan take an UpdateSettings { default_steam_path, steam_bottle } beside their arg structs (InstallCtx carries no settings); the library a full pass walks comes from the new LibOwner::app_ids (prod reads steamlib_snapshot)
+- [Phase 90.1]: 90.1-14: the update prompt plan answers abort-notice { messageKey, title, body } / launch / ask { messageKey, title, message, targetBuild }; update_prompt_answer takes play-anyway | update-now | dont-ask-again, writes the ack only for dont-ask-again and answers queue-update for Update now (dialog and queue add stay TS, ruling 2)
+- [Phase 90.1]: 90.1-14: the Steam-not-running probe runs pgrep/tasklist through ctx.helper (HelperRun), the delete.rs ps precedent; Windows uses the fixed C:\Windows\System32\tasklist.exe (no environment reads)
+- [Phase 90.1]: 90.1-15: install(ctx, settings, args) and handoff_install(ctx, settings, args) take UpdateSettings (defaultSteamPath, the Steam bottle); install_with adds the job-id namer a replay needs
+- [Phase 90.1]: 90.1-15: the native run's steamlib_session_native begin/aborted/end pushes go through LibOwner::op with a per-boot token; begin follows the client gate as recorded, and a cancel before begin is pushed right after it
+- [Phase 90.1]: 90.1-15: the install single-flight registry is process-wide (cancel(app_id), cancel_all(), run_info); a caller waiting out a teardown looks again and joins a run another waiter started, so two fresh runs never overlap
+- [Phase 90.1]: 90.1-15: a failed owner write (markStarted, clear, markIncomplete) or bottle/bridge poll start ends the install with an error; a target override is accepted only as a GameLib bottle's steamapps, checked before any port call (T-90.1-39)
+- [Phase 90.1]: 90.1-16: cancel-delete removes the partial root, the manifest .tmp and the manifest in one safety_remove_tree (the guard re-checks every target, D-14) instead of the TS rmSync; no file is removed directly in the crate (T-90.1-44)
+- [Phase 90.1]: 90.1-16: CancelDeleteArgs takes the shell's cross-store knownInstalls (with titles) and protectedRoots, as an uninstall's RemovalInputs does; an absent list is unreadable and refuses unknown
+- [Phase 90.1]: 90.1-16: the resume locates its target from the ACF in a registered library (the TS locateDownloadingTarget), not from the breadcrumb, as recorded; resume, cancel-delete and queue-head take UpdateSettings like install, and resume holds a shutdown registrant and watch that cancels its verify job (D-19)
+- [Phase 90.1]: 90.1-17: the owner's cached update state is a port read (LibOwner::update_state from the steamlib snapshot), not a channel; the opt-in ownership read takes the open grant's licences through InstallCm::acquire_open_licensed
+- [Phase 90.1]: 90.1-17: the update estimate takes the full signed-in acquire the recording holds; only the opt-in read and the info read without computeSize are acquire-free (T-90.1-46)
+- [Phase 90.1]: 90.1-17: free bytes are the TS getDiskInfo probe (df / Get-CimInstance) through HelperRun in update_info.rs; OptInArgs carries an optional isNative the shell passes in 90.1-20
+- [Phase 90.1]: 90.1-18: redist.rs takes no cross-call lock (D-09); the TS lock around the whole call serialises until 95, and the concurrent golden replays as two sequential calls
+- [Phase 90.1]: 90.1-18: an existing shared-redist index that cannot be read is never overwritten (the write fails, the depot goes to failed); corrupt JSON still reads as {} and is replaced
+- [Phase 90.1]: 90.1-18: bridge_ops::select_files refuses a path outside the depot root before any lease or job (T-90.1-50), a change from the TS
+- [Phase 90.1]: 90.1-19: ops::dispatch takes Option<&InstallCtx> and the shell-read UpdateSettings (defaultSteamPath, Steam bottle) per op; boot installs the context with no I/O (Catalog::default, cache dir on first job)
+- [Phase 90.1]: 90.1-19: the shell helper port admits the guarded bundled helper plus exact probe argvs (ps with an empty env, pgrep, tasklist, powershell, df -P -k <absolute dir>); anything else spawns nothing
+- [Phase 90.1]: 90.1-19: cancellable steaminstall ops are tracked by app (registrant + shutdown watch); steaminstall_cancel and the EOF/exit hooks reach them beside install::cancel_all, inside the depot drain with no new wait
+- [Phase 90.1]: 90.1-20: steamInstallProgress is a strict shell-only frame (event progressUpdate-<digits> naming the payload's game, the mapper's bounded payload); registerSteamInstallProgressListener re-emits it on appRuntime.events so withStallTimeout re-arms during a Rust install (deletedBy 93)
+- [Phase 90.1]: 90.1-20: getSteamUpdateInfo and getSteamOptInDlc are native invokes of an invoke-only steaminstall slice (no fallback); the shape the zod tuple refused is invalid_args, a non-digit appId answers null
+- [Phase 90.1]: 90.1-20: the native opt-in read passes the registered copy's isNative, computed in the shell from the steamlib steam_metadata entry with the TS isBottleEligible rule, until 90.2 ports the verdict (todo filed)
+- [Phase 90.1]: 90.1-21: steaminstall reply narrowers are synchronous over unknown and fail closed; a rejection is narrowed through shim(...).then(parseX, parseX), except validate, whose Rust rejection carries the user copy and propagates
+- [Phase 90.1]: 90.1-21: steaminstallPrescreen, HelperRequest, LibraryTargets and Validate are deletedBy 90.2 (route shell and games.ts callers; the schedule admits only 90..99, so not 101)
+- [Phase 90.1]: 90.1-22: installFlight.ts keeps the TS in-flight join and abort registration in front of steaminstall_install; the abort sends steaminstall_cancel fire-and-forget and the caller's tail runs inside the joined promise
+- [Phase 90.1]: 90.1-22: installRouteShell.ts (deletedBy 90.2) is install() lifted verbatim plus the adoption tail; resume, prescreen, hand-off and the tail's InstallApp go through the steaminstall shims
+- [Phase 90.1]: 90.1-22: routing specs needing module-mocked host flags stay in games.test.ts, re-scripted onto a channel-level steaminstall double (a new test file may not add jest.mock)
+- [Phase 90.1]: 90.1-23: the bridge ops (update, verify, shared redist, original restore) reach Rust through the steaminstall shims; each keeps its TS abort registration, whose listener sends steaminstall_cancel fire-and-forget
+- [Phase 90.1]: 90.1-23: relocated helpers keep one definition: updateDetection.ts re-exports getLastKnownSteamUpdateState (survivor row, deletedBy 98 for autoUpdateAttempts.ts) and installLocation.ts re-exports the sync installdir twin now in installdirShape.ts, until 90.1-26 deletes them
+- [Phase 90.1]: 90.1-23: the shared-redist lock moved to bridge/ byte-identical (D-09) and wraps steaminstall_shared_redist on the TS index key; steaminstallCancel is deletedBy 97 (originalRestore.ts sends it)
+- [Phase 90.1]: 90.1-24: the uninstall route shell (deletedBy 90.2) sends steaminstall_uninstall_native in mode gamelib, direct or delegate with the TS-only RemovalInputs; on clearPendingAdoption it deletes the record and pushes the status and does not unwatch (Rust did)
+- [Phase 90.1]: 90.1-24: startUninstallPolling and stopUninstallPolling deleted with their last caller; library/uninstallPolling.ts is a D-25 phase90-helper and the D-30 poll controls are three
+- [Phase 90.1]: 90.1-25: the update prompt's TS half (notice, dialog, queue add) is launchUpdateGate.ts, gameLaunch.ts's one-caller helper split out at the 1,000-line steam/ ceiling; it goes with gameLaunch.ts in 90.2
+- [Phase 90.1]: 90.1-25: the update prompt follows Rust's answer reply; a rejected or malformed answer launches and queues nothing, even after Update now (parseUpdatePromptAnswer's failure answer)
+- [Phase 90.1]: 90.1-25: createSteamInstallAppRun lives in bridge/otherSessionPlaying.ts (deletedBy 96); steamInstallApp.ts re-exports it for its own importers until 90.1-26 deletes it
+- [Phase 90.1]: 90.1-25: a Mac-native move's abort sends steaminstall_cancel fire-and-forget, ending the Rust helper wait; moveNative's library-list rejection still refuses the move
+- [Phase 90.1]: 90.1-26: the runtime shrink moved to Task 2 and optInDlc.ts, updateInfo.ts and the runners over steamInstallCm.ts were deleted or retired with depot/ and depotRust/, so each task commit compiles
+- [Phase 90.1]: 90.1-26: getPersistedSteamId64 deleted with its last callers; getClient re-scheduled 90.1 -> 97 (the Phase 90 lease-table goldens replay through it), its row carrying lastCallerDeletedIn
+- [Phase 90.1]: 90.1-26: the four steamlib shims whose last callers were deleted here (steamlibResume, steamlibUpdateNeedsPics, steamlibUpdateObserve, steamlibUpdateSetEstimate) left with them; their rustInvoke channels stay registered
+- [Phase 90.1]: 90.1-26: the steam_update_prompt_ack TS mirror cell deleted (storeMirrorSchedule DELETED_IN_PHASE_90_1); its storeTable row stays for the Rust host
+- [Phase 90.1]: 90.1-26: depotPortComplete moved depot/select, appinfoOrder and contentServers from KEPT to DELETED already (90.1-27 had planned it)
+- [Phase 90.1]: 90.1-27: the four depot_* rustInvoke channels and ShellJobHost retired at every layer; RUST_DEPOT_CHANNELS deleted, not left empty; depot_dispatch.rs keeps rpc_steam_api_pin_resolve and on_sidecar_eof_cancel_jobs
+- [Phase 90.1]: 90.1-27: steamInstallPortComplete resolves every import/require/mock specifier against the importing file and scans the shell's Rust too; SCANNED_FILES_FLOOR 1300 (measured 1343)
+- [Phase 90.1]: 90.1-27: gate_tags.rs reads its vocabulary from the TS oracle's GATE_TAGS; measured refresh-during-install 178, update-badge 108, crash-boot-reconcile 55, mac-steam-managed 25
+- [Phase 90.1]: 90.1-27: the 90.1-26 sweep items (four steamlib channels, steamsvcEnsureClientReady, getClient, the dependency-cruiser rule) stay logged in deferred-items: each reaches files outside the plan
+- [Phase 90.2]: 90.2-01: the route family is recorded through the real install/uninstall/launch shells with every terminal stubbed, so the golden pins the branch, not the terminal's work
+- [Phase 90.2]: 90.2-01: route golden steps record { answer, metadata } so hidden steam_metadata writes land in the golden
+- [Phase 90.2]: 90.2-01: the route floor is the recorded count, 105; 11 D-18 quirks listed in 90.2-01-SUMMARY for 90.2-27
+- [Phase 90.2]: 90.2-02: the launch family drives dispatchSteamLaunch whole; adoption gate, watch, direct launch and bridge terminals are named hand-offs; the single flight is recorded as launch_flight_* Rust calls
+- [Phase 90.2]: 90.2-02: the launch_watch family runs over the production steamLaunchWatchDeps with only host facts (platform, pidAlive, readExe, realpath, selfPids, getSteamLibraries) replaced; floors launch 30, launch_watch 23
+- [Phase 90.2]: 90.2-03: the stop family drives SteamGame.stop() whole over the production stop wire with only host facts replaced; the bridge half (96) is recorded only as stubbed hand-offs; the stop floor is 35
+- [Phase 90.2]: 90.2-03: the direct_launch family pins only the Mac-native arm through getSteamDirectLaunchVerdict / launchWithoutSteam; a kind-bridge input is a stubbed bridge-verdict hand-off (ruling 6); process.platform, process.arch and the walk's readdir order are the case's; the floor is 43
+- [Phase 90.2]: 90.2-04: ruling 5's bridged session is seeded as seed.bridge.running, a list of { appId, bottle, phase } (spawned = bridgeLaunchBottles, in-flight = bridgeLaunchesInFlight); the adoption refusal reads it before any Rust running-app read
+- [Phase 90.2]: 90.2-04: adoption and enrich floors are the recorded counts (59, 25); adoption restart cases are recorded on darwin and linux only (the win32 tasklist path depends on the host SystemRoot)
+- [Phase 90.2]: 90.2-05: gamelib-steamlaunch ports.rs holds 18 traits (PollOps, EngineOps, AuthTrigger, SteamWindow, NetworkState beyond the plan list) because the goldens record those channels and no later plan edits ports.rs
+- [Phase 90.2]: 90.2-05: StoreEnrich prod runs gamelib_steamcm::dispatch on its own thread with recv_timeout (the facade refuses inside a runtime; store_enrich needs steamcm's private HTTP client)
+- [Phase 90.2]: 90.2-05: prod running_bridged_app_id answers steamlaunch:not-ready until a prod.rs editor wires 90.2-07's owner method; no plan names that wiring yet
+- [Phase 90.2]: 90.2-06: terminate_stamped_pids Terminated = ended inside the grace after the polite request; on Windows the polite request is the caller's taskkill spawn, so Windows also waits the grace before TerminateProcess
+- [Phase 90.2]: 90.2-06: StampedSignal::Term is cfg(unix); a posix EPERM answers NotOurs, ESRCH answers Gone; adopt_guard debug-asserts the guard came from the same table
+- [Phase 90.2]: 90.2-07: syncBridgeRunning serialises its set/clear pushes on a per-session promise chain (bridgeRunningSync), because the shell runs each rustInvoke on its own thread and an unchained set then clear could land reversed
+- [Phase 90.2]: 90.2-07: the stop oracle stubs syncBridgeRunning as bridge-half bookkeeping (96), so the 90.2-03 stop goldens 90.2-11 replays are unchanged
+- [Phase 90.2]: 90.2-07: prod LaunchOwner::running_bridged_app_id now reads owner().running_bridged_app_id(); not-ready only before the owner is installed (closes the 90.2-05 unwired stub)
+- [Phase 90.2]: 90.2-08: shim_tables.rs served rows derive from the manifests (family = cfgFamilyName, wire iff any method is wire), not from the TS maps; the parity test compares two independent derivations
+- [Phase 90.2]: 90.2-08: the generator emits rustfmt's own tuple layout (fn_call_width 60) so shim_tables.rs is cargo-fmt-stable without #[rustfmt::skip]
+- [Phase 90.2]: 90.2-09: capture state is an Enricher built once per boot and passed beside the LaunchCtx (ports.rs is frozen); 90.2-20's ctx.rs builds it over StoreMetadataWrite and KnownFixReader
+- [Phase 90.2]: 90.2-09: the steam_metadata merge is a MetadataWrite compare-and-set (the Refresh set_if_unchanged precedent); the library entry is written only through steamlib_apply_enrichment (D-17)
+- [Phase 90.2]: 90.2-09: the capture wait polls Clock every 100 ms against a 15 s Clock deadline (keeps the recorded 14999/15000/15001 boundary); a fetch and the capture poll each hold a steamlaunch-enrich registrant and race the token
+- [Phase 90.2]: 90.2-11: Stop's host facts (Steam libraries, /proc exe, realpath, SystemRoot, tracked-run kill, watch registry) are narrow traits in a per-boot StopHost beside LaunchCtx; stop_native runs in two phases split at the bridge half (before-bridge, after-bridge)
+- [Phase 90.2]: 90.2-11: ProcStampedKill::signal is gamelib_proc::signal_stamped_pid; Term is unix-only, the Windows polite close is the caller's taskkill /PID before TerminateProcess
+- [Phase 90.2]: 90.2-12: the direct-launch run is a DirectGames narrow trait (ProcSpawn::spawn_game cannot register a tracked run or report killedByUs); FunnelDirectGames spawns SpawnClass::Game through the funnel, registers it under steam-direct/appId and waits with no registrant
+- [Phase 90.2]: 90.2-12: a bridge install answers DirectLaunchVerdict::Bridge(BridgeHandoff) after the host/route/install checks and before any cache read (ruling 6); 90.2-20 builds one DirectHost per boot (SteamcmLaunchPics, KnownFixDrmReader, SettingsSteamBottle, FunnelDirectGames, NoticeSeq)
+- [Phase 90.2]: 90.2-13: Restart Steam now refuses on running_bridged_app_id first (an owner Err also refuses: fail closed), then the Mac running-appId read, then an owed wrap; it runs in the shared Steam single flight, so a second press joins and Steam is relaunched once (STM-02-p3d)
+- [Phase 90.2]: 90.2-13: the steampoll adoption event is handled in process by adoption::on_adoption_state (notes and push seq in a per-boot AdoptionState); a registrant is held only while each adoption op runs, never for a watch's lifetime; 90.2-20 builds AdoptionHost and routes the event, 90.2-25 retires the TS frame
+- [Phase 90.2]: 90.2-14 census: steamlibReconcile is 101 and launchFlightEnd is 97 (not H7's 98/96); steaminstallValidate+parseExecReply 101 and invokeSteamCm 98 by census; isDelegatedInstallPolling split to its own row at 98; DELETED_IN_PHASE_90_2={steam_pending_adoption}; shim schedules admit ROADMAP-declared phases above 99
+- [Phase 90.2]: 90.2-10: start_watch takes a WatchHost (the per-boot StopHost plus RunningClaims); 90.2-20 builds ONE WatchHost per boot from the same StopHost Stop uses, so cancel_watch reaches the running watch; 90.2-17 calls start_watch then wait_decided (bounded by decideWaitMs) and never fails a launch on a watch problem
+- [Phase 90.2]: 90.2-10: the win32 poller claim is a narrow RunningClaims seam (PollRunningClaims lands in process at once; a pending ClaimTicket keeps the two decide-wait goldens replayable); procscan gained *_within scan variants carrying the watch's psTimeoutMs (5000 posix, 15000 win32) while Stop keeps 2000
+- [Phase 90.2]: 90.2-15: the route verdict, bottle eligibility and the install/uninstall/launch route answers are Rust (route.rs, 105/105 route goldens); the shell's opt-in isNative calls route::is_native, the one Rust copy
+- [Phase 90.2]: 90.2-15: the CrossOver-installed fact is Rust (engine_cx_resolve_bin_dir via ConfigSteamBottleFacts), so install_route answers crossover-required itself; 90.2-20 builds ONE RouteHost per boot
+- [Phase 90.2]: 90.2-16: stopBridgeSession holds the bridge-record teardown and the live bottle/bridge launch-monitor end; it resolves true when either ran
+- [Phase 90.2]: 90.2-16: directLaunchBridge.ts owns DirectLaunchBridgeProbes; the moved isOffline is exported as isSteamGameOffline; resolveInput and readPicsLaunchEntry stay in directLaunchProbes.ts (shared with the Mac-native arm)
+- [Phase 90.2]: 90.2-17: Play's terminal hand-offs go through a PlayTerminals port (RustTerminals in prod) so the launch golden family replays play.rs whole
+- [Phase 90.2]: 90.2-17: an adopted flight_id is checked live (FunnelFlights adopted ids + LaunchFlights::owned_key); mismatch is Err(steamlaunch:flight-not-adopted), never a fresh enter
+- [Phase 90.2]: 90.2-17: a lead whose body or adopt fails settles its flight with the rejected marker before returning Err
+- [Phase 90.2]: 90.2-18: Rust install/uninstall/update route ops answer bridge and bottle routes for the TS half (D-04); every install answer carries nativeOrphan for the TS removal; RemovalFacts deny unknown fields
+- [Phase 90.2]: 90.2-18: opt-in DLC ids are digit strings parsed to u32 and deduplicated; the auto-update attempt marker stays TS
+- [Phase 90.2]: 90.2-19: installBottleOrBridge reads its route answer through a thunk after the CrossOver probe and the demoted-orphan removal, keeping install()'s order (route goldens pin it); the router passes async () => Rust's answer. bottleOrBridgeRouteAnswer (deletedBy 90.2) dies with the shell; installDepotDownload 95 -> 96 (last caller bottleInstallRoute.ts).
+- [Phase 90.2]: 90.2-20: steamlaunch ops run on a per-sidecar-session Shutdown (ctx shutdown, clock and spawner rebound per op); EOF cancels the session, each op holds a global() registrant, and the exit drain joins within its bound
+- [Phase 90.2]: 90.2-20: steamlaunch_play and launch_without_steam_once are UNBOUNDED rustInvoke channels; route and direct_launch_verdict join install/uninstall/update on the long ceiling
+- [Phase 90.2]: 90.2-20: the bottle monitors answer none-live from Rust (sidecar state, no Rust source); the 90.2-24 router checks its own monitor phase first
+- [Phase 90.2]: 90.2-20: on_steamlaunch_adoption_event is built but the steampoll sink is not pointed at it; 90.2-25 cuts it over with the TS listener's deletion
+- [Phase 90.2]: 90.2-21: bridge and bottle TS takes SteamGameHandle (appId, deps, getGameInfo, findGameInfo, restorePinEngine); no widening needed. gameEligibility.bridgeRoute and directLaunchOutcome notice pair widened to the handle (types only). steamLaunchShimSchedule gates games.ts imports from bridge/ and 17 bridge/bottle modules.
+- [Phase 90.2]: 90.2-22: getSteamDeleteRoute ports the TS route query through route::install_root_of (bridge bottle, install root, native-delete setting, pending adoption), not uninstall_route, which also captures platforms and answers BottleSetupRequired
+- [Phase 90.2]: 90.2-22: steamlaunch native reads map every failure to the TS closed reply only where the TS caught (adoption, install-form targets, delete route); isSteamBottleEligible and getSteamBridgeRoute propagate Err
+- [Phase 90.2]: 90.2-23: the steamlaunch shims throw on a reply that fails its strict parse (never a default); they are rust-shim/reply schedule rows, not 90.1 shims (steamServicesShimSchedule skips launchShims.ts/launchReplies.ts)
+- [Phase 90.2]: 90.2-23: the sync SteamGame members read the mirrors (router/memberReads.ts); the TS bottle-eligibility rule is held to Rust's by a replay of every golden/route is-native and bottle-eligible case
+- [Phase 90.2]: 90.2-23: getGameInfo enriches in Rust (steamlaunchEnrich); ensurePlatformsCaptured keeps its recorded TS fetch until the router replaces it (possible overlapping fetch until 90.2-24)
+- [Phase 90.2]: 90.2-24: the router drops cancelDelegatedInstall; Rust's before-bridge stop phase cancels the delegated install
+- [Phase 90.2]: 90.2-24: one flight-ending point (launchBridgeRouteInFlight, 97) serves Play and the one-shot; the without-Steam arm runs inside it
+- [Phase 90.2]: 90.2-24: the router's live-monitor check lives in the bridge helper before every handed bottle or bridge route (Rust's NoLiveBottleMonitors sees none)
+- [Phase 90.2]: 90.2-24: handleLaunch maps a rejected Play to { status: 'error' }
+- [Phase 90.2]: 90.2-25: Rust boot runs adoption::boot_migrate before boot_rewatch, replacing the deleted TS steam-adoption-resume step
+- [Phase 90.2]: 90.2-25: steamlaunchRoute rescheduled wiredIn 95 (installFormIpc, its planned first caller, is deleted; its reads went native in 90.2-22)
+- [Phase 90.2]: 90.2-25: launch flight begin/wait shims and the createRustLaunchFlights glue deleted with their last callers; the end shim stays for the bridge (97)
+- [Phase 90.2]: 90.2-25: steam_pending_adoption TS mirror deleted; its store-table row moves to genStoreTable EXTRA_ROWS for the Rust host
+- [Phase 90.2]: 90.2-26: the four retired steamlib channels (resume, update_needs_pics, update_observe, update_set_estimate) keep their gamelib-steamlib crate ops and dispatch arms: gamelib-steaminstall calls each in process by op name; steamLibChannelParity names them in RETIRED_OPS
+- [Phase 90.2]: 90.2-26: steamsvc_ensure_client_ready retired with its uncalled shim; the service check stays, reached by steamClientSetupRecheck and the steaminstall port
+- [Phase 90.2]: 90.2-27: launch_flight_begin/wait not retired in the close-out plan (an IPC contract change right before the signed build); todo filed, a quick task after 90.2 or with launch_flight_end in 97
+- [Phase 90.2]: 90.2-27: candidate code head for 90.2-28 is 42dbb937a (gate at db2565916 plus a test-only logout race fix); known reds: gamelib-shell clippy, ipc_contract.rs fmt, 4 jest suites; the depot delta load flake is filed
+- [Phase 90.2]: 90.2-28: release/v0.15.0 = 0c1d4bf94 + bump d7000f2fb + changelog fix ecec35d6a (excludes quick-261205-u22); draft v0.15.0 from release-tauri 47506844319 is signed/notarized with DR 68d712d0... equal to v0.14.0; Gate (90.2): pending
+- [Phase 90.2]: Release bumps must also move public/changelog.json's tag_name, name, html_url and body heading (changelogVersionGate in test.yml)
+- [Phase 90.2]: 90.2-29: Gate (90.2): failed (3/6 passed on signed v0.15.0 over v0.14.0). Items 3 upgrade/crash, 5 sign-in, 6 redeem errors passed; items 1 (uninstall refused on every Steam game, false 'ps timed out'), 2 (update hand-off toasts finished, sticks at 0 %, stale update-available) and 4 (Restart Steam now fails although Steam quit, launch watch loses hand-offs, pending-adoption record dropped) are issues; Refresh never visibly refreshes. D-12 NOT passed; six gaps in 90.2-HUMAN-UAT.md and six todos 2026-12-06-steam-* go to a gap-closure plan.
+- [Phase 90.2]: 90.2-30: six gaps map to five gate items; G-90.2-1-HELPER split across item 1 (uninstall) and item 3 (restart); gate authored before the fixes, run by 90.2-39
+- [Phase 90.2]: 90.2-31: on_plain_thread is std-only (Mutex/Waker answer cell); the shell has no direct tokio dependency, none added
+- [Phase 90.2]: 90.2-34: a direct launch's exit is followed (watch::start_follow, a shown watch in the shared WatchRegistry) instead of ending done at once; DirectHost.follow is an Option filled by Hosts::assemble
+- [Phase 90.2]: 90.2-35: Steam follows its steam_library snapshot at entry level; sync-idle reconcile stays removal-only so it cannot resurrect a follower-removed app
+- [Phase 90.2]: 90.2-40: INFO from gamelib_steamlaunch and gamelib_steaminstall is admitted under the default log level (ceiling Info, filtered per target in both bridges); exclusion list empty after the census
+- [Phase 90.2]: 90.2-41: a pgrep with no exit code ends the Restart Steam quit wait after 3 probes (ProbeFailed, no relaunch, record kept); a pgrep that ran and failed keeps the 30 s TS rule; renderer word stays quit-timeout
+- [Phase 90.2]: 90.2-32: a truncated process-table read answers running only when the kept part shows the game, else refuses with the cap reason; timed out and non-explaining ports keep the 90.1 message
+- [Phase 90.2]: 90.2-33: no clear condition changed; every pending-adoption clear logs a ClearCause and every 'kept' line is written only after a store read-back (G-90.2-4-ADOPT)
+- [Phase 90.2]: 90.2-36: an update handed to Steam notifies 'Update handed to Steam'; the update poll counts an unknown target as reached only when the ACF build moved, and a panicking poll task ends its updating status with one done
+- [Phase 90.2]: 90.2-37: a cached registered stale state is checked against its ACF before the Steam-running gate; ACF at the target answers current with no PICS, a gone pending marker is forgotten
+- [Phase 90.2]: 90.2-38: gap build is release/v0.15.1 (draft v0.15.1, run 47608784458), designated 68d712d0 as the installed v0.15.0; Windows CI replays of Mac-native/POSIX gap tests are cfg(unix)
+- [Phase 90.2]: 90.2-39: Gate (90.2 gap) failed 4/5 on signed v0.15.1; item 4 (Stellaris launcher hand-off, G-90.2-4-WATCH) needs another gap-closure round
+- [Phase 90.3]: D-01 library list: a missing or unparsed libraryfolders.vdf is an empty list on every OS; /usr/share/steam is appended last, Linux only, only when it exists and a vdf library exists
+- [Phase 90.3]: 90.3-02: a queued update always answers an abort-notice (queuedPaused when the queue is paused); the update-size refusal word is logged only, copy is keyed; sharedinstall is a flag (only "1", 1, true)
+- [Phase 90.3]: 90.3-03: only an absolute script path that try_exists() answers Ok(false) is missing; the dialog is asked after the engine release; a missing after script asks nothing
+- [Phase 90.3]: 90.3-06: the lease refusal word picks the install copy and affordance; NO_STEAM_LIBRARY stays out of errors::COPIES; Thrown::text() untouched, has_real_message gates the depot detail
+- [Phase 90.3]: 90.3-07: a bridge-helper run with no exit code is helper-failed even with a complete result line (the poll twin's rule); Verify's helper-failed fallback keeps steam://validate and pushes a verify-helper-failed notice
+- [Phase 90.3]: 90.3-08: the 12 phase strings are catalogued in en/gamelib.json only (5 via the parser, 7 Rust-only by hand); baseline +576 pairs; the single_flight stub follows 90.3-05's refuse-on-failed-scan
+- [Phase 90.3]: 90.3-09: a posix watch that sent nothing when the poller first reports the appId follows the game through the install folder (running_at_play) instead of ending; the poller is not read again while it is set
+- [Phase 94]: 94-23: a redirected Next-Action post is session_expired because a webview cannot read a manual redirect's Location; two goldens differ by design (deltas.json)
+- [Phase 94]: 94-23: GET Accept-Encoding is 'gzip, deflate, br' (the TS also sent 'compress'); reqwest gzip/brotli/deflate features enabled because the real GET responses were gzip
+- [Phase 94]: 94-23: session-status answers Expired for a 401 or a 302 to the auth host where the TS answered unknown (two goldens differ by design)
+- [Phase 94]: 94-25: SyncFence holds the disconnect generation and the single-flight slot (claimed synchronously, ticketed leader); the digest and the app-id pass are driven from the sync's hooks and return value, so the op spawns the pass and tests drive it inline
+- [Phase 94]: 94-25: HumbleCtx is Clone and HumbleUi answers the two digest settings (default false); the shell implements them when it wires the sync in 94-29
+- [Phase 94]: 94-26: the Humble reveal has one route (ctx.action through the hidden webview); humble_reveal_key still returns the key, no log/event/other result does; override and gift-link ops take {machineName}; reveal page address is /home/library/content/<id>, live proof owed to 94-32
+- [Phase 94]: 94-27: the LoginWindow seam mirrors the existing humble_login_* ops (open/cookies/cookies_for_domain/take_events/close/clear_cookies/clear_storage); a shell error text collapses to a fixed word before it reaches the crate
+- [Phase 94]: 94-27: the sign-in epoch is bumped by note_signed_in and note_signed_out, each sending one humbleSignInChanged frame; stop and the shutdown token end a watch the same silent way; a second start waits for the first watch to finish
+- [Phase 94]: 94-27: a clear that changes nothing still persists the version envelope (the TS clear() always rewrites the file); disconnect on a never-signed-in profile leaves the three envelope-only files
+- [Phase 94]: 94-28: Humble invoke handlers reject with the router's invalid_args(channel, [path], [code]) shape, not <channel>:bad-args (the manifest vector test requires it); <op>:bad-args stays as the crate op's second layer
+- [Phase 94]: 94-28: the 17 Humble handlers stay unregistered until the 94-29 switch; humbleSignInChanged has a minimal idle TS listener (signInFrames.ts) because ipcSchemaCoverage requires a registered owner
+- [Phase 94]: 94-33: flag_expired_and_push answers Unchanged for a config that is not signed in; the probe's action stage reads Unavailable (no webview) as Healthy and any transient open failure as Unknown, so only a signed-out open ever flags expired
+- [Phase 94]: 94-35: expired Humble session shows a Reconnect warning on the Keys screen (account stays signed in, expired: true); sync-error banner yields to it
+- [Phase 94]: 94-36: signed re-run build is draft v0.15.3 (release/v0.15.3 @ 69fa1db29), identity equal to v0.13.0; bump built on pushed main head, not local head
+- [Phase 94]: 94-37: item 6 scored pass on branch (a), jar premise met; the vault-only redirect todo closed; operator decided to drop the global Humble session-expired toast (todo filed, no code changed)
+- [Phase 90.4]: 90.4-01: the adopted watch frame clears through clear_and_push (no unwatch); the poll crate already removed its own watch entry as it emitted adopted
+- [Phase 90.4]: 90.4-01: the install tail's record-presence test is the raw stored value (pending_adoption(..).is_some()), never read_pending, so a malformed stored record is still cleared
+- [Phase 90.4]: 90.4-01: play_gate reads the adoption first and probes the Steam pid only when the reading is None; adoption/deltas.json created by this plan (quick 261206-cgk must add keys, not replace)
+- [Phase 90.4]: 90.4-02: Restart Steam now with a record probes first; a stopped Steam starts via start_steam_for_pending_record with no quit URL or wait; a failed probe reads as running
+- [Phase 90.4]: 90.4-02: item 13 pinned not changed - the joiner's re-enter rule stays; restart_probe.rs tests guard restart_now's single flights.end value
 
 ### Pending Todos
 
@@ -1436,6 +1774,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 
 ### Blockers/Concerns
 
+- [Phase 89] Before the Phase 90.2 live gate: decide the interrupted-update resume marker (todo `steam-interrupted-update-resume-marker-lost-by-the-diff`, `ready: human`), and consider fixing 89-REVIEW WR-02 (one bad persisted entry empties the mirror), WR-03 (lost frame undetected) and WR-06 (boot reconcile may run before the mirror hydrates; Mac per-game bridge bottles). The four deferred live checks are in 89-21-SUMMARY "Phase 90 handoff".
 - [Phase 88] Before the next tagged release: `release-tauri.yml` Windows checkout lacks `core.longpaths` for the 248-char golden fixture paths (88-REVIEW CR-02). Also open: CR-01 O(n²) duplicate-key parse on remote fix bodies, WR-08 gzip bytes never independently compared (the 88-17 SUMMARY claim is wrong); see 88-REVIEW-DISPOSITION.md
 - Pre-push hook (`prettier` + `i18n --fail-on-update`) fails on **pre-existing repo debt** unrelated to Phase 7: ~141 files fail `prettier --check .` (likely a Prettier version bump; `pnpm-lock.yaml` already modified) and the locale files have orphaned-key drift. Phase 7 was pushed with `--no-verify` after independently verifying tsc/lint/tests. A separate housekeeping pass (`pnpm prettier --write .` + `pnpm i18n`) would clear it.
 - Phase 23 Plan 05 Task 3 (checkpoint:human-verify, gate=blocking-human): 23-UAT.md Gate 1 real-hardware re-run pending — human must install a multi-depot title (Hogwarts Legacy 990080 or Cyberpunk 2077 1091500) on real macOS hardware after deleting the stale appmanifest_990080.acf, confirm single monotonic progress percent through a pause/resume cycle, and confirm StateFlags=4 completion + launch. Code fix (single-flight guard + reconciliation) is landed and regression-tested (commits cc77a9df/ddde970d/7fccfb2a/f963de8b); this is the only remaining Phase 23 gap before Gates 2/3 can proceed.
@@ -1447,6 +1786,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - Phase 34.9-09: build-runners-onedir-macos.yml cannot be dispatched via gh workflow run until it exists on the repo's default branch (main) -- GitHub's workflow_dispatch requires this for ANY --ref, not just the pushed feature branch. Not resolvable within plan 34.9-09's authorized scope (no PR, no push to main). Blocks: real x64 onedir artifact (never built, no local fallback possible per constraint 1), pinning meta/runnersOnedirDigests.json's 6 sentinels, and full CI proof of the download-verify-extract round trip. See 34.9-CI-ROUNDTRIP.md.
 - 51-16 desk finding (not fixed, out of scope): meta/__tests__/hardcodedStringGate.test.ts has 6 pre-existing violations in GameStatus.tsx (Phase 51 Plan 08's file), unrelated to this plan's changes
 - 58-09 launch 1: preconditions PC1/PC2/PC6/PC7/PC10/PC11 all recorded met (2026-10-31); awaiting operator to run launch 1 (no blocker)
+- Phase 90.2 live gate failed 3/6 (D-12 not passed): gap closure for todos 2026-12-06-steam-* (helper-spawn false failure blocks uninstall and Restart Steam now; update hand-off; stale update state; launch watch hand-off; Refresh not refreshing UI; pending-adoption record dropped), then a signed re-run of items 1, 2, 4.
 
 ### Quick Tasks Completed
 
@@ -1512,6 +1852,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261128-2xo | Humble expiry keeps an absolute value only when it names a real calendar date (written Y/M/D, four-digit year 1000-9999, parse lands on that date): Feb 30, bare year, year-month, 2-digit year, no year and years <1000 now fall through to the next field. Same rule in `classify.ts` and `classify.rs`; goldens re-recorded from TS (6 flipped, 56 added, 548 total), no delta; `HUMBLE_CLASSIFIER_VERSION` kept at 7. Todo closed. | 2026-11-28 | 0510abc0b, f6debdb7f, f1213001d | jest 7 humble suites 1046/1046 on Windows; gamelib-humble 282 lib + vectors_classify 548; clippy/fmt, clippy ratchet, codecheck, planning-gates 12/12 green | [261128-2xo-humble-expiry-rejects-calendar-invalid-a](./quick/261128-2xo-humble-expiry-rejects-calendar-invalid-a/) |
 | 261128-3qh | Humble expiry digest OS notification shows the title and date verbatim (`Tom & Jerry's ... 1/2/2027`): the four TS `i18next.t` digest calls pass `escapeValue: false` (global init untouched), Rust `build_digest_copy` uses `Catalog::t_unescaped`; alerts goldens re-recorded from TS (hostile case renamed), i18n `rendered.json` regenerated; no delta. Todo closed. | 2026-11-28 | 00aa8661a, 4afead0fa, 352a778ae | jest 3 suites 72/72 on Windows; gamelib-humble 283 lib + golden_alerts, gamelib-i18n green; clippy/fmt, clippy ratchet, codecheck, planning-gates 12/12 green | [261128-3qh-humble-expiry-digest-notification-render](./quick/261128-3qh-humble-expiry-digest-notification-render/) |
 | 261128-4j2 | Add to Steam `LaunchOptions` percent-encodes the app name and runner (`launch_url(app_name, runner, true)`, the `.lnk` call) in Rust `steam/entry.rs`, so a `"` can no longer end the quoted launch URL; no TS to change (removed in 94-24). Hostile golden replays the encoded bytes via a permanent `steam/deltas.json` entry (oracle gone); 47/48 recorded LaunchOptions unchanged, appid and grid ids unmoved; removal already accepts both forms. Todo closed. | 2026-11-28 | 24903e2b9, cd47bab9d, 936ef351c | gamelib-shortcuts 203 passed / 1 ignored on Windows (lib 98, golden_steam 17); clippy 1.99.1/fmt green, shortcutsFixtureRedaction 8/8, planning-gates 12/12 | [261128-4j2-a-steam-shortcut-writes-the-app-name-and](./quick/261128-4j2-a-steam-shortcut-writes-the-app-name-and/) |
+| 261128-7wv | Windows shell folders read through `RegGetValueW` (UTF-16) first, reg.exe as fallback: a redirected Desktop or Documents path outside the console code page is no longer mangled to U+FFFD and dropped. Rust `ShellFolderSource` seam + `Win32ShellFolders` (gamelib-shortcuts); one `shortcuts desktop: no Windows Desktop folder (<reason>)` log line on a miss; new rustInvoke channel `windows_shell_folder_read`; TS `readWindowsShellFolder` (save-sync Documents) asks it first. Goldens untouched. Todo closed. | 2026-11-28 | 8f2bc794c, cb43bf5f9, abf105efd | cargo test -p gamelib-shortcuts (incl. real HKCU read) and shell shortcuts_dispatch:: 24/24 on Windows; clippy -D warnings, rustfmt clean; check:ipc-contract, codecheck, planning-gates 12/12; 9 targeted jest suites green; no live non-ASCII profile test | [261128-7wv-windows-desktop-folder-read-via-reggetva](./quick/261128-7wv-windows-desktop-folder-read-via-reggetva/) |
 | 261128-9fj | macOS run.sh escapes apostrophe in launch URL | 2026-11-28 | 5bc0831be | — | [261128-9fj-macos-run-sh-escapes-apostrophe-in-launc](./quick/261128-9fj-macos-run-sh-escapes-apostrophe-in-launc/) |
 | 261128-spr | Runner result window (`gamelib-launch` `ByteWindow`) keeps the last 4 MiB of raw output, cut on a UTF-8 boundary, instead of the last 50 pipe reads; callRunner trims the whole tail once (fixes `Alpha`+` Game` → `AlphaGame`), stderr no longer read-joined with `\n`. Recordings unchanged; replays derive the byte rule via a provenance-checked `window_oracle`, new `result-window-byte-tail` delta in runner/spawn_async/wine_launch. TS doc comments updated. Todo closed. | 2026-11-28 | 8596a6ef0, 5fe4496ce, 8024bc580, 1da64940b, f41ec7174 | gamelib-launch 299/0; clippy 1.99.1 -D warnings, fmt, planning-gates 12/12, prettier (3 TS) green | [261128-spr-runner-result-window-counts-bytes-not-ch](./quick/261128-spr-runner-result-window-counts-bytes-not-ch/) |
 | 261128-t0m | macOS shortcut add refuses a same-named `~/Applications/<title>.app` GameLib did not write (`MacAppRefused`, named in `refused`/`failed`, fixed-words log line) and replaces GameLib's own (proved by `is_gamelib_bundle`, removed by `clear_proven`, rewritten). Delta vs TS recorded in mac.rs/add.rs/golden_add.rs module docs. Todo closed; follow-ups filed (presence check reads foreign item as GameLib's; Linux/Windows writers overwrite foreign files). | 2026-11-28 | 14928d118, d002688b4, 6e469b79e, 0c35b55bf, 5219b815c | gamelib-shortcuts 209 passed / 0 failed / 1 ignored; fmt, clippy 1.99.1 -D warnings, planning-gates 12/12 green | [261128-t0m-refuse-or-replace-an-existing-same-named](./quick/261128-t0m-refuse-or-replace-an-existing-same-named/) |
@@ -1520,6 +1861,146 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261128-u6z | GOG library refreshes twice back to back when the connection returns after an offline launch (Epic and Amazon fixed too) | 2026-11-28 | c5179c813 | — | [261128-u6z-gog-library-refreshes-twice-back-to-back](./quick/261128-u6z-gog-library-refreshes-twice-back-to-back/) |
 | 261128-twz | Epic status check: an unlisted service logs a warning and answers online, no offline notification | 2026-11-28 | 8f07d1f98, c5179c813, d759cc645 | — | [261128-twz-epic-status-check-no-offline-notificatio](./quick/261128-twz-epic-status-check-no-offline-notificatio/) |
 | 261128-uwy | Close the stale runWineCommand wrappers-shift todo: the TS runner is gone and the adapter and Rust never touch the caller's list | 2026-11-28 | 7924dc74c | — | [261128-uwy-close-the-stale-runwinecommand-wrappers-](./quick/261128-uwy-close-the-stale-runwinecommand-wrappers-/) |
+| 261128-t6t | Game output capture files are removed once the game is over (both game arms after the tail drains, re-adoption's three proved-over points), kept while re-adoptable; launch files named <label>-<safe tail>-<12 hex SHA-256> so distinct names never collide; todo closed. | 2026-11-28 | 55944d023, 37bd97629, fb3806388 | cargo test -p gamelib-launch green (171 unit, 17 stub_game, 21 readopt, goldens unchanged); fmt + host/Windows clippy clean; planning-gates 12/12 | [261128-t6t-game-output-capture-files-under-launches](./quick/261128-t6t-game-output-capture-files-under-launches/) |
+| 261128-v90 | Redact every occurrence of a repeated sensitive runner flag in getRunnerCallWithoutCredentials | 2026-11-28 | f8d0e81d5 | — | [261128-v90-redact-every-occurrence-of-a-repeated-se](./quick/261128-v90-redact-every-occurrence-of-a-repeated-se/) |
+| 261128-vqs | A re-adopted game's per-game log resumes from the captureOffset in its launch record (RECORD_VERSION 2, v1 reads with no offset) through open_resumable's checks; live tail keeps the offset current (first advance, then ≤ every 5 s, flush on shutdown) under one record write lock; refused file or no offset keeps the D-09 line; todo closed. | 2026-11-28 | 40898a6f0, fd4c2098e, ba6a97c18 | cargo test -p gamelib-launch green (184 unit, 31 readopt, 18 stub_game incl. force_quit_survival_then_re_adopt, goldens); fmt + host/Windows clippy clean; planning-gates 12/12; live check OWED | [261128-vqs-resume-log-capture-for-a-re-adopted-game](./quick/261128-vqs-resume-log-capture-for-a-re-adopted-game/) |
+| 261128-935 | Stop on a Steam bridge title no longer logs `Aborting not possible. Could not find a matching abort controller` at ERROR: the abort registry's `call(id, { ifMissing })` defaults to `'error'`, and only the Stop dispatcher `kill` (`gamedetails/dispatch.ts`) passes `'info'`, so a Stop with nothing to abort writes one INFO line. Local abort and the Rust forward still run; every other caller keeps the ERROR. Sideload Stop has the same false ERROR (from the code, not seen live), covered by the same change. Todo closed. | 2026-11-28 | afc038070 | jest 5 suites 168/168 on Windows (RED seen first); codecheck, eslint 0 errors, prettier, planning-gates 12/12; live Mac Stop on 206060 still owed | [261128-935-stop-on-a-steam-bridge-title-logs-an-err](./quick/261128-935-stop-on-a-steam-bridge-title-logs-an-err/) |
+| 261128-810 | Windows Desktop folder: `%VAR%` expansion runs only on a `REG_EXPAND_SZ` value; a `REG_SZ` value is literal, so `D:\50%\Games\10%` no longer reads as the unset variable `\Games\10` and drops the Desktop shortcut. Rust `ShellFolderSource` carries the value type through `registry.rs`, `exists.rs` and the `windows_shell_folder_read` channel (now `{ type, data }` or `null`); TS `readWindowsShellFolder` matches. Recorded as a `golden/windows/deltas.json` delta (no golden file changed, MANIFEST 116). A literal REG_SZ `%USERPROFILE%\Desktop` now yields no folder (matches Windows; not seen live). Todo closed. | 2026-11-28 | e6c2d25af, 826dbe582, 82a443057 | cargo test -p gamelib-shortcuts (RED delta arm seen first; real HKCU read) and shell shortcuts_dispatch:: 24/24 on Windows; clippy -D warnings, rustfmt clean; 4 jest suites 103/103 (9 RED first); codecheck, eslint, prettier, planning-gates 12/12 | [261128-810-windows-desktop-folder-expand-var-only-i](./quick/261128-810-windows-desktop-folder-expand-var-only-i/) |
+| 261128-a20 | GOG GalaxyCommunication dummy: when `winepath -u` answers empty, `install_galaxy_dummy` (Rust `prepare/wine_finish.rs`) skips the step with one warning (`Skipped the GalaxyCommunication dummy: winepath gave no path for it in the prefix`) and answers Ok, instead of the `Couldn't get wine path` + `Failed to install GalaxyCommunication dummy` error pair. New unlogged `wine_path_answer`; `get_wine_path` keeps its error line for the runner. Recorded as `golden/prepare_wine/deltas.json` delta `galaxy-dummy-skips-empty-winepath` covering the 23 recorded pairs (fixtures untouched); in-code deltas `winepath-error-line-fixed-text` and `dummy-failure-line-fixed-text` retired (DELTAS 11 to 10). No TS change (launcher.ts deleted in 88.3-17). Todo closed. | 2026-11-28 | 10cba6fe5, 819f35a6b | lib prepare:: 31/31, golden_launch 4/4, golden_wine_path 3/3 on Windows (RED seen first); clippy -D warnings, cargo fmt clean; planning-gates 12/12; cfg(unix) prepare_wine replay and darwin clippy owed to CI | [261128-a20-the-gog-galaxycommunication-dummy-step-c](./quick/261128-a20-the-gog-galaxycommunication-dummy-step-c/) |
+| 261128-acl | Engine registry logs each real selection clear (`Engine: <key> selection cleared (was <label>)`, via the `engine_selection_clear` op, `refuse` and `end_engine_launch`), so Phase 87 owed check 56b-1's Stop clear is observable in gamelib.log; the set line `Engine: <key> uses <label>` already existed since 87-61. Mac run sheet for owed 56b-1, 56b-2, 56b-3, 56c-3 written (`261128-acl-MAC-RUN-SHEET.md`); the live checks themselves are still owed on the Mac. | 2026-11-28 | 5d835e045 | gamelib-engine 174+24+9, gamelib-launch all, `--bin gamelib-shell` 1023 passed on Windows (5 new registry tests + shell gamelib.log test); workspace cargo check, rustfmt clean; unix-only golden_launch/golden_bottles CI-only | [261128-acl-log-engine-selection-set-clear-so-phase-](./quick/261128-acl-log-engine-selection-set-clear-so-phase-/) |
+| 261128-dt7 | Fix the todo at .planning/todos/pending/2026-11-28-launch-wine-check-and-persist-failures-escape-the-launch-with-nothing-released.md (a failing Wine check or bottle-wine persist escapes the launch with blocker, log and status left open); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-28 | 238abf36c | — | .planning/quick/261128-dt7-fix-the-todo-at-planning-todos-pending-2026-11-28-launch-win |
+| 261128-dt8 | Fix the todo at .planning/todos/pending/2026-11-28-rejected-before-launch-script-strands-the-display-blocker.md (a rejected before-launch script strands the display-sleep blocker and sends no done); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-28 | da1fdffa5 | — | .planning/quick/261128-dt8-fix-the-todo-at-planning-todos-pending-2026-11-28-rejected-b |
+| 261128-dt9 | Fix the todo at .planning/todos/pending/2026-11-28-rejected-after-launch-script-skips-the-whole-launch-tail.md (a rejected after-launch script skips the whole launch tail); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-28 | 66560c947 | — | .planning/quick/261128-dt9-fix-the-todo-at-planning-todos-pending-2026-11-28-rejected-a |
+| 261128-dta | Fix the todo at .planning/todos/pending/2026-11-28-rejected-gog-playtime-post-rejects-the-whole-launch.md (a rejected GOG playtime post rejects the whole launch: no recent game, no save upload, no done); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-28 | 4d667aa9a | — | .planning/quick/261128-dta-fix-the-todo-at-planning-todos-pending-2026-11-28-rejected-g |
+| 261128-dtb | Fix the todo at .planning/todos/pending/2026-11-28-launch-sends-done-in-the-middle-of-a-cloud-saves-launch.md (a cloud-saves launch sends done, then syncing-saves, then done again); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-28 | 1f0020bb7 | — | .planning/quick/261128-dtb-fix-the-todo-at-planning-todos-pending-2026-11-28-launch-sen |
+| 261128-dtc | Fix the todo at .planning/todos/pending/2026-11-28-launch-total-played-counts-from-before-the-pre-launch-work.md (played time counts from before the save download, engine step and before script); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-28 | bf2553927 | — | .planning/quick/261128-dtc-fix-the-todo-at-planning-todos-pending-2026-11-28-launch-tot |
+| 261128-dtd | Fix the todo at .planning/todos/pending/2026-11-28-launch-funnel-reads-the-global-and-game-settings-three-to-five-times.md (the launch funnel reads global settings three to five times and verboseLogs from two stores); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-28 | 0b1c6fa8f | — | .planning/quick/261128-dtd-fix-the-todo-at-planning-todos-pending-2026-11-28-launch-fun |
+| 261128-dte | Fix the todo at .planning/todos/pending/2026-11-28-launch-flight-key-joins-runner-and-app-name-by-a-colon.md (the launch single-flight key joins runner and app name with a colon, so two pairs can share a flight); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-28 | d40ae080f | — | .planning/quick/261128-dte-fix-the-todo-at-planning-todos-pending-2026-11-28-launch-fli |
+| 261128-dtf | Fix the todo at .planning/todos/pending/2026-11-28-non-steam-launch-join-is-silent-while-steam-tells-the-user.md (a second Play of a non-Steam game joins silently while Steam shows an already-starting notice); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-28 | 0e2bead50 | — | .planning/quick/261128-dtf-fix-the-todo-at-planning-todos-pending-2026-11-28-non-steam |
+| 261128-dtg | Fix the todo at .planning/todos/pending/2026-11-28-steam-restart-flight-answers-false-to-a-play-pressed-meanwhile.md (a Play pressed during a Steam restart for adoption is answered false, same as a failed launch); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-28 | 250c602d8 | — | .planning/quick/261128-dtg-fix-the-todo-at-planning-todos-pending-2026-11-28-steam-rest |
+| 261128-dth | Fix the todo at .planning/todos/pending/2026-11-28-quit-killed-record-with-no-after-script-is-kept-and-logged-as-owed.md (a quit-killed launch with no after script keeps its record and logs a script as owed); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-28 | d38b4ac97 | — | .planning/quick/261128-dth-fix-the-todo-at-planning-todos-pending-2026-11-28-quit-kille |
+| 261128-r50 | Fix the todo at .planning/todos/pending/2026-11-28-gog-installs-invisible-to-cross-store-removal-guard.md (GOG installs are invisible to the cross-store removal-overlap guard; severity major); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-28 | f95e00a44 | — | .planning/quick/261128-r50-fix-the-todo-at-planning-todos-pending-2026-11-28-gog-instal |
+| 261128-r51 | Fix the todo at .planning/todos/pending/2026-11-28-linux-desktop-exec-writes-app-name-and-runner-unencoded.md (Linux .desktop Exec= writes appName and runner unencoded, so a space, & or % breaks the launch); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-28 | 940a6bccb | — | .planning/quick/261128-r51-fix-the-todo-at-planning-todos-pending-2026-11-28-linux-desk |
+| 261128-r52 | Fix the todo at .planning/todos/pending/2026-11-28-nile-has-no-override-exe-so-an-amazon-exe-override-launches-nothing.md (nile has no --override-exe, so an Amazon exe override launches nothing); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-28 | f51e7043a | — | .planning/quick/261128-r52-fix-the-todo-at-planning-todos-pending-2026-11-28-nile-has-n |
+| 261128-r53 | Fix the todo at .planning/todos/pending/2026-11-28-quit-dialog-says-pending-operations-not-that-a-game-is-running.md (the quit dialog says "pending operations" instead of saying a game is running and Yes closes it); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-28 | 257d51acb | — | .planning/quick/261128-r53-fix-the-todo-at-planning-todos-pending-2026-11-28-quit-dialo |
+| 261128-r54 | Fix both runs-for-me store todos together, since they touch the same code: .planning/todos/pending/2026-11-28-runs-for-me-record-reads-the-store-twice-per-write.md (store read twice per write; a push failure after a good write is reported as a failed record) and .planning/todos/pending/2026-11-28-runs-for-me-store-holding-an-array-is-read-by-index.md (a hand-edited store holding an array is read by index and the indexes survive into the written record); follow both todos' fix and verification notes, then move both todos to .planning/todos/completed/ | 2026-11-28 | 4f8ae15a1 | — | .planning/quick/261128-r54-fix-both-runs-for-me-store-todos-together-since-they-touch-t |
+| 261128-r55 | Fix the todo at .planning/todos/pending/2026-11-28-windows-exe-name-from-command-splits-on-backslash-only.md (windowsExeNameFromCommand splits on a backslash only and cuts at the first .exe); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-28 | 64109e174 | — | .planning/quick/261128-r55-fix-the-todo-at-planning-todos-pending-2026-11-28-windows-ex |
+| 261128-r56 | Fix the todo at .planning/todos/pending/2026-11-28-wine-window-raise-stop-never-settles.md (a stopped Wine window raise never settles, so a caller awaiting raise after stop() hangs); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-28 | 984288fc0 | — | .planning/quick/261128-r56-fix-the-todo-at-planning-todos-pending-2026-11-28-wine-windo |
+| 261128-r57 | Fix the todo at .planning/todos/pending/2026-11-28-launches-folder-is-created-0755-by-the-capture-file.md (the launches folder is created 0755 by the capture file, not 0700; macOS-only behaviour, so cover it with a unit test that asserts the mode rather than a live check); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-28 | ef7b88528 | — | .planning/quick/261128-r57-fix-the-todo-at-planning-todos-pending-2026-11-28-launches-f |
+| 261128-wyx | launchExeOverride test drops its ten jest.mock calls for the NileGameManager deps it already takes, so the pre-push backend-di ceiling passes | 2026-11-28 | 787e4ea3b | — | .planning/quick/261128-wyx-launchexeoverride-test-drops-jest-mock-f |
+| 261129-21o | Fix the todo at .planning/todos/pending/2026-11-25-epic-status-check-only-treats-the-literal-major-as-offline.md (the Epic status check treats only the literal "major" as offline; severity medium — also fold in the sibling todo .planning/todos/pending/2026-11-25-epic-status-check-notifies-offline-when-the-component-is-missing.md, same function, and move both); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-29 | 9b8132000 | — | .planning/quick/261129-21o-fix-the-todo-at-planning-todos-pending-2026-11-25-epic-statu |
+| 261129-21p | Fix the todo at .planning/todos/pending/2026-11-27-powershell-argument-wrapper-expands-dollar-and-backtick.md (the Windows PowerShell argument wrapper expands $ and backtick; severity medium); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-29 | b2b2a31fb | — | .planning/quick/261129-21p-fix-the-todo-at-planning-todos-pending-2026-11-27-powershell |
+| 261129-21q | Fix the todo at .planning/todos/pending/2026-11-27-gog-declined-setup-uac-reports-install-success.md (a declined GOG setup UAC prompt still reports install success; severity medium); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-29 | 0457d0673 | — | .planning/quick/261129-21q-fix-the-todo-at-planning-todos-pending-2026-11-27-gog-declin |
+| 261129-21s | Fix the todo at .planning/todos/pending/2026-11-26-launch-waits-on-pci-ids-dns-lookups-with-no-overall-deadline.md (a launch waits on pci.ids DNS lookups with no overall deadline; severity medium); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-29 | ca69fbb8f | — | .planning/quick/261129-21s-fix-the-todo-at-planning-todos-pending-2026-11-26-launch-wai |
+| 261129-21v | Fix the todo at .planning/todos/pending/2026-11-25-format-system-info-prints-the-word-undefined-for-a-gpu-without-sub-ids-or-driver.md (formatSystemInfo prints undefined for a GPU without sub ids or driver; severity minor); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-29 | d00447ee7 | — | .planning/quick/261129-21v-fix-the-todo-at-planning-todos-pending-2026-11-25-format-sys |
+| 261129-21t | Fix the todo at .planning/todos/pending/2026-11-26-wine-change-dialog-holds-the-launch-registrant-through-shutdown.md (the use-another-wine dialog holds the launch registrant through shutdown; severity medium); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-29 | 3b968d188 | — | .planning/quick/261129-21t-fix-the-todo-at-planning-todos-pending-2026-11-26-wine-chang |
+| 261129-21u | Fix the todo at .planning/todos/pending/2026-11-27-redaction-only-redacts-the-first-occurrence-of-a-repeated-sensitive-flag.md (getRunnerCallWithoutCredentials redacts only the first occurrence of a repeated sensitive flag; severity minor); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-29 | c5386d3d2 | — | .planning/quick/261129-21u-fix-the-todo-at-planning-todos-pending-2026-11-27-redaction |
+| 261129-21r | Fix the todo at .planning/todos/pending/2026-11-25-launch-command-log-line-carries-the-raw-home-path-and-env.md (the Launching command log line carries the full env and raw home path; severity medium); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/ | 2026-11-29 | a3ce73f51 | — | .planning/quick/261129-21r-fix-the-todo-at-planning-todos-pending-2026-11-25-launch-com |
+| 261129-adp | One missing probe binary no longer fails the whole System Information read | 2026-11-29 | 4f96de5fd | — | .planning/quick/261129-adp-fix-the-todo-at-planning-todos-pending-2026-11-25-one-missin |
+| 261129-adr | The runner result joins raw chunks and trims once, so a token split across reads keeps its space | 2026-11-29 | ac1d6b31f | — | .planning/quick/261129-adr-fix-the-todo-at-planning-todos-pending-2026-11-27-call-runne |
+| 261129-ads | callRunner no longer appends its writer to the caller's options.logWriters | 2026-11-29 | 3477e3502 | — | .planning/quick/261129-ads-fix-the-todo-at-planning-todos-pending-2026-11-27-call-runne |
+| 261129-adw | An unbalanced quote in wrapper args or gamescope options refuses the launch with a named reason | 2026-11-29 | 3fa0b78d3 | — | .planning/quick/261129-adw-fix-the-todo-at-planning-todos-pending-2026-11-25-wrapper-ar |
+| 261129-adu | runWineCommand leaves the caller's wrappers whole: pinned by a reused-options test (already fixed by the Rust port) | 2026-11-29 | 16cd5902b | — | .planning/quick/261129-adu-fix-the-todo-at-planning-todos-pending-2026-11-27-run-wine-c |
+| 261129-adv | os-release values read unquoted for both quote styles in the System Information OS line | 2026-11-29 | 37d5c3ee0 | — | .planning/quick/261129-adv-fix-the-todo-at-planning-todos-pending-2026-11-25-os-release |
+| 261129-adt | The runner result keeps the last 512 KiB of each stream, not the last 50 chunks | 2026-11-29 | 049ed3ae5 | — | .planning/quick/261129-adt-fix-the-todo-at-planning-todos-pending-2026-11-27-runner-res |
+| 261129-adq | PowerShell literals double typographic apostrophes and the runner form quotes arguments Windows-style | 2026-11-29 | 966230cab | — | .planning/quick/261129-adq-fix-the-todo-at-planning-todos-pending-2026-11-29-powershell |
+| 261129-cn1 | A title that sanitizes to nothing names its shortcut files by the app name | 2026-11-29 | 034cd2f27 | — | .planning/quick/261129-cn1-fix-the-todo-at-planning-todos-pending-2026-11-24-shortcut-t |
+| 261129-cn2 | fetchRemoteKnownFixes accepts an app name that merely starts with two dots | 2026-11-29 | 53c04001a | — | .planning/quick/261129-cn2-fix-the-todo-at-planning-todos-pending-2026-11-25-known-fixe |
+| 261129-cn3 | The known-fix readers have no fix file for a sideload game (no store word) | 2026-11-29 | 31239c2cc | — | .planning/quick/261129-cn3-fix-the-todo-at-planning-todos-pending-2026-11-25-known-fix |
+| 261129-cn6 | A push-origin library refresh asks the backend once; GOG and Amazon fill through the store followers | 2026-11-29 | b940911cb | — | .planning/quick/261129-cn6-fix-the-todo-at-planning-todos-pending-2026-11-25-gog-double |
+| 261129-cn4 | The overlay archive reader refuses an entry smaller than its pinned size (Rust and TS twin) | 2026-11-29 | 2b9d47fbf | — | .planning/quick/261129-cn4-fix-the-todo-at-planning-todos-pending-2026-11-25-overlay-ar |
+| 261129-cn5 | The hostile-archive install case reaches the ../x path check it is named for | 2026-11-29 | ff807c30f | — | .planning/quick/261129-cn5-fix-the-todo-at-planning-todos-pending-2026-11-25-overlay-in |
+| 261129-cn7 | A cache clear landing in a GOG refresh drops that pass and runs it again; overlapping refreshes share one pass | 2026-11-29 | 5a3221450 | — | .planning/quick/261129-cn7-fix-the-todo-at-planning-todos-pending-2026-11-25-version-ch |
+| 261129-cn8 | A tier-1 known fix's envVariables reaches the game's env only as a string map (Rust, TS settle, Steam bridge) | 2026-11-29 | 5d0ecd4a2 | — | .planning/quick/261129-cn8-fix-the-todo-at-planning-todos-pending-2026-11-25-known-fix |
+| 261203-7fx | A Steam QR poll whose flow was superseded or signed out during its status read changes nothing | 2026-12-03 | a4ebbf37f | — | .planning/quick/261203-7fx-fix-the-todo-at-planning-todos-pending-2026-12-02-steam-sign |
+| 261203-7fy | The guided Steam install launches only an installer this run downloaded whole; overlapping starts share one download | 2026-12-03 | 53fbf85b1 | — | .planning/quick/261203-7fy-fix-the-todo-at-planning-todos-pending-2026-12-02-steam-guid |
+| 261203-7g0 | A failed Steam manifest or folder delete is reported as a failed uninstall, not Removed, and a retry finishes it | 2026-12-03 | ce410cec2 | — | .planning/quick/261203-7g0-fix-the-todo-at-planning-todos-pending-2026-11-28-steampoll |
+| 261203-7g1 | Two simultaneous cold starts give one primary (unix start lock); Windows reads a deep link whose sender already exited | 2026-12-03 | 7a3d4f0f3 | — | .planning/quick/261203-7g1-fix-the-todo-at-planning-todos-pending-2026-11-30-single-ins |
+| 261203-7fz | A Linux or Windows shortcut add refuses a same-named item GameLib cannot prove it wrote | 2026-12-03 | f7dab2eb3 | — | .planning/quick/261203-7fz-fix-the-todo-at-planning-todos-pending-2026-11-28-linux-and |
+| 261203-a4k | A late answer of a superseded Steam credential sign-in changes nothing, and a failed sign-in start leaves its state at error | 2026-12-03 | ade9a76b1 | — | .planning/quick/261203-a4k-fix-the-two-sign-in-state-todos-at-planning-todos-pending-20 |
+| 261203-a4l | A Steam sign-in whose token could not be stored is not completed, and a sign-out that could not delete the token says so | 2026-12-03 | 4898de806 | — | .planning/quick/261203-a4l-fix-the-two-token-store-todos-that-share-one-root-at-plannin |
+| 261203-a4m | A Steam uninstall keeps a folder that another manifest holds under a different spelling, and never deletes steamapps/common itself | 2026-12-03 | 47123f79e | — | .planning/quick/261203-a4m-fix-the-two-uninstall-guard-todos-at-planning-todos-pending |
+| 261203-a4n | A stopped Steam running poll writes no state and sends no frame, and a mid-tick retarget no longer loses the InstallApp outcome | 2026-12-03 | 8cf6e5062 | — | .planning/quick/261203-a4n-fix-the-two-poll-loop-todos-at-planning-todos-pending-2026-1 |
+| 261203-a4o | Amazon post-install commands reach PowerShell quoted, so actions with two or more arguments start and none run as script | 2026-12-03 | 3f40aab08 | — | .planning/quick/261203-a4o-fix-the-todo-at-planning-todos-pending-2026-11-29-nile-setup |
+| 261203-chw | Steam session: a missing token or a recovered session reaches the sign-in owner as a verdict, and a refusal without detail is recorded | 2026-12-03 | 35fe9886a | — | .planning/quick/261203-chw-fix-the-three-session-policy-todos-at-planning-todos-pending |
+| 261203-chx | Steam sign-in: a poll answers done only once the sign-in is finished, the token write is bounded, and failed starts cancel their flow | 2026-12-03 | 567f9ef32 | — | .planning/quick/261203-chx-fix-the-three-sign-in-state-todos-at-planning-todos-pending |
+| 261203-chz | Steam installs: a rejected native in-flight End is sent once more, so the app does not stay in flight | 2026-12-03 | 63b19f40e | — | .planning/quick/261203-chz-fix-the-todo-at-planning-todos-pending-2026-11-29-steam-nati |
+| 261203-ci0 | Steam uninstall keeps a folder that a manifest with no appid names, and the macOS running scan matches other Unicode spellings | 2026-12-03 | f25cdf9e6 | — | .planning/quick/261203-ci0-fix-the-two-installdir-compare-todos-at-planning-todos-pendi |
+| 261203-chy | Steam library: resume markers and enriched details are written to disk, and boot clears a resume marker nothing backs | 2026-12-03 | 103571be0 | — | .planning/quick/261203-chy-fix-the-three-push-without-persist-todos-at-planning-todos-p |
+| fast | Humble test gates: the fixture scan accepts placeholder action ids, and the HAR importer no longer spells the forbidden flag text | 2026-12-03 | eb7299eea | — | — |
+| 261203-nwv | Fix the todo at .planning/todos/pending/2026-12-03-steam-sign-in-start-answered-after-a-newer-start-takes-its-flow-slot.md (gamelib-steamsvc signin.rs, gamelib-steamcm webauth; severity medium); follow the todo's own fix notes, then move the todo to .planning/todos/completed/ | 2026-12-03 | bd5e8418b | — | .planning/quick/261203-nwv-fix-the-todo-at-planning-todos-pending-2026-12-03-steam-sign |
+| 261203-nww | Fix the todo at .planning/todos/pending/2026-12-03-steam-bottle-provisioning-runs-any-steamsetup-exe-already-in-redist.md (steam provisionBottle.ts and setupDownloads.ts; severity medium); follow the todo's own fix notes, then move the todo to .planning/todos/completed/ | 2026-12-03 | a4b46f797 | — | .planning/quick/261203-nww-fix-the-todo-at-planning-todos-pending-2026-12-03-steam-bott |
+| 261203-nwx | Fix the todo at .planning/todos/pending/2026-12-03-nile-setup-does-not-wait-for-its-post-install-programs-and-ignores-a-failed-start.md (nile setup.ts, windowsPostInstall.ts, games.ts; severity medium, platform windows); follow the todo's own fix notes, then move the todo to .planning/todos/completed/ | 2026-12-03 | ec3e8dca9 | — | .planning/quick/261203-nwx-fix-the-todo-at-planning-todos-pending-2026-12-03-nile-setup |
+| 261203-nwy | Fix the two Steam redeem todos at .planning/todos/pending/2026-12-02-steam-redeem-handler-repeats-the-schema-check.md and .planning/todos/pending/2026-12-02-steam-redeem-not-connected-hides-the-refusal-cause.md (gamelib-steamsvc redeem.rs, steamAuthFlowRegistration.ts, userRedeem.ts; severity minor); follow each todo's own fix notes, then move both todos to .planning/todos/completed/ | 2026-12-03 | 1efb5b602 | — | .planning/quick/261203-nwy-fix-the-two-steam-redeem-todos-at-planning-todos-pending-202 |
+| 261203-nwz | Fix the todo at .planning/todos/pending/2026-11-25-prepare-launch-logs-an-empty-anticheats-line-for-a-game-with-none.md (src/backend/launcher.ts prepareLaunch; severity minor); follow the todo's own fix notes, then move the todo to .planning/todos/completed/ | 2026-12-03 | c6f888923 | — | .planning/quick/261203-nwz-fix-the-todo-at-planning-todos-pending-2026-11-25-prepare-la |
+| 261203-qap | Steam uninstall announcements: fix the three uninstall_observe / pollUninstallOnce todos together — (a) a surviving copy with no library entry must send the copy-survives notice, not "Game Uninstalled" (.planning/todos/pending/2026-11-29-steam-uninstall-survivor-without-an-entry-announces-uninstalled.md); (b) a confirmed-absent uninstall with no library entry sends no toast (status may still go out) (.planning/todos/pending/2026-11-29-steam-confirmed-uninstall-with-no-library-entry-announces-uninstalled-with-an-empty-title.md); (c) a surviving copy with a non-numeric SizeOnDisk is coerced like sizeOnDiskBytes so the entry re-points with install_size "0 B" (.planning/todos/pending/2026-11-29-steam-uninstall-observe-survivor-size-not-numeric-does-nothing.md). Record golden cases first / golden updates with deltas.json entries in golden/write_sites as each todo says; fix in Rust reconcile.rs and the TS uninstallPolling.ts. Close the three todos. | 2026-12-03 | fc685f74f | — | .planning/quick/261203-qap-steam-uninstall-announcements-fix-the-three-uninstall-observ |
+| 261203-qaq | Steam update check: fix the three updates.rs / updateDetection.ts todos together — (a) clear the app's PICS time when a pending-ACF decision is stored, plus a golden running pending between two PICS answers (.planning/todos/pending/2026-11-29-steam-update-cache-keeps-an-old-pics-time-over-an-acf-derived-target.md); (b) a registered game with no prior state and a failed PICS read returns unknown with a reason, not current (.planning/todos/pending/2026-11-29-steam-update-check-caches-current-for-a-registered-game-after-a-failed-pics-read.md); (c) an unreadable bridge ACF sends an unknown observation instead of dropping the app (.planning/todos/pending/2026-11-29-steam-update-check-drops-an-app-whose-bridge-acf-is-unreadable.md). Golden updates recorded with deltas. Close the three todos. | 2026-12-03 | 449e0d09a | — | .planning/quick/261203-qaq-steam-update-check-fix-the-three-updates-rs-updatedetection |
+| 261203-qar | Sign-in rows: make the sign-in surfaces redraw when the expired flag lands, so an outcome push that overtakes the store-frame flag push no longer leaves them showing the old state (.planning/todos/pending/2026-12-03-sign-in-outcome-push-overtakes-the-expired-flag-push.md — read its full Fix section). Close the todo. | 2026-12-03 | 6f5ab15a8 | — | .planning/quick/261203-qar-sign-in-rows-make-the-sign-in-surfaces-redraw-when-the-expir |
+| 261203-qas | Steam setup download: the error progress frame keeps the last real percent instead of 0, in Rust client_setup.rs and TS setupDownloads.ts; check the renderer's Downloads Setup row does not rely on 0 first, update the client_setup--guided-download-fails golden as a recorded delta (.planning/todos/pending/2026-12-02-steam-setup-download-error-frame-reports-percent-zero.md). Close the todo. | 2026-12-03 | 11becf400 | — | .planning/quick/261203-qas-steam-setup-download-the-error-progress-frame-keeps-the-last |
+| 261204-5kv | Known-fix readers: the reader and the launch override compare path segments, so a two-dot name is read | 2026-12-04 | 961ed6664 | — | .planning/quick/261204-5kv-fix-the-todo-planning-todos-pending-2026-11-29-known-fix-rea |
+| 261204-5kw | Steam poll: an install event for an app with no library entry asks for no Mach-O check | 2026-12-04 | 272e6816d | — | .planning/quick/261204-5kw-fix-the-todo-planning-todos-pending-2026-11-29-mac-arch-chec |
+| 261204-5kx | spawnAsync / runWineCommand: the reply is bounded by escaped size so it fits the sidecar's 10 MiB line | 2026-12-04 | 96b4438bb | — | .planning/quick/261204-5kx-fix-the-todo-planning-todos-pending-2026-11-29-spawn-async-a |
+| 261204-5ky | Legendary error modal: escaping kept (renderer decodes it); todo closed as not a defect, plain-text notices todo filed | 2026-12-04 | 14f43b81f | — | .planning/quick/261204-5ky-fix-the-todo-planning-todos-pending-2026-11-27-error-handler |
+| 261204-7jd | Depot, bottle-path and scan containment (and their TS twins) compare path segments, so a name that merely starts with two dots is inside; TS-only sites todo filed | 2026-12-04 | 9ed87f703 | — | .planning/quick/261204-7jd-fix-the-todo-planning-todos-pending-2026-12-04-depot-engine |
+| 261204-7je | Engine notices/refusal dialogs and Add/Remove to Steam notifications show interpolated values unescaped; Add to Steam ERROR dialog escapes; remaining-sites and Linux markup todos filed | 2026-12-04 | 2c8726695 | — | .planning/quick/261204-7je-fix-the-todo-planning-todos-pending-2026-12-04-escaped-inter |
+| 261204-7jf | Runner log redaction: a PowerShell-wrapped value spanning a line terminator is redacted up to its closing text | 2026-12-04 | 37a22d504 | — | .planning/quick/261204-7jf-fix-the-todo-planning-todos-pending-2026-11-28-redaction-mis |
+| 261204-7jg | pci.ids DNS: a zone-scoped IPv6 nameserver is asked on its interface; listed-but-unusable nameservers fail without querying loopback | 2026-12-04 | f5615f87c | — | .planning/quick/261204-7jg-fix-the-todo-planning-todos-pending-2026-11-26-a-scoped-ipv6 |
+| 261204-9n8 | gamelib-steampoll-cli builds without gamelib-steampoll's testing feature | 2026-12-04 | b89d1a7e9 | — | .planning/quick/261204-9n8-fix-todo-planning-todos-pending-2026-11-28-steampoll-cli-ena |
+| 261204-9n9 | callRunner reads the nile app name from the non-empty parts | 2026-12-04 | bd59c831b | — | .planning/quick/261204-9n9-fix-todo-planning-todos-pending-2026-11-27-call-runner-finds |
+| 261204-9na | A Mach-O verdict for an already-verified arch is refused under the verdict lock | 2026-12-04 | 52ee48a30 | — | .planning/quick/261204-9na-fix-todo-planning-todos-pending-2026-11-29-mac-arch-32-verdi |
+| 261204-9n7 | TS-only containment checks accept a name that merely starts with two dots | 2026-12-04 | 1b9e09270 | — | .planning/quick/261204-9n7-fix-todo-planning-todos-pending-2026-12-04-ts-containment-ch |
+| 261204-bjt | Fix todo .planning/todos/pending/2026-12-04-escaped-interpolation-remaining-plain-text-sites.md: plain-text surfaces (OS notifications, MESSAGE frames, native dialogs) still get escaped i18n interpolation; switch gameEngineDialogs.ts showEngineDialog, steampoll_dispatch.rs render_notify_text and check_wine.rs continue_with_found_wine to the unescaped call (ERROR-frame text stays escaped), census the remaining TS notify sites per the todo, record golden deltas where Rust output changes | 2026-12-04 | ab527bf0c | — | .planning/quick/261204-bjt-fix-todo-planning-todos-pending-2026-12-04-escaped-interpola |
+| 261204-bju | Fix todo .planning/todos/pending/2026-12-04-engine-wine-and-info-clis-enable-a-testing-feature.md: gamelib-engine-cli, gamelib-wine-cli and gamelib-info-cli enable a library testing feature; follow the 261204-9n8 shape (own Clock impl instead of FixedClock, drop the feature; for info-cli decide Replay non-test public vs move --replay out), check each with cargo build -p <cli> alone | 2026-12-04 | ec35e9c87 | — | .planning/quick/261204-bju-fix-todo-planning-todos-pending-2026-12-04-engine-wine-and-i |
+| 261204-bjv | Fix todo .planning/todos/pending/2026-12-04-mac-arch-known-fix-seed-writes-over-a-verified-verdict.md: seed_known_fix(app_id, true) in gamelib-steamlib mac_arch.rs must refuse says_mac32 when metadata is mac_arch_verified, re-read under Inner::mac_arch_op so seed and verdict cannot interleave; record a golden case first | 2026-12-04 | 1c23436bf | — | .planning/quick/261204-bjv-fix-todo-planning-todos-pending-2026-12-04-mac-arch-known-fi |
+| 261204-bjw | Fix todo .planning/todos/pending/2026-11-27-gog-setup-uac-prompt-names-powershell-not-game.md: show a GameLib notice just before the single GOG setup UAC prompt (and consider uninstall) saying Windows will ask permission to finish installing <game>, via the existing notice/toast path with the string in the gamelib locale namespace | 2026-12-04 | efe0213f9 | — | .planning/quick/261204-bjw-fix-todo-planning-todos-pending-2026-11-27-gog-setup-uac-pro |
+| 261204-l6u | steampoll-cli tests pass TEMP, TMP and SystemRoot back after env_clear on Windows | 2026-12-04 | 20ac345d7 | — | .planning/quick/261204-l6u-fix-todo-planning-todos-pending-2026-12-04-steampoll-frozen |
+| 261204-l6v | gog and nile auth log sanitizers redact token keys at any depth and add no absent key | 2026-12-04 | d7749bc1f | — | .planning/quick/261204-l6v-fix-todo-planning-todos-pending-2026-11-27-auth-log-sanitize |
+| 261204-l6w | the quit dialog names the running game, or says several games are running | 2026-12-04 | cb8871f13 | — | .planning/quick/261204-l6w-fix-todo-planning-todos-pending-2026-11-28-quit-dialog-could |
+| 261204-nne | Fix todo .planning/todos/pending/2026-12-04-auth-log-sanitizers-write-a-chunk-that-is-not-one-json-value-as-it-came.md: when a gog or nile auth-sanitized chunk does not parse as one JSON value, fall back to sanitizing it line by line (keeping the whole-chunk parse first so pretty-printed replies still redact), recorded as a golden/redaction delta, in src-tauri/crates/gamelib-launch/src/runner/sanitize.rs | 2026-12-04 | 751f73720 | — | .planning/quick/261204-nne-fix-todo-planning-todos-pending-2026-12-04-auth-log-sanitize |
+| 261204-nnf | Fix todo .planning/todos/pending/2026-11-29-forced-windows-clear-leaves-the-library-entry-and-renderer-stale.md: after Owner::clear_forced_windows clears forcedWindowsViaBottle in steam_metadata (src-tauri/crates/gamelib-steamlib), push the library entry to the renderer (and persist it if the flag is mirrored into the entry), with a golden case recorded first | 2026-12-04 | b5f7deb20 | — | .planning/quick/261204-nnf-fix-todo-planning-todos-pending-2026-11-29-forced-windows-cl |
+| 261204-nng | Fix todo .planning/todos/pending/2026-11-29-stem-less-shortcut-files-written-before-261129-cn1-are-never-removed.md: let shortcuts_remove (src-tauri/crates/gamelib-shortcuts) also delete the legacy stem-less path (.desktop/.lnk/.app) but only when proof.rs attributes its content to this game's app name; shortcuts_exist must not count it | 2026-12-04 | 867a97531 | — | .planning/quick/261204-nng-fix-todo-planning-todos-pending-2026-11-29-stem-less-shortcu |
+| 261204-nnh | Fix todo .planning/todos/pending/2026-12-02-steam-refresh-writes-metadata-before-the-library-apply-that-can-fail.md: in src-tauri/crates/gamelib-steamsvc/src/refresh.rs Run::apply_result, apply the library through the owner first and the steam_metadata updates after it, so a refused library apply leaves the metadata unchanged; update the refresh--apply-throws-sync-failed golden as a recorded delta | 2026-12-04 | 492bc9084 | — | .planning/quick/261204-nnh-fix-todo-planning-todos-pending-2026-12-02-steam-refresh-wri |
+| 261204-oux | Close todo .planning/todos/pending/2026-11-27-call-runner-log-sanitizer-takes-any-function-in-ts-and-only-two-named-ones-in-rust.md: already resolved, because 88.2-22 narrowed the TS type to gogAuth/nileAuth and 88.2-23/24 retired the runner oracle, so mask-secret cannot be re-recorded (the delta is permanent) | 2026-12-04 | — | — | .planning/quick/261204-oux-close-the-callrunner-logsanitizer-todo-n |
+| 261204-oyh | Fix todo .planning/todos/pending/2026-11-28-shortcut-exists-reads-a-foreign-same-named-item-as-a-gamelib-shortcut.md: shortcuts_exist and existsAfter (add and remove) judge presence with the creation proofs removal uses, so a foreign same-named item reads absent; golden/exists delta recorded in proof-deltas.json | 2026-12-04 | 2f98042cf | — | .planning/quick/261204-oyh-shortcuts-exist-and-existsafter-read-a-f |
+| 261204-pn0 | Fix todo .planning/todos/pending/2026-11-25-offline-library-shows-no-cover-art.md: library art goes through a Rust cache-first art cache (gamelib-info::art_cache, <userData>/art-cache/) on the shell's new gamelib-art URI scheme; 7-day refresh, cached copy served when a refresh fails, 512 MiB cap; offline launch owed as live-gate todo 2026-12-04-offline-cover-art-live-check | 2026-12-04 | f131c6a82 | — | .planning/quick/261204-pn0-fix-todo-offline-library-shows-no-cover- |
+| 261204-qmr | Fix todo .planning/todos/pending/2026-11-27-windows-batch-files-and-embedded-quote-command-lines-differ-between-node-and-rust.md: .bat/.cmd launch targets stay refused on the Windows direct path (user decision; cmd.exe quoting is an injection surface, T-88.2-20), result still spawn EINVAL, now with an ERROR line naming the file in gamelib.log and the launch log; embedded-quote bytes need no change | 2026-12-04 | 2d58df44a | — | [261204-qmr-keep-windows-batch-file-launch-targets-r](./quick/261204-qmr-keep-windows-batch-file-launch-targets-r/) |
+| 261204-qz4 | Fix todos 2026-11-29-steam-install-event-records-an-empty-or-non-numeric-size-as-zero-bytes and 2026-11-29-steam-refresh-install-state-aborts-on-a-non-numeric-size: an empty or non-numeric SizeOnDisk leaves install_size absent (a real 0 still records 0 B) at every Rust reader: install_object (poll, uninstall survivor, Owner::reconcile, dispatch) plus the Refresh inputs and assembler, so one bad manifest no longer fails a Refresh | 2026-12-04 | 8a57c15c7 | — | [261204-qz4-record-an-unreadable-steam-sizeondisk-as](./quick/261204-qz4-record-an-unreadable-steam-sizeondisk-as/) |
+| 261204-vo6 | Record the GOG setup elevation live check (Windows, 2026-12-04): items 1-4 pass, 5 skipped, 6 notice handed off the same second as the UAC prompt (not seen before it), 7 uninstall prompt names Windows PowerShell; closed the live-check todo and filed three todos: the 8-min install stall watchdog failing a GOG install while the setup retry dialog waits (Nile too, from code), a wait before the setup prompt, and an uninstall notice | 2026-12-04 | db173d155 | — | [261204-vo6-record-the-gog-setup-elevation-live-chec](./quick/261204-vo6-record-the-gog-setup-elevation-live-chec/) |
+| 261204-vzf | Fix todo 2026-12-02-steam-client-setup-invalid-app-id-answers-needs-install: a non-numeric appId answers status invalid-app-id (ready false, same error text, no emit, no probe) instead of needs-install; recorded as a golden delta first, then the Rust guard, the steamClientSetupRecheck contract, readClientReady and the status-only readers | 2026-12-04 | e27dccce2 | — | [261204-vzf-steam-client-setup-invalid-appid-answers](./quick/261204-vzf-steam-client-setup-invalid-appid-answers/) |
+| 261204-wqi | Fix todo 2026-11-29-steam-interrupted-update-resume-marker-lost-by-the-diff: the install-state diff keeps steamResumePending when it clears a game over an incomplete native manifest (install {} only when none); golden delta reconcile-clear-keeps-the-resume-marker (crash-mid-update-incomplete only) | 2026-12-04 | 04c683ecf | — | [261204-wqi-keep-steamresumepending-when-the-install](./quick/261204-wqi-keep-steamresumepending-when-the-install/) |
+| 261205-01l | engineDialogPlainText test drops its 6 jest.mock calls (backend-di-ceilings new violation from 261204-bjt): the DRM refusal text is an exported pure drmSwitchRefusalText, tested over the real i18next | 2026-12-05 | 1f0280ea0 | — | [261205-01l-enginedialogplaintext-test-drops-jest-mo](./quick/261205-01l-enginedialogplaintext-test-drops-jest-mo/) |
+| 261205-0ya | Fix todo 2026-11-25-prepare-wine-launch-goes-on-with-an-invalid-game-wine-when-the-default-is-valid: an invalid game wine stops prepare_wine begin with the both-invalid answer (fail early, not fallback: the funnel check_wine already offers the default); golden delta game-wine-invalid-stops-early over 23 cases, unix replay not run locally | 2026-12-05 | 6edbcc9a4 | — | [261205-0ya-prepare-wine-falls-back-to-the-valid-def](./quick/261205-0ya-prepare-wine-falls-back-to-the-valid-def/) |
+| 261205-2aj | Fix todo 2026-12-02-steam-keyring-unlock-latch-has-no-reader: delete the unread sticky unlock latch (Inner::unlocked, is_unlocked; note() now returns ()), strip 127 `unlocked` keys from 55 goldens in place (TS original gone since 90-18), rename 12 latch-named trigger cases, label doc says most recent trigger; 7 TS comments corrected | 2026-12-05 | b248fcb30 | — | [261205-2aj-fix-todo-2026-12-02-steam-keyring-unlock](./quick/261205-2aj-fix-todo-2026-12-02-steam-keyring-unlock/) |
+| 261205-3bv | Fix todo 2026-12-02-steam-metadata-refresh-apply-races-queued-ts-frame: apply_metadata_updates waits (≤2 s, QUEUED_WRITES_MAX) for every store frame the shell has received before its first compare, via a host-wide QueuedWritesFence that store_dispatch fills with Dispatcher::wait_received; residual (frame still in the sidecar's stdout pipe) documented in P-05 | 2026-12-05 | 5fc53d21b | — | [261205-3bv-steam-refresh-metadata-apply-order-the-c](./quick/261205-3bv-steam-refresh-metadata-apply-order-the-c/) |
+| 261205-402 | Fix todo 2026-12-02-steam-refresh-failure-answers-have-three-shapes: every Refresh ending answers exec {stdout, stderr} with the reason word (deferred/client-not-ready/logon-rejected/owned-apps-failed/sync-failed) in stderr, no `Error: ` prefix; apply failure resolves sync-failed instead of rejecting; goldens unchanged, 10 deltas recorded | 2026-12-05 | 6d39fa268 | — | [261205-402-steam-refresh-failure-answers-one-shape-](./quick/261205-402-steam-refresh-failure-answers-one-shape-/) |
+| 261205-8rk | Fix todo 2026-12-04-auth-log-sanitizers-miss-a-token-object-cut-across-reads-or-spread-over-lines: a sanitized call holds the text after the last LF per pipe (MAX_HELD 1 MiB, flushed on sink drop) so a token object cut across reads is answered whole; the line-by-line fallback redacts the value after each token key in a run of lines that do not parse; recorded as golden/redaction delta (2 truncated-json vectors change) | 2026-12-05 | 3527f000f | — | [261205-8rk-fix-todo-planning-todos-pending-2026-12-](./quick/261205-8rk-fix-todo-planning-todos-pending-2026-12-/) |
+| 261205-9sp | Fix todo 2026-12-04-game-page-bridge-route-row-does-not-refetch-after-a-library-push: AppleWikiInfo selects this game's library-store entry via findLibraryGame (one-key object so useShallow compares by reference) and keys the bridge-route effect on [runner, app_name, libraryEntry], so any push for this game — incl. the forced-Windows clear's unchanged-field push — refetches; another game's push and identity-only re-renders do not; cancel guard kept; 7 jest tests, 4 mutations red | 2026-12-05 | 5da0ef64c | — | [261205-9sp-game-page-bridge-route-row-refetches-aft](./quick/261205-9sp-game-page-bridge-route-row-refetches-aft/) |
+| 261205-arm | Fix todo 2026-12-04-gog-setup-permission-notice-goes-out-the-same-second-as-the-uac-prompt: runGogSetup waits SETUP_PERMISSION_NOTICE_LEAD_MS (3 s, bounded ≤5 s by test) on the unref'd boot clock between the permission notice and the first elevated spawn, only when the notice went out; Try again gets no second notice and no wait; live check filed as 2026-12-05-gog-setup-permission-notice-lead-live-check | 2026-12-05 | fb27c808a | — | [261205-arm-the-gog-setup-permission-notice-goes-out](./quick/261205-arm-the-gog-setup-permission-notice-goes-out/) |
+| 261205-bgm | Fix todo 2026-12-04-gog-uninstall-uac-prompt-names-windows-powershell-with-no-notice: GOG uninstall and each DLC uninstaller during an update send announceUninstallElevation's notice naming the game, then wait the 3 s SETUP_PERMISSION_NOTICE_LEAD_MS lead before the elevated launch; a throwing notice skips the wait and the uninstall still runs; live check extended in 2026-12-05-gog-setup-permission-notice-lead-live-check (items 4-7) | 2026-12-05 | 39d3a782e | — | [261205-bgm-gog-uninstall-sends-a-notice-naming-the-](./quick/261205-bgm-gog-uninstall-sends-a-notice-naming-the-/) |
+| 261205-cdu | Fix todo 2026-12-04-install-stall-watchdog-fails-a-gog-install-while-the-setup-retry-dialog-waits: new whileAwaitingUser emits installAwaitingUser-<app>; withStallTimeout clears its timer while a wait is open and re-arms the full 8 min after; GOG flushElevatedSetupSteps and Nile runNileWindowsPostInstall wrap UAC launches and retry questions; other runners unchanged; long-wait live check owed as item 8 of 2026-12-05-gog-setup-permission-notice-lead-live-check | 2026-12-05 | 9dc6e9f6c | — | [261205-cdu-fix-todo-2026-12-04-the-install-stall-wa](./quick/261205-cdu-fix-todo-2026-12-04-the-install-stall-wa/) |
+| 261205-fmk | Add token-economy rules to CLAUDE.md: scoped executor context and filtered test output | 2026-12-05 | 399249f37 | — | [261205-fmk-add-token-economy-rules-to-claude-md-sco](./quick/261205-fmk-add-token-economy-rules-to-claude-md-sco/) |
+| 261205-dj5 | Fix todo 2026-12-05-steam-stop-empty-rescan-after-grace-reports-stopped: at the grace end each termed pid the rescan missed (and the grace never saw exit) gets one fresh stamp probe; a live one makes the stop answer failed (`pids [N] still running after the grace, missing from the rescan`) with no done and no new signal; deltas for stop--posix-grace-rescan-empty-no-kill and stop--win32-taskkill-timeout-survivor-not-in-rescan; golden_stop 35/35, crate 121 passed | 2026-12-05 | 743043ac3 | — | [261205-dj5-steam-stop-report-failed-when-the-grace-](./quick/261205-dj5-steam-stop-report-failed-when-the-grace-/) |
+| 261205-dn0 | Close the nile post-install live-check todo with its 2026-12-05 Windows results and log the stale install state after an Amazon install | 2026-12-05 | 4b223a776 | — | [261205-dn0-close-the-nile-post-install-live-check-t](./quick/261205-dn0-close-the-nile-post-install-live-check-t/) |
+| 261205-u22 | Steam Stop answers failed when its SIGKILL cannot reach a survivor (EPERM probe-alive case) | 2026-12-05 | df5c28540 | — | [261205-u22-steam-stop-report-a-pid-whose-sigkill-fa](./quick/261205-u22-steam-stop-report-a-pid-whose-sigkill-fa/) |
+| 261205-ugd | Retire the bundled Steam bridge knownBad list (known-bad = drm-wrapped only) | 2026-12-05 | 2af6af130 | — | [261205-ugd-retire-the-bundled-steam-bridge-knownbad](./quick/261205-ugd-retire-the-bundled-steam-bridge-knownbad/) |
+| 261205-vgs | Steam enrich: fetch once, retry only the merge on stale | 2026-12-05 | 2871186a4 | — | [261205-vgs-steam-enrich-fetch-once-retry-only-the-m](./quick/261205-vgs-steam-enrich-fetch-once-retry-only-the-m/) |
+| 261206-bns | Deep-blue rounded-square macOS app icon (variant C) so macOS 26 stops boxing it in grey | 2026-12-06 | a5285861f | — | [261206-bns-give-the-macos-app-icon-a-deep-blue-roun](./quick/261206-bns-give-the-macos-app-icon-a-deep-blue-roun/) |
+| 261206-boy | Steam route verdict refuses an appId past u32 before any read | 2026-12-06 | 090ea35f7 | — | [261206-boy-steam-route-verdict-refuses-an-appid-pas](./quick/261206-boy-steam-route-verdict-refuses-an-appid-pas/) |
+| 261206-cqj | Notify the user when a Steam bridge launch dies before any game process matches | 2026-12-06 | 743873fc0 | — | [261206-cqj-notify-the-user-when-a-steam-bridge-laun](./quick/261206-cqj-notify-the-user-when-a-steam-bridge-laun/) |
+| 261206-cz5 | Amend the parity-quirk rule in unfinished phase contexts (90 D-18, 91 D-15, 92 D-13, 93 D-11, 94 D-20): fix quirks as you go | 2026-12-06 | 71f63ac17 | — | [261206-cz5-amend-the-parity-quirk-rule-in-unfinishe](./quick/261206-cz5-amend-the-parity-quirk-rule-in-unfinishe/) |
+| 195 | 94-31 copied-quirk audit follows amended D-20 (fix commit or justified todo) | 2026-12-06 | de2eadbb3 | — | — |
+| 261206-dgv | prepareWineLaunch logs the stored winePrefix as the Wineprefix it created when the folder was a CrossOver bottle | 2026-12-06 | b68d2ebe9 | — | [261206-dgv-preparewinelaunch-logs-the-stored-winepr](./quick/261206-dgv-preparewinelaunch-logs-the-stored-winepr/) |
+| 261206-d5u | Crop the macOS shortcut icon from the top, after recording the icon_geometry goldens | 2026-12-06 | 768702993 | — | [261206-d5u-crop-the-macos-shortcut-icon-from-the-to](./quick/261206-d5u-crop-the-macos-shortcut-icon-from-the-to/) |
+| 261206-fdi | valveClient: reject symlink zip entries at the listing step (macOS 27.2 unzip refuses symlinks) | 2026-12-06 | 062656c11 | — | [261206-fdi-valveclient-reject-symlink-zip-entries-a](./quick/261206-fdi-valveclient-reject-symlink-zip-entries-a/) |
+| 261206-foe | isMacSonomaOrHigher: Darwin threshold 14 -> 23 so Ventura gets Wine-Crossover | 2026-12-06 | 16d0d995b | — | [261206-foe-ismacsonomaorhigher-darwin-threshold-14-](./quick/261206-foe-ismacsonomaorhigher-darwin-threshold-14-/) |
+| 261206-kqw | Steam Refresh: a Mac Steam attempt that falls back to CM emits syncing twice and builds the inputs twice | 2026-12-06 | a6f037a48 | — | [261206-kqw-steam-refresh-a-mac-steam-attempt-that-f](./quick/261206-kqw-steam-refresh-a-mac-steam-attempt-that-f/) |
+| 261128-tpe | Remove the dead DiscordRPC settings toggle now that Discord presence is gone | 2026-12-06 | da7a005bf | — | [261128-tpe-remove-the-dead-discordrpc-settings-togg](./quick/261128-tpe-remove-the-dead-discordrpc-settings-togg/) |
+| 202 | Fold the duplicate u6z/cn6 version-change double-refresh test blocks into one | 2026-12-06 | 1821f9783 | — | — |
+| 261206-shw | Launch without Steam follows a Paradox Launcher hand-off outside the install folder (Stellaris); no false needs-Steam notice | 2026-12-06 | ad2701c50 | — | [261206-shw-launch-without-steam-follow-a-launcher-h](./quick/261206-shw-launch-without-steam-follow-a-launcher-h/) |
+| 261206-ta1 | Drop the retired discordRPC setting key from the settings type and schemas | 2026-12-06 | 2844255e8 | — | [261206-ta1-drop-the-retired-discordrpc-setting-key-](./quick/261206-ta1-drop-the-retired-discordrpc-setting-key-/) |
+| 261207-hqh | Fix Amazon GamePage not refetching after install: watch amazon.library | 2026-12-07 | c0ceb9996 | — | [261207-hqh-fix-amazon-gamepage-not-refetching-after](./quick/261207-hqh-fix-amazon-gamepage-not-refetching-after/) |
+| 261207-h4c | downloads in gamepage show fractions of mb, remove 2 decimal places from both % and mb downloaded | 2026-12-07 | f84988cba | — | [261207-h4c-downloads-in-gamepage-show-fractions-of-](./quick/261207-h4c-downloads-in-gamepage-show-fractions-of-/) |
+| 261207-pbv | Remove jest.mock from the two Amazon tests flagged by backend-di-ceilings | 2026-12-07 | 832a80809 | — | [261207-pbv-remove-jest-mock-from-the-two-amazon-tes](./quick/261207-pbv-remove-jest-mock-from-the-two-amazon-tes/) |
 
 ## Deferred Items
 
@@ -1718,8 +2199,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-07T17:28:31.449Z
-Stopped at: Completed 91-24-PLAN.md (Windows leg red on one new test; see SUMMARY)
+Last session: 2026-12-07T17:59:00.043Z
+Stopped at: Completed 90.4-02-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

@@ -324,6 +324,93 @@ async fn launch_tails_output_and_waits_for_the_grandchild() {
     assert_eq!(written, expected_lines(20));
 }
 
+/// The todo `launch-command-log-line-carries-the-raw-home-path-and-env` (quick 261129-21r): a launch's command
+/// line in `gamelib.log` (uploadable) carries no home path, no env value and no argument text. The argv is the
+/// shape a Linux Proton launch really has: `getWineFlags` builds the `--wrapper` value as ONE element,
+/// `"<home>/.../proton" waitforexitandrun`, which opens with a quote, so the whole-element reduction of the
+/// helper form (quick 261127-u6h) does not see a path in it and the raw home path reached the log. The test must
+/// not be relaxed to the helper form's text: a game-class run writes the launch form, the runner by file name,
+/// `args=<redacted N>` and the env names.
+#[tokio::test]
+async fn a_launch_writes_no_home_path_argument_or_env_value_to_the_general_log() {
+    let home = FakeHome::new("stub-game-launch-form-");
+    let recorded = Arc::new(Recorded::default());
+    let ctx = ctx_over(home.root(), recorded.clone());
+    let root = home.root().to_string_lossy().into_owned();
+    let root_fwd = root.replace('\\', "/");
+    let root_back = root.replace('/', "\\");
+
+    let wrapper = format!(
+        "\"{root_fwd}/.local/share/Steam/compatibilitytools.d/GE-Proton9/proton\" waitforexitandrun"
+    );
+    let prefix_dir = format!("{root_fwd}/Games/GameLib/Prefixes/default/Example");
+    let mut call = game_call(
+        "launch-redact",
+        &[
+            "exit",
+            "--code",
+            "3",
+            "--no-wine",
+            "--wrapper",
+            &wrapper,
+            "--wine-prefix",
+            &prefix_dir,
+            "--",
+            "-username=operator",
+        ],
+    );
+    call.log_message_prefix = Some("Launching Example".to_string());
+    call.env.0 = vec![
+        ("WINEPREFIX".to_string(), prefix_dir.clone()),
+        ("LANG".to_string(), "en_NZ.UTF-8".to_string()),
+    ];
+    let host = RunnerHost {
+        env: BTreeMap::new(),
+        path: String::new(),
+    };
+    let result: ExecResult = call_runner(&ctx, call, &host, recorded.clone()).await;
+    assert_eq!(
+        result.error.as_deref(),
+        Some("Process exited with code 3"),
+        "the stub must end as a game-class error: {result:?}"
+    );
+
+    let general = lock(&recorded.general).clone();
+    for line in &general {
+        for needle in [
+            root.as_str(),
+            root_fwd.as_str(),
+            root_back.as_str(),
+            "waitforexitandrun",
+            "GE-Proton9",
+            "operator",
+            "en_NZ",
+        ] {
+            assert!(
+                !line.contains(needle),
+                "a general (gamelib.log) line carries {needle:?}: {line:?}\nall lines: {general:#?}"
+            );
+        }
+    }
+    let stub_name = Path::new(STUB)
+        .file_name()
+        .expect("the stub has a file name")
+        .to_string_lossy()
+        .into_owned();
+    let launch_form = format!("{stub_name} args=<redacted 10> (env: WINEPREFIX, LANG)");
+    assert_eq!(
+        general.first().map(String::as_str),
+        Some(format!("Launching Example: {launch_form}").as_str()),
+        "all lines: {general:#?}"
+    );
+    assert!(
+        general.contains(&format!(
+            "Error running command \"{launch_form}\": Process exited with code 3"
+        )),
+        "all lines: {general:#?}"
+    );
+}
+
 /// The stub in its `shell` mode: a stand-in for GameLib that runs `launch_runner_call` over a context rooted
 /// in `user_data`, with the fake profile applied (never a hand-rolled env literal). Its stderr goes to a file,
 /// so a leftover process can never hold a pipe the test waits on.
@@ -504,6 +591,12 @@ async fn quit_kill_ends_the_game_tree_and_reads_as_abort() {
         dispatch("launch_games_running", &[], &ctx).await,
         Ok(serde_json::json!(true))
     );
+    // The quit dialog's list read (quick 261204-l6w): exactly the runner and the key of the one game, whole-value
+    // equal, so no pid, stamp, abort id or start time crosses.
+    assert_eq!(
+        dispatch("launch_games_list", &[], &ctx).await,
+        Ok(serde_json::json!([{ "runner": "sideload", "key": "quit-kill" }]))
+    );
     assert!(probe::is_alive(game[0]) && probe::is_alive(game[1]));
 
     let started = Instant::now();
@@ -540,6 +633,10 @@ async fn quit_kill_ends_the_game_tree_and_reads_as_abort() {
     assert_eq!(
         dispatch("launch_games_running", &[], &ctx).await,
         Ok(serde_json::json!(false))
+    );
+    assert_eq!(
+        dispatch("launch_games_list", &[], &ctx).await,
+        Ok(serde_json::json!([]))
     );
     // Nothing is left to kill, and the registrant the kill took has been given back.
     assert_eq!(
@@ -843,7 +940,6 @@ impl ManagerHooks for StubGameHooks {
             "gameInfo": { "title": app_name, "install": {} },
             "settings": self.settings,
             "isNative": true,
-            "verboseLogs": true,
         }))
         .expect("the facts read");
         Box::pin(async move { Ok(facts) })
@@ -1124,6 +1220,10 @@ async fn a_funnel_launch_writes_its_record_and_removes_it_at_the_end() {
     assert_eq!(record.app_name, "stubapp");
     assert_eq!(record.state, RecordState::Running);
     assert_eq!(record.killed_at_ms, None);
+    assert!(
+        record.capture_offset.is_some(),
+        "the game's output goes to its log, so the record tracks the tail's offset"
+    );
     assert!(record.start_playing_at_ms >= record.launch_started_at_ms);
     #[cfg(unix)]
     {
@@ -1146,6 +1246,43 @@ async fn a_funnel_launch_writes_its_record_and_removes_it_at_the_end() {
         .filter(|name| name.ends_with(".json") || name.contains(".tmp-"))
         .collect();
     assert!(left.is_empty(), "left behind: {left:?}");
+}
+
+/// T-261128-vqs-02: a launch whose game log is off writes its record without an offset, so a re-adoption never
+/// resumes output into a log the player turned off.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_funnel_launch_with_its_game_log_off_records_no_capture_offset() {
+    let home = FakeHome::new("stub-game-record-logoff-");
+    let recorded = Arc::new(Recorded::default());
+    let (ctx, hooks, _steps) = funnel_ctx_with(
+        &home,
+        &recorded,
+        1_500,
+        serde_json::json!({ "verboseLogs": false }),
+        false,
+    );
+    let mut strays = Strays(Vec::new());
+    let path = stub_record_path(&home);
+
+    let run = {
+        let ctx = ctx.clone();
+        tokio::spawn(async move { run_launch(&ctx, funnel_params(), &FunnelHost::default()).await })
+    };
+    wait_async("the game to publish its pid", || {
+        recorded_pids(&hooks.pids_file(0), 1).is_some()
+    })
+    .await;
+    strays.add(game_pid(&hooks, 0));
+
+    let record = wait_for_record(&path);
+    assert_eq!(record.state, RecordState::Running);
+    assert_eq!(record.capture_offset, None);
+    let status = tokio::time::timeout(LIMIT, run)
+        .await
+        .expect("the launch settles")
+        .expect("task");
+    assert_eq!(status, Ok(LaunchStatus::Done));
+    assert!(!path.exists());
 }
 
 /// A game-class run that no funnel session owns writes no record.
@@ -1279,9 +1416,91 @@ async fn quit_kill_through_the_funnel_records_playtime_and_owes_the_after_script
         !ran_the_after_script(&steps),
         "the after script ran at the quit"
     );
-    assert!(lock(&recorded.general)
-        .iter()
-        .any(|line| line.contains("was ended by the quit")));
+    let general = lock(&recorded.general).clone();
+    assert_eq!(
+        general
+            .iter()
+            .filter(|line| line.ends_with(
+                "(stubapp) was ended by the quit; its after script is owed to the next start"
+            ))
+            .count(),
+        1,
+        "{general:?}"
+    );
+    assert!(ctx.flights.is_empty() && ctx.sessions.is_empty());
+}
+
+/// A launch with no after script owes nothing at the quit's kill: its record is removed at the kill, its play
+/// time is recorded there, and its line makes no owed claim (quick 261128-dth).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn quit_kill_through_the_funnel_of_a_game_with_no_after_script_removes_its_record() {
+    let home = FakeHome::new("stub-game-quitfunnel-noscript-");
+    let recorded = Arc::new(Recorded::default());
+    let (ctx, hooks, steps) = funnel_ctx_with(
+        &home,
+        &recorded,
+        60_000,
+        serde_json::json!({ "verboseLogs": true }),
+        false,
+    );
+    let mut strays = Strays(Vec::new());
+    let path = stub_record_path(&home);
+
+    let run = {
+        let ctx = ctx.clone();
+        tokio::spawn(async move { run_launch(&ctx, funnel_params(), &FunnelHost::default()).await })
+    };
+    wait_async("the game to publish its pid", || {
+        recorded_pids(&hooks.pids_file(0), 1).is_some()
+    })
+    .await;
+    strays.add(game_pid(&hooks, 0));
+    // A game with no after script writes a record that owes none.
+    assert!(wait_for_record(&path).after_script.is_none());
+
+    let t0 = now_ms();
+    let killed = ctx.registry.kill_all(&ctx.engine.shutdown).await;
+    let t1 = now_ms();
+    assert_eq!(killed, 1);
+
+    let status = tokio::time::timeout(LIMIT, run)
+        .await
+        .expect("the funnel answers after the quit-kill")
+        .expect("task");
+    assert!(status.is_ok(), "the funnel answered: {status:?}");
+    assert!(
+        !probe::is_alive(game_pid(&hooks, 0)),
+        "the quit ended the game"
+    );
+
+    assert!(
+        !path.exists(),
+        "a quit-kill that owes no after script removes the record at the kill"
+    );
+    let played = last_played(&home).expect("play time is recorded at the kill");
+    assert!(
+        iso_string(t0) <= played && played <= iso_string(t1),
+        "{played} not between the two instants around the kill"
+    );
+    assert!(
+        !ran_the_after_script(&steps),
+        "the after script ran at the quit"
+    );
+    let general = lock(&recorded.general).clone();
+    assert_eq!(
+        general
+            .iter()
+            .filter(|line| line.ends_with("(stubapp) was ended by the quit"))
+            .count(),
+        1,
+        "{general:?}"
+    );
+    assert!(
+        !general
+            .iter()
+            .any(|line| line.contains("after script is owed")),
+        "{general:?}"
+    );
     assert!(ctx.flights.is_empty() && ctx.sessions.is_empty());
 }
 
@@ -1537,6 +1756,10 @@ async fn force_quit_survival_then_re_adopt() {
     strays.add(game);
     assert_eq!(record.pid, game, "the record names the stub game");
     assert!(record.after_script.is_some(), "the record owes the script");
+    // The game keeps writing, and the live tail keeps the record's offset current (the first advance at once).
+    wait_until("the record to carry a capture offset above 0", || {
+        read_record(&path).is_ok_and(|r| r.capture_offset > Some(0))
+    });
 
     // The process that ran the funnel dies without any chance to clean up.
     shell.kill().expect("kill the stand-in shell");
@@ -1546,12 +1769,25 @@ async fn force_quit_survival_then_re_adopt() {
         "the game died with the stand-in shell"
     );
     assert!(path.exists(), "the record outlives the shell");
+    // What the crashed shell had handed to the game's log: where a resumed tail must start.
+    let offset = read_record(&path)
+        .expect("the record")
+        .capture_offset
+        .expect("the record tracks an offset");
+    assert!(offset > 0);
+    // The capture file outlives it too: a re-adoption may resume from it.
+    let capture = capture_file(&user_data, RunnerName::Sideload, "stubapp");
+    assert!(capture.exists(), "the capture file outlives the shell");
 
     // The next start.
     let recorded = Arc::new(Recorded::default());
     let ctx = ctx_in(&user_data, recorded.clone());
     let report = gamelib_launch::game::readopt::start_with_host(&ctx, &script_host());
     assert_eq!(report.adopted, 1, "{report:?}");
+    assert!(
+        capture.exists(),
+        "a re-adopted game that is running keeps its capture file"
+    );
     assert_eq!(
         (report.removed, report.owed_scripts, report.skipped),
         (0, 0, 0)
@@ -1567,19 +1803,25 @@ async fn force_quit_survival_then_re_adopt() {
         (summary[0].pid, summary[0].stamp),
         (game, Some(record.stamp))
     );
-    // One fixed line in the game's own log, appended with no rotation; the capture file is not tailed.
+    // One fixed line in the game's own log, appended with no rotation: the capture is resumed.
     let lines = lock(&recorded.lines).clone();
     assert_eq!(
         lines,
         vec![(
-            gamelib_launch::game::readopt::RE_ADOPTED_LINE.to_string(),
+            gamelib_launch::game::readopt::RE_ADOPTED_RESUMED_LINE.to_string(),
             false
         )]
     );
+    // The observer (the renderer's output) is not fed after a re-adoption: only the log is.
     assert!(
         lock(&recorded.chunks).is_empty(),
-        "the capture file was tailed"
+        "the observer was fed the resumed output"
     );
+    // The bytes the capture holds from the recorded offset on, as of now: the resumed log starts with them.
+    let from_offset = {
+        let bytes = std::fs::read(&capture).expect("the capture file");
+        String::from_utf8_lossy(&bytes[offset as usize..]).into_owned()
+    };
     assert!(!marker.exists(), "the after script ran at adoption");
 
     // The game ends by itself: play time, the after script, the record and the registry entry.
@@ -1595,8 +1837,22 @@ async fn force_quit_survival_then_re_adopt() {
     wait_until("the after script's marker", || marker.exists());
     assert!(ctx.sessions.is_empty());
     assert!(
+        !capture.exists(),
+        "the proved-over game's capture file is removed"
+    );
+    assert!(
         lock(&recorded.lines).iter().all(|(_, rotate)| !rotate),
         "no line claimed a rotation"
+    );
+    // The raw entries before the end marker are the capture from the recorded offset on, drained before its
+    // removal: they start with what the file held right after adoption.
+    let raw = lock(&recorded.raw).clone();
+    let (last, before) = raw.split_last().expect("the log ends with a marker");
+    assert_eq!(last, gamelib_launch::funnel::log::END_OF_LOG);
+    let resumed = before.concat();
+    assert!(
+        resumed.starts_with(&from_offset),
+        "the resumed log does not start at the recorded offset: {resumed:?} vs {from_offset:?}"
     );
 }
 

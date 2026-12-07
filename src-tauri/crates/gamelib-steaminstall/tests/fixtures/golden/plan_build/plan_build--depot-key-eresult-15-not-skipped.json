@@ -1,0 +1,262 @@
+{
+  "family": "plan_build",
+  "case": "plan_build--depot-key-eresult-15-not-skipped",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {
+      "cm": {
+        "apps": {
+          "100": {
+            "appinfo": {
+              "common": {
+                "name": "Oracle Game"
+              },
+              "depots": {
+                "101": {
+                  "manifests": {
+                    "public": {
+                      "gid": "9000000000000000101",
+                      "size": 1010
+                    }
+                  },
+                  "config": {
+                    "oslist": "windows"
+                  }
+                },
+                "102": {
+                  "manifests": {
+                    "public": {
+                      "gid": "9000000000000000102",
+                      "size": 1020
+                    }
+                  },
+                  "config": {
+                    "oslist": "windows"
+                  }
+                },
+                "branches": {
+                  "public": {
+                    "buildid": "9001"
+                  }
+                }
+              }
+            },
+            "depotOrder": [
+              "101",
+              "102"
+            ]
+          }
+        },
+        "packages": {
+          "1000": {
+            "appids": [
+              100
+            ],
+            "depotids": [
+              101,
+              102
+            ]
+          }
+        },
+        "keyReplies": {
+          "102": [
+            {
+              "ok": false,
+              "kind": "eresult",
+              "eresult": 15
+            }
+          ]
+        }
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "planBuild",
+      "input": {
+        "appId": "100",
+        "opts": {
+          "os": "windows",
+          "language": "english"
+        }
+      },
+      "result": {
+        "threw": "Error",
+        "message": "couldn't get decryption key for depot 102 (app 100): steamcm steamcm_depot_key failed: eresult",
+        "eresult": 15
+      },
+      "rust": [
+        {
+          "channel": "steamsvc_session_acquire",
+          "args": [
+            {
+              "reason": "user-install",
+              "appName": "100"
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "leaseId": 1,
+            "steamId": "76561197960265729",
+            "licenses": [
+              {
+                "package_id": 1000
+              }
+            ]
+          }
+        },
+        {
+          "channel": "steamcm_product_info",
+          "args": [
+            {
+              "leaseId": 1,
+              "apps": [
+                100
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "100": {
+                  "appinfo": {
+                    "common": {
+                      "name": "Oracle Game"
+                    },
+                    "depots": {
+                      "101": {
+                        "manifests": {
+                          "public": {
+                            "gid": "9000000000000000101",
+                            "size": 1010
+                          }
+                        },
+                        "config": {
+                          "oslist": "windows"
+                        }
+                      },
+                      "102": {
+                        "manifests": {
+                          "public": {
+                            "gid": "9000000000000000102",
+                            "size": 1020
+                          }
+                        },
+                        "config": {
+                          "oslist": "windows"
+                        }
+                      },
+                      "branches": {
+                        "public": {
+                          "buildid": "9001"
+                        }
+                      }
+                    }
+                  },
+                  "depotOrder": [
+                    "101",
+                    "102"
+                  ]
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        },
+        {
+          "channel": "steamcm_product_info",
+          "args": [
+            {
+              "leaseId": 1,
+              "apps": [],
+              "packages": [
+                1000
+              ],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {},
+              "packages": {
+                "1000": {
+                  "packageinfo": {
+                    "appids": [
+                      100
+                    ],
+                    "depotids": [
+                      101,
+                      102
+                    ]
+                  }
+                }
+              },
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        },
+        {
+          "channel": "steamcm_depot_key",
+          "args": [
+            {
+              "leaseId": 1,
+              "appId": 100,
+              "depotId": 101
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "eresult": 1,
+              "keyHex": "fa4e000000000000000000000000000000000000000000000000000000000065"
+            }
+          }
+        },
+        {
+          "channel": "steamcm_depot_key",
+          "args": [
+            {
+              "leaseId": 1,
+              "appId": 100,
+              "depotId": 102
+            }
+          ],
+          "reply": {
+            "ok": false,
+            "kind": "eresult",
+            "eresult": 15
+          }
+        },
+        {
+          "channel": "steamcm_session_release",
+          "args": [
+            {
+              "leaseId": 1
+            }
+          ],
+          "reply": {}
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

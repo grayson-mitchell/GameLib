@@ -1,0 +1,89 @@
+{
+  "family": "validate",
+  "case": "validate--aborted-while-waiting",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+    },
+    "library": {
+      "333300": {
+        "app_name": "333300",
+        "art_cover": "https://oracle.invalid/333300/header.jpg",
+        "art_square": "",
+        "install": {},
+        "is_installed": true,
+        "title": "Oracle Game 333300",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {
+      "steamMetadata": {
+        "333300": {
+          "platformsCaptured": true,
+          "is_windows_native": true
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"1000\"\n\t\t\"totalsize\"\t\t\"0\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n",
+      "Library/Application Support/Steam/steamapps/appmanifest_333300.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"333300\"\n\t\"name\"\t\t\"Oracle Game\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Oracle Game\"\n\t\"buildid\"\t\t\"100\"\n\t\"BytesToDownload\"\t\t\"0\"\n\t\"BytesDownloaded\"\t\t\"0\"\n\t\"ScheduledAutoUpdate\"\t\t\"0\"\n\t\"InstalledDepots\"\n\t{\n\t}\n}\n",
+      "GameLib/steam-bridge/gamelib-steam-bridge-helper": "#!/bin/sh\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "validateRegistered",
+      "input": {
+        "appId": "333300",
+        "platform": "darwin",
+        "existingController": true
+      },
+      "result": {
+        "result": {
+          "stdout": "",
+          "stderr": "",
+          "abort": true
+        },
+        "abortHeld": true
+      },
+      "rust": [
+        {
+          "channel": "steampoll_read_running_app_id",
+          "args": [
+            {
+              "strict": false
+            }
+          ],
+          "reply": 0
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HOME>/GameLib/steam-bridge/gamelib-steam-bridge-helper",
+            "--steam-validateapp",
+            "333300",
+            "--wait"
+          ],
+          "timeoutMs": 21720000,
+          "reply": {
+            "stdout": "",
+            "stderr": "",
+            "code": null
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

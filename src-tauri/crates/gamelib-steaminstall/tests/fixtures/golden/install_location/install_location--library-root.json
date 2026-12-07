@@ -1,0 +1,87 @@
+{
+  "family": "install_location",
+  "case": "install_location--library-root",
+  "tag": "mac-steam-managed",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"1000\"\n\t\t\"totalsize\"\t\t\"0\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/SteamLibrary2\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"1001\"\n\t\t\"totalsize\"\t\t\"0\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n",
+      "SteamLibrary2/libraryfolder.vdf": "\"libraryfolder\"\n{\n\t\"contentid\"\t\t\"1\"\n\t\"label\"\t\t\"\"\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "resolveSteamLibraryRoot",
+      "input": {
+        "overridePath": null
+      },
+      "result": "<HOME>/Library/Application Support/Steam",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveSteamLibraryRoot",
+      "input": {
+        "overridePath": ""
+      },
+      "result": "<HOME>/Library/Application Support/Steam",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveSteamLibraryRoot",
+      "input": {
+        "overridePath": "<HOME>/SteamLibrary2"
+      },
+      "result": "<HOME>/SteamLibrary2",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveSteamLibraryRoot",
+      "input": {
+        "overridePath": "<HOME>/Elsewhere"
+      },
+      "result": "<HOME>/Library/Application Support/Steam",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

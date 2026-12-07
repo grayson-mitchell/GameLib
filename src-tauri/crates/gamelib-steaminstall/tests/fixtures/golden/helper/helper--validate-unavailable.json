@@ -1,0 +1,71 @@
+{
+  "family": "helper",
+  "case": "helper--validate-unavailable",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "bin/steam-bridge-helper": ""
+    }
+  },
+  "steps": [
+    {
+      "op": "requestSteamValidateApp",
+      "input": {
+        "appId": "100",
+        "platform": "darwin",
+        "wait": true
+      },
+      "result": {
+        "outcome": {
+          "kind": "unavailable",
+          "reason": "wait-cap"
+        },
+        "run": [
+          {
+            "timeoutMs": 21720000,
+            "maxBufferBytes": 65536,
+            "windowsHide": true,
+            "stdin": "",
+            "signal": true
+          }
+        ],
+        "logs": [
+          {
+            "level": "warning",
+            "prefix": "Steam",
+            "text": "Steam InstallApp helper for 100: validate unavailable: wait-cap"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HOME>/bin/steam-bridge-helper",
+            "--steam-validateapp",
+            "100",
+            "--wait"
+          ],
+          "timeoutMs": 21720000,
+          "reply": {
+            "stdout": "{\"result\":\"unavailable\",\"reason\":\"wait-cap\"}\n",
+            "stderr": "",
+            "code": 0
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

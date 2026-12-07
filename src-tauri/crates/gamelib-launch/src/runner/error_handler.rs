@@ -18,9 +18,10 @@ use crate::runner::RunnerName;
 /// The index of the "Yes" button, the one destructive answer.
 const YES: usize = 1;
 
-/// The dialog title: the manager's title for the game, the app name when the hook fails, is absent or
-/// answers an empty string (`resolveTitleForGame`: an empty title counts as absent).
-async fn title_for(ctx: &LaunchCtx, runner: RunnerName, app_name: &str) -> String {
+/// The title a notice or dialog names a game by (`resolveTitleForGame`), shared by the force-uninstall dialog and the
+/// funnel's join notice (quick 261128-dtf): the manager's title for the game, the app name when there are no hooks,
+/// when the hook fails or when it answers an empty string (an empty title counts as absent).
+pub(crate) async fn title_for(ctx: &LaunchCtx, runner: RunnerName, app_name: &str) -> String {
     let Some(hooks) = &ctx.hooks else {
         return app_name.to_string();
     };
@@ -51,7 +52,7 @@ pub async fn ask_force_uninstall(
         i18n.t("box.no", "No", &none),
         i18n.t("box.yes", "Yes", &none),
     ];
-    let answer = dialogs::ask(ctx, &title, &message, &buttons);
+    let answer = dialogs::ask(ctx, &title, &message, &buttons).await;
     if answer == Some(YES) {
         if let Some(hooks) = &ctx.hooks {
             if hooks.force_uninstall(runner, app_name).await.is_err() {
@@ -118,6 +119,10 @@ pub async fn error_handler(ctx: &LaunchCtx, error: &str, app_name: &str, runner:
         let mut params = Map::new();
         params.insert("error".to_string(), Value::String(error.to_string()));
         params.insert("newline".to_string(), Value::String("\n".to_string()));
+        // The escaping `t` is deliberate: the renderer's MessageBoxModal shows this ERROR frame, and its decodeHTML
+        // turns the entities back into text, so escape then decode shows the error exactly. `t_unescaped` would let
+        // that decode rewrite an error holding `&amp;` or a query string such as `&region=`. Pinned by the
+        // `*-with-markup` goldens and MessageBoxModal/__tests__/errorFrameDecode.test.tsx (quick 261204-5ky).
         let message = i18n.t(
             "box.error.legendary.generic",
             "An error has occurred! Try to Logout and Login on your Epic account. {{newline}}  {{error}}",

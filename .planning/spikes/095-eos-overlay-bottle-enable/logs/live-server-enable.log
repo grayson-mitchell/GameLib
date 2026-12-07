@@ -1,0 +1,24 @@
+== state at start (file)
+[Software\\Epic Games\\EOS] 1796526896
+#time=1dd852ff7e8122e
+
+== A: enable while a bottle process holds the server
+29415 /Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib/wine/../../bin/wineserver
+[cli] INFO: Enabled overlay at: /Users/graysonmitchell/Library/Application Support/GameLib/tools/eos_overlay
+-- file:
+[Software\\Epic Games\\EOS] 1796526896
+#time=1dd852ff7e8122e
+
+[SOFTWARE\\Epic Games\\EOS]
+"OverlayPath"="Z:/Users/graysonmitchell/Library/Application Support/GameLib/tools/eos_overlay"
+-- server view:
+
+-- kill server (forces a save)
+-- file after server exit:
+[Software\\Epic Games\\EOS] 1796526896
+#time=1dd852ff7e8122e
+
+[SOFTWARE\\Epic Games\\EOS]
+"OverlayPath"="Z:/Users/graysonmitchell/Library/Application Support/GameLib/tools/eos_overlay"
+-- fresh server view:
+

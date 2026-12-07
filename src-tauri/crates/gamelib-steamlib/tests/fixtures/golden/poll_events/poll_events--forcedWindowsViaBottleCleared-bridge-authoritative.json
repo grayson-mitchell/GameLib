@@ -1,0 +1,130 @@
+{
+  "tag": "mac-steam-managed",
+  "seed": {
+    "library": [
+      {
+        "runner": "steam",
+        "app_name": "206060",
+        "title": "Test Game 206060",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": true,
+        "install": {
+          "install_path": "/fake/steam/steamapps/common/TestGame",
+          "install_size": "1 MiB",
+          "platform": "Mac",
+          "version": "100"
+        },
+        "canRunOffline": false
+      }
+    ],
+    "syncedAt": 1795953600000,
+    "metadata": {
+      "206060": {
+        "art_cover": "",
+        "art_square": "",
+        "extra": {
+          "reqs": []
+        },
+        "platformsCaptured": true,
+        "is_mac_native": false,
+        "forcedWindowsViaBottle": true
+      }
+    }
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "forcedWindowsViaBottleCleared",
+        "appId": "206060",
+        "seq": 1
+      },
+      "entryAfter": {
+        "runner": "steam",
+        "app_name": "206060",
+        "title": "Test Game 206060",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": true,
+        "install": {
+          "install_path": "/fake/steam/steamapps/common/TestGame",
+          "install_size": "1 MiB",
+          "platform": "Mac",
+          "version": "100"
+        },
+        "canRunOffline": false
+      },
+      "emits": [],
+      "reply": {
+        "title": "Test Game 206060",
+        "bridgeAuthoritative": true
+      },
+      "rust": [],
+      "files": {
+        "steam_library": {
+          "games": [
+            {
+              "runner": "steam",
+              "app_name": "206060",
+              "title": "Test Game 206060",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": true,
+              "install": {
+                "install_path": "/fake/steam/steamapps/common/TestGame",
+                "install_size": "1 MiB",
+                "platform": "Mac",
+                "version": "100"
+              },
+              "canRunOffline": false
+            }
+          ],
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 3
+            }
+          },
+          "__timestamp": {
+            "games": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_sync": {
+          "syncedAt": 1795953600000,
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 1
+            }
+          },
+          "__timestamp": {
+            "syncedAt": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_metadata": {
+          "206060": {
+            "art_cover": "",
+            "art_square": "",
+            "extra": {
+              "reqs": []
+            },
+            "platformsCaptured": true,
+            "is_mac_native": false,
+            "forcedWindowsViaBottle": false
+          },
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 1
+            }
+          },
+          "__timestamp": {
+            "206060": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        }
+      },
+      "fileSha256": {
+        "steam_library": "f6d062bf63ef891ab8556b5c5d6911c21b6be988926d8afa431b7b9881c34190",
+        "steam_sync": "d94b657ccadf12ee5cfae719a56a0697ee2466e2b4274c59be9e08186917f4a4",
+        "steam_metadata": "a291e9264bfa65a3c82964c72ff6d823831ba60a93ae6e0eecf135fad80707df"
+      }
+    }
+  ]
+}

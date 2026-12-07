@@ -1,0 +1,71 @@
+{
+  "family": "token",
+  "case": "token--clear-clears-failure-memo",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "read",
+      "input": {
+        "op": "read"
+      },
+      "result": {
+        "status": "unreadable",
+        "reason": "timeout"
+      },
+      "rust": [],
+      "keyring": [
+        {
+          "op": "get",
+          "slot": "steam-refresh-token",
+          "atMs": 0,
+          "reject": "keyring:timeout"
+        }
+      ],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "clear",
+      "input": {
+        "op": "clear"
+      },
+      "result": null,
+      "rust": [],
+      "keyring": [
+        {
+          "op": "delete",
+          "slot": "steam-refresh-token",
+          "atMs": 0,
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "read",
+      "input": {
+        "op": "read"
+      },
+      "result": {
+        "status": "absent"
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

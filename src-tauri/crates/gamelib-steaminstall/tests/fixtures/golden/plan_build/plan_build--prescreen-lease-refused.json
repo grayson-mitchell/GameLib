@@ -1,0 +1,98 @@
+{
+  "family": "plan_build",
+  "case": "plan_build--prescreen-lease-refused",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {
+      "cm": {
+        "apps": {
+          "100": {
+            "appinfo": {
+              "common": {
+                "name": "Oracle Game"
+              },
+              "depots": {
+                "101": {
+                  "manifests": {
+                    "public": {
+                      "gid": "9000000000000000101",
+                      "size": 1010
+                    }
+                  },
+                  "config": {
+                    "oslist": "windows"
+                  }
+                },
+                "branches": {
+                  "public": {
+                    "buildid": "9001"
+                  }
+                }
+              }
+            },
+            "depotOrder": [
+              "101"
+            ]
+          }
+        },
+        "packages": {
+          "1000": {
+            "appids": [
+              100
+            ],
+            "depotids": [
+              101
+            ]
+          }
+        },
+        "acquireReplies": [
+          {
+            "ok": false,
+            "refusal": "not-signed-in"
+          }
+        ]
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "prescreen",
+      "input": {
+        "appId": "100",
+        "opts": {
+          "os": "macos",
+          "language": "english"
+        }
+      },
+      "result": "unknown",
+      "rust": [
+        {
+          "channel": "steamsvc_session_acquire",
+          "args": [
+            {
+              "reason": "prescreen",
+              "appName": "100"
+            }
+          ],
+          "reply": {
+            "ok": false,
+            "refusal": "not-signed-in"
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

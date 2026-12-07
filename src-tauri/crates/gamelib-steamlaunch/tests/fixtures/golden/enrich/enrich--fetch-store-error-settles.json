@@ -1,0 +1,104 @@
+{
+  "family": "enrich",
+  "case": "enrich--fetch-store-error-settles",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "settings": {
+        "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+      },
+      "paths": {
+        "userHome": "<HOME>",
+        "localFixesPath": "<HOME>/Library/Application Support/GameLib/fixes/local"
+      }
+    },
+    "library": {
+      "900300": {
+        "app_name": "900300",
+        "art_cover": "https://oracle.invalid/900300/header.jpg",
+        "art_square": "",
+        "install": {},
+        "is_installed": false,
+        "title": "Oracle Game 900300",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {},
+    "files": {},
+    "metadata": {},
+    "bridge": {
+      "store": "error",
+      "hold": false,
+      "concurrentWrites": 0,
+      "applyMalformed": false
+    }
+  },
+  "steps": [
+    {
+      "op": "fetch",
+      "input": {
+        "appId": "900300"
+      },
+      "result": {
+        "answer": null,
+        "metadata": {},
+        "pendingFetches": []
+      },
+      "rust": [
+        {
+          "channel": "steamcm_store_enrich",
+          "args": [
+            {
+              "appId": "900300",
+              "cached": null,
+              "current": {
+                "app_name": "900300",
+                "art_cover": "https://oracle.invalid/900300/header.jpg",
+                "art_square": "",
+                "install": {},
+                "is_installed": false,
+                "title": "Oracle Game 900300",
+                "canRunOffline": true,
+                "runner": "steam"
+              },
+              "knownFixMac32": false
+            }
+          ],
+          "reply": {
+            "ok": false,
+            "kind": "timeout"
+          }
+        }
+      ],
+      "emits": [
+        {
+          "channel": "steamMetadataSyncing",
+          "args": [
+            {
+              "syncing": true
+            }
+          ]
+        },
+        {
+          "channel": "steamMetadataSyncing",
+          "args": [
+            {
+              "syncing": false
+            }
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

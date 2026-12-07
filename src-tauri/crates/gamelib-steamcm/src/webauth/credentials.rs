@@ -121,6 +121,7 @@ impl WebAuth {
         account_name: &str,
         password: String,
     ) -> Result<CredStarted, WebAuthError> {
+        let previous = self.flows.live_ids(FlowKind::Credentials);
         let key: CAuthentication_GetPasswordRSAPublicKey_Response = self
             .call(
                 HttpMethod::Get,
@@ -187,8 +188,9 @@ impl WebAuth {
         let deadline = Instant::now() + self.timing.credentials_timeout;
 
         let mut m = self.flows.lock();
-        // userSignIn.ts parity: a new credentials attempt replaces the previous one.
-        Flows::replace_live(&mut m, FlowKind::Credentials);
+        // userSignIn.ts parity: a new credentials attempt replaces the ones that were live when this start began.
+        // One a later start inserted meanwhile is kept (quick 261203-nwv).
+        Flows::replace_live(&mut m, FlowKind::Credentials, &previous);
         let me = self.clone();
         let task_id = id.clone();
         let handle = tokio::spawn(async move {
@@ -672,6 +674,68 @@ mod tests {
         assert_eq!(
             g.code_type.unwrap().enum_value_or_default(),
             G::k_EAuthSessionGuardType_EmailCode
+        );
+    }
+
+    /// quick 261203-nwv: two overlapping credential starts whose BeginAuthSession replies land in reverse order. The
+    /// older reply must not drop the newer flow: it still answers its status and still takes a guard code.
+    #[tokio::test]
+    async fn an_older_credentials_start_answered_late_keeps_the_newer_flow() {
+        crate::install_crypto_provider();
+        let mock = Mock::start().await;
+        let k = priv_key();
+        mock.push(RSA, rsa_reply(&k));
+        mock.push(RSA, rsa_reply(&k));
+        mock.push(BEGIN, begin_reply(&[G::k_EAuthSessionGuardType_EmailCode]));
+        mock.push(BEGIN, begin_reply(&[G::k_EAuthSessionGuardType_EmailCode]));
+        mock.set_default(POLL, pending());
+        let wa = fast(mock.base_url());
+        let gate = mock.hold(BEGIN);
+        let older = wa.clone();
+        let a = tokio::spawn(
+            async move { older.credentials_start("acct", PASSWORD.to_string()).await },
+        );
+        super::super::tests::wait_for_requests(&mock, BEGIN, 1).await;
+        let b = wa
+            .credentials_start("acct", PASSWORD.to_string())
+            .await
+            .unwrap();
+        gate.notify_one();
+        let a = a.await.unwrap().unwrap();
+        let (
+            CredStarted::GuardRequired {
+                flow_id: a_flow, ..
+            },
+            CredStarted::GuardRequired {
+                flow_id: b_flow, ..
+            },
+        ) = (a, b)
+        else {
+            panic!("both starts answer guardRequired")
+        };
+        assert_ne!(a_flow, b_flow);
+        // Both checks run and report, so the status failing does not hide the guard submit.
+        let mut problems: Vec<String> = Vec::new();
+        let b_status = wa.status(&b_flow);
+        if !matches!(b_status, FlowStatus::GuardRequired { .. }) {
+            problems.push(format!(
+                "the newer flow: {}",
+                super::super::tests::describe(&b_status)
+            ));
+        }
+        mock.push(GUARD, Reply::ok(Vec::new()));
+        let submitted = wa.guard_submit(&b_flow, "ABCDE").await;
+        if submitted != Ok(GuardOutcome::Accepted) {
+            problems.push(format!("the newer flow's guard submit: {submitted:?}"));
+        }
+        wa.cancel_all();
+        assert!(
+            problems.is_empty(),
+            "{}",
+            problems.join(
+                "
+"
+            )
         );
     }
 

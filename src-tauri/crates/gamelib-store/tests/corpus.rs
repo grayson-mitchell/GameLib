@@ -9,6 +9,9 @@
 //! the same input (`corpus-expected/`, from the oracle), while `current_version_preserves_unknown_keys`
 //! asserts the opposite for a CURRENT-version file. The test cannot pass vacuously: it fails below the
 //! manifest's floor and when an `expect` value or a table key has no entry.
+//!
+//! `corpus-expected/` is the TS oracle output plus one hand edit: the retired `discordRPC` setting
+//! (quick 261206-ta1) is deleted from the three `backups/config.*` files, as the v1 -> v2 strip does.
 
 mod common;
 

@@ -20,8 +20,19 @@ import type { GlobalConfigSlice } from '../config'
 import i18next from 'i18next'
 import { createRedistDMQueueElement } from 'backend/storeManagers/gog/redist'
 import { getSteamInstallSize } from 'backend/storeManagers/steam/gameRequirements'
-import { deleteCancelledSteamInstall } from 'backend/storeManagers/steam/cancelDelete'
-import { steamQueueHeadAlreadyInstalled } from 'backend/storeManagers/steam/queueHeadRevalidation'
+import {
+  steaminstallDeleteCancelled,
+  steaminstallQueueHeadInstalled
+} from 'backend/storeManagers/steam/session/installShims'
+import {
+  parseBooleanReply,
+  parseCancelDeleteReply
+} from 'backend/storeManagers/steam/session/installReplies'
+import {
+  collectKnownInstalls,
+  titleForKnownKey
+} from 'backend/safety/knownInstalls'
+import { protectedRootsFor } from 'backend/safety/protectedRoots'
 import { existsSync } from 'fs'
 import type { AppPaths } from 'backend/process/context'
 import { deriveGogPaths } from 'backend/storeManagers/gog/constants'
@@ -112,6 +123,84 @@ export function createDownloadQueue(deps: DownloadQueueDeps) {
     appRuntime: deps.appRuntime,
     // Phase 82 (D-16): the cancelled-install cleanup asks gamelib-safety about other stores' installs.
     libraryManagers: deps.managers.library
+  }
+
+  /**
+   * 90.1-25 (D-23): whether the queue head's exact target is already a current full install, in Rust
+   * (`steaminstall_queue_head_installed`, which clears the breadcrumb before answering true). Anything
+   * but `true`, a rejection included, is `false`: the head runs as queued (T-90.1-74).
+   */
+  async function steamQueueHeadInstalled(
+    appId: string,
+    params: DMQueueElement['params']
+  ): Promise<boolean> {
+    return steaminstallQueueHeadInstalled(steamStoresDeps, {
+      appId,
+      params: { ...params }
+    }).then(parseBooleanReply, parseBooleanReply)
+  }
+
+  /**
+   * 90.1-25 (D-23): Delete Files for a cancelled Steam download, in Rust (`steaminstall_delete_cancelled`),
+   * with the removal inputs only the TS holds: every other store's installs with their titles (`null` when
+   * a manager could not be read, which the safety check refuses) and the protected roots. A rejection, a
+   * malformed reply or inputs that could not be built answer a refusal: nothing is deleted (T-90.1-74).
+   *
+   * 90.3 D-04: a kept shared folder and any refusal each show one toast (`notify`, via the `deps` of this queue). The
+   * refusal wording assumes no reason (it also covers a rejection and an unreadable reply), and the toast carries the
+   * game title and fixed copy only, never the reason or a path. A plain delete shows nothing.
+   */
+  async function deleteCancelledSteamInstall(appId: string, title: string) {
+    return Promise.resolve()
+      .then(() => {
+        const known = collectKnownInstalls(steamStoresDeps, {
+          runner: 'steam',
+          appName: appId
+        })
+        return steaminstallDeleteCancelled(steamStoresDeps, {
+          appId,
+          knownInstalls:
+            known?.map((install) => ({
+              ...install,
+              title: titleForKnownKey(steamStoresDeps, install.key) ?? null
+            })) ?? null,
+          protectedRoots: protectedRootsFor(steamStoresDeps)
+        })
+      })
+      .then(parseCancelDeleteReply, (error: unknown) => {
+        logWarning(
+          ['SteamCancelDelete: no reply for appId', appId, String(error)],
+          LogPrefix.DownloadManager
+        )
+        return parseCancelDeleteReply(error)
+      })
+      .then((reply) => {
+        try {
+          if (reply.status === 'refused') {
+            notify(deps, {
+              title,
+              body: i18next.t(
+                'gamelib:notify.steamCancelDelete.refused',
+                "Couldn't delete the downloaded files. Some or all of them may still be on disk."
+              )
+            })
+          } else if (reply.keptSharedDirectory) {
+            notify(deps, {
+              title,
+              body: i18next.t(
+                'gamelib:notify.steamCancelDelete.keptShared',
+                'Download removed. Its folder was kept because another Steam game uses it.'
+              )
+            })
+          }
+        } catch (error) {
+          // Never throws: the cancel path calls this with `void`.
+          logWarning(
+            ['SteamCancelDelete: could not show the notice', String(error)],
+            LogPrefix.DownloadManager
+          )
+        }
+      })
   }
 
   function onConnectivity(status: ConnectivityStatus) {
@@ -223,11 +312,7 @@ export function createDownloadQueue(deps: DownloadQueueDeps) {
       if (
         element.type === 'install' &&
         storeCapabilities[element.params.runner].installManagedExternally &&
-        (await steamQueueHeadAlreadyInstalled(
-          steamStoresDeps,
-          element.params.appName,
-          element.params
-        ))
+        (await steamQueueHeadInstalled(element.params.appName, element.params))
       ) {
         const droppedName = element.params.appName
         if (currentElement?.params.appName === droppedName) {
@@ -492,11 +577,19 @@ export function createDownloadQueue(deps: DownloadQueueDeps) {
         const { appName, runner } = currentElement.params
         if (storeCapabilities[runner].installManagedExternally) {
           // Steam never sets folder_name, so the generic delete below is a
-          // no-op for it. deleteCancelledSteamInstall waits for the aborted
+          // no-op for it. steaminstall_delete_cancelled waits for the aborted
           // native run to settle itself (this function is synchronous), never
           // throws and logs every outcome. See todo
           // 2026-10-26-steam-cancel-delete-files-is-a-backend-no-op.
-          void deleteCancelledSteamInstall(steamStoresDeps, appName)
+          void deleteCancelledSteamInstall(
+            appName,
+            resolveGameTitle(
+              deps.managers.library,
+              runner,
+              appName,
+              currentElement.params.gameInfo
+            )
+          )
         } else {
           const { folder_name } = deps.managers.library[runner]
             .getGame(appName)
@@ -643,6 +736,18 @@ export function createDownloadQueue(deps: DownloadQueueDeps) {
           ],
           LogPrefix.DownloadManager
         )
+        // G-90.2-2-HANDOFF (90.2-36): say what happened. The Steam client owns
+        // the update from here; the update poll ends the status and a finished
+        // update shows in the ACF, so this is never a "finished" claim.
+        if (element.type === 'update') {
+          notify(deps, {
+            title,
+            body: i18next.t(
+              'notify.update.handedToSteam',
+              'Update handed to Steam'
+            )
+          })
+        }
         return
       }
       logInfo(

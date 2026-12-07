@@ -70,7 +70,7 @@ function insideTmp(path: string): boolean {
   const roots = [tmpdir(), realpathSync(tmpdir())]
   return roots.some((root) => {
     const rel = relative(root, resolve(path))
-    return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
+    return rel !== '' && rel.split(sep)[0] !== '..' && !isAbsolute(rel)
   })
 }
 

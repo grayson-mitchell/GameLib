@@ -1,0 +1,40 @@
+{
+  "family": "client_setup",
+  "case": "client_setup--ready-darwin",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+    },
+    "metadata": null,
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "ensureSteamClientReady",
+      "input": {
+        "appId": "220"
+      },
+      "result": {
+        "status": "ready",
+        "ready": true
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [
+        {
+          "call": "existsSync",
+          "args": [
+            "/Applications/Steam.app"
+          ]
+        }
+      ],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

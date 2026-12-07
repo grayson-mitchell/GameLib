@@ -1,0 +1,146 @@
+{
+  "family": "install_location",
+  "case": "install_location--sanitize-unsafe-dot-control-quote",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "sanitizeInstalldir",
+      "input": {
+        "candidate": ".hidden",
+        "appId": "440",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
+      },
+      "result": {
+        "threw": "UnsafeInstalldirError",
+        "message": "SteamGame: rejected unsafe PICS installdir \".hidden\" for appId 440 (denylisted shape — traversal/separator/dot/control-char/colon/quote)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sanitizeInstalldir",
+      "input": {
+        "candidate": "trailing.",
+        "appId": "440",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
+      },
+      "result": {
+        "threw": "UnsafeInstalldirError",
+        "message": "SteamGame: rejected unsafe PICS installdir \"trailing.\" for appId 440 (denylisted shape — traversal/separator/dot/control-char/colon/quote)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sanitizeInstalldir",
+      "input": {
+        "candidate": "a\"b",
+        "appId": "440",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
+      },
+      "result": {
+        "threw": "UnsafeInstalldirError",
+        "message": "SteamGame: rejected unsafe PICS installdir \"a\"b\" for appId 440 (denylisted shape — traversal/separator/dot/control-char/colon/quote)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sanitizeInstalldir",
+      "input": {
+        "candidate": "Foo\nbar",
+        "appId": "440",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
+      },
+      "result": {
+        "threw": "UnsafeInstalldirError",
+        "message": "SteamGame: rejected unsafe PICS installdir \"Foo\nbar\" for appId 440 (denylisted shape — traversal/separator/dot/control-char/colon/quote)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sanitizeInstalldir",
+      "input": {
+        "candidate": "nul\u0000byte",
+        "appId": "440",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
+      },
+      "result": {
+        "threw": "UnsafeInstalldirError",
+        "message": "SteamGame: rejected unsafe PICS installdir \"nul\u0000byte\" for appId 440 (denylisted shape — traversal/separator/dot/control-char/colon/quote)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sanitizeInstalldir",
+      "input": {
+        "candidate": "delchar",
+        "appId": "440",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
+      },
+      "result": {
+        "threw": "UnsafeInstalldirError",
+        "message": "SteamGame: rejected unsafe PICS installdir \"delchar\" for appId 440 (denylisted shape — traversal/separator/dot/control-char/colon/quote)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

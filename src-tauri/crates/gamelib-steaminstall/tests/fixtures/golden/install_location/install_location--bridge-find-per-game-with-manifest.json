@@ -1,0 +1,39 @@
+{
+  "family": "install_location",
+  "case": "install_location--bridge-find-per-game-with-manifest",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/cxbottle.conf": "[Bottle]\n\"Template\" = \"win10_64\"\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/drive_c/Program Files (x86)/Steam/steam.exe": "MZ",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_440.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"440\"\n\t\"name\"\t\t\"Oracle Game\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Team Fortress 2\"\n\t\"buildid\"\t\t\"8812345\"\n\t\"InstalledDepots\"\n\t{\n\t}\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge/cxbottle.conf": "[Bottle]\n\"Template\" = \"win10_64\"\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge/drive_c/Program Files (x86)/Steam/steam.exe": "MZ",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_440.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"440\"\n\t\"name\"\t\t\"Oracle Game\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Team Fortress 2\"\n\t\"buildid\"\t\t\"8812345\"\n\t\"InstalledDepots\"\n\t{\n\t}\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "findBridgeInstallBottle",
+      "input": {
+        "userHome": "<HOME>",
+        "appId": "440"
+      },
+      "result": "GameLibSteamBridge-440",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -476,10 +476,7 @@
                 "label": "Ehelyett használja a Windows Steam kliensét"
             },
             "knownBad": {
-                "doesNotRun": "nem fut a hídon keresztül",
-                "drmWrapped": "DRM-mel védett a Steam API alatt",
-                "p2pRequired": "peer-to-peer többjátékos módot igényel",
-                "win64Only": "csak 64 bites"
+                "drmWrapped": "DRM-mel védett a Steam API alatt"
             },
             "limited": {
                 "body": "A teljesítmények és a felhőmentések nem szinkronizálódnak ehhez a játékhoz a hídon keresztül.",

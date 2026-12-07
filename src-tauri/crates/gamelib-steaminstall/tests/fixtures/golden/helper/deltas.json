@@ -1,0 +1,3 @@
+{
+  "helper--install-timeout-with-result-line": "90.3-07 (todo 10). A helper run with no exit code (timed out, killed, cancelled, spawn failure, stdout over the cap) answers `helper-failed` even when it printed a complete result line, with the warning `helper-failed (exit null, result line ignored: the run did not exit)`. The recorded TypeScript parsed the last stdout line without reading the exit code and answered `ok` with `folderIndex: 0`."
+}

@@ -225,6 +225,40 @@
     "existing": [
       "<TOOLS>/game-porting-toolkit/GPTK-3/Contents/Resources/wine/bin/wine64"
     ],
+    "expected": false
+  },
+  {
+    "id": "toolkit-present-darwin-22",
+    "platform": "mac",
+    "release": "22.6.0",
+    "wineVersion": {
+      "type": "toolkit",
+      "name": "GPTK-3",
+      "bin": "<TOOLS>/game-porting-toolkit/GPTK-3/Contents/Resources/wine/bin/wine64",
+      "wineserver": "<TOOLS>/game-porting-toolkit/GPTK-3/Contents/Resources/wine/bin/wineserver",
+      "lib": "<TOOLS>/game-porting-toolkit/GPTK-3/Contents/Resources/wine/lib",
+      "lib32": "<TOOLS>/game-porting-toolkit/GPTK-3/Contents/Resources/wine/lib"
+    },
+    "existing": [
+      "<TOOLS>/game-porting-toolkit/GPTK-3/Contents/Resources/wine/bin/wine64"
+    ],
+    "expected": false
+  },
+  {
+    "id": "toolkit-present-darwin-23",
+    "platform": "mac",
+    "release": "23.0.0",
+    "wineVersion": {
+      "type": "toolkit",
+      "name": "GPTK-3",
+      "bin": "<TOOLS>/game-porting-toolkit/GPTK-3/Contents/Resources/wine/bin/wine64",
+      "wineserver": "<TOOLS>/game-porting-toolkit/GPTK-3/Contents/Resources/wine/bin/wineserver",
+      "lib": "<TOOLS>/game-porting-toolkit/GPTK-3/Contents/Resources/wine/lib",
+      "lib32": "<TOOLS>/game-porting-toolkit/GPTK-3/Contents/Resources/wine/lib"
+    },
+    "existing": [
+      "<TOOLS>/game-porting-toolkit/GPTK-3/Contents/Resources/wine/bin/wine64"
+    ],
     "expected": true
   },
   {

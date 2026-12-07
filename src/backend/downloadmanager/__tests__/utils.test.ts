@@ -136,6 +136,10 @@ import { fetchRemoteKnownFixes } from 'backend/launchrust/knownFixes'
 import { showDialogBoxModalAuto } from '../../dialog/dialog'
 import { logWarning, logError, LogPrefix } from 'backend/logger'
 import { createTestAppRuntime } from 'backend/testUtils/testAppRuntime'
+import {
+  INSTALL_NO_PROGRESS_TIMEOUT_MS,
+  whileAwaitingUser
+} from '../installStallWatchdog'
 import { downloadFile } from '../../utils'
 import type { InstallParams, GameStatus, GameInfo } from 'common/types'
 import { readFileSync } from 'fs'
@@ -1243,5 +1247,146 @@ describe('installQueueElement — quick 261121-97s: forwards the Steam hand-off 
     installMock.mockResolvedValue({ status: 'done' })
     const result = await installQueueElement(queueDeps, makeParams())
     expect(result.handedOffToSteam).toBe(false)
+  })
+})
+
+/**
+ * Quick 261205-cdu: a GOG install's Windows setup asks the user a question (the UAC prompt, then
+ * `Setup didn't finish`) inside the watchdog-wrapped install(). The 2026-12-04 live check left that
+ * question open past 8 minutes, and the watchdog failed the install while it was still being asked.
+ * The wait is reported through `whileAwaitingUser`, which pauses the watchdog for exactly its span.
+ */
+describe('installQueueElement — 261205-cdu: a setup question pauses the stall watchdog', () => {
+  const GOG_ID = '1769415595'
+  const gogParams = () =>
+    makeParams({
+      appName: GOG_ID,
+      runner: 'gog',
+      gameInfo: { app_name: GOG_ID, runner: 'gog' } as never
+    })
+
+  function deferred<T>() {
+    let resolve: (value: T) => void = () => {}
+    const promise = new Promise<T>((r) => {
+      resolve = r
+    })
+    return { promise, resolve }
+  }
+
+  function loggedErrors(): string[] {
+    return (logError as jest.Mock).mock.calls.map((args: unknown[]) =>
+      args.flat().map(String).join(' ')
+    )
+  }
+
+  function stallLogged(): boolean {
+    return loggedErrors().some((line) => line.includes('install stalled'))
+  }
+
+  function doneUpdates(): unknown[] {
+    return sendGameStatusUpdateMock.mock.calls.filter(
+      ([, update]) => (update as { status?: string })?.status === 'done'
+    )
+  }
+
+  /** An install() that reaches setup's question, as the real one does after its download. */
+  function installAskingAQuestion(question: Promise<boolean>) {
+    installMock.mockImplementation(async () => {
+      // The real install() reaches setup only after its download, after the watchdog subscribed.
+      await Promise.resolve()
+      const retry = await whileAwaitingUser(
+        { appRuntime },
+        GOG_ID,
+        () => question
+      )
+      return retry
+        ? { status: 'done' }
+        : { status: 'error', error: 'setup did not finish' }
+    })
+  }
+
+  beforeEach(() => {
+    getGameInfoMock.mockReturnValue({ title: 'Balrum' })
+    stopMock.mockResolvedValue(undefined)
+    libraryManagerMap.gog.getGame.mockReturnValue({
+      install: installMock,
+      getGameInfo: getGameInfoMock,
+      stop: stopMock
+    })
+    isOnline.mockReturnValue(true)
+    ;(existsSync as jest.Mock).mockReturnValue(true)
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  it('261205-cdu a question held past the window, then Try again, settles once as done with no stall', async () => {
+    jest.useFakeTimers()
+    const question = deferred<boolean>()
+    installAskingAQuestion(question.promise)
+
+    const resultPromise = installQueueElement(queueDeps, gogParams())
+    let settled = false
+    void resultPromise.then(() => (settled = true))
+
+    await jest.advanceTimersByTimeAsync(
+      2 * INSTALL_NO_PROGRESS_TIMEOUT_MS + 60_000
+    )
+
+    // Still pending, so the queue does not take its next element while the dialog is open.
+    expect(settled).toBe(false)
+    expect(stallLogged()).toBe(false)
+    expect(showDialogBoxModalAuto).not.toHaveBeenCalled()
+    expect(doneUpdates()).toHaveLength(0)
+
+    question.resolve(true)
+    const result = await resultPromise
+
+    expect(result.status).toBe('done')
+    expect(stallLogged()).toBe(false)
+    expect(doneUpdates()).toHaveLength(1)
+  })
+
+  it('261205-cdu a question held past the window, then Cancel, fails as setup, not as a stall', async () => {
+    jest.useFakeTimers()
+    const question = deferred<boolean>()
+    installAskingAQuestion(question.promise)
+
+    const resultPromise = installQueueElement(queueDeps, gogParams())
+    let settled = false
+    void resultPromise.then(() => (settled = true))
+
+    await jest.advanceTimersByTimeAsync(
+      2 * INSTALL_NO_PROGRESS_TIMEOUT_MS + 60_000
+    )
+    expect(settled).toBe(false)
+
+    question.resolve(false)
+    const result = await resultPromise
+
+    expect(result.status).toBe('error')
+    expect(
+      loggedErrors().some((line) => line.includes('setup did not finish'))
+    ).toBe(true)
+    expect(stallLogged()).toBe(false)
+  })
+
+  it('261205-cdu control: a gog install that never settles and never waits on the user still trips at the window', async () => {
+    jest.useFakeTimers()
+    installMock.mockReturnValue(new Promise(() => {}))
+
+    const resultPromise = installQueueElement(queueDeps, gogParams())
+    let settled = false
+    void resultPromise.then(() => (settled = true))
+
+    await jest.advanceTimersByTimeAsync(INSTALL_NO_PROGRESS_TIMEOUT_MS - 1)
+    expect(settled).toBe(false)
+
+    await jest.advanceTimersByTimeAsync(1)
+    const result = await resultPromise
+
+    expect(result.status).toBe('error')
+    expect(stallLogged()).toBe(true)
   })
 })

@@ -3,7 +3,7 @@ import { logWarning, LogPrefix } from 'backend/logger'
 import { getFileSize } from 'backend/utils'
 import { isMac, isLinux } from 'backend/constants/environment'
 import { RUST_STEAMCM_STORE_APPDETAILS } from 'common/types/sidecarTransport'
-import { invokeSteamCm } from './cm/rustSteamCm'
+import { invokeSteamCm } from './session/leaseClient'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 /**
@@ -13,7 +13,7 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
  * library.ts's hostInstallPlatform() uses ('Windows'/'Mac'/'linux') — the two
  * must not be conflated.
  */
-export function hostSteamDepotOs(): string {
+export function hostSteamDepotOs(): 'macos' | 'linux' | 'windows' {
   if (isMac) return 'macos'
   if (isLinux) return 'linux'
   return 'windows'

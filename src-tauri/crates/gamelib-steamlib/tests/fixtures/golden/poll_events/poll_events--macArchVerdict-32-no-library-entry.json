@@ -1,0 +1,101 @@
+{
+  "tag": "none",
+  "seed": {
+    "library": [],
+    "syncedAt": 1795953600000
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "macArchVerdict",
+        "appId": "1000",
+        "seq": 1,
+        "verdict": "32"
+      },
+      "entryAfter": null,
+      "emits": [
+        {
+          "channel": "dialog:showMessageBox",
+          "args": [
+            {
+              "title": "gamelib:box.steam.mac32Detected.title",
+              "message": "gamelib:box.steam.mac32Detected.message",
+              "buttons": [
+                "gamelib:box.steam.mac32Detected.confirm",
+                "gamelib:box.cancel"
+              ],
+              "cancelId": 1
+            }
+          ]
+        }
+      ],
+      "reply": {
+        "title": ""
+      },
+      "rust": [
+        {
+          "channel": "knownfix_report_detected",
+          "args": [
+            {
+              "appId": "1000",
+              "key": "macArch",
+              "op": "add",
+              "detector": "macho",
+              "enabled": false
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "files": {
+        "steam_library": {
+          "games": [],
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 3
+            }
+          },
+          "__timestamp": {
+            "games": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_sync": {
+          "syncedAt": 1795953600000,
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 1
+            }
+          },
+          "__timestamp": {
+            "syncedAt": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_metadata": {
+          "1000": {
+            "art_cover": "",
+            "art_square": "",
+            "extra": {
+              "reqs": []
+            },
+            "mac_arch": "32",
+            "mac_arch_source": "macho",
+            "mac_arch_verified": true
+          },
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 1
+            }
+          },
+          "__timestamp": {
+            "1000": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        }
+      },
+      "fileSha256": {
+        "steam_library": "4a9bbd901a2d9cbc6e34266d89b266318f435147d7b3914b8a21f12077116c15",
+        "steam_sync": "d94b657ccadf12ee5cfae719a56a0697ee2466e2b4274c59be9e08186917f4a4",
+        "steam_metadata": "6f288b3af5bc9b6d03744a004e56c1b3cb960f82ad901f1953233f6b73b495e4"
+      }
+    }
+  ]
+}

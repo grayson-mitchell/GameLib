@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {
+      "op": "read",
+      "label": "a is 3 bytes, pinned 5",
+      "ok": false,
+      "message": "overlay archive: entry smaller than expected: lib/a.dylib"
+    },
+    {
+      "op": "read",
+      "label": "a is empty, pinned 5",
+      "ok": false,
+      "message": "overlay archive: entry smaller than expected: lib/a.dylib"
+    }
+  ]
+}

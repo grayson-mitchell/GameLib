@@ -1,0 +1,66 @@
+{
+  "family": "errors",
+  "case": "errors--classify-cdn-without-status-is-generic",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "CDN unreachable"
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.genericV2",
+        "default": "The Steam download failed.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.genericV2",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.generic",
+        "message": "gamelib:steam.download.error.genericV2"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "CDN  503"
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.genericV2",
+        "default": "The Steam download failed.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.genericV2",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.generic",
+        "message": "gamelib:steam.download.error.genericV2"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

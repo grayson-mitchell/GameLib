@@ -81,6 +81,8 @@ import { isStore, storeCapabilities } from 'common/storeCapabilities'
 import type { IpcRegistry } from './ipcRegistry'
 import type { GlobalConfigSlice } from '../config'
 import type { AppState } from '../host/appState'
+import type { RustInvokeDeps } from '../host/rustInvokeDeps'
+import { recomputeHumbleOwnership } from '../humbleshortcuts/humbleOwnership'
 import { isMac } from '../constants/environment'
 // launchEventCallback: the real Wine/GameConfig/DownloadManager pipeline
 // every non-Steam runner's launch must go through (GAP CYCLE 6, 34.5-46).
@@ -95,22 +97,16 @@ import { isMac } from '../constants/environment'
 // the before/after-launch scripts, all of which the renderer's tile state
 // depends on. Steam does NOT go through this path — see the `runner ===
 // 'steam'` branch in `handleLaunch` below for why.
-// dispatchSteamLaunch: the single Steam launch dispatch shared with
-// `protocol.ts`'s `gamelib://` deep-link branch (GAP CYCLE 35-20,
-// D-35-19-06). Added to this module's curated import graph because it now
-// owns the Steam `runner === 'steam'` branch's launch call AND its
-// recent-games side effect — see that branch's own comment below.
+// The Steam launch (GAP CYCLE 35-20, D-35-19-06; 90.2-24): the Steam router's Play,
+// `getGame(appId).launch(...)`, shared with `protocol.ts`'s `gamelib://` deep-link branch. Rust's
+// Play owns the launch, the single flight and the recent-games side effect — see the
+// `runner === 'steam'` branch's own comment below.
 import type { BootServices } from '../services/types'
-import {
-  dispatchSteamLaunch,
-  dispatchSteamLaunchWithoutSteamOnce
-} from '../storeManagers/steam/launchDispatch'
-import { toView } from '../storeManagers/steam/directLaunch/directLaunchVerdict'
-import {
-  answerSteamAdoptionOpenSteam,
-  answerSteamAdoptionRestartNow,
-  answerSteamAdoptionStatus
-} from '../storeManagers/steam/adoptionStatus'
+import type LogWriter from '../logger/targetWriter'
+import { toView } from '../storeManagers/steam/bridge/directLaunchVerdictCore'
+// Debug play-here-other-device: the "Play here" handler body. otherSessionPlaying.ts (its only real
+// dependency) is already in this graph through the SteamGame launch cluster, so this adds one file.
+import { answerSteamPlayHere } from '../storeManagers/steam/playHere'
 import type { SteamDirectLaunchView } from 'common/types/steam'
 import { logInfo, logWarning, LogPrefix, RunnerToLogPrefixMap } from '../logger'
 import type { LaunchParams, Runner, StatusPromise } from 'common/types'
@@ -161,7 +157,11 @@ async function handleRefreshLibrary(
   // all-runners, and the null/undefined JSON-transport cases documented above)
   // records its trigger the same way main.ts's own handler does.
   const rawOrigin = args[1] as string | undefined | null
-  deps.steamSession.authTrigger.noteRefreshTrigger(rawRunner, rawOrigin)
+  // 90-18 (D-10, Pitfall 2): the trigger and its one-shot logon grant are Rust's. The arm is AWAITED before the
+  // fan-out, so a grant armed by this dispatch exists before the Rust Refresh it triggers starts, is consumed by that
+  // Refresh and by no other; Rust arms nothing for a named non-Steam runner (T-d61-03). `null` and `undefined` are
+  // passed as the renderer sent them: the shim turns both into the `null` the wire carries.
+  await deps.steamSession.authTrigger.noteRefreshTrigger(rawRunner, rawOrigin)
 
   // Single-runner branch — reproduces main.ts:1051-1053's
   // `library !== undefined && library !== 'all'` gate, extended to also
@@ -208,11 +208,10 @@ async function handleRefreshLibrary(
 
     // Phase 12 (Plan 04, D-47/D-48) tail, ported from main.ts:1070-1079: a
     // Steam-inclusive refresh triggers the Humble ownership recompute.
-    // The library is the boot's one `HumbleLibrary` (D-66.3-17), received by slice
-    // through `deps.humble` -- this file imports nothing from `humble/`.
+    // The library is Rust's since Phase 94 (D-04, D-24): one `rustInvoke` through `deps.humble`.
     if (isStore(runner, 'steam')) {
       try {
-        deps.humble.library.recomputeOwnership()
+        await recomputeHumbleOwnership(deps.humble)
       } catch (err) {
         logWarning(
           ['Humble ownership recompute after Steam refresh failed:', err],
@@ -270,7 +269,7 @@ async function handleRefreshLibrary(
   // via managers.library, so this always runs on this branch, matching
   // main.ts:1070's `library === undefined || library === 'all'`.
   try {
-    deps.humble.library.recomputeOwnership()
+    await recomputeHumbleOwnership(deps.humble)
   } catch (err) {
     logWarning(
       ['Humble ownership recompute after Steam refresh failed:', err],
@@ -353,30 +352,34 @@ async function handleLaunch(
   // to call `game.launch()` directly and return, which meant a Steam launch
   // through this handler wrote NO `games.recent` entry — the recent-games
   // side effect every other runner gets from `launchEventCallback`.
-  // `dispatchSteamLaunch` (`storeManagers/steam/launchDispatch.ts`) is the
-  // single module that now owns both the launch call and that side effect,
-  // shared with `protocol.ts`'s deep-link branch so the two paths cannot
-  // drift again.
+  // The Steam router's Play (90.2-24: Rust's `steamlaunch_play`, and the TS
+  // bridge branch inside the flight Rust adopted) now owns both the launch
+  // and that side effect, shared with `protocol.ts`'s deep-link branch so the
+  // two paths cannot drift again.
   if (storeCapabilities[runner].launchHandedToClient) {
     // "Hide GameLib for every launch" (quick 261108-kpc). Done here, not inside
-    // dispatchSteamLaunch: protocol.ts also calls that and owns its own (shortcut) decision.
+    // the Play: protocol.ts also calls that and owns its own (shortcut) decision.
     // macOS restores from the Dock, so it needs no tray icon; elsewhere the tray is the way back.
     const { minimizeOnLaunch, noTrayIcon } = deps.config.getSettings()
     if (minimizeOnLaunch && (isMac || !noTrayIcon)) {
       deps.appState.hideMainWindow()
     }
-    const launched = await dispatchSteamLaunch(
-      {
-        libraryManagers: deps.managers.library,
-        stores: deps.stores,
-        notifications: deps.notifications,
-        sendFrontendMessage: deps.sendFrontendMessage,
-        requestRustInvoke: deps.launcher.requestRustInvoke,
-        appRuntime: deps.appRuntime
-      },
-      appName
-    )
-    return { status: launched ? 'done' : 'error' }
+    // 90.2-24 (SC3): the Steam router's Play is one Rust call (the single flight, the route, the recent game) and,
+    // for a bridge or bottle route, the TS bridge branch inside the flight Rust adopted.
+    // 90.2-24: a Play Rust refuses (a non-numeric appId fails its u32 parse, T-90.2-55) or a lost rustInvoke rejects;
+    // the renderer still gets the error status every other runner's failed launch answers, never a rejected invoke.
+    try {
+      const launched = await deps.managers.library.steam
+        .getGame(appName)
+        .launch(undefined as unknown as LogWriter)
+      return { status: launched ? 'done' : 'error' }
+    } catch (err) {
+      logWarning(
+        [`launch failed runner=${runner} appName=${appName}:`, err],
+        RunnerToLogPrefixMap[runner]
+      )
+      return { status: 'error' }
+    }
   }
 
   // Every other runner delegates to launchEventCallback — see the import
@@ -441,17 +444,8 @@ async function handleLaunchWithoutSteamOnce(
     return false
   }
   try {
-    return await dispatchSteamLaunchWithoutSteamOnce(
-      {
-        libraryManagers: deps.managers.library,
-        notifications: deps.notifications,
-        sendFrontendMessage: deps.sendFrontendMessage,
-        requestRustInvoke: deps.launcher.requestRustInvoke,
-        stores: deps.stores,
-        appRuntime: deps.appRuntime
-      },
-      appId
-    )
+    // 90.2-24: the router's one-shot, in Rust (the shared flight, the verdict at click time, T-81-24).
+    return await deps.managers.library.steam.getGame(appId).launchWithoutSteam()
   } catch (err) {
     logWarning(
       [`steamLaunchWithoutSteamOnce failed appId=${appId}:`, err],
@@ -473,7 +467,7 @@ export type SteamFlowDeps = Pick<
   BootServices,
   'managers' | 'stores' | 'steamInstallRuntime'
 > &
-  AppRuntimeSlice<'events' | 'launchFlights'> & {
+  AppRuntimeSlice<'events'> & {
     ipc: Pick<IpcRegistry, 'handle' | 'on'>
     config: Pick<GlobalConfigSlice, 'getSettings'>
     appState: Pick<AppState, 'hideMainWindow'>
@@ -484,12 +478,10 @@ export type SteamFlowDeps = Pick<
       BootServices['launcher'],
       'launchEventCallback' | 'requestRustInvoke'
     >
-    /** The boot-owned keyring auth-unlock latches the refresh dispatch notes into (D-66.3-13). */
+    /** The boot-owned auth trigger the refresh dispatch notes into: its label and its one-shot logon grant (D-66.3-13). */
     steamSession: Pick<BootServices['steamSession'], 'authTrigger'>
-    /** The boot's Humble library, recomputed after a Steam-inclusive refresh (D-66.3-17). */
-    humble: {
-      library: Pick<BootServices['humble']['library'], 'recomputeOwnership'>
-    }
+    /** The Rust transport the Humble ownership recompute after a Steam-inclusive refresh is made over (94-29, D-24). */
+    humble: RustInvokeDeps
   }
 
 export function registerSteamFlows(deps: SteamFlowDeps): void {
@@ -509,26 +501,14 @@ export function registerSteamFlows(deps: SteamFlowDeps): void {
     (_event: unknown, ...args: unknown[]) =>
       handleLaunchWithoutSteamOnce(deps, args[0])
   )
-  deps.ipc.handle(
-    'steamAdoptionStatus',
-    (_event: unknown, ...args: unknown[]) =>
-      answerSteamAdoptionStatus(deps, args[0])
-  )
-  deps.ipc.handle(
-    'steamAdoptionRestartNow',
-    (_event: unknown, ...args: unknown[]) =>
-      answerSteamAdoptionRestartNow(
-        (id) => deps.managers.library.steam.getGame(id),
-        args[0]
-      )
-  )
-  deps.ipc.handle(
-    'steamAdoptionOpenSteam',
-    (_event: unknown, ...args: unknown[]) =>
-      answerSteamAdoptionOpenSteam(
-        (id) => deps.managers.library.steam.getGame(id),
-        args[0]
-      )
+  // Phase 90.2 (90.2-22, D-06): `steamAdoptionStatus`, `steamAdoptionRestartNow` and `steamAdoptionOpenSteam` are
+  // native invokes of the Rust `steamlaunch` slice (`nativeChannels.json`, `steamlaunch_dispatch.rs`), with the same
+  // replies. The sidecar registers none of them, so each channel has one owner (no fallback).
+  deps.ipc.handle('steamPlayHere', (_event: unknown, ...args: unknown[]) =>
+    answerSteamPlayHere(
+      (id) => deps.managers.library.steam.getGame(id),
+      args[0]
+    )
   )
 
   // Restores the install-badge reconciliation trigger dropped in the

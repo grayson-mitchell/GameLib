@@ -9,7 +9,7 @@
 //! (`filterUserLibrary` library pages and `redeemEntitlementAction` reveal) are therefore posted
 //! from inside the app's own webview. GETs stay on the normal HTTP client.
 //!
-//! SHAPE. A SESSION, not a one-shot like `humble_reveal_post`. One hidden window is opened on a
+//! SHAPE. A SESSION, not a one-shot like the reveal post this replaced (deleted by 94-32). One hidden window is opened on a
 //! Humble page (for example `/home/library`), the open call waits for the main frame's
 //! page-load-finished event and then for the page to go quiet (an unauthenticated page finishes on
 //! www and redirects to the auth host about 0.7 s later), and then any number of POSTs run from
@@ -22,7 +22,7 @@
 //!
 //! RETURN CHANNEL. The in-page script reports through a `location.href` assignment to the
 //! non-resolvable `gamelib.invalid` host, which `on_navigation` cancels and reads (the same
-//! channel `humble_reveal_post` uses; see `REVEAL_EXFIL_HOST`). The result is JSON, UTF-8
+//! channel `humble_login_clear_storage` uses; see `REVEAL_EXFIL_HOST`). The result is JSON, UTF-8
 //! encoded and base64url-encoded, so the URL grows by about a third, not the up-to-6x that
 //! `encodeURIComponent(JSON.stringify(..))` costs on quote-dense JSON (Chromium caps a URL at
 //! 2 MB). A response over `ACTION_MAX_RESPONSE_BYTES` is reported as `response-too-large` rather
@@ -47,7 +47,7 @@ use std::time::Instant;
 /// Name this module registers with the shutdown registry while work is in flight.
 pub(crate) const ACTION_REGISTRANT: &str = "humble_action";
 
-/// Return-channel host: the same RFC 2606 `.invalid` host `humble_reveal_post` uses, so a late
+/// Return-channel host: the same RFC 2606 `.invalid` host `humble_login_clear_storage` uses, so a late
 /// cancellation can never resolve to a real resolver.
 pub(crate) const ACTION_EXFIL_HOST: &str = REVEAL_EXFIL_HOST;
 
@@ -678,7 +678,7 @@ fn spawn_action_idle_watch(session_id: String) {
                     IdleState::Live => {}
                     IdleState::Idle => {
                         close_action_session(&session_id);
-                        shell_eprintln!("[shell] humble_action: closed an idle session");
+                        crate::shell_log("humble_action: closed an idle session");
                         return;
                     }
                 }
@@ -747,8 +747,26 @@ pub(crate) fn check_landed_origin(requested_origin: &str, landed_url: &str) -> R
     }
     Err(format!(
         "humble_action_open:redirected:{}",
-        landed.host_str().unwrap_or("unknown")
+        landed_host_of(landed_url)
     ))
+}
+
+/// The host a page landed on, and nothing else of its URL: never the port, path, query, fragment or
+/// user info (T-94-77). `unknown` when the text is not a URL or has no host.
+pub(crate) fn landed_host_of(landed_url: &str) -> String {
+    tauri::Url::parse(landed_url)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_string))
+        .unwrap_or_else(|| "unknown".to_string())
+}
+
+/// The shell-log line for an open that landed off its origin (IN-07): the literal prefix the gate's grep
+/// matches, then the landed host alone.
+pub(crate) fn redirect_log_line(landed_url: &str) -> String {
+    format!(
+        "humble_action_open: the page redirected off its origin (landed host: {})",
+        landed_host_of(landed_url)
+    )
 }
 
 /// Opens the hidden window on `req.page_url`, waits for its main frame's page-load-finished event
@@ -792,7 +810,7 @@ pub(crate) fn open_action_session(
         builder = builder.user_agent(ua);
     }
     let window = builder.build().map_err(|e| {
-        shell_eprintln!("[shell] humble_action_open: window build failed: {e}");
+        crate::shell_log_detail("humble_action_open: window build failed", &e);
         format!("humble_action_open:window:{e}")
     })?;
 
@@ -833,7 +851,7 @@ pub(crate) fn open_action_session(
     };
     if let Err(e) = check_landed_origin(&origin, &landed_url) {
         close_action_window(&window);
-        shell_eprintln!("[shell] humble_action_open: the page redirected off its origin");
+        crate::shell_log(&redirect_log_line(&landed_url));
         return Err(e);
     }
 
@@ -849,7 +867,7 @@ pub(crate) fn open_action_session(
         return Err(e);
     }
     spawn_action_idle_watch(label.clone());
-    shell_eprintln!("[shell] humble_action_open: page loaded, session open");
+    crate::shell_log("humble_action_open: page loaded, session open");
     Ok(ActionOpened {
         session_id: label,
         landed_url,
@@ -870,7 +888,7 @@ pub(crate) fn post_action(req: &ActionPostRequest) -> Result<Value, String> {
     let request_id = next_action_request_id();
     let script = action_post_script(&request_id, &session.origin, ACTION_EXFIL_HOST, req);
     if let Err(e) = session.window.eval(&script) {
-        shell_eprintln!("[shell] humble_action_post: script injection failed: {e}");
+        crate::shell_log_detail("humble_action_post: script injection failed", &e);
         return Err(format!("humble_action_post:script:{e}"));
     }
     let token = shutdown.token();
@@ -892,7 +910,9 @@ pub(crate) fn post_action(req: &ActionPostRequest) -> Result<Value, String> {
             if let Ok(v) = &result {
                 let status = v.get("status").and_then(Value::as_u64).unwrap_or(0);
                 let bytes = v.get("body").and_then(Value::as_str).map_or(0, str::len);
-                shell_eprintln!("[shell] humble_action_post: status={status} bytes={bytes}");
+                crate::shell_log(&format!(
+                    "humble_action_post: status={status} bytes={bytes}"
+                ));
             }
             result
         }
@@ -1966,6 +1986,29 @@ mod tests {
             err_of(check_landed_origin(origin, "not a url")),
             "humble_action_open:redirected:unknown"
         );
+    }
+
+    #[test]
+    fn the_redirect_log_line_names_only_the_landed_host() {
+        let landed = "https://user:pw@auth.humblebundle.com:8443/login?return_to=%2Fhome%2Flibrary&flow=abc123#frag";
+        let line = redirect_log_line(landed);
+        assert_eq!(
+            line,
+            "humble_action_open: the page redirected off its origin (landed host: auth.humblebundle.com)"
+        );
+        for leak in [
+            "login",
+            "return_to",
+            "abc123",
+            "frag",
+            "user",
+            "pw",
+            "8443",
+            "?",
+        ] {
+            assert!(!line.contains(leak), "the line leaks {leak}: {line}");
+        }
+        assert!(redirect_log_line("not a url").ends_with("(landed host: unknown)"));
     }
 
     #[test]

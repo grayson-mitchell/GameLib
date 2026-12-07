@@ -45,9 +45,16 @@ pub struct IconInput {
     pub gog_product_icon_url: Option<String>,
 }
 
-/// A file name the icon folder can safely take: not empty, not `.` or `..`, no separator, no colon, no NUL.
+/// A file name the icon folder can safely take: not empty, not `.` or `..`, no separator, no colon, no NUL,
+/// and no other control character (`char::is_control`: C0, DEL and C1). A newline in an icon name reaches
+/// the Linux `.desktop` file's `Icon=` line, where it starts a new line and can add a key (WR-04,
+/// 94-REVIEW.md); a name holding one gets no icon, exactly as a name with a separator does.
 fn is_plain_file_name(name: &str) -> bool {
-    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', ':', '\0'])
+    !name.is_empty()
+        && name != "."
+        && name != ".."
+        && !name.contains(['/', '\\', ':'])
+        && !name.chars().any(char::is_control)
 }
 
 /// `<folder>/<app>.<ext>` the way the TS wrote it: a template string with a forward slash, not a path join.
@@ -186,7 +193,21 @@ mod tests {
             assert!(is_plain_file_name(yes), "{yes}");
         }
         for no in [
-            "", ".", "..", "a/b", "a\\b", "C:x", "x:stream", "a\0b", "../x",
+            "",
+            ".",
+            "..",
+            "a/b",
+            "a\\b",
+            "C:x",
+            "x:stream",
+            "a\0b",
+            "../x",
+            "a\nb",
+            "a\rb",
+            "a\tb",
+            "a\u{7f}b",
+            "a\u{85}b",
+            "x\nExec=evil",
         ] {
             assert!(!is_plain_file_name(no), "{no:?}");
         }

@@ -1,0 +1,685 @@
+[
+  {
+    "id": 1,
+    "request": {
+      "method": "POST",
+      "target": "/home/library",
+      "headers": [
+        [
+          "accept",
+          "text/x-component"
+        ],
+        [
+          "accept-encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "accept-language",
+          "en-US,en;q=0.9"
+        ],
+        [
+          "baggage",
+          "sentry-environment=prd,sentry-public_key=408a9416db8742764c3c994fc27f2390,sentry-trace_id=2306040c7d6d4672bdcdb21ac55b2274,sentry-org_id=5337,sentry-sampled=false,sentry-sample_rand=0.864819416296957,sentry-sample_rate=0.1"
+        ],
+        [
+          "cache-control",
+          "no-cache"
+        ],
+        [
+          "content-length",
+          "<LENGTH>"
+        ],
+        [
+          "content-type",
+          "multipart/form-data; boundary=<BOUNDARY>"
+        ],
+        [
+          "next-action",
+          "602732ef35bb92c7b7b50878afc3878e94f4d49157"
+        ],
+        [
+          "next-router-state-tree",
+          "%5B%22%22%2C%7B%22children%22%3A%5B%22(default)%22%2C%7B%22children%22%3A%5B%22(account)%22%2C%7B%22children%22%3A%5B%22home%22%2C%7B%22children%22%3A%5B%22library%22%2C%7B%22children%22%3A%5B%22__PAGE__%22%2C%7B%7D%2Cnull%2Cnull%2C0%5D%7D%2Cnull%2Cnull%2C4%5D%7D%2Cnull%2Cnull%2C8%5D%7D%2Cnull%2Cnull%2C8%5D%7D%2Cnull%2Cnull%2C8%5D%7D%2Cnull%2Cnull%2C24%5D"
+        ],
+        [
+          "origin",
+          "https://www.humblebundle.com"
+        ],
+        [
+          "pragma",
+          "no-cache"
+        ],
+        [
+          "priority",
+          "u=1, i"
+        ],
+        [
+          "referer",
+          "https://www.humblebundle.com/home/library"
+        ],
+        [
+          "sec-ch-ua",
+          "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\""
+        ],
+        [
+          "sec-ch-ua-mobile",
+          "?0"
+        ],
+        [
+          "sec-ch-ua-platform",
+          "\"macOS\""
+        ],
+        [
+          "sec-fetch-dest",
+          "empty"
+        ],
+        [
+          "sec-fetch-mode",
+          "cors"
+        ],
+        [
+          "sec-fetch-site",
+          "same-origin"
+        ],
+        [
+          "sentry-trace",
+          "2306040c7d6d4672bdcdb21ac55b2274-b207938301962ba0-0"
+        ],
+        [
+          "user-agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+        ]
+      ],
+      "multipart": [
+        {
+          "name": "_1_requestId",
+          "value": "1"
+        },
+        {
+          "name": "_1_query",
+          "value": ""
+        },
+        {
+          "name": "_1_sort",
+          "value": "mostRecent"
+        },
+        {
+          "name": "_1_cursor",
+          "value": "5"
+        },
+        {
+          "name": "_1_page",
+          "value": "1"
+        },
+        {
+          "name": "_1_limit",
+          "value": "5"
+        },
+        {
+          "name": "_1_hideRevealed",
+          "value": "false"
+        },
+        {
+          "name": "_1_hideExpired",
+          "value": "false"
+        },
+        {
+          "name": "_1_dateExpires",
+          "value": ""
+        },
+        {
+          "name": "0",
+          "value": "[{\"results\":[],\"pagination\":{\"page\":1,\"totalPages\":1,\"totalDocs\":0},\"success\":true},\"$K1\"]"
+        }
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "no-cache, no-store, max-age=0, must-revalidate"
+        ],
+        [
+          "content-type",
+          "text/x-component"
+        ]
+      ],
+      "bodyFile": "body-1.txt"
+    }
+  },
+  {
+    "id": 2,
+    "request": {
+      "method": "POST",
+      "target": "/home/library",
+      "headers": [
+        [
+          "accept",
+          "text/x-component"
+        ],
+        [
+          "accept-encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "accept-language",
+          "en-US,en;q=0.9"
+        ],
+        [
+          "baggage",
+          "sentry-environment=prd,sentry-public_key=408a9416db8742764c3c994fc27f2390,sentry-trace_id=2306040c7d6d4672bdcdb21ac55b2274,sentry-org_id=5337,sentry-sampled=false,sentry-sample_rand=0.864819416296957,sentry-sample_rate=0.1"
+        ],
+        [
+          "cache-control",
+          "no-cache"
+        ],
+        [
+          "content-length",
+          "<LENGTH>"
+        ],
+        [
+          "content-type",
+          "multipart/form-data; boundary=<BOUNDARY>"
+        ],
+        [
+          "next-action",
+          "602732ef35bb92c7b7b50878afc3878e94f4d49157"
+        ],
+        [
+          "next-router-state-tree",
+          "%5B%22%22%2C%7B%22children%22%3A%5B%22(default)%22%2C%7B%22children%22%3A%5B%22(account)%22%2C%7B%22children%22%3A%5B%22home%22%2C%7B%22children%22%3A%5B%22library%22%2C%7B%22children%22%3A%5B%22__PAGE__%22%2C%7B%7D%2Cnull%2Cnull%2C0%5D%7D%2Cnull%2Cnull%2C4%5D%7D%2Cnull%2Cnull%2C8%5D%7D%2Cnull%2Cnull%2C8%5D%7D%2Cnull%2Cnull%2C8%5D%7D%2Cnull%2Cnull%2C24%5D"
+        ],
+        [
+          "origin",
+          "https://www.humblebundle.com"
+        ],
+        [
+          "pragma",
+          "no-cache"
+        ],
+        [
+          "priority",
+          "u=1, i"
+        ],
+        [
+          "referer",
+          "https://www.humblebundle.com/home/library"
+        ],
+        [
+          "sec-ch-ua",
+          "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\""
+        ],
+        [
+          "sec-ch-ua-mobile",
+          "?0"
+        ],
+        [
+          "sec-ch-ua-platform",
+          "\"macOS\""
+        ],
+        [
+          "sec-fetch-dest",
+          "empty"
+        ],
+        [
+          "sec-fetch-mode",
+          "cors"
+        ],
+        [
+          "sec-fetch-site",
+          "same-origin"
+        ],
+        [
+          "sentry-trace",
+          "2306040c7d6d4672bdcdb21ac55b2274-aa479bf9b446a23e-0"
+        ],
+        [
+          "user-agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+        ]
+      ],
+      "multipart": [
+        {
+          "name": "_1_requestId",
+          "value": "2"
+        },
+        {
+          "name": "_1_query",
+          "value": ""
+        },
+        {
+          "name": "_1_sort",
+          "value": "mostRecent"
+        },
+        {
+          "name": "_1_cursor",
+          "value": "5"
+        },
+        {
+          "name": "_1_page",
+          "value": "1"
+        },
+        {
+          "name": "_1_limit",
+          "value": "5"
+        },
+        {
+          "name": "_1_hideRevealed",
+          "value": "false"
+        },
+        {
+          "name": "_1_hideExpired",
+          "value": "false"
+        },
+        {
+          "name": "_1_dateExpires",
+          "value": ""
+        },
+        {
+          "name": "0",
+          "value": "[{\"results\":[{\"id\":\"fake-gamekey-0001\",\"title\":\"Dying Light Essentials Edition\",\"subTitle\":\"Dying Light Essentials Edition (steam)\",\"itemType\":\"content-entitlement\",\"type\":\"steam\",\"userId\":\"fake-user-0001\",\"contentId\":\"dyinglight_essentialsedition_row_steam\",\"productEntitlementId\":\"fake-entitlement-0001\",\"collection\":\"content-entitlements\",\"entitlements\":{\"keys\":[{\"id\":\"fake-key-0001\",\"title\":\"Dying Light Essentials Edition\",\"subTitle\":\"Dying Light Essentials Edition (steam)\",\"type\":\"steam\",\"redemptionData\":{\"keyFormatted\":null,\"externalOrderStatus\":null,\"externalAccountName\":null},\"redeemedAt\":null,\"notGiftable\":false,\"unavailableBefore\":null,\"unavailableAfter\":\"2027-12-02T18:11:40.639Z\",\"customDisclaimer\":\"Steam will not provide extra giftable copies of games you already own.\",\"customCtaLabel\":\"Steam Instructions\",\"customCtaUrl\":\"https://support.humblebundle.com/hc/articles/204008710-How-To-Redeem-Steam-Keys\",\"instructionsHtml\":\"<a href=\\\"https://support.humblebundle.com/hc/articles/204008710-How-To-Redeem-Steam-Keys\\\" target=\\\"_blank\\\">Steam Instructions</a>\",\"keyIntegrationId\":\"steam\",\"directRedeem\":null,\"giftStatus\":\"unassigned\",\"gameKey\":null,\"expired\":false,\"preOrdered\":false,\"outOfStock\":false,\"redeemable\":true}],\"downloads\":[]},\"deliveryMethods\":[\"steam\"]},{\"id\":\"fake-gamekey-0002\",\"title\":\"Dead Island Definitive Edition\",\"subTitle\":\"Dead Island Definitive Edition (steam)\",\"itemType\":\"content-entitlement\",\"type\":\"steam\",\"userId\":\"fake-user-0001\",\"contentId\":\"deadisland_definitiveedition_na_row_steam\",\"productEntitlementId\":\"fake-entitlement-0002\",\"collection\":\"content-entitlements\",\"entitlements\":{\"keys\":[{\"id\":\"fake-key-0002\",\"title\":\"Dead Island Definitive Edition\",\"subTitle\":\"Dead Island Definitive Edition (steam)\",\"type\":\"steam\",\"redemptionData\":{\"keyFormatted\":null,\"externalOrderStatus\":null,\"externalAccountName\":null},\"redeemedAt\":null,\"notGiftable\":false,\"unavailableBefore\":\"2016-05-31T17:00:00.000Z\",\"unavailableAfter\":\"2027-12-02T18:09:44.298Z\",\"customDisclaimer\":\"Steam will not provide extra giftable copies of games you already own.\",\"customCtaLabel\":\"Steam Instructions\",\"customCtaUrl\":\"https://support.humblebundle.com/hc/articles/204008710-How-To-Redeem-Steam-Keys\",\"instructionsHtml\":\"<a href=\\\"https://support.humblebundle.com/hc/articles/204008710-How-To-Redeem-Steam-Keys\\\" target=\\\"_blank\\\">Steam Instructions</a>\",\"keyIntegrationId\":\"steam\",\"directRedeem\":null,\"giftStatus\":\"unassigned\",\"gameKey\":null,\"expired\":false,\"preOrdered\":false,\"outOfStock\":false,\"redeemable\":true}],\"downloads\":[]},\"deliveryMethods\":[\"steam\"]},{\"id\":\"fake-gamekey-0003\",\"title\":\"Return to Castle Wolfenstein\",\"subTitle\":\"Return to Castle Wolfenstein (steam)\",\"itemType\":\"content-entitlement\",\"type\":\"vaultn_steamkey\",\"userId\":\"fake-user-0001\",\"contentId\":\"returntocastlewolfenstein_vaultn_steamkey\",\"productEntitlementId\":\"fake-entitlement-0003\",\"collection\":\"content-entitlements\",\"entitlements\":{\"keys\":[{\"id\":\"fake-key-0003\",\"title\":\"Return to Castle Wolfenstein\",\"subTitle\":\"Return to Castle Wolfenstein (steam)\",\"type\":\"vaultn_steamkey\",\"redemptionData\":{\"keyFormatted\":null,\"externalOrderStatus\":\"REDACTED\",\"externalAccountName\":null},\"redeemedAt\":null,\"notGiftable\":false,\"unavailableBefore\":null,\"unavailableAfter\":\"2027-11-24T16:33:33.344Z\",\"customDisclaimer\":\"Steam will not provide extra giftable copies of games you already own.\",\"customCtaLabel\":\"\",\"customCtaUrl\":\"\",\"instructionsHtml\":\"<a href=\\\"https://support.humblebundle.com/hc/articles/204008710-How-To-Redeem-Steam-Keys\\\" target=\\\"_blank\\\">Steam Instructions</a>\",\"keyIntegrationId\":\"vaultn_steamkey\",\"directRedeem\":null,\"giftStatus\":\"unassigned\",\"gameKey\":null,\"expired\":false,\"preOrdered\":false,\"outOfStock\":false,\"redeemable\":true}],\"downloads\":[]},\"deliveryMethods\":[\"steam\"]},{\"id\":\"fake-gamekey-0004\",\"title\":\"Resident Evil 3\",\"subTitle\":\"Resident Evil 3 (GOG) (gog)\",\"itemType\":\"content-entitlement\",\"type\":\"gog\",\"userId\":\"fake-user-0001\",\"contentId\":\"residentevil3_gog\",\"productEntitlementId\":\"fake-entitlement-0004\",\"collection\":\"content-entitlements\",\"entitlements\":{\"keys\":[{\"id\":\"fake-key-0004\",\"title\":\"Resident Evil 3\",\"subTitle\":\"Resident Evil 3 (GOG) (gog)\",\"type\":\"gog\",\"redemptionData\":{\"keyFormatted\":\"REDACTED\",\"externalOrderStatus\":null,\"externalAccountName\":null},\"redeemedAt\":\"2026-11-13T19:43:06.000Z\",\"notGiftable\":false,\"unavailableBefore\":null,\"unavailableAfter\":null,\"customDisclaimer\":\"\",\"customCtaLabel\":\"\",\"customCtaUrl\":\"\",\"instructionsHtml\":\"<a href=\\\"https://secure.gog.com/en/redeem/\\\" target=\\\"_blank\\\">Redeem GOG Key</a><br><a href=\\\"https://support.humblebundle.com/hc/articles/204969217-GOG-Key-Redemption\\\" target=\\\"_blank\\\">GOG Instructions</a>\",\"keyIntegrationId\":\"gog\",\"directRedeem\":null,\"giftStatus\":\"unassigned\",\"gameKey\":null,\"expired\":false,\"preOrdered\":false,\"outOfStock\":false,\"redeemable\":true}],\"downloads\":[]},\"deliveryMethods\":[\"gog\"]},{\"id\":\"fake-gamekey-0005\",\"title\":\"Asguaard\",\"subTitle\":\"Asguaard (steam)\",\"itemType\":\"content-entitlement\",\"type\":\"steam\",\"userId\":\"fake-user-0001\",\"contentId\":\"asguaard_steam\",\"productEntitlementId\":\"fake-entitlement-0005\",\"collection\":\"content-entitlements\",\"entitlements\":{\"keys\":[{\"id\":\"fake-key-0005\",\"title\":\"Asguaard\",\"subTitle\":\"Asguaard (steam)\",\"type\":\"steam\",\"redemptionData\":{\"keyFormatted\":null,\"externalOrderStatus\":null,\"externalAccountName\":null},\"redeemedAt\":null,\"notGiftable\":false,\"unavailableBefore\":null,\"unavailableAfter\":null,\"customDisclaimer\":\"Steam will not provide extra giftable copies of games you already own.\",\"customCtaLabel\":\"Steam Instructions\",\"customCtaUrl\":\"https://support.humblebundle.com/hc/articles/204008710-How-To-Redeem-Steam-Keys\",\"instructionsHtml\":\"<a href=\\\"https://support.humblebundle.com/hc/articles/204008710-How-To-Redeem-Steam-Keys\\\" target=\\\"_blank\\\">Steam Instructions</a>\",\"keyIntegrationId\":\"steam\",\"directRedeem\":null,\"giftStatus\":\"unassigned\",\"gameKey\":null,\"expired\":false,\"preOrdered\":false,\"outOfStock\":false,\"redeemable\":true}],\"downloads\":[]},\"deliveryMethods\":[\"steam\"]}],\"bundlesCount\":0,\"pagination\":{\"page\":1,\"totalPages\":10,\"totalDocs\":47},\"success\":true,\"requestId\":\"1\"},\"$K1\"]"
+        }
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "no-cache, no-store, max-age=0, must-revalidate"
+        ],
+        [
+          "content-type",
+          "text/x-component"
+        ]
+      ],
+      "bodyFile": "body-2.txt"
+    }
+  },
+  {
+    "id": 3,
+    "request": {
+      "method": "POST",
+      "target": "/home/library?page=2",
+      "headers": [
+        [
+          "accept",
+          "text/x-component"
+        ],
+        [
+          "accept-encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "accept-language",
+          "en-US,en;q=0.9"
+        ],
+        [
+          "baggage",
+          "sentry-environment=prd,sentry-public_key=408a9416db8742764c3c994fc27f2390,sentry-trace_id=2306040c7d6d4672bdcdb21ac55b2274,sentry-org_id=5337,sentry-sampled=false,sentry-sample_rand=0.864819416296957,sentry-sample_rate=0.1"
+        ],
+        [
+          "cache-control",
+          "no-cache"
+        ],
+        [
+          "content-length",
+          "<LENGTH>"
+        ],
+        [
+          "content-type",
+          "multipart/form-data; boundary=<BOUNDARY>"
+        ],
+        [
+          "next-action",
+          "602732ef35bb92c7b7b50878afc3878e94f4d49157"
+        ],
+        [
+          "next-router-state-tree",
+          "%5B%22%22%2C%7B%22children%22%3A%5B%22(default)%22%2C%7B%22children%22%3A%5B%22(account)%22%2C%7B%22children%22%3A%5B%22home%22%2C%7B%22children%22%3A%5B%22library%22%2C%7B%22children%22%3A%5B%22__PAGE__%22%2C%7B%7D%2Cnull%2Cnull%2C0%5D%7D%2Cnull%2Cnull%2C4%5D%7D%2Cnull%2Cnull%2C8%5D%7D%2Cnull%2Cnull%2C8%5D%7D%2Cnull%2Cnull%2C8%5D%7D%2Cnull%2Cnull%2C24%5D"
+        ],
+        [
+          "origin",
+          "https://www.humblebundle.com"
+        ],
+        [
+          "pragma",
+          "no-cache"
+        ],
+        [
+          "priority",
+          "u=1, i"
+        ],
+        [
+          "referer",
+          "https://www.humblebundle.com/home/library?page=2"
+        ],
+        [
+          "sec-ch-ua",
+          "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\""
+        ],
+        [
+          "sec-ch-ua-mobile",
+          "?0"
+        ],
+        [
+          "sec-ch-ua-platform",
+          "\"macOS\""
+        ],
+        [
+          "sec-fetch-dest",
+          "empty"
+        ],
+        [
+          "sec-fetch-mode",
+          "cors"
+        ],
+        [
+          "sec-fetch-site",
+          "same-origin"
+        ],
+        [
+          "sentry-trace",
+          "2306040c7d6d4672bdcdb21ac55b2274-a91a543b2d924e8e-0"
+        ],
+        [
+          "user-agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+        ]
+      ],
+      "multipart": [
+        {
+          "name": "_1_requestId",
+          "value": "3"
+        },
+        {
+          "name": "_1_query",
+          "value": ""
+        },
+        {
+          "name": "_1_sort",
+          "value": "mostRecent"
+        },
+        {
+          "name": "_1_cursor",
+          "value": "10"
+        },
+        {
+          "name": "_1_page",
+          "value": "2"
+        },
+        {
+          "name": "_1_limit",
+          "value": "5"
+        },
+        {
+          "name": "_1_hideRevealed",
+          "value": "false"
+        },
+        {
+          "name": "_1_hideExpired",
+          "value": "false"
+        },
+        {
+          "name": "_1_dateExpires",
+          "value": ""
+        },
+        {
+          "name": "0",
+          "value": "[{\"results\":[{\"id\":\"fake-gamekey-0001\",\"title\":\"Dying Light Essentials Edition\",\"subTitle\":\"Dying Light Essentials Edition (steam)\",\"itemType\":\"content-entitlement\",\"type\":\"steam\",\"userId\":\"fake-user-0001\",\"contentId\":\"dyinglight_essentialsedition_row_steam\",\"productEntitlementId\":\"fake-entitlement-0001\",\"collection\":\"content-entitlements\",\"entitlements\":{\"keys\":[{\"id\":\"fake-key-0001\",\"title\":\"Dying Light Essentials Edition\",\"subTitle\":\"Dying Light Essentials Edition (steam)\",\"type\":\"steam\",\"redemptionData\":{\"keyFormatted\":null,\"externalOrderStatus\":null,\"externalAccountName\":null},\"redeemedAt\":null,\"notGiftable\":false,\"unavailableBefore\":null,\"unavailableAfter\":\"2027-12-02T18:11:40.639Z\",\"customDisclaimer\":\"Steam will not provide extra giftable copies of games you already own.\",\"customCtaLabel\":\"Steam Instructions\",\"customCtaUrl\":\"https://support.humblebundle.com/hc/articles/204008710-How-To-Redeem-Steam-Keys\",\"instructionsHtml\":\"<a href=\\\"https://support.humblebundle.com/hc/articles/204008710-How-To-Redeem-Steam-Keys\\\" target=\\\"_blank\\\">Steam Instructions</a>\",\"keyIntegrationId\":\"steam\",\"directRedeem\":null,\"giftStatus\":\"unassigned\",\"gameKey\":null,\"expired\":false,\"preOrdered\":false,\"outOfStock\":false,\"redeemable\":true}],\"downloads\":[]},\"deliveryMethods\":[\"steam\"]},{\"id\":\"fake-gamekey-0002\",\"title\":\"Dead Island Definitive Edition\",\"subTitle\":\"Dead Island Definitive Edition (steam)\",\"itemType\":\"content-entitlement\",\"type\":\"steam\",\"userId\":\"fake-user-0001\",\"contentId\":\"deadisland_definitiveedition_na_row_steam\",\"productEntitlementId\":\"fake-entitlement-0002\",\"collection\":\"content-entitlements\",\"entitlements\":{\"keys\":[{\"id\":\"fake-key-0002\",\"title\":\"Dead Island Definitive Edition\",\"subTitle\":\"Dead Island Definitive Edition (steam)\",\"type\":\"steam\",\"redemptionData\":{\"keyFormatted\":null,\"externalOrderStatus\":null,\"externalAccountName\":null},\"redeemedAt\":null,\"notGiftable\":false,\"unavailableBefore\":\"2016-05-31T17:00:00.000Z\",\"unavailableAfter\":\"2027-12-02T18:09:44.298Z\",\"customDisclaimer\":\"Steam will not provide extra giftable copies of games you already own.\",\"customCtaLabel\":\"Steam Instructions\",\"customCtaUrl\":\"https://support.humblebundle.com/hc/articles/204008710-How-To-Redeem-Steam-Keys\",\"instructionsHtml\":\"<a href=\\\"https://support.humblebundle.com/hc/articles/204008710-How-To-Redeem-Steam-Keys\\\" target=\\\"_blank\\\">Steam Instructions</a>\",\"keyIntegrationId\":\"steam\",\"directRedeem\":null,\"giftStatus\":\"unassigned\",\"gameKey\":null,\"expired\":false,\"preOrdered\":false,\"outOfStock\":false,\"redeemable\":true}],\"downloads\":[]},\"deliveryMethods\":[\"steam\"]},{\"id\":\"fake-gamekey-0003\",\"title\":\"Return to Castle Wolfenstein\",\"subTitle\":\"Return to Castle Wolfenstein (steam)\",\"itemType\":\"content-entitlement\",\"type\":\"vaultn_steamkey\",\"userId\":\"fake-user-0001\",\"contentId\":\"returntocastlewolfenstein_vaultn_steamkey\",\"productEntitlementId\":\"fake-entitlement-0003\",\"collection\":\"content-entitlements\",\"entitlements\":{\"keys\":[{\"id\":\"fake-key-0003\",\"title\":\"Return to Castle Wolfenstein\",\"subTitle\":\"Return to Castle Wolfenstein (steam)\",\"type\":\"vaultn_steamkey\",\"redemptionData\":{\"keyFormatted\":null,\"externalOrderStatus\":\"REDACTED\",\"externalAccountName\":null},\"redeemedAt\":null,\"notGiftable\":false,\"unavailableBefore\":null,\"unavailableAfter\":\"2027-11-24T16:33:33.344Z\",\"customDisclaimer\":\"Steam will not provide extra giftable copies of games you already own.\",\"customCtaLabel\":\"\",\"customCtaUrl\":\"\",\"instructionsHtml\":\"<a href=\\\"https://support.humblebundle.com/hc/articles/204008710-How-To-Redeem-Steam-Keys\\\" target=\\\"_blank\\\">Steam Instructions</a>\",\"keyIntegrationId\":\"vaultn_steamkey\",\"directRedeem\":null,\"giftStatus\":\"unassigned\",\"gameKey\":null,\"expired\":false,\"preOrdered\":false,\"outOfStock\":false,\"redeemable\":true}],\"downloads\":[]},\"deliveryMethods\":[\"steam\"]},{\"id\":\"fake-gamekey-0004\",\"title\":\"Resident Evil 3\",\"subTitle\":\"Resident Evil 3 (GOG) (gog)\",\"itemType\":\"content-entitlement\",\"type\":\"gog\",\"userId\":\"fake-user-0001\",\"contentId\":\"residentevil3_gog\",\"productEntitlementId\":\"fake-entitlement-0004\",\"collection\":\"content-entitlements\",\"entitlements\":{\"keys\":[{\"id\":\"fake-key-0004\",\"title\":\"Resident Evil 3\",\"subTitle\":\"Resident Evil 3 (GOG) (gog)\",\"type\":\"gog\",\"redemptionData\":{\"keyFormatted\":\"REDACTED\",\"externalOrderStatus\":null,\"externalAccountName\":null},\"redeemedAt\":\"2026-11-13T19:43:06.000Z\",\"notGiftable\":false,\"unavailableBefore\":null,\"unavailableAfter\":null,\"customDisclaimer\":\"\",\"customCtaLabel\":\"\",\"customCtaUrl\":\"\",\"instructionsHtml\":\"<a href=\\\"https://secure.gog.com/en/redeem/\\\" target=\\\"_blank\\\">Redeem GOG Key</a><br><a href=\\\"https://support.humblebundle.com/hc/articles/204969217-GOG-Key-Redemption\\\" target=\\\"_blank\\\">GOG Instructions</a>\",\"keyIntegrationId\":\"gog\",\"directRedeem\":null,\"giftStatus\":\"unassigned\",\"gameKey\":null,\"expired\":false,\"preOrdered\":false,\"outOfStock\":false,\"redeemable\":true}],\"downloads\":[]},\"deliveryMethods\":[\"gog\"]},{\"id\":\"fake-gamekey-0005\",\"title\":\"Asguaard\",\"subTitle\":\"Asguaard (steam)\",\"itemType\":\"content-entitlement\",\"type\":\"steam\",\"userId\":\"fake-user-0001\",\"contentId\":\"asguaard_steam\",\"productEntitlementId\":\"fake-entitlement-0005\",\"collection\":\"content-entitlements\",\"entitlements\":{\"keys\":[{\"id\":\"fake-key-0005\",\"title\":\"Asguaard\",\"subTitle\":\"Asguaard (steam)\",\"type\":\"steam\",\"redemptionData\":{\"keyFormatted\":null,\"externalOrderStatus\":null,\"externalAccountName\":null},\"redeemedAt\":null,\"notGiftable\":false,\"unavailableBefore\":null,\"unavailableAfter\":null,\"customDisclaimer\":\"Steam will not provide extra giftable copies of games you already own.\",\"customCtaLabel\":\"Steam Instructions\",\"customCtaUrl\":\"https://support.humblebundle.com/hc/articles/204008710-How-To-Redeem-Steam-Keys\",\"instructionsHtml\":\"<a href=\\\"https://support.humblebundle.com/hc/articles/204008710-How-To-Redeem-Steam-Keys\\\" target=\\\"_blank\\\">Steam Instructions</a>\",\"keyIntegrationId\":\"steam\",\"directRedeem\":null,\"giftStatus\":\"unassigned\",\"gameKey\":null,\"expired\":false,\"preOrdered\":false,\"outOfStock\":false,\"redeemable\":true}],\"downloads\":[]},\"deliveryMethods\":[\"steam\"]}],\"bundlesCount\":0,\"pagination\":{\"page\":1,\"totalPages\":10,\"totalDocs\":47},\"success\":true,\"requestId\":\"2\"},\"$K1\"]"
+        }
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "no-cache, no-store, max-age=0, must-revalidate"
+        ],
+        [
+          "content-type",
+          "text/x-component"
+        ]
+      ],
+      "bodyFile": "body-3.txt"
+    }
+  },
+  {
+    "id": 4,
+    "request": {
+      "method": "POST",
+      "target": "/home/library?page=3",
+      "headers": [
+        [
+          "accept",
+          "text/x-component"
+        ],
+        [
+          "accept-encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "accept-language",
+          "en-US,en;q=0.9"
+        ],
+        [
+          "baggage",
+          "sentry-environment=prd,sentry-public_key=408a9416db8742764c3c994fc27f2390,sentry-trace_id=2306040c7d6d4672bdcdb21ac55b2274,sentry-org_id=5337,sentry-sampled=false,sentry-sample_rand=0.864819416296957,sentry-sample_rate=0.1"
+        ],
+        [
+          "cache-control",
+          "no-cache"
+        ],
+        [
+          "content-length",
+          "<LENGTH>"
+        ],
+        [
+          "content-type",
+          "multipart/form-data; boundary=<BOUNDARY>"
+        ],
+        [
+          "next-action",
+          "602732ef35bb92c7b7b50878afc3878e94f4d49157"
+        ],
+        [
+          "next-router-state-tree",
+          "%5B%22%22%2C%7B%22children%22%3A%5B%22(default)%22%2C%7B%22children%22%3A%5B%22(account)%22%2C%7B%22children%22%3A%5B%22home%22%2C%7B%22children%22%3A%5B%22library%22%2C%7B%22children%22%3A%5B%22__PAGE__%22%2C%7B%7D%2Cnull%2Cnull%2C0%5D%7D%2Cnull%2Cnull%2C4%5D%7D%2Cnull%2Cnull%2C8%5D%7D%2Cnull%2Cnull%2C8%5D%7D%2Cnull%2Cnull%2C8%5D%7D%2Cnull%2Cnull%2C24%5D"
+        ],
+        [
+          "origin",
+          "https://www.humblebundle.com"
+        ],
+        [
+          "pragma",
+          "no-cache"
+        ],
+        [
+          "priority",
+          "u=1, i"
+        ],
+        [
+          "referer",
+          "https://www.humblebundle.com/home/library?page=3"
+        ],
+        [
+          "sec-ch-ua",
+          "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\""
+        ],
+        [
+          "sec-ch-ua-mobile",
+          "?0"
+        ],
+        [
+          "sec-ch-ua-platform",
+          "\"macOS\""
+        ],
+        [
+          "sec-fetch-dest",
+          "empty"
+        ],
+        [
+          "sec-fetch-mode",
+          "cors"
+        ],
+        [
+          "sec-fetch-site",
+          "same-origin"
+        ],
+        [
+          "sentry-trace",
+          "2306040c7d6d4672bdcdb21ac55b2274-9c19ed68aac8d3ba-0"
+        ],
+        [
+          "user-agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+        ]
+      ],
+      "multipart": [
+        {
+          "name": "_1_requestId",
+          "value": "4"
+        },
+        {
+          "name": "_1_query",
+          "value": ""
+        },
+        {
+          "name": "_1_sort",
+          "value": "mostRecent"
+        },
+        {
+          "name": "_1_cursor",
+          "value": "15"
+        },
+        {
+          "name": "_1_page",
+          "value": "3"
+        },
+        {
+          "name": "_1_limit",
+          "value": "5"
+        },
+        {
+          "name": "_1_hideRevealed",
+          "value": "false"
+        },
+        {
+          "name": "_1_hideExpired",
+          "value": "false"
+        },
+        {
+          "name": "_1_dateExpires",
+          "value": ""
+        },
+        {
+          "name": "0",
+          "value": "[{\"results\":[{\"id\":\"fake-gamekey-0006\",\"title\":\"Racine\",\"subTitle\":\"Racine (gog)\",\"itemType\":\"content-entitlement\",\"type\":\"gog_keyless\",\"userId\":\"fake-user-0001\",\"contentId\":\"racine_gog\",\"productEntitlementId\":\"fake-entitlement-0006\",\"collection\":\"content-entitlements\",\"entitlements\":{\"keys\":[{\"id\":\"fake-key-0006\",\"title\":\"Racine\",\"subTitle\":\"Racine (gog)\",\"type\":\"gog_keyless\",\"redemptionData\":{\"keyFormatted\":\"REDACTED\",\"externalOrderStatus\":null,\"externalAccountName\":null},\"redeemedAt\":\"2026-09-18T14:43:46.354Z\",\"notGiftable\":false,\"unavailableBefore\":null,\"unavailableAfter\":null,\"customDisclaimer\":\"\",\"customCtaLabel\":\"\",\"customCtaUrl\":\"\",\"instructionsHtml\":\"<a href=\\\"https://support.humblebundle.com/hc/articles/360047622913\\\" target=\\\"_blank\\\">GOG Instructions</a>\",\"keyIntegrationId\":\"gog_keyless\",\"directRedeem\":null,\"giftStatus\":\"unassigned\",\"gameKey\":null,\"expired\":false,\"preOrdered\":false,\"outOfStock\":false,\"redeemable\":true}],\"downloads\":[]},\"deliveryMethods\":[\"gog\"]},{\"id\":\"fake-gamekey-0007\",\"title\":\"The Dragoness: Command of the Flame (Steam)\",\"subTitle\":\"The Dragoness: Command of the Flame (steam)\",\"itemType\":\"content-entitlement\",\"type\":\"steam\",\"userId\":\"fake-user-0001\",\"contentId\":\"thedragoness_commandoftheflame_storefront_steam_pmXsQ\",\"productEntitlementId\":\"fake-entitlement-0007\",\"collection\":\"content-entitlements\",\"entitlements\":{\"keys\":[{\"id\":\"fake-key-0007\",\"title\":\"The Dragoness: Command of the Flame (Steam)\",\"subTitle\":\"The Dragoness: Command of the Flame (steam)\",\"type\":\"steam\",\"redemptionData\":{\"keyFormatted\":\"REDACTED\",\"externalOrderStatus\":null,\"externalAccountName\":null},\"redeemedAt\":\"2026-08-23T04:14:01.856Z\",\"notGiftable\":false,\"unavailableBefore\":null,\"unavailableAfter\":null,\"customDisclaimer\":\"Steam will not provide extra giftable copies of games you already own.\",\"customCtaLabel\":\"Steam Instructions\",\"customCtaUrl\":\"https://support.humblebundle.com/hc/articles/204008710-How-To-Redeem-Steam-Keys\",\"instructionsHtml\":\"<a href=\\\"https://support.humblebundle.com/hc/articles/204008710-How-To-Redeem-Steam-Keys\\\" target=\\\"_blank\\\">Steam Instructions</a>\",\"keyIntegrationId\":\"steam\",\"directRedeem\":null,\"giftStatus\":\"unassigned\",\"gameKey\":null,\"expired\":false,\"preOrdered\":false,\"outOfStock\":false,\"redeemable\":true}],\"downloads\":[]},\"deliveryMethods\":[\"steam\"]},{\"id\":\"fake-gamekey-0008\",\"title\":\"Paths & Danger DRM-free build\",\"subTitle\":\"Paths & Danger (steam)\",\"itemType\":\"content-entitlement\",\"type\":\"download_drm_free\",\"userId\":\"fake-user-0001\",\"contentId\":\"pathsdangerdrm___freebuild_OUCuF\",\"productEntitlementId\":\"fake-entitlement-0008\",\"collection\":\"content-entitlements\",\"entitlements\":{\"keys\":[],\"downloads\":[{\"id\":\"fake-key-0008\",\"title\":\"Paths & Danger DRM-free build\",\"type\":\"download_drm_free\",\"redemptionData\":{},\"notGiftable\":false,\"unavailableBefore\":null,\"unavailableAfter\":null,\"giftStatus\":\"unassigned\",\"expired\":false,\"preOrdered\":false,\"outOfStock\":false,\"redeemable\":true}]},\"deliveryMethods\":[\"download\"]},{\"id\":\"fake-gamekey-0009\",\"title\":\"Paths & Danger\",\"subTitle\":\"Paths & Danger (steam)\",\"itemType\":\"content-entitlement\",\"type\":\"steam\",\"userId\":\"fake-user-0001\",\"contentId\":\"pathsdanger_steam\",\"productEntitlementId\":\"fake-entitlement-0008\",\"collection\":\"content-entitlements\",\"entitlements\":{\"keys\":[{\"id\":\"fake-key-0009\",\"title\":\"Paths & Danger\",\"subTitle\":\"Paths & Danger (steam)\",\"type\":\"steam\",\"redemptionData\":{\"keyFormatted\":\"REDACTED\",\"externalOrderStatus\":null,\"externalAccountName\":null},\"redeemedAt\":\"2026-07-31T11:06:37.475Z\",\"notGiftable\":false,\"unavailableBefore\":null,\"unavailableAfter\":null,\"customDisclaimer\":\"Steam will not provide extra giftable copies of games you already own.\",\"customCtaLabel\":\"Steam Instructions\",\"customCtaUrl\":\"https://support.humblebundle.com/hc/articles/204008710-How-To-Redeem-Steam-Keys\",\"instructionsHtml\":\"<a href=\\\"https://support.humblebundle.com/hc/articles/204008710-How-To-Redeem-Steam-Keys\\\" target=\\\"_blank\\\">Steam Instructions</a>\",\"keyIntegrationId\":\"steam\",\"directRedeem\":null,\"giftStatus\":\"unassigned\",\"gameKey\":null,\"expired\":false,\"preOrdered\":false,\"outOfStock\":false,\"redeemable\":true}],\"downloads\":[]},\"deliveryMethods\":[\"steam\"]},{\"id\":\"fake-gamekey-0010\",\"title\":\"CryoFall\",\"subTitle\":\"CryoFall (steam)\",\"itemType\":\"content-entitlement\",\"type\":\"steam\",\"userId\":\"fake-user-0001\",\"contentId\":\"cryofall_row_steam\",\"productEntitlementId\":\"fake-entitlement-0009\",\"collection\":\"content-entitlements\",\"entitlements\":{\"keys\":[{\"id\":\"fake-key-0010\",\"title\":\"CryoFall\",\"subTitle\":\"CryoFall (steam)\",\"type\":\"steam\",\"redemptionData\":{\"keyFormatted\":null,\"externalOrderStatus\":null,\"externalAccountName\":null},\"redeemedAt\":null,\"notGiftable\":false,\"unavailableBefore\":null,\"unavailableAfter\":null,\"customDisclaimer\":\"Steam will not provide extra giftable copies of games you already own.\",\"customCtaLabel\":\"Steam Instructions\",\"customCtaUrl\":\"https://support.humblebundle.com/hc/articles/204008710-How-To-Redeem-Steam-Keys\",\"instructionsHtml\":\"<a href=\\\"https://support.humblebundle.com/hc/articles/204008710-How-To-Redeem-Steam-Keys\\\" target=\\\"_blank\\\">Steam Instructions</a>\",\"keyIntegrationId\":\"steam\",\"directRedeem\":null,\"giftStatus\":\"unassigned\",\"gameKey\":null,\"expired\":false,\"preOrdered\":false,\"outOfStock\":false,\"redeemable\":true}],\"downloads\":[]},\"deliveryMethods\":[\"steam\"]}],\"bundlesCount\":0,\"pagination\":{\"page\":2,\"totalPages\":10,\"totalDocs\":47},\"success\":true,\"requestId\":\"3\"},\"$K1\"]"
+        }
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "no-cache, no-store, max-age=0, must-revalidate"
+        ],
+        [
+          "content-type",
+          "text/x-component"
+        ]
+      ],
+      "bodyFile": "body-4.txt"
+    }
+  },
+  {
+    "id": 5,
+    "request": {
+      "method": "GET",
+      "target": "/home/library/REDACTED",
+      "headers": [
+        [
+          "accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "accept-encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "accept-language",
+          "en-US,en;q=0.9"
+        ],
+        [
+          "cache-control",
+          "no-cache"
+        ],
+        [
+          "pragma",
+          "no-cache"
+        ],
+        [
+          "priority",
+          "u=0, i"
+        ],
+        [
+          "referer",
+          "https://auth.humblebundle.com/"
+        ],
+        [
+          "sec-ch-ua",
+          "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\""
+        ],
+        [
+          "sec-ch-ua-mobile",
+          "?0"
+        ],
+        [
+          "sec-ch-ua-platform",
+          "\"macOS\""
+        ],
+        [
+          "sec-fetch-dest",
+          "document"
+        ],
+        [
+          "sec-fetch-mode",
+          "navigate"
+        ],
+        [
+          "sec-fetch-site",
+          "same-origin"
+        ],
+        [
+          "sec-fetch-user",
+          "?1"
+        ],
+        [
+          "upgrade-insecure-requests",
+          "1"
+        ],
+        [
+          "user-agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "private, no-cache, no-store, max-age=0, must-revalidate"
+        ],
+        [
+          "content-type",
+          "text/html; charset=utf-8"
+        ]
+      ],
+      "bodyFile": "body-5.html"
+    }
+  }
+]

@@ -1,0 +1,889 @@
+//! The `launch` golden family (90.2-02) replayed through `gamelib_steamlaunch::play` (90.2-17).
+//!
+//! The oracle (`steamLaunchPlay.oracle.test.ts`) drove the real `dispatchSteamLaunch` with its
+//! hand-offs stubbed at their entry and named in `result.terminals`: the adoption gate, the launch
+//! watch, the direct-launch verdict and launch, and (on the bridge cases) the bridge update gate and
+//! `launchBridgeGame`. This replay stubs the same hand-offs through [`PlayTerminals`] and records them
+//! the same way, so each step's `result` (`{ answer | answers, terminals, dialogs }`) is compared whole.
+//!
+//! Everything else runs for real over the scripted ports (`tests/common`): every `rust` entry is
+//! answered in order and any call the recording does not hold fails, and `spawns`, `opens` and `emits`
+//! are compared.
+//!
+//! The bridge hand-off: on a bridge route the Rust adopts its lead and answers `{ route, flightId }`; the
+//! rest of the recording (the stubbed bridge update gate and `launchBridgeGame`, the recent game and the
+//! flight's end) is what the TS bridge branch does with that answer, so the replay plays that branch
+//! ([`Replay::ts_bridge_branch`]) and ends the flight by the id the Rust handed on.
+//!
+//! The multi-press steps (`play-concurrent`, `play-during-restart`) run their presses on real threads over
+//! the production `FunnelFlights` (a real `LaunchFlights` table), so a joiner truly waits for its leader.
+//! The oracle's ids and its event-loop interleaving cannot be reproduced across threads, so those steps
+//! compare the flight channels by shape (how many begins led and joined, what each wait answered, what
+//! each end settled) and the notices as a list; every other channel is the lead's own and is still
+//! compared in order. The lead's adoption gate waits until every recorded join has happened, which is
+//! what the oracle's microtask order guaranteed.
+//!
+//! The catalog: the oracle's i18next was never initialised, so a lookup answered its key. The replay
+//! loads a catalog that maps each key Play uses to its own key text, so the recorded notice body is the
+//! proof that Play looked up that key.
+
+mod common;
+
+use std::path::Path;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use common::{
+    build_ctx, golden_root, load_family_in, report, FakeHome, FilesDelta, GoldenCase, GoldenStep,
+    RustCall, Scripted,
+};
+use gamelib_core::shutdown::Shutdown;
+use gamelib_i18n::Catalog;
+use gamelib_launch::funnel::flights::LaunchFlights;
+use gamelib_steamlaunch::adoption::PlayGate;
+use gamelib_steamlaunch::direct::{
+    DirectLaunchKind, DirectLaunchOutcome, DirectLaunchVerdict, KnownFixDrm, LaunchPlan, Reason,
+    SteamBottle, Verdict, Warning,
+};
+use gamelib_steamlaunch::enrich::{Enricher, KnownFixMacArch, MetadataWrite};
+use gamelib_steamlaunch::play::{
+    self, AdoptedFlights, Handoff, PlayAnswer, PlayHost, PlayTerminals, NOT_ADOPTED,
+};
+use gamelib_steamlaunch::ports::{FlightBegin, Flights, LaunchCtx, Notifier};
+use gamelib_steamlaunch::prod::FunnelFlights;
+use gamelib_steamlaunch::route::{
+    AuthLease, BottleMonitors, LaunchRoute, LeaseRelease, RouteHost, SteamBottleFacts,
+};
+use serde_json::{json, Value};
+
+/// Cases the oracle ran as an Intel Mac (`appleSilicon: false`), not recorded in their seed.
+const INTEL_CASES: [&str; 1] = ["launch--mac-native-rungameid-intel"];
+
+/// The catalog keys Play looks up.
+const CATALOG_KEYS: [(&str, &str); 1] = [("steam.bridge.alreadyLaunching", "gamelib")];
+
+/// The flight channels, compared by shape on a multi-press step.
+const FLIGHT_CHANNELS: [&str; 3] = [
+    "launch_flight_begin",
+    "launch_flight_wait",
+    "launch_flight_end",
+];
+/// The joiner's notice, compared as a list on a multi-press step.
+const NOTICE_CHANNEL: &str = "notification_show";
+/// The ops whose presses run on threads over a real flight table.
+const THREADED_OPS: [&str; 3] = [
+    "play-concurrent",
+    "play-during-restart",
+    "play-concurrent-with-once",
+];
+/// How long a press may take to begin, or a lead to see its joiners, before the replay gives up.
+const SETTLE_LIMIT: Duration = Duration::from_secs(10);
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+// ---------------------------------------------------------------------------------------------
+// The stubbed hand-offs
+// ---------------------------------------------------------------------------------------------
+
+/// The oracle's `stubHandOffs`: each hand-off records `{ name, args: { appId } }` and answers what the
+/// step's `input.handOffs` scripted.
+struct Terminals {
+    hand_offs: Value,
+    seen: Mutex<Vec<Value>>,
+    /// On a threaded step: the lead's gate waits for this many joins on this table.
+    barrier: Option<(Arc<RecordingFlights>, usize)>,
+    barrier_missed: Mutex<bool>,
+}
+
+impl Terminals {
+    fn new(hand_offs: &Value) -> Arc<Terminals> {
+        Terminals::with_barrier(hand_offs, None)
+    }
+
+    fn with_barrier(
+        hand_offs: &Value,
+        barrier: Option<(Arc<RecordingFlights>, usize)>,
+    ) -> Arc<Terminals> {
+        Arc::new(Terminals {
+            hand_offs: hand_offs.clone(),
+            seen: Mutex::new(Vec::new()),
+            barrier,
+            barrier_missed: Mutex::new(false),
+        })
+    }
+
+    /// The oracle's microtask order: every press joined before the lead's body reached a hand-off.
+    fn hold_for_joiners(&self) {
+        if let Some((flights, joins)) = &self.barrier {
+            if !flights.wait_for(|log| log.joins() >= *joins) {
+                *locked(&self.barrier_missed) = true;
+            }
+        }
+    }
+
+    fn len(&self) -> usize {
+        locked(&self.seen).len()
+    }
+
+    fn record(&self, name: &str, app_id: &str) {
+        locked(&self.seen).push(json!({ "name": name, "args": { "appId": app_id } }));
+    }
+
+    fn take(&self) -> Vec<Value> {
+        std::mem::take(&mut *locked(&self.seen))
+    }
+
+    fn scripted(&self, key: &str) -> Option<&Value> {
+        self.hand_offs.get(key)
+    }
+}
+
+impl PlayTerminals for Terminals {
+    fn adoption_gate(&self, _ctx: &LaunchCtx, app_id: &str) -> Result<PlayGate, String> {
+        self.hold_for_joiners();
+        self.record("adoption-gate", app_id);
+        match self.scripted("adoption").and_then(Value::as_str) {
+            None | Some("proceed") => Ok(PlayGate::Proceed),
+            Some("launched") => Ok(PlayGate::Launched),
+            Some("opened-steam") => Ok(PlayGate::OpenedSteam),
+            Some("refused") => Ok(PlayGate::Refused),
+            Some("throw") => Err("oracle: adoption gate failed".to_string()),
+            Some(other) => panic!("handOffs.adoption {other} is not scripted"),
+        }
+    }
+
+    fn launch_watch(&self, _ctx: &LaunchCtx, app_id: &str) {
+        // The oracle's stub was handed `(deps, appId)` and recorded the appId.
+        self.record("launch-watch", app_id);
+    }
+
+    fn direct_verdict(&self, _ctx: &LaunchCtx, app_id: &str) -> DirectLaunchVerdict {
+        self.hold_for_joiners();
+        self.record("direct-verdict", app_id);
+        DirectLaunchVerdict::Answered(
+            if self.scripted("directApplies") == Some(&Value::Bool(false)) {
+                Verdict::No(Reason::SteamDrm)
+            } else {
+                Verdict::Applies {
+                    kind: DirectLaunchKind::MacNative,
+                    warning: Warning::None,
+                    launch: LaunchPlan::default(),
+                }
+            },
+        )
+    }
+
+    fn launch_without_steam(&self, _ctx: &LaunchCtx, app_id: &str) -> DirectLaunchOutcome {
+        self.record("direct-launch", app_id);
+        if self.scripted("direct") == Some(&Value::Bool(false)) {
+            DirectLaunchOutcome::NotStarted
+        } else {
+            DirectLaunchOutcome::Started
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The real flight table of a multi-press step
+// ---------------------------------------------------------------------------------------------
+
+/// What the flight channels did, by shape.
+#[derive(Default)]
+struct FlightLog {
+    /// `lead` or `join`, per begin.
+    begins: Vec<&'static str>,
+    /// What each wait answered (an `Err` as its word).
+    waits: Vec<Value>,
+    /// What each end settled.
+    ends: Vec<Value>,
+}
+
+impl FlightLog {
+    fn joins(&self) -> usize {
+        self.begins.iter().filter(|b| **b == "join").count()
+    }
+
+    /// Each channel's entries as sorted JSON text: the shape, without ids or thread order.
+    fn shape(&self) -> Value {
+        let sorted = |items: Vec<String>| {
+            let mut items = items;
+            items.sort();
+            json!(items)
+        };
+        json!({
+            "begins": sorted(self.begins.iter().map(|b| b.to_string()).collect()),
+            "waits": sorted(self.waits.iter().map(Value::to_string).collect()),
+            "ends": sorted(self.ends.iter().map(Value::to_string).collect()),
+        })
+    }
+
+    /// The same shape from a recording.
+    fn recorded(rust: &[RustCall]) -> FlightLog {
+        let mut log = FlightLog::default();
+        for call in rust {
+            match call.channel.as_str() {
+                "launch_flight_begin" => log.begins.push(if call.reply.get("lead").is_some() {
+                    "lead"
+                } else {
+                    "join"
+                }),
+                "launch_flight_wait" => log.waits.push(match call.answer() {
+                    Ok(value) => value,
+                    Err(word) => json!(word),
+                }),
+                "launch_flight_end" => log.ends.push(call.args[0]["result"].clone()),
+                _ => {}
+            }
+        }
+        log
+    }
+}
+
+/// The production `FunnelFlights` over a fresh `LaunchFlights` table, recording every call's shape.
+struct RecordingFlights {
+    inner: FunnelFlights,
+    log: Mutex<FlightLog>,
+    changed: Condvar,
+}
+
+impl RecordingFlights {
+    fn new() -> Arc<RecordingFlights> {
+        Arc::new(RecordingFlights {
+            inner: FunnelFlights::new(LaunchFlights::new(), Shutdown::new()),
+            log: Mutex::new(FlightLog::default()),
+            changed: Condvar::new(),
+        })
+    }
+
+    fn note(&self, f: impl FnOnce(&mut FlightLog)) {
+        f(&mut locked(&self.log));
+        self.changed.notify_all();
+    }
+
+    /// Waits until `ready` holds for the log; `false` past [`SETTLE_LIMIT`].
+    fn wait_for(&self, ready: impl Fn(&FlightLog) -> bool) -> bool {
+        let deadline = Instant::now() + SETTLE_LIMIT;
+        let mut log = locked(&self.log);
+        while !ready(&log) {
+            let now = Instant::now();
+            if now >= deadline {
+                return false;
+            }
+            log = self
+                .changed
+                .wait_timeout(log, deadline - now)
+                .unwrap_or_else(|e| e.into_inner())
+                .0;
+        }
+        true
+    }
+
+    fn shape(&self) -> Value {
+        locked(&self.log).shape()
+    }
+}
+
+impl Flights for RecordingFlights {
+    fn begin(&self, runner: &str, app_name: &str) -> Result<FlightBegin, String> {
+        let begun = self.inner.begin(runner, app_name);
+        let kind = match &begun {
+            Ok(FlightBegin::Lead(_)) => "lead",
+            Ok(FlightBegin::Join(_)) => "join",
+            Err(_) => "refused",
+        };
+        self.note(|log| log.begins.push(kind));
+        begun
+    }
+
+    fn wait(&self, join_id: &str) -> Result<Value, String> {
+        let answer = self.inner.wait(join_id);
+        let seen = match &answer {
+            Ok(value) => value.clone(),
+            Err(word) => json!(word),
+        };
+        self.note(|log| log.waits.push(seen));
+        answer
+    }
+
+    fn end(&self, flight_id: &str, result: Value) -> bool {
+        self.note(|log| log.ends.push(result.clone()));
+        self.inner.end(flight_id, result)
+    }
+
+    fn adopt_guard(&self, flight_id: &str) -> Result<String, String> {
+        self.inner.adopt_guard(flight_id)
+    }
+}
+
+/// The joiners' OS notices, as `notification_show` recorded them.
+#[derive(Default)]
+struct Notices(Mutex<Vec<Value>>);
+
+impl Notifier for Notices {
+    fn show(&self, title: &str, body: &str) -> Result<Value, String> {
+        locked(&self.0).push(json!({ "title": title, "body": body }));
+        Ok(json!("plugin"))
+    }
+}
+
+/// The flights the scripted [`Flights::adopt_guard`] handed on (no recording carries the app).
+struct ScriptedAdopted(Arc<Scripted>);
+
+impl AdoptedFlights for ScriptedAdopted {
+    fn is_adopted(&self, flight_id: &str, _runner: &str, _app_id: &str) -> bool {
+        self.0.adopted().iter().any(|id| id == flight_id)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The world around the route
+// ---------------------------------------------------------------------------------------------
+
+/// No known fix (the oracle's profile carries none) and no metadata write (every case's platforms are
+/// captured, so nothing is fetched).
+struct NoFixes;
+
+impl KnownFixMacArch for NoFixes {
+    fn mac_arch(&self, _app_id: &str) -> Result<Option<Value>, String> {
+        Ok(None)
+    }
+}
+
+impl KnownFixDrm for NoFixes {
+    fn drm(&self, _app_id: &str) -> Result<Option<Value>, String> {
+        Ok(None)
+    }
+}
+
+impl MetadataWrite for NoFixes {
+    fn set_if_unchanged(
+        &self,
+        app_id: &str,
+        _expected: Option<&Value>,
+        _entry: Value,
+        _now_ms: u64,
+    ) -> Result<bool, String> {
+        panic!("no launch case fetches metadata, but appId {app_id} was written");
+    }
+}
+
+impl SteamBottle for NoFixes {
+    fn stored_name(&self) -> Option<String> {
+        None
+    }
+}
+
+/// The oracle's `steamBottle`: ready as seeded, CrossOver installed, no stored row; no live monitor.
+struct Bottle {
+    ready: bool,
+}
+
+impl SteamBottleFacts for Bottle {
+    fn is_ready(&self, _ctx: &LaunchCtx) -> bool {
+        self.ready
+    }
+
+    fn crossover_installed(&self, _ctx: &LaunchCtx) -> bool {
+        true
+    }
+
+    fn wine_bin_hints(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn wine_version(&self) -> Option<Value> {
+        None
+    }
+}
+
+impl BottleMonitors for Bottle {
+    fn phase(&self, _app_id: &str) -> Option<String> {
+        None
+    }
+}
+
+impl AuthLease for Bottle {
+    fn acquire(&self, _reason: &str, _app_id: &str) -> Result<LeaseRelease, String> {
+        Ok(Box::new(|| {}))
+    }
+}
+
+/// A catalog whose every Play key renders as itself (`<ns>:<key>`), as the oracle's i18next did.
+fn key_echo_catalog(home: &FakeHome) -> Catalog {
+    let locales = home.path().join("locales");
+    let mut namespaces = serde_json::Map::new();
+    for (key, ns) in CATALOG_KEYS {
+        let doc = namespaces
+            .entry(ns.to_string())
+            .or_insert_with(|| json!({}));
+        let mut node = doc;
+        let parts: Vec<&str> = key.split('.').collect();
+        for part in &parts[..parts.len() - 1] {
+            node = node
+                .as_object_mut()
+                .expect("a namespace node")
+                .entry(part.to_string())
+                .or_insert_with(|| json!({}));
+        }
+        node[parts[parts.len() - 1]] = json!(format!("{ns}:{key}"));
+    }
+    let en = locales.join("en");
+    std::fs::create_dir_all(&en).expect("create the catalog dir");
+    for (ns, doc) in namespaces {
+        std::fs::write(en.join(format!("{ns}.json")), doc.to_string()).expect("write a catalog");
+    }
+    Catalog::load(Path::new(&locales), "en")
+}
+
+// ---------------------------------------------------------------------------------------------
+// The replay
+// ---------------------------------------------------------------------------------------------
+
+/// One case's ctx and hosts.
+struct Replay {
+    scripted: Arc<Scripted>,
+    ctx: LaunchCtx,
+    enricher: Arc<Enricher>,
+    route: Arc<RouteHost>,
+    home: FakeHome,
+}
+
+impl Replay {
+    fn new(case: &GoldenCase) -> Replay {
+        let home = FakeHome::for_case(case);
+        let scripted = Scripted::new(case, &home);
+        let mut ctx = build_ctx(case, &scripted, &home);
+        ctx.catalog = Arc::new(key_echo_catalog(&home));
+        if INTEL_CASES.contains(&case.case.as_str()) {
+            ctx.arch = "x64";
+        }
+        let enricher = Arc::new(Enricher::new(Arc::new(NoFixes), Arc::new(NoFixes)));
+        let bottle = Arc::new(Bottle {
+            ready: scripted.bridge()["bottleReady"] != Value::Bool(false),
+        });
+        let route = Arc::new(RouteHost {
+            known_fix_drm: Arc::new(NoFixes),
+            steam_bottle: Arc::new(NoFixes),
+            bottle: bottle.clone(),
+            monitors: bottle.clone(),
+            lease: bottle,
+            shim64_path: ctx.paths.built_bridge_shim64.clone(),
+        });
+        Replay {
+            scripted,
+            ctx,
+            enricher,
+            route,
+            home,
+        }
+    }
+
+    fn host(&self, terminals: &Arc<Terminals>) -> PlayHost {
+        PlayHost {
+            enricher: self.enricher.clone(),
+            route: self.route.clone(),
+            terminals: terminals.clone(),
+            adopted: Arc::new(ScriptedAdopted(self.scripted.clone())),
+        }
+    }
+
+    /// One press on `ctx`, its answer as the oracle's `answerOf` recorded it. A hand-off runs the TS
+    /// bridge branch the answer is for.
+    fn press(
+        &self,
+        ctx: &LaunchCtx,
+        host: &PlayHost,
+        terminals: &Terminals,
+        app_id: &str,
+        problems: &mut Vec<String>,
+    ) -> Value {
+        match play::play(ctx, host, app_id, None) {
+            Ok(PlayAnswer::Handoff { handoff, flight_id }) => {
+                json!(self.ts_bridge_branch(ctx, terminals, app_id, &handoff, &flight_id, problems))
+            }
+            Ok(answer) => answer.to_json(),
+            Err(error) => json!({ "error": error }),
+        }
+    }
+
+    /// One press of the refused-restart notice's "Launch without Steam".
+    fn press_once(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Value {
+        match play::launch_without_steam_once(ctx, host, app_id) {
+            Ok(answer) => answer.to_json(),
+            Err(error) => json!({ "error": error }),
+        }
+    }
+
+    /// What the TS bridge branch does with a `{ route, flightId }` answer on a bridge route: the bridge
+    /// update gate, `launchBridgeGame` unless it aborted, the recent game after a launch, and the flight
+    /// ended by the id the Rust handed on. Answers whether it launched.
+    fn ts_bridge_branch(
+        &self,
+        ctx: &LaunchCtx,
+        terminals: &Terminals,
+        app_id: &str,
+        handoff: &Handoff,
+        flight_id: &str,
+        problems: &mut Vec<String>,
+    ) -> bool {
+        if !matches!(handoff, Handoff::Route(LaunchRoute::Bridge { .. })) {
+            problems.push(format!(
+                "the Rust handed on {}, not the bridge route",
+                handoff.to_json()
+            ));
+        }
+        if !self.scripted.adopted().iter().any(|id| id == flight_id) {
+            problems.push(format!(
+                "the Rust answered flight {flight_id}, which it never adopted"
+            ));
+        }
+        terminals.record("bridge-update-gate", app_id);
+        let launched = terminals.scripted("updateGate").and_then(Value::as_str) != Some("abort");
+        if launched {
+            terminals.record("bridge-launch", app_id);
+            let entry = ctx.owner.entry(app_id).unwrap_or(Value::Null);
+            let args = json!({
+                "appName": entry["app_name"],
+                "title": entry["title"],
+                "runner": entry["runner"],
+            });
+            let _ = ctx.recent.add(args);
+        }
+        ctx.flights.end(flight_id, json!(launched));
+        launched
+    }
+
+    /// Runs one step's op; the step's `result` as the oracle recorded it.
+    fn run(&self, step: &GoldenStep, problems: &mut Vec<String>) -> Value {
+        let input = &step.input;
+        let app_id = input["appId"].as_str().unwrap_or_default();
+        if THREADED_OPS.contains(&step.op.as_str()) {
+            return self.run_threaded(step, app_id, problems);
+        }
+        let terminals = Terminals::new(&input["handOffs"]);
+        let host = self.host(&terminals);
+        let ctx = &self.ctx;
+        let mut result = match step.op.as_str() {
+            "play" => {
+                json!({ "answer": self.press(ctx, &host, &terminals, app_id, problems) })
+            }
+            "play-once-without-steam" => {
+                json!({ "answer": Replay::press_once(ctx, &host, app_id) })
+            }
+            "play-sequential" => {
+                let presses = input["presses"].as_u64().unwrap_or(1);
+                let answers: Vec<Value> = (0..presses)
+                    .map(|_| self.press(ctx, &host, &terminals, app_id, problems))
+                    .collect();
+                json!({ "answers": answers })
+            }
+            other => panic!("op {other} is not a launch op"),
+        };
+        result["terminals"] = Value::Array(terminals.take());
+        // No Play path shows a message box (ruling 8: the native route asks no update prompt).
+        result["dialogs"] = json!([]);
+        result
+    }
+
+    /// A multi-press step over a real flight table: every press on its own thread, begun in press order.
+    fn run_threaded(&self, step: &GoldenStep, app_id: &str, problems: &mut Vec<String>) -> Value {
+        let input = &step.input;
+        // `play-concurrent-with-once`: a Play press, then the one-shot in the same turn.
+        let once_presses: Vec<bool> = if step.op == "play-concurrent-with-once" {
+            vec![false, true]
+        } else {
+            vec![false; input["presses"].as_u64().unwrap_or(1) as usize]
+        };
+        let presses = once_presses.len();
+        let recorded = FlightLog::recorded(&step.rust);
+        let flights = RecordingFlights::new();
+        let notices = Arc::new(Notices::default());
+        let terminals = Terminals::with_barrier(
+            &input["handOffs"],
+            Some((flights.clone(), recorded.joins())),
+        );
+        let host = self.host(&terminals);
+        let mut ctx = self.ctx.clone();
+        ctx.flights = flights.clone();
+        ctx.notifier = notices.clone();
+
+        let during_restart = step.op == "play-during-restart";
+        let restart_answer = input["restartAnswer"].clone();
+        // A Restart Steam now leader holds the Steam flight for the app.
+        let restart_id = if during_restart {
+            match flights.begin(play::STEAM_RUNNER, app_id) {
+                Ok(FlightBegin::Lead(id)) => Some(id),
+                _ => {
+                    problems.push("the restart leader did not lead".to_string());
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        let first_begins = usize::from(during_restart);
+        let mut before_restart_settled = 0;
+        let answers: Vec<Value> = std::thread::scope(|scope| {
+            let mut handles = Vec::new();
+            for (press, once) in once_presses.iter().copied().enumerate() {
+                let (ctx, host) = (&ctx, &host);
+                handles.push(scope.spawn(move || {
+                    if once {
+                        return Replay::press_once(ctx, host, app_id);
+                    }
+                    match play::play(ctx, host, app_id, None) {
+                        Ok(answer) => answer.to_json(),
+                        Err(error) => json!({ "error": error }),
+                    }
+                }));
+                if !flights.wait_for(|log| log.begins.len() > first_begins + press) {
+                    problems.push(format!("press {press} never began"));
+                }
+            }
+            if let Some(restart_id) = &restart_id {
+                if !flights.wait_for(|log| log.joins() >= presses) {
+                    problems.push("the presses never joined the restart".to_string());
+                }
+                before_restart_settled = terminals.len();
+                flights.end(restart_id, restart_answer.clone());
+            }
+            handles
+                .into_iter()
+                .map(|h| {
+                    h.join()
+                        .unwrap_or_else(|_| json!({ "error": "the press panicked" }))
+                })
+                .collect()
+        });
+        if *locked(&terminals.barrier_missed) {
+            problems.push(format!(
+                "the lead's body ran before all {} recorded joins",
+                recorded.joins()
+            ));
+        }
+        let (want, got) = (recorded.shape(), flights.shape());
+        if want != got {
+            problems.push(format!(
+                "flight channels: recorded {want}, the Rust made {got}"
+            ));
+        }
+        let want_notices: Vec<Value> = step
+            .rust
+            .iter()
+            .filter(|c| c.channel == NOTICE_CHANNEL)
+            .map(|c| c.args[0].clone())
+            .collect();
+        let got_notices = locked(&notices.0).clone();
+        if want_notices != got_notices {
+            problems.push(format!(
+                "notices: recorded {}, the Rust showed {}",
+                json!(want_notices),
+                json!(got_notices)
+            ));
+        }
+        let mut result = json!({ "answers": answers });
+        if during_restart {
+            result["restart"] = restart_answer;
+            result["handOffsBeforeRestartSettled"] = json!(before_restart_settled);
+        }
+        result["terminals"] = Value::Array(terminals.take());
+        result["dialogs"] = json!([]);
+        result
+    }
+}
+
+/// The part of a step the scripted ports answer: a threaded step's flight channels and notices are
+/// compared by [`Replay::run_threaded`] instead.
+fn scripted_part(step: &GoldenStep) -> GoldenStep {
+    let mut part = step.clone();
+    if THREADED_OPS.contains(&step.op.as_str()) {
+        part.rust.retain(|c| {
+            !FLIGHT_CHANNELS.contains(&c.channel.as_str()) && c.channel != NOTICE_CHANNEL
+        });
+    }
+    part
+}
+
+fn replay(case: &GoldenCase) -> Vec<String> {
+    let world = Replay::new(case);
+    let mut problems = Vec::new();
+    for (index, step) in case.steps.iter().enumerate() {
+        let at = format!("{} step {index} ({})", case.case, step.op);
+        world.scripted.begin(&scripted_part(step));
+        let mut step_problems = Vec::new();
+        let result = world.home.normalise(&world.run(step, &mut step_problems));
+        problems.extend(step_problems.into_iter().map(|l| format!("{at}: {l}")));
+        if result != step.result {
+            problems.push(format!(
+                "{at}: result recorded {}, the Rust answered {result}",
+                step.result
+            ));
+        }
+        if let Err(lines) = world.scripted.finish() {
+            problems.extend(lines.into_iter().map(|l| format!("{at}: {l}")));
+        }
+    }
+    problems
+}
+
+fn one(case_id: &str) {
+    let (cases, _) = load_family_in(&golden_root(), "launch");
+    let case = cases
+        .iter()
+        .find(|c| c.case == case_id)
+        .unwrap_or_else(|| panic!("no launch case {case_id}"));
+    let problems = replay(case);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// The tracer: a macOS native Play leads the flight, notes the auth trigger, seeds the known-fix arch,
+/// passes the adoption gate, opens `steam://rungameid/<id>` through a detached `open -g` helper, waits
+/// the watch, writes the recent game and settles the flight with `true`.
+#[test]
+fn mac_native_rungameid() {
+    one("launch--mac-native-rungameid");
+}
+
+/// Probe STM-02-p3d: a second Play joins the first (one launch, one notice).
+#[test]
+fn second_press_joins_and_is_told_once() {
+    one("launch--second-press-joins-notifies-once");
+}
+
+/// Probe STM-02-p3d: a Play during Restart Steam now waits it out and then launches once.
+#[test]
+fn restart_flight_play_launches_once() {
+    one("launch--restart-flight-waits-then-launches-once");
+    one("launch--restart-flight-two-presses-launch-once");
+}
+
+/// Ruling 8 at parity: an update pending on a native install asks no prompt.
+#[test]
+fn native_update_pending_asks_no_prompt() {
+    one("launch--native-update-pending-no-prompt");
+}
+
+/// The bridge route hands its flight to the TS bridge branch, which ends it by the adopted id.
+#[test]
+fn bridge_route_hands_the_flight_on() {
+    one("launch--bridge-route-stubbed");
+    one("launch--bridge-update-gate-aborts");
+}
+
+/// The late-Steam-DRM fallback: a Play handed an adopted flight runs the Steam launch inside it, without
+/// entering, settling or writing the recent game (the TS bridge branch does those).
+#[test]
+fn a_fallback_inside_an_adopted_flight_runs_the_launch_without_entering() {
+    let (cases, _) = load_family_in(&golden_root(), "launch");
+    let case = cases
+        .iter()
+        .find(|c| c.case == "launch--mac-native-rungameid")
+        .expect("the tracer case");
+    let world = Replay::new(case);
+    let mut step = case.steps[0].clone();
+    step.rust.retain(|c| {
+        !FLIGHT_CHANNELS.contains(&c.channel.as_str()) && c.channel != "info_recent_add"
+    });
+    world.scripted.begin(&step);
+    let adopted = world
+        .ctx
+        .flights
+        .adopt_guard("00000000000000000000000000000009")
+        .expect("the scripted adopt");
+    let terminals = Terminals::new(&json!({}));
+    let host = world.host(&terminals);
+    let answer = play::play(&world.ctx, &host, "900200", Some(&adopted));
+    assert!(answer == Ok(PlayAnswer::Done(true)), "{answer:?}");
+    assert_eq!(
+        terminals.take(),
+        case.steps[0].result["terminals"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+    );
+    if let Err(lines) = world.scripted.finish() {
+        panic!("{}", lines.join("\n"));
+    }
+}
+
+/// A flight id that is not an adopted flight is refused before anything runs.
+#[test]
+fn a_fallback_with_a_flight_that_is_not_adopted_runs_nothing() {
+    let (cases, _) = load_family_in(&golden_root(), "launch");
+    let case = cases
+        .iter()
+        .find(|c| c.case == "launch--mac-native-rungameid")
+        .expect("the tracer case");
+    let world = Replay::new(case);
+    world.scripted.begin(&GoldenStep {
+        op: "play".to_string(),
+        input: Value::Null,
+        result: Value::Null,
+        rust: Vec::new(),
+        emits: Vec::new(),
+        bus: Vec::new(),
+        opens: Vec::new(),
+        spawns: Vec::new(),
+        kills: Vec::new(),
+        files: FilesDelta::default(),
+        at_ms: 0,
+    });
+    let terminals = Terminals::new(&json!({}));
+    let host = world.host(&terminals);
+    let answer = play::play(
+        &world.ctx,
+        &host,
+        "900200",
+        Some("00000000000000000000000000000009"),
+    );
+    assert!(answer == Err(NOT_ADOPTED.to_string()), "{answer:?}");
+    assert!(terminals.take().is_empty());
+    if let Err(lines) = world.scripted.finish() {
+        panic!("{}", lines.join("\n"));
+    }
+}
+
+/// The one-shot "Launch without Steam" re-derives the verdict: a qualifying game launches once and is
+/// a recent game, one that does not qualify launches nothing.
+#[test]
+fn once_without_steam_launches_only_when_the_verdict_applies() {
+    one("launch--once-without-steam-applies");
+    one("launch--once-without-steam-not-qualified");
+}
+
+/// The one-shot shares the Steam flight with Play: pressed while a Play leads, it joins and is told once.
+#[test]
+fn once_without_steam_joins_a_play_in_flight() {
+    one("launch--once-without-steam-joins-play");
+}
+
+/// The per-game setting's direct launch takes the same flight and writes the recent game only after a
+/// launch that started.
+#[test]
+fn without_steam_setting_launches_direct() {
+    one("launch--without-steam-setting-direct");
+    one("launch--without-steam-setting-direct-fails");
+}
+
+/// Every recorded case, every op.
+#[test]
+fn every_launch_case_does_what_the_typescript_did() {
+    let (cases, manifest) = load_family_in(&golden_root(), "launch");
+    let only = std::env::var("GOLDEN_CASE").ok();
+    let mut problems = Vec::new();
+    let mut compared = 0;
+    for case in &cases {
+        if only.as_deref().is_some_and(|c| c != case.case) {
+            continue;
+        }
+        problems.extend(replay(case));
+        compared += 1;
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    if only.is_none() {
+        assert_eq!(compared, manifest.count, "every manifest case ran");
+    }
+    report("launch", compared, manifest.floor);
+}

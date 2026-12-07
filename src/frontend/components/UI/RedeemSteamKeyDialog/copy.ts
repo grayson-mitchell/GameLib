@@ -1,11 +1,13 @@
 import { TFunction } from 'i18next'
 
-import { RedeemKeyOutcome } from 'common/types/steam'
+import { RedeemErrorMessage, RedeemKeyOutcome } from 'common/types/steam'
 
 // SPEC REQ5 / D-08: the four RedeemKeyOutcome buckets (+ 'error') must each
 // render a DISTINCT, non-generic message. Never share a "failed" string
 // across buckets — the user needs to know WHY a redeem did not succeed
 // (already owned vs malformed key vs rate-limited vs a connectivity error).
+// An 'error' names its cause in `message` (quick 261203-nwy): a refusal the
+// user ends by signing in gets a sign-in prompt, every other cause the retry copy.
 
 // Not exported: used only within this module (ts-prune / `pnpm find-deadcode`
 // flagged the previously-exported form as a used-in-module finding -- there
@@ -25,7 +27,8 @@ interface RedeemOutcomeCopy {
 export function redeemOutcomeCopy(
   outcome: RedeemKeyOutcome,
   t: TFunction,
-  packageName?: string
+  packageName?: string,
+  message?: RedeemErrorMessage
 ): RedeemOutcomeCopy {
   switch (outcome) {
     case 'success': {
@@ -91,14 +94,34 @@ export function redeemOutcomeCopy(
     }
     case 'error':
     default: {
-      let message =
+      if (message === 'not-connected') {
+        let body =
+          "GameLib isn't signed in to Steam, so this key wasn't redeemed. Sign in to Steam, then redeem it."
+        try {
+          body = t('gamelib:redeemKey.notSignedIn', body)
+        } catch {
+          // keep the hardcoded English fallback
+        }
+        return { tone: 'error', message: body }
+      }
+      if (message === 'sign-in-expired') {
+        let body =
+          "Your Steam sign-in has expired, so this key wasn't redeemed. Sign in to Steam again, then redeem it."
+        try {
+          body = t('gamelib:redeemKey.signInExpired', body)
+        } catch {
+          // keep the hardcoded English fallback
+        }
+        return { tone: 'error', message: body }
+      }
+      let body =
         "Couldn't reach Steam to redeem this key. Check your connection and try again."
       try {
-        message = t('gamelib:redeemKey.error', message)
+        body = t('gamelib:redeemKey.error', body)
       } catch {
         // keep the hardcoded English fallback
       }
-      return { tone: 'error', message }
+      return { tone: 'error', message: body }
     }
   }
 }

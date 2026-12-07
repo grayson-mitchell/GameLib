@@ -1,0 +1,163 @@
+{
+  "family": "plan_select",
+  "case": "plan_select--base-and-dlc-apps",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "selectAllDepots",
+      "input": {
+        "appinfo": {
+          "depots": {
+            "101": {
+              "manifests": {
+                "public": {
+                  "gid": "9000000000000000101",
+                  "size": 101
+                }
+              }
+            },
+            "102": {
+              "manifests": {
+                "public": {
+                  "gid": "9000000000000000102",
+                  "size": 102
+                }
+              },
+              "dlcappid": "200"
+            },
+            "103": {
+              "depotfromapp": "228980",
+              "sharedinstall": "1"
+            },
+            "104": {
+              "manifests": {
+                "public": {
+                  "gid": "9000000000000000104",
+                  "size": 104
+                }
+              },
+              "depotfromapp": "372530"
+            },
+            "105": {
+              "config": {
+                "oslist": "windows"
+              }
+            },
+            "hasdepotsindlc": "1",
+            "branches": {
+              "public": {
+                "buildid": "100"
+              }
+            }
+          },
+          "extended": {
+            "listofdlc": "200,300"
+          }
+        },
+        "dlcInfos": {
+          "200": {
+            "depots": {
+              "101": {
+                "manifests": {
+                  "public": {
+                    "gid": "9000000000000001101",
+                    "size": 1101
+                  }
+                }
+              },
+              "201": {
+                "manifests": {
+                  "public": {
+                    "gid": "9000000000000000201",
+                    "size": 201
+                  }
+                }
+              }
+            }
+          },
+          "300": {
+            "depots": {
+              "301": {
+                "manifests": {
+                  "public": {
+                    "gid": "9000000000000000301",
+                    "size": 301
+                  }
+                }
+              }
+            }
+          }
+        },
+        "owned": {
+          "apps": [
+            100,
+            200,
+            300
+          ],
+          "depots": [
+            101,
+            103,
+            104,
+            105,
+            201,
+            301
+          ]
+        },
+        "opts": {
+          "os": "windows"
+        },
+        "baseAppId": "100"
+      },
+      "result": [
+        {
+          "id": "101",
+          "manifest": "9000000000000000101",
+          "size": 101,
+          "ownerAppId": "100"
+        },
+        {
+          "id": "102",
+          "manifest": "9000000000000000102",
+          "size": 102,
+          "dlcappid": "200",
+          "ownerAppId": "100"
+        },
+        {
+          "id": "104",
+          "manifest": "9000000000000000104",
+          "size": 104,
+          "ownerAppId": "100"
+        },
+        {
+          "id": "201",
+          "manifest": "9000000000000000201",
+          "size": 201,
+          "ownerAppId": "200"
+        },
+        {
+          "id": "301",
+          "manifest": "9000000000000000301",
+          "size": 301,
+          "ownerAppId": "300"
+        }
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -171,7 +171,13 @@ describe('IPC schema coverage (D-15)', () => {
 
   it('non-vacuity: the registered set is large enough that a scan miss goes red', async () => {
     const reg = await registered()
-    expect(reg.invoke.size).toBeGreaterThan(150)
+    // 90-15: the floor 150 -> 140; eleven Steam invokes went native (157 -> 146 registered), and the floor stays a
+    // scan-miss alarm, not an exact count.
+    // 90.2-22 (2026-12-05): the floor 140 -> 125; eight Steam invokes go native on the `steamlaunch` slice (142 -> 134
+    // registered once the plan's three tasks land).
+    // 94-29 (2026-12-07): the floor 125 -> 109; fifteen Humble invokes went native on the `humble` slice and
+    // `humbleRunValidation` died (133 -> 118 registered, the same 9-wide scan-miss margin).
+    expect(reg.invoke.size).toBeGreaterThan(109)
     expect(reg.send.size).toBeGreaterThan(40)
     expect(reg.push.size).toBeGreaterThan(30)
   })

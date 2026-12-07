@@ -20,7 +20,7 @@
 //! sticky: [`Replay::finish`] reports it even if the caller swallowed the error.
 
 use std::path::{Component, Path};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde_json::Value;
 use url::Url;
@@ -61,32 +61,91 @@ const REDACTED: &str = "REDACTED";
 const BOUNDARY_TOKEN: &str = "<BOUNDARY>";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Part {
-    name: String,
-    filename: Option<String>,
-    value: Option<String>,
+pub(crate) struct Part {
+    pub(crate) name: String,
+    pub(crate) filename: Option<String>,
+    pub(crate) value: Option<String>,
 }
 
-struct Exchange {
-    id: String,
-    method: String,
-    path: String,
-    query: Vec<(String, String)>,
-    headers: Vec<(String, String)>,
-    body: Option<String>,
-    multipart: Option<Vec<Part>>,
-    status: u16,
-    response_headers: Vec<(String, String)>,
-    response_body: Vec<u8>,
-    ts_only: bool,
+pub(crate) struct Exchange {
+    pub(crate) id: String,
+    pub(crate) method: String,
+    pub(crate) path: String,
+    pub(crate) query: Vec<(String, String)>,
+    pub(crate) headers: Vec<(String, String)>,
+    pub(crate) body: Option<String>,
+    pub(crate) multipart: Option<Vec<Part>>,
+    pub(crate) status: u16,
+    pub(crate) response_headers: Vec<(String, String)>,
+    pub(crate) response_body: Vec<u8>,
+    pub(crate) ts_only: bool,
     /// A request only Rust makes: the TS made no such call, so a recorder added it. A request that
     /// matches it and an older twin is served by this one first, so the exchange the TS also made
     /// stays left over as `tsOnly`.
-    rust_only: bool,
+    pub(crate) rust_only: bool,
     /// The recorded call produced no response: the request is matched and consumed like any other,
     /// then fails as a transport error.
-    network_error: bool,
+    pub(crate) network_error: bool,
+    pub(crate) consumed: bool,
+    /// The exchange's position in the whole recorded case, before a split between two seams.
+    pub(crate) global: usize,
+}
+
+/// The one consumption order of a case served by two replays (the GETs on [`Replay`], the server-action
+/// posts on `ActionReplay`): every exchange must be requested in its recorded position, whichever replay
+/// serves it. An exchange the TS made and Rust will not (`tsOnly`) may be skipped.
+pub(crate) struct OrderLog {
+    entries: Mutex<Vec<OrderEntry>>,
+}
+
+struct OrderEntry {
+    id: String,
     consumed: bool,
+    skippable: bool,
+}
+
+impl OrderLog {
+    /// `exchanges` is the whole case, in recorded order.
+    pub(crate) fn new(exchanges: &[Exchange]) -> OrderLog {
+        OrderLog {
+            entries: Mutex::new(
+                exchanges
+                    .iter()
+                    .map(|e| OrderEntry {
+                        id: e.id.clone(),
+                        consumed: false,
+                        skippable: e.ts_only,
+                    })
+                    .collect(),
+            ),
+        }
+    }
+
+    fn entries(&self) -> MutexGuard<'_, Vec<OrderEntry>> {
+        self.entries.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// `Err` names (by id, never a value) the exchange that should have been requested first.
+    pub(crate) fn check(&self, global: usize) -> Result<(), String> {
+        let entries = self.entries();
+        match entries
+            .iter()
+            .take(global)
+            .find(|e| !e.consumed && !e.skippable)
+        {
+            None => Ok(()),
+            Some(earlier) => Err(format!(
+                "out of order: exchange {} was recorded earlier and is not yet requested",
+                earlier.id
+            )),
+        }
+    }
+
+    pub(crate) fn consume(&self, global: usize) {
+        if let Some(entry) = self.entries().get_mut(global) {
+            entry.consumed = true;
+        }
+    }
 }
 
 #[derive(Default)]
@@ -94,6 +153,9 @@ struct State {
     exchanges: Vec<Exchange>,
     ts_only_ids: Vec<String>,
     failures: Vec<String>,
+    order: Option<Arc<OrderLog>>,
+    /// `true` after [`Replay::without_header_pins`]: method, target and order only.
+    unpinned: bool,
 }
 
 /// Serves recorded exchanges and pins each request to its recorded twin. An exchange a request
@@ -106,7 +168,7 @@ fn lock(state: &Mutex<State>) -> MutexGuard<'_, State> {
     state.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn headers_of(value: &Value) -> Result<Vec<(String, String)>, String> {
+pub(crate) fn headers_of(value: &Value) -> Result<Vec<(String, String)>, String> {
     match value {
         Value::Null => Ok(Vec::new()),
         Value::Array(pairs) => pairs
@@ -120,20 +182,20 @@ fn headers_of(value: &Value) -> Result<Vec<(String, String)>, String> {
     }
 }
 
-fn field<'a>(value: &'a Value, name: &str, id: &str) -> Result<&'a Value, String> {
+pub(crate) fn field<'a>(value: &'a Value, name: &str, id: &str) -> Result<&'a Value, String> {
     value
         .get(name)
         .ok_or_else(|| format!("exchange {id}: missing {name}"))
 }
 
 /// The decoded path and query pairs of a request target (`/path?a=b`).
-fn split_target(target: &str) -> Result<(String, Vec<(String, String)>), String> {
+pub(crate) fn split_target(target: &str) -> Result<(String, Vec<(String, String)>), String> {
     let url = Url::parse(&format!("https://placeholder.invalid{target}"))
         .map_err(|_| "the recorded target is not a path".to_string())?;
     Ok((url.path().to_string(), pairs(&url)))
 }
 
-fn pairs(url: &Url) -> Vec<(String, String)> {
+pub(crate) fn pairs(url: &Url) -> Vec<(String, String)> {
     url.query_pairs()
         .map(|(k, v)| (k.into_owned(), v.into_owned()))
         .collect()
@@ -164,114 +226,132 @@ fn parts_of(value: &Value, id: &str) -> Result<Vec<Part>, String> {
         .collect()
 }
 
+/// Reads `<dir>/exchanges.json`, with each response body in the `bodyFile` beside it.
+pub(crate) fn load_exchanges(dir: &Path) -> Result<Vec<Exchange>, String> {
+    let text = std::fs::read_to_string(dir.join("exchanges.json"))
+        .map_err(|e| format!("cannot read exchanges.json: {}", e.kind()))?;
+    let list: Value =
+        serde_json::from_str(&text).map_err(|_| "exchanges.json is not valid JSON".to_string())?;
+    let Some(items) = list.as_array() else {
+        return Err("exchanges.json must be a list".to_string());
+    };
+    let mut exchanges = Vec::with_capacity(items.len());
+    for (n, item) in items.iter().enumerate() {
+        let id = match item.get("id") {
+            Some(Value::String(s)) => s.clone(),
+            Some(Value::Number(n)) => n.to_string(),
+            _ => format!("#{n}"),
+        };
+        let request = field(item, "request", &id)?;
+        let response = field(item, "response", &id)?;
+        let method = field(request, "method", &id)?
+            .as_str()
+            .ok_or_else(|| format!("exchange {id}: method must be a string"))?
+            .to_ascii_uppercase();
+        let target = field(request, "target", &id)?
+            .as_str()
+            .ok_or_else(|| format!("exchange {id}: target must be a string"))?;
+        let (path, query) = split_target(target).map_err(|e| format!("exchange {id}: {e}"))?;
+        let (body, multipart) = (
+            match request.get("body") {
+                None | Some(Value::Null) => None,
+                Some(body) => match (body.get("utf8"), body.get("base64")) {
+                    (Some(Value::String(s)), _) => Some(s.clone()),
+                    (_, Some(_)) => {
+                        return Err(format!(
+                            "exchange {id}: a base64 request body is not supported by this replay"
+                        ))
+                    }
+                    _ => return Err(format!("exchange {id}: a body is {{utf8}} or {{base64}}")),
+                },
+            },
+            request
+                .get("multipart")
+                .map(|m| parts_of(m, &id))
+                .transpose()?,
+        );
+        let status = field(response, "status", &id)?
+            .as_u64()
+            .and_then(|s| u16::try_from(s).ok())
+            .ok_or_else(|| format!("exchange {id}: status must be a number"))?;
+        let response_body = match response.get("bodyFile").and_then(Value::as_str) {
+            None => Vec::new(),
+            Some(file) => {
+                let relative = Path::new(file);
+                if !relative
+                    .components()
+                    .all(|c| matches!(c, Component::Normal(_)))
+                {
+                    return Err(format!(
+                        "exchange {id}: bodyFile must stay inside the case directory"
+                    ));
+                }
+                std::fs::read(dir.join(relative))
+                    .map_err(|e| format!("exchange {id}: cannot read bodyFile: {}", e.kind()))?
+            }
+        };
+        exchanges.push(Exchange {
+            method,
+            path,
+            query,
+            headers: request
+                .get("headers")
+                .map(headers_of)
+                .transpose()
+                .map_err(|e| format!("exchange {id}: {e}"))?
+                .unwrap_or_default(),
+            body,
+            multipart,
+            status,
+            response_headers: response
+                .get("headers")
+                .map(headers_of)
+                .transpose()
+                .map_err(|e| format!("exchange {id}: {e}"))?
+                .unwrap_or_default(),
+            response_body,
+            ts_only: item.get("tsOnly").and_then(Value::as_bool).unwrap_or(false),
+            rust_only: item
+                .get("rustOnly")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            network_error: item
+                .get("networkError")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            consumed: false,
+            global: n,
+            id,
+        });
+    }
+    Ok(exchanges)
+}
+
 impl Replay {
     /// Reads `<dir>/exchanges.json`, with each response body in the `bodyFile` beside it.
     /// `networkError: true` on an exchange makes it a transport failure: it matches and is consumed
     /// like any other, then answers [`HttpError::Network`] instead of a response.
     pub fn from_recorded(dir: &Path) -> Result<Replay, String> {
-        let text = std::fs::read_to_string(dir.join("exchanges.json"))
-            .map_err(|e| format!("cannot read exchanges.json: {}", e.kind()))?;
-        let list: Value = serde_json::from_str(&text)
-            .map_err(|_| "exchanges.json is not valid JSON".to_string())?;
-        let Some(items) = list.as_array() else {
-            return Err("exchanges.json must be a list".to_string());
-        };
-        let mut exchanges = Vec::with_capacity(items.len());
-        for (n, item) in items.iter().enumerate() {
-            let id = match item.get("id") {
-                Some(Value::String(s)) => s.clone(),
-                Some(Value::Number(n)) => n.to_string(),
-                _ => format!("#{n}"),
-            };
-            let request = field(item, "request", &id)?;
-            let response = field(item, "response", &id)?;
-            let method = field(request, "method", &id)?
-                .as_str()
-                .ok_or_else(|| format!("exchange {id}: method must be a string"))?
-                .to_ascii_uppercase();
-            let target = field(request, "target", &id)?
-                .as_str()
-                .ok_or_else(|| format!("exchange {id}: target must be a string"))?;
-            let (path, query) = split_target(target).map_err(|e| format!("exchange {id}: {e}"))?;
-            let (body, multipart) = (
-                match request.get("body") {
-                    None | Some(Value::Null) => None,
-                    Some(body) => match (body.get("utf8"), body.get("base64")) {
-                        (Some(Value::String(s)), _) => Some(s.clone()),
-                        (_, Some(_)) => {
-                            return Err(format!(
-                            "exchange {id}: a base64 request body is not supported by this replay"
-                        ))
-                        }
-                        _ => {
-                            return Err(format!("exchange {id}: a body is {{utf8}} or {{base64}}"))
-                        }
-                    },
-                },
-                request
-                    .get("multipart")
-                    .map(|m| parts_of(m, &id))
-                    .transpose()?,
-            );
-            let status = field(response, "status", &id)?
-                .as_u64()
-                .and_then(|s| u16::try_from(s).ok())
-                .ok_or_else(|| format!("exchange {id}: status must be a number"))?;
-            let response_body = match response.get("bodyFile").and_then(Value::as_str) {
-                None => Vec::new(),
-                Some(file) => {
-                    let relative = Path::new(file);
-                    if !relative
-                        .components()
-                        .all(|c| matches!(c, Component::Normal(_)))
-                    {
-                        return Err(format!(
-                            "exchange {id}: bodyFile must stay inside the case directory"
-                        ));
-                    }
-                    std::fs::read(dir.join(relative))
-                        .map_err(|e| format!("exchange {id}: cannot read bodyFile: {}", e.kind()))?
-                }
-            };
-            exchanges.push(Exchange {
-                method,
-                path,
-                query,
-                headers: request
-                    .get("headers")
-                    .map(headers_of)
-                    .transpose()
-                    .map_err(|e| format!("exchange {id}: {e}"))?
-                    .unwrap_or_default(),
-                body,
-                multipart,
-                status,
-                response_headers: response
-                    .get("headers")
-                    .map(headers_of)
-                    .transpose()
-                    .map_err(|e| format!("exchange {id}: {e}"))?
-                    .unwrap_or_default(),
-                response_body,
-                ts_only: item.get("tsOnly").and_then(Value::as_bool).unwrap_or(false),
-                rust_only: item
-                    .get("rustOnly")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false),
-                network_error: item
-                    .get("networkError")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false),
-                consumed: false,
-                id,
-            });
-        }
-        Ok(Replay {
+        Ok(Replay::from_exchanges(load_exchanges(dir)?, None))
+    }
+
+    /// A replay over a chosen list of exchanges (what splitting one case between two seams uses),
+    /// pinning the case's global order through `order` when there is one.
+    pub(crate) fn from_exchanges(exchanges: Vec<Exchange>, order: Option<Arc<OrderLog>>) -> Replay {
+        Replay {
             state: Mutex::new(State {
                 exchanges,
+                order,
                 ..State::default()
             }),
-        })
+        }
+    }
+
+    /// Pins the method, the target (path and query) and the order only: no header and no body. For a
+    /// capture a browser recorded, whose headers and bodies are the browser's own.
+    pub fn without_header_pins(self) -> Replay {
+        lock(&self.state).unpinned = true;
+        self
     }
 
     /// How many exchanges the case holds.
@@ -339,7 +419,12 @@ impl Replay {
         let Some(index) = index else {
             return fail(&mut st, format!("replay: unmatched request: {name}"));
         };
-        let diffs = differences(&st.exchanges[index], request, &url, &wanted);
+        if let Some(order) = st.order.clone() {
+            if let Err(why) = order.check(st.exchanges[index].global) {
+                return fail(&mut st, format!("replay: request {name} is {why}"));
+            }
+        }
+        let diffs = differences(&st.exchanges[index], request, &url, &wanted, st.unpinned);
         if !diffs.is_empty() {
             let message = format!(
                 "replay: request {name} differs from exchange {}: {}",
@@ -348,9 +433,13 @@ impl Replay {
             );
             return fail(&mut st, message);
         }
+        let order = st.order.clone();
         let exchange = &mut st.exchanges[index];
         // The request was made and matched, so it is consumed whether or not its answer fits.
         exchange.consumed = true;
+        if let Some(order) = order {
+            order.consume(exchange.global);
+        }
         if exchange.response_body.len() > request.max_body {
             return Err(HttpError::TooLarge);
         }
@@ -410,7 +499,7 @@ pub(crate) fn wild_eq(recorded: &str, got: &str) -> bool {
 }
 
 /// A path for a failure message: the gamekey segment of an order path is never printed.
-fn shown_path(path: &str) -> String {
+pub(crate) fn shown_path(path: &str) -> String {
     let segments: Vec<&str> = path.split('/').collect();
     segments
         .iter()
@@ -431,12 +520,12 @@ fn shown_path(path: &str) -> String {
         .join("/")
 }
 
-fn path_matches(recorded: &str, got: &str) -> bool {
+pub(crate) fn path_matches(recorded: &str, got: &str) -> bool {
     let (r, g): (Vec<&str>, Vec<&str>) = (recorded.split('/').collect(), got.split('/').collect());
     r.len() == g.len() && r.iter().zip(&g).all(|(r, g)| wild_eq(r, g))
 }
 
-fn query_matches(recorded: &[(String, String)], wanted: &[(String, String)]) -> bool {
+pub(crate) fn query_matches(recorded: &[(String, String)], wanted: &[(String, String)]) -> bool {
     recorded.len() == wanted.len()
         && recorded
             .iter()
@@ -444,7 +533,7 @@ fn query_matches(recorded: &[(String, String)], wanted: &[(String, String)]) -> 
             .all(|(r, w)| r.0 == w.0 && wild_eq(&r.1, &w.1))
 }
 
-fn header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
+pub(crate) fn header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
     headers
         .iter()
         .find(|(k, _)| k.eq_ignore_ascii_case(name))
@@ -452,7 +541,7 @@ fn header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
 }
 
 /// A header value as the recorder writes it: the multipart boundary is the token.
-fn normalised_header_value(value: &str) -> String {
+pub(crate) fn normalised_header_value(value: &str) -> String {
     let lower = value.to_ascii_lowercase();
     if !lower.starts_with("multipart/form-data") {
         return value.to_string();
@@ -551,7 +640,7 @@ fn parse_multipart(body: &[u8], boundary: &str) -> Vec<Part> {
     parts
 }
 
-fn parts_match(recorded: &[Part], got: &[Part]) -> Result<(), String> {
+pub(crate) fn parts_match(recorded: &[Part], got: &[Part]) -> Result<(), String> {
     if recorded.len() != got.len() {
         return Err(format!(
             "multipart has {} field(s), recorded {}",
@@ -595,6 +684,7 @@ fn differences(
     request: &Request,
     url: &Url,
     wanted: &[(String, String)],
+    unpinned: bool,
 ) -> Vec<String> {
     let mut diffs = Vec::new();
     if url.scheme() != "https" {
@@ -622,6 +712,9 @@ fn differences(
         }) {
             diffs.push(format!("query pair {i} ({}) differs", exchange.query[i].0));
         }
+    }
+    if unpinned {
+        return diffs;
     }
     for name in PINNED_HEADERS {
         let recorded = header(&exchange.headers, name).map(normalised_header_value);

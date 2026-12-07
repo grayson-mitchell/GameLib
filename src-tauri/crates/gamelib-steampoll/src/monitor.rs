@@ -195,8 +195,9 @@ pub struct DownloadMonitor {
     monitors: Mutex<HashMap<String, Shared>>,
     /// The Windows live source: disabled unless this is a Windows build or a test injects one.
     win: WindowsLiveSource,
-    /// Parity replay: a reading the harness supplies instead of nettop rows (plan 17).
-    #[cfg(any(test, feature = "testing"))]
+    /// A reading a caller supplies in place of nettop rows. Only the replay CLI
+    /// (gamelib-steampoll-cli replay.rs) fills it, through `inject_reading`. The shell never does,
+    /// so in the app this map is empty and `read` falls through.
     injected: Mutex<HashMap<String, Option<DownloadReading>>>,
 }
 
@@ -226,7 +227,6 @@ impl DownloadMonitor {
             darwin,
             monitors: Mutex::new(HashMap::new()),
             win: WindowsLiveSource::disabled(),
-            #[cfg(any(test, feature = "testing"))]
             injected: Mutex::new(HashMap::new()),
         }
     }
@@ -239,8 +239,9 @@ impl DownloadMonitor {
 
     /// Makes `read(app_id)` answer `reading` (`None` = no reading) without a nettop child. The
     /// monitor internals are covered by plan 06's tests; this lets the replay feed the loop the
-    /// timeline's `monitor` field.
-    #[cfg(any(test, feature = "testing"))]
+    /// timeline's `monitor` field. It is public and ungated since quick 261204-9n8, so the replay
+    /// CLI needs no test feature: the same kind of seam as [`Self::with_windows_source`]. Nothing in
+    /// the shell calls it.
     pub fn inject_reading(&self, app_id: &str, reading: Option<DownloadReading>) {
         self.injected
             .lock()
@@ -371,7 +372,6 @@ impl DownloadMonitor {
 
     /// Live reading for `app_id`, or `None` when the poller must use the ACF as before.
     pub fn read(&self, app_id: &str) -> Option<DownloadReading> {
-        #[cfg(any(test, feature = "testing"))]
         if let Some(r) = self
             .injected
             .lock()

@@ -1,0 +1,333 @@
+{
+  "family": "launch_watch",
+  "case": "watch--win32-normal-launching-playing-done",
+  "tag": "refresh-during-install",
+  "platform": "win32",
+  "seed": {
+    "config": {
+      "selfPids": [
+        900
+      ]
+    },
+    "library": null,
+    "stores": {},
+    "files": {},
+    "metadata": {},
+    "bridge": {
+      "world": {
+        "libs": [
+          "C:\\Steam"
+        ],
+        "installdir": "Oracle Game",
+        "lastAppId": 0,
+        "running": 0,
+        "alive": [],
+        "exes": {},
+        "holdPending": false
+      },
+      "spawns": [
+        {
+          "code": 0,
+          "stdout": "42 C:\\Steam\\steamapps\\common\\Oracle Game\\Game.exe\r\n4 C:\\Windows\\System32\\smss.exe\r\n"
+        },
+        {
+          "code": 0,
+          "stdout": "4 C:\\Windows\\System32\\smss.exe\r\n"
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "op": "start",
+      "input": {
+        "appId": "900300",
+        "opts": {}
+      },
+      "result": {
+        "status": "started",
+        "decided": true,
+        "settled": false,
+        "watching": true
+      },
+      "rust": [
+        {
+          "channel": "steampoll_running_hold",
+          "args": [
+            {
+              "appId": 900300
+            }
+          ],
+          "reply": 7
+        },
+        {
+          "channel": "steaminstall_read_acf_installdir",
+          "args": [
+            {
+              "steamappsDir": "C:\\Steam/steamapps",
+              "appId": "900300"
+            }
+          ],
+          "reply": "Oracle Game"
+        },
+        {
+          "channel": "steampoll_running_last_app_id",
+          "args": [],
+          "reply": 0
+        }
+      ],
+      "emits": [
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "900300",
+              "runner": "steam",
+              "status": "launching"
+            }
+          ]
+        }
+      ],
+      "bus": [
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "900300",
+            "runner": "steam",
+            "status": "launching"
+          }
+        }
+      ],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 2000
+      },
+      "result": {
+        "decided": true,
+        "settled": false,
+        "watching": true
+      },
+      "rust": [
+        {
+          "channel": "steampoll_read_running_app_id",
+          "args": [
+            {
+              "strict": false
+            }
+          ],
+          "reply": 0
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 2000
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 2000,
+        "set": {
+          "running": 900300,
+          "alive": [
+            42
+          ]
+        }
+      },
+      "result": {
+        "decided": true,
+        "settled": false,
+        "watching": true
+      },
+      "rust": [
+        {
+          "channel": "steampoll_read_running_app_id",
+          "args": [
+            {
+              "strict": false
+            }
+          ],
+          "reply": 900300
+        }
+      ],
+      "emits": [
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "900300",
+              "runner": "steam",
+              "status": "playing"
+            }
+          ]
+        }
+      ],
+      "bus": [
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "900300",
+            "runner": "steam",
+            "status": "playing"
+          }
+        }
+      ],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "$ErrorActionPreference = \"Stop\"; [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; Get-CimInstance -ClassName Win32_Process -Property ProcessId,ExecutablePath | Where-Object { $_.ExecutablePath } | ForEach-Object { \"$($_.ProcessId) $($_.ExecutablePath)\" }"
+          ],
+          "class": "helper",
+          "timeoutMs": 15000,
+          "reply": {
+            "code": 0,
+            "stdout": "42 C:\\Steam\\steamapps\\common\\Oracle Game\\Game.exe\r\n4 C:\\Windows\\System32\\smss.exe\r\n"
+          }
+        }
+      ],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 4000
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 500
+      },
+      "result": {
+        "decided": true,
+        "settled": false,
+        "watching": true
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 4500
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 500
+      },
+      "result": {
+        "decided": true,
+        "settled": false,
+        "watching": true
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 5000
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 500,
+        "set": {
+          "alive": []
+        }
+      },
+      "result": {
+        "decided": true,
+        "settled": true,
+        "watching": false
+      },
+      "rust": [
+        {
+          "channel": "steampoll_running_release",
+          "args": [
+            {
+              "claimId": 7,
+              "terminalSent": true
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "emits": [
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "900300",
+              "runner": "steam",
+              "status": "done"
+            }
+          ]
+        }
+      ],
+      "bus": [
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "900300",
+            "runner": "steam",
+            "status": "done"
+          }
+        }
+      ],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "$ErrorActionPreference = \"Stop\"; [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; Get-CimInstance -ClassName Win32_Process -Property ProcessId,ExecutablePath | Where-Object { $_.ExecutablePath } | ForEach-Object { \"$($_.ProcessId) $($_.ExecutablePath)\" }"
+          ],
+          "class": "helper",
+          "timeoutMs": 15000,
+          "reply": {
+            "code": 0,
+            "stdout": "4 C:\\Windows\\System32\\smss.exe\r\n"
+          }
+        }
+      ],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 5500
+    }
+  ]
+}

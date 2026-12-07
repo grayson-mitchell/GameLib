@@ -2,25 +2,25 @@
 //!
 //! `uninstall_step` is pure: one tick's observation in, effects and a stop flag out. The loop
 //! (`start_uninstall`) gathers the observation from the ACF readers, applies the effects through
-//! `outbox::apply_effects` and cancels on stop.
+//! `effects::apply_effects` and cancels on stop.
 //!
 //! Completion order (D-05, D-11): the state events (`forcedWindowsViaBottleCleared`,
-//! `bridgeUninstalled`, `uninstalled`) go out first; after the ack `Continuation::Uninstalled`
+//! `bridgeUninstalled`, `uninstalled`) are applied first; after the apply `Continuation::Uninstalled`
 //! emits `gameStatusUpdate` done and then the notification: the `notify.uninstalled` toast, or
 //! the `gamelib:steam.uninstall.copySurvives` notice when a copy survives.
 //!
-//! The title the notification carries comes from the ack reply (`titleOf`), falling back to the
+//! The title the notification carries comes from the apply outcome (`titleOf`), falling back to the
 //! poll's last known title (R2).
 //!
-//! Deviations from the TS, both forced by the sidecar owning the state: the "library entry
+//! Deviations from the TS, both forced by the owner holding the state: the "library entry
 //! missing" case cannot be seen here (the handler never fabricates an entry), and
 //! `bridge_authoritative` is supplied by the start site and not re-read per tick.
 
 use crate::acf_state::{read_acf_state, AcfSource, AcfState, PollRoots};
 use crate::constants::{MAX_TICKS, STEAM_REQUEST_NO_ACTIVITY_TICKS, TICK_INTERVAL_MS};
-use crate::effects::{status_update, Continuation, Effect, LogLevel};
+use crate::effects::{apply_effects, status_update, Continuation, Effect, LogLevel};
 use crate::events::{StateEvent, Survivor};
-use crate::outbox::{apply_effects, Outbox};
+use crate::host::{PollRun, PollRunKind, StateSink};
 use crate::registry::{PollKind, Registry};
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
@@ -61,9 +61,6 @@ pub struct UninstallObservation {
     pub others: Vec<(AcfSource, AcfState)>,
     /// `isBridgeAuthoritativeForInstallState`: only a bridge copy counts as a survivor.
     pub bridge_authoritative: bool,
-    /// State-event sequence for this tick (every event of one step shares it; the outbox key is
-    /// (appId, kind), so equal seqs never collide).
-    pub seq: u64,
 }
 
 pub fn source_name(source: AcfSource) -> &'static str {
@@ -154,7 +151,6 @@ fn poll_once(
                 effects.push(transition(
                     StateEvent::ForcedWindowsViaBottleCleared {
                         app_id: app_id.into(),
-                        seq: obs.seq,
                     },
                     Continuation::None,
                 ));
@@ -210,7 +206,6 @@ fn poll_once(
                 effects.push(transition(
                     StateEvent::Uninstalled {
                         app_id: app_id.into(),
-                        seq: obs.seq,
                         source: removed.clone(),
                         survivor: Some(Survivor {
                             source: surv_name.clone(),
@@ -239,7 +234,6 @@ fn poll_once(
                 effects.push(transition(
                     StateEvent::BridgeUninstalled {
                         app_id: app_id.into(),
-                        seq: obs.seq,
                     },
                     Continuation::None,
                 ));
@@ -247,7 +241,6 @@ fn poll_once(
             effects.push(transition(
                 StateEvent::Uninstalled {
                     app_id: app_id.into(),
-                    seq: obs.seq,
                     source: removed.clone(),
                     survivor: None,
                 },
@@ -319,7 +312,7 @@ fn valid_app_id(app_id: &str) -> bool {
 /// (T-80-40).
 pub fn start_uninstall(
     registry: &Registry,
-    outbox: Arc<Outbox>,
+    sink: Arc<dyn StateSink>,
     args: StartUninstallArgs,
 ) -> Result<bool, String> {
     if !valid_app_id(&args.app_id) {
@@ -331,6 +324,11 @@ pub fn start_uninstall(
         return Ok(false);
     };
     let reg = registry.clone();
+    // D-29: this poll's own run, keyed by its registration id (one counter across every kind of poll).
+    let run = PollRun {
+        kind: PollRunKind::Uninstall,
+        gen: guard.id(),
+    };
     let period = Duration::from_millis(args.interval_ms.unwrap_or(TICK_INTERVAL_MS).max(1));
     registry.spawn(async move {
         let _guard = guard;
@@ -354,11 +352,10 @@ pub fn start_uninstall(
                     .map(|c| (c, read_candidate(&args.roots, &args.app_id, c)))
                     .collect(),
                 bridge_authoritative: args.bridge_authoritative,
-                seq: reg.next_event_seq(),
             };
             let (effects, stop) =
                 uninstall_step(&mut poll, &args.app_id, &obs, &mut || reg.next_notice_seq());
-            apply_effects(host.as_ref(), &outbox, effects, &mut title).await;
+            apply_effects(host.as_ref(), sink.as_ref(), Some(run), effects, &mut title).await;
             if stop {
                 break;
             }

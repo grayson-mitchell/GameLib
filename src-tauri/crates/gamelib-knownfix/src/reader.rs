@@ -17,9 +17,11 @@
 //! a shape description, never a path. The parser message in the malformed-file warning is `serde_json`'s
 //! own (line and column), a documented difference from V8's text (`golden/reader/deltas.json`).
 //!
-//! Recorded quirk, kept as recorded (D-20): the TS `storeMap` has no store word for `sideload`, so three
-//! of the four readers look for `<id>-undefined.json` and `readGamelibFixStatus` answers `None` for the
-//! same runner. See the todo `2026-11-25-known-fix-readers-read-undefined-store-file-for-sideload`.
+//! A runner with no store word has no fix file (quick 261129-cn3, golden delta
+//! `sideload-has-no-fix-file`): `sideload` has no entry in the TS `storeMap`, so the TS looked for
+//! `<id>-undefined.json` in three of the four readers (which is what `golden/reader` recorded) while
+//! `readGamelibFixStatus` answered `None`. Every reader now answers `None` for such a runner, and nothing
+//! is opened or logged; the guard is the first statement of `read_within`, the one file opener.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -49,11 +51,6 @@ pub fn store_suffix(runner: Runner) -> Option<&'static str> {
         Runner::Steam => Some("steam"),
         Runner::Sideload => None,
     }
-}
-
-/// The word the TS puts in the file name: `storeMap[runner]` interpolated, so `undefined` for `sideload`.
-fn file_store_word(runner: Runner) -> &'static str {
-    store_suffix(runner).unwrap_or("undefined")
 }
 
 fn warn(ctx: &KnownFixCtx, line: String) {
@@ -122,25 +119,26 @@ pub(crate) fn normalize(path: &Path) -> PathBuf {
 }
 
 /// `<dir>/<name>` when it stays inside `dir`; `None` when it is `dir` itself, leaves it, or is
-/// absolute. The test is the TS one, resolve plus relative: the relative text must not be empty and must
-/// not start with `..` (which also refuses a file whose own name starts with two dots).
+/// absolute. The test is resolve plus relative, comparing path segments as `remote.rs`
+/// `contained_dest` does: the relative path must have at least one segment and every segment must be
+/// a plain name (no `..`, `.`, root or prefix). Unlike `contained_dest` it keeps a nested name, as the
+/// TS did. A file whose name only begins with two dots is inside and is read: since quick 261204-5kv
+/// this departs from the TS text rule (golden delta `two-dot-name-is-inside-the-layer`).
 fn contained(dir: &Path, name: &str) -> Option<PathBuf> {
     let base = normalize(dir);
     let full = normalize(&base.join(name));
     let rest = full.strip_prefix(&base).ok()?;
-    let relative: Vec<String> = rest
-        .components()
-        .map(|c| c.as_os_str().to_string_lossy().into_owned())
-        .collect();
-    let relative = relative.join("/");
-    if relative.is_empty() || relative.starts_with("..") {
+    let mut segments = rest.components().peekable();
+    segments.peek()?;
+    if segments.any(|c| !matches!(c, Component::Normal(_))) {
         return None;
     }
     Some(full)
 }
 
-/// Reads and parses `<dir>/<appName>-<store><suffix>`: `None` for a name that escapes `dir` (warned), a
-/// file that is absent (silent), or one that cannot be read or parsed (warned).
+/// Reads and parses `<dir>/<appName>-<store><suffix>`: `None` for a runner with no store word (silent,
+/// nothing is opened), a name that escapes `dir` (warned), a file that is absent (silent), or one that
+/// cannot be read or parsed (warned).
 fn read_within(
     ctx: &KnownFixCtx,
     dir: &Path,
@@ -149,7 +147,8 @@ fn read_within(
     suffix: &str,
     layer: FixLayer,
 ) -> Option<JsValue> {
-    let name = format!("{app_name}-{}{suffix}", file_store_word(runner));
+    let store = store_suffix(runner)?;
+    let name = format!("{app_name}-{store}{suffix}");
     let Some(fix_path) = contained(dir, &name) else {
         warn(
             ctx,
@@ -404,13 +403,13 @@ pub fn read_known_fix_profile(
 /// first, then tier 2; the remote layer never counts. The launch notice comes from the winning tier-1
 /// file only, trimmed. A tier-1 file that carries only routing keys (`macArch`, `drm`) does not count:
 /// it shadows the lower layer's tier-1 file whole-file, so the probe goes on to the tier-2 profiles.
-/// `sideload` has no store word, so it answers `None`.
+/// A runner with no store word (`sideload`) answers `None`: the guard lives in `read_within`, which
+/// serves all four readers.
 pub fn read_gamelib_fix_status(
     ctx: &KnownFixCtx,
     app_name: &str,
     runner: Runner,
 ) -> Option<GamelibFixStatus> {
-    store_suffix(runner)?;
     for (layer, dir) in local_layers(ctx) {
         let Some(parsed) = read_within(ctx, dir, app_name, runner, TIER1_FILE_SUFFIX, layer) else {
             continue;
@@ -584,8 +583,16 @@ mod tests {
                 "{name}"
             );
         }
+        // Since quick 261204-5kv a name is compared by segment. On POSIX `..\x` is one plain segment
+        // that only begins with two dots, so it stays inside every layer (nothing is seeded there: None,
+        // no warning); on Windows the backslash is a separator and it traverses (merged in 90.2-28).
+        let traversing = if cfg!(windows) { 5 } else { 4 };
         let lines = rig.log.lines();
-        assert_eq!(lines.len(), 5 * 3, "one warning per layer per name");
+        assert_eq!(
+            lines.len(),
+            traversing * 3,
+            "one warning per layer per traversing name"
+        );
         for (level, line) in &lines {
             assert_eq!(*level, "warn");
             assert!(
@@ -604,13 +611,79 @@ mod tests {
         assert_eq!(got.title, Some(json!("inside")));
     }
 
+    /// Quick 261204-5kv: the fetcher writes `<fixes>/..dots-gog.json` (quick 261129-cn2), so a layer
+    /// file whose name only begins with two dots is inside the layer and is read. The unseeded `..y` is
+    /// the host-independent form of the POSIX traversal-backslash leg: every reader answers None and
+    /// nothing is warned.
     #[test]
-    fn the_sideload_runner_reads_the_undefined_store_file_as_the_ts_does() {
+    fn a_file_name_that_merely_starts_with_two_dots_is_read_and_a_traversal_still_warns() {
         let rig = Rig::new();
-        rig.seed(&rig.local("app1-undefined.json"), r#"{"title":"sideload"}"#);
+        rig.seed(&rig.local("..x-gog.json"), r#"{"title":"dots"}"#);
+        let got = read_known_fixes(&rig.ctx, "..x", Runner::Gog).unwrap();
+        assert_eq!(got.title, Some(json!("dots")));
+        assert!(rig.log.lines().is_empty(), "{:?}", rig.log.lines());
+
+        assert_eq!(read_known_fixes(&rig.ctx, "..y", Runner::Gog), None);
+        assert_eq!(
+            read_known_fixes_with_layer(&rig.ctx, "..y", Runner::Gog),
+            None
+        );
+        assert_eq!(read_known_fix_profile(&rig.ctx, "..y", Runner::Gog), None);
+        assert_eq!(read_gamelib_fix_status(&rig.ctx, "..y", Runner::Gog), None);
+        assert!(rig.log.lines().is_empty(), "{:?}", rig.log.lines());
+
+        // Control: a real `..` segment still leaves the layer and is warned.
+        assert_eq!(read_known_fixes(&rig.ctx, "../x", Runner::Gog), None);
+        let lines = rig.log.lines();
+        assert!(!lines.is_empty());
+        for (_, line) in &lines {
+            assert!(
+                line.contains("resolved outside the known-fixes directory"),
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_runner_with_no_store_word_has_no_fix_file_and_every_reader_answers_none() {
+        let rig = Rig::new();
+        // The stray `-undefined` files the TS used to read, in every layer; the local tier-1 copy is
+        // malformed, so a read of it would log a warning.
+        rig.seed(&rig.local("app1-undefined.json"), "{ not json");
+        rig.seed(&rig.bundled("app1-undefined.json"), r#"{"title":"b"}"#);
+        rig.seed(
+            &rig.bundled("app1-undefined.profile.json"),
+            r#"{"title":"p"}"#,
+        );
+        rig.seed(&rig.remote("app1-undefined.json"), r#"{"title":"r"}"#);
         rig.seed(&rig.local("app1-sideload.json"), r#"{"title":"wrong"}"#);
-        let got = read_known_fixes(&rig.ctx, "app1", Runner::Sideload).unwrap();
-        assert_eq!(got.title, Some(json!("sideload")));
+        assert_eq!(read_known_fixes(&rig.ctx, "app1", Runner::Sideload), None);
+        assert_eq!(
+            read_known_fixes_with_layer(&rig.ctx, "app1", Runner::Sideload),
+            None
+        );
+        assert_eq!(
+            read_known_fix_profile(&rig.ctx, "app1", Runner::Sideload),
+            None
+        );
+        assert_eq!(
+            read_gamelib_fix_status(&rig.ctx, "app1", Runner::Sideload),
+            None
+        );
+        // No name is built, so a traversing one has nothing to contain and nothing to warn about.
+        assert_eq!(
+            read_known_fixes(&rig.ctx, "../escape", Runner::Sideload),
+            None
+        );
+        assert!(
+            rig.log.lines().is_empty(),
+            "nothing was opened, so nothing is logged: {:?}",
+            rig.log.lines()
+        );
+        // Control: the same rig reads a file for a runner that has a store word.
+        rig.seed(&rig.bundled("app1-gog.json"), r#"{"title":"gog"}"#);
+        let got = read_known_fixes(&rig.ctx, "app1", Runner::Gog).unwrap();
+        assert_eq!(got.title, Some(json!("gog")));
     }
 
     #[test]
@@ -726,9 +799,19 @@ mod tests {
         );
         assert_eq!(contained(Path::new("/d"), ""), None);
         assert_eq!(contained(Path::new("/d"), "."), None);
+        assert_eq!(contained(Path::new("/d"), ".."), None);
         assert_eq!(contained(Path::new("/d"), "../e/x.json"), None);
-        assert_eq!(contained(Path::new("/d"), "..x.json"), None);
+        // A file whose own name begins with two dots is inside (quick 261204-5kv).
+        assert_eq!(
+            contained(Path::new("/d"), "..x.json"),
+            Some(PathBuf::from("/d/..x.json"))
+        );
         assert_eq!(contained(Path::new("/d"), "/e/x.json"), None);
+        // A nested name stays accepted, as the TS accepted it.
+        assert_eq!(
+            contained(Path::new("/d"), "a/b.json"),
+            Some(PathBuf::from("/d/a/b.json"))
+        );
     }
 
     #[test]

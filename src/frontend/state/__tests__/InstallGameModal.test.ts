@@ -430,9 +430,22 @@ describe('Group U: D-UAT-15 client-setup precedence', () => {
   it('U5: D-UAT-15 library-missing + an error verdict is not a setup precondition -> degrade dialog opens', async () => {
     armMissingLibrary()
     steamClientSetupRecheckMock.mockResolvedValue({
-      status: 'needs-install',
+      status: 'invalid-app-id',
       ready: false,
       error: 'Invalid appId: "x"'
+    })
+    await startSteamQuickInstall('570', makeGameInfo())
+
+    const state = useInstallGameModal.getState()
+    expect(state.isOpen).toBe(true)
+    expect(state.steamDegrade?.reason).toBe('library-missing')
+  })
+
+  it('U5b (261204-vzf): library-missing + an invalid-app-id verdict with no error is not a setup precondition -> degrade dialog opens', async () => {
+    armMissingLibrary()
+    steamClientSetupRecheckMock.mockResolvedValue({
+      status: 'invalid-app-id',
+      ready: false
     })
     await startSteamQuickInstall('570', makeGameInfo())
 

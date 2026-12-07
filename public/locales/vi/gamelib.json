@@ -476,10 +476,7 @@
                 "label": "Thay vào đó, hãy dùng client Steam Windows"
             },
             "knownBad": {
-                "doesNotRun": "không chạy qua cầu nối",
-                "drmWrapped": "được bảo vệ bằng DRM bên dưới API của Steam",
-                "p2pRequired": "cần chế độ nhiều người chơi ngang hàng (peer-to-peer)",
-                "win64Only": "chỉ 64-bit"
+                "drmWrapped": "được bảo vệ bằng DRM bên dưới API của Steam"
             },
             "limited": {
                 "body": "Thành tựu và lưu trữ đám mây không đồng bộ cho trò chơi này qua cầu nối.",

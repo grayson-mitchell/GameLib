@@ -37,26 +37,11 @@ import type { Readable, Writable } from 'node:stream'
 import { randomUUID } from 'node:crypto'
 import {
   OPEN_EXTERNAL,
-  RUST_DEPOT_FINALIZE,
-  RUST_DEPOT_JOB_RUN,
-  RUST_STEAMCM_SESSION_ACQUIRE,
-  RUST_STEAMCM_SESSION_ENSURE_CONNECTED,
-  RUST_STEAMCM_SESSION_SHUTDOWN,
-  RUST_STEAMCM_LICENSES,
-  RUST_STEAMCM_MAC_OWNED_APPS,
   RUST_STEAMCM_PRODUCT_INFO,
   RUST_STEAMCM_DEPOT_KEY,
   RUST_STEAMCM_MANIFEST_REQUEST_CODE,
   RUST_STEAMCM_CONTENT_SERVERS,
-  RUST_STEAMCM_OWNED_APPS,
-  RUST_STEAMCM_PERSONAS,
-  RUST_STEAMCM_REDEEM_KEY,
-  RUST_STEAMCM_REFRESH,
   RUST_STEAMCM_ANON_PRODUCT_INFO,
-  RUST_STEAMCM_SIGNIN_QR_START,
-  RUST_STEAMCM_SIGNIN_CREDENTIALS_START,
-  RUST_STEAMCM_SIGNIN_GUARD_SUBMIT,
-  RUST_STEAMCM_WRAP_RESTORE_IF_OWED,
   RUST_SAFETY_REMOVE_TREE,
   RUST_WINE_DISCOVER_ALTERNATIVES,
   RUST_WINE_RELEASES_INFO_READY,
@@ -90,11 +75,37 @@ import {
   RUST_LAUNCH_FLIGHT_WAIT,
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_UPDATE,
+  RUST_LAUNCH_WINDOW_RAISE,
   RUST_LAUNCH_VERIFY_WINE_PREFIX,
   RUST_DIALOG_MESSAGE,
   RUST_DIALOG_OPEN,
   RUST_DIALOG_SAVE,
   RUST_INVOKE_CHANNELS,
+  RUST_STEAMSVC_REFRESH,
+  RUST_STEAMSVC_SESSION_ACQUIRE,
+  RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
+  RUST_STEAMINSTALL_DETECT_UPDATES,
+  RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
+  RUST_STEAMLAUNCH_ENRICH,
+  RUST_STEAMLAUNCH_INSTALL,
+  RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
+  RUST_STEAMLAUNCH_PLAY,
+  RUST_STEAMLAUNCH_ROUTE,
+  RUST_STEAMLAUNCH_UNINSTALL,
+  RUST_STEAMLAUNCH_UPDATE,
+  RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
+  RUST_STEAMINSTALL_ESTIMATE_UPDATE,
+  RUST_STEAMINSTALL_HANDOFF,
+  RUST_STEAMINSTALL_HELPER_REQUEST,
+  RUST_STEAMINSTALL_INSTALL,
+  RUST_STEAMINSTALL_PRESCREEN,
+  RUST_STEAMINSTALL_RESUME,
+  RUST_STEAMINSTALL_SELECT_FILES,
+  RUST_STEAMINSTALL_SHARED_REDIST,
+  RUST_STEAMINSTALL_UNINSTALL_NATIVE,
+  RUST_STEAMINSTALL_UPDATE_NATIVE,
+  RUST_STEAMINSTALL_VALIDATE,
+  RUST_STEAMINSTALL_VERIFY,
   UNPORTED_CHANNEL_MARKER,
   IPC_INVALID_ARGS,
   formatIpcInvalidArgsError,
@@ -157,12 +168,10 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * person in front of it deliberates, so no wall-clock value is ever correct for them.
  *
  * Second membership rule (Phase 73, D-06/D-08): a long machine job whose completion is
- * outcome-driven rather than clock-driven. `depot_job_run` streams a whole game install and
- * resolves with its Outcome whenever the job ends, which can be hours. The shell cancels every
- * depot job when the sidecar's stdout ends, so an unanswered entry cannot outlive its owner.
- * The entry holds no timer, so it is not an event-loop handle and cannot delay sidecar exit.
- * `depot_finalize` (Phase 75, D-03) joins for the same reason as the job's own finalize: it walks the
- * whole install tree to measure SizeOnDisk, which scales with the game, not with a clock.
+ * outcome-driven rather than clock-driven. The entry holds no timer, so it is not an event-loop
+ * handle and cannot delay sidecar exit. Its first members, the depot job and finalize channels,
+ * were retired in Phase 90.1 (90.1-27): depot jobs run in process in `gamelib-steaminstall`, and the
+ * steaminstall ops that replaced them are the thirtieth entry below.
  *
  * Third (Phase 79): the Rust CM channels. Rust bounds these (COMMAND_DEADLINE 120 s, LOGON_BOUND
  * 35 s, wrap 5 s + 15 s spacing); the generic 60 s cap would cut a reconnect short.
@@ -268,8 +277,8 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  *
  * Twenty-fifth (Phase 88.2, 88.2-17): `launch_spawn_async` runs one program to its end (an installer, an archive move) for as
  * long as it takes, as the TS `spawnAsync` it replaces did; the stream-id kill, the caller's timeout when it passes one and the
- * app shutdown end it. `launch_tracked_kill`, `launch_tracked_kill_all` and `launch_games_running` are registry lookups and
- * signals bounded by the child grace and stay bounded.
+ * app shutdown end it. `launch_tracked_kill`, `launch_tracked_kill_all`, `launch_games_running` and (quick 261204-l6w)
+ * `launch_games_list` are registry lookups and signals bounded by the child grace and stay bounded.
  *
  * Twenty-sixth (Phase 88.2, 88.2-20): `launch_ask_force_uninstall` asks the user whether to remove a game whose folder is gone from
  * the installed list, through a native dialog a person answers with no limit, and on Yes waits on the manager hooks over
@@ -286,7 +295,30 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * when the leader's flight is released because the sidecar went away (the shell answers `abandoned` to every joiner at sidecar EOF)
  * and on the shutdown token. `launch_flight_begin` and `launch_flight_end` are lookups under one lock and stay bounded.
  *
- * Twenty-ninth (Phase 91, 91-19): `legendary_install` and `legendary_update` run `legendary install` and `legendary update` to their end,
+ * Twenty-ninth (Phase 88.3, 88.3-13, WR-08 of the 88.3 review): `launch_window_raise` runs `osascript` as a Helper with no time limit of its
+ * own, by design: a first run waits on the Automation consent prompt for as long as the person takes. Its loop is bounded (at most 12 attempts
+ * 1.5 s apart and one 2.5 s settle re-raise, about 21 s without a prompt), but a prompt on the table outlasts any wall-clock value, and a 60 s
+ * cut-off there would log a failed raise while Rust carries on. The shutdown token and the raise's registrant end it, so no entry can outlive
+ * the sidecar.
+ *
+ * Thirtieth (Phase 90.1, 90.1-19, Headline 11 / A3): the long Steam install ops run a whole download, a depot verify, a
+ * Steam-side uninstall or verify (`--wait` up to six hours), a MoveApp or a redist download, as `depot_job_run` did. Each
+ * holds a Rust registrant and a shutdown watch, `steaminstall_cancel` ends it, and sidecar EOF cancels every one, so none
+ * outlives the sidecar.
+ *
+ * Thirty-first (Phase 90.2, 90.2-20): `steamlaunch_play` and `steamlaunch_launch_without_steam_once` lead or join the one
+ * Steam flight. A joiner waits for the leader's whole dispatch, which can hand the flight to the TS bridge arm for as long
+ * as a bridge launch takes, as `launch_flight_wait` does; a leader can wait out a Restart Steam now (its 30 s quit wait)
+ * and the Play gate. The TS dispatch they replace had no timeout. Each op holds a Rust registrant and runs on the current
+ * sidecar session, which sidecar EOF cancels, so none outlives the sidecar. Not dialog channels.
+ *
+ * Thirty-second (Phase 90.2 code review, CR-01): `steamlaunch_install`, `steamlaunch_update` and `steamlaunch_uninstall` run
+ * `steaminstall_install`, `steaminstall_update_native` and `steaminstall_uninstall_native` in process (a whole depot
+ * download, a native update, a Steam-side uninstall wait of up to six hours), so each is unbounded for the same reason as
+ * the install op it wraps. Under the 10-minute long ceiling a big download would reject on the TS side while Rust carried
+ * on. Each holds a Rust registrant on the current sidecar session, which sidecar EOF cancels. Not dialog channels.
+ *
+ * Thirty-third (Phase 91, 91-19): `legendary_install` and `legendary_update` run `legendary install` and `legendary update` to their end,
  * as long as the download takes (the TS `LegendaryGame.install` and `update` they replace had no timeout either). The run is observed under
  * the app name's abort id, which the TS abort registry forwards to `launch_runner_abort`; the crate's `guarded` registrant and the shutdown
  * token end it, so no entry can outlive the sidecar.
@@ -295,26 +327,11 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_DIALOG_OPEN,
   RUST_DIALOG_MESSAGE,
   RUST_DIALOG_SAVE,
-  RUST_DEPOT_JOB_RUN,
-  RUST_DEPOT_FINALIZE,
-  RUST_STEAMCM_SESSION_ACQUIRE,
-  RUST_STEAMCM_SESSION_ENSURE_CONNECTED,
-  RUST_STEAMCM_SESSION_SHUTDOWN,
-  RUST_STEAMCM_LICENSES,
-  RUST_STEAMCM_MAC_OWNED_APPS,
   RUST_STEAMCM_PRODUCT_INFO,
   RUST_STEAMCM_DEPOT_KEY,
   RUST_STEAMCM_MANIFEST_REQUEST_CODE,
   RUST_STEAMCM_CONTENT_SERVERS,
-  RUST_STEAMCM_OWNED_APPS,
-  RUST_STEAMCM_PERSONAS,
-  RUST_STEAMCM_REDEEM_KEY,
-  RUST_STEAMCM_REFRESH,
   RUST_STEAMCM_ANON_PRODUCT_INFO,
-  RUST_STEAMCM_SIGNIN_QR_START,
-  RUST_STEAMCM_SIGNIN_CREDENTIALS_START,
-  RUST_STEAMCM_SIGNIN_GUARD_SUBMIT,
-  RUST_STEAMCM_WRAP_RESTORE_IF_OWED,
   RUST_SAFETY_REMOVE_TREE,
   RUST_WINE_RELEASES_INFO_READY,
   RUST_WINE_RUN_COMMAND,
@@ -345,6 +362,22 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_LAUNCH_ASK_FORCE_UNINSTALL,
   RUST_LAUNCH_RUN,
   RUST_LAUNCH_FLIGHT_WAIT,
+  RUST_LAUNCH_WINDOW_RAISE,
+  RUST_STEAMINSTALL_INSTALL,
+  RUST_STEAMINSTALL_RESUME,
+  RUST_STEAMINSTALL_UPDATE_NATIVE,
+  RUST_STEAMINSTALL_UNINSTALL_NATIVE,
+  RUST_STEAMINSTALL_VALIDATE,
+  RUST_STEAMINSTALL_HELPER_REQUEST,
+  RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
+  RUST_STEAMINSTALL_VERIFY,
+  RUST_STEAMINSTALL_SELECT_FILES,
+  RUST_STEAMINSTALL_SHARED_REDIST,
+  RUST_STEAMLAUNCH_PLAY,
+  RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
+  RUST_STEAMLAUNCH_INSTALL,
+  RUST_STEAMLAUNCH_UNINSTALL,
+  RUST_STEAMLAUNCH_UPDATE,
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_UPDATE
 ]
@@ -359,10 +392,38 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
  * but the shell's thread, argument decode and reply frame sit outside that bound, so a lost reply would hang
  * the launch with no log line. Ten minutes comfortably exceeds the worst case in Rust (120 s plus several 15 s
  * helpers) and still ends a lost reply with a named rejection, which the settle helpers turn into a warning.
+ *
+ * Phase 90 (P-08) adds `steamsvc_session_acquire` and `steamsvc_refresh`: an acquire opens a CM logon (and may wait on a
+ * Keychain read, which the shell bounds itself) and a Refresh runs the whole library sync. Both outlast the generic cap,
+ * and neither is human-gated, so each gets the same finite ceiling instead of the generic 60 s or no bound at all.
+ *
+ * Phase 90.1 (90.1-19, Headline 11) adds the bounded Steam install ops that still outlast 60 s: the hand-off (its client
+ * gate and InstallApp request), an update-detection pass (one batched PICS read per pass), the prescreen and the update
+ * estimate (a plan and a manifest summary each) and the bridge update context. Rust bounds each; the ceiling only ends a
+ * lost reply.
+ *
+ * Phase 90.2 (90.2-20) adds the Steam route reads (the launch and install reads open an authenticated session and run the
+ * CrossOver preflight) and the direct-launch verdict (a PICS read). Rust bounds each step; the ceiling only ends a lost
+ * reply. (The install, uninstall and update routes are NOT here: they run the unbounded `steaminstall_*` ops in process, so
+ * they are unbounded; see the thirty-second note on `UNBOUNDED_RUST_CHANNELS`.)
+ *
+ * Phase 90.2 code review (WR-02) adds `steamlaunch_enrich`: the op waits for one of five metadata fetch slots (each fetch is
+ * bounded at 15 s in Rust), so a library render that asks about more than about 20 un-enriched games queues each request
+ * past the generic 60 s cap, while Rust runs on. Rust bounds each wait; the ceiling only ends a lost reply.
  */
 const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_KNOWNFIX_APPLY_REGISTRY,
-  RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV
+  RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV,
+  RUST_STEAMSVC_SESSION_ACQUIRE,
+  RUST_STEAMSVC_REFRESH,
+  RUST_STEAMINSTALL_HANDOFF,
+  RUST_STEAMINSTALL_DETECT_UPDATES,
+  RUST_STEAMINSTALL_PRESCREEN,
+  RUST_STEAMINSTALL_ESTIMATE_UPDATE,
+  RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
+  RUST_STEAMLAUNCH_ROUTE,
+  RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
+  RUST_STEAMLAUNCH_ENRICH
 ]
 
 /** The ceiling for a [`LONG_RUST_CHANNELS`] channel. */

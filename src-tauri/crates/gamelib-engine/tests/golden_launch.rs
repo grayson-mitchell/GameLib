@@ -947,7 +947,8 @@ async fn replay(case: &Value) -> Replay {
                 outcome.insert("ended".into(), json!(true));
             }
             "registry-clear" => {
-                ctx.registry.clear_engine_selection_quiet(&key);
+                // The TS registry logged no clear, so the replay of its op passes no log (261128-acl).
+                ctx.registry.clear_engine_selection_quiet(None, &key);
                 outcome.insert("cleared".into(), json!(true));
             }
             "quit" => {
@@ -986,7 +987,7 @@ async fn replay(case: &Value) -> Replay {
     let logs: Vec<Value> = log
         .lines()
         .into_iter()
-        .filter(|(_, line)| !is_probe_noise(line))
+        .filter(|(_, line)| !is_probe_noise(line) && !is_registry_clear_line(line))
         .map(|(level, line)| {
             json!({
                 "level": match level { "warn" => "WARNING", "error" => "ERROR", _ => "INFO" },
@@ -1028,6 +1029,12 @@ async fn replay(case: &Value) -> Replay {
 /// The line the engine's own probe writes per spawn, which the oracle's scripted probe never produced.
 fn is_probe_noise(line: &str) -> bool {
     line.starts_with("Engine: demo-status probe")
+}
+
+/// The line the Rust registry writes for a real clear (quick 261128-acl), which the TS oracle never
+/// produced: TS `clearEngineSelection` logged nothing, and `select` then `end` now clears a real selection.
+fn is_registry_clear_line(line: &str) -> bool {
+    line.starts_with("Engine: ") && line.contains(" selection cleared (was ")
 }
 
 /// A reply as the oracle's `summarise`: kind, key, selection and prefix.

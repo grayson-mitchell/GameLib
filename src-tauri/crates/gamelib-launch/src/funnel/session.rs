@@ -10,7 +10,8 @@
 //!
 //! A session is removed when its [`SessionGuard`] is dropped, however the launch ends. The record on disk is not
 //! removed by that: a launch cancelled by the shutdown token leaves its game running and its record in place for
-//! the next start to re-adopt; only [`SessionGuard::finish`] (the funnel ending normally) deletes it.
+//! the next start to re-adopt. Only [`SessionGuard::finish`] (the funnel ending normally) and the quit's kill of a
+//! launch that owes no after script (quick 261128-dth) delete it.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -25,10 +26,19 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// What the quit-kill does for a session at the moment the kill ended its game: record the play time and
-/// rewrite the record. Called with no sessions lock held, under the killed game's own handle lock, so it is
+/// What the quit-kill does for a session at the moment the kill ended its game: record the play time, then rewrite
+/// the record as `quitKilled` when it owes an after script or remove it when it owes none. Called with no sessions lock held, under the killed game's own handle lock, so it is
 /// finished before the run that owns the game can reap it and the funnel's tail can start.
 pub type QuitHook = Arc<dyn Fn(SessionId) + Send + Sync>;
+
+/// What the quit's kill does with a session's kept record (see [`LaunchSessions::quit_killed_record`]).
+#[derive(Debug)]
+pub enum QuitKilledRecord {
+    /// The record carries an after script: rewrite it as `quitKilled` so the next start runs the script (D-31).
+    Owed(PathBuf, Box<LaunchRecord>),
+    /// It carries none: remove it, as [`SessionGuard::finish`] would (quick 261128-dth).
+    OwesNothing(PathBuf),
+}
 
 /// One session's identity within a [`LaunchSessions`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -39,9 +49,11 @@ pub struct SessionId(pub u64);
 pub struct SessionFacts {
     pub runner: RunnerName,
     pub app_name: String,
-    /// `startPlayingDate` of the funnel: taken before any pre-launch work.
+    /// The instant of the Play, taken before any pre-launch work. `firstPlayed` and the record carry it, and no play
+    /// time counts from it (quick 261128-dtc).
     pub launch_started_at_ms: u64,
-    /// Taken right at the launch hook's call: the time the game ran from.
+    /// Taken right at the launch hook's call: the time the game ran from, and what every play-time write counts
+    /// from.
     pub start_playing_at_ms: u64,
     /// The after-script's arguments, when the game has one: they ride in the record so a crash owes the script.
     pub after_script: Option<ScriptRunArgs>,
@@ -70,6 +82,10 @@ struct Inner {
 #[derive(Default)]
 pub struct LaunchSessions {
     inner: Mutex<Inner>,
+    /// Held by every rewrite of a session's kept record from taking its snapshot to writing it, so a stale
+    /// snapshot never lands over a newer one (the keeper's offset over the quit-kill's `quitKilled`, D-31).
+    /// Always taken before the table's own lock, and never with a game handle lock held by its holder.
+    record_writes: Mutex<()>,
 }
 
 impl LaunchSessions {
@@ -166,18 +182,64 @@ impl LaunchSessions {
         Some((state.facts.record_path.clone(), record.clone()))
     }
 
-    /// Marks the record quit-killed at `killed_at_ms`, answering the path and the record to write.
-    pub fn quit_killed_record(
+    /// Moves the record's capture offset forward to `offset`, answering the path and the record to write. `None`
+    /// when no record is kept, the quit-kill has it, the record tracks no offset (`None` is not 0: the launch's
+    /// output did not go to the game's log), or `offset` is not larger than the one kept.
+    pub fn replace_capture_offset(
         &self,
         id: SessionId,
-        killed_at_ms: u64,
+        offset: u64,
     ) -> Option<(PathBuf, LaunchRecord)> {
         let mut inner = lock(&self.inner);
         let state = inner.sessions.get_mut(&id.0)?;
+        if state.quit_killed {
+            return None;
+        }
         let record = state.record.as_mut()?;
+        if !record.capture_offset.is_some_and(|kept| offset > kept) {
+            return None;
+        }
+        record.capture_offset = Some(offset);
+        Some((state.facts.record_path.clone(), record.clone()))
+    }
+
+    /// The lock every rewrite of a kept record holds from its snapshot to its write (see the field).
+    pub fn lock_record_writes(&self) -> MutexGuard<'_, ()> {
+        lock(&self.record_writes)
+    }
+
+    /// What the quit's kill does with the session's kept record at `killed_at_ms`; `None` when the session or its
+    /// record is absent.
+    ///
+    /// A record that carries an after script is marked quit-killed and answered [`QuitKilledRecord::Owed`], to be
+    /// rewritten so the next start runs the script (D-31). One that carries none is taken from the session, so
+    /// nothing rewrites it later, and answered [`QuitKilledRecord::OwesNothing`], to be removed (quick 261128-dth).
+    pub fn quit_killed_record(&self, id: SessionId, killed_at_ms: u64) -> Option<QuitKilledRecord> {
+        let mut inner = lock(&self.inner);
+        let state = inner.sessions.get_mut(&id.0)?;
+        let record = state.record.as_mut()?;
+        if record.after_script.is_none() {
+            state.record.take();
+            return Some(QuitKilledRecord::OwesNothing(
+                state.facts.record_path.clone(),
+            ));
+        }
         record.state = crate::game::record::RecordState::QuitKilled;
         record.killed_at_ms = Some(killed_at_ms);
-        Some((state.facts.record_path.clone(), record.clone()))
+        Some(QuitKilledRecord::Owed(
+            state.facts.record_path.clone(),
+            Box::new(record.clone()),
+        ))
+    }
+
+    /// Whether the quit's kill left this session's record on disk as `quitKilled`, owing its after script to the
+    /// next start (D-31). It is false before a kill, for a launch with no after script (its record was removed at
+    /// the kill, quick 261128-dth), and for a record that was never written. It answers the same before and after
+    /// the quit hook runs, so a tail may read it as soon as [`LaunchSessions::is_quit_killed`] is true.
+    pub fn owes_after_script(&self, id: SessionId) -> bool {
+        lock(&self.inner).sessions.get(&id.0).is_some_and(|s| {
+            s.quit_killed && s.record.as_ref().is_some_and(|r| r.after_script.is_some())
+        })
     }
 
     /// The quit's kill ended the game of the run `{ runner, key }` (D-31): the session is marked, so the
@@ -247,14 +309,21 @@ impl SessionGuard {
         self.sessions.is_quit_killed(self.id)
     }
 
+    /// Whether the quit's kill ended this session's game and left its record owing an after script to the next
+    /// start (D-31).
+    pub fn owes_after_script(&self) -> bool {
+        self.sessions.owes_after_script(self.id)
+    }
+
     /// The game's registry entry, once it has spawned.
     pub fn entry(&self) -> Option<EntryId> {
         self.sessions.entry(self.id)
     }
 
     /// The funnel ended this launch normally: the record is deleted (a regular-file delete of the computed
-    /// path, nothing recursive). A quit-killed session keeps its record, and so does one that is dropped
-    /// without this call (the shutdown token fired and the game was left running).
+    /// path, nothing recursive). A quit-killed session's record belongs to the kill: kept as `quitKilled` when it
+    /// owes an after script, removed at the kill when it owes none. A session dropped without this call (the
+    /// shutdown token fired and the game was left running) keeps its record too.
     pub fn finish(&self) {
         if let Some(path) = self.sessions.take_path_to_remove(self.id) {
             // A record that will not go is left for the next start, which proves it before it believes it.
@@ -299,6 +368,55 @@ mod tests {
         assert_eq!(sessions.for_run("wine", "alpha"), None);
         drop(legendary);
         assert_eq!(sessions.for_run("legendary", "alpha"), None);
+    }
+
+    fn kept_record(offset: Option<u64>) -> LaunchRecord {
+        LaunchRecord {
+            version: crate::game::record::RECORD_VERSION,
+            runner: "sideload".to_string(),
+            app_name: "alpha".to_string(),
+            pid: 4242,
+            stamp: 99,
+            pgid: 4242,
+            members: Vec::new(),
+            launch_started_at_ms: 1,
+            start_playing_at_ms: 2,
+            state: crate::game::record::RecordState::Running,
+            killed_at_ms: None,
+            after_script: None,
+            capture_offset: offset,
+        }
+    }
+
+    #[test]
+    fn a_session_rewrites_its_record_for_a_capture_offset_only_when_it_tracks_one() {
+        let sessions = Arc::new(LaunchSessions::new());
+        // No record kept.
+        let bare = sessions.begin(facts(RunnerName::Sideload, "alpha"));
+        assert!(sessions.replace_capture_offset(bare.id(), 5).is_none());
+        // A record that tracks no offset (None is not 0).
+        sessions.set_record(bare.id(), kept_record(None));
+        assert!(sessions.replace_capture_offset(bare.id(), 5).is_none());
+        // One that tracks an offset moves forward, and only forward.
+        let tracked = sessions.begin(facts(RunnerName::Sideload, "beta"));
+        sessions.set_record(tracked.id(), kept_record(Some(0)));
+        let (path, record) = sessions
+            .replace_capture_offset(tracked.id(), 5)
+            .expect("moves");
+        assert_eq!(path, PathBuf::from("/nowhere/record.json"));
+        assert_eq!(record.capture_offset, Some(5));
+        assert!(sessions.replace_capture_offset(tracked.id(), 5).is_none());
+        assert!(sessions.replace_capture_offset(tracked.id(), 4).is_none());
+        // A later member rewrite keeps the offset.
+        let member = RecordMember { pid: 1, stamp: 2 };
+        let (_, record) = sessions
+            .replace_members(tracked.id(), vec![member])
+            .expect("members");
+        assert_eq!(record.capture_offset, Some(5));
+        assert_eq!(record.members, vec![member]);
+        // The quit-kill has the record: the offset no longer moves it.
+        sessions.quit_killed("sideload", "beta");
+        assert!(sessions.replace_capture_offset(tracked.id(), 9).is_none());
     }
 
     #[test]

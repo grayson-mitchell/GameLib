@@ -1,0 +1,4 @@
+{
+  "library-post-redirect-elsewhere-on-a-fresh-id-is-rejected": "A Next-Action post runs in the app's own webview (debug humble-library-cloudflare-403) under redirect manual, and a page script reads a manual redirect as an opaque redirect with no Location. The TypeScript told the auth host from another host by that Location and read a redirect elsewhere as a stale action id (schema error 'action rejected'). Rust cannot tell them apart, so every redirected post is session expired.",
+  "reveal-redirect-elsewhere-on-a-fresh-id-is-schema-error": "A Next-Action post runs in the app's own webview (debug humble-library-cloudflare-403) under redirect manual, and a page script reads a manual redirect as an opaque redirect with no Location. The TypeScript told the auth host from another host by that Location and read a redirect elsewhere as a stale action id (schema error 'stale'). Rust cannot tell them apart, so every redirected post is session expired."
+}

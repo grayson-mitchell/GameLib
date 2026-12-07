@@ -492,6 +492,32 @@ describe('SteamClientSetup waiting dialog (D-UAT-18)', () => {
     expect(bodyText(reinvoke())).toBe(LAUNCH_ONCE)
   })
 
+  it('L6 (261204-vzf) an invalid-app-id recheck keeps the last known copy, dispatches no install and keeps polling', async () => {
+    mockRecheck.mockResolvedValue({ status: 'needs-launch', ready: false })
+    await openInstallWaiting()
+    await flush()
+    expect(bodyText(reinvoke())).toBe(LAUNCH_ONCE)
+    const callsBefore = mockRecheck.mock.calls.length
+
+    mockRecheck.mockResolvedValue({
+      status: 'invalid-app-id',
+      ready: false,
+      error: 'Invalid appId: "x"'
+    })
+    jest.advanceTimersByTime(3000)
+    await flush()
+
+    expect(mockRecheck.mock.calls.length).toBe(callsBefore + 1)
+    expect(bodyText(reinvoke())).toBe(LAUNCH_ONCE)
+    expect(mockInstallSteamGame).not.toHaveBeenCalled()
+    expect(mockClose).not.toHaveBeenCalled()
+
+    // Still polling: the next tick asks again.
+    jest.advanceTimersByTime(3000)
+    await flush()
+    expect(mockRecheck.mock.calls.length).toBe(callsBefore + 2)
+  })
+
   it('L4 a new session never inherits a status from the last one', async () => {
     mockRecheck.mockResolvedValue({ status: 'needs-launch', ready: false })
     const waiting = await openInstallWaiting()

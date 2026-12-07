@@ -1,0 +1,68 @@
+{
+  "family": "install_location",
+  "case": "install_location--target-installdir-from-acf-blank-uses-pics",
+  "tag": "refresh-during-install",
+  "platform": "linux",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/.local/share/Steam"
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      ".local/share/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/.local/share/Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"1000\"\n\t\t\"totalsize\"\t\t\"0\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n",
+      ".local/share/Steam/steamapps/appmanifest_440.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"440\"\n\t\"name\"\t\t\"Oracle Game\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"   \"\n\t\"buildid\"\t\t\"8812345\"\n\t\"InstalledDepots\"\n\t{\n\t}\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "resolveSteamInstallTarget",
+      "input": {
+        "appId": "440",
+        "args": {},
+        "openSession": null
+      },
+      "result": {
+        "targetSteamappsDir": "<HOME>/.local/share/Steam/steamapps",
+        "installdir": "Team Fortress 2"
+      },
+      "rust": [
+        {
+          "channel": "steamcm_anon_product_info",
+          "args": [
+            {
+              "apps": [
+                440
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "440": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "Team Fortress 2"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

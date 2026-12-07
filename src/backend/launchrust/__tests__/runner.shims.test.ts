@@ -9,6 +9,7 @@ import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import { sidecarInternalSendArgs } from 'common/types/ipc/sidecarInternal'
 import {
   RUST_LAUNCH_ASK_FORCE_UNINSTALL,
+  RUST_LAUNCH_GAMES_LIST,
   RUST_LAUNCH_GAMES_RUNNING,
   RUST_LAUNCH_RUNNER_ABORT,
   RUST_LAUNCH_RUNNER_CALL,
@@ -30,6 +31,7 @@ import {
   runnerAbort,
   runnerCall,
   runnerKill,
+  gamesList,
   gamesRunning,
   spawnAsyncRun,
   trackedKill,
@@ -541,11 +543,26 @@ describe('spawnAsyncRun, trackedKill, trackedKillAll and gamesRunning (88.2-17)'
     }
   })
 
+  it('gamesList sends no argument and resolves what Rust answered, unchanged (quick 261204-l6w)', async () => {
+    const reply = [{ runner: 'gog', key: 'g1' }]
+    const listed = fakeTransport(reply)
+    expect(await gamesList(listed)).toBe(reply)
+    expect(listed.calls).toEqual([[RUST_LAUNCH_GAMES_LIST, []]])
+    expect(RUST_LAUNCH_GAMES_LIST).toBe('launch_games_list')
+
+    const schema = rustInvokeArgs[RUST_LAUNCH_GAMES_LIST]
+    expect(() => schema.parse([])).not.toThrow()
+    for (const bad of [[{}], [null], ['x'], [1, 2], [[]]]) {
+      expect(() => schema.parse(bad)).toThrow()
+    }
+  })
+
   it('a rejected registry call rejects the caller, with no fallback', async () => {
     const down = fakeTransport(new Error('launch_games_running:not-ready'))
     await expect(gamesRunning(down)).rejects.toThrow('not-ready')
     await expect(trackedKillAll(down)).rejects.toThrow('not-ready')
-    expect(down.calls).toHaveLength(2)
+    await expect(gamesList(down)).rejects.toThrow('not-ready')
+    expect(down.calls).toHaveLength(3)
   })
 })
 

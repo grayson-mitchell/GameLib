@@ -535,12 +535,16 @@ describe('probeSteamQuickInstallTarget client cause (quick 261102-pgy)', () => {
       jest.fn().mockResolvedValue({ status: 'ready', ready: true })
     ],
     [
-      'a recheck carrying an error',
+      'an invalid-app-id recheck (a non-numeric appId)',
       jest.fn().mockResolvedValue({
-        status: 'needs-install',
+        status: 'invalid-app-id',
         ready: false,
-        error: 'Invalid appId'
+        error: 'Invalid appId: "x"'
       })
+    ],
+    [
+      'an invalid-app-id recheck with no error',
+      jest.fn().mockResolvedValue({ status: 'invalid-app-id', ready: false })
     ],
     ['a rejected recheck', jest.fn().mockRejectedValue(new Error('ipc failed'))]
   ])(

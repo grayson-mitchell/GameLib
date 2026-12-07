@@ -14,7 +14,7 @@ import type { AppPaths } from '../process/context'
 import { createStoreRegistry } from '../stores/storeRegistry'
 import { createKvsStores } from '../constants/key_value_stores'
 import { createDownloadManagerStores } from '../downloadmanager/stores'
-import { createHumbleStores } from '../humble/stores'
+import { createHumbleStores } from '../stores/humbleConfigStore'
 import { createMacArchStores } from '../macArch/stores'
 import { createRunsForMeStores } from '../runsForMe/stores'
 import { createGogStores } from '../storeManagers/gog/stores'
@@ -44,10 +44,8 @@ import { createTestSteamInstallRuntime } from './testSteamInstallRuntime'
 import { createTestSignInProbe } from './testSignInProbe'
 import { createTestSteamSession } from './testSteamSession'
 import { createTestAnonymousClient } from './testAnonymousClient'
-import { createTestTokenStoreSlot } from './testTokenStore'
 import { createTestSteamBottle } from './testSteamBottle'
 import { createInertTestSteamUser } from './testSteamUser'
-import { createTestHumbleServices } from './testHumble'
 import { createLoginWindowSeamSlot } from '../login/loginWindowSeam'
 import { createTestBridgeHelpers } from './testBridgeHelpers'
 import { createTestAppPaths } from './testAppPaths'
@@ -215,7 +213,7 @@ export function createTestServices(
   const signInProbe =
     overrides.signInProbe ?? createTestSignInProbe({ ipc: host.ipc })
   const steamUser = overrides.steamUser ?? createInertTestSteamUser()
-  // One seam slot per services bundle, shared with the Humble services this bundle builds (94-04).
+  // One seam slot per services bundle (94-04).
   const loginWindowSeam =
     overrides.loginWindowSeam ?? createLoginWindowSeamSlot()
   return {
@@ -262,21 +260,12 @@ export function createTestServices(
     windowRaiser: overrides.windowRaiser ?? createTestWindowRaiser(),
     signInProbe,
     steamSession: overrides.steamSession ?? createTestSteamSession(),
-    tokenStore: overrides.tokenStore ?? createTestTokenStoreSlot(),
     anonymousClient: overrides.anonymousClient ?? createTestAnonymousClient(),
     bridgeHelpers: overrides.bridgeHelpers ?? createTestBridgeHelpers(),
     steamBottle:
       overrides.steamBottle ?? createTestSteamBottle({ stores, config }),
     steamUser,
-    loginWindowSeam,
-    humble:
-      overrides.humble ??
-      createTestHumbleServices({
-        stores,
-        steamUser,
-        signInOutcomes: signInProbe.outcomes,
-        loginWindowSeam
-      })
+    loginWindowSeam
   }
 }
 
@@ -299,7 +288,6 @@ function createTestSteamProcesses(
   overrides: Partial<ManagerDeps['steamProcesses']> = {}
 ): ManagerDeps['steamProcesses'] {
   return {
-    macSteam: overrides.macSteam ?? createInertSteamProcesses().macSteam,
     drm: unscriptedMembers<ManagerDeps['steamProcesses']['drm']>(
       'steam drm',
       overrides.drm ?? {}
@@ -316,10 +304,6 @@ export function createInertSteamProcesses(
   overrides: Partial<ManagerDeps['steamProcesses']> = {}
 ): ManagerDeps['steamProcesses'] {
   return {
-    macSteam: overrides.macSteam ?? {
-      isSteamRunning: () => Promise.resolve(false),
-      openUrlDetached: () => undefined
-    },
     drm:
       overrides.drm ??
       unscriptedMembers<ManagerDeps['steamProcesses']['drm']>('steam drm', {})
@@ -384,7 +368,6 @@ export function createTestManagerDeps(
     windowRaiser: overrides.windowRaiser ?? createTestWindowRaiser(),
     signIn: overrides.signIn ?? createTestSignInProbe(),
     steamSession: overrides.steamSession ?? createTestSteamSession(),
-    tokenStore: overrides.tokenStore ?? createTestTokenStoreSlot(),
     anonymousClient: overrides.anonymousClient ?? createTestAnonymousClient(),
     bridgeHelpers: overrides.bridgeHelpers ?? createTestBridgeHelpers(),
     steamBottle:

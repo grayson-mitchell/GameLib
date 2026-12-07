@@ -1,6 +1,6 @@
 /**
  * Phase 73 D-15 deletion gate: Steam depot downloads run only in Rust
- * (crates/gamelib-depot, driven through depotRust/). Fails if a deleted TS
+ * (crates/gamelib-depot, driven by gamelib-steaminstall since 90.1; depotRust/ is deleted). Fails if a deleted TS
  * pipeline module, the decompress worker, the lzma-native packaging or the
  * retired GAMELIB_DEPOT_PIPELINE flag comes back -- and, just as loudly, if the
  * two codec packages steam-user still requires at import go missing.
@@ -64,7 +64,17 @@ const DELETED = [
   // generated resolved-paths file.
   'src/common/typedefs/lzma-native.d.ts',
   'meta/__tests__/esbuildWorkerBundleShared.test.ts',
-  `${STEAM}/depot/lzmaNativeResolvedPaths.generated.cjs`
+  `${STEAM}/depot/lzmaNativeResolvedPaths.generated.cjs`,
+  // 90.1-26 (D-08): the rest of the TS depot orchestration; selection, appinfo ordering,
+  // content-server discovery and the job driver are Rust's (gamelib-steaminstall).
+  `${STEAM}/depot`,
+  `${STEAM}/depotRust`,
+  // 2026-12-04 (Phase 90.1, 90.1-26/27): the three files this gate KEPT until 90.1 are named here
+  // too, moved from KEPT: selection, appinfo ordering and content-server discovery run in
+  // gamelib-steaminstall, and steamInstallPortComplete.test.ts pins the rest of 90.1's deletions.
+  `${STEAM}/depot/select.ts`,
+  `${STEAM}/depot/appinfoOrder.ts`,
+  `${STEAM}/depot/contentServers.ts`
 ]
 
 const FORBIDDEN = [
@@ -77,14 +87,9 @@ const FORBIDDEN = [
   'getRawManifest'
 ]
 
-// Modules the TS side still owns after the port: depot selection, appinfo
-// ordering and content-server discovery feed the Rust job.
-const KEPT = [
-  `${STEAM}/depot/select.ts`,
-  `${STEAM}/depot/appinfoOrder.ts`,
-  `${STEAM}/depot/contentServers.ts`,
-  'src-tauri/crates/gamelib-depot/tests/fixtures/expected.json'
-]
+// What must stay. The TS selection, appinfo ordering and content-server discovery were kept here
+// until 90.1-26 deleted `depot/` whole (they moved to DELETED above).
+const KEPT = ['src-tauri/crates/gamelib-depot/tests/fixtures/expected.json']
 
 // This file names every forbidden symbol by design.
 const SELF = join(__dirname, 'depotPortComplete.test.ts')

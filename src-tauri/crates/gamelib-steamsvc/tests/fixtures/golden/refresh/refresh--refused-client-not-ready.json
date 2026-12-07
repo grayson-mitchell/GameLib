@@ -1,0 +1,118 @@
+{
+  "family": "refresh",
+  "case": "refresh--refused-client-not-ready",
+  "tag": "none",
+  "platform": "linux",
+  "seed": {
+    "config": {
+      "isLoggedIn": true,
+      "__internal__": {
+        "gamelib": {
+          "schemaVersion": 1
+        }
+      },
+      "userData": {
+        "username": "synthetic-user",
+        "steamId": "76561190000000001"
+      }
+    },
+    "metadata": null,
+    "files": {
+      ".local/share/Steam/steamapps/appmanifest_10.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"10\"\n\t\"name\"\t\t\"Synthetic Game 10\"\n\t\"installdir\"\t\t\"SyntheticGame10\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"SizeOnDisk\"\t\t\"1048576\"\n\t\"buildid\"\t\t\"1001\"\n}\n",
+      ".local/share/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/.local/share/Steam\"\n\t}\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "refresh",
+      "input": {
+        "nativeSteamRoot": "<HOME>/.local/share/Steam",
+        "bottleSteamappsRoot": null,
+        "readyBridgeBottles": [],
+        "bridgeSteamappsRoots": {},
+        "nativeInstallsInFlight": [],
+        "libraryAppIds": [
+          "10"
+        ]
+      },
+      "result": {
+        "exec": null,
+        "metadata": null
+      },
+      "rust": [
+        {
+          "channel": "steamcm_session_acquire",
+          "args": [
+            {
+              "refreshToken": "fake-refresh-token-0001",
+              "reason": "user-refresh",
+              "logonId": 0
+            }
+          ],
+          "leg": "main",
+          "reject": "rustInvoke timed out"
+        },
+        {
+          "channel": "steamlib_reconcile",
+          "args": [
+            {
+              "inFlight": [],
+              "bridgeAllowlist": [
+                "220",
+                "730"
+              ],
+              "roots": {
+                "steamRoot": "<HOME>/.local/share/Steam",
+                "bottleSteamappsRoot": null,
+                "bridgeSteamappsRoot": null
+              },
+              "mode": "restoreLocal"
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "rev": 2,
+            "upserts": [],
+            "surfaced": [],
+            "flippedNative": [],
+            "complete": true,
+            "skipped": false
+          }
+        }
+      ],
+      "keyring": [
+        {
+          "op": "get",
+          "slot": "steam-refresh-token",
+          "atMs": 0,
+          "reply": "fake-refresh-token-0001"
+        }
+      ],
+      "emits": [
+        {
+          "channel": "steamSyncStatus",
+          "args": [
+            {
+              "status": "failed",
+              "reason": "client-not-ready"
+            }
+          ]
+        }
+      ],
+      "outcomes": [],
+      "config": {
+        "isLoggedIn": true,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "userData": {
+          "username": "synthetic-user",
+          "steamId": "76561190000000001"
+        }
+      },
+      "atMs": 0
+    }
+  ]
+}

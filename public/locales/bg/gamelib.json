@@ -476,10 +476,7 @@
                 "label": "Използвайте вместо това клиента на Steam за Windows"
             },
             "knownBad": {
-                "doesNotRun": "не работи през моста",
-                "drmWrapped": "защитена с DRM под API на Steam",
-                "p2pRequired": "изисква мултиплейър от тип peer-to-peer",
-                "win64Only": "само 64-битова"
+                "drmWrapped": "защитена с DRM под API на Steam"
             },
             "limited": {
                 "body": "Постиженията и облачните запазвания не се синхронизират за тази игра чрез моста.",

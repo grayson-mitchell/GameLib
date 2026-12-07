@@ -1,0 +1,54 @@
+{
+  "family": "update_route",
+  "case": "update--non-numeric-app",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "settings": {
+        "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {},
+    "metadata": {},
+    "bridge": {}
+  },
+  "steps": [
+    {
+      "op": "update",
+      "input": {
+        "appId": "not-numeric"
+      },
+      "result": {
+        "answer": {
+          "status": "error",
+          "error": "gamelib:steam.update.notBridgeOrNative"
+        },
+        "terminal": null
+      },
+      "rust": [
+        {
+          "channel": "steamsvc_note_auth_trigger",
+          "args": [
+            {
+              "trigger": "user-install"
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

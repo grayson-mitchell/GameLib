@@ -16,12 +16,8 @@
 //! recorded on Windows records a file name Windows cannot create); the wiki answers the case's scripted
 //! value.
 //!
-//! Three recorded differences are asserted exactly rather than skipped (`ESCAPED_TITLE`, `NOT_A_DATE`,
-//! `DATA_URL`):
+//! Two recorded differences are asserted exactly rather than skipped (`NOT_A_DATE`, `DATA_URL`):
 //!
-//! - `add-title-unicode-quotes`: the TS oracle replaced `i18next.t` with a renderer that does not
-//!   HTML-escape `{{game}}`; the real i18next does, and `Catalog::t` does, so the notification text carries
-//!   `&#39;` and `&quot;` for the title's quotes. The dialog (`escapeValue: false`) is unescaped, as recorded.
 //! - `add-lastplayed-not-a-date`: the TS sent `LastPlayTime: null` (a `NaN` date) and the real write would
 //!   have failed; the port sends now.
 //! - `add-art-data-url-square`: the TS oracle's `createFromDataURL` was a double that wrote `jpeg:90`; the
@@ -41,6 +37,18 @@
 //! through one substitution in the TS's own `LaunchOptions` bytes: Add to Steam now percent-encodes the app
 //! name and runner inside the quoted launch URL. The TS oracle that recorded the steam goldens was deleted in
 //! 94-24, so the case is never re-recorded and the delta is its record.
+//!
+//! `escaping-per-surface` (quick 261204-7je) is the one named, slice-wide entry in `deltas.json`; it is not a
+//! case id, and only case-id lookups read the other entries (`with_launch_options_delta` and the removal
+//! count), so neither sees it. Text is escaped per surface. The Add to Steam error dialog is an `ERROR` frame
+//! that MessageBoxModal's `decodeHTML` decodes, so the port escapes `{{game}}` and `{{error}}` where the TS
+//! passed `escapeValue: false`: the replay decodes the port's message, compares it with the recording, and
+//! checks every escapable character in it was escaped exactly once. Seven add goldens hold one (six on
+//! Windows, where `add-only-0-and-ac`'s only ones, its path separators, are `\`), and the replay asserts
+//! exactly which. The notifications are plain text, so the port places `{{game}}` unescaped: that is
+//! the text the TS oracle recorded (its renderer did not escape), so every notification, the escaping title of
+//! `add-title-unicode-quotes` included, compares as recorded. The TS oracle was deleted in 94-24, so no case
+//! file is re-recorded and the delta is its record.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -831,8 +839,21 @@ fn html_escape(text: &str) -> String {
         .replace('/', "&#x2F;")
 }
 
-/// Cases whose recorded notification differs from the port's by the HTML escape of the title.
-const ESCAPED_TITLE: &[&str] = &["add-title-unicode-quotes"];
+/// The exact inverse of [`html_escape`]. `&amp;` is replaced last, so an escaped `&amp;lt;` comes back as
+/// `&lt;`, not `<`.
+fn html_unescape(text: &str) -> String {
+    text.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&#x2F;", "/")
+        .replace("&amp;", "&")
+}
+
+/// The steam slice's one named, slice-wide entry in `deltas.json` (not a case id): text is escaped per
+/// surface (quick 261204-7je).
+const ESCAPING_DELTA: &str = "escaping-per-surface";
+
 const NOT_A_DATE: &[&str] = &["add-lastplayed-not-a-date"];
 const DATA_URL: &[&str] = &["add-art-data-url-square"];
 
@@ -857,12 +878,14 @@ fn recorded_text(golden: &Value, key: &str) -> String {
         .to_string()
 }
 
-/// Replays one add, is-added or remove case and compares everything the golden recorded.
-async fn replay_case(id: &str, golden: &Value) {
-    replay_arm(id, golden, Arm::Recorded).await;
+/// Replays one add, is-added or remove case and compares everything the golden recorded. `true` when the
+/// case's dialog differs from the recording by the `escaping-per-surface` delta.
+async fn replay_case(id: &str, golden: &Value) -> bool {
+    replay_arm(id, golden, Arm::Recorded).await
 }
 
-async fn replay_arm(id: &str, golden: &Value, arm: Arm) {
+/// `true` when the port's dialog text was escaped where the TS recorded it raw (`escaping-per-surface`).
+async fn replay_arm(id: &str, golden: &Value, arm: Arm) -> bool {
     let golden = &with_launch_options_delta(id, golden);
     let run = build_with(golden, arm == Arm::Proven);
     let steam_before = tree_of(&run.profile.steam());
@@ -945,7 +968,6 @@ async fn replay_arm(id: &str, golden: &Value, arm: Arm) {
     let notified = run.ui.notices();
     let want_notices: Vec<(String, String)> = if arm == Arm::Refused {
         // The corrupt notice, as `remove-apply-throws` recorded its text, for this title.
-        assert_eq!(html_escape(title), title, "{id}: the title is not escaped");
         let throws = template("remove-apply-throws");
         vec![(
             recorded_text(&throws, "notify.finished.remove.steam.title"),
@@ -958,15 +980,10 @@ async fn replay_arm(id: &str, golden: &Value, arm: Arm) {
             .expect("notifications")
             .iter()
             .map(|n| {
-                let body = n["body"].as_str().expect("body");
-                let body = if ESCAPED_TITLE.contains(&id) {
-                    assert_ne!(html_escape(title), title, "{id}: a title that escapes");
-                    body.replacen(title, &html_escape(title), 1)
-                } else {
-                    assert_eq!(html_escape(title), title, "{id}: the title is not escaped");
-                    body.to_string()
-                };
-                (n["title"].as_str().expect("title").to_string(), body)
+                (
+                    n["title"].as_str().expect("title").to_string(),
+                    n["body"].as_str().expect("body").to_string(),
+                )
             })
             .collect()
     };
@@ -983,9 +1000,31 @@ async fn replay_arm(id: &str, golden: &Value, arm: Arm) {
             (text(1), portable(&profile.fill(&text(2))), text(3))
         })
         .collect();
+    if !want_dialogs.is_empty() {
+        // Soundness of the escaped-once check below: the recorded template holds no escapable character, so
+        // every one in the port's message came from a value.
+        let template = recorded_text(golden, "box.error.add.steam.body");
+        assert_eq!(
+            html_escape(&template),
+            template,
+            "{id}: the dialog template holds no escapable character"
+        );
+    }
+    // The ERROR frame is decoded by the renderer (`escaping-per-surface`): decode the port's message, check it
+    // was escaped exactly once, and compare the decoded text with the recording.
+    let mut escaped = false;
     let dialogs: Vec<(String, String, String)> = dialogs
         .into_iter()
-        .map(|(t, m, k)| (t, portable(&m), k))
+        .map(|(t, m, k)| {
+            let decoded = html_unescape(&m);
+            assert_eq!(
+                html_escape(&decoded),
+                m,
+                "{id}: the dialog text is escaped exactly once"
+            );
+            escaped |= decoded != m;
+            (t, portable(&decoded), k)
+        })
         .collect();
     assert_eq!(dialogs, want_dialogs, "{id}: the dialogs");
 
@@ -1032,6 +1071,7 @@ async fn replay_arm(id: &str, golden: &Value, arm: Arm) {
         golden_tree(&golden["tree"]["icons"]),
         "{id}: the icon folder after the call"
     );
+    escaped
 }
 
 #[test]
@@ -1068,10 +1108,47 @@ async fn every_add_to_steam_golden_replays() {
     let manifest_adds = cases.keys().filter(|id| id.starts_with("add-")).count();
     assert_eq!(adds.len(), manifest_adds);
     assert!(adds.len() >= 50, "the add goldens: {}", adds.len());
+    let reason = deltas().remove(ESCAPING_DELTA).unwrap_or_default();
+    assert!(
+        !reason.trim().is_empty(),
+        "deltas.json holds a reason for {ESCAPING_DELTA}"
+    );
+    let mut changed: Vec<String> = Vec::new();
+    let mut plain_text_exercised = false;
     for (id, golden) in &adds {
-        replay_case(id, golden).await;
+        if replay_case(id, golden).await {
+            changed.push(id.to_string());
+        }
+        let title = golden["input"]["title"].as_str().expect("title");
+        let notified = golden["notifications"]
+            .as_array()
+            .is_some_and(|n| !n.is_empty());
+        plain_text_exercised |= notified && html_escape(title) != title;
     }
-    println!("steam add: {} replayed", adds.len());
+    changed.sort();
+    let mut want = vec![
+        "add-invalid-garbage-file",
+        "add-invalid-missing-appname",
+        "add-invalid-missing-exe",
+        "add-invalid-missing-launchoptions",
+        "add-invalid-truncated-file",
+        "add-missing-userdata",
+    ];
+    // Its message's only escapable characters are the separators of the filled `<HOME>/Steam/userdata`,
+    // which the port writes as `\` on Windows, so there it holds none.
+    if !cfg!(windows) {
+        want.push("add-only-0-and-ac");
+    }
+    assert_eq!(changed, want, "the add goldens changed by {ESCAPING_DELTA}");
+    assert!(
+        plain_text_exercised,
+        "an add golden notifies for a title that escapes (add-title-unicode-quotes)"
+    );
+    println!(
+        "steam add: {} replayed, {} against the {ESCAPING_DELTA} delta",
+        adds.len(),
+        changed.len()
+    );
 }
 
 #[tokio::test]
@@ -1155,13 +1232,13 @@ fn the_families_cover_the_whole_manifest() {
         .map(|prefix| family(&cases, prefix).len())
         .sum();
     assert_eq!(counted, cases.len(), "a golden belongs to no family");
-    for id in ESCAPED_TITLE.iter().chain(NOT_A_DATE).chain(DATA_URL) {
+    for id in NOT_A_DATE.iter().chain(DATA_URL) {
         assert!(
             cases.contains_key(*id),
             "the delta names a case that is gone: {id}"
         );
     }
-    for id in deltas().keys() {
+    for id in deltas().keys().filter(|id| *id != ESCAPING_DELTA) {
         assert!(
             (id.starts_with("remove-") || id.starts_with("add-")) && cases.contains_key(id),
             "deltas.json names no removal or add case: {id}"
@@ -1442,8 +1519,13 @@ async fn the_steam_ops_validate_their_arguments_and_need_the_shell_seam() {
     let dialogs = run.ui.dialogs();
     assert_eq!(dialogs.len(), 1);
     assert_eq!(dialogs[0].0, "Error Adding Game to Steam");
+    // An ERROR frame, escaped for the renderer's `decodeHTML` (`escaping-per-surface`, quick 261204-7je).
     assert_eq!(
         dialogs[0].1,
+        "Adding T to Steam failed with:\n userdata does not exist. Can&#39;t add&#x2F;remove game to&#x2F;from Steam!"
+    );
+    assert_eq!(
+        html_unescape(&dialogs[0].1),
         "Adding T to Steam failed with:\n userdata does not exist. Can't add/remove game to/from Steam!"
     );
     assert_eq!(dialogs[0].2, "ERROR");

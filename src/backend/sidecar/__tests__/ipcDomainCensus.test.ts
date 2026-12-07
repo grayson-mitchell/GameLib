@@ -238,8 +238,13 @@ function ownerlessChannels(
  * `shortcutsFlowRegistration.ts` (a measured file, not a parse miss): its five invoke channels are scheduled
  * resolvers (`humbleshortcuts/shortcuts.ts`) and its hotkey channel moved to `appShellFlowRegistration.ts`. The scan
  * reads 18 `*FlowRegistration.ts` files, the same count as the on-disk listing. The declaration total is unchanged.
+ *
+ * Phase 94 Plan 29 (2026-12-07): FILES_FLOOR 18 -> 16. The drop is the deliberate deletion of
+ * `humbleFlowRegistration.ts` and `humbleLoginFlowRegistration.ts` (measured files, not a parse miss): every Humble
+ * renderer channel is a native `humble` channel (nativeChannels.json), so neither registration remains. The scan reads
+ * 16 `*FlowRegistration.ts` files, the same count as the on-disk listing. The declaration total moves 296 -> 295.
  */
-const FILES_FLOOR = 18
+const FILES_FLOOR = 16
 
 const DECLARATIONS_FLOOR = 284
 
@@ -270,7 +275,7 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
   it('(a) every channel a FlowRegistration registers is declared in its paired ipc/<domain>.ts', () => {
     const files = registrationFiles()
     assertAtOrAboveFloor('ipcDomainCensus files', files.length, FILES_FLOOR)
-    expect(files.length).toBe(18) // 22 before 84-06 deleted loggerFlowRegistration.ts, 21 before 87-36 deleted wineToolsFlowRegistration.ts, 20 before 87-53 deleted engineFlowRegistration.ts, 19 before 94-22 deleted shortcutsFlowRegistration.ts
+    expect(files.length).toBe(16) // 18 before 94-29 deleted humbleFlowRegistration.ts and humbleLoginFlowRegistration.ts, 22 before 84-06 deleted loggerFlowRegistration.ts, 21 before 87-36 deleted wineToolsFlowRegistration.ts, 20 before 87-53 deleted engineFlowRegistration.ts, 19 before 94-22 deleted shortcutsFlowRegistration.ts
     for (const f of files) {
       const domain = f.replace('FlowRegistration.ts', '')
       expect(Object.keys(domains)).toContain(domain)
@@ -358,6 +363,16 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
     // Phase 85 Plan 16 (2026-11-22): +1 NativeAsync (sidecar:store-fetch, now a native channel; it had no typed declaration before, only its sidecarInternal zod key, which is the renamed store:ts-fetch).
     // Phase 85 Plan 17 (2026-11-22): +1 NativeSync (storeSet, now a native channel; it had no typed declaration before, only its sidecarInternal zod key, which is the renamed store:ts-set).
     // Phase 85 Plan 17: +3 more (sidecar:store-set-checked NativeAsync, storeDelete and storeNew NativeSync), the same way.
+    // Debug play-here-other-device (2026-11-30): +1 Async (steamPlayHere, "Play here" on the Playing-on-another-device dialog).
+    // Phase 90.2 Plan 22 (2026-12-05): steamAdoptionStatus moved from steam.ts (SteamAsync) to native.ts (NativeAsync),
+    // net 0.
+    // Phase 90.2 Plan 22: steamAdoptionRestartNow and steamAdoptionOpenSteam (steam.ts) and isSteamBottleEligible and
+    // getSteamBridgeRoute (steamAuth.ts) moved to native.ts (NativeAsync), net 0.
+    // Phase 90.2 Plan 22: listSteamLibraryTargets, getSteamInstallAppTargets and getSteamDeleteRoute (install.ts) moved
+    // to native.ts (NativeAsync), net 0.
+    // Phase 94 Plan 29 (2026-12-07): the 17 Humble renderer channels (humble.ts HumbleSync/HumbleAsync and humbleLogin.ts
+    // HumbleLoginSync/HumbleLoginAsync, 18 declarations with the dev-only humbleRunValidation) moved to native.ts as 17
+    // (NativeAsync 15, NativeSync 2) and humbleRunValidation was deleted (D-28), net -1.
     expect(total).toBe(295)
     // Floor (Phase 67): originally measured - 6. Re-measured at 290 after quick 261115-tk8's deliberate
     // six-channel deletion and quick 261117-p38's two added channels (288 + 2), so the floor moves

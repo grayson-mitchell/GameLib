@@ -4,11 +4,10 @@
  */
 import { clipboardAsyncArgs, clipboardSyncArgs } from './clipboard'
 import { dialogAsyncArgs } from './dialog'
-import { humbleLoginAsyncArgs, humbleLoginSyncArgs } from './humbleLogin'
 import { installAsyncArgs } from './install'
 import { oauthLoginAsyncArgs } from './oauthLogin'
 import { storeEmbedAsyncArgs, storeEmbedSyncArgs } from './storeEmbed'
-import { steamAuthAsyncArgs, steamAuthSyncArgs } from './steamAuth'
+import { steamAuthAsyncArgs } from './steamAuth'
 import { runnerAuthAsyncArgs, runnerAuthSyncArgs } from './runnerAuth'
 import { wineToolsAsyncArgs, wineToolsFrontendMessagesArgs } from './wineTools'
 import { defineChannelEntries, type ChannelEntry } from './schemaTypes'
@@ -19,11 +18,7 @@ import { shortcutsAsyncArgs } from './shortcuts'
 import { runnerMiscAsyncArgs } from './runnerMisc'
 import { engineAsyncArgs, engineFrontendMessagesArgs } from './engine'
 import { loggerFrontendMessagesArgs } from './logger'
-import {
-  humbleAsyncArgs,
-  humbleFrontendMessagesArgs,
-  humbleSyncArgs
-} from './humble'
+import { humbleFrontendMessagesArgs } from './humble'
 import { enrichmentAsyncArgs } from './enrichment'
 import {
   downloadQueueAsyncArgs,
@@ -74,11 +69,8 @@ const inboundEntries = mergeChannelEntries(
   defineChannelEntries('send', runnerAuthSyncArgs),
   defineChannelEntries('invoke', runnerAuthAsyncArgs),
   defineChannelEntries('invoke', oauthLoginAsyncArgs),
-  defineChannelEntries('send', humbleLoginSyncArgs),
-  defineChannelEntries('invoke', humbleLoginAsyncArgs),
   defineChannelEntries('send', storeEmbedSyncArgs),
   defineChannelEntries('invoke', storeEmbedAsyncArgs),
-  defineChannelEntries('send', steamAuthSyncArgs),
   defineChannelEntries('invoke', steamAuthAsyncArgs),
   defineChannelEntries('send', settingsSyncArgs),
   defineChannelEntries('invoke', settingsAsyncArgs),
@@ -88,8 +80,6 @@ const inboundEntries = mergeChannelEntries(
   defineChannelEntries('invoke', shortcutsAsyncArgs),
   defineChannelEntries('invoke', runnerMiscAsyncArgs),
   defineChannelEntries('invoke', engineAsyncArgs),
-  defineChannelEntries('send', humbleSyncArgs),
-  defineChannelEntries('invoke', humbleAsyncArgs),
   defineChannelEntries('invoke', enrichmentAsyncArgs),
   defineChannelEntries('send', downloadQueueSyncArgs),
   defineChannelEntries('invoke', downloadQueueAsyncArgs),

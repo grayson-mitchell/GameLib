@@ -1,0 +1,62 @@
+{
+  "family": "enrich",
+  "case": "enrich--fetch-appid-outside-u32-refused-no-call",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "settings": {
+        "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+      },
+      "paths": {
+        "userHome": "<HOME>",
+        "localFixesPath": "<HOME>/Library/Application Support/GameLib/fixes/local"
+      }
+    },
+    "library": {
+      "4294967296": {
+        "app_name": "4294967296",
+        "art_cover": "https://oracle.invalid/4294967296/header.jpg",
+        "art_square": "",
+        "install": {},
+        "is_installed": false,
+        "title": "Oracle Game 4294967296",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {},
+    "files": {},
+    "metadata": {},
+    "bridge": {
+      "store": "enriched",
+      "hold": false,
+      "concurrentWrites": 0,
+      "applyMalformed": false
+    }
+  },
+  "steps": [
+    {
+      "op": "fetch",
+      "input": {
+        "appId": "4294967296"
+      },
+      "result": {
+        "answer": null,
+        "metadata": {},
+        "pendingFetches": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

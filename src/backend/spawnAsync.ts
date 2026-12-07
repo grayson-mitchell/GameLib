@@ -5,7 +5,9 @@
  * entry until they call the shim themselves.
  *
  * Same contract as before: it resolves `{ code, stdout, stderr, timedOut, aborted }` where stdout/stderr are the last 4 MiB of
- * each stream, raw and untrimmed (Rust keeps them, counted in bytes, not reads), rejects on a spawn error, and has NO
+ * each stream, raw and untrimmed (Rust keeps them, counted in bytes, not reads), for plain text, and less for output heavy in
+ * control bytes, quotes or backslashes, so the reply fits the sidecar's 10 MiB line (quick 261204-5kx), rejects on a spawn
+ * error, and has NO
  * timeout of its own because callers run installers, archive moves and cxbottle for hours. A caller that wants a cap passes `timeout` (milliseconds); `signal` aborts.
  *
  * - option allow-list: an option no production caller passes is a `TypeError` here, before anything is sent;

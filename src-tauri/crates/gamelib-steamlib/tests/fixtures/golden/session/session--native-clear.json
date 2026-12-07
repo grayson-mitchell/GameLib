@@ -1,0 +1,142 @@
+{
+  "tag": "none",
+  "steps": [
+    {
+      "input": {
+        "ops": [
+          {
+            "op": "inFlightSet",
+            "appId": "1000"
+          },
+          {
+            "op": "inFlightSet",
+            "appId": "2000"
+          }
+        ]
+      },
+      "flagsAtOnce": {
+        "nativeInFlight": [
+          {
+            "appId": "1000",
+            "aborted": false
+          },
+          {
+            "appId": "2000",
+            "aborted": false
+          }
+        ],
+        "isNativeInstallInFlight": {
+          "1000": true,
+          "2000": true
+        },
+        "bridgeFailedThisSession": []
+      },
+      "flagsAfter": {
+        "nativeInFlight": [
+          {
+            "appId": "1000",
+            "aborted": false
+          },
+          {
+            "appId": "2000",
+            "aborted": false
+          }
+        ],
+        "isNativeInstallInFlight": {
+          "1000": true,
+          "2000": true
+        },
+        "bridgeFailedThisSession": []
+      },
+      "events": [
+        {
+          "kind": "sent",
+          "push": 0,
+          "appId": "1000",
+          "inFlight": true
+        },
+        {
+          "kind": "settled",
+          "push": 0,
+          "appId": "1000",
+          "inFlight": true
+        },
+        {
+          "kind": "sent",
+          "push": 1,
+          "appId": "2000",
+          "inFlight": true
+        },
+        {
+          "kind": "settled",
+          "push": 1,
+          "appId": "2000",
+          "inFlight": true
+        }
+      ],
+      "rustView": {
+        "1000": true,
+        "2000": true
+      },
+      "aborts": [],
+      "warnings": []
+    },
+    {
+      "input": {
+        "ops": [
+          {
+            "op": "inFlightClear"
+          }
+        ]
+      },
+      "flagsAtOnce": {
+        "nativeInFlight": [],
+        "isNativeInstallInFlight": {
+          "1000": false,
+          "2000": false
+        },
+        "bridgeFailedThisSession": []
+      },
+      "flagsAfter": {
+        "nativeInFlight": [],
+        "isNativeInstallInFlight": {
+          "1000": false,
+          "2000": false
+        },
+        "bridgeFailedThisSession": []
+      },
+      "events": [
+        {
+          "kind": "sent",
+          "push": 2,
+          "appId": "1000",
+          "inFlight": false
+        },
+        {
+          "kind": "settled",
+          "push": 2,
+          "appId": "1000",
+          "inFlight": false
+        },
+        {
+          "kind": "sent",
+          "push": 3,
+          "appId": "2000",
+          "inFlight": false
+        },
+        {
+          "kind": "settled",
+          "push": 3,
+          "appId": "2000",
+          "inFlight": false
+        }
+      ],
+      "rustView": {
+        "1000": false,
+        "2000": false
+      },
+      "aborts": [],
+      "warnings": []
+    }
+  ]
+}

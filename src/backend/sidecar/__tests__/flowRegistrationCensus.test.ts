@@ -115,19 +115,19 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 86 Plan 10 (D-17): invoke 16 -> 14 -- `getAllGameOverrides` and
   // `getGameMetadataOverride` are native `info` channels.
   'gameDetailsFlowRegistration.ts': { invoke: 14, send: 3 },
-  // Phase 94 Plan 13 (D-16): invoke 15 -> 13 -- `humbleGetGiftedAt` and `humbleGetOwnershipOverrides` are
-  // native `humble` channels.
-  'humbleFlowRegistration.ts': { invoke: 13, send: 1 },
-  // Phase 40 Plan 03 (D-11): invoke 4 -> 3, send 2 -> 1 -- `humbleGetLoginUserAgent`
-  // (invoke-kind) and `humbleLoginNavigated` (send-kind) removed after a four-surface sweep
-  // found zero remaining callers (see 40-CHANNEL-RECENSUS.md); their only renderer caller was
-  // the deleted `<webview>`-era HumbleLoginSurface.
-  'humbleLoginFlowRegistration.ts': { invoke: 3, send: 1 },
+  // Phase 94 Plan 29 (D-16): the `humbleFlowRegistration.ts` row (invoke 13, send 1, after 94-13 made
+  // `humbleGetGiftedAt` and `humbleGetOwnershipOverrides` native) and the `humbleLoginFlowRegistration.ts` row
+  // (invoke 3, send 1) are gone -- every Humble renderer channel is a native `humble` channel, so both modules
+  // registered nothing and were deleted.
   // Phase 34.6 Plan 06 (2026-08-24): invoke 5 -> 7 -- moveInstall/importGame
   // ported byte-equivalently from main.ts (D-02); send count unchanged.
   // Phase 74 Plan 11 (2026-11-12): invoke 9 -> 10 -- getSteamUpdateInfo (STEAM-01).
   // Quick 261122-rgi: invoke 10 -> 11 -- getSteamOptInDlc.
-  'installFlowRegistration.ts': { invoke: 11, send: 0 },
+  // Phase 90.1 (90.1-20, 2026-12-04): invoke 11 -> 10 -- getSteamUpdateInfo went native (the `steaminstall` slice).
+  // Phase 90.1 (90.1-20, 2026-12-04): invoke 10 -> 9 -- getSteamOptInDlc went native (the same slice).
+  // Phase 90.2 (90.2-22, 2026-12-05): invoke 9 -> 6 -- listSteamLibraryTargets, getSteamInstallAppTargets and
+  // getSteamDeleteRoute went native (the `steamlaunch` slice).
+  'installFlowRegistration.ts': { invoke: 6, send: 0 },
   // Phase 84 Plan 06 / 84-06 (2026-11-21): the `loggerFlowRegistration.ts` row is gone -- its last two
   // invokes (`getUploadedLogFiles`, `deleteUploadedLogFile`) moved to the Rust native router
   // (`nativeChannels.json`, slice `logger`) and the module registered nothing, so it was deleted
@@ -170,7 +170,12 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // moved to the store-agnostic engine domain
   // Quick 261116-vt7 (2026-11-16): invoke 24 -> 22 -- steamGoOfflineRetry and steamGoOfflineCancel deleted with the dead guided Go Offline dialog chain
   // Quick 261120-pp4 (2026-11-20): invoke 22 -> 20 -- the bridge friend-list and invite channels deleted with the custom invite picker
-  'steamAuthFlowRegistration.ts': { invoke: 20, send: 1 },
+  // Phase 90 (90-15): invoke 20 -> 9, send 1 -> 0 -- twelve Steam channels went native (the `steamsvc` slice): eleven
+  // invokes (the QR, credential, guard, identity, installed, synced-at, redeem and client-setup channels) and the
+  // `logoutSteam` send.
+  // Phase 90.2 (90.2-22, 2026-12-05): invoke 9 -> 7 -- isSteamBottleEligible and getSteamBridgeRoute went native (the
+  // `steamlaunch` slice).
+  'steamAuthFlowRegistration.ts': { invoke: 7, send: 0 },
   // Quick 260908-ci2 (2026-09-08): send 0 -> 1 -- `shellWindowFocused`, restoring the
   // install-badge reconciliation trigger dropped in the Electron to Tauri cutover
   // (`mainWindow.on('focus', ...)`, `main.ts:272-274`, deleted in `5643c7583`). Shell-originated
@@ -178,7 +183,10 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 81 Plan 07 (D-05): invoke 3 -> 4 -- steamLaunchWithoutSteamOnce, the one-shot launch from the refused-restart notice.
   // Phase 81 Plan 08 (D-01): invoke 4 -> 5 -- steamAdoptionStatus, the game page's pending-adoption read.
   // Phase 81 Plan 08 task 2 (D-02, D-03): invoke 5 -> 7 -- steamAdoptionRestartNow and steamAdoptionOpenSteam.
-  'steamFlowRegistration.ts': { invoke: 7, send: 1 },
+  // Debug play-here-other-device (2026-11-30): invoke 7 -> 8 -- steamPlayHere, "Play here" on the Playing-on-another-device dialog.
+  // Phase 90.2 (90.2-22, 2026-12-05): invoke 8 -> 7 -- steamAdoptionStatus went native (the `steamlaunch` slice).
+  // Phase 90.2 (90.2-22, 2026-12-05): invoke 7 -> 5 -- steamAdoptionRestartNow and steamAdoptionOpenSteam went native.
+  'steamFlowRegistration.ts': { invoke: 5, send: 1 },
   // Phase 40 Plan 05 (REQ-40-02/REQ-40-05): new module — the 10 in-app store-embed channels
   // (9 lifecycle/navigation invoke arms, including the takeNavEvents drain implemented by quick
   // task `260905-e61` for GAP-D; 1 send arm for the fire-and-forget bounds courier, D-18/D-29).
@@ -341,8 +349,15 @@ function callSiteComments(): { call: string; comment: string }[] {
   return out
 }
 
-/** Floor on registrations counted across the family (D-05); the self-test asserts it too. */
-const REGISTRATIONS_FLOOR = 151
+/**
+ * Floor on registrations counted across the family (D-05); the self-test asserts it too. Lowered 151 -> 140 by 90.2-22
+ * (2026-12-05): eight Steam channels went native (the `steamlaunch` slice), so the family counts 150 at that plan and
+ * keeps shrinking as the sidecar retires; 140 still fails a scan that silently returns nothing.
+ *
+ * Lowered 140 -> 122 by 94-29 (2026-12-07): the two Humble registrations (13 + 1 and 3 + 1 registrations, 18) are deleted
+ * with every Humble renderer channel native, so the family counts 132 and the floor keeps the same 10-wide margin.
+ */
+const REGISTRATIONS_FLOOR = 122
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -414,7 +429,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>150 registrations, >=15 modules with at least one)', () => {
+    it('the registration counter finds the family (>=122 registrations, >=15 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send
@@ -424,7 +439,9 @@ describe('sidecar flow-registration census (IN-01)', () => {
         totals.reduce((a, b) => a + b, 0),
         REGISTRATIONS_FLOOR
       )
-      expect(totals.reduce((a, b) => a + b, 0)).toBeGreaterThan(150)
+      expect(totals.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(
+        REGISTRATIONS_FLOOR
+      )
       expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(15)
     })
 

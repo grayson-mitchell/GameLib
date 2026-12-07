@@ -17,13 +17,16 @@
 //!
 //! Both write the `Wine Command: <bin> <parts>\n\nGame Log:\n` header to each of the caller's log writers
 //! before any output, then every chunk (raw, never sanitised or trimmed) to the writers and the observer, and
-//! answer the last 4 MiB of each stream, raw (the TS `runWineCommand` kept 50 reads; the window counts bytes since quick 261128-spr). A spawn that
+//! answer the last 4 MiB of each stream as serialised (the TS `runWineCommand` kept 50 reads; the window counts
+//! bytes since quick 261128-spr): plain text keeps its last 4 MiB, and escape-heavy output is cut further so the
+//! reply fits the sidecar's line (quick 261204-5kx, [`ByteWindow::reply_text`]). A spawn that
 //! fails is logged as `Wine command failed to run:` and answered as an empty result, and the waited
 //! `wineserver --wait` is a Helper capped at 30 minutes. The three lines this module writes to the general
 //! log (`Running Wine command:`, `Wine command failed to run:` and the `wineserver --wait` warning) carry no
 //! path (quick 261127-u6h): each deep absolute part is reduced to its file name, the failed program is named by
-//! its file name and the prefix by its folder. The per-game `Wine Command:` header keeps the full command. The caller's
-//! `commandParts` and `wrappers` lists are only read: the argv is built on a copy.
+//! its file name and the prefix by its folder. A game-class run (a launch) writes `Running Wine command:
+//! args=<redacted N>` instead, with no argument text (quick 261129-21r). The per-game `Wine Command:` header keeps
+//! the full command. The caller's `commandParts` and `wrappers` lists are only read: the argv is built on a copy.
 //!
 //! The differences from the TS that remain are `golden/wine_launch/deltas.json`'s, and:
 //!
@@ -51,9 +54,11 @@ use serde_json::{json, Value};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
-use super::call_runner::{SpawnClassArg, RUNNER_READ_CHUNK};
+use super::call_runner::{redacted_argument_count, SpawnClassArg, RUNNER_READ_CHUNK};
 use super::redact::{file_name_of, reduce_in_text, reduce_part};
-use super::stream::{ByteWindow, LaunchLogSink, LogHandOff, LogTargets, OutputSink};
+use super::stream::{
+    ByteWindow, LaunchLogSink, LogHandOff, LogTargets, OutputSink, WIDE_WINDOW_BYTES,
+};
 use super::{lock, RunnerEvent};
 use crate::ctx::LaunchCtx;
 use crate::game::capture;
@@ -134,7 +139,8 @@ impl LaunchWineCommandArgs {
     }
 }
 
-/// `WineCommandResult` as the launch variant answers it: the last 4 MiB of each stream, raw,
+/// `WineCommandResult` as the launch variant answers it: the last 4 MiB of each stream as serialised (plain
+/// text unchanged, escape-heavy output cut further so the reply fits the sidecar's line, quick 261204-5kx),
 /// the exit code (`null` for a spawn that failed or a child a signal ended), and no code at all when nothing
 /// ran (an invalid wine).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -234,8 +240,8 @@ impl Shared {
 
     fn answer(&self, code: Option<i32>) -> WineLaunchResult {
         WineLaunchResult {
-            stdout: lock(&self.stdout).text(),
-            stderr: lock(&self.stderr).text(),
+            stdout: lock(&self.stdout).reply_text().to_string(),
+            stderr: lock(&self.stderr).reply_text().to_string(),
             code,
             ran: true,
         }
@@ -278,18 +284,22 @@ pub async fn launch_wine_command(
         .or(install_folder)
         .unwrap_or_else(|| prepared.wine_prefix.clone());
 
+    // A game-class run (a launch) writes the launch form, no argument text (quick 261129-21r): the line is
+    // uploadable and a launcher argument can hold a home path anywhere in it. A helper keeps the reduced parts.
+    let logged_parts = if class == SpawnClassArg::Game {
+        redacted_argument_count(prepared.debug_parts.len())
+    } else {
+        prepared
+            .debug_parts
+            .iter()
+            .map(|part| reduce_part(part))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
     ctx.log_sink.general(
         Prefix::Backend,
         Level::Debug,
-        &format!(
-            "Running Wine command: {}",
-            prepared
-                .debug_parts
-                .iter()
-                .map(|part| reduce_part(part))
-                .collect::<Vec<_>>()
-                .join(" ")
-        ),
+        &format!("Running Wine command: {logged_parts}"),
     );
 
     let shared = Arc::new(Shared {
@@ -300,8 +310,8 @@ pub async fn launch_wine_command(
             prepared.header_bin, prepared.header_parts
         ))),
         output: sink,
-        stdout: Mutex::new(ByteWindow::new()),
-        stderr: Mutex::new(ByteWindow::new()),
+        stdout: Mutex::new(ByteWindow::with_cap(WIDE_WINDOW_BYTES)),
+        stderr: Mutex::new(ByteWindow::with_cap(WIDE_WINDOW_BYTES)),
     });
     ctx.runner.note(RunnerEvent::Track {
         runner: WINE_RUNNER.to_string(),
@@ -466,7 +476,11 @@ async fn run_game(
     };
     let handle = match ctx.game_spawner.spawn(&spawn) {
         Ok(handle) => handle,
-        Err(e) => return Ran::SpawnFailed(format!("spawn {}: {e}", prepared.program)),
+        Err(e) => {
+            // No game exists, so the empty file the spawn was to fill has nothing to keep for.
+            capture::discard_capture(ctx, &path);
+            return Ran::SpawnFailed(format!("spawn {}: {e}", prepared.program));
+        }
     };
     // The TS wrote the header from `onSpawn`, right after the caller's own `onSpawn`.
     shared.output.spawned(handle.pid);
@@ -481,18 +495,29 @@ async fn run_game(
         return Ran::SpawnFailed("the game's run was not registered".to_string());
     };
     // A funnel launch leaves its record before this run waits on anything (88.3-07, D-08).
-    let session = record::record_game_spawn(ctx, &entry);
+    // The offset is tracked only when the output goes to the game's own launch log (this arm has no sanitizer).
+    let session = record::record_game_spawn(ctx, &entry, &|target| {
+        lock(&shared.targets).writes_to(target)
+    });
+    let mut keeper = record::CaptureOffsetKeeper::new(session, 0);
 
     let (done, finished) = watch::channel(false);
     // Both of a game's streams share the capture file: every chunk read from it is stdout.
     let mut chunk = shared.sink();
-    let tail = capture::tail(&path, 0, move |text| chunk(Pipe::Stdout, text), finished);
+    let tail = capture::tail(
+        &path,
+        0,
+        move |text| chunk(Pipe::Stdout, text),
+        |offset| keeper.report(ctx, offset),
+        finished,
+    );
     let token = ctx.engine.shutdown.token();
+    let mut member_keeper = record::MemberKeeper::new();
     let wait = async {
-        // The leader gone with the group alive: the members are kept in the record (Pitfall 10).
+        // The group's members are kept in the record (Pitfall 10), when due and off this task (88.3 WR-15).
         let mut keep_members = || {
             if let Some(session) = session {
-                record::refresh_members(ctx, session, &entry);
+                member_keeper.keep(ctx, session, &entry);
             }
         };
         let ended = end::wait_end_observed(
@@ -508,12 +533,22 @@ async fn run_game(
     };
     let (_, ended) = tokio::join!(tail, wait);
     match ended {
-        // GameLib is going away; the game is left running.
-        Ended::Shutdown => Ran::Shutdown,
-        Ended::Finished(status) => Ran::Ended {
-            code: status.and_then(|s| s.code()),
-            stopped: entry.was_killed() || abort.is_cancelled(),
-        },
+        // GameLib is going away; the game is left running. The record keeps the offset the tail reached.
+        Ended::Shutdown => {
+            keeper.flush(ctx);
+            if let Some(session) = session {
+                member_keeper.flush(ctx, session, Some(&entry));
+            }
+            Ran::Shutdown
+        }
+        Ended::Finished(status) => {
+            // The tail has drained the file to its end and the game is over: nothing can re-adopt it.
+            capture::discard_capture(ctx, &path);
+            Ran::Ended {
+                code: status.and_then(|s| s.code()),
+                stopped: entry.was_killed() || abort.is_cancelled(),
+            }
+        }
     }
 }
 
@@ -532,8 +567,8 @@ pub async fn run_prepared_game_for_test(
         targets: Mutex::new(LogTargets::resolve(Vec::new())),
         header: Mutex::new(None),
         output: Arc::new(super::stream::NullSink),
-        stdout: Mutex::new(ByteWindow::new()),
-        stderr: Mutex::new(ByteWindow::new()),
+        stdout: Mutex::new(ByteWindow::with_cap(WIDE_WINDOW_BYTES)),
+        stderr: Mutex::new(ByteWindow::with_cap(WIDE_WINDOW_BYTES)),
     });
     let ids = RunIds {
         runner: WINE_RUNNER.to_string(),
@@ -588,6 +623,67 @@ mod tests {
             json!({ "commandParts": [], "shell": "sh -c" }),
         );
         assert!(bad.is_err());
+    }
+
+    /// A log sink that drops everything.
+    struct NoLog;
+
+    impl LaunchLogSink for NoLog {
+        fn stamp(&self) -> (u64, i32) {
+            (0, 0)
+        }
+        fn submit(&self, _batches: Vec<gamelib_log::TargetBatch>) {}
+        fn general(&self, _prefix: Prefix, _level: Level, _msg: &str) {}
+    }
+
+    /// The answer goes back to the sidecar as one `{ id, ok, result }` JSON line on `launch_wine_command`, an
+    /// unbounded channel (`UNBOUNDED_RUST_CHANNELS` in `sidecarRpc.ts`); a line over its `MAX_LINE_LENGTH`
+    /// (10 MiB) is dropped with no answer. serde_json writes a control byte as six characters.
+    #[test]
+    fn a_wine_answer_of_two_full_windows_of_control_bytes_fits_one_sidecar_reply() {
+        const MAX_LINE_LENGTH: usize = 10 * 1024 * 1024;
+        let reply = |answer: &WineLaunchResult| {
+            let line = json!({ "id": "i".repeat(64), "ok": true, "result": answer.to_json() });
+            serde_json::to_string(&line).unwrap().len()
+        };
+        let fed = |unit: &str| {
+            let shared = Shared {
+                log: Arc::new(NoLog),
+                targets: Mutex::new(LogTargets::resolve(Vec::new())),
+                header: Mutex::new(None),
+                output: Arc::new(super::super::stream::NullSink),
+                stdout: Mutex::new(ByteWindow::with_cap(WIDE_WINDOW_BYTES)),
+                stderr: Mutex::new(ByteWindow::with_cap(WIDE_WINDOW_BYTES)),
+            };
+            let piece = unit.repeat(64 * 1024);
+            for _ in 0..80 {
+                shared.chunk(Pipe::Stdout, &piece);
+                shared.chunk(Pipe::Stderr, &piece);
+            }
+            shared
+        };
+
+        let shared = fed("\u{1b}");
+        let answer = shared.answer(Some(0));
+        assert_eq!(answer.stdout.len(), 699_050);
+        assert_eq!(answer.stderr.len(), 699_050);
+        assert!(reply(&answer) < MAX_LINE_LENGTH, "{}", reply(&answer));
+        // The answer before quick 261204-5kx, the raw 4 MiB of each window, did not fit.
+        let raw = WineLaunchResult {
+            stdout: lock(&shared.stdout).text().to_string(),
+            stderr: lock(&shared.stderr).text().to_string(),
+            code: Some(0),
+            ran: true,
+        };
+        assert!(reply(&raw) > MAX_LINE_LENGTH);
+
+        let shared = fed("a");
+        let answer = shared.answer(Some(0));
+        assert_eq!(answer.stdout.len(), WIDE_WINDOW_BYTES);
+        assert_eq!(answer.stderr.len(), WIDE_WINDOW_BYTES);
+        assert_eq!(answer.stdout, lock(&shared.stdout).text());
+        assert_eq!(answer.stderr, lock(&shared.stderr).text());
+        assert!(reply(&answer) < MAX_LINE_LENGTH);
     }
 
     #[test]

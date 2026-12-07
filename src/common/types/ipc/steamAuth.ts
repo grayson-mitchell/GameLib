@@ -1,20 +1,12 @@
 import { z } from 'zod'
 
-import type {
-  RedeemKeyResult,
-  SteamBottleConfig,
-  SteamBottleEligibilityVerdict,
-  SteamBridgeRouteReason,
-  SteamBridgeRouteVerdict,
-  SteamUserData
-} from '../steam'
+import type { SteamBottleConfig, SteamBridgeRouteReason } from '../steam'
 
 import {
   nonEmptyString,
   optionalArg,
   wineInstallationArg,
-  type InvokeFns,
-  type SendFns
+  type InvokeFns
 } from './schemaTypes'
 
 const noArgs = z.tuple([])
@@ -47,31 +39,13 @@ type ReasonListMatchesUnion =
 const reasonListMatchesUnion: ReasonListMatchesUnion = true
 void reasonListMatchesUnion
 
-export const steamAuthSyncArgs = {
-  logoutSteam: noArgs
-}
-
+// Phase 90 (90-15, SC1, D-06): the Steam sign-in, sign-out, redeem, identity, client-setup and synced-at channels
+// (`steamStartQR`, `steamPollQR`, `steamPollCredential`, `steamStartCredentials`, `steamSubmitGuard`,
+// `getSteamUserInfo`, `checkSteamInstalled`, `getSteamSyncedAt`, `redeemSteamKey`, `steamClientSetupStart`,
+// `steamClientSetupRecheck`, and the `logoutSteam` send) are native `steamsvc` channels (nativeChannels.json,
+// typed in native.ts); the Rust shell answers them over the Steam services, so none has a zod schema or a sidecar
+// handler here.
 export const steamAuthAsyncArgs = {
-  steamStartQR: noArgs,
-  steamPollQR: noArgs,
-  steamPollCredential: noArgs,
-  // Credentials are bounded only; their values never reach a log or a wire error (D-10).
-  steamStartCredentials: z.tuple([
-    z.strictObject({
-      username: nonEmptyString(64),
-      password: nonEmptyString(1024)
-    })
-  ]),
-  steamSubmitGuard: z.tuple([nonEmptyString(16)]),
-  redeemSteamKey: z.tuple([
-    z.strictObject({
-      store: z.literal('steam'),
-      key: nonEmptyString(64)
-    })
-  ]),
-  getSteamUserInfo: noArgs,
-  checkSteamInstalled: noArgs,
-  getSteamSyncedAt: noArgs,
   getSteamInstallSize: z.tuple([steamAppIdArg()]),
   // Phase 17 (17-04): provisions the dedicated Steam CrossOver bottle. Bottled-Steam auth
   // stays opaque (D-04).
@@ -85,10 +59,8 @@ export const steamAuthAsyncArgs = {
   ]),
   isSteamBottleProvisioned: noArgs,
   steamBottleStatus: noArgs,
-  // Phase 34.13 (34.13-07): backend-authoritative bottle-eligibility verdict.
-  isSteamBottleEligible: z.tuple([nonEmptyString(64)]),
-  // Phase 51 Plan 03: composed bridge-vs-bottle route verdict for one game.
-  getSteamBridgeRoute: z.tuple([steamAppIdArg(), optionalArg(z.boolean())]),
+  // Phase 34.13 (34.13-07) / Phase 51 Plan 03: the bottle-eligibility verdict and the bridge-vs-bottle route verdict
+  // are native invokes of the Rust `steamlaunch` slice since 90.2-22 (native.ts, `nativeChannels.json`).
   // Phase 51 Plan 03: persists the user's own bridge/bottle override.
   setSteamBridgeUserRoute: z.tuple([
     z.strictObject({
@@ -100,47 +72,10 @@ export const steamAuthAsyncArgs = {
   // quick-260821-le0: sweeps every recorded install root for a Steam title.
   steamRemoveAllCopies: z.tuple([nonEmptyString(64)]),
   // Phase 34.13 (34.13-07), D-14: persists the install form's chosen wine engine.
-  persistBottleWineVersion: z.tuple([wineInstallationArg()]),
-  // Phase 21 (21-10), D-10: guided native Steam client install.
-  steamClientSetupStart: noArgs,
-  // Phase 21 (21-10), D-10/D-11: re-checks ensureSteamClientReady(appId).
-  steamClientSetupRecheck: z.tuple([nonEmptyString(64)])
+  persistBottleWineVersion: z.tuple([wineInstallationArg()])
 }
 
 interface SteamAuthAsyncReturns {
-  steamStartQR: Promise<{
-    status: 'done' | 'error'
-    challengeUrl?: string
-  }>
-  steamPollQR: Promise<{
-    status: 'done' | 'waiting' | 'error'
-    username?: string
-    /** Set only when Steam rotated the QR challenge: the window redraws the code from it. */
-    challengeUrl?: string
-  }>
-  steamPollCredential: Promise<{
-    status: 'done' | 'waiting' | 'error'
-    username?: string
-  }>
-  steamStartCredentials: Promise<{
-    status: 'done' | 'guard_required' | 'error'
-    /** Steam lets the user approve this sign-in in the Steam Mobile app (or by email) instead of typing a code. */
-    canApprove?: boolean
-    /** Which kind of typed code Steam accepts, when it accepts one. */
-    codeType?: 'email' | 'device'
-  }>
-  /**
-   * `reason` on an error (C2/WR-02): `wrongCode` and `failed` leave the flow waiting for another
-   * code; `expired` means it is gone and the sign-in has to start again.
-   */
-  steamSubmitGuard: Promise<
-    | { status: 'done'; username?: string }
-    | { status: 'error'; reason: 'wrongCode' | 'failed' | 'expired' }
-  >
-  redeemSteamKey: Promise<RedeemKeyResult>
-  getSteamUserInfo: Promise<SteamUserData | undefined>
-  checkSteamInstalled: Promise<boolean>
-  getSteamSyncedAt: Promise<number | null>
   getSteamInstallSize: Promise<string>
   steamBottleProvision: Promise<{
     status: 'done' | 'error'
@@ -151,8 +86,6 @@ interface SteamAuthAsyncReturns {
   steamBottleStatus: Promise<
     Pick<SteamBottleConfig, 'provisioned' | 'bottleName'>
   >
-  isSteamBottleEligible: Promise<SteamBottleEligibilityVerdict>
-  getSteamBridgeRoute: Promise<SteamBridgeRouteVerdict>
   setSteamBridgeUserRoute: Promise<{ ok: boolean; error?: string }>
   steamRemoveAllCopies: Promise<{
     removed: number
@@ -163,18 +96,8 @@ interface SteamAuthAsyncReturns {
     status: 'done' | 'error'
     error?: string
   }>
-  steamClientSetupStart: Promise<{
-    status: 'started' | 'link-opened' | 'error'
-    error?: string
-  }>
-  steamClientSetupRecheck: Promise<{
-    status: 'ready' | 'needs-install' | 'needs-launch'
-    ready: boolean
-    error?: string
-  }>
 }
 
-export type SteamAuthSync = SendFns<typeof steamAuthSyncArgs>
 export type SteamAuthAsync = InvokeFns<
   typeof steamAuthAsyncArgs,
   SteamAuthAsyncReturns

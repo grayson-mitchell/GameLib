@@ -28,26 +28,32 @@ whether `partial_outage` counts) in the Rust check and the golden together, in o
 recorded in `deltas.json`. Check a recorded live response first: the endpoint's current wording is the
 evidence, not this note.
 
-## Resolution
+## Resolution (quick 261129-21o, 2026-11-29)
 
-Fixed 2026-11-28 by phase 91 plan 05 (D-27).
-The Rust check now answers offline, with the same notification the TS showed for `major`, when the asked service's
-component status is `major_outage`. `decide` in `src-tauri/crates/gamelib-launch/src/prepare/epic.rs` matches
-`major_outage` and the literal `major`; the literal stays so no recorded case changes its answer. `partial_outage`,
-`degraded_performance` and `under_maintenance` stay online (a partial outage or degraded service still launches online),
-decided on the documented Statuspage enum, which the live response below is consistent with.
+**Cause.** `decide` counted a component as offline only when its status was the literal `major`, the page-level
+`status.indicator` word of `/api/v2/status.json`. The components endpoint never sends it, so a real outage
+(`major_outage`) answered online and the "Epic Games Store offline" notification never showed. A capture of
+`https://status.epicgames.com/api/v2/components.json` on 2026-11-29 returned 92 components, all `operational`, with
+`Epic Games Store`, `Fortnite` and `Rocket League` each a top-level group (`group: true`, `group_id: null`). The
+endpoint's API page lists the component statuses as operational, degraded_performance, partial_outage or major_outage.
 
-The change is the delta `epic-status-major-outage-is-offline` in `golden/epic_status/deltas.json`. The replay in
-`tests/utils_pieces.rs` (the Epic status replay lives there, not in `golden_launch.rs`) applies it to exactly the three
-`*-status-major_outage` cases, expects offline true and the notification the golden recorded for the sibling `*-status-major`
-case, and edits no TS-recorded expected file. The unit test `only_major_and_major_outage_are_offline_and_notify` walks every
-status the golden holds.
+**Change.** `OFFLINE_STATUSES` holds `major_outage` and the recorded `major`, and `decide` tests membership.
+`partial_outage`, `degraded_performance` and `under_maintenance` stay online: every consumer of a true answer refuses an
+install, update or import with the "major outage" dialog, skips the Epic library refresh, or forces `--offline`, and
+none of that is what a partial outage is. `major` is kept because the recorded goldens drive the offline branch with it
+(19 cases, 13 of them in the cfg(unix) prepare_launch replay).
 
-Live evidence: `src-tauri/crates/gamelib-launch/tests/fixtures/recorded/epic_status/live-components-2026-11-28/` is one live
-`components.json` response fetched 2026-11-28 (its `NOTE.md` names the source). It lists `Epic Games Store`, `Fortnite` and
-`Rocket League`, all `operational`, and every one of its 92 components uses a documented Statuspage word and never the literal
-`major`. It holds no outage, so the `major_outage` wording rests on the documented enum, not on an observed outage; the test
-`live_components_response_lists_the_three_services_and_answers_by_the_rule` pins the three services and the answer.
+**Golden.** `golden/epic_status/deltas.json` records `epic-status-major-outage-is-offline`. The 3 cases
+`epic-epic-games-store-status-major_outage`, `epic-fortnite-status-major_outage` and
+`epic-rocket-league-status-major_outage` stay byte-identical, and the replay compares `true` plus one notification in
+place of their recorded `false`. Unmeasured: whether a group's `status` follows its worst child (every component was
+operational at capture); the match is unchanged.
 
-The TS file this todo's `files:` names, `src/backend/utils/epicServiceStatus.ts`, was ported to the Rust file above and deleted
-in 88.1-17. No follow-ups filed.
+**TS side.** The `files:` path `src/backend/utils/epicServiceStatus.ts` was deleted with its oracle in 88.1-17
+(`e250a0ec5`), so nothing on the TS side changes.
+
+**Verified.** On the Windows host (commit `acda15d1d`, then `c5457cf56`): lib `prepare::epic` 8 passed, lib 160 passed,
+`utils_pieces` 7 passed, `golden_launch` 4 passed, clippy `-D warnings` and `cargo fmt --check` clean, recorded fixtures
+byte-identical to `34ea0ec81`. The cfg(unix) prepare_launch replay was not run here: its Epic inputs (64 non-null, none
+taking a delta) are pinned unchanged by `the_epic_status_deltas_name_exactly_the_cases_they_change`, and its run is owed
+to CI's `ubuntu-latest` and `macos-latest` legs of `rust-test.yml`.

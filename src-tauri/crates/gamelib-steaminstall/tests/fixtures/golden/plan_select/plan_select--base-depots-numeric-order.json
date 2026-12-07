@@ -1,0 +1,102 @@
+{
+  "family": "plan_select",
+  "case": "plan_select--base-depots-numeric-order",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "selectAllDepots",
+      "input": {
+        "appinfo": {
+          "depots": {
+            "7": {
+              "manifests": {
+                "public": {
+                  "gid": "7000000000000000001",
+                  "size": 1000
+                }
+              }
+            },
+            "45": {
+              "manifests": {
+                "public": {
+                  "gid": "4500000000000000001",
+                  "size": 2000
+                }
+              }
+            },
+            "123": {
+              "manifests": {
+                "public": {
+                  "gid": "1230000000000000001",
+                  "size": 3000
+                }
+              }
+            },
+            "branches": {
+              "public": {
+                "buildid": "100"
+              }
+            }
+          }
+        },
+        "depotOrder": [
+          "123",
+          "7",
+          "45"
+        ],
+        "dlcInfos": null,
+        "owned": {
+          "apps": [
+            100
+          ],
+          "depots": [
+            7,
+            45,
+            123
+          ]
+        },
+        "opts": {
+          "os": "windows"
+        },
+        "baseAppId": "100"
+      },
+      "result": [
+        {
+          "id": "7",
+          "manifest": "7000000000000000001",
+          "size": 1000,
+          "ownerAppId": "100"
+        },
+        {
+          "id": "45",
+          "manifest": "4500000000000000001",
+          "size": 2000,
+          "ownerAppId": "100"
+        },
+        {
+          "id": "123",
+          "manifest": "1230000000000000001",
+          "size": 3000,
+          "ownerAppId": "100"
+        }
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

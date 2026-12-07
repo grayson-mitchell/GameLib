@@ -4,7 +4,7 @@
  *
  * This is the F-1 regression guard this module's own header promises: `safeStorage` under
  * Tauri silently persisted secrets in PLAINTEXT (finding F-1, closed by
- * `keyringTokenStore.ts`/`humbleSecretStore.ts`). This module is a DELIBERATE, narrow, opt-in
+ * `keyringTokenStore.ts`). This module is a DELIBERATE, narrow, opt-in
  * reintroduction of a plaintext store — every test below exists to prove its three guardrails
  * (env-exact-match opt-in, loud warnings that never leak a value, and packaged-build refusal)
  * hold, not merely that the vault "works".
@@ -89,7 +89,6 @@ import * as loggerModule from 'backend/logger'
 import { createDevSecretVault } from '../devSecretVault'
 import * as devSecretVaultModule from '../devSecretVault'
 import type * as keyringTokenStoreModule from '../keyringTokenStore'
-import * as humbleSecretStoreModule from '../humbleSecretStore'
 import { bootFresh } from './helpers/sidecarHarness'
 
 const ENV_VAR = 'GAMELIB_DEV_SECRET_VAULT'
@@ -194,15 +193,21 @@ describe('devSecretVault', () => {
 
   // ── Guardrail (b): loud, value-free logging + successful install ──────────────────────────
 
-  it("'1' in a dev build: builds both stores once, logs INSTALLED + PLAINTEXT", () => {
+  it("'1' in a dev build: selects the vault file once, logs INSTALLED + PLAINTEXT, and holds no secret slot (94-30)", () => {
     process.env[ENV_VAR] = '1'
     mockIsPackagedSidecar.mockReturnValue(false)
 
     const vault = createDevSecretVault({ temp: vaultDir })
     if (!vault) throw new Error('expected the dev vault to be built')
-    expect(vault.tokenStore).toBeDefined()
-    expect(vault.humbleSecretStore).toBeDefined()
-    expect('itadKeyStore' in vault).toBe(false)
+    expect(vault).toEqual({
+      path: join(vaultDir, 'gamelib-dev-secret-vault.json')
+    })
+    // The Humble slots are Rust's (`DevVaultHumbleSecretSource`); the sidecar's vault reads and writes nothing.
+    expect(
+      mockLogWarning.mock.calls.some(([message]) =>
+        /\[dev-secret-vault\] (read|write) key=/.test(String(message))
+      )
+    ).toBe(false)
 
     const installedLine = mockLogWarning.mock.calls
       .map(([message]) => String(message))
@@ -221,141 +226,6 @@ describe('devSecretVault', () => {
     const vaultPath = join(vaultDir, 'gamelib-dev-secret-vault.json')
     const mode = statSync(vaultPath).mode & 0o777
     expect(mode).toBe(0o600)
-  })
-
-  it('write-then-read round-trips a secret, and NO logged argument leaks the value, a substring of it, or its length', async () => {
-    process.env[ENV_VAR] = '1'
-    mockIsPackagedSidecar.mockReturnValue(false)
-
-    const vault = createDevSecretVault({ temp: vaultDir })
-    if (!vault) throw new Error('expected the dev vault to be built')
-
-    // Deliberately random, no natural-language overlap with this module's own log vocabulary
-    // (slot names, "INSTALLED", "PLAINTEXT", the vault's file path) — a secret that happened to
-    // literally contain a substring like "refresh-token" would make the leak-scan below fail on
-    // an innocent coincidence rather than a real leak.
-    const secretValue = 'xQ7mK2vL9wZ3nR8pJ5tY'
-    const tokenStore = vault.tokenStore
-    await tokenStore.setToken(secretValue)
-    const readBack = await tokenStore.getToken()
-    expect(readBack).toBe(secretValue)
-
-    const humbleStore = vault.humbleSecretStore
-    const csrfSecret = 'bN4hW9cT6yU2gM8sV1Lq'
-    await humbleStore.setSecret('csrfToken', csrfSecret)
-    const csrfReadBack = await humbleStore.getSecret('csrfToken')
-    expect(csrfReadBack).toBe(csrfSecret)
-
-    const allLoggedArgs: unknown[] = [
-      ...mockLogInfo.mock.calls.flat(),
-      ...mockLogWarning.mock.calls.flat(),
-      ...mockLogError.mock.calls.flat()
-    ]
-
-    for (const secret of [secretValue, csrfSecret]) {
-      for (const arg of allLoggedArgs) {
-        const text = typeof arg === 'string' ? arg : JSON.stringify(arg)
-        expect(text).not.toContain(secret)
-        // No substring of the secret longer than two characters may appear either — scans a
-        // sliding window rather than only the full value, per this task's own acceptance
-        // criterion.
-        for (let i = 0; i + 3 <= secret.length; i++) {
-          expect(text.includes(secret.slice(i, i + 3))).toBe(false)
-        }
-        expect(text).not.toContain(String(secret.length))
-      }
-    }
-  })
-
-  it('only reads slot/key identifiers into log lines, never the value, on a plain read of an empty slot', async () => {
-    process.env[ENV_VAR] = '1'
-    mockIsPackagedSidecar.mockReturnValue(false)
-    const vault = createDevSecretVault({ temp: vaultDir })
-    if (!vault) throw new Error('expected the dev vault to be built')
-
-    const tokenStore = vault.tokenStore
-    await tokenStore.getToken()
-
-    expect(
-      mockLogWarning.mock.calls.some(
-        ([message]) =>
-          message === '[dev-secret-vault] read key=steam-refresh-token'
-      )
-    ).toBe(true)
-  })
-
-  it('a store and a wipe of the Steam slot emit distinct, strictly-pinned direction lines, and the wipe leaves the slot present-and-empty on disk at mode 0600', async () => {
-    process.env[ENV_VAR] = '1'
-    mockIsPackagedSidecar.mockReturnValue(false)
-    const vault = createDevSecretVault({ temp: vaultDir })
-    if (!vault) throw new Error('expected the dev vault to be built')
-
-    // Deliberately random, no natural-language overlap with this module's own log vocabulary —
-    // see the sibling round-trip test above for why that matters.
-    const secretValue = 'hT3kN7cQ1wE9mX5jR2vY'
-    const tokenStore = vault.tokenStore
-    await tokenStore.setToken(secretValue)
-    await tokenStore.clearToken()
-
-    expect(
-      mockLogWarning.mock.calls.some(
-        ([message]) =>
-          message ===
-          '[dev-secret-vault] write key=steam-refresh-token op=store'
-      )
-    ).toBe(true)
-    expect(
-      mockLogWarning.mock.calls.some(
-        ([message]) =>
-          message === '[dev-secret-vault] write key=steam-refresh-token op=wipe'
-      )
-    ).toBe(true)
-    expect(
-      mockLogWarning.mock.calls.some(
-        ([message]) =>
-          message === '[dev-secret-vault] write key=steam-refresh-token'
-      )
-    ).toBe(false)
-
-    const vaultPath = join(vaultDir, 'gamelib-dev-secret-vault.json')
-    const onDisk: Record<string, unknown> = JSON.parse(
-      readFileSync(vaultPath, 'utf-8')
-    )
-    expect(onDisk['steam-refresh-token']).toBe('')
-    const mode = statSync(vaultPath).mode & 0o777
-    expect(mode).toBe(0o600)
-  })
-
-  it('clearing both Humble secrets emits a strictly-pinned wipe line for each slot, and leaves both present-and-empty on disk', async () => {
-    process.env[ENV_VAR] = '1'
-    mockIsPackagedSidecar.mockReturnValue(false)
-    const vault = createDevSecretVault({ temp: vaultDir })
-    if (!vault) throw new Error('expected the dev vault to be built')
-
-    const humbleStore = vault.humbleSecretStore
-    await humbleStore.setSecret('sessionCookie', 'kR8mT2vN5wQ9cX1jH4pL')
-    await humbleStore.setSecret('csrfToken', 'gY6bW3fD8sA1nZ7uE2qJ')
-    await humbleStore.clearSecrets()
-
-    expect(
-      mockLogWarning.mock.calls.some(
-        ([message]) =>
-          message === '[dev-secret-vault] write key=sessionCookie op=wipe'
-      )
-    ).toBe(true)
-    expect(
-      mockLogWarning.mock.calls.some(
-        ([message]) =>
-          message === '[dev-secret-vault] write key=csrfToken op=wipe'
-      )
-    ).toBe(true)
-
-    const vaultPath = join(vaultDir, 'gamelib-dev-secret-vault.json')
-    const onDisk: Record<string, unknown> = JSON.parse(
-      readFileSync(vaultPath, 'utf-8')
-    )
-    expect(onDisk['sessionCookie']).toBe('')
-    expect(onDisk['csrfToken']).toBe('')
   })
 
   // ── Import-time discipline: no file I/O before createDevSecretVault() is called ──────────
@@ -390,8 +260,6 @@ describe('devSecretVault', () => {
         require('../devSecretVault') as typeof devSecretVaultModule
       const freshKeyringTokenStore =
         require('../keyringTokenStore') as typeof keyringTokenStoreModule
-      const freshHumbleStore =
-        require('../humbleSecretStore') as typeof humbleSecretStoreModule
       /* eslint-enable @typescript-eslint/no-require-imports */
       mockLogInfo = jest
         .spyOn(freshLogger, 'logInfo')
@@ -402,32 +270,22 @@ describe('devSecretVault', () => {
       mockLogError = jest
         .spyOn(freshLogger, 'logError')
         .mockImplementation(() => {})
-      return { freshVault, freshKeyringTokenStore, freshHumbleStore }
+      return { freshVault, freshKeyringTokenStore }
     }
 
-    it('vault disabled: installs the keyring stores exactly as today, and emits the keyring receipt line', () => {
-      const { freshVault, freshKeyringTokenStore, freshHumbleStore } =
-        freshRegistry()
+    it('vault disabled: emits the keyring receipt line and the sidecar builds no Humble services or secret store (94-30)', () => {
+      const { freshVault } = freshRegistry()
       const createDevSecretVaultSpy = jest
         .spyOn(freshVault, 'createDevSecretVault')
         .mockReturnValue(null)
-      const startSidecarHumbleSecretStoreSpy = jest.spyOn(
-        freshHumbleStore,
-        'startSidecarHumbleSecretStore'
-      )
 
       try {
         const { services } = bootFresh({ reuseRegistry: true })
 
-        // The Humble services were built over the keyring-backed store (T-66.3-56).
-        expect(services.humble.secretStore).toBeInstanceOf(
-          freshHumbleStore.SidecarHumbleSecretStore
-        )
-
-        expect(services.tokenStore.current()).toBeInstanceOf(
-          freshKeyringTokenStore.SidecarKeyringTokenStore
-        )
-        expect(startSidecarHumbleSecretStoreSpy).toHaveBeenCalledTimes(1)
+        // 94-30: the Humble services and the sidecar's keyring-backed Humble store are Rust's (D-18, D-23).
+        expect('humble' in services).toBe(false)
+        // 90-17: the Steam arm is gone, so the sidecar builds and configures no Steam token store.
+        expect('tokenStore' in services).toBe(false)
         expect(
           mockLogInfo.mock.calls.some(
             ([message]) => message === '[bootstrap] secret stores: keyring'
@@ -440,45 +298,22 @@ describe('devSecretVault', () => {
         ).toBe(false)
       } finally {
         createDevSecretVaultSpy.mockRestore()
-        startSidecarHumbleSecretStoreSpy.mockRestore()
       }
     })
 
-    it('vault enabled: installs the vault token store, not the keyring stores, has no Humble migration to fire, and emits the dev-vault receipt line', () => {
-      const { freshVault, freshHumbleStore } = freshRegistry()
-      const fakeVault = {
-        tokenStore: {
-          isAvailable: async () => true,
-          getToken: async () => '',
-          setToken: async () => undefined,
-          clearToken: async () => undefined
-        },
-        humbleSecretStore: {
-          isAvailable: async () => true,
-          getSecret: async () => '',
-          setSecret: async () => undefined,
-          clearSecrets: async () => undefined
-        }
-      }
+    it('vault enabled: emits the dev-vault receipt line and builds no secret store of its own', () => {
+      const { freshVault } = freshRegistry()
       const createDevSecretVaultSpy = jest
         .spyOn(freshVault, 'createDevSecretVault')
-        .mockReturnValue(fakeVault)
-      const startSidecarHumbleSecretStoreSpy = jest.spyOn(
-        freshHumbleStore,
-        'startSidecarHumbleSecretStore'
-      )
+        .mockReturnValue({
+          path: join(vaultDir, 'gamelib-dev-secret-vault.json')
+        })
 
       try {
         const { services } = bootFresh({ reuseRegistry: true })
 
-        // The Humble services were built over the vault's store, never the keyring one (T-66.3-56).
-        expect(services.humble.secretStore).toBe(fakeVault.humbleSecretStore)
-
-        expect(services.tokenStore.current()).toBe(fakeVault.tokenStore)
-        expect(startSidecarHumbleSecretStoreSpy).not.toHaveBeenCalled()
-        // The Humble plaintext migration is Rust's since Phase 94 (D-18): `start_humble_migration`
-        // skips a dev-vault run, and the TS module no longer has a migration to fire.
-        expect('migrateHumbleSecrets' in freshHumbleStore).toBe(false)
+        expect('humble' in services).toBe(false)
+        expect('tokenStore' in services).toBe(false)
         expect(
           mockLogInfo.mock.calls.some(
             ([message]) => message === '[bootstrap] secret stores: dev-vault'
@@ -491,7 +326,6 @@ describe('devSecretVault', () => {
         ).toBe(false)
       } finally {
         createDevSecretVaultSpy.mockRestore()
-        startSidecarHumbleSecretStoreSpy.mockRestore()
       }
     })
   })

@@ -4,6 +4,11 @@
  * D-01/D-02/D-08; extended Phase 34.4 Plan 01, REQ-34.4-01/REQ-34.4-02;
  * extended Phase 34.4 Plan 02, REQ-34.4-03/REQ-34.4-04/REQ-34.4-05).
  *
+ * Phase 90 (90-15): the QR, credential/SteamGuard, identity, synced-at, redeem
+ * and client-setup channels and the `logoutSteam` send described below are
+ * native Rust now (the `steamsvc` slice). Their registrations are gone from this
+ * file, and the paragraphs that describe them record history only.
+ *
  * Registers the invoke handlers the Tauri build's Steam login gate needs to
  * reach a populated, signed-in library, importing the REAL backend code
  * paths unchanged (mirrors `steamFlowRegistration.ts`'s own objective — prove the
@@ -29,7 +34,7 @@
  * Session/identity trio (Phase 34.4, REQ-34.4-02, `main.ts:918,922,939`):
  *   - `getSteamUserInfo` -> `SteamUser.getUserDetails()` (`deps.ipc.handle`,
  *     `main.ts:918`).
- *   - `getSteamSyncedAt` -> `steamSyncStore.get('syncedAt') ?? null`
+ *   - `getSteamSyncedAt` -> `mirror.syncedAt() ?? null` (the library mirror's Refresh stamp, 89-20)
  *     (`deps.ipc.handle`, `main.ts:922`).
  *   - `logoutSteam` -> `SteamUser.logout()` — a **send** (`deps.ipc.on`,
  *     `main.ts:939`, `addListener`, NEVER `addHandler`). This is the G-30-01
@@ -51,19 +56,16 @@
  *     `isBottleProvisioned()` — diverging from the store read would be a
  *     behavior change, not a port. Deliberately has NO `loggedIn` field
  *     (removed by 17-17/WR-02; D-04: bottled-Steam auth stays opaque).
- *   - `isSteamBottleEligible` -> `getSteamBottleEligibilityVerdict(appName)`
- *     (`main.ts:945-947`), Phase 34.13 Plan 07, D-09/D-15 exposure half —
- *     both delegate to the shared install-form seam this file imports below.
+ *   - `isSteamBottleEligible` and `getSteamBridgeRoute`: native Rust since
+ *     Phase 90.2 (90.2-22, D-06), the `steamlaunch` slice
+ *     (`nativeChannels.json`); not registered here.
  *   - `persistBottleWineVersion` -> `persistInstallFormWineVersion(wineVersion)`
- *     (`main.ts:948-950`), Phase 34.13 Plan 07, D-14 — same shared seam.
- *     The trio above is now a trio plus these two install-form channels.
- *   - `getSteamBridgeRoute` -> `getBridgeRouteVerdict(appId)` (`bridgeRouteVerdict.ts`),
- *     Phase 51 Plan 09/13, D-51-09: the composed bridge-vs-bottle route
- *     verdict for a single game (SteamBridgeRouteVerdict, common/types/steam.ts).
+ *     (`bridge/bridgeInstallForm.ts`), Phase 34.13 Plan 07, D-14 — the shared
+ *     install-form seam this file imports below.
  *   - The engine state/options/dismiss channels and their push moved to the
  *     store-agnostic engine domain (Phase 61 Plan 13; native `engine` channels and scheduled resolvers since Phase 87).
  *   - `setSteamBridgeUserRoute` -> `handleSetSteamBridgeUserRoute(args[0])`
- *     (`installFormIpc.ts`), Phase 51 Plan 13, D-51-10/11: persists the
+ *     (`bridge/bridgeInstallForm.ts`, moved out of `installFormIpc.ts` by 90.2-25), Phase 51 Plan 13, D-51-10/11: persists the
  *     user's own bridge/bottle override and/or notice acknowledgement.
  *   - `steamRemoveAllCopies` -> `removeAllSteamInstallCopies(appName)`,
  *     quick-260821-le0 Task 3 — sweeps every recorded install root for a
@@ -106,7 +108,6 @@
  * 34.5 lands.
  */
 
-import { isStore } from 'common/storeCapabilities'
 import type { IpcRegistry } from './ipcRegistry'
 // 66.1-22: the former load-bearing `import '../storeManagers'` entry is gone. The managers
 // arrive as `deps.managers` from the boot `store-managers` step, so this module no longer
@@ -115,28 +116,14 @@ import {
   managerDepsFromServices,
   type ManagerDepsSource
 } from '../services/managerDeps'
-import {
-  pollCredentialLogin,
-  pollQRLogin,
-  startCredentialLogin,
-  startQRLogin,
-  submitSteamGuardCode
-} from '../storeManagers/steam/userSignIn'
-import { redeemKey } from '../storeManagers/steam/userRedeem'
 import { provisionBottle } from '../storeManagers/steam/provisionBottle'
-import {
-  startGuidedClientInstall,
-  ensureSteamClientReady
-} from '../storeManagers/steam/clientSetup'
-import { getBridgeRouteVerdict } from '../storeManagers/steam/bridgeRouteVerdict'
 import { getSteamInstallSize } from '../storeManagers/steam/gameRequirements'
 import { DEFAULT_STEAM_BOTTLE_NAME } from '../storeManagers/steam/constants'
 import {
-  getSteamBottleEligibilityVerdict,
   persistInstallFormWineVersion,
   handleSetSteamBridgeUserRoute
-} from '../storeManagers/steam/installFormIpc'
-import { removeAllSteamInstallCopies } from '../storeManagers/steam/removeAllCopies'
+} from '../storeManagers/steam/bridge/bridgeInstallForm'
+import { removeAllSteamInstallCopies } from '../storeManagers/steam/uninstallBottle'
 
 /**
  * Registers the QR-login trio, the credential/SteamGuard/TOTP login trio,
@@ -149,91 +136,13 @@ export type SteamAuthFlowDeps = ManagerDepsSource & {
 }
 
 export function registerSteamAuthFlows(deps: SteamAuthFlowDeps): void {
-  const { steamSyncStore, steamBottleConfigStore } = deps.stores.steam
+  const { steamBottleConfigStore } = deps.stores.steam
   const managerDeps = () => managerDepsFromServices(deps)
-  deps.ipc.handle('checkSteamInstalled', async () => {
-    return deps.steamUser.isSteamClientInstalled()
-  })
-
-  deps.ipc.handle('steamStartQR', async () => {
-    return startQRLogin(managerDeps())
-  })
-
-  deps.ipc.handle('steamPollQR', async () => {
-    return pollQRLogin(managerDeps())
-  })
-
-  // Source: main.ts:899 — credential/SteamGuard/TOTP login trio (REQ-34.4-01).
-  deps.ipc.handle('steamPollCredential', async () => {
-    return pollCredentialLogin(managerDeps())
-  })
-
-  deps.ipc.handle(
-    'steamStartCredentials',
-    async (_event: unknown, ...args: unknown[]) => {
-      const { username, password } = args[0] as {
-        username: string
-        password: string
-      }
-      return startCredentialLogin(managerDeps(), username, password)
-    }
-  )
-
-  deps.ipc.handle(
-    'steamSubmitGuard',
-    async (_event: unknown, ...args: unknown[]) => {
-      return submitSteamGuardCode(managerDeps(), args[0] as string)
-    }
-  )
-
-  // Source: main.ts:918,922 — session/identity trio (REQ-34.4-02).
-  deps.ipc.handle('getSteamUserInfo', async () => {
-    return deps.steamUser.getUserDetails()
-  })
-
-  deps.ipc.handle('getSteamSyncedAt', async () => {
-    return steamSyncStore.get('syncedAt') ?? null
-  })
-
-  // Source: main.ts:939 — `addListener('logoutSteam', ...)`, the G-30-01 SEND
-  // channel. `deps.ipc.on`, NEVER `deps.ipc.handle`. `SteamUser.logout()` is
-  // async (D-09 gap fix — clears the refresh token through the TokenStore
-  // seam, which may RPC to Rust in the sidecar build); this listener is
-  // fire-and-forget, so its promise must not be discarded silently
-  // (`sidecar-dialog-reject-crashes`: an unguarded fire-and-forget rejection
-  // can crash the sidecar). Mirrors `humble/ipc_handler.ts:121-125`'s
-  // `humbleDisconnect` guard shape.
-  deps.ipc.on('logoutSteam', () => {
-    deps.steamUser
-      .logout()
-      .catch((error) =>
-        console.warn('[steamAuthFlowRegistration] logoutSteam failed:', error)
-      )
-  })
-
-  // Source: main.ts:906-917 — WR-03's trust-boundary validation for a
-  // security-sensitive secret, ported VERBATIM (REQ-34.4-05). The renderer
-  // payload is untrusted at runtime despite its type contract: reject a
-  // malformed shape (non-'steam' store, non-string / empty key) BEFORE
-  // delegating to steam-user, rather than forwarding garbage across. Never
-  // logs the key value on either path.
-  deps.ipc.handle(
-    'redeemSteamKey',
-    async (_event: unknown, ...args: unknown[]) => {
-      const payload = args[0] as { store?: unknown; key?: unknown }
-      const store = payload?.store
-      const key = payload?.key
-      if (
-        typeof store !== 'string' ||
-        !isStore(store, 'steam') ||
-        typeof key !== 'string' ||
-        key.length === 0
-      ) {
-        return { store: 'steam', outcome: 'error', message: 'invalid-request' }
-      }
-      return redeemKey(managerDeps(), 'steam', key)
-    }
-  )
+  // Phase 90 (90-15, SC1, D-06): `checkSteamInstalled`, `steamStartQR`, `steamPollQR`, `steamPollCredential`,
+  // `steamStartCredentials`, `steamSubmitGuard`, `getSteamUserInfo`, `getSteamSyncedAt`, `redeemSteamKey`,
+  // `steamClientSetupStart` and `steamClientSetupRecheck` are native invoke channels, and `logoutSteam` a native send
+  // (G-30-01: never an invoke), all of the Rust `steamsvc` slice (`nativeChannels.json`, `steamsvc_dispatch.rs`).
+  // The sidecar registers none of them, so each has exactly one owner (D-06).
 
   // Source: main.ts:923-925 (REQ-34.4-05). Imported from steam/games.ts, NOT
   // steam/library.ts.
@@ -274,11 +183,14 @@ export function registerSteamAuthFlows(deps: SteamAuthFlowDeps): void {
   })
 
   // ── Phase 34.13 Plan 07 install-form channels (D-09/D-14/D-15,
-  // main.ts's own mirrored addHandler pair) — both delegate to the shared
+  // main.ts's own mirrored addHandler pair) — both delegated to the shared
   // install-form seam imported below, the SAME import main.ts uses, so the
-  // two runtimes cannot drift. THESE TWO channels' payloads are passed
+  // two runtimes cannot drift. THESE TWO channels' payloads were passed
   // through UNCAST — both seams take `unknown` by design, and casting here
-  // would defeat that guard at the type level. (34.13 review WR-10: the read
+  // would defeat that guard at the type level. Phase 90.2 (90.2-22, D-06)
+  // moved the read, `isSteamBottleEligible`, to the Rust `steamlaunch` slice
+  // (its decode is strict and bounded), so `persistBottleWineVersion` is the
+  // one left here. (34.13 review WR-10: the read
   // channel used to cast `args[0] as string` while this very comment
   // claimed otherwise; the seam now carries the typeof guard so no cast is
   // needed in either runtime.)
@@ -286,13 +198,11 @@ export function registerSteamAuthFlows(deps: SteamAuthFlowDeps): void {
   // SCOPE OF THAT CLAIM — narrowed by 34.13 review A-05, which found this
   // comment reading as though the whole FILE had adopted an uncast posture
   // when only 2 of its 7 payload-carrying handlers have. The other five
-  // still cast, and each one's callee owns the guard that is missing:
+  // still cast, and each one's callee owns the guard that is missing. Phase
+  // 90 (90-15) moved three of them (`steamClientSetupRecheck`,
+  // `steamSubmitGuard`, `steamStartCredentials`) to Rust, whose decode is
+  // strict and bounded, so one is left:
   //
-  //   steamClientSetupRecheck  -> `args[0] as string`
-  //   steamSubmitGuard         -> `args[0] as string`
-  //   steamStartCredentials    -> destructures `{username, password}` with no
-  //                               runtime shape check at all (a non-object
-  //                               payload throws at the destructure)
   //   steamBottleProvision     -> casts to `provisionBottle`'s parameter,
   //                               which carries a `bottleName` and a
   //                               `wineVersion` and is therefore the same
@@ -318,35 +228,17 @@ export function registerSteamAuthFlows(deps: SteamAuthFlowDeps): void {
   // only DRIFT between the comment and the code is red.
   // ─────────────────────────────────────────────────────────────────────────
   deps.ipc.handle(
-    'isSteamBottleEligible',
-    async (_event: unknown, ...args: unknown[]) => {
-      return getSteamBottleEligibilityVerdict(managerDeps(), args[0])
-    }
-  )
-
-  deps.ipc.handle(
     'persistBottleWineVersion',
     async (_event: unknown, ...args: unknown[]) => {
       return persistInstallFormWineVersion(managerDeps(), args[0])
     }
   )
 
-  // Phase 51 Plan 13 (D-51-09/10/11): the composed bridge-vs-bottle route
-  // pair -- getSteamBridgeRoute delegates to games.ts's own
-  // getBridgeRouteVerdict (which carries its own typeof/numeric guard, so
-  // this body passes args[0] through UNCAST; quick 261107-lum: args[1] is the
-  // optional Windows-build choice, also passed UNCAST -- the verdict function
-  // honours only a strict `true` under its own triple gate),
-  // setSteamBridgeUserRoute
-  // delegates to installFormIpc.ts's handleSetSteamBridgeUserRoute (the
-  // validation core for T-51-30).
-  deps.ipc.handle(
-    'getSteamBridgeRoute',
-    async (_event: unknown, ...args: unknown[]) => {
-      return getBridgeRouteVerdict(managerDeps(), args[0], args[1])
-    }
-  )
-
+  // Phase 51 Plan 13 (D-51-09/10/11): the bridge-vs-bottle route pair's write
+  // half -- setSteamBridgeUserRoute delegates to bridge/bridgeInstallForm.ts's
+  // handleSetSteamBridgeUserRoute (the validation core for T-51-30). Its read
+  // half, getSteamBridgeRoute, is a native invoke of the Rust `steamlaunch`
+  // slice since Phase 90.2 (90.2-22, D-06).
   deps.ipc.handle(
     'setSteamBridgeUserRoute',
     async (_event: unknown, ...args: unknown[]) => {
@@ -360,18 +252,6 @@ export function registerSteamAuthFlows(deps: SteamAuthFlowDeps): void {
     'steamRemoveAllCopies',
     async (_event: unknown, ...args: unknown[]) => {
       return removeAllSteamInstallCopies(managerDeps(), args[0])
-    }
-  )
-
-  // ── Guided Steam-client install pair (REQ-34.4-04, main.ts:958-961) ───────
-  deps.ipc.handle('steamClientSetupStart', async () => {
-    return startGuidedClientInstall(managerDeps())
-  })
-
-  deps.ipc.handle(
-    'steamClientSetupRecheck',
-    async (_event: unknown, ...args: unknown[]) => {
-      return ensureSteamClientReady(managerDeps(), args[0] as string)
     }
   )
 }

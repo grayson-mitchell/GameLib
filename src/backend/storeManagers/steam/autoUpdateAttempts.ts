@@ -8,17 +8,15 @@
  * unaffected.
  */
 import { logInfo, LogPrefix } from 'backend/logger'
-import type { ManagerDeps } from 'backend/services/types'
-import {
-  getLastKnownSteamUpdateState,
-  type SteamUpdateState
-} from './updateDetection'
+import type { ManagerDeps, SteamLibraryStateDeps } from 'backend/services/types'
+import { getLastKnownSteamUpdateState } from './mirror/updateShims'
+import type { SteamUpdateState } from './mirror/updateTypes'
 
 /** Recorded when the attempt had no known target build; matches any target until cleared. */
 const AUTO_UPDATE_ANY_BUILD = '*'
 
 export function noteAutoUpdateAttempt(
-  deps: Pick<ManagerDeps, 'steamInstallRuntime'>,
+  deps: Pick<ManagerDeps, 'steamInstallRuntime'> & SteamLibraryStateDeps,
   appId: string
 ): void {
   const build =

@@ -22,11 +22,14 @@
 //! The wine manager (refresh, list, install) and the alternative-wine discovery run in process through
 //! [`PrepareDeps`]; none of them goes back through the sidecar. The question is asked through the context's
 //! [`super::dialogs::LaunchDialogs`]: a dismissal is "No" (the last button, as the TS `showMessageBox` mapped it,
-//! T-88.1-34), and a context with no dialog source answers every question as a dismissal.
+//! T-88.1-34), and a context with no dialog source answers every question as a dismissal. So is a shutdown while the
+//! question is open (the question is a future that races the shutdown token), which ends in "User canceled the
+//! launch".
 //!
-//! D-20 quirk kept as the TS has it (todo filed by 88.1-04): `isMacSonomaOrHigher` tests the Darwin major against
-//! 14, so Ventura gets the Game Porting Toolkit. A failed alternative-wine discovery is no wine found since quick
-//! 261128-tot: it is logged as fixed text with the discovery's category word, the way `downloadDefaultWine` logs its
+//! Since quick 261206-foe, `isMacSonomaOrHigher` (`is_mac_sonoma_or_higher`) compares the Darwin major to 23, because
+//! Sonoma is Darwin 23 and the Game Porting Toolkit needs it. The TS compared it to 14, so Darwin 14 to 22 got the
+//! toolkit; the change is the delta `sonoma-is-darwin-23` in `golden/check_wine/deltas.json`. A failed
+//! alternative-wine discovery is no wine found since quick 261128-tot: it is logged as fixed text with the discovery's category word, the way `downloadDefaultWine` logs its
 //! own, and the check goes on to the default-wine download as for an empty list. The TS let it escape as a
 //! rejection, and the change is the delta `discovery-rejection-is-no-wine-found` in `golden/check_wine/deltas.json`.
 
@@ -156,10 +159,14 @@ fn wine_of(value: &Value) -> Option<WineInstallation> {
 
 /// `ContinueWithFoundWine`: the two-button question, `true` when the user answered Yes. A dismissal, any other
 /// button and a context with no dialog source are "No".
-fn continue_with_found_wine(ctx: &LaunchCtx, selected_wine: &str, found_wine: &str) -> bool {
+///
+/// The question is a native message box (`dialogs::ask` -> the shell's `ShellDialogs` ->
+/// `dialogs::rpc_dialog_message`, rfd), which shows text as given, so every call is `t_unescaped` and the wine names
+/// are placed as written (quick 261204-bjt).
+async fn continue_with_found_wine(ctx: &LaunchCtx, selected_wine: &str, found_wine: &str) -> bool {
     let i18n = &ctx.engine.i18n;
     let none = Map::<String, Value>::new();
-    let title = i18n.t("box.warning.wine-change.title", "Wine not found!", &none);
+    let title = i18n.t_unescaped("box.warning.wine-change.title", "Wine not found!", &none);
     let mut params = Map::new();
     params.insert("newline".to_string(), Value::String("\n".to_string()));
     params.insert(
@@ -170,21 +177,21 @@ fn continue_with_found_wine(ctx: &LaunchCtx, selected_wine: &str, found_wine: &s
         "foundWine".to_string(),
         Value::String(found_wine.to_string()),
     );
-    let message = i18n.t(
+    let message = i18n.t_unescaped(
         "box.warning.wine-change.message",
         "We could not find the selected wine version to launch this title ({{selectedWine}}). {{newline}} We found another one, do you want to continue launching using {{foundWine}} ?",
         &params,
     );
     let buttons = [
-        i18n.t("box.yes", "Yes", &none),
-        i18n.t("box.no", "No", &none),
+        i18n.t_unescaped("box.yes", "Yes", &none),
+        i18n.t_unescaped("box.no", "No", &none),
     ];
-    dialogs::ask(ctx, &title, &message, &buttons) == Some(0)
+    dialogs::ask(ctx, &title, &message, &buttons).await == Some(0)
 }
 
 /// `downloadDefaultWine`: the wine to use when none installed works. Windows has none (`None`, no request). Else it
 /// refreshes the release list, picks the release for the OS by type (`Proton-CachyOS` on Linux; on macOS
-/// `Game-Porting-Toolkit` when the Darwin major is 14 or more and `Wine-Crossover` below, with the TS's two backend
+/// `Game-Porting-Toolkit` when the Darwin major is 23 or more (Sonoma) and `Wine-Crossover` below, with the TS's two backend
 /// lines), installs it and answers the first alternative wine discovery then lists. `None` when there is no such
 /// release, the install did not succeed or no wine is found after it (each logged as the TS logged it). The
 /// caller reports the answer as the global `wineVersion` write (the TS wrote it here).
@@ -311,7 +318,7 @@ pub async fn check_wine_before_launch(
         .as_ref()
         .is_some_and(|wine| deps.valid_wine(wine));
     if let (true, Some(default_wine)) = (default_is_valid, default_wine) {
-        if continue_with_found_wine(ctx, &selected_name, &default_wine.name) {
+        if continue_with_found_wine(ctx, &selected_name, &default_wine.name).await {
             log_info(
                 ctx,
                 &format!("Changing wine version to {}", default_wine.name),
@@ -344,7 +351,7 @@ pub async fn check_wine_before_launch(
 
     match first {
         Some(first) if first_is_valid => {
-            if continue_with_found_wine(ctx, &selected_name, &first.name) {
+            if continue_with_found_wine(ctx, &selected_name, &first.name).await {
                 log_info(ctx, &format!("Changing wine version to {}", first.name));
                 return Ok(CheckWineReply::changes(first, None, log));
             }

@@ -41,7 +41,14 @@ module.exports = {
     '\\.svg\\?react$': '<rootDir>/src/frontend/__mocks__/svgReactStub.tsx',
     // Replaces per-test jest.mock('x.scss', () => ({})) calls (quick
     // 261117-omv; the backend-di jestMock ratchet counts those).
-    '\\.s?css$': '<rootDir>/src/frontend/__mocks__/styleStub.ts'
+    '\\.s?css$': '<rootDir>/src/frontend/__mocks__/styleStub.ts',
+    // quick 261207-pbv: same reason (the jestMock ratchet counts per-test mocks). These are
+    // separate stub files, NOT styleStub.ts: jest-resolve gives every specifier mapped to one
+    // file a shared module ID, and AboutDialog.test.tsx explicitly mocks both a png and a .scss.
+    '\\.svg\\?url$': '<rootDir>/src/frontend/__mocks__/assetUrlStub.js',
+    '\\.(png|jpe?g|gif|webp)$':
+      '<rootDir>/src/frontend/__mocks__/assetUrlStub.js',
+    '^sanitize-html$': '<rootDir>/src/frontend/__mocks__/sanitizeHtmlStub.js'
   },
 
   modulePaths: [compilerOptions.baseUrl]

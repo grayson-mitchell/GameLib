@@ -254,7 +254,9 @@ fn fire_notice(ctx: &EngineCtx, key: &str, target: &NoticeTarget) {
 
     let seconds = LAUNCH_DEADLINE_MS / 1000;
     let none = Map::<String, Value>::new();
-    let title = ctx.i18n.t(
+    // The notice goes to `ui.notify`, an OS notification shown as plain text, so `{{title}}` is placed as
+    // written; the in-app copy (`SteamEngineLaunchNotice`) already renders it raw (quick 261204-7je).
+    let title = ctx.i18n.t_unescaped(
         "gamelib:steam.engine.notDetected.title",
         "Couldn't confirm the game started",
         &none,
@@ -262,7 +264,7 @@ fn fire_notice(ctx: &EngineCtx, key: &str, target: &NoticeTarget) {
     let mut params = Map::new();
     params.insert("title".to_string(), Value::String(target.title.clone()));
     params.insert("seconds".to_string(), json!(seconds));
-    let body = ctx.i18n.t(
+    let body = ctx.i18n.t_unescaped(
         "gamelib:steam.engine.notDetected.body",
         "GameLib couldn't confirm that {{title}} started within {{seconds}} seconds. It has not been stopped. If it is stuck, stop it from its game page and check the launch log (Settings > Logs).",
         &params,
@@ -382,6 +384,35 @@ mod tests {
         let lines = f.log.lines();
         assert!(lines.iter().any(|(_, line)| line
             .contains("launch deadline fired (engine unknown) with no game process seen")));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_deadline_notice_shows_a_title_with_an_apostrophe_and_a_slash_as_written() {
+        let f = fixture();
+        arm_for(
+            &f.ctx,
+            "legendary:Quail",
+            DeadlineKind::Notice(Box::new(NoticeTarget {
+                runner: "legendary".to_string(),
+                app_name: "Quail".to_string(),
+                title: "Baldur's Gate 3 / Director's Cut".to_string(),
+                armed_selection: None,
+            })),
+            Duration::from_millis(500),
+        )
+        .unwrap();
+        settle().await;
+        pass(501).await;
+        let seconds = LAUNCH_DEADLINE_MS / 1000;
+        assert_eq!(
+            f.ui.events(),
+            [UiEvent::Notify {
+                title: "Couldn't confirm the game started".to_string(),
+                body: format!(
+                    "GameLib couldn't confirm that Baldur's Gate 3 / Director's Cut started within {seconds} seconds. It has not been stopped. If it is stuck, stop it from its game page and check the launch log (Settings > Logs)."
+                ),
+            }]
+        );
     }
 
     #[tokio::test(start_paused = true)]

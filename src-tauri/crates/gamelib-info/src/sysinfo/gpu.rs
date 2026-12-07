@@ -4,7 +4,7 @@
 use serde_json::{json, Map, Value};
 
 use super::dns::TxtResolver;
-use super::pci_ids::{populate_device_and_vendor_name, GpuInfo, PciCaches};
+use super::pci_ids::{populate_device_and_vendor_name, NamedGpus, PciCaches};
 use super::{is_js_space, is_line_terminator, js_trim, run_probe, ProbeError};
 use crate::ctx::{InfoCtx, Platform};
 
@@ -289,15 +289,21 @@ pub async fn gpu_info_windows(ctx: &InfoCtx) -> Result<Vec<PartialGpu>, ProbeErr
 
 /// `getGpuInfo`: the machine's GPUs with their names. A failure anywhere gives `[]` and one fixed
 /// warning (never the error: it could name a program, a path or a hardware id); a GPU whose device or
-/// vendor name cannot be found is left out.
-pub async fn get_gpu_info(ctx: &InfoCtx, resolver: &dyn TxtResolver) -> Vec<GpuInfo> {
+/// vendor name cannot be found is left out. `complete` is false only when a resolver failure (not a
+/// definite "`pci.ids` has no name") may have cost a GPU its name; every early return here is complete,
+/// because none of them is a resolver failure.
+pub async fn get_gpu_info(ctx: &InfoCtx, resolver: &dyn TxtResolver) -> NamedGpus {
     const COULD_NOT: &str = "Could not gather GPU info";
+    let none = || NamedGpus {
+        gpus: Vec::new(),
+        complete: true,
+    };
     let partial = match ctx.platform {
         Platform::Windows => match gpu_info_windows(ctx).await {
             Ok(gpus) => gpus,
             Err(_) => {
                 ctx.note(COULD_NOT);
-                return Vec::new();
+                return none();
             }
         },
         Platform::Linux => gpu_info_linux(ctx).await,
@@ -305,17 +311,17 @@ pub async fn get_gpu_info(ctx: &InfoCtx, resolver: &dyn TxtResolver) -> Vec<GpuI
         Platform::Mac => Vec::new(),
     };
     if partial.is_empty() {
-        return Vec::new();
+        return none();
     }
     let named = match PciCaches::open(ctx) {
         Ok(caches) => populate_device_and_vendor_name(&caches, resolver, partial).await,
         Err(error) => Err(error),
     };
     match named {
-        Ok(gpus) => gpus,
+        Ok(named) => named,
         Err(_) => {
             ctx.note(COULD_NOT);
-            Vec::new()
+            none()
         }
     }
 }

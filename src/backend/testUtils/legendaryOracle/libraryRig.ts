@@ -17,7 +17,10 @@
  * The runner, `requestRustInvoke` and the online monitor are the scripted seams of 91-06 (no module mock).
  * The stores are real, on a store root inside the profile, so no case sees another's cache.
  */
-import { spyLogs, type LogLine } from 'backend/__tests__/oracle/oracleCommon'
+import {
+  spyLogs,
+  type LogLine
+} from 'backend/testUtils/legendaryOracle/oracleCommon'
 import {
   createTestManagerDeps,
   createTestStores

@@ -1,0 +1,131 @@
+{
+  "family": "progress",
+  "case": "progress--log-only-events",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "createProgressBridge",
+      "input": {
+        "appName": "100",
+        "runner": "steam",
+        "opts": {}
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "onEvent",
+      "input": {
+        "jobId": "job-100",
+        "seq": 0,
+        "kind": "warning",
+        "message": "manifest retry",
+        "count": 1
+      },
+      "result": {
+        "logs": [
+          {
+            "level": "warning",
+            "prefix": "Steam",
+            "text": "[depot-rust] manifest retry"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "onEvent",
+      "input": {
+        "jobId": "job-100",
+        "seq": 1,
+        "kind": "hostSummary",
+        "hosts": [
+          {
+            "host": "b",
+            "bytes": 10,
+            "chunks": 2,
+            "failures": 1
+          },
+          {
+            "host": "a",
+            "bytes": 20,
+            "chunks": 4,
+            "failures": 1
+          }
+        ]
+      },
+      "result": {
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Steam",
+            "text": "[Timing] chunk-stream stats: hosts=2 worstHosts=[b:2ok/1fail a:4ok/1fail]"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 10
+    },
+    {
+      "op": "onEvent",
+      "input": {
+        "jobId": "job-100",
+        "seq": 2,
+        "kind": "hostSummary",
+        "hosts": []
+      },
+      "result": {
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Steam",
+            "text": "[Timing] chunk-stream stats: hosts=0 worstHosts=[]"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 20
+    }
+  ]
+}

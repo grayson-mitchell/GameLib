@@ -39,8 +39,10 @@ sha2 = "0.10"
 plist = { version = "1", default-features = false }
 
 [features]
-# Test seams for the golden tests and the CLI: the engine crate's `Replay` and scripted fakes
+# Test seams for the golden tests: the engine crate's `Replay` and scripted fakes
 # (`gamelib_engine::testing`), reached through this crate's own context (later slices add theirs).
+# gamelib-wine-cli no longer enables it: it takes gamelib-engine's `Replay` through its own `replay`
+# feature instead (quick 261204-bju).
 testing = ["gamelib-engine/testing"]
 
 [dev-dependencies]

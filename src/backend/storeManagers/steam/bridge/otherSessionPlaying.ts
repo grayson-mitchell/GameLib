@@ -19,11 +19,21 @@
  * The helper needs the REAL HOME to find the user's steamclient.dylib, so the default runner
  * passes no `env` (inherits). The call is bounded by a timeout, so it leaves no unbounded in-flight
  * work.
+ *
+ * Debug play-here-other-device (2026-11-30): `kickOtherSession` below is the "Play here" half. It
+ * runs the helper's guarded `--steam-kick-other-session` (IClientUser::BKickOtherPlayingSession, the
+ * call Mac Steam's own prompt makes). Measured live: with another device playing and no stale claim
+ * on this Mac, it DISCONNECTS the other device's Steam session within about half a second and
+ * leaves this Mac signed in; the other device's game is not closed (it keeps running without a Steam
+ * connection). It is never reached by itself: only the user pressing "Play here" on the dialog
+ * the guard above opened calls it, and the helper refuses to kick unless it reads another session
+ * playing (an unguarded kick with nobody playing logged the CALLING Mac session off).
  */
 import { existsSync } from 'node:fs'
 
 import { LogPrefix, logInfo, logWarning } from 'backend/logger'
 import type { AppPaths } from 'backend/process/context'
+import type { ProcessRunner } from 'backend/process/types'
 
 export type OtherSessionVerdict =
   /** A signed-in Mac Steam says another session of the account is playing. */
@@ -99,20 +109,28 @@ function otherSessionCheckEnabled(
   return env.GAMELIB_STEAM_OTHER_SESSION_CHECK !== 'off'
 }
 
+/**
+ * Why the helper cannot be asked at all (the check is off, not macOS, or the binary is missing), or
+ * undefined when it can. Shared by the read and the kick so the two never disagree about it.
+ */
+function helperUnaskableReason(deps: OtherSessionDeps): string | undefined {
+  if (!otherSessionCheckEnabled(deps.env)) return 'disabled'
+  if ((deps.platform ?? process.platform) !== 'darwin') {
+    return 'unsupported-platform'
+  }
+  if (!(deps.exists ?? existsSync)(deps.paths.steamBridgeHelperPath)) {
+    return 'helper-missing'
+  }
+  return undefined
+}
+
 /** One read of "is another session of this account playing?". Never throws. */
 export async function readOtherSessionPlaying(
   deps: OtherSessionDeps
 ): Promise<OtherSessionVerdict> {
-  if (!otherSessionCheckEnabled(deps.env)) {
-    return { kind: 'unknown', reason: 'disabled' }
-  }
-  if ((deps.platform ?? process.platform) !== 'darwin') {
-    return { kind: 'unknown', reason: 'unsupported-platform' }
-  }
+  const unaskable = helperUnaskableReason(deps)
+  if (unaskable !== undefined) return { kind: 'unknown', reason: unaskable }
   const helperPath = deps.paths.steamBridgeHelperPath
-  if (!(deps.exists ?? existsSync)(helperPath)) {
-    return { kind: 'unknown', reason: 'helper-missing' }
-  }
 
   let res: OtherSessionRunResult
   try {
@@ -155,6 +173,105 @@ export async function readOtherSessionPlaying(
   return { kind: 'unknown', reason: 'helper-failed' }
 }
 
+/** What "Play here" did. A named `reason` on failure is for the log; the dialog shows one line. */
+export type OtherSessionKickResult =
+  | {
+      ok: true
+      /** `cleared`: the kick was sent and the read went clear. `already-clear`: nobody was playing. */
+      outcome: 'cleared' | 'already-clear'
+    }
+  | { ok: false; reason: string }
+
+/**
+ * How long the helper polls `BIsOtherSessionPlaying` after the kick before it gives up. Measured
+ * clear time is 510 ms (2026-11-30, PC playing, Mac with no stale claim); 8 s is ample margin and
+ * well inside the helper's own 30 s ceiling.
+ */
+const KICK_WAIT_S = 8
+
+/**
+ * Outer bound on the helper child. A normal run ends at the post-kick wait plus the attach (under a
+ * second); this is the bound for a hung client call, and it sits under the helper's own
+ * `alarm(8 + wait)` so GameLib, not SIGALRM, is what ends a hung helper.
+ */
+const KICK_TIMEOUT_MS = 15_000
+
+function kickFailed(
+  reason: string,
+  detail = ''
+): { ok: false; reason: string } {
+  logWarning(
+    `Steam play-here: could not clear the other session (${reason})${detail}`,
+    LogPrefix.Steam
+  )
+  return { ok: false, reason }
+}
+
+/**
+ * "Play here": disconnects the other device's Steam session so this Mac may claim the play slot.
+ * Spawns the shipped helper's guarded `--steam-kick-other-session --wait 8`. The helper itself
+ * refuses to kick unless it reads this Mac signed in AND another session playing, so this never
+ * kicks on an idle account; `nobody-playing` is therefore a success (already clear, go on).
+ * Anything else (signed out, an unverified method, the other session still playing after the wait,
+ * a timeout, a spawn or parse failure, the check switched off, not macOS) is a named failure and
+ * the caller must NOT launch. Never throws.
+ */
+export async function kickOtherSession(
+  deps: OtherSessionDeps
+): Promise<OtherSessionKickResult> {
+  const unaskable = helperUnaskableReason(deps)
+  if (unaskable !== undefined) return kickFailed(unaskable)
+
+  let res: OtherSessionRunResult
+  try {
+    res = await deps.run(
+      deps.paths.steamBridgeHelperPath,
+      ['--steam-kick-other-session', '--wait', String(KICK_WAIT_S)],
+      KICK_TIMEOUT_MS
+    )
+  } catch {
+    return kickFailed('helper-failed')
+  }
+  const parsed = res.code === null ? undefined : parseResultLine(res.stdout)
+  if (!parsed) {
+    // Steam's own noise: a bounded tail only, never the raw stream (logSecretGate).
+    const tail = res.stderr.trim().slice(-300)
+    return kickFailed(
+      'helper-failed',
+      ` (exit ${String(res.code)}, no result line${tail ? `; stderr: ${tail}` : ''})`
+    )
+  }
+  if (parsed.result === 'unavailable' && typeof parsed.reason === 'string') {
+    return kickFailed(parsed.reason)
+  }
+  if (parsed.result !== 'ok') return kickFailed('helper-failed')
+  if (parsed.loggedOn !== 1) return kickFailed('signed-out')
+
+  if (parsed.kicked === 0) {
+    // The helper's guard declined: only "nobody-playing" is a go (the claim is already gone).
+    if (parsed.reason === 'nobody-playing') {
+      logInfo(
+        'Steam play-here: no other session is playing any more; nothing to disconnect',
+        LogPrefix.Steam
+      )
+      return { ok: true, outcome: 'already-clear' }
+    }
+    return kickFailed('helper-failed')
+  }
+  if (parsed.kicked !== 1) return kickFailed('helper-failed')
+
+  // We always pass --wait, so `cleared` is present on a well-formed answer.
+  if (parsed.cleared === 1) {
+    logInfo(
+      `Steam play-here: disconnected the other session (cleared after ${typeof parsed.waitMs === 'number' ? `${parsed.waitMs} ms` : 'the wait'})`,
+      LogPrefix.Steam
+    )
+    return { ok: true, outcome: 'cleared' }
+  }
+  if (parsed.cleared === 0) return kickFailed('still-playing')
+  return kickFailed('helper-failed')
+}
+
 /**
  * The per-launch guard `ensureBridgeHelperReady` calls before each real-AppID spawn (the first
  * one, and every respawn of the Steam-state hold). It is stateful on purpose: a hold that saw
@@ -195,5 +312,49 @@ export function createOtherSessionGuard(
       )
     }
     return verdict
+  }
+}
+
+/** What the helper-run seam answers (relocated with it from steamInstallApp.ts, 90.1-25). */
+export interface SteamInstallAppRunResult {
+  stdout: string
+  stderr: string
+  code: number | null
+}
+
+/*
+ * 90.1-25 (S20): relocated verbatim from steamInstallApp.ts, which 90.1-26 deletes. It is a generic bounded helper-run
+ * seam, not an install request: this guard's `run` (`playHere.ts`, `gameBridgeLaunch.ts`) is its last user, so it goes
+ * with the bridge's other-session guard (deletedBy 96).
+ */
+/**
+ * The helper-run seam over the process runner. Helper truncation, timeout and
+ * spawn failure all map to `code: null` (callers read that as helper-failed).
+ */
+export function createSteamInstallAppRun(deps: {
+  runner: Pick<ProcessRunner, 'run'>
+}): (
+  file: string,
+  args: string[],
+  timeoutMs: number,
+  signal?: AbortSignal
+) => Promise<SteamInstallAppRunResult> {
+  return async (file, args, timeoutMs, signal) => {
+    try {
+      const r = await deps.runner.run(file, args, {
+        timeoutMs,
+        maxBufferBytes: 64 * 1024,
+        windowsHide: true,
+        stdin: '',
+        ...(signal ? { signal } : {})
+      })
+      return {
+        stdout: r.stdout,
+        stderr: r.stderr,
+        code: r.truncated || r.timedOut ? null : r.code
+      }
+    } catch {
+      return { stdout: '', stderr: '', code: null }
+    }
   }
 }

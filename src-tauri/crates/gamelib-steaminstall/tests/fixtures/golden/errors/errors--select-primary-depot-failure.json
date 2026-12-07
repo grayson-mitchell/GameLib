@@ -1,0 +1,158 @@
+{
+  "family": "errors",
+  "case": "errors--select-primary-depot-failure",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "selectPrimaryDepotFailure",
+      "input": [
+        {
+          "file": "bin/a.bin",
+          "error": "CDN 503",
+          "cause": {
+            "form": "error",
+            "message": "CDN 503",
+            "props": {
+              "status": 503
+            }
+          }
+        },
+        {
+          "file": "",
+          "error": "download stalled: no forward progress for 480000ms across the whole run — giving up with 3 file(s) unattempted",
+          "cause": {
+            "form": "error",
+            "message": "download stalled: no forward progress for 480000ms across the whole run — giving up with 3 file(s) unattempted",
+            "props": {
+              "isStall": true,
+              "msSinceProgress": 480000
+            }
+          },
+          "scope": "run"
+        }
+      ],
+      "result": {
+        "file": "",
+        "error": "download stalled: no forward progress for 480000ms across the whole run — giving up with 3 file(s) unattempted",
+        "cause": {
+          "error": {
+            "name": "Error",
+            "message": "download stalled: no forward progress for 480000ms across the whole run — giving up with 3 file(s) unattempted",
+            "props": {
+              "isStall": true,
+              "msSinceProgress": 480000
+            }
+          }
+        },
+        "scope": "run"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "selectPrimaryDepotFailure",
+      "input": [
+        {
+          "file": "bin/b.bin",
+          "error": "fetchChunk failed after 8 attempts: unknown_container",
+          "cause": {
+            "form": "error",
+            "message": "fetchChunk failed after 8 attempts: unknown_container",
+            "props": {
+              "code": "unknown_container"
+            }
+          }
+        },
+        {
+          "file": "bin/a.bin",
+          "error": "CDN 503",
+          "cause": {
+            "form": "error",
+            "message": "CDN 503",
+            "props": {
+              "status": 503
+            }
+          }
+        }
+      ],
+      "result": {
+        "file": "bin/b.bin",
+        "error": "fetchChunk failed after 8 attempts: unknown_container",
+        "cause": {
+          "error": {
+            "name": "Error",
+            "message": "fetchChunk failed after 8 attempts: unknown_container",
+            "props": {
+              "code": "unknown_container"
+            }
+          }
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "selectPrimaryDepotFailure",
+      "input": [
+        {
+          "file": "bin/d.bin",
+          "error": "io: EACCES"
+        }
+      ],
+      "result": {
+        "file": "bin/d.bin",
+        "error": "io: EACCES"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "selectPrimaryDepotFailure",
+      "input": [],
+      "result": {
+        "throws": "selectPrimaryDepotFailure: failures must be non-empty"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

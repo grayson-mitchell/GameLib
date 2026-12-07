@@ -1,7 +1,7 @@
 import { InstallPlatform } from 'common/types'
 import { isMac, isLinux } from 'backend/constants/environment'
 import { getSteamLibraries, type SteamLibrariesDeps } from 'backend/utils'
-import { resolve, relative, isAbsolute } from 'path'
+import { resolve, relative, isAbsolute, sep } from 'path'
 import i18next from 'i18next'
 import type { Stores } from 'backend/services/types'
 import { getBottleSteamappsDir, type BottleSettingsDeps } from '../bottle'
@@ -131,10 +131,11 @@ export function installPlatformForSource(source: AcfSource): InstallPlatform {
  *  containment", Phase 18). `root` and `candidate` must already be resolve()'d
  *  by the caller. An EMPTY relative path (candidate === root exactly) does
  *  NOT count as contained — a title's install must occupy a real subpath,
- *  never the common/ root itself. */
+ *  never the common/ root itself. Since quick 261204-9n7 it compares the first
+ *  segment, so a child whose own name begins with two dots is contained. */
 export function isPathContainedIn(root: string, candidate: string): boolean {
   const rel = relative(root, candidate)
-  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
+  return rel !== '' && rel.split(sep)[0] !== '..' && !isAbsolute(rel)
 }
 
 /**
@@ -219,7 +220,7 @@ export async function resolveInstallRoot(
  * module-scoped/transient/unexported session state (a single recoverable
  * bridge failure), not durable eligibility. Importing it would deepen the
  * cycle, and a transient session failure must never permanently flip
- * install-state (which persists to steamLibraryStore) — only the DURABLE
+ * install-state (which the Rust owner persists) — only the DURABLE
  * eligibility signal (allowlist + mac + arch) belongs here.
  *
  * Never throws on a missing metadata cache entry — `meta` is undefined for

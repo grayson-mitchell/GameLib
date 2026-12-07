@@ -1,0 +1,69 @@
+{
+  "family": "update_route",
+  "case": "update--neither-bridge-nor-native",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "settings": {
+        "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {},
+    "metadata": {},
+    "bridge": {}
+  },
+  "steps": [
+    {
+      "op": "update",
+      "input": {
+        "appId": "900300"
+      },
+      "result": {
+        "answer": {
+          "status": "error",
+          "error": "gamelib:steam.update.notBridgeOrNative"
+        },
+        "terminal": null
+      },
+      "rust": [
+        {
+          "channel": "steamsvc_note_auth_trigger",
+          "args": [
+            {
+              "trigger": "user-install"
+            }
+          ],
+          "reply": null
+        },
+        {
+          "channel": "steampoll_acf_read_update",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-900300/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "900300",
+              "source": "native"
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

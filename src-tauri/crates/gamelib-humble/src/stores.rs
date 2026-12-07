@@ -429,6 +429,13 @@ impl Entry {
         self
     }
 
+    /// `const {[field]: _, ...rest} = entry`: the field is dropped, the others keep their order.
+    #[must_use]
+    pub fn without(mut self, field: &str) -> Entry {
+        self.0.remove(field);
+        self
+    }
+
     pub fn to_json(&self) -> Json {
         Json::Obj(self.0.clone())
     }
@@ -465,7 +472,7 @@ fn ms_json(ms: u64) -> Json {
 }
 
 /// JavaScript `Boolean(value)` over a stored value.
-fn truthy(value: &Json) -> bool {
+pub(crate) fn truthy(value: &Json) -> bool {
     match value {
         Json::Null => false,
         Json::Bool(b) => *b,
@@ -525,6 +532,14 @@ pub fn set_config_flag(ctx: &HumbleCtx, flag: ConfigFlag, value: bool) -> Result
     })
 }
 
+/// `configStore.delete(flag)`: the key goes (the verdict's `healthy` branch deletes `expired` rather than
+/// writing `false`, so the file loses the key). Deleting an absent key writes nothing.
+pub fn clear_config_flag(ctx: &HumbleCtx, flag: ConfigFlag) -> Result<(), WriteError> {
+    write_with(ctx, HumbleStore::Config, |store| {
+        store.remove(flag.key()).map(|_| ())
+    })
+}
+
 /// `configStore.set('userData', {...userData, username})`.
 pub fn set_username(ctx: &HumbleCtx, username: &str) -> Result<(), WriteError> {
     write_with(ctx, HumbleStore::Config, |store| {
@@ -554,6 +569,18 @@ pub fn put_library_entry(
     write_with(ctx, HumbleStore::Library, |store| {
         put_cache_value(store, key, entry.to_json(), now_ms)
     })
+}
+
+/// `humbleLibraryStore.delete(key)`: the entry and its `__timestamp.<key>` stamp go. `Ok(false)` when
+/// the entry was not there.
+pub fn delete_library_entry(ctx: &HumbleCtx, key: &str) -> Result<bool, WriteError> {
+    let mut had = false;
+    write_with(ctx, HumbleStore::Library, |store| {
+        had = store.remove(key)?;
+        store.remove(&format!("__timestamp.{key}"))?;
+        Ok(())
+    })?;
+    Ok(had)
 }
 
 // ---- humble_sync ---------------------------------------------------------------------------------
@@ -596,7 +623,7 @@ pub fn load_sync_state(ctx: &HumbleCtx) -> StoreRead<SyncState> {
 
 /// `Partial<HumbleSyncState>` in the order its fields were named, as `{...current, ...patch}` applies it.
 #[derive(Debug, Clone, Default)]
-pub struct SyncPatch(Vec<(&'static str, Json)>);
+pub struct SyncPatch(Vec<(&'static str, Option<Json>)>);
 
 impl SyncPatch {
     pub fn new() -> SyncPatch {
@@ -606,26 +633,38 @@ impl SyncPatch {
     /// `None` is the JSON `null` of "never synced".
     #[must_use]
     pub fn synced_at(mut self, ms: Option<u64>) -> SyncPatch {
-        self.0.push(("syncedAt", ms.map_or(Json::Null, ms_json)));
+        self.0
+            .push(("syncedAt", Some(ms.map_or(Json::Null, ms_json))));
         self
     }
 
     #[must_use]
     pub fn sync_error(mut self, error: &str) -> SyncPatch {
-        self.0.push(("syncError", Json::Str(error.to_string())));
+        self.0
+            .push(("syncError", Some(Json::Str(error.to_string()))));
         self
     }
 
     #[must_use]
     pub fn cooldown_until(mut self, ms: u64) -> SyncPatch {
-        self.0.push(("cooldownUntil", ms_json(ms)));
+        self.0.push(("cooldownUntil", Some(ms_json(ms))));
+        self
+    }
+
+    /// `cooldownUntil: undefined` in the patch: `{...current, ...patch}` then carries the property as
+    /// `undefined`, which `JSON.stringify` leaves out, so a stored cooldown is dropped.
+    #[must_use]
+    pub fn clear_cooldown_until(mut self) -> SyncPatch {
+        self.0.push(("cooldownUntil", None));
         self
     }
 
     #[must_use]
     pub fn classifier_version(mut self, version: u32) -> SyncPatch {
-        self.0
-            .push(("classifierVersion", Json::Num(Num::U(u64::from(version)))));
+        self.0.push((
+            "classifierVersion",
+            Some(Json::Num(Num::U(u64::from(version)))),
+        ));
         self
     }
 }
@@ -644,7 +683,10 @@ pub fn patch_sync_state(ctx: &HumbleCtx, patch: &SyncPatch, now_ms: u64) -> Resu
                     .with("syncError", Json::Str("none".to_string()))
             });
         for (field, value) in &patch.0 {
-            state = state.with(field, value.clone());
+            state = match value {
+                Some(value) => state.with(field, value.clone()),
+                None => state.without(field),
+            };
         }
         put_cache_value(store, "state", state.to_json(), now_ms)
     })
@@ -706,6 +748,25 @@ pub fn put_stamp(
     write_with(ctx, which.store(), |store| {
         patch_entry(store, key, vec![(which.field(), ms_json(at_ms))], now_ms)
     })
+}
+
+/// `store.delete(key)` on a keyed cache store: the entry and its `__timestamp.<key>` stamp go. `Ok(false)`
+/// when the entry was not there (nothing is written then).
+fn delete_keyed(ctx: &HumbleCtx, which: HumbleStore, key: &str) -> Result<bool, WriteError> {
+    let mut had = false;
+    write_with(ctx, which, |store| {
+        had = store.remove(key)?;
+        if had {
+            store.remove(&format!("__timestamp.{key}"))?;
+        }
+        Ok(())
+    })?;
+    Ok(had)
+}
+
+/// `humbleRevealedStore.delete(machineName)` and the three like it: the record and its stamp go.
+pub fn delete_stamp(ctx: &HumbleCtx, which: StampStore, key: &str) -> Result<bool, WriteError> {
+    delete_keyed(ctx, which.store(), key)
 }
 
 // ---- humble_local_redeemed -----------------------------------------------------------------------
@@ -781,6 +842,11 @@ pub fn put_local_redeemed(
     })
 }
 
+/// `humbleLocalRedeemedStore.delete(composite)`: the record and its stamp go.
+pub fn delete_local_redeemed(ctx: &HumbleCtx, key: &str) -> Result<bool, WriteError> {
+    delete_keyed(ctx, HumbleStore::LocalRedeemed, key)
+}
+
 // ---- humble_notified_expiration ------------------------------------------------------------------
 
 /// `gamekey:machineName` (or a legacy bare machine name) to the expiration last notified.
@@ -826,17 +892,18 @@ pub struct AuditRecord {
 }
 
 impl AuditRecord {
-    /// The fields in the order the TypeScript interface lists them.
+    /// The fields in the order `appendAudit` builds the record (`event`, `at`, `title`, `platform`, then
+    /// `outcome` when there is one): the order the reveal goldens' bytes carry, not the interface's own.
     fn to_entry(&self) -> Entry {
-        let mut entry = Entry::default()
+        let entry = Entry::default()
             .with("event", Json::Str(self.event.clone()))
-            .with("at", ms_json(self.at));
-        if let Some(outcome) = &self.outcome {
-            entry = entry.with("outcome", Json::Str(outcome.clone()));
-        }
-        entry
+            .with("at", ms_json(self.at))
             .with("title", Json::Str(self.title.clone()))
-            .with("platform", Json::Str(self.platform.clone()))
+            .with("platform", Json::Str(self.platform.clone()));
+        match &self.outcome {
+            Some(outcome) => entry.with("outcome", Json::Str(outcome.clone())),
+            None => entry,
+        }
     }
 }
 
@@ -936,6 +1003,9 @@ impl ClearReport {
     }
 }
 
+/// The key a no-op clear sets and removes to persist the version envelope.
+const ENVELOPE_PROBE_KEY: &str = "gamelib_envelope_probe";
+
 /// `configStore.clear()`, `humbleLibraryStore.clear()`, `humbleSyncStore.clear()`, each through the host
 /// (`Op::Clear`: the document becomes `{}` and the version envelope is stamped back). Every store is
 /// attempted whatever an earlier one did, and a file the host could not read is reported, never
@@ -944,10 +1014,17 @@ pub fn clear_on_disconnect(ctx: &HumbleCtx) -> ClearReport {
     let mut report = ClearReport::default();
     for which in CLEAR_ON_DISCONNECT {
         let done = write_with(ctx, which, |store| {
-            store
-                .apply(Op::Clear, Origin::Rust)
-                .map(|_| ())
-                .map_err(io::Error::from)
+            let (_, changed) = store
+                .apply_reporting(Op::Clear, Origin::Rust)
+                .map_err(io::Error::from)?;
+            if !changed {
+                // The store was already empty, so the host wrote nothing. The TypeScript's `clear()`
+                // always rewrites the file, which leaves the version envelope on disk even for a profile
+                // that never signed in; a set and a remove of a throwaway key persist it the same way.
+                store.set(ENVELOPE_PROBE_KEY, Json::Bool(true))?;
+                store.remove(ENVELOPE_PROBE_KEY)?;
+            }
+            Ok(())
         });
         match done {
             Ok(()) => report.cleared.push(which),

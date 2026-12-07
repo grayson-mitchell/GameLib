@@ -1,0 +1,300 @@
+{
+  "family": "signin_qr",
+  "case": "signin_qr--challenge-rotation-reported-once",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "startQRLogin",
+      "input": {},
+      "result": {
+        "reply": {
+          "status": "done",
+          "challengeUrl": "https://s.team/q/1/synthetic-a"
+        },
+        "order": [
+          "steamcm_signin_qr_start"
+        ],
+        "state": {
+          "session": {
+            "flowId": "flow-qr-a",
+            "lastChallengeUrl": "https://s.team/q/1/synthetic-a",
+            "readFailures": 0,
+            "finalising": false
+          },
+          "qr": {
+            "status": "waiting"
+          },
+          "qrLastLogged": null,
+          "cred": {
+            "status": "waiting"
+          },
+          "signOutCount": 0
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamcm_signin_qr_start",
+          "args": [],
+          "leg": "main",
+          "reply": {
+            "ok": true,
+            "flowId": "flow-qr-a",
+            "challengeUrl": "https://s.team/q/1/synthetic-a"
+          }
+        }
+      ],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "pollQRLogin",
+      "input": {},
+      "result": {
+        "reply": {
+          "status": "waiting"
+        },
+        "order": [
+          "steamcm_signin_status"
+        ],
+        "state": {
+          "session": {
+            "flowId": "flow-qr-a",
+            "lastChallengeUrl": "https://s.team/q/1/synthetic-a",
+            "readFailures": 0,
+            "finalising": false
+          },
+          "qr": {
+            "status": "waiting"
+          },
+          "qrLastLogged": "waiting",
+          "cred": {
+            "status": "waiting"
+          },
+          "signOutCount": 0
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamcm_signin_status",
+          "args": [
+            {
+              "flowId": "flow-qr-a"
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "status": "waiting",
+            "challengeUrl": "https://s.team/q/1/synthetic-a"
+          }
+        }
+      ],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "pollQRLogin",
+      "input": {},
+      "result": {
+        "reply": {
+          "status": "waiting",
+          "challengeUrl": "https://s.team/q/1/synthetic-b"
+        },
+        "order": [
+          "steamcm_signin_status"
+        ],
+        "state": {
+          "session": {
+            "flowId": "flow-qr-a",
+            "lastChallengeUrl": "https://s.team/q/1/synthetic-b",
+            "readFailures": 0,
+            "finalising": false
+          },
+          "qr": {
+            "status": "waiting"
+          },
+          "qrLastLogged": "waiting",
+          "cred": {
+            "status": "waiting"
+          },
+          "signOutCount": 0
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamcm_signin_status",
+          "args": [
+            {
+              "flowId": "flow-qr-a"
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "status": "waiting",
+            "challengeUrl": "https://s.team/q/1/synthetic-b"
+          }
+        }
+      ],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "pollQRLogin",
+      "input": {},
+      "result": {
+        "reply": {
+          "status": "waiting"
+        },
+        "order": [
+          "steamcm_signin_status"
+        ],
+        "state": {
+          "session": {
+            "flowId": "flow-qr-a",
+            "lastChallengeUrl": "https://s.team/q/1/synthetic-b",
+            "readFailures": 0,
+            "finalising": false
+          },
+          "qr": {
+            "status": "waiting"
+          },
+          "qrLastLogged": "waiting",
+          "cred": {
+            "status": "waiting"
+          },
+          "signOutCount": 0
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamcm_signin_status",
+          "args": [
+            {
+              "flowId": "flow-qr-a"
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "status": "waiting",
+            "challengeUrl": "https://s.team/q/1/synthetic-b"
+          }
+        }
+      ],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "pollQRLogin",
+      "input": {},
+      "result": {
+        "reply": {
+          "status": "waiting"
+        },
+        "order": [
+          "steamcm_signin_status"
+        ],
+        "state": {
+          "session": {
+            "flowId": "flow-qr-a",
+            "lastChallengeUrl": "https://s.team/q/1/synthetic-b",
+            "readFailures": 0,
+            "finalising": false
+          },
+          "qr": {
+            "status": "waiting"
+          },
+          "qrLastLogged": "waiting",
+          "cred": {
+            "status": "waiting"
+          },
+          "signOutCount": 0
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamcm_signin_status",
+          "args": [
+            {
+              "flowId": "flow-qr-a"
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "status": "waiting"
+          }
+        }
+      ],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "pollQRLogin",
+      "input": {},
+      "result": {
+        "reply": {
+          "status": "waiting",
+          "challengeUrl": "https://s.team/q/1/synthetic-a"
+        },
+        "order": [
+          "steamcm_signin_status"
+        ],
+        "state": {
+          "session": {
+            "flowId": "flow-qr-a",
+            "lastChallengeUrl": "https://s.team/q/1/synthetic-a",
+            "readFailures": 0,
+            "finalising": false
+          },
+          "qr": {
+            "status": "waiting"
+          },
+          "qrLastLogged": "waiting",
+          "cred": {
+            "status": "waiting"
+          },
+          "signOutCount": 0
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamcm_signin_status",
+          "args": [
+            {
+              "flowId": "flow-qr-a"
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "status": "waiting",
+            "challengeUrl": "https://s.team/q/1/synthetic-a"
+          }
+        }
+      ],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

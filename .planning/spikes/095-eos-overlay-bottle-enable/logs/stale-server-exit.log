@@ -1,0 +1,8 @@
+== kill bottle server via WINEPREFIX
+(no wineserver)
+-- file after the stale server saved on exit:
+268:[Software\\Epic Games\\EOS] 1796526896
+269-#time=1dd852ff7e8122e
+270-
+-- fresh server view:
+

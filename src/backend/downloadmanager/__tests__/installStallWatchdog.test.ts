@@ -12,6 +12,7 @@ import { createTestAppRuntime } from 'backend/testUtils/testAppRuntime'
 import {
   INSTALL_NO_PROGRESS_TIMEOUT_MS,
   isStallError,
+  whileAwaitingUser,
   withStallTimeout,
   type StallError
 } from '../installStallWatchdog'
@@ -462,5 +463,184 @@ describe('withStallTimeout', () => {
     } finally {
       process.removeListener('unhandledRejection', onUnhandledRejection)
     }
+  })
+})
+
+/**
+ * Quick 261205-cdu: `whileAwaitingUser` suspends the no-progress window for the span of a wait on
+ * the user, and the full window re-arms when the wait ends. Each case starts the watchdog first,
+ * then the wait, as production does: install() reaches setup only after its download.
+ */
+describe('261205-cdu whileAwaitingUser pauses withStallTimeout', () => {
+  const WINDOW = INSTALL_NO_PROGRESS_TIMEOUT_MS
+  let aborts: ReturnType<typeof createAbortRegistry>
+  beforeEach(() => {
+    aborts = createAbortRegistry()
+    appRuntime = createTestAppRuntime()
+    jest.useFakeTimers()
+  })
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  /** Starts a watchdog over a never-settling install, recording how it settles. */
+  function guard(appName: string) {
+    const state: { settled: boolean; error?: unknown } = { settled: false }
+    const guarded = withStallTimeout(
+      { aborts, appRuntime },
+      new Promise<never>(() => {}),
+      appName,
+      WINDOW,
+      'test'
+    )
+    const done = guarded.catch((err: unknown) => {
+      state.settled = true
+      state.error = err
+    })
+    return { state, done }
+  }
+
+  /** Opens a wait on the user that lasts until `end()` is awaited. */
+  function hold(appName: string) {
+    let answer: () => void = () => {}
+    const waiting = whileAwaitingUser(
+      { appRuntime },
+      appName,
+      () =>
+        new Promise<void>((resolve) => {
+          answer = resolve
+        })
+    )
+    return {
+      end: async () => {
+        answer()
+        await waiting
+      }
+    }
+  }
+
+  function countArms(spy: jest.SpyInstance): number {
+    return spy.mock.calls.filter((call) => call[1] === WINDOW).length
+  }
+
+  it('261205-cdu a wait three windows long trips nothing, and the full window re-arms from its end', async () => {
+    const { state } = guard('held')
+    const wait = hold('held')
+
+    await jest.advanceTimersByTimeAsync(3 * WINDOW)
+    expect(state.settled).toBe(false)
+
+    await wait.end()
+    await jest.advanceTimersByTimeAsync(WINDOW - 1)
+    expect(state.settled).toBe(false)
+
+    await jest.advanceTimersByTimeAsync(1)
+    expect(state.settled).toBe(true)
+    expect(isStallError(state.error)).toBe(true)
+    expect((state.error as StallError).msSinceProgress).toBe(WINDOW)
+  })
+
+  it('261205-cdu with no wait, a genuine stall trips at exactly the window', async () => {
+    const { state } = guard('stalled')
+
+    await jest.advanceTimersByTimeAsync(WINDOW - 1)
+    expect(state.settled).toBe(false)
+
+    await jest.advanceTimersByTimeAsync(1)
+    expect(state.settled).toBe(true)
+    expect(isStallError(state.error)).toBe(true)
+  })
+
+  it('261205-cdu a wait under another appName does not pause this watchdog', async () => {
+    const { state } = guard('mine')
+    const wait = hold('theirs')
+
+    await jest.advanceTimersByTimeAsync(WINDOW)
+    expect(state.settled).toBe(true)
+    expect(isStallError(state.error)).toBe(true)
+
+    await wait.end()
+  })
+
+  it('261205-cdu a rejecting wait passes the rejection through and still ends the pause', async () => {
+    const { state, done } = guard('rejects')
+
+    await expect(
+      whileAwaitingUser({ appRuntime }, 'rejects', () =>
+        Promise.reject(new Error('dialog failed'))
+      )
+    ).rejects.toThrow('dialog failed')
+
+    await jest.advanceTimersByTimeAsync(WINDOW - 1)
+    expect(state.settled).toBe(false)
+    await jest.advanceTimersByTimeAsync(1)
+    await done
+    expect(isStallError(state.error)).toBe(true)
+
+    expect(appRuntime.events.listenerCount('progressUpdate-rejects')).toBe(0)
+    expect(appRuntime.events.listenerCount('installAwaitingUser-rejects')).toBe(
+      0
+    )
+  })
+
+  it('261205-cdu progress during a wait arms nothing; the full window starts only when it ends', async () => {
+    const { state } = guard('advancing')
+    const wait = hold('advancing')
+
+    await jest.advanceTimersByTimeAsync(WINDOW / 2)
+    emitProgress('advancing', { percent: 10, bytes: '10 MB' })
+    await jest.advanceTimersByTimeAsync(WINDOW)
+    emitProgress('advancing', { percent: 20, bytes: '20 MB' })
+    await jest.advanceTimersByTimeAsync(WINDOW)
+    expect(state.settled).toBe(false)
+
+    await wait.end()
+    await jest.advanceTimersByTimeAsync(WINDOW - 1)
+    expect(state.settled).toBe(false)
+    await jest.advanceTimersByTimeAsync(1)
+    expect(state.settled).toBe(true)
+    expect(isStallError(state.error)).toBe(true)
+  })
+
+  it('261205-cdu overlapping waits stay paused until the last ends, and an unmatched end arms nothing', async () => {
+    const spy = jest.spyOn(global, 'setTimeout')
+    const { state } = guard('overlap')
+    expect(countArms(spy)).toBe(1)
+
+    const first = hold('overlap')
+    const second = hold('overlap')
+    await jest.advanceTimersByTimeAsync(2 * WINDOW)
+    await first.end()
+    await jest.advanceTimersByTimeAsync(2 * WINDOW)
+    expect(state.settled).toBe(false)
+    expect(countArms(spy)).toBe(1)
+
+    await second.end()
+    expect(countArms(spy)).toBe(2)
+    appRuntime.events.emit('installAwaitingUser-overlap', false)
+    expect(countArms(spy)).toBe(2)
+    spy.mockRestore()
+
+    await jest.advanceTimersByTimeAsync(WINDOW - 1)
+    expect(state.settled).toBe(false)
+    await jest.advanceTimersByTimeAsync(1)
+    expect(state.settled).toBe(true)
+  })
+
+  it('261205-cdu exit contract: the timer re-armed when a wait ends never holds the event loop', async () => {
+    const spy = jest.spyOn(global, 'setTimeout')
+    const { state } = guard('unref-wait')
+    const wait = hold('unref-wait')
+    await wait.end()
+
+    const arms = spy.mock.results
+      .filter((_, i) => spy.mock.calls[i]?.[1] === WINDOW)
+      .map((r) => r.value as NodeJS.Timeout)
+    spy.mockRestore()
+    expect(arms).toHaveLength(2)
+    expect(arms[1]?.hasRef()).toBe(false)
+
+    await jest.advanceTimersByTimeAsync(WINDOW)
+    expect(state.settled).toBe(true)
   })
 })

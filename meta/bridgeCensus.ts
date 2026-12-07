@@ -255,9 +255,6 @@ export interface CensusTitleInput {
   appid: string
   name: string
   installdir: string
-  /** The closed-taxonomy known-bad reason string, or null/undefined when
-   * `appid` is not on the bundled known-bad list. */
-  knownBadReason?: string | null
   /** The seed entry carries a `playVerified` record (live evidence). */
   playVerified?: boolean
   /** A steam_api*.dll ships in the install tree although the launch exe's
@@ -331,15 +328,10 @@ export const DEFAULT_COVERAGE_DEPS: CensusCoverageDeps = {
  *
  * Precedence (each branch is mutually exclusive with the ones below it):
  *  0. `steamDrm.cegMarkers` non-empty -> 'known-bad' with detail exactly
- *     'drm-wrapped' (quick 261024-br4). Checked ahead of a bundled
- *     knownBadReason: a detected CEG is the stronger fact, so a title
- *     bundled as e.g. 'does-not-run' still counts as a DRM miss -- the same
- *     order the live resolver uses (`verdict.drm === 'ceg'` wins).
- *  1. `knownBadReason` present -> 'known-bad' (checked first: a known-bad
- *     title is classified regardless of what its exe looks like. Only a
- *     'drm-wrapped' title is never attempted on the bridge; the live
- *     resolver (amended 2026-10-23) keeps the other reasons on the bridge
- *     behind a notice, but the census still counts them as known-bad).
+ *     'drm-wrapped' (quick 261024-br4), classified regardless of what its
+ *     exe looks like -- the same signal the live resolver routes to the
+ *     bottle (`verdict.drm === 'ceg'`). This is the only known-bad row: quick
+ *     261205-ugd retired the bundled known-bad list.
  *  2. `exe === null` -> 'no-binary' (nothing objdump-able was found at all).
  *  3. `exe.arch === 'none'` (an exe WAS found, but imports nothing from
  *     `steam_api(64)?.dll`): when a steam_api*.dll ships in the install tree
@@ -459,15 +451,6 @@ function classifyCensusTitleCore(
       arch: input.exe?.arch ?? 'none',
       class: 'known-bad',
       detail: 'drm-wrapped'
-    })
-  }
-
-  if (input.knownBadReason) {
-    return withFlags({
-      ...base,
-      arch: input.exe?.arch ?? 'none',
-      class: 'known-bad',
-      detail: input.knownBadReason
     })
   }
 
@@ -694,19 +677,21 @@ export function countX86ModernOrFlatUnexported(
 
 /** Rows the live resolver sends to the bridge (amended 2026-10-23, quick
  * 261023-oq7): every class except win64-no-shim, no-binary (counted
- * conservatively as not routed) and known-bad 'drm-wrapped'. Quick
+ * conservatively as not routed) and known-bad (every known-bad row is the
+ * CEG 'drm-wrapped' row since quick 261205-ugd). Quick
  * 261024-uir: 'unconfirmed' IS routed -- a placed shim is the live path's own
  * evidence of bridge routing -- but is never covered. */
 function isRoutedToBridge(row: CensusRow): boolean {
-  if (row.class === 'win64-no-shim' || row.class === 'no-binary') return false
-  if (row.class === 'known-bad' && row.detail === 'drm-wrapped') return false
-  return true
+  return (
+    row.class !== 'win64-no-shim' &&
+    row.class !== 'no-binary' &&
+    row.class !== 'known-bad'
+  )
 }
 
 /**
  * routed = what the resolver sends to the bridge (see `isRoutedToBridge`),
- * which now includes scan-miss and non-DRM known-bad titles that are placed
- * and launched anyway. covered = class 'bridge' or 'no-steam-api': the shim
+ * which now includes scan-miss titles that are placed and launched anyway. covered = class 'bridge' or 'no-steam-api': the shim
  * fully covers the title's symbols (static scan), the D-51-15 coverage
  * verdict ('unconfirmed', quick 261024-uir, is routed but never covered).
  * verified = rows whose evidence is 'verified' (HELLO + clean game
@@ -1830,24 +1815,6 @@ function readOriginalBackup(dllPath: string): string | null {
   }
 }
 
-function loadKnownBad(): Map<string, string> {
-  const allowlistPath = join(
-    process.cwd(),
-    'src/backend/storeManagers/steam/bridge/bridge-allowlist.json'
-  )
-  if (!existsSync(allowlistPath)) {
-    return new Map()
-  }
-  try {
-    const parsed = JSON.parse(readFileSync(allowlistPath, 'utf-8')) as {
-      knownBad?: Array<{ appId: string; reason: string }>
-    }
-    return new Map((parsed.knownBad ?? []).map((e) => [e.appId, e.reason]))
-  } catch {
-    return new Map()
-  }
-}
-
 interface ChosenExe {
   path: string
   table: ImportTableResult
@@ -2028,13 +1995,11 @@ function loadSteamMetadataText(): string | null {
 
 async function classifyInstalledTitle(
   entry: ManifestEntry,
-  knownBad: Map<string, string>,
   playVerifiedSet: Set<string>,
   persistedArch: 'x86' | 'x64' | undefined,
   appLogTexts: AppLogFile[],
   persistedScan: PersistedScanVerdict | undefined
 ): Promise<CensusRow> {
-  const knownBadReason = knownBad.get(entry.appid) ?? null
   const playVerified = playVerifiedSet.has(entry.appid)
 
   const exePaths: string[] = []
@@ -2066,7 +2031,6 @@ async function classifyInstalledTitle(
       appid: entry.appid,
       name: entry.name,
       installdir: entry.installdir,
-      knownBadReason,
       playVerified,
       evidence: collectEvidence(entry, appLogTexts, engine, false),
       exe: null
@@ -2235,7 +2199,6 @@ async function classifyInstalledTitle(
     appid: entry.appid,
     name: entry.name,
     installdir: entry.installdir,
-    knownBadReason,
     playVerified,
     runtimeLoadedDll,
     shimOnlyRuntimeDll,
@@ -2303,7 +2266,6 @@ export async function runCensus(): Promise<CensusRow[]> {
   assertScanCliPresent()
   assertSteamfilesCliPresent()
   resetCensusAccumulators()
-  const knownBad = loadKnownBad()
   const playVerifiedSet = loadPlayVerified()
   const metadataText = loadSteamMetadataText()
   const appLogs = findAppLogs()
@@ -2329,7 +2291,6 @@ export async function runCensus(): Promise<CensusRow[]> {
     rows.push(
       await classifyInstalledTitle(
         entry,
-        knownBad,
         playVerifiedSet,
         readPersistedScanArch(metadataText, entry.appid),
         appLogTexts,

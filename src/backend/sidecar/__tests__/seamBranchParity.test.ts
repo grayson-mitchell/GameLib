@@ -12,7 +12,8 @@
  *
  * WHY THIS FILE CHANGED SHAPE (Phase 39 Plan 04, REQ-39-03): Plan 04 collapsed both dual-branch
  * sites — `humble/user.ts`'s `disconnect()` and `storeManagers/legendary/user.ts`'s `logout()` —
- * to a single, unconditional, seam-driven `wipeSteps` array apiece. There is no Electron branch
+ * to a single, unconditional, seam-driven `wipeSteps` array apiece.
+ * (94-30: the Humble site is gone with `humble/user.ts`; Legendary's `logout()` is the one site left.) There is no Electron branch
  * left to compare against, so a parity comparison between two branches is no longer a coherent
  * assertion; keeping the old shape would mean either a vacuously-true check (nothing to diverge
  * from) or a hand-authored fake "Electron" side, neither of which is honest testing. INVERTED
@@ -213,12 +214,9 @@ interface SiteDef {
   functionName: string
 }
 
+// 94-30: `humble/user.ts disconnect()` left this registry with the file (the Humble user is Rust's, D-23); the
+// single surviving site is Legendary's `logout()`.
 const SITES: SiteDef[] = [
-  {
-    label: 'humble/user.ts disconnect()',
-    file: join(SRC_BACKEND_DIR, 'humble/user.ts'),
-    functionName: 'disconnect'
-  },
   {
     label: 'storeManagers/legendary/user.ts logout()',
     file: join(SRC_BACKEND_DIR, 'storeManagers/legendary/user.ts'),
@@ -267,18 +265,6 @@ interface DeclaredEntry {
 }
 
 const DECLARED: DeclaredEntry[] = [
-  {
-    site: 'humble/user.ts disconnect()',
-    droppedCategory: 'authCache',
-    threatId: 'T-34.4.1-73',
-    categoryTerms: ['clearAuthCache', 'auth cache']
-  },
-  {
-    site: 'humble/user.ts disconnect()',
-    droppedCategory: 'hostResolver',
-    threatId: 'T-34.4.1-73',
-    categoryTerms: ['clearHostResolverCache', 'DNS resolver', 'host resolver']
-  },
   {
     site: 'storeManagers/legendary/user.ts logout()',
     droppedCategory: 'authCache',

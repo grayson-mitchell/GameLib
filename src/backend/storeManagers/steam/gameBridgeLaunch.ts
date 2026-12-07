@@ -6,6 +6,7 @@
  * are free functions, so a test spies on the module export.
  */
 import { reconcileBottleEngineMarker } from 'backend/enginewine/bottles'
+import { markBridgeFailedThisSession } from './gameSessionState'
 import { createRustRunTool } from './engine/rustRunTool'
 import { existsSync } from 'graceful-fs'
 import { basename } from 'node:path'
@@ -25,8 +26,10 @@ import {
 } from './bridge/drm/steamclientLayerMode'
 import { resolveBridgeLaunchExe } from './bridge/launchTarget'
 import { ensureBridgeHelperReady } from './bridge/helperProcess'
-import { createOtherSessionGuard } from './bridge/otherSessionPlaying'
-import { createSteamInstallAppRun } from './steamInstallApp'
+import {
+  createOtherSessionGuard,
+  createSteamInstallAppRun
+} from './bridge/otherSessionPlaying'
 import { createBridgeWaitNotice } from './bridgeWaitNotice'
 import { writeBridgeConfig } from './bridge/bridgeConfig'
 import {
@@ -34,7 +37,7 @@ import {
   writeBridgeScanVerdict,
   writeBridgeModeVerdict
 } from './bridge/bridgeVerdict'
-import type SteamGame from './games'
+import type { SteamGameHandle } from './router/steamGameHandle'
 import {
   persistBridgeDrmSignal,
   reconcileBridgePrescreen,
@@ -44,17 +47,19 @@ import {
   maybeNotifyBridgeLimited,
   maybeNotifyDrmModeFailed,
   notifyCrossoverRequired,
-  readLaunchExeCegMarkers,
   selectLaunchEngine,
-  sendLaunchDone,
+  sendLaunchDone
+} from './bridge/bridgeLaunchNotices'
+import {
+  readLaunchExeCegMarkers,
   launchDrmModeGame
-} from './gameLaunch'
+} from './bridge/drm/drmModeLaunch'
 import {
   drmOfflinePrecheck,
   prepareDrmBottleForCrossover
 } from './gameEngineDialogs'
 import { fireBridgeWineLaunch } from './gameBridgeWineLaunch'
-import { prepareTcpOverlay } from './gameLaunchOverlay'
+import { prepareTcpOverlay } from './bridge/overlay/launchOverlay'
 
 /**
  * quick 261117-p38: `withoutSteam` runs the exe in its bridge bottle with no
@@ -69,7 +74,7 @@ export interface BridgeLaunchOptions {
  * reading, see createOtherSessionGuard). It asks the helper's `--steam-playing-session`, which
  * registers nothing, so asking is always safe.
  */
-function createLaunchOtherSessionGuard(steamGame: SteamGame) {
+function createLaunchOtherSessionGuard(steamGame: SteamGameHandle) {
   return createOtherSessionGuard({
     appId: steamGame.appId,
     paths: steamGame.deps.paths,
@@ -83,7 +88,7 @@ function createLaunchOtherSessionGuard(steamGame: SteamGame) {
  * launch must not go ahead; the dialog is already sent.
  */
 async function otherSessionBlocksDrmLaunch(
-  steamGame: SteamGame
+  steamGame: SteamGameHandle
 ): Promise<boolean> {
   const verdict = await createLaunchOtherSessionGuard(steamGame)()
   if (verdict.kind !== 'playing') return false
@@ -96,7 +101,7 @@ async function otherSessionBlocksDrmLaunch(
 }
 
 export async function launchBridgeGameBody(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   opts?: BridgeLaunchOptions
 ): Promise<boolean> {
   // G25: one fresh connectivity check at Play (the monitor can be stale); the launch-target
@@ -117,9 +122,7 @@ export async function launchBridgeGameBody(
       `SteamGame: could not resolve a Windows launch executable for appId ${steamGame.appId} — not launching a bare/undefined path`,
       LogPrefix.Steam
     )
-    steamGame.deps.steamSession.gameSession.markBridgeFailedThisSession(
-      steamGame.appId
-    )
+    await markBridgeFailedThisSession(steamGame.deps, steamGame.appId)
     steamGame.deps.sendFrontendMessage('steamBridgeSetupRequired', {
       appName: steamGame.appId,
       reason: 'launch-exe-not-resolved',
@@ -450,9 +453,7 @@ export async function launchBridgeGameBody(
       `SteamGame: launchBridgeGame could not (re)place the shim for appId ${steamGame.appId}: ${shimResult.status === 'error' ? shimResult.error : `shim-not-built (arch=${shimResult.arch})`}`,
       LogPrefix.Steam
     )
-    steamGame.deps.steamSession.gameSession.markBridgeFailedThisSession(
-      steamGame.appId
-    )
+    await markBridgeFailedThisSession(steamGame.deps, steamGame.appId)
     steamGame.deps.sendFrontendMessage('steamBridgeSetupRequired', {
       appName: steamGame.appId,
       // D-51-13: a missing Win64 shim is its own named reason -- the
@@ -517,9 +518,7 @@ export async function launchBridgeGameBody(
       `SteamGame: launchBridgeGame found Steam CEG DRM in the exe for appId ${steamGame.appId} (${cegMarkers.join(', ')}) -- CEG needs the Windows Steam client, which a bridge bottle does not have; not launching`,
       LogPrefix.Steam
     )
-    steamGame.deps.steamSession.gameSession.markBridgeFailedThisSession(
-      steamGame.appId
-    )
+    await markBridgeFailedThisSession(steamGame.deps, steamGame.appId)
     steamGame.deps.sendFrontendMessage('steamBridgeSetupRequired', {
       appName: steamGame.appId,
       reason: 'drm-wrapped',
@@ -609,9 +608,7 @@ export async function launchBridgeGameBody(
       helperReady.status === 'steam-not-signed-in' ||
       helperReady.status === 'other-session-playing'
     if (!steamStateCause) {
-      steamGame.deps.steamSession.gameSession.markBridgeFailedThisSession(
-        steamGame.appId
-      )
+      await markBridgeFailedThisSession(steamGame.deps, steamGame.appId)
     }
     steamGame.deps.sendFrontendMessage('steamBridgeSetupRequired', {
       appName: steamGame.appId,
@@ -670,9 +667,7 @@ export async function launchBridgeGameBody(
       `SteamGame: launchBridgeGame failed to write gamelib_bridge.cfg for appId ${steamGame.appId}: ${configResult.error}`,
       LogPrefix.Steam
     )
-    steamGame.deps.steamSession.gameSession.markBridgeFailedThisSession(
-      steamGame.appId
-    )
+    await markBridgeFailedThisSession(steamGame.deps, steamGame.appId)
     steamGame.deps.sendFrontendMessage('steamBridgeSetupRequired', {
       appName: steamGame.appId,
       reason: 'bridge-config-write-failed',

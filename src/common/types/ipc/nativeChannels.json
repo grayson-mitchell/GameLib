@@ -2128,6 +2128,984 @@
       "returns": "{ [machineName]: number }",
       "valid": [[]],
       "invalid": [[1], ["x"]]
+    },
+    "humbleGetUserInfo": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [],
+      "returns": "HumbleUserData | undefined",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "humbleCheckHealth": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "humbleSync": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [],
+      "returns": "{ status: 'ok' | 'partial' | 'failed' }",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "humbleGetKeys": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [],
+      "returns": "HumbleKey[]",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "humbleGetSyncState": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [],
+      "returns": "HumbleSyncState",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "humbleGetClaimAnnotations": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [],
+      "returns": "{ [key]: ClaimAnnotation }",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "humbleStartLogin": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [],
+      "returns": "{ status: 'done' | 'waiting' | 'error' | 'cancelled', username?: string }",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "humbleReconnect": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [],
+      "returns": "{ status: 'done' | 'waiting' | 'error' | 'cancelled', username?: string }",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "humbleSetOwnershipOverride": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [
+        {
+          "name": "machineName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        ["cactus_steam"],
+        ["café_game"],
+        [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ]
+      ],
+      "invalid": [
+        [],
+        ["a", "b"],
+        [""],
+        [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ],
+        [1],
+        [null],
+        [
+          {
+            "machineName": "m"
+          }
+        ],
+        [["m"]]
+      ]
+    },
+    "humbleClearOwnershipOverride": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [
+        {
+          "name": "machineName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        ["cactus_steam"],
+        ["café_game"],
+        [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ]
+      ],
+      "invalid": [
+        [],
+        ["a", "b"],
+        [""],
+        [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ],
+        [1],
+        [null],
+        [
+          {
+            "machineName": "m"
+          }
+        ],
+        [["m"]]
+      ]
+    },
+    "humbleRecordGiftLinkOpened": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [
+        {
+          "name": "machineName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        ["cactus_steam"],
+        ["café_game"],
+        [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ]
+      ],
+      "invalid": [
+        [],
+        ["a", "b"],
+        [""],
+        [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ],
+        [1],
+        [null],
+        [
+          {
+            "machineName": "m"
+          }
+        ],
+        [["m"]]
+      ]
+    },
+    "humbleMarkRedeemed": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [
+        {
+          "name": "identity",
+          "type": "{ gamekey, machineName }",
+          "strict": true,
+          "gamekey": {
+            "minLength": 1,
+            "maxLength": 256,
+            "maxLengthUnit": "utf16"
+          },
+          "machineName": {
+            "minLength": 1,
+            "maxLength": 256,
+            "maxLengthUnit": "utf16"
+          }
+        }
+      ],
+      "returns": "RedeemOutcome",
+      "valid": [
+        [
+          {
+            "gamekey": "GK1",
+            "machineName": "cactus_steam"
+          }
+        ],
+        [
+          {
+            "machineName": "m",
+            "gamekey": "g"
+          }
+        ]
+      ],
+      "invalid": [
+        [],
+        [
+          {
+            "gamekey": "g",
+            "machineName": "m"
+          },
+          1
+        ],
+        ["g"],
+        [null],
+        [["g", "m"]],
+        [
+          {
+            "gamekey": "g",
+            "machineName": "m",
+            "extra": 1
+          }
+        ],
+        [
+          {
+            "gamekey": "g"
+          }
+        ],
+        [
+          {
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": 1,
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": "g",
+            "machineName": null
+          }
+        ],
+        [
+          {
+            "gamekey": "",
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": "g",
+            "machineName": ""
+          }
+        ],
+        [
+          {
+            "gamekey": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": "g",
+            "machineName": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        ]
+      ]
+    },
+    "humbleUndoRedeemed": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [
+        {
+          "name": "identity",
+          "type": "{ gamekey, machineName }",
+          "strict": true,
+          "gamekey": {
+            "minLength": 1,
+            "maxLength": 256,
+            "maxLengthUnit": "utf16"
+          },
+          "machineName": {
+            "minLength": 1,
+            "maxLength": 256,
+            "maxLengthUnit": "utf16"
+          }
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        [
+          {
+            "gamekey": "GK1",
+            "machineName": "cactus_steam"
+          }
+        ],
+        [
+          {
+            "machineName": "m",
+            "gamekey": "g"
+          }
+        ]
+      ],
+      "invalid": [
+        [],
+        [
+          {
+            "gamekey": "g",
+            "machineName": "m"
+          },
+          1
+        ],
+        ["g"],
+        [null],
+        [["g", "m"]],
+        [
+          {
+            "gamekey": "g",
+            "machineName": "m",
+            "extra": 1
+          }
+        ],
+        [
+          {
+            "gamekey": "g"
+          }
+        ],
+        [
+          {
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": 1,
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": "g",
+            "machineName": null
+          }
+        ],
+        [
+          {
+            "gamekey": "",
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": "g",
+            "machineName": ""
+          }
+        ],
+        [
+          {
+            "gamekey": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": "g",
+            "machineName": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        ]
+      ]
+    },
+    "humbleGetRevealedKeyValue": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [
+        {
+          "name": "identity",
+          "type": "{ gamekey, machineName }",
+          "strict": true,
+          "gamekey": {
+            "minLength": 1,
+            "maxLength": 256,
+            "maxLengthUnit": "utf16"
+          },
+          "machineName": {
+            "minLength": 1,
+            "maxLength": 256,
+            "maxLengthUnit": "utf16"
+          }
+        }
+      ],
+      "returns": "string | null",
+      "valid": [
+        [
+          {
+            "gamekey": "GK1",
+            "machineName": "cactus_steam"
+          }
+        ],
+        [
+          {
+            "machineName": "m",
+            "gamekey": "g"
+          }
+        ]
+      ],
+      "invalid": [
+        [],
+        [
+          {
+            "gamekey": "g",
+            "machineName": "m"
+          },
+          1
+        ],
+        ["g"],
+        [null],
+        [["g", "m"]],
+        [
+          {
+            "gamekey": "g",
+            "machineName": "m",
+            "extra": 1
+          }
+        ],
+        [
+          {
+            "gamekey": "g"
+          }
+        ],
+        [
+          {
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": 1,
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": "g",
+            "machineName": null
+          }
+        ],
+        [
+          {
+            "gamekey": "",
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": "g",
+            "machineName": ""
+          }
+        ],
+        [
+          {
+            "gamekey": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": "g",
+            "machineName": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        ]
+      ]
+    },
+    "humbleRevealKey": {
+      "kind": "invoke",
+      "slice": "humble",
+      "args": [
+        {
+          "name": "identity",
+          "type": "{ gamekey, machineName }",
+          "strict": true,
+          "gamekey": {
+            "minLength": 1,
+            "maxLength": 256,
+            "maxLengthUnit": "utf16"
+          },
+          "machineName": {
+            "minLength": 1,
+            "maxLength": 256,
+            "maxLengthUnit": "utf16"
+          }
+        }
+      ],
+      "returns": "RevealOutcome",
+      "valid": [
+        [
+          {
+            "gamekey": "GK1",
+            "machineName": "cactus_steam"
+          }
+        ],
+        [
+          {
+            "machineName": "m",
+            "gamekey": "g"
+          }
+        ]
+      ],
+      "invalid": [
+        [],
+        [
+          {
+            "gamekey": "g",
+            "machineName": "m"
+          },
+          1
+        ],
+        ["g"],
+        [null],
+        [["g", "m"]],
+        [
+          {
+            "gamekey": "g",
+            "machineName": "m",
+            "extra": 1
+          }
+        ],
+        [
+          {
+            "gamekey": "g"
+          }
+        ],
+        [
+          {
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": 1,
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": "g",
+            "machineName": null
+          }
+        ],
+        [
+          {
+            "gamekey": "",
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": "g",
+            "machineName": ""
+          }
+        ],
+        [
+          {
+            "gamekey": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "machineName": "m"
+          }
+        ],
+        [
+          {
+            "gamekey": "g",
+            "machineName": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        ]
+      ]
+    },
+    "humbleDisconnect": {
+      "kind": "send",
+      "slice": "humble",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [true], [{}]]
+    },
+    "humbleStopLogin": {
+      "kind": "send",
+      "slice": "humble",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [true], [{}]]
+    },
+    "steamStartQR": {
+      "kind": "invoke",
+      "slice": "steamsvc",
+      "args": [],
+      "returns": "{ status: 'done' | 'error', challengeUrl?: string }",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "steamPollQR": {
+      "kind": "invoke",
+      "slice": "steamsvc",
+      "args": [],
+      "returns": "{ status: 'done' | 'waiting' | 'error', username?: string, challengeUrl?: string, approved?: true }",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "steamPollCredential": {
+      "kind": "invoke",
+      "slice": "steamsvc",
+      "args": [],
+      "returns": "{ status: 'done' | 'waiting' | 'error', username?: string, approved?: true }",
+      "valid": [[]],
+      "invalid": [[{}], ["x"]]
+    },
+    "steamStartCredentials": {
+      "kind": "invoke",
+      "slice": "steamsvc",
+      "args": [
+        {
+          "name": "credentials",
+          "type": "{ username, password }",
+          "strict": true,
+          "username": { "maxLength": 64, "maxLengthUnit": "utf16" },
+          "password": {
+            "maxLength": 1024,
+            "maxLengthUnit": "utf16",
+            "secret": true
+          }
+        }
+      ],
+      "returns": "{ status: 'done' | 'guard_required' | 'error', canApprove?: boolean, codeType?: 'email' | 'device' }",
+      "valid": [[{ "username": "gabe", "password": "hunter2" }]],
+      "invalid": [
+        [],
+        [{ "username": "gabe" }],
+        [{ "username": "", "password": "x" }],
+        [{ "username": "gabe", "password": "x", "extra": 1 }],
+        ["gabe"],
+        [{ "username": "gabe", "password": "x" }, 1]
+      ]
+    },
+    "steamSubmitGuard": {
+      "kind": "invoke",
+      "slice": "steamsvc",
+      "args": [
+        {
+          "name": "code",
+          "type": "string",
+          "maxLength": 16,
+          "maxLengthUnit": "utf16",
+          "secret": true
+        }
+      ],
+      "returns": "{ status: 'done', username?: string } | { status: 'error', reason: 'wrongCode' | 'failed' | 'expired' }",
+      "valid": [["AB12C"], ["123456"]],
+      "invalid": [[], [""], [12345], ["XXXXXXXXXXXXXXXXX"], ["AB12C", "extra"]]
+    },
+    "getSteamUserInfo": {
+      "kind": "invoke",
+      "slice": "steamsvc",
+      "args": [],
+      "returns": "SteamUserData | null",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "checkSteamInstalled": {
+      "kind": "invoke",
+      "slice": "steamsvc",
+      "args": [],
+      "returns": "boolean",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "getSteamSyncedAt": {
+      "kind": "invoke",
+      "slice": "steamsvc",
+      "args": [],
+      "returns": "number | null",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "redeemSteamKey": {
+      "kind": "invoke",
+      "slice": "steamsvc",
+      "args": [
+        {
+          "name": "payload",
+          "type": "{ store, key }",
+          "strict": true,
+          "store": "steam",
+          "key": { "maxLength": 64, "maxLengthUnit": "utf16", "secret": true }
+        }
+      ],
+      "returns": "RedeemKeyResult",
+      "valid": [[{ "store": "steam", "key": "AAAAA-BBBBB-CCCCC" }]],
+      "invalid": [
+        [],
+        [{ "store": "gog", "key": "AAAAA-BBBBB-CCCCC" }],
+        [{ "store": "steam", "key": 12345 }],
+        [{ "store": "steam", "key": "" }],
+        [null],
+        [{ "store": "steam", "key": "k", "extra": 1 }]
+      ]
+    },
+    "steamClientSetupStart": {
+      "kind": "invoke",
+      "slice": "steamsvc",
+      "args": [],
+      "returns": "{ status: 'started' | 'link-opened' | 'error', error?: string }",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "steamClientSetupRecheck": {
+      "kind": "invoke",
+      "slice": "steamsvc",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "maxLength": 64,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "{ status: 'ready' | 'needs-install' | 'needs-launch' | 'invalid-app-id', ready: boolean, error?: string }",
+      "valid": [["570"]],
+      "invalid": [[], [""], [570], ["570", "extra"]]
+    },
+    "logoutSteam": {
+      "kind": "send",
+      "slice": "steamsvc",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [true], [{}]]
+    },
+    "getSteamUpdateInfo": {
+      "kind": "invoke",
+      "slice": "steaminstall",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "an id that is not all digits answers null and reads nothing"
+        },
+        {
+          "name": "opts",
+          "type": "{ computeSize?: boolean } | null",
+          "strict": true,
+          "optional": true
+        }
+      ],
+      "returns": "SteamUpdateInfo | null",
+      "valid": [
+        ["570"],
+        ["570", null],
+        ["570", {}],
+        ["570", { "computeSize": false }],
+        ["not-an-app-id"]
+      ],
+      "invalid": [
+        [],
+        [""],
+        [570],
+        [null],
+        ["570", "extra"],
+        ["570", { "computeSize": "yes" }],
+        ["570", { "computeSize": true, "extra": 1 }],
+        ["570", null, null]
+      ]
+    },
+    "getSteamOptInDlc": {
+      "kind": "invoke",
+      "slice": "steaminstall",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "an id that is not all digits answers null and reads nothing"
+        },
+        {
+          "name": "opts",
+          "type": "{ windowsBuild?: boolean } | null",
+          "strict": true,
+          "optional": true
+        }
+      ],
+      "returns": "SteamOptInDlcInfo | null",
+      "valid": [
+        ["570"],
+        ["570", null],
+        ["570", {}],
+        ["570", { "windowsBuild": true }],
+        ["not-an-app-id"]
+      ],
+      "invalid": [
+        [],
+        [""],
+        [570],
+        [null],
+        ["570", "extra"],
+        ["570", { "windowsBuild": "yes" }],
+        ["570", { "windowsBuild": true, "extra": 1 }],
+        ["570", { "computeSize": true }],
+        ["570", null, null]
+      ]
+    },
+    "steamAdoptionStatus": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "pattern": "^\\d{1,10}$",
+          "note": "renderer input; any failure answers not pending"
+        }
+      ],
+      "returns": "SteamAdoptionStatus",
+      "valid": [["570"], ["4294967296"]],
+      "invalid": [
+        [],
+        [""],
+        ["57a"],
+        ["12345678901"],
+        [570],
+        [null],
+        ["570", null]
+      ]
+    },
+    "steamAdoptionRestartNow": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "pattern": "^\\d{1,10}$",
+          "note": "renderer input; the crate's adoption gate decides; any failure answers error"
+        }
+      ],
+      "returns": "SteamAdoptionRestartOutcome",
+      "valid": [["570"]],
+      "invalid": [[], [""], ["57a"], ["12345678901"], [570], ["570", null]]
+    },
+    "steamAdoptionOpenSteam": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "pattern": "^\\d{1,10}$",
+          "note": "renderer input; never rejects once decoded"
+        }
+      ],
+      "returns": "void",
+      "valid": [["570"]],
+      "invalid": [[], [""], ["57a"], ["12345678901"], [570], ["570", null]]
+    },
+    "isSteamBottleEligible": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "note": "a name that is not all digits answers the closed verdict and reads nothing"
+        }
+      ],
+      "returns": "SteamBottleEligibilityVerdict",
+      "valid": [["570"], ["not-an-app-id"]],
+      "invalid": [[], [""], [570], [null], ["570", "x"]]
+    },
+    "getSteamBridgeRoute": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "pattern": "^\\d{1,10}$"
+        },
+        {
+          "name": "windowsBuildChosen",
+          "type": "boolean | null",
+          "optional": true,
+          "note": "only an absent choice lets a forced-Windows copy route by its location"
+        }
+      ],
+      "returns": "SteamBridgeRouteVerdict",
+      "valid": [["570"], ["570", true], ["570", false], ["570", null]],
+      "invalid": [[], ["abc"], [570], ["570", "yes"], ["570", null, null]]
+    },
+    "listSteamLibraryTargets": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string | null",
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "note": "a name that is not all digits answers [] (unless native install is on) and asks no verdict; every failure is []"
+        }
+      ],
+      "returns": "SteamLibraryTarget[]",
+      "valid": [[], [null], ["570"], ["abc"], [""]],
+      "invalid": [
+        [42],
+        [true],
+        [{}],
+        ["570", "extra"],
+        ["11111111111111111111111111111111111111111111111111111111111111111"]
+      ]
+    },
+    "getSteamInstallAppTargets": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string | null",
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "note": "a name that is not all digits answers the closed reply and asks no verdict; every failure is the closed reply"
+        }
+      ],
+      "returns": "{ installAppRoute: boolean, libraries: SteamLibraryTarget[] }",
+      "valid": [[], [null], ["570"], ["abc"], [""]],
+      "invalid": [
+        [42],
+        [true],
+        [{}],
+        ["570", "extra"],
+        ["11111111111111111111111111111111111111111111111111111111111111111"]
+      ]
+    },
+    "getSteamDeleteRoute": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string | null",
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "note": "a name that is not all digits answers the closed reply and reads nothing; every failure is the closed reply"
+        }
+      ],
+      "returns": "{ gamelibDelete: boolean, delegated: boolean }",
+      "valid": [[], [null], ["570"], ["abc"], [""]],
+      "invalid": [
+        [42],
+        [true],
+        [{}],
+        ["570", "extra"],
+        ["11111111111111111111111111111111111111111111111111111111111111111"]
+      ]
     }
   }
 }

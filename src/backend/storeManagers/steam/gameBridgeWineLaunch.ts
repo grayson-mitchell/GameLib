@@ -8,6 +8,12 @@ import { dirname } from 'node:path'
 import { GameSettings } from 'common/types'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { notify } from 'backend/dialog/dialog'
+import type { BottleMonitorStopReason } from './bottleProcessMonitor'
+import { notifyExitedBeforeStart } from './gameEngineDialogs'
+import {
+  markBridgeFailedThisSession,
+  syncBridgeRunning
+} from './gameSessionState'
 import { getBridgeBottleSettings } from './bridgeBottle'
 import {
   dropEngineSelection,
@@ -42,7 +48,7 @@ import {
   isDirectLaunchEarlyExit,
   pushDirectLaunchNotice,
   reportDirectLaunchEarlyExit
-} from './directLaunch/directLaunchOutcome'
+} from './bridge/bridgeDirectLaunchOutcome'
 import { drmStepError } from './bridge/drm/steamclientLayerMode'
 import { resolveBridgeLaunchWorkingDir } from './bridge/launchTarget'
 import {
@@ -56,15 +62,92 @@ import {
   relogDrmTrace,
   type DrmWineLaunch
 } from './gameDrmLaunch'
-import type SteamGame from './games'
+import type { SteamGameHandle } from './router/steamGameHandle'
 import { resolveBridgeGameInstallRoot } from './bridgeInstallState'
-import { maybeNotifyDrmModeFailed, onBridgeLaunchDeadline } from './gameLaunch'
-import { notifyOverlaySetupFailed } from './gameLaunchOverlay'
+import {
+  maybeNotifyDrmModeFailed,
+  onBridgeLaunchDeadline
+} from './bridge/bridgeLaunchNotices'
+import { notifyOverlaySetupFailed } from './bridge/overlay/launchOverlay'
+import { createBridgeServerWatch } from './bridgeServerWatch'
 /**
  * Phase 60 (D-10): how long after the process monitor reports the game gone we
  * wait for the wine wrapper's exit code before deciding on lifetime alone.
  */
 const OVERLAY_EXIT_GRACE_MS = 3000
+
+/**
+ * Schedules the exit settle of a game's per-game bottle after the game's last process is gone (debug
+ * orphan-winedevice-stale-claim, `bridgeBottleSettle.ts`): Wine is trusted to shut its own session down, and when a
+ * service of it does not (the HID-hosting `winedevice.exe`) the survivor keeps Mac Steam's tracker, and so the
+ * account's "playing" claim, open. Only a self-exit schedules it: Stop and the launch deadline end the session with
+ * their own `wineserver -k` (which reaps), and a superseding launch owns the bottle now. Returns whether it was
+ * scheduled; false for any bottle that is not exactly this appId's own per-game bottle.
+ */
+export function settleBottleAfterExit(
+  steamGame: SteamGameHandle,
+  bottleName: string,
+  endedOnItsOwn: boolean
+): boolean {
+  if (!endedOnItsOwn) return false
+  return steamGame.deps.steamSession.gameSession.bottleSettles.schedule(
+    steamGame.deps,
+    steamGame.appId,
+    bottleName
+  )
+}
+
+/**
+ * Shows the "Game didn't start" notice when the launcher exited on its own
+ * before the process monitor ever matched a game process (261206-cqj).
+ * Returns whether it was shown. Silent on every other stop reason, and on
+ * every exit another notice already covers: Stop, a superseding launch or a
+ * wine rejection (the launch record was cleared first), the launch deadline,
+ * the direct-launch needs-Steam notice, and a clean (code 0) hand-off the
+ * monitor cannot see. An undefined code (a signal) counts as abnormal.
+ */
+export function reportExitedBeforeStartIfDue(
+  steamGame: SteamGameHandle,
+  facts: {
+    reason: BottleMonitorStopReason
+    endedOnItsOwn: boolean
+    deadlineFired: boolean
+    wrapperCode: number | undefined
+    directEarlyExitReported: boolean
+  }
+): boolean {
+  if (facts.reason !== 'launcher-exited-before-match') return false
+  const code = facts.wrapperCode === undefined ? 'none' : facts.wrapperCode
+  const skip = !facts.endedOnItsOwn
+    ? 'not-own-exit'
+    : facts.deadlineFired
+      ? 'deadline'
+      : facts.directEarlyExitReported
+        ? 'direct-launch-notice'
+        : facts.wrapperCode === 0
+          ? 'clean-exit'
+          : undefined
+  if (skip) {
+    logInfo(
+      `SteamGame: appId ${steamGame.appId} exited-before-start notice skipped (${skip}, wrapperCode=${code})`,
+      LogPrefix.Steam
+    )
+    return false
+  }
+  logInfo(
+    `SteamGame: appId ${steamGame.appId} exited before any game process matched (wrapperCode=${code}); showing the didn't-start notice`,
+    LogPrefix.Steam
+  )
+  try {
+    notifyExitedBeforeStart(steamGame)
+  } catch (error) {
+    logWarning(
+      `SteamGame: appId ${steamGame.appId} exited-before-start notice failed: ${String(error)}`,
+      LogPrefix.Steam
+    )
+  }
+  return true
+}
 
 /**
  * The bridge bottle settings are the GLOBAL settings plus the bottle fields, so the
@@ -92,7 +175,7 @@ export function withUserGameEnv(
 }
 
 async function readUserGameEnv(
-  steamGame: SteamGame
+  steamGame: SteamGameHandle
 ): Promise<GameSettings['enviromentOptions'] | undefined> {
   try {
     const gameConfig = steamGame.deps.gameConfigs.get(steamGame.appId)
@@ -108,14 +191,14 @@ async function readUserGameEnv(
 }
 
 export async function fireBridgeWineLaunch(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   exePath: string,
   bridgeBottleSettingsIn: GameSettings,
   drm?: DrmWineLaunch,
   overlay?: OverlayLaunchPayload,
   opts?: { withoutSteam?: { args: string[]; onNeedsSteam?: () => void } }
 ): Promise<boolean> {
-  const reportLaunchFailure = (error: unknown) => {
+  const reportLaunchFailure = async (error: unknown): Promise<void> => {
     logWarning(
       [`SteamGame: bridge launch failed for appId ${steamGame.appId}`, error],
       LogPrefix.Steam
@@ -135,9 +218,7 @@ export async function fireBridgeWineLaunch(
       )
       return
     }
-    steamGame.deps.steamSession.gameSession.markBridgeFailedThisSession(
-      steamGame.appId
-    )
+    await markBridgeFailedThisSession(steamGame.deps, steamGame.appId)
     steamGame.deps.sendFrontendMessage('steamBridgeSetupRequired', {
       appName: steamGame.appId,
       reason: 'bridge-launch-failed',
@@ -161,6 +242,7 @@ export async function fireBridgeWineLaunch(
       steamGame.deps.steamSession.gameSession.bridgeLaunchBottles.delete(
         steamGame.appId
       )
+      syncBridgeRunning(steamGame.deps, steamGame.appId)
     }
   }
   // D-15: the trace is re-logged once, when the game is gone.
@@ -564,7 +646,22 @@ export async function fireBridgeWineLaunch(
             }
           },
           onUnavailable: () => deadline?.cancel('monitor-unavailable'),
-          onStopped: () => {
+          // A game whose bottle's wineserver died keeps running headless (debug headless-exe-dead-wineserver):
+          // the watch ends such a session itself. Only this appId's own per-game bottle is ever watched.
+          serverWatch: createBridgeServerWatch({
+            deps: steamGame.deps,
+            appId: steamGame.appId,
+            bottleName: ledgerBottle,
+            isCurrentSession: () =>
+              steamGame.deps.steamSession.gameSession.bridgeLaunchBottles.get(
+                steamGame.appId
+              ) === launchRecord,
+            launchInFlight: () =>
+              steamGame.deps.steamSession.gameSession.bridgeLaunchesInFlight.has(
+                steamGame.appId
+              )
+          }),
+          onStopped: (reason) => {
             // Stop, a superseding launch, a wine rejection and the launch deadline
             // all clear or replace the record first, so only a self-exit is "on its own".
             const endedOnItsOwn =
@@ -576,10 +673,16 @@ export async function fireBridgeWineLaunch(
             clearEngineSelection(steamGame.appId)
             markGameStopped(ledgerBottle, steamGame.appId)
             relogOnce()
+            // A self-exit leaves the bottle to Wine's own shutdown; make sure nothing of it outlives the game
+            // (debug orphan-winedevice-stale-claim). Stop, a superseding launch and the deadline end the session
+            // themselves, so only a self-exit schedules it.
+            settleBottleAfterExit(steamGame, ledgerBottle, endedOnItsOwn)
+            let directEarlyExitReported = false
             if (opts?.withoutSteam && endedOnItsOwn) {
               const endedAt = Date.now()
               const startedAt = directFirstMatchAt ?? launchStartedAt
               if (isDirectLaunchEarlyExit(startedAt, endedAt)) {
+                directEarlyExitReported = true
                 void reportDirectLaunchEarlyExit(
                   steamGame,
                   'bridge',
@@ -587,6 +690,13 @@ export async function fireBridgeWineLaunch(
                 )
               }
             }
+            reportExitedBeforeStartIfDue(steamGame, {
+              reason,
+              endedOnItsOwn,
+              deadlineFired: deadlineFired(),
+              wrapperCode,
+              directEarlyExitReported
+            })
             if (overlayInjected && stoppedAt === undefined) {
               stoppedAt = Date.now()
               if (!wrapperSettled && !overlayExitDecided) {
@@ -614,6 +724,7 @@ export async function fireBridgeWineLaunch(
       steamGame.appId,
       launchRecord
     )
+    syncBridgeRunning(steamGame.deps, steamGame.appId)
     if (drm) {
       logInfo(drm.anchorLine, LogPrefix.Steam)
       logInfo(
@@ -728,7 +839,7 @@ export async function fireBridgeWineLaunch(
         }
         handle?.launcherExited()
       },
-      (error: unknown) => {
+      async (error: unknown) => {
         wrapperSettled = true
         maybeReportOverlayAbnormalExit(false)
         deadline?.cancel('launch-error')
@@ -736,7 +847,7 @@ export async function fireBridgeWineLaunch(
         markGameStopped(ledgerBottle, steamGame.appId)
         clearLaunchRecord()
         relogOnce()
-        reportLaunchFailure(error)
+        await reportLaunchFailure(error)
         handle?.launcherExited()
       }
     )
@@ -757,7 +868,7 @@ export async function fireBridgeWineLaunch(
       steamGame.appId
     )
     clearLaunchRecord()
-    reportLaunchFailure(error)
+    await reportLaunchFailure(error)
     return false
   }
 }

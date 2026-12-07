@@ -8,7 +8,7 @@
 // specifiers here match the ones those tests mock.
 
 import { existsSync, readdirSync, readFileSync } from 'graceful-fs'
-import { basename, join, resolve, relative, isAbsolute } from 'path'
+import { basename, join, resolve, relative, isAbsolute, sep } from 'path'
 import i18next from 'i18next'
 import { logWarning, LogPrefix } from 'backend/logger'
 import type { Dialogs } from 'backend/host/dialogs'
@@ -127,7 +127,10 @@ function firstBundleBinary(appBundlePath: string): string | null {
  * file>, else scans installPath for a top-level *.app bundle. Containment
  * (T-18-03-04): a supplied launchExecutable that escapes installPath's own
  * subtree — via `..` segments or an absolute path — is rejected (logged +
- * skipped), not just join()'d. Never throws, returns null on any miss.
+ * skipped), not just join()'d. Since quick 261204-9n7 it compares the first
+ * `relative()` segment, as gamelib-steampoll `mac_arch.rs` `contained` does
+ * (component-wise), so a launchExecutable under a folder named like `..x` is
+ * contained. Never throws, returns null on any miss.
  * Exported for unit testing.
  */
 export function locateMachOBinary(
@@ -139,7 +142,7 @@ export function locateMachOBinary(
     // T-18-03-04: verify containment BEFORE touching the filesystem.
     const candidate = resolve(installPath, launchExecutable)
     const rel = relative(installPath, candidate)
-    if (rel.startsWith('..') || isAbsolute(rel)) {
+    if (rel.split(sep)[0] === '..' || isAbsolute(rel)) {
       logWarning(
         `locateMachOBinary rejected launchExecutable '${launchExecutable}' — escapes installPath subtree; skipping`,
         logPrefix
@@ -187,7 +190,7 @@ export function locateMachOCandidates(
     if (launchExecutable && !launchExecutable.endsWith('.app')) {
       const candidate = resolve(installPath, launchExecutable)
       const rel = relative(installPath, candidate)
-      if (rel.startsWith('..') || isAbsolute(rel)) {
+      if (rel.split(sep)[0] === '..' || isAbsolute(rel)) {
         logWarning(
           `locateMachOCandidates rejected launchExecutable '${launchExecutable}' — escapes installPath subtree; skipping`,
           logPrefix

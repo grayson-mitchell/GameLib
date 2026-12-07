@@ -1,0 +1,1702 @@
+[
+  {
+    "id": 1,
+    "request": {
+      "method": "GET",
+      "target": "/api/auth/session-status",
+      "headers": [
+        [
+          "Accept",
+          "application/json"
+        ],
+        [
+          "Cookie",
+          "ory_session_stoiccohens510ht9xek=REDACTED"
+        ],
+        [
+          "User-Agent",
+          "axios/1.20.0"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "no-store"
+        ],
+        [
+          "content-type",
+          "application/json"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:15:55 GMT"
+        ]
+      ],
+      "bodyFile": "body-1.json"
+    }
+  },
+  {
+    "id": 2,
+    "request": {
+      "method": "GET",
+      "target": "/home/library",
+      "headers": [
+        [
+          "Accept",
+          "text/html"
+        ],
+        [
+          "Cookie",
+          "ory_session_stoiccohens510ht9xek=REDACTED"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "private, no-cache, no-store, max-age=0, must-revalidate"
+        ],
+        [
+          "content-type",
+          "text/html; charset=utf-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:15:55 GMT"
+        ]
+      ],
+      "bodyFile": "body-2.html"
+    }
+  },
+  {
+    "id": 3,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/2qaqooemp1_gm.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:15:56 GMT"
+        ]
+      ],
+      "bodyFile": "body-3.js"
+    }
+  },
+  {
+    "id": 4,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/0x0zf977kmyrx.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:15:57 GMT"
+        ]
+      ],
+      "bodyFile": "body-4.js"
+    }
+  },
+  {
+    "id": 5,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/37d-c2oqr2226.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:15:57 GMT"
+        ]
+      ],
+      "bodyFile": "body-5.js"
+    }
+  },
+  {
+    "id": 6,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/3k09tlfr5smqn.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:15:57 GMT"
+        ]
+      ],
+      "bodyFile": "body-6.js"
+    }
+  },
+  {
+    "id": 7,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/1pbo5v1o39x9e.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:15:57 GMT"
+        ]
+      ],
+      "bodyFile": "body-7.js"
+    }
+  },
+  {
+    "id": 8,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/2d-ndxkvjls8x.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:15:57 GMT"
+        ]
+      ],
+      "bodyFile": "body-8.js"
+    }
+  },
+  {
+    "id": 9,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/turbopack-0rw29v8dsd-kr.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:15:58 GMT"
+        ]
+      ],
+      "bodyFile": "body-9.js"
+    }
+  },
+  {
+    "id": 10,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/2mfbkh5brd51e.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:15:58 GMT"
+        ]
+      ],
+      "bodyFile": "body-10.js"
+    }
+  },
+  {
+    "id": 11,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/0ms-kgagilgit.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:15:58 GMT"
+        ]
+      ],
+      "bodyFile": "body-11.js"
+    }
+  },
+  {
+    "id": 12,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/18a46x6afz8un.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:15:58 GMT"
+        ]
+      ],
+      "bodyFile": "body-12.js"
+    }
+  },
+  {
+    "id": 13,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/0gmmwfdu2vfgk.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:15:58 GMT"
+        ]
+      ],
+      "bodyFile": "body-13.js"
+    }
+  },
+  {
+    "id": 14,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/0rxtvbc1ec3ai.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:15:58 GMT"
+        ]
+      ],
+      "bodyFile": "body-14.js"
+    }
+  },
+  {
+    "id": 15,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/3zq02csf-3cyb.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:15:59 GMT"
+        ]
+      ],
+      "bodyFile": "body-15.js"
+    }
+  },
+  {
+    "id": 16,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/031w6t2li6753.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:15:59 GMT"
+        ]
+      ],
+      "bodyFile": "body-16.js"
+    }
+  },
+  {
+    "id": 17,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/3g6sl7dz6f9p0.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:15:59 GMT"
+        ]
+      ],
+      "bodyFile": "body-17.js"
+    }
+  },
+  {
+    "id": 18,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/1x0g1_tmk2kjd.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:15:59 GMT"
+        ]
+      ],
+      "bodyFile": "body-18.js"
+    }
+  },
+  {
+    "id": 19,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/0qafrj6sf-jg6.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:15:59 GMT"
+        ]
+      ],
+      "bodyFile": "body-19.js"
+    }
+  },
+  {
+    "id": 20,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/1z06ez5nxa9-5.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:15:59 GMT"
+        ]
+      ],
+      "bodyFile": "body-20.js"
+    }
+  },
+  {
+    "id": 21,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/2prp7nazm5r9q.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:16:00 GMT"
+        ]
+      ],
+      "bodyFile": "body-21.js"
+    }
+  },
+  {
+    "id": 22,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/0yoyqa40p3u8o.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:16:00 GMT"
+        ]
+      ],
+      "bodyFile": "body-22.js"
+    }
+  },
+  {
+    "id": 23,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/21a8_0ic6sqnn.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:16:00 GMT"
+        ]
+      ],
+      "bodyFile": "body-23.js"
+    }
+  },
+  {
+    "id": 24,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/3tfyn7j54qj3d.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:16:00 GMT"
+        ]
+      ],
+      "bodyFile": "body-24.js"
+    }
+  },
+  {
+    "id": 25,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/1749uftbv7q6m.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:16:00 GMT"
+        ]
+      ],
+      "bodyFile": "body-25.js"
+    }
+  },
+  {
+    "id": 26,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/2krbieb1wy5n8.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:16:00 GMT"
+        ]
+      ],
+      "bodyFile": "body-26.js"
+    }
+  },
+  {
+    "id": 27,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/31r3s8hr5ny75.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:16:01 GMT"
+        ]
+      ],
+      "bodyFile": "body-27.js"
+    }
+  },
+  {
+    "id": 28,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/0_hbky8li-ij-.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:16:01 GMT"
+        ]
+      ],
+      "bodyFile": "body-28.js"
+    }
+  },
+  {
+    "id": 29,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/3edvrte49a6v3.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:16:01 GMT"
+        ]
+      ],
+      "bodyFile": "body-29.js"
+    }
+  },
+  {
+    "id": 30,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/1g4qg626nfdjd.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:16:01 GMT"
+        ]
+      ],
+      "bodyFile": "body-30.js"
+    }
+  },
+  {
+    "id": 31,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/15ff6hj0jnl8b.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:16:01 GMT"
+        ]
+      ],
+      "bodyFile": "body-31.js"
+    }
+  },
+  {
+    "id": 32,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/31bpuu0e074s8.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:16:01 GMT"
+        ]
+      ],
+      "bodyFile": "body-32.js"
+    }
+  },
+  {
+    "id": 33,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/3lb8lkf8oktuz.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:16:02 GMT"
+        ]
+      ],
+      "bodyFile": "body-33.js"
+    }
+  },
+  {
+    "id": 34,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/0623_r7gb3r-s.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:16:02 GMT"
+        ]
+      ],
+      "bodyFile": "body-34.js"
+    }
+  },
+  {
+    "id": 35,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/1ygmnupcnh_1p.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:16:02 GMT"
+        ]
+      ],
+      "bodyFile": "body-35.js"
+    }
+  },
+  {
+    "id": 36,
+    "request": {
+      "method": "GET",
+      "target": "/_next/static/chunks/2b9pn0lcwrs__.js",
+      "headers": [
+        [
+          "Accept",
+          "application/json, text/plain, */*"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, compress, deflate, br"
+        ],
+        [
+          "Host",
+          "www.humblebundle.com"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ]
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "cache-control",
+          "public, max-age=31536000, immutable"
+        ],
+        [
+          "content-type",
+          "application/javascript; charset=UTF-8"
+        ],
+        [
+          "set-cookie",
+          "__cf_bm=REDACTED; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=humblebundle.com; Expires=Wed, 25 Nov 2026 06:16:02 GMT"
+        ]
+      ],
+      "bodyFile": "body-36.js"
+    }
+  }
+]

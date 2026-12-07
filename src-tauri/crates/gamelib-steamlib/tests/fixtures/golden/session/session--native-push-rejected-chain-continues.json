@@ -1,0 +1,68 @@
+{
+  "tag": "none",
+  "steps": [
+    {
+      "input": {
+        "ops": [
+          {
+            "op": "inFlightSet",
+            "appId": "1000"
+          },
+          {
+            "op": "inFlightDelete",
+            "appId": "1000"
+          }
+        ]
+      },
+      "flagsAtOnce": {
+        "nativeInFlight": [],
+        "isNativeInstallInFlight": {
+          "1000": false,
+          "2000": false
+        },
+        "bridgeFailedThisSession": []
+      },
+      "flagsAfter": {
+        "nativeInFlight": [],
+        "isNativeInstallInFlight": {
+          "1000": false,
+          "2000": false
+        },
+        "bridgeFailedThisSession": []
+      },
+      "events": [
+        {
+          "kind": "sent",
+          "push": 0,
+          "appId": "1000",
+          "inFlight": true
+        },
+        {
+          "kind": "rejected",
+          "push": 0,
+          "appId": "1000",
+          "inFlight": true
+        },
+        {
+          "kind": "sent",
+          "push": 1,
+          "appId": "1000",
+          "inFlight": false
+        },
+        {
+          "kind": "settled",
+          "push": 1,
+          "appId": "1000",
+          "inFlight": false
+        }
+      ],
+      "rustView": {
+        "1000": false
+      },
+      "aborts": [],
+      "warnings": [
+        "steampoll native in-flight push failed (steampoll_native_in_flight, appId 1000): Error: scripted rust rejection"
+      ]
+    }
+  ]
+}

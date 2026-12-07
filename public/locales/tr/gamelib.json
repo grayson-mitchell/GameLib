@@ -476,10 +476,7 @@
                 "label": "Bunun yerine Windows Steam istemcisini kullanın"
             },
             "knownBad": {
-                "doesNotRun": "köprü üzerinden çalışmaz",
-                "drmWrapped": "Steam API'sinin altında DRM ile korunmuştur",
-                "p2pRequired": "eşler arası çok oyunculu mod gerektirir",
-                "win64Only": "yalnızca 64 bit"
+                "drmWrapped": "Steam API'sinin altında DRM ile korunmuştur"
             },
             "limited": {
                 "body": "Başarımlar ve bulut kayıtları bu oyun için köprü üzerinden senkronize edilmez.",

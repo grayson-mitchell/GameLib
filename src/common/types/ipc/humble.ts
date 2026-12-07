@@ -1,79 +1,14 @@
 import { z } from 'zod'
 
-import type {
-  ClaimAnnotation,
-  HumbleAuthState,
-  HumbleKey,
-  HumbleSyncState,
-  HumbleUserData,
-  HumbleValidationReport,
-  RedeemOutcome
-} from '../humble'
-import {
-  nonEmptyString,
-  type InvokeFns,
-  type PushFns,
-  type SendFns
-} from './schemaTypes'
+import type { HumbleAuthState, HumbleKey, HumbleSyncState } from '../humble'
+import type { PushFns } from './schemaTypes'
 
-const noArgs = z.tuple([])
-
-// Key identifiers only: no channel here receives a key value (D-10). The reveal value only
-// ever travels back in humbleGetRevealedKeyValue's return.
-const machineName = nonEmptyString(256)
-const keyIdentity = z.strictObject({
-  gamekey: nonEmptyString(256),
-  machineName
-})
-
-export const humbleSyncArgs = {
-  humbleDisconnect: noArgs
-}
-
-// Phase 94 (94-13, D-16): `humbleGetGiftedAt` and `humbleGetOwnershipOverrides` are native `humble` channels
-// (nativeChannels.json, typed in native.ts); the Rust shell answers them from the Humble stores, so neither has
-// a zod schema or a sidecar handler here.
-export const humbleAsyncArgs = {
-  humbleGetUserInfo: noArgs,
-  humbleCheckHealth: noArgs,
-  // Dev-only D-12 validation trigger, wired only behind a dev-flag guard (T-10-16). Returns a
-  // redacted HumbleValidationReport (D-15, no cookie/gamekey values).
-  humbleRunValidation: noArgs,
-  // Bounded-concurrency sync (D-23/D-25); never throws, failures surface via humbleGetSyncState.
-  humbleSync: noArgs,
-  // Display-safe key inventory from humbleLibraryStore (never the generic storeGet bridge).
-  humbleGetKeys: noArgs,
-  humbleGetSyncState: noArgs,
-  // D-42: "Not the same game" override for a fuzzy-matched row; the backend re-validates.
-  humbleSetOwnershipOverride: z.tuple([machineName]),
-  humbleClearOwnershipOverride: z.tuple([machineName]),
-  // D-59/D-57: confirms the "Open Humble" gift action; no gift-link value crosses the channel.
-  humbleRecordGiftLinkOpened: z.tuple([machineName]),
-  // HCLAIM-04, D-77: marks a key locally redeemed; the backend re-validates eligibility.
-  humbleMarkRedeemed: z.tuple([keyIdentity]),
-  // Reverses a local-only "Mark as redeemed"; never applicable to a server-confirmed redeem.
-  humbleUndoRedeemed: z.tuple([keyIdentity]),
-  // The previously-revealed key value (or null), looked up by id only (Pitfall B).
-  humbleGetRevealedKeyValue: z.tuple([keyIdentity]),
-  // Per-key reveal/redeem annotations keyed by `gamekey:machineName`.
-  humbleGetClaimAnnotations: noArgs
-}
-
-interface HumbleAsyncReturns {
-  humbleGetUserInfo: Promise<HumbleUserData | undefined>
-  humbleCheckHealth: Promise<void>
-  humbleRunValidation: Promise<HumbleValidationReport>
-  humbleSync: Promise<{ status: 'ok' | 'partial' | 'failed' }>
-  humbleGetKeys: Promise<HumbleKey[]>
-  humbleGetSyncState: Promise<HumbleSyncState>
-  humbleSetOwnershipOverride: Promise<void>
-  humbleClearOwnershipOverride: Promise<void>
-  humbleRecordGiftLinkOpened: Promise<void>
-  humbleMarkRedeemed: Promise<RedeemOutcome>
-  humbleUndoRedeemed: Promise<void>
-  humbleGetRevealedKeyValue: Promise<string | null>
-  humbleGetClaimAnnotations: Promise<Record<string, ClaimAnnotation>>
-}
+// Phase 94 (94-29, D-16, D-28): every Humble renderer channel (the library and key-state invokes, the override and
+// gift-link invokes, the sign-in invokes and the `humbleDisconnect` and `humbleStopLogin` sends) is a native `humble`
+// channel (nativeChannels.json, typed in native.ts); the Rust shell answers them over `gamelib-humble`, whose serde
+// decode is the schema (key identifiers only: no channel receives a key value, D-10). None has a zod schema or a
+// sidecar handler here. The dev-only validation trigger has no native entry: it died with its handler (D-28).
+// Only the push messages below stay typed here.
 
 const isObject = (v: unknown) => typeof v === 'object' && v !== null
 
@@ -89,6 +24,4 @@ export const humbleFrontendMessagesArgs = {
   humbleSyncStateChanged: z.tuple([z.custom<HumbleSyncState>(isObject)])
 }
 
-export type HumbleSync = SendFns<typeof humbleSyncArgs>
-export type HumbleAsync = InvokeFns<typeof humbleAsyncArgs, HumbleAsyncReturns>
 export type HumbleFrontendMessages = PushFns<typeof humbleFrontendMessagesArgs>

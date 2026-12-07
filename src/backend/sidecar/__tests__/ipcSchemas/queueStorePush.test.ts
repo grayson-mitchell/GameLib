@@ -43,15 +43,9 @@ const steamAsync: FixtureTable<typeof steamAsyncArgs> = {
     valid: [['570']],
     invalid: [['abc'], ['12345678901'], [570], []]
   },
-  steamAdoptionStatus: {
-    valid: [['570']],
-    invalid: [['abc'], ['12345678901'], [570], []]
-  },
-  steamAdoptionRestartNow: {
-    valid: [['570']],
-    invalid: [['abc'], ['12345678901'], [570], []]
-  },
-  steamAdoptionOpenSteam: {
+  // 90.2-22: steamAdoptionStatus, steamAdoptionRestartNow and steamAdoptionOpenSteam went native (the `steamlaunch`
+  // slice); their vectors live in nativeChannels.json.
+  steamPlayHere: {
     valid: [['570']],
     invalid: [['abc'], ['12345678901'], [570], []]
   },

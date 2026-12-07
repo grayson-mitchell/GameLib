@@ -1,0 +1,95 @@
+{
+  "family": "errors",
+  "case": "errors--rust-outcome-error-stall-wins",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "rustOutcomeToDepotOutcome",
+      "input": {
+        "outcome": {
+          "jobId": "job-100",
+          "status": "error",
+          "failures": [
+            {
+              "file": "bin/game.bin",
+              "kind": "cdn_http",
+              "message": "rust says cdn_http",
+              "code": null,
+              "eresult": null,
+              "httpStatus": 503,
+              "scope": null,
+              "msSinceProgress": null
+            },
+            {
+              "file": null,
+              "kind": "stall",
+              "message": "download stalled: no forward progress for 480000ms across the whole run — giving up with 3 file(s) unattempted",
+              "code": null,
+              "eresult": null,
+              "httpStatus": null,
+              "scope": "run",
+              "msSinceProgress": 480000
+            }
+          ],
+          "allFilesVerified": false,
+          "allModesApplied": false,
+          "attemptedDepots": [],
+          "skippedDepots": [],
+          "acf": null,
+          "missing": null,
+          "files": null,
+          "stats": {
+            "bytesFetched": 0,
+            "chunksFetched": 0,
+            "containers": {
+              "vz": 0,
+              "vsza": 0,
+              "pk": 0
+            },
+            "machoExecApplied": 0,
+            "shebangExecApplied": 0,
+            "pathCollisions": 0,
+            "elapsedMs": 0
+          }
+        },
+        "skippedDepots": []
+      },
+      "result": {
+        "outcome": {
+          "status": "error",
+          "error": "gamelib:box.error.install.stalled",
+          "errorAction": "retry",
+          "skippedDepots": []
+        },
+        "copies": [
+          {
+            "key": "gamelib:box.error.install.stalled",
+            "default": "No download progress for {{count}} minutes — the install was stopped",
+            "params": {
+              "count": 8,
+              "defaultValue_one": "No download progress for {{count}} minute — the install was stopped"
+            },
+            "rendered": "gamelib:box.error.install.stalled"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

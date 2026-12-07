@@ -1,0 +1,394 @@
+{
+  "tag": "refresh-during-install",
+  "seed": {
+    "library": [
+      {
+        "runner": "steam",
+        "app_name": "1000",
+        "title": "Test Game 1000",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": true,
+        "install": {
+          "install_path": "/fake/steam/steamapps/common/TestGame",
+          "install_size": "1 MiB",
+          "platform": "Mac",
+          "version": "100"
+        },
+        "canRunOffline": false
+      }
+    ],
+    "syncedAt": 1795953540000
+  },
+  "steps": [
+    {
+      "input": {
+        "snapshot": [
+          {
+            "appId": "1000",
+            "installdir": "TestGame",
+            "sizeOnDisk": "1048576",
+            "buildid": "100",
+            "stateFlags": 4
+          }
+        ],
+        "live": [
+          {
+            "appId": "1000",
+            "installdir": "TestGame",
+            "sizeOnDisk": "1048576",
+            "buildid": "100",
+            "stateFlags": 4
+          }
+        ],
+        "result": {
+          "games": [
+            {
+              "runner": "steam",
+              "app_name": "1000",
+              "title": "Test Game 1000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": true,
+              "install": {
+                "install_path": "/fake/steam/steamapps/common/TestGame",
+                "install_size": "2 MiB",
+                "platform": "Mac",
+                "version": "100"
+              },
+              "canRunOffline": false
+            }
+          ],
+          "metadataUpdates": {}
+        }
+      },
+      "entryAfter": {
+        "runner": "steam",
+        "app_name": "1000",
+        "title": "Test Game 1000",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": true,
+        "install": {
+          "install_path": "/fake/steam/steamapps/common/TestGame",
+          "install_size": "2 MiB",
+          "platform": "Mac",
+          "version": "100"
+        },
+        "canRunOffline": false
+      },
+      "emits": [
+        {
+          "channel": "pushGameToLibrary",
+          "args": [
+            {
+              "runner": "steam",
+              "app_name": "1000",
+              "title": "Test Game 1000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": true,
+              "install": {
+                "install_path": "/fake/steam/steamapps/common/TestGame",
+                "install_size": "2 MiB",
+                "platform": "Mac",
+                "version": "100"
+              },
+              "canRunOffline": false
+            }
+          ]
+        }
+      ],
+      "reply": {
+        "written": 0,
+        "staleSkipped": 0
+      },
+      "rust": [
+        {
+          "channel": "steamfiles_read_library_folders",
+          "args": [
+            {
+              "path": "<HOME>/Steam/steamapps/libraryfolders.vdf"
+            }
+          ],
+          "reply": {
+            "exists": true,
+            "parsed": true,
+            "readError": null,
+            "paths": [
+              "<HOME>/steam-lib"
+            ]
+          }
+        },
+        {
+          "channel": "steamfiles_scan_acfs",
+          "args": [
+            {
+              "steamappsDirs": [
+                "<HOME>/steam-lib/steamapps"
+              ]
+            }
+          ],
+          "reply": {
+            "records": [
+              {
+                "steamappsDir": "<HOME>/steam-lib/steamapps",
+                "fileName": "appmanifest_1000.acf",
+                "record": {
+                  "appid": "1000",
+                  "name": "Test Game 1000",
+                  "installdir": "TestGame",
+                  "stateFlags": 4,
+                  "stateFlagsRaw": "4",
+                  "sizeOnDisk": "1048576",
+                  "buildid": "100",
+                  "lastOwner": null,
+                  "bytesDownloaded": null,
+                  "bytesToDownload": null,
+                  "bytesStaged": null,
+                  "bytesToStage": null,
+                  "targetBuildId": null,
+                  "scheduledAutoUpdate": null,
+                  "betaKey": null,
+                  "installedDepots": []
+                }
+              }
+            ],
+            "skipped": [],
+            "missingDirs": []
+          }
+        },
+        {
+          "channel": "steamfiles_read_library_folders",
+          "args": [
+            {
+              "path": "<HOME>/Steam/steamapps/libraryfolders.vdf"
+            }
+          ],
+          "reply": {
+            "exists": true,
+            "parsed": true,
+            "readError": null,
+            "paths": [
+              "<HOME>/steam-lib"
+            ]
+          }
+        },
+        {
+          "channel": "steamfiles_scan_acfs",
+          "args": [
+            {
+              "steamappsDirs": [
+                "<HOME>/steam-lib/steamapps"
+              ]
+            }
+          ],
+          "reply": {
+            "records": [
+              {
+                "steamappsDir": "<HOME>/steam-lib/steamapps",
+                "fileName": "appmanifest_1000.acf",
+                "record": {
+                  "appid": "1000",
+                  "name": "Test Game 1000",
+                  "installdir": "TestGame",
+                  "stateFlags": 4,
+                  "stateFlagsRaw": "4",
+                  "sizeOnDisk": "1048576",
+                  "buildid": "100",
+                  "lastOwner": null,
+                  "bytesDownloaded": null,
+                  "bytesToDownload": null,
+                  "bytesStaged": null,
+                  "bytesToStage": null,
+                  "targetBuildId": null,
+                  "scheduledAutoUpdate": null,
+                  "betaKey": null,
+                  "installedDepots": []
+                }
+              }
+            ],
+            "skipped": [],
+            "missingDirs": []
+          }
+        },
+        {
+          "channel": "steamfiles_read_library_folders",
+          "args": [
+            {
+              "path": "<HOME>/Steam/steamapps/libraryfolders.vdf"
+            }
+          ],
+          "reply": {
+            "exists": true,
+            "parsed": true,
+            "readError": null,
+            "paths": [
+              "<HOME>/steam-lib"
+            ]
+          }
+        },
+        {
+          "channel": "steamfiles_scan_acfs",
+          "args": [
+            {
+              "steamappsDirs": [
+                "<HOME>/steam-lib/steamapps"
+              ]
+            }
+          ],
+          "reply": {
+            "records": [
+              {
+                "steamappsDir": "<HOME>/steam-lib/steamapps",
+                "fileName": "appmanifest_1000.acf",
+                "record": {
+                  "appid": "1000",
+                  "name": "Test Game 1000",
+                  "installdir": "TestGame",
+                  "stateFlags": 4,
+                  "stateFlagsRaw": "4",
+                  "sizeOnDisk": "1048576",
+                  "buildid": "100",
+                  "lastOwner": null,
+                  "bytesDownloaded": null,
+                  "bytesToDownload": null,
+                  "bytesStaged": null,
+                  "bytesToStage": null,
+                  "targetBuildId": null,
+                  "scheduledAutoUpdate": null,
+                  "betaKey": null,
+                  "installedDepots": []
+                }
+              }
+            ],
+            "skipped": [],
+            "missingDirs": []
+          }
+        },
+        {
+          "channel": "steamfiles_read_library_folders",
+          "args": [
+            {
+              "path": "<HOME>/Steam/steamapps/libraryfolders.vdf"
+            }
+          ],
+          "reply": {
+            "exists": true,
+            "parsed": true,
+            "readError": null,
+            "paths": [
+              "<HOME>/steam-lib"
+            ]
+          }
+        },
+        {
+          "channel": "steamfiles_scan_acfs",
+          "args": [
+            {
+              "steamappsDirs": [
+                "<HOME>/steam-lib/steamapps"
+              ]
+            }
+          ],
+          "reply": {
+            "records": [
+              {
+                "steamappsDir": "<HOME>/steam-lib/steamapps",
+                "fileName": "appmanifest_1000.acf",
+                "record": {
+                  "appid": "1000",
+                  "name": "Test Game 1000",
+                  "installdir": "TestGame",
+                  "stateFlags": 4,
+                  "stateFlagsRaw": "4",
+                  "sizeOnDisk": "1048576",
+                  "buildid": "100",
+                  "lastOwner": null,
+                  "bytesDownloaded": null,
+                  "bytesToDownload": null,
+                  "bytesStaged": null,
+                  "bytesToStage": null,
+                  "targetBuildId": null,
+                  "scheduledAutoUpdate": null,
+                  "betaKey": null,
+                  "installedDepots": []
+                }
+              }
+            ],
+            "skipped": [],
+            "missingDirs": []
+          }
+        }
+      ],
+      "storeWrites": [
+        {
+          "store": "store_cache/steam_library",
+          "op": "set",
+          "key": "games"
+        },
+        {
+          "store": "store_cache/steam_library",
+          "op": "set",
+          "key": "__timestamp.games"
+        },
+        {
+          "store": "store_cache/steam_sync",
+          "op": "set",
+          "key": "syncedAt"
+        },
+        {
+          "store": "store_cache/steam_sync",
+          "op": "set",
+          "key": "__timestamp.syncedAt"
+        }
+      ],
+      "files": {
+        "steam_library": {
+          "games": [
+            {
+              "runner": "steam",
+              "app_name": "1000",
+              "title": "Test Game 1000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": true,
+              "install": {
+                "install_path": "/fake/steam/steamapps/common/TestGame",
+                "install_size": "2 MiB",
+                "platform": "Mac",
+                "version": "100"
+              },
+              "canRunOffline": false
+            }
+          ],
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 3
+            }
+          },
+          "__timestamp": {
+            "games": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_sync": {
+          "syncedAt": 1795953600000,
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 1
+            }
+          },
+          "__timestamp": {
+            "syncedAt": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_metadata": null
+      },
+      "fileSha256": {
+        "steam_library": "e5635dbc863f39ace31ea129c110b7fb06711e987f09a936e202daeeedd4e183",
+        "steam_sync": "d94b657ccadf12ee5cfae719a56a0697ee2466e2b4274c59be9e08186917f4a4",
+        "steam_metadata": null
+      }
+    }
+  ]
+}

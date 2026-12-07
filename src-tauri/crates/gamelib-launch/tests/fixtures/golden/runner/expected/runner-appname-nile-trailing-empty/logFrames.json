@@ -10,5 +10,17 @@
       "prefix": "",
       "message": "Running command: nile install app-nile \n\n"
     }
+  },
+  {
+    "target": {
+      "kind": "runner",
+      "runner": "nile"
+    },
+    "rotate": false,
+    "line": {
+      "level": "INFO",
+      "prefix": "",
+      "message": "Game Output:"
+    }
   }
 ]

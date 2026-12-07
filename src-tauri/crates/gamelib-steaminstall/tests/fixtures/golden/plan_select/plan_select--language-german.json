@@ -1,0 +1,111 @@
+{
+  "family": "plan_select",
+  "case": "plan_select--language-german",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "selectAllDepots",
+      "input": {
+        "appinfo": {
+          "depots": {
+            "221": {
+              "manifests": {
+                "public": {
+                  "gid": "9000000000000000221",
+                  "size": 221
+                }
+              },
+              "config": {
+                "language": "english"
+              }
+            },
+            "222": {
+              "manifests": {
+                "public": {
+                  "gid": "9000000000000000222",
+                  "size": 222
+                }
+              },
+              "config": {
+                "language": "german"
+              }
+            },
+            "223": {
+              "manifests": {
+                "public": {
+                  "gid": "9000000000000000223",
+                  "size": 223
+                }
+              },
+              "config": {
+                "language": ""
+              }
+            },
+            "224": {
+              "manifests": {
+                "public": {
+                  "gid": "9000000000000000224",
+                  "size": 224
+                }
+              }
+            }
+          }
+        },
+        "dlcInfos": null,
+        "owned": {
+          "apps": [
+            100
+          ],
+          "depots": [
+            221,
+            222,
+            223,
+            224
+          ]
+        },
+        "opts": {
+          "os": "windows",
+          "language": "german"
+        },
+        "baseAppId": "100"
+      },
+      "result": [
+        {
+          "id": "222",
+          "manifest": "9000000000000000222",
+          "size": 222,
+          "ownerAppId": "100"
+        },
+        {
+          "id": "223",
+          "manifest": "9000000000000000223",
+          "size": 223,
+          "ownerAppId": "100"
+        },
+        {
+          "id": "224",
+          "manifest": "9000000000000000224",
+          "size": 224,
+          "ownerAppId": "100"
+        }
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

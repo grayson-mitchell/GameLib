@@ -8,6 +8,13 @@
 //! Windows goldens every PowerShell spawn (program, argv, stdin script, environment, timeout) and the
 //! outcome (resolved, or rejected with the TS's message).
 //!
+//! Quick 261129-cn1: a title that `sanitize_filename` reduces to nothing (`CON`, `...`, none) names its files by
+//! the game's sanitized app name, where the TS wrote a stem-less `.app`, `.desktop` or `.lnk`. The 16 text
+//! cases and the 4 `lnk-` cases of that kind replay against `stem-deltas.json` (`tests/common`): the TS case
+//! with every stem-less name written `<appName>.<ext>`, after the text delta where there is one. Each set is
+//! held to the cases' own titles, and `two_games_whose_titles_sanitize_to_nothing_keep_separate_shortcuts`
+//! drives the add, exists and remove ops for two such games and shows neither deletes the other's files.
+//!
 //! The Windows paths are strings with backslashes, so on a Unix host a Windows shortcut is a file whose NAME
 //! holds the backslashes, directly under the fake home: the replay maps the golden's synthetic registry
 //! Desktop (`Z:\GameLibOracle\Desktop`) and `<APPDATA>` onto the profile and compares the rest unchanged.
@@ -20,7 +27,12 @@
 //! existing Applications bundle GameLib cannot prove it wrote is refused and left untouched, and one it can
 //! prove is replaced to exactly the recorded fresh-add golden. No recorded golden seeds an Applications bundle
 //! before an add, and 94-24 deleted the oracle, so the delta is recorded in prose here and in `mac.rs`, not in a
-//! `deltas.json` whose keys are recorded case ids.
+//! `deltas.json` whose keys are recorded case ids. The Linux and Windows refuse and rewrite cases of quick
+//! 261203-7fz are recorded the same way, in prose (here, in `linux.rs` and in `windows/lnk.rs`): an existing
+//! `.desktop` file or `.lnk` GameLib cannot prove it wrote is refused and left untouched (and no PowerShell is
+//! started for a refused `.lnk`); every `.desktop` file an older GameLib wrote (the 65 recorded linux cases that
+//! hold an entry, seeded with the TypeScript's own bytes) and every `.lnk` form it wrote (quoted argument,
+//! unquoted argument, Electron target) is rewritten to the fresh-add bytes.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -42,6 +54,8 @@ use gamelib_store::host::StoreHost;
 use gamelib_testutil::FakeHome;
 use serde_json::{json, Value};
 
+mod common;
+
 fn golden_dir(slice: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
@@ -59,7 +73,7 @@ fn portable(path: &str) -> String {
     path.replace('\\', "/")
 }
 
-/// Every case of a slice by id, held to its manifest: the directory matches the count and clears the floor.
+/// Every case of a slice (not the manifest or either delta file) by id, held to its manifest: the directory matches the count and clears the floor.
 fn slice_cases(slice: &str) -> BTreeMap<String, Value> {
     let manifest: Value = serde_json::from_str(
         &fs::read_to_string(golden_dir(slice).join("MANIFEST.json")).expect("a manifest"),
@@ -74,7 +88,11 @@ fn slice_cases(slice: &str) -> BTreeMap<String, Value> {
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or_default();
-        if !name.ends_with(".json") || name == "MANIFEST.json" || name == "deltas.json" {
+        if !name.ends_with(".json")
+            || name == "MANIFEST.json"
+            || name == "deltas.json"
+            || name == common::STEM_DELTAS
+        {
             continue;
         }
         let text = fs::read_to_string(&path).expect("a golden is readable");
@@ -372,18 +390,90 @@ fn text_deltas() -> BTreeMap<String, String> {
 }
 
 /// The case the Rust is expected to reproduce: the golden itself, unless `id` has a recorded delta, which is
-/// one substitution in the TS's own `run.sh` bytes (the single-quoted launch URL with every `'` written
-/// `%27`). Panics when the delta does not apply. Copied from `golden_text.rs` like `golden_dir` and `Profile`.
+/// one substitution in the TS's own bytes: on darwin the single-quoted launch URL of `run.sh` with every `'`
+/// written `%27`, on linux the `Exec=` line of every `.desktop` file with the URL percent-encoded, every `%`
+/// doubled and the whole in double quotes. Panics when the delta does not apply. Copied from `golden_text.rs`
+/// like `golden_dir` and `Profile`.
 fn with_text_delta(id: &str, case: &Value) -> Value {
     let Some(reason) = text_deltas().remove(id) else {
         return case.clone();
     };
     assert!(!reason.trim().is_empty(), "{id}: the delta has no reason");
-    assert_eq!(
-        case["platform"].as_str(),
-        Some("darwin"),
-        "{id}: a run.sh delta on a non-darwin case"
+    match case["platform"].as_str() {
+        Some("darwin") => darwin_run_sh_delta(id, case),
+        Some("linux") => linux_desktop_delta(id, case, &reason),
+        other => panic!("{id}: a text delta on a {other:?} case"),
+    }
+}
+
+/// The linux delta: in every `.desktop` entry the TS's `Exec=xdg-open <raw URL>` line becomes the quoted,
+/// percent-encoded, `%`-doubled form, and, when the title holds a backslash, LF, TAB or CR, the TS's raw
+/// `Name=` line becomes the title with the spec's string escapes (backslash first). Panics when an anchor is
+/// not in an entry exactly once, when the `Name=` one does not start the entry, when the reason of a Name=
+/// case does not say `Name=`, or when no entry is rewritten.
+fn linux_desktop_delta(id: &str, case: &Value, reason: &str) -> Value {
+    let input = &case["input"];
+    let title = input["title"].as_str().expect("title");
+    let escape_name = title.contains(['\\', '\n', '\t', '\r']);
+    if escape_name {
+        assert!(
+            reason.contains("Name="),
+            "{id}: the title is escaped but the reason does not say Name="
+        );
+    }
+    let name_anchor = format!("[Desktop Entry]\nName={title}\n");
+    let name_fixed = format!(
+        "[Desktop Entry]\nName={}\n",
+        title
+            .replace('\\', "\\\\")
+            .replace('\n', "\\n")
+            .replace('\t', "\\t")
+            .replace('\r', "\\r")
     );
+    let app_name = input["appName"].as_str().expect("appName");
+    let runner = input["runner"].as_str().expect("runner");
+    let anchor = format!("\nExec=xdg-open {}\n", launch_url(app_name, runner, false));
+    let fixed = format!(
+        "\nExec=xdg-open \"{}\"\n",
+        launch_url(app_name, runner, true).replace('%', "%%")
+    );
+    let mut out = case.clone();
+    let mut rewritten = 0;
+    for entries in out["tree"].as_object_mut().expect("a tree").values_mut() {
+        for entry in entries.as_array_mut().expect("tree entries") {
+            if !entry["path"]
+                .as_str()
+                .is_some_and(|p| p.ends_with(".desktop"))
+            {
+                continue;
+            }
+            let utf8 = entry["utf8"].as_str().expect(".desktop utf8").to_string();
+            assert_eq!(
+                utf8.matches(&anchor).count(),
+                1,
+                "{id}: the TS's Exec line is not in the .desktop exactly once"
+            );
+            let mut rewritten_utf8 = utf8.replacen(&anchor, &fixed, 1);
+            if escape_name {
+                assert!(
+                    utf8.starts_with(&name_anchor) && utf8.matches(&name_anchor).count() == 1,
+                    "{id}: the TS's Name= line does not start the .desktop exactly once"
+                );
+                rewritten_utf8 = rewritten_utf8.replacen(&name_anchor, &name_fixed, 1);
+            }
+            entry["utf8"] = Value::String(rewritten_utf8);
+            rewritten += 1;
+        }
+    }
+    assert!(
+        rewritten > 0,
+        "{id}: the delta is unused, no .desktop entry"
+    );
+    out
+}
+
+/// The darwin delta: the single-quoted launch URL of `run.sh`, with every `'` written `%27`.
+fn darwin_run_sh_delta(id: &str, case: &Value) -> Value {
     let input = &case["input"];
     let ts_url = launch_url(
         input["appName"].as_str().expect("appName"),
@@ -414,10 +504,31 @@ fn with_text_delta(id: &str, case: &Value) -> Value {
     out
 }
 
+/// A darwin case's recorded `run.sh` with the executable single-quoted (94-34, WR-05; `common::exe_quote_delta`).
+/// Any other case, and a darwin case that records no `run.sh`, is returned as it is.
+fn with_exe_quote(id: &str, case: &Value) -> Value {
+    let mut out = case.clone();
+    let entry = out["tree"]["Applications"]
+        .as_array_mut()
+        .and_then(|entries| {
+            entries
+                .iter_mut()
+                .find(|e| e["path"].as_str().is_some_and(|p| p.ends_with("run.sh")))
+        });
+    if let Some(entry) = entry {
+        let utf8 = entry["utf8"].as_str().expect("run.sh utf8");
+        entry["utf8"] = Value::String(common::exe_quote_delta(id, utf8));
+    }
+    out
+}
+
 /// One text case through the op. `Ok(true)` when the host could not make the Desktop link and the case was
 /// skipped.
 async fn replay_text(id: &str, case: &Value) -> Result<bool, String> {
-    let case = &with_text_delta(id, case);
+    static STEM: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+    let stem = STEM.get_or_init(|| common::stem_deltas("text"));
+    let case = with_text_delta(id, case);
+    let case = &common::with_stem_delta(id, &with_exe_quote(id, &case), stem);
     let profile = Profile::new();
     let platform = match case["platform"].as_str().expect("platform") {
         "darwin" => Platform::Mac,
@@ -539,7 +650,9 @@ fn base_env() -> Vec<(String, String)> {
 }
 
 /// A `SpecRunner` that records every spawn, answers `answer`, and, like a PowerShell that succeeded, writes
-/// the `.lnk` named by `GAMELIB_LNK_PATH` when it exited 0 and the case says the file is there.
+/// the `.lnk` named by `GAMELIB_LNK_PATH` when it exited 0 and the case says the file is there. What it
+/// writes is [`scripted_lnk_bytes`]: GameLib-shaped, so `is_gamelib_lnk` proves it (quick 261204-oyh: an op
+/// reads only a proven `.lnk` as a shortcut), and distinguishable from any seeded older form.
 struct LnkRunner {
     answer: SpecOutput,
     create_lnk: bool,
@@ -561,6 +674,24 @@ impl LnkRunner {
     }
 }
 
+/// One spawn's variable, by name.
+fn spawn_env<'a>(spec: &'a ProcSpec, name: &str) -> &'a str {
+    spec.env
+        .iter()
+        .find(|(k, _)| k == name)
+        .map(|(_, v)| v.as_str())
+        .unwrap_or_else(|| panic!("the spawn carries {name}"))
+}
+
+/// The bytes [`LnkRunner`] writes for one spawn: the `.lnk` header, then the UTF-16LE marker
+/// `SCRIPTED-LNK ` and the spawn's `GAMELIB_LNK_ARGS` (the launch-URL argument a real link stores).
+fn scripted_lnk_bytes(spec: &ProcSpec) -> Vec<u8> {
+    lnk_bytes(&format!(
+        "SCRIPTED-LNK {}",
+        spawn_env(spec, "GAMELIB_LNK_ARGS")
+    ))
+}
+
 fn clone_spec(spec: &ProcSpec) -> ProcSpec {
     let mut copy = ProcSpec::new(spec.label, &spec.program);
     copy.argv = spec.argv.clone();
@@ -576,14 +707,9 @@ fn clone_spec(spec: &ProcSpec) -> ProcSpec {
 impl SpecRunner for LnkRunner {
     fn run(&self, spec: ProcSpec, _on_line: Option<LineSink>) -> BoxFuture<SpecOutput> {
         if self.create_lnk && self.answer.code == Some(0) {
-            let path = spec
-                .env
-                .iter()
-                .find(|(k, _)| k == "GAMELIB_LNK_PATH")
-                .map(|(_, v)| PathBuf::from(v))
-                .expect("the spawn carries GAMELIB_LNK_PATH");
+            let path = PathBuf::from(spawn_env(&spec, "GAMELIB_LNK_PATH"));
             fs::create_dir_all(path.parent().expect("a parent")).expect("lnk parent");
-            fs::write(&path, b"L").expect("the scripted .lnk");
+            fs::write(&path, scripted_lnk_bytes(&spec)).expect("the scripted .lnk");
         }
         self.spawns.lock().expect("the spawn log").push(spec);
         let answer = self.answer.clone();
@@ -657,6 +783,9 @@ fn seed_install(profile: &Profile, kind: Option<&str>) -> Option<Install> {
 
 /// One Windows add golden through the op. Checks every PowerShell spawn and the outcome.
 async fn replay_windows(id: &str, case: &Value) -> Result<usize, String> {
+    static STEM: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+    let stem = STEM.get_or_init(|| common::stem_deltas("windows"));
+    let case = &common::with_stem_delta(id, case, stem);
     let profile = Profile::new();
     let input = &case["input"];
     let app_data = profile
@@ -840,6 +969,24 @@ async fn every_windows_add_golden_replays_through_the_op() {
     assert!(spawns >= 60, "only {spawns} PowerShell spawns");
 }
 
+/// The `lnk-` stem deltas are the cases whose title sanitizes to nothing, computed from the goldens' own
+/// inputs (the windows slice's `reg-` family has no title and is not a shortcut case).
+#[test]
+fn the_lnk_stem_deltas_are_exactly_the_cases_whose_title_sanitizes_to_nothing() {
+    let lnk: BTreeMap<String, Value> = slice_cases("windows")
+        .into_iter()
+        .filter(|(_, case)| case["family"].as_str() == Some("lnk"))
+        .collect();
+    let stem = common::stem_deltas("windows");
+    common::assert_stem_delta_set("windows", &lnk, &stem);
+    for id in stem.keys() {
+        assert!(
+            common::with_stem_delta(id, &lnk[id], &stem) != lnk[id],
+            "{id}: the stem delta changed nothing"
+        );
+    }
+}
+
 // ------------------------------------------------------------------------- the named twins of the TS tests
 
 /// The Windows rig: a recording PowerShell that exits `code` (creating the `.lnk` when it exits 0), over a
@@ -879,11 +1026,12 @@ fn win_rig(code: i32, shell_exe: Option<PathBuf>) -> WinRig {
 
 impl WinRig {
     /// `(desktop .lnk, start menu .lnk)` for `title`.
-    fn files(&self, title: &str) -> (PathBuf, PathBuf) {
+    fn files(&self, title: &str, app_name: &str) -> (PathBuf, PathBuf) {
         let (desktop, menu) = shortcut_files(
             Platform::Windows,
             &self.ctx.paths,
             title,
+            app_name,
             Some(&self.desktop_dir),
         );
         (desktop.expect("a Desktop path"), menu.expect("a menu path"))
@@ -905,14 +1053,16 @@ impl WinRig {
 }
 
 const OUTCOME_TITLE: &str = "Outcome Test Game";
+const OUTCOME_APP: &str = "outcome-test-app";
 const STEAM_TITLE: &str = "Steam Shortcut Test";
+const STEAM_APP: &str = "230070";
 
 fn outcome_game() -> Value {
-    game_json(OUTCOME_TITLE, "outcome-test-app", "legendary")
+    game_json(OUTCOME_TITLE, OUTCOME_APP, "legendary")
 }
 
 fn steam_game() -> Value {
-    game_json(STEAM_TITLE, "230070", "steam")
+    game_json(STEAM_TITLE, STEAM_APP, "steam")
 }
 
 fn as_strings(paths: &[PathBuf]) -> BTreeSet<String> {
@@ -940,8 +1090,8 @@ fn mac_rig() -> (Profile, ShortcutsCtx, Arc<RecordingUi>) {
     (profile, ctx, ui)
 }
 
-fn mac_files(profile: &Profile, title: &str) -> (PathBuf, PathBuf) {
-    let (desktop, menu) = shortcut_files(Platform::Mac, &profile.paths, title, None);
+fn mac_files(profile: &Profile, title: &str, app_name: &str) -> (PathBuf, PathBuf) {
+    let (desktop, menu) = shortcut_files(Platform::Mac, &profile.paths, title, app_name, None);
     (desktop.expect("desktop"), menu.expect("menu"))
 }
 
@@ -966,7 +1116,13 @@ const MAC_URL: &str = "gamelib://launch?appName=outcome-test-app&runner=legendar
 #[tokio::test]
 async fn linux_rejects_when_the_desktop_entry_cannot_be_written() {
     let (profile, ctx, _) = linux_rig();
-    let (desktop, menu) = shortcut_files(Platform::Linux, &profile.paths, OUTCOME_TITLE, None);
+    let (desktop, menu) = shortcut_files(
+        Platform::Linux,
+        &profile.paths,
+        OUTCOME_TITLE,
+        OUTCOME_APP,
+        None,
+    );
     let (desktop, menu) = (desktop.expect("desktop"), menu.expect("menu"));
     // The Desktop folder is absent (the TS does not create it); the applications folder is there.
     fs::create_dir_all(menu.parent().expect("a parent")).expect("menu dir");
@@ -991,7 +1147,13 @@ async fn linux_rejects_when_the_desktop_entry_cannot_be_written() {
 #[tokio::test]
 async fn linux_writes_both_entries_when_both_folders_exist() {
     let (profile, ctx, _) = linux_rig();
-    let (desktop, menu) = shortcut_files(Platform::Linux, &profile.paths, OUTCOME_TITLE, None);
+    let (desktop, menu) = shortcut_files(
+        Platform::Linux,
+        &profile.paths,
+        OUTCOME_TITLE,
+        OUTCOME_APP,
+        None,
+    );
     let (desktop, menu) = (desktop.expect("desktop"), menu.expect("menu"));
     fs::create_dir_all(desktop.parent().expect("a parent")).expect("desktop dir");
     fs::create_dir_all(menu.parent().expect("a parent")).expect("menu dir");
@@ -1016,15 +1178,20 @@ fn win32_shortcut_files_have_no_desktop_path_without_a_registry_folder_and_use_i
         app_data: Some(PathBuf::from("C:\\Users\\u\\AppData\\Roaming")),
         ..ShortcutPaths::default()
     };
-    let (none, menu) = shortcut_files(Platform::Windows, &paths, OUTCOME_TITLE, None);
+    let (none, menu) = shortcut_files(Platform::Windows, &paths, OUTCOME_TITLE, OUTCOME_APP, None);
     assert_eq!(none, None);
     let want_menu = PathBuf::from(format!(
         "C:\\Users\\u\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\{OUTCOME_TITLE}.lnk"
     ));
     assert_eq!(menu, Some(want_menu.clone()));
     let registry = Path::new("D:\\GameLibTest\\Desktop");
-    let (desktop, same_menu) =
-        shortcut_files(Platform::Windows, &paths, OUTCOME_TITLE, Some(registry));
+    let (desktop, same_menu) = shortcut_files(
+        Platform::Windows,
+        &paths,
+        OUTCOME_TITLE,
+        OUTCOME_APP,
+        Some(registry),
+    );
     assert_eq!(
         desktop,
         Some(PathBuf::from(format!(
@@ -1051,7 +1218,7 @@ async fn win32_rejects_when_powershell_fails_to_write_the_lnk() {
 async fn win32_registry_lookup_fails_writes_only_the_start_menu_lnk_and_rejects_naming_the_desktop()
 {
     let rig = win_rig(0, None);
-    let (_, menu) = rig.files(OUTCOME_TITLE);
+    let (_, menu) = rig.files(OUTCOME_TITLE, OUTCOME_APP);
 
     let out = add_with_desktop(
         &rig.ctx,
@@ -1075,7 +1242,7 @@ async fn win32_registry_lookup_fails_writes_only_the_start_menu_lnk_and_rejects_
 async fn win32_registry_lookup_fails_but_no_desktop_shortcut_was_requested_resolves_with_the_start_menu_lnk_only(
 ) {
     let rig = win_rig(0, None);
-    let (_, menu) = rig.files(OUTCOME_TITLE);
+    let (_, menu) = rig.files(OUTCOME_TITLE, OUTCOME_APP);
 
     let out = add_with_desktop(
         &rig.ctx,
@@ -1093,7 +1260,7 @@ async fn win32_registry_lookup_fails_but_no_desktop_shortcut_was_requested_resol
 async fn win32_writes_the_desktop_and_start_menu_lnk_through_powershell_with_paths_in_env_never_a_shell(
 ) {
     let rig = win_rig(0, None);
-    let (desktop, menu) = rig.files(OUTCOME_TITLE);
+    let (desktop, menu) = rig.files(OUTCOME_TITLE, OUTCOME_APP);
 
     let out = add_with_desktop(
         &rig.ctx,
@@ -1128,7 +1295,13 @@ async fn win32_writes_the_desktop_and_start_menu_lnk_through_powershell_with_pat
 #[tokio::test]
 async fn linux_both_desktop_files_exec_the_steam_gamelib_url() {
     let (profile, ctx, _) = linux_rig();
-    let (desktop, menu) = shortcut_files(Platform::Linux, &profile.paths, STEAM_TITLE, None);
+    let (desktop, menu) = shortcut_files(
+        Platform::Linux,
+        &profile.paths,
+        STEAM_TITLE,
+        STEAM_APP,
+        None,
+    );
     let (desktop, menu) = (desktop.expect("desktop"), menu.expect("menu"));
     fs::create_dir_all(desktop.parent().expect("a parent")).expect("desktop dir");
     fs::create_dir_all(menu.parent().expect("a parent")).expect("menu dir");
@@ -1138,7 +1311,7 @@ async fn linux_both_desktop_files_exec_the_steam_gamelib_url() {
     for file in [desktop, menu] {
         let text = fs::read_to_string(&file).expect("the entry");
         assert!(
-            text.contains("Exec=xdg-open gamelib://launch?appName=230070&runner=steam"),
+            text.contains("Exec=xdg-open \"gamelib://launch?appName=230070&runner=steam\""),
             "{text}"
         );
     }
@@ -1147,7 +1320,7 @@ async fn linux_both_desktop_files_exec_the_steam_gamelib_url() {
 #[tokio::test]
 async fn win32_both_lnk_writes_pass_the_steam_url_as_one_quoted_explorer_argument() {
     let rig = win_rig(0, None);
-    let (desktop, menu) = rig.files(STEAM_TITLE);
+    let (desktop, menu) = rig.files(STEAM_TITLE, STEAM_APP);
 
     add_with_desktop(
         &rig.ctx,
@@ -1260,13 +1433,13 @@ async fn win32_with_no_install_path_and_a_shell_exe_the_icon_is_the_shell_exe() 
 #[tokio::test]
 async fn darwin_writes_run_sh_with_the_quoted_steam_url_and_an_iconless_plist() {
     let (profile, ctx, _) = mac_rig();
-    let (_, app) = mac_files(&profile, STEAM_TITLE);
+    let (_, app) = mac_files(&profile, STEAM_TITLE, STEAM_APP);
 
     add_with_desktop(&ctx, add_args(steam_game(), true, true, true, false), None).await;
 
     let script = fs::read_to_string(run_sh(&app)).expect("run.sh");
     assert!(script.contains("--no-gui 'gamelib://launch?appName=230070&runner=steam'"));
-    assert!(script.contains("\"/fake/GameLib.app/Contents/MacOS/GameLib\""));
+    assert!(script.contains("'/fake/GameLib.app/Contents/MacOS/GameLib' --no-gui"));
     let plist = fs::read_to_string(app.join("Contents").join("Info.plist")).expect("plist");
     assert!(!plist.contains("CFBundleIconFile"));
 }
@@ -1305,7 +1478,7 @@ fn a_legendary_game_is_still_registered_as_a_non_steam_game() {
 #[test]
 fn darwin_shortcut_files_are_distinct_desktop_and_applications_app_paths() {
     let (profile, _, _) = mac_rig();
-    let (desktop, menu) = mac_files(&profile, "X");
+    let (desktop, menu) = mac_files(&profile, "X", "app");
     assert_eq!(desktop, profile.root().join("Desktop").join("X.app"));
     assert_eq!(menu, profile.root().join("Applications").join("X.app"));
     assert_ne!(desktop, menu);
@@ -1314,7 +1487,7 @@ fn darwin_shortcut_files_are_distinct_desktop_and_applications_app_paths() {
 #[tokio::test]
 async fn darwin_menu_add_with_the_desktop_toggle_off_writes_applications_only() {
     let (profile, ctx, _) = mac_rig();
-    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE);
+    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE, OUTCOME_APP);
 
     let out = add_with_desktop(
         &ctx,
@@ -1336,7 +1509,7 @@ async fn darwin_menu_add_with_the_desktop_toggle_on_writes_one_bundle_and_a_desk
         return;
     }
     let (profile, ctx, _) = mac_rig();
-    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE);
+    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE, OUTCOME_APP);
 
     let out = add_with_desktop(
         &ctx,
@@ -1365,7 +1538,7 @@ async fn darwin_install_add_with_only_the_desktop_toggle_on_writes_the_applicati
         return;
     }
     let (profile, ctx, _) = mac_rig();
-    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE);
+    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE, OUTCOME_APP);
 
     let out = add_with_desktop(
         &ctx,
@@ -1400,7 +1573,7 @@ async fn darwin_a_legacy_real_desktop_bundle_gamelib_wrote_is_replaced_by_the_li
         return;
     }
     let (profile, ctx, _) = mac_rig();
-    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE);
+    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE, OUTCOME_APP);
     // The 261026-clh era: a real bundle on the Desktop, written by GameLib.
     add_with_desktop(
         &ctx,
@@ -1428,7 +1601,7 @@ async fn darwin_a_legacy_real_desktop_bundle_gamelib_wrote_is_replaced_by_the_li
 async fn darwin_a_real_desktop_bundle_gamelib_cannot_prove_it_wrote_is_refused_not_replaced() {
     // The TS replaced this (an empty run.sh): D-22 refuses, the bundle in Applications is still written.
     let (profile, ctx, _) = mac_rig();
-    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE);
+    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE, OUTCOME_APP);
     fs::create_dir_all(desktop.join("Contents").join("MacOS")).expect("their bundle");
     fs::write(run_sh(&desktop), "").expect("their run.sh");
 
@@ -1459,7 +1632,7 @@ async fn darwin_a_dangling_desktop_link_to_the_bundle_is_replaced_by_a_link_to_t
         return;
     }
     let (profile, ctx, _) = mac_rig();
-    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE);
+    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE, OUTCOME_APP);
     fs::create_dir_all(desktop.parent().expect("a parent")).expect("Desktop");
     // A stale link from an earlier add: it names the bundle's own path, which is gone.
     assert!(link_to(&menu, &desktop));
@@ -1483,7 +1656,7 @@ async fn darwin_a_dangling_desktop_link_elsewhere_is_refused_not_replaced() {
     }
     // The TS replaced this (`gone-261026-ctm.app`): D-22 refuses a link GameLib cannot prove it made.
     let (profile, ctx, _) = mac_rig();
-    let (desktop, _) = mac_files(&profile, OUTCOME_TITLE);
+    let (desktop, _) = mac_files(&profile, OUTCOME_TITLE, OUTCOME_APP);
     fs::create_dir_all(desktop.parent().expect("a parent")).expect("Desktop");
     let elsewhere = profile
         .root()
@@ -1505,7 +1678,7 @@ async fn darwin_a_dangling_desktop_link_elsewhere_is_refused_not_replaced() {
 #[tokio::test]
 async fn darwin_install_add_with_both_toggles_off_writes_nothing_and_resolves() {
     let (profile, ctx, _) = mac_rig();
-    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE);
+    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE, OUTCOME_APP);
 
     let out = add_with_desktop(
         &ctx,
@@ -1522,7 +1695,7 @@ async fn darwin_install_add_with_both_toggles_off_writes_nothing_and_resolves() 
 async fn darwin_a_failed_desktop_link_rejects_naming_the_path_and_the_applications_bundle_is_still_written(
 ) {
     let (profile, ctx, _) = mac_rig();
-    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE);
+    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE, OUTCOME_APP);
     // ~/Desktop as a regular file makes the Desktop item impossible.
     let desktop_dir = desktop.parent().expect("a parent").to_path_buf();
     fs::write(&desktop_dir, "").expect("a file where the folder should be");
@@ -1543,7 +1716,7 @@ async fn darwin_a_failed_desktop_link_rejects_naming_the_path_and_the_applicatio
 #[tokio::test]
 async fn darwin_a_failed_applications_write_rejects_naming_both_paths_and_creates_no_link() {
     let (profile, ctx, _) = mac_rig();
-    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE);
+    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE, OUTCOME_APP);
     let apps_dir = menu.parent().expect("a parent").to_path_buf();
     fs::write(&apps_dir, "").expect("a file where the folder should be");
 
@@ -1593,7 +1766,7 @@ async fn darwin_an_existing_applications_bundle_gamelib_cannot_prove_it_wrote_is
         let (profile, ctx, ui) = mac_rig();
         let log = Arc::new(Lines::default());
         let ctx = ctx.with_log(log.clone());
-        let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE);
+        let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE, OUTCOME_APP);
         fs::create_dir_all(menu.parent().expect("Applications")).expect("Applications");
         match seed {
             "foreign run.sh" => {
@@ -1656,9 +1829,9 @@ async fn darwin_an_existing_applications_bundle_gamelib_cannot_prove_it_wrote_is
             )],
             "{seed}"
         );
-        // `out.exists_after` is deliberately not asserted: it is true only because the foreign item is present
-        // (presence, not ownership). Filed as
-        // .planning/todos/pending/2026-11-28-shortcut-exists-reads-a-foreign-same-named-item-as-a-gamelib-shortcut.md
+        // Quick 261204-oyh: the foreign bundle is not a GameLib shortcut, so nothing GameLib wrote is on
+        // disk and the answer agrees with `ADD_FAILED`.
+        assert!(!out.exists_after, "{seed}: the foreign bundle is not ours");
         let lines = log.0.lock().expect("the log").clone();
         assert!(
             lines.contains(
@@ -1694,6 +1867,415 @@ async fn darwin_an_existing_applications_bundle_gamelib_cannot_prove_it_wrote_is
             before,
             "{seed}: still untouched"
         );
+    }
+}
+
+/// The TS (and this port before quick 261203-7fz) opened a `.desktop` file with `create + truncate`, which
+/// replaced whatever stood at the path and wrote through a symlink. Quick 261203-7fz refuses an existing item
+/// `is_gamelib_desktop_file` cannot prove GameLib wrote: it is named in `refused` and `failed`, left byte for
+/// byte, and the other requested file is still written. No recorded golden seeds an existing file, so this is
+/// a Rust-only case, not a twin.
+#[tokio::test]
+async fn linux_an_existing_desktop_file_gamelib_cannot_prove_it_wrote_is_refused_and_left_untouched(
+) {
+    const FOREIGN: &str =
+        "[Desktop Entry]\nName=Their Launcher\nExec=/usr/bin/foreign\nType=Application\n";
+    let heroic = format!(
+        "[Desktop Entry]\nName={OUTCOME_TITLE}\nExec=xdg-open heroic://launch?appName={OUTCOME_APP}&runner=legendary\nTerminal=false\nType=Application\nCategories=Game;\n"
+    );
+    for seed in ["a foreign launcher", "a Heroic entry", "a folder"] {
+        let (profile, ctx, ui) = linux_rig();
+        let log = Arc::new(Lines::default());
+        let ctx = ctx.with_log(log.clone());
+        let (desktop, menu) = shortcut_files(
+            Platform::Linux,
+            &profile.paths,
+            OUTCOME_TITLE,
+            OUTCOME_APP,
+            None,
+        );
+        let (desktop, menu) = (desktop.expect("desktop"), menu.expect("menu"));
+        fs::create_dir_all(desktop.parent().expect("a parent")).expect("the Desktop folder");
+        fs::create_dir_all(menu.parent().expect("a parent")).expect("the applications folder");
+        match seed {
+            "a foreign launcher" => fs::write(&desktop, FOREIGN).expect("their entry"),
+            "a Heroic entry" => fs::write(&desktop, &heroic).expect("Heroic's entry"),
+            _ => {
+                fs::create_dir_all(&desktop).expect("a folder at the path");
+                fs::write(desktop.join("theirs.txt"), "theirs").expect("a file in it");
+            }
+        }
+        let before = snapshot(profile.root(), "Desktop");
+        assert!(!before.is_empty(), "{seed}: something is seeded");
+
+        let out = add_with_desktop(
+            &ctx,
+            add_args(outcome_game(), true, true, false, true),
+            None,
+        )
+        .await;
+
+        let refused = desktop.to_string_lossy().into_owned();
+        assert_eq!(
+            snapshot(profile.root(), "Desktop"),
+            before,
+            "{seed}: untouched"
+        );
+        assert_eq!(out.refused, vec![refused.clone()], "{seed}");
+        assert_eq!(out.failed.len(), 1, "{seed}: {:?}", out.failed);
+        assert!(
+            out.failed[0].starts_with(&refused)
+                && out.failed[0].contains("is not a GameLib shortcut and was left in place"),
+            "{seed}: {:?}",
+            out.failed
+        );
+        assert_eq!(
+            out.written,
+            vec![menu.to_string_lossy().into_owned()],
+            "{seed}: the other requested file is still written"
+        );
+        assert!(
+            gamelib_shortcuts::proof::is_gamelib_desktop_file(&menu),
+            "{seed}: the applications entry is GameLib's"
+        );
+        assert_eq!(
+            ui.notices(),
+            vec![(
+                "Shortcuts".to_string(),
+                notice::ADD_FAILED.default.to_string()
+            )],
+            "{seed}"
+        );
+        // Quick 261204-oyh: true because of the applications entry GameLib wrote; once that is gone, the
+        // foreign Desktop item alone, Heroic's included, is not a GameLib shortcut.
+        assert!(out.exists_after, "{seed}: GameLib's applications entry");
+        fs::remove_file(&menu).expect("GameLib's applications entry");
+        assert!(
+            !gamelib_shortcuts::exists::shortcuts_proven_at(
+                Platform::Linux,
+                &profile.paths,
+                Some(OUTCOME_TITLE),
+                OUTCOME_APP,
+                None,
+            ),
+            "{seed}: the foreign Desktop item is not a shortcut"
+        );
+        assert_eq!(
+            snapshot(profile.root(), "Desktop"),
+            before,
+            "{seed}: still in place"
+        );
+        let lines = log.0.lock().expect("the log").clone();
+        assert!(
+            lines.contains(
+                &"shortcuts add: an existing shortcut file GameLib did not write was left in place"
+                    .to_string()
+            ),
+            "{seed}: {lines:?}"
+        );
+        let root = profile.root().to_string_lossy().into_owned();
+        assert!(
+            lines
+                .iter()
+                .all(|l| !l.contains(&root) && !l.contains(OUTCOME_TITLE)),
+            "{seed}: a log line holds a path or a title: {lines:?}"
+        );
+
+        // A store manager's add rejects with the same named refusal.
+        let args = json!({
+            "game": outcome_game(),
+            "settings": { "addDesktopShortcuts": true, "addStartMenuShortcuts": true, "addSteamShortcuts": false },
+            "notify": false
+        });
+        let rejected = gamelib_shortcuts::dispatch("shortcuts_add", &[args], &ctx)
+            .await
+            .expect_err("a store manager's refused add rejects");
+        assert!(
+            rejected.starts_with("Could not write shortcuts: ")
+                && rejected.contains("is not a GameLib shortcut and was left in place"),
+            "{seed}: {rejected}"
+        );
+        assert_eq!(
+            snapshot(profile.root(), "Desktop"),
+            before,
+            "{seed}: still untouched"
+        );
+    }
+}
+
+/// Every `.desktop` file an older GameLib wrote is still rewritten by an add, to exactly the bytes a fresh add
+/// writes. The seeds are the TypeScript's own bytes from the recorded linux text goldens, which carry the
+/// unquoted `Exec=` form every GameLib wrote from 1 Jul 2026 until quick 261128-r51.
+#[tokio::test]
+async fn linux_an_existing_desktop_file_an_older_gamelib_wrote_is_rewritten() {
+    static STEM: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+    let stem = STEM.get_or_init(|| common::stem_deltas("text"));
+    let (mut ran, mut failures) = (0usize, Vec::new());
+    for (id, raw) in &slice_cases("text") {
+        if raw["platform"].as_str() != Some("linux") {
+            continue;
+        }
+        // The same case the replay builds, and the same case with the TS's own bytes.
+        let seeded = common::with_stem_delta(id, raw, stem);
+        let expected = common::with_stem_delta(id, &with_text_delta(id, raw), stem);
+        let holds_entry = |case: &Value| {
+            case["tree"]
+                .as_object()
+                .expect("a tree")
+                .values()
+                .flat_map(|entries| entries.as_array().expect("entries"))
+                .any(|entry| {
+                    entry["path"]
+                        .as_str()
+                        .is_some_and(|p| p.ends_with(".desktop"))
+                })
+        };
+        if !holds_entry(&expected) {
+            continue;
+        }
+        let (profile, ctx, _) = linux_rig();
+        let input = &expected["input"];
+        let app_name = input["appName"].as_str().expect("appName");
+        fs::create_dir_all(profile.paths.linux_desktop()).expect("the Desktop folder");
+        fs::create_dir_all(profile.root().join(".local/share/applications")).expect("applications");
+        if input["withIcon"].as_bool().unwrap_or(false) {
+            seed_icon(&profile, app_name);
+        }
+        let mut wanted: Vec<(PathBuf, Vec<u8>)> = Vec::new();
+        for (base, entries) in expected["tree"].as_object().expect("a tree") {
+            let theirs = seeded["tree"][base].as_array().expect("seeded entries");
+            for (entry, old) in entries.as_array().expect("entries").iter().zip(theirs) {
+                let path = profile
+                    .root()
+                    .join(base)
+                    .join(entry["path"].as_str().expect("path"));
+                fs::write(
+                    &path,
+                    profile.fill(old["utf8"].as_str().expect("the TS's bytes")),
+                )
+                .expect("seed the older entry");
+                wanted.push((
+                    path,
+                    profile
+                        .fill(entry["utf8"].as_str().expect("the fresh bytes"))
+                        .into_bytes(),
+                ));
+            }
+        }
+        let outcome = add_with_desktop(&ctx, golden_args(input, json!({}), false), None).await;
+        let mut problems = Vec::new();
+        if !outcome.failed.is_empty() || !outcome.refused.is_empty() {
+            problems.push(format!(
+                "failed {:?}, refused {:?}",
+                outcome.failed, outcome.refused
+            ));
+        }
+        if outcome.written.len() != wanted.len() {
+            problems.push(format!(
+                "written {} files, wanted {}",
+                outcome.written.len(),
+                wanted.len()
+            ));
+        }
+        for (path, bytes) in &wanted {
+            if fs::read(path).ok().as_ref() != Some(bytes) {
+                problems.push(format!(
+                    "{}: not rewritten to the fresh bytes",
+                    path.display()
+                ));
+            }
+        }
+        if !problems.is_empty() {
+            failures.push(format!("{id}: {}", problems.join("; ")));
+        }
+        ran += 1;
+    }
+    println!("older linux entries: {ran} cases rewritten to the fresh-add bytes");
+    assert!(ran >= 60, "only {ran} linux cases held an entry");
+    assert!(
+        failures.is_empty(),
+        "{} cases: {}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
+
+/// A `.lnk`'s bytes as far as the proofs read them: the shell link header, then `text` as UTF-16LE.
+fn lnk_bytes(text: &str) -> Vec<u8> {
+    let mut bytes = vec![0x4C, 0, 0, 0];
+    bytes.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
+    bytes
+}
+
+/// The TS's PowerShell saved over an existing `.lnk`. Quick 261203-7fz refuses an existing item
+/// `is_gamelib_lnk` cannot prove GameLib wrote, before PowerShell is started for it: it is named in `refused`
+/// and `failed`, left byte for byte, and the other requested `.lnk` is still written. No recorded golden seeds
+/// an existing `.lnk`, so this is a Rust-only case, not a twin.
+#[tokio::test]
+async fn win32_an_existing_lnk_gamelib_cannot_prove_it_wrote_is_refused_and_powershell_is_not_started_for_it(
+) {
+    let heroic = lnk_bytes(&format!(
+        "heroic://launch/?appName={OUTCOME_APP}&runner=legendary"
+    ));
+    for seed in ["a foreign shortcut", "a Heroic shortcut", "a folder"] {
+        let rig = win_rig(0, None);
+        let ui = Arc::new(RecordingUi::default());
+        let log = Arc::new(Lines::default());
+        let ctx = rig.ctx.clone().with_ui(ui.clone()).with_log(log.clone());
+        let (desktop, menu) = rig.files(OUTCOME_TITLE, OUTCOME_APP);
+        fs::create_dir_all(menu.parent().expect("a parent")).expect("the menu folder");
+        let seeded = match seed {
+            "a foreign shortcut" => {
+                let bytes = lnk_bytes("C:\\Program Files\\Foreign\\foreign.exe");
+                fs::write(&menu, &bytes).expect("their shortcut");
+                Some(bytes)
+            }
+            "a Heroic shortcut" => {
+                fs::write(&menu, &heroic).expect("Heroic's shortcut");
+                Some(heroic.clone())
+            }
+            _ => {
+                fs::create_dir_all(&menu).expect("a folder at the path");
+                fs::write(menu.join("theirs.txt"), "theirs").expect("a file in it");
+                None
+            }
+        };
+
+        let out = add_with_desktop(
+            &ctx,
+            add_args(outcome_game(), false, false, true, true),
+            Some(&rig.desktop_dir),
+        )
+        .await;
+
+        let refused = menu.to_string_lossy().into_owned();
+        match &seeded {
+            Some(bytes) => assert_eq!(&fs::read(&menu).expect("the item"), bytes, "{seed}"),
+            None => {
+                assert!(menu.is_dir(), "{seed}: still a folder");
+                assert_eq!(
+                    fs::read(menu.join("theirs.txt")).expect("their file"),
+                    b"theirs",
+                    "{seed}"
+                );
+            }
+        }
+        assert_eq!(out.refused, vec![refused.clone()], "{seed}");
+        assert_eq!(out.failed.len(), 1, "{seed}: {:?}", out.failed);
+        assert!(
+            out.failed[0].starts_with(&refused)
+                && out.failed[0].contains("is not a GameLib shortcut and was left in place"),
+            "{seed}: {:?}",
+            out.failed
+        );
+        assert_eq!(
+            out.written,
+            vec![desktop.to_string_lossy().into_owned()],
+            "{seed}: the other requested file is still written"
+        );
+        let spawned = rig.env_of("GAMELIB_LNK_PATH");
+        assert_eq!(
+            spawned.len(),
+            1,
+            "{seed}: PowerShell was started for {spawned:?}"
+        );
+        assert!(same_path(&spawned[0], &desktop), "{seed}: {spawned:?}");
+        assert_eq!(
+            ui.notices(),
+            vec![(
+                "Shortcuts".to_string(),
+                notice::ADD_FAILED.default.to_string()
+            )],
+            "{seed}"
+        );
+        // Quick 261204-oyh: true because of the Desktop `.lnk` GameLib wrote; once that is gone, the foreign
+        // Start Menu item alone, Heroic's included, is not a GameLib shortcut.
+        assert!(out.exists_after, "{seed}: GameLib's Desktop .lnk");
+        fs::remove_file(&desktop).expect("GameLib's Desktop .lnk");
+        assert!(
+            !gamelib_shortcuts::exists::shortcuts_proven_at(
+                Platform::Windows,
+                &rig.profile.paths,
+                Some(OUTCOME_TITLE),
+                OUTCOME_APP,
+                Some(&rig.desktop_dir),
+            ),
+            "{seed}: the foreign Start Menu item is not a shortcut"
+        );
+        match &seeded {
+            Some(bytes) => assert_eq!(&fs::read(&menu).expect("still there"), bytes, "{seed}"),
+            None => assert!(menu.is_dir(), "{seed}: still a folder"),
+        }
+        let lines = log.0.lock().expect("the log").clone();
+        assert!(
+            lines.contains(
+                &"shortcuts add: an existing shortcut file GameLib did not write was left in place"
+                    .to_string()
+            ),
+            "{seed}: {lines:?}"
+        );
+        let root = rig.profile.root().to_string_lossy().into_owned();
+        assert!(
+            lines
+                .iter()
+                .all(|l| !l.contains(&root) && !l.contains(OUTCOME_TITLE)),
+            "{seed}: a log line holds a path or a title: {lines:?}"
+        );
+    }
+}
+
+/// Every `.lnk` an older GameLib wrote is still rewritten by an add: the quoted argument (current), the
+/// unquoted argument (5 Oct to 13 Nov 2026), and the Electron form, where the URL was the link TARGET and
+/// Windows stores it as `gamelib://launch/?appName=`.
+#[tokio::test]
+async fn win32_an_existing_lnk_an_older_gamelib_wrote_is_rewritten() {
+    let url = format!("gamelib://launch?appName={OUTCOME_APP}&runner=legendary");
+    let forms = [
+        ("the quoted argument", lnk_bytes(&format!("\"{url}\""))),
+        ("the unquoted argument", lnk_bytes(&url)),
+        (
+            "the Electron target",
+            lnk_bytes(&format!(
+                "gamelib://launch/?appName={OUTCOME_APP}&runner=legendary"
+            )),
+        ),
+    ];
+    for (form, bytes) in forms {
+        let rig = win_rig(0, None);
+        let (desktop, menu) = rig.files(OUTCOME_TITLE, OUTCOME_APP);
+        for path in [&desktop, &menu] {
+            fs::create_dir_all(path.parent().expect("a parent")).expect("the folder");
+            fs::write(path, &bytes).expect("the older shortcut");
+        }
+
+        let out = add_with_desktop(
+            &rig.ctx,
+            add_args(outcome_game(), false, false, true, false),
+            Some(&rig.desktop_dir),
+        )
+        .await;
+
+        assert!(out.refused.is_empty(), "{form}: {:?}", out.refused);
+        assert!(out.failed.is_empty(), "{form}: {:?}", out.failed);
+        assert_eq!(
+            as_strings(&[desktop.clone(), menu.clone()]),
+            out.written.iter().cloned().collect::<BTreeSet<_>>(),
+            "{form}"
+        );
+        let spawns = rig.runner.spawns();
+        assert_eq!(spawns.len(), 2, "{form}");
+        for path in [&desktop, &menu] {
+            let spawn = spawns
+                .iter()
+                .find(|spec| Path::new(spawn_env(spec, "GAMELIB_LNK_PATH")) == path.as_path())
+                .unwrap_or_else(|| panic!("{form}: no spawn wrote {}", path.display()));
+            assert_eq!(
+                fs::read(path).expect("rewritten"),
+                scripted_lnk_bytes(spawn),
+                "{form}: {} was not rewritten",
+                path.display()
+            );
+        }
     }
 }
 
@@ -1779,7 +2361,7 @@ async fn a_macos_bundle_is_not_written_when_the_executable_it_would_launch_is_un
     let (mut profile, _, _) = mac_rig();
     profile.paths.shell_exe = PathBuf::new();
     let (ctx, _) = profile.ctx(Platform::Mac);
-    let (_, menu) = mac_files(&profile, OUTCOME_TITLE);
+    let (_, menu) = mac_files(&profile, OUTCOME_TITLE, OUTCOME_APP);
 
     let out = add_with_desktop(
         &ctx,
@@ -1819,6 +2401,80 @@ async fn the_dispatch_validates_the_game_before_writing_anything() {
     assert_eq!(done["failed"], json!([]));
     assert_eq!(done["existsAfter"], json!(true));
     assert_eq!(done["written"].as_array().map(Vec::len), Some(2));
+}
+
+/// Quick 261129-cn1: two games whose titles sanitize to nothing (`CON`, `...`) name their files by their app
+/// names, so they never share one stem-less `.desktop`. Added through the dispatch, looked up by `exists` and
+/// removed one at a time, the other's files and its `exists` answer survive.
+#[tokio::test]
+async fn two_games_whose_titles_sanitize_to_nothing_keep_separate_shortcuts() {
+    let (profile, ctx, _) = linux_rig();
+    let desktop_dir = profile.paths.linux_desktop();
+    let apps_dir = profile.root().join(".local/share/applications");
+    fs::create_dir_all(&desktop_dir).expect("Desktop");
+    fs::create_dir_all(&apps_dir).expect("applications");
+
+    let games = [("CON", "conapp"), ("...", "dotsapp")];
+    let call = |op: &'static str, args: Value| {
+        let ctx = &ctx;
+        async move { gamelib_shortcuts::dispatch(op, &[args], ctx).await }
+    };
+    for (title, app) in games {
+        let added = call(
+            "shortcuts_add",
+            json!({
+                "game": game_json(title, app, "legendary"),
+                "settings": { "addDesktopShortcuts": true, "addStartMenuShortcuts": true, "addSteamShortcuts": false },
+                "notify": false
+            }),
+        )
+        .await
+        .expect("an add outcome");
+        assert_eq!(added["failed"], json!([]), "{title}");
+        assert_eq!(
+            added["written"].as_array().map(Vec::len),
+            Some(2),
+            "{title}"
+        );
+    }
+
+    let names = |dir: &Path| -> BTreeSet<String> {
+        fs::read_dir(dir)
+            .expect("a readable folder")
+            .map(|e| {
+                e.expect("an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect()
+    };
+    let want: BTreeSet<String> = ["conapp.desktop", "dotsapp.desktop"]
+        .into_iter()
+        .map(String::from)
+        .collect();
+    assert_eq!(names(&desktop_dir), want, "Desktop");
+    assert_eq!(names(&apps_dir), want, "applications");
+
+    let exists = |title: &'static str, app: &'static str| {
+        let args = json!({ "appName": app, "runner": "legendary", "title": title });
+        call("shortcuts_exist", args)
+    };
+    for (title, app) in games {
+        assert_eq!(exists(title, app).await, Ok(json!(true)), "{title}");
+    }
+
+    let removed = call(
+        "shortcuts_remove",
+        json!({ "game": game_json("...", "dotsapp", "legendary"), "notify": false }),
+    )
+    .await;
+    assert!(removed.is_ok(), "{removed:?}");
+    let left: BTreeSet<String> = ["conapp.desktop".to_string()].into();
+    assert_eq!(names(&desktop_dir), left, "Desktop after the remove");
+    assert_eq!(names(&apps_dir), left, "applications after the remove");
+    assert_eq!(exists("CON", "conapp").await, Ok(json!(true)));
+    assert_eq!(exists("...", "dotsapp").await, Ok(json!(false)));
 }
 
 /// Phase 94 plan 22: the store managers' path (`notify: false`) rejects on a partial failure with the TS's own
@@ -1901,7 +2557,8 @@ async fn darwin_an_existing_applications_bundle_gamelib_wrote_is_replaced_with_n
     assert!(outcome.failed.is_empty(), "{:?}", outcome.failed);
     assert!(outcome.refused.is_empty());
     assert_eq!(outcome.written, vec![bundle.to_string_lossy().into_owned()]);
-    let golden = case["tree"]["Applications"].as_array().expect("a tree");
+    let expected = with_exe_quote("darwin-plain-legendary-menu-only", case);
+    let golden = expected["tree"]["Applications"].as_array().expect("a tree");
     assert_eq!(
         diff_tree(&profile, "Applications", golden),
         Vec::<String>::new()

@@ -623,7 +623,7 @@ fn remove_window_cookies_macos(
     // the OS main thread -- a DIFFERENT call site from this arm's real one, and
     // not representative of it. So this arm does NOT rely on `with_webview`'s
     // return for synchrony: it uses the exact channel-plus-wait shape
-    // `humble_reveal_post`/`humble_login_clear_storage` already use (a plain
+    // `humble_login_clear_storage` already uses (a plain
     // `mpsc_channel` + `rx.recv_timeout`) -- the same blocking-on-a-channel
     // pattern `window.cookies()` above already relies on internally
     // (`webview_getter!`'s own `rx.recv()`). No `NSRunLoop` pump is needed here

@@ -1,0 +1,49 @@
+{
+  "family": "session",
+  "case": "session--ensure-connected-closed-refused",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "isLoggedIn": false,
+      "__internal__": {
+        "gamelib": {
+          "schemaVersion": 1
+        }
+      }
+    },
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "ensureConnected",
+      "input": {},
+      "result": {
+        "connected": false
+      },
+      "rust": [
+        {
+          "channel": "steamcm_session_status",
+          "args": [],
+          "leg": "main",
+          "reply": {
+            "connected": false
+          }
+        }
+      ],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": {
+        "isLoggedIn": false,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        }
+      },
+      "atMs": 0
+    }
+  ]
+}

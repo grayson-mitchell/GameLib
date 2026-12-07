@@ -31,7 +31,9 @@
  * pinned-engine installer shared with the readers (`pinMarkerMatches`, `pinnedEnginePaths`) are private as of 87-56c,
  * when their callers (the engine TS) were deleted, as with `perGameBottleName`.
  * `readEngineMarker`, `hasStagingDxvk`, `isContradictedCrossover` and `isInside` are private as of 87-56b (nothing
- * outside this file imports them).
+ * outside this file imports them). Quick 261204-7jd made `isInside` compare path segments together with
+ * `bottles::paths::is_inside`; no `bottle_twin.json` vector holds a two-dot segment, so the shared vectors replay
+ * unchanged and no delta was needed.
  *
  * 87-55 (D-24) adds `isNonCrossover` and `engineLogLabel`, the two pure helpers of the engine selection that the bridge
  * calls inline (a type guard and the launch-log line). The Rust owners are `EngineSelection::engine` and
@@ -45,7 +47,15 @@
 import { createHash } from 'crypto'
 import { existsSync, readFileSync } from 'fs'
 import { existsSync as gracefulExistsSync } from 'graceful-fs'
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'path'
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep
+} from 'path'
 import enginePinsTable from 'common/enginePins.json'
 import { hasCapability, storeCapabilities } from 'common/storeCapabilities'
 import type { GameSettings } from 'common/types'
@@ -409,11 +419,13 @@ export interface BottleReadContext {
   }
 }
 
-/** True when `path` is absolute and strictly below `root` (resolved lexically, so `..` cannot escape). */
+/** True when `path` is absolute and strictly below `root` (resolved lexically, so `..` cannot escape). Since quick
+ *  261204-7jd it compares the first segment, with its Rust owner `bottles::paths::is_inside`, so a directory named
+ *  `..x` is inside. */
 function isInside(root: string, path: string): boolean {
   if (!isAbsolute(path)) return false
   const rel = relative(resolve(root), resolve(path))
-  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
+  return rel !== '' && rel.split(sep)[0] !== '..' && !isAbsolute(rel)
 }
 
 /**

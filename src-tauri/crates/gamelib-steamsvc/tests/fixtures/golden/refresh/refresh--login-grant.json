@@ -1,0 +1,261 @@
+{
+  "family": "refresh",
+  "case": "refresh--login-grant",
+  "tag": "sign-in",
+  "platform": "linux",
+  "seed": {
+    "config": {
+      "isLoggedIn": true,
+      "__internal__": {
+        "gamelib": {
+          "schemaVersion": 1
+        }
+      },
+      "userData": {
+        "username": "synthetic-user",
+        "steamId": "76561190000000001"
+      }
+    },
+    "metadata": null,
+    "files": {
+      ".local/share/Steam/steamapps/appmanifest_10.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"10\"\n\t\"name\"\t\t\"Synthetic Game 10\"\n\t\"installdir\"\t\t\"SyntheticGame10\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"SizeOnDisk\"\t\t\"1048576\"\n\t\"buildid\"\t\t\"1001\"\n}\n",
+      ".local/share/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/.local/share/Steam\"\n\t}\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "refresh",
+      "input": {
+        "nativeSteamRoot": "<HOME>/.local/share/Steam",
+        "bottleSteamappsRoot": null,
+        "readyBridgeBottles": [],
+        "bridgeSteamappsRoots": {},
+        "nativeInstallsInFlight": [],
+        "libraryAppIds": [
+          "10"
+        ]
+      },
+      "result": {
+        "exec": {
+          "stdout": "1 games synced",
+          "stderr": ""
+        },
+        "metadata": null
+      },
+      "rust": [
+        {
+          "channel": "steamcm_session_acquire",
+          "args": [
+            {
+              "refreshToken": "fake-refresh-token-0001",
+              "reason": "login",
+              "logonId": 0
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true,
+            "leaseId": 1,
+            "steamId": "76561190000000001"
+          }
+        },
+        {
+          "channel": "steamcm_licenses",
+          "args": [
+            {
+              "leaseId": 1
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true,
+            "result": [
+              {
+                "package_id": 10
+              }
+            ]
+          }
+        },
+        {
+          "channel": "steamcm_refresh",
+          "args": [
+            {
+              "source": {
+                "kind": "cm",
+                "leaseId": 1,
+                "steamId": "76561190000000001"
+              },
+              "metadata": {},
+              "previousGames": [
+                {
+                  "app_name": "10",
+                  "title": "Synthetic Game 10",
+                  "art_cover": "https://cdn.example/cover.jpg",
+                  "art_square": "https://cdn.example/square.jpg",
+                  "install": {},
+                  "is_installed": false,
+                  "canRunOffline": true,
+                  "runner": "steam"
+                }
+              ],
+              "installState": {
+                "native": {
+                  "10": {
+                    "installPath": "<HOME>/.local/share/Steam/steamapps/common/SyntheticGame10",
+                    "installSize": "1 MiB",
+                    "buildid": "1001"
+                  }
+                },
+                "incomplete": []
+              },
+              "bridgeAllowlist": [
+                "220",
+                "730"
+              ],
+              "knownFixMac32": [],
+              "isMac": false
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true,
+            "result": {
+              "games": [
+                {
+                  "app_name": "10",
+                  "title": "Synthetic Game 10",
+                  "art_cover": "https://cdn.example/cover.jpg",
+                  "art_square": "https://cdn.example/square.jpg",
+                  "install": {},
+                  "is_installed": false,
+                  "canRunOffline": true,
+                  "runner": "steam"
+                }
+              ],
+              "metadataUpdates": {},
+              "ownedCount": 1,
+              "demoCount": 0,
+              "demosFailed": false,
+              "capture": {
+                "platforms": {
+                  "scoped": 0,
+                  "captured": 0,
+                  "skipped": 0,
+                  "failed": false
+                },
+                "metacritic": {
+                  "scoped": 0,
+                  "captured": 0,
+                  "skipped": 0,
+                  "failed": false
+                },
+                "anonCount": 0,
+                "heldCount": 0
+              },
+              "enrich": {
+                "attempted": 0,
+                "enriched": 0,
+                "delisted": 0,
+                "failed": 0,
+                "rateLimited": false,
+                "budgetHit": false,
+                "notReached": []
+              },
+              "source": "cm"
+            }
+          }
+        },
+        {
+          "channel": "steamlib_apply_refresh",
+          "args": [
+            {
+              "entries": [
+                {
+                  "app_name": "10",
+                  "title": "Synthetic Game 10",
+                  "art_cover": "https://cdn.example/cover.jpg",
+                  "art_square": "https://cdn.example/square.jpg",
+                  "install": {},
+                  "is_installed": false,
+                  "canRunOffline": true,
+                  "runner": "steam"
+                }
+              ],
+              "syncedAtMs": 1795953600000
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "rev": 2,
+            "upserts": [
+              {
+                "app_name": "10",
+                "title": "Synthetic Game 10",
+                "art_cover": "https://cdn.example/cover.jpg",
+                "art_square": "https://cdn.example/square.jpg",
+                "install": {},
+                "is_installed": false,
+                "canRunOffline": true,
+                "runner": "steam"
+              }
+            ],
+            "removed": [],
+            "needsReconcile": []
+          }
+        },
+        {
+          "channel": "steamcm_session_release",
+          "args": [
+            {
+              "leaseId": 1
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true
+          }
+        }
+      ],
+      "keyring": [
+        {
+          "op": "get",
+          "slot": "steam-refresh-token",
+          "atMs": 0,
+          "reply": "fake-refresh-token-0001"
+        }
+      ],
+      "emits": [
+        {
+          "channel": "steamSyncStatus",
+          "args": [
+            {
+              "status": "syncing"
+            }
+          ]
+        },
+        {
+          "channel": "steamSyncStatus",
+          "args": [
+            {
+              "status": "idle"
+            }
+          ]
+        }
+      ],
+      "outcomes": [],
+      "config": {
+        "isLoggedIn": true,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "userData": {
+          "username": "synthetic-user",
+          "steamId": "76561190000000001"
+        }
+      },
+      "atMs": 0
+    }
+  ]
+}

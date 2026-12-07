@@ -3,6 +3,12 @@
 //! The engine chosen for a title lives only in this in-memory map: set per launch by the launch path,
 //! cleared when the game stops, on the launch deadline path and on the launch-error path. Nothing is
 //! persisted, so falling back is never stored state. The map is empty at construction.
+//!
+//! Each real set and each real clear writes one info line through the log it is given
+//! (`Engine: <key> uses <label>`, `Engine: <key> selection cleared (was <label>)`); a refused set and a
+//! clear of nothing write nothing. The line carries only the key and the fixed [`EngineSelection::log_label`]
+//! text (engine kind, name, version, build, reason), never a path, URL, query or token (the `sinks.rs`
+//! rule). The TS registry logged no clear, so a replay of a TS registry op passes no log.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -160,23 +166,42 @@ impl Registry {
     }
 
     /// `clearEngineSelection`: harmless for a key that has none. Tells the change hook when a selection
-    /// was removed.
-    pub fn clear_engine_selection(&self, key: &str) {
-        if self.clear_engine_selection_quiet(key) {
+    /// was removed, and writes the one clear line (see
+    /// [`Registry::clear_engine_selection_quiet`]) through `log`.
+    pub fn clear_engine_selection(&self, log: Option<&dyn EngineLog>, key: &str) {
+        if self.clear_engine_selection_quiet(log, key) {
             self.notify(key, None);
         }
     }
 
     /// [`Registry::clear_engine_selection`] without telling the change hook; true when a selection
-    /// was removed.
-    pub fn clear_engine_selection_quiet(&self, key: &str) -> bool {
-        lock(&self.selections).remove(key).is_some()
+    /// was removed. A real removal writes one info line through `log`,
+    /// `Engine: <key> selection cleared (was <label>)`, where the label is the removed selection's
+    /// [`EngineSelection::log_label`]. A clear of a key with no selection writes nothing, and a clear
+    /// given no log still removes. The TS registry logged no clear, so a replay of a TS registry op
+    /// passes `None` (quick 261128-acl: the line makes a Stop's clear observable live).
+    pub fn clear_engine_selection_quiet(&self, log: Option<&dyn EngineLog>, key: &str) -> bool {
+        // The map guard is a temporary of this statement: it is dropped before the log is written.
+        let removed = lock(&self.selections).remove(key);
+        match removed {
+            Some(selection) => {
+                if let Some(log) = log {
+                    log.info(&format!(
+                        "Engine: {key} selection cleared (was {})",
+                        selection.log_label()
+                    ));
+                }
+                true
+            }
+            None => false,
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::RecordingLog;
     use serde_json::json;
 
     #[test]
@@ -195,9 +220,117 @@ mod tests {
             serde_json::to_value(&selection).unwrap(),
             json!({"kind": "crossover", "reason": "cx-healthy", "crossoverBuild": "26.3", "binDir": "/cx/bin"})
         );
-        registry.clear_engine_selection("620");
-        registry.clear_engine_selection("620");
+        registry.clear_engine_selection(None, "620");
+        registry.clear_engine_selection(None, "620");
         assert_eq!(registry.get_engine_selection("620"), None);
+    }
+
+    fn healthy_crossover() -> EngineSelection {
+        EngineSelection::Crossover {
+            reason: "cx-healthy".into(),
+            crossover_build: None,
+            bin_dir: "/b".into(),
+        }
+    }
+
+    const CROSSOVER_LABEL: &str = "engine=crossover build=unknown reason=cx-healthy";
+
+    #[test]
+    fn an_accepted_set_writes_one_line_and_a_refused_one_writes_nothing() {
+        let registry = Registry::new();
+        let log = RecordingLog::new();
+        assert!(registry.set_engine_selection_quiet(Some(&log), "620", healthy_crossover()));
+        assert_eq!(
+            log.lines(),
+            [("info", format!("Engine: 620 uses {CROSSOVER_LABEL}"))]
+        );
+        let refused = RecordingLog::new();
+        assert!(!registry.set_engine_selection_quiet(Some(&refused), "abc", healthy_crossover()));
+        let pinned: EngineSelection = serde_json::from_value(json!({
+            "kind": "pinned", "pinId": "p", "reason": "cx-missing",
+            "wineBin": "/no/such/wine", "wineserverBin": "/no/such/wineserver",
+            "label": "x", "version": "1", "dxvk": null
+        }))
+        .unwrap();
+        assert!(!registry.set_engine_selection_quiet(Some(&refused), "gog:1", pinned));
+        assert_eq!(refused.lines(), [], "a refused set writes nothing");
+    }
+
+    #[test]
+    fn a_real_clear_writes_one_line_and_a_clear_of_nothing_writes_none() {
+        let registry = Registry::new();
+        assert!(registry.set_engine_selection_quiet(None, "620", healthy_crossover()));
+        let log = RecordingLog::new();
+        assert!(registry.clear_engine_selection_quiet(Some(&log), "620"));
+        assert_eq!(
+            log.lines(),
+            [(
+                "info",
+                format!("Engine: 620 selection cleared (was {CROSSOVER_LABEL})")
+            )]
+        );
+        assert!(!registry.clear_engine_selection_quiet(Some(&log), "620"));
+        assert_eq!(log.lines().len(), 1, "a clear of nothing writes nothing");
+    }
+
+    #[test]
+    fn a_clear_given_no_log_still_removes() {
+        let registry = Registry::new();
+        assert!(registry.set_engine_selection_quiet(None, "620", healthy_crossover()));
+        assert!(registry.clear_engine_selection_quiet(None, "620"));
+        assert_eq!(registry.get_engine_selection("620"), None);
+    }
+
+    #[test]
+    fn the_notifying_clear_writes_the_same_one_line_and_tells_the_hook_once() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let count = Arc::new(AtomicUsize::new(0));
+        let registry = Registry::new();
+        {
+            let count = Arc::clone(&count);
+            registry.set_change_hook(Some(Arc::new(move |_, _| {
+                count.fetch_add(1, Ordering::SeqCst);
+            })));
+        }
+        assert!(registry.set_engine_selection_quiet(None, "620", healthy_crossover()));
+        let log = RecordingLog::new();
+        registry.clear_engine_selection(Some(&log), "620");
+        registry.clear_engine_selection(Some(&log), "620");
+        assert_eq!(
+            log.lines(),
+            [(
+                "info",
+                format!("Engine: 620 selection cleared (was {CROSSOVER_LABEL})")
+            )]
+        );
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn clearing_a_pinned_selection_names_its_engine_in_the_line() {
+        let home = gamelib_testutil::FakeHome::new("registry-pinned-");
+        let wine = home.root().join("wine");
+        let wineserver = home.root().join("wineserver");
+        std::fs::write(&wine, b"").unwrap();
+        std::fs::write(&wineserver, b"").unwrap();
+        let pinned: EngineSelection = serde_json::from_value(json!({
+            "kind": "pinned", "pinId": "p", "reason": "cx-missing",
+            "wineBin": wine.to_string_lossy(), "wineserverBin": wineserver.to_string_lossy(),
+            "label": "Pinned", "version": "11.20", "dxvk": null
+        }))
+        .unwrap();
+        let registry = Registry::new();
+        assert!(registry.set_engine_selection_quiet(None, "206060", pinned));
+        let log = RecordingLog::new();
+        assert!(registry.clear_engine_selection_quiet(Some(&log), "206060"));
+        assert_eq!(
+            log.lines(),
+            [(
+                "info",
+                "Engine: 206060 selection cleared (was engine=pinned name=\"Pinned\" version=11.20 reason=cx-missing)"
+                    .to_string()
+            )]
+        );
     }
 
     #[test]
@@ -256,13 +389,13 @@ mod tests {
             bin_dir: "/b".into(),
         };
         assert!(registry.set_engine_selection_quiet(None, "620", crossover.clone()));
-        assert!(registry.clear_engine_selection_quiet("620"));
-        assert!(!registry.clear_engine_selection_quiet("620"));
+        assert!(registry.clear_engine_selection_quiet(None, "620"));
+        assert!(!registry.clear_engine_selection_quiet(None, "620"));
         assert_eq!(count.load(Ordering::SeqCst), 0, "quiet changes are silent");
         assert!(registry.set_engine_selection(None, "620", crossover.clone()));
         assert!(!registry.set_engine_selection(None, "abc", crossover));
-        registry.clear_engine_selection("620");
-        registry.clear_engine_selection("620");
+        registry.clear_engine_selection(None, "620");
+        registry.clear_engine_selection(None, "620");
         assert_eq!(
             *lock(&heard),
             [("620".to_string(), true), ("620".to_string(), false)],

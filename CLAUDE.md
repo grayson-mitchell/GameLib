@@ -79,6 +79,31 @@ uses it.
 
 <!-- GSD:conventions-end -->
 
+## Token economy (subagent dispatch)
+
+Every agent call re-sends its whole context, so whatever an orchestrator hands an executor, and
+whatever a test run prints, is paid for again on every later call. Measured 2026-12-05 from session
+transcripts, early November to early December: calls per gsd-executor rose 26 → 101 and median peak
+context 70k → 344k; per executor, test/build output averaged ~36k tokens and prior summaries plus
+carry-forward ~7k. **Enforced by:** nothing — discipline only.
+
+- **Executor dispatch context.** Whenever orchestrating (execute-phase or any executor dispatch),
+  never point an executor at "all prior summaries" or every `*-SUMMARY.md` in the phase. Name only
+  the specific SUMMARY.md files the plan genuinely depends on, and tell the executor to read their
+  frontmatter or the one relevant section only. Stock gsd-core sends executors no prior-wave
+  summaries when `context_window` < 500000 (`~/.claude/gsd-core/workflows/execute-phase.md`, its
+  `<required_reading>` block); this project resolves to 200000; and GSD's own rule
+  (`references/universal-anti-patterns.md` #6) is frontmatter-only below 500k.
+- **Carry-forward obligations** between plans ("plan 25 must delete X once Y has no caller") go
+  into the receiving PLAN.md as a task or checklist item, written at plan time or by the
+  orchestrator before dispatch, never into an improvised `<context_from_orchestrator>` block. Both
+  the "all prior summaries" line (27 executor prompts) and that block (16) were orchestrator
+  improvisation.
+- **Test, build and lint output.** Run test, build and lint commands with output filtered to
+  failures plus the summary line (`2>&1 | tail -40`, `grep -E` on failure markers, or a
+  failures-only reporter), never the full log. Re-run unfiltered only on the specific failing test
+  or file, and only when the filtered view is not enough.
+
 <!-- GSD:architecture-start source:.planning/research/ARCHITECTURE.md -->
 
 ## Architecture

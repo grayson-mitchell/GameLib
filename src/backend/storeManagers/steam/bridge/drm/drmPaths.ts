@@ -12,7 +12,7 @@
  * Each getter returns null rather than throwing on input that fails its regex
  * or escapes its root (T-56-04-01).
  */
-import { isAbsolute, join, relative } from 'path'
+import { isAbsolute, join, relative, sep } from 'path'
 
 const MANIFEST_VERSION_RE = /^[0-9]{1,20}$/
 const CROSSOVER_BUILD_RE = /^[0-9]{1,4}(\.[0-9]{1,6}){2,4}$/
@@ -35,7 +35,7 @@ export type DrmPaths = {
 
 function contained(root: string, path: string): string | null {
   const rel = relative(root, path)
-  if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) return null
+  if (rel === '' || rel.split(sep)[0] === '..' || isAbsolute(rel)) return null
   return path
 }
 

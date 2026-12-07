@@ -12,12 +12,13 @@
  * two whole directories instead, so a future reintroduction cannot hide by landing in a file
  * nobody thought to check.
  *
- * SCOPE -- exactly three directories plus one single file, and why:
- * `src/backend/humble`, `src/backend/storeManagers` and `src/backend/login` are swept in full.
- * Phase 94 Plan 04 (D-03) added `src/backend/login` as the third root: the seam left the humble
+ * SCOPE -- exactly two directories plus one single file, and why:
+ * `src/backend/storeManagers` and `src/backend/login` are swept in full.
+ * Phase 94 Plan 04 (D-03) added `src/backend/login` as a root: the seam left the humble
  * root for it (a scheduled survivor, deleted by Phase 92), so the sweep follows it. Its own
  * per-root vacuity control below finds `getLoginWindowSeamOrThrow` in the moved file. The humble
- * root stays until Phase 94 Plan 30 deletes that directory. `src/backend/sidecar`
+ * root was dropped by Phase 94 Plan 30 with the deletion of `src/backend/humble` (a grep over a missing directory
+ * fails that root's vacuity control; the login and storeManagers roots keep the sweep). `src/backend/sidecar`
  * is DELIBERATELY NOT swept as a whole directory: it is where
  * `src/backend/sidecar/loginSeamRegistration.ts` (the smoke hook, moved there from
  * `humbleLoginFlowRegistration.ts` by 94-04) lives --
@@ -74,7 +75,6 @@ import { join } from 'node:path'
 import { at } from './fixtures/indexed'
 
 const REPO_ROOT = join(__dirname, '..', '..')
-const HUMBLE_ROOT = join(REPO_ROOT, 'src/backend/humble')
 const STORE_MANAGERS_ROOT = join(REPO_ROOT, 'src/backend/storeManagers')
 const LOGIN_ROOT = join(REPO_ROOT, 'src/backend/login')
 const OAUTH_LOGIN_CAPTURE_FILE = join(
@@ -177,7 +177,6 @@ function sweepForOffenders(targets: string[]): string[] {
 
 describe('REQ-39-03: getLoginWindowSeam() predicate-family static zero-match completeness gate', () => {
   describe.each([
-    ['src/backend/humble', HUMBLE_ROOT],
     ['src/backend/storeManagers', STORE_MANAGERS_ROOT],
     ['src/backend/login', LOGIN_ROOT]
   ])('scoped root: %s', (rootLabel, rootPath) => {

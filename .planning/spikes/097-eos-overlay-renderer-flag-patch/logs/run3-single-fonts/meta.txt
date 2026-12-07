@@ -1,0 +1,8 @@
+label=run3-single-fonts backend=default start=2026-12-06T03:36:04Z
+msync: bootstrapped mach port on wine-54d269a-msync.
+msync: up and running.
+
+HKEY_CURRENT_USER\Software\Epic Games\EOS
+    OverlayPath    REG_SZ    Z:/Users/graysonmitchell/Library/Application Support/GameLib/tools/eos_overlay_097
+
+exit=0 end=2026-12-06T03:36:07Z

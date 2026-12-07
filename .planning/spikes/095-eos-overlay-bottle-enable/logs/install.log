@@ -1,0 +1,15 @@
+[DLManager] INFO:  + Download	- 20.34 MiB/s (raw) / 45.82 MiB/s (decompressed)
+[DLManager] INFO:  + Disk	- 39.84 MiB/s (write) / 0.00 MiB/s (read)
+[DLManager] INFO: = Progress: 83.52% (659/789), Running for 00:00:13, ETA: 00:00:02
+[DLManager] INFO:  - Downloaded: 242.08 MiB, Written: 561.08 MiB
+[DLManager] INFO:  - Cache usage: 66.00 MiB, active tasks: 14
+[DLManager] INFO:  + Download	- 19.69 MiB/s (raw) / 49.86 MiB/s (decompressed)
+[DLManager] INFO:  + Disk	- 57.23 MiB/s (write) / 0.00 MiB/s (read)
+[DLManager] INFO: = Progress: 100.00% (789/789), Running for 00:00:14, ETA: 00:00:00
+[DLManager] INFO:  - Downloaded: 247.00 MiB, Written: 625.41 MiB
+[DLManager] INFO:  - Cache usage: 0.00 MiB, active tasks: 0
+[DLManager] INFO:  + Download	- 4.91 MiB/s (raw) / 13.98 MiB/s (decompressed)
+[DLManager] INFO:  + Disk	- 64.24 MiB/s (write) / 0.00 MiB/s (read)
+[DLManager] INFO: Waiting for installation to finish...
+[DLManager] INFO: All done! Download manager quitting...
+[cli] INFO: Overlay has been downloaded. Run "legendary eos-overlay enable -h" to see available options for enabling the overlay by specifying a prefix, app, or bottle.

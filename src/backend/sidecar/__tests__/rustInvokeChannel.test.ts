@@ -65,6 +65,13 @@ function collectLines(stream: PassThrough): string[] {
   return lines
 }
 
+/**
+ * The boot's own `steamlib_snapshot` pull (89-15, D-13): a rustInvoke frame the boot writes by itself, not one the
+ * test sent, so the frames counted below leave it out.
+ */
+const isBootPull = (line: string): boolean =>
+  line.includes('"channel":"steamlib_snapshot"')
+
 /** Waits a couple of microtask/macrotask turns for async invoke handlers to resolve. */
 async function flush(): Promise<void> {
   await new Promise((resolve) => setImmediate(resolve))
@@ -85,8 +92,8 @@ describe('sidecar->Rust rustInvoke channel (transport shape, Rust side stubbed)'
     const promise = requestRustInvoke(RUST_KEYRING_GET, [])
     await flush()
 
-    const rustInvokeLines = lines.filter((line) =>
-      line.includes('"kind":"rustInvoke"')
+    const rustInvokeLines = lines.filter(
+      (line) => line.includes('"kind":"rustInvoke"') && !isBootPull(line)
     )
     expect(rustInvokeLines).toHaveLength(1)
     const parsed = JSON.parse(defined(rustInvokeLines[0], 'rustInvoke line'))
@@ -217,8 +224,8 @@ describe('sidecar->Rust rustInvoke channel (transport shape, Rust side stubbed)'
 
     await flush()
 
-    const rustInvokeLines = lines.filter((line) =>
-      line.includes('"kind":"rustInvoke"')
+    const rustInvokeLines = lines.filter(
+      (line) => line.includes('"kind":"rustInvoke"') && !isBootPull(line)
     )
     expect(rustInvokeLines).toHaveLength(0)
   })

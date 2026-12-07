@@ -1,0 +1,76 @@
+{
+  "family": "errors",
+  "case": "errors--rust-failure-to-error--delta_unsupported",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "rustFailureToError",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "delta_unsupported",
+        "message": "rust says delta_unsupported",
+        "code": null,
+        "eresult": null,
+        "httpStatus": null,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "error": {
+          "name": "Error",
+          "message": "rust says delta_unsupported",
+          "props": {}
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyRustFailure",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "delta_unsupported",
+        "message": "rust says delta_unsupported",
+        "code": null,
+        "eresult": null,
+        "httpStatus": null,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.genericV2",
+        "default": "The Steam download failed.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.genericV2",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.generic",
+        "message": "gamelib:steam.download.error.genericV2"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

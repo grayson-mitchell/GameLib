@@ -1,0 +1,41 @@
+{
+  "family": "helper",
+  "case": "helper--uninstall-non-numeric-appid",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "bin/steam-bridge-helper": ""
+    }
+  },
+  "steps": [
+    {
+      "op": "requestSteamUninstallApp",
+      "input": {
+        "appId": "abc",
+        "platform": "darwin"
+      },
+      "result": {
+        "outcome": {
+          "kind": "unavailable",
+          "reason": "bad-appid"
+        },
+        "run": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

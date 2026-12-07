@@ -29,7 +29,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join, relative, sep } from 'path'
 import gracefulFs from 'graceful-fs'
-import { realTurn } from 'backend/__tests__/oracle/oracleCommon'
+import { realTurn } from 'backend/testUtils/legendaryOracle/oracleCommon'
 import { axiosClient } from 'backend/utils'
 import {
   assertManifest,

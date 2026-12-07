@@ -148,11 +148,11 @@ jest.mock('backend/constants/environment', () => ({
   isLinux: true
 }))
 
-// The boot builds its SteamUser through createSteamUser; hand it the suite's one jest-fn double (66.3-16).
+// The boot builds its session shim through createSteamSessionShim; hand it the suite's one jest-fn double (66.3-16).
 // `mock`-prefixed so the hoisted factory may reference it; it is initialised before the first require.
 const mockSteamUser = createMockSteamUser()
-jest.mock('../../storeManagers/steam/user', () => ({
-  createSteamUser: () => mockSteamUser
+jest.mock('../../storeManagers/steam/session/sessionShim', () => ({
+  createSteamSessionShim: () => mockSteamUser
 }))
 
 const launchEventCallbackMock = jest.fn()
@@ -192,7 +192,7 @@ const steamFlowDeps = () => ({
   notifications: createTestHostServices().notifications,
   steamSession: createTestSteamSession(),
   steamInstallRuntime: createTestSteamInstallRuntime(),
-  humble: { library: { recomputeOwnership: () => undefined } },
+  humble: { requestRustInvoke: async () => null },
   launcher: {
     launchEventCallback: (...args: unknown[]) =>
       launchEventCallbackMock(...args)

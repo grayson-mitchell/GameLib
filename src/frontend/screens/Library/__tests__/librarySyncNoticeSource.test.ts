@@ -31,6 +31,9 @@
  *       replacement shape (D-08 negative gate).
  *   G5: the notice mount sits between `<AlphabetFilter` and the MAIN
  *       `<GamesList` (D-10 placement -- above the grid, in normal flow).
+ *   G6: the Steam credential verdict is read through `collectSignInInputs`
+ *       with the subscribed outcome map, never straight from the store
+ *       (quick 261203-qar), so the notice redraws when the flag lands.
  *
  * What this file does NOT and CANNOT prove: that the notice actually
  * renders, what it looks like, or that it visually sits above the grid.
@@ -68,6 +71,18 @@ const KNOWN_BAD_BLOCK = `{steam?.username &&
       message={t('steam.syncing', 'Syncing your Steam library…')}
     />
   )}`
+
+// Quick 261203-qar: the argument `steamCredentialsMissing` took before the
+// verdict moved behind `collectSignInInputs`, copied verbatim from
+// `git show HEAD:src/frontend/screens/Library/index.tsx` at 449e0d09a. A direct
+// store read that no redraw follows when the flag lands.
+const PRE_FIX_CREDENTIAL_READ = `Boolean(
+      steamConfigStore.get_nodefault('credentialsMissing')
+    )`
+
+/** The verdict expression as the real source spells it: the call through its `.steam.expiredFlag`. */
+const CREDENTIAL_VERDICT_EXPRESSION =
+  /collectSignInInputs\(\s*\{[^}]*\}\s*,\s*signInProbeOutcomes\s*\)\s*\.steam\.expiredFlag/
 
 function gateSource(source: string): string {
   return stripSourceComments(source)
@@ -210,12 +225,48 @@ function assertPlacementAboveGrid(source: string): void {
   }
 }
 
+/**
+ * G6 (quick 261203-qar): `steamCredentialsMissing` comes from
+ * `collectSignInInputs(..., signInProbeOutcomes).steam.expiredFlag`, with
+ * `signInProbeOutcomes` subscribed through `useAuthState(`, and nothing reads
+ * `credentialsMissing` from the store directly. The auth store re-publishes
+ * the outcome map when the flag lands, so this is what redraws the notice; a
+ * direct read redraws on neither.
+ */
+function assertCredentialVerdictFollowsSignInInputs(source: string): void {
+  const argument = new RegExp(
+    String.raw`steamCredentialsMissing\s*:\s*` +
+      CREDENTIAL_VERDICT_EXPRESSION.source
+  )
+  if (!argument.test(source)) {
+    throw new Error(
+      'G6 FAILED: steamCredentialsMissing is not read as ' +
+        'collectSignInInputs({...}, signInProbeOutcomes).steam.expiredFlag -- ' +
+        'the verdict must follow the outcome map the Library subscribes to.'
+    )
+  }
+  if (!/const\s+signInProbeOutcomes\s*=\s*useAuthState\(/.test(source)) {
+    throw new Error(
+      'G6 FAILED: signInProbeOutcomes is not subscribed through useAuthState( ' +
+        '-- without the subscription the Library never redraws when it is ' +
+        're-published.'
+    )
+  }
+  if (/get_nodefault\(\s*['"`]credentialsMissing['"`]\s*\)/.test(source)) {
+    throw new Error(
+      'G6 FAILED: credentialsMissing is read straight from the store -- ' +
+        'signInInputs.ts is the only renderer reader of the flag keys.'
+    )
+  }
+}
+
 function runAllGates(source: string): void {
   assertResolverDelegated(source)
   assertNoticeMounted(source)
   assertOldGuardGoneAndFenceIntact(source)
   assertNotFullScreenReplacement(source)
   assertPlacementAboveGrid(source)
+  assertCredentialVerdictFollowsSignInInputs(source)
 }
 
 describe('Library/index.tsx -- Steam sync notice wiring (real source)', () => {
@@ -239,6 +290,12 @@ describe('Library/index.tsx -- Steam sync notice wiring (real source)', () => {
 
   it('G5: the notice sits above the grid, after AlphabetFilter', () => {
     expect(() => assertPlacementAboveGrid(source)).not.toThrow()
+  })
+
+  it('G6: the credential verdict is read through collectSignInInputs with the subscribed outcome map', () => {
+    expect(() =>
+      assertCredentialVerdictFollowsSignInInputs(source)
+    ).not.toThrow()
   })
 
   it('all gates together pass against the real file', () => {
@@ -296,6 +353,21 @@ describe('RED proofs -- every specimen below is derived from the REAL source by 
     expect(movedNoticeIdx).toBeGreaterThan(lastGamesListIdx)
 
     expect(() => assertPlacementAboveGrid(specimen)).toThrow(/G5 FAILED/)
+  })
+
+  it('RED 5: restoring the pre-fix direct store read of credentialsMissing trips G6', () => {
+    expect(realSource).toMatch(CREDENTIAL_VERDICT_EXPRESSION)
+
+    const specimen = realSource.replace(
+      CREDENTIAL_VERDICT_EXPRESSION,
+      PRE_FIX_CREDENTIAL_READ
+    )
+
+    expect(specimen).not.toBe(realSource)
+    expect(specimen).toContain(PRE_FIX_CREDENTIAL_READ)
+    expect(() => assertCredentialVerdictFollowsSignInInputs(specimen)).toThrow(
+      /G6 FAILED/
+    )
   })
 })
 

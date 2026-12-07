@@ -40,7 +40,7 @@ describe('redeemOutcomeCopy', () => {
     expect(message).toContain('Half-Life 3')
   })
 
-  it('produces mutually distinct messages across all four buckets + error', () => {
+  it('produces mutually distinct messages across all four buckets + error, and each error cause', () => {
     const outcomes: Array<Parameters<typeof redeemOutcomeCopy>[0]> = [
       'success',
       'already-owned',
@@ -48,11 +48,58 @@ describe('redeemOutcomeCopy', () => {
       'rate-limited',
       'error'
     ]
-    const messages = outcomes.map(
-      (outcome) => redeemOutcomeCopy(outcome, t, 'Some Game').message
-    )
+    const messages = [
+      ...outcomes.map(
+        (outcome) => redeemOutcomeCopy(outcome, t, 'Some Game').message
+      ),
+      redeemOutcomeCopy('error', t, undefined, 'not-connected').message,
+      redeemOutcomeCopy('error', t, undefined, 'sign-in-expired').message
+    ]
+    expect(messages).toHaveLength(7)
     const uniqueMessages = new Set(messages)
     expect(uniqueMessages.size).toBe(messages.length)
+  })
+
+  // Quick 261203-nwy: an `error` names its cause in `message`. A refusal the
+  // user ends by signing in gets a sign-in prompt; every other cause, and a
+  // word this copy does not know, keeps the retry copy.
+  describe('an error answer chosen by its message', () => {
+    const notSignedIn =
+      "GameLib isn't signed in to Steam, so this key wasn't redeemed. Sign in to Steam, then redeem it."
+    const signInExpired =
+      "Your Steam sign-in has expired, so this key wasn't redeemed. Sign in to Steam again, then redeem it."
+    const retry =
+      "Couldn't reach Steam to redeem this key. Check your connection and try again."
+
+    it('not-connected is the not-signed-in prompt', () => {
+      const copy = redeemOutcomeCopy('error', t, undefined, 'not-connected')
+      expect(copy).toEqual({ tone: 'error', message: notSignedIn })
+    })
+
+    it('sign-in-expired is the expired sign-in prompt', () => {
+      const copy = redeemOutcomeCopy('error', t, undefined, 'sign-in-expired')
+      expect(copy).toEqual({ tone: 'error', message: signInExpired })
+    })
+
+    it.each([['session-unavailable'], ['redeem-failed'], [undefined]] as const)(
+      '%s keeps the retry copy',
+      (message) => {
+        expect(redeemOutcomeCopy('error', t, undefined, message).message).toBe(
+          retry
+        )
+      }
+    )
+
+    it('a throwing t still yields each new English body', () => {
+      expect(
+        redeemOutcomeCopy('error', throwingT, undefined, 'not-connected')
+          .message
+      ).toBe(notSignedIn)
+      expect(
+        redeemOutcomeCopy('error', throwingT, undefined, 'sign-in-expired')
+          .message
+      ).toBe(signInExpired)
+    })
   })
 
   it('never falls back to a generic "failed" message shared across buckets', () => {

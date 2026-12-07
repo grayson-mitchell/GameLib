@@ -476,10 +476,7 @@
                 "label": "改用 Windows 版 Steam 用戶端"
             },
             "knownBad": {
-                "doesNotRun": "無法透過橋接執行",
-                "drmWrapped": "受 Steam API 之下的 DRM 保護",
-                "p2pRequired": "需要點對點多人遊戲",
-                "win64Only": "僅限 64 位元"
+                "drmWrapped": "受 Steam API 之下的 DRM 保護"
             },
             "limited": {
                 "body": "成就與雲端存檔不會透過橋接為此遊戲同步。",

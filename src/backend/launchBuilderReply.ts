@@ -33,14 +33,16 @@ export function settleWordList(reply: unknown, builder: string): string[] {
 }
 
 /**
- * The tier-1 known-fix env. The TypeScript it replaced returned the fix's `envVariables` as the file held them
- * (`knownFixes?.envVariables || {}`), a value it did not check either, so this keeps that: no fix is `{}` and
- * anything else is handed on as it came, which keeps a game's environment what the goldens record.
+ * The tier-1 known-fix env. Rust (`launch_known_fix_env`, quick 261129-cn8) always answers an object of string
+ * values: numbers and booleans as their `String()` text, anything else dropped with a warning, `{}` when there is no
+ * fix. So no reply is `{}` and a string map is handed on, and the narrowing only fails on a broken contract: any
+ * other reply is an error at the call, as for the other builder settles, and never a malformed variable in a game's
+ * environment.
  */
 export function settleKnownFixEnv(reply: unknown): Record<string, string> {
   return reply === null || reply === undefined
     ? {}
-    : (reply as Record<string, string>)
+    : settleEnvMap(reply, 'getKnownFixesEnvVariables')
 }
 
 /**

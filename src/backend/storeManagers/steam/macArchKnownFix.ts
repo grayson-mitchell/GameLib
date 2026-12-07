@@ -1,4 +1,3 @@
-import type { SteamGameInfo } from 'common/types/steam'
 /**
  * Curated `macArch: "32"` known-fix hint for Steam titles (quick 261027-bqe,
  * spec todo 2026-10-26-known-fix-key-marks-a-mac-build-32-bit-before-install,
@@ -14,18 +13,18 @@ import type { SteamGameInfo } from 'common/types/steam'
  * MUST NOT import games.ts or library.ts (import cycle).
  */
 
-import { readdirSync } from 'graceful-fs'
 import {
   readKnownFixes,
   type KnownFixPathsDeps
 } from 'backend/launchrust/knownFixTwins'
 import { isAppleSiliconMac } from 'backend/constants/environment'
-import { logInfo, logWarning, LogPrefix } from 'backend/logger'
+import { logWarning, LogPrefix } from 'backend/logger'
 
 import type { SteamMetadataCacheEntry } from './stores'
 import type { SteamLibraryStateDeps } from 'backend/services/types'
+import type { RustInvokeDeps } from '../../host/rustInvokeDeps'
 import type { SteamStoresDeps } from './library/installRoot'
-import type { FrontendMessageDeps } from '../../host/frontendMessage'
+import { steamlibMacArch } from './mirror/libraryShims'
 
 /**
  * True only on confirmed Apple silicon (i386 still runs on an Intel Mac, so
@@ -51,83 +50,29 @@ export function knownFixSaysMac32(
 }
 
 /**
- * The Steam app ids whose tier-1 known fix says macArch "32" on this host, judged with no cached
- * metadata entry (the verified-Mach-O override stays with the consumer). Walks the three
- * readKnownFixes layers; an unreadable layer is skipped. False-safe: empty off Apple silicon.
- * Handed to the Rust Refresh as data because the catalogue is TS-owned.
+ * The known-fix seed and its retraction (quick 261027-bqe), run by the owner (D-04, D-28): this reads the curated catalogue
+ * (TS until Phase 90) and sends `steamlibMacArch({ op: 'seedKnownFix', saysMac32 })`. A hint seeds `mac_arch: '32'` with
+ * source 'known-fix' (never verified) and an already-seeded app is left alone; no hint retracts an unverified seed. Both
+ * propagate to the library entry, whose reply is applied to the mirror before this resolves, so a caller that awaits it
+ * routes on the seed.
+ *
+ * The one branch that stays TS only logs: a verified Mach-O verdict that disagrees with a curated '32' (the owner takes a
+ * bool, which does not carry the catalogue's raw value). It sends nothing. Idempotent, never rejects.
  */
-export function listKnownFixMac32AppIds(deps: KnownFixPathsDeps): string[] {
-  if (!isAppleSiliconMac) return []
-  const ids = new Set<string>()
-  for (const dir of [
-    deps.paths.localFixesPath,
-    deps.paths.bundledFixesPath,
-    deps.paths.fixesPath
-  ]) {
-    let names: string[]
-    try {
-      names = readdirSync(dir)
-    } catch {
-      continue
-    }
-    for (const name of names) {
-      const m = /^(\d+)-steam\.json$/.exec(name)
-      if (m?.[1]) ids.add(m[1])
-    }
-  }
-  return [...ids].filter((id) => knownFixSaysMac32(deps, id, undefined))
-}
-
-function propagateToLibrary(
-  deps: SteamStoresDeps & SteamLibraryStateDeps & FrontendMessageDeps,
-  appId: string,
-  macArch: '32' | 'unknown'
-): void {
-  const current = deps.steamSession.libraryState.library.get(appId)
-  if (!current) return
-  const updated: SteamGameInfo = { ...current, mac_arch: macArch }
-  deps.steamSession.libraryState.library.set(appId, updated)
-  deps.stores.steam.steamLibraryStore.set(
-    'games',
-    Array.from(deps.steamSession.libraryState.library.values())
-  )
-  deps.sendFrontendMessage('pushGameToLibrary', updated)
-}
-
-/** Synchronous, idempotent, never throws. */
-export function seedMacArchFromKnownFix(
+export async function seedMacArchFromKnownFix(
   deps: SteamStoresDeps &
     SteamLibraryStateDeps &
-    FrontendMessageDeps &
+    RustInvokeDeps &
     KnownFixPathsDeps,
   appId: string
-): void {
+): Promise<void> {
   const { steamMetadataStore } = deps.stores.steam
   try {
     const existing = steamMetadataStore.get(appId)
     const hint = knownFixSaysMac32(deps, appId, existing)
 
-    if (hint) {
-      if (
-        existing?.mac_arch === '32' &&
-        existing.mac_arch_source === 'known-fix'
-      ) {
-        return
-      }
-      steamMetadataStore.set(appId, {
-        ...(existing ?? { art_cover: '', art_square: '', extra: { reqs: [] } }),
-        mac_arch: '32',
-        mac_arch_source: 'known-fix'
-      })
-      logInfo(
-        `Steam: appId ${appId} seeded mac_arch '32' from a curated known fix (known-fix source, unverified)`,
-        LogPrefix.Steam
-      )
-      propagateToLibrary(deps, appId, '32')
-      return
-    }
-
     if (
+      !hint &&
       isAppleSiliconMac &&
       existing?.mac_arch_verified === true &&
       existing.mac_arch !== '32' &&
@@ -140,20 +85,7 @@ export function seedMacArchFromKnownFix(
       return
     }
 
-    // Retraction: a curated seed that no longer applies must stop routing.
-    if (
-      existing?.mac_arch_source === 'known-fix' &&
-      existing.mac_arch_verified !== true
-    ) {
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { mac_arch_source, ...rest } = existing
-      steamMetadataStore.set(appId, { ...rest, mac_arch: 'unknown' })
-      logInfo(
-        `Steam: appId ${appId} known-fix macArch seed retracted (hint absent or host not Apple silicon)`,
-        LogPrefix.Steam
-      )
-      propagateToLibrary(deps, appId, 'unknown')
-    }
+    await steamlibMacArch(deps, appId, { op: 'seedKnownFix', saysMac32: hint })
   } catch (error) {
     logWarning(
       `Steam: seedMacArchFromKnownFix failed for appId ${appId}: ${String(error)}`,

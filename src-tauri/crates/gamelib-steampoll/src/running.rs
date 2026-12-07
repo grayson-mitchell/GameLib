@@ -151,7 +151,8 @@ struct State {
     started: bool,
     /// Bumped by every `start` and `stop`. A task clears `started` on exit only while its own
     /// generation is current, so a cancelled task that exits after a restart cannot clear the
-    /// new task's flag (80-REVIEW A/WR-07).
+    /// new task's flag (80-REVIEW A/WR-07). A tick writes and sends only while its own
+    /// generation is current, checked under this lock.
     gen: u64,
     /// The current task's cancel token, set in the same critical section as `started`, so a
     /// `stop()` always reaches the task a `start()` spawned (80-REVIEW iteration 2, A/WR-02).
@@ -166,6 +167,9 @@ struct Inner {
 }
 
 /// The running-game poller, a boot-built instance. Cheap to clone.
+///
+/// Frames are sent with the state lock held, so a host must not call back into the poll from
+/// `emit_frontend`.
 #[derive(Clone)]
 pub struct RunningPoll {
     inner: Arc<Inner>,
@@ -264,7 +268,14 @@ impl RunningPoll {
             loop {
                 tokio::select! {
                     _ = token.cancelled() => break,
-                    _ = ticks.tick() => poll.poll_once().await,
+                    _ = ticks.tick() => {}
+                }
+                // A select races its branch futures, not an arm's body: the tick needs its own
+                // race, or a cancel during the probe waits for the probe to answer.
+                tokio::select! {
+                    biased;
+                    _ = token.cancelled() => break,
+                    _ = poll.poll_as(gen) => {}
                 }
             }
             let mut st = lock(&poll.inner.state);
@@ -309,24 +320,24 @@ impl RunningPoll {
     /// - not sent: the watch handed back. The claim is dropped, and `playing` goes out now if the
     ///   poller already reads the app.
     pub fn release(&self, claim: ClaimId, terminal_sent: bool) {
-        let republish = {
-            let mut st = lock(&self.inner.state);
-            let now = self.inner.registry.clock().now_ms();
-            let last_known = st.last_known;
-            match st.claims.get_mut(&claim.app_id) {
-                Some(c) if c.id == claim.id && !c.released => {
-                    c.released = true;
-                    if terminal_sent {
-                        c.until = Some(now + RUNNING_DRAIN_MS);
-                        false
-                    } else {
-                        st.claims.remove(&claim.app_id);
-                        last_known == claim.app_id
-                    }
+        // Read before the lock, as a tick does: outside code stays out of the critical section.
+        let now = self.inner.registry.clock().now_ms();
+        let mut st = lock(&self.inner.state);
+        let last_known = st.last_known;
+        let republish = match st.claims.get_mut(&claim.app_id) {
+            Some(c) if c.id == claim.id && !c.released => {
+                c.released = true;
+                if terminal_sent {
+                    c.until = Some(now + RUNNING_DRAIN_MS);
+                    false
+                } else {
+                    st.claims.remove(&claim.app_id);
+                    last_known == claim.app_id
                 }
-                _ => false,
             }
+            _ => false,
         };
+        // Sent under the lock: once `stop()` has returned, nothing of this run goes out.
         if republish {
             self.emit(claim.app_id, "playing");
         }
@@ -334,25 +345,37 @@ impl RunningPoll {
 
     /// One probe and its transitions. A tick while the previous one is still probing is skipped.
     pub async fn poll_once(&self) {
+        let gen = lock(&self.inner.state).gen;
+        self.poll_as(gen).await;
+    }
+
+    /// One tick of the run that `start` gave generation `gen`: the probe, then one critical section
+    /// that checks the generation, writes the state and sends the frames. A `stop()` that lands
+    /// anywhere before the lock (and a `start()` after it) leaves the reset state alone.
+    async fn poll_as(&self, gen: u64) {
         if self.inner.in_flight.swap(true, Ordering::AcqRel) {
             return;
         }
-        // Reset on drop too: stop() can cancel the task mid-probe.
+        // Reset on drop too: a stop drops a tick that is still probing.
         let _busy = InFlight(&self.inner.in_flight);
         let current = (self.inner.probe)().await;
-        let emits = self.transition(current);
-        for (app_id, status) in emits {
+        let now = self.inner.registry.clock().now_ms();
+        let mut st = lock(&self.inner.state);
+        if st.gen != gen {
+            return;
+        }
+        for (app_id, status) in st.transition(current, now) {
             self.emit(app_id, status);
         }
     }
+}
 
-    fn transition(&self, current: u32) -> Vec<(u32, &'static str)> {
-        let now = self.inner.registry.clock().now_ms();
-        let mut st = lock(&self.inner.state);
-        let previous = st.last_known;
-        let previous_claimed = previous != 0 && st.claims.contains_key(&previous);
+impl State {
+    fn transition(&mut self, current: u32, now: u64) -> Vec<(u32, &'static str)> {
+        let previous = self.last_known;
+        let previous_claimed = previous != 0 && self.claims.contains_key(&previous);
         let mut republish = false;
-        let drained: Vec<u32> = st
+        let drained: Vec<u32> = self
             .claims
             .iter()
             .filter_map(|(id, c)| {
@@ -361,7 +384,7 @@ impl RunningPoll {
             })
             .collect();
         for id in drained {
-            st.claims.remove(&id);
+            self.claims.remove(&id);
             if id == current {
                 republish = true;
             }
@@ -377,10 +400,10 @@ impl RunningPoll {
         if previous != 0 && !previous_claimed {
             emits.push((previous, "done"));
         }
-        if current != 0 && !st.claims.contains_key(&current) {
+        if current != 0 && !self.claims.contains_key(&current) {
             emits.push((current, "playing"));
         }
-        st.last_known = current;
+        self.last_known = current;
         emits
     }
 }

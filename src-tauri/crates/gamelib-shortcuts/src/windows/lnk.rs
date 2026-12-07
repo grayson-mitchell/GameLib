@@ -13,12 +13,26 @@
 //! flash a window, Pitfall 12), bounded to 30 s, through the `SpecRunner` the shell injects (a gamelib-proc
 //! helper, D-21). The crate reads no environment variable: the base environment and `%SystemRoot%` are
 //! arguments.
+//!
+//! Quick 261203-7fz changes what a write may replace. The TypeScript's PowerShell saved over any existing
+//! `.lnk` (`IPersistFile.Save` replaces the file). Now `write_windows_shortcut` judges the path first, before
+//! the `ProcSpec` is built: a `.lnk` is rewritten only when `is_gamelib_lnk` proves GameLib wrote it, and
+//! anything else (another launcher's link, a folder, a symlink, a link holding a `heroic://` URL) is refused
+//! ([`WriteRefused::Unproven`]) with no PowerShell started for it. An older GameLib's own link is rewritten in
+//! any of the three forms it wrote: the quoted argument (current), the unquoted argument (5 Oct to 13 Nov 2026)
+//! and the Electron form, where the URL was the link target and Windows stores it as
+//! `gamelib://launch/?appName=` (the proof learned that form in the same quick). No recorded case seeds an
+//! existing `.lnk` and the oracle is gone (94-24), so there is no `deltas.json` entry; the delta is recorded
+//! here in prose, as quick 261128-t0m did for macOS, and the op-level cases are in `tests/golden_add.rs`.
+//! Closes
+//! `.planning/todos/completed/2026-11-28-linux-and-windows-shortcut-add-overwrites-a-same-named-file-gamelib-did-not-write.md`.
 
 use std::path::Path;
 use std::time::Duration;
 
 use gamelib_core::process::{ProcSpec, SpecRunner};
 
+use crate::proof::{is_gamelib_lnk, judge_write_target, WriteRefused};
 use crate::registry::win32_normalize;
 
 /// The fixed argv: `-Command -` reads the script from stdin.
@@ -183,17 +197,22 @@ fn stderr_excerpt(stderr: &str) -> String {
     cut.trim_matches(is_js_space).to_string()
 }
 
-/// Writes `lnk_path`. `Ok` only when PowerShell exited 0 AND the file exists; otherwise `Err(message)` in
-/// the TS's words (`powershell exited N: <stderr>`, `powershell did not exit within 30000ms`). Never
-/// panics. The caller holds the shutdown registrant for the op; the child itself is registered by the
-/// spawn seam.
+/// Writes `lnk_path`. `Ok` only when PowerShell exited 0 AND the file exists; otherwise `Err` in the TS's
+/// words (`powershell exited N: <stderr>`, `powershell did not exit within 30000ms`, as
+/// [`WriteRefused::Failed`]). Never panics. The caller holds the shutdown registrant for the op; the child
+/// itself is registered by the spawn seam.
+///
+/// What stands at `lnk_path` is judged first, before any child is built ([`judge_write_target`] with
+/// [`is_gamelib_lnk`]): a path that is absent is written, a `.lnk` GameLib provably wrote is rewritten, and
+/// anything else is [`WriteRefused::Unproven`], left in place, with no PowerShell started for it.
 pub async fn write_windows_shortcut(
     proc: &dyn SpecRunner,
     base_env: &[(String, String)],
     system_root: Option<&Path>,
     lnk_path: &Path,
     details: &ShortcutDetails,
-) -> Result<(), String> {
+) -> Result<(), WriteRefused> {
+    judge_write_target(lnk_path, is_gamelib_lnk)?;
     let mut spec = ProcSpec::new("shortcuts-lnk", "powershell.exe");
     spec.argv = POWERSHELL_ARGS.iter().map(|a| (*a).to_string()).collect();
     spec.env = build_shortcut_env(base_env, system_root, lnk_path, details);
@@ -204,33 +223,35 @@ pub async fn write_windows_shortcut(
     spec.hide_window = true;
     let out = proc.run(spec, None).await;
     if out.timed_out {
-        return Err(format!(
+        return Err(WriteRefused::Failed(format!(
             "powershell did not exit within {}ms",
             WRITE_SHORTCUT_TIMEOUT.as_millis()
-        ));
+        )));
     }
     if out.cancelled {
-        return Err("powershell was stopped by shutdown".to_string());
+        return Err(WriteRefused::Failed(
+            "powershell was stopped by shutdown".to_string(),
+        ));
     }
     match out.code {
         Some(0) if lnk_path.exists() => Ok(()),
         Some(code) => {
             let stderr = stderr_excerpt(&out.stderr);
-            if stderr.is_empty() {
-                Err(format!("powershell exited {code}"))
+            Err(WriteRefused::Failed(if stderr.is_empty() {
+                format!("powershell exited {code}")
             } else {
-                Err(format!("powershell exited {code}: {stderr}"))
-            }
+                format!("powershell exited {code}: {stderr}")
+            }))
         }
         // No exit code and not timed out: the program could not be spawned (the reason is in stderr, the
         // `SpecRunner` contract). The TS reported `String(error)`.
         None => {
             let reason = stderr_excerpt(&out.stderr);
-            if reason.is_empty() {
-                Err("powershell exited null".to_string())
+            Err(WriteRefused::Failed(if reason.is_empty() {
+                "powershell exited null".to_string()
             } else {
-                Err(format!("Error: {reason}"))
-            }
+                format!("Error: {reason}")
+            }))
         }
     }
 }

@@ -186,34 +186,18 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_DIALOG_OPEN',
     'RUST_DIALOG_MESSAGE',
     'RUST_DIALOG_SAVE',
-    // Phase 73 plan 12 (D-06): a depot download job runs for minutes to hours, so it is
-    // deliberately unbounded too. Not a dialog channel; listed here so EXTENSION stays a
-    // reviewed decision.
-    'RUST_DEPOT_JOB_RUN',
-    // Phase 75 plan 19 (D-03): the no-download finalize walks the whole install tree to
-    // measure SizeOnDisk, which scales with the game, not a clock. Also not a dialog channel.
-    'RUST_DEPOT_FINALIZE',
-    // Phase 79 plan 15: the Rust CM session ops bound themselves (COMMAND_DEADLINE 120 s,
-    // LOGON_BOUND 35 s, wrap 5 s + 15 s spacing); the generic 60 s cap would cut a reconnect
-    // short. Not dialog channels either.
-    'RUST_STEAMCM_SESSION_ACQUIRE',
-    'RUST_STEAMCM_SESSION_ENSURE_CONNECTED',
-    'RUST_STEAMCM_SESSION_SHUTDOWN',
-    'RUST_STEAMCM_LICENSES',
-    'RUST_STEAMCM_MAC_OWNED_APPS',
+    // Phase 73 plan 12 (D-06) and Phase 75 plan 19 (D-03) listed the depot job and finalize channels
+    // here (RUST_DEPOT_JOB_RUN, RUST_DEPOT_FINALIZE). Phase 90.1 plan 27 (2026-12-04, SC2) retired both
+    // channels: depot jobs run in process in gamelib-steaminstall, and the steaminstall entries below
+    // are their successors.
+    // Phase 79 plan 15: the Rust CM lease-bound reads bound themselves (COMMAND_DEADLINE 120 s); the
+    // generic 60 s cap would cut a reconnect short. Not dialog channels either. (The session, sign-in and
+    // wrap ops left the list in Phase 90, P-11: they are `steamsvc_*` or the shell's own.)
     'RUST_STEAMCM_PRODUCT_INFO',
     'RUST_STEAMCM_DEPOT_KEY',
     'RUST_STEAMCM_MANIFEST_REQUEST_CODE',
     'RUST_STEAMCM_CONTENT_SERVERS',
-    'RUST_STEAMCM_OWNED_APPS',
-    'RUST_STEAMCM_PERSONAS',
-    'RUST_STEAMCM_REDEEM_KEY',
-    'RUST_STEAMCM_REFRESH',
     'RUST_STEAMCM_ANON_PRODUCT_INFO',
-    'RUST_STEAMCM_SIGNIN_QR_START',
-    'RUST_STEAMCM_SIGNIN_CREDENTIALS_START',
-    'RUST_STEAMCM_SIGNIN_GUARD_SUBMIT',
-    'RUST_STEAMCM_WRAP_RESTORE_IF_OWED',
     // Phase 82 WR-03: safety_remove_tree runs a guarded recursive delete whose duration scales
     // with the install tree, not a clock; a 60 s cut-off would report failed while Rust keeps
     // deleting (rustInvokeChannel.test.ts proves the channel is unbounded). The read-only
@@ -287,8 +271,9 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_LAUNCH_WINE_COMMAND',
     'RUST_LAUNCH_WINE_PATH',
     // Phase 88.2 plan 17: launch_spawn_async runs one program (an installer, an archive move) to its end, as long as it takes (the TS
-    // spawnAsync it replaces had no timeout unless the caller passed one); ended by the stream-id kill or the shutdown. The three registry
-    // channels (launch_tracked_kill, launch_tracked_kill_all, launch_games_running) are bounded and are not listed.
+    // spawnAsync it replaces had no timeout unless the caller passed one); ended by the stream-id kill or the shutdown. The four registry
+    // channels (launch_tracked_kill, launch_tracked_kill_all, launch_games_running, and launch_games_list from quick
+    // 261204-l6w) are bounded and are not listed.
     'RUST_LAUNCH_SPAWN_ASYNC',
     // Phase 88.2 plan 20: launch_ask_force_uninstall asks the user through a native dialog (a human answers, no limit) whether to
     // remove a game whose folder is gone, and on Yes waits on the manager hooks; the shutdown ends it. Not a dialog-open channel of
@@ -301,6 +286,34 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // leader it joined (a game session can be hours), and ends on the leader's settle, on the release at sidecar EOF or on the shutdown.
     // launch_flight_begin and launch_flight_end are lookups under one lock and stay bounded. Not dialog channels.
     'RUST_LAUNCH_FLIGHT_WAIT',
+    // Phase 88.3 plan 13 (WR-08): launch_window_raise runs osascript with no time limit of its own, because a first run waits on the
+    // Automation consent prompt for as long as the person takes; the shutdown token ends it. Not a dialog channel.
+    'RUST_LAUNCH_WINDOW_RAISE',
+    // Phase 90.1 plan 19 (2026-12-04, Headline 11): the long Steam install ops run a whole download, a depot verify, a Steam-side
+    // uninstall or verify, a MoveApp or a redist download, as depot_job_run did. Each holds a registrant and a shutdown watch,
+    // steaminstall_cancel ends it and sidecar EOF cancels every one. Not dialog channels.
+    'RUST_STEAMINSTALL_INSTALL',
+    'RUST_STEAMINSTALL_RESUME',
+    'RUST_STEAMINSTALL_UPDATE_NATIVE',
+    'RUST_STEAMINSTALL_UNINSTALL_NATIVE',
+    'RUST_STEAMINSTALL_VALIDATE',
+    'RUST_STEAMINSTALL_HELPER_REQUEST',
+    'RUST_STEAMINSTALL_DOWNLOAD_DEPOTS',
+    'RUST_STEAMINSTALL_VERIFY',
+    'RUST_STEAMINSTALL_SELECT_FILES',
+    'RUST_STEAMINSTALL_SHARED_REDIST',
+    // Phase 90.2 plan 20 (2026-12-05): steamlaunch_play and steamlaunch_launch_without_steam_once lead or join the one Steam
+    // flight; a joiner waits the leader's whole dispatch, as launch_flight_wait does. Each holds a registrant on a sidecar
+    // session that EOF cancels. Not dialog channels.
+    'RUST_STEAMLAUNCH_PLAY',
+    'RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE',
+    // Phase 90.2 code review CR-01: steamlaunch_install, steamlaunch_update and steamlaunch_uninstall run steaminstall_install,
+    // steaminstall_update_native and steaminstall_uninstall_native in process (a whole download, a native update, a Steam-side
+    // uninstall wait), so each is unbounded like the op it wraps. Under the 10-minute long ceiling a big download rejected on
+    // the TS side while Rust carried on. Not dialog channels.
+    'RUST_STEAMLAUNCH_INSTALL',
+    'RUST_STEAMLAUNCH_UNINSTALL',
+    'RUST_STEAMLAUNCH_UPDATE',
     // Phase 91 plan 19: legendary_install and legendary_update run one legendary install or update to its end, as long as the download
     // takes (the TS install and update they replace had no timeout); ended by the app name's abort id or the shutdown. Not dialog channels.
     'RUST_LEGENDARY_INSTALL',
@@ -332,7 +345,31 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
       'RUST_KNOWNFIX_APPLY_REGISTRY',
       'RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV'
     ]
-    for (const channel of KNOWNFIX) {
+    // Phase 90 (P-08): the Steam services' acquire and Refresh share the same finite ceiling.
+    const STEAMSVC = ['RUST_STEAMSVC_SESSION_ACQUIRE', 'RUST_STEAMSVC_REFRESH']
+    // Phase 90.1 plan 19 (2026-12-04, Headline 11): the bounded Steam install ops that still outlast the generic 60 s cap.
+    const STEAMINSTALL = [
+      'RUST_STEAMINSTALL_HANDOFF',
+      'RUST_STEAMINSTALL_DETECT_UPDATES',
+      'RUST_STEAMINSTALL_PRESCREEN',
+      'RUST_STEAMINSTALL_ESTIMATE_UPDATE',
+      'RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT'
+    ]
+    // Phase 90.2 plan 20 (2026-12-05): the route reads and the direct-launch verdict, each bounded in Rust and outlasting the
+    // generic 60 s cap. (The install, uninstall and update routes are unbounded since the code review's CR-01.)
+    // Phase 90.2 code review (WR-02): steamlaunch_enrich queues for one of five fetch slots, so a render of many un-enriched
+    // games passes the generic 60 s cap.
+    const STEAMLAUNCH = [
+      'RUST_STEAMLAUNCH_ROUTE',
+      'RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT',
+      'RUST_STEAMLAUNCH_ENRICH'
+    ]
+    for (const channel of [
+      ...KNOWNFIX,
+      ...STEAMSVC,
+      ...STEAMINSTALL,
+      ...STEAMLAUNCH
+    ]) {
       expect(members).not.toContain(channel)
     }
     const long = code.match(/const LONG_RUST_CHANNELS[^=]*=\s*\[([\s\S]*?)\]/)
@@ -341,8 +378,69 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
       .split(',')
       .map((entry) => entry.trim())
       .filter(Boolean)
-    expect(new Set(longMembers)).toEqual(new Set(KNOWNFIX))
+    expect(new Set(longMembers)).toEqual(
+      new Set([...KNOWNFIX, ...STEAMSVC, ...STEAMINSTALL, ...STEAMLAUNCH])
+    )
     expect(code).toMatch(/RUST_LONG_INVOKE_TIMEOUT_MS = 10 \* 60_000/)
+  })
+
+  // CR-01 (Phase 90.2 code review): a steamlaunch_* channel that runs an unbounded steaminstall_* op in process must itself be
+  // unbounded. The wrapped op is named from the Rust source, so a wrapper that stops wrapping (or starts) fails here and the
+  // channel's class is re-decided on purpose instead of drifting.
+  test('every steamlaunch_* channel wrapping an unbounded steaminstall_* op is unbounded and not long', () => {
+    const WRAPS: ReadonlyArray<{
+      channel: string
+      op: string
+      rustFile: string
+      call: RegExp
+    }> = [
+      {
+        channel: 'RUST_STEAMLAUNCH_INSTALL',
+        op: 'RUST_STEAMINSTALL_INSTALL',
+        rustFile: 'install_route.rs',
+        call: /ctx\s*\.install\s*\.install\(/
+      },
+      {
+        channel: 'RUST_STEAMLAUNCH_UPDATE',
+        op: 'RUST_STEAMINSTALL_UPDATE_NATIVE',
+        rustFile: 'update_route.rs',
+        call: /\.update_native\(/
+      },
+      {
+        channel: 'RUST_STEAMLAUNCH_UNINSTALL',
+        op: 'RUST_STEAMINSTALL_UNINSTALL_NATIVE',
+        rustFile: 'adoption.rs',
+        call: /\.uninstall_native\(/
+      }
+    ]
+    const longMatch = code.match(
+      /const LONG_RUST_CHANNELS[^=]*=\s*\[([\s\S]*?)\]/
+    )
+    if (!longMatch) throw new Error('LONG_RUST_CHANNELS array not found')
+    const longMembers = defined(longMatch[1], 'long members')
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter(Boolean)
+    for (const { channel, op, rustFile, call } of WRAPS) {
+      const rust = readFileSync(
+        join(
+          REPO_ROOT,
+          'src-tauri',
+          'crates',
+          'gamelib-steamlaunch',
+          'src',
+          rustFile
+        ),
+        'utf-8'
+      )
+      expect({ rustFile, wraps: call.test(rust) }).toEqual({
+        rustFile,
+        wraps: true
+      })
+      expect(members).toContain(op)
+      expect(members).toContain(channel)
+      expect(longMembers).not.toContain(channel)
+    }
   })
 
   // SELF-TEST: the pre-fix single-member list must fail the equality assertion.

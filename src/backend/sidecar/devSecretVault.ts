@@ -6,7 +6,7 @@
  * purpose.** That module's `SidecarKeyringSlotStore` states: "No env-var, in-memory, or
  * plaintext fallback exists here (D-08/REQ-28-07) — a Keychain failure is a failure, full stop;
  * there is no dev escape hatch." THIS module IS that escape hatch, deliberately and narrowly:
- * it stores the Steam refresh token and both Humble secrets in PLAINTEXT on local disk, purely
+ * it selects a PLAINTEXT local file in place of the keyring, purely
  * to remove macOS Keychain approval prompts as a CONFOUNDER from live gate runs — none of the
  * five blocking gate items (the three OAuth login flows, `addToSteam`, `runWineCommand`) touch
  * the keyring at all, so a Keychain dialog mid-gate is pure noise that has already cost real
@@ -14,28 +14,31 @@
  *
  * This project has already shipped a credential store that persisted secrets in PLAINTEXT
  * SILENTLY — the `safeStorage` stub under Tauri (`platform/index.ts`), which became finding F-1
- * at a live gate (`34.4.1-08-gate-failed.md`) before `keyringTokenStore.ts`/`humbleSecretStore.ts`
- * closed it. This module MUST NOT become a second instance of that defect. Three guardrails,
+ * at a live gate (`34.4.1-08-gate-failed.md`) before `keyringTokenStore.ts` closed it. This module MUST NOT become a second instance of that defect. Three guardrails,
  * each independently tested, each non-negotiable:
  *
  *   (a) opt-in via `GAMELIB_DEV_SECRET_VAULT === '1'` ONLY — an exact string match, never a
  *       truthiness check (a stray `=0`/`=false` must never enable this), and read at INSTALL
  *       time only, never cached at module scope.
- *   (b) a LOUD warning on install and on every read/write, naming only the slot/key identifier
- *       and — for a write — a closed-set direction token (`op=store`/`op=wipe`) distinguishing a
- *       credential store from a credential wipe —
- *       never a secret value, never a substring of one, never a length.
+ *   (b) a LOUD warning on install, naming the file's path and that its contents are PLAINTEXT, never a
+ *       secret value (the sidecar reads and writes no slot since 94-30; Rust's own vault sources do, and
+ *       log only the slot name and a closed-set direction token).
  *   (c) REFUSED in a packaged build, and REFUSED whenever the build kind cannot be determined
  *       (fail CLOSED) — enforced by reusing `isPackagedSidecar.ts`'s `isPackagedSidecar()`
  *       verbatim (never re-derived, so the two copies of a fail-closed detector cannot diverge
  *       and silently stop failing closed).
  *
  * **Stated cost, tracked not implied.** Any run that uses this vault leaves the real macOS
- * Keychain read/write path for `steam-refresh-token`/`humble-session`/`humble-csrf` UNPROVEN —
+ * Keychain read/write path for `humble-session`/`humble-csrf` UNPROVEN —
  * see ledger row `U-34.5-01` in `34.5-UNTESTED-ITEMS.md`. That row states plainly that a
  * `dev-vault` run proves NOTHING about the Keychain path and stays OPEN regardless of that run's
  * outcome — this module's install banner exists partly so a live `gamelib.log` carries the same
  * fact inline, not only in a planning document.
+ *
+ * Phase 94 (94-30, D-18): the Humble slots left this module. Rust owns the Humble session cookie and CSRF token, and its
+ * `DevVaultHumbleSecretSource` (`humble_secrets.rs`) reads and writes the same `gamelib-dev-secret-vault.json` this module
+ * creates, so the sidecar holds no secret and has no slot to read or write: what remains is the three guardrails, the
+ * file's creation and the receipt, so a dev-vault run still selects the plaintext file and says so loudly.
  *
  * This is a DEV-ONLY vault. It is never reachable in a packaged build (guardrail (c)), and it
  * must never become a production credential path — if a future change makes that untrue, this
@@ -43,23 +46,12 @@
  * false at the same time.
  */
 
-import {
-  chmodSync,
-  existsSync,
-  readFileSync,
-  statSync,
-  writeFileSync
-} from 'graceful-fs'
+import { chmodSync, existsSync, statSync, writeFileSync } from 'graceful-fs'
 import { join } from 'path'
 
 import { logError, logWarning, LogPrefix } from 'backend/logger'
 import type { AppPaths } from 'backend/process/context'
 import { isPackagedSidecar } from './isPackagedSidecar'
-import type { TokenStore } from 'backend/storeManagers/steam/tokenStore'
-import type {
-  HumbleSecretStore,
-  HumbleSecretKey
-} from 'backend/humble/secretStore'
 
 /** The exact-match env var this vault gates on. Read ONLY inside `createDevSecretVault()` —
  * grepped at plan-verify time (`grep -rn "GAMELIB_DEV_SECRET_VAULT" src/`) to confirm this is
@@ -72,25 +64,6 @@ const DEV_SECRET_VAULT_ENV_VAR = 'GAMELIB_DEV_SECRET_VAULT'
  * `paths.temp` (`os.tmpdir()`), NOT `userData` — this vault is disposable
  * gate-run scratch, never part of the persisted app profile. */
 const VAULT_FILE_NAME = 'gamelib-dev-secret-vault.json'
-
-/** The slot/key identifiers this vault ever logs or stores under. A closed set, not a free
- * string, mirroring `HumbleSecretKey`'s own closed-union reasoning one layer up — nothing else
- * may ever appear in a `[dev-secret-vault]` log line. The SteamGridDB key slot left this set in
- * Phase 86 Plan 15 and the ITAD key slot in Plan 17 (D-19, D-26): Rust owns both keys now
- * (`info_secrets.rs`'s `DevVaultSecretSource`), so the TS vault keeps only the Steam and Humble slots. */
-type VaultSlot = 'steam-refresh-token' | 'sessionCookie' | 'csrfToken'
-
-const STEAM_SLOT: VaultSlot = 'steam-refresh-token'
-
-/** The write direction logged alongside a slot identifier (guardrail (b)/T-fz5-02). A closed
- * two-member set, never a free string — mirrors `VaultSlot`'s own closed-union discipline one
- * layer up. `writeSlot`'s direction parameter is REQUIRED (no default): the direction is always
- * CHOSEN by the call site, never DERIVED from the value being written. Deriving it (e.g. from
- * `value === ''`) would make the log token a function of the secret value, which is exactly the
- * property guardrail (b) forbids, and would also mislabel a legitimate `setToken('')` as a wipe. */
-type WriteDirection = 'store' | 'wipe'
-
-type VaultFileShape = Partial<Record<VaultSlot, string>>
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -125,120 +98,16 @@ function ensureVaultFileCreated(path: string): void {
   assertOwnerOnlyMode(path)
 }
 
-function readVaultFile(path: string): VaultFileShape {
-  try {
-    const raw = readFileSync(path, 'utf-8')
-    const parsed: unknown = JSON.parse(raw)
-    return parsed && typeof parsed === 'object'
-      ? (parsed as VaultFileShape)
-      : {}
-  } catch {
-    // Missing file, unreadable, or corrupt JSON — treated as "nothing stored yet", the same
-    // honest-empty semantics `TokenStore`/`HumbleSecretStore` already document for their real
-    // implementations. Never thrown from here — a read must always resolve to a value.
-    return {}
-  }
-}
-
-function writeVaultFile(path: string, data: VaultFileShape): void {
-  writeFileSync(path, JSON.stringify(data, null, 2), { mode: 0o600 })
-  // Re-assert the mode after every write (guardrail (T-34.5-C4-41)) — writeFileSync's own
-  // `mode` option only applies at file CREATION time on most platforms, not on an overwrite of
-  // an existing file, so this is not redundant.
-  assertOwnerOnlyMode(path)
-}
-
-/** Reads one slot, emitting the mandated `[dev-secret-vault] read key=<slot>` line — the slot
- * name only, never the value (guardrail (b)/T-34.5-C4-42). */
-function readSlot(path: string, slot: VaultSlot): string {
-  logWarning(`[dev-secret-vault] read key=${slot}`, LogPrefix.Backend)
-  const value = readVaultFile(path)[slot]
-  return typeof value === 'string' ? value : ''
-}
-
-/** Writes one slot, emitting the mandated `[dev-secret-vault] write key=<slot> op=<direction>`
- * line — the slot name and the closed-set direction token only, never the value (guardrail
- * (b)/T-34.5-C4-42/T-fz5-02). `direction` is REQUIRED and chosen by the caller — see
- * `WriteDirection`'s own doc comment for why it is never derived from `value`. */
-function writeSlot(
-  path: string,
-  slot: VaultSlot,
-  value: string,
-  direction: WriteDirection
-): void {
-  logWarning(
-    `[dev-secret-vault] write key=${slot} op=${direction}`,
-    LogPrefix.Backend
-  )
-  const data = readVaultFile(path)
-  data[slot] = value
-  writeVaultFile(path, data)
-}
-
-/** Clears one slot. Still logged through the write line (guardrail (b)), now carrying the
- * `wipe` direction rather than collapsing into the same line a store would emit — it mutates the
- * on-disk vault exactly as `writeSlot` does, just to the empty string, which is indistinguishable
- * from "never stored" on the next `readSlot` (matches `TokenStore.getToken()`'s own documented
- * "''" == "none stored OR unavailable" semantics). */
-function clearSlot(path: string, slot: VaultSlot): void {
-  writeSlot(path, slot, '', 'wipe')
-}
-
-/** The Steam `TokenStore` half of the vault, bound to the fixed `steam-refresh-token` slot. */
-class DevVaultTokenStore implements TokenStore {
-  constructor(private readonly path: string) {}
-
-  async isAvailable(): Promise<boolean> {
-    return true
-  }
-
-  async getToken(): Promise<string> {
-    return readSlot(this.path, STEAM_SLOT)
-  }
-
-  async setToken(token: string): Promise<void> {
-    writeSlot(this.path, STEAM_SLOT, token, 'store')
-  }
-
-  async clearToken(): Promise<void> {
-    clearSlot(this.path, STEAM_SLOT)
-  }
-}
-
-/** The Humble `HumbleSecretStore` half of the vault, addressing both `sessionCookie` and
- * `csrfToken` slots by the same `HumbleSecretKey` the real seam uses — no remapping, since this
- * vault's `VaultSlot` union already includes both literal key names verbatim. */
-class DevVaultHumbleSecretStore implements HumbleSecretStore {
-  constructor(private readonly path: string) {}
-
-  async isAvailable(): Promise<boolean> {
-    return true
-  }
-
-  async getSecret(key: HumbleSecretKey): Promise<string> {
-    return readSlot(this.path, key)
-  }
-
-  async setSecret(key: HumbleSecretKey, value: string): Promise<void> {
-    writeSlot(this.path, key, value, 'store')
-  }
-
-  async clearSecrets(): Promise<void> {
-    clearSlot(this.path, 'sessionCookie')
-    clearSlot(this.path, 'csrfToken')
-  }
-}
-
-/** The two stores the vault stands in for, built by `createDevSecretVault()` (D-66.3-01: the
- * boot selects and injects them; nothing is swapped into a module-level registry here). */
+/** The vault this boot selected (D-66.3-01: the boot selects it; nothing is swapped into a module-level registry here).
+ * It holds only where the plaintext file is: the Steam refresh token and the Humble secrets are Rust's, which opens the
+ * same file itself (`steam_secrets.rs`, `humble_secrets.rs`, `info_secrets.rs`). */
 export interface DevSecretVault {
-  tokenStore: TokenStore
-  humbleSecretStore: HumbleSecretStore
+  readonly path: string
 }
 
 /**
- * Builds the dev-only plaintext secret vault as the Steam `TokenStore` and the Humble
- * `HumbleSecretStore`, if and only if every guardrail passes:
+ * Selects the dev-only plaintext secret vault, if and only if
+ * every guardrail passes:
  *
  *   1. `process.env.GAMELIB_DEV_SECRET_VAULT === '1'` (exact match — guardrail (a)). Anything
  *      else, including unset/`'0'`/`'false'`, returns `null` and builds nothing.
@@ -300,8 +169,5 @@ export function createDevSecretVault(
     LogPrefix.Backend
   )
 
-  return {
-    tokenStore: new DevVaultTokenStore(path),
-    humbleSecretStore: new DevVaultHumbleSecretStore(path)
-  }
+  return { path }
 }

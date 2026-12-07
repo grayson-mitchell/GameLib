@@ -21,6 +21,15 @@
 //! change. Without that, an `applied` written by the worker could reach the mirror after a later
 //! renderer `changed` and fold an older value over a newer one.
 //!
+//! The queued-writes fence (quick 261205-3bv). A Rust reader that must see every TypeScript write the
+//! shell has already received (the Refresh's `steam_metadata` apply, before its compare-and-set) asks
+//! [`Dispatcher::wait_received`], registered on the host as its `QueuedWritesFence`: it waits until
+//! the worker has finished every frame received when the call began. [`StoreHost::post`] cannot do
+//! this: it orders behind the events of changes already applied, and a received frame is not applied
+//! yet. The residual is a frame still in the sidecar's stdout pipe, which has no order with the reader
+//! and lands after it. The wait is bounded by its caller, holds no registrant of its own, and spawns
+//! nothing.
+//!
 //! Values cross as `valueJson` TEXT and are parsed only by `gamelib_store::json`, the ordered
 //! parser, so a nested object keeps the key order the sidecar held and the bytes written equal what
 //! the TS store would have written.
@@ -369,6 +378,13 @@ struct Queue {
     /// The `seq`s of queued frames whose file was deleted under them (85-15 eviction): each is
     /// answered `refused` (`evicted`) when the worker reaches it, and never applied.
     doomed: Vec<u64>,
+    /// Frames queued since the dispatcher was built (every validated frame, counted as it is queued).
+    received: u64,
+    /// Frames the worker has finished handling, whatever the outcome (applied, refused, doomed,
+    /// not-owned, flushed or panicked). [`Dispatcher::wait_received`] compares it with `received`.
+    finished: u64,
+    /// How many callers are waiting in [`Dispatcher::wait_received`] (a test reads it).
+    fence_waiters: usize,
 }
 
 /// The queue, its worker and what the worker needs. One per process in production ([`global`]);
@@ -403,7 +419,7 @@ impl Dispatcher {
                 sink(event);
             }
         }));
-        Arc::new(Dispatcher {
+        let dispatcher = Arc::new(Dispatcher {
             host,
             config,
             shutdown,
@@ -417,10 +433,22 @@ impl Dispatcher {
                 above_high_water: false,
                 paused: 0,
                 doomed: Vec::new(),
+                received: 0,
+                finished: 0,
+                fence_waiters: 0,
             }),
             work: Condvar::new(),
             idle: Condvar::new(),
-        })
+        });
+        // The queued-writes fence (the Refresh metadata apply asks it before its compare). A `Weak`, so
+        // the host and the dispatcher form no cycle; a dropped dispatcher has nothing queued.
+        let weak = Arc::downgrade(&dispatcher);
+        dispatcher
+            .host
+            .set_queued_writes_fence(Arc::new(move |bound| {
+                weak.upgrade().map_or(true, |d| d.wait_received(bound))
+            }));
+        dispatcher
     }
 
     /// Validates one frame line's value and queues it. A rejected frame is logged by category and,
@@ -445,6 +473,7 @@ impl Dispatcher {
                 q.registrant = Some(self.shutdown.register("store"));
             }
             q.items.push_back(frame);
+            q.received += 1;
             let depth = q.items.len();
             let crossed = (depth > STORE_QUEUE_HIGH_WATER && !q.above_high_water).then(|| {
                 q.above_high_water = true;
@@ -505,6 +534,9 @@ impl Dispatcher {
                 (self.log)("WARN: store frame worker recovered from a panic");
                 self.reply(&store, 0, "refused", seq, Some("rejected"));
             }
+            // Whatever the outcome, this frame is done: a fence waiting on it may go on.
+            lock(&self.queue).finished += 1;
+            self.idle.notify_all();
         }
     }
 
@@ -642,6 +674,39 @@ impl Dispatcher {
                 .0;
         }
         true
+    }
+
+    /// The queued-writes fence: waits up to `bound` until the worker has finished every frame received
+    /// before this call. `true` when it has, `false` at the deadline (the worker is paused for a safety
+    /// removal, or slow). Frames received after the call do not extend the wait. On the worker's own
+    /// thread it answers `false` at once: the worker cannot wait for itself.
+    pub(crate) fn wait_received(&self, bound: Duration) -> bool {
+        if std::thread::current().name() == Some("store-frames") {
+            return false;
+        }
+        let deadline = Instant::now() + bound;
+        let mut q = lock(&self.queue);
+        let target = q.received;
+        q.fence_waiters += 1;
+        while q.finished < target {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            q = self
+                .idle
+                .wait_timeout(q, left)
+                .unwrap_or_else(|e| e.into_inner())
+                .0;
+        }
+        q.fence_waiters -= 1;
+        q.finished >= target
+    }
+
+    /// How many callers are waiting in [`Dispatcher::wait_received`].
+    #[cfg(test)]
+    pub(crate) fn fence_waiters(&self) -> usize {
+        lock(&self.queue).fence_waiters
     }
 }
 
@@ -1080,6 +1145,141 @@ mod tests {
 
     fn parse_value(text: &str) -> Json {
         json::parse(text.as_bytes()).unwrap()
+    }
+
+    #[test]
+    fn store_frame_the_received_fence_waits_for_queued_frames_and_counts_every_outcome() {
+        let rig = rig();
+        // Nothing received: nothing to wait for.
+        let started = Instant::now();
+        assert!(rig.dispatcher.wait_received(Duration::from_secs(10)));
+        assert!(started.elapsed() < Duration::from_millis(100));
+
+        // Paused with a frame queued: the bound runs out.
+        let guard = rig.dispatcher.pause(Duration::from_secs(5));
+        send(&rig, frame(1, TRACER, "set", Some("a"), Some("1")));
+        assert!(!rig.dispatcher.wait_received(Duration::from_millis(40)));
+        assert_eq!(rig.dispatcher.fence_waiters(), 0);
+        drop(guard);
+        assert!(rig.dispatcher.wait_received(Duration::from_secs(10)));
+
+        // A not-owned frame and a flush frame write nothing, and still count as finished.
+        let guard = rig.dispatcher.pause(Duration::from_secs(5));
+        send(
+            &rig,
+            frame(2, "store_cache/custom_cache", "set", Some("k"), Some("1")),
+        );
+        send(&rig, frame(3, TRACER, "flush", None, None));
+        drop(guard);
+        assert!(rig.dispatcher.wait_received(Duration::from_secs(10)));
+        settle(&rig);
+        let ops: Vec<String> = lock(&rig.events)
+            .iter()
+            .map(|e| e["op"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(ops, vec!["applied", "refused", "flushed"]);
+    }
+
+    #[test]
+    fn store_frame_the_received_fence_never_waits_on_the_worker_thread() {
+        let rig = rig();
+        let guard = rig.dispatcher.pause(Duration::from_secs(5));
+        send(&rig, frame(1, TRACER, "set", Some("a"), Some("1")));
+        let dispatcher = Arc::clone(&rig.dispatcher);
+        let answered = std::thread::Builder::new()
+            .name("store-frames".into())
+            .spawn(move || {
+                let started = Instant::now();
+                let answer = dispatcher.wait_received(Duration::from_secs(10));
+                (answer, started.elapsed())
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+        assert!(!answered.0, "the worker's thread cannot wait for itself");
+        assert!(answered.1 < Duration::from_secs(1), "{:?}", answered.1);
+        drop(guard);
+        settle(&rig);
+    }
+
+    const METADATA: &str = "store_cache/steam_metadata";
+
+    /// `steam_metadata`, opened on the rig's host as the Refresh opens it (the same `Arc<Store>` the
+    /// frame worker applies to).
+    fn metadata_store(rig: &Rig) -> Arc<gamelib_store::host::Store> {
+        let row = row_for_store_key(METADATA).unwrap();
+        rig.host
+            .open_row(&row, path_for(rig.home.root(), METADATA, &row))
+            .unwrap()
+    }
+
+    #[test]
+    fn store_frame_a_refresh_metadata_apply_waits_for_a_received_frame_before_its_compare() {
+        let rig = rig();
+        let store = metadata_store(&rig);
+        let e0 = json!({"art_cover": "a", "metacritic_score": 1});
+        store.set("10", Json::from(e0.clone())).unwrap();
+        delivered(&rig.host);
+        lock(&rig.events).clear();
+
+        let sent = gamelib_steamsvc::refresh_inputs::snapshot_metadata(&store);
+        let guard = rig.dispatcher.pause(Duration::from_secs(5));
+        // The TypeScript read-merge-write of bridgeVerdict.ts: received by the shell, not yet applied.
+        let ts = json!({"art_cover": "a", "metacritic_score": 1, "bridgeVerdict": "ok"});
+        send(
+            &rig,
+            frame(
+                1,
+                METADATA,
+                "set",
+                Some("10"),
+                Some(&serde_json::to_string(&ts).unwrap()),
+            ),
+        );
+
+        let (tx, rx) = std::sync::mpsc::channel();
+        let applying = Arc::clone(&store);
+        std::thread::spawn(move || {
+            let update = Json::from(json!({"10": {"art_cover": "b", "metacritic_score": 2}}));
+            let done = gamelib_steamsvc::refresh_inputs::apply_metadata_updates(
+                &applying,
+                &gamelib_core::clock::SystemClock,
+                &sent,
+                &update,
+            );
+            let _ = tx.send(done);
+        });
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Ok(result) = rx.try_recv() {
+                panic!(
+                    "the metadata apply compared while a received frame was still queued: {result:?}"
+                );
+            }
+            if rig.dispatcher.fence_waiters() == 1 {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the apply neither finished nor waited"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        drop(guard);
+
+        let done = rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the apply finished once the frame was applied");
+        assert_eq!((done.applied, done.stale, done.refused), (0, 1, 0));
+        assert_eq!(store.get("10"), Some(Json::from(ts)));
+        assert_eq!(store.get("__timestamp.10"), None);
+        settle(&rig);
+        let events = lock(&rig.events).clone();
+        assert_eq!(
+            events,
+            vec![json!({"store": METADATA, "rev": 2, "op": "applied", "originSeq": 1})],
+            "the TS write is acked and the Refresh sent no change for the entry"
+        );
     }
 
     #[test]

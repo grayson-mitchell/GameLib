@@ -9,16 +9,19 @@ import { notify, showDialogBoxModalAuto } from 'backend/dialog/dialog'
 import { sendGameStatusUpdate } from 'backend/utils'
 import type { CrossoverPreflight } from 'backend/enginewine/decision'
 import type { EngineSelection } from 'common/types/engine'
-import type SteamGame from './games'
+import type { SteamGameHandle } from './router/steamGameHandle'
 import { pinnedEngineReader } from './engine/pinnedEngine'
 
 /**
  * Phase 59: notify plus an in-app dialog, copied from
  * maybeNotifyDrmModeFailed's surface. Never marks the bridge failed and
  * never sends steamBridgeSetupRequired (no path reroutes to bottled Steam).
+ * title and body are plain text (an OS notification and a MESSAGE frame), so
+ * callers render values with `interpolation: { escapeValue: false }`; only an
+ * ERROR frame stays escaped, as MessageBoxModal decodes it (quick 261204-bjt).
  */
 export function showEngineDialog(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   title: string,
   body: string,
   tag: string
@@ -48,13 +51,41 @@ export function showEngineDialog(
 }
 
 /**
+ * The notice text for a bridge launch that exited before any game process
+ * appeared (261206-cqj). Pure and plain text (OS notification plus MESSAGE
+ * frame), per quick 261204-bjt; the title is the launch deadline's own.
+ */
+export function exitedBeforeStartText(title: string): {
+  title: string
+  body: string
+} {
+  return {
+    title: i18next.t(
+      'gamelib:steam.engine.didntStart.title',
+      "Game didn't start"
+    ),
+    body: i18next.t(
+      'gamelib:steam.engine.exitedBeforeStart',
+      '{{title}} exited before it started. Check the launch log (Settings > Logs).',
+      { title, interpolation: { escapeValue: false } }
+    )
+  }
+}
+
+/** Shows the exited-before-start notice, copying the launch deadline's surface (`onBridgeLaunchDeadline`). */
+export function notifyExitedBeforeStart(steamGame: SteamGameHandle): void {
+  const text = exitedBeforeStartText(steamGame.getGameInfo().title)
+  showEngineDialog(steamGame, text.title, text.body, 'exited-before-start')
+}
+
+/**
  * Phase 76 (audit S9, D-02/D-04): the TCP path's offline up-front refusal for a
  * DRM-mode launch. DRM mode is CrossOver-only, so the override is hard-coded to
  * 'crossover' (the per-game override is ineffective here). Runs before
  * preflightCrossover; only refuses, never selects or switches anything.
  */
 export async function drmOfflinePrecheck(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   bottleName: string,
   connectivity: { offline: boolean }
 ): Promise<{ ok: true } | { ok: false }> {
@@ -96,11 +127,53 @@ export async function drmOfflinePrecheck(
     i18next.t(
       'gamelib:steam.engine.downloadFailed',
       "GameLib couldn't download its built-in engine ({{reason}}). Check your connection and try again.",
-      { reason: 'offline' }
+      { reason: 'offline', interpolation: { escapeValue: false } }
     ),
     'engine-download-failed'
   )
   return { ok: false }
+}
+
+/**
+ * The dialog text and tag for a refused DRM-mode switch back to CrossOver. Pure, so its
+ * plain-text rendering (`escapeValue: false`, quick 261204-bjt) is tested without mocks.
+ */
+export function drmSwitchRefusalText(
+  reason: string,
+  title: string
+): { body: string; tag: string } {
+  let body: string
+  let tag: string
+  if (reason === 'dxvk-failed') {
+    body = i18next.t(
+      'gamelib:steam.engine.restoreFailed',
+      "GameLib couldn't finish switching {{title}} back to CrossOver, so it did not start. Check your connection and try again; GameLib retries the switch on the next launch.",
+      { title, interpolation: { escapeValue: false } }
+    )
+    tag = 'engine-restore-failed'
+  } else if (reason === 'shared-bottle' || reason === 'bottle-busy') {
+    body = i18next.t(
+      'gamelib:steam.engine.sharedBottle',
+      "{{title}} is installed in GameLib's shared bridge bottle, where changing engines could stop other games. It can only run there on CrossOver. Uninstall and reinstall it to give it its own bottle.",
+      { title, interpolation: { escapeValue: false } }
+    )
+    tag = 'engine-shared-bottle'
+  } else if (reason === 'marker-newer') {
+    body = i18next.t(
+      'gamelib:steam.engine.markerNewer',
+      "{{title}}'s game files were last set up by a newer version of GameLib, so this version won't change its engine. Launch it with the engine it already uses, or update GameLib.",
+      { title, interpolation: { escapeValue: false } }
+    )
+    tag = 'engine-marker-newer'
+  } else {
+    body = i18next.t(
+      'gamelib:steam.engine.drmSwitchRefused',
+      "{{title}} could not start in Steam DRM mode because GameLib couldn't switch its game files back to CrossOver ({{reason}}). Close any game running from this bottle and try again.",
+      { title, reason, interpolation: { escapeValue: false } }
+    )
+    tag = 'engine-drm-switch-refused'
+  }
+  return { body, tag }
 }
 
 /**
@@ -111,7 +184,7 @@ export async function drmOfflinePrecheck(
  * one dialog and the caller sends the terminal done.
  */
 export async function prepareDrmBottleForCrossover(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   bottleName: string,
   pre: Extract<CrossoverPreflight, { kind: 'healthy' }>
 ): Promise<{ ok: true } | { ok: false }> {
@@ -149,37 +222,7 @@ export async function prepareDrmBottleForCrossover(
     LogPrefix.Steam
   )
   const title = steamGame.getGameInfo().title
-  let body: string
-  let tag: string
-  if (prep.reason === 'dxvk-failed') {
-    body = i18next.t(
-      'gamelib:steam.engine.restoreFailed',
-      "GameLib couldn't finish switching {{title}} back to CrossOver, so it did not start. Check your connection and try again; GameLib retries the switch on the next launch.",
-      { title }
-    )
-    tag = 'engine-restore-failed'
-  } else if (prep.reason === 'shared-bottle' || prep.reason === 'bottle-busy') {
-    body = i18next.t(
-      'gamelib:steam.engine.sharedBottle',
-      "{{title}} is installed in GameLib's shared bridge bottle, where changing engines could stop other games. It can only run there on CrossOver. Uninstall and reinstall it to give it its own bottle.",
-      { title }
-    )
-    tag = 'engine-shared-bottle'
-  } else if (prep.reason === 'marker-newer') {
-    body = i18next.t(
-      'gamelib:steam.engine.markerNewer',
-      "{{title}}'s game files were last set up by a newer version of GameLib, so this version won't change its engine. Launch it with the engine it already uses, or update GameLib.",
-      { title }
-    )
-    tag = 'engine-marker-newer'
-  } else {
-    body = i18next.t(
-      'gamelib:steam.engine.drmSwitchRefused',
-      "{{title}} could not start in Steam DRM mode because GameLib couldn't switch its game files back to CrossOver ({{reason}}). Close any game running from this bottle and try again.",
-      { title, reason: prep.reason }
-    )
-    tag = 'engine-drm-switch-refused'
-  }
+  const { body, tag } = drmSwitchRefusalText(prep.reason, title)
   showEngineDialog(steamGame, title, body, tag)
   return { ok: false }
 }

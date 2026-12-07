@@ -476,10 +476,7 @@
                 "label": "Bruk Windows Steam-klienten i stedet"
             },
             "knownBad": {
-                "doesNotRun": "kjører ikke gjennom broen",
-                "drmWrapped": "beskyttet av DRM under Steams API",
-                "p2pRequired": "krever peer-to-peer flerspiller",
-                "win64Only": "kun 64-bit"
+                "drmWrapped": "beskyttet av DRM under Steams API"
             },
             "limited": {
                 "body": "Prestasjoner og skylagrede lagringer synkroniseres ikke for dette spillet via broen.",

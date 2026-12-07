@@ -1,0 +1,6 @@
+{
+	"string-over-bound-truncated": "D-08. Rust truncates a string longer than 4096 code points at a char boundary and keeps the entry; it never rejects it. The TS writes the same string two different ways: a Refresh strips the field (the entry schema's max(4096) rejects it, so the file has no install_path), and an install event writes it as it came (the handler path does not strip). Rust takes neither: the field stays, cut to 4096 code points, so a corrupt ACF still moves install state. The replay checks the delta against the TS state truncated by an independent reference, and that the bytes differ from the TS bytes.",
+	"persist--handler-path-does-not-strip": "string-over-bound-truncated: the TS writes the 4097-code-point install_path as it came; Rust writes the first 4096 code points.",
+	"persist--string-over-bound": "string-over-bound-truncated: the TS Refresh drops the 4097-code-point install_path; Rust keeps its first 4096 code points.",
+	"persist--string-surrogate-pair-over-bound": "string-over-bound-truncated: the TS Refresh drops the 4097-code-point (4098 UTF-16 unit) install_path; Rust keeps its first 4096 code points, never splitting the surrogate pair."
+}

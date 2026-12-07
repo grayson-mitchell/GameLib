@@ -1,0 +1,88 @@
+{
+  "family": "plan_select",
+  "case": "plan_select--branch-manifest-gid-present",
+  "tag": "update-badge",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "branchManifestGid",
+      "input": {
+        "depot": {
+          "manifests": {
+            "public": {
+              "gid": "9000000000000000001"
+            },
+            "beta": {
+              "gid": "9000000000000000002"
+            }
+          }
+        },
+        "branch": "beta"
+      },
+      "result": "9000000000000000002",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "branchManifestGid",
+      "input": {
+        "depot": {
+          "manifests": {
+            "public": "9000000000000000003",
+            "beta": "9000000000000000004"
+          }
+        },
+        "branch": "beta"
+      },
+      "result": "9000000000000000004",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "branchManifestGid",
+      "input": {
+        "depot": {
+          "manifests": {
+            "public": {
+              "gid": "9000000000000000005"
+            }
+          }
+        },
+        "branch": "public"
+      },
+      "result": "9000000000000000005",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

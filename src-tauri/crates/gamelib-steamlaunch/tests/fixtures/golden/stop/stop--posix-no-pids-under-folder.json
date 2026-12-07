@@ -1,0 +1,120 @@
+{
+  "family": "stop",
+  "case": "stop--posix-no-pids-under-folder",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "selfPids": [
+        900,
+        901
+      ],
+      "pollMs": 250,
+      "graceMs": 5000
+    },
+    "library": null,
+    "stores": {},
+    "files": {},
+    "metadata": {},
+    "bridge": {
+      "world": {
+        "libs": [
+          "<HOME>/Library/Application Support/Steam"
+        ],
+        "installdir": "Oracle Game",
+        "exes": {},
+        "procs": {
+          "311": {
+            "where": "steam",
+            "stamp": 1795900000311
+          },
+          "512": {
+            "where": "other",
+            "stamp": 1795953400512
+          }
+        }
+      },
+      "cascade": {},
+      "spawns": [
+        {
+          "scan": [
+            512
+          ]
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "op": "stop",
+      "input": {
+        "appId": "900400"
+      },
+      "result": {
+        "outcome": {
+          "kind": "no-process",
+          "folder": "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game"
+        },
+        "terminals": [
+          {
+            "name": "kill-tracked",
+            "args": {
+              "runner": "steam-direct",
+              "key": "900400"
+            }
+          }
+        ],
+        "log": [],
+        "probes": 0,
+        "signalErrors": []
+      },
+      "rust": [
+        {
+          "channel": "steampoll_install_cancel_delegated",
+          "args": [
+            {
+              "appId": "900400"
+            }
+          ],
+          "reply": false
+        },
+        {
+          "channel": "steaminstall_read_acf_installdir",
+          "args": [
+            {
+              "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+              "appId": "900400"
+            }
+          ],
+          "reply": "Oracle Game"
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "/bin/ps",
+            "-A",
+            "-ww",
+            "-o",
+            "pid=,args="
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "512 -zsh\n311 <HOME>/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steam_osx\n"
+          }
+        }
+      ],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

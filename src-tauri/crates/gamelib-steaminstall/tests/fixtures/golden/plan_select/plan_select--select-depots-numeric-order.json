@@ -1,0 +1,97 @@
+{
+  "family": "plan_select",
+  "case": "plan_select--select-depots-numeric-order",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "selectDepots",
+      "input": {
+        "appinfo": {
+          "depots": {
+            "7": {
+              "manifests": {
+                "public": {
+                  "gid": "9000000000000000007",
+                  "size": 1
+                }
+              }
+            },
+            "45": {
+              "manifests": {
+                "public": {
+                  "gid": "9000000000000000045",
+                  "size": 2
+                }
+              }
+            },
+            "123": {
+              "manifests": {
+                "public": {
+                  "gid": "9000000000000000123",
+                  "size": 3
+                }
+              }
+            }
+          }
+        },
+        "depotOrder": [
+          "123",
+          "7",
+          "45"
+        ],
+        "owned": {
+          "apps": [
+            100
+          ],
+          "depots": [
+            7,
+            45,
+            123
+          ]
+        },
+        "opts": {
+          "os": "windows"
+        },
+        "ownerAppId": "100",
+        "disabledOptInDlc": []
+      },
+      "result": [
+        {
+          "id": "7",
+          "manifest": "9000000000000000007",
+          "size": 1,
+          "ownerAppId": "100"
+        },
+        {
+          "id": "45",
+          "manifest": "9000000000000000045",
+          "size": 2,
+          "ownerAppId": "100"
+        },
+        {
+          "id": "123",
+          "manifest": "9000000000000000123",
+          "size": 3,
+          "ownerAppId": "100"
+        }
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

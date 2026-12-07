@@ -1,7 +1,7 @@
 {
   "baseCommit": "b5b5cad3fa2e822602d320b70788d87240fc056e",
   "baseVersion": "2.22.0",
-  "generatedAt": "2026-11-28T06:27:27.220Z",
+  "generatedAt": "2026-12-07T09:52:48.276Z",
   "generatedBy": "pnpm gen-i18n-gate-scope",
   "purpose": "A-17: the CI-readable input to the i18n scope staleness ratchet — every fork-touched src/frontend source file eligible for the hardcoded-string gate (D-17 deferrals already removed, exactly the operand the ratchet compares against), INCLUDING those not yet listed in i18nGateScope.json. Regenerate with `pnpm gen-i18n-gate-scope`.",
   "files": [
@@ -243,6 +243,7 @@
     "src/frontend/screens/Game/GamePage/components/WikiInfoEmptyState.tsx",
     "src/frontend/screens/Game/GamePage/components/appleRating.ts",
     "src/frontend/screens/Game/GamePage/components/bridgeRouteDisplay.ts",
+    "src/frontend/screens/Game/GamePage/components/downloadProgressDisplay.ts",
     "src/frontend/screens/Game/GamePage/components/gamelibFixDisplay.ts",
     "src/frontend/screens/Game/GamePage/components/index.tsx",
     "src/frontend/screens/Game/GamePage/components/protonRating.ts",

@@ -1,20 +1,25 @@
-//! The test-side oracle for the result window (quick 261128-spr). The TS `memoryLog` kept the last 50 reads
-//! of each stream and `callRunner` trimmed each read; Rust now keeps the last 4 MiB of each stream raw and
-//! trims a `callRunner` result once. The TS recorders were deleted in 88.2-24, so the recorded `result.json`
-//! and `calls.json` stay as the TS wrote them, and the replays derive the expected text here, from the
-//! recorded chunks, with rules written out independently of the production window: this module calls no
-//! `gamelib_launch` function, so a replay compares two derivations of the same rule rather than one against
-//! itself.
+//! The test-side oracle for the spawnAsync and runWineCommand result window. The TS `memoryLog` kept the last
+//! 50 reads of each stream. Quick 261128-spr made it the last 4 MiB of each stream, raw. Quick 261204-5kx
+//! bounds that by the escaped length: each stream answers the longest tail whose JSON string form is at most
+//! 4 MiB, so a reply fits the sidecar's 10 MiB line, and plain text keeps its last 4 MiB. The TS recorders
+//! were deleted in 88.2-24, so the recorded `result.json` stays as the TS wrote it, and the replays derive the
+//! expected text here, from the recorded chunks, with the rule written out independently of the production
+//! window: this module calls no `gamelib_launch` function and measures the escaped length with serde_json
+//! itself (never a hand-written escape table, which is what production carries and what is under test), so a
+//! replay compares two derivations of the same rule rather than one against itself.
 //!
-//! A replay first checks that the recorded text is exactly what the recorded rule ([`recorded_trimmed`] or
-//! [`recorded_raw`]) makes of the recorded chunks, and only then substitutes the byte rule's text
-//! ([`trimmed`] or [`tail`]), so the substitution can replace window text and nothing else.
+//! A replay first checks that the recorded text is exactly what the recorded rule ([`recorded_raw`]) makes of
+//! the recorded chunks, and only then substitutes this rule's text ([`tail`]), so the substitution can replace
+//! window text and nothing else.
 #![allow(dead_code)]
+
+use std::collections::HashMap;
 
 /// How many reads the TS window kept of each stream.
 pub const RECORDED_WINDOW_READS: usize = 50;
 
-/// How many bytes the Rust window keeps of each stream.
+/// The most bytes one stream's answer takes once written as a JSON string (serde_json's escaping, without
+/// the quotes).
 pub const WINDOW_BYTES: usize = 4 * 1024 * 1024;
 
 /// The texts of the reads of one stream (`Some("stdout")`) or of every stream (`None`), in order, from
@@ -30,43 +35,52 @@ pub fn reads<'a>(
         .collect()
 }
 
-fn last_reads<'a>(reads: &[&'a str]) -> Vec<&'a str> {
-    let from = reads.len().saturating_sub(RECORDED_WINDOW_READS);
-    reads[from..].to_vec()
-}
-
-/// The TS `callRunner` rule: the last 50 reads, each trimmed with the JavaScript whitespace set, joined with
-/// `separator`.
-pub fn recorded_trimmed(reads: &[&str], separator: &str) -> String {
-    last_reads(reads)
-        .into_iter()
-        .map(|r| r.trim_matches(gamelib_log::format::is_js_space))
-        .collect::<Vec<_>>()
-        .join(separator)
-}
-
 /// The TS `spawnAsync` and `runWineCommand` rule: the last 50 reads, joined with nothing.
 pub fn recorded_raw(reads: &[&str]) -> String {
-    last_reads(reads).concat()
+    let from = reads.len().saturating_sub(RECORDED_WINDOW_READS);
+    reads[from..].concat()
 }
 
-/// The byte rule: the reads concatenated, and over [`WINDOW_BYTES`] the last [`WINDOW_BYTES`] bytes, the cut
-/// moved forward to a character boundary.
+/// The length of `text` as serde_json writes it in a JSON string, without the two quotes.
+fn escaped_len(text: &str) -> usize {
+    serde_json::to_string(text).expect("a str serialises").len() - 2
+}
+
+/// The escaped-length rule (quick 261204-5kx): the longest suffix of the reads concatenated, starting on a
+/// character boundary, whose JSON string form is at most [`WINDOW_BYTES`].
 pub fn tail(reads: &[&str]) -> String {
     let all = reads.concat();
-    if all.len() <= WINDOW_BYTES {
+    if escaped_len(&all) <= WINDOW_BYTES {
         return all;
     }
-    let mut cut = all.len() - WINDOW_BYTES;
-    while !all.is_char_boundary(cut) {
-        cut += 1;
+    // The escaped length shrinks as the cut moves forward: walk back from the end, each character costing
+    // what serde_json writes for it alone (cached, so a 5 MiB debug-build run stays fast).
+    let mut cost_of: HashMap<char, usize> = HashMap::new();
+    let mut total = 0;
+    let mut cut = all.len();
+    for (at, c) in all.char_indices().rev() {
+        let cost = *cost_of
+            .entry(c)
+            .or_insert_with(|| escaped_len(c.encode_utf8(&mut [0; 4])));
+        if total + cost > WINDOW_BYTES {
+            break;
+        }
+        total += cost;
+        cut = at;
     }
-    all[cut..].to_string()
-}
-
-/// The byte rule for `callRunner`: [`tail`] trimmed once with the JavaScript whitespace set.
-pub fn trimmed(reads: &[&str]) -> String {
-    tail(reads)
-        .trim_matches(gamelib_log::format::is_js_space)
-        .to_string()
+    let answer = &all[cut..];
+    // The oracle proves its own answer with whole-string serde_json calls: it fits, and one more character
+    // would not.
+    assert!(
+        escaped_len(answer) <= WINDOW_BYTES,
+        "the oracle's tail does not fit"
+    );
+    if cut > 0 {
+        let previous = (0..cut).rev().find(|i| all.is_char_boundary(*i)).unwrap();
+        assert!(
+            escaped_len(&all[previous..]) > WINDOW_BYTES,
+            "the oracle's tail is not the longest"
+        );
+    }
+    answer.to_string()
 }

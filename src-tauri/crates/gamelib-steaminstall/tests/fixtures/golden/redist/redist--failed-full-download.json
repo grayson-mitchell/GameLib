@@ -1,0 +1,793 @@
+{
+  "family": "redist",
+  "case": "redist--failed-full-download",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "cacheSteamappsDir": "<HOME>/Library/Application Support/GameLib/steam/sharedRedist/steamapps"
+    },
+    "library": null,
+    "stores": {
+      "cm": {
+        "apps": {
+          "4000": {
+            "appinfo": {
+              "common": {
+                "name": "Oracle Game"
+              },
+              "depots": {
+                "4001": {
+                  "manifests": {
+                    "public": {
+                      "gid": "9000000000000004001",
+                      "size": 4096
+                    }
+                  }
+                },
+                "228986": {
+                  "depotfromapp": 228980
+                },
+                "228990": {
+                  "depotfromapp": "228980",
+                  "sharedinstall": "1"
+                },
+                "230000": {
+                  "depotfromapp": "1007"
+                }
+              }
+            }
+          },
+          "228980": {
+            "appinfo": {
+              "common": {
+                "name": "Steamworks Common Redistributables"
+              },
+              "config": {
+                "installdir": "Steamworks Shared"
+              },
+              "depots": {
+                "228986": {
+                  "manifests": {
+                    "public": {
+                      "gid": "9000000000000228986",
+                      "size": 100
+                    }
+                  }
+                },
+                "228990": {
+                  "manifests": {
+                    "public": {
+                      "gid": "9000000000000228990",
+                      "size": 100
+                    }
+                  }
+                },
+                "229004": {
+                  "manifests": {
+                    "public": "9000000000000229004"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "packages": {
+          "0": {
+            "appids": [
+              228980
+            ],
+            "depotids": []
+          }
+        }
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "downloadSharedRedistDepots",
+      "input": {
+        "gameAppId": "4000",
+        "optInDepotIds": [],
+        "allowLogon": true,
+        "aborted": false
+      },
+      "result": {
+        "result": {
+          "status": "ok",
+          "depots": [
+            {
+              "depotId": "228986",
+              "gid": "9000000000000228986",
+              "kind": "vcredist",
+              "label": "vcredist 2015",
+              "installDirHost": "<HOME>/Library/Application Support/GameLib/steam/sharedRedist/steamapps/common/Steamworks Shared",
+              "entries": [
+                {
+                  "name": "x86 Update 3 14.0.24215.0",
+                  "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2015",
+                  "minimumHasRunValue": 1,
+                  "processes": [
+                    {
+                      "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2015\\Microsoft Visual C++ 2015 x86.cmd"
+                    }
+                  ],
+                  "requirementOs": null
+                },
+                {
+                  "name": "x64 Update 3 14.0.24215.0",
+                  "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2015",
+                  "minimumHasRunValue": 1,
+                  "processes": [
+                    {
+                      "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2015\\Microsoft Visual C++ 2015 x64.cmd"
+                    }
+                  ],
+                  "requirementOs": {
+                    "is64BitWindows": "1"
+                  }
+                }
+              ]
+            }
+          ],
+          "failed": [
+            "228990"
+          ],
+          "skipped": []
+        },
+        "components": [
+          "vcredist 2015",
+          "DirectX Jun2010"
+        ],
+        "jobs": [
+          {
+            "run": 1,
+            "channel": "depot_manifest_summary",
+            "depotId": "228986"
+          },
+          {
+            "run": 1,
+            "channel": "depot_job_run",
+            "depotId": "228986",
+            "mode": "select_files",
+            "selectPaths": [
+              "_CommonRedist\\vcredist\\2015\\installscript.vdf"
+            ]
+          },
+          {
+            "run": 1,
+            "channel": "depot_job_run",
+            "depotId": "228986",
+            "mode": "install"
+          },
+          {
+            "run": 1,
+            "channel": "depot_manifest_summary",
+            "depotId": "228990"
+          },
+          {
+            "run": 1,
+            "channel": "depot_job_run",
+            "depotId": "228990",
+            "mode": "select_files",
+            "selectPaths": [
+              "_CommonRedist\\DirectX\\Jun2010\\installscript.vdf"
+            ]
+          },
+          {
+            "run": 1,
+            "channel": "depot_job_run",
+            "depotId": "228990",
+            "mode": "install"
+          }
+        ],
+        "index": {
+          "228986": "9000000000000228986"
+        },
+        "indexWrites": [
+          {
+            "op": "writeFile",
+            "path": "<HOME>/Library/Application Support/GameLib/steam/sharedRedist/steamapps/gamelib-shared-redist-index.json.<PID>.1.tmp"
+          },
+          {
+            "op": "rename",
+            "from": "<HOME>/Library/Application Support/GameLib/steam/sharedRedist/steamapps/gamelib-shared-redist-index.json.<PID>.1.tmp",
+            "to": "<HOME>/Library/Application Support/GameLib/steam/sharedRedist/steamapps/gamelib-shared-redist-index.json"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steamsvc_session_acquire",
+          "args": [
+            {
+              "reason": "shared-redist",
+              "appName": "4000"
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "leaseId": 1,
+            "steamId": "76561197960265729",
+            "licenses": [
+              {
+                "package_id": 0
+              }
+            ]
+          }
+        },
+        {
+          "channel": "steamcm_product_info",
+          "args": [
+            {
+              "leaseId": 1,
+              "apps": [
+                4000
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "4000": {
+                  "appinfo": {
+                    "common": {
+                      "name": "Oracle Game"
+                    },
+                    "depots": {
+                      "4001": {
+                        "manifests": {
+                          "public": {
+                            "gid": "9000000000000004001",
+                            "size": 4096
+                          }
+                        }
+                      },
+                      "228986": {
+                        "depotfromapp": 228980
+                      },
+                      "228990": {
+                        "depotfromapp": "228980",
+                        "sharedinstall": "1"
+                      },
+                      "230000": {
+                        "depotfromapp": "1007"
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        },
+        {
+          "channel": "steamcm_product_info",
+          "args": [
+            {
+              "leaseId": 1,
+              "apps": [
+                228980
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "228980": {
+                  "appinfo": {
+                    "common": {
+                      "name": "Steamworks Common Redistributables"
+                    },
+                    "config": {
+                      "installdir": "Steamworks Shared"
+                    },
+                    "depots": {
+                      "228986": {
+                        "manifests": {
+                          "public": {
+                            "gid": "9000000000000228986",
+                            "size": 100
+                          }
+                        }
+                      },
+                      "228990": {
+                        "manifests": {
+                          "public": {
+                            "gid": "9000000000000228990",
+                            "size": 100
+                          }
+                        }
+                      },
+                      "229004": {
+                        "manifests": {
+                          "public": "9000000000000229004"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        },
+        {
+          "channel": "steamcm_depot_key",
+          "args": [
+            {
+              "leaseId": 1,
+              "appId": 228980,
+              "depotId": 228986
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "eresult": 1,
+              "keyHex": "fa4e000000000000000000000000000000000000000000000000000000037e7a"
+            }
+          }
+        },
+        {
+          "channel": "steamcm_content_servers",
+          "args": [
+            {
+              "leaseId": 1,
+              "appId": 228980
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": [
+              {
+                "Host": "cdn-a.oracle.invalid",
+                "type": "CDN",
+                "https_support": "mandatory",
+                "weightedload": "130"
+              },
+              {
+                "Host": "cache-b.oracle.invalid",
+                "type": "SteamCache",
+                "https_support": "optional",
+                "weightedload": 200
+              }
+            ]
+          }
+        },
+        {
+          "channel": "depot_manifest_summary",
+          "args": [
+            {
+              "appId": "228980",
+              "depots": [
+                {
+                  "depotId": "228986",
+                  "manifestId": "9000000000000228986",
+                  "requestCode": null,
+                  "key": "fa4e000000000000000000000000000000000000000000000000000000037e7a",
+                  "ownerAppId": "228980",
+                  "fromManifest": null
+                }
+              ],
+              "hosts": [
+                {
+                  "host": "cdn-a.oracle.invalid",
+                  "vhost": null,
+                  "kind": "CDN",
+                  "httpsSupport": "mandatory",
+                  "useTokenAuth": true,
+                  "weightedLoad": 130
+                },
+                {
+                  "host": "cache-b.oracle.invalid",
+                  "vhost": null,
+                  "kind": "SteamCache",
+                  "httpsSupport": "optional",
+                  "useTokenAuth": false,
+                  "weightedLoad": 200
+                }
+              ],
+              "patterns": [],
+              "jobId": "summary-228980-<UUID-1>"
+            }
+          ],
+          "reply": {
+            "depots": [
+              {
+                "depotId": "228986",
+                "fileCount": 3,
+                "totalBytes": 941,
+                "matches": [],
+                "installscripts": [
+                  "_CommonRedist\\vcredist\\2015\\installscript.vdf"
+                ]
+              }
+            ],
+            "skippedDepots": []
+          }
+        },
+        {
+          "channel": "depot_job_run",
+          "args": [
+            {
+              "jobId": "<UUID-2>",
+              "mode": "select_files",
+              "appId": "228980",
+              "installRoot": "<HOME>/Library/Application Support/GameLib/steam/sharedRedist/steamapps/common/Steamworks Shared",
+              "depots": [
+                {
+                  "depotId": "228986",
+                  "manifestId": "9000000000000228986",
+                  "requestCode": null,
+                  "key": "fa4e000000000000000000000000000000000000000000000000000000037e7a",
+                  "ownerAppId": "228980",
+                  "fromManifest": null
+                }
+              ],
+              "hosts": [
+                {
+                  "host": "cdn-a.oracle.invalid",
+                  "vhost": null,
+                  "kind": "CDN",
+                  "httpsSupport": "mandatory",
+                  "useTokenAuth": true,
+                  "weightedLoad": 130
+                },
+                {
+                  "host": "cache-b.oracle.invalid",
+                  "vhost": null,
+                  "kind": "SteamCache",
+                  "httpsSupport": "optional",
+                  "useTokenAuth": false,
+                  "weightedLoad": 200
+                }
+              ],
+              "selectPaths": [
+                "_CommonRedist\\vcredist\\2015\\installscript.vdf"
+              ],
+              "finalize": null,
+              "limits": null,
+              "retiredDepots": []
+            }
+          ],
+          "reply": {
+            "jobId": "<UUID-2>",
+            "status": "completed",
+            "failures": [],
+            "allFilesVerified": true,
+            "allModesApplied": true,
+            "attemptedDepots": [],
+            "skippedDepots": [],
+            "acf": null,
+            "missing": null,
+            "files": null,
+            "stats": {
+              "bytesFetched": 4096,
+              "chunksFetched": 4,
+              "containers": {
+                "vz": 0,
+                "vsza": 0,
+                "pk": 0
+              },
+              "machoExecApplied": 0,
+              "shebangExecApplied": 0,
+              "pathCollisions": 0,
+              "elapsedMs": 1200
+            }
+          }
+        },
+        {
+          "channel": "depot_job_run",
+          "args": [
+            {
+              "jobId": "<UUID-3>",
+              "mode": "install",
+              "appId": "228980",
+              "installRoot": "<HOME>/Library/Application Support/GameLib/steam/sharedRedist/steamapps/common/Steamworks Shared",
+              "depots": [
+                {
+                  "depotId": "228986",
+                  "manifestId": "9000000000000228986",
+                  "requestCode": null,
+                  "key": "fa4e000000000000000000000000000000000000000000000000000000037e7a",
+                  "ownerAppId": "228980",
+                  "fromManifest": null
+                }
+              ],
+              "hosts": [
+                {
+                  "host": "cdn-a.oracle.invalid",
+                  "vhost": null,
+                  "kind": "CDN",
+                  "httpsSupport": "mandatory",
+                  "useTokenAuth": true,
+                  "weightedLoad": 130
+                },
+                {
+                  "host": "cache-b.oracle.invalid",
+                  "vhost": null,
+                  "kind": "SteamCache",
+                  "httpsSupport": "optional",
+                  "useTokenAuth": false,
+                  "weightedLoad": 200
+                }
+              ],
+              "selectPaths": null,
+              "finalize": null,
+              "limits": null,
+              "retiredDepots": []
+            }
+          ],
+          "reply": {
+            "jobId": "<UUID-3>",
+            "status": "completed",
+            "failures": [],
+            "allFilesVerified": true,
+            "allModesApplied": true,
+            "attemptedDepots": [],
+            "skippedDepots": [],
+            "acf": null,
+            "missing": null,
+            "files": null,
+            "stats": {
+              "bytesFetched": 4096,
+              "chunksFetched": 4,
+              "containers": {
+                "vz": 0,
+                "vsza": 0,
+                "pk": 0
+              },
+              "machoExecApplied": 0,
+              "shebangExecApplied": 0,
+              "pathCollisions": 0,
+              "elapsedMs": 1200
+            }
+          }
+        },
+        {
+          "channel": "steamcm_depot_key",
+          "args": [
+            {
+              "leaseId": 1,
+              "appId": 228980,
+              "depotId": 228990
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "eresult": 1,
+              "keyHex": "fa4e000000000000000000000000000000000000000000000000000000037e7e"
+            }
+          }
+        },
+        {
+          "channel": "depot_manifest_summary",
+          "args": [
+            {
+              "appId": "228980",
+              "depots": [
+                {
+                  "depotId": "228990",
+                  "manifestId": "9000000000000228990",
+                  "requestCode": null,
+                  "key": "fa4e000000000000000000000000000000000000000000000000000000037e7e",
+                  "ownerAppId": "228980",
+                  "fromManifest": null
+                }
+              ],
+              "hosts": [
+                {
+                  "host": "cdn-a.oracle.invalid",
+                  "vhost": null,
+                  "kind": "CDN",
+                  "httpsSupport": "mandatory",
+                  "useTokenAuth": true,
+                  "weightedLoad": 130
+                },
+                {
+                  "host": "cache-b.oracle.invalid",
+                  "vhost": null,
+                  "kind": "SteamCache",
+                  "httpsSupport": "optional",
+                  "useTokenAuth": false,
+                  "weightedLoad": 200
+                }
+              ],
+              "patterns": [],
+              "jobId": "summary-228980-<UUID-4>"
+            }
+          ],
+          "reply": {
+            "depots": [
+              {
+                "depotId": "228990",
+                "fileCount": 2,
+                "totalBytes": 581,
+                "matches": [],
+                "installscripts": [
+                  "_CommonRedist\\DirectX\\Jun2010\\installscript.vdf"
+                ]
+              }
+            ],
+            "skippedDepots": []
+          }
+        },
+        {
+          "channel": "depot_job_run",
+          "args": [
+            {
+              "jobId": "<UUID-5>",
+              "mode": "select_files",
+              "appId": "228980",
+              "installRoot": "<HOME>/Library/Application Support/GameLib/steam/sharedRedist/steamapps/common/Steamworks Shared",
+              "depots": [
+                {
+                  "depotId": "228990",
+                  "manifestId": "9000000000000228990",
+                  "requestCode": null,
+                  "key": "fa4e000000000000000000000000000000000000000000000000000000037e7e",
+                  "ownerAppId": "228980",
+                  "fromManifest": null
+                }
+              ],
+              "hosts": [
+                {
+                  "host": "cdn-a.oracle.invalid",
+                  "vhost": null,
+                  "kind": "CDN",
+                  "httpsSupport": "mandatory",
+                  "useTokenAuth": true,
+                  "weightedLoad": 130
+                },
+                {
+                  "host": "cache-b.oracle.invalid",
+                  "vhost": null,
+                  "kind": "SteamCache",
+                  "httpsSupport": "optional",
+                  "useTokenAuth": false,
+                  "weightedLoad": 200
+                }
+              ],
+              "selectPaths": [
+                "_CommonRedist\\DirectX\\Jun2010\\installscript.vdf"
+              ],
+              "finalize": null,
+              "limits": null,
+              "retiredDepots": []
+            }
+          ],
+          "reply": {
+            "jobId": "<UUID-5>",
+            "status": "completed",
+            "failures": [],
+            "allFilesVerified": true,
+            "allModesApplied": true,
+            "attemptedDepots": [],
+            "skippedDepots": [],
+            "acf": null,
+            "missing": null,
+            "files": null,
+            "stats": {
+              "bytesFetched": 4096,
+              "chunksFetched": 4,
+              "containers": {
+                "vz": 0,
+                "vsza": 0,
+                "pk": 0
+              },
+              "machoExecApplied": 0,
+              "shebangExecApplied": 0,
+              "pathCollisions": 0,
+              "elapsedMs": 1200
+            }
+          }
+        },
+        {
+          "channel": "depot_job_run",
+          "args": [
+            {
+              "jobId": "<UUID-6>",
+              "mode": "install",
+              "appId": "228980",
+              "installRoot": "<HOME>/Library/Application Support/GameLib/steam/sharedRedist/steamapps/common/Steamworks Shared",
+              "depots": [
+                {
+                  "depotId": "228990",
+                  "manifestId": "9000000000000228990",
+                  "requestCode": null,
+                  "key": "fa4e000000000000000000000000000000000000000000000000000000037e7e",
+                  "ownerAppId": "228980",
+                  "fromManifest": null
+                }
+              ],
+              "hosts": [
+                {
+                  "host": "cdn-a.oracle.invalid",
+                  "vhost": null,
+                  "kind": "CDN",
+                  "httpsSupport": "mandatory",
+                  "useTokenAuth": true,
+                  "weightedLoad": 130
+                },
+                {
+                  "host": "cache-b.oracle.invalid",
+                  "vhost": null,
+                  "kind": "SteamCache",
+                  "httpsSupport": "optional",
+                  "useTokenAuth": false,
+                  "weightedLoad": 200
+                }
+              ],
+              "selectPaths": null,
+              "finalize": null,
+              "limits": null,
+              "retiredDepots": []
+            }
+          ],
+          "reply": {
+            "jobId": "<UUID-6>",
+            "status": "error",
+            "failures": [],
+            "allFilesVerified": false,
+            "allModesApplied": false,
+            "attemptedDepots": [],
+            "skippedDepots": [],
+            "acf": null,
+            "missing": null,
+            "files": null,
+            "stats": {
+              "bytesFetched": 0,
+              "chunksFetched": 0,
+              "containers": {
+                "vz": 0,
+                "vsza": 0,
+                "pk": 0
+              },
+              "machoExecApplied": 0,
+              "shebangExecApplied": 0,
+              "pathCollisions": 0,
+              "elapsedMs": 1200
+            }
+          }
+        },
+        {
+          "channel": "steamcm_session_release",
+          "args": [
+            {
+              "leaseId": 1
+            }
+          ],
+          "reply": {}
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/Library/Application Support/GameLib/steam/sharedRedist/steamapps/common/Steamworks Shared/_CommonRedist/DirectX/Jun2010/installscript.vdf",
+          "<HOME>/Library/Application Support/GameLib/steam/sharedRedist/steamapps/common/Steamworks Shared/_CommonRedist/vcredist/2015/Microsoft Visual C++ 2015 x64.cmd",
+          "<HOME>/Library/Application Support/GameLib/steam/sharedRedist/steamapps/common/Steamworks Shared/_CommonRedist/vcredist/2015/Microsoft Visual C++ 2015 x86.cmd",
+          "<HOME>/Library/Application Support/GameLib/steam/sharedRedist/steamapps/common/Steamworks Shared/_CommonRedist/vcredist/2015/installscript.vdf",
+          "<HOME>/Library/Application Support/GameLib/steam/sharedRedist/steamapps/gamelib-shared-redist-index.json"
+        ],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

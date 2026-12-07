@@ -1,0 +1,34 @@
+{
+  "family": "client_setup",
+  "case": "client_setup--ready-win32",
+  "tag": "refresh-during-install",
+  "platform": "win32",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Program Files (x86)/Steam"
+    },
+    "metadata": null,
+    "files": {
+      "Program Files (x86)/Steam/steam.exe": "synthetic steam.exe\n",
+      "Program Files (x86)/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "ensureSteamClientReady",
+      "input": {
+        "appId": "220"
+      },
+      "result": {
+        "status": "ready",
+        "ready": true
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

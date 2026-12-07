@@ -1,0 +1,319 @@
+{
+  "family": "errors",
+  "case": "errors--non-retryable-vectors",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "isNonRetryableDepotError",
+      "input": {
+        "form": "error",
+        "message": "x",
+        "props": {
+          "eresult": 8
+        }
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isNonRetryableDepotError",
+      "input": {
+        "form": "error",
+        "message": "x",
+        "props": {
+          "eresult": 9
+        }
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isNonRetryableDepotError",
+      "input": {
+        "form": "error",
+        "message": "x",
+        "props": {
+          "eresult": 15
+        }
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isNonRetryableDepotError",
+      "input": {
+        "form": "error",
+        "message": "x",
+        "props": {
+          "eresult": 17
+        }
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isNonRetryableDepotError",
+      "input": {
+        "form": "error",
+        "message": "x",
+        "props": {
+          "eresult": 40
+        }
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isNonRetryableDepotError",
+      "input": {
+        "form": "error",
+        "message": "x",
+        "props": {
+          "eresult": 42
+        }
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isNonRetryableDepotError",
+      "input": {
+        "form": "error",
+        "message": "x",
+        "props": {
+          "eresult": 43
+        }
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isNonRetryableDepotError",
+      "input": {
+        "form": "error",
+        "message": "x",
+        "props": {
+          "eresult": 2
+        }
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isNonRetryableDepotError",
+      "input": {
+        "form": "error",
+        "message": "x",
+        "props": {
+          "eresult": 5
+        }
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isNonRetryableDepotError",
+      "input": {
+        "form": "error",
+        "message": "x",
+        "props": {
+          "eresult": 0
+        }
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isNonRetryableDepotError",
+      "input": {
+        "form": "error",
+        "message": "x",
+        "props": {
+          "eresult": "40"
+        }
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isNonRetryableDepotError",
+      "input": {
+        "form": "error",
+        "message": "x"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isNonRetryableDepotError",
+      "input": {
+        "form": "object",
+        "value": {
+          "eresult": 15
+        }
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isNonRetryableDepotError",
+      "input": {
+        "form": "string",
+        "text": "eresult 40"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isNonRetryableDepotError",
+      "input": {
+        "form": "value",
+        "value": null
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

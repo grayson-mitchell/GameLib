@@ -8,8 +8,9 @@
  * `wineToolsFlowRegistration.ts` (`runWineCommandForGame`) calls
  * `assertCommandParts`; and `assertContainedPath`'s production call sites
  * are `protocol.ts`'s deep-link `altExe` check (its end-to-end cases live in
- * `__tests__/protocol.test.ts`) and `utils.ts`'s internal `removeFolder` helper
- * (end-to-end in `__tests__/utils.test.ts`).
+ * `__tests__/protocol.test.ts`), `utils.ts`'s internal `removeFolder` helper
+ * (end-to-end in `__tests__/utils.test.ts`) and
+ * `shellFilesFlowRegistration.ts`'s `showConfigFileInFolder`.
  *
  * Every case below names, in its own title, the PROPERTY it measures (not
  * just "throws" / "does not throw") and is proven in BOTH directions per
@@ -21,12 +22,14 @@
  * collision" cases below, which a `startsWith` implementation would
  * WRONGLY ALLOW).
  *
- * Mirrors `storeManagers/steam/depot.ts`'s own `resolveContainedPath`
+ * Mirrors `storeManagers/steam/depotPaths.ts`'s own `resolveContainedPath`
  * (`PathTraversalError`) algorithm exactly — normalize backslashes to
  * forward slashes BEFORE `resolve()`/`relative()`, never a positive
  * safe-character allow list (REQ-37-06's documented anti-pattern: a
  * character allow list would reject "Sid Meier's Civilization V"'s
- * apostrophe, which must always pass containment).
+ * apostrophe, which must always pass containment). Both refuse only a first
+ * `relative()` segment of exactly `..` or an absolute answer, so a name that
+ * only begins with two dots is inside (quick 261204-9n7).
  */
 
 import { readFileSync } from 'node:fs'
@@ -88,6 +91,15 @@ describe('assertContainedPath (T-34.5-C6-49-03 containment primitive)', () => {
         assertContainedPath(root, '../escape', 'moveInstall')
       ).toThrow(/moveInstall/)
     })
+
+    it('still rejects `..` itself and a `..` that survives resolution (quick 261204-9n7)', () => {
+      expect(() => assertContainedPath(root, '..', 'test')).toThrow(
+        PathContainmentError
+      )
+      expect(() => assertContainedPath(root, 'a/../../x', 'test')).toThrow(
+        PathContainmentError
+      )
+    })
   })
 
   describe('ALLOW: legitimate specimens filled with real-world punctuation and nesting', () => {
@@ -127,6 +139,18 @@ describe('assertContainedPath (T-34.5-C6-49-03 containment primitive)', () => {
     it('returns the resolved destination path on success (callers use the return value, not just the non-throw)', () => {
       const dest = assertContainedPath(root, 'MyGame/save.dat', 'test')
       expect(dest).toBe(resolve(root, 'MyGame/save.dat'))
+    })
+
+    it('allows a name that only begins with two dots, as resolveContainedPath does (quick 261204-9n7)', () => {
+      expect(assertContainedPath(root, '..foo', 'test')).toBe(
+        resolve(root, '..foo')
+      )
+      expect(assertContainedPath(root, 'a/..b', 'test')).toBe(
+        resolve(root, 'a', '..b')
+      )
+      expect(assertContainedPath(root, '..foo\\save.dat', 'test')).toBe(
+        resolve(root, '..foo', 'save.dat')
+      )
     })
   })
 

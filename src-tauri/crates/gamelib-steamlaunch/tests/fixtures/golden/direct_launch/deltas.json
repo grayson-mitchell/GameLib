@@ -1,0 +1,6 @@
+{
+  "dl--launch-exit-at-14999-ms-needs-steam-notice": "90.2-34 (G-90.2-4-WATCH). A leader GameLib did not kill is now followed (watch::start_follow) instead of ending done at once. Statuses and the needs-Steam notice are the recorded ones; the exit step gains the follow's one RunningAppID poller read and one process scan, scripted answering no successor (poll and start window both 2 s in this replay), and its done now comes after them, so the notice is first in emits. The recorded TypeScript sent done and then the notice.",
+  "dl--launch-exit-at-15000-ms-no-notice": "90.2-34 (G-90.2-4-WATCH). The late exit gets the follow's one confirm look: one RunningAppID poller read and one process scan, scripted answering no successor. Statuses and emits are the recorded ones.",
+  "dl--launch-exit-at-15001-ms-no-notice": "90.2-34 (G-90.2-4-WATCH). The late exit gets the follow's one confirm look: one RunningAppID poller read and one process scan, scripted answering no successor. Statuses and emits are the recorded ones.",
+  "dl--launch-pics-args-and-workingdir": "90.2-34 (G-90.2-4-WATCH). The 60 s exit is a late exit: it gets the follow's one confirm look, one RunningAppID poller read and one process scan scripted answering no successor. Statuses and emits are the recorded ones."
+}

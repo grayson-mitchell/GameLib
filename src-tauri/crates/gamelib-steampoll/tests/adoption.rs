@@ -11,14 +11,15 @@ use gamelib_steampoll::constants::{
     ADOPTION_ACF_MAX_BYTES, ADOPTION_HELPER_SIGNED_IN_MIN_INTERVAL_MS, ADOPTION_HELPER_TIMEOUT_MS,
     ADOPTION_TICK_MS,
 };
-use gamelib_steampoll::events::{AckReply, StateEvent};
+use gamelib_steampoll::events::StateEvent;
 use gamelib_steampoll::host::{
     BoxFuture, Notification, PollHost, ProcessRunner, RunOutput, StreamingChild,
 };
-use gamelib_steampoll::outbox::Outbox;
 use gamelib_steampoll::profile::Platform;
 use gamelib_steampoll::registry::{PollKind, Registry};
-use gamelib_steampoll::testing::{AckMode, FakeClock, RecordingHost, ScriptedRunner, StreamRecord};
+use gamelib_steampoll::testing::{
+    FakeClock, RecordingHost, RecordingSink, ScriptedRunner, StreamRecord,
+};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -40,9 +41,6 @@ impl PollHost for PathHost {
     }
     fn notify(&self, n: Notification) {
         self.inner.notify(n);
-    }
-    fn state_event(&self, ev: StateEvent) -> BoxFuture<AckReply> {
-        self.inner.state_event(ev)
     }
     fn bridge_helper_path(&self) -> Option<PathBuf> {
         self.helper.clone()
@@ -88,10 +86,8 @@ async fn rig_with_runner(
     runner: Arc<ScriptedRunner>,
     registry_runner: Arc<dyn ProcessRunner>,
 ) -> Rig {
-    let host = Arc::new(RecordingHost::new(AckMode::Reply(AckReply {
-        applied: true,
-        ..AckReply::default()
-    })));
+    let host = Arc::new(RecordingHost::new());
+    let sink = Arc::new(RecordingSink::new(&host));
     let clock = Arc::new(FakeClock::new(1_000_000));
     let (helper_dir, helper_path) = if with_helper {
         let dir = tempfile::tempdir().unwrap();
@@ -114,13 +110,11 @@ async fn rig_with_runner(
         registry_runner,
         clock.clone(),
     );
-    let outbox = Arc::new(Outbox::new());
-    outbox.mark_ready(&*host).await;
     let steam_root = tempfile::tempdir().unwrap();
     Rig {
         watch: AdoptionWatch::new(
             registry.clone(),
-            outbox,
+            sink,
             platform,
             Some(steam_root.path().to_path_buf()),
         ),
@@ -393,7 +387,7 @@ async fn a_steam_rewritten_acf_reads_adopted_emits_once_and_the_task_exits() {
     assert_eq!(r.events(), vec![("480".to_string(), true, None)]);
     assert!(r.watch.watched_app_ids().is_empty());
     assert!(!r.active(), "the task exits when the last entry is adopted");
-    // The event went out as a Transition with the seq the registry hands out.
+    // The event was applied once; a later tick applies nothing more.
     tick().await;
     assert_eq!(r.events().len(), 1);
 }

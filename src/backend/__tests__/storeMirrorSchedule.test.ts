@@ -25,6 +25,30 @@
  * sign-in probe pass and verdict (ported last, in 92) read it synchronously and keep a read-only TS
  * mirror while Rust is the sole writer from 94; `timestampStore` moves 94 -> 88, because `launcher.ts`
  * writes `${appName}.lastPlayed` and ports in 88 (see the amendment in 82-STATE-OWNERSHIP.md).
+ *
+ * Amended 2026-11-28 (Phase 89, D-28): `steam_metadata` moves 89 -> 97, because its synchronous read-modify-write consumers
+ * (`bridgeVerdict.ts` and the routing reads) cannot be shimmed, and `macArchStore` moves 89 -> 92, because Steam has no
+ * consumer of it (Rust writes the library entry's `mac_arch`, and GOG and Legendary read it through `recovery.ts`).
+ * `steam_library` and `steam_sync` stay at 89 and are deleted by 89-20 (`DELETED_IN_PHASE_89`). 82-STATE-OWNERSHIP.md moved
+ * with this file in the same commit.
+ *
+ * Amended 2026-12-02 (Phase 90 planning, D-07): `steamConfigStore` moves 90 -> 96, because it shares one file with
+ * `steamBottleConfigStore` (R2) and its TS consumers end with the bottle helper's; `steam_pending_adoption`,
+ * `steam_update_prompt_ack` and `steam_direct_launch_verdict` move 90 -> 90.2, because none has a bridge reader and their
+ * last readers are 90.2 TS (`updateLaunchPrompt.ts` is imported only by `gameLaunch.ts`). `90.2` is a roadmap decimal
+ * phase; the table parser reads it with `Number`. 82-STATE-OWNERSHIP.md moved with this file in the same commit.
+ *
+ * Amended 2026-12-03 (Phase 90.1, 90.1-03, D-07): `steam_update_prompt_ack` moves 90.2 -> 90.1, because the 90.1 census
+ * found no TS reader after 90.1: the store's only reader is `updatePromptAck.ts`, imported only by `updateLaunchPrompt.ts`,
+ * and both are deleted in 90.1 when the update-prompt decision and the ack move to Rust (user ruling 2; `gameLaunch.ts`
+ * keeps only the dialog and the queue add, through shims). `steam_pending_adoption` stays 90.2. 82-STATE-OWNERSHIP.md
+ * moved with this file in the same commit.
+ *
+ * Amended 2026-12-04 (Phase 90.2, 90.2-14, ruling 6, D-07): `steam_direct_launch_verdict` moves 90.2 -> 97, because
+ * 90.2 ports only the Mac-native direct-launch arm (90.2-12) and the bridge arm's `computeBridge` moves unchanged to
+ * `bridge/directLaunchBridge.ts` (97, 90.2-16), which reads the verdict. `steam_pending_adoption` stays 90.2 (its
+ * readers are all 90.2 TS) and is listed in `DELETED_IN_PHASE_90_2` for 90.2-25. 82-STATE-OWNERSHIP.md moved with this
+ * file in the same commit.
  */
 import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
@@ -79,12 +103,66 @@ const DELETED_IN_PHASE_88: ReadonlySet<string> = new Set([
   'pci_ids_vendor'
 ])
 
+/**
+ * Mirrors a Phase 89 plan has already deleted, on the same terms as `DELETED_IN_PHASE_86`: the schedule cell is 89, 89
+ * is not finished, and `CURRENT_PHASE` stays 85. 89-20 (D-28): `steam_library` and `steam_sync` (the Steam library and
+ * its Refresh stamp are `gamelib-steamlib`'s; the sidecar reads them through the D-01 library mirror), their
+ * `storeTable.json` rows in `EXTRA_ROWS` for the Rust host. `steam_metadata` and `macArchStore` were due in 89 and moved
+ * out of it (97 and 92) in the same plan, so neither is listed here.
+ */
+const DELETED_IN_PHASE_89: ReadonlySet<string> = new Set([
+  'steam_library',
+  'steam_sync'
+])
+
+/**
+ * Mirrors a Phase 90.1 plan has already deleted, on the same terms as `DELETED_IN_PHASE_86`: the schedule cell is 90.1,
+ * 90.1 is not finished, and `CURRENT_PHASE` stays 85. 90.1-26 (2026-12-04): `steam_update_prompt_ack` (its one reader,
+ * `updatePromptAck.ts`, and that file's one importer, `updateLaunchPrompt.ts`, are deleted; the prompt decision and the
+ * ack are `gamelib-steaminstall`'s), its `storeTable.json` row in `EXTRA_ROWS` for the Rust host.
+ */
+const DELETED_IN_PHASE_90_1: ReadonlySet<string> = new Set([
+  'steam_update_prompt_ack'
+])
+
+/**
+ * Mirrors a Phase 90.2 plan has already deleted, on the same terms as `DELETED_IN_PHASE_90_1` (90.2-14 census, D-07:
+ * every reader was SC4 TS). 90.2-25 (2026-12-05): `steam_pending_adoption` (its readers, `adoptionStatus`,
+ * `adoptionWatch`, `macSteamAdoption`, `playAdoption`, the two route shells and the adoption-state listener, are deleted;
+ * Rust holds the adoption watch list, 90.2-13), its `storeTable.json` row in `EXTRA_ROWS` for the Rust host.
+ */
+const DELETED_IN_PHASE_90_2: ReadonlySet<string> = new Set([
+  'steam_pending_adoption'
+])
+
+/**
+ * Mirrors a Phase 94 plan has already deleted, on the same terms as `DELETED_IN_PHASE_90_2`. 94-30 (2026-12-07): the ten
+ * `store_cache/humble_*` stores (the Humble library, sync state, reveal, ownership override, gift, audit, local-redeemed,
+ * notified-expiration, settle-declined and Steam app id caches; their readers, `src/backend/humble/`, are deleted and Rust
+ * owns every file), their `storeTable.json` rows in `EXTRA_ROWS` for the Rust host. `humbleConfigStore` is also scheduled
+ * for 94 in the 82 table's original text but moved to 92 (D-03, D-24): TS reads it, Rust is its sole writer, so it is
+ * not listed here and its registration stays.
+ */
+const DELETED_IN_PHASE_94: ReadonlySet<string> = new Set([
+  'humble_library',
+  'humble_sync',
+  'humble_revealed',
+  'humble_ownership_override',
+  'humble_gifted_at',
+  'humble_audit',
+  'humble_local_redeemed',
+  'humble_notified_expiration',
+  'humble_settle_declined',
+  'humble_steam_appid'
+])
+
 /** Store (TS name) -> the slice that deletes its TS mirror (82-STATE-OWNERSHIP.md). */
 const SCHEDULE: Readonly<Record<string, number>> = {
   configStore: 98,
   timestampStore: 88,
   // R2: steamConfigStore and steamBottleConfigStore are one file; the file's mirror lives to 96.
-  steamConfigStore: 90,
+  // D-07: its TS consumers end with the bottle helper's.
+  steamConfigStore: 96,
   steamBottleConfigStore: 96,
   gogConfigStore: 92,
   gogInstalledGamesStore: 92,
@@ -98,19 +176,20 @@ const SCHEDULE: Readonly<Record<string, number>> = {
   gameOverridesStore: 86,
   migrationsStore: 85,
   wineDownloaderInfoStore: 87,
-  macArchStore: 89,
+  macArchStore: 92,
   runsForMeStore: 96,
   uploadedLogs: 84,
   steam_library: 89,
   gog_library: 92,
   legendary_library: 91,
   nile_library: 92,
-  steam_metadata: 89,
+  steam_metadata: 97,
   steam_sync: 89,
-  steam_pending_adoption: 90,
-  steam_update_prompt_ack: 90,
+  steam_pending_adoption: 90.2,
+  steam_update_prompt_ack: 90.1,
   steam_known_fix_reports: 97,
-  steam_direct_launch_verdict: 90,
+  // 90.2-14 (ruling 6): the bridge arm reads it from bridge/directLaunchBridge.ts until the DRM slice.
+  steam_direct_launch_verdict: 97,
   steam_engine_notices: 87,
   gog_api_info: 92,
   gog_achievements: 92,
@@ -157,16 +236,12 @@ const SETTINGS_OWNERSHIP_ROW: Readonly<Record<string, string>> = {
 
 /**
  * TS mirrors no registration in registeredStores.json reaches, named by the class or construction
- * that is the mirror. The two caches are CacheStores built through a helper the registration scan
- * does not see; the settings documents are the config classes.
+ * that is the mirror: the settings documents are the config classes. (The `steam_update_prompt_ack` cache, built
+ * through a helper the registration scan does not see, was the last such cache; 90.1-26 deleted it.)
  */
 const DOCUMENTED_CLASSES: Readonly<
   Record<string, { file: string; code: string }>
 > = {
-  steam_update_prompt_ack: {
-    file: 'src/backend/storeManagers/steam/stores.ts',
-    code: "'steam_update_prompt_ack'"
-  },
   'settings/global': {
     file: 'src/backend/config.ts',
     code: 'abstract class GlobalConfig'
@@ -307,7 +382,11 @@ describe('TS-mirror deletion schedule (D-19)', () => {
         new Set([
           ...DELETED_IN_PHASE_86,
           ...DELETED_IN_PHASE_87,
-          ...DELETED_IN_PHASE_88
+          ...DELETED_IN_PHASE_88,
+          ...DELETED_IN_PHASE_89,
+          ...DELETED_IN_PHASE_90_1,
+          ...DELETED_IN_PHASE_90_2,
+          ...DELETED_IN_PHASE_94
         ])
       )
     ).toEqual([])
@@ -325,6 +404,59 @@ describe('TS-mirror deletion schedule (D-19)', () => {
       expect([store, SCHEDULE[store]]).toEqual([store, 88])
       expect([store, registered.has(store)]).toEqual([store, false])
     }
+  })
+
+  it('every store a Phase 89 plan deleted is scheduled for 89 and has no registration', () => {
+    for (const store of DELETED_IN_PHASE_89) {
+      expect([store, SCHEDULE[store]]).toEqual([store, 89])
+      expect([store, registered.has(store)]).toEqual([store, false])
+    }
+  })
+
+  it('every store a Phase 90.1 plan deleted is scheduled for 90.1, has no registration and no documented class', () => {
+    for (const store of DELETED_IN_PHASE_90_1) {
+      expect([store, SCHEDULE[store]]).toEqual([store, 90.1])
+      expect([store, registered.has(store)]).toEqual([store, false])
+      expect([store, DOCUMENTED_CLASSES[store]]).toEqual([store, undefined])
+    }
+  })
+
+  it('DELETED_IN_PHASE_90_2 lists every mirror scheduled for 90.2 and no other (D-07, SC4)', () => {
+    const due = Object.entries(SCHEDULE)
+      .filter(([, phase]) => phase === 90.2)
+      .map(([store]) => store)
+      .sort()
+    expect(due).toEqual([...DELETED_IN_PHASE_90_2].sort())
+  })
+
+  it('every store a Phase 90.2 plan deleted is scheduled for 90.2, has no registration and no documented class', () => {
+    expect(DELETED_IN_PHASE_90_2.size).toBeGreaterThan(0)
+    for (const store of DELETED_IN_PHASE_90_2) {
+      expect([store, SCHEDULE[store]]).toEqual([store, 90.2])
+      expect([store, registered.has(store)]).toEqual([store, false])
+      expect([store, DOCUMENTED_CLASSES[store]]).toEqual([store, undefined])
+      expect([store, mirrorExists(store, registered)]).toEqual([store, false])
+    }
+  })
+
+  it('DELETED_IN_PHASE_94 lists every mirror scheduled for 94 and no other (94-30, SC4)', () => {
+    const due = Object.entries(SCHEDULE)
+      .filter(([, phase]) => phase === 94)
+      .map(([store]) => store)
+      .sort()
+    expect(due).toEqual([...DELETED_IN_PHASE_94].sort())
+  })
+
+  it('every store a Phase 94 plan deleted is scheduled for 94, has no registration and no documented class, and humbleConfigStore stays registered until 92 (94-30)', () => {
+    expect(DELETED_IN_PHASE_94.size).toBe(10)
+    for (const store of DELETED_IN_PHASE_94) {
+      expect([store, SCHEDULE[store]]).toEqual([store, 94])
+      expect([store, registered.has(store)]).toEqual([store, false])
+      expect([store, DOCUMENTED_CLASSES[store]]).toEqual([store, undefined])
+      expect([store, mirrorExists(store, registered)]).toEqual([store, false])
+    }
+    expect(SCHEDULE['humbleConfigStore']).toBe(92)
+    expect(registered.has('humbleConfigStore')).toBe(true)
   })
 
   it('every store a Phase 86 plan deleted is scheduled for 86 and has no registration', () => {

@@ -490,10 +490,7 @@
                 "label": "Vietoj to naudokite Windows Steam klientą"
             },
             "knownBad": {
-                "doesNotRun": "neveikia per tiltą",
-                "drmWrapped": "apsaugotas DRM po Steam API",
-                "p2pRequired": "reikia peer-to-peer daugelio žaidėjų režimo",
-                "win64Only": "tik 64 bitų"
+                "drmWrapped": "apsaugotas DRM po Steam API"
             },
             "limited": {
                 "body": "Pasiekimai ir debesijos išsaugojimai nesinchronizuojami šiam žaidimui per tiltą.",

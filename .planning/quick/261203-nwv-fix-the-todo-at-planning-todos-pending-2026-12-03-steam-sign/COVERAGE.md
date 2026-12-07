@@ -1,0 +1,1 @@
+No external API integration: the plan fixes a race in GameLib's own sign-in state (the steamsvc slot install and the gamelib-steamcm flow registry's replace rule) around the existing IAuthenticationService client, and adds, removes or changes no Steam Web API call, endpoint or capability.

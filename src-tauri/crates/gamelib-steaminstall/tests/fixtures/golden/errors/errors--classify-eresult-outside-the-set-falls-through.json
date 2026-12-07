@@ -1,0 +1,101 @@
+{
+  "family": "errors",
+  "case": "errors--classify-eresult-outside-the-set-falls-through",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "ECONNRESET",
+        "props": {
+          "eresult": 5
+        }
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.connectionDroppedV2",
+        "default": "Steam servers dropped the connection.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.connectionDroppedV2",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.connectionDropped",
+        "message": "gamelib:steam.download.error.connectionDroppedV2"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "depot key refused",
+        "props": {
+          "eresult": "40"
+        }
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.genericV2",
+        "default": "The Steam download failed.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.genericV2",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.generic",
+        "message": "gamelib:steam.download.error.genericV2"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "depot key refused",
+        "props": {
+          "eresult": 2
+        }
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.genericV2",
+        "default": "The Steam download failed.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.genericV2",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.generic",
+        "message": "gamelib:steam.download.error.genericV2"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

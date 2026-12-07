@@ -8,6 +8,7 @@
 //! never derive `Debug` on a secret-bearing struct.
 
 pub mod anon;
+pub mod asyncapi;
 pub mod backend;
 pub mod error;
 pub mod facade;

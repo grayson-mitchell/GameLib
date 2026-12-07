@@ -66,7 +66,6 @@ describe('classifyCensusTitle', () => {
       appid: '206060',
       name: 'Avernum 6',
       installdir: 'Avernum 6',
-      knownBadReason: null,
       exe: {
         arch: 'x86',
         symbols: ['SteamUser'],
@@ -88,7 +87,6 @@ describe('classifyCensusTitle', () => {
         appid: '411300',
         name: 'ELEX',
         installdir: 'ELEX',
-        knownBadReason: null,
         exe: {
           arch: 'x64',
           symbols: ['SteamUser'],
@@ -113,7 +111,6 @@ describe('classifyCensusTitle', () => {
       appid: '63000',
       name: 'Hoard (x64 fixture)',
       installdir: 'Hoard',
-      knownBadReason: null,
       exe: {
         arch: 'x64',
         symbols: ['SteamUserStats'],
@@ -130,7 +127,6 @@ describe('classifyCensusTitle', () => {
       appid: '999001',
       name: 'Missing Symbol Fixture',
       installdir: 'Missing Symbol Fixture',
-      knownBadReason: null,
       exe: {
         arch: 'x86',
         symbols: ['SteamAPI_Init', 'SteamAPI_SteamScreenshots_v003'],
@@ -148,7 +144,6 @@ describe('classifyCensusTitle', () => {
       appid: '999002',
       name: 'Unknown Version Fixture',
       installdir: 'Unknown Version Fixture',
-      knownBadReason: null,
       exe: {
         arch: 'x86',
         symbols: ['SteamUser'],
@@ -161,12 +156,12 @@ describe('classifyCensusTitle', () => {
     expect(row.detail).toBe('SteamUser@unknown-version')
   })
 
-  it('a title on the bundled known-bad list classifies "known-bad" with the reason, regardless of its exe', () => {
+  it('a title with detected CEG markers classifies "known-bad" / drm-wrapped, regardless of its exe', () => {
     const row = classifyCensusTitle({
       appid: '123456',
       name: 'Known Bad Fixture',
       installdir: 'Known Bad Fixture',
-      knownBadReason: 'drm-wrapped',
+      steamDrm: { cegMarkers: ['STEAM_GUIDD'], hasBindSection: false },
       exe: {
         arch: 'x86',
         symbols: ['SteamUser'],
@@ -179,30 +174,11 @@ describe('classifyCensusTitle', () => {
     expect(row.detail).toBe('drm-wrapped')
   })
 
-  it('a does-not-run title (ELEX 411300) still classifies "known-bad" in the census', () => {
-    const row = classifyCensusTitle({
-      appid: '411300',
-      name: 'ELEX',
-      installdir: 'ELEX',
-      knownBadReason: 'does-not-run',
-      exe: {
-        arch: 'x64',
-        symbols: ['SteamUser'],
-        dllVersions: ['SteamUser023'],
-        exeVersions: []
-      }
-    })
-
-    expect(row.class).toBe('known-bad')
-    expect(row.detail).toBe('does-not-run')
-  })
-
   it('no scannable PE exe found under installdir classifies "no-binary"', () => {
     const row = classifyCensusTitle({
       appid: '38410',
       name: 'Fallout 2',
       installdir: 'Fallout 2',
-      knownBadReason: null,
       exe: null
     })
 
@@ -214,7 +190,6 @@ describe('classifyCensusTitle', () => {
       appid: '2706020',
       name: 'All Will Fall',
       installdir: 'All Will Fall',
-      knownBadReason: null,
       exe: {
         arch: 'none',
         symbols: [],
@@ -251,19 +226,23 @@ describe('classifyCensusTitle', () => {
       dllVersions: ['SteamUser023'],
       exeVersions: []
     }
-    const mk = (playVerified: boolean, knownBadReason?: string) =>
+    const mk = (playVerified: boolean, ceg = false) =>
       classifyCensusTitle({
         appid: '1',
         name: 'N',
         installdir: 'N',
         playVerified,
-        knownBadReason,
+        ...(ceg
+          ? {
+              steamDrm: { cegMarkers: ['STEAM_GUIDD'], hasBindSection: false }
+            }
+          : {}),
         exe
       })
 
     expect(mk(true).playRecorded).toBe(true)
     expect(mk(false).playRecorded).toBe(false)
-    expect(mk(true, 'does-not-run').playRecorded).toBe(false)
+    expect(mk(true, true).playRecorded).toBe(false)
   })
 
   it('a row carries only appid, name, installdir, arch, class, detail -- never a path or account field', () => {
@@ -271,7 +250,6 @@ describe('classifyCensusTitle', () => {
       appid: '206040',
       name: 'Avernum 5',
       installdir: 'Avernum 5',
-      knownBadReason: null,
       exe: {
         arch: 'x86',
         symbols: ['SteamUser'],
@@ -318,6 +296,7 @@ describe('formatCensusMarkdown', () => {
     const out = formatCensusMarkdown([
       mk('1', 'bridge', 'verified', '', true),
       mk('2', 'bridge', 'init-failed', 'SteamAPI_Init'),
+      // Every known-bad row is the CEG row (quick 261205-ugd), so it is not routed.
       mk('3', 'known-bad', 'unverified', 'no HELLO')
     ])
 
@@ -328,7 +307,7 @@ describe('formatCensusMarkdown', () => {
     expect(out).toContain('init-failed (SteamAPI_Init)')
     expect(out).toContain('unverified (no HELLO)')
     expect(out).toContain(
-      '3 of 3 routed to the bridge; 1 of 3 verified running through the bridge (HELLO + clean game log; 1 init-failed, 1 unverified); 1 of 3 play recorded in the allowlist; 2 of 3 symbols covered by the shim (static scan) (bridge=2, known-bad=1)'
+      '2 of 3 routed to the bridge; 1 of 3 verified running through the bridge (HELLO + clean game log; 1 init-failed, 1 unverified); 1 of 3 play recorded in the allowlist; 2 of 3 symbols covered by the shim (static scan) (bridge=2, known-bad=1)'
     )
   })
 })
@@ -398,14 +377,13 @@ describe('summarizeCensus', () => {
       mk('no-steam-api'),
       mk('missing-symbols', 'X'),
       mk('unknown-version', 'Y'),
-      mk('known-bad', 'does-not-run'),
       mk('known-bad', 'drm-wrapped'),
       mk('win64-no-shim'),
       mk('no-binary')
     ])
-    expect(summary.routed).toBe(5)
+    expect(summary.routed).toBe(4)
     expect(summary.covered).toBe(2)
-    expect(summary.total).toBe(8)
+    expect(summary.total).toBe(7)
   })
 
   it('formatCensusMarkdown keeps the 51-30 prefix', () => {
@@ -462,7 +440,6 @@ describe('quick 261024-br4: detected Steam CEG / SteamStub .bind', () => {
       appid: '200510',
       name: 'XCOM: Enemy Unknown',
       installdir: 'XCom-Enemy-Unknown',
-      knownBadReason: null,
       steamDrm: { cegMarkers: ['STEAM_SPLIT_GUID'], hasBindSection: false },
       exe: coveredExe
     })
@@ -472,26 +449,11 @@ describe('quick 261024-br4: detected Steam CEG / SteamStub .bind', () => {
     expect(summarizeCensus([row]).routed).toBe(0)
   })
 
-  it('a detected CEG beats a bundled does-not-run reason', () => {
-    const row = classifyCensusTitle({
-      appid: '411300',
-      name: 'ELEX',
-      installdir: 'ELEX',
-      knownBadReason: 'does-not-run',
-      steamDrm: { cegMarkers: ['STEAM_GUIDD'], hasBindSection: false },
-      exe: coveredExe
-    })
-
-    expect(row.class).toBe('known-bad')
-    expect(row.detail).toBe('drm-wrapped')
-  })
-
   it('a .bind section keeps a bridge row bridge and says it is routed to DRM mode', () => {
     const row = classifyCensusTitle({
       appid: '206060',
       name: 'Avernum 6',
       installdir: 'Avernum 6',
-      knownBadReason: null,
       steamDrm: { cegMarkers: [], hasBindSection: true },
       exe: coveredExe
     })
@@ -508,7 +470,6 @@ describe('quick 261024-br4: detected Steam CEG / SteamStub .bind', () => {
       appid: '1',
       name: 'Unknown Version',
       installdir: 'Unknown Version',
-      knownBadReason: null,
       steamDrm: { cegMarkers: [], hasBindSection: true },
       exe: { ...coveredExe, dllVersions: [] }
     })
@@ -521,16 +482,15 @@ describe('quick 261024-br4: detected Steam CEG / SteamStub .bind', () => {
 
   it('a known-bad row never gains the .bind suffix', () => {
     const row = classifyCensusTitle({
-      appid: '411300',
-      name: 'ELEX',
-      installdir: 'ELEX',
-      knownBadReason: 'does-not-run',
-      steamDrm: { cegMarkers: [], hasBindSection: true },
+      appid: '123456',
+      name: 'CEG Fixture',
+      installdir: 'CEG Fixture',
+      steamDrm: { cegMarkers: ['STEAM_GUIDD'], hasBindSection: true },
       exe: coveredExe
     })
 
     expect(row.class).toBe('known-bad')
-    expect(row.detail).toBe('does-not-run')
+    expect(row.detail).toBe('drm-wrapped')
   })
 })
 
@@ -615,7 +575,6 @@ describe('quick 261024-f0w: dual-arch exe selection', () => {
       appid: '230070',
       name: 'The Age of Decadence',
       installdir: 'Age of Decadence',
-      knownBadReason: null,
       archNote: sel.archNote || undefined,
       exe: {
         arch: sel.chosen.table.arch,
@@ -1224,8 +1183,7 @@ describe('D-53-12 census shares the install scan', () => {
   const base = {
     appid: '1691190',
     name: 'Rogue Waters',
-    installdir: 'RogueWaters',
-    knownBadReason: null
+    installdir: 'RogueWaters'
   }
   const noStatic = {
     arch: 'none' as const,
@@ -1274,7 +1232,6 @@ describe('D-53-12 census shares the install scan', () => {
       appid: '1363080',
       name: 'Manor Lords',
       installdir: 'Manor Lords',
-      knownBadReason: null,
       runtimeLoadedDll: 'steam_api64.dll',
       launchArch: 'x64',
       importerEvidence: {
@@ -1296,7 +1253,6 @@ describe('D-53-12 census shares the install scan', () => {
       appid: '284100',
       name: 'Unclaimed World',
       installdir: 'Unclaimed World',
-      knownBadReason: null,
       runtimeLoadedDll: 'steam_api64.dll',
       launchArch: 'x64',
       exe: noStatic
@@ -1604,16 +1560,16 @@ describe('53-11: tightened verified rule', () => {
 
   it('a known-bad row is never verified', () => {
     const row = classifyCensusTitle({
-      appid: '411300',
-      name: 'ELEX',
-      installdir: 'ELEX',
-      knownBadReason: 'does-not-run',
+      appid: '123456',
+      name: 'CEG Fixture',
+      installdir: 'CEG Fixture',
+      steamDrm: { cegMarkers: ['STEAM_GUIDD'], hasBindSection: false },
       evidence: { status: 'verified', detail: 'game call X.y' },
       exe: null
     })
     expect(row.class).toBe('known-bad')
     expect(row.evidence).toBe('unverified')
-    expect(row.evidenceDetail).toBe('known-bad: does-not-run')
+    expect(row.evidenceDetail).toBe('known-bad: drm-wrapped')
   })
 })
 

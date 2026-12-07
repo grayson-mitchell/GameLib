@@ -40,6 +40,7 @@ function GamePicture({
         className={`gameImg ${className}`}
         src={src}
         fallback={fallback}
+        offlineCache
         {...props}
       />
       {art_logo && (
@@ -47,6 +48,7 @@ function GamePicture({
           alt="logo"
           src={`${art_logo}?h=400&resize=1&w=300`}
           className={`gameLogo`}
+          offlineCache
         />
       )}
     </div>

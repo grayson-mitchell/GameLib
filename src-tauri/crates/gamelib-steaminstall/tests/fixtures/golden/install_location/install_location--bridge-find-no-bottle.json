@@ -1,0 +1,50 @@
+{
+  "family": "install_location",
+  "case": "install_location--bridge-find-no-bottle",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "findBridgeInstallBottle",
+      "input": {
+        "userHome": "<HOME>",
+        "appId": "440"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "findBridgeInstallBottle",
+      "input": {
+        "userHome": "<HOME>",
+        "appId": "abc"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

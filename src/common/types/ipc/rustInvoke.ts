@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { SAFETY_TARGET_KINDS } from '../safety'
+import { steamGameInfoSchema } from './gameInfoSchema'
 import {
   RUST_APP_EXIT,
   RUST_APP_HIDE,
@@ -12,6 +13,9 @@ import {
   RUST_HUMBLE_ACTION_CLOSE,
   RUST_HUMBLE_ACTION_OPEN,
   RUST_HUMBLE_ACTION_POST,
+  RUST_HUMBLE_IS_LOGGED_IN,
+  RUST_HUMBLE_RECOMPUTE_OWNERSHIP,
+  RUST_HUMBLE_SIGN_IN_PROBE,
   RUST_HUMBLE_LOGIN_CLEAR_COOKIES,
   RUST_HUMBLE_LOGIN_CLEAR_STORAGE,
   RUST_HUMBLE_LOGIN_CLOSE,
@@ -19,7 +23,6 @@ import {
   RUST_HUMBLE_LOGIN_COOKIES_FOR_DOMAIN,
   RUST_HUMBLE_LOGIN_OPEN,
   RUST_HUMBLE_LOGIN_TAKE_EVENTS,
-  RUST_HUMBLE_REVEAL_POST,
   RUST_KEYRING_AVAILABLE,
   RUST_KEYRING_DELETE,
   RUST_KEYRING_GET,
@@ -28,10 +31,6 @@ import {
   RUST_MAIN_WINDOW_HIDE,
   RUST_STEAM_WINDOW_RAISE,
   RUST_NOTIFICATION_SHOW,
-  RUST_DEPOT_FINALIZE,
-  RUST_DEPOT_JOB_CANCEL,
-  RUST_DEPOT_JOB_RUN,
-  RUST_DEPOT_MANIFEST_SUMMARY,
   RUST_STEAMPOLL_ACF_ENUMERATE_COPIES,
   RUST_STEAMPOLL_ACF_FIND_OTHER_MANIFESTS,
   RUST_STEAMPOLL_ACF_READ_STATE,
@@ -50,7 +49,6 @@ import {
   RUST_STEAMPOLL_INSTALL_START,
   RUST_STEAMPOLL_INSTALL_STOP,
   RUST_STEAMPOLL_MAC_ARCH_VERDICT,
-  RUST_STEAMPOLL_NATIVE_IN_FLIGHT,
   RUST_STEAMPOLL_NEXT_NOTICE_SEQ,
   RUST_STEAMPOLL_READ_RUNNING_APP_ID,
   RUST_STEAMPOLL_RUNNING_HOLD,
@@ -61,6 +59,57 @@ import {
   RUST_STEAMPOLL_STATUS,
   RUST_STEAMPOLL_UNINSTALL_START,
   RUST_STEAMPOLL_UNINSTALL_STOP,
+  RUST_STEAMLIB_INSTALL_SET,
+  RUST_STEAMLIB_APPLY_ENRICHMENT,
+  RUST_STEAMLIB_BRIDGE_FAILED,
+  RUST_STEAMLIB_BRIDGE_RUNNING,
+  RUST_STEAMLIB_BRIDGE_INSTALLED,
+  RUST_STEAMLIB_BRIDGE_UNINSTALLED,
+  RUST_STEAMLIB_INSTALL_CLEAR,
+  RUST_STEAMLIB_MAC_ARCH,
+  RUST_STEAMLIB_RECONCILE,
+  RUST_STEAMLIB_SESSION_NATIVE,
+  RUST_STEAMLIB_SNAPSHOT,
+  RUST_STEAMLIB_UNINSTALL_OBSERVE,
+  RUST_STEAMLIB_UPDATE_INVALIDATE,
+  RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
+  RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
+  RUST_STEAMSVC_PROBE_CREDENTIAL,
+  RUST_STEAMSVC_REFRESH,
+  RUST_STEAMSVC_SESSION_ACQUIRE,
+  RUST_STEAMSVC_SESSION_ACQUIRE_OPEN,
+  RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
+  RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
+  RUST_STEAMLAUNCH_ENRICH,
+  RUST_STEAMLAUNCH_INSTALL,
+  RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
+  RUST_STEAMLAUNCH_PLAY,
+  RUST_STEAMLAUNCH_ROUTE,
+  RUST_STEAMLAUNCH_STOP,
+  RUST_STEAMLAUNCH_UNINSTALL,
+  RUST_STEAMLAUNCH_UPDATE,
+  RUST_STEAMINSTALL_CANCEL,
+  RUST_STEAMINSTALL_DELETE_CANCELLED,
+  RUST_STEAMINSTALL_DETECT_UPDATES,
+  RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
+  RUST_STEAMINSTALL_ESTIMATE_UPDATE,
+  RUST_STEAMINSTALL_HANDOFF,
+  RUST_STEAMINSTALL_HELPER_REQUEST,
+  RUST_STEAMINSTALL_INSTALL,
+  RUST_STEAMINSTALL_LIBRARY_TARGETS,
+  RUST_STEAMINSTALL_PRESCREEN,
+  RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
+  RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,
+  RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS,
+  RUST_STEAMINSTALL_RESUME,
+  RUST_STEAMINSTALL_SELECT_FILES,
+  RUST_STEAMINSTALL_SHARED_REDIST,
+  RUST_STEAMINSTALL_UNINSTALL_NATIVE,
+  RUST_STEAMINSTALL_UPDATE_NATIVE,
+  RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
+  RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
+  RUST_STEAMINSTALL_VALIDATE,
+  RUST_STEAMINSTALL_VERIFY,
   RUST_INFO_ANTICHEAT_DOWNLOAD,
   RUST_INFO_ANTICHEAT_INFO,
   RUST_INFO_ANTICHEAT_STATUS,
@@ -81,34 +130,14 @@ import {
   RUST_SHORTCUTS_STEAM_ADD,
   RUST_SHORTCUTS_STEAM_IS_ADDED,
   RUST_SHORTCUTS_STEAM_REMOVE,
-  RUST_STEAMCM_ANON_CLOSE,
   RUST_STEAMCM_ANON_PRODUCT_INFO,
-  RUST_STEAMCM_CONFIGURE,
   RUST_STEAMCM_CONTENT_SERVERS,
   RUST_STEAMCM_DEPOT_KEY,
-  RUST_STEAMCM_LICENSES,
-  RUST_STEAMCM_MAC_OWNED_APPS,
   RUST_STEAMCM_MANIFEST_REQUEST_CODE,
-  RUST_STEAMCM_OWNED_APPS,
-  RUST_STEAMCM_PERSONAS,
   RUST_STEAMCM_PRODUCT_INFO,
-  RUST_STEAMCM_REDEEM_KEY,
-  RUST_STEAMCM_REFRESH,
-  RUST_STEAMCM_SESSION_ACQUIRE,
-  RUST_STEAMCM_SESSION_ACQUIRE_OPEN,
-  RUST_STEAMCM_SESSION_ENSURE_CONNECTED,
-  RUST_STEAMCM_SESSION_LOGOUT,
   RUST_STEAMCM_SESSION_RELEASE,
-  RUST_STEAMCM_SESSION_SHUTDOWN,
-  RUST_STEAMCM_SESSION_STATUS,
-  RUST_STEAMCM_SIGNIN_CANCEL,
-  RUST_STEAMCM_SIGNIN_CREDENTIALS_START,
-  RUST_STEAMCM_SIGNIN_GUARD_SUBMIT,
-  RUST_STEAMCM_SIGNIN_QR_START,
-  RUST_STEAMCM_SIGNIN_STATUS,
   RUST_STEAMCM_STORE_APPDETAILS,
   RUST_STEAMCM_STORE_ENRICH,
-  RUST_STEAMCM_WRAP_RESTORE_IF_OWED,
   RUST_STEAM_API_PIN_RESOLVE,
   RUST_WINE_DISCOVER_ALTERNATIVES,
   RUST_WINE_DISCOVER_CROSSOVER,
@@ -124,6 +153,7 @@ import {
   RUST_ENGINE_BOTTLE_CREATE_FALLBACK,
   RUST_ENGINE_BOTTLE_CANCEL_CREATE,
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
+  RUST_ENGINE_BOTTLE_REAP_SURVIVORS,
   RUST_ENGINE_BOTTLE_REMOVE_CREATED,
   RUST_ENGINE_BOTTLE_REMOVE_PER_GAME,
   RUST_ENGINE_BOTTLE_RECONCILE_MARKER,
@@ -172,6 +202,7 @@ import {
   RUST_LAUNCH_TRACKED_KILL,
   RUST_LAUNCH_TRACKED_KILL_ALL,
   RUST_LAUNCH_GAMES_RUNNING,
+  RUST_LAUNCH_GAMES_LIST,
   RUST_LAUNCH_ASK_FORCE_UNINSTALL,
   RUST_LAUNCH_RUN,
   RUST_LAUNCH_FLIGHT_BEGIN,
@@ -226,6 +257,7 @@ import {
   RUST_TRAY_SET_ICON,
   RUST_WAKE_LOCK_START,
   RUST_WAKE_LOCK_STOP,
+  RUST_WINDOWS_SHELL_FOLDER_READ,
   type RustInvokeChannel
 } from '../sidecarTransport'
 
@@ -267,11 +299,6 @@ const bounds = {
 // here, strictly typed (serde deny_unknown_fields) in `gamelib-steamcm`.
 const opaque = (title: string) =>
   z.unknown().meta({ title, 'x-rust-value': true })
-// Depot job / summary envelope: the nested body is validated in-crate (serde deny_unknown_fields),
-// so this stays an opaque value and the generated Args carries it as a `serde_json::Value`.
-const depotValueArg = z.tuple([
-  z.unknown().meta({ title: 'request', 'x-rust-value': true })
-])
 // ---- Steam polling (Phase 80). Mirrors the gamelib-steampoll op args; the crate re-validates with
 // deny_unknown_fields. appId stays a string here (the crate enforces the numeric constraint).
 const pollRoots = z
@@ -282,6 +309,128 @@ const pollRoots = z
   })
   .strict()
 const pollSource = z.enum(['native', 'bottle', 'bridge'])
+// A Steam appId on a `steamlib_*` channel is one to ten ASCII digits, and its strings are bounded (V5).
+// genIpcContract supports neither a pattern nor a length keyword, so these are refinements: zod enforces
+// them here, the generator sees plain strings, and the crate's dispatch re-validates all of it.
+const steamlibAppId = z
+  .string()
+  .refine((v) => /^\d{1,10}$/.test(v), 'appId: 1 to 10 digits')
+const steamlibText = (max: number) =>
+  z.string().refine((v) => v.length <= max, `at most ${max} characters`)
+/** The most entries one Refresh, and the most appIds one list, carries. */
+const STEAMLIB_MAX_ENTRIES = 20000
+const steamlibAppIds = z
+  .array(steamlibAppId)
+  .refine((v) => v.length <= STEAMLIB_MAX_ENTRIES, 'at most 20000 appIds')
+const steamlibAppArg = z.tuple([z.object({ appId: steamlibAppId }).strict()])
+// Phase 90 (90-14): the Steam services channels. A reason is one of the eight `AuthSessionReason` words; text is bounded.
+const steamsvcReason = z.enum([
+  'user-refresh',
+  'login',
+  'user-install',
+  'prescreen',
+  'redeem',
+  'shared-redist',
+  'plan-retry',
+  'original-restore'
+])
+const steamsvcText = (max: number) =>
+  z.string().refine((v) => v.length <= max, `at most ${max} characters`)
+// Phase 90.1 (90.1-19): the Steam install ops. The bounds are the crate's (`gamelib_steaminstall::ops`): zod's `.length`
+// counts UTF-16 code units and so does the crate, so the two refuse alike (the 90 WR-04 class). An appId is bounded text,
+// not a digit pattern, because the crate answers an invalid id with the op's own refusal. A path is `x-secret`: the
+// generated Args prints `<redacted>` for it, so no path reaches a log through `Debug` (T-28-04).
+const STEAMINSTALL_PATH_MAX = 65536
+const steaminstallAppId = steamsvcText(64).meta({ title: 'appId' })
+const steaminstallPath = steamsvcText(STEAMINSTALL_PATH_MAX).meta({
+  'x-secret': true
+})
+// The meta goes on the outermost schema: on an inner one, `.nullish()` drops it from the JSON Schema.
+const steaminstallOptPath = steamsvcText(STEAMINSTALL_PATH_MAX)
+  .nullish()
+  .meta({ 'x-secret': true })
+// The TS `InstallArgs` the queue sends, passed through whole (the crate reads `path` and `steamOptInDlc`): opaque here and
+// in the generated Args, bounded by the crate. It can hold a path, so it is `x-secret` too.
+const steaminstallOpaque = (title: string) =>
+  z
+    .record(z.string(), z.unknown())
+    .meta({ title, 'x-rust-value': true, 'x-secret': true })
+const steaminstallInstallArgs = steaminstallOpaque('installArgs')
+const STEAMINSTALL_LIST_MAX = 20000
+// A build, depot, manifest or DLC id: bounded text (the crate checks the digits).
+const steaminstallId = steamsvcText(64)
+const steaminstallIds = z
+  .array(steaminstallId)
+  .refine((v) => v.length <= STEAMINSTALL_LIST_MAX, 'too many ids')
+// Phase 90.2 (90.2-20): the Steam launch ops. An appId is a u32 in ASCII digits and a flight id the launch funnel's
+// 32 lowercase hex digits, refined here and re-decoded by the crate (`gamelib_steamlaunch::ops::decode`, T-90.2-44), so
+// a refusal names no value.
+const steamlaunchAppId = z
+  .string()
+  .refine(
+    (v) => /^\d{1,10}$/.test(v) && Number(v) <= 4294967295,
+    'appId: a u32 in digits'
+  )
+const steamlaunchFlightId = z
+  .string()
+  .refine((v) => /^[0-9a-f]{32}$/.test(v), 'flightId: 32 hex digits')
+const steamlaunchAppArg = z.tuple([
+  z.object({ appId: steamlaunchAppId }).strict()
+])
+const steaminstallAppArg = z.tuple([
+  z.object({ appId: steaminstallAppId }).strict()
+])
+const steaminstallAcfArg = z.tuple([
+  z
+    .object({ steamappsDir: steaminstallPath, appId: steaminstallAppId })
+    .strict()
+])
+// The protected roots a removal refuses to touch: every one a path, so the whole list is `x-secret`.
+const steaminstallPaths = z
+  .array(steamsvcText(STEAMINSTALL_PATH_MAX))
+  .refine((v) => v.length <= STEAMINSTALL_LIST_MAX, 'too many paths')
+  .optional()
+  .meta({ 'x-secret': true })
+// Every store's installed games, as `collectKnownInstalls` gives them (`key` is `<runner>:<appName>`, an install's
+// identity, not a secret). `null` is "could not be read", which the safety check refuses.
+const steaminstallKnownInstalls = z
+  .array(
+    z
+      .object({
+        key: steamsvcText(1024),
+        path: steaminstallPath,
+        title: steamsvcText(1024).nullish()
+      })
+      .strict()
+  )
+  .refine((v) => v.length <= STEAMINSTALL_LIST_MAX, 'too many installs')
+  .nullish()
+// `DownloadSteamDepotsOpts` as the bridge passes it (`BridgeDepotOpts`). `oldGidByDepot` is `[depotId, gid]` pairs in ACF
+// order, which the generator cannot type, so it is an opaque value the crate decodes.
+const steaminstallDepotOpts = z
+  .object({
+    os: z.enum(['macos', 'windows', 'linux']),
+    language: steamsvcText(1024).nullish(),
+    branch: steamsvcText(1024).nullish(),
+    targetSteamappsDir: steaminstallPath,
+    installdir: steamsvcText(1024),
+    defaultSteamPath: steaminstallOptPath,
+    sessionReason: steamsvcReason.nullish(),
+    oldGidByDepot: z
+      .array(z.tuple([steaminstallId, steaminstallId]))
+      .refine((v) => v.length <= STEAMINSTALL_LIST_MAX, 'too many depots')
+      .nullish()
+      .meta({ title: 'oldGidByDepot', 'x-rust-value': true }),
+    chosenOptInDlc: steaminstallIds.nullish()
+  })
+  .strict()
+// One Steam entry travels as the strict Steam GameInfo schema (zod enforces it at the sender) and is
+// an opaque value in the generated Args: the owner truncates every string and strips what the schema
+// does not declare (D-08, the Refresh strip), so the crate does not re-declare a hundred fields here.
+const steamlibGame = steamGameInfoSchema.meta({
+  title: 'game',
+  'x-rust-value': true
+})
 const pollAppArg = z.tuple([z.object({ appId: z.string() }).strict()])
 
 // One pending adoption (Phase 81 D-07). The generated shell struct has no string-pattern or
@@ -326,7 +475,8 @@ const dirsAppArg = z.tuple([
   z.object({ steamappsDirs: z.array(z.string()), appId: z.string() }).strict()
 ])
 // shortcuts_apply: the mutation (op add/update/remove over string/int32 entry fields) is an
-// opaque value validated in-crate with deny_unknown_fields, the depotValueArg precedent.
+// opaque value validated in-crate with deny_unknown_fields (the precedent was the depot job envelope, retired in
+// 90.1-27).
 const applyArg = z.tuple([
   z
     .object({
@@ -366,8 +516,6 @@ const empty = z.tuple([])
 const humbleActionPair = z
   .object({ name: z.string(), value: z.string() })
   .strict()
-const reasonArg = z.tuple([z.object({ reason: z.string() }).strict()])
-const flowArg = z.tuple([z.object({ flowId: z.string() }).strict()])
 
 /**
  * A `WineInstallation` (or `null`) as `wine_valid` takes it, opaque to the generated Rust decode
@@ -534,13 +682,6 @@ export const rustInvokeArgs = {
     label,
     z.string().meta({ title: 'domain' })
   ]),
-  [RUST_HUMBLE_REVEAL_POST]: z.tuple([
-    z.string().meta({ title: 'origin_url' }),
-    z.string().meta({ title: 'path' }),
-    z.string().meta({ title: 'body' }),
-    z.string().nullable().meta({ title: 'csrf_token' }),
-    z.string().meta({ title: 'user_agent' })
-  ]),
   [RUST_HUMBLE_LOGIN_CLEAR_STORAGE]: z.tuple([
     z.string().meta({ title: 'origin_url' }),
     z.string().meta({ title: 'user_agent' })
@@ -574,6 +715,15 @@ export const rustInvokeArgs = {
   [RUST_HUMBLE_ACTION_CLOSE]: z
     .tuple([z.object({ sessionId: z.string() }).strict()])
     .meta({ 'x-field-errors': true }),
+  // Phase 94 (94-29, D-24): the sidecar's three remaining Humble calls. The probe names why it reads the stored
+  // session (the read's trigger label); the other two take nothing.
+  [RUST_HUMBLE_SIGN_IN_PROBE]: z.tuple([
+    z
+      .object({ trigger: z.enum(['boot-probe', 'humble-health-check']) })
+      .strict()
+  ]),
+  [RUST_HUMBLE_IS_LOGGED_IN]: z.tuple([]),
+  [RUST_HUMBLE_RECOMPUTE_OWNERSHIP]: z.tuple([]),
   // ---- Store embed
   [RUST_STORE_EMBED_OPEN]: z
     .tuple([
@@ -703,9 +853,6 @@ export const rustInvokeArgs = {
   [RUST_STEAMPOLL_MAC_ARCH_VERDICT]: z.tuple([
     z.object({ installPath: z.string() }).strict()
   ]),
-  [RUST_STEAMPOLL_NATIVE_IN_FLIGHT]: z.tuple([
-    z.object({ appId: z.string(), inFlight: z.boolean() }).strict()
-  ]),
   [RUST_STEAMPOLL_NEXT_NOTICE_SEQ]: empty,
   [RUST_STEAMPOLL_READ_RUNNING_APP_ID]: z.tuple([
     z.object({ strict: z.boolean().optional() }).strict().optional()
@@ -735,14 +882,380 @@ export const rustInvokeArgs = {
       .strict()
   ]),
   [RUST_STEAMPOLL_UNINSTALL_STOP]: pollAppArg,
-  // ---- Steam depot jobs (Phase 73). The job body is validated in-crate (deny_unknown_fields),
-  // so the envelope only names the identifying strings and the rest is an opaque Value.
-  [RUST_DEPOT_FINALIZE]: depotValueArg,
-  [RUST_DEPOT_JOB_CANCEL]: z.tuple([z.object({ jobId: z.string() })]),
-  [RUST_DEPOT_JOB_RUN]: depotValueArg,
-  [RUST_DEPOT_MANIFEST_SUMMARY]: depotValueArg,
+  // ---- Steam library owner (Phase 89). Every appId is one to ten digits; strings and lists are bounded.
+  [RUST_STEAMLIB_APPLY_ENRICHMENT]: z.tuple([
+    z.object({ appId: steamlibAppId, game: steamlibGame }).strict()
+  ]),
+  [RUST_STEAMLIB_BRIDGE_FAILED]: z.tuple([
+    z.object({ appId: steamlibAppId, op: z.enum(['mark', 'clear']) }).strict()
+  ]),
+  // 90.2-07 (ruling 5): the bridge TS writes the union of its two launch tables to the owner.
+  [RUST_STEAMLIB_BRIDGE_RUNNING]: z.tuple([
+    z.object({ appId: steamlibAppId, op: z.enum(['set', 'clear']) }).strict()
+  ]),
+  [RUST_STEAMLIB_BRIDGE_INSTALLED]: z.tuple([
+    z
+      .object({ appId: steamlibAppId, installPath: steamlibText(65536) })
+      .strict()
+  ]),
+  [RUST_STEAMLIB_BRIDGE_UNINSTALLED]: steamlibAppArg,
+  [RUST_STEAMLIB_INSTALL_CLEAR]: steamlibAppArg,
+  [RUST_STEAMLIB_INSTALL_SET]: z.tuple([
+    z
+      .object({
+        appId: steamlibAppId,
+        installPath: steamlibText(65536),
+        sizeOnDisk: steamlibText(256),
+        buildid: steamlibText(256).optional(),
+        source: pollSource
+      })
+      .strict()
+  ]),
+  [RUST_STEAMLIB_MAC_ARCH]: z.tuple([
+    z
+      .object({
+        appId: steamlibAppId,
+        op: z.enum(['check', 'verdict', 'seedKnownFix']),
+        source: pollSource.optional(),
+        verdict: z.enum(['32', '64']).optional(),
+        saysMac32: z.boolean().optional()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMLIB_RECONCILE]: z.tuple([
+    z
+      .object({
+        roots: pollRoots,
+        mode: z.enum(['boot', 'focus', 'afterRefresh', 'restoreLocal']),
+        appIds: steamlibAppIds.optional(),
+        inFlight: steamlibAppIds,
+        bridgeAllowlist: steamlibAppIds.optional()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMLIB_SESSION_NATIVE]: z.tuple([
+    z
+      .object({
+        appId: steamlibAppId,
+        // A run token is positive: 0 is ignored by the owner, so the wire refuses it.
+        token: z.number().int().min(1),
+        op: z.enum(['begin', 'end', 'aborted'])
+      })
+      .strict()
+  ]),
+  [RUST_STEAMLIB_SNAPSHOT]: z.tuple([z.object({}).strict().optional()]),
+  [RUST_STEAMLIB_UNINSTALL_OBSERVE]: z.tuple([
+    z
+      .object({
+        appId: steamlibAppId,
+        source: pollSource,
+        roots: pollRoots,
+        bridgeAuthoritative: z.boolean().optional()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMLIB_UPDATE_INVALIDATE]: steamlibAppArg,
+  // ---- Steam services (Phase 90). No channel takes or returns a refresh token (T-90-42).
+  [RUST_STEAMSVC_PROBE_CREDENTIAL]: empty,
+  [RUST_STEAMSVC_SESSION_ACQUIRE]: z.tuple([
+    z
+      .object({
+        reason: steamsvcReason,
+        appName: steamsvcText(256).optional()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMSVC_SESSION_ACQUIRE_OPEN]: z.tuple([
+    z.object({ reason: steamsvcReason }).strict()
+  ]),
+  // `boot-probe` is not in the enum on purpose: only the probe op notes it (T-49-16, T-90-41).
+  [RUST_STEAMSVC_NOTE_AUTH_TRIGGER]: z.tuple([
+    z
+      .object({
+        trigger: z.enum([
+          'startup',
+          'user-refresh',
+          'game-page',
+          'user-install',
+          'user-play',
+          'login'
+        ])
+      })
+      .strict()
+  ]),
+  [RUST_STEAMSVC_NOTE_REFRESH_TRIGGER]: z.tuple([
+    z
+      .object({
+        runner: steamsvcText(64).nullable(),
+        origin: steamsvcText(64).nullable()
+      })
+      .strict()
+  ]),
+  // The roots are the shim's (P-04); the crate's `RefreshCall` (deny_unknown_fields) re-validates the shape.
+  [RUST_STEAMSVC_REFRESH]: z.tuple([
+    z
+      .object({
+        roots: z
+          .object({
+            steamRoot: steamlibText(65536),
+            bottleSteamappsRoot: steamlibText(65536).nullish(),
+            bridgeBottles: z
+              .array(
+                z
+                  .object({
+                    name: steamsvcText(256),
+                    steamappsDir: steamlibText(65536)
+                  })
+                  .strict()
+              )
+              .refine((v) => v.length <= 256, 'at most 256 bridge bottles')
+              .optional(),
+            bridgeRootByApp: opaque('bridgeRootByApp').optional()
+          })
+          .strict(),
+        inFlight: steamlibAppIds.optional()
+      })
+      .strict()
+  ]),
+  // ---- Steam install ops (Phase 90.1, 90.1-19). One strict object each; the crate re-decodes strictly.
+  [RUST_STEAMINSTALL_INSTALL]: z.tuple([
+    z
+      .object({
+        appId: steaminstallAppId,
+        os: z.enum(['macos', 'windows', 'linux']),
+        targetSteamappsDirOverride: steaminstallOptPath,
+        pollerSource: z.enum(['bottle', 'bridge']).nullish(),
+        installArgs: steaminstallInstallArgs.optional()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_HANDOFF]: z.tuple([
+    z
+      .object({
+        appId: steaminstallAppId,
+        experimentalInstallApp: z.boolean().optional(),
+        path: steaminstallOptPath
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_CANCEL]: steaminstallAppArg,
+  [RUST_STEAMINSTALL_RESUME]: steaminstallAppArg,
+  [RUST_STEAMINSTALL_DELETE_CANCELLED]: z.tuple([
+    z
+      .object({
+        appId: steaminstallAppId,
+        knownInstalls: steaminstallKnownInstalls,
+        protectedRoots: steaminstallPaths
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED]: z.tuple([
+    z
+      .object({
+        appId: steaminstallAppId,
+        params: steaminstallOpaque('params').optional()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_DETECT_UPDATES]: z.tuple([
+    z
+      .object({
+        appIds: steaminstallIds.optional(),
+        force: z.boolean().optional(),
+        timeoutMs: z.number().int().min(0).optional()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_UPDATE_NATIVE]: z.tuple([
+    z
+      .object({
+        appId: steaminstallAppId,
+        experimentalInstallApp: z.boolean().optional()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN]: z.tuple([
+    z
+      .object({
+        appId: steaminstallAppId,
+        inFlight: z.boolean(),
+        queuedUpdate: z.boolean(),
+        queueRunning: z.boolean()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER]: z.tuple([
+    z
+      .object({
+        appId: steaminstallAppId,
+        targetBuild: steaminstallId,
+        answer: z.enum(['play-anyway', 'update-now', 'dont-ask-again'])
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_UNINSTALL_NATIVE]: z.tuple([
+    z
+      .object({
+        appId: steaminstallAppId,
+        mode: z.enum(['gamelib', 'direct', 'delegate']),
+        roots: z
+          .object({
+            steamRoot: steaminstallPath,
+            bottleSteamappsRoot: steaminstallOptPath,
+            bridgeSteamappsRoot: steaminstallOptPath
+          })
+          .strict(),
+        bridgeAuthoritative: z.boolean().optional(),
+        knownInstalls: steaminstallKnownInstalls,
+        protectedRoots: steaminstallPaths
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_VALIDATE]: steaminstallAppArg,
+  [RUST_STEAMINSTALL_HELPER_REQUEST]: z.tuple([
+    z
+      .object({
+        kind: z.enum(['install', 'move']),
+        appId: steaminstallAppId,
+        libraryPath: steaminstallOptPath,
+        wait: z.boolean().optional(),
+        addLibrary: z.boolean().optional()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_LIBRARY_TARGETS]: empty,
+  [RUST_STEAMINSTALL_READ_ACF_INSTALLDIR]: steaminstallAcfArg,
+  [RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS]: steaminstallAcfArg,
+  [RUST_STEAMINSTALL_DOWNLOAD_DEPOTS]: z.tuple([
+    z.object({ appId: steaminstallAppId, opts: steaminstallDepotOpts }).strict()
+  ]),
+  [RUST_STEAMINSTALL_VERIFY]: z.tuple([
+    z
+      .object({
+        appId: steaminstallAppId,
+        opts: steaminstallDepotOpts,
+        installed: z
+          .object({
+            buildid: steaminstallId.nullish(),
+            depots: z
+              .array(
+                z
+                  .object({
+                    depotId: steaminstallId,
+                    manifest: steaminstallId,
+                    size: steaminstallId.nullish(),
+                    dlcAppId: steaminstallId.nullish()
+                  })
+                  .strict()
+              )
+              .refine(
+                (v) => v.length <= STEAMINSTALL_LIST_MAX,
+                'too many depots'
+              )
+              .optional()
+          })
+          .strict()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_SELECT_FILES]: z.tuple([
+    z
+      .object({
+        appId: steaminstallAppId,
+        opts: steaminstallDepotOpts,
+        selectPaths: z
+          .array(steamsvcText(STEAMINSTALL_PATH_MAX))
+          .refine((v) => v.length <= STEAMINSTALL_LIST_MAX, 'too many paths')
+          .meta({ 'x-secret': true })
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_PRESCREEN]: z.tuple([
+    z.object({ appId: steaminstallAppId, opts: steaminstallDepotOpts }).strict()
+  ]),
+  [RUST_STEAMINSTALL_SHARED_REDIST]: z.tuple([
+    z
+      .object({
+        gameAppId: steaminstallId,
+        cacheSteamappsDir: steaminstallPath,
+        optInDepotIds: steaminstallIds.optional(),
+        allowLogon: z.boolean().optional()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_ESTIMATE_UPDATE]: z.tuple([
+    z
+      .object({
+        appId: steaminstallAppId,
+        timeoutMs: z.number().int().min(0).optional(),
+        chosenOptInDlc: steaminstallIds.nullish()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT]: steaminstallAppArg,
+  // ---- Steam launch, adoption and route ops (Phase 90.2, 90.2-20). One strict object each; the crate re-decodes strictly.
+  [RUST_STEAMLAUNCH_PLAY]: z.tuple([
+    z
+      .object({
+        appId: steamlaunchAppId,
+        flightId: steamlaunchFlightId.optional()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE]: steamlaunchAppArg,
+  [RUST_STEAMLAUNCH_STOP]: z.tuple([
+    z
+      .object({
+        appId: steamlaunchAppId,
+        phase: z.enum(['before-bridge', 'after-bridge'])
+      })
+      .strict()
+  ]),
+  // The renderer's `InstallArgs`, whole (the crate reads `path` and `steamForceWindowsViaBottle`): opaque and `x-secret`.
+  [RUST_STEAMLAUNCH_INSTALL]: z.tuple([
+    z
+      .object({ appId: steamlaunchAppId, args: steaminstallOpaque('args') })
+      .strict()
+  ]),
+  // The removal facts the router gathered (`RemovalFacts`: roots, known installs, protected roots), every one a path or
+  // holding one: opaque and `x-secret`; the crate decodes them strictly.
+  [RUST_STEAMLAUNCH_UNINSTALL]: z.tuple([
+    z
+      .object({ appId: steamlaunchAppId, facts: steaminstallOpaque('facts') })
+      .strict()
+  ]),
+  [RUST_STEAMLAUNCH_UPDATE]: z.tuple([
+    z
+      .object({
+        appId: steamlaunchAppId,
+        unattended: z.boolean(),
+        optInDlc: steaminstallIds.optional()
+      })
+      .strict()
+  ]),
+  // `windowsBuildChosen` is the bridge-route read's alone; the crate refuses it on any other read.
+  [RUST_STEAMLAUNCH_ROUTE]: z.tuple([
+    z
+      .object({
+        appId: steamlaunchAppId,
+        op: z.enum([
+          'launch',
+          'install',
+          'uninstall',
+          'update',
+          'repair',
+          'move',
+          'bridge-route',
+          'bottle-eligible',
+          'is-native'
+        ]),
+        windowsBuildChosen: z.boolean().optional()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT]: steamlaunchAppArg,
+  [RUST_STEAMLAUNCH_ENRICH]: steamlaunchAppArg,
   // ---- Rust CM client (Phase 79). Mirrors the gamelib-steamcm arg structs field for field.
-  [RUST_STEAMCM_ANON_CLOSE]: reasonArg,
   [RUST_STEAMCM_ANON_PRODUCT_INFO]: z.tuple([
     z
       .object({
@@ -752,9 +1265,6 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
-  [RUST_STEAMCM_CONFIGURE]: z.tuple([
-    z.object({ appFolder: z.string() }).strict()
-  ]),
   [RUST_STEAMCM_CONTENT_SERVERS]: z.tuple([
     z.object({ leaseId: z.number(), appId: z.number().nullish() }).strict()
   ]),
@@ -762,12 +1272,6 @@ export const rustInvokeArgs = {
     z
       .object({ leaseId: z.number(), appId: z.number(), depotId: z.number() })
       .strict()
-  ]),
-  [RUST_STEAMCM_LICENSES]: z.tuple([
-    z.object({ leaseId: z.number() }).strict()
-  ]),
-  [RUST_STEAMCM_MAC_OWNED_APPS]: z.tuple([
-    z.object({ helperPath: z.string(), steamId: z.string() }).strict()
   ]),
   [RUST_STEAMCM_MANIFEST_REQUEST_CODE]: z.tuple([
     z
@@ -780,21 +1284,6 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
-  [RUST_STEAMCM_OWNED_APPS]: z.tuple([
-    z
-      .object({
-        leaseId: z.number(),
-        steamId: z.string(),
-        includeAppinfo: z.boolean(),
-        includePlayedFreeGames: z.boolean(),
-        includeFreeSub: z.boolean(),
-        skipUnvettedApps: z.boolean()
-      })
-      .strict()
-  ]),
-  [RUST_STEAMCM_PERSONAS]: z.tuple([
-    z.object({ leaseId: z.number(), steamIds: z.array(z.string()) }).strict()
-  ]),
   [RUST_STEAMCM_PRODUCT_INFO]: z.tuple([
     z
       .object({
@@ -805,75 +1294,9 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
-  [RUST_STEAMCM_REDEEM_KEY]: z.tuple([
-    z
-      .object({
-        leaseId: z.number(),
-        key: z.string().meta({ 'x-secret': true })
-      })
-      .strict()
-  ]),
-  [RUST_STEAMCM_REFRESH]: z.tuple([
-    z
-      .object({
-        // The contract generator has no anyOf, so the tagged union is one object here; the
-        // crate's RefreshSource (deny_unknown_fields) enforces which fields go with which kind.
-        source: z
-          .object({
-            kind: z.enum(['cm', 'macSteam']),
-            leaseId: z.number().optional(),
-            helperPath: z.string().optional(),
-            steamId: z.string()
-          })
-          .strict(),
-        // The Rust side does the strict typing of these.
-        metadata: opaque('metadata'),
-        previousGames: opaque('previousGames'),
-        installState: opaque('installState'),
-        bridgeAllowlist: z.array(z.string()),
-        knownFixMac32: z.array(z.string()),
-        isMac: z.boolean()
-      })
-      .strict()
-  ]),
-  [RUST_STEAMCM_SESSION_ACQUIRE]: z.tuple([
-    z
-      .object({
-        refreshToken: z.string().meta({ 'x-secret': true }),
-        reason: z.string(),
-        logonId: z.number()
-      })
-      .strict()
-  ]),
-  [RUST_STEAMCM_SESSION_ACQUIRE_OPEN]: reasonArg,
-  [RUST_STEAMCM_SESSION_ENSURE_CONNECTED]: empty,
-  [RUST_STEAMCM_SESSION_LOGOUT]: empty,
   [RUST_STEAMCM_SESSION_RELEASE]: z.tuple([
     z.object({ leaseId: z.number() }).strict()
   ]),
-  [RUST_STEAMCM_SESSION_SHUTDOWN]: z.tuple([
-    z.object({ boundMs: z.number() }).strict()
-  ]),
-  [RUST_STEAMCM_SESSION_STATUS]: empty,
-  [RUST_STEAMCM_SIGNIN_CANCEL]: flowArg,
-  [RUST_STEAMCM_SIGNIN_CREDENTIALS_START]: z.tuple([
-    z
-      .object({
-        accountName: z.string().meta({ 'x-secret': true }),
-        password: z.string().meta({ 'x-secret': true })
-      })
-      .strict()
-  ]),
-  [RUST_STEAMCM_SIGNIN_GUARD_SUBMIT]: z.tuple([
-    z
-      .object({
-        flowId: z.string(),
-        code: z.string().meta({ 'x-secret': true })
-      })
-      .strict()
-  ]),
-  [RUST_STEAMCM_SIGNIN_QR_START]: empty,
-  [RUST_STEAMCM_SIGNIN_STATUS]: flowArg,
   [RUST_STEAMCM_STORE_APPDETAILS]: z.tuple([
     z.object({ appId: z.string() }).strict()
   ]),
@@ -886,9 +1309,6 @@ export const rustInvokeArgs = {
         knownFixMac32: z.boolean()
       })
       .strict()
-  ]),
-  [RUST_STEAMCM_WRAP_RESTORE_IF_OWED]: z.tuple([
-    z.object({ trigger: z.enum(['boot', 'shutdown']) }).strict()
   ]),
   // ---- Phase 86 (SVC-01): recent games, served by the `gamelib-info` crate. The generator takes no
   // length keywords, so the crate itself bounds appName (1 to 1024 UTF-16 units) in `recent::add`
@@ -1037,6 +1457,11 @@ export const rustInvokeArgs = {
   [RUST_SHORTCUTS_STEAM_ADD]: z.tuple([shortcutSteamArgs]),
   [RUST_SHORTCUTS_STEAM_REMOVE]: z.tuple([shortcutSteamArgs]),
   [RUST_SHORTCUTS_STEAM_IS_ADDED]: z.tuple([shortcutSteamArgs]),
+  // Quick 261128-7wv: the raw Windows shell-folder read. The enum is the whole readable set, so the sidecar
+  // cannot ask for any other registry value.
+  [RUST_WINDOWS_SHELL_FOLDER_READ]: z.tuple([
+    z.object({ name: z.enum(['Desktop', 'Personal']) }).strict()
+  ]),
   [RUST_STEAM_API_PIN_RESOLVE]: empty,
   // Phase 87 (SVC-02, 87-20): the wine-manager op. The releases-info check takes the ReleasesInfo object, of
   // which the crate reads the five feed stamps (an unknown key is ignored there, as in the TS).
@@ -1104,6 +1529,7 @@ export const rustInvokeArgs = {
   [RUST_ENGINE_BOTTLE_CREATE_FALLBACK]: engineOpRequest,
   [RUST_ENGINE_BOTTLE_CANCEL_CREATE]: engineOpRequest,
   [RUST_ENGINE_BOTTLE_KILL_WINESERVER]: engineOpRequest,
+  [RUST_ENGINE_BOTTLE_REAP_SURVIVORS]: engineOpRequest,
   [RUST_ENGINE_BOTTLE_REMOVE_CREATED]: engineOpRequest,
   [RUST_ENGINE_BOTTLE_REMOVE_PER_GAME]: engineOpRequest,
   [RUST_ENGINE_BOTTLE_RECONCILE_MARKER]: engineOpRequest,
@@ -1461,9 +1887,11 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
-  // Phase 88.2 (SVC-03, 88.2-17, D-07, D-19): `killAllTracked` and the running-game query. Neither takes an argument.
+  // Phase 88.2 (SVC-03, 88.2-17, D-07, D-19): `killAllTracked` and the running-game query, and (quick 261204-l6w) the
+  // running-game list the quit dialog names. None takes an argument.
   [RUST_LAUNCH_TRACKED_KILL_ALL]: empty,
   [RUST_LAUNCH_GAMES_RUNNING]: empty,
+  [RUST_LAUNCH_GAMES_LIST]: empty,
   // Phase 88.2 (SVC-03, 88.2-20, D-26, D-19): `askForceUninstall`. `[{ runner, appName }]`, one strict object; the runner is one of
   // the five names, as the wrapper env's is, and the crate bounds the app name and decodes the object again.
   [RUST_LAUNCH_ASK_FORCE_UNINSTALL]: z.tuple([
@@ -1493,14 +1921,15 @@ export const rustInvokeArgs = {
       .strict()
   ]),
   // Phase 88.3 (SVC-03, 88.3-11, D-04, D-19): a leader outside the funnel leads, joins and ends flights in the one Rust single-flight
-  // table. `launch_flight_begin` and `launch_flight_wait` take `[{ runner, appName }]`, one strict object: the key is two plain
-  // strings the crate bounds (it is a runner name or `steam`, never a path); `launch_flight_end` takes `[{ flightId, result }]`, the
+  // table. `launch_flight_begin` takes `[{ runner, appName }]`, one strict object: the key is two plain strings the crate bounds (it is a
+  // runner name or `steam`, never a path). `launch_flight_wait` takes `[{ joinId }]`, the opaque id a `begin` that joined answered
+  // (88.3 WR-13: the join is bound to its flight by the id, never by the key). `launch_flight_end` takes `[{ flightId, result }]`, the
   // opaque id Rust minted and the value every joiner receives (opaque to the generated decode, `x-rust-value`).
   [RUST_LAUNCH_FLIGHT_BEGIN]: z.tuple([
     z.object({ runner: z.string(), appName: z.string() }).strict()
   ]),
   [RUST_LAUNCH_FLIGHT_WAIT]: z.tuple([
-    z.object({ runner: z.string(), appName: z.string() }).strict()
+    z.object({ joinId: z.string() }).strict()
   ]),
   [RUST_LAUNCH_FLIGHT_END]: z.tuple([
     z

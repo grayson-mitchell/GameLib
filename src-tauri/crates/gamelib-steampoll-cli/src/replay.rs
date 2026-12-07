@@ -2,7 +2,7 @@
 //!
 //! The same file the TS driver (`src/backend/testUtils/steamPollReplay/tsDriver.ts`) consumes goes
 //! through `InstallPolls` / `start_uninstall` / `RunningPoll` with a
-//! recording host, a scripted process runner and a fake clock. Each tick advances tokio time by
+//! recording host, a scripted process runner and a hand-stepped clock. Each tick advances tokio time by
 //! one interval (3 s, 5 s for `running`). The output is the stream the README specifies: relative
 //! paths, no `seq`.
 //!
@@ -15,21 +15,21 @@
 
 use gamelib_i18n::Catalog;
 use gamelib_steampoll::acf_state::{AcfSource, PollRoots};
-use gamelib_steampoll::events::{AckReply, StateEvent};
+use gamelib_steampoll::events::StateEvent;
 use gamelib_steampoll::host::{
-    BoxFuture, Notification, NotifyText, PollHost, ProcessRunner, RunOutput, StreamingChild,
+    ApplyOutcome, BoxFuture, Clock, Notification, NotifyText, PollHost, PollRun, ProcessRunner,
+    RunOutput, StateSink, StreamingChild,
 };
 use gamelib_steampoll::install_loop::{InstallPolls, PollOptions, StartInstallArgs};
 use gamelib_steampoll::monitor::{DownloadMonitor, DownloadReading};
-use gamelib_steampoll::outbox::Outbox;
 use gamelib_steampoll::profile::Platform;
 use gamelib_steampoll::registry::Registry;
 use gamelib_steampoll::running::{ClaimId, RunningPoll};
-use gamelib_steampoll::testing::FakeClock;
 use gamelib_steampoll::uninstall::{start_uninstall, StartUninstallArgs};
 use serde_json::{json, Map, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -45,6 +45,31 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// The wall clock the replay steps by hand: set to `EPOCH_MS + elapsed` each tick, beside tokio's
+/// paused time. It is the CLI's own, so the binary links none of gamelib-steampoll's test-only
+/// surface (quick 261204-9n8).
+struct ReplayClock {
+    ms: AtomicU64,
+}
+
+impl ReplayClock {
+    fn new(ms: u64) -> Self {
+        ReplayClock {
+            ms: AtomicU64::new(ms),
+        }
+    }
+
+    fn set(&self, ms: u64) {
+        self.ms.store(ms, Ordering::Relaxed);
+    }
+}
+
+impl Clock for ReplayClock {
+    fn now_ms(&self) -> u64 {
+        self.ms.load(Ordering::Relaxed)
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // World: what the scripted probes answer
 // ---------------------------------------------------------------------------------------------
@@ -55,7 +80,6 @@ struct World {
     start_tokens: Option<HashMap<u32, String>>,
     helper: (String, Option<i32>),
     lipo: (String, Option<i32>),
-    ack_timeout: bool,
 }
 
 impl World {
@@ -66,7 +90,6 @@ impl World {
             start_tokens: Some(HashMap::new()),
             helper: (String::new(), None),
             lipo: (String::new(), Some(0)),
-            ack_timeout: false,
         }
     }
 }
@@ -171,12 +194,9 @@ fn wanted_pids(argv: &[String]) -> Vec<u32> {
 // ---------------------------------------------------------------------------------------------
 
 struct ReplayHost {
-    records: Mutex<Vec<Value>>,
+    records: Arc<Mutex<Vec<Value>>>,
     catalog: Catalog,
-    world: SharedWorld,
     helper: PathBuf,
-    title: String,
-    mac: bool,
 }
 
 impl ReplayHost {
@@ -184,6 +204,8 @@ impl ReplayHost {
         lock(&self.records).push(v);
     }
 
+    // Models the shell's `render_notify_text` (quick 261204-bjt). The frozen TS streams hold no escapable value, so they
+    // replay unchanged; a future timeline with one would diverge from the escaping TS and need a DV-80-nn entry.
     fn render(&self, t: &NotifyText) -> String {
         match t {
             NotifyText::Literal(s) => s.clone(),
@@ -191,7 +213,7 @@ impl ReplayHost {
                 key,
                 default,
                 params,
-            } => self.catalog.t(key, default, params),
+            } => self.catalog.t_unescaped(key, default, params),
         }
     }
 }
@@ -224,34 +246,49 @@ impl PollHost for ReplayHost {
         self.push(json!({ "notify": rec }));
     }
 
-    fn state_event(&self, ev: StateEvent) -> BoxFuture<AckReply> {
-        let mut v = serde_json::to_value(&ev).unwrap_or(Value::Null);
-        if let Some(o) = v.as_object_mut() {
-            o.remove("seq");
-        }
-        self.push(json!({ "state": v }));
-        let timeout = lock(&self.world).ack_timeout;
-        let reply = AckReply {
-            applied: true,
-            title: Some(self.title.clone()),
-            mac_arch_check: Some(self.mac),
-            bridge_authoritative: None,
-        };
-        Box::pin(async move {
-            if timeout {
-                std::future::pending().await
-            } else {
-                reply
-            }
-        })
-    }
-
     fn bridge_helper_path(&self) -> Option<PathBuf> {
         Some(self.helper.clone())
     }
 
     fn shell_pid(&self) -> u32 {
         1
+    }
+}
+
+/// The in-process sink of a replay: records into the host's stream, in call order, and answers
+/// every apply as the owner would for this timeline (its title, and whether a Mac asks for the
+/// Mach-O check). It applies nothing and keeps no run ledger.
+struct ReplaySink {
+    records: Arc<Mutex<Vec<Value>>>,
+    title: String,
+    mac: bool,
+    /// What a timeline's `nativeInFlight` tick says: the owner's flag the install poll reads (D-26).
+    native: Mutex<HashSet<String>>,
+}
+
+impl ReplaySink {
+    fn push(&self, v: Value) {
+        lock(&self.records).push(v);
+    }
+}
+
+impl StateSink for ReplaySink {
+    fn apply(&self, ev: StateEvent) -> BoxFuture<ApplyOutcome> {
+        let v = serde_json::to_value(&ev).unwrap_or(Value::Null);
+        self.push(json!({ "state": v }));
+        let outcome = ApplyOutcome {
+            title: self.title.clone(),
+            mac_arch_check: self.mac,
+        };
+        Box::pin(async move { outcome })
+    }
+
+    fn emit_status(&self, _run: PollRun, args: Vec<Value>) {
+        self.push(json!({"frontend": {"channel": "gameStatusUpdate", "args": args}}));
+    }
+
+    fn native_in_flight(&self, app_id: &str) -> bool {
+        lock(&self.native).contains(app_id)
     }
 }
 
@@ -422,6 +459,7 @@ fn apply_tick(
     layout: &Layout,
     monitor: &DownloadMonitor,
     polls: &InstallPolls,
+    sink: &ReplaySink,
     app_id: &str,
 ) -> Result<(), String> {
     if let Some(acf) = tick.get("acf").and_then(Value::as_object) {
@@ -467,7 +505,6 @@ fn apply_tick(
                 }
             }
         }
-        w.ack_timeout = str_field(tick, "ack") == Some("timeout");
     }
     if let Some(m) = tick.get("monitor") {
         let reading = m.as_object().map(|o| DownloadReading {
@@ -478,7 +515,12 @@ fn apply_tick(
         monitor.inject_reading(app_id, reading);
     }
     if let Some(b) = bool_tick(tick, "nativeInFlight") {
-        polls.set_native_in_flight(app_id, b);
+        let mut set = lock(&sink.native);
+        if b {
+            set.insert(app_id.to_string());
+        } else {
+            set.remove(app_id);
+        }
     }
     if let Some(b) = bool_tick(tick, "bridgeFinalized") {
         polls.set_bridge_finalized(app_id, b);
@@ -608,33 +650,36 @@ async fn run(timeline: &Value) -> Result<Vec<StreamRecord>, String> {
     // Collaborators.
     let world: SharedWorld = Arc::new(Mutex::new(World::fresh()));
     let helper = std::env::current_exe().map_err(|e| format!("current_exe: {e}"))?;
+    let records: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(vec![]));
     let host = Arc::new(ReplayHost {
-        records: Mutex::new(vec![]),
+        records: records.clone(),
         catalog: Catalog::load(&locales_dir(), "en"),
-        world: world.clone(),
         helper: helper.clone(),
+    });
+    let sink = Arc::new(ReplaySink {
+        records,
         title: title.clone(),
         mac: platform == Platform::Darwin,
+        native: Mutex::new(HashSet::new()),
     });
     let runner = Arc::new(ReplayRunner {
         world: world.clone(),
         helper: helper.to_string_lossy().into_owned(),
     });
-    let clock = Arc::new(FakeClock::new(EPOCH_MS));
+    let clock = Arc::new(ReplayClock::new(EPOCH_MS));
     let registry = Registry::new(
         tokio::runtime::Handle::current(),
         host.clone(),
         runner.clone(),
         clock.clone(),
     );
-    let outbox = Arc::new(Outbox::new());
     let monitor = Arc::new(DownloadMonitor::with_platform(
         host.clone(),
         runner.clone(),
         clock.clone(),
         false,
     ));
-    let polls = InstallPolls::new(registry.clone(), outbox.clone(), monitor.clone(), platform);
+    let polls = InstallPolls::new(registry.clone(), sink.clone(), monitor.clone(), platform);
     let running = {
         let w = world.clone();
         RunningPoll::new(
@@ -646,16 +691,8 @@ async fn run(timeline: &Value) -> Result<Vec<StreamRecord>, String> {
         )
     };
 
-    let ready_at = timeline
-        .get("sidecarReadyAtTick")
-        .and_then(Value::as_u64)
-        .map(|n| n as usize);
-    if ready_at.is_none() {
-        outbox.mark_ready(host.as_ref()).await;
-    }
-
     // First tick's state is applied before the machine starts.
-    apply_tick(&ticks[0], &world, &layout, &monitor, &polls, &app_id)?;
+    apply_tick(&ticks[0], &world, &layout, &monitor, &polls, &sink, &app_id)?;
 
     let interval = if machine == "running" {
         RUNNING_TICK_MS
@@ -678,7 +715,7 @@ async fn run(timeline: &Value) -> Result<Vec<StreamRecord>, String> {
                     .map_err(|e| format!("bad source: {e}"))?;
             start_uninstall(
                 &registry,
-                outbox.clone(),
+                sink.clone(),
                 StartUninstallArgs {
                     app_id: app_id.clone(),
                     title: title.clone(),
@@ -701,10 +738,7 @@ async fn run(timeline: &Value) -> Result<Vec<StreamRecord>, String> {
     let mut elapsed: u64 = 0;
     for (index, tick) in ticks.iter().enumerate() {
         if index > 0 {
-            apply_tick(tick, &world, &layout, &monitor, &polls, &app_id)?;
-        }
-        if ready_at == Some(index) {
-            outbox.mark_ready(host.as_ref()).await;
+            apply_tick(tick, &world, &layout, &monitor, &polls, &sink, &app_id)?;
         }
         if let Some(again) = tick.get("startAgain").filter(|v| v.is_object()) {
             let mut merged = start.as_object().cloned().unwrap_or_default();

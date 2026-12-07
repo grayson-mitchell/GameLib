@@ -15,7 +15,6 @@ import { createTestAppRuntime } from '../testUtils/testAppRuntime'
 import i18next from 'i18next'
 const sendFrontendMessage = jest.fn()
 import { logInfo, logError } from '../logger'
-import { dispatchSteamLaunch } from '../storeManagers/steam/launchDispatch'
 
 // The app-state and dialog slices reach the protocol handler by deps (66.3-05), not by module mock.
 const app = {
@@ -67,13 +66,11 @@ const deps = {
   appRuntime: undefined
 } as never as ProtocolDeps
 
-// Phase 35 plan 20 (D-35-19-05/06): the Steam launch dispatch is now a separate module both
-// `protocol.ts` (lazily) and `steamFlowRegistration.ts` import — mocked here so these tests
-// assert DISPATCH (was the Steam path reached, not `launchEventCallback`) rather than a real
-// Steam launch.
-jest.mock('../storeManagers/steam/launchDispatch', () => ({
-  dispatchSteamLaunch: jest.fn()
-}))
+// Phase 35 plan 20 (D-35-19-05/06), 90.2-24: a Steam launch is the Steam router Play
+// (`getGame(appId).launch(...)`), shared with `steamFlowRegistration.ts` — a mock member here so
+// these tests assert DISPATCH (was the Steam path reached, not `launchEventCallback`) rather than a
+// real Steam launch.
+const steamPlay = jest.fn()
 
 jest.mock('../logger', () => ({
   logInfo: jest.fn(),
@@ -143,7 +140,7 @@ describe('protocol.ts --no-gui behavior', () => {
     libraryManagerMap.nile.getGame.mockReturnValue(emptyGameInfoMock)
     libraryManagerMap.sideload.getGame.mockReturnValue(emptyGameInfoMock)
     libraryManagerMap.steam.getGame.mockReturnValue(emptyGameInfoMock)
-    ;(dispatchSteamLaunch as jest.Mock).mockResolvedValue(true)
+    steamPlay.mockResolvedValue(true)
   })
 
   describe('when game is not installed', () => {
@@ -375,6 +372,7 @@ describe('protocol.ts --no-gui behavior', () => {
       uptimeSpy.mockReturnValue(1)
       mockHideWindowOnProtocolLaunch.mockReturnValue(true)
       libraryManagerMap.steam.getGame.mockReturnValue({
+        launch: steamPlay,
         getGameInfo: () => ({
           app_name: 'steam-appid-123',
           title: 'Steam Game',
@@ -386,7 +384,7 @@ describe('protocol.ts --no-gui behavior', () => {
       libraryManagerMap.legendary.getGame.mockReturnValue(emptyGameInfoMock)
       const order: string[] = []
       app.hideMainWindow.mockImplementation(() => order.push('hide'))
-      ;(dispatchSteamLaunch as jest.Mock).mockImplementation(async () => {
+      steamPlay.mockImplementation(async () => {
         order.push('dispatch')
         return true
       })
@@ -576,6 +574,7 @@ describe('protocol.ts --no-gui behavior', () => {
 
     test('resolves through libraryManagerMap.steam when every other manager is empty', async () => {
       libraryManagerMap.steam.getGame.mockReturnValue({
+        launch: steamPlay,
         getGameInfo: () => steamGameInfo,
         getSettings: () => mockGameSettings
       })
@@ -590,14 +589,14 @@ describe('protocol.ts --no-gui behavior', () => {
       )
       // Confirms findGame resolved the Steam title (not `undefined`) by observing the launch
       // dispatch that only runs once gameInfo.is_installed is truthy for a resolved game.
-      expect(dispatchSteamLaunch).toHaveBeenCalledWith(
-        expect.anything(),
+      expect(libraryManagerMap.steam.getGame).toHaveBeenCalledWith(
         'steam-appid-123'
       )
+      expect(steamPlay).toHaveBeenCalledTimes(1)
     })
   })
 
-  describe('Steam is_installed launch dispatches through dispatchSteamLaunch, not launchEventCallback (D-35-19-05/06)', () => {
+  describe('Steam is_installed launch dispatches through the Steam router Play, not launchEventCallback (D-35-19-05/06)', () => {
     const installedSteamGame = {
       app_name: 'steam-appid-999',
       title: 'Installed Steam Game',
@@ -613,6 +612,7 @@ describe('protocol.ts --no-gui behavior', () => {
 
     beforeEach(() => {
       libraryManagerMap.steam.getGame.mockReturnValue({
+        launch: steamPlay,
         getGameInfo: () => installedSteamGame,
         getSettings: () => mockGameSettings
       })
@@ -623,28 +623,28 @@ describe('protocol.ts --no-gui behavior', () => {
     })
 
     // RED-proven: with the `gameInfo.runner === 'steam'` branch removed from `protocol.ts`,
-    // this fails on the `dispatchSteamLaunch` assertion -- the launch instead reaches
+    // this fails on the Steam Play assertion -- the launch instead reaches
     // `launchEventCallback`, whose `existsSync`/`askForceUninstall` precheck is exactly the
     // abort `steamFlowRegistration.ts` avoids for this same runner.
-    test('a Steam protocol launch calls dispatchSteamLaunch and never launchEventCallback', async () => {
+    test('a Steam protocol launch calls the Steam router Play and never launchEventCallback', async () => {
       await handleProtocol(deps, [
         'gamelib://launch?appName=steam-appid-999&runner=steam'
       ])
 
-      expect(dispatchSteamLaunch).toHaveBeenCalledWith(
-        expect.anything(),
+      expect(libraryManagerMap.steam.getGame).toHaveBeenCalledWith(
         'steam-appid-999'
       )
+      expect(steamPlay).toHaveBeenCalledTimes(1)
       expect(launchEventCallback).not.toHaveBeenCalled()
     })
 
-    test('a GOG protocol launch calls launchEventCallback and never dispatchSteamLaunch (inverse case)', async () => {
+    test('a GOG protocol launch calls launchEventCallback and never the Steam router Play (inverse case)', async () => {
       await handleProtocol(deps, [
         'gamelib://launch?appName=gog-appid-1&runner=gog'
       ])
 
       expect(launchEventCallback).toHaveBeenCalled()
-      expect(dispatchSteamLaunch).not.toHaveBeenCalled()
+      expect(steamPlay).not.toHaveBeenCalled()
     })
   })
   // Quick task 260907-f2g (class 6 of 260907-e7a's census). `findGame()`'s explicit-runner
@@ -669,7 +669,7 @@ describe('protocol.ts --no-gui behavior', () => {
         'Could not receive game data for steam-1!',
         'ProtocolHandler'
       )
-      expect(dispatchSteamLaunch).not.toHaveBeenCalled()
+      expect(steamPlay).not.toHaveBeenCalled()
       expect(launchEventCallback).not.toHaveBeenCalled()
       expect(dialog.showMessageBox).not.toHaveBeenCalled()
     })
@@ -678,6 +678,7 @@ describe('protocol.ts --no-gui behavior', () => {
     // explicit-runner path must still reach its launch dispatch.
     test('an explicit-runner link with a populated GameInfo still dispatches', async () => {
       libraryManagerMap.steam.getGame.mockReturnValue({
+        launch: steamPlay,
         getGameInfo: () => ({
           app_name: 'steam-2',
           title: 'Populated Steam Game',
@@ -691,10 +692,8 @@ describe('protocol.ts --no-gui behavior', () => {
         'gamelib://launch?appName=steam-2&runner=steam'
       ])
 
-      expect(dispatchSteamLaunch).toHaveBeenCalledWith(
-        expect.anything(),
-        'steam-2'
-      )
+      expect(libraryManagerMap.steam.getGame).toHaveBeenCalledWith('steam-2')
+      expect(steamPlay).toHaveBeenCalledTimes(1)
       expect(logError).not.toHaveBeenCalledWith(
         'Could not receive game data for steam-2!',
         'ProtocolHandler'

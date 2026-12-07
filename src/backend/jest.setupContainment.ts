@@ -249,7 +249,7 @@
  */
 
 import { chmodSync, lstatSync, mkdtempSync } from 'fs'
-import { isAbsolute, join, relative, resolve } from 'path'
+import { isAbsolute, join, relative, resolve, sep } from 'path'
 
 declare global {
   var __GAMELIB_JEST_CONTAINMENT_ROOT__: string | undefined
@@ -332,7 +332,8 @@ function inheritedRootIsUsable(candidate: string): boolean {
   // than string prefix -- `relative` + `isAbsolute` is the same containment
   // idiom the precondition block below uses.
   const rel = relative(realTmpRoot, resolve(candidate))
-  if (rel.length === 0 || rel.startsWith('..') || isAbsolute(rel)) return false
+  if (rel.length === 0 || rel.split(sep)[0] === '..' || isAbsolute(rel))
+    return false
   if (rel.includes('/') || rel.includes('\\')) return false
   if (!rel.startsWith('gamelib-jest-run-')) return false
 
@@ -527,7 +528,7 @@ process.env.XDG_CACHE_HOME = join(containmentRoot, '.cache')
     resolve(containmentRoot)
   )
   const rootIsInsideRealTmp =
-    !rootRelativeToTmp.startsWith('..') && !isAbsolute(rootRelativeToTmp)
+    rootRelativeToTmp.split(sep)[0] !== '..' && !isAbsolute(rootRelativeToTmp)
 
   // ── WR-05: publish the real home WITHOUT requiring an import ─────────────
   // `structuralContainment.test.ts` exists to prove `setupFiles` alone

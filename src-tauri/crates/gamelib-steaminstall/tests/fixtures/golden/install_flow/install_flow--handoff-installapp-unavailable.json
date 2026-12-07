@@ -1,0 +1,168 @@
+{
+  "family": "install_flow",
+  "case": "install_flow--handoff-installapp-unavailable",
+  "tag": "mac-steam-managed",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam",
+      "enableSteamNativeInstall": false,
+      "steamExperimentalInstallApp": true
+    },
+    "library": {
+      "100": {
+        "app_name": "100",
+        "art_cover": "",
+        "art_square": "",
+        "install": {},
+        "is_installed": false,
+        "title": "Oracle Game",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {
+      "cm": {
+        "apps": {
+          "100": {
+            "appinfo": {
+              "common": {
+                "name": "Oracle Game"
+              },
+              "config": {
+                "installdir": "Oracle Game"
+              },
+              "depots": {
+                "101": {
+                  "manifests": {
+                    "public": {
+                      "gid": "9000000000000000101",
+                      "size": 1010
+                    }
+                  },
+                  "config": {
+                    "oslist": "macos"
+                  }
+                },
+                "102": {
+                  "manifests": {
+                    "public": {
+                      "gid": "9000000000000000102",
+                      "size": 1020
+                    }
+                  },
+                  "config": {
+                    "oslist": "macos"
+                  }
+                },
+                "branches": {
+                  "public": {
+                    "buildid": "9001"
+                  }
+                }
+              }
+            },
+            "depotOrder": [
+              "101",
+              "102"
+            ]
+          }
+        },
+        "packages": {
+          "1000": {
+            "appids": [
+              100
+            ],
+            "depotids": [
+              101,
+              102
+            ]
+          }
+        }
+      },
+      "steamMetadata": {
+        "100": {
+          "platformsCaptured": true,
+          "is_mac_native": true,
+          "is_windows_native": true,
+          "mac_arch": "64"
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"1000\"\n\t\t\"totalsize\"\t\t\"0\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n",
+      "GameLib/steam-bridge/gamelib-steam-bridge-helper": "#!/bin/sh\n# oracle stand-in, never run\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "handoffInstall",
+      "input": {
+        "appId": "100",
+        "experimentalInstallApp": true
+      },
+      "result": {
+        "result": {
+          "status": "done",
+          "handedOffToSteam": true
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamsvc_ensure_client_ready",
+          "args": [
+            "100"
+          ],
+          "reply": {
+            "ready": true
+          }
+        },
+        {
+          "channel": "steampoll_install_start",
+          "args": [
+            {
+              "appId": "100",
+              "title": "Oracle Game",
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-100/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "options": {
+                "delegatedToSteamClient": true
+              }
+            }
+          ],
+          "reply": false
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [
+        "steam://install/100"
+      ],
+      "spawns": [
+        {
+          "argv": [
+            "<HOME>/GameLib/steam-bridge/gamelib-steam-bridge-helper",
+            "--steam-installapp",
+            "100",
+            "--library",
+            "<HOME>/Library/Application Support/Steam"
+          ],
+          "timeoutMs": 30000,
+          "reply": {
+            "stdout": "{\"result\":\"unavailable\",\"reason\":\"not-signed-in\"}\n",
+            "stderr": "",
+            "code": 0
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

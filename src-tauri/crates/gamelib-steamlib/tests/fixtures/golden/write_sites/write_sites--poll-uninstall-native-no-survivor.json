@@ -1,0 +1,200 @@
+{
+  "tag": "refresh-during-install",
+  "seed": {
+    "library": [
+      {
+        "runner": "steam",
+        "app_name": "1000",
+        "title": "Test Game 1000",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": true,
+        "install": {
+          "install_path": "/fake/steam/steamapps/common/TestGame",
+          "install_size": "1 MiB",
+          "platform": "Mac",
+          "version": "100"
+        },
+        "canRunOffline": false
+      }
+    ],
+    "syncedAt": 1795953540000
+  },
+  "mapMiss": false,
+  "steps": [
+    {
+      "input": {
+        "site": "pollUninstallOnce",
+        "source": "native",
+        "acf": {}
+      },
+      "entryAfter": {
+        "runner": "steam",
+        "app_name": "1000",
+        "title": "Test Game 1000",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": false,
+        "install": {},
+        "canRunOffline": false
+      },
+      "emits": [
+        {
+          "channel": "pushGameToLibrary",
+          "args": [
+            {
+              "runner": "steam",
+              "app_name": "1000",
+              "title": "Test Game 1000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": false,
+              "install": {},
+              "canRunOffline": false
+            }
+          ]
+        },
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "1000",
+              "runner": "steam",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "channel": "notification:show",
+          "args": [
+            {
+              "title": "Test Game 1000",
+              "body": "notify.uninstalled"
+            }
+          ]
+        }
+      ],
+      "reply": null,
+      "rust": [
+        {
+          "channel": "steampoll_acf_read_state",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Steam",
+                "bottleSteamappsRoot": "/test-gamelib/home/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "/test-gamelib/home/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "1000",
+              "source": "native"
+            }
+          ],
+          "reply": {
+            "state": "absent"
+          }
+        },
+        {
+          "channel": "steampoll_acf_read_state",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Steam",
+                "bottleSteamappsRoot": "/test-gamelib/home/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "/test-gamelib/home/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "1000",
+              "source": "bottle"
+            }
+          ],
+          "reply": {
+            "state": "absent"
+          }
+        },
+        {
+          "channel": "steampoll_acf_read_state",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Steam",
+                "bottleSteamappsRoot": "/test-gamelib/home/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "/test-gamelib/home/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "1000",
+              "source": "bridge"
+            }
+          ],
+          "reply": {
+            "state": "absent"
+          }
+        },
+        {
+          "channel": "steampoll_uninstall_stop",
+          "args": [
+            {
+              "appId": "1000"
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "storeWrites": [
+        {
+          "store": "steam_store/config",
+          "op": "set",
+          "key": "wineVersion"
+        },
+        {
+          "store": "store_cache/steam_library",
+          "op": "set",
+          "key": "games"
+        },
+        {
+          "store": "store_cache/steam_library",
+          "op": "set",
+          "key": "__timestamp.games"
+        }
+      ],
+      "files": {
+        "steam_library": {
+          "games": [
+            {
+              "runner": "steam",
+              "app_name": "1000",
+              "title": "Test Game 1000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": false,
+              "install": {},
+              "canRunOffline": false
+            }
+          ],
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 3
+            }
+          },
+          "__timestamp": {
+            "games": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_sync": {
+          "syncedAt": 1795953540000,
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 1
+            }
+          },
+          "__timestamp": {
+            "syncedAt": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_metadata": null
+      },
+      "fileSha256": {
+        "steam_library": "8522378666864439fe141554ad65d37f26c4fc13feb7808de161eb188868c371",
+        "steam_sync": "57a47827e4c4d78cb8ac77d9a2c6e3f5c0c2655a8880af03c045322a92adbba0",
+        "steam_metadata": null
+      }
+    }
+  ]
+}

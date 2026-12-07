@@ -18,8 +18,6 @@
 
 export type BridgeMode = 'tcp' | 'steamclient-layer'
 
-export const STEAMCLIENT_LAYER_MODE = 'steamclient-layer' as const
-
 /**
  * Pure routing decision. `'tcp'` for a CEG exe means "not DRM mode": the
  * existing CEG refusal in `launchBridgeGame` still stops the launch.
@@ -73,7 +71,7 @@ export type DrmStepResult<T extends object = Record<never, never>> =
   | ({ status: 'ok' } & T)
   | DrmStepError
 
-export const DRM_CAUSE_MAX_CHARS = 160
+const DRM_CAUSE_MAX_CHARS = 160
 
 function normaliseCause(cause: unknown): string {
   let text: string

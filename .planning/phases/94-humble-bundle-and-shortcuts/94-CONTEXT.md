@@ -140,8 +140,13 @@ Steam key redeem itself (`steam/userRedeem.ts`) is Phase 90's surface, not 94's.
   never touches the real Keychain (85 D-14).
 - **D-19:** Persisted state goes through the Rust StoreHost (`gamelib-store`) with byte-identical
   writes (85 D-05, D-18).
-- **D-20:** Quirks are copied for parity and each is filed as a `.planning/todos/pending/` todo with
-  the three triage keys (86 D-03).
+- **D-20:** A quirk found while porting is copied for parity so its golden passes, then fixed
+  right away in its own commit after that golden has landed, so a golden diff still never mixes
+  a port with a fix. A todo (with the three triage keys, in `.planning/todos/pending/`) is filed
+  only when the fix is large, risky, or needs a human or live check (superseded origin: 86 D-03).
+  *(Amended 2026-12-06, quick 261206-cz5: was "each quirk is filed as a todo"; fix-as-you-go
+  per user decision. D-25's todo filed before this date,
+  `2026-11-24-mac-shortcut-icon-crop-centred-not-top-left`, stands.)*
 - **D-21:** Rust shutdown contract: PowerShell/reg.exe spawns through `gamelib-proc`; the login
   cookie poll, the sync, the bounded reveal and the appid resolve pass hold a
   `gamelib_core::shutdown::global()` Registrant; no unbounded boot work. Load
@@ -164,6 +169,7 @@ Decided by the user after `94-RESEARCH.md` showed premises in D-04, D-06 and D-1
   slot install relocated with the seam (D-03).
 - **D-25:** **macOS shortcut icon copies the shipped centred crop** (the `/usr/bin/sips` shim's
   behaviour), superseding D-13's "crop 0,0". Top-left is filed as a D-20 quirk todo.
+  *(Done 2026-12-06, quick 261206-d5u: the centred-crop goldens were recorded from sips on a Mac first; the Rust icon then crops from the top, as D-13 asked, in its own commit.)*
 - **D-26:** **Keep `humble_reveal_post` as the reveal fallback** until the D-08 live reveal passes
   on the reqwest port, then delete it (and the seam's `revealPost`) in the gate-closing plan.
   `humble_login_clear_storage` stays (disconnect uses it).

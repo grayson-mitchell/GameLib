@@ -1,0 +1,13 @@
+{
+  "command": "RUSTC_BOOTSTRAP=1 target/debug/deps/gamelib_steamlaunch-<hash> enrich -Z unstable-options --format junit (built by cargo test -p gamelib-steamlaunch --lib --no-run)",
+  "exitCode": 101,
+  "output": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><testsuites><testsuite name=\"test\" package=\"test\" id=\"0\" errors=\"0\" failures=\"1\" tests=\"3\" skipped=\"0\" ><testcase classname=\"enrich::tests\" name=\"enrich_six_apps_start_five_store_calls_and_the_sixth_waits_for_a_slot\" time=\"0\"/><testcase classname=\"enrich::tests\" name=\"enrich_two_threads_capturing_one_app_make_one_store_call_and_both_see_it\" time=\"0\"/><testcase classname=\"enrich::tests\" name=\"enrich_a_capture_in_flight_holds_a_registrant_and_returns_promptly_on_shutdown\" time=\"0\"><failure type=\"assert\"/><system-out><![CDATA[]]>&#xA;<![CDATA[thread 'enrich::tests::enrich_a_capture_in_flight_holds_a_registrant_and_returns_promptly_on_shutdown' (28223276) panicked at crates/gamelib-steamlaunch/src/enrich.rs:988:9:]]>&#xA;<![CDATA[assertion `left == right` failed: an in-flight capture holds a registrant]]>&#xA;<![CDATA[  left: []]]>&#xA;<![CDATA[ right: [\"steamlaunch-enrich\"]]]>&#xA;<![CDATA[note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace]]>&#xA;<![CDATA[]]></system-out></testcase><system-out/><system-err/></testsuite></testsuites>\n",
+  "targetTest": "enrich_a_capture_in_flight_holds_a_registrant_and_returns_promptly_on_shutdown",
+  "targetFile": "src-tauri/crates/gamelib-steamlaunch/src/enrich.rs",
+  "expected": "an in-flight capture is named by drain(0) as `steamlaunch-enrich` and returns promptly once the token fires, before its hung store call answers",
+  "actual": "drain(0) answered []: the capture holds no registrant and its store call does not race the shutdown token",
+  "reportPath": "/private/tmp/claude-501/s/187007699425/scratchpad/p09-red-junit.xml",
+  "runStartedAt": "2026-12-04T12:12:37Z",
+  "reportModifiedAt": "2026-12-04T12:12:39Z",
+  "semanticAssessment": "Three enrich unit tests executed (tests=3, failures=1). The target failed on its planned first assertion (`held == [\"steamlaunch-enrich\"]`, left []), for the intended reason: Task 1's capture takes no Shutdown registrant and its store call blocks on the port without racing the token. Not a compile, setup or fixture fault. The other two (single flight, slot cap) pass at RED by design: Task 1's golden replay needed both behaviours (enrich--fetch-two-concurrent-one-appid-one-call, enrich--fetch-six-appids-sixth-waits-for-slot), so they pin existing behaviour rather than drive new code. Valid RED for the target."
+}

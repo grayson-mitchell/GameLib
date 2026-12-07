@@ -476,10 +476,7 @@
                 "label": "Käytä sen sijaan Windowsin Steam-asiakasohjelmaa"
             },
             "knownBad": {
-                "doesNotRun": "ei toimi sillan kautta",
-                "drmWrapped": "DRM:n suojaama Steamin API:n alla",
-                "p2pRequired": "vaatii vertaisverkkomoninpelin",
-                "win64Only": "vain 64-bittinen"
+                "drmWrapped": "DRM:n suojaama Steamin API:n alla"
             },
             "limited": {
                 "body": "Saavutukset ja pilvitallennukset eivät synkronoidu tälle pelille sillan kautta.",

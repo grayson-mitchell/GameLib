@@ -1,0 +1,5 @@
+sha256 before 678ec863a287ab0247c10218b273b0c424e4c580ee7d0499afc5c1e258a17c7c
+patched gpu: disable-gpu-shader-disk-cache -> disable-gpu
+patched compose: disable-kill-after-bad-ipc -> disable-gpu-compositing
+patched angle: use-angle -> xse-angle
+sha256 after  39753eb32a6b67a9fffb91e20f454b88cf15eb172cb4b558213fdbdf9d996930

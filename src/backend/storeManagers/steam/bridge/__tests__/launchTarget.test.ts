@@ -87,7 +87,6 @@ describe('resolveBridgeLaunchExe', () => {
   beforeEach(() => {
     jest.mocked(getAnonymousPicsClient).mockReset()
     jest.mocked(steamUser.acquireOpenAuthenticated).mockReset()
-    jest.mocked(steamUser.ensureConnected).mockClear()
     jest.mocked(readBridgeVerdict).mockReset()
     jest.mocked(setBridgeLaunchTarget).mockReset()
     jest.mocked(getBridgeBottleSettings).mockReturnValue({
@@ -520,7 +519,6 @@ describe('resolveBridgeLaunchExe — anonymous PICS, open session, stored record
   beforeEach(() => {
     jest.mocked(getAnonymousPicsClient).mockReset()
     jest.mocked(steamUser.acquireOpenAuthenticated).mockReset()
-    jest.mocked(steamUser.ensureConnected).mockClear()
     jest.mocked(readBridgeVerdict).mockReset()
     jest.mocked(setBridgeLaunchTarget).mockReset()
     jest.mocked(getBridgeBottleSettings).mockReturnValue({
@@ -542,7 +540,6 @@ describe('resolveBridgeLaunchExe — anonymous PICS, open session, stored record
       installdir: 'Game'
     })
     expect(steamUser.acquireOpenAuthenticated).not.toHaveBeenCalled()
-    expect(steamUser.ensureConnected).not.toHaveBeenCalled()
   })
 
   it('public_only with an open session resolves from the session, records it, releases once', async () => {
@@ -602,7 +599,6 @@ describe('resolveBridgeLaunchExe — anonymous PICS, open session, stored record
     await expect(
       resolveBridgeLaunchExe(DEPS, String(GATED_ID))
     ).resolves.toBeUndefined()
-    expect(steamUser.ensureConnected).not.toHaveBeenCalled()
   })
 })
 

@@ -367,10 +367,7 @@
                 "label": "Stattdessen den Windows-Steam-Client verwenden"
             },
             "knownBad": {
-                "doesNotRun": "läuft nicht über die Brücke",
-                "drmWrapped": "durch DRM unterhalb der Steam-API geschützt",
-                "p2pRequired": "benötigt Peer-to-Peer-Mehrspieler",
-                "win64Only": "nur 64-Bit"
+                "drmWrapped": "durch DRM unterhalb der Steam-API geschützt"
             },
             "limited": {
                 "body": "Erfolge und Cloud-Speicherstände werden für dieses Spiel nicht über die Brücke synchronisiert.",

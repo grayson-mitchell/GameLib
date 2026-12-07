@@ -1,0 +1,155 @@
+{
+  "family": "errors",
+  "case": "errors--stall-marker-vectors",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "isStallError",
+      "input": {
+        "form": "error",
+        "message": "download stalled: no forward progress for 480000ms across the whole run — giving up with 3 file(s) unattempted",
+        "props": {
+          "isStall": true,
+          "msSinceProgress": 480000
+        }
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isStallError",
+      "input": {
+        "form": "error",
+        "message": "download stalled: no forward progress for 480000ms across the whole run — giving up with 3 file(s) unattempted",
+        "props": {
+          "isStall": true
+        }
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isStallError",
+      "input": {
+        "form": "error",
+        "message": "download stalled: no forward progress for 480000ms across the whole run — giving up with 3 file(s) unattempted",
+        "props": {
+          "isStall": "true"
+        }
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isStallError",
+      "input": {
+        "form": "error",
+        "message": "download stalled: no forward progress for 480000ms across the whole run — giving up with 3 file(s) unattempted",
+        "props": {
+          "msSinceProgress": 480000
+        }
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isStallError",
+      "input": {
+        "form": "error",
+        "message": "download stalled: no forward progress for 480000ms across the whole run — giving up with 3 file(s) unattempted"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isStallError",
+      "input": {
+        "form": "object",
+        "value": {
+          "isStall": true
+        }
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isStallError",
+      "input": {
+        "form": "string",
+        "text": "download stalled: no forward progress for 480000ms across the whole run — giving up with 3 file(s) unattempted"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

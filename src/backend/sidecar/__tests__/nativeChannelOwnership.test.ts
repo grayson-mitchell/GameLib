@@ -48,8 +48,18 @@ const RENDERER_CHANNELS_FLOOR = 231
  * 567 -> 540 at Phase 87 plan 87-56c (2026-11-24): the plan deleted exactly 27 files this walk read (the 24 modules of
  * `src/backend/engine`, `services/engineServices.ts`, `enginewine/intraPhase.ts` and `testUtils/testEngineState.ts`),
  * leaving 561. The floor tracks the tree that plan shrank; it is not lowered to turn a run green.
+ *
+ * 540 -> 516 at Phase 90.1 plan 90.1-26 (2026-12-04): the plan's first two tasks deleted exactly 24 files this walk
+ * read (`sidecar/depotHostRegistration.ts`, the 9 modules of `steam/depot`, the 12 of `steam/depotRust`, and
+ * `steam/optInDlc.ts` and `steam/updateInfo.ts`), leaving 531. Its third task deleted 14 more by name (the 16 named
+ * install, update and uninstall files less those two): 516 -> 502, leaving 517.
+ *
+ * 502 -> 484 at Phase 94 plan 94-30 (2026-12-07): the plan deleted 19 files this walk read (the 14 modules of
+ * `src/backend/humble`, `testUtils/humbleOracle/{harImport,harness,wireRecorder}.ts`, `testUtils/testHumble.ts` and
+ * `sidecar/humbleSecretStore.ts`) and added one (`stores/humbleConfigStore.ts`; the literal scan only moved), a net 18,
+ * leaving 496 (514 before). The floor tracks the tree that plan shrank; it is not lowered to turn a run green.
  */
-const BACKEND_FILES_FLOOR = 540
+const BACKEND_FILES_FLOOR = 484
 
 /**
  * RENDERER_CHANNELS names that no static registration matches, each with the route that serves it.
@@ -75,27 +85,17 @@ const MULTI_REGISTRATION: Record<string, { files: string[]; reason: string }> =
       reason:
         'language.ts only quotes the old main.ts addListener in its header; the live ipc.on is in appShellFlowRegistration.ts'
     },
-    logoutSteam: {
-      files: [
-        'sidecar/steamAuthFlowRegistration.ts',
-        'storeManagers/steam/user.ts'
-      ],
-      reason:
-        'steam/user.ts only quotes addListener(logoutSteam) in a comment; the live ipc.on is in steamAuthFlowRegistration.ts'
-    },
     openDialog: {
       files: ['sidecar/dialogFlowRegistration.ts', 'utils/openDialog.ts'],
       reason:
         'utils/openDialog.ts only quotes the old main.ts addHandler in its header; the live registration is dialogFlowRegistration.ts'
     },
+    // 90-15: steam/user.ts's comment no longer quotes addListener(logoutSteam) or addListener(quit), so the
+    // `logoutSteam` entry (its live ipc.on went native) and steam/user.ts's share of `quit` are gone.
     quit: {
-      files: [
-        'i18nFallback.ts',
-        'sidecar/appShellFlowRegistration.ts',
-        'storeManagers/steam/user.ts'
-      ],
+      files: ['i18nFallback.ts', 'sidecar/appShellFlowRegistration.ts'],
       reason:
-        'i18nFallback.ts and steam/user.ts only quote ipcMain.on/addListener(quit) in comments; the live ipc.on is in appShellFlowRegistration.ts'
+        'i18nFallback.ts only quotes ipcMain.on/addListener(quit) in a comment; the live ipc.on is in appShellFlowRegistration.ts'
     },
     setGameMetadataOverride: {
       files: [

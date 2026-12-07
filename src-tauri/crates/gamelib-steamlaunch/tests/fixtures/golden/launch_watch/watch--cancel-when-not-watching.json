@@ -1,0 +1,57 @@
+{
+  "family": "launch_watch",
+  "case": "watch--cancel-when-not-watching",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "selfPids": [
+        900
+      ]
+    },
+    "library": null,
+    "stores": {},
+    "files": {},
+    "metadata": {},
+    "bridge": {
+      "world": {
+        "libs": [
+          "<HOME>/Library/Application Support/Steam"
+        ],
+        "installdir": "Oracle Game",
+        "lastAppId": 0,
+        "running": 0,
+        "alive": [],
+        "exes": {},
+        "holdPending": false
+      },
+      "spawns": []
+    }
+  },
+  "steps": [
+    {
+      "op": "cancel",
+      "input": {
+        "appId": "900300"
+      },
+      "result": {
+        "cancelled": false,
+        "shown": false,
+        "decided": false,
+        "settled": false,
+        "watching": false
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

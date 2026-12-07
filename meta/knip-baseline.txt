@@ -94,7 +94,6 @@ exports	src/preload/api/humble.ts	Humble.humbleMarkRedeemed
 exports	src/preload/api/humble.ts	Humble.humbleReconnect
 exports	src/preload/api/humble.ts	Humble.humbleRecordGiftLinkOpened
 exports	src/preload/api/humble.ts	Humble.humbleRevealKey
-exports	src/preload/api/humble.ts	Humble.humbleRunValidation
 exports	src/preload/api/humble.ts	Humble.humbleSetOwnershipOverride
 exports	src/preload/api/humble.ts	Humble.humbleStartLogin
 exports	src/preload/api/humble.ts	Humble.humbleStopLogin

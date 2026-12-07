@@ -1,0 +1,34 @@
+# Orchestrator notes — batch 261129-cn0
+
+- **Selection:** the 8 oldest pending todos with `ready: code` and `platform: any` or `windows` (by `created:`). The run was on a Windows host.
+  - Older `ready: code` todos for linux or macos were skipped, for example `2026-11-22-umu-cached-null-refetched-every-call`.
+- **Isolation:** `workflow.use_worktrees=false`, so `ISOLATION=none`. The executors ran inline on `main`, one at a time, and there was no merge step.
+- **Execution order:** cn1, cn2, cn3, cn6, cn4, cn5, cn7, cn8.
+  - Declared dependencies: cn5 → cn4, which share the overlay reader and `knownFixOverlay.cases.ts`.
+  - cn8 → cn3, which share gamelib-launch `golden/builders/deltas.json` and the known-fix reader.
+  - cn7 → cn6. The planner assumed both would edit GOG `library.ts`. cn6 turned out renderer-only, so the edge only fixed the order.
+- **The defect was still live in all 8.**
+  - 6 of them were in Rust code that replaced deleted TS: cn1, cn2, cn3, cn4, cn5, cn8.
+  - cn6 and cn7 were in TS that is still live.
+- **Cross-item adjustments:**
+  - cn6 removed the renderer's GOG and Amazon backend re-request, which undid cn7's premise for Task 2.
+  - cn7 kept a backend shared in-flight refresh anyway: `init()`, the sidecar `refreshLibrary` and `getInstallInfo` can still overlap. It did not reintroduce a renderer re-request.
+- **Decision differing from the todo (cn8):** a number or boolean `envVariables` value is kept as its `String()` text, not dropped. The prepare_wine golden pins `ORACLE_COUNT: 3` arriving as `"3"` (WR-06). Null, list and object values and non-object shapes are dropped with a warning.
+- **Follow-up todos filed by items:**
+  - cn1 filed `2026-11-29-stem-less-shortcut-files-written-before-261129-cn1-are-never-removed`.
+  - cn2 filed `2026-11-29-known-fix-readers-refuse-a-file-name-that-merely-starts-with-two-dots`.
+- **Coordinator check:** cn4 reported two Windows jest failures that it had not run on the pre-edit tree.
+  - The tests are `steamclientLayerNotice` "agrees with the wave-1 staging helpers" (backslash path) and `steamclientLayerInstall` "downloads, signs off, installs and reports ok" (dir mode).
+  - The coordinator re-ran both with `knownFixTwins.ts` at the base `a7e154d0a`. Both still fail, so they were already failing and are Windows-only.
+- **Owed to CI or live checks, not observed here:**
+  - The unix-only Rust replays:
+    - `every_fetcher_golden_replays` (cn2)
+    - the POSIX `golden_reader` legs (cn3)
+    - `every_install_golden_replays` (cn4, cn5)
+    - `golden_launch` prepare_wine (cn8)
+  - The ubuntu jest legs. Notably `knownFixTwins.vectors.test.ts`, which is skipped on win32 (cn3, cn4, cn5), and cache NON-VACUITY (cn7).
+  - Live: the GOG reconnect log after an offline version-change launch (cn6).
+  - Live: an online launch after a version change with both GOG cache files filled (cn7).
+- **Housekeeping:**
+  - `quick-batch complete` writes the full task text into the STATE row. Each row was shortened to one line by hand, and its commit is each item's final (todo-close) commit.
+  - The Quick Tasks table already held about 100 rows against its "newest 20" rule before this batch, and was not archived here.

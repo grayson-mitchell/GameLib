@@ -70,7 +70,7 @@
  */
 import { chmodSync, lstatSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 /**
  * The eight home/config/state variables, as a readonly tuple.
@@ -166,7 +166,8 @@ function inheritedRunRootIsUsable(candidate: string, tmpRoot: string): boolean {
   // Containment by path arithmetic, never a `.startsWith()` string prefix --
   // that is unsound for siblings sharing a prefix (`/tmp/foo` vs `/tmp/foobar`).
   const rel = relative(tmpRoot, resolve(candidate))
-  if (rel.length === 0 || rel.startsWith('..') || isAbsolute(rel)) return false
+  if (rel.length === 0 || rel.split(sep)[0] === '..' || isAbsolute(rel))
+    return false
   if (rel.includes('/') || rel.includes('\\')) return false
   if (!rel.startsWith('gamelib-jest-run-')) return false
 

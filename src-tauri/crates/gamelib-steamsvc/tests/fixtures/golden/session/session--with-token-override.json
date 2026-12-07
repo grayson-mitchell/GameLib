@@ -1,0 +1,104 @@
+{
+  "family": "session",
+  "case": "session--with-token-override",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "acquireAuthenticatedWithToken",
+      "input": {
+        "reason": "login"
+      },
+      "result": {
+        "ok": true,
+        "steamId": "76561190000000001",
+        "licenses": [
+          {
+            "package_id": 10
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steamcm_session_acquire",
+          "args": [
+            {
+              "refreshToken": "fake-refresh-token-0002",
+              "reason": "login",
+              "logonId": 0
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true,
+            "leaseId": 1,
+            "steamId": "76561190000000001"
+          }
+        },
+        {
+          "channel": "steamcm_licenses",
+          "args": [
+            {
+              "leaseId": 1
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true,
+            "result": [
+              {
+                "package_id": 10
+              }
+            ]
+          }
+        }
+      ],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [
+        {
+          "call": "applySignInVerdict",
+          "args": [
+            "steam",
+            "healthy",
+            0,
+            "unchanged"
+          ]
+        }
+      ],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "release",
+      "input": {},
+      "result": {
+        "released": true
+      },
+      "rust": [
+        {
+          "channel": "steamcm_session_release",
+          "args": [
+            {
+              "leaseId": 1
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true
+          }
+        }
+      ],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

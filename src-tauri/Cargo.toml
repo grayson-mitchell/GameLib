@@ -51,6 +51,21 @@ gamelib-safety = { path = "crates/gamelib-safety" }
 gamelib-steamfiles = { path = "crates/gamelib-steamfiles" }
 # Phase 80: Tauri-free install/uninstall/running poll state machines behind the steampoll_* arms.
 gamelib-steampoll = { path = "crates/gamelib-steampoll" }
+# Phase 89: Tauri-free Steam library state owner. Depends on gamelib-steampoll, gamelib-store, gamelib-info
+# and gamelib-core; the shell is the only crate that depends on it.
+gamelib-steamlib = { path = "crates/gamelib-steamlib" }
+# Phase 90: Tauri-free Steam services (token source, trigger, probe, configure/session, sign-in, redeem,
+# Refresh, client setup). Sits above gamelib-steamcm and gamelib-steamlib; the shell is the only crate
+# that depends on it.
+gamelib-steamsvc = { path = "crates/gamelib-steamsvc" }
+# Phase 90.1: Tauri-free Steam install, update, uninstall, verify and depot orchestration. Sits above
+# gamelib-steamsvc, gamelib-steamcm, gamelib-depot, gamelib-steamlib and gamelib-steampoll; the shell is
+# the only crate that depends on it.
+gamelib-steaminstall = { path = "crates/gamelib-steaminstall" }
+# Phase 90.2: Tauri-free Steam launch, stop, launch watch, direct launch, Mac Steam adoption and the route
+# verdict. Sits above gamelib-steaminstall, gamelib-launch, gamelib-steamlib, gamelib-steampoll and
+# gamelib-steamcm; the shell is the only crate that depends on it.
+gamelib-steamlaunch = { path = "crates/gamelib-steamlaunch" }
 gamelib-i18n = { path = "crates/gamelib-i18n" }
 # Phase 79: Tauri-free Rust Steam CM client (replaces steam-user / steam-session).
 gamelib-steamcm = { path = "crates/gamelib-steamcm" }
@@ -88,7 +103,14 @@ tauri-plugin-dialog = "2"
 # plugin remaps a dismissal to the second button's label before any of its APIs return. No
 # default features: the backend features (`gtk3`, `common-controls-v6`) arrive by unification
 # from `tauri-plugin-dialog`, so this adds no crate and no feature to the build.
-rfd = { version = "0.16", default-features = false }
+#
+# Quick 261204-djh floors rfd at 0.16.1, the patch release whose GTK3 backend passes the message
+# description through a `"%s"` format. 0.16.0, and 0.17.0 to 0.17.2, read it as the printf format,
+# so a `%` in a game title, wine name or error read a missing argument; 0.18.0 has the fix.
+# `cargoFeatures.test.ts` fails if Cargo.lock resolves rfd to a release without it, for example
+# through a tauri-plugin-dialog 2.8.x upgrade (`rfd ^0.17`). Message text is therefore never
+# percent-escaped before rfd.
+rfd = { version = "0.16.1", default-features = false }
 tauri-plugin-notification = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -476,6 +498,11 @@ windows = "0.61"
 gamelib-testutil = { path = "crates/gamelib-testutil" }
 # Phase 91 (91-19): the legendary shell tests drive the scripted runner and the committed golden seeds.
 gamelib-legendary = { path = "crates/gamelib-legendary", features = ["testing"] }
+# The steampoll facade's `reset_for_test`: the shell's own poll-install tests take turns over its one slot.
+gamelib-steampoll = { path = "crates/gamelib-steampoll", features = ["testing"] }
+# 94-28: the shell test of the unregistered Humble handlers replays a recorded sync through the crate's
+# `Replay` and `ActionReplay`, which sit behind its `testing` feature.
+gamelib-humble = { path = "crates/gamelib-humble", features = ["testing"] }
 
 # Restriction lints denied outright: both were at 0 hits on 2026-11-07 (quick 261107-8yq).
 # Everything else is held by meta/clippyRatchet.cjs rather than denied, so the warn-only baseline
@@ -502,6 +529,10 @@ members = [
   "crates/gamelib-steamcm-cli",
   "crates/gamelib-steampoll",
   "crates/gamelib-steampoll-cli",
+  "crates/gamelib-steamlib",
+  "crates/gamelib-steamsvc",
+  "crates/gamelib-steaminstall",
+  "crates/gamelib-steamlaunch",
   "crates/gamelib-i18n",
   "crates/gamelib-safety",
   "crates/gamelib-testutil",

@@ -59,7 +59,9 @@ import { renderableActiveFilters } from './components/FilterChipRow/chipLabels'
 import FilterZeroResult from './components/FilterZeroResult'
 import { openInstallGameModal } from 'frontend/state/InstallGameModal'
 import { Tier2PortalContext } from 'frontend/components/UI/NavShell/Tier2PortalContext'
-import { configStore, steamConfigStore } from 'frontend/helpers/stores'
+import { configStore } from 'frontend/helpers/stores'
+import { collectSignInInputs } from 'frontend/helpers/signInInputs'
+import useAuthState from 'frontend/state/authState'
 import {
   defaultDirectionFor,
   readLibrarySortPrefs,
@@ -128,6 +130,7 @@ export default React.memo(function Library(): JSX.Element {
   const gog = useGogAccount()
   const amazon = useAmazonAccount()
   const steam = useSteamAccount()
+  const signInProbeOutcomes = useAuthState((s) => s.signInProbeOutcomes)
   const favouriteGames = useFavouriteGames()
   const customCategories = useCustomCategories()
   const hiddenGames = useHiddenGames()
@@ -1156,14 +1159,15 @@ export default React.memo(function Library(): JSX.Element {
     steamLoggedIn: Boolean(steam?.username),
     steamSyncStatus,
     steamLibraryCount: steam?.library?.length ?? 0,
-    // Read straight from the store, exactly as the Manage Accounts tile does
-    // (`Login/index.tsx`): the backend latches this during the same refresh
-    // that just failed, so a value captured earlier in React state would be a
-    // frame behind. Already allow-listed at storePolicy.ts (260822-vov), so
-    // both this read and the STORE_CHANGED_CHANNEL push carry it.
-    steamCredentialsMissing: Boolean(
-      steamConfigStore.get_nodefault('credentialsMissing')
-    )
+    // Read through `collectSignInInputs`, the only renderer reader of the flag
+    // keys, at render time. The Library redraws when the flag lands because
+    // the auth store re-publishes the outcome map it subscribes to (quick
+    // 261203-qar), so the general sync-failed notice hides on the same redraw
+    // that shows the expired sign-in row.
+    steamCredentialsMissing: collectSignInInputs(
+      { steamUsername: steam?.username },
+      signInProbeOutcomes
+    ).steam.expiredFlag
   })
 
   if (!epic && !gog && !amazon) {

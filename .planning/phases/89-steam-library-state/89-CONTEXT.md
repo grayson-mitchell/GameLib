@@ -72,7 +72,8 @@ metadata fetch path and its limiter (D-05, Phase 90); the bridge (95–97).
 - **D-07:** **A-WR-01 and A-WR-02 are verified, then closed.** Both were fixed after the re-review
   was written: `c4a444479` (other manifests' installdir reduced to the top-level folder; test in
   `gamelib-steampoll/tests/acf_copies_security.rs`) and `4a4100057` (running poll registered
-  inside `start()`'s state lock; 8-thread barrier test in `tests/install_loop.rs`). The TS bottle
+  inside `start()`'s state lock; pinned by `start_racing_stop_on_other_threads_never_orphans_a_poller`
+  in `tests/running.rs` (corrected 2026-11-28 by 89-02)). The TS bottle
   path is guarded by C/EXTRA-01 (`gameUninstall.ts` refuses a nested installdir). Research checks
   each fix against the review's full case list: `Studio/GameB`, `Studio/`, `.\Studio`, the
   Windows `Studio.`/`Studio ` forms, and the start/stop interleave. Any missing case is added as a
@@ -160,6 +161,41 @@ metadata fetch path and its limiter (D-05, Phase 90); the bridge (95–97).
 - **D-25:** v0.11 rules: the live gate is authored before coding, goldens are recorded from TS
   before porting, and the phase's last plan leaves no TS or registrations for any ported module
   except the D-01 mirror and its scheduled shims.
+
+### Research amendments (operator, 2026-11-28)
+Research (`89-RESEARCH.md`) found four places where the code contradicts a decision above. The
+operator chose these, and each one supersedes the cited decision where they differ.
+- **D-26 (amends D-03):** **Rust owns the flags and TS keeps the join handles.** Rust owns the
+  native-in-flight and aborted flags and `bridgeFailedThisSession`, fed by an order-insensitive
+  token shim that replaces `MirroredInFlightMap`'s serialised push (the TS push
+  `steampoll_native_in_flight` is still deleted). `nativeInstallsInFlight`,
+  `bridgeLaunchesInFlight` and `bridgeLaunchBottles` stay TS as Promise join-handle tables, because
+  they are compared by identity and need a synchronous check-then-register. Each is a schedule-test
+  row: `nativeInstallsInFlight` is deleted in 90 and the two bridge tables in 96.
+- **D-27 (amends SC2 / D-08):** **Two ack-less one-way frames survive.** The handler file, the
+  `steamPollStateEvent` channel and all outbox/ack/seq code are deleted. `steamAdoptionState` and
+  `steamMacArchVerdict` survive as one-way frames with no ack, retry or outbox. Their TS listeners
+  are schedule-test rows deleted in 90.
+- **D-28 (amends D-04 / D-06 / D-24):** **Two mirror rows are rescheduled.** The `steam_metadata`
+  TS mirror moves from 89 to 97, because its sync read-modify-write consumers (`bridgeVerdict.ts`)
+  cannot be shimmed. The `macArchStore` mirror moves from 89 to 92, because it has no Steam
+  consumer (only GOG/Legendary through `recovery.ts`). For Steam, Rust writes the entry's mac-arch
+  field and does not write `macArchStore`. `steam_library` and `steam_sync` are still deleted in 89.
+  `82-STATE-OWNERSHIP.md` and `storeMirrorSchedule.test.ts` are amended together.
+- **D-29 (scopes D-11):** **Only Rust poll statuses use the run ledger in 89.** The run-token
+  ledger orders the statuses that Rust emits. `steamLaunchWatch` and the other TS `gameStatusUpdate`
+  emitters keep emitting directly until 90 ports them. The ledger API must let 90 plug them in.
+- **D-30 (reads SC4, operator 2026-11-29):** **Only the event-path TS poll remnants are deleted in
+  89.** Everything that serves the event path goes in this phase. The poll-control modules
+  `library/installPolling.ts`, `library/uninstallPolling.ts` (start/stop), `library/runningPoll.ts`
+  and `pollRust/rustSteamPoll.ts` survive because their callers are Phase 90 TS. Each is a
+  schedule-test row with deleting phase 90, and the 89-21 census (89-19 before the 2026-11-29 plan split) enforces this. ROADMAP SC4 is
+  clarified to match.
+- **D-31 (reads SC1, operator 2026-11-29):** **Update badges keep the pull model.** The renderer
+  still reads `getSteamUpdateInfo` on demand (today's behavior, D-18), while the Rust owner holds the
+  update-state cache with no TS owner. Library, install and session changes are pushed live through
+  `pushGameToLibrary`/`gameStatusUpdate`. No renderer push is added for badges. ROADMAP SC1 is
+  clarified to match.
 
 ### Claude's Discretion
 - The crate: a new `gamelib-steamlib` (+cli) as `82-STATE-OWNERSHIP.md` names it, or modules in

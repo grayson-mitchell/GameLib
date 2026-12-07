@@ -76,3 +76,16 @@ the user's copy supplies the copyrighted data, not the exe. The same shape cover
    launch.
 
 Next step: `/gsd-explore` on these questions, then a spike for question 1.
+
+## Resolution (2026-11-15)
+
+Explored in `/gsd-explore`. The runtime-route idea is **rejected**: neither a `nativeEngine` known-fix
+key (applied automatically) nor a per-game runtime picker. GameLib will only **hint** at source ports
+on the game page, with setup help, and the user adds the port as a sideloaded game. Decision record
+and port survey: `.planning/notes/native-engine-ports-hint-only.md`. Build task:
+`.planning/todos/pending/2026-11-15-native-port-hint-catalogue-and-game-page-block.md`.
+
+Open question 1 answered by spike 086 (VALIDATED): fallout1-ce plays the intro smoothly on this Mac,
+and the Wine exe's save loads in CE. Questions 2–4 lapse with the hint-only decision; 5 is answered
+forward only (Wine → CE); 6 is answered (user's choice, via sideload; no Steam playtime or
+achievements).

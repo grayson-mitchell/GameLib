@@ -1,0 +1,56 @@
+[package]
+name = "gamelib-steaminstall"
+version = "0.1.0"
+edition = "2021"
+# Exception to the README rule (1.77.2), same as gamelib-steamcm and gamelib-steamsvc: it depends on
+# gamelib-steamcm, whose steam-vent needs 1.88 and edition-2024 deps (Phase 79-01), and on gamelib-depot
+# (aes 0.9 needs 1.89).
+rust-version = "1.89"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# Tauri-free Steam install, update, uninstall, verify and depot orchestration (Phase 90.1, STM-02). No
+# shell framework, no OS secret-store crate, no environment reads: the frontend emitter, the URL opener,
+# the helper runner, the prompt-ack document and the install paths are ports the shell implements.
+# Nothing depends on this crate except the shell. It calls the 89 owner (`gamelib-steamlib`), the CM
+# client (`gamelib-steamcm`, through `asyncapi::call_blocking`), the services (`gamelib-steamsvc`), the
+# depot crate (`gamelib-depot`) and the poll crate (`gamelib-steampoll`), and never the reverse (D-17).
+gamelib-steamsvc = { path = "../gamelib-steamsvc" }
+gamelib-steamcm = { path = "../gamelib-steamcm" }
+gamelib-depot = { path = "../gamelib-depot" }
+gamelib-steamlib = { path = "../gamelib-steamlib" }
+gamelib-steampoll = { path = "../gamelib-steampoll" }
+gamelib-steamfiles = { path = "../gamelib-steamfiles" }
+gamelib-safety = { path = "../gamelib-safety" }
+gamelib-i18n = { path = "../gamelib-i18n" }
+gamelib-core = { path = "../gamelib-core" }
+gamelib-store = { path = "../gamelib-store" }
+# The steamcm features this crate needs; it opens no socket and spawns no runtime task of its own.
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Diagnostics through the `log` facade, which the shell bridges into gamelib.log. Names a reason or a
+# refusal only, never a key, token, request code or CDN URL (T-28-04).
+log = "0.4"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["test-util", "macros", "rt-multi-thread", "net", "io-util"] }
+# The codec crates gamelib-depot's test support uses, at exactly the versions and features
+# gamelib-depot/Cargo.toml pins, so the host replay (90.1-10) can include
+# `gamelib-depot/tests/support/{fake_cdn,fake_host,fixture_builder,encode}.rs` by `#[path]` without
+# editing this manifest.
+aes = "0.9"
+cbc = "0.2"
+sha1 = "0.11"
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+zstd = "0.14"
+prost = "0.14"
+xz2 = { version = "0.1", features = ["static"] }
+
+[lints.clippy]
+dbg_macro = "deny"
+todo = "deny"

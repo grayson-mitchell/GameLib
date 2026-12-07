@@ -1,0 +1,40 @@
+{
+  "family": "errors",
+  "case": "errors--classify-disk-full-wins-over-traversal",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "ENOSPC during path traversal check"
+      },
+      "result": {
+        "key": "steam.download.error.diskFull",
+        "default": "Out of disk space.",
+        "params": null,
+        "rendered": "steam.download.error.diskFull",
+        "action": "none",
+        "classifiedKey": "steam.download.error.diskFull",
+        "message": "steam.download.error.diskFull"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

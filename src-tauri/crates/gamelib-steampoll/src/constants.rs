@@ -32,8 +32,6 @@ pub const RUNNING_POLL_INTERVAL_MS: u64 = 5000;
 pub const RUNNING_DRAIN_MS: u64 = 20_000;
 /// ACF StateFlags bit 4: FullyInstalled.
 pub const STATE_FLAG_FULLY_INSTALLED: u32 = 0x4;
-/// How long a state event waits for the sidecar's ack before it counts as not acked (D-05).
-pub const ACK_TIMEOUT_MS: u64 = 5000;
 
 /// Adoption-watch tick (ms, Phase 81 D-07). A slow cadence: adoption evidence changes on the
 /// scale of a Steam restart or sign-in, and each tick costs a process probe and a small file read.

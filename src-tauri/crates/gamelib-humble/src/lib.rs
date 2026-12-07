@@ -8,6 +8,8 @@
 //!
 //! This crate depends on neither `gamelib-shortcuts` nor `tauri`; `cargo tree` proves it (94-02).
 
+pub mod action;
+pub mod adapter;
 pub mod app_id_resolver;
 pub mod classify;
 pub mod ctx;
@@ -16,9 +18,12 @@ pub mod expiration_alerts;
 pub mod http;
 pub mod js_date;
 pub mod js_value;
+pub mod library;
 pub mod secrets;
 pub mod stores;
+pub mod sync_fence;
 pub mod title_match;
+pub mod user;
 pub mod user_agent;
 
 use ctx::HumbleCtx;
@@ -31,7 +36,31 @@ use std::task::{Context, Poll};
 use tokio::runtime::{Builder, Handle, Runtime};
 
 /// Ops reachable from the shell. Keep sorted; each plan adds its own.
-pub const OPS: &[&str] = &["humble_get_gifted_at", "humble_get_ownership_overrides"];
+pub const OPS: &[&str] = &[
+    "humble_check_health",
+    "humble_clear_ownership_override",
+    "humble_disconnect",
+    "humble_get_claim_annotations",
+    "humble_get_gifted_at",
+    "humble_get_keys",
+    "humble_get_ownership_overrides",
+    "humble_get_revealed_key_value",
+    "humble_get_sync_state",
+    "humble_get_user_info",
+    "humble_is_logged_in",
+    "humble_login_navigated",
+    "humble_mark_redeemed",
+    "humble_recompute_ownership",
+    "humble_reconnect",
+    "humble_record_gift_link_opened",
+    "humble_reveal_key",
+    "humble_set_ownership_override",
+    "humble_sign_in_probe",
+    "humble_start_login",
+    "humble_stop_login",
+    "humble_sync",
+    "humble_undo_redeemed",
+];
 
 /// Ops that exist only in this crate's own unit tests, to pin the dispatch contract. Never part of
 /// a release [`OPS`].
@@ -78,7 +107,139 @@ async fn route(op: &str, args: &[Value], ctx: &HumbleCtx) -> Result<Value, Strin
             no_args(op, args)?;
             Ok(map_value(stores::ownership_overrides(ctx)))
         }
+        "humble_get_keys" => {
+            no_args(op, args)?;
+            Ok(library::keys::get_keys(ctx))
+        }
+        "humble_get_sync_state" => {
+            no_args(op, args)?;
+            Ok(library::keys::get_sync_state(ctx))
+        }
+        "humble_recompute_ownership" => {
+            no_args(op, args)?;
+            library::ownership::recompute_ownership(ctx)
+                .map(|()| Value::Null)
+                .map_err(|e| write_failed(op, &e))
+        }
+        "humble_get_claim_annotations" => {
+            no_args(op, args)?;
+            Ok(library::annotations::get_claim_annotations(ctx))
+        }
+        "humble_mark_redeemed" => {
+            let key: KeyArgs = decode(op, args)?;
+            library::redeemed::mark_redeemed(ctx, &key.gamekey, &key.machine_name)
+                .map(library::redeemed::RedeemOutcome::to_value)
+                .map_err(|e| write_failed(op, &e))
+        }
+        "humble_undo_redeemed" => {
+            let key: KeyArgs = decode(op, args)?;
+            library::redeemed::undo_redeemed(ctx, &key.gamekey, &key.machine_name)
+                .map(|()| Value::Null)
+                .map_err(|e| write_failed(op, &e))
+        }
+        "humble_set_ownership_override" => {
+            let key: MachineArgs = decode(op, args)?;
+            library::overrides::set_ownership_override(ctx, &key.machine_name)
+                .map(|_| Value::Null)
+                .map_err(|e| write_failed(op, &e))
+        }
+        "humble_clear_ownership_override" => {
+            let key: MachineArgs = decode(op, args)?;
+            library::overrides::clear_ownership_override(ctx, &key.machine_name)
+                .map(|()| Value::Null)
+                .map_err(|e| write_failed(op, &e))
+        }
+        "humble_record_gift_link_opened" => {
+            let key: MachineArgs = decode(op, args)?;
+            library::gift::record_gift_link_opened(ctx, &key.machine_name)
+                .map(|_| Value::Null)
+                .map_err(|e| write_failed(op, &e))
+        }
+        "humble_reveal_key" => {
+            let key: KeyArgs = decode(op, args)?;
+            Ok(
+                library::reveal::reveal_key(ctx, &key.gamekey, &key.machine_name)
+                    .await
+                    .to_value(),
+            )
+        }
+        "humble_get_revealed_key_value" => {
+            // C4: the one op that returns a stored key value, and only on this explicit read.
+            let key: KeyArgs = decode(op, args)?;
+            Ok(
+                library::reveal::get_revealed_key_value(ctx, &key.gamekey, &key.machine_name)
+                    .map_or(Value::Null, Value::String),
+            )
+        }
+        "humble_start_login" => {
+            no_args(op, args)?;
+            Ok(user::login::start_login(ctx).await.to_value())
+        }
+        "humble_reconnect" => {
+            no_args(op, args)?;
+            Ok(user::login::reconnect(ctx).await.to_value())
+        }
+        "humble_stop_login" => {
+            no_args(op, args)?;
+            user::login::stop_login(ctx);
+            Ok(Value::Null)
+        }
+        "humble_login_navigated" => {
+            no_args(op, args)?;
+            user::login::notify_login_navigated(ctx);
+            Ok(Value::Null)
+        }
+        "humble_disconnect" => {
+            no_args(op, args)?;
+            user::disconnect::disconnect(ctx).await;
+            Ok(Value::Null)
+        }
+        "humble_is_logged_in" => {
+            no_args(op, args)?;
+            Ok(Value::Bool(user::probe::is_logged_in(ctx)))
+        }
+        "humble_get_user_info" => {
+            no_args(op, args)?;
+            Ok(user::probe::get_user_details(ctx))
+        }
+        "humble_check_health" => {
+            no_args(op, args)?;
+            Ok(Value::String(
+                user::probe::check_health_and_flag_expiry(ctx)
+                    .await
+                    .word()
+                    .to_string(),
+            ))
+        }
+        "humble_sign_in_probe" => {
+            let trigger: TriggerArgs = decode(op, args)?;
+            let trigger = user::probe::ProbeTrigger::parse(&trigger.trigger)
+                .ok_or_else(|| format!("{op}:bad-args"))?;
+            Ok(user::sign_in::sign_in_probe(ctx, trigger).await.to_value())
+        }
+        "humble_sync" => {
+            no_args(op, args)?;
+            let outcome = library::sync::sync(ctx).await;
+            if let Some(pass) = outcome.app_id_pass {
+                spawn_app_id_pass(ctx, pass);
+            }
+            Ok(serde_json::json!({ "status": outcome.status.word() }))
+        }
         _ => Err(format!("unknown op: {op}")),
+    }
+}
+
+/// Runs the Steam app-id pass a sync started, in the background on the crate's own runtime: the sync's
+/// reply does not wait for it (it must not hold the renderer's sync spinner). The pass holds its own
+/// shutdown registrant from the moment the sync started it.
+pub fn spawn_app_id_pass(ctx: &HumbleCtx, pass: library::sync::AppIdPass) {
+    let ctx = ctx.clone();
+    match runtime() {
+        Ok(runtime) => {
+            runtime.spawn(async move { library::sync::run_app_id_pass(&ctx, pass).await });
+        }
+        // No runtime to run on: the pass is dropped, which frees its slot and its registrant.
+        Err(_) => drop(pass),
     }
 }
 
@@ -96,14 +257,243 @@ fn map_value(map: std::collections::BTreeMap<String, Value>) -> Value {
     Value::Object(map.into_iter().collect())
 }
 
+/// A store write that did not happen, as the fixed word an op answers with (never a path or a value).
+fn write_failed(op: &str, error: &stores::WriteError) -> String {
+    format!(
+        "{op}:{}",
+        match error {
+            stores::WriteError::Unavailable(_) => "store-unavailable",
+            stores::WriteError::Unreadable(_) => "store-unreadable",
+            stores::WriteError::Io(_) => "store-write-failed",
+        }
+    )
+}
+
+/// The key identity the claim ops take: `{ gamekey, machineName }`. The reveal op takes the same shape.
+#[derive(Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct KeyArgs {
+    pub gamekey: String,
+    pub machine_name: String,
+}
+
+/// The trigger the sign-in probe op takes: `{ trigger }`, one of the two labels
+/// ([`user::probe::ProbeTrigger`]). The sidecar's pass sends `boot-probe`.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TriggerArgs {
+    trigger: String,
+}
+
+/// The machine name the override and gift-link ops take: `{ machineName }`. (The TypeScript handlers took
+/// the bare string; the one-commit switch wraps it.)
+#[derive(Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct MachineArgs {
+    pub machine_name: String,
+}
+
 /// The one object argument of an op, decoded strictly (the arg structs deny unknown fields). The
 /// error is a fixed `<op>:bad-args`: a renderer or sidecar string never reaches it.
-#[allow(dead_code)]
 fn decode<T: serde::de::DeserializeOwned>(op: &str, args: &[Value]) -> Result<T, String> {
     let [arg] = args else {
         return Err(format!("{op}:bad-args"));
     };
     serde_json::from_value(arg.clone()).map_err(|_| format!("{op}:bad-args"))
+}
+
+/// The longest id the renderer's schemas accept (`nonEmptyString(256)` in `humble.ts` and `humbleLogin.ts`),
+/// counted in UTF-16 units as zod counts a string.
+pub const ID_MAX_UNITS: usize = 256;
+
+/// Why a renderer argument was refused: the JSON path and the zod-vocabulary code, fixed literals only.
+/// The renderer's value is never part of it (T-94-55).
+pub type ArgRejection = (&'static str, &'static str);
+
+/// The argument tuple a renderer channel carries (D-16: the Rust decode is the schema).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RendererArgs {
+    /// `z.tuple([])`.
+    None,
+    /// `z.tuple([machineName])`: one bare string, 1 to [`ID_MAX_UNITS`] units. The op takes
+    /// [`MachineArgs`], so the decode wraps it.
+    MachineName,
+    /// `z.tuple([z.strictObject({ gamekey, machineName })])`, both 1 to [`ID_MAX_UNITS`] units. The op
+    /// takes [`KeyArgs`], the same object.
+    KeyIdentity,
+}
+
+/// One Humble channel the renderer reaches: its name, the op that answers it, the tuple it carries and
+/// whether it is a fire-and-forget send.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RendererChannel {
+    pub channel: &'static str,
+    pub op: &'static str,
+    pub args: RendererArgs,
+    pub send: bool,
+}
+
+const fn channel(
+    channel: &'static str,
+    op: &'static str,
+    args: RendererArgs,
+    send: bool,
+) -> RendererChannel {
+    RendererChannel {
+        channel,
+        op,
+        args,
+        send,
+    }
+}
+
+/// Every Humble renderer channel the shell serves natively since the switch (94-29, the `humble` slice of
+/// `nativeChannels.json`), with the op behind it. `humbleGetGiftedAt` and `humbleGetOwnershipOverrides` are not here: they are
+/// native already (94-13). The dev-only `humbleRunValidation` has no Rust op and no channel (D-28).
+pub const RENDERER_CHANNELS: &[RendererChannel] = &[
+    channel(
+        "humbleCheckHealth",
+        "humble_check_health",
+        RendererArgs::None,
+        false,
+    ),
+    channel(
+        "humbleClearOwnershipOverride",
+        "humble_clear_ownership_override",
+        RendererArgs::MachineName,
+        false,
+    ),
+    channel(
+        "humbleDisconnect",
+        "humble_disconnect",
+        RendererArgs::None,
+        true,
+    ),
+    channel(
+        "humbleGetClaimAnnotations",
+        "humble_get_claim_annotations",
+        RendererArgs::None,
+        false,
+    ),
+    channel(
+        "humbleGetKeys",
+        "humble_get_keys",
+        RendererArgs::None,
+        false,
+    ),
+    channel(
+        "humbleGetRevealedKeyValue",
+        "humble_get_revealed_key_value",
+        RendererArgs::KeyIdentity,
+        false,
+    ),
+    channel(
+        "humbleGetSyncState",
+        "humble_get_sync_state",
+        RendererArgs::None,
+        false,
+    ),
+    channel(
+        "humbleGetUserInfo",
+        "humble_get_user_info",
+        RendererArgs::None,
+        false,
+    ),
+    channel(
+        "humbleMarkRedeemed",
+        "humble_mark_redeemed",
+        RendererArgs::KeyIdentity,
+        false,
+    ),
+    channel(
+        "humbleReconnect",
+        "humble_reconnect",
+        RendererArgs::None,
+        false,
+    ),
+    channel(
+        "humbleRecordGiftLinkOpened",
+        "humble_record_gift_link_opened",
+        RendererArgs::MachineName,
+        false,
+    ),
+    channel(
+        "humbleRevealKey",
+        "humble_reveal_key",
+        RendererArgs::KeyIdentity,
+        false,
+    ),
+    channel(
+        "humbleSetOwnershipOverride",
+        "humble_set_ownership_override",
+        RendererArgs::MachineName,
+        false,
+    ),
+    channel(
+        "humbleStartLogin",
+        "humble_start_login",
+        RendererArgs::None,
+        false,
+    ),
+    channel(
+        "humbleStopLogin",
+        "humble_stop_login",
+        RendererArgs::None,
+        true,
+    ),
+    channel("humbleSync", "humble_sync", RendererArgs::None, false),
+    channel(
+        "humbleUndoRedeemed",
+        "humble_undo_redeemed",
+        RendererArgs::KeyIdentity,
+        false,
+    ),
+];
+
+/// The channel named `name`, or `None` for any other text.
+pub fn renderer_channel(name: &str) -> Option<&'static RendererChannel> {
+    RENDERER_CHANNELS.iter().find(|c| c.channel == name)
+}
+
+/// One id string as the schema reads it: a string of 1 to [`ID_MAX_UNITS`] UTF-16 units.
+fn id_string<'a>(value: Option<&'a Value>, path: &'static str) -> Result<&'a str, ArgRejection> {
+    let Some(Value::String(text)) = value else {
+        return Err((path, "invalid_type"));
+    };
+    match text.encode_utf16().count() {
+        0 => Err((path, "too_small")),
+        n if n > ID_MAX_UNITS => Err((path, "too_big")),
+        _ => Ok(text),
+    }
+}
+
+impl RendererArgs {
+    /// Decodes the renderer's argument list the way the zod tuple does and returns the argument list
+    /// the op takes. A bare machine name is wrapped as `{ machineName }`; a key identity is rebuilt from
+    /// its two decoded strings. The rejection is a fixed path and code, never the value.
+    pub fn decode(self, args: &[Value]) -> Result<Vec<Value>, ArgRejection> {
+        match (self, args) {
+            (RendererArgs::None, []) => Ok(Vec::new()),
+            (RendererArgs::None, _) => Err(("(args)", "too_big")),
+            (_, []) => Err(("(args)", "too_small")),
+            (_, [_, _, ..]) => Err(("(args)", "too_big")),
+            (RendererArgs::MachineName, [one]) => {
+                let machine_name = id_string(Some(one), "0")?;
+                Ok(vec![serde_json::json!({ "machineName": machine_name })])
+            }
+            (RendererArgs::KeyIdentity, [Value::Object(map)]) => {
+                if map.keys().any(|k| k != "gamekey" && k != "machineName") {
+                    return Err(("0", "unrecognized_keys"));
+                }
+                let gamekey = id_string(map.get("gamekey"), "0.gamekey")?;
+                let machine_name = id_string(map.get("machineName"), "0.machineName")?;
+                Ok(vec![
+                    serde_json::json!({ "gamekey": gamekey, "machineName": machine_name }),
+                ])
+            }
+            (RendererArgs::KeyIdentity, [_]) => Err(("0", "invalid_type")),
+        }
+    }
 }
 
 /// The op wrapper (D-20): `work` runs holding a `Shutdown` registrant for exactly its lifetime and
@@ -312,6 +702,61 @@ mod tests {
         assert_eq!(
             dispatch(op, &[json!({ "n": 1, "extra": "secret-text" })], &ctx).await,
             want
+        );
+    }
+
+    #[tokio::test]
+    async fn the_user_ops_refuse_arguments_they_do_not_take_and_never_echo_them() {
+        let ctx = ctx(Shutdown::new());
+        for op in [
+            "humble_start_login",
+            "humble_reconnect",
+            "humble_stop_login",
+            "humble_login_navigated",
+            "humble_disconnect",
+            "humble_is_logged_in",
+            "humble_get_user_info",
+            "humble_check_health",
+        ] {
+            assert_eq!(
+                dispatch(op, &[json!("secret-text")], &ctx).await,
+                Err(format!("{op}:bad-args")),
+                "{op}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn the_sign_in_probe_takes_one_of_the_two_triggers() {
+        let ctx = ctx(Shutdown::new());
+        let op = "humble_sign_in_probe";
+        let bad = Err(format!("{op}:bad-args"));
+        assert_eq!(dispatch(op, &[], &ctx).await, bad);
+        assert_eq!(
+            dispatch(op, &[json!({ "trigger": "secret-text" })], &ctx).await,
+            bad
+        );
+        assert_eq!(
+            dispatch(op, &[json!({ "trigger": "boot-probe", "x": 1 })], &ctx).await,
+            bad
+        );
+        // A fresh profile has no session: unknown, and the verdict applies nothing.
+        assert_eq!(
+            dispatch(op, &[json!({ "trigger": "boot-probe" })], &ctx).await,
+            Ok(json!({ "outcome": "unknown", "applied": true }))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_fresh_profile_is_signed_out_with_no_details() {
+        let ctx = ctx(Shutdown::new());
+        assert_eq!(
+            dispatch("humble_is_logged_in", &[], &ctx).await,
+            Ok(json!(false))
+        );
+        assert_eq!(
+            dispatch("humble_get_user_info", &[], &ctx).await,
+            Ok(Value::Null)
         );
     }
 

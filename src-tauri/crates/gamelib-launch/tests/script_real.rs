@@ -2,7 +2,7 @@
 //! executable script is the program itself (empty argv, no shell), starts in the install folder with the
 //! `HEROIC_GAME_*` block under the host environment, a non-zero exit still answers `true`, the output reaches
 //! the game's log only with verbose logs on, a script that left a background process holding the pipes resolves
-//! on its exit, and a script that cannot start answers an error.
+//! on its exit, a script that cannot start answers an error, and an absolute path that names no file answers `SCRIPT_MISSING`.
 //!
 //! The child runs through `SpecProcRunner` (a `SpawnClass::Helper` tokio child) on a fresh `FakeHome`
 //! environment, never the real profile (the app's real-profile arm is the host env the shell passes). Unix
@@ -20,7 +20,9 @@ use common::*;
 use gamelib_engine::ctx::Platform;
 use gamelib_engine::testing::RecordingLog;
 use gamelib_launch::runner::call_runner::RunnerHost;
-use gamelib_launch::runner::script::{run_script_for_game, ScriptRunArgs, ScriptStage};
+use gamelib_launch::runner::script::{
+    run_script_for_game, ScriptRunArgs, ScriptStage, SCRIPT_MISSING,
+};
 use gamelib_launch::runner::stream::LogHandOff;
 use gamelib_log::frame::FrameTarget;
 use gamelib_proc::SpecProcRunner;
@@ -167,17 +169,40 @@ fn a_script_that_left_a_background_process_holding_the_pipes_resolves_on_its_exi
 #[test]
 fn a_script_that_cannot_start_answers_an_error_and_a_verbose_run_writes_it_to_the_game_log() {
     let s = setup();
-    let missing = s.rig.root().join("nope.sh").to_string_lossy().into_owned();
+    // It is there, but without the execute bit it cannot start: today's cannot-start path, not the missing one.
+    let path = s.rig.root().join("noexec.sh");
+    std::fs::write(&path, "#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
     let answer = runtime().block_on(run_script_for_game(
         &s.ctx,
-        args(missing, &s.install, true),
+        args(path.to_string_lossy().into_owned(), &s.install, true),
         &s.host,
     ));
-    let message = answer.expect_err("a missing script is an error");
+    let message = answer.expect_err("a script that cannot start is an error");
     assert!(!message.is_empty());
+    assert_ne!(message, SCRIPT_MISSING, "it exists, so it is not missing");
     let frames = lock(&s.sink.frames).clone();
     assert_eq!(frames.len(), 1);
     assert_eq!(frames[0]["rotate"], true);
     assert_eq!(frames[0]["line"]["level"], "ERROR");
+    assert!(lock(&s.sink.general).is_empty());
+}
+
+#[test]
+fn a_script_path_that_does_not_exist_answers_script_missing_and_logs_it() {
+    let s = setup();
+    let missing = s.rig.root().join("nope.sh");
+    let answer = runtime().block_on(run_script_for_game(
+        &s.ctx,
+        args(missing.to_string_lossy().into_owned(), &s.install, true),
+        &s.host,
+    ));
+    assert_eq!(answer, Err(SCRIPT_MISSING.to_string()));
+    let frames = lock(&s.sink.frames).clone();
+    assert_eq!(frames.len(), 1, "one ERROR frame: {frames:?}");
+    assert_eq!(frames[0]["line"]["level"], "ERROR");
+    let text = frames[0]["line"].to_string();
+    assert!(text.contains("launch script not found"), "{text}");
+    assert!(text.contains("nope.sh"), "{text}");
     assert!(lock(&s.sink.general).is_empty());
 }

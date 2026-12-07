@@ -33,7 +33,7 @@ use gamelib_wine::wine_cmd::{WineHost, WineInstallation};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-/// `valid_wine.json` holds 19 vectors; a later edit may raise this, never lower it.
+/// `valid_wine.json` holds 21 vectors; a later edit may raise this, never lower it.
 const VALID_FLOOR: usize = 14;
 /// `wine_env.json` holds 61 vectors; the plan asks for at least 40.
 const ENV_FLOOR: usize = 40;
@@ -401,8 +401,10 @@ fn the_documented_quirks_are_in_the_vectors_and_hold() {
             .find(|v| v["id"] == id)
             .unwrap_or_else(|| panic!("{id}"))
     };
-    // 87-08 finding 1: the Darwin major is compared to 14, so 14 passes and 13 does not.
-    assert!(replay_valid(find("toolkit-present-darwin-14")));
+    // The Darwin major is compared to 23 (Sonoma) since quick 261206-foe; the TS compared it to 14.
+    assert!(replay_valid(find("toolkit-present-darwin-23")));
+    assert!(!replay_valid(find("toolkit-present-darwin-22")));
+    assert!(!replay_valid(find("toolkit-present-darwin-14")));
     assert!(!replay_valid(find("toolkit-present-old-darwin-13")));
     // A proton wineserver is never checked; a wine's must be a non-empty, existing path.
     assert!(replay_valid(find("proton-wineserver-not-needed")));

@@ -1,0 +1,48 @@
+---
+created: 2026-12-06T09:30:00.000Z
+title: "A direct launch that exits early should offer one prompt that starts Steam and turns off Launch without Steam"
+area: steam
+files:
+  - src/frontend/state/SteamRequestNotice.ts
+  - src/frontend/components/UI/SteamEngineLaunchNotice/index.tsx
+  - src-tauri/crates/gamelib-steamlaunch/src/direct.rs
+severity: minor
+platform: any
+ready: code
+found_by: "90.2-39 live gate item 4, operator feedback 2026-12-06"
+---
+
+## Problem
+
+With "Launch without Steam" on, WazHack (264160) uses the Steam API, starts, exits after about 5.6 s and GameLib shows a
+notice: "WazHack closed right after starting without Steam, so it probably needs the Steam app. If Launch without Steam
+is on for this game, turn it off in its settings: Run > Launch without Steam." GameLib then starts Steam and the game
+runs normally. The operator's words: "Note this UX is a bit knaff... if does fail I would think there should be a
+prompt asking if you want to launch steam AND remove the setting".
+
+## Decisions (discussed 2026-12-06)
+
+Found while discussing it: GameLib does not start Steam. WazHack's own Steam API restart check relaunched it through
+Steam. `report_early_exit` (`direct.rs`) pushes the notice when the first process exits, before the early follow
+(`FollowKind::Early`, `watch.rs`, 90 s start window) knows what came next. The Stellaris `dowser` hand-off (3.3 s) gets
+the same wrong needs-Steam notice today.
+
+- **Split by what the early follow finds:**
+  - (a) The game comes back claimed by Steam (Steam relaunched it): offer only **Turn off Launch without Steam**, plus
+    decline. No relaunch: Steam is already running the game.
+  - (b) Nothing comes back: offer **Play with Steam**, which turns the setting off for this game and relaunches it with
+    `steam://rungameid/{appId}`, plus decline. It never relaunches without the click.
+  - (c) A launcher or other non-Steam successor: no prompt.
+- **Surface: a modal dialog**, not a toast with a button. The operator chose this over the notice stack.
+- **Scope: this game only.** The setting exists only per game today, and the dialog offers no global choice.
+- **Timing:** the decision moves from exit time to the follow's result. For (b), do not hold the dialog for the full
+  90 s window: show it once no successor appears within a short grace period. If a successor shows up later, close
+  the dialog or switch it to (a).
+
+## Fix (original)
+
+On a direct-launch early exit that is judged needs-Steam, show one prompt (not a notice that points at a setting) with a
+single action that starts Steam, relaunches the game and turns off Launch without Steam for that game, and a way to
+decline. Needs a UX decision (wording, whether to relaunch automatically, whether the setting is per game or global)
+before code. Do not show it when a launcher hand-off was running (see
+`2026-12-06-steam-launch-watch-does-not-follow-a-handoff-and-logs-no-launch.md`).

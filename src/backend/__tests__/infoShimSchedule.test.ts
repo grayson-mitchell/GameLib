@@ -73,9 +73,10 @@ const WIKI_CALLERS = [
 
 const SCHEDULE: readonly ScheduleRow[] = [
   // 86-09, recent games: both bodies are one typed call into `gamelib-info`. `callers` is checked
-  // per FILE (every importer of `recentGames.ts`), so both rows list all three importers: the
-  // launch paths (launcher.ts, steam/launchDispatch.ts) call addRecentGame and the sideload
-  // uninstall (sideload/games.ts) calls removeRecentGame. `deletedBy` is per function.
+  // per FILE (every importer of `recentGames.ts`), so both rows list both importers: the Steam
+  // router's bridge branch (bridgeLaunchRoute.ts) calls addRecentGame and the sideload uninstall
+  // (sideload/games.ts) calls removeRecentGame. `deletedBy` is per function. 90.2-25 deleted the
+  // third, steam/launchDispatch.ts: Rust's Play writes the recent game itself.
   {
     name: 'addRecentGame',
     file: 'src/backend/info/recentGames.ts',
@@ -83,7 +84,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_INFO_RECENT_ADD',
     callers: [
       'src/backend/storeManagers/sideload/games.ts',
-      'src/backend/storeManagers/steam/launchDispatch.ts'
+      // 90.2-24: the bridge branch of the router's Play writes the recent game Rust does not (a handed-off launch).
+      'src/backend/storeManagers/steam/bridge/bridgeLaunchRoute.ts'
     ],
     deletedBy: 90
   },
@@ -94,7 +96,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_INFO_RECENT_REMOVE',
     callers: [
       'src/backend/storeManagers/sideload/games.ts',
-      'src/backend/storeManagers/steam/launchDispatch.ts'
+      // 90.2-24: the bridge branch of the router's Play writes the recent game Rust does not (a handed-off launch).
+      'src/backend/storeManagers/steam/bridge/bridgeLaunchRoute.ts'
     ],
     deletedBy: 92
   },

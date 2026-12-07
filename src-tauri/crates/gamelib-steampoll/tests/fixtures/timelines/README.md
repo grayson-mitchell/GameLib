@@ -15,17 +15,16 @@ All data is synthetic: appId `1000`, title `Test Game`, `/fake/...` paths. No re
 
 ## Timeline
 
-| Field                | Meaning                                                                                                                   |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `name`               | Equals the file name without `.json`.                                                                                     |
-| `description`        | One sentence: the branch the scenario proves.                                                                             |
-| `machine`            | `install` (also the update poll, via `awaitingUpdate`), `uninstall`, `running`.                                           |
-| `platform`           | `darwin`, `win32` or `linux`: the host the code believes it runs on (`isMac` and friends; the `running` machine's probe). |
-| `start`              | The exact option object the TS start function takes (below) plus `appId`, `title`, `roots`.                               |
-| `store`              | Optional fixtures for the sidecar stores: `metadata` (steamMetadataStore entry), `bridgeAllowlisted`.                     |
-| `sidecarReadyAtTick` | Rust replay only: the sidecar becomes READY at this tick. The TS baseline has no outbox, so the TS stream ignores it.     |
-| `expectEmptyStream`  | The scenario's point is that nothing is emitted; the TS stream is `[]`.                                                   |
-| `ticks`              | The script (below).                                                                                                       |
+| Field               | Meaning                                                                                                                   |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `name`              | Equals the file name without `.json`.                                                                                     |
+| `description`       | One sentence: the branch the scenario proves.                                                                             |
+| `machine`           | `install` (also the update poll, via `awaitingUpdate`), `uninstall`, `running`.                                           |
+| `platform`          | `darwin`, `win32` or `linux`: the host the code believes it runs on (`isMac` and friends; the `running` machine's probe). |
+| `start`             | The exact option object the TS start function takes (below) plus `appId`, `title`, `roots`.                               |
+| `store`             | Optional fixtures for the sidecar stores: `metadata` (steamMetadataStore entry), `bridgeAllowlisted`.                     |
+| `expectEmptyStream` | The scenario's point is that nothing is emitted; the TS stream is `[]`.                                                   |
+| `ticks`             | The script (below).                                                                                                       |
 
 ### `start`
 
@@ -53,7 +52,6 @@ then the clock advances.
 | `helper`          | The steam-bridge-helper reply `{stdout, code}` (the InstallApp retry). Persists until replaced.                                                                                                                                                                                                                                                                                                                  |
 | `lipo`            | The `lipo -archs` reply `{stdout, code}` read by the post-install Mac arch probe.                                                                                                                                                                                                                                                                                                                                |
 | `nativeInFlight`  | `gameSession.isNativeInstallInFlight(appId)`, read per tick (suppresses the grace window).                                                                                                                                                                                                                                                                                                                       |
-| `ack`             | Rust replay only: `ack` (default) or `timeout` for the state events emitted this tick. The TS baseline has no ack.                                                                                                                                                                                                                                                                                               |
 | `bridgeFinalized` | `isBridgeInstallFinalized(appId)`.                                                                                                                                                                                                                                                                                                                                                                               |
 | `startAgain`      | A second `startInstallPolling` call (same option object as `start`) before the tick fires: native-handoff upgrade, `adoptedBySteamClient`.                                                                                                                                                                                                                                                                       |
 | `cancelDelegated` | `cancelDelegatedInstall(appId)` before the tick fires.                                                                                                                                                                                                                                                                                                                                                           |
@@ -89,8 +87,5 @@ The output of a run is a JSON array of records, in emission order. `seq` is proc
 
 ### Known TS baseline limits
 
-The TS loops have no outbox, ack or sidecar-readiness gate, so the `sidecar-not-ready-latest-wins` and
-`ack-timeout-emits-anyway` timelines freeze the transport-free behaviour (a plain install completion); the
-Rust side's queueing and 5 s ack wait are explained differences (DV-80-nn in `80-PARITY.md`), not diffs to eliminate.
 `clearForcedWindowsViaBottle` in TS only writes when the stored verdict is set; the baseline records the call
 unconditionally (the Rust event is emitted unconditionally on a confirmed-absent bottle or bridge tick).

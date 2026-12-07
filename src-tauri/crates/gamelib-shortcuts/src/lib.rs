@@ -49,12 +49,14 @@ pub const OPS: &[&str] = &[
     "shortcuts_steam_remove",
 ];
 
-/// The runner names a game can belong to, as the renderer and the sidecar spell them.
-const RUNNERS: &[&str] = &["gog", "legendary", "nile", "sideload", "steam"];
+/// The runner names a game can belong to, as the renderer and the sidecar spell them. No entry is a prefix
+/// of another (pinned below): the `.lnk` attribution proof (`proof::lnk_names_game`, quick 261204-nng)
+/// relies on it to bound the runner without a trailing delimiter.
+pub(crate) const RUNNERS: &[&str] = &["gog", "legendary", "nile", "sideload", "steam"];
 
-/// The arguments of `shortcuts_exist`: the game's own `appName` and `runner` (validated, not used to
-/// build a path) and its `title`, the one input the TS library managers hold and Rust cannot gather.
-/// A game with no title (the library's `{}` sentinel) arrives with no `title` or a `null` one.
+/// The arguments of `shortcuts_exist`: the game's own `appName` and `runner` (validated; the `appName`
+/// names the files when the title sanitizes to nothing, quick 261129-cn1) and its `title`, the one input the
+/// TS library managers hold and Rust cannot gather. A game with no title (the library's `{}` sentinel) arrives with no `title` or a `null` one.
 #[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct ExistArgs {
@@ -107,7 +109,7 @@ async fn route(op: &str, args: &[Value], ctx: &ShortcutsCtx) -> Result<Value, St
                 return Err(format!("{op}:bad-args"));
             }
             Ok(Value::Bool(
-                exists::shortcuts_exist(ctx, args.title.as_deref()).await,
+                exists::shortcuts_exist(ctx, &args.app_name, args.title.as_deref()).await,
             ))
         }
         "shortcuts_add" => {
@@ -288,6 +290,16 @@ mod tests {
     use serde_json::json;
     use std::sync::Arc;
     use std::time::Duration;
+
+    #[test]
+    fn no_runner_is_a_prefix_of_another() {
+        for a in RUNNERS {
+            assert!(!a.is_empty());
+            for b in RUNNERS {
+                assert!(a == b || !b.starts_with(a), "{a} is a prefix of {b}");
+            }
+        }
+    }
 
     fn ctx(shutdown: Shutdown) -> ShortcutsCtx {
         ShortcutsCtx::new(

@@ -28,7 +28,8 @@ const { drmLaunchSetup, prefetchDrmDownloads } = createSteamDrm({
 })
 
 jest.mock('../../../bridgeBottleLifecycle', () => ({
-  endPerGameBridgeBottleSession: jest.fn(() => Promise.resolve(true))
+  endPerGameBridgeBottleSession: jest.fn(() => Promise.resolve(true)),
+  endPerGameBridgeBottleSessionWith: jest.fn(() => Promise.resolve(true))
 }))
 jest.mock('../../../bridgeBottle', () => ({
   DRM_LAUNCH_FORM: 'bin/wine+CX_BOTTLE',
@@ -116,8 +117,14 @@ function makeDeps(callOrder: string[], over: Partial<DrmLaunchSetupDeps> = {}) {
     }),
     clearRunner: jest.fn(),
     getRunner: jest.fn(() => undefined),
+    // The PREVIOUS runner's wineserver (the registered entry), only on a runner change.
     endBottleSession: jest.fn(() => {
       callOrder.push('end-session')
+      return Promise.resolve(true)
+    }),
+    // The bottle's STOCK wineserver, the one the pre-flight probe boots; every launch.
+    endStockBottleSession: jest.fn(() => {
+      callOrder.push('end-stock-session')
       return Promise.resolve(true)
     }),
     sendStatus: jest.fn(),
@@ -154,6 +161,7 @@ describe('drmLaunchSetup', () => {
         'stageBottle',
         'buildBottleSettings',
         'endBottleSession',
+        'endStockBottleSession',
         'registerRunner',
         'sendStatus'
       ]) {
@@ -176,7 +184,7 @@ describe('drmLaunchSetup', () => {
       'component',
       'runner',
       'valve',
-      'end-session',
+      'end-stock-session',
       'register',
       'stage'
     ])
@@ -210,7 +218,10 @@ describe('drmLaunchSetup', () => {
       res.runner,
       'bin/wine+CX_BOTTLE'
     )
-    expect(deps.endBottleSession).toHaveBeenCalledWith(
+    // First launch of a boot: no previous runner to stop, so exactly the stock stop.
+    expect(deps.endBottleSession).not.toHaveBeenCalled()
+    expect(deps.endStockBottleSession).toHaveBeenCalledTimes(1)
+    expect(deps.endStockBottleSession).toHaveBeenCalledWith(
       id,
       input.bottleName,
       DRM_END_SESSION_TIMEOUT_MS
@@ -375,17 +386,115 @@ describe('drmLaunchSetup', () => {
     expect(res.progressSent).toBe(true)
   })
 
-  test('cached second launch: no progress, no session end, no registration', async () => {
-    const deps = makeDeps([], {
-      getRunner: jest.fn(() => ({ runner: { runnerDir: RUNNER.runnerDir } }))
+  // Debug steam-drm-relaunch-same-boot. The engine pre-flight's `wine --demo-status` probe runs on every
+  // DRM launch and boots the bottle's STOCK wineserver without the launch's sync env (WINEMSYNC). A DRM
+  // client started with WINEMSYNC=1 that meets that server exits at once with no output. The runner
+  // registry entry outlives the game, so on a relaunch in the same boot the runner is unchanged; the
+  // stock stop must still run, before the registry stage and before the client is spawned.
+  describe('same-boot relaunch (registered runner unchanged)', () => {
+    const sameRunner = () =>
+      jest.fn(() => ({ runner: { runnerDir: RUNNER.runnerDir } }))
+
+    test('no progress, no registration, no previous-runner stop; the stock wineserver is still stopped before the stage', async () => {
+      const order: string[] = []
+      const deps = makeDeps(order, { getRunner: sameRunner() } as Any)
+      const id = freshId()
+      const input = makeInput(id)
+      const res = (await drmLaunchSetup(input, deps)) as Any
+      expect(res.status).toBe('ok')
+      expect(deps.sendStatus).not.toHaveBeenCalled()
+      expect(deps.registerRunner).not.toHaveBeenCalled()
+      expect(deps.endBottleSession).not.toHaveBeenCalled()
+      expect(deps.endStockBottleSession).toHaveBeenCalledTimes(1)
+      expect(deps.endStockBottleSession).toHaveBeenCalledWith(
+        id,
+        input.bottleName,
+        DRM_END_SESSION_TIMEOUT_MS
+      )
+      expect(order).toEqual([
+        'steam',
+        'crossover',
+        'component',
+        'runner',
+        'valve',
+        'end-stock-session',
+        'stage'
+      ])
+      expect(deps.stageBottle).toHaveBeenCalledTimes(1)
+      expect(res.progressSent).toBe(false)
+    })
+
+    test('the default stop is the STOCK wineserver (undefined runner bin dir), never the registry-dispatching session end that would kill the clone', async () => {
+      const lifecycle = jest.requireMock<{
+        endPerGameBridgeBottleSession: jest.Mock
+        endPerGameBridgeBottleSessionWith: jest.Mock
+      }>('../../../bridgeBottleLifecycle')
+      lifecycle.endPerGameBridgeBottleSession.mockClear()
+      lifecycle.endPerGameBridgeBottleSessionWith.mockClear()
+      const deps = makeDeps([], {
+        getRunner: sameRunner(),
+        endBottleSession: undefined,
+        endStockBottleSession: undefined
+      } as Any)
+      const id = freshId()
+      const input = makeInput(id)
+      const res = (await drmLaunchSetup(input, deps)) as Any
+      expect(res.status).toBe('ok')
+      expect(lifecycle.endPerGameBridgeBottleSessionWith).toHaveBeenCalledTimes(
+        1
+      )
+      expect(lifecycle.endPerGameBridgeBottleSessionWith).toHaveBeenCalledWith(
+        deps,
+        id,
+        input.bottleName,
+        undefined,
+        DRM_END_SESSION_TIMEOUT_MS
+      )
+      expect(lifecycle.endPerGameBridgeBottleSession).not.toHaveBeenCalled()
+    })
+
+    test('a stock stop that throws maps to a bottle-stage error and the stage never runs', async () => {
+      const deps = makeDeps([], {
+        getRunner: sameRunner(),
+        endStockBottleSession: jest.fn(() =>
+          Promise.reject(new Error('kaboom'))
+        )
+      } as Any)
+      const res = (await drmLaunchSetup(makeInput(freshId()), deps)) as Any
+      expect(res.status).toBe('error')
+      expect(res.step).toBe('bottle-stage')
+      expect(deps.stageBottle).not.toHaveBeenCalled()
+    })
+  })
+
+  test('runner changed with a previous runner registered: its wineserver first, then the stock one, then registration, all before the stage', async () => {
+    const order: string[] = []
+    const deps = makeDeps(order, {
+      getRunner: jest.fn(() => ({ runner: { runnerDir: '/old/runner' } }))
     } as Any)
-    const res = (await drmLaunchSetup(makeInput(freshId()), deps)) as Any
+    const id = freshId()
+    const input = makeInput(id)
+    const res = (await drmLaunchSetup(input, deps)) as Any
     expect(res.status).toBe('ok')
-    expect(deps.sendStatus).not.toHaveBeenCalled()
-    expect(deps.endBottleSession).not.toHaveBeenCalled()
-    expect(deps.registerRunner).not.toHaveBeenCalled()
-    expect(deps.stageBottle).toHaveBeenCalledTimes(1)
-    expect(res.progressSent).toBe(false)
+    expect(order).toEqual([
+      'steam',
+      'crossover',
+      'component',
+      'runner',
+      'valve',
+      'end-session',
+      'end-stock-session',
+      'register',
+      'stage'
+    ])
+    expect(deps.endBottleSession).toHaveBeenCalledTimes(1)
+    expect(deps.endBottleSession).toHaveBeenCalledWith(
+      id,
+      input.bottleName,
+      DRM_END_SESSION_TIMEOUT_MS
+    )
+    expect(deps.endStockBottleSession).toHaveBeenCalledTimes(1)
+    expect(deps.registerRunner).toHaveBeenCalledTimes(1)
   })
 
   describe('terminal done after failure (56-27, IN-01)', () => {
@@ -593,6 +702,7 @@ describe('prefetchDrmDownloads (quick 261029-e2t)', () => {
     expect(deps.registerRunner).not.toHaveBeenCalled()
     expect(deps.clearRunner).not.toHaveBeenCalled()
     expect(deps.endBottleSession).not.toHaveBeenCalled()
+    expect(deps.endStockBottleSession).not.toHaveBeenCalled()
     expect(deps.stageBottle).not.toHaveBeenCalled()
   })
 

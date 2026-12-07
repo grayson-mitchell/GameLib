@@ -7,10 +7,12 @@ use gamelib_steamfiles::acf::{write_app_manifest, AppManifestParams};
 use gamelib_steampoll::acf_state::{AcfSource, AcfState, PollRoots};
 use gamelib_steampoll::constants::{MAX_TICKS, STEAM_REQUEST_NO_ACTIVITY_TICKS};
 use gamelib_steampoll::effects::{Continuation, Effect, LogLevel};
-use gamelib_steampoll::events::{AckReply, StateEvent};
-use gamelib_steampoll::outbox::Outbox;
+use gamelib_steampoll::events::StateEvent;
+use gamelib_steampoll::host::ApplyOutcome;
 use gamelib_steampoll::registry::{PollKind, Registry};
-use gamelib_steampoll::testing::{AckMode, FakeClock, RecordingHost, ScriptedRunner, StreamRecord};
+use gamelib_steampoll::testing::{
+    FakeClock, RecordingHost, RecordingSink, ScriptedRunner, StreamRecord,
+};
 use gamelib_steampoll::uninstall::{
     start_uninstall, stop_uninstall, uninstall_step, StartUninstallArgs, UninstallObservation,
     UninstallPoll,
@@ -40,7 +42,6 @@ fn obs(
         state,
         others,
         bridge_authoritative: bridge_auth,
-        seq: 9,
     }
 }
 
@@ -111,10 +112,9 @@ fn absent_native_completes_with_uninstalled_event_and_done_continuation() {
                 }
             ));
             // The continuation yields done then the "Game Uninstalled" notice.
-            let after = then.clone().resolve(&AckReply {
-                applied: true,
-                title: Some("Game".into()),
-                ..AckReply::default()
+            let after = then.clone().resolve(&ApplyOutcome {
+                title: "Game".into(),
+                ..ApplyOutcome::default()
             });
             assert_eq!(statuses(&after), vec!["done"]);
             assert!(
@@ -312,10 +312,9 @@ fn survivor_notice_names_both_copies_with_labels() {
     let Effect::Transition { then, .. } = &fx[0] else {
         panic!("no transition")
     };
-    let after = then.clone().resolve(&AckReply {
-        applied: true,
-        title: Some("XCOM".into()),
-        ..AckReply::default()
+    let after = then.clone().resolve(&ApplyOutcome {
+        title: "XCOM".into(),
+        ..ApplyOutcome::default()
     });
     assert_eq!(statuses(&after), vec!["done"]);
     match &after[1] {
@@ -462,7 +461,7 @@ fn safety_cap_stops_with_no_state_change() {
 struct Rig {
     reg: Registry,
     host: Arc<RecordingHost>,
-    outbox: Arc<Outbox>,
+    sink: Arc<RecordingSink>,
     roots: PollRoots,
     _tmp: TempDir,
     bottle: std::path::PathBuf,
@@ -497,13 +496,14 @@ async fn rig() -> Rig {
     .unwrap();
     let bottle = tmp.path().join("bottle");
     std::fs::create_dir_all(&bottle).unwrap();
-    let host = Arc::new(RecordingHost::new(AckMode::Reply(AckReply {
-        applied: true,
-        title: Some("Game".into()),
-        ..AckReply::default()
-    })));
-    let outbox = Arc::new(Outbox::new());
-    outbox.mark_ready(host.as_ref()).await;
+    let host = Arc::new(RecordingHost::new());
+    let sink = Arc::new(RecordingSink::with_outcome(
+        &host,
+        ApplyOutcome {
+            title: "Game".into(),
+            ..ApplyOutcome::default()
+        },
+    ));
     let reg = Registry::new(
         tokio::runtime::Handle::current(),
         host.clone(),
@@ -518,7 +518,7 @@ async fn rig() -> Rig {
     Rig {
         reg,
         host,
-        outbox,
+        sink,
         roots,
         _tmp: tmp,
         bottle,
@@ -537,7 +537,7 @@ fn args(r: &Rig, source: AcfSource) -> StartUninstallArgs {
 }
 
 fn start(r: &Rig, source: AcfSource) -> Result<bool, String> {
-    start_uninstall(&r.reg, r.outbox.clone(), args(r, source))
+    start_uninstall(&r.reg, r.sink.clone(), args(r, source))
 }
 
 async fn settle() {
@@ -581,7 +581,7 @@ async fn rejects_a_non_numeric_app_id() {
     let r = rig().await;
     let mut a = args(&r, AcfSource::Native);
     a.app_id = "../x".into();
-    assert!(start_uninstall(&r.reg, r.outbox.clone(), a).is_err());
+    assert!(start_uninstall(&r.reg, r.sink.clone(), a).is_err());
 }
 
 #[tokio::test(start_paused = true)]

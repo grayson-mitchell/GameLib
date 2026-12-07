@@ -576,17 +576,17 @@
     {
       "number": "88.3",
       "name": "Launch funnel, re-adoption and the live gate",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "89",
       "name": "Steam library state",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "90",
       "name": "Steam services and TypeScript depot path",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "90.1",
@@ -596,6 +596,16 @@
     {
       "number": "90.2",
       "name": "Steam launch, Mac Steam adoption and the router",
+      "status": "pending"
+    },
+    {
+      "number": "90.3",
+      "name": "Steam install, uninstall and launch defect fixes",
+      "status": "complete"
+    },
+    {
+      "number": "90.4",
+      "name": "Steam redundant-work and consistency tidy-up",
       "status": "pending"
     },
     {
@@ -626,7 +636,7 @@
     {
       "number": "94",
       "name": "Humble Bundle and shortcuts",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "95",
@@ -666,8 +676,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 40 of 52 · 85% · ready to verify"
+    "label": "Advance to the next step",
+    "reason": "Phase 46 of 53 · 82% · executing"
   },
-  "updated_at": "2026-12-07T17:28:10.169Z"
+  "updated_at": "2026-12-07T09:32:09.523Z"
 }

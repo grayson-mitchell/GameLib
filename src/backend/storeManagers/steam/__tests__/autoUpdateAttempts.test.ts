@@ -1,6 +1,10 @@
 /** CR-02: the per-boot auto-update attempt marker. */
 import { createTestSteamInstallRuntime } from 'backend/testUtils/testSteamInstallRuntime'
 import {
+  createTestSteamLibraryState,
+  seedSteamUpdateState
+} from 'backend/testUtils/steamLibrarySeed'
+import {
   clearAutoUpdateAttempt,
   noteAutoUpdateAttempt,
   wasAutoUpdateAttempted
@@ -15,8 +19,9 @@ jest.mock('backend/logger', () => ({
 
 function makeDeps(targetBuild?: string) {
   const steamInstallRuntime = createTestSteamInstallRuntime()
+  const libraryState = createTestSteamLibraryState()
   if (targetBuild !== undefined) {
-    steamInstallRuntime.updateStates.set({
+    seedSteamUpdateState(libraryState, {
       appId: '10',
       kind: 'bridge',
       state: 'stale',
@@ -26,7 +31,7 @@ function makeDeps(targetBuild?: string) {
       checkedAt: 0
     })
   }
-  return { steamInstallRuntime }
+  return { steamInstallRuntime, steamSession: { libraryState } }
 }
 
 describe('autoUpdateAttempts', () => {

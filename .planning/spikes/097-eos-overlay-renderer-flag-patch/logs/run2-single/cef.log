@@ -1,0 +1,4 @@
+[2200:2204:1206/163522.697:WARNING:chrome_main_delegate.cc(745)] This is Chrome version 128.0.6613.138 (not a warning)
+[2200:2204:1206/163523.056:ERROR:network_change_notifier_win.cc(188)] WSALookupServiceBegin failed with: 8
+[2200:2204:1206/163523.452:WARNING:account_consistency_mode_manager.cc(77)] Desktop Identity Consistency cannot be enabled as no OAuth client ID and client secret have been configured.
+[2352:2468:1206/163523.947:ERROR:network_change_notifier_win.cc(188)] WSALookupServiceBegin failed with: 8

@@ -1,0 +1,62 @@
+{
+  "family": "update_route",
+  "case": "update--bridge-before-native",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "settings": {
+        "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-900300/cxbottle.conf": "[Bottle]\n\"Template\" = \"win10_64\"\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-900300/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_900300.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"900300\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Oracle Game\"\n}\n"
+    },
+    "metadata": {},
+    "bridge": {}
+  },
+  "steps": [
+    {
+      "op": "update",
+      "input": {
+        "appId": "900300"
+      },
+      "result": {
+        "answer": {
+          "status": "done"
+        },
+        "terminal": {
+          "name": "bridge-update",
+          "args": {
+            "unattended": null,
+            "optInDlc": null
+          }
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamsvc_note_auth_trigger",
+          "args": [
+            {
+              "trigger": "user-install"
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

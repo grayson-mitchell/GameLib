@@ -117,12 +117,15 @@ mod store_embed_handoff_policy;
 mod epic_embed_js_dialog;
 
 mod app_lifecycle;
+mod art_scheme;
 mod clipboard;
 mod depot_dispatch;
 mod dialogs;
 mod engine_dispatch;
 mod engine_log;
+mod humble_action_transport;
 mod humble_dispatch;
+mod humble_login;
 mod humble_secrets;
 mod info_dispatch;
 mod info_secrets;
@@ -146,10 +149,18 @@ mod shell_state;
 mod shortcuts_dispatch;
 mod sidecar;
 mod single_instance;
+// Wired by the services assembly (`steamsvc_dispatch`, 90-14). The dev-vault and keyring constructors the
+// production path does not name are reached by tests only.
+#[allow(dead_code)]
+mod steam_secrets;
 mod steam_window;
 mod steamcm_dispatch;
 mod steamfiles_dispatch;
+mod steaminstall_dispatch;
+mod steamlaunch_dispatch;
+mod steamlib_dispatch;
 mod steampoll_dispatch;
+mod steamsvc_dispatch;
 mod store_boot;
 mod store_dispatch;
 mod store_embed;
@@ -180,7 +191,11 @@ use single_instance::*;
 use steam_window::*;
 use steamcm_dispatch::*;
 use steamfiles_dispatch::*;
+use steaminstall_dispatch::*;
+use steamlaunch_dispatch::*;
+use steamlib_dispatch::*;
 use steampoll_dispatch::*;
+use steamsvc_dispatch::*;
 use store_embed::*;
 use store_gate_dispatch::*;
 use terminate_veto::*;
@@ -247,12 +262,9 @@ const LONG_RUNNING_CHANNELS: &[&str] = &[
     // the shell returns Err("sidecar invoke timed out") at 60s AND the real late response is
     // dropped by the reader thread as an unknown id, so the outcome can never arrive.
     "oauthCaptureLogin",
-    // Same shape as oauthCaptureLogin above (F-34.5-G6-02 recurrence count, 34.5-22 Task 2):
-    // humbleStartLogin/humbleReconnect both await HumbleUser.watchForLogin()
-    // (src/backend/humble/user.ts), bounded by its own LOGIN_WATCH_TIMEOUT_MS = 600_000ms -- ten
-    // times this shell's 60s bound, an even larger mismatch than oauthCaptureLogin's.
-    "humbleStartLogin",
-    "humbleReconnect",
+    // 94-29: humbleStartLogin and humbleReconnect left this list. They are native `humble`-slice
+    // invokes now (the Rust login wait, bounded by its own 600_000ms), served in this shell and never
+    // forwarded to the sidecar, so this sidecar-forward bound does not apply to them.
     // Phase 34.5 gap cycle 6: getInstallInfo was ported to the sidecar by plan 34.5-43
     // (F-34.5-G6-10), which deliberately did NOT touch this file (it belongs to plan 34.5-44,
     // same wave); this entry is added by plan 34.5-44 Task 4 to close ledger row U-34.5-16
@@ -337,7 +349,7 @@ const LONG_RUNNING_CHANNELS: &[&str] = &[
     // the Location row while the runner was still rewriting the install record. Added on shape,
     // not timed.
     "changeInstallPath",
-    // Phase 100 CR-02. `removeAllSteamInstallCopies` (`storeManagers/steam/removeAllCopies.ts`)
+    // Phase 100 CR-02. `removeAllSteamInstallCopies` (`storeManagers/steam/uninstallBottle.ts`)
     // deletes every recorded install root in turn and then polls once. That is the `uninstall`
     // shape (deleting a large directory) multiplied by the number of roots. The danger zone gains
     // an inline failure for it in plan 100-14, and a 60s rejection there would be false. Added on
@@ -463,12 +475,6 @@ fn invoke_abandoned_message(reason: &str, id: &str, channel: &str) -> String {
 fn timeout_for(channel: &str) -> Option<Duration> {
     if LONG_RUNNING_CHANNELS.contains(&channel) {
         None
-    } else if channel == "steamPollStateEvent" {
-        // Phase 80 D-05 / Pitfall 3: the poll's own ack timer is `ACK_TIMEOUT_MS`. This bound
-        // sits clearly below it so the invoke resolves (and its pending entry is removed) before
-        // that timer fires, instead of racing it (80-REVIEW B/WR-02). The poll host itself calls
-        // `invoke_until` with its own deadline; this is the plain-invoke cap.
-        Some(STATE_EVENT_INVOKE_BOUND)
     } else {
         Some(INVOKE_TIMEOUT)
     }
@@ -701,7 +707,9 @@ fn init_native_logger() {
     if started {
         // D-16, D-17, D-19: steam-vent, gamelib-steamcm, reqwest and the other crates now log into
         // gamelib.log through one app-wide tracing Registry and a `log` bridge. WARN and above by
-        // default; only `GAMELIB_LOG_LEVEL=debug` raises them to DEBUG. Only the primary instance
+        // default, plus INFO from gamelib-steamlaunch and gamelib-steaminstall (the ported Steam
+        // services' lines, D-18; 90.2-40); only `GAMELIB_LOG_LEVEL=debug` raises every crate to
+        // DEBUG. Only the primary instance
         // reaches here (the reaper and a secondary launch exit before `init_native_logger`).
         let bridged =
             gamelib_log::bridge::install_bridges(gamelib_log::bridge::crate_level_from_env(
@@ -971,10 +979,16 @@ fn handle_exit(
     single_instance_socket_path: Option<&std::path::Path>,
 ) {
     use gamelib_core::shutdown::{global, run_exit, Drain, ExitBudget, FinishContext};
+    // Phase 90 (90-14, D-19): the Steam services stop opening sessions, before any drain starts. A flag and no wait: the
+    // `steamcm` drain below closes the session and pays any owed go-online within its own bound.
+    steamsvc_mark_shutting_down();
     let drains: Vec<Drain> = vec![
         (
             "depot",
             Box::new(|bound| {
+                // Phase 90.1 (90.1-19, D-19): the Steam install runs and ops are cancelled first, inside this drain: a
+                // cancel and no wait, so the depot wait below covers their jobs and no drain stage is added.
+                cancel_install_runs();
                 if gamelib_depot::registry::cancel_all_and_wait(bound) > 0 {
                     hold_exit_drain_open();
                 }
@@ -992,6 +1006,28 @@ fn handle_exit(
             "steampoll",
             Box::new(|bound| {
                 if steampoll_exit_shutdown(bound) {
+                    hold_exit_drain_open();
+                }
+            }),
+        ),
+        // Phase 90.2 (90.2-20, D-19, T-90.2-45): the Steam launch ops stop beginning, their session is cancelled (each op,
+        // watch and adoption wait ends at its next check) and the drain joins what is left inside the bound it is handed;
+        // an op still running at the bound holds the drain open so the deadline line names `steamlaunch`.
+        (
+            "steamlaunch",
+            Box::new(|bound| {
+                if steamlaunch_exit_drain(bound) {
+                    hold_exit_drain_open();
+                }
+            }),
+        ),
+        // Phase 89 (89-13, D-12, T-89-23): the Steam library owner's last write, inside the bound this drain
+        // is handed; it overruns only when that write did not land, and then holds the drain open so the
+        // deadline line names `steamlib`. It does not rely on the `store` drain below, which runs beside it.
+        (
+            "steamlib",
+            Box::new(|bound| {
+                if steamlib_exit_flush(bound) {
                     hold_exit_drain_open();
                 }
             }),
@@ -1150,9 +1186,6 @@ fn spawn_sidecar_state(
         job: Mutex::new(job),
     });
 
-    // Before the reader: a READY read before `manage_sidecar_state` must still reach the sidecar
-    // from the poll host (80-REVIEW B/CR-01).
-    set_steampoll_sidecar_state(&state);
     // Phase 85: the store dispatcher answers frames through this state; installed before the reader
     // so a frame can never arrive with nowhere to answer.
     store_dispatch::install_sidecar(&state);
@@ -1920,6 +1953,9 @@ fn run_setup(
     install_steamcm_host(app.handle());
     // Phase 80 D-03/D-04/D-05: the poll host (webview emits, translated notifications, acked
     // state events) is installed before the sidecar is spawned.
+    // Phase 89 (89-13, D-21): the Steam library owner is opened first, on the store host, so the polls
+    // (switched over by 89-14) find it. One file read; no waiting, no process, no flag (D-16).
+    install_steamlib_owner(app.handle());
     install_steampoll_host(app.handle());
     // D-11/D-16: starts the running poll; returns at once.
     steampoll_boot();
@@ -1965,6 +2001,33 @@ fn run_setup(
         // forward to `launch_runner_abort` ends a Rust legendary run through that shared context). Nothing here reads a
         // file or spawns; a legendary channel before this answers not ready.
         legendary_dispatch::install();
+        // Phase 90 (90-14, SC2, D-10): the Steam services, over the store host and the known-fix context just built.
+        // Two store opens and nothing else; a `steamsvc_*` channel before this answers not ready.
+        if steamsvc_dispatch::install_steamsvc(
+            app.handle(),
+            store_boot::host(),
+            std::path::Path::new(&paths.user_data),
+        ) {
+            // The configure, the owed Mac Steam go-online and the legacy `refreshToken` removal, each bounded, on a
+            // thread of their own (D-19): setup does not wait for them.
+            steamsvc_dispatch::start_steamsvc_boot_jobs();
+        }
+        // Phase 90.1 (90.1-19, SC2): the one Steam install context, over the services, the owner, the poll and safety
+        // dispatch and the depot crate. Builds ports and installs them, nothing else: no file, no process, no wait.
+        steaminstall_dispatch::install_steaminstall(
+            app.handle(),
+            std::path::Path::new(&paths.user_data),
+        );
+        // Phase 90.2 (90.2-20, D-19): the one Steam launch context and its per-boot hosts, over the launch funnel, the
+        // known-fix, info and install contexts just built. One store open and nothing else: no process, no wait.
+        if steamlaunch_dispatch::install_steamlaunch(
+            app.handle(),
+            std::path::Path::new(&paths.user_data),
+        ) {
+            // The one bounded boot pass (D-19): the stored pending adoptions re-watched, on a thread of its own, never
+            // waiting on Steam; setup does not wait for it.
+            steamlaunch_dispatch::start_steamlaunch_boot_pass();
+        }
     }
     // Phase 94 (SVC-05, D-20): the one shortcuts context, built right after the host opened. Nothing here
     // spawns a process or waits; an op before this answers not-ready.
@@ -2225,6 +2288,9 @@ fn main() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_deep_link::init())
+        // Quick 261204-pn0: the offline art cache. Library art loads through `gamelib-art`, so a
+        // cover that loaded once online is served from `<app_folder>/art-cache/` offline.
+        .register_asynchronous_uri_scheme_protocol(art_scheme::ART_SCHEME, art_scheme::handle)
         .setup(move |app| run_setup(app, primary_listener, no_gui))
         .invoke_handler(tauri::generate_handler![
             sidecar_invoke,
@@ -2414,11 +2480,9 @@ fn install_os_deep_link_handler(app: &tauri::App, state: &Arc<SidecarState>) {
 /// proven the same way (a `#[test]` cannot construct a live `WebviewWindowBuilder`); the
 /// arms' actual window/cookie API calls are proven by REQ-34.4.1-12's live gate instead.
 ///
-/// Phase 34.4.1 Plan 04 / REQ-34.4.1-05 extends this module further with `reveal_post_args`
-/// and `reveal_post_script` — the pure arg-validation and script-templating logic behind the
-/// `humble_reveal_post` dispatch arm, proven the same way; the arm's actual window/eval/
-/// navigation-intercept calls are proven empirically instead, by this plan's Task 1
-/// (RESEARCH.md Open Question 1) and by `34.4.1-08`'s live gate item 4 (Open Question 2).
+/// Phase 34.4.1 Plan 04 added `reveal_post_args` and `reveal_post_script` here for the `humble_reveal_post`
+/// dispatch arm; Phase 94 plan 32 deleted that arm after the live gate proved the reveal on `humble_action`'s
+/// transport (D-26).
 ///
 /// 34.4.1 gap cycle plan 15 (F-6 BLOCKING, REQ-34.4.1-06/REQ-34.4.1-GAP-03) extends this module
 /// further with `clear_storage_args` and `clear_storage_script` — the pure arg-validation and
@@ -2459,11 +2523,14 @@ mod tests {
     const SHELL_SOURCE_FILES: &[&str] = &[
         "main.rs",
         "app_lifecycle.rs",
+        "art_scheme.rs",
         "clipboard.rs",
         "dialogs.rs",
         "engine_dispatch.rs",
         "engine_log.rs",
+        "humble_action_transport.rs",
         "humble_dispatch.rs",
+        "humble_login.rs",
         "humble_secrets.rs",
         "info_dispatch.rs",
         "info_secrets.rs",
@@ -2495,7 +2562,12 @@ mod tests {
         "depot_dispatch.rs",
         "scan_dispatch.rs",
         "steamfiles_dispatch.rs",
+        "steaminstall_dispatch.rs",
+        "steamlaunch_dispatch.rs",
+        "steamlib_dispatch.rs",
+        "steam_secrets.rs",
         "steampoll_dispatch.rs",
+        "steamsvc_dispatch.rs",
         "store_boot.rs",
         "store_dispatch.rs",
         "store_gate_dispatch.rs",
@@ -2508,6 +2580,7 @@ mod tests {
         "shortcuts_dispatch.rs",
         "sidecar.rs",
         "single_instance.rs",
+        "single_instance/unix_socket.rs",
         "single_instance/windows_pipe.rs",
         "single_instance/windows_protocol.rs",
         "store_embed.rs",
@@ -2530,11 +2603,14 @@ mod tests {
     const SHELL_SOURCE_PARTS: &[&str] = &[
         include_str!("main.rs"),
         include_str!("app_lifecycle.rs"),
+        include_str!("art_scheme.rs"),
         include_str!("clipboard.rs"),
         include_str!("dialogs.rs"),
         include_str!("engine_dispatch.rs"),
         include_str!("engine_log.rs"),
+        include_str!("humble_action_transport.rs"),
         include_str!("humble_dispatch.rs"),
+        include_str!("humble_login.rs"),
         include_str!("humble_secrets.rs"),
         include_str!("info_dispatch.rs"),
         include_str!("info_secrets.rs"),
@@ -2566,7 +2642,12 @@ mod tests {
         include_str!("depot_dispatch.rs"),
         include_str!("scan_dispatch.rs"),
         include_str!("steamfiles_dispatch.rs"),
+        include_str!("steaminstall_dispatch.rs"),
+        include_str!("steamlaunch_dispatch.rs"),
+        include_str!("steamlib_dispatch.rs"),
+        include_str!("steam_secrets.rs"),
         include_str!("steampoll_dispatch.rs"),
+        include_str!("steamsvc_dispatch.rs"),
         include_str!("store_boot.rs"),
         include_str!("store_dispatch.rs"),
         include_str!("store_gate_dispatch.rs"),
@@ -2579,6 +2660,7 @@ mod tests {
         include_str!("shortcuts_dispatch.rs"),
         include_str!("sidecar.rs"),
         include_str!("single_instance.rs"),
+        include_str!("single_instance/unix_socket.rs"),
         include_str!("single_instance/windows_pipe.rs"),
         include_str!("single_instance/windows_protocol.rs"),
         include_str!("store_embed.rs"),
@@ -3167,16 +3249,6 @@ mod tests {
     fn non_exempt_channel_is_bounded_at_invoke_timeout() {
         // Fails if timeout_for ever reverts to an unconditional None.
         assert_eq!(timeout_for("getGameInfo"), Some(INVOKE_TIMEOUT));
-        // Phase 80 D-05: the poll's state-event ack is bounded near 5 s, not 60 s, and strictly
-        // under the crate's own ack timer so the two never race (80-REVIEW B/WR-02).
-        assert_eq!(
-            timeout_for("steamPollStateEvent"),
-            Some(Duration::from_millis(4500))
-        );
-        assert!(
-            Duration::from_millis(4500)
-                < Duration::from_millis(gamelib_steampoll::constants::ACK_TIMEOUT_MS)
-        );
     }
 
     #[test]
@@ -3199,12 +3271,13 @@ mod tests {
     }
 
     #[test]
-    fn oauth_capture_login_and_humble_login_channels_are_exempt() {
-        // Phase 34.5 gap cycle 3, F-34.5-G6-02 (plan 34.5-23): each carries its own internal
-        // deadline (300_000ms / 600_000ms) far exceeding INVOKE_TIMEOUT's 60s.
+    fn oauth_capture_login_channel_is_exempt() {
+        // Phase 34.5 gap cycle 3, F-34.5-G6-02 (plan 34.5-23): it carries its own internal
+        // deadline (300_000ms) far exceeding INVOKE_TIMEOUT's 60s. The two Humble login channels
+        // left this list in 94-29: they are native, so no sidecar bound applies.
         assert_eq!(timeout_for("oauthCaptureLogin"), None);
-        assert_eq!(timeout_for("humbleStartLogin"), None);
-        assert_eq!(timeout_for("humbleReconnect"), None);
+        assert!(!LONG_RUNNING_CHANNELS.contains(&"humbleStartLogin"));
+        assert!(!LONG_RUNNING_CHANNELS.contains(&"humbleReconnect"));
     }
 
     #[test]

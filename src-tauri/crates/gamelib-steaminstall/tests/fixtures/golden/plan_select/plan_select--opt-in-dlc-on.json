@@ -1,0 +1,119 @@
+{
+  "family": "plan_select",
+  "case": "plan_select--opt-in-dlc-on",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "selectAllDepots",
+      "input": {
+        "appinfo": {
+          "depots": {
+            "501": {
+              "manifests": {
+                "public": {
+                  "gid": "9000000000000000501",
+                  "size": 5010
+                }
+              },
+              "config": {
+                "optionaldlc": "500"
+              }
+            },
+            "502": {
+              "manifests": {
+                "public": {
+                  "gid": "9000000000000000502",
+                  "size": 5020
+                }
+              }
+            },
+            "601": {
+              "manifests": {
+                "public": {
+                  "gid": "9000000000000000601",
+                  "size": 6010
+                }
+              },
+              "config": {
+                "optionaldlc": "600"
+              }
+            }
+          }
+        },
+        "dlcInfos": {
+          "500": {
+            "common": {
+              "name": "Soundtrack"
+            },
+            "extended": {
+              "optionaldlc": "1"
+            },
+            "depots": {}
+          },
+          "600": {
+            "common": {
+              "name": "Expansion"
+            },
+            "depots": {}
+          }
+        },
+        "owned": {
+          "apps": [
+            100,
+            500,
+            600
+          ],
+          "depots": [
+            501,
+            502,
+            601
+          ]
+        },
+        "opts": {
+          "os": "windows",
+          "enabledOptInDlc": [
+            "500"
+          ]
+        },
+        "baseAppId": "100"
+      },
+      "result": [
+        {
+          "id": "501",
+          "manifest": "9000000000000000501",
+          "size": 5010,
+          "ownerAppId": "100"
+        },
+        {
+          "id": "502",
+          "manifest": "9000000000000000502",
+          "size": 5020,
+          "ownerAppId": "100"
+        },
+        {
+          "id": "601",
+          "manifest": "9000000000000000601",
+          "size": 6010,
+          "ownerAppId": "100"
+        }
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

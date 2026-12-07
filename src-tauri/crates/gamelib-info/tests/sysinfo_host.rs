@@ -109,9 +109,7 @@ fn the_linux_os_probe_names_the_system_from_a_real_os_release_or_the_fallback() 
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
         .expect("runtime");
-    let os = runtime
-        .block_on(get_os_info(&ctx, &facts))
-        .expect("the Linux probe spawns nothing and cannot fail");
+    let os = runtime.block_on(get_os_info(&ctx, &facts));
     assert!(!os.name.trim().is_empty());
     if !found {
         assert_eq!(os.name, "Unknown Linux Distribution");

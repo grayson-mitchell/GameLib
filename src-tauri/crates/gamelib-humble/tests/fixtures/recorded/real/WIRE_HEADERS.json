@@ -1,0 +1,179 @@
+{
+  "session-status": {
+    "transport": "http",
+    "method": "GET",
+    "target": "/api/auth/session-status",
+    "headerNames": [
+      "Accept",
+      "Cookie",
+      "User-Agent",
+      "Accept-Encoding",
+      "Host",
+      "Connection"
+    ],
+    "fixedHeaders": {
+      "User-Agent": "axios/1.20.0",
+      "Accept": "application/json",
+      "Accept-Encoding": "gzip, compress, deflate, br"
+    },
+    "nextActionPresent": false,
+    "cookiePresent": true,
+    "responseStatus": 200,
+    "responseCompression": "gzip"
+  },
+  "library-page": {
+    "transport": "http",
+    "method": "GET",
+    "target": "/home/library",
+    "headerNames": [
+      "Accept",
+      "Cookie",
+      "User-Agent",
+      "Accept-Encoding",
+      "Host",
+      "Connection"
+    ],
+    "fixedHeaders": {
+      "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+      "Accept": "text/html",
+      "Accept-Encoding": "gzip, compress, deflate, br"
+    },
+    "nextActionPresent": false,
+    "cookiePresent": true,
+    "responseStatus": 200,
+    "responseCompression": "gzip"
+  },
+  "chunk": {
+    "transport": "http",
+    "method": "GET",
+    "target": "/_next/static/chunks/2qaqooemp1_gm.js",
+    "headerNames": [
+      "Accept",
+      "User-Agent",
+      "Accept-Encoding",
+      "Host",
+      "Connection"
+    ],
+    "fixedHeaders": {
+      "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+      "Accept": "application/json, text/plain, */*",
+      "Accept-Encoding": "gzip, compress, deflate, br"
+    },
+    "nextActionPresent": false,
+    "cookiePresent": false,
+    "responseStatus": 200,
+    "responseCompression": "gzip"
+  },
+  "library-action": {
+    "transport": "webview",
+    "method": "POST",
+    "target": "/home/library",
+    "callerHeaders": {
+      "accept": "text/x-component",
+      "next-action": "602732ef35bb92c7b7b50878afc3878e94f4d49157",
+      "next-router-state-tree": "%5B%22%22%2C%7B%22children%22%3A%5B%22(default)%22%2C%7B%22children%22%3A%5B%22(account)%22%2C%7B%22children%22%3A%5B%22home%22%2C%7B%22children%22%3A%5B%22library%22%2C%7B%22children%22%3A%5B%22__PAGE__%22%2C%7B%7D%2Cnull%2Cnull%2C0%5D%7D%2Cnull%2Cnull%2C4%5D%7D%2Cnull%2Cnull%2C8%5D%7D%2Cnull%2Cnull%2C8%5D%7D%2Cnull%2Cnull%2C8%5D%7D%2Cnull%2Cnull%2C24%5D"
+    },
+    "engineHeaderNames": [
+      "accept-encoding",
+      "accept-language",
+      "baggage",
+      "cache-control",
+      "content-length",
+      "content-type",
+      "origin",
+      "pragma",
+      "priority",
+      "referer",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "sec-fetch-dest",
+      "sec-fetch-mode",
+      "sec-fetch-site",
+      "sentry-trace",
+      "user-agent"
+    ],
+    "multipartFields": [
+      "_1_requestId",
+      "_1_query",
+      "_1_sort",
+      "_1_cursor",
+      "_1_page",
+      "_1_limit",
+      "_1_hideRevealed",
+      "_1_hideExpired",
+      "_1_dateExpires",
+      "0"
+    ],
+    "responseStatus": 200
+  },
+  "library-action-next-page": {
+    "transport": "webview",
+    "method": "POST",
+    "target": "/home/library?page=2",
+    "callerHeaders": {
+      "accept": "text/x-component",
+      "next-action": "602732ef35bb92c7b7b50878afc3878e94f4d49157",
+      "next-router-state-tree": "%5B%22%22%2C%7B%22children%22%3A%5B%22(default)%22%2C%7B%22children%22%3A%5B%22(account)%22%2C%7B%22children%22%3A%5B%22home%22%2C%7B%22children%22%3A%5B%22library%22%2C%7B%22children%22%3A%5B%22__PAGE__%22%2C%7B%7D%2Cnull%2Cnull%2C0%5D%7D%2Cnull%2Cnull%2C4%5D%7D%2Cnull%2Cnull%2C8%5D%7D%2Cnull%2Cnull%2C8%5D%7D%2Cnull%2Cnull%2C8%5D%7D%2Cnull%2Cnull%2C24%5D"
+    },
+    "engineHeaderNames": [
+      "accept-encoding",
+      "accept-language",
+      "baggage",
+      "cache-control",
+      "content-length",
+      "content-type",
+      "origin",
+      "pragma",
+      "priority",
+      "referer",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "sec-fetch-dest",
+      "sec-fetch-mode",
+      "sec-fetch-site",
+      "sentry-trace",
+      "user-agent"
+    ],
+    "multipartFields": [
+      "_1_requestId",
+      "_1_query",
+      "_1_sort",
+      "_1_cursor",
+      "_1_page",
+      "_1_limit",
+      "_1_hideRevealed",
+      "_1_hideExpired",
+      "_1_dateExpires",
+      "0"
+    ],
+    "responseStatus": 200
+  },
+  "redeem-page": {
+    "transport": "webview",
+    "method": "GET",
+    "target": "/home/library/REDACTED",
+    "callerHeaders": {
+      "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+    },
+    "engineHeaderNames": [
+      "accept-encoding",
+      "accept-language",
+      "cache-control",
+      "pragma",
+      "priority",
+      "referer",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "sec-fetch-dest",
+      "sec-fetch-mode",
+      "sec-fetch-site",
+      "sec-fetch-user",
+      "upgrade-insecure-requests",
+      "user-agent"
+    ],
+    "responseStatus": 200
+  }
+}

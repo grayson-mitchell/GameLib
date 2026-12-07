@@ -185,8 +185,6 @@ pub struct UpdateObservation {
     pub monitor: Option<DownloadReading>,
     /// Outcome of the InstallApp request the previous step asked for.
     pub install_app_outcome: Option<SteamInstallAppOutcome>,
-    /// Sequence number for the `updateDone` event this step may emit.
-    pub seq: u64,
     /// `isMac` (the nettop reading is only consulted for native polls on macOS).
     pub is_mac: bool,
     /// The poll is a Windows delegated native update poll (see
@@ -208,28 +206,26 @@ fn log(level: LogLevel, message: String) -> Effect {
     Effect::Log { level, message }
 }
 
-fn update_done(app_id: &str, seq: u64, completed: bool, then: Continuation) -> Effect {
+fn update_done(app_id: &str, completed: bool, then: Continuation) -> Effect {
     Effect::Transition {
         event: StateEvent::UpdateDone {
             app_id: app_id.to_string(),
-            seq,
             completed,
         },
         then,
     }
 }
 
-fn complete(app_id: &str, seq: u64, build: &str, verb: &str) -> UpdateStep {
+fn complete(app_id: &str, build: &str, verb: &str) -> UpdateStep {
     UpdateStep {
         effects: vec![
             log(
                 LogLevel::Info,
                 format!("Steam: update of appId {app_id} {verb} (build {build})"),
             ),
-            // After the ack: gameStatusUpdate updating + managedBySteam, then done (74 UAT 12).
+            // After the apply: gameStatusUpdate updating + managedBySteam, then done (74 UAT 12).
             update_done(
                 app_id,
-                seq,
                 true,
                 Continuation::UpdateDone {
                     app_id: app_id.to_string(),
@@ -243,11 +239,11 @@ fn complete(app_id: &str, seq: u64, build: &str, verb: &str) -> UpdateStep {
 }
 
 /// Not finished: the badge stays because the cached update state is re-read, not cleared.
-fn end_quietly(app_id: &str, seq: u64, message: String) -> UpdateStep {
+fn end_quietly(app_id: &str, message: String) -> UpdateStep {
     UpdateStep {
         effects: vec![
             log(LogLevel::Info, message),
-            update_done(app_id, seq, false, Continuation::None),
+            update_done(app_id, false, Continuation::None),
             status_update(app_id, "done", None),
         ],
         stop: true,
@@ -283,13 +279,17 @@ fn trim_num(n: f64) -> String {
 }
 
 /// Apply the previous step's InstallApp outcome (the body of TS `retryInstallApp` after the await).
+///
+/// Only while a request is in flight: an upgrade can replace the update watch while a request is
+/// out, and the late answer belongs to the old watch. TS got this by changing the `awaiting`
+/// object it had captured.
 fn apply_install_app_outcome(
     awaiting: &mut AwaitingUpdate,
     app_id: &str,
     outcome: &SteamInstallAppOutcome,
     effects: &mut Vec<Effect>,
 ) {
-    let Some(retry) = awaiting.install_app_retry.as_mut() else {
+    let Some(retry) = awaiting.install_app_retry.as_mut().filter(|r| r.in_flight) else {
         return;
     };
     retry.in_flight = false;
@@ -375,7 +375,7 @@ pub fn update_step(
                 // a stale target always differs from fromBuild, so this also covers the target
                 || fields.buildid != awaiting.from_build)
         {
-            let mut step = complete(app_id, obs.seq, &fields.buildid, "finished");
+            let mut step = complete(app_id, &fields.buildid, "finished");
             effects.append(&mut step.effects);
             step.effects = effects;
             return step;
@@ -393,7 +393,6 @@ pub fn update_step(
             if awaiting.settled_at_start_ticks >= STEAM_UPDATE_ABANDONED_TICKS {
                 let mut step = end_quietly(
                     app_id,
-                    obs.seq,
                     format!(
                         "Steam: update of appId {app_id} settled back at build {} for {STEAM_UPDATE_ABANDONED_TICKS} ticks; ending the update poll quietly",
                         awaiting.from_build
@@ -469,14 +468,17 @@ pub fn update_step(
 
     if !awaiting.saw_activity && since_handoff >= STEAM_REQUEST_NO_ACTIVITY_TICKS {
         if let Some(f) = &obs.fields {
+            // G-90.2-2-HANDOFF: an unknown target counts as reached only when the ACF build moved off
+            // the starting build. An unchanged build is a hand-off Steam never ran, not a finished update.
+            let reached = match awaiting.target_build.as_deref() {
+                Some(target) => f.buildid == target,
+                None => f.buildid != awaiting.from_build,
+            };
             if !is_acf_update_pending(f)
                 && f.state_flags & STATE_FLAG_FULLY_INSTALLED != 0
-                && awaiting
-                    .target_build
-                    .as_deref()
-                    .map_or(true, |t| f.buildid == t)
+                && reached
             {
-                let mut step = complete(app_id, obs.seq, &f.buildid, "finished");
+                let mut step = complete(app_id, &f.buildid, "finished");
                 effects.append(&mut step.effects);
                 step.effects = effects;
                 return step;
@@ -484,9 +486,8 @@ pub fn update_step(
         }
         let mut step = end_quietly(
             app_id,
-            obs.seq,
             format!(
-                "Steam: no update activity for appId {app_id} within {STEAM_REQUEST_NO_ACTIVITY_TICKS} ticks; ending the update poll quietly"
+                "Steam: Steam did not start the update of appId {app_id}: no update activity within {STEAM_REQUEST_NO_ACTIVITY_TICKS} ticks (~2 min); ending the update poll quietly, the update stays available"
             ),
         );
         effects.append(&mut step.effects);

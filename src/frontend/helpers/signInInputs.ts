@@ -30,9 +30,13 @@ import type {
  * because it already lives in `GlobalState`), and
  * `steamConfigStore.credentialsMissing`. Each is read inside
  * `collectSignInInputs` on every call, never cached: the renderer snapshot is
- * kept live by `STORE_CHANGED_CHANNEL`, and the sidecar pass writes the flags
- * BEFORE it publishes the outcome push, so a re-render after the push reads the
- * freshly written flag.
+ * kept live by `STORE_CHANGED_CHANNEL`. The flags and the outcome map reach the
+ * renderer by different routes since 85-17: the shell relays the outcome push at
+ * once and announces a flag only after it has persisted it. So the outcome push
+ * normally lands first, and a redraw it causes reads the old flag.
+ * `followSignInExpiryFlags` closes that gap (quick 261203-qar): the auth store
+ * re-publishes the outcome map when a flag changes, so every surface that
+ * redraws on that map reads the new flag.
  */
 
 // Exported on purpose ahead of its first cross-module import: plan 49-01 names
@@ -47,24 +51,44 @@ export interface SignInInputSource {
   steamUsername?: string | null
 }
 
+/** The four persisted expiry flags this module owns, as booleans (absent is `false`). */
+interface StoreExpiryFlags {
+  legendary: boolean
+  gog: boolean
+  nile: boolean
+  steam: boolean
+}
+
+function readStoreExpiryFlags(): StoreExpiryFlags {
+  return {
+    legendary: Boolean(legendaryConfigStore.get_nodefault('expired')),
+    gog: Boolean(gogConfigStore.get_nodefault('expired')),
+    nile: Boolean(nileConfigStore.get_nodefault('expired')),
+    // Read at call time, never cached: the backend latches this on a
+    // routine library refresh, long after the renderer was constructed.
+    steam: Boolean(steamConfigStore.get_nodefault('credentialsMissing'))
+  }
+}
+
 export function collectSignInInputs(
   source: SignInInputSource,
   outcomes: SignInProbeOutcomeMap
 ): SignInSelectorInputs {
+  const flags = readStoreExpiryFlags()
   return {
     legendary: {
       loggedIn: Boolean(source.epicUsername),
-      expiredFlag: Boolean(legendaryConfigStore.get_nodefault('expired')),
+      expiredFlag: flags.legendary,
       outcome: outcomes.legendary
     },
     gog: {
       loggedIn: Boolean(source.gogUsername),
-      expiredFlag: Boolean(gogConfigStore.get_nodefault('expired')),
+      expiredFlag: flags.gog,
       outcome: outcomes.gog
     },
     nile: {
       loggedIn: Boolean(source.amazonUserId),
-      expiredFlag: Boolean(nileConfigStore.get_nodefault('expired')),
+      expiredFlag: flags.nile,
       outcome: outcomes.nile
     },
     humble: {
@@ -74,12 +98,50 @@ export function collectSignInInputs(
     },
     steam: {
       loggedIn: Boolean(source.steamUsername),
-      // Read at call time, never cached: the backend latches this on a
-      // routine library refresh, long after the renderer was constructed.
-      expiredFlag: Boolean(
-        steamConfigStore.get_nodefault('credentialsMissing')
-      ),
+      expiredFlag: flags.steam,
       outcome: outcomes.steam
     }
+  }
+}
+
+/**
+ * Quick 261203-qar: calls `onFlagChange` when one of the four persisted expiry
+ * flags changes in the renderer's store snapshot: `legendaryConfigStore.expired`,
+ * `gogConfigStore.expired`, `nileConfigStore.expired` and
+ * `steamConfigStore.credentialsMissing`.
+ *
+ * The values are compared as booleans with the last ones seen (seeded at call
+ * time, so register after the snapshot is hydrated), and the callback runs once
+ * per real change. An absent key and `false` are the same, and other writes to
+ * these stores (tokens, `userData`) or a repeated value call nothing.
+ *
+ * Humble is not followed: its flag reaches the renderer on `source` from auth
+ * state, in its own push, so a redraw already follows it.
+ *
+ * Returns a function that unsubscribes all four listeners.
+ */
+export function followSignInExpiryFlags(onFlagChange: () => void): () => void {
+  let seen = readStoreExpiryFlags()
+  const onChange = () => {
+    const next = readStoreExpiryFlags()
+    if (
+      next.legendary === seen.legendary &&
+      next.gog === seen.gog &&
+      next.nile === seen.nile &&
+      next.steam === seen.steam
+    ) {
+      return
+    }
+    seen = next
+    onFlagChange()
+  }
+  const disposers = [
+    legendaryConfigStore.onChange(onChange),
+    gogConfigStore.onChange(onChange),
+    nileConfigStore.onChange(onChange),
+    steamConfigStore.onChange(onChange)
+  ]
+  return () => {
+    for (const dispose of disposers) dispose()
   }
 }

@@ -373,10 +373,7 @@
                 "label": "Utilisez plutôt le client Steam Windows"
             },
             "knownBad": {
-                "doesNotRun": "ne fonctionne pas via le pont",
-                "drmWrapped": "protégé par DRM sous l'API de Steam",
-                "p2pRequired": "nécessite un multijoueur poste à poste",
-                "win64Only": "64 bits uniquement"
+                "drmWrapped": "protégé par DRM sous l'API de Steam"
             },
             "limited": {
                 "body": "Les succès et les sauvegardes cloud ne se synchronisent pas pour ce jeu via le pont.",

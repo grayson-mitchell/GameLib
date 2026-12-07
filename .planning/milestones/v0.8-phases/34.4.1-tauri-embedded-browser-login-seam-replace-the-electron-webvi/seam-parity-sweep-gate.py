@@ -114,7 +114,7 @@ ELECTRON_STUB_PATH = SRC_DIR / "backend" / "platform" / "index.ts"
 # not merely "contains", because "contains" alone would silently tolerate any of the seven deleted
 # predicates regrowing elsewhere in `src/` without ever being noticed by this check.
 EXPECTED_AXIS_A_SURVIVOR_SET = {
-    "src/backend/sidecar/loginSeamRegistration.ts:331",  # the deliberately-kept smoke guard (331 since 94-04 moved it verbatim out of humbleLoginFlowRegistration.ts into loginSeamRegistration.ts; 460 until 66.4-15 added the requestRustInvoke dep to registerHumbleLoginFlows; 454 until 66.3-17 moved it; 452 until 66.3-09)
+    "src/backend/sidecar/loginSeamRegistration.ts:301",  # the deliberately-kept smoke guard (301 since 94-32 deleted revealPost; 331 since 94-04 moved it verbatim out of humbleLoginFlowRegistration.ts into loginSeamRegistration.ts; 460 until 66.4-15 added the requestRustInvoke dep to registerHumbleLoginFlows; 454 until 66.3-17 moved it; 452 until 66.3-09)
 }
 # Updated Phase 34.4.1 Plan 18 (first regeneration since Plan 10): Plan 12 (already committed,
 # F-1/S-10 closure) moved the safeStorage import OUT of humble/user.ts entirely, into a new
@@ -649,7 +649,8 @@ SITE_PROFILES = {
         # 6-line addition above this guard) so the login-window seam is built over the boot transport.
         # Moved (94-04): 466 in humbleLoginFlowRegistration.ts -> 331 in loginSeamRegistration.ts. 94-04
         # relocated createRustLoginWindowSeam and this smoke guard verbatim behind registerLoginWindowSeam.
-        "line_hint": 331,
+        # Moved (94-32): 331 -> 301. Deleting `revealPost` (D-26) removed the import and the method above this guard.
+        "line_hint": 301,
         "anchors": [
             "GAMELIB_LOGIN_SEAM_SMOKE",
             "this is a FAIL, not a skip",

@@ -1,0 +1,107 @@
+{
+  "family": "install_location",
+  "case": "install_location--bridge-bottle-ready",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-441/drive_c/.keep": ""
+    }
+  },
+  "steps": [
+    {
+      "op": "isBridgeBottleReady",
+      "input": {
+        "userHome": "<HOME>",
+        "bottleName": "GameLibSteamBridge-440"
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isBridgeBottleReady",
+      "input": {
+        "userHome": "<HOME>",
+        "bottleName": "GameLibSteamBridge-441"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isBridgeBottleReady",
+      "input": {
+        "userHome": "<HOME>",
+        "bottleName": "GameLibSteamBridge"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isBridgeBottleReady",
+      "input": {
+        "userHome": "<HOME>",
+        "bottleName": "../Bottles/x"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isBridgeBottleReady",
+      "input": {
+        "userHome": "<HOME>",
+        "bottleName": " GameLibSteamBridge-440"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
