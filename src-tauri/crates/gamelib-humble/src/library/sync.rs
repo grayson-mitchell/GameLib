@@ -328,6 +328,9 @@ async fn run_sync(
         .iter()
         .any(|r| r.outcome == OrderOutcome::SessionExpired)
     {
+        // No producer of a per-order expiry exists today (measured: `fetch_and_commit_order` never builds
+        // one); the arm calls the helper so whatever produces one is reported like the first arm (CR-01).
+        flag_expired_and_push(ctx, epoch_at_start, ExpiryOrigin::Sync);
         return failed;
     }
     let saw_access_denied = results

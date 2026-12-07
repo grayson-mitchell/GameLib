@@ -41,6 +41,7 @@ use crate::secrets::HumbleSlot;
 use crate::stores::{
     delete_stamp, load_sync_state, patch_sync_state, put_stamp, StampStore, SyncPatch,
 };
+use crate::user::probe::{flag_expired_and_push, ExpiryOrigin};
 
 /// What a reveal answered (`RevealOutcome`). It can hold a key value, so nothing here derives `Debug`.
 pub enum RevealOutcome {
@@ -156,6 +157,9 @@ fn lookup_keyindex(ctx: &HumbleCtx, gamekey: &str, machine_name: &str) -> Option
 }
 
 async fn do_reveal_key(ctx: &HumbleCtx, gamekey: &str, machine_name: &str) -> RevealOutcome {
+    // CR-01: the sign-in epoch this reveal began under, so a session-expired answer cannot flag a session
+    // a sign-in or a disconnect replaced while the post was in flight.
+    let epoch_at_start = ctx.sign_in.capture();
     let target = find_key(ctx, Some(gamekey), machine_name);
     let Some(target) =
         target.filter(|key| key.get("state").and_then(Json::as_str) == Some("UNREVEALED"))
@@ -280,6 +284,11 @@ async fn do_reveal_key(ctx: &HumbleCtx, gamekey: &str, machine_name: &str) -> Re
                 if patch_sync_state(ctx, &denied, ctx.clock.now_ms()).is_err() {
                     ctx.warn("Humble reveal: the denial cooldown could not be written");
                 }
+            }
+            if status == "session_expired" {
+                // CR-01: a session Humble no longer honours is the session owner's to report, through the
+                // same fenced helper the sync uses. Nothing is retried or re-posted.
+                flag_expired_and_push(ctx, epoch_at_start, ExpiryOrigin::Reveal);
             }
             RevealOutcome::Failed
         }
