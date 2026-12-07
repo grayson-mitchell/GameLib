@@ -28,7 +28,7 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{exit, Command};
+use std::process::exit;
 use std::time::Duration;
 
 use serde_json::{json, Value};
@@ -115,7 +115,7 @@ fn hold() -> ! {
 #[cfg(unix)]
 fn raise(signal: &str) -> ! {
     let name = signal.strip_prefix("SIG").unwrap_or(signal);
-    let _ = Command::new("kill")
+    let _ = std::process::Command::new("kill")
         .arg(format!("-{name}"))
         .arg(std::process::id().to_string())
         .status();
