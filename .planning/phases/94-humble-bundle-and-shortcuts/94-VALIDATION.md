@@ -210,3 +210,15 @@ behaviour copied from the TS, so D-20's fix-or-todo rule for copied quirks does 
 Recorded, not fixed (outside Phase 94's files): `gamelib-humble` `golden_app_id_resolver::the_real_capture_check_runs_once_it_is_recorded`;
 `gamelib-shell` `steamlaunch_dispatch_delete_route_reads_the_root_the_setting_and_the_record`; jest `cargoFeatures`, `steamLibShimSchedule`,
 `steamServicesShimSchedule`, `genI18nGateScope` (A-17), `hardcodedStringGate`; `pnpm backend-di-ceilings` (`GameStatus.progressRounding.test.tsx`).
+
+## Task 2 operator decision
+
+Recorded verbatim before any push (94-31 Task 2 acceptance), 2026-12-07:
+
+> push-and-build-ask, reuse-base v0.13.0, yes fix ceilings
+
+Reading: push `main` (the plan's "phase-94 branch" is stale; Phase 94 ran on `main`), with the 261207-h4c commits that travel with it; dispatch
+CI; build only the Phase 94 signed artifact and reuse the signed, notarised draft release v0.13.0 as the base build (release-tauri run
+45314401170, `release/v0.13` @ `8a0096baee3a` = `main@65b47bfa1` + version bump; `65b47bfa1` differs from Phase 94's true base `b4ed940a4`
+only inside `.planning/`); stop and ask before any follow-up fix commit for a CI failure; the pre-push `pnpm backend-di-ceilings` failure
+on `GameStatus.progressRounding.test.tsx` is authorised to be fixed before the push.
