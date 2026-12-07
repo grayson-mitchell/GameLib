@@ -99,7 +99,7 @@ import useSettingsContext from 'frontend/hooks/useSettingsContext'
 import SettingsContext from 'frontend/screens/Settings/SettingsContext'
 import useUiState from 'frontend/state/uiState'
 import Achievements from './components/Achievements'
-import { LaunchOptionSelector } from 'frontend/screens/Settings/components'
+import LaunchOptionSelector from 'frontend/screens/Settings/components/LaunchOptionSelector'
 import {
   useSteamBottleSetup,
   isSteamBottleSetupActiveFor
