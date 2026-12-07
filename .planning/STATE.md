@@ -2,14 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: 94
-current_phase_name: Humble Bundle and shortcuts
+current_phase: "90.4"
+current_phase_name: Steam redundant-work and consistency tidy-up
 status: executing
-stopped_at: Completed 94-36-PLAN.md
-last_updated: "2026-12-07T11:18:53.691Z"
-last_activity: 2026-12-07
-last_activity_desc: Phase 94 execution started
-state_head: 4299de4629f712a1c31426fb88667b319646bd31
+stopped_at: Completed 90.4-01-PLAN.md
+last_updated: "2026-12-07T17:26:15.347Z"
+last_activity: 2026-12-08
+last_activity_desc: Phase 90.4 execution started
+state_head: 47843165c095a41ea973d02e87cc9a8bd433204a
 progress:
   total_phases: 28
   completed_phases: 23
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-29)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 94 — Humble Bundle and shortcuts
+**Current focus:** Phase 90.4 — Steam redundant-work and consistency tidy-up
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 ## Current Position
 
-Phase: 94 (Humble Bundle and shortcuts) — EXECUTING
-Plan: 37 of 37
+Phase: 90.4 (Steam redundant-work and consistency tidy-up) — EXECUTING
+Plan: 2 of 8
 Status: Ready to execute
-Last activity: 2026-12-07 — Phase 94 execution started
+Last activity: 2026-12-08 — Phase 90.4 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 82%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -725,6 +725,8 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 94 P34 | 40min | 2 tasks | 8 files |
 | Phase 94 P35 | 15min | 1 tasks | 3 files |
 | Phase 94 P36 | ~1h40m (resume) | 3 tasks | 2 files |
+| Phase 94 P37 | 1 session | 3 tasks | 5 files |
+| Phase 90.4 P01 | 35min | 3 tasks | 22 files |
 
 ## Accumulated Context
 
@@ -1739,6 +1741,10 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 94]: 94-33: flag_expired_and_push answers Unchanged for a config that is not signed in; the probe's action stage reads Unavailable (no webview) as Healthy and any transient open failure as Unknown, so only a signed-out open ever flags expired
 - [Phase 94]: 94-35: expired Humble session shows a Reconnect warning on the Keys screen (account stays signed in, expired: true); sync-error banner yields to it
 - [Phase 94]: 94-36: signed re-run build is draft v0.15.3 (release/v0.15.3 @ 69fa1db29), identity equal to v0.13.0; bump built on pushed main head, not local head
+- [Phase 94]: 94-37: item 6 scored pass on branch (a), jar premise met; the vault-only redirect todo closed; operator decided to drop the global Humble session-expired toast (todo filed, no code changed)
+- [Phase 90.4]: 90.4-01: the adopted watch frame clears through clear_and_push (no unwatch); the poll crate already removed its own watch entry as it emitted adopted
+- [Phase 90.4]: 90.4-01: the install tail's record-presence test is the raw stored value (pending_adoption(..).is_some()), never read_pending, so a malformed stored record is still cleared
+- [Phase 90.4]: 90.4-01: play_gate reads the adoption first and probes the Steam pid only when the reading is None; adoption/deltas.json created by this plan (quick 261206-cgk must add keys, not replace)
 
 ### Pending Todos
 
@@ -2190,8 +2196,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-07T11:18:43.984Z
-Stopped at: Completed 94-36-PLAN.md
+Last session: 2026-12-07T17:26:04.695Z
+Stopped at: Completed 90.4-01-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
