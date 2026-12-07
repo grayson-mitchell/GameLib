@@ -222,3 +222,7 @@ CI; build only the Phase 94 signed artifact and reuse the signed, notarised draf
 45314401170, `release/v0.13` @ `8a0096baee3a` = `main@65b47bfa1` + version bump; `65b47bfa1` differs from Phase 94's true base `b4ed940a4`
 only inside `.planning/`); stop and ask before any follow-up fix commit for a CI failure; the pre-push `pnpm backend-di-ceilings` failure
 on `GameStatus.progressRounding.test.tsx` is authorised to be fixed before the push.
+
+Second operator decision, on the `pnpm find-deadcode` checkpoint (two knip findings 94-29 left: `createRustLoginWindowSeam` export,
+`RustVerdictAnswer` type), verbatim: "a" (Option A: `@public` tag on `createRustLoginWindowSeam` citing the shim-schedule test that
+discovers it by export; drop `export` from the type-only `RustVerdictAnswer`; one small fix commit).
