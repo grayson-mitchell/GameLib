@@ -129,23 +129,7 @@
       ],
       "bus": [],
       "opens": [],
-      "spawns": [
-        {
-          "argv": [
-            "/usr/bin/pgrep",
-            "-x",
-            "steam_osx"
-          ],
-          "class": "helper",
-          "timeoutMs": 2000,
-          "reply": {
-            "code": 1,
-            "stdout": "",
-            "stderr": "",
-            "timedOut": false
-          }
-        }
-      ],
+      "spawns": [],
       "kills": [],
       "files": {
         "created": [],

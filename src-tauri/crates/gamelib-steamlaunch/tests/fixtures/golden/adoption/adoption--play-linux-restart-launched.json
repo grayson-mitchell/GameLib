@@ -540,21 +540,6 @@
           "class": "helper",
           "timeoutMs": 5000,
           "reply": {
-            "code": 0,
-            "stdout": "4242\n",
-            "stderr": "",
-            "timedOut": false
-          }
-        },
-        {
-          "argv": [
-            "pgrep",
-            "-x",
-            "steam"
-          ],
-          "class": "helper",
-          "timeoutMs": 5000,
-          "reply": {
             "code": 1,
             "stdout": "",
             "stderr": "",

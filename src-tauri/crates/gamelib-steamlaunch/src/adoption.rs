@@ -430,7 +430,8 @@ pub fn install_app_enabled(ctx: &LaunchCtx) -> bool {
             == Some(Value::Bool(true))
 }
 
-/// `readSteamAdoption`: one reading, `None` when it cannot be read (rejected or malformed, D-10).
+/// `readSteamAdoption`: one reading, `None` when it cannot be read (rejected or malformed, D-10). A reply
+/// that does not parse is logged as malformed, as a rejection is.
 pub fn read_adoption(
     ctx: &LaunchCtx,
     app_id: &str,
@@ -440,7 +441,15 @@ pub fn read_adoption(
         ADOPTION_READ,
         record.watch_args(app_id, install_app_enabled(ctx)),
     ) {
-        Ok(reply) => AdoptionReading::parse(&reply),
+        Ok(reply) => {
+            let reading = AdoptionReading::parse(&reply);
+            if reading.is_none() {
+                log::warn!(
+                    "[Steam] adoption reading for {app_id} did not parse ({ADOPTION_READ}); treating it as unreadable"
+                );
+            }
+            reading
+        }
         Err(e) => {
             log::warn!("[Steam] adoption read failed for {app_id} ({ADOPTION_READ}): {e}");
             None
@@ -1572,9 +1581,9 @@ impl PlayGate {
     }
 }
 
-/// `gatePlayOnAdoption` (D-14): while a record is pending, Play consults the adoption reading and either
-/// proceeds, restarts Steam once (graceful quit, bounded wait, `steam://rungameid` relaunch), or, for a
-/// signed-out Steam, opens Steam. A refused restart never falls back to a plain launch (an unadopted
+/// `gatePlayOnAdoption` (D-14): while a record is pending, Play reads the adoption first (the Steam pid is
+/// probed only when that reading cannot be read) and either proceeds, restarts Steam once (graceful quit,
+/// bounded wait, `steam://rungameid` relaunch), or, for a signed-out Steam, opens Steam. A refused restart never falls back to a plain launch (an unadopted
 /// install opens Steam's install dialog) and keeps the record (D-05). `launch_without_steam` answers
 /// whether the direct-launch verdict applies; it is asked only on a refusal, and a failed verdict counts
 /// as not applying. A `Launched` caller starts the launch watch (`watchSteamLaunch`).
@@ -1588,12 +1597,16 @@ pub fn play_gate(
         return PlayGate::Proceed;
     };
     let _work = ctx.register("steam-adoption-play");
-    let current_pid = probe_steam_pid(ctx, host).ok().flatten();
     let reading = read_adoption(ctx, app_id, &record);
-    // The ACF is read only when the reading failed (D-10).
-    let current_acf = match reading {
-        Some(_) => None,
-        None => read_acf_snapshot(ctx, host, &record.manifest_path),
+    // The Steam pid and the ACF are read only when the reading failed (D-10): the decision ignores both
+    // whenever a reading exists, so a probe taken first would be a spawn for nothing (90.4-01). A failed
+    // probe still reads as Steam not running.
+    let (current_pid, current_acf) = match reading {
+        Some(_) => (None, None),
+        None => (
+            probe_steam_pid(ctx, host).ok().flatten(),
+            read_acf_snapshot(ctx, host, &record.manifest_path),
+        ),
     };
     let decision = decide_play_adoption(
         Some(&record),
