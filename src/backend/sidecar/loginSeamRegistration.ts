@@ -100,17 +100,14 @@ function coerceStorageClearCategory(raw: unknown): StorageClearCategoryResult {
 }
 
 /**
- * @public exported on purpose: src/backend/__tests__/humbleShortcutsShimSchedule.test.ts finds it by export discovery
- * (it must stay scheduled) and no importer outside this file remains since 94-29 deleted the TS Humble callers.
- *
+ * @public exported on purpose: humbleShortcutsShimSchedule.test.ts finds it by export discovery; no other importer since 94-29.
  * Constructs the `rustInvoke`-backed `LoginWindowSeam` implementation. Every method coerces the
  * response into the declared return type and THROWS a descriptive Error on a malformed shape --
  * this is load-bearing, not defensive: `classifyCookieRead` (`loginWindowSeam.ts`) must see
  * `total: null` (the `UNSUPPORTED_OR_ERROR` verdict) rather than a silently coerced zero, or a dead
  * cookie API would misreport as `SUPPORTED_BUT_EMPTY`/`UNDECIDABLE` and defeat the whole point of
  * the discriminator (REQ-34.4.1-13). `cookies()` in particular must never coerce a missing/
- * non-numeric `total` to 0 -- conflating "the read threw" with "the jar is empty" recreates exactly
- * the failure this phase exists to prevent.
+ * non-numeric `total` to 0 -- conflating "the read threw" with "the jar is empty" recreates exactly the failure this phase exists to prevent.
  */
 export function createRustLoginWindowSeam(
   requestRustInvoke: RequestRustInvoke
