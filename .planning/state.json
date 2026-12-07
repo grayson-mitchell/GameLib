@@ -591,11 +591,21 @@
     {
       "number": "90.1",
       "name": "Steam install, update, uninstall and the depot path",
-      "status": "in_progress"
+      "status": "pending"
     },
     {
       "number": "90.2",
       "name": "Steam launch, Mac Steam adoption and the router",
+      "status": "pending"
+    },
+    {
+      "number": "90.3",
+      "name": "Steam install, uninstall and launch defect fixes",
+      "status": "complete"
+    },
+    {
+      "number": "90.4",
+      "name": "Steam redundant-work and consistency tidy-up",
       "status": "pending"
     },
     {
@@ -621,7 +631,7 @@
     {
       "number": "94",
       "name": "Humble Bundle and shortcuts",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "95",
@@ -662,7 +672,7 @@
   "next": {
     "command": "/gsd-progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 38 of 51 · 88% · executing"
+    "reason": "Phase 46 of 53 · 82% · executing"
   },
-  "updated_at": "2026-12-03T07:01:35.552Z"
+  "updated_at": "2026-12-07T09:02:51.141Z"
 }

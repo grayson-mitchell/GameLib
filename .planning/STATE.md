@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 94
 current_phase_name: Humble Bundle and shortcuts
 status: executing
-stopped_at: Completed 94-28-PLAN.md
-last_updated: "2026-12-07T07:53:05.686Z"
+stopped_at: Completed 94-33-PLAN.md
+last_updated: "2026-12-07T09:03:52.882Z"
 last_activity: 2026-12-07
 last_activity_desc: Phase 94 execution started
-state_head: 4685d4a8165c282cc3d5d28c3623463f9f15ec45
+state_head: 93f7731508482461128c7122ced5a120aae2c0da
 progress:
   total_phases: 28
   completed_phases: 23
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 ## Current Position
 
-Phase: 94 (Humble Bundle and shortcuts) — READY TO EXECUTE
-Plan: 32 of 37 complete (gap closure 94-33..94-37 planned)
-Status: Ready to execute gap closure (CR-01 + WR-04/05) — next: /gsd-execute-phase 94 --gaps-only
-Last activity: 2026-12-07 - Completed quick task 261207-pbv: Remove jest.mock from the two Amazon tests flagged by backend-di-ceilings
+Phase: 94 (Humble Bundle and shortcuts) — EXECUTING
+Plan: 34 of 37
+Status: Ready to execute
+Last activity: 2026-12-07 — Phase 94 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 82%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -721,6 +721,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 94 P26 | 150min | 3 tasks | 16 files |
 | Phase 94 P27 | 46min | 3 tasks | 13 files |
 | Phase 94 P28 | 75min | 2 tasks | 9 files |
+| Phase 94 P33 | 66 min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -1732,6 +1733,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 94]: 94-27: a clear that changes nothing still persists the version envelope (the TS clear() always rewrites the file); disconnect on a never-signed-in profile leaves the three envelope-only files
 - [Phase 94]: 94-28: Humble invoke handlers reject with the router's invalid_args(channel, [path], [code]) shape, not <channel>:bad-args (the manifest vector test requires it); <op>:bad-args stays as the crate op's second layer
 - [Phase 94]: 94-28: the 17 Humble handlers stay unregistered until the 94-29 switch; humbleSignInChanged has a minimal idle TS listener (signInFrames.ts) because ipcSchemaCoverage requires a registered owner
+- [Phase 94]: 94-33: flag_expired_and_push answers Unchanged for a config that is not signed in; the probe's action stage reads Unavailable (no webview) as Healthy and any transient open failure as Unknown, so only a signed-out open ever flags expired
 
 ### Pending Todos
 
@@ -2183,8 +2185,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-06T23:19:12.356Z
-Stopped at: Completed 94-28-PLAN.md
+Last session: 2026-12-07T09:03:40.392Z
+Stopped at: Completed 94-33-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
