@@ -5,6 +5,10 @@
 //! text, windows and remove cases still carry the TS's stem-less names, so each of them replays against its
 //! TS case with the stem-less file name renamed to `<appName>.<ext>`, every other byte unchanged.
 //!
+//! The one other delta lives here too, [`exe_quote_delta`] (94-34, WR-05): every darwin `run.sh` the Rust
+//! writes holds the GameLib executable single-quoted, where the TS double-quoted it, so `golden_text.rs`,
+//! `golden_add.rs` and the `addclear-*` remove replay apply it to the recorded `run.sh` text.
+//!
 //! `golden_paths.rs` reads its own deltas (`paths/deltas.json`, `exists/deltas.json`, which carry the new
 //! answer itself) and `golden_windows.rs` replays to a fixed `a.lnk`, so neither includes this module; both
 //! only skip `stem-deltas.json` when they list a slice directory.
@@ -13,7 +17,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use gamelib_shortcuts::sanitize::sanitize_filename;
 use serde_json::Value;
@@ -152,4 +156,32 @@ pub fn assert_stem_delta_set(
             "{slice}/{id}: the reason does not start with {STEM_DELTA_REASON}"
         );
     }
+}
+
+/// Names the change that recorded the executable-quote delta.
+pub const EXE_QUOTE_DELTA_REASON: &str =
+    "94-34 WR-05: run.sh single-quotes the GameLib executable path (the TS double-quoted it, where $, backtick and \\ still expand)";
+
+/// The recorded `run.sh` text with its one double-quoted `<SHELL_EXE>` fill token before ` --no-gui` written
+/// single-quoted, every other byte unchanged (the Rust's `sh_single_quote` of the filled path, given
+/// [`assert_exe_quote_fill_is_literal`]). It panics when that form is not found exactly once, so an unused or
+/// ambiguous delta fails rather than passes.
+pub fn exe_quote_delta(id: &str, run_sh_utf8: &str) -> String {
+    let anchor = "\"<SHELL_EXE>\" --no-gui";
+    assert_eq!(
+        run_sh_utf8.matches(anchor).count(),
+        1,
+        "{id}: {EXE_QUOTE_DELTA_REASON}: the recorded run.sh does not hold {anchor} exactly once"
+    );
+    run_sh_utf8.replacen(anchor, "'<SHELL_EXE>' --no-gui", 1)
+}
+
+/// The delta assumes the filled executable path holds no `'`, so the single-quoted form is the path between
+/// two quotes. Panics when a profile's executable path breaks that.
+pub fn assert_exe_quote_fill_is_literal(shell_exe: &Path) {
+    assert!(
+        !shell_exe.to_string_lossy().contains('\''),
+        "{}: the profile's executable path holds a quote, so the exe-quote delta would not apply",
+        shell_exe.display()
+    );
 }

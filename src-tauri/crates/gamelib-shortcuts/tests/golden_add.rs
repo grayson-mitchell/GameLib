@@ -504,12 +504,31 @@ fn darwin_run_sh_delta(id: &str, case: &Value) -> Value {
     out
 }
 
+/// A darwin case's recorded `run.sh` with the executable single-quoted (94-34, WR-05; `common::exe_quote_delta`).
+/// Any other case, and a darwin case that records no `run.sh`, is returned as it is.
+fn with_exe_quote(id: &str, case: &Value) -> Value {
+    let mut out = case.clone();
+    let entry = out["tree"]["Applications"]
+        .as_array_mut()
+        .and_then(|entries| {
+            entries
+                .iter_mut()
+                .find(|e| e["path"].as_str().is_some_and(|p| p.ends_with("run.sh")))
+        });
+    if let Some(entry) = entry {
+        let utf8 = entry["utf8"].as_str().expect("run.sh utf8");
+        entry["utf8"] = Value::String(common::exe_quote_delta(id, utf8));
+    }
+    out
+}
+
 /// One text case through the op. `Ok(true)` when the host could not make the Desktop link and the case was
 /// skipped.
 async fn replay_text(id: &str, case: &Value) -> Result<bool, String> {
     static STEM: OnceLock<BTreeMap<String, String>> = OnceLock::new();
     let stem = STEM.get_or_init(|| common::stem_deltas("text"));
-    let case = &common::with_stem_delta(id, &with_text_delta(id, case), stem);
+    let case = with_text_delta(id, case);
+    let case = &common::with_stem_delta(id, &with_exe_quote(id, &case), stem);
     let profile = Profile::new();
     let platform = match case["platform"].as_str().expect("platform") {
         "darwin" => Platform::Mac,
@@ -1420,7 +1439,7 @@ async fn darwin_writes_run_sh_with_the_quoted_steam_url_and_an_iconless_plist() 
 
     let script = fs::read_to_string(run_sh(&app)).expect("run.sh");
     assert!(script.contains("--no-gui 'gamelib://launch?appName=230070&runner=steam'"));
-    assert!(script.contains("\"/fake/GameLib.app/Contents/MacOS/GameLib\""));
+    assert!(script.contains("'/fake/GameLib.app/Contents/MacOS/GameLib' --no-gui"));
     let plist = fs::read_to_string(app.join("Contents").join("Info.plist")).expect("plist");
     assert!(!plist.contains("CFBundleIconFile"));
 }
@@ -2538,7 +2557,8 @@ async fn darwin_an_existing_applications_bundle_gamelib_wrote_is_replaced_with_n
     assert!(outcome.failed.is_empty(), "{:?}", outcome.failed);
     assert!(outcome.refused.is_empty());
     assert_eq!(outcome.written, vec![bundle.to_string_lossy().into_owned()]);
-    let golden = case["tree"]["Applications"].as_array().expect("a tree");
+    let expected = with_exe_quote("darwin-plain-legendary-menu-only", case);
+    let golden = expected["tree"]["Applications"].as_array().expect("a tree");
     assert_eq!(
         diff_tree(&profile, "Applications", golden),
         Vec::<String>::new()

@@ -25,6 +25,12 @@
 //!
 //! The delta set is held to the cases' own inputs by `the_text_deltas_are_exactly_the_cases_the_rust_rewrites`.
 //!
+//! The fourth group is in `tests/common` ([`common::exe_quote_delta`], 94-34, WR-05, under D-20 (amended)):
+//! every darwin `run.sh` (the 65 text cases that write one, and the Applications bundle of the `addclear-*`
+//! remove cases) replays with the GameLib executable single-quoted where the TS double-quoted it, so an
+//! install path holding `$`, a backtick or `\` reaches the shell as one literal word. It is applied outside
+//! [`with_text_delta`], so the apostrophe-case set above is unchanged.
+//!
 //! The third group is in `golden/text/stem-deltas.json` (quick 261129-cn1, `tests/common`): a title that
 //! sanitizes to nothing (`CON`, `...`, none at all) names its files by the sanitized app name, where the TS
 //! wrote a stem-less `.app` or `.desktop`. Those 16 cases replay with every stem-less name in their recorded
@@ -386,9 +392,46 @@ fn text_stem_deltas() -> &'static BTreeMap<String, String> {
     DELTAS.get_or_init(|| common::stem_deltas("text"))
 }
 
-/// The case the Rust is expected to reproduce: the text delta applied first, then the stem delta.
+/// The case the Rust is expected to reproduce, short of the stem delta: the text delta, then the exe-quote
+/// delta on a darwin case that records a `run.sh`.
+fn with_text_and_exe_quote_delta(id: &str, case: &Value) -> Value {
+    let case = with_text_delta(id, case);
+    if platform_of(&case) != "darwin" || !has_run_sh(&case) {
+        return case;
+    }
+    let mut out = case;
+    let entry = out["tree"]["Applications"]
+        .as_array_mut()
+        .and_then(|entries| {
+            entries
+                .iter_mut()
+                .find(|e| e["path"].as_str().is_some_and(|p| p.ends_with("run.sh")))
+        })
+        .expect("a recorded run.sh");
+    let utf8 = entry["utf8"].as_str().expect("run.sh utf8");
+    entry["utf8"] = Value::String(common::exe_quote_delta(id, utf8));
+    out
+}
+
+/// Whether a case's Applications tree records a `run.sh`.
+fn has_run_sh(case: &Value) -> bool {
+    case["tree"]["Applications"]
+        .as_array()
+        .is_some_and(|entries| {
+            entries
+                .iter()
+                .any(|e| e["path"].as_str().is_some_and(|p| p.ends_with("run.sh")))
+        })
+}
+
+/// The case the Rust is expected to reproduce: the text delta applied first, then the exe-quote delta, then
+/// the stem delta.
 fn expected_case(id: &str, case: &Value) -> Value {
-    common::with_stem_delta(id, &with_text_delta(id, case), text_stem_deltas())
+    common::with_stem_delta(
+        id,
+        &with_text_and_exe_quote_delta(id, case),
+        text_stem_deltas(),
+    )
 }
 
 /// The golden's macOS `run.sh` entry.
@@ -548,6 +591,7 @@ fn darwin_run_sh_delta(id: &str, case: &Value) -> Value {
 fn replay_darwin(id: &str, case: &Value) -> Result<bool, String> {
     let case = &expected_case(id, case);
     let profile = Profile::new();
+    common::assert_exe_quote_fill_is_literal(&profile.paths.shell_exe);
     let input = &case["input"];
     let title = input["title"].as_str().expect("title");
     let app_name = input["appName"].as_str().expect("appName");
@@ -912,11 +956,37 @@ fn the_text_stem_deltas_are_exactly_the_cases_whose_title_sanitizes_to_nothing()
     for (id, case) in &cases {
         let expected = expected_case(id, case);
         assert_eq!(
-            expected != with_text_delta(id, case),
+            expected != with_text_and_exe_quote_delta(id, case),
             deltas.contains_key(id),
             "{id}: the stem delta must change exactly the delta cases"
         );
     }
+}
+
+/// The exe-quote delta applies to every darwin text case that records a `run.sh` (65 of the 66), and to no
+/// other case, and it changes only the executable's quotes.
+#[test]
+fn the_exe_quote_delta_applies_to_every_darwin_run_sh_once() {
+    let cases = text_cases();
+    let mut changed = 0usize;
+    for (id, case) in &cases {
+        let applied = with_text_and_exe_quote_delta(id, case);
+        let differs = applied != with_text_delta(id, case);
+        let darwin_with_run_sh = platform_of(case) == "darwin" && has_run_sh(case);
+        assert_eq!(
+            differs, darwin_with_run_sh,
+            "{id}: the exe-quote delta must change exactly the darwin cases that record a run.sh"
+        );
+        if differs {
+            changed += 1;
+            let line = run_sh_command_line(&applied);
+            assert!(
+                line.trim_start().starts_with("'<SHELL_EXE>' --no-gui '"),
+                "{id}: the delta-applied command line is {line:?}"
+            );
+        }
+    }
+    assert_eq!(changed, 65, "darwin text cases that record a run.sh");
 }
 
 /// The Windows `.lnk` goldens carry the percent-encoded URL the TS built for each hostile name:
@@ -1029,7 +1099,15 @@ fn an_unproven_desktop_item_is_left_and_reported_refused() {
 
         // The expected tree: the TS's `after`, except that where the delta says the Rust refuses,
         // the Desktop item stays as it was before (the `before` entries plus the written bundle).
-        let after = entries_by_path(&case["tree"], "after");
+        // What `write_mac_app` wrote (the Applications `run.sh`) replays against the exe-quote delta; the
+        // entries seeded from `before` are TS bytes and keep them.
+        let mut after = entries_by_path(&case["tree"], "after");
+        for (path, entry) in after.iter_mut() {
+            if path.starts_with("Applications/") && path.ends_with("run.sh") {
+                let utf8 = entry["utf8"].as_str().expect("run.sh utf8");
+                entry["utf8"] = Value::String(common::exe_quote_delta(id, utf8));
+            }
+        }
         let refused = deltas.get(id.as_str()).is_some();
         let mut expected = after.clone();
         if refused {
