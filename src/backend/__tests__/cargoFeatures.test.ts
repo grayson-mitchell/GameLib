@@ -184,7 +184,13 @@ describe('Phase 34.4.2 Plan 13 (operator decision D-A) objc2-app-kit NSGraphicsC
  * gamelib-shortcuts: icns 0.5, the one new crate of the phase (the macOS .icns writer, D-13; default features off so no
  * JPEG 2000 decoder is linked; research Package Legitimacy Audit verdict OK). Its only dependency,
  * byteorder, was already locked, as were reqwest, rustls, url, percent-encoding, regex, jiff,
- * crc32fast, image, tokio, serde and serde_json).
+ * crc32fast, image, tokio, serde and serde_json), and by Phase 94-23 (44da86af6: gamelib-humble's
+ * reqwest gains its `gzip`, `brotli` and `deflate` decode features, because Humble's real
+ * session-status, library-page and chunk responses are compressed. That adds async-compression,
+ * compression-codecs and compression-core, the decoder glue published by the async-compression
+ * maintainers that reqwest's decode features have pulled in since 0.12; brotli, flate2 and their
+ * own dependencies were already locked. Accepted at the Phase 94 regression gate, operator
+ * decision 2026-12-07).
  */
 const CARGO_LOCK_PATH = join(
   __dirname,
@@ -212,7 +218,7 @@ function extractLockfileCrateNames(source: string): string[] {
 const EXPECTED_LOCKFILE_CRATE_NAMES = [
   "adler2", "aes", "aho-corasick", "alloc-no-stdlib", "alloc-stdlib", "android_system_properties",
   "another-steam-totp", "anyhow", "arbitrary", "arboard", "array-init", "async-broadcast",
-  "async-channel", "async-executor", "async-io", "async-lock", "async-process", "async-recursion",
+  "async-channel", "async-compression", "async-executor", "async-io", "async-lock", "async-process", "async-recursion",
   "async-signal", "async-stream", "async-stream-impl", "async-task", "async-trait", "atk",
   "atk-sys", "atomic-waker", "autocfg", "aws-lc-rs", "aws-lc-sys", "base64",
   "base64ct", "binrw", "binrw_derive", "bit-set", "bit-vec", "bitflags",
@@ -221,7 +227,7 @@ const EXPECTED_LOCKFILE_CRATE_NAMES = [
   "bytes", "cairo-rs", "cairo-sys-rs", "camino", "cargo-platform", "cargo_metadata",
   "cargo_toml", "cbc", "cc", "cesu8", "cfb", "cfg-expr",
   "cfg-if", "cfg_aliases", "chacha20", "chrono", "cipher", "clipboard-win",
-  "cmake", "combine", "concurrent-queue", "const-oid", "const-random", "const-random-macro",
+  "cmake", "combine", "compression-codecs", "compression-core", "concurrent-queue", "const-oid", "const-random", "const-random-macro",
   "cookie", "core-foundation", "core-foundation-sys", "core-graphics", "core-graphics-types", "cpubits",
   "cpufeatures", "crc", "crc-catalog", "crc32fast", "crossbeam-channel", "crossbeam-utils",
   "crunchy", "crypto-common", "cssparser", "cssparser-macros", "ctor", "ctor-proc-macro",
