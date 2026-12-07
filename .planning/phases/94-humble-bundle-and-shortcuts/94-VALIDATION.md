@@ -227,6 +227,9 @@ Second operator decision, on the `pnpm find-deadcode` checkpoint (two knip findi
 `RustVerdictAnswer` type), verbatim: "a" (Option A: `@public` tag on `createRustLoginWindowSeam` citing the shim-schedule test that
 discovers it by export; drop `export` from the type-only `RustVerdictAnswer`; one small fix commit).
 
+Third operator decision, on the Code-check checkpoint (the `@public` doc moved the seam-parity smoke guard from line 331 to 334), verbatim: "1"
+(option 1: a net-zero-lines fix in `loginSeamRegistration.ts` so the smoke guard returns to line 331, keeping the `@public` justification).
+
 ## CI proof
 
 Pushed `main` (`d0c3b9733..9291975eb`, 19 commits including the 261207-h4c commits `5bebf4db2 f84988cba 074bd2aed 12b7a3a94`); the push triggers
