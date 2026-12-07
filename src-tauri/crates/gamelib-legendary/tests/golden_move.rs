@@ -17,7 +17,10 @@
 //! - `move-start-failure-text`: where the TS logged the JS error of a probe that could not start, Rust logs a fixed
 //!   text;
 //! - `move-folder-without-a-name-is-no-install-path`: an install path with no folder name answers the TS "No install
-//!   path found" instead of moving a filesystem root.
+//!   path found" instead of moving a filesystem root;
+//! - `move-windows-destination-is-win32` (G-91-1 G2): the six `windows` cases were recorded on a POSIX host, so their
+//!   destination and the folder `move --skip-move` is given are posix; Rust builds them for the target platform, and
+//!   the replay compares the win32 form ([`win32_rewrite`]).
 //!
 //! Each comparison is proved able to fail by editing a copy of a case (82 D-05).
 
@@ -37,6 +40,7 @@ use gamelib_launch::move_install::scripted::{
     MoveCall, ScriptedMover, ScriptedRemoval, ScriptedRun,
 };
 use gamelib_launch::move_install::{scrub_paths, Outcome, Reason, Tri};
+use gamelib_launch::runner::call_runner::join_path;
 use gamelib_launch::runner::stream::LaunchLogSink;
 use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
 use gamelib_legendary::dispatch_sync;
@@ -467,19 +471,17 @@ fn expected_logs(
             .as_str()
             .ok_or("oldInstallPath")?,
     );
-    let destination = Path::new(new_base)
-        .join(
-            Path::new(&old)
-                .file_name()
-                .ok_or("an old path with no name")?,
-        )
-        .to_string_lossy()
-        .into_owned();
+    let windows = top["platform"] == "windows";
+    let name = folder_of(&old)?;
+    // The destination as Rust's mover builds it, for the case's platform, and as the TS recorded it on its POSIX host.
+    let destination = join_path(windows, new_base, name);
+    let recorded = format!("{new_base}/{name}");
     let origin = format!("{old}/");
     let paths = [
         origin.as_str(),
         old.as_str(),
         destination.as_str(),
+        recorded.as_str(),
         new_base,
     ];
     let rm_failed = top["input"]["spawnScript"]
@@ -510,6 +512,108 @@ fn expected_logs(
         }
     }
     Ok(out)
+}
+
+/// The last non-empty `/` segment of a recorded (POSIX) old install path.
+fn folder_of(old: &str) -> Result<&str, String> {
+    old.rsplit('/')
+        .find(|segment| !segment.is_empty())
+        .ok_or_else(|| "an old path with no name".to_string())
+}
+
+/// What a `windows` case's replay rewrites, `move-windows-destination-is-win32`: the TS ran on Windows where Node's
+/// `path` is `path.win32`, but the oracle recorded the cases on a POSIX host. Rust builds the move's paths for the
+/// target platform on every host, so the expected values are the win32 form of what was recorded.
+struct Win32Rewrite {
+    /// The destination as recorded: `<new base>/<folder name>`.
+    recorded: String,
+    /// `join_path(true, <new base>, <folder name>)`: robocopy's destination and the new install path.
+    destination: String,
+    /// `join_path(true, <new base>, ".")`: the folder `legendary move --skip-move` is given.
+    parent: String,
+    /// What was rewritten, by kind: a case that rewrote none of a kind compared nothing there.
+    spawn_args: usize,
+    command_parts: usize,
+    state_strings: usize,
+}
+
+fn win32_rewrite(rig: &Rig, top: &Value, new_base: &str) -> Result<Win32Rewrite, String> {
+    let old = rig.expand(
+        top["input"]["oldInstallPath"]
+            .as_str()
+            .ok_or("oldInstallPath")?,
+    );
+    let name = folder_of(&old)?;
+    Ok(Win32Rewrite {
+        recorded: format!("{new_base}/{name}"),
+        destination: join_path(true, new_base, name),
+        parent: join_path(true, new_base, "."),
+        spawn_args: 0,
+        command_parts: 0,
+        state_strings: 0,
+    })
+}
+
+impl Win32Rewrite {
+    /// Whole-string equality only, never a substring.
+    fn spawns(&mut self, calls: &mut [MoveCall]) {
+        for call in calls {
+            if let MoveCall::Spawn { args, .. } = call {
+                for arg in args {
+                    if *arg == self.recorded {
+                        *arg = self.destination.clone();
+                        self.spawn_args += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    fn runner_calls(&mut self, new_base: &str, calls: &mut Value) {
+        for call in calls.as_array_mut().into_iter().flatten() {
+            for part in call["commandParts"].as_array_mut().into_iter().flatten() {
+                if part.as_str() == Some(new_base) {
+                    *part = json!(self.parent);
+                    self.command_parts += 1;
+                }
+            }
+        }
+    }
+
+    fn state(&mut self, value: &Json) -> Json {
+        match value {
+            Json::Str(text) if *text == self.recorded => {
+                self.state_strings += 1;
+                Json::Str(self.destination.clone())
+            }
+            Json::Arr(items) => Json::Arr(items.iter().map(|i| self.state(i)).collect()),
+            Json::Obj(fields) => {
+                let mut out = Obj::new();
+                for (key, item) in fields.iter() {
+                    out.insert_js(key.clone(), self.state(item));
+                }
+                Json::Obj(out)
+            }
+            other => other.clone(),
+        }
+    }
+
+    /// A case that moved something must have rewritten each kind, or the rewrite compared nothing.
+    fn check_not_vacuous(&self, top: &Value) -> Result<(), String> {
+        if top["spawnCalls"].as_array().is_some_and(Vec::is_empty) {
+            return Ok(());
+        }
+        for (facet, count) in [
+            ("the robocopy destination argument", self.spawn_args),
+            ("the legendary parent folder", self.command_parts),
+            ("the recorded install path", self.state_strings),
+        ] {
+            check(count > 0, || {
+                format!("the windows rewrite found no {facet}: it compared nothing")
+            })?;
+        }
+        Ok(())
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -552,6 +656,11 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         format!("{label}: not a moveInstall call")
     })?;
     let new_base = rig.expand(&arg_of(label)?);
+    let mut rewrite = if top["platform"] == "windows" {
+        Some(win32_rewrite(&rig, &top, &new_base)?)
+    } else {
+        None
+    };
 
     let got = dispatch_sync(
         OP,
@@ -573,7 +682,10 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     check(rig.runner.unconsumed().is_empty(), || {
         format!("unconsumed runner steps: {:?}", rig.runner.unconsumed())
     })?;
-    let want_runs = expand_runner_calls(&rig, &top["runnerCalls"]);
+    let mut want_runs = expand_runner_calls(&rig, &top["runnerCalls"]);
+    if let Some(rewrite) = rewrite.as_mut() {
+        rewrite.runner_calls(&new_base, &mut want_runs);
+    }
     let got_runs = Value::Array(rig.runner.calls());
     check(got_runs == want_runs, || {
         format!("runner calls differ.\nRust:   {got_runs}\ngolden: {want_runs}")
@@ -586,7 +698,10 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     check(rig.mover.unconsumed() == 0, || {
         "unconsumed mover steps".to_string()
     })?;
-    let want_calls = expected_calls(&rig, &top, &new_base)?;
+    let mut want_calls = expected_calls(&rig, &top, &new_base)?;
+    if let Some(rewrite) = rewrite.as_mut() {
+        rewrite.spawns(&mut want_calls);
+    }
     let got_calls = rig.mover.calls();
     check(got_calls == want_calls, || {
         format!("mover calls differ.\nRust:   {got_calls:?}\ngolden: {want_calls:?}")
@@ -644,7 +759,11 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     }
 
     // The library state: the new install path on a move that worked, the old one otherwise.
-    let want_state = expand_json(&rig, golden.get("state").ok_or("no state")?);
+    let mut want_state = expand_json(&rig, golden.get("state").ok_or("no state")?);
+    if let Some(rewrite) = rewrite.as_mut() {
+        want_state = rewrite.state(&want_state);
+        rewrite.check_not_vacuous(&top)?;
+    }
     let got_state = state_snapshot(&rig.ctx);
     check(got_state == want_state, || {
         format!(
@@ -1070,7 +1189,8 @@ fn deltas_names_the_replay_differences() {
             "move-folder-without-a-name-is-no-install-path",
             "move-logs-name-no-path",
             "move-old-folder-delete-through-safety",
-            "move-start-failure-text"
+            "move-start-failure-text",
+            "move-windows-destination-is-win32"
         ]
     );
     let safety = deltas
@@ -1079,6 +1199,13 @@ fn deltas_names_the_replay_differences() {
         .unwrap();
     for word in ["rm -rf", "check_removal", "remove_tree", "D-30", "symlink"] {
         assert!(safety.contains(word), "the delta does not say {word}");
+    }
+    let win32 = deltas
+        .get("move-windows-destination-is-win32")
+        .and_then(Json::as_str)
+        .unwrap();
+    for word in ["win32", "D-13", "windows"] {
+        assert!(win32.contains(word), "the win32 delta does not say {word}");
     }
     for (key, value) in deltas.iter() {
         assert!(

@@ -24,7 +24,7 @@ use gamelib_store::json::{Json, Obj};
 use gamelib_store::table::row_for_key;
 
 use crate::command::LegendaryCommand;
-use crate::ctx::{LegendaryCtx, LibraryState};
+use crate::ctx::{LegendaryCtx, LibraryState, Platform};
 use crate::disk::{self, is_truthy, member, non_nullish, opt_member, Thrown};
 use crate::runner::{run_legendary, RunError, RunOptions, SeamFuture};
 use crate::stores;
@@ -148,12 +148,83 @@ pub fn install_state(ctx: &LegendaryCtx, app_name: &str, installed: bool) -> Res
     Ok(())
 }
 
-/// `path.dirname(path)` for an absolute path: everything before the last component, and the root itself for a path
-/// that has no parent.
-pub fn dirname(path: &str) -> String {
-    match std::path::Path::new(path).parent() {
-        Some(parent) => parent.to_string_lossy().into_owned(),
-        None => path.to_string(),
+/// Node's `path.dirname(path)` for an absolute path, with the target platform's rules (the TS ran on the platform it
+/// moved on, where `path` is that platform's own), never the host's. Posix splits on `/` only; win32 splits on either
+/// separator and keeps the root with its separator (`C:\`, a lone backslash, the UNC root). A trailing separator is
+/// ignored. A path that has no parent answers its root, and posix answers `.` for a path with no `/`.
+pub fn dirname(windows: bool, path: &str) -> String {
+    if windows {
+        dirname_win32(path)
+    } else {
+        dirname_posix(path)
+    }
+}
+
+fn dirname_posix(path: &str) -> String {
+    let trimmed = path.trim_end_matches('/');
+    if trimmed.is_empty() {
+        return if path.starts_with('/') { "/" } else { "." }.to_string();
+    }
+    match trimmed.rfind('/') {
+        None => ".".to_string(),
+        Some(i) => {
+            let head = trimmed[..i].trim_end_matches('/');
+            if head.is_empty() {
+                "/".to_string()
+            } else {
+                head.to_string()
+            }
+        }
+    }
+}
+
+fn dirname_win32(path: &str) -> String {
+    let is_sep = |c: char| c == '/' || c == '\\';
+    let bytes = path.as_bytes();
+    let sep = |i: usize| bytes.get(i).is_some_and(|b| *b == b'/' || *b == b'\\');
+    // The root's length in bytes, and whether it ends in a separator already.
+    let root_len = if sep(0) && sep(1) && bytes.get(2).is_some() && !sep(2) {
+        // `\\server\share`: the second segment ends the root, else the whole text is the root.
+        let after = &path[2..];
+        match after.find(is_sep) {
+            None => path.len(),
+            Some(end_of_server) => {
+                let share_start = 2
+                    + end_of_server
+                    + after[end_of_server..]
+                        .find(|c: char| !is_sep(c))
+                        .unwrap_or(after.len() - end_of_server);
+                match path[share_start..].find(is_sep) {
+                    None => path.len(),
+                    Some(end_of_share) => share_start + end_of_share + 1,
+                }
+            }
+        }
+    } else if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        if sep(2) {
+            3
+        } else {
+            2
+        }
+    } else if sep(0) {
+        1
+    } else {
+        0
+    };
+    let root = &path[..root_len.min(path.len())];
+    let rest = &path[root.len()..];
+    let trimmed = rest.trim_end_matches(is_sep);
+    match trimmed.rfind(is_sep) {
+        Some(i) => {
+            let head = trimmed[..i].trim_end_matches(is_sep);
+            if head.is_empty() && !root.is_empty() {
+                root.to_string()
+            } else {
+                format!("{root}{head}")
+            }
+        }
+        None if root.is_empty() => ".".to_string(),
+        None => root.to_string(),
     }
 }
 
@@ -200,7 +271,11 @@ pub async fn change_install_path(
         }
     }
 
-    let command = LegendaryCommand::move_game(app_name, &dirname(new_path)).flag("--skip-move");
+    let command = LegendaryCommand::move_game(
+        app_name,
+        &dirname(ctx.platform == Platform::Windows, new_path),
+    )
+    .flag("--skip-move");
     let res = run_legendary(
         ctx,
         &command,
@@ -721,9 +796,26 @@ mod tests {
 
     #[test]
     fn dirname_is_everything_before_the_last_component() {
-        assert_eq!(dirname("/Games/Moved/Oracle Normal"), "/Games/Moved");
-        assert_eq!(dirname("/Games/Moved/Oracle Normal/"), "/Games/Moved");
-        assert_eq!(dirname("/Games"), "/");
-        assert_eq!(dirname("/"), "/");
+        assert_eq!(dirname(false, "/Games/Moved/Oracle Normal"), "/Games/Moved");
+        assert_eq!(
+            dirname(false, "/Games/Moved/Oracle Normal/"),
+            "/Games/Moved"
+        );
+        assert_eq!(dirname(false, "/Games"), "/");
+        assert_eq!(dirname(false, "/"), "/");
+        assert_eq!(dirname(false, "Games"), ".");
+    }
+
+    #[test]
+    fn dirname_follows_node_win32_dirname() {
+        for (path, want) in [
+            ("\\var\\x\\Moved\\app", "\\var\\x\\Moved"),
+            ("C:\\Games\\app", "C:\\Games"),
+            ("C:\\Games\\app\\", "C:\\Games"),
+            ("C:\\Games", "C:\\"),
+            ("\\\\server\\share\\Games\\app", "\\\\server\\share\\Games"),
+        ] {
+            assert_eq!(dirname(true, path), want, "{path}");
+        }
     }
 }

@@ -28,7 +28,6 @@
 //! No log line names a path (Prohibition 1): the folders in a line are `<path>`.
 
 use std::future::Future;
-use std::path::Path;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -156,16 +155,54 @@ pub enum MoveOutcome {
 // Paths and log text
 // ---------------------------------------------------------------------------------------------------------
 
-/// `join(newInstallPath, basename(install_path))`. `None` for a path with no folder name (a filesystem root, one that
-/// ends in `..`): the TS would have moved the root itself.
-fn destination_of(new_base: &str, install_path: &str) -> Option<String> {
-    let name = Path::new(install_path).file_name()?;
-    Some(
-        Path::new(new_base)
-            .join(name)
-            .to_string_lossy()
-            .into_owned(),
-    )
+/// Node's `path.join(newInstallPath, basename(install_path))` with the target platform's rules (posix for rsync and
+/// mv, win32 for robocopy), never the host's: the TS ran on the platform it moved on, where `path` is that platform's
+/// own. `None` for a path with no folder name (a filesystem root, one that ends in `..`): the TS would have moved
+/// the root itself.
+fn destination_of(windows: bool, new_base: &str, install_path: &str) -> Option<String> {
+    let name = folder_name(windows, install_path)?;
+    Some(crate::runner::call_runner::join_path(
+        windows, new_base, name,
+    ))
+}
+
+/// What std's `Path::file_name` answers for `path` on the target platform. Posix splits on `/` only; win32 splits on
+/// `/` and on a backslash. Trailing separators and `.` segments are ignored. `None` for an empty path, a root (`/`,
+/// a lone separator, a drive spec or a UNC root) and a path whose last segment is `..`.
+fn folder_name(windows: bool, path: &str) -> Option<&str> {
+    let is_sep = |c: char| c == '/' || (windows && c == '\\');
+    let rest = if windows {
+        strip_win32_root(path)
+    } else {
+        path
+    };
+    let last = rest
+        .split(is_sep)
+        .filter(|segment| !segment.is_empty() && *segment != ".")
+        .next_back()?;
+    (last != "..").then_some(last)
+}
+
+/// `path` without its win32 root: a drive spec (`C:`) or a UNC root (two leading separators, a server and a share).
+fn strip_win32_root(path: &str) -> &str {
+    let is_sep = |c: char| c == '/' || c == '\\';
+    let bytes = path.as_bytes();
+    let sep = |i: usize| bytes.get(i).is_some_and(|b| *b == b'/' || *b == b'\\');
+    if sep(0) && sep(1) && bytes.get(2).is_some() && !sep(2) {
+        let after = &path[2..];
+        let Some(end_of_server) = after.find(is_sep) else {
+            return "";
+        };
+        let share = after[end_of_server..].trim_start_matches(is_sep);
+        return match share.find(is_sep) {
+            Some(end_of_share) => &share[end_of_share..],
+            None => "",
+        };
+    }
+    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        return &path[2..];
+    }
+    path
 }
 
 /// `text` with each of `paths` replaced by `<path>`, longest first, so a folder inside another is not left half named.
@@ -356,7 +393,7 @@ pub async fn move_on_unix(
     let Some(install_path) = input.install_path.filter(|p| !p.is_empty()) else {
         return Ok(no_install_path());
     };
-    let Some(destination) = destination_of(input.new_install_path, install_path) else {
+    let Some(destination) = destination_of(false, input.new_install_path, install_path) else {
         return Ok(no_install_path());
     };
 
@@ -529,7 +566,7 @@ pub async fn move_on_windows(
     let Some(install_path) = input.install_path.filter(|p| !p.is_empty()) else {
         return Ok(no_install_path());
     };
-    let Some(destination) = destination_of(input.new_install_path, install_path) else {
+    let Some(destination) = destination_of(true, input.new_install_path, install_path) else {
         return Ok(no_install_path());
     };
 
@@ -1298,13 +1335,19 @@ mod tests {
                 &input(&guard, Some("/old/app")),
             ))
             .unwrap();
+            // Node's `path.win32.join('/new', 'app')`, whatever host this runs on.
             assert_eq!(
                 got,
                 MoveOutcome::Done {
-                    install_path: "/new/app".into()
+                    install_path: "\\new\\app".into()
                 }
             );
-            assert_eq!(mover.calls().len(), 1);
+            let calls = mover.calls();
+            assert_eq!(calls.len(), 1);
+            assert!(
+                matches!(&calls[0], MoveCall::Spawn { args, .. } if args[1] == "\\new\\app"),
+                "robocopy's destination is the answered path"
+            );
             let logs = recorded.logs.lock().unwrap();
             // Inverted, as the TS has it: 0 is the error line.
             assert_eq!(
