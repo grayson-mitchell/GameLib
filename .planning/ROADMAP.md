@@ -1327,7 +1327,7 @@ Plans:
   3. The Steamworks Common Redistributables (228980) download is a Rust depot job that the bridge reaches through a shim deleted in 95; `sharedRedistLocks.ts` moves to `bridge/` (D-09)
   4. `depot/`, `depotRust/`, `ShellJobHost` and the install, update and uninstall TypeScript are deleted by name with their sidecar registrations; routing and the Mac Steam adoption tail live in the scheduled interim route shells (`installRouteShell.ts`, `uninstallRouteShell.ts`, deleted in 90.2; user ruling 1), the bridge and bottle halves in scheduled files (95, 96), and the stragglers whose last caller is later (`installFormIpc` 90.2, `setupDownloads` and `safeSteamRemove` 96, `autoUpdateAttempts` 98, the shrunk `steamInstallRuntime`) are schedule rows; it closes on goldens and three-OS CI (D-03)
 
-**Plans:** 28/28 plans executed in 12 waves; planned 2026-12-03 (user rulings 1 and 2, the interim route shells and the update-prompt split, recorded in `90-CONTEXT.md`'s 90.1 execution amendments)
+**Plans:** 29 plans: 28/28 executed in 12 waves; planned 2026-12-03 (user rulings 1 and 2, the interim route shells and the update-prompt split, recorded in `90-CONTEXT.md`'s 90.1 execution amendments); 1 gap closure (90.1-29, G-90.1-2) planned 2026-12-08
 
 Plans:
 **Wave 1**
@@ -1381,6 +1381,9 @@ Plans:
 
 **Wave 12** *(blocked on Wave 11 completion)*
 - [x] 90.1-28-PLAN.md — full gate, README worked example, gate-item map, ROADMAP SC4 wording and the CONTEXT amendment
+
+**Gap closure** *(G-90.1-2, from 90.1-UAT.md test 2)*
+- [ ] 90.1-29-PLAN.md — steamInstallProgress wire contract: a Rust-built golden line through the real sidecar transport into the 8-minute stall watchdog (test-only)
 
 ### Phase 90.2: Steam launch, Mac Steam adoption and the router (INSERTED)
 
