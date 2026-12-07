@@ -262,6 +262,25 @@ What failed, and whose it is:
   tsc, eslint and prettier in that job are green. The pre-push hook does not run `pnpm planning-gates`, so it was not caught locally.
   No fix was committed (the operator chose -ask); see the checkpoint.
 
+### CI re-run after the Code-check fix
+
+Fix `ec2e08b89` (the smoke guard back at line 331, 3 lines of doc made net-zero), pushed with the docs commit as `9291975eb..c7795c2b9`. Head
+`c7795c2b99561024e58d4cce61951872d6ca7bc7`, same day. Locally before the push: `pnpm planning-gates` no FAIL, `pnpm find-deadcode` PASS (the `@public` tag
+is accepted), `pnpm codecheck` clean, `humbleShortcutsShimSchedule` 36/36.
+
+| Workflow | Run | Conclusion |
+|---|---|---|
+| Code check | 47743570118 | **success** (the planning gate is green again) |
+| Lint | 47743570131 | success |
+| Supply-chain audit | 47743570210 | success |
+| Rust test (`cargo-test (macos-latest)`) | 47743570129 / job 146380126158 | failure: only `golden_app_id_resolver::the_real_capture_check_runs_once_it_is_recorded` |
+| Rust test (`cargo-test (ubuntu-latest)`) | 47743570129 / job 146380125905 | failure: only `golden_app_id_resolver::the_real_capture_check_runs_once_it_is_recorded` |
+| Rust test (`cargo-test (windows-latest)`) | 47743570129 / job 146380126092 | failure: that same test, plus the other session's `direct::tests::launcher_settings_declare_the_paradox_launcher` |
+| Test | 47743570348 | failure: only `cargoFeatures`, `steamLibShimSchedule`, `steamServicesShimSchedule`, `hardcodedStringGate` (4 suites failed, 1100 passed; 23906 tests passed, 4 failed) |
+
+Every failure is a carried one, outside Phase 94's files; the failing sets are identical to the first run. `golden_text_matches_ts_shape` and
+`every_windows_golden_belongs_to_a_replayed_family` print `ok` on all three OS legs; no golden test failed on any OS (D-11).
+
 ## Signed builds (D-10)
 
 Base: the signed, notarised draft release `GameLib v0.13.0` is reused (operator: "reuse-base v0.13.0"), no base build was made. Phase 94 build: `release-tauri.yml` run
