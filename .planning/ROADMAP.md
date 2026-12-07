@@ -203,7 +203,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 92: GOG runner** — not planned (split 2026-11-27, `92-CONTEXT.md` D-01; 92.1 shares the CONTEXT)
 - [ ] **Phase 92.1: Amazon and sideloaded runners** — not planned
 - [ ] **Phase 93: Download manager** — not planned
-- [ ] **Phase 94: Humble Bundle and shortcuts** — 32 plans in 18 waves; planned 2026-11-24 (Lane C, its own worktree, parallel with 87; D-01, D-02)
+- [ ] **Phase 94: Humble Bundle and shortcuts** — 32 plans in 18 waves + 5 gap-closure plans (94-33..37, CR-01 + WR-04/05, planned 2026-12-07); planned 2026-11-24 (Lane C, its own worktree, parallel with 87; D-01, D-02)
 - [ ] **Phase 95: Steam bridge install** — not planned
 - [ ] **Phase 96: Steam bridge launch and bottle lifecycle** — not planned
 - [ ] **Phase 97: Steam bridge DRM mode, overlay and known fixes** — not planned
@@ -1675,6 +1675,9 @@ Plans:
 
 **Wave 18** *(blocked on Wave 17 completion)*
 - [x] 94-32-PLAN.md — Run the live macOS gate (signed base -> signed Phase 94); delete the reveal fallback only if the Rust reveal passed (D-26)
+
+**Cross-cutting constraints:** <!-- gsd:generated -->
+- 82 D-05: every golden slice carries `MANIFEST.json` `{count, floor}` and every case runs on a fresh createFakeHomeProfile()
 
 **Gap wave 1** *(gap closure from 94-VERIFICATION CR-01 and 94-REVIEW WR-04/WR-05, planned 2026-12-07)*
 - [ ] 94-33-PLAN.md — One epoch-fenced flag-expired-and-push helper from both sync SessionExpired arms, the reveal and the health check; the probe measures the action path; the redirect line names its host (CR-01, IN-07)
