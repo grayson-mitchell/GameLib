@@ -184,16 +184,6 @@
       "spawns": [
         {
           "argv": [
-            "/usr/bin/open",
-            "-g",
-            "steam://exit"
-          ],
-          "class": "helper",
-          "timeoutMs": null,
-          "reply": null
-        },
-        {
-          "argv": [
             "/usr/bin/pgrep",
             "-x",
             "steam_osx"
@@ -213,7 +203,7 @@
         "created": [],
         "removed": []
       },
-      "atMs": 500
+      "atMs": 0
     }
   ]
 }

@@ -156,12 +156,14 @@ fn restart_now_with(
     }
 }
 
-/// The wait's recorded length: one probe per 500 ms up to the 30 s bound.
+/// The wait's recorded length: one probe per 500 ms up to the 30 s bound. The press's own pre-probe
+/// (before the quit) is not part of the wait, so only the pgrep spawns after the quit spawn count.
 fn probes_in_the_bound() -> usize {
     let recorded = case(NEVER_QUITS);
     recorded.steps[0]
         .spawns
         .iter()
+        .skip_while(|s| !s.argv.iter().any(|a| a == "steam://exit"))
         .filter(|s| s.argv.iter().any(|a| a.ends_with("pgrep")))
         .count()
 }
@@ -174,7 +176,13 @@ fn restart_now_with_a_probe_that_cannot_run_ends_after_three_probes_and_keeps_th
     let _serial = begin_test();
     let out = restart_now(
         NEVER_QUITS,
-        vec![steam_exit(), pgrep(unrun()), pgrep(unrun()), pgrep(unrun())],
+        vec![
+            pgrep(running()),
+            steam_exit(),
+            pgrep(unrun()),
+            pgrep(unrun()),
+            pgrep(unrun()),
+        ],
     );
     // The scripted spawns are exactly the three probes: a fourth is "no further spawn", a missing one
     // "never ran it", and `opens` is empty (the recording holds no relaunch).
@@ -196,7 +204,15 @@ fn restart_now_with_a_probe_that_cannot_run_ends_after_three_probes_and_keeps_th
 #[test]
 fn restart_now_relaunches_once_when_steam_quits() {
     let _serial = begin_test();
-    let out = restart_now(QUITS, vec![steam_exit(), pgrep(running()), pgrep(quit())]);
+    let out = restart_now(
+        QUITS,
+        vec![
+            pgrep(running()),
+            steam_exit(),
+            pgrep(running()),
+            pgrep(quit()),
+        ],
+    );
     assert!(out.problems.is_empty(), "{:#?}", out.problems);
     assert_eq!(out.answer, "relaunched");
     assert!(!out.record_kept, "a relaunch clears the record");
@@ -211,7 +227,7 @@ fn restart_now_relaunches_once_when_steam_quits() {
 #[test]
 fn restart_now_keeps_waiting_while_steam_runs() {
     let _serial = begin_test();
-    let mut spawns = vec![steam_exit()];
+    let mut spawns = vec![pgrep(running()), steam_exit()];
     spawns.extend((0..probes_in_the_bound()).map(|_| pgrep(running())));
     let out = restart_now(NEVER_QUITS, spawns);
     assert!(out.problems.is_empty(), "{:#?}", out.problems);
@@ -227,6 +243,7 @@ fn restart_now_counts_only_consecutive_unrun_probes() {
     let out = restart_now(
         QUITS,
         vec![
+            pgrep(running()),
             steam_exit(),
             pgrep(unrun()),
             pgrep(unrun()),
@@ -247,18 +264,22 @@ fn restart_now_counts_only_consecutive_unrun_probes() {
 #[test]
 fn restart_now_refuses_when_the_running_app_read_fails() {
     let _serial = begin_test();
-    let out = restart_now_with("adoption--restart-refused-game-running", vec![], |case| {
-        // The scripted owner answers `seed.bridge.runningAppId` as its bridged-session read; the golden
-        // replay overrides it with `seed.bridge.running`. Idle here, so the poll read is the one that decides.
-        case.seed.bridge["runningAppId"] = json!(0);
-        let call = case.steps[0]
-            .rust
-            .iter_mut()
-            .find(|c| c.channel == "steampoll_read_running_app_id")
-            .expect("the recording reads the running appId");
-        call.reply = Value::Null;
-        call.reject = Some(json!("steampoll: read failed"));
-    });
+    let out = restart_now_with(
+        "adoption--restart-refused-game-running",
+        vec![pgrep(running())],
+        |case| {
+            // The scripted owner answers `seed.bridge.runningAppId` as its bridged-session read; the golden
+            // replay overrides it with `seed.bridge.running`. Idle here, so the poll read is the one that decides.
+            case.seed.bridge["runningAppId"] = json!(0);
+            let call = case.steps[0]
+                .rust
+                .iter_mut()
+                .find(|c| c.channel == "steampoll_read_running_app_id")
+                .expect("the recording reads the running appId");
+            call.reply = Value::Null;
+            call.reject = Some(json!("steampoll: read failed"));
+        },
+    );
     assert!(out.problems.is_empty(), "{:#?}", out.problems);
     assert_eq!(out.answer, "game-running");
     assert!(out.record_kept, "a refusal keeps the pending record");
