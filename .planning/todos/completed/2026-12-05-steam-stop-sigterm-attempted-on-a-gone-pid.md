@@ -19,3 +19,7 @@ Source: 90.2-03 quirk 4; cases `stop--posix-gone-between-scan-and-signal`, `stop
 ## Fix
 
 Drop a pid whose stamp no longer matches before the attempt, so `kills` lists only real signals; re-record the two cases.
+
+## Resolution 2026-12-08: closed in 90.4-04, no code
+
+Kept: `stop_inner` records a pid as termed only on `Signalled::Sent` (stop.rs, the SIGTERM loop), and the stamped signal checks each target first (`gamelib-proc/src/kill_tree.rs`: `Gone` and `NotOurs` are declined), so no signal reaches a gone or reused pid. A pre-check would add a probe and a TOCTOU window to save nothing.
