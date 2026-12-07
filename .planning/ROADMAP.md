@@ -1515,7 +1515,7 @@ Plans (5 waves; planned 2026-12-06 with user decisions D-01..D-07; 90.3-11 added
 **Goal:** Remove redundant work and inconsistencies that the 90.2 and 90.1 ports kept on purpose (decision D-18: match the old TS exactly). Each item is "skip the redundant call, frame or read, or make the code consistent, then re-record the golden case". No user-visible bug is expected; the point is code quality and pinning shut a latent hazard. Source: the 2026-12-06 todo triage ("tidy-up worth doing" group).
 **Requirements**: TBD
 **Depends on:** Phase 90.2 (start after it closes, so the gap plans do not change the same code). Once 90.2 closes, re-check the remaining 12-05 quirk todos: any still real join this phase.
-**Plans:** 2/8 plans executed
+**Plans:** 3/8 plans executed
 
 Source todos (`.planning/todos/pending/`):
 - Redundant calls and reads: `2026-12-05-steam-adopted-frame-unwatches-a-watch-already-dropped`, `2026-12-05-steam-install-tail-unwatches-and-pushes-with-no-record`, `2026-12-04-steam-update-prompt-reads-the-bridge-acf-twice-per-play`, `2026-12-04-steam-update-info-size-click-resolves-the-bridge-context-twice`, `2026-12-05-steam-enrich-sequential-fetch-calls-the-store-again`, `2026-12-03-steam-depot-job-cancel-is-sent-to-a-job-that-already-finished`, `2026-12-05-steam-direct-launch-acf-read-before-host-check`, `2026-12-05-steam-play-gate-probes-steam-pid-when-the-reading-decides`
@@ -1527,7 +1527,7 @@ Source todos (`.planning/todos/pending/`):
 Plans (one per wave; Rust plans are chained because the tree is shared and steamlaunch depends on steaminstall):
 - [x] 90.4-01-PLAN.md — Wave 1: full-suite baseline; adoption redundant unwatch, install-tail push and Play-gate probe (items 1, 2, 8)
 - [x] 90.4-02-PLAN.md — Wave 2: Restart Steam now with a record probes first (12-05 candidate); pin the restart flight value (item 13)
-- [ ] 90.4-03-PLAN.md — Wave 3: update prompt reuses its bridge ACF read; size click resolves the bridge context once (items 3, 4)
+- [x] 90.4-03-PLAN.md — Wave 3: update prompt reuses its bridge ACF read; size click resolves the bridge context once (items 3, 4)
 - [ ] 90.4-04-PLAN.md — Wave 4: enrich skips complete entries; direct-launch host check first; close items 10, 11, 12 and the unreachable candidate (items 5, 7, 10, 11, 12)
 - [ ] 90.4-05-PLAN.md — Wave 5 (decision): depot job abort report (item 6)
 - [ ] 90.4-06-PLAN.md — Wave 6 (decision): metadata syncing indicator (item 9)
