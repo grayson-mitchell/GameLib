@@ -611,11 +611,6 @@
     {
       "number": "91",
       "name": "Epic (legendary) runner",
-      "status": "in_progress"
-    },
-    {
-      "number": "91.1",
-      "name": "Epic sign-in, launch hooks, native channels and the live gate",
       "status": "pending"
     },
     {
