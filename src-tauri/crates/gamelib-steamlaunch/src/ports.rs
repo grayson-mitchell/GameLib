@@ -199,6 +199,42 @@ pub trait Flights: Send + Sync + 'static {
     fn adopt_guard(&self, flight_id: &str) -> Result<String, String>;
 }
 
+/// Settles a flight this caller leads when it goes out of scope without having ended or handed it on
+/// (WR-01, Phase 90.2 code review). `ops::dispatch` runs every op under `catch_unwind`, so a panic in a
+/// leader skips its explicit [`Flights::end`]; the lead's guard stays in the funnel's `leads` map, its
+/// `Drop` never runs, and every later Play joins a flight that never settles. This guard settles the
+/// flight with `value` on every way out, an unwind included. Call [`EndOnDrop::disarm`] after the
+/// explicit `end` or `adopt_guard` on each normal path.
+pub struct EndOnDrop<'a> {
+    flights: &'a dyn Flights,
+    flight_id: &'a str,
+    value: Option<Value>,
+}
+
+impl<'a> EndOnDrop<'a> {
+    /// A guard that ends `flight_id` with `value` on drop.
+    pub fn new(flights: &'a dyn Flights, flight_id: &'a str, value: Value) -> EndOnDrop<'a> {
+        EndOnDrop {
+            flights,
+            flight_id,
+            value: Some(value),
+        }
+    }
+
+    /// The flight was ended or handed on by the caller: drop does nothing.
+    pub fn disarm(&mut self) {
+        self.value = None;
+    }
+}
+
+impl Drop for EndOnDrop<'_> {
+    fn drop(&mut self) {
+        if let Some(value) = self.value.take() {
+            self.flights.end(self.flight_id, value);
+        }
+    }
+}
+
 /// `info_recent_add` (`gamelib_info::recent::add`): puts the game first in the recent list. `args` is
 /// the wire object `{appName, title, runner}`; a game the library does not hold sends `{}` (the TS
 /// spread of an absent entry), which the info crate refuses as bad arguments.
@@ -543,5 +579,68 @@ impl LaunchCtx {
     /// Whether the ctx's shutdown token is cancelled (exit has begun).
     pub fn shutting_down(&self) -> bool {
         self.shutdown.token().is_cancelled()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use serde_json::json;
+
+    use super::*;
+
+    /// A [`Flights`] that only records `end` calls.
+    #[derive(Default)]
+    struct Recording {
+        ended: Mutex<Vec<(String, Value)>>,
+    }
+
+    impl Flights for Recording {
+        fn begin(&self, _runner: &str, _app_name: &str) -> Result<FlightBegin, String> {
+            Err("unused".to_string())
+        }
+        fn wait(&self, _join_id: &str) -> Result<Value, String> {
+            Err("unused".to_string())
+        }
+        fn end(&self, flight_id: &str, result: Value) -> bool {
+            self.ended
+                .lock()
+                .unwrap()
+                .push((flight_id.to_string(), result));
+            true
+        }
+        fn adopt_guard(&self, _flight_id: &str) -> Result<String, String> {
+            Err("unused".to_string())
+        }
+    }
+
+    #[test]
+    fn end_on_drop_settles_the_flight_on_an_unwind() {
+        let flights = Recording::default();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = EndOnDrop::new(&flights, "lead-1", json!("rejected"));
+            panic!("a leader body panicked");
+        }));
+        assert!(result.is_err());
+        assert_eq!(
+            *flights.ended.lock().unwrap(),
+            vec![("lead-1".to_string(), json!("rejected"))]
+        );
+    }
+
+    #[test]
+    fn end_on_drop_settles_on_an_early_return_and_not_after_a_disarm() {
+        let flights = Recording::default();
+        drop(EndOnDrop::new(&flights, "lead-2", json!(false)));
+        assert_eq!(flights.ended.lock().unwrap().len(), 1);
+        let mut guard = EndOnDrop::new(&flights, "lead-3", json!(false));
+        guard.disarm();
+        drop(guard);
+        assert_eq!(
+            flights.ended.lock().unwrap().len(),
+            1,
+            "a disarmed guard ends nothing"
+        );
     }
 }

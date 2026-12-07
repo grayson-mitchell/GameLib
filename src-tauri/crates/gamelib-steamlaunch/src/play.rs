@@ -38,7 +38,7 @@ use crate::direct::{
     self, BridgeHandoff, DirectHost, DirectLaunchOutcome, DirectLaunchVerdict, Verdict,
 };
 use crate::enrich::Enricher;
-use crate::ports::{FlightBegin, LaunchCtx, SpawnRequest};
+use crate::ports::{EndOnDrop, FlightBegin, LaunchCtx, SpawnRequest};
 use crate::route::{self, LaunchRoute, RouteHost};
 use crate::watch::{self, WatchHost, WatchOptions};
 
@@ -468,12 +468,15 @@ fn lead(
     body: Body,
 ) -> Result<PlayAnswer, String> {
     let _work = ctx.register(PLAY_REGISTRANT);
+    // WR-01: a panic in `body` (or anywhere below) unwinds through this guard, which settles the flight
+    // rejected so later Plays do not join a flight that never settles. Every normal path disarms it.
+    let mut unwind_guard = EndOnDrop::new(ctx.flights.as_ref(), flight_id, rejected_marker());
     let end = |result: Value| {
         if !ctx.flights.end(flight_id, result) {
             log::warn!("dispatchSteamLaunch: appId {app_id}: the Steam flight could not be ended");
         }
     };
-    match body(ctx, host, app_id) {
+    let answer = match body(ctx, host, app_id) {
         Ok(Ran::Done(launched)) => {
             end(json!(launched));
             Ok(PlayAnswer::Done(launched))
@@ -495,7 +498,9 @@ fn lead(
             end(rejected_marker());
             Err(reason)
         }
-    }
+    };
+    unwind_guard.disarm();
+    answer
 }
 
 /// `runDispatch`: the per-game `launchWithoutSteam` setting picks the launch (unreadable settings count

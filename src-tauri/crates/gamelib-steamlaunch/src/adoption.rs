@@ -66,7 +66,7 @@ use std::time::Duration;
 use serde_json::{json, Map, Value};
 
 use crate::direct::{NoticeSeq, STEAM_REQUEST_NOTICE};
-use crate::ports::{FlightBegin, LaunchCtx, SpawnRequest};
+use crate::ports::{EndOnDrop, FlightBegin, LaunchCtx, SpawnRequest};
 use crate::procscan::windows_system32_path;
 use crate::stop::{send_done, SteamLibraries, GAME_STATUS_UPDATE};
 
@@ -1464,8 +1464,13 @@ pub fn restart_now(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str) -> Restar
     let _work = ctx.register("steam-adoption-restart");
     match ctx.flights.begin(STEAM_RUNNER, app_id) {
         Ok(FlightBegin::Lead(flight)) => {
+            // WR-01: a panic in the restart settles the flight on unwind, so a later Play or restart
+            // does not join a flight that never settles.
+            let mut unwind_guard =
+                EndOnDrop::new(ctx.flights.as_ref(), &flight, restart_flight_value());
             let outcome = run_restart_now(ctx, host, app_id);
             ctx.flights.end(&flight, restart_flight_value());
+            unwind_guard.disarm();
             outcome
         }
         Ok(FlightBegin::Join(join)) => {
