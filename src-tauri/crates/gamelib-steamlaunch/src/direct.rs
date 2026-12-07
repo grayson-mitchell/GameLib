@@ -1368,6 +1368,7 @@ impl DirectGames for FunnelDirectGames {
         let registry = Arc::clone(&self.funnel.registry);
         let id = registry.register_game(ids, ctx.clock.now_ms(), CancellationToken::new(), handle);
         let shutdown = self.funnel.engine.shutdown.token();
+        let capture_if_no_waiter = capture.clone();
         let waiter = {
             let registry = Arc::clone(&registry);
             move || {
@@ -1397,8 +1398,16 @@ impl DirectGames for FunnelDirectGames {
             .spawn(waiter)
             .is_err()
         {
-            registry.unregister(id);
-            return Err(WORKER_FAILED.to_string());
+            // WR-04: the game is already running, so this is not a failed start. The run stays in the
+            // funnel's tracked table (Stop's `launch_tracked_kill`, the quit's kill-all and the shutdown
+            // still reach it); only the exit report is lost, because no thread watches for it. The
+            // capture file is removed (the running game keeps its open handle).
+            log::warn!(
+                "{WORKER_FAILED}: the exit watcher for game {} (pid {}) could not start; the run stays tracked and its exit will not be reported",
+                run.app_id,
+                started.pid
+            );
+            let _ = remove_capture(&capture_if_no_waiter);
         }
         Ok(started)
     }
