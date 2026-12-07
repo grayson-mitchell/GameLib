@@ -42,8 +42,9 @@ use gamelib_humble::library::keys::{get_keys, get_sync_state};
 use gamelib_humble::library::ownership::recompute_ownership;
 use gamelib_humble::library::sync::{run_app_id_pass, sync_with, AppIdPass, SyncHooks, SyncStatus};
 use gamelib_humble::secrets::{HumbleSecretSource, HumbleSlot};
-use gamelib_humble::stores::HumbleStore;
+use gamelib_humble::stores::{load_config, set_config_flag, set_username, ConfigFlag, HumbleStore};
 use gamelib_humble::sync_fence::SyncFence;
+use gamelib_humble::user::sign_in::auth_state_value;
 use gamelib_store::host::StoreHost;
 use gamelib_store::json::{Json, Obj};
 use gamelib_store::table::row_for_key;
@@ -828,6 +829,63 @@ async fn an_open_that_lands_off_its_origin_is_failed_with_no_post_and_no_session
     );
     assert!(rig.hooks.take().is_empty());
     assert!(rig.humble_files().is_empty());
+    rig.replay.finish().expect("the discovery GETs were made");
+    rig.action.finish().expect("no post was made");
+    assert_no_secret_in(&rig, id);
+}
+
+/// The stored name a signed-in account carries in these tests.
+const TEST_USER: &str = "fake-humble-user";
+
+/// Seeds a signed-in config (the account the expiry tests flag), through the crate's own store functions.
+fn seed_signed_in(rig: &Rig) {
+    set_config_flag(&rig.ctx, ConfigFlag::IsLoggedIn, true).expect("writes isLoggedIn");
+    set_username(&rig.ctx, TEST_USER).expect("writes the username");
+}
+
+/// The `humbleAuthState` events among `events`, and the rest in order.
+fn split_auth_state(events: Vec<Value>) -> (Vec<Value>, Vec<Value>) {
+    events
+        .into_iter()
+        .partition(|event| event["channel"] == "humbleAuthState")
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_signed_in_sync_redirected_off_origin_flags_the_session_expired_and_pushes_it() {
+    // CR-01: the open lands on the auth host for an account whose config says signed in. The sync is
+    // Failed as before, and now the session owner's flag latches and the renderer is told.
+    let id = "sync-session-expired-by-a-redirect-to-the-auth-host";
+    let mut rig = Rig::over(id, true, &["4"]);
+    rig.action.script_open(ActionError::Redirected {
+        host: "auth.humblebundle.com".to_string(),
+    });
+    seed_signed_in(&rig);
+    let files_before = rig.humble_files();
+    assert_eq!(rig.sync().await, SyncStatus::Failed);
+    assert_eq!(
+        load_config(&rig.ctx).ok().and_then(|c| c.expired),
+        Some(true),
+        "the expired flag latched"
+    );
+    let (auth, rest) = split_auth_state(rig.emitter.take());
+    assert_eq!(
+        auth,
+        vec![json!({
+            "channel": "humbleAuthState",
+            "payload": auth_state_value(Some(TEST_USER), true),
+        })],
+        "exactly one display-safe push"
+    );
+    assert_eq!(
+        rest,
+        golden(id)["calls"][0]["events"].as_array().unwrap().clone()
+    );
+    assert_eq!((rig.action.opens(), rig.action.closes()), (0, 0));
+    assert!(rig.hooks.take().is_empty());
+    // Only the config file the test seeded: expiry rewrites no library or sync file (prohibition 1).
+    assert_eq!(rig.humble_files(), files_before);
+    assert!(rig.file("store_cache/humble_library.json").is_none());
+    assert!(rig.file("store_cache/humble_sync.json").is_none());
     rig.replay.finish().expect("the discovery GETs were made");
     rig.action.finish().expect("no post was made");
     assert_no_secret_in(&rig, id);
