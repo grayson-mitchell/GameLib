@@ -178,8 +178,7 @@ fn folder_name(windows: bool, path: &str) -> Option<&str> {
     };
     let last = rest
         .split(is_sep)
-        .filter(|segment| !segment.is_empty() && *segment != ".")
-        .next_back()?;
+        .rfind(|segment| !segment.is_empty() && *segment != ".")?;
     (last != "..").then_some(last)
 }
 
@@ -1147,6 +1146,77 @@ mod tests {
             let got = block_on(move_on_windows(&mover, &sink, &input(&guard, path))).unwrap();
             assert_eq!(got, no_install_path());
         }
+        assert!(mover.calls().is_empty());
+    }
+
+    /// The destination and the answered path are joined for the platform the move runs on, never the host (G-91-1 G2).
+    #[test]
+    fn the_destination_is_joined_for_the_target_platform_on_every_host() {
+        let guard = guard();
+        let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
+        let with_base = |base: &'static str, install: &'static str| MoveInput {
+            app_name: "app",
+            runner: "legendary",
+            title: "A Game",
+            install_path: Some(install),
+            new_install_path: base,
+            guard: &guard,
+        };
+
+        // robocopy: win32 rules, a UNC root kept, forward slashes and a trailing separator accepted.
+        for (base, install, want) in [
+            (
+                "\\\\nas\\games",
+                "C:\\Games\\Old\\app",
+                "\\\\nas\\games\\app",
+            ),
+            ("D:/Moved", "C:\\Games\\Old\\app", "D:\\Moved\\app"),
+            ("/new", "C:\\Games\\app\\", "\\new\\app"),
+            ("/new", "//server/share/Games/app", "\\new\\app"),
+        ] {
+            let mover = ScriptedMover::new().spawning(ScriptedRun::exiting(Some(1)));
+            let got = block_on(move_on_windows(&mover, &sink, &with_base(base, install))).unwrap();
+            assert_eq!(
+                got,
+                MoveOutcome::Done {
+                    install_path: want.into()
+                },
+                "{base} {install}"
+            );
+            let calls = mover.calls();
+            assert!(
+                matches!(&calls[0], MoveCall::Spawn { command, args } if command == "robocopy" && args[1] == want),
+                "{base} {install}: {calls:?}"
+            );
+        }
+        // A root has no folder name: nothing runs.
+        for install in ["C:\\", "\\\\server\\share"] {
+            let mover = ScriptedMover::new();
+            let got =
+                block_on(move_on_windows(&mover, &sink, &with_base("/new", install))).unwrap();
+            assert_eq!(got, no_install_path(), "{install}");
+            assert!(mover.calls().is_empty(), "{install}");
+        }
+
+        // mv: posix rules, a trailing slash accepted, a `..` leaf has no name.
+        let mover = ScriptedMover::new()
+            .probing(ScriptedRun::exiting(Some(127)))
+            .spawning(ScriptedRun::exiting(Some(0)));
+        let got = block_on(move_on_unix(&mover, &sink, &with_base("/new", "/old/app/"))).unwrap();
+        assert_eq!(
+            got,
+            MoveOutcome::Done {
+                install_path: "/new/app".into()
+            }
+        );
+        let calls = mover.calls();
+        assert!(
+            matches!(&calls[1], MoveCall::Spawn { command, args } if command == "mv" && args[2] == "/new/app"),
+            "{calls:?}"
+        );
+        let mover = ScriptedMover::new();
+        let got = block_on(move_on_unix(&mover, &sink, &with_base("/new", "/old/.."))).unwrap();
+        assert_eq!(got, no_install_path());
         assert!(mover.calls().is_empty());
     }
 

@@ -1001,6 +1001,18 @@ fn a_planted_mismatch_in_the_other_branches_fails_the_replay() {
             "the robocopy file name",
         ),
         (
+            "move--windows--robocopy-code-1-logs-finished-moving",
+            vec!["spawnCalls", "0", "args", "1"],
+            text("<HOME>/Elsewhere/a65a0afe57db4cd1ae1d3f38e5c536a2"),
+            "the robocopy destination",
+        ),
+        (
+            "move--windows--robocopy-code-1-logs-finished-moving",
+            vec!["runnerCalls", "0", "commandParts", "2"],
+            text("<HOME>/Elsewhere"),
+            "the legendary parent folder",
+        ),
+        (
             "move--windows--robocopy-code-0-logs-the-stderr-as-an-error-and-is-done",
             vec!["logs", "1", "level"],
             text("info"),
@@ -1019,6 +1031,47 @@ fn a_planted_mismatch_in_the_other_branches_fails_the_replay() {
             replay_case(id, &planted(&golden, &path, with)).is_err(),
             "{id}: a planted mismatch in {what} was not seen"
         );
+    }
+}
+
+/// G-91-1 G2: a windows case records robocopy's destination, the library's install path and the folder legendary is
+/// given in win32 form, whatever the host is: it is the replay's rewrite that is shown to be true here, not a host join.
+#[test]
+fn a_windows_case_records_the_win32_destination() {
+    let id = "move--windows--robocopy-code-8-is-still-done";
+    let golden = golden_of(id);
+    replay_case(id, &golden).unwrap_or_else(|e| panic!("{e}"));
+    let top = golden.to_value();
+    let rig = rig(&top);
+    let new_base = rig.expand("<HOME>/Moved");
+    let got = dispatch_sync(
+        OP,
+        &[
+            json!({ "appName": APP, "newInstallPath": new_base }),
+            host(),
+        ],
+        &rig.ctx,
+    )
+    .unwrap();
+    assert_eq!(got, json!({ "status": "done" }));
+    let destination = join_path(true, &new_base, APP);
+    let calls = rig.mover.calls();
+    let [MoveCall::Spawn { command, args }] = calls.as_slice() else {
+        panic!("one robocopy run expected: {calls:?}")
+    };
+    assert_eq!(command, "robocopy");
+    assert_eq!(args[1], destination);
+    assert!(!destination.contains('/'), "{destination}");
+    let state = state_snapshot(&rig.ctx).to_value();
+    assert_eq!(state["installedGames"][0][1]["install_path"], destination);
+    let runs = rig.runner.calls();
+    assert_eq!(
+        runs[0]["commandParts"][2],
+        json!(join_path(true, &new_base, "."))
+    );
+    if cfg!(not(windows)) {
+        // The form does not come from the host.
+        assert!(destination.starts_with('\\'), "{destination}");
     }
 }
 

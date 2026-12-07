@@ -225,11 +225,26 @@ pub fn join_path(windows: bool, dir: &str, bin: &str) -> String {
         combined.starts_with('/')
     };
     let mut kept: Vec<&str> = Vec::new();
-    let segments = if windows {
+    let mut segments = if windows {
         combined.split(['\\', '/']).collect::<Vec<_>>()
     } else {
         combined.split('/').collect::<Vec<_>>()
     };
+    // A win32 UNC root (two leading separators, then a server and a share) is kept whole, as `path.win32.join` keeps
+    // it: collapsing it to one separator would turn `\\server\share\..` into a path on the current drive. `..` never
+    // pops it.
+    let mut unc_root: Option<String> = None;
+    if windows {
+        let b = combined.as_bytes();
+        let is_sep = |i: usize| matches!(b.get(i), Some(b'\\' | b'/'));
+        if is_sep(0) && is_sep(1) && b.get(2).is_some() && !is_sep(2) && segments.len() >= 4 {
+            // `["", "", server, share, ..]`
+            if !segments[3].is_empty() {
+                unc_root = Some(format!("\\\\{}\\{}", segments[2], segments[3]));
+                segments.drain(..4);
+            }
+        }
+    }
     for segment in segments {
         match segment {
             "" | "." => {}
@@ -244,6 +259,13 @@ pub fn join_path(windows: bool, dir: &str, bin: &str) -> String {
         }
     }
     let joined = kept.join(&sep.to_string());
+    if let Some(root) = unc_root {
+        return if joined.is_empty() {
+            root
+        } else {
+            format!("{root}\\{joined}")
+        };
+    }
     match (absolute, joined.is_empty()) {
         (true, _) => format!("{sep}{joined}"),
         (false, true) => ".".to_string(),
@@ -1144,6 +1166,25 @@ mod tests {
             join_path(true, "C:/tools", "gogdl.exe"),
             "C:\\tools\\gogdl.exe"
         );
+    }
+
+    #[test]
+    fn join_path_keeps_a_unc_root() {
+        // Node's `path.win32.join` answers, each.
+        assert_eq!(
+            join_path(true, "\\\\server\\share\\Games", "app"),
+            "\\\\server\\share\\Games\\app"
+        );
+        assert_eq!(
+            join_path(true, "//server/share/Games", "app"),
+            "\\\\server\\share\\Games\\app"
+        );
+        assert_eq!(
+            join_path(true, "\\\\server\\share", "..\\x"),
+            "\\\\server\\share\\x"
+        );
+        // Posix has no UNC root: the same text collapses as before.
+        assert_eq!(join_path(false, "//a/b", "c"), "/a/b/c");
     }
 
     #[test]
