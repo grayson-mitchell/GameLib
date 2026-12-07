@@ -81,6 +81,8 @@ import { isStore, storeCapabilities } from 'common/storeCapabilities'
 import type { IpcRegistry } from './ipcRegistry'
 import type { GlobalConfigSlice } from '../config'
 import type { AppState } from '../host/appState'
+import type { RustInvokeDeps } from '../host/rustInvokeDeps'
+import { recomputeHumbleOwnership } from '../humbleshortcuts/humbleOwnership'
 import { isMac } from '../constants/environment'
 // launchEventCallback: the real Wine/GameConfig/DownloadManager pipeline
 // every non-Steam runner's launch must go through (GAP CYCLE 6, 34.5-46).
@@ -206,11 +208,10 @@ async function handleRefreshLibrary(
 
     // Phase 12 (Plan 04, D-47/D-48) tail, ported from main.ts:1070-1079: a
     // Steam-inclusive refresh triggers the Humble ownership recompute.
-    // The library is the boot's one `HumbleLibrary` (D-66.3-17), received by slice
-    // through `deps.humble` -- this file imports nothing from `humble/`.
+    // The library is Rust's since Phase 94 (D-04, D-24): one `rustInvoke` through `deps.humble`.
     if (isStore(runner, 'steam')) {
       try {
-        deps.humble.library.recomputeOwnership()
+        await recomputeHumbleOwnership(deps.humble)
       } catch (err) {
         logWarning(
           ['Humble ownership recompute after Steam refresh failed:', err],
@@ -268,7 +269,7 @@ async function handleRefreshLibrary(
   // via managers.library, so this always runs on this branch, matching
   // main.ts:1070's `library === undefined || library === 'all'`.
   try {
-    deps.humble.library.recomputeOwnership()
+    await recomputeHumbleOwnership(deps.humble)
   } catch (err) {
     logWarning(
       ['Humble ownership recompute after Steam refresh failed:', err],
@@ -479,10 +480,8 @@ export type SteamFlowDeps = Pick<
     >
     /** The boot-owned auth trigger the refresh dispatch notes into: its label and its one-shot logon grant (D-66.3-13). */
     steamSession: Pick<BootServices['steamSession'], 'authTrigger'>
-    /** The boot's Humble library, recomputed after a Steam-inclusive refresh (D-66.3-17). */
-    humble: {
-      library: Pick<BootServices['humble']['library'], 'recomputeOwnership'>
-    }
+    /** The Rust transport the Humble ownership recompute after a Steam-inclusive refresh is made over (94-29, D-24). */
+    humble: RustInvokeDeps
   }
 
 export function registerSteamFlows(deps: SteamFlowDeps): void {

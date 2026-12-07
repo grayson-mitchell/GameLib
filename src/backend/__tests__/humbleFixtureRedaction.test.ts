@@ -2,7 +2,8 @@
  * The permanent identity and secret scan over every committed `gamelib-humble` fixture (94-06,
  * T-94-10).
  *
- * The Humble oracle (`testUtils/humbleOracle/`) redacts a recording before anything is written:
+ * The Humble oracle (the TS `testUtils/humbleOracle/`, deleted by 94-30; its literal scan lives on in
+ * `testUtils/humbleFixtureScan/`) redacted a recording before anything is written:
  * cookie values (`_simpleauth_sess`, `ory_session_*`), CSRF tokens, gamekeys, key values, email
  * addresses and account names become `REDACTED`. This test is the check that nothing slipped past
  * it, and the check on any fixture written some other way (a captured session, a hand-made case).
@@ -40,7 +41,7 @@ import { createFakeHomeProfile } from 'backend/testUtils/fakeHomeProfile'
 import {
   literalsFrom,
   scanForLiterals
-} from 'backend/testUtils/humbleOracle/literalScan'
+} from 'backend/testUtils/humbleFixtureScan/literalScan'
 
 const FIXTURES_ROOT = join(
   __dirname,

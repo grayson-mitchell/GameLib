@@ -347,9 +347,9 @@ const fn channel(
     }
 }
 
-/// Every Humble renderer channel the TypeScript registrations still own until the switch (94-29), with
-/// the op behind it. `humbleGetGiftedAt` and `humbleGetOwnershipOverrides` are not here: they are
-/// native already (94-13). The dev-only `humbleRunValidation` has no Rust op.
+/// Every Humble renderer channel the shell serves natively since the switch (94-29, the `humble` slice of
+/// `nativeChannels.json`), with the op behind it. `humbleGetGiftedAt` and `humbleGetOwnershipOverrides` are not here: they are
+/// native already (94-13). The dev-only `humbleRunValidation` has no Rust op and no channel (D-28).
 pub const RENDERER_CHANNELS: &[RendererChannel] = &[
     channel(
         "humbleCheckHealth",

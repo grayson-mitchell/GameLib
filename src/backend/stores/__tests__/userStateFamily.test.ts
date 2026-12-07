@@ -25,9 +25,19 @@ import { storeSchemaVersionOf } from '../../testUtils/storeSchemaVersions'
  * `store_cache/steam_library` (the library is `gamelib-steamlib`'s; the sidecar reads it through the library mirror).
  * 90.1-26 added `store_cache/steam_update_prompt_ack` (the update prompt and its acks are `gamelib-steaminstall`'s).
  * 90.2-25 added `store_cache/steam_pending_adoption` (the adoption watch list is `gamelib-steamlaunch`'s).
+ * 94-30 added the eight user-state `store_cache/humble_*` rows (the Humble library, reveal, ownership override, gift,
+ * audit, local-redeemed, notified-expiration and settle-declined records are `gamelib-humble`'s).
  */
 const NO_TS_STORE: readonly string[] = [
   'store/game-overrides',
+  'store_cache/humble_audit',
+  'store_cache/humble_gifted_at',
+  'store_cache/humble_library',
+  'store_cache/humble_local_redeemed',
+  'store_cache/humble_notified_expiration',
+  'store_cache/humble_ownership_override',
+  'store_cache/humble_revealed',
+  'store_cache/humble_settle_declined',
   'store_cache/steam_engine_notices',
   'store_cache/steam_library',
   'store_cache/steam_pending_adoption',

@@ -30,8 +30,9 @@
  *    and prints a verdict block the operator pastes back verbatim. Run with
  *    `pnpm capture:shell-scrollback`.
  *
- * Deliberately does NOT import `COOKIE_POLL_INTERVAL_MS` from `src/backend/humble/user.ts`
- * by live ES import, even though that is what the plan for this task asked for: that
+ * Deliberately does NOT import the cookie poll cadence from the Humble login by live ES import (94-30: it was
+ * `COOKIE_POLL_INTERVAL_MS` in `src/backend/humble/user.ts`, deleted; it is Rust's `COOKIE_POLL_INTERVAL` now, read from
+ * `src-tauri/crates/gamelib-humble/src/user/login.rs`'s source text). The reasoning below was written for the TS module and stands: even though that is what the plan for this task asked for: that
  * module's own test file (`src/backend/humble/__tests__/user.test.ts`) jest.mock()s SIX
  * of its dependencies (`backend/platform`, `backend/logger`, `backend/ipc`,
  * `../stores`, `../adapter`, `../syncFence`) before importing it, which is a
@@ -92,7 +93,17 @@ import {
 // `cwd` this harness spawns `pnpm tauri:dev` in, so the __dirname form would
 // have launched the app from a temp directory.
 const REPO_ROOT = process.cwd()
-const USER_TS_PATH = join(REPO_ROOT, 'src', 'backend', 'humble', 'user.ts')
+// 94-30: the Humble login is Rust's, so the cookie-read cadence is read from the Rust constant, not the deleted
+// `src/backend/humble/user.ts`.
+const LOGIN_RS_PATH = join(
+  REPO_ROOT,
+  'src-tauri',
+  'crates',
+  'gamelib-humble',
+  'src',
+  'user',
+  'login.rs'
+)
 
 /**
  * Fail LOUDLY and early if `REPO_ROOT` is not the repo, instead of letting the
@@ -107,7 +118,15 @@ export function assertRepoRoot(
 ): void {
   const missing = [
     join(root, 'src-tauri', 'src', 'main.rs'),
-    join(root, 'src', 'backend', 'humble', 'user.ts')
+    join(
+      root,
+      'src-tauri',
+      'crates',
+      'gamelib-humble',
+      'src',
+      'user',
+      'login.rs'
+    )
   ].filter((p) => !exists(p))
   if (missing.length > 0) {
     throw new Error(
@@ -160,15 +179,19 @@ export const LONG_RUNNING_CHANNELS: readonly string[] =
   readLongRunningChannels()
 
 /**
- * `HumbleUser.watchForLogin()`'s cookie-read poll cadence (`src/backend/humble/user.ts`).
- * Read from source text, not a live import -- see module docblock for why.
+ * The Humble login's cookie-read poll cadence: Rust's `COOKIE_POLL_INTERVAL`
+ * (`src-tauri/crates/gamelib-humble/src/user/login.rs`, the port of the deleted TS
+ * `HumbleUser.watchForLogin()`'s 1500 ms constant). Read from source text, not a live import -- see module docblock.
  */
 function readCookiePollIntervalMs(): number {
-  const source = stripSourceComments(readFileSync(USER_TS_PATH, 'utf-8'))
-  const match = /export const COOKIE_POLL_INTERVAL_MS\s*=\s*(\d+)/.exec(source)
+  const source = stripSourceComments(readFileSync(LOGIN_RS_PATH, 'utf-8'))
+  const match =
+    /pub const COOKIE_POLL_INTERVAL: Duration = Duration::from_millis\((\d+)\)/.exec(
+      source
+    )
   if (!match) {
     throw new Error(
-      'COOKIE_POLL_INTERVAL_MS not found in src/backend/humble/user.ts -- source shape drifted, re-verify captureShellScrollback.ts against HEAD'
+      'COOKIE_POLL_INTERVAL not found in src-tauri/crates/gamelib-humble/src/user/login.rs -- source shape drifted, re-verify captureShellScrollback.ts against HEAD'
     )
   }
   return Number(match[1])

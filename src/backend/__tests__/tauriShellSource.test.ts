@@ -481,7 +481,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     expect(matches.length).toBe(1)
   })
 
-  test('71-07 rust_dispatch.rs is a flat router: 250 one-line arms and no catch-all arm', () => {
+  test('71-07 rust_dispatch.rs is a flat router: 255 one-line arms and no catch-all arm', () => {
     const router = readTauriShellProductionFile('rust_dispatch.rs')
     // Phase 85 plan 16: 122 -> 123, store_read_only_notice.
     // Phase 86 plan 08: 123 -> 125, info_recent_add and info_recent_remove.
@@ -552,7 +552,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // (crate ops kept for gamelib-steaminstall's in-process callers) and steamsvc_ensure_client_ready (no caller).
     // Quick 261204-l6w (merged in 90.2-28): 250 -> 251, launch_games_list.
     // Debug orphan-winedevice-stale-claim (2026-12-06): 251 -> 252, engine_bottle_reap_survivors.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(252)
+    // Phase 94 plan 29 (2026-12-07): 252 -> 255, humble_sign_in_probe, humble_is_logged_in and humble_recompute_ownership.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(255)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1229,7 +1230,12 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'shortcuts_steam_is_added',
       // Quick 261128-7wv: the raw Windows shell-folder read (`readWindowsShellFolder`). PROVEN: `shortcuts_dispatch::tests` drives the arm's decode,
       // its fixed bad-args and the fake-source answers; `gamelib-shortcuts`' `registry` tests drive the real read on Windows.
-      'windows_shell_folder_read'
+      'windows_shell_folder_read',
+      // Phase 94 plan 29 (D-24): the sidecar's three remaining Humble calls (`humbleSignIn.ts`, `humbleOwnership.ts`). PROVEN: `humble_dispatch::tests`
+      // drives each op through `gamelib_humble::dispatch_sync` (not-ready before the context installs, the fixed bad-args, and the recorded answers).
+      'humble_sign_in_probe',
+      'humble_is_logged_in',
+      'humble_recompute_ownership'
     ]
     const newArms = armNames.filter(
       (name) => name && !preExistingArms.includes(name)

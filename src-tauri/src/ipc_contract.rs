@@ -53,6 +53,9 @@ pub(crate) enum RustInvokeChannel {
     HumbleActionOpen,
     HumbleActionPost,
     HumbleActionClose,
+    HumbleSignInProbe,
+    HumbleIsLoggedIn,
+    HumbleRecomputeOwnership,
     StoreEmbedOpen,
     StoreEmbedSetBounds,
     StoreEmbedHide,
@@ -309,6 +312,9 @@ impl RustInvokeChannel {
         RustInvokeChannel::HumbleActionOpen,
         RustInvokeChannel::HumbleActionPost,
         RustInvokeChannel::HumbleActionClose,
+        RustInvokeChannel::HumbleSignInProbe,
+        RustInvokeChannel::HumbleIsLoggedIn,
+        RustInvokeChannel::HumbleRecomputeOwnership,
         RustInvokeChannel::StoreEmbedOpen,
         RustInvokeChannel::StoreEmbedSetBounds,
         RustInvokeChannel::StoreEmbedHide,
@@ -565,6 +571,9 @@ impl RustInvokeChannel {
             "humble_action_open" => Some(RustInvokeChannel::HumbleActionOpen),
             "humble_action_post" => Some(RustInvokeChannel::HumbleActionPost),
             "humble_action_close" => Some(RustInvokeChannel::HumbleActionClose),
+            "humble_sign_in_probe" => Some(RustInvokeChannel::HumbleSignInProbe),
+            "humble_is_logged_in" => Some(RustInvokeChannel::HumbleIsLoggedIn),
+            "humble_recompute_ownership" => Some(RustInvokeChannel::HumbleRecomputeOwnership),
             "store_embed_open" => Some(RustInvokeChannel::StoreEmbedOpen),
             "store_embed_set_bounds" => Some(RustInvokeChannel::StoreEmbedSetBounds),
             "store_embed_hide" => Some(RustInvokeChannel::StoreEmbedHide),
@@ -823,6 +832,9 @@ impl RustInvokeChannel {
             RustInvokeChannel::HumbleActionOpen => "humble_action_open",
             RustInvokeChannel::HumbleActionPost => "humble_action_post",
             RustInvokeChannel::HumbleActionClose => "humble_action_close",
+            RustInvokeChannel::HumbleSignInProbe => "humble_sign_in_probe",
+            RustInvokeChannel::HumbleIsLoggedIn => "humble_is_logged_in",
+            RustInvokeChannel::HumbleRecomputeOwnership => "humble_recompute_ownership",
             RustInvokeChannel::StoreEmbedOpen => "store_embed_open",
             RustInvokeChannel::StoreEmbedSetBounds => "store_embed_set_bounds",
             RustInvokeChannel::StoreEmbedHide => "store_embed_hide",
@@ -1159,7 +1171,6 @@ pub(crate) const RENDERER_CHANNELS: &[&str] = &[
     "humbleReconnect",
     "humbleRecordGiftLinkOpened",
     "humbleRevealKey",
-    "humbleRunValidation",
     "humbleSetOwnershipOverride",
     "humbleStartLogin",
     "humbleStopLogin",
@@ -1328,8 +1339,23 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "getSystemInfo",
     "getUploadedLogFiles",
     "getWikiGameInfo",
+    "humbleCheckHealth",
+    "humbleClearOwnershipOverride",
+    "humbleGetClaimAnnotations",
     "humbleGetGiftedAt",
+    "humbleGetKeys",
     "humbleGetOwnershipOverrides",
+    "humbleGetRevealedKeyValue",
+    "humbleGetSyncState",
+    "humbleGetUserInfo",
+    "humbleMarkRedeemed",
+    "humbleReconnect",
+    "humbleRecordGiftLinkOpened",
+    "humbleRevealKey",
+    "humbleSetOwnershipOverride",
+    "humbleStartLogin",
+    "humbleSync",
+    "humbleUndoRedeemed",
     "installWineVersion",
     "isRuntimeInstalled",
     "isSteamBottleEligible",
@@ -1368,6 +1394,8 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
 /// Renderer send channels owned by the Rust native router (Phase 83), sorted.
 pub(crate) const NATIVE_SEND_CHANNELS: &[&str] = &[
     "copySystemInfoToClipboard",
+    "humbleDisconnect",
+    "humbleStopLogin",
     "logError",
     "logInfo",
     "logoutSteam",
@@ -1854,6 +1882,44 @@ impl HumbleActionCloseArgs {
         let obj = args.first().and_then(Value::as_object).ok_or_else(|| "humble_action_close:bad-args".to_string())?;
         let session_id: String = serde_json::from_value(obj.get("sessionId").cloned().unwrap_or(Value::Null)).map_err(|_| "humble_action_close:bad-args:sessionId".to_string())?;
         Ok(Self { session_id })
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct HumbleSignInProbeArgs {
+    pub(crate) trigger: HumbleSignInProbeArgsTrigger,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum HumbleSignInProbeArgsTrigger {
+    #[serde(rename = "boot-probe")]
+    BootProbe,
+    #[serde(rename = "humble-health-check")]
+    HumbleHealthCheck,
+}
+
+impl HumbleSignInProbeArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "humble_sign_in_probe:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "humble_sign_in_probe:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct HumbleIsLoggedInArgs;
+
+impl HumbleIsLoggedInArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct HumbleRecomputeOwnershipArgs;
+
+impl HumbleRecomputeOwnershipArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
     }
 }
 

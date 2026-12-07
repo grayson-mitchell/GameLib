@@ -6,7 +6,7 @@
  */
 import { createKvsStores } from 'backend/constants/key_value_stores'
 import { createDownloadManagerStores } from 'backend/downloadmanager/stores'
-import { createHumbleStores } from 'backend/humble/stores'
+import { createHumbleStores } from 'backend/stores/humbleConfigStore'
 import { createMacArchStores } from 'backend/macArch/stores'
 import { createRunsForMeStores } from 'backend/runsForMe/stores'
 import { createGogStores } from 'backend/storeManagers/gog/stores'

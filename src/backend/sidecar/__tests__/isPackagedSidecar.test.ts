@@ -56,8 +56,8 @@ describe('isPackagedSidecar() — the one derivation', () => {
     //   - devSecretVault.ts guardrail (c) REFUSES to install the plaintext dev secret
     //     vault. Flipping this to false silently installs a plaintext credential store
     //     in a packaged build (T-35-12).
-    //   - humbleFlowRegistration.ts does NOT register the dev-only humbleRunValidation
-    //     channel.
+    //   - (until 94-29) humbleFlowRegistration.ts did NOT register the dev-only humbleRunValidation
+    //     channel; the registration and the channel are deleted (D-28).
     //   - paths.ts consults it, so a packaged answer resolves
     //     publicDir to `build` — the bundled layout — rather than the source `public/`.
     // The unsafe direction is the one that looks harmless.
@@ -150,7 +150,7 @@ describe('T-35-11 source gate: exactly ONE derivation exists in the sidecar tree
     // this, all three assertions below pass against an empty string.
     expect(read('isPackagedSidecar.ts')).toContain("require('node:sea')")
     expect(readPaths()).toContain('isPackagedSidecar()')
-    expect(read('humbleFlowRegistration.ts')).toContain('isPackagedSidecar()')
+    // 94-29: humbleFlowRegistration.ts (a former reader) is deleted with the dev-only humbleRunValidation channel (D-28).
     expect(read('devSecretVault.ts')).toContain('isPackagedSidecar()')
   })
 
@@ -158,12 +158,6 @@ describe('T-35-11 source gate: exactly ONE derivation exists in the sidecar tree
     const src = readPaths()
     expect(src).not.toContain("require('node:sea')")
     expect(src).toContain('import { isPackagedSidecar } from')
-  })
-
-  it('humbleFlowRegistration.ts re-exports rather than keeping a copy', () => {
-    const src = read('humbleFlowRegistration.ts')
-    expect(src).not.toContain("require('node:sea')")
-    expect(src).toContain("from './isPackagedSidecar'")
   })
 
   it('devSecretVault.ts guardrail (c) imports the shared derivation', () => {

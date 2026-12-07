@@ -68,6 +68,13 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::HumbleActionOpen => rpc_humble_action_open(args, app),
         RustInvokeChannel::HumbleActionPost => rpc_humble_action_post(args),
         RustInvokeChannel::HumbleActionClose => rpc_humble_action_close(args),
+        // The sidecar's remaining Humble needs (94-29, D-24): the sign-in probe pass, the view's seed and the
+        // recompute after a Steam refresh. The renderer's Humble channels are native (the `humble` slice).
+        RustInvokeChannel::HumbleSignInProbe => humble_dispatch::rpc_humble_sign_in_probe(args),
+        RustInvokeChannel::HumbleIsLoggedIn => humble_dispatch::rpc_humble_is_logged_in(args),
+        RustInvokeChannel::HumbleRecomputeOwnership => {
+            humble_dispatch::rpc_humble_recompute_ownership(args)
+        }
         RustInvokeChannel::HumbleLoginCookiesForDomain => {
             rpc_humble_login_cookies_for_domain(args, app)
         }

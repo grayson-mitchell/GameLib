@@ -20,6 +20,14 @@ import type {
 } from '../../types'
 import type { EngineNoticeDismissal, EngineOption } from '../engine'
 import type {
+  ClaimAnnotation,
+  HumbleKey,
+  HumbleSyncState,
+  HumbleUserData,
+  RedeemOutcome,
+  RevealOutcome
+} from '../humble'
+import type {
   RedeemKeyResult,
   SteamAdoptionRestartOutcome,
   SteamAdoptionStatus,
@@ -33,6 +41,21 @@ import type { StoreSearchDeal, StoreSearchResponse } from '../storeSearch'
 import type { GetLogFileArgs } from './logger'
 import type { MetadataOverride } from './gameDetails'
 import type { SystemInformation } from '../systemInfo'
+
+/** The two ids that name one Humble key; the Rust decode is strict (no other key) and each id is 1 to 256 UTF-16 units. */
+interface HumbleKeyIdentity {
+  gamekey: string
+  machineName: string
+}
+
+/**
+ * `'cancelled'` = the user closed the sign-in window. Distinct from `'error'` (the watch could not continue) so the
+ * renderer can return to Manage Accounts silently instead of rendering a failure panel.
+ */
+interface HumbleLoginOutcome {
+  status: 'done' | 'waiting' | 'error' | 'cancelled'
+  username?: string
+}
 
 /** A registered Steam library an install can target (moved from install.ts with its channels, 90.2-22). */
 interface SteamLibraryTarget {
@@ -265,6 +288,31 @@ export interface NativeAsync {
   // the Humble stores through the StoreHost. Each takes no argument.
   humbleGetGiftedAt: () => Promise<Record<string, number>>
   humbleGetOwnershipOverrides: () => Promise<Record<string, number>>
+  // Phase 94 (94-29, D-16, D-24): every other Humble renderer channel, answered by the same Rust `humble` slice over
+  // `gamelib-humble`. The Rust decode is the schema (the manifest's vectors pin it): a machine name or a key identity
+  // (`gamekey` and `machineName`, each 1 to 256 UTF-16 units, no other key) and nothing else; any other shape rejects with
+  // the invalid-args marker. No channel receives a key value (D-10); the reveal value only travels back in
+  // `humbleRevealKey` and `humbleGetRevealedKeyValue`'s return. `humbleGetUserInfo` answers `undefined` signed out,
+  // `humbleSync` never throws (failures surface through `humbleGetSyncState`), and the override and gift-link channels
+  // are re-validated in Rust (a non-fuzzy override and an ineligible gift link are refused and do nothing). The dev-only
+  // the dev-only validation trigger has no native entry (D-28).
+  humbleGetUserInfo: () => Promise<HumbleUserData | undefined>
+  humbleCheckHealth: () => Promise<void>
+  humbleSync: () => Promise<{ status: 'ok' | 'partial' | 'failed' }>
+  humbleGetKeys: () => Promise<HumbleKey[]>
+  humbleGetSyncState: () => Promise<HumbleSyncState>
+  humbleGetClaimAnnotations: () => Promise<Record<string, ClaimAnnotation>>
+  humbleSetOwnershipOverride: (machineName: string) => Promise<void>
+  humbleClearOwnershipOverride: (machineName: string) => Promise<void>
+  humbleRecordGiftLinkOpened: (machineName: string) => Promise<void>
+  humbleMarkRedeemed: (identity: HumbleKeyIdentity) => Promise<RedeemOutcome>
+  humbleUndoRedeemed: (identity: HumbleKeyIdentity) => Promise<void>
+  humbleGetRevealedKeyValue: (
+    identity: HumbleKeyIdentity
+  ) => Promise<string | null>
+  humbleStartLogin: () => Promise<HumbleLoginOutcome>
+  humbleReconnect: () => Promise<HumbleLoginOutcome>
+  humbleRevealKey: (identity: HumbleKeyIdentity) => Promise<RevealOutcome>
   // Phase 90 (90-15, SC1, D-06): the Steam QR sign-in the login window drives, answered by the Rust `steamsvc`
   // slice over the installed `gamelib-steamsvc` services (`SignIn::start_qr` and `poll_qr`). Neither takes an
   // argument. A start is `done` with the challenge to draw, or `error`; a poll is `waiting` (with `challengeUrl`
@@ -411,4 +459,9 @@ export interface NativeSync {
   // Phase 90 (90-15, G-30-01): "Sign out of Steam", a send of the Rust `steamsvc` slice: no argument, queued behind
   // an earlier sign-out, started on the async runtime. It awaits nothing and never rejects.
   logoutSteam: () => void
+  // Phase 94 (94-29, G-30-01): Humble's sign-out and silent sign-in cancel, sends of the Rust `humble` slice: no
+  // argument, queued on the slice's FIFO worker (a stop-login sent after a disconnect runs after the wipe). Neither
+  // awaits anything or rejects. `humbleStopLogin` is fired when the sign-in route unmounts before a cookie is accepted.
+  humbleDisconnect: () => void
+  humbleStopLogin: () => void
 }

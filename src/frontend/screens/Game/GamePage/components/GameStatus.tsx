@@ -12,6 +12,10 @@ import {
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import SteamUpdateInfo from './SteamUpdateInfo'
+import {
+  formatProgressBytes,
+  formatProgressPercent
+} from './downloadProgressDisplay'
 import { isStatusIdle } from '../playTimeSummary'
 import { CircularProgress, LinearProgress } from '@mui/material'
 
@@ -154,7 +158,9 @@ const GameStatus = ({
     }
 
     if (is.reparing) {
-      return `${t('status.reparing')} ${percent ? `${percent}%` : '...'}`
+      return `${t('status.reparing')} ${
+        percent ? `${formatProgressPercent(percent)}%` : '...'
+      }`
     }
 
     if (is.moving) {
@@ -176,7 +182,11 @@ const GameStatus = ({
     const currentProgress =
       getProgress(progress) >= 99
         ? ''
-        : `${percent && bytes ? `${percent}% [${bytes}] ${etaText}` : '...'}`
+        : `${
+            percent && bytes
+              ? `${formatProgressPercent(percent)}% [${formatProgressBytes(bytes)}] ${etaText}`
+              : '...'
+          }`
 
     if (
       is.updating &&
@@ -193,7 +203,7 @@ const GameStatus = ({
         return `${t('status.processing', 'Processing files, please wait')}...`
       }
       if (eta && eta.includes('verifying')) {
-        return `${t('status.reparing')}: ${percent} [${bytes}]`
+        return `${t('status.reparing')}: ${formatProgressPercent(percent)} [${formatProgressBytes(bytes)}]`
       }
       return `${t('status.updating')} ${currentProgress}`
     }

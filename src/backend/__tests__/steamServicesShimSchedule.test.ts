@@ -576,8 +576,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     member: true,
     why: 'the interface the sidecar boot and every later-phase Steam TS types the session as (the slot name steamUser is kept, the class is gone); deleted with its factory',
     usedBy: [
-      'src/backend/humble/index.ts',
-      'src/backend/humble/library.ts',
       'src/backend/services/types.ts',
       'src/backend/signInProbe/pass.ts'
     ],
@@ -724,9 +722,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'isLoggedIn',
     file: `${SESSION_DIR}/sessionShim.ts`,
     member: true,
-    why: 'the config mirror isLoggedIn, read synchronously. The last callers are the Humble files and the sign-in probe pass, which flip at 94 (the sign-in probe state, 82 table)',
+    why: 'the config mirror isLoggedIn, read synchronously. The last callers are the sign-in probe pass, which flips at 94 (the sign-in probe state, 82 table); the Humble files that also read it were deleted by 94-30',
     usedBy: [
-      'src/backend/humble/library.ts',
       'src/backend/signInProbe/pass.ts',
       `${STEAM_DIR}/library/index.ts`
     ],

@@ -41,6 +41,7 @@ import type {
   SignInProbePassDeps,
   SignInProbeRegistration
 } from '../pass'
+import { humbleSignInView } from 'backend/humbleshortcuts/humbleSignIn'
 import { makeFakeSignInStores } from './fakeFlagStore'
 import { defined } from 'backend/testUtils/indexed'
 
@@ -62,6 +63,8 @@ const mockUsers: {
   loggedIn: Record<SignInStore, boolean>
   calls: string[]
   ensureConnectedCalls: number
+  /** What Rust answers the Humble probe (94-29). */
+  humbleAnswer: { outcome: SignInProbeOutcome; applied: boolean }
 } = {
   loggedIn: {
     legendary: false,
@@ -71,7 +74,8 @@ const mockUsers: {
     steam: false
   },
   calls: [],
-  ensureConnectedCalls: 0
+  ensureConnectedCalls: 0,
+  humbleAnswer: { outcome: 'healthy', applied: true }
 }
 jest.mock('backend/storeManagers/legendary/user', () => ({
   LegendaryUser: { isLoggedIn: () => mockUsers.loggedIn.legendary }
@@ -109,13 +113,15 @@ const probeSlice = {
   stores: fakeVerdictStores,
   // The boot-owned Steam session slice (66.3-16): the probe reads the keyring slot only; any
   // ensureConnected call would be a CM logon and is counted.
-  // The boot-owned Humble user (66.3-17): read through deps, not a module mock.
-  humbleUser: {
-    isLoggedIn: () => mockUsers.loggedIn.humble,
-    probeSession: (context: string) => {
-      mockUsers.calls.push(`humble:${context}`)
-      return Promise.resolve('healthy' as const)
+  // 94-29 (D-24): Humble's probe is one `humble_sign_in_probe` rustInvoke; Rust applies the verdict and answers
+  // `{ outcome, applied }`. The signed-in flag is the view's, not a user module's.
+  requestRustInvoke: (channel: string, args: unknown[]) => {
+    if (channel !== 'humble_sign_in_probe') {
+      return Promise.reject(new Error(`unexpected channel ${channel}`))
     }
+    const [{ trigger }] = args as [{ trigger: string }]
+    mockUsers.calls.push(`humble:${trigger}`)
+    return Promise.resolve(mockUsers.humbleAnswer)
   },
   aborts: { call: (id: string) => abortMock(id) },
   steamUser: {
@@ -174,11 +180,21 @@ type Overrides = Partial<Record<SignInStore, Partial<SignInProbeRegistration>>>
 function makeDeps(overrides: Overrides = {}): SignInProbePassDeps {
   const registrations = {} as Record<SignInStore, SignInProbeRegistration>
   for (const store of SIGN_IN_STORES) {
-    registrations[store] = {
+    const registration: SignInProbeRegistration = {
       isLoggedIn: () => true,
       probe: recordingProbe(store, () => Promise.resolve('healthy')),
       ...overrides[store]
     }
+    // 94-29 (D-24): Humble's verdict is Rust's. The double answers its probe's outcome as applied, so the
+    // generic cases keep driving `probe` for every store.
+    if (store === 'humble' && !registration.probeVerdict) {
+      const probeOutcome = registration.probe
+      registration.probeVerdict = async () => ({
+        outcome: await probeOutcome(),
+        applied: true
+      })
+    }
+    registrations[store] = registration
   }
   return {
     registrations,
@@ -236,6 +252,8 @@ beforeEach(() => {
   mockConnectivity.listeners = []
   mockUsers.calls = []
   mockUsers.ensureConnectedCalls = 0
+  mockUsers.humbleAnswer = { outcome: 'healthy', applied: true }
+  humbleSignInView.reset()
   for (const store of SIGN_IN_STORES) {
     mockUsers.loggedIn[store] = false
     fakeStores[store].reset()
@@ -468,6 +486,64 @@ describe('exit contract: no referenced handle survives a pass (T-49-22)', () => 
     await jest.advanceTimersByTimeAsync(0)
     expect(probeCalls).toEqual(['gog'])
     expect(jest.getTimerCount()).toBe(0)
+  })
+})
+
+describe('whenReady holds the first request until the Humble view is seeded (94-29, D-24)', () => {
+  beforeEach(() => {
+    jest.useFakeTimers()
+  })
+
+  it('starts no pass until the named promise settles, then starts exactly one', async () => {
+    const seeded = deferred<void>()
+    mockConnectivity.online = true
+    probe.pass.start(probeSlice, {
+      allowInTestWorker: true,
+      deps: onlyStore(
+        'gog',
+        recordingProbe('gog', () => Promise.resolve('healthy'))
+      ),
+      whenReady: seeded.promise
+    })
+    await jest.advanceTimersByTimeAsync(0)
+    expect(probeCalls).toEqual([])
+
+    seeded.resolve()
+    await jest.advanceTimersByTimeAsync(0)
+    expect(probeCalls).toEqual(['gog'])
+  })
+
+  it('a seed that rejects still releases the pass', async () => {
+    const seeded = deferred<void>()
+    mockConnectivity.online = true
+    probe.pass.start(probeSlice, {
+      allowInTestWorker: true,
+      deps: onlyStore(
+        'gog',
+        recordingProbe('gog', () => Promise.resolve('healthy'))
+      ),
+      whenReady: seeded.promise
+    })
+    seeded.reject(new Error('boom'))
+    await jest.advanceTimersByTimeAsync(0)
+    expect(probeCalls).toEqual(['gog'])
+  })
+
+  it('an online edge after the seed settled starts a pass at once', async () => {
+    mockConnectivity.online = false
+    probe.pass.start(probeSlice, {
+      allowInTestWorker: true,
+      deps: onlyStore(
+        'gog',
+        recordingProbe('gog', () => Promise.resolve('healthy'))
+      ),
+      whenReady: Promise.resolve()
+    })
+    await jest.advanceTimersByTimeAsync(0)
+    expect(probeCalls).toEqual([])
+    fire('online')
+    await jest.advanceTimersByTimeAsync(0)
+    expect(probeCalls).toEqual(['gog'])
   })
 })
 
@@ -724,11 +800,76 @@ describe('outcome map and verdict (D-08)', () => {
   })
 })
 
+describe("the Humble verdict is Rust's (94-29, D-24)", () => {
+  it('records the outcome Rust answered and writes nothing itself', async () => {
+    await runSignInProbePass(
+      onlyStore('humble', () => Promise.resolve('expired'))
+    )
+    expect(probe.outcomes.get().humble).toBe('expired')
+    expect(fakeStores.humble.sets).toEqual([])
+    expect(fakeStores.humble.deletes).toEqual([])
+    expect(publishCount()).toBe(1)
+  })
+
+  it('treats applied:false as stale: nothing recorded, nothing published', async () => {
+    const deps = onlyStore('humble', () => Promise.resolve('healthy'))
+    deps.registrations.humble.probeVerdict = () =>
+      Promise.resolve({ outcome: 'expired', applied: false })
+    await runSignInProbePass(deps)
+    expect(probe.outcomes.get().humble).toBeUndefined()
+    expect(publishCount()).toBe(0)
+  })
+
+  it('treats a moved TS epoch as stale even when Rust applied', async () => {
+    const gate = deferred<{ outcome: SignInProbeOutcome; applied: boolean }>()
+    const deps = onlyStore('humble', () => Promise.resolve('healthy'))
+    deps.registrations.humble.probeVerdict = () => gate.promise
+    const pass = runSignInProbePass(deps)
+    probe.epochs.bump('humble')
+    gate.resolve({ outcome: 'expired', applied: true })
+    await pass
+    expect(probe.outcomes.get().humble).toBeUndefined()
+    expect(publishCount()).toBe(0)
+  })
+
+  it('a rejected Rust probe is unknown and still recorded', async () => {
+    const deps = onlyStore('humble', () => Promise.resolve('healthy'))
+    deps.registrations.humble.probeVerdict = () =>
+      Promise.reject(new Error('boom'))
+    await runSignInProbePass(deps)
+    expect(probe.outcomes.get().humble).toBe('unknown')
+  })
+
+  it('the default registration reads the view, makes one boot-probe call and narrows the answer', async () => {
+    humbleSignInView.apply(true)
+    mockUsers.humbleAnswer = { outcome: 'expired', applied: true }
+    const deps = createSignInProbePassDeps(probeSlice, probe)
+    await runSignInProbePass(deps)
+    expect(mockUsers.calls).toEqual(['humble:boot-probe'])
+    expect(probe.outcomes.get().humble).toBe('expired')
+    expect(fakeStores.humble.sets).toEqual([])
+  })
+
+  it('an answer of an unexpected shape is a failed probe: unknown, not a write', async () => {
+    humbleSignInView.apply(true)
+    mockUsers.humbleAnswer = { outcome: 'bogus', applied: true } as never
+    await runSignInProbePass(createSignInProbePassDeps(probeSlice, probe))
+    expect(probe.outcomes.get().humble).toBe('unknown')
+  })
+
+  it('a signed-out view is not probed', async () => {
+    humbleSignInView.apply(false)
+    await runSignInProbePass(createSignInProbePassDeps(probeSlice, probe))
+    expect(mockUsers.calls).toEqual([])
+  })
+})
+
 describe('default registrations (D-14, D-15, D-21)', () => {
   it('routes each store to its own probe, labels the Humble read boot-probe, and never opens the Steam CM', async () => {
     for (const store of SIGN_IN_STORES) {
       mockUsers.loggedIn[store] = true
     }
+    humbleSignInView.apply(true)
     await runSignInProbePass(createSignInProbePassDeps(probeSlice, probe))
 
     expect([...mockUsers.calls].sort()).toEqual(

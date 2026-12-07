@@ -175,7 +175,9 @@ describe('IPC schema coverage (D-15)', () => {
     // scan-miss alarm, not an exact count.
     // 90.2-22 (2026-12-05): the floor 140 -> 125; eight Steam invokes go native on the `steamlaunch` slice (142 -> 134
     // registered once the plan's three tasks land).
-    expect(reg.invoke.size).toBeGreaterThan(125)
+    // 94-29 (2026-12-07): the floor 125 -> 109; fifteen Humble invokes went native on the `humble` slice and
+    // `humbleRunValidation` died (133 -> 118 registered, the same 9-wide scan-miss margin).
+    expect(reg.invoke.size).toBeGreaterThan(109)
     expect(reg.send.size).toBeGreaterThan(40)
     expect(reg.push.size).toBeGreaterThan(30)
   })

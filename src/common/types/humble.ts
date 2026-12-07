@@ -1,16 +1,5 @@
-// Humble domain contracts (Phase 10 scaffold, extended in Phase 11).
-
-/**
- * Discriminated-union result shape returned by every Humble adapter call
- * (src/backend/humble/adapter.ts). This is the single C5 wall: callers never
- * see a blind cast of an untrusted Humble response, and never see a raw
- * axios/HTTP error either — every outcome is one of these four typed states.
- */
-export type AdapterResult<T> =
-  | { status: 'ok'; data: T }
-  | { status: 'session_expired' } // Humble responded 401 — reconnect required
-  | { status: 'access_denied' } // Humble responded 403 — silent C5 backoff, NOT a re-login trigger
-  | { status: 'schema_error'; raw: unknown } // response shape drifted from what zod expects
+// Humble domain contracts (Phase 10 scaffold, extended in Phase 11). 94-30: the adapter result, validation report and
+// order cache entry types left with the TypeScript Humble services; Rust owns those shapes.
 
 /**
  * Account identity as surfaced by the Humble adapter's account-identity call.
@@ -29,39 +18,6 @@ export interface HumbleAuthState {
   isLoggedIn: boolean
   username?: string
   expired?: boolean
-}
-
-/**
- * Redacted per-endpoint result recorded by the D-12/D-13 live validation gate
- * (src/backend/humble/validation.ts). NEVER carries a cookie value or a raw
- * gamekey/key value (D-15 / T-10-15) — only status + schema-parse outcome.
- */
-export interface HumbleValidationEndpointResult {
-  path: string
-  status:
-    | 'ok'
-    | 'session_expired'
-    | 'access_denied'
-    | 'schema_error'
-    | 'not_attempted'
-  schemaValid: boolean
-}
-
-/**
- * Redacted structured report returned by `runHumbleValidation()` (D-12/D-15).
- * The dev-only trigger surfaces this to the human checkpoint, who transcribes
- * it (still redacted) into `10-VALIDATION.md`. This shape is pushed over IPC
- * to the renderer — it MUST NEVER include the session cookie or a raw
- * gamekey/key value; `gamekeyCount` and `steamAppIdPresent` are booleans/counts
- * only, never the underlying values (D-13 point 3, T-10-15).
- */
-export interface HumbleValidationReport {
-  transport: 'axios' | 'session-fetch'
-  timestamp: string
-  overall: 'pass' | 'fail'
-  endpoints: HumbleValidationEndpointResult[]
-  gamekeyCount: number
-  steamAppIdPresent: boolean
 }
 
 /**
@@ -130,45 +86,6 @@ export interface HumbleKey {
    * Lets Phase 14's C2 guard treat fuzzy matches more gently than exact ones.
    */
   matchConfidence: 'exact' | 'fuzzy' | 'none'
-}
-
-/**
- * `humbleLibraryStore` value shape, keyed by gamekey. `allTerminal` is true
- * iff every key in this order is REDEEMED or UNREDEEMABLE (never true for an
- * UNPICKED pseudo-entry) — read by the D-24 skip-terminal sync partitioning
- * (Plan 02) to freeze fully-terminal orders instead of re-fetching them.
- * `keys` rows now also carry the Phase 12 ownership-overlay fields
- * (steamAppId/ownedElsewhere/matchConfidence) — no change to this
- * `allTerminal` semantic.
- */
-export interface HumbleOrderCacheEntry {
-  gamekey: string
-  keys: HumbleKey[]
-  allTerminal: boolean
-  /**
-   * Server-terminality freeze predicate (14-08 gap closure, Fix 2) — OPTIONAL,
-   * not required. (a) Absent on pre-v6 persisted cache entries (the field did
-   * not exist before the 14-08 classifier bump); `partitionGamekeys` falls
-   * back to `allTerminal` for those until their next re-fetch backfills it.
-   * (b) All three write sites (classifyOrder, patchCachedState,
-   * fetchAndCommitOrder) ALWAYS populate it going forward. (c) Distinct from
-   * `allTerminal` (user-journey terminal — REDEEMED/UNREDEEMABLE only, D-24's
-   * original meaning, preserved unchanged): `freezeEligible` also treats a
-   * VALUE-BACKED REVEALED key with no pending future expiration as
-   * frozen-safe, since REVEALED is server-final (Humble never un-populates
-   * or changes a redeemed_key_val) — restoring the D-24 freeze benefit for
-   * those orders and cutting the standing Cloudflare/WAF re-fetch exposure.
-   * A REVEALED key with a live future expiration is deliberately NOT
-   * freeze-eligible, so it keeps re-fetching until retroactive expiry can
-   * reclassify it UNREDEEMABLE (no standalone recompute exists). Likewise
-   * (CR-01, 14-08 re-review) a flag-only REVEALED key — local write-ahead
-   * reveal flag with NO present key value (the D-78 ambiguous /
-   * rejected_by_server outcomes) — is NOT freeze-eligible: it depends on
-   * every-sync re-fetch for its "unconfirmed — sync to check"
-   * reconciliation and the D-66 website-reveal value pickup (see
-   * classify.ts's isFreezeEligible).
-   */
-  freezeEligible?: boolean
 }
 
 /**

@@ -62,7 +62,9 @@ describe('storeTable.json', () => {
     // The literal held 47 names before that. 50 -> 47 at Phase 86 plan
     // 86-24 (2026-11-23): the literal lost `crossover_index`, `umu` and `wikigameinfo` with their TS
     // stores (their rows moved to EXTRA_ROWS). The floor tracks the list that plan shrank.
-    expect(names.length).toBeGreaterThanOrEqual(39)
+    // 39 -> 29 at Phase 94 plan 94-30 (2026-12-07): the literal lost the ten `humble_*` caches with their TS stores (their rows
+    // moved to EXTRA_ROWS).
+    expect(names.length).toBeGreaterThanOrEqual(29)
     const rows = committed().rows
     const missing: string[] = []
     const wrongKind: string[] = []

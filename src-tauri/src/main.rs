@@ -261,12 +261,9 @@ const LONG_RUNNING_CHANNELS: &[&str] = &[
     // the shell returns Err("sidecar invoke timed out") at 60s AND the real late response is
     // dropped by the reader thread as an unknown id, so the outcome can never arrive.
     "oauthCaptureLogin",
-    // Same shape as oauthCaptureLogin above (F-34.5-G6-02 recurrence count, 34.5-22 Task 2):
-    // humbleStartLogin/humbleReconnect both await HumbleUser.watchForLogin()
-    // (src/backend/humble/user.ts), bounded by its own LOGIN_WATCH_TIMEOUT_MS = 600_000ms -- ten
-    // times this shell's 60s bound, an even larger mismatch than oauthCaptureLogin's.
-    "humbleStartLogin",
-    "humbleReconnect",
+    // 94-29: humbleStartLogin and humbleReconnect left this list. They are native `humble`-slice
+    // invokes now (the Rust login wait, bounded by its own 600_000ms), served in this shell and never
+    // forwarded to the sidecar, so this sidecar-forward bound does not apply to them.
     // Phase 34.5 gap cycle 6: getInstallInfo was ported to the sidecar by plan 34.5-43
     // (F-34.5-G6-10), which deliberately did NOT touch this file (it belongs to plan 34.5-44,
     // same wave); this entry is added by plan 34.5-44 Task 4 to close ledger row U-34.5-16
@@ -3269,12 +3266,13 @@ mod tests {
     }
 
     #[test]
-    fn oauth_capture_login_and_humble_login_channels_are_exempt() {
-        // Phase 34.5 gap cycle 3, F-34.5-G6-02 (plan 34.5-23): each carries its own internal
-        // deadline (300_000ms / 600_000ms) far exceeding INVOKE_TIMEOUT's 60s.
+    fn oauth_capture_login_channel_is_exempt() {
+        // Phase 34.5 gap cycle 3, F-34.5-G6-02 (plan 34.5-23): it carries its own internal
+        // deadline (300_000ms) far exceeding INVOKE_TIMEOUT's 60s. The two Humble login channels
+        // left this list in 94-29: they are native, so no sidecar bound applies.
         assert_eq!(timeout_for("oauthCaptureLogin"), None);
-        assert_eq!(timeout_for("humbleStartLogin"), None);
-        assert_eq!(timeout_for("humbleReconnect"), None);
+        assert!(!LONG_RUNNING_CHANNELS.contains(&"humbleStartLogin"));
+        assert!(!LONG_RUNNING_CHANNELS.contains(&"humbleReconnect"));
     }
 
     #[test]

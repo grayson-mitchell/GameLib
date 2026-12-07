@@ -178,6 +178,14 @@ const steamSignInChanged = z
     ({ kind, outcome }) => (kind === 'verdict') === (outcome !== undefined),
     'a verdict carries an outcome, and no other kind does'
   )
+// Phase 94 (94-28, D-24): the Humble sign-in frame, sent by the Rust sign-in owner (`gamelib-humble`'s `user::sign_in`,
+// `frame_args`), ack-less, flags and labels only: no cookie, username or key. `note` names a completed sign-in or a
+// disconnect (the TypeScript's `noteSignInSucceeded` and `noteSignedOut`) and is null for a state change that is neither.
+// Keep in lockstep with `sign_in.rs` (`SIGN_IN_FRAME_CHANNEL`, `frame_args`, `SignInNote::word`).
+const humbleSignInChangedFrame = z.strictObject({
+  isLoggedIn: z.boolean(),
+  note: z.enum(['signedIn', 'signedOut']).nullable()
+})
 // Phase 90.1 (90.1-20, Headline 4, Pitfall 1): one progress payload of a Rust Steam install (`gamelib-steaminstall`'s
 // `ProgressMapper`, through the shell's `ShellFrontend::bus`), ack-less and ordered. The sidecar re-emits it on its event
 // bus so the download manager's stall watchdog (`withStallTimeout`, `progressUpdate-<appName>`) re-arms during a Rust
@@ -408,6 +416,8 @@ export const sidecarInternalSendArgs = {
   steamMacArchVerdict: z.tuple([steamMacArchVerdict]),
   // Shell-originated, ack-less (90-14, P-10): a Steam sign-in change from the Rust services. Never renderer-reachable.
   steamSignInChanged: z.tuple([steamSignInChanged]),
+  // Shell-originated, ack-less (94-28, D-24): the Humble sign-in state changed in Rust. Never renderer-reachable.
+  humbleSignInChanged: z.tuple([humbleSignInChangedFrame]),
   // Shell-originated, ack-less, ordered (90.1-20, Pitfall 1): a Rust Steam install's progress, re-emitted on the sidecar
   // bus for the stall watchdog. Never renderer-reachable.
   steamInstallProgress: z.tuple([steamInstallProgress]),
@@ -430,6 +440,7 @@ export const sidecarInternalCallers = {
   steamLibraryChanged: 'shell',
   steamMacArchVerdict: 'shell',
   steamSignInChanged: 'shell',
+  humbleSignInChanged: 'shell',
   steamInstallProgress: 'shell',
   engineDeadlineFired: 'shell',
   runnerOutput: 'shell',
