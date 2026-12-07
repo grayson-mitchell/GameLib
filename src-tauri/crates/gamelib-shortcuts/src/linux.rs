@@ -68,8 +68,9 @@ pub(crate) fn exec_launch_arg(app_name: &str, runner: &str) -> String {
 /// newline starts a new line, which makes the whole key file invalid or lets a title inject a key, and a
 /// raw backslash before a letter is read as an escape (`C:\new` would read back with a newline in it).
 /// Every other character stays as the TypeScript wrote it. Leading and trailing spaces stay too: a parser
-/// may trim them, which is cosmetic and breaks neither the file nor the launch. `Icon=` is not escaped:
-/// it is a path GameLib builds (and the `-icon` golden replays on a Windows host fill it with backslashes).
+/// may trim them, which is cosmetic and breaks neither the file nor the launch. `Icon=` is still not
+/// escaped: it is a path GameLib builds (and the `-icon` golden replays on a Windows host fill it with
+/// backslashes). [`desktop_entry`] drops it instead when it holds a control character (WR-04).
 fn name_value(title: &str) -> String {
     let mut out = String::with_capacity(title.len());
     for c in title.chars() {
@@ -88,8 +89,12 @@ fn name_value(title: &str) -> String {
 pub fn desktop_entry(title: &str, app_name: &str, runner: &str, icon: Option<&Path>) -> String {
     let name = name_value(title);
     let launch = exec_launch_arg(app_name, runner);
+    // A control character would start a new line or add a key (WR-04, 94-REVIEW.md). The line is left out,
+    // never escaped or cut: an escaped path names a file that does not exist, and a missing icon is harmless.
     let icon_line = icon
-        .map(|icon| format!("Icon={}\n", icon.display()))
+        .map(|icon| icon.to_string_lossy())
+        .filter(|icon| !icon.chars().any(char::is_control))
+        .map(|icon| format!("Icon={icon}\n"))
         .unwrap_or_default();
     format!(
         "[Desktop Entry]\nName={name}\nExec=xdg-open {launch}\nTerminal=false\nType=Application\n{icon_line}Categories=Game;\n"

@@ -13,7 +13,7 @@
 //! - "Implementations must undo quoting before expanding field codes."
 //! - "Literal percentage characters must be escaped as %%."
 //!
-//! Three checks, each over every distinct (appName, runner) pair of the `linux-*` text goldens plus two
+//! Three checks over every distinct (appName, runner) pair of the `linux-*` text goldens plus two
 //! typed extras:
 //!
 //! - the written file has exactly one `Exec=` line, and the spec's rules (a private parser below: string
@@ -23,14 +23,17 @@
 //!   `URLSearchParams.get` applies at `src/backend/protocol.ts` lines 172-173) back to the inputs;
 //! - `is_gamelib_desktop_file` proves the written file GameLib's, so `remove` can delete it.
 //!
+//! A fourth check is one case, not every case (WR-04, 94-34): an icon path holding a control character
+//! adds no key and no `Icon=` line, so a path cannot start a new line in the key file.
+//!
 //! This test spawns nothing: it parses the Exec line in-process, so the Rust spawn rule and the
 //! two-profile rule do not apply. It writes into a `FakeHome`.
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use gamelib_shortcuts::linux::write_desktop_file;
+use gamelib_shortcuts::linux::{desktop_entry, write_desktop_file};
 use gamelib_shortcuts::proof::is_gamelib_desktop_file;
 use gamelib_testutil::FakeHome;
 use url::Url;
@@ -358,5 +361,44 @@ fn the_name_line_round_trips_every_title() {
         failures.len(),
         titles.len(),
         failures.join("\n")
+    );
+}
+
+/// WR-04: an icon path is a string in a key file, so a control character in it can start a new line and add
+/// a key (`Exec=touch pwned`). `desktop_entry` leaves the `Icon=` line out; an ordinary path still gets it.
+#[test]
+fn an_icon_path_with_a_control_character_adds_no_key_and_no_icon() {
+    for bad in [
+        "/i/a\nExec=touch pwned\n.jpg",
+        "/i/a\r.jpg",
+        "/i/a\t.jpg",
+        "/i/a\u{7f}.jpg",
+        "/i/a\u{85}.jpg",
+    ] {
+        let text = desktop_entry("T", "a", "legendary", Some(Path::new(bad)));
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(
+            lines.iter().filter(|l| l.starts_with("Exec=")).count(),
+            1,
+            "{bad:?}: {text:?}"
+        );
+        assert!(!text.contains("Icon="), "{bad:?}: {text:?}");
+        assert!(!text.contains("pwned"), "{bad:?}: {text:?}");
+        let keys: Vec<&str> = lines
+            .iter()
+            .skip(1)
+            .map(|l| l.split('=').next().expect("a key"))
+            .collect();
+        assert_eq!(
+            keys,
+            ["Name", "Exec", "Terminal", "Type", "Categories"],
+            "{bad:?}: {text:?}"
+        );
+        assert_eq!(lines[0], "[Desktop Entry]");
+    }
+    let ok = desktop_entry("T", "a", "legendary", Some(Path::new("/i/a b.jpg")));
+    assert!(
+        ok.contains("\nIcon=/i/a b.jpg\nCategories=Game;\n"),
+        "{ok:?}"
     );
 }
