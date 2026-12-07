@@ -318,6 +318,30 @@
           }
         },
         {
+          "channel": "steamlib_resume",
+          "args": [
+            {
+              "appId": "100",
+              "op": "markIncomplete"
+            }
+          ],
+          "reply": {
+            "rev": 1004,
+            "entry": {
+              "app_name": "100",
+              "art_cover": "",
+              "art_square": "",
+              "install": {
+                "steamResumePending": true
+              },
+              "is_installed": false,
+              "title": "Oracle Game",
+              "canRunOffline": true,
+              "runner": "steam"
+            }
+          }
+        },
+        {
           "channel": "steamcm_session_release",
           "args": [
             {

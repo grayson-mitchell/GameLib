@@ -801,16 +801,27 @@ fn read_cached(
 }
 
 /// The verdict and the input it was computed from.
+///
+/// The host check is first because it needs no install read: off macOS the answer is `host-unsupported`
+/// without resolving the install or reading its ACF. `launch_without_steam` reads the input's
+/// `install_path` only on an applies verdict, which is impossible off macOS, so the bare input is enough.
 fn verdict_and_input(
     ctx: &LaunchCtx,
     host: &DirectHost,
     app_id: &str,
 ) -> (DirectLaunchInput, DirectLaunchVerdict) {
-    let input = resolve_input(ctx, host, app_id);
     let answered = |reason| DirectLaunchVerdict::Answered(Verdict::No(reason));
-    if input.host != "darwin" {
+    if ctx.platform != "darwin" {
+        let input = DirectLaunchInput {
+            app_id: app_id.to_string(),
+            host: ctx.platform.to_string(),
+            kind: None,
+            install_path: None,
+            buildid: String::new(),
+        };
         return (input, answered(Reason::HostUnsupported));
     }
+    let input = resolve_input(ctx, host, app_id);
     let Some(kind) = input.kind else {
         return (input, answered(Reason::RouteUnsupported));
     };

@@ -8,7 +8,7 @@ files:
   - src-tauri/crates/gamelib-steamlaunch/src/adoption.rs (play_gate)
 severity: minor
 platform: any
-ready: code
+ready: human
 ---
 
 ## Problem
@@ -22,3 +22,7 @@ Source: 90.2-01 quirk 8; case `route--launch-native-off-mac`. Filed by 90.2-27 (
 ## Fix
 
 Skip the adoption gate off macOS in the Play op, and re-record the off-Mac launch cases (this one, `launch--windows-native-launch-dialog`, `launch--linux-native-rungameid`).
+
+## Re-check 2026-12-08 (90.4-04): not in this phase
+
+Not redundant. `adoption_tail` writes records on every OS and the gate acts on them (case `adoption--play-linux-restart-launched` restarts Steam on Linux for a record), so skipping the gate off macOS is a behaviour change. With no record the gate is one in-memory store read. Left pending as a decision: ready is now human.

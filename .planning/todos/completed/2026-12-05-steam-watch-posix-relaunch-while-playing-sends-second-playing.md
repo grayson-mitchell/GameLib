@@ -18,3 +18,7 @@ Source: 90.2-02 quirk 9; case `watch--posix-relaunch-while-playing-reasserts`. F
 ## Fix
 
 Suppress a `playing` that does not change the status, and re-record the case.
+
+## Resolution 2026-12-08: closed in 90.4-04, no code
+
+Kept: the second `playing` frame is load-bearing, not redundant. GamePage's play-click latch is released only by a `launching`, `playing`, `done` or `error` frame (`releasesPlayClickedForFrame` / `releasesPlayClicked` in `src/frontend/screens/Game/GamePage/playClickedLatch.ts`), and a relaunch while playing has no other frame to release it. Suppressing it could leave the Play button latched. One assumption stays unverified (research A1): that Play is pressable while the card shows playing. The golden `watch--posix-relaunch-while-playing-reasserts` stays as recorded.

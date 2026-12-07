@@ -18,3 +18,7 @@ Source: 90.2-03 quirk 6; the `stop--cascade-*` cases. Filed by 90.2-27 (D-18: qu
 ## Fix
 
 Consult the tracked-run kill only when the funnel holds a run for the app; re-record the cascade cases.
+
+## Resolution 2026-12-08: closed in 90.4-04, no code
+
+Kept: `kill_tracked` is an in-process table lookup that answers a count (`launch_tracked_kill` through `dispatch_sync`). `gamelib-launch` exposes no peek, so skipping it would need a new op and trait method to save one lookup, and a check-then-kill pair is less atomic than the kill itself. The cascade order stays as recorded.

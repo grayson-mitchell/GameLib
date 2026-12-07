@@ -1,0 +1,3 @@
+{
+  "enrich--fetch-sequential-same-appid-fetches-twice": "90.4-04 (todo steam-enrich-sequential-fetch-calls-the-store-again). The second fetch of the same app now finds the entry complete (the first fetch captured the art and the depot signal) and makes no store call, no enrichment apply and no syncing frames; it still answers settled. The recorded TypeScript fetched again."
+}

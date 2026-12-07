@@ -152,6 +152,8 @@ struct EstimateCm {
     inner: Arc<Scripted>,
     open_licenses: Mutex<Option<Value>>,
     acquires: Mutex<usize>,
+    /// Run inside every `release` (after the inner release), `None` unless a test sets it.
+    on_release: Mutex<Option<Box<dyn Fn() + Send>>>,
 }
 
 impl InstallCm for EstimateCm {
@@ -167,7 +169,10 @@ impl InstallCm for EstimateCm {
         Some((lease, locked(&self.open_licenses).clone()))
     }
     fn release(&self, lease_id: u32) {
-        self.inner.release(lease_id)
+        self.inner.release(lease_id);
+        if let Some(hook) = locked(&self.on_release).as_ref() {
+            hook();
+        }
     }
     fn licenses(&self, lease_id: u32) -> Result<Value, String> {
         self.inner.licenses(lease_id)
@@ -345,6 +350,7 @@ fn world(case: &Case, scripted: &Arc<Scripted>, home: &FakeHome) -> World {
         inner: scripted.clone(),
         open_licenses: Mutex::new(None),
         acquires: Mutex::new(0),
+        on_release: Mutex::new(None),
     });
     let jobs = Arc::new(EstimateJobs {
         inner: scripted.clone(),
@@ -388,9 +394,19 @@ fn settings_for(case: &Case, home: &FakeHome) -> UpdateSettings {
 }
 
 fn replay(case: &Case) -> Vec<String> {
+    replay_with(case, |_| None)
+}
+
+/// [`replay`] with a hook `on_release` builds from the fake HOME and runs inside every signed-in
+/// lease release (`None`: no hook).
+fn replay_with(
+    case: &Case,
+    on_release: impl FnOnce(&FakeHome) -> Option<Box<dyn Fn() + Send>>,
+) -> Vec<String> {
     let home = FakeHome::for_case(case);
     let scripted = Scripted::new(case, &home);
     let w = world(case, &scripted, &home);
+    *locked(&w.cm.on_release) = on_release(&home);
     let settings = settings_for(case, &home);
     let ids = Mutex::new(0_usize);
     let new_id = || {
@@ -545,4 +561,27 @@ fn malformed_payloads_do_not_decode() {
     assert!(OptInArgs::decode(&json!({ "appId": "440", "windowsBuild": "yes" })).is_err());
     assert!(InfoArgs::decode(&json!({ "appId": "440", "computeSize": true })).is_ok());
     assert!(InfoArgs::decode(&json!({ "appId": 440 })).is_err());
+}
+
+/// Item 4 of 90.4: a size click resolves the bridge update context once. The estimate's lease release is
+/// its last port call, so the bridge ACF is removed from disk there: a second resolution for the
+/// free-space figure would fail and leave `freeBytes` out, where reading it from the context the
+/// estimate resolved still finds the bridge steamapps directory.
+#[test]
+fn size_click_resolves_the_bridge_context_once_and_reads_free_space_from_it() {
+    let (cases, _) = load_family("update_estimate").expect("golden/update_estimate loads");
+    let case = cases
+        .iter()
+        .find(|c| c.id == "update_estimate--info-compute-size-on-click")
+        .expect("the size-click case is recorded");
+    let problems = replay_with(case, |home| {
+        let acf = home.path().join(
+            "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_440.acf",
+        );
+        assert!(acf.exists(), "the case seeds the bridge ACF: {acf:?}");
+        Some(Box::new(move || {
+            let _ = std::fs::remove_file(&acf);
+        }))
+    });
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }

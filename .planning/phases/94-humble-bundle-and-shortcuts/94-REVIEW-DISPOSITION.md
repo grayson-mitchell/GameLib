@@ -5,11 +5,11 @@ titles: json
 findings:
   - id: WR-07
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "The per-order session-expired arm in the sync is unreachable, and the new `flag_expired_and_push` call in it is untested dead code"
   - id: IN-08
     severity: info
-    disposition: open
+    disposition: fixed
     title: "`latch_expired` duplicates the Expired branch of `decide`, with a different signed-in guard"
   - id: CR-01
     severity: critical
@@ -67,17 +67,17 @@ findings:
     severity: info
     disposition: fixed
     title: "Redirect log line gives no landed host"
-open: 11
+open: 9
 total: 16
-recorded: 2026-12-07T17:28:49.829Z
+recorded: 2026-12-07T19:12:04.410Z
 ---
 
 # Phase 94: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-07 | warning | open | - |
-| IN-08 | info | open | - |
+| WR-07 | warning | fixed | 94-REVIEW-FIX.md |
+| IN-08 | info | fixed | 94-REVIEW-FIX.md |
 | CR-01 | critical | fixed | 94-33 dbce44c90, b7af3b7be, 6d6bf136b (verified round 2) (not in the current review) |
 | WR-01 | warning | open | - (not in the current review) |
 | WR-02 | warning | fixed | 94-33 dbce44c90: health check captures the epoch before the probe and latches through the fenced flag_expired_and_push (verified round 2) (not in the current review) |

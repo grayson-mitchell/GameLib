@@ -186,6 +186,9 @@ pub enum Fetch {
     Joined,
     /// The appId is not numeric (T-06-01): nothing was fetched.
     Refused,
+    /// The entry was already complete (delisted, or cover art and the depot signal both captured): no
+    /// store call and no syncing frame.
+    Fresh,
     /// This call ran the fetch to its end (written, stale past the merge bound, no data or a failure, each
     /// logged).
     Settled,
@@ -373,6 +376,21 @@ pub fn depot_signal_captured(entry: Option<&Value>) -> bool {
     })
 }
 
+/// Whether the entry is already complete, so a fetch would only repeat a store call: it is delisted (the
+/// terminal branch), or it has cover art AND the depot signal is captured. This is the TypeScript need
+/// test in `memberReads.ts` (`artNeverFetched`, `platformsNeverCaptured`) inverted, so the Rust op is safe
+/// for any caller, not only the one that already gates on it.
+fn entry_is_fresh(current: &Value, metadata: Option<&Value>) -> bool {
+    if current.get("is_delisted") == Some(&Value::Bool(true)) {
+        return true;
+    }
+    let has_art = current
+        .get("art_cover")
+        .and_then(Value::as_str)
+        .is_some_and(|art| !art.is_empty());
+    has_art && depot_signal_captured(metadata)
+}
+
 impl Enricher {
     /// One boot's state over the two write and read seams. Starts nothing.
     pub fn new(metadata: Arc<dyn MetadataWrite>, known_fix: Arc<dyn KnownFixMacArch>) -> Enricher {
@@ -464,8 +482,9 @@ impl Enricher {
 
     /// `fetchMetadataIfNeeded`: one store-enrich fetch and merge for `app_id`, with `current` (the library
     /// entry) as the game to merge onto. A second caller while one is in flight joins it and returns. The
-    /// first fetch flips the sync indicator on and the last one to drain flips it off. Waits for one of the
-    /// five slots; every failure is logged and proceeds uncaptured.
+    /// first fetch flips the sync indicator on and the last one to drain flips it off. An entry that is
+    /// already complete ([`entry_is_fresh`]) answers [`Fetch::Fresh`] before any of that: no store call and
+    /// no syncing frame. Waits for one of the five slots; every failure is logged and proceeds uncaptured.
     ///
     /// D-19: the fetch holds a `steamlaunch-enrich` registrant from the moment it is pending until it
     /// drains, and every wait in it (the slot, the store call, the capture lock) races the shutdown
@@ -476,6 +495,8 @@ impl Enricher {
         app_id: &str,
         current: &Value,
     ) -> Fetch {
+        // An in-memory read, kept out of the `pending` lock.
+        let metadata = ctx.owner.metadata(app_id);
         {
             let mut pending = locked(&self.pending);
             if pending.contains(app_id) {
@@ -486,6 +507,12 @@ impl Enricher {
                     "SteamGame: fetchMetadataIfNeeded rejected a non-numeric or past-u32 appId (T-06-01)"
                 );
                 return Fetch::Refused;
+            }
+            if entry_is_fresh(current, metadata.as_ref()) {
+                log::debug!(
+                    "SteamGame: fetchMetadataIfNeeded found appId {app_id} already complete"
+                );
+                return Fetch::Fresh;
             }
             if pending.is_empty() {
                 ctx.frontend
@@ -770,6 +797,36 @@ mod tests {
     use crate::prod::{StdFiles, SystemClock};
 
     const LIMIT: Duration = Duration::from_secs(5);
+
+    #[test]
+    fn a_delisted_entry_is_fresh() {
+        let current = json!({ "app_name": "7", "is_delisted": true, "art_cover": "" });
+        assert!(entry_is_fresh(&current, None));
+    }
+
+    #[test]
+    fn art_and_the_depot_signal_make_an_entry_fresh() {
+        let current = json!({ "app_name": "7", "art_cover": "https://x.invalid/7.jpg" });
+        let metadata = json!({ "platformsCaptured": true, "is_windows_native": false });
+        assert!(entry_is_fresh(&current, Some(&metadata)));
+    }
+
+    #[test]
+    fn missing_art_or_a_pre_d17_signal_is_not_fresh() {
+        let captured = json!({ "platformsCaptured": true, "is_windows_native": true });
+        let residue = json!({ "platformsCaptured": true });
+        let with_art = json!({ "app_name": "7", "art_cover": "https://x.invalid/7.jpg" });
+        assert!(!entry_is_fresh(
+            &json!({ "app_name": "7" }),
+            Some(&captured)
+        ));
+        assert!(!entry_is_fresh(
+            &json!({ "app_name": "7", "art_cover": "" }),
+            Some(&captured)
+        ));
+        assert!(!entry_is_fresh(&with_art, Some(&residue)));
+        assert!(!entry_is_fresh(&with_art, None));
+    }
 
     /// Every port the enrich path touches, answered in memory; the store call is held per appId.
     #[derive(Default)]

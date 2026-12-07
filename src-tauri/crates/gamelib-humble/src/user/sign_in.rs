@@ -16,9 +16,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{json, Map, Value};
 
-use super::probe::{probe_session, ProbeOutcome, ProbeTrigger};
+use super::probe::{latch_expired, probe_session, ProbeOutcome, ProbeTrigger};
 use crate::ctx::HumbleCtx;
-use crate::stores::{clear_config_flag, load_config, set_config_flag, ConfigFlag};
+use crate::stores::{clear_config_flag, load_config, ConfigFlag};
 
 /// The channel the frame travels on to the sidecar.
 pub const SIGN_IN_FRAME_CHANNEL: &str = "humbleSignInChanged";
@@ -147,26 +147,17 @@ fn decide(ctx: &HumbleCtx, outcome: ProbeOutcome, epoch_at_start: u64) -> Verdic
     if outcome == ProbeOutcome::Unknown {
         return VerdictResult::Unchanged;
     }
-    // A config file this host cannot read is never overwritten: no verdict is applied to it.
-    let Some(config) = load_config(ctx).ok() else {
-        ctx.warn("humble verdict: the config store is unreadable");
-        return VerdictResult::Unchanged;
-    };
-    let latched = config.expired == Some(true);
     match outcome {
-        ProbeOutcome::Expired => {
-            if latched {
-                return VerdictResult::Unchanged;
-            }
-            if set_config_flag(ctx, ConfigFlag::Expired, true).is_err() {
-                ctx.warn("humble verdict: the expired flag could not be written");
-                return VerdictResult::Unchanged;
-            }
-            push_auth_state(ctx, true);
-            VerdictResult::Latched
-        }
+        // The one latch routine, shared with the sync, reveal and health-check paths (IN-08): one guard
+        // set, so the same expired verdict reads the same whichever path found it.
+        ProbeOutcome::Expired => latch_expired(ctx, epoch_at_start),
         ProbeOutcome::Healthy => {
-            if !latched {
+            // A config file this host cannot read is never overwritten: no verdict is applied to it.
+            let Some(config) = load_config(ctx).ok() else {
+                ctx.warn("humble verdict: the config store is unreadable");
+                return VerdictResult::Unchanged;
+            };
+            if config.expired != Some(true) {
                 return VerdictResult::Unchanged;
             }
             if clear_config_flag(ctx, ConfigFlag::Expired).is_err() {

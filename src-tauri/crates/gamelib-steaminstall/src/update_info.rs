@@ -21,7 +21,7 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use crate::delete::is_numeric_app_id;
-use crate::estimate::{bridge_update_context, estimate_bridge_update_with, EstimateArgs};
+use crate::estimate::{estimate_bridge_update_resolved, EstimateArgs};
 use crate::job::random_job_id;
 use crate::plan::CancelToken;
 use crate::ports::InstallCtx;
@@ -152,8 +152,10 @@ pub fn get_update_info_with(
 
     let stale_bridge =
         word(&state, "kind") == Some("bridge") && word(&state, "state") == Some("stale");
+    // The bridge context the estimate resolved, for the free-space probe below (one resolution per click).
+    let mut resolved = None;
     if args.compute_size && stale_bridge {
-        let res = estimate_bridge_update_with(
+        let (res, context) = estimate_bridge_update_resolved(
             ctx,
             settings,
             &EstimateArgs {
@@ -163,6 +165,7 @@ pub fn get_update_info_with(
             &CancelToken::new(),
             new_id,
         );
+        resolved = context;
         match res.get("error") {
             Some(error) => {
                 info.insert("sizeError".to_string(), error.clone());
@@ -182,7 +185,9 @@ pub fn get_update_info_with(
         .as_mut()
         .filter(|_| stale_bridge && args.compute_size)
     {
-        if let Ok(found) = bridge_update_context(ctx, app_id) {
+        // A fresh estimate that succeeded resolved the context; with none there is no directory to probe,
+        // and no second resolution is made to find one.
+        if let Some(found) = &resolved {
             if let Some(free) = disk_free_bytes(ctx, &found.steamapps_dir) {
                 estimate["freeBytes"] = js::number_value(free);
             }
