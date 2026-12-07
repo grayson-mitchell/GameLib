@@ -6,7 +6,7 @@
  * in non-test code, a TS `ipc.handle` or `ipc.on` registers one of the slice's native channels, or a
  * rollback flag string appears under src/ or src-tauri/src.
  *
- * The sub-slices, each added red by the plan that deletes it: `humbleRegistrations` (94-29, below; run it alone with `-t humbleRegistrations`) and `humbleServices` (94-30). A sub-slice with no describe yet has none because a `SliceSpec` with nothing deleted would pass
+ * The sub-slices, each added red by the plan that deletes it: `humbleRegistrations` (94-29, below; run it alone with `-t humbleRegistrations`) and `humbleServices` (94-30, added red then green). A sub-slice with no describe yet has none because a `SliceSpec` with nothing deleted would pass
  * vacuously, so the plan that deletes it adds its `describe('<name>PortComplete', () => runSlice(SPEC))`
  * here RED first (the files and identifiers still exist), then deletes the TS and watches it go green.
  * Never lower a floor or widen an allow-list to turn a red run green.
@@ -62,6 +62,117 @@ const REGISTRATIONS: SliceSpec = {
 
 describe('humbleRegistrations', () => {
   runSlice(REGISTRATIONS)
+})
+
+/**
+ * 94-30, D-23, D-28, D-18 and SC4: Rust owns every Humble channel and file (94-29), so the TypeScript Humble services,
+ * their oracle and their tests are deleted: `src/backend/humble/` whole (validation.ts included, D-28), the Humble
+ * oracle harness with the HAR converter whose one job, the capture, is done, `testHumble.ts`, and the sidecar and dev-vault
+ * secret stores (the Rust `DevVaultHumbleSecretSource` serves the vault slots). Five suites under
+ * `humble/__tests__/` test `src/common/humble/*` and moved to `src/common/humble/__tests__/` unchanged (so their old paths
+ * are listed here), and the literal scan the kept redaction test imports moved to `testUtils/humbleFixtureScan/`.
+ * The gamelib-humble goldens and the redaction scan stay (their provenance is the TS that wrote them, so a golden is
+ * never re-recorded from a deleted file), and so do the ten `store_cache/humble_*` rows of `storeTable.json`, which the
+ * Rust host still opens (D-24, D-29 row 5). The `humbleConfigStore` mirror is a scheduled survivor (92).
+ */
+const SERVICES: SliceSpec = {
+  deleted: [
+    'src/backend/humble/__tests__/adapter.test.ts',
+    'src/backend/humble/__tests__/classify.test.ts',
+    'src/backend/humble/__tests__/dedup.test.ts',
+    'src/backend/humble/__tests__/defined.ts',
+    'src/backend/humble/__tests__/expirationAlerts.test.ts',
+    'src/backend/humble/__tests__/expirationDisplay.test.ts',
+    'src/backend/humble/__tests__/fixtures/steamGames.ts',
+    'src/backend/humble/__tests__/fixtures/tpks.ts',
+    'src/backend/humble/__tests__/humbleInstances.test.ts',
+    'src/backend/humble/__tests__/keyTypePresentation.test.ts',
+    'src/backend/humble/__tests__/library.realstore.test.ts',
+    'src/backend/humble/__tests__/library.test.ts',
+    'src/backend/humble/__tests__/loginChromeCss.test.ts',
+    'src/backend/humble/__tests__/oracle/adapter.oracle.test.ts',
+    'src/backend/humble/__tests__/oracle/fakeKeyring.ts',
+    'src/backend/humble/__tests__/oracle/flight.ts',
+    'src/backend/humble/__tests__/oracle/flowHarness.ts',
+    'src/backend/humble/__tests__/oracle/humbleVerdict.ts',
+    'src/backend/humble/__tests__/oracle/legacyMigration.ts',
+    'src/backend/humble/__tests__/oracle/library.oracle.test.ts',
+    'src/backend/humble/__tests__/oracle/libraryFixtures.ts',
+    'src/backend/humble/__tests__/oracle/oracleFlows.ts',
+    'src/backend/humble/__tests__/oracle/pureLogic.oracle.test.ts',
+    'src/backend/humble/__tests__/oracle/realCapture.oracle.test.ts',
+    'src/backend/humble/__tests__/oracle/secretsAlerts.oracle.test.ts',
+    'src/backend/humble/__tests__/oracle/state.oracle.test.ts',
+    'src/backend/humble/__tests__/oracle/user.oracle.test.ts',
+    'src/backend/humble/__tests__/oracle/userHarness.ts',
+    'src/backend/humble/__tests__/probeSession.test.ts',
+    'src/backend/humble/__tests__/secretStore.test.ts',
+    'src/backend/humble/__tests__/steamAppIdResolver.test.ts',
+    'src/backend/humble/__tests__/stores.test.ts',
+    'src/backend/humble/__tests__/urgencyBadge.test.ts',
+    'src/backend/humble/__tests__/user.test.ts',
+    'src/backend/humble/__tests__/viewFilters.test.ts',
+    'src/backend/humble/actionIdCache.ts',
+    'src/backend/humble/adapter.ts',
+    'src/backend/humble/classify.ts',
+    'src/backend/humble/constants.ts',
+    'src/backend/humble/dedup.ts',
+    'src/backend/humble/expirationAlerts.ts',
+    'src/backend/humble/index.ts',
+    'src/backend/humble/library.ts',
+    'src/backend/humble/secretStore.ts',
+    'src/backend/humble/steamAppIdResolver.ts',
+    'src/backend/humble/stores.ts',
+    'src/backend/humble/syncFence.ts',
+    'src/backend/humble/user.ts',
+    'src/backend/humble/validation.ts',
+    'src/backend/sidecar/__tests__/humbleSecretStore.test.ts',
+    'src/backend/sidecar/humbleSecretStore.ts',
+    'src/backend/testUtils/humbleOracle/__tests__/harImport.test.ts',
+    'src/backend/testUtils/humbleOracle/__tests__/wireRecorder.test.ts',
+    'src/backend/testUtils/humbleOracle/harImport.ts',
+    'src/backend/testUtils/humbleOracle/harness.ts',
+    'src/backend/testUtils/humbleOracle/literalScan.ts',
+    'src/backend/testUtils/humbleOracle/wireRecorder.ts',
+    'src/backend/testUtils/testHumble.ts'
+  ],
+  kept: [
+    'src-tauri/crates/gamelib-humble/tests/fixtures/golden',
+    'src/backend/__tests__/humbleFixtureRedaction.test.ts',
+    'src/backend/testUtils/humbleFixtureScan/literalScan.ts',
+    'src/backend/stores/humbleConfigStore.ts',
+    'src/common/humble/__tests__/expirationDisplay.test.ts',
+    'src/common/humble/__tests__/urgencyBadge.test.ts',
+    'src/common/humble/__tests__/keyTypePresentation.test.ts',
+    'src/common/humble/__tests__/viewFilters.test.ts',
+    'src/common/humble/__tests__/loginChromeCss.test.ts'
+  ],
+  forbiddenIdentifiers: [
+    'createHumbleServices',
+    'HumbleUser',
+    'createHumbleLibrary',
+    'HumbleSecretStore',
+    'SidecarHumbleSecretStore',
+    'runHumbleValidation'
+  ],
+  identifierRoot: 'src/backend',
+  flag: FORBIDDEN_FLAG,
+  storeRowKeys: [
+    'store_cache/humble_audit',
+    'store_cache/humble_gifted_at',
+    'store_cache/humble_library',
+    'store_cache/humble_local_redeemed',
+    'store_cache/humble_notified_expiration',
+    'store_cache/humble_ownership_override',
+    'store_cache/humble_revealed',
+    'store_cache/humble_settle_declined',
+    'store_cache/humble_steam_appid',
+    'store_cache/humble_sync'
+  ]
+}
+
+describe('humbleServices', () => {
+  runSlice(SERVICES)
 })
 
 describe('noRollbackFlag', () => {
