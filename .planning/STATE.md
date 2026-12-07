@@ -4,12 +4,12 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: "90.4"
 current_phase_name: Steam redundant-work and consistency tidy-up
-status: executing
-stopped_at: Completed 90.4-07-PLAN.md
-last_updated: "2026-12-07T20:34:51.987Z"
+status: verifying
+stopped_at: Completed 90.4-08-PLAN.md
+last_updated: "2026-12-07T21:59:20.990Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 90.4 execution started
-state_head: 9c699e862ac0596e2e7ddb1ac0a3d1b0ba85694d
+state_head: 46aad224f783ead86585985460da3a9a6061f9e3
 progress:
   total_phases: 28
   completed_phases: 23
@@ -78,7 +78,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 Phase: 90.4 (Steam redundant-work and consistency tidy-up) — EXECUTING
 Plan: 8 of 8
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-08 — Phase 90.4 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 82%)
 
@@ -733,6 +733,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.4 P05 | 1h | 2 tasks | 7 files |
 | Phase 90.4 P06 | 5min | 2 tasks | 1 files |
 | Phase 90.4 P07 | 6 min | 3 tasks | 1 files |
+| Phase 90.4 P08 | 75 min | 3 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -1759,6 +1760,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.4]: 90.4-05: item 6 ruled c1-lib. An abort that raced a Completed depot job reports cancelled and marks the library entry incomplete from map_outcome; the ACF is not rewritten; DepotOutcome.marked_incomplete stops install_native writing the mark twice
 - [Phase 90.4]: 90.4-06: item 9 ruled option-a by the operator on 2026-12-08 - the metadata syncing indicator keeps meaning network work in flight; todo closed, no code
 - [Phase 90.4]: Item 14a (resume-verify lease) ruled option-c 2026-12-08: close the todo, no code; a startup resume continues a user-started install, user-install stays the lease reason, session reason vocabulary stays eight words
+- [Phase 90.4]: Item 14b: option-a (operator, 2026-12-08): the plan-build retry's between-attempt acquire is the reconnect wait; todo closed, no code
 
 ### Pending Todos
 
@@ -2210,8 +2212,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-07T20:34:40.068Z
-Stopped at: Completed 90.4-07-PLAN.md
+Last session: 2026-12-07T21:59:09.229Z
+Stopped at: Completed 90.4-08-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
