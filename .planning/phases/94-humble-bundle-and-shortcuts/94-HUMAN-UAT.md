@@ -113,9 +113,12 @@ and `~` paths only; never a token, a cookie, a Keychain value, a revealed key va
   require one to complete; an `access_denied` there is the expected base-build result. With the base build launched once by the
   operator: sign in to Humble through the app's own login window (the Login screen's Humble tile, even if the Keys screen already
   reads signed in), because that fills the WebView jar the 94 build's hidden window posts from, and a session held only in the
-  vault does not (todo 2026-12-07-humble-vault-only-session-redirects-sync-off-origin-silently); press Refresh once and record
-  the time (UTC) and the outcome as one word (`access_denied`, `synced` or `other:<word>`); read whether the Keys screen shows
-  keys from the last cached library and whether the throwaway key's row reads as unrevealed. The result is recorded as one word
+  vault does not (todo 2026-12-07-humble-vault-only-session-redirects-sync-off-origin-silently). When the Humble tile already
+  reads connected, first note the Keys screen (the counts of expiry badges and Steam-owned markers, the reference item 1 reads),
+  then disconnect and sign in again: that disconnect wipes `humble_library`, so item 1's badge comparison then falls back to the
+  94 build's own Sync, and the result says so. Record the Sync the sign-in triggers on its own (D-23; press Refresh once only if
+  none ran) with its time (UTC) and its outcome as one word (`access_denied`, `synced` or `other:<word>`); read whether the Keys
+  screen shows keys from a cached library and whether the throwaway key's row reads as unrevealed. The result is recorded as one word
   per observation (signed in, sync outcome, keys shown, unrevealed). An `access_denied` writes a 15-minute denial cooldown into
   `humble_sync` that gates every sync (`sync.rs:59`), so the 94 build's first Refresh is pressed no earlier than 16 minutes
   after the base Sync. If the session is expired on the base build the operator reconnects once now, as ordinary use, then quits
