@@ -146,15 +146,6 @@
           }
         },
         {
-          "channel": "steampoll_adoption_unwatch",
-          "args": [
-            {
-              "appId": "900200"
-            }
-          ],
-          "reply": null
-        },
-        {
           "channel": "steampoll_install_start",
           "args": [
             {
@@ -174,19 +165,7 @@
           "reply": true
         }
       ],
-      "emits": [
-        {
-          "channel": "steamAdoptionStatusChanged",
-          "args": [
-            {
-              "appName": "900200",
-              "pending": false,
-              "steamSignedIn": null,
-              "seq": 1
-            }
-          ]
-        }
-      ],
+      "emits": [],
       "bus": [],
       "opens": [],
       "spawns": [

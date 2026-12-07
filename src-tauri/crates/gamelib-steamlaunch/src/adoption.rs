@@ -839,6 +839,22 @@ pub fn clear_and_unwatch(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str, cau
     }
 }
 
+/// [`clear_and_unwatch`] only when the store holds a record for `app_id`; otherwise says so (INFO) and does
+/// nothing, so no unwatch and no page status are sent for an app that has neither. Presence is the raw
+/// stored value (`pending_adoption(..).is_some()`), deliberately not [`read_pending`]: that answers `None`
+/// for a stored value that fails validation, and a guard built on it would leave such a value in the store
+/// for good (T-90.4-01).
+fn clear_if_recorded(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str, cause: ClearCause) {
+    if ctx.store.pending_adoption(app_id).is_some() {
+        clear_and_unwatch(ctx, host, app_id, cause);
+    } else {
+        log::info!(
+            "[Steam] no pending adoption for {app_id} to clear ({})",
+            cause.as_str()
+        );
+    }
+}
+
 /// Registers one record with the poll crate's watch; `true` when it accepted (a refusal is logged, D-10).
 fn watch_record(ctx: &LaunchCtx, app_id: &str, record: &PendingRecord) -> bool {
     match ctx.poll.op(
@@ -1676,8 +1692,11 @@ fn install_app_ok(reply: &Result<Value, String>) -> Result<(), String> {
 /// With Steam running, the macOS InstallApp setting first asks Steam to adopt the install directly; a
 /// non-ok outcome falls through. Then the one-shot reading: adopted writes no record, otherwise the
 /// record is written and watched (the only place one is written). With Steam not running, any stale
-/// record is dropped (the next Steam start adopts it). Answers whether Steam owns the install now: the
-/// install route starts its poll with `isNativeHandoff = !adopted`.
+/// record is dropped (the next Steam start adopts it). Each of those clears unwatches and pushes the page
+/// status only when a record is stored ([`clear_if_recorded`]): this tail is the only writer of records,
+/// so no record means no watch to drop (a watch left behind by a failed record write in [`watch_pending`]
+/// is logged there and tolerated by [`on_adoption_state`]). Answers whether Steam owns the install now:
+/// the install route starts its poll with `isNativeHandoff = !adopted`.
 pub fn adoption_tail(
     ctx: &LaunchCtx,
     host: &AdoptionHost,
@@ -1701,7 +1720,7 @@ pub fn adoption_tail(
         match install_app_ok(&reply) {
             Ok(()) => {
                 steam_adopted = true;
-                clear_and_unwatch(ctx, host, app_id, ClearCause::InstallAppAdopted);
+                clear_if_recorded(ctx, host, app_id, ClearCause::InstallAppAdopted);
                 log::info!(
                     "SteamGame: Steam adopted appId {app_id} via InstallApp without a restart"
                 );
@@ -1728,7 +1747,7 @@ pub fn adoption_tail(
                 );
                 if reading.as_ref().is_some_and(|r| r.adopted) {
                     steam_adopted = true;
-                    clear_and_unwatch(ctx, host, app_id, ClearCause::AdoptedAtInstallEnd);
+                    clear_if_recorded(ctx, host, app_id, ClearCause::AdoptedAtInstallEnd);
                     log::info!(
                         "SteamGame: Steam already adopted appId {app_id} at install end; no restart-on-Play record"
                     );
@@ -1744,7 +1763,7 @@ pub fn adoption_tail(
             ),
         }
     } else {
-        clear_and_unwatch(ctx, host, app_id, ClearCause::SteamNotRunningAtInstallEnd);
+        clear_if_recorded(ctx, host, app_id, ClearCause::SteamNotRunningAtInstallEnd);
     }
     steam_adopted
 }

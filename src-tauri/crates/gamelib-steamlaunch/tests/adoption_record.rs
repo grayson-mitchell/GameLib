@@ -14,7 +14,10 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Once};
 use std::time::{Duration, SystemTime};
 
-use common::{build_ctx, golden_root, load_family_in, FakeHome, GoldenCase, GoldenStep, Scripted};
+use common::{
+    build_ctx, golden_root, load_family_in, FakeHome, GoldenCase, GoldenStep, Scripted,
+    PENDING_ADOPTION_STORE,
+};
 use gamelib_steamlaunch::adoption::{self, AdoptionHost, AdoptionState, SteamfilesAcfParse};
 use gamelib_steamlaunch::direct::NoticeSeq;
 use gamelib_steamlaunch::ports::{Frontend, LaunchCtx, LaunchOwner, LaunchStore, LaunchStoreName};
@@ -28,6 +31,8 @@ const TAIL: &str = "adoption--install-tail-records-and-watches";
 const ADOPTED: &str = "adoption--watch-frame-adopted-clears-record";
 /// Restart Steam now with a bridged game running: refused `game-running`, the record kept.
 const REFUSED: &str = "adoption--restart-refused-bridged-game-running";
+/// The install's end with Steam not running and a valid record stored: the record is dropped.
+const NO_PID: &str = "adoption--install-tail-no-steam-pid-clears";
 
 static RECORDS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static SERIAL: Mutex<()> = Mutex::new(());
@@ -151,6 +156,41 @@ fn tail_step(seq: u64) -> Step {
         step,
         bridged: 0,
     }
+}
+
+/// The install-end step of [`NO_PID`] (Steam not running), trimmed as [`tail_step`] is. With a record
+/// stored the tail unwatches and pushes the page status (`seq` 1); with none stored it makes neither.
+fn no_pid_step(record_stored: bool) -> Step {
+    let mut step = case(NO_PID).steps.remove(0);
+    step.rust
+        .retain(|c| c.channel.starts_with("steampoll_adoption"));
+    if record_stored {
+        step.emits[0].args[0]["seq"] = json!(1);
+    } else {
+        step.rust.clear();
+        step.emits.clear();
+    }
+    Step {
+        what: Do::Tail,
+        step,
+        bridged: 0,
+    }
+}
+
+/// [`NO_PID`] with the stored record replaced by `stored`, or removed when `None`.
+fn no_pid_case(stored: Option<Value>) -> GoldenCase {
+    let mut base = case(NO_PID);
+    let records = base
+        .seed
+        .stores
+        .get_mut(PENDING_ADOPTION_STORE)
+        .and_then(Value::as_object_mut)
+        .expect("the case seeds the pending-adoption store");
+    match stored {
+        Some(value) => records.insert(APP.to_string(), value),
+        None => records.remove(APP),
+    };
+    base
 }
 
 /// The adopted frame of [`ADOPTED`] with its page status's `seq`.
@@ -359,4 +399,54 @@ fn gone_line_replaces_kept_when_the_record_is_missing() {
         .find(|l| l.contains(&format!("pending adoption for {APP} is gone")))
         .unwrap_or_else(|| panic!("a line says the record is gone: {lines:#?}"));
     assert!(said.starts_with("WARN"), "{said}");
+}
+
+/// T-90.4-01: the install tail's "is there a record" guard reads the raw stored value, not the parsed
+/// record. A stored value `PendingRecord::parse` rejects reads as no record to `read_pending`, and a guard
+/// built on it would leave that value in the store for good. The tail still clears it, unwatches and
+/// pushes the page status.
+#[test]
+fn a_malformed_stored_record_is_still_cleared_at_install_end() {
+    let _serial = begin_test();
+    let after = run(
+        &no_pid_case(Some(json!({ "steamPid": "x" }))),
+        vec![no_pid_step(true)],
+        None,
+    );
+    assert!(after[0].problems.is_empty(), "{:#?}", after[0].problems);
+    assert!(
+        !after[0].record_present,
+        "the malformed record is removed from the store"
+    );
+    assert_eq!(after[0].answer, json!(false));
+    assert_eq!(after[0].cleared, 1);
+    let want = format!("pending adoption for {APP} cleared: steam-not-running-at-install-end");
+    assert!(
+        records()
+            .iter()
+            .any(|l| l.starts_with("INFO") && l.contains(&want)),
+        "the clear names its cause: {:#?}",
+        records()
+    );
+}
+
+/// With no record stored, the install's end has nothing to clear: no unwatch is sent (the tail is the
+/// only writer of records, so there is no watch to drop) and no page status is pushed. The step's
+/// expectation is [`Scripted::finish`]'s: a call or emit the Rust made that the step does not list fails it.
+#[test]
+fn install_end_with_no_stored_record_sends_no_unwatch_and_no_status_push() {
+    let _serial = begin_test();
+    let after = run(&no_pid_case(None), vec![no_pid_step(false)], None);
+    assert!(after[0].problems.is_empty(), "{:#?}", after[0].problems);
+    assert!(!after[0].record_present);
+    assert_eq!(after[0].answer, json!(false));
+    assert_eq!(after[0].cleared, 0, "nothing was cleared");
+    let want = format!("no pending adoption for {APP} to clear (steam-not-running-at-install-end)");
+    assert!(
+        records()
+            .iter()
+            .any(|l| l.starts_with("INFO") && l.contains(&want)),
+        "the tail says there was nothing to clear: {:#?}",
+        records()
+    );
 }
