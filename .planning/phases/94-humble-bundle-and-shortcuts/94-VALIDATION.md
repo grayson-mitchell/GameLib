@@ -55,6 +55,11 @@ Filled in by the planner and executor. Requirement → test map from research:
 | SVC-05 | removal proof / refuse on unknown | Rust test (FakeHome) | `cargo test -p gamelib-shortcuts remove` | 94-18 | ✅ | ✅ green |
 | SVC-05 | add/remove to Steam: ids, entry fields, atomic vdf, grid art | Rust golden | `cargo test -p gamelib-shortcuts --test golden_steam` | 94-20 | ✅ | ✅ green |
 | both | shim schedule, deletion gates and survivor list | Jest | `humbleShortcutsShimSchedule.test.ts`, `humblePortComplete.test.ts`, `shortcutsPortComplete.test.ts` | 94-03, 94-11, 94-22, 94-24, 94-30, 94-31 | ✅ | ✅ green |
+| SVC-04 | CR-01: an unusable session (sync redirect, reveal 401, probe action path) flags `expired` once via the epoch-fenced helper and pushes `humbleAuthState`; redirect line names the landed host only | Rust test | `cargo test -p gamelib-humble --test session_expiry`; `cargo test --bin gamelib-shell humble` | 94-33 | ✅ | ✅ green |
+| SVC-04 | Keys screen shows the expired warning with Reconnect instead of a silent empty list | Jest | `npx jest src/frontend/screens/Humble/Keys/__tests__/index.test.tsx` | 94-35 | ✅ | ✅ green |
+| SVC-05 | WR-05: `run.sh` single-quotes the exe path (shell metacharacters run literally) | Rust test | `cargo test -p gamelib-shortcuts --test run_sh_quoting` | 94-34 | ✅ | ✅ green |
+| SVC-05 | WR-04: a control character never names an icon or reaches a `.desktop` `Icon=` line | Rust test | `cargo test -p gamelib-shortcuts --test desktop_exec_quoting` | 94-34 | ✅ | ✅ green |
+| SVC-04 | live upgrade path (v0.13.0 → signed re-run build): expired surfaced, Reconnect restores keys | Manual (HUMAN-UAT item 6) | — | 94-36, 94-37 | ✅ | ✅ pass (2026-12-08, branch (a)) |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -400,4 +405,12 @@ On the real 0.13 to 94 upgrade path the hidden action webview had no usable Humb
 |---|---|
 | Gaps found | 1 |
 | Resolved | 1 |
+| Escalated | 0 |
+
+## Validation Audit 2026-12-07
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
 | Escalated | 0 |
