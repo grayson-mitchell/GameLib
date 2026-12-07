@@ -1343,6 +1343,23 @@ fn start_steam_for_waiting_install(ctx: &LaunchCtx, app_id: &str) -> RestartResu
     RestartResult::Relaunched
 }
 
+/// Steam is not running and a pending record is stored (Restart Steam now): the same refusals in the same
+/// order, then the relaunch alone. A quit URL sent to a stopped Steam can start it only to quit it, and the
+/// wait would find nothing to wait for. Sends the two statuses `restart_steam` sends with `statuses = true`,
+/// because Steam launches skip the launch callback and nothing else ever sends `done`.
+fn start_steam_for_pending_record(ctx: &LaunchCtx, app_id: &str) -> RestartResult {
+    if let Some(refused) = refusal_before_quit(ctx, app_id) {
+        return refused;
+    }
+    send_status(ctx, app_id, "steam-starting");
+    log::info!(
+        "[Steam] Steam is not running; starting it for {app_id} to adopt its pending record (no quit needed)"
+    );
+    relaunch(ctx, &Relaunch::OpenMain);
+    send_status(ctx, app_id, "done");
+    RestartResult::Relaunched
+}
+
 /// `pushAdoptRestartRefusal`: the in-app notice for a refused restart, with its closed kind.
 fn push_refusal(
     ctx: &LaunchCtx,
@@ -1470,12 +1487,28 @@ fn run_waiting_edge_restart(
 }
 
 /// `runRestartNow` (D-02): only a relaunch clears the record; a refusal shows the notice (without the
-/// launch-without-Steam action) and keeps it.
+/// launch-without-Steam action) and keeps it. The press probes whether Steam runs before anything else,
+/// like the 1026-edge press: a quit URL sent to a stopped Steam can start it only to quit it, so a stopped
+/// Steam is started directly. A probe that fails is said once and read as running, the quit wait's rule.
 fn run_restart_now(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str) -> RestartNowOutcome {
     if read_pending(ctx, app_id).is_none() {
         return run_waiting_edge_restart(ctx, host, app_id);
     }
-    let outcome = restart_steam(ctx, host, app_id, true, &Relaunch::OpenMain);
+    let running = match steam_running(ctx, host) {
+        Ok(running) => running,
+        Err(e) => {
+            log::warn!(
+                "SteamGame: Restart Steam now for {app_id}: could not tell whether Steam runs ({}); treating it as running",
+                e.cause()
+            );
+            true
+        }
+    };
+    let outcome = if running {
+        restart_steam(ctx, host, app_id, true, &Relaunch::OpenMain)
+    } else {
+        start_steam_for_pending_record(ctx, app_id)
+    };
     if outcome == RestartResult::Relaunched {
         clear_and_unwatch(ctx, host, app_id, ClearCause::RestartNowRelaunched);
         return RestartNowOutcome::Relaunched;
