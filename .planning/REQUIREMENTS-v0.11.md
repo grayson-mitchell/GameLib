@@ -25,8 +25,8 @@ Every requirement below is a "still works after the port" guarantee unless it sa
 - [x] **SVC-01**: Wiki game info, the CrossOver compatibility index, store search and discounts, anti-cheat info, recent games, per-game overrides and the artwork caches work as before
 - [x] **SVC-02**: Engine selection, per-game bottles, Wine/CrossOver/Staging downloads, Winetricks and DXVK tools work as before
 - [x] **SVC-03**: Launching any game produces the same command line and environment as before (golden traces): native, Wine/Proton/CrossOver, gamescope/mangohud, known-fix overlays, pre/post scripts
-- [ ] **SVC-04**: Humble key sync, claim and redeem work as before
-- [ ] **SVC-05**: Shortcuts are created and removed as before
+- [x] **SVC-04**: Humble key sync, claim and redeem work as before
+- [x] **SVC-05**: Shortcuts are created and removed as before
 
 ### Steam
 
@@ -83,8 +83,8 @@ Every requirement below is a "still works after the port" guarantee unless it sa
 | STO-02 | Phase 92 | Pending |
 | STO-03 | Phase 92.1 | Pending |
 | STO-04 | Phase 93 | Pending |
-| SVC-04 | Phase 94 | Pending |
-| SVC-05 | Phase 94 | Pending |
+| SVC-04 | Phase 94 | Complete |
+| SVC-05 | Phase 94 | Complete |
 | STM-03 | Phase 95 | Pending |
 | STM-04 | Phase 96 | Pending |
 | STM-05 | Phase 97 | Pending |

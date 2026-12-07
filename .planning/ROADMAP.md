@@ -203,7 +203,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 92: GOG runner** — not planned (split 2026-11-27, `92-CONTEXT.md` D-01; 92.1 shares the CONTEXT)
 - [ ] **Phase 92.1: Amazon and sideloaded runners** — not planned
 - [ ] **Phase 93: Download manager** — not planned
-- [ ] **Phase 94: Humble Bundle and shortcuts** — 32 plans in 18 waves + 5 gap-closure plans (94-33..37, CR-01 + WR-04/05, planned 2026-12-07); planned 2026-11-24 (Lane C, its own worktree, parallel with 87; D-01, D-02)
+- [x] **Phase 94: Humble Bundle and shortcuts** — 37/37 plans (32 in 18 waves + 5 gap closure 94-33..37 for CR-01, WR-04/05); completed 2026-12-08, re-verified passed 6/6, UAT item 6 passed live on signed v0.15.3 (SVC-04, SVC-05; D-01, D-02)
 - [ ] **Phase 95: Steam bridge install** — not planned
 - [ ] **Phase 96: Steam bridge launch and bottle lifecycle** — not planned
 - [ ] **Phase 97: Steam bridge DRM mode, overlay and known fixes** — not planned
@@ -1613,7 +1613,7 @@ Plans:
   3. The Humble and shortcut test oracles are ported as Rust tests or recorded fixtures
   4. The Humble and shortcuts TypeScript and their sidecar registrations are deleted in this phase, except scheduled survivors listed in the schedule test (D-03, D-04, D-24, D-27)
 
-**Plans:** 37/37 plans executed (32 in 18 waves + 5 gap closure in 3 gap waves); planned 2026-11-24 (runs in `.claude/worktrees/phase-94`, rebased onto main before each wave, D-02); gap closure 94-33..37 planned 2026-12-07 from 94-VERIFICATION (CR-01, SVC-04 upgrade path) and 94-REVIEW (WR-04, WR-05)
+**Plans:** 37/37 plans complete (32 in 18 waves + 5 gap closure in 3 gap waves); planned 2026-11-24 (runs in `.claude/worktrees/phase-94`, rebased onto main before each wave, D-02); gap closure 94-33..37 planned 2026-12-07 from 94-VERIFICATION (CR-01, SVC-04 upgrade path) and 94-REVIEW (WR-04, WR-05)
 
 Plans:
 **Wave 1**
