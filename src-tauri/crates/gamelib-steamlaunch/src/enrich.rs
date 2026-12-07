@@ -373,6 +373,11 @@ pub fn depot_signal_captured(entry: Option<&Value>) -> bool {
     })
 }
 
+/// RED stub: the freshness test, not written yet.
+fn entry_is_fresh(_current: &Value, _metadata: Option<&Value>) -> bool {
+    false
+}
+
 impl Enricher {
     /// One boot's state over the two write and read seams. Starts nothing.
     pub fn new(metadata: Arc<dyn MetadataWrite>, known_fix: Arc<dyn KnownFixMacArch>) -> Enricher {
@@ -770,6 +775,33 @@ mod tests {
     use crate::prod::{StdFiles, SystemClock};
 
     const LIMIT: Duration = Duration::from_secs(5);
+
+    #[test]
+    fn a_delisted_entry_is_fresh() {
+        let current = json!({ "app_name": "7", "is_delisted": true, "art_cover": "" });
+        assert!(entry_is_fresh(&current, None));
+    }
+
+    #[test]
+    fn art_and_the_depot_signal_make_an_entry_fresh() {
+        let current = json!({ "app_name": "7", "art_cover": "https://x.invalid/7.jpg" });
+        let metadata = json!({ "platformsCaptured": true, "is_windows_native": false });
+        assert!(entry_is_fresh(&current, Some(&metadata)));
+    }
+
+    #[test]
+    fn missing_art_or_a_pre_d17_signal_is_not_fresh() {
+        let captured = json!({ "platformsCaptured": true, "is_windows_native": true });
+        let residue = json!({ "platformsCaptured": true });
+        let with_art = json!({ "app_name": "7", "art_cover": "https://x.invalid/7.jpg" });
+        assert!(!entry_is_fresh(&json!({ "app_name": "7" }), Some(&captured)));
+        assert!(!entry_is_fresh(
+            &json!({ "app_name": "7", "art_cover": "" }),
+            Some(&captured)
+        ));
+        assert!(!entry_is_fresh(&with_art, Some(&residue)));
+        assert!(!entry_is_fresh(&with_art, None));
+    }
 
     /// Every port the enrich path touches, answered in memory; the store call is held per appId.
     #[derive(Default)]
