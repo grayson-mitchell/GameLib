@@ -90,3 +90,123 @@ Filled in by the planner and executor. Requirement → test map from research:
 - [ ] `nyquist_compliant: true` set in frontmatter
 
 **Approval:** pending
+
+---
+
+## Phase proof
+
+Measured 2026-12-07 by 94-31 Task 1 at the candidate head **P = `3fd3f723aebc4b67527e0129b534e3a3dcc6beaf`** on `main`, from a clean
+`git worktree add --detach` checkout in the session scratchpad (removed afterwards), with its own `pnpm install --frozen-lockfile`,
+`pnpm exec vite build` and `pnpm build:sidecar-sea` (all exit 0) and its own cargo target directory.
+
+**Where the phase's work lives.** The plan says "the phase-94 worktree, branch `phase-94-humble-shortcuts`". That branch is stale: local
+`phase-94-humble-shortcuts` is at `59a94e2c9` (94-10 era, 47 commits main does not have, not on origin). The phase was executed on `main`
+in sequential mode from `b4ed940a4` (94-01's `plan_head_before`, 87-59 complete). P is therefore `main`, and the base of this phase is
+`b4ed940a4`.
+
+**P is one commit past 94-30's head.** `0bd35fb10` (94-30 complete) could not be built clean: 94-30 moved the `humbleConfigStore` mirror to
+`src/backend/stores/humbleConfigStore.ts` and `createStores.ts` imports it, but the file was left untracked, so a checkout of `0bd35fb10` has
+no such module. `3fd3f723a` (`fix(94-31)`) commits that file unchanged; it is the only difference between `0bd35fb10` and P outside `.planning/`.
+
+**Ancestry of the SUMMARY commits.** The SUMMARYs of 94-01..94-30 all exist. The commits listed by 94-19..94-30 and every `plan_head_after`
+from 94-19 on are ancestors of P. The hashes listed by 94-01..94-18 (42 of the 95 hashes checked) are NOT objects in this repository: those
+plans ran in the phase-94 worktree and were rebased onto main afterwards, which rewrote the hashes. The same plans are present on main under
+their `(94-NN)` subject tags (139 commits tagged for plan 94 between `b4ed940a4` and P), so the check for those plans is by tag, not by
+hash. The fresh-clone proof below is what proves their content is in P.
+
+| # | Command (at P, in the clean checkout) | Result |
+|---|---|---|
+| 1 | `cargo test -p gamelib-safety -p gamelib-testutil` | exit 0, 95 passed |
+| 2 | `cargo test -p gamelib-proc` (the orphan harness) | exit 0, 92 passed |
+| 3 | rust-test.yml's multi-crate step, verbatim `-p` list (includes `gamelib-humble`, `gamelib-shortcuts`, `gamelib-i18n`, `gamelib-core`), `--no-fail-fast` | exit 101: 5208 passed, 1 failed, 8 ignored. The one failure is `gamelib-humble` `golden_app_id_resolver::the_real_capture_check_runs_once_it_is_recorded` (known, pre-existing: its real capture is not recorded yet). `golden_windows`, `golden_text`, `golden_steam`, `golden_steamgrid`, `golden_library`, `golden_alerts`, `http_replay` and `state_roundtrip` all ran and passed |
+| 4 | `cargo build -p gamelib-depot-cli` and the otool codec-linkage check | exit 0, no lzma/zstd/zlib linked dynamically |
+| 5 | `cargo test --bin gamelib-shell` | exit 101: 1207 passed, 1 failed, 2 ignored. The failure is `steamlaunch_dispatch::tests::steamlaunch_dispatch_delete_route_reads_the_root_the_setting_and_the_record` (Phase 90.2 code, last touched by `ea5998180` 90.2-34; it fails the same way alone; its fixture path is `/usr/share/steam/...` on a macOS host). Not a Phase 94 file; owed to its owner, not fixed here |
+| 6 | `pnpm check:ipc-contract` | exit 0, `ipc_contract.rs` and `ipcSchemaSnapshot.json` up to date |
+| 7 | `pnpm test` (`jest --maxWorkers=2 --silent`, the whole repo) | exit 1: 1106 suites passed, 5 failed, 6 skipped; 24105 tests passed, 5 failed, 71 skipped. The five are the known pre-existing set: `cargoFeatures` (Cargo.lock crate-name pin), `steamLibShimSchedule` and `steamServicesShimSchedule` (planted `deletedBy` fixtures), `genI18nGateScope` (A-17), `hardcodedStringGate`. None names a Humble or shortcuts file |
+| 8 | `pnpm codecheck` | exit 0 |
+| 9 | `pnpm planning-gates` | exit 0, 12/12 gates passed |
+| 10 | `pnpm smoke:sidecar` | exit 0, PASS (ready sentinel, exited 0 on stdin EOF) |
+| 11 | `pnpm smoke:exit-check -- --mode eof` | exit 0, PASS, exit latency 6 ms, no survivors |
+
+Two exit-nonzero rows (3, 5) and one (7) are the pre-existing failures only; there is no Phase 94 failure in any step. The three
+`humblePortComplete`, `shortcutsPortComplete` and `humbleShortcutsShimSchedule` suites also pass on their own (3 suites, 201 tests).
+
+**Not part of the plan's list but found at P:** `pnpm backend-di-ceilings`, one of the nine checks in `.husky/pre-push`, exits 1 at P:
+`src/frontend/screens/Game/GamePage/components/__tests__/GameStatus.progressRounding.test.tsx has 6 (jestMock) and no baseline entry`.
+That file is from another session's quick `261207-h4c`, not Phase 94. `steam-line-ceiling`, `gameinfo-narrowing-ceiling` and `boundaries`
+exit 0. The pre-push hook (never `--no-verify`) would stop a push of P until that entry is fixed by its owner.
+
+## SC4 sweep
+
+Measured at P in the clean checkout.
+
+- `describe` blocks `shortcuts`, `humbleRegistrations`, `humbleServices` and both `noRollbackFlag` describes, plus `noIntraPhaseRowsLeft`: all
+  present and passing (the three suites above).
+- Absent: `src/backend/humble`, `src/backend/shortcuts`, `humbleFlowRegistration.ts`, `humbleLoginFlowRegistration.ts`, `humbleSecretStore.ts`,
+  `shortcutsFlowRegistration.ts`.
+- `GAMELIB_HUMBLE` and `GAMELIB_SHORTCUTS`: the only hits under `src/` are inside `humblePortComplete.test.ts` and `shortcutsPortComplete.test.ts`
+  (the `FORBIDDEN_FLAG` constants and their planted fixtures that prove the scan); none under `src-tauri/src`.
+- D-17: the literal `git diff --stat b4ed940a4..P -- src/frontend` is NOT empty (104 files, 5534 insertions): `main` carries Phases 89, 90.x, 91
+  and quick tasks on the same range. Attribution by plan tag is empty: of the 139 commits tagged `(94-NN)`, none touches `src/frontend`.
+  Recorded as: D-17 holds for Phase 94's own commits; the literal truth cannot hold on a shared `main`.
+- Schedule (`humbleShortcutsShimSchedule.test.ts` `SCHEDULE`): 20 rows, none with `deletedBy: 94`. Each row against the decision that allows it:
+
+| Name | Shape | File | deletedBy | Allowed by |
+|---|---|---|---|---|
+| createRustLoginWindowSeam | relocated | sidecar/loginSeamRegistration.ts | 92 | D-03 |
+| registerLoginWindowSeam | relocated | sidecar/loginSeamRegistration.ts | 92 | D-03, D-24 (the slot install moves with the seam) |
+| createLoginWindowSeamSlot | relocated | login/loginWindowSeam.ts | 92 | D-03 |
+| classifyCookieRead | relocated | login/loginWindowSeam.ts | 92 | D-03 |
+| standardBrowserUserAgent | twin | login/userAgent.ts | 92 | D-03 (the seam's user agent moved with it, 94-04) |
+| resolveShortcutsExists | resolver | humbleshortcuts/shortcuts.ts | 92 | D-04 (storeManagers callers) |
+| resolveAddShortcut | resolver | humbleshortcuts/shortcuts.ts | 92 | D-04 |
+| resolveRemoveShortcut | resolver | humbleshortcuts/shortcuts.ts | 92 | D-04 |
+| resolveAddToSteam | resolver | humbleshortcuts/shortcuts.ts | 92 | D-04 |
+| resolveRemoveFromSteam | resolver | humbleshortcuts/shortcuts.ts | 92 | D-04 |
+| resolveIsAddedToSteam | resolver | humbleshortcuts/shortcuts.ts | 92 | D-04 |
+| addShortcuts | resolver | humbleshortcuts/shortcuts.ts | 92 | D-04 |
+| removeShortcuts | resolver | humbleshortcuts/shortcuts.ts | 92 | D-04 |
+| removeNonSteamGame | resolver | humbleshortcuts/shortcuts.ts | 92 | D-04 |
+| registerShortcutsResolvers | relocated | sidecar/shortcutsResolvers.ts | 92 | D-04 |
+| registerProcessShortcut | relocated | sidecar/appShellFlowRegistration.ts | 98 | D-27 (deleted with the quit path) |
+| humbleSignInView | view | humbleshortcuts/humbleSignIn.ts | 92 | D-24 (TS `isLoggedIn` view cache from a Rust event) |
+| seedHumbleSignInView | shim | humbleshortcuts/humbleSignIn.ts | 92 | D-24, D-04 (`signInProbe/pass.ts`) |
+| probeHumbleSignIn | shim | humbleshortcuts/humbleSignIn.ts | 92 | D-04 (`humbleUser.isLoggedIn`/`probeSession`), D-24 |
+| recomputeHumbleOwnership | shim | humbleshortcuts/humbleOwnership.ts | 92 | D-24 (`humble.library.recomputeOwnership()` from `steamFlowRegistration.ts`) |
+
+The schedule's discovery test is green in both directions, so there is no survivor outside these twenty rows.
+
+## Copied quirks
+
+D-20 as amended 2026-12-06 (quick 261206-cz5). Every quirk a 94 plan copied for parity, with its fix commit or the reason it stayed a todo. All
+of these were filed as todos before the amendment (marked pre-amendment) and were closed afterwards by quick tasks; the fix commit landed after
+the golden that pinned the old behaviour. Todo files are under `.planning/todos/completed/` unless noted. `pnpm planning-gates` passes at P
+(the triage-key gate covers `pending/`).
+
+| Quirk (todo file) | State | Fix commit(s) |
+|---|---|---|
+| 2026-11-24-humble-digest-date-is-en-us-only | pre-amendment; fixed | `b784475dc` (quick 261127-w77, a measured digest layout for every shipped language) |
+| 2026-11-24-humble-digest-text-is-html-escaped | pre-amendment; fixed | `00aa8661a` (261128-3qh), test `4afead0fa` |
+| 2026-11-24-humble-expiry-date-only-feb-30-rolls-into-march | pre-amendment; fixed | `0510abc0b` (261128-2xo), test `f6debdb7f` |
+| 2026-11-24-humble-classifier-local-time-needs-a-host-zone-in-rust | pre-amendment; fixed, residual stays human (`ready: human`): the shell's zone clamps to 1970..9999 and 104 pre-1900 local-mean-time strings still differ from node | `9499299de` (261128-22q), test `2edf6ffd4` |
+| 2026-11-24-macos-shortcut-run-sh-breaks-on-single-quote-in-app-name | pre-amendment; fixed | `a186254d9` (261128-9fj), test `6cc668288` |
+| 2026-11-24-linux-desktop-shortcut-url-not-percent-encoded and 2026-11-28-linux-desktop-exec-writes-app-name-and-runner-unencoded (duplicates) | pre-amendment; fixed | `2ea261655`, `31b8f9a03` (261128-r51), test `7ccf85861` |
+| 2026-11-24-steam-shortcut-launch-options-carry-the-app-name-and-runner-unencoded | pre-amendment; fixed | `24903e2b9` (261128-4j2), test `cd47bab9d` |
+| 2026-11-24-mac-shortcut-add-writes-into-existing-same-named-app | pre-amendment; fixed | `0c35b55bf`, `d002688b4` (261128-t0m), tests `6e469b79e`, `14928d118` |
+| 2026-11-24-remove-from-steam-deletes-a-same-titled-shortcut-the-user-made-and-its-art | pre-amendment; fixed | `efba5cd01` (261125-uzz) |
+| 2026-11-24-shortcut-title-that-sanitizes-to-empty-gives-a-stem-less-file-name | pre-amendment; fixed | `9f57ffb71` (261129-cn1); the stem-less files written before it: 2026-11-29-stem-less-shortcut-files-... fixed by `3dc351015`, `867a97531` (261204-nng) |
+| 2026-11-24-windows-desktop-registry-path-outside-console-code-page-is-dropped | pre-amendment; fixed, `ready: live-gate` (a real Windows registry read is still owed to the operator's Windows box) | `8f2bc794c`, `abf105efd` (261128-7wv) |
+| 2026-11-24-windows-desktop-registry-expansion-applies-percent-pairs-in-reg-sz-values | pre-amendment; fixed | `826dbe582`, `82a443057` (261128-810), test `e6c2d25af` |
+| 2026-11-24-mac-shortcut-icon-crop-centred-not-top-left and 2026-11-24-record-macos-icon-geometry-goldens-on-a-mac | pre-amendment; fixed on a Mac, centred-crop goldens recorded from sips first | `61f824b8b`, `e2029e486`, `f2f240afc` (261206-d5u) |
+| 2026-11-28-shortcut-exists-reads-a-foreign-same-named-item-as-a-gamelib-shortcut | pre-amendment; fixed | `2f98042cf` (261204-oyh), tests `ee20815b4`, `6ff64c719` |
+| 2026-11-28-linux-and-windows-shortcut-add-overwrites-a-same-named-file-gamelib-did-not-write | pre-amendment; fixed | `ed9bfb05e`, `79597434f` (261203-7fz), tests `ea9407234`, `e701c01c7` |
+
+Not a copied quirk but an open Phase 94 finding: `.planning/todos/pending/2026-12-07-humble-vault-only-session-redirects-sync-off-origin-silently.md`
+(found by the 94-29 live smoke, `severity: medium`, `ready: code`, passes the triage-key gate). It is a defect in the new Rust code, not a
+behaviour copied from the TS, so D-20's fix-or-todo rule for copied quirks does not apply; it is still open.
+
+## Remaining pre-existing failures carried
+
+Recorded, not fixed (outside Phase 94's files): `gamelib-humble` `golden_app_id_resolver::the_real_capture_check_runs_once_it_is_recorded`;
+`gamelib-shell` `steamlaunch_dispatch_delete_route_reads_the_root_the_setting_and_the_record`; jest `cargoFeatures`, `steamLibShimSchedule`,
+`steamServicesShimSchedule`, `genI18nGateScope` (A-17), `hardcodedStringGate`; `pnpm backend-di-ceilings` (`GameStatus.progressRounding.test.tsx`).
