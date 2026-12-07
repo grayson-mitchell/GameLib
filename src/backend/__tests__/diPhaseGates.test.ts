@@ -171,8 +171,10 @@ describe('66.1 end state: stores modules', () => {
   // were deleted (the wiki and CrossOver index slices are Rust's).
   // 11 -> 10 at Phase 87 plan 87-37 (2026-11-24): wine/manager/stores.ts was deleted (the wine manager and its
   // store are Rust's).
-  it('finds the 10 stores modules', () => {
-    expect(STORES_MODULES).toHaveLength(10)
+  // 10 -> 9 at Phase 94 plan 94-30 (2026-12-07): humble/stores.ts was deleted with src/backend/humble/; the surviving
+  // `humbleConfigStore` factory now lives in stores/humbleConfigStore.ts, which the `stores/` prefix filter excludes.
+  it('finds the 9 stores modules', () => {
+    expect(STORES_MODULES).toHaveLength(9)
     for (const m of STORES_MODULES) {
       expect(existsSync(join(BACKEND, m))).toBe(true)
     }
@@ -250,7 +252,9 @@ describe('66.1 end state: stores modules', () => {
     // crossover_index/stores.ts and wiki_game_info/stores.ts were deleted with their slices.
     // 12 -> 11 at Phase 87 plan 87-37 (2026-11-24): index.ts plus 10 stores modules now, after
     // wine/manager/stores.ts was deleted with the wine manager slice.
-    assertAtOrAboveFloor('66.1 stores modules', files.length, 11)
+    // 11 -> 10 at Phase 94 plan 94-30 (2026-12-07): index.ts plus 9 stores modules now, after humble/stores.ts was
+    // deleted with the Humble services (the relocated stores/humbleConfigStore.ts is excluded by the `stores/` prefix).
+    assertAtOrAboveFloor('66.1 stores modules', files.length, 10)
     const offenders: string[] = []
     for (const f of files) {
       const text = source(join(BACKEND, f))
@@ -366,12 +370,7 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     'src/backend/signInProbe/outcomes.ts',
     'src/backend/signInProbe/sessionEpoch.ts',
     'src/backend/storeManagers/steam/bottle.ts',
-    'src/backend/humble/classify.ts',
-    'src/backend/humble/library.ts',
-    'src/backend/login/loginWindowSeam.ts',
-    'src/backend/humble/secretStore.ts',
-    'src/backend/humble/syncFence.ts',
-    'src/backend/humble/user.ts'
+    'src/backend/login/loginWindowSeam.ts'
   ] as const
 
   it('scans a full backend tree', () => {
@@ -408,7 +407,7 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     expect(callsStaticConfigGet('gameConfigs.get(appName)')).toBe(false)
   })
 
-  it('OWNED_66_3 lists the 19 files 66.3 owns, all existing (but the deleted platform delegate) and none sanctioned', () => {
+  it('OWNED_66_3 lists the 14 files 66.3 owns, all existing (but the deleted platform delegate) and none sanctioned', () => {
     // 66.3-17 deleted humble/humbleStores.ts outright (its holder had no remaining reader), so it
     // leaves the owned list: the file went away, it did not move.
     // Phase 86 plan 86-15 (2026-11-23): 28 -> 26. The SteamGridDB secret store and its sidecar
@@ -420,7 +419,9 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // session and the sign-in are Rust's; the shim holds the leases and the PICS source is session/anonPics.ts).
     // Phase 90 Plan 18: 20 -> 19. storeManagers/steam/authTrigger.ts was deleted (the gate and the grant are Rust's;
     // the slot is session/authTriggerShim.ts, which holds no state).
-    expect(OWNED_66_3).toHaveLength(19)
+    // Phase 94 Plan 30: 19 -> 14. humble/classify.ts, library.ts, secretStore.ts, syncFence.ts and user.ts were deleted
+    // with src/backend/humble/ (the Humble library, session and secret are Rust's); loginWindowSeam.ts stays (92).
+    expect(OWNED_66_3).toHaveLength(14)
     const root = join(BACKEND, '..', '..')
     const sanctioned = [
       'src/backend/logger/index.ts',

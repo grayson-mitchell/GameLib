@@ -406,17 +406,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     why: D30,
     deletedBy: 95
-  },
-  // 89-20 (A10): Humble's Steam connectivity gate read `steamLibraryStore`, which D-28 deletes in 89. The boot hands it
-  // this reader over the library mirror (`HumbleLibraryDeps` and `HumbleServicesDeps`); Humble's own port deletes it.
-  {
-    name: 'steamLibraryGames',
-    file: 'src/backend/humble/library.ts',
-    shape: 'survivor',
-    member: true,
-    why: "Humble's Steam ownership gate reads the library mirror through this injected reader until Humble's own port (94) moves the gate to Rust",
-    deletedBy: 94
   }
+  // 94-30: the `steamLibraryGames` row (89-20, A10: Humble's Steam ownership gate read the library mirror through an injected
+  // reader in src/backend/humble/library.ts) is deleted with that file; the gate is Rust's.
 ]
 
 const key = (file: string, name: string): string => `${file}#${name}`

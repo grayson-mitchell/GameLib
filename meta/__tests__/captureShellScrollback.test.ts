@@ -191,10 +191,12 @@ describe('captureShellScrollback / analyzeCapture', () => {
       expect(result.nesting).not.toBe('CAUSAL')
     })
 
-    it('pins EXEMPT_CHANNEL_CANNOT_TIMEOUT for humbleStartLogin co-occurring with a cookie-leg timeout', () => {
-      expect(LONG_RUNNING_CHANNELS).toContain('humbleStartLogin')
+    // 94-29 retired `humbleStartLogin` from LONG_RUNNING_CHANNELS (a native invoke has no 60 s sidecar bound), so the
+    // exempt-channel case is pinned on `refreshLibrary`, a channel that is still unbounded.
+    it('pins EXEMPT_CHANNEL_CANNOT_TIMEOUT for an exempt channel co-occurring with a cookie-leg timeout', () => {
+      expect(LONG_RUNNING_CHANNELS).toContain('refreshLibrary')
       const dropLine =
-        '[shell] response for unknown/timed-out id=8 channel=humbleStartLogin (dropped)'
+        '[shell] response for unknown/timed-out id=8 channel=refreshLibrary (dropped)'
       const cookieLine =
         'rustInvoke timed out after 60000ms: humble_login_cookies'
       const result = analyzeCapture(
@@ -248,10 +250,11 @@ describe('T10: assertRepoRoot rejects a non-repo cwd', () => {
   })
 
   it('names each missing file individually', () => {
-    // Only main.rs present -- user.ts missing must still be fatal, and must be the path named.
+    // Only main.rs present -- login.rs (94-30: the Humble cookie poll cadence moved there from the deleted
+    // src/backend/humble/user.ts) missing must still be fatal, and must be the path named.
     const exists = (p: string) => p.endsWith('main.rs')
     expect(() => assertRepoRoot('/not/a/repo', exists)).toThrow(
-      /src\/backend\/humble\/user\.ts/
+      /gamelib-humble\/src\/user\/login\.rs/
     )
     expect(() => assertRepoRoot('/not/a/repo', exists)).not.toThrow(
       /Missing: .*main\.rs/

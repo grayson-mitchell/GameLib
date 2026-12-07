@@ -50,7 +50,6 @@ import type {
 } from 'backend/storeManagers/steam/bridge/helperRegistry'
 import type { AnonymousPicsSource } from 'backend/storeManagers/steam/session/anonPics'
 import type { SteamSessionShim } from 'backend/storeManagers/steam/session/sessionShim'
-import type { HumbleServices } from 'backend/humble'
 import type { LoginWindowSeamSlot } from 'backend/login/loginWindowSeam'
 import type { SteamBottle } from 'backend/storeManagers/steam/bottle'
 import type { AuthTriggerShim } from 'backend/storeManagers/steam/session/authTriggerShim'
@@ -73,7 +72,9 @@ export interface Stores {
   downloadManager: ReturnType<
     typeof import('backend/downloadmanager/stores').createDownloadManagerStores
   >
-  humble: ReturnType<typeof import('backend/humble/stores').createHumbleStores>
+  humble: ReturnType<
+    typeof import('backend/stores/humbleConfigStore').createHumbleStores
+  >
   macArch: ReturnType<
     typeof import('backend/macArch/stores').createMacArchStores
   >
@@ -362,15 +363,10 @@ export interface BootServices {
    */
   itadSecrets?: undefined
   /**
-   * Built by the 'humble-services' boot step, before the Humble services (94-04, D-03): the one
-   * login-window seam slot of this boot, installed by `registerLoginWindowSeam` and read by the
-   * Humble user and library and by the GOG, Epic and Amazon sign-in flows. A scheduled survivor,
-   * deleted by Phase 92.
+   * Built by the 'humble-services' boot step (94-04, D-03): the one login-window seam slot of this
+   * boot, installed by `registerLoginWindowSeam` and read by the GOG, Epic and Amazon sign-in
+   * flows. A scheduled survivor, deleted by Phase 92. The Humble user, library and fence that
+   * shared it are Rust's (94-30, D-23).
    */
   loginWindowSeam: LoginWindowSeamSlot
-  /**
-   * Built by the 'humble-services' boot step, after 'steam-user' and before 'store-managers'
-   * (D-66.3-17): the Humble user/library/fence of this boot.
-   */
-  humble: HumbleServices
 }

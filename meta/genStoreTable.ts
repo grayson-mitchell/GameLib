@@ -154,6 +154,33 @@ const EXTRA_ROWS: Omit<Row, 'family' | 'chain'>[] = [
     dotPaths: true,
     flavour: 'store'
   },
+  // 94-30 (D-24, D-29 row 5): the ten TS `store_cache/humble_*` mirrors are deleted with `src/backend/humble/`; the Rust
+  // `gamelib-humble` owner still opens every file (the library, the sync state, the reveal, ownership override, gift,
+  // audit, local-redeemed, notified-expiration and settle-declined records, and the public Steam app id cache), so the
+  // rows live here with the kinds unchanged. `humble_store/config` keeps its TS registration (`humbleConfigStore`, 92).
+  ...(
+    [
+      ['humble_audit', 'user-state'],
+      ['humble_gifted_at', 'user-state'],
+      ['humble_library', 'user-state'],
+      ['humble_local_redeemed', 'user-state'],
+      ['humble_notified_expiration', 'user-state'],
+      ['humble_ownership_override', 'user-state'],
+      ['humble_revealed', 'user-state'],
+      ['humble_settle_declined', 'user-state'],
+      ['humble_steam_appid', 'cache'],
+      ['humble_sync', 'cache']
+    ] as const
+  ).map(([name, kind]) => ({
+    key: `store_cache/${name}`,
+    dir: 'store_cache',
+    name,
+    tsNames: [name],
+    kind,
+    tokenBearing: false,
+    dotPaths: true,
+    flavour: 'store' as const
+  })),
   // 87-37 (D-29 row 5): the TS wine manager mirror is deleted; the Rust `gamelib-wine` manager still owns the
   // `wine-downloader-info` cache (key `wine-releases`) and the renderer's release read resolves it through ts_names,
   // so the row lives here with the cache kind unchanged.

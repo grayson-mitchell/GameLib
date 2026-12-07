@@ -115,11 +115,8 @@ interface ScheduleRow {
  * Rows are added by the plan that creates the survivor, in the same commit. Each row needs its file,
  * name, shape and callers; shims and resolvers a channel; twins and views a vectors test.
  */
-/** The non-test importers of `src/backend/login/loginWindowSeam.ts` (94-04): Humble, the boot, the OAuth flows and the test services. */
+/** The non-test importers of `src/backend/login/loginWindowSeam.ts` (94-04): the boot, the OAuth flows and the test services (Humble's three importers and testHumble.ts left with the Humble TS, 94-30). */
 const LOGIN_SEAM_CALLERS: readonly string[] = [
-  'src/backend/humble/adapter.ts',
-  'src/backend/humble/index.ts',
-  'src/backend/humble/user.ts',
   'src/backend/services/types.ts',
   'src/backend/sidecar/bootstrap.ts',
   'src/backend/sidecar/devEpicCookieSweepRegistration.ts',
@@ -129,7 +126,6 @@ const LOGIN_SEAM_CALLERS: readonly string[] = [
   'src/backend/storeManagers/gog/user.ts',
   'src/backend/storeManagers/legendary/user.ts',
   'src/backend/storeManagers/nile/user.ts',
-  'src/backend/testUtils/testHumble.ts',
   'src/backend/testUtils/testServices.ts'
 ]
 
@@ -203,7 +199,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/login/__tests__/userAgent.test.ts',
     callers: [
-      'src/backend/humble/user.ts',
       'src/backend/sidecar/loginSeamRegistration.ts',
       'src/backend/storeManagers/legendary/user.ts'
     ],

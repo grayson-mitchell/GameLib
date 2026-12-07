@@ -94,17 +94,7 @@ const CENSUS: CensusFile[] = [
     escaped: [],
     inert: []
   },
-  {
-    file: 'src/backend/humble/expirationAlerts.ts',
-    plain: [
-      'humble.notification.expiringTitleSingle',
-      'humble.notification.expiringBodySingle',
-      'humble.notification.expiringTitlePlural',
-      'humble.notification.expiringBodyPlural'
-    ],
-    escaped: [],
-    inert: []
-  },
+  // 94-30: the `src/backend/humble/expirationAlerts.ts` entry is deleted with the file (the expiration alerts are Rust's).
   {
     file: 'src/backend/storeManagers/nile/setup.ts',
     plain: ['gamelib:box.nile.setupFailed.message'],
@@ -268,7 +258,7 @@ function walkSteam(dir: string, out: string[]): void {
 }
 
 describe('plain-text interpolation census (quick 261204-bjt)', () => {
-  it('the table holds 26 plain, 5 escaped and 4 inert calls', () => {
+  it('the table holds 22 plain, 5 escaped and 4 inert calls', () => {
     const count = (pick: (f: CensusFile) => string[]) =>
       CENSUS.reduce((sum, f) => sum + pick(f).length, 0)
     expect({
@@ -276,7 +266,8 @@ describe('plain-text interpolation census (quick 261204-bjt)', () => {
       plain: count((f) => f.plain),
       escaped: count((f) => f.escaped),
       inert: count((f) => f.inert)
-    }).toEqual({ files: 12, plain: 26, escaped: 5, inert: 4 })
+      // 94-30: 12 files and 26 plain calls before expirationAlerts.ts (4 plain) was deleted with src/backend/humble/.
+    }).toEqual({ files: 11, plain: 22, escaped: 5, inert: 4 })
   })
 
   it('every steam file with an options-carrying translate call is classified', () => {

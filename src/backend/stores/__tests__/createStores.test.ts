@@ -202,6 +202,16 @@ describe('createStores', () => {
     expect(built.has('pci_ids_vendor')).toBe(false)
   })
 
+  it('builds no humble_* cache: the Humble library and its records are Rust-owned, and only humbleConfigStore stays (94-30)', () => {
+    const built = builtCacheStores()
+    expect(
+      [...built.keys()].filter((name) => name.startsWith('humble_'))
+    ).toEqual([])
+    const registry = createStoreRegistry()
+    createStores({ registry, root: createTestStoreRoot() })
+    expect(registry.names()).toContain('humbleConfigStore')
+  })
+
   it('two roots build independent stores: the gog caches do not share cells', () => {
     const rootA = createTestStoreRoot()
     const rootB = createTestStoreRoot()

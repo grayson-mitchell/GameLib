@@ -53,8 +53,13 @@ const RENDERER_CHANNELS_FLOOR = 231
  * read (`sidecar/depotHostRegistration.ts`, the 9 modules of `steam/depot`, the 12 of `steam/depotRust`, and
  * `steam/optInDlc.ts` and `steam/updateInfo.ts`), leaving 531. Its third task deleted 14 more by name (the 16 named
  * install, update and uninstall files less those two): 516 -> 502, leaving 517.
+ *
+ * 502 -> 484 at Phase 94 plan 94-30 (2026-12-07): the plan deleted 19 files this walk read (the 14 modules of
+ * `src/backend/humble`, `testUtils/humbleOracle/{harImport,harness,wireRecorder}.ts`, `testUtils/testHumble.ts` and
+ * `sidecar/humbleSecretStore.ts`) and added one (`stores/humbleConfigStore.ts`; the literal scan only moved), a net 18,
+ * leaving 496 (514 before). The floor tracks the tree that plan shrank; it is not lowered to turn a run green.
  */
-const BACKEND_FILES_FLOOR = 502
+const BACKEND_FILES_FLOOR = 484
 
 /**
  * RENDERER_CHANNELS names that no static registration matches, each with the route that serves it.

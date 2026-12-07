@@ -83,12 +83,6 @@ import {
   crossoverBinDir,
   crossoverHintWineBins
 } from '../storeManagers/steam/engine/crossoverBinDir'
-import {
-  createSidecarHumbleSecretStore,
-  startSidecarHumbleSecretStore,
-  type SidecarHumbleSecretStore
-} from './humbleSecretStore'
-import { createHumbleServices } from '../humble'
 import { createLoginWindowSeamSlot } from '../login/loginWindowSeam'
 // 34.5 gap cycle 4 plan 36 (developer-scoped Routing addition): the dev-only plaintext vault
 // that this branch installs INSTEAD OF the two keyring stores below, when opted into. Import
@@ -368,8 +362,6 @@ interface BootState {
    * 'secret-stores' step, never something a handler reads.
    */
   secretVault: DevSecretVault | null
-  /** The keyring-backed Humble store this boot built, when no dev vault was selected. */
-  humbleKeyringStore: SidecarHumbleSecretStore | null
   /**
    * This boot's outbound HTTP tracker ('outbound-http-tracking' step), read by 'rpc-server' for the
    * stdin-EOF release. Held here, not on `BootServices`: no handler reads it.
@@ -516,8 +508,7 @@ function requireServices(state: BootState): BootServices {
     bridgeHelpers,
     steamBottle,
     steamUser,
-    loginWindowSeam,
-    humble
+    loginWindowSeam
   } = state.services
   if (
     !stores ||
@@ -556,8 +547,7 @@ function requireServices(state: BootState): BootServices {
     !bridgeHelpers ||
     !steamBottle ||
     !steamUser ||
-    !loginWindowSeam ||
-    !humble
+    !loginWindowSeam
   ) {
     const missing = (
       [
@@ -597,8 +587,7 @@ function requireServices(state: BootState): BootServices {
         'bridgeHelpers',
         'steamBottle',
         'steamUser',
-        'loginWindowSeam',
-        'humble'
+        'loginWindowSeam'
       ] as const
     ).filter((name) => !state.services[name])
     throw new Error(`boot services missing: ${missing.join(', ')}`)
@@ -640,8 +629,7 @@ function requireServices(state: BootState): BootServices {
     bridgeHelpers,
     steamBottle,
     steamUser,
-    loginWindowSeam,
-    humble
+    loginWindowSeam
   }
 }
 
@@ -1245,7 +1233,6 @@ export function bootSidecar(
     steamLibraryPulled: Promise.resolve(),
     services: {},
     secretVault: null,
-    humbleKeyringStore: null,
     outboundHttp: null,
     shellState: null,
     rpc: null
@@ -1607,8 +1594,7 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       name: 'secret-vault',
       // Decides, once, whether this boot uses the dev-only plaintext vault (D-66.3-01, T-66.3-56).
       // After 'logger' (the vault logs) and before every secret owner. Local file I/O only, no
-      // RPC, so it needs no transport; the keyring arm needs none at construction either (the
-      // keyring is touched only by the migrations in 'secret-stores', after 'rpc-server').
+      // RPC, so it needs no transport; the keyring arm needs none at construction either.
       run: (ctx, _io, state) => {
         state.secretVault = createDevSecretVault(ctx.paths)
       }
@@ -1832,50 +1818,15 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
     {
       name: 'humble-services',
       // Builds the boot's one login-window seam slot (94-04, D-03: a scheduled survivor, deleted by
-      // Phase 92, owned here rather than by the Humble services because the GOG, Epic and Amazon
-      // sign-in flows read it too), then the Humble user, library and sync fence of this boot (D-05,
-      // D-66.3-17), replacing the static holders. Path taken: EARLY CONSTRUCTION, before
-      // 'store-managers' (ManagerDeps carries the seam slot) and 'register-handlers'. It is possible
-      // because the store choice (keyring vs dev vault) is made in 'secret-vault' and the keyring
-      // store's construction does no I/O: the keyring is touched only by the one-time migration in
-      // 'secret-stores', after 'rpc-server' (T-28-10). The seam slot starts empty; the
+      // Phase 92; the GOG, Epic and Amazon sign-in flows read it). The step keeps its name (pinned by
+      // bootSourceShape) from when it also built the Humble user, library and sync fence; the Humble
+      // services and the sidecar's Humble secret store are deleted (94-30, D-18, D-23: Rust owns the
+      // library, the session and the secret). Path taken: EARLY CONSTRUCTION, before 'store-managers'
+      // (ManagerDeps carries the seam slot) and 'register-handlers'. The seam slot starts empty; the
       // rustInvoke-backed seam is installed by registerLoginWindowSeam, before any handler runs.
       run: (_ctx, _io, state) => {
-        const { stores, signInProbe, steamUser, steamSession, appInfo } =
-          state.services
-        if (!stores) throw new Error('boot: stores step must run first')
-        if (!appInfo) throw new Error('boot: config step must run first')
-        if (!signInProbe || !steamUser || !steamSession)
-          throw new Error(
-            'boot: sign-in-probe-state / steam-user / steam-session-state steps must run first'
-          )
-        let secretStore
-        if (state.secretVault) {
-          secretStore = state.secretVault.humbleSecretStore
-        } else {
-          state.humbleKeyringStore = createSidecarHumbleSecretStore(
-            requireHost(state).requestRustInvoke
-          )
-          secretStore = state.humbleKeyringStore
-        }
-        const loginWindowSeam =
+        state.services.loginWindowSeam =
           prebuilt.loginWindowSeam ?? createLoginWindowSeamSlot()
-        state.services.loginWindowSeam = loginWindowSeam
-        state.services.humble =
-          prebuilt.humble ??
-          createHumbleServices({
-            stores,
-            secretStore,
-            steamUser,
-            // A10 (89-20): Humble's Steam ownership gate reads the library mirror, not the deleted store.
-            steamLibraryGames: () => [
-              ...steamSession.libraryState.library.values()
-            ],
-            signInOutcomes: signInProbe.outcomes,
-            appInfo,
-            sendFrontendMessage: requireHost(state).sendFrontendMessage,
-            loginWindowSeam
-          })
       }
     },
     {
@@ -2011,8 +1962,7 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           bridgeHelpers,
           steamBottle,
           steamUser,
-          loginWindowSeam,
-          humble
+          loginWindowSeam
         } = state.services
         if (
           !stores ||
@@ -2042,8 +1992,7 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           !bridgeHelpers ||
           !steamBottle ||
           !steamUser ||
-          !loginWindowSeam ||
-          !humble
+          !loginWindowSeam
         ) {
           throw new Error(
             'store-managers step ran before stores/command-runner/config/host-services'
@@ -2484,45 +2433,21 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
         //
         // Phase 90 (90-17): the Steam arm is gone. The Steam token store slot, its configure calls and the orphaned
         // `refreshToken` cleanup left with the sidecar's token handling: the refresh token is Rust's alone (D-10,
-        // T-90-52), so only the Humble arm remains.
+        // T-90-52).
         //
-        // Placement is load-bearing (Phase 28, T-28-10): must run AFTER startRpcServer() so
-        // requestRustInvoke can write frames, and BEFORE any invoke handler body can run (those
-        // only fire from the RPC loop below, never at module-import time). This constraint is inherited
-        // UNCHANGED by both arms of the exclusive branch immediately below (34.5 gap cycle 4 plan 36):
-        // installDevSecretVault() only performs local file I/O (no RPC), but the keyring arm it
-        // replaces on the OTHER side of this branch needs the same live transport the keyring
-        // stores' reads do, so the branch as a whole stays below startRpcServer() regardless of
-        // which arm a given boot takes.
+        // Phase 94 (94-30, D-18): the Humble arm is gone too. The sidecar's keyring-backed Humble secret store and
+        // the dev vault's Humble slots are deleted: Rust owns the session cookie and the CSRF token (the keyring, or
+        // the `DevVaultHumbleSecretSource` for a dev vault run), and the one-time plaintext migration is Rust's
+        // (`humble_secrets::start_humble_migration`, which skips a dev-vault run). SteamGridDB and ITAD (Phase 86,
+        // 86-15 and 86-17, D-26) left earlier the same way. The sidecar holds no secret now.
         //
-        // Exclusive, not additive (34.5 gap cycle 4 plan 36, Routing's developer-scoped dev-vault
-        // item): calling installDevSecretVault() first and checking its return value BEFORE touching
-        // either keyring install is deliberate. Running the vault install alongside or after the
-        // keyring installs would arm the keyring arm's Keychain interaction -- precisely what this
-        // branch exists to let a developer avoid -- and would mean a boot that both prompted for
-        // Keychain access AND then discarded the result underneath the vault. (The Humble plaintext
-        // migration is Rust's since Phase 94, D-18; `start_humble_migration` skips a dev-vault run
-        // for the same reason.) Exactly one arm below ever runs. The `[bootstrap] secret
-        // stores: ` line is the receipt: `34.5-UNTESTED-ITEMS.md`'s `U-34.5-01` row keys its
-        // retirement condition directly off this exact string, so a live `gamelib.log` can prove which
-        // arm a given gate run actually used.
-        const devSecretVault = state.secretVault
-        if (devSecretVault) {
+        // What stays is the receipt: the `[bootstrap] secret stores: ` line is what `34.5-UNTESTED-ITEMS.md`'s
+        // `U-34.5-01` row keys its retirement condition off, so a live `gamelib.log` can prove which arm a given
+        // gate run used (the vault's own file creation and guardrails are in 'secret-vault', local file I/O only).
+        // Placement stays after 'rpc-server', as it was when this step read the keyring.
+        if (state.secretVault) {
           logInfo('[bootstrap] secret stores: dev-vault', LogPrefix.Backend)
         } else {
-          // Phase 34.4.1 gap-cycle plan 13 (F-1 BLOCKING closure): the keyring-backed Humble
-          // secret store was already built and injected into the Humble services by the
-          // 'humble-services' step (66.3-17); this arm only runs its observable receipt line. Must run AFTER
-          // startRpcServer() (a read calls requestRustInvoke, which needs a live
-          // transport). Phase 94 (D-18): the one-time plaintext migration is Rust's now
-          // (`humble_secrets::start_humble_migration`), so this arm no longer migrates.
-          const humbleKeyringStore = state.humbleKeyringStore
-          if (!humbleKeyringStore)
-            throw new Error('boot: humble-services step must run first')
-          startSidecarHumbleSecretStore()
-          // Phase 86 (86-15, D-26): the SteamGridDB key owner and its one-time plaintext
-          // migration are Rust now (`info_dispatch::install` starts the bounded migration), so no
-          // SteamGridDB store is built or migrated here.
           logInfo('[bootstrap] secret stores: keyring', LogPrefix.Backend)
         }
       }

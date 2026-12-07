@@ -80,7 +80,7 @@ jest.mock('backend/storeManagers/steam/stores', () => ({
     >('backend/signInProbe/__tests__/fakeFlagStore')
     .makeFakeFlagStore()
 }))
-jest.mock('backend/humble/stores', () => ({
+jest.mock('backend/stores/humbleConfigStore', () => ({
   configStore: jest
     .requireActual<
       typeof import('backend/signInProbe/__tests__/fakeFlagStore')
@@ -139,7 +139,9 @@ function testDeps() {
       steam: jest.requireMock<Stores['steam']>(
         'backend/storeManagers/steam/stores'
       ),
-      humble: jest.requireMock<Stores['humble']>('backend/humble/stores')
+      humble: jest.requireMock<Stores['humble']>(
+        'backend/stores/humbleConfigStore'
+      )
     })
   })
 }

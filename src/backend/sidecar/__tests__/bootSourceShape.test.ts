@@ -79,7 +79,7 @@ describe('stores modules construct nothing at import (66.1-25, MH-1)', () => {
   const STORE_MODULES = [
     'constants/key_value_stores.ts',
     'downloadmanager/stores.ts',
-    'humble/stores.ts',
+    'stores/humbleConfigStore.ts', // 94-30: moved from humble/stores.ts, which is deleted
     'macArch/stores.ts',
     'runsForMe/stores.ts',
     'storeManagers/gog/stores.ts',

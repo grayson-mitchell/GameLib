@@ -135,6 +135,27 @@ const DELETED_IN_PHASE_90_2: ReadonlySet<string> = new Set([
   'steam_pending_adoption'
 ])
 
+/**
+ * Mirrors a Phase 94 plan has already deleted, on the same terms as `DELETED_IN_PHASE_90_2`. 94-30 (2026-12-07): the ten
+ * `store_cache/humble_*` stores (the Humble library, sync state, reveal, ownership override, gift, audit, local-redeemed,
+ * notified-expiration, settle-declined and Steam app id caches; their readers, `src/backend/humble/`, are deleted and Rust
+ * owns every file), their `storeTable.json` rows in `EXTRA_ROWS` for the Rust host. `humbleConfigStore` is also scheduled
+ * for 94 in the 82 table's original text but moved to 92 (D-03, D-24): TS reads it, Rust is its sole writer, so it is
+ * not listed here and its registration stays.
+ */
+const DELETED_IN_PHASE_94: ReadonlySet<string> = new Set([
+  'humble_library',
+  'humble_sync',
+  'humble_revealed',
+  'humble_ownership_override',
+  'humble_gifted_at',
+  'humble_audit',
+  'humble_local_redeemed',
+  'humble_notified_expiration',
+  'humble_settle_declined',
+  'humble_steam_appid'
+])
+
 /** Store (TS name) -> the slice that deletes its TS mirror (82-STATE-OWNERSHIP.md). */
 const SCHEDULE: Readonly<Record<string, number>> = {
   configStore: 98,
@@ -364,7 +385,8 @@ describe('TS-mirror deletion schedule (D-19)', () => {
           ...DELETED_IN_PHASE_88,
           ...DELETED_IN_PHASE_89,
           ...DELETED_IN_PHASE_90_1,
-          ...DELETED_IN_PHASE_90_2
+          ...DELETED_IN_PHASE_90_2,
+          ...DELETED_IN_PHASE_94
         ])
       )
     ).toEqual([])
@@ -415,6 +437,26 @@ describe('TS-mirror deletion schedule (D-19)', () => {
       expect([store, DOCUMENTED_CLASSES[store]]).toEqual([store, undefined])
       expect([store, mirrorExists(store, registered)]).toEqual([store, false])
     }
+  })
+
+  it('DELETED_IN_PHASE_94 lists every mirror scheduled for 94 and no other (94-30, SC4)', () => {
+    const due = Object.entries(SCHEDULE)
+      .filter(([, phase]) => phase === 94)
+      .map(([store]) => store)
+      .sort()
+    expect(due).toEqual([...DELETED_IN_PHASE_94].sort())
+  })
+
+  it('every store a Phase 94 plan deleted is scheduled for 94, has no registration and no documented class, and humbleConfigStore stays registered until 92 (94-30)', () => {
+    expect(DELETED_IN_PHASE_94.size).toBe(10)
+    for (const store of DELETED_IN_PHASE_94) {
+      expect([store, SCHEDULE[store]]).toEqual([store, 94])
+      expect([store, registered.has(store)]).toEqual([store, false])
+      expect([store, DOCUMENTED_CLASSES[store]]).toEqual([store, undefined])
+      expect([store, mirrorExists(store, registered)]).toEqual([store, false])
+    }
+    expect(SCHEDULE['humbleConfigStore']).toBe(92)
+    expect(registered.has('humbleConfigStore')).toBe(true)
   })
 
   it('every store a Phase 86 plan deleted is scheduled for 86 and has no registration', () => {

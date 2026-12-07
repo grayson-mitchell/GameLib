@@ -932,7 +932,7 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'gogPresenceBootWire.test.ts',
   // 94-29: humbleFlows.test.ts and humbleLoginFlows.test.ts are deleted with the two Humble registrations (every Humble
   // renderer channel is native).
-  'humbleSecretStore.test.ts',
+  // 94-30: humbleSecretStore.test.ts is deleted with the sidecar's Humble secret store (the secret is Rust's, D-18).
   'importGameEngine.test.ts',
   'installFlows.test.ts',
   'installedJsonWatcher.test.ts',
