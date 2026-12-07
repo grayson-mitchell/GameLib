@@ -153,7 +153,7 @@ impl ExpiryOrigin {
 }
 
 /// Latches the stored `expired` flag and pushes the display-safe `humbleAuthState` for a session some
-/// operation found unusable. The one place that does it (CR-01): the sync's two session-expired arms, the
+/// operation found unusable. The one place that does it (CR-01): the sync's discovery arm, the
 /// reveal's session-expired path and the health check all end here, so the renderer's expiry surfaces (the
 /// "Humble Bundle session expired" notice, the Library's expired row, the Login tile) fire whichever path
 /// noticed. Rust stays the only writer of the flag (D-24).
