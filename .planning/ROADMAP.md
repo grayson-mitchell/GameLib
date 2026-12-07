@@ -1605,7 +1605,7 @@ Plans:
   3. The Humble and shortcut test oracles are ported as Rust tests or recorded fixtures
   4. The Humble and shortcuts TypeScript and their sidecar registrations are deleted in this phase, except scheduled survivors listed in the schedule test (D-03, D-04, D-24, D-27)
 
-**Plans:** 30/32 plans executed in 18 waves; planned 2026-11-24 (runs in `.claude/worktrees/phase-94`, rebased onto main before each wave, D-02)
+**Plans:** 31/32 plans executed in 18 waves; planned 2026-11-24 (runs in `.claude/worktrees/phase-94`, rebased onto main before each wave, D-02)
 
 Plans:
 **Wave 1**
@@ -1671,7 +1671,7 @@ Plans:
 - [x] 94-30-PLAN.md — Humble TS deleted behind its delete gate; common suites and the config mirror kept (D-28, D-24)
 
 **Wave 17** *(blocked on Wave 16 completion)*
-- [ ] 94-31-PLAN.md — Clean-worktree proof, SC4 and survivor sweep, push checkpoint, three-OS CI, signed base and Phase 94 builds (D-10, D-11)
+- [x] 94-31-PLAN.md — Clean-worktree proof, SC4 and survivor sweep, push checkpoint, three-OS CI, signed base and Phase 94 builds (D-10, D-11)
 
 **Wave 18** *(blocked on Wave 17 completion)*
 - [ ] 94-32-PLAN.md — Run the live macOS gate (signed base -> signed Phase 94); delete the reveal fallback only if the Rust reveal passed (D-26)
