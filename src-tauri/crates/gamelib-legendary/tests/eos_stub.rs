@@ -213,7 +213,9 @@ async fn the_linux_prefix_comes_through_the_settings_seam() {
             "eos-overlay",
             "info",
             "--prefix",
-            proton.join("pfx").to_string_lossy()
+            // The rig pins Linux, so the product joins `pfx` with `/` (`join_path(false, ..)`), never the host
+            // separator: `proton.join("pfx")` would expect `\pfx` on a Windows host.
+            format!("{}/pfx", proton.to_string_lossy())
         ])
     );
 
