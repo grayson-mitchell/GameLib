@@ -130,3 +130,28 @@ fn the_offline_flag_is_accepted_before_or_after_user_data() {
         assert_eq!(String::from_utf8(out.stdout).unwrap().trim(), "false");
     }
 }
+
+#[test]
+fn an_offline_refresh_says_why_it_skipped_on_stderr_and_keeps_stdout_json() {
+    let home = FakeHome::new("legendary-cli-");
+    let user_data = home.root().join("userData");
+    let config = user_data.join("legendaryConfig").join("legendary");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(config.join("user.json"), "{}").unwrap();
+    let out = cli()
+        .args(["op", "legendary_refresh", "[]", "--user-data"])
+        .arg(&user_data)
+        .arg("--offline")
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "{stderr}");
+    assert!(
+        stderr.contains("Epic is Offline right now, cannot update game list!"),
+        "{stderr}"
+    );
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(!stdout.contains("Epic is Offline"), "{stdout}");
+    let value: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap();
+    assert_eq!(value, serde_json::json!({"stderr": "", "stdout": ""}));
+}

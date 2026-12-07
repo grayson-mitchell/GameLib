@@ -19,20 +19,25 @@
 //!     without a connection: the refresh skips `legendary list`, the update check answers `[]`, and the
 //!     status check makes no request. It does not keep every op off the network: `legendary_install` and the
 //!     like still run legendary, which this flag is not passed to.
+//!     Log lines go to stderr, one per line, and stdout carries only the op's JSON result. The per-game log
+//!     batches are not printed.
 //! anything else: usage on stderr (exit 64); bad input (arguments that are not a JSON array) exits 2.
 
 use std::path::PathBuf;
 use std::process::exit;
 use std::sync::Arc;
 
-use gamelib_core::clock::SystemClock;
+use gamelib_core::clock::{Clock, SystemClock};
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
+use gamelib_engine::sinks::EngineLog;
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
+use gamelib_launch::runner::stream::{GamelibLogSink, LaunchLogSink};
 use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
+use gamelib_log::{Level, Prefix, TargetBatch};
 use gamelib_store::host::StoreHost;
 use gamelib_wine::ctx::WineCtx;
 
@@ -148,6 +153,59 @@ fn info_platform() -> InfoPlatform {
     }
 }
 
+/// One stderr line: `<LEVEL> [<prefix>] <msg>`, or `<LEVEL> <msg>` for the general prefix. A CR or LF in `msg`
+/// is escaped, so one call is one line.
+fn stderr_line(level: Level, prefix: Prefix, msg: &str) -> String {
+    let msg = msg.replace('\r', "\\r").replace('\n', "\\n");
+    match prefix.as_str() {
+        "" => format!("{} {msg}", level.as_str()),
+        name => format!("{} [{name}] {msg}", level.as_str()),
+    }
+}
+
+/// The log sink and the engine log of a CLI run: lines go to stderr so stdout stays the op's JSON result.
+/// Per-game log batches go where the app's sink sends them, the never-started `gamelib-log` writer, so they
+/// are dropped, not printed.
+struct StderrLog {
+    inner: GamelibLogSink,
+}
+
+impl StderrLog {
+    fn new(clock: Arc<dyn Clock>) -> StderrLog {
+        StderrLog {
+            inner: GamelibLogSink::new(clock),
+        }
+    }
+}
+
+impl LaunchLogSink for StderrLog {
+    fn stamp(&self) -> (u64, i32) {
+        self.inner.stamp()
+    }
+
+    fn submit(&self, batches: Vec<TargetBatch>) {
+        self.inner.submit(batches);
+    }
+
+    fn general(&self, prefix: Prefix, level: Level, msg: &str) {
+        eprintln!("{}", stderr_line(level, prefix, msg));
+    }
+}
+
+impl EngineLog for StderrLog {
+    fn info(&self, line: &str) {
+        eprintln!("{}", stderr_line(Level::Info, Prefix::General, line));
+    }
+
+    fn warn(&self, line: &str) {
+        eprintln!("{}", stderr_line(Level::Warning, Prefix::General, line));
+    }
+
+    fn error(&self, line: &str) {
+        eprintln!("{}", stderr_line(Level::Error, Prefix::General, line));
+    }
+}
+
 /// What the flags of an `op` run say.
 struct CliOptions {
     user_data: PathBuf,
@@ -212,7 +270,8 @@ fn build_ctx(options: &CliOptions) -> LegendaryCtx {
             },
             Shutdown::new(),
         )
-        .with_online(options.online),
+        .with_online(options.online)
+        .with_log(Arc::new(StderrLog::new(Arc::new(SystemClock)))),
     );
     let knownfix = Arc::new(KnownFixCtx::new(
         engine.clone(),
@@ -221,7 +280,10 @@ fn build_ctx(options: &CliOptions) -> LegendaryCtx {
         app_version,
     ));
     let wine = Arc::new(WineCtx::new(engine.clone(), tools_path.join("runtimes")));
-    let launch = Arc::new(LaunchCtx::new(engine, knownfix, wine, info));
+    let launch = Arc::new(
+        LaunchCtx::new(engine, knownfix, wine, info)
+            .with_log_sink(Arc::new(StderrLog::new(Arc::new(SystemClock)))),
+    );
     let paths = LegendaryPaths::derive(&user_data, &tools_path, None);
     LegendaryCtx::new(launch, paths, platform(), false)
 }
@@ -297,5 +359,17 @@ mod tests {
             assert_eq!(options.user_data, user_data, "{rest:?}");
             assert!(!build_ctx(&options).launch.engine.is_online(), "{rest:?}");
         }
+    }
+
+    #[test]
+    fn a_log_line_is_one_line_with_its_prefix() {
+        assert_eq!(
+            stderr_line(Level::Info, Prefix::General, "a\nb\rc"),
+            "INFO a\\nb\\rc"
+        );
+        assert_eq!(
+            stderr_line(Level::Warning, Prefix::Legendary, "x"),
+            format!("WARNING [{}] x", Prefix::Legendary.as_str())
+        );
     }
 }
