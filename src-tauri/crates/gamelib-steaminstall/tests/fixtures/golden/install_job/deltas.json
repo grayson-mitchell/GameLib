@@ -1,0 +1,3 @@
+{
+  "install_job--abort-raced-finished-job": "90.4-05 (todo steam-depot-job-cancel-is-sent-to-a-job-that-already-finished, ruling c1-lib). An abort that raced a depot job which had already completed (nothing committed) still reports cancelled, and now also marks the library entry incomplete and resumable (steamlib_resume markIncomplete, recorded between the job's cancel and the lease release), so a bridge download path that does not re-read the cancel token leaves the same state a native install does. An aborted Error and an aborted committed update are unchanged. The ACF is not rewritten. The recorded TypeScript made no owner call here."
+}
