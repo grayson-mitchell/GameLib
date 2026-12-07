@@ -306,7 +306,14 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // flight; a joiner waits the leader's whole dispatch, as launch_flight_wait does. Each holds a registrant on a sidecar
     // session that EOF cancels. Not dialog channels.
     'RUST_STEAMLAUNCH_PLAY',
-    'RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE'
+    'RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE',
+    // Phase 90.2 code review CR-01: steamlaunch_install, steamlaunch_update and steamlaunch_uninstall run steaminstall_install,
+    // steaminstall_update_native and steaminstall_uninstall_native in process (a whole download, a native update, a Steam-side
+    // uninstall wait), so each is unbounded like the op it wraps. Under the 10-minute long ceiling a big download rejected on
+    // the TS side while Rust carried on. Not dialog channels.
+    'RUST_STEAMLAUNCH_INSTALL',
+    'RUST_STEAMLAUNCH_UNINSTALL',
+    'RUST_STEAMLAUNCH_UPDATE'
   ]
 
   test('contains exactly the dialog, depot, Rust CM, safety remove, wine runtime download and wine manager channels', () => {
@@ -344,12 +351,9 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
       'RUST_STEAMINSTALL_ESTIMATE_UPDATE',
       'RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT'
     ]
-    // Phase 90.2 plan 20 (2026-12-05): the Steam install, uninstall and update routes, the route reads and the direct-launch
-    // verdict, each bounded in Rust and outlasting the generic 60 s cap.
+    // Phase 90.2 plan 20 (2026-12-05): the route reads and the direct-launch verdict, each bounded in Rust and outlasting the
+    // generic 60 s cap. (The install, uninstall and update routes are unbounded since the code review's CR-01.)
     const STEAMLAUNCH = [
-      'RUST_STEAMLAUNCH_INSTALL',
-      'RUST_STEAMLAUNCH_UNINSTALL',
-      'RUST_STEAMLAUNCH_UPDATE',
       'RUST_STEAMLAUNCH_ROUTE',
       'RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT'
     ]
@@ -371,6 +375,65 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
       new Set([...KNOWNFIX, ...STEAMSVC, ...STEAMINSTALL, ...STEAMLAUNCH])
     )
     expect(code).toMatch(/RUST_LONG_INVOKE_TIMEOUT_MS = 10 \* 60_000/)
+  })
+
+  // CR-01 (Phase 90.2 code review): a steamlaunch_* channel that runs an unbounded steaminstall_* op in process must itself be
+  // unbounded. The wrapped op is named from the Rust source, so a wrapper that stops wrapping (or starts) fails here and the
+  // channel's class is re-decided on purpose instead of drifting.
+  test('every steamlaunch_* channel wrapping an unbounded steaminstall_* op is unbounded and not long', () => {
+    const WRAPS: ReadonlyArray<{
+      channel: string
+      op: string
+      rustFile: string
+      call: RegExp
+    }> = [
+      {
+        channel: 'RUST_STEAMLAUNCH_INSTALL',
+        op: 'RUST_STEAMINSTALL_INSTALL',
+        rustFile: 'install_route.rs',
+        call: /ctx\s*\.install\s*\.install\(/
+      },
+      {
+        channel: 'RUST_STEAMLAUNCH_UPDATE',
+        op: 'RUST_STEAMINSTALL_UPDATE_NATIVE',
+        rustFile: 'update_route.rs',
+        call: /\.update_native\(/
+      },
+      {
+        channel: 'RUST_STEAMLAUNCH_UNINSTALL',
+        op: 'RUST_STEAMINSTALL_UNINSTALL_NATIVE',
+        rustFile: 'adoption.rs',
+        call: /\.uninstall_native\(/
+      }
+    ]
+    const longMatch = code.match(
+      /const LONG_RUST_CHANNELS[^=]*=\s*\[([\s\S]*?)\]/
+    )
+    if (!longMatch) throw new Error('LONG_RUST_CHANNELS array not found')
+    const longMembers = defined(longMatch[1], 'long members')
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter(Boolean)
+    for (const { channel, op, rustFile, call } of WRAPS) {
+      const rust = readFileSync(
+        join(
+          REPO_ROOT,
+          'src-tauri',
+          'crates',
+          'gamelib-steamlaunch',
+          'src',
+          rustFile
+        ),
+        'utf-8'
+      )
+      expect({ rustFile, wraps: call.test(rust) }).toEqual({
+        rustFile,
+        wraps: true
+      })
+      expect(members).toContain(op)
+      expect(members).toContain(channel)
+      expect(longMembers).not.toContain(channel)
+    }
   })
 
   // SELF-TEST: the pre-fix single-member list must fail the equality assertion.

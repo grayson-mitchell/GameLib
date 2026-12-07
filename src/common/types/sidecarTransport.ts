@@ -1042,13 +1042,13 @@ export const RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE = 'steamlaunch_launch_wi
 /** Rust-side channel name: `steamlaunch_stop`. The non-bridge half of `SteamGame.stop()`, before or after the bridge's own stop. Args `{ appId, phase }`; answers the phase result. */
 export const RUST_STEAMLAUNCH_STOP = 'steamlaunch_stop' as const
 
-/** Rust-side channel name: `steamlaunch_install`. The install route of `SteamGame.install()`. Args `{ appId, args }` (the renderer's `InstallArgs`); answers the install answer. Long ceiling. */
+/** Rust-side channel name: `steamlaunch_install`. The install route of `SteamGame.install()`. Args `{ appId, args }` (the renderer's `InstallArgs`); answers the install answer. Unbounded (it runs the unbounded `steaminstall_*` op in process). */
 export const RUST_STEAMLAUNCH_INSTALL = 'steamlaunch_install' as const
 
-/** Rust-side channel name: `steamlaunch_uninstall`. The uninstall route of `SteamGame.uninstall()`. Args `{ appId, facts }` (the removal facts the router gathered); answers the uninstall answer. Long ceiling. */
+/** Rust-side channel name: `steamlaunch_uninstall`. The uninstall route of `SteamGame.uninstall()`. Args `{ appId, facts }` (the removal facts the router gathered); answers the uninstall answer. Unbounded (it runs the unbounded `steaminstall_*` op in process). */
 export const RUST_STEAMLAUNCH_UNINSTALL = 'steamlaunch_uninstall' as const
 
-/** Rust-side channel name: `steamlaunch_update`. The update route of `SteamGame.update()`. Args `{ appId, unattended, optInDlc? }`; answers the update answer. Long ceiling. */
+/** Rust-side channel name: `steamlaunch_update`. The update route of `SteamGame.update()`. Args `{ appId, unattended, optInDlc? }`; answers the update answer. Unbounded (it runs the unbounded `steaminstall_*` op in process). */
 export const RUST_STEAMLAUNCH_UPDATE = 'steamlaunch_update' as const
 
 /** Rust-side channel name: `steamlaunch_route`. One route read (`launch`, `install`, `uninstall`, `update`, `repair`, `move`, `bridge-route`, `bottle-eligible`, `is-native`). Args `{ appId, op, windowsBuildChosen? }`; answers the route. Long ceiling. */
