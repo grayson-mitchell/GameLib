@@ -5,15 +5,15 @@ milestone_name: Node Sidecar Retirement
 current_phase: 94
 current_phase_name: Humble Bundle and shortcuts
 status: executing
-stopped_at: Completed 94-35-PLAN.md
-last_updated: "2026-12-07T09:38:23.297Z"
+stopped_at: Completed 94-36-PLAN.md
+last_updated: "2026-12-07T11:18:53.691Z"
 last_activity: 2026-12-07
 last_activity_desc: Phase 94 execution started
-state_head: f53bfd770edb6402265d6c033b4a02aa4f19f135
+state_head: 4299de4629f712a1c31426fb88667b319646bd31
 progress:
   total_phases: 28
   completed_phases: 23
-  total_plans: 449
+  total_plans: 457
   completed_plans: 531
   percent: 82
 ---
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 94 (Humble Bundle and shortcuts) — EXECUTING
-Plan: 36 of 37
+Plan: 37 of 37
 Status: Ready to execute
 Last activity: 2026-12-07 — Phase 94 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 82%)
@@ -724,6 +724,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 94 P33 | 66 min | 3 tasks | 6 files |
 | Phase 94 P34 | 40min | 2 tasks | 8 files |
 | Phase 94 P35 | 15min | 1 tasks | 3 files |
+| Phase 94 P36 | ~1h40m (resume) | 3 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -1737,6 +1738,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 94]: 94-28: the 17 Humble handlers stay unregistered until the 94-29 switch; humbleSignInChanged has a minimal idle TS listener (signInFrames.ts) because ipcSchemaCoverage requires a registered owner
 - [Phase 94]: 94-33: flag_expired_and_push answers Unchanged for a config that is not signed in; the probe's action stage reads Unavailable (no webview) as Healthy and any transient open failure as Unknown, so only a signed-out open ever flags expired
 - [Phase 94]: 94-35: expired Humble session shows a Reconnect warning on the Keys screen (account stays signed in, expired: true); sync-error banner yields to it
+- [Phase 94]: 94-36: signed re-run build is draft v0.15.3 (release/v0.15.3 @ 69fa1db29), identity equal to v0.13.0; bump built on pushed main head, not local head
 
 ### Pending Todos
 
@@ -2188,8 +2190,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-07T09:38:09.958Z
-Stopped at: Completed 94-35-PLAN.md
+Last session: 2026-12-07T11:18:43.984Z
+Stopped at: Completed 94-36-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
