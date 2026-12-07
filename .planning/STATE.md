@@ -6,16 +6,16 @@ current_phase: "90.4"
 current_phase_name: Steam redundant-work and consistency tidy-up
 status: verifying
 stopped_at: Completed 90.4-08-PLAN.md
-last_updated: "2026-12-07T21:59:20.990Z"
+last_updated: "2026-12-07T23:18:41.100Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 90.4 execution started
-state_head: 46aad224f783ead86585985460da3a9a6061f9e3
+state_head: 755b3eed4adb3c2b7102ee694f9fdd38273b9c50
 progress:
-  total_phases: 28
+  total_phases: 30
   completed_phases: 23
-  total_plans: 457
+  total_plans: 488
   completed_plans: 531
-  percent: 82
+  percent: 77
 ---
 
 # Project State
@@ -80,7 +80,7 @@ Phase: 90.4 (Steam redundant-work and consistency tidy-up) — EXECUTING
 Plan: 8 of 8
 Status: Phase complete — ready for verification
 Last activity: 2026-12-08 — Phase 90.4 execution started
-Progress: [███████████████████░] 334/344 plans ([████████░░] 82%)
+Progress: [███████████████████░] 334/344 plans ([████████░░] 77%)
 
 ## Native-Install Arc Phase Map (21–25)
 
@@ -784,6 +784,7 @@ Entries for phases before 44 live in STATE-HISTORY.md § Roadmap Evolution archi
 - Phase 66.2 inserted after Phase 66: Split from Phase 66 at plan time (2026-11-10): ~50 plans at full depth; see ROADMAP § Phase 66
 - Phase 66.3 inserted after Phase 66: Split from Phase 66 at plan time (2026-11-10): ~50 plans at full depth; see ROADMAP § Phase 66
 - Phase 66.4 inserted after Phase 66.3: Split from Phase 66.3 at plan time (2026-11-11, D-66.3-04): long tail, census-to-test flip, poller revive, live macOS smoke + Windows UAT
+- Phase 91.2 inserted after Phase 91.1: Epic stub cut-over, TS deletion and the live gate — split from 91.1 at plan time (D-09), operator-approved 2026-12-08
 
 ### Decisions
 

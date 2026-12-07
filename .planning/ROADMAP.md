@@ -199,8 +199,9 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 90.2: Steam launch, Mac Steam adoption and the router** — 41/41 plans in 13 waves plus 4 gap waves; completed 2026-12-08, verified passed 4/4 (STM-02 part 3); Gate (90.2): passed 6/6 (first run 3/6 on v0.15.0, gaps re-run 5/5 on v0.15.1 and v0.15.2)
 - [x] **Phase 90.3: Steam install, uninstall and launch defect fixes** — 11/11 plans; UAT, Nyquist validation and security verified (completed 2026-12-07)
 - [ ] **Phase 90.4: Steam redundant-work and consistency tidy-up**
-- [ ] **Phase 91: Epic (legendary) runner** — 24/24 plans executed; UAT gap G-91-1 closed on three-OS CI 2026-12-08; human UAT owed (test 1 on the signed 91.1 build, test 5 on a Windows host) (split 2026-11-28, `91-CONTEXT.md` D-09/D-21; 91.1 shares the CONTEXT)
-- [ ] **Phase 91.1: Epic sign-in, launch hooks, native channels and the live gate** — not planned (runs the 91 live gate)
+- [ ] **Phase 91: Epic (legendary) runner** — 24/24 plans executed; UAT gap G-91-1 closed on three-OS CI 2026-12-08; human UAT owed (test 1 on the signed 91.2 build, test 5 on a Windows host) (split 2026-11-28, `91-CONTEXT.md` D-09/D-21; 91.1 shares the CONTEXT)
+- [ ] **Phase 91.1: Epic sign-in, launch hooks and native channels** — planning (split 2026-12-08 at the Rust/TS boundary; 91.2 runs the 91 live gate)
+- [ ] **Phase 91.2: Epic stub cut-over, TS deletion and the live gate** — not planned (runs the 91 live gate)
 - [ ] **Phase 92: GOG runner** — not planned (split 2026-11-27, `92-CONTEXT.md` D-01; 92.1 shares the CONTEXT)
 - [ ] **Phase 92.1: Amazon and sideloaded runners** — not planned
 - [ ] **Phase 93: Download manager** — not planned
@@ -326,7 +327,7 @@ Milestone v0.11 Node Sidecar Retirement. Planned 2026-11-17 alongside v0.10; sta
 **Lanes** (set 2026-11-24 from the research's own dependency rules and a check of the TS imports; each lane runs in its own worktree):
 
 - **Lane A — Steam (sets the pace):** 87 → 88 → 88.1 → 88.2 → 88.3 → 89 → 90 → 90.1 → 90.2 → 95 → 96 → 97
-- **Lane B — runners:** after 88.3: 91 → 91.1 → 92 → 92.1 → 93 (93 also waits for 90.1, because the download queue calls Steam install code: `cancelDelete`, `queueHeadRevalidation`, `gameRequirements`)
+- **Lane B — runners:** after 88.3: 91 → 91.1 → 91.2 → 92 → 92.1 → 93 (93 also waits for 90.1, because the download queue calls Steam install code: `cancelDelete`, `queueHeadRevalidation`, `gameRequirements`)
 - **Lane C — Humble and shortcuts:** 94, startable now (Humble imports only Steam *types*; shortcuts use `process/context` and the Rust steamfiles)
 - **Join:** 98 after 93, 94 and 97; then 99.
 
@@ -1604,23 +1605,35 @@ Plans:
 **Gap closure (UAT G-91-1), wave 3** *(blocked on 91-23)*
 - [x] 91-24-PLAN.md — Windows spawns resolve a relative folder-naming program against the spec cwd (gamelib-proc); operator-authorised push and rust-test.yml dispatch, green on all three legs
 
-### Phase 91.1: Epic sign-in, launch hooks, native channels and the live gate (INSERTED)
+### Phase 91.1: Epic sign-in, launch hooks and native channels (INSERTED)
 
-**Goal:** Epic sign-in and sign-out, the per-game settings merge, legendary's launch hooks and the Epic-only channels run from Rust; the legendary TypeScript is deleted and the Phase 91 live gate is run.
-**Requirements**: STO-01 (split 2026-11-28, `91-CONTEXT.md` D-09/D-21, which also governs 91.1)
+**Goal:** Epic sign-in and sign-out, the per-game settings merge, legendary's launch hooks, the Rust-fed Epic library mirror and the Epic-only channels exist in Rust, golden-pinned against the TS, and the app ends green on three-OS CI with the legendary TypeScript still deployed.
+**Requirements**: STO-01 (split 2026-11-28, `91-CONTEXT.md` D-09/D-21, which also governs 91.1 and 91.2)
 **Depends on:** Phase 91
-**Success Criteria**: 91's SC1 sign-in half, SC2 launch half and SC4 (deletions) are proven here; the live gate (`91-HUMAN-UAT.md`) stays at the end of 91.1 (D-09).
-**Carried from 91** (91-VERIFICATION.md, 91-22): the `getLaunchOptions` cut-over must first wire the uncached-title runner path (`legendary_launch_options` answers `install-info-not-cached` where the TS runs `legendary info`; todo `2026-12-03-legendary-launch-options-uncached-title-answers-install-info-not-cached`); the `(91.1)` rows of `91-VALIDATION.md` belong to 91.1; STO-01's traceability row stays `Phase 91 | Pending` until this phase's live gate passes, so completing Phase 91 does not complete STO-01.
+**Split 2026-12-08** (D-09, operator-approved at plan time; `91.1-RESEARCH.md` § Scope and Split): research found 91 wired 2 of the crate's 30 ops into the app, about 30 plans in all. 91.1 takes the Rust side (oracles, foundations, sign-in/out, launch, library state, channels); 91.2 takes the stub cut-over, the deletions, the signed build and the live gate.
+**Success Criteria**: 91's SC1 sign-in half and SC2 launch half are proven by goldens here; SC4 (deletions) and the live gate (`91-HUMAN-UAT.md`) are proven in 91.2 (D-09).
+**Carried from 91** (91-VERIFICATION.md, 91-22): the `getLaunchOptions` cut-over must first wire the uncached-title runner path (`legendary_launch_options` answers `install-info-not-cached` where the TS runs `legendary info`; todo `2026-12-03-legendary-launch-options-uncached-title-answers-install-info-not-cached`); the `(91.1)` rows of `91-VALIDATION.md` belong to 91.1; STO-01's traceability row stays `Phase 91 | Pending` until 91.2's live gate passes, so completing Phase 91 or 91.1 does not complete STO-01.
 **Plans:** 0 plans
 
 Plans:
 - [ ] TBD (run /gsd-plan-phase 91.1 to break down)
 
+### Phase 91.2: Epic stub cut-over, TS deletion and the live gate (INSERTED)
+
+**Goal:** The legendary TS stub cuts over to the Rust ops built in 91.1, the legendary TypeScript is deleted, the ownership and schedule amendments land, and the Phase 91 live gate (`91-HUMAN-UAT.md`) is run on a signed build.
+**Requirements**: STO-01 (split 2026-11-28, `91-CONTEXT.md` D-09/D-21, which also governs 91.2; split from 91.1 on 2026-12-08)
+**Depends on:** Phase 91.1
+**Success Criteria**: 91's SC4 (deletions) is proven here, and the live gate stays at the end of this phase (D-09). STO-01's traceability row moves off `Pending` only when the gate passes.
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 91.2 to break down)
+
 ### Phase 92: GOG runner
 
 **Goal**: GOG runs from Rust over the bundled gogdl and comet binaries.
 **Requirements**: STO-02 (split 2026-11-27, `92-CONTEXT.md` D-01, which also governs 92.1)
-**Depends on**: Phase 91.1
+**Depends on**: Phase 91.2
 **Research flag**: Needs deeper research (gogdl/comet binary formats, save-sync output, Windows kill and quoting)
 **Success Criteria** (what must be TRUE):
   1. A user can sign in to GOG, see the library, install, update, repair, move and uninstall a game, launch it, and sync cloud saves (goldens and three-OS CI in 92; the live proof is the 92.1 gate, D-02)
