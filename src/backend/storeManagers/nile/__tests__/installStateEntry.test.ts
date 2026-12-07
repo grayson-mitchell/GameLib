@@ -4,18 +4,26 @@
  * list (what the renderer mirrors) saying what installed.json says, before the operation answers.
  * Until the next `refresh()` both stayed stale, so the page's refetch at `done` read installed=false.
  *
- * The library manager and the game manager are real. Mocked: the logger is not (its transport is
- * bound to a recorder, as installEndDiagnostics.test.ts does), `graceful-fs` serves nile's
- * installed.json and library.json from memory and passes every other path through, `getFileSize`
- * returns a stable string, and `../setup` and the shortcut helpers are no-ops so the Windows-only
- * steps give the same answer on every OS. `runRunnerCommand` is spied, so no binary is spawned and
- * the fake-HOME rule does not apply.
+ * No module is mocked. The library manager and the game manager are real, and every collaborator
+ * they call arrives through the ManagerDeps slice their constructors take, as in
+ * installEndDiagnostics.test.ts. nile's installed.json and library.json are real files under a temp
+ * AppPaths root, reached through `ManagerDeps.paths`. Sign-in comes from `stores.nile.configStore`.
+ * The shortcut helpers reach Rust only through `deps.requestRustInvoke`, whose test-host default
+ * resolves undefined. On Windows `setup()` runs for real and finds no fuel.json under the
+ * never-created install path, so it takes its early return. The logger's transport is bound to a
+ * recorder. `runRunnerCommand` is spied, so no binary is spawned and the fake-HOME rule does not apply.
  */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
 import type { ExecResult } from 'common/types'
 import type { NileGameInfo } from 'common/types/nile'
 import type { Stores } from 'backend/services/types'
 import type { LogFrame } from 'common/types/sidecarTransport'
 import { bindLogTransport, flushLogForwarder } from 'backend/logger'
+import { getFileSize } from 'backend/utils'
+import { createTestAppPaths } from 'backend/testUtils/testAppPaths'
 import {
   createTestManagerDeps,
   createTestStores
@@ -23,58 +31,27 @@ import {
 
 import NileLibraryManager from '../library'
 import NileGameManager from '../games'
-import { NileUser } from '../user'
-import setup from '../setup'
+import { deriveNilePaths } from '../constants'
 
-let mockInstalledFile: unknown[] = []
-let mockLibraryFile: unknown[] = []
+const ROOT = mkdtempSync(join(tmpdir(), 'gamelib-nile-entry-'))
+const PATHS = createTestAppPaths(ROOT)
+const NILE = deriveNilePaths(PATHS)
 
-jest.mock('backend/utils', () => ({
-  ...jest.requireActual('backend/utils'),
-  getFileSize: (n: number) => `size-${n}`
-}))
-jest.mock('backend/signInProbe/verdict', () => ({
-  applySignInVerdict: () => 'stale'
-}))
-jest.mock('../user', () => ({
-  NileUser: { isLoggedIn: jest.fn(), getUserData: jest.fn() }
-}))
-jest.mock('../setup', () => ({ __esModule: true, default: jest.fn() }))
-jest.mock('backend/humbleshortcuts/shortcuts', () => ({
-  ...jest.requireActual('backend/humbleshortcuts/shortcuts'),
-  addShortcuts: jest.fn(),
-  removeShortcuts: jest.fn(),
-  removeNonSteamGame: jest.fn()
-}))
-jest.mock('graceful-fs', () => {
-  const actual = jest.requireActual('graceful-fs')
-  const isInstalled = (p: unknown) => /[\\/]installed\.json$/.test(String(p))
-  const isLibrary = (p: unknown) => /[\\/]library\.json$/.test(String(p))
-  return {
-    ...actual,
-    existsSync: (p: unknown) =>
-      isInstalled(p) || isLibrary(p) ? true : actual.existsSync(p),
-    readFileSync: (p: unknown, ...rest: unknown[]) => {
-      if (isInstalled(p)) return JSON.stringify(mockInstalledFile)
-      if (isLibrary(p)) return JSON.stringify(mockLibraryFile)
-      return actual.readFileSync(p, ...rest)
-    },
-    writeFileSync: (p: unknown, ...rest: unknown[]) =>
-      isInstalled(p) || isLibrary(p)
-        ? undefined
-        : actual.writeFileSync(p, ...rest)
-  }
-})
+const writeInstalled = (records: unknown[]) =>
+  writeFileSync(NILE.nileInstalled, JSON.stringify(records))
+const writeLibrary = (rows: unknown[]) =>
+  writeFileSync(NILE.nileLibrary, JSON.stringify(rows))
 
 const ID = 'amzn1.adg.product.entry'
 const OTHER = 'amzn1.adg.product.other'
-const INSTALL_PATH = 'C:/Games/Entry'
+// Never created: on Windows the real setup() finds no fuel.json here and returns early.
+const INSTALL_PATH = join(ROOT, 'games', 'Entry')
 
 const INSTALLED_FIELDS = {
   is_installed: true,
   install: {
     install_path: INSTALL_PATH,
-    install_size: 'size-1234',
+    install_size: getFileSize(1234),
     version: '1.0',
     platform: 'Windows'
   }
@@ -83,6 +60,7 @@ const NOT_INSTALLED_FIELDS = { is_installed: false, install: {} }
 
 const frames: LogFrame[] = []
 beforeAll(() => {
+  mkdirSync(NILE.nileConfigPath, { recursive: true })
   bindLogTransport({
     send(frame, onWritten) {
       frames.push(frame)
@@ -93,6 +71,9 @@ beforeAll(() => {
       // Never backed up.
     }
   })
+})
+afterAll(() => {
+  rmSync(ROOT, { recursive: true, force: true })
 })
 
 /** The general-log lines sent so far, as message text. */
@@ -152,7 +133,14 @@ function build(): Harness {
     })
   }
   const nile = {
-    configStore: { get: jest.fn(), set: jest.fn(), delete: jest.fn() },
+    configStore: {
+      get: jest.fn(),
+      set: jest.fn(),
+      delete: jest.fn(),
+      // Plain function, not jest.fn: the jest config sets resetMocks. NileUser.isLoggedIn reads this.
+      get_nodefault: (key: string) =>
+        key === 'userData' ? { id: 'u' } : undefined
+    },
     installStore: {
       get: jest.fn(),
       set: jest.fn(),
@@ -162,7 +150,7 @@ function build(): Harness {
   } as unknown as Stores['nile']
 
   const mgr = new NileLibraryManager(
-    createTestManagerDeps({ stores: createTestStores({ nile }) })
+    createTestManagerDeps({ paths: PATHS, stores: createTestStores({ nile }) })
   )
   let failing = false
   jest.spyOn(mgr, 'runRunnerCommand').mockImplementation((parts: string[]) => {
@@ -171,14 +159,15 @@ function build(): Harness {
     if (isChange && failing) {
       return Promise.resolve({ ...result, error: 'nile exited with 1' })
     }
-    if (parts[0] === 'install') mockInstalledFile = [installedRecord(ID)]
-    if (parts[0] === 'uninstall') mockInstalledFile = []
+    if (parts[0] === 'install') writeInstalled([installedRecord(ID)])
+    if (parts[0] === 'uninstall') writeInstalled([])
     return Promise.resolve(result)
   })
 
   const game = new NileGameManager(
     ID,
     createTestManagerDeps({
+      paths: PATHS,
       config: {
         getSettings: () => ({ maxWorkers: 0, disableLogs: true })
       } as never,
@@ -207,17 +196,14 @@ function build(): Harness {
 }
 
 beforeEach(() => {
-  // jest.config.js sets resetMocks, so every implementation is given here, per test.
-  ;(NileUser.isLoggedIn as unknown as jest.Mock).mockReturnValue(true)
-  jest.mocked(setup).mockResolvedValue({ blockingFailures: 0 })
   frames.length = 0
-  mockInstalledFile = []
-  mockLibraryFile = [libraryRow(ID), libraryRow(OTHER)]
+  writeInstalled([])
+  writeLibrary([libraryRow(ID), libraryRow(OTHER)])
 })
 
 /** A harness whose library was refreshed once, with the game installed or not. */
 async function refreshed(installed: boolean): Promise<Harness> {
-  mockInstalledFile = installed ? [installedRecord(ID)] : []
+  writeInstalled(installed ? [installedRecord(ID)] : [])
   const h = build()
   await h.mgr.refresh()
   // Forget the setup refresh's own store write, so each case counts only its own.
@@ -232,7 +218,7 @@ describe('NileLibraryManager.installState keeps the entry and the stored entry i
     const before = h.stored()
     const otherBefore = h.storedEntry(OTHER)
     expect(h.mgr.getGameInfo(ID)).toMatchObject(NOT_INSTALLED_FIELDS)
-    mockInstalledFile = [installedRecord(ID)]
+    writeInstalled([installedRecord(ID)])
 
     h.mgr.installState(ID, true)
 
@@ -247,7 +233,7 @@ describe('NileLibraryManager.installState keeps the entry and the stored entry i
   it('not installed: getGameInfo and the stored entry drop the install fields, installStore.delete still runs', async () => {
     const h = await refreshed(true)
     expect(h.storedEntry(ID)).toMatchObject(INSTALLED_FIELDS)
-    mockInstalledFile = []
+    writeInstalled([])
 
     h.mgr.installState(ID, false)
 
@@ -259,7 +245,7 @@ describe('NileLibraryManager.installState keeps the entry and the stored entry i
 
   it('writes nothing when the stored entry already holds the same fields', async () => {
     const h = await refreshed(false)
-    mockInstalledFile = [installedRecord(ID)]
+    writeInstalled([installedRecord(ID)])
     h.mgr.installState(ID, true)
     expect(h.setCalls()).toBe(1)
 
@@ -271,7 +257,7 @@ describe('NileLibraryManager.installState keeps the entry and the stored entry i
   it('writes nothing when the stored list lacks the game, and still updates the in-memory entry', async () => {
     const h = await refreshed(false)
     h.seedStored(h.stored().filter((g) => g.app_name !== ID))
-    mockInstalledFile = [installedRecord(ID)]
+    writeInstalled([installedRecord(ID)])
 
     h.mgr.installState(ID, true)
 
@@ -292,7 +278,7 @@ describe('NileLibraryManager.installState keeps the entry and the stored entry i
         }) as unknown as NileGameInfo
     )
     h.seedStored(list)
-    mockInstalledFile = [installedRecord(ID)]
+    writeInstalled([installedRecord(ID)])
 
     h.mgr.installState(ID, true)
 
@@ -304,7 +290,7 @@ describe('NileLibraryManager.installState keeps the entry and the stored entry i
 
   it('changes nothing and logs the error when installed.json has no metadata for the game', async () => {
     const h = await refreshed(false)
-    mockInstalledFile = []
+    writeInstalled([])
 
     h.mgr.installState(ID, true)
 
@@ -320,7 +306,7 @@ describe('NileLibraryManager.installState keeps the entry and the stored entry i
 
   it('writes the same fields a following refresh() builds for the game', async () => {
     const h = await refreshed(false)
-    mockInstalledFile = [installedRecord(ID)]
+    writeInstalled([installedRecord(ID)])
     h.mgr.installState(ID, true)
     const viaInstallState = h.storedEntry(ID)
 
