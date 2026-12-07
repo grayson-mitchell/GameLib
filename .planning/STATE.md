@@ -6,10 +6,10 @@ current_phase: 94
 current_phase_name: Humble Bundle and shortcuts
 status: executing
 stopped_at: Completed 94-28-PLAN.md
-last_updated: "2026-12-06T23:27:02.922Z"
+last_updated: "2026-12-07T05:35:54.499Z"
 last_activity: 2026-12-07
 last_activity_desc: Phase 94 execution started
-state_head: f84988cba77728bc34d6900a8049f3dce129d963
+state_head: 832a808093d29b00f106942e0e8c1821afe17efe
 progress:
   total_phases: 28
   completed_phases: 23
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 Phase: 94 (Humble Bundle and shortcuts) — EXECUTING
 Plan: 32 of 32 complete
 Status: Verification gaps_found (5/6; SVC-04 upgrade-path session gap, CR-01) — next: /gsd-plan-phase 94 --gaps
-Last activity: 2026-12-07 - Completed quick task 261207-h4c: whole-number % and MB on the game-page download line
+Last activity: 2026-12-07 - Completed quick task 261207-pbv: Remove jest.mock from the two Amazon tests flagged by backend-di-ceilings
 Progress: [███████████████████░] 334/344 plans ([████████░░] 82%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1982,7 +1982,9 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 202 | Fold the duplicate u6z/cn6 version-change double-refresh test blocks into one | 2026-12-06 | 1821f9783 | — | — |
 | 261206-shw | Launch without Steam follows a Paradox Launcher hand-off outside the install folder (Stellaris); no false needs-Steam notice | 2026-12-06 | ad2701c50 | — | [261206-shw-launch-without-steam-follow-a-launcher-h](./quick/261206-shw-launch-without-steam-follow-a-launcher-h/) |
 | 261206-ta1 | Drop the retired discordRPC setting key from the settings type and schemas | 2026-12-06 | 2844255e8 | — | [261206-ta1-drop-the-retired-discordrpc-setting-key-](./quick/261206-ta1-drop-the-retired-discordrpc-setting-key-/) |
+| 261207-hqh | Fix Amazon GamePage not refetching after install: watch amazon.library | 2026-12-07 | c0ceb9996 | — | [261207-hqh-fix-amazon-gamepage-not-refetching-after](./quick/261207-hqh-fix-amazon-gamepage-not-refetching-after/) |
 | 261207-h4c | downloads in gamepage show fractions of mb, remove 2 decimal places from both % and mb downloaded | 2026-12-07 | f84988cba | — | [261207-h4c-downloads-in-gamepage-show-fractions-of-](./quick/261207-h4c-downloads-in-gamepage-show-fractions-of-/) |
+| 261207-pbv | Remove jest.mock from the two Amazon tests flagged by backend-di-ceilings | 2026-12-07 | 832a80809 | — | [261207-pbv-remove-jest-mock-from-the-two-amazon-tes](./quick/261207-pbv-remove-jest-mock-from-the-two-amazon-tes/) |
 
 ## Deferred Items
 

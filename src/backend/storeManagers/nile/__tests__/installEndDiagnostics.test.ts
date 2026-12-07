@@ -65,7 +65,13 @@ function harness(opts: {
         getGameInfo: jest.fn(() =>
           opts.libraryInstalled === undefined
             ? undefined
-            : { app_name: ID, is_installed: opts.libraryInstalled }
+            : // `install: {}` has no install_path, so the Windows-only setup() step (which reads it)
+              // skips cleanly and the test gives the same answer on every OS.
+              {
+                app_name: ID,
+                is_installed: opts.libraryInstalled,
+                install: {}
+              }
         )
       }
     } as never

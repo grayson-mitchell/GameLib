@@ -197,7 +197,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 90: Steam services and TypeScript depot path** — complete 2026-12-03, live gate items deferred to 90.2 (D-03) (session, sign-in and redeem; split 2026-11-24, 90-CONTEXT D-01)
 - [ ] **Phase 90.1: Steam install, update, uninstall and the depot path** — not planned
 - [ ] **Phase 90.2: Steam launch, Mac Steam adoption and the router** — 29/29 plans executed; the 90/89 live gate failed 3/6 on signed v0.15.0 (2026-12-05), gap closure pending
-- [ ] **Phase 90.3: Steam install, uninstall and launch defect fixes**
+- [x] **Phase 90.3: Steam install, uninstall and launch defect fixes** — 11/11 plans; UAT, Nyquist validation and security verified (completed 2026-12-07)
 - [ ] **Phase 90.4: Steam redundant-work and consistency tidy-up**
 - [ ] **Phase 91: Epic (legendary) runner** — not planned
 - [ ] **Phase 92: GOG runner** — not planned (split 2026-11-27, `92-CONTEXT.md` D-01; 92.1 shares the CONTEXT)
@@ -1187,7 +1187,6 @@ Plans:
 - D-20: a recorded behaviour that looks wrong is kept; the recording plans list it and the porting plan files its todo with the three triage keys
 - Re-adoption is outside the golden oracle (D-10): Rust tests, three-OS stub-game arms and live-gate item 3 prove it
 
-
 ### Phase 89: Steam library state
 
 **Goal**: Steam library state, game sessions and update detection live in one Rust owner, and the TypeScript poll event machinery is gone.
@@ -1479,7 +1478,7 @@ Gap closure (12 plans in 4 waves, planned 2026-12-06 from `90.2-VERIFICATION.md`
 **Goal:** Fix the real defects found in the Steam install, uninstall, cancel and launch paths during the 90/90.1/90.2 ports and live gates, as triaged on 2026-12-06 (the "section A" fixes): wrong install target, uninstalls and cancels that fail silently or report the wrong outcome, installdir sanitiser errors, misleading refusal and error copy, and a few launch and library-state bugs.
 **Requirements**: TBD
 **Depends on:** Phase 90.2 (re-check `watch-posix-already-running` after 90.2-34 lands; the adopted-record uninstall fix waits for 90.2-33)
-**Plans:** 9/10 plans executed
+**Plans:** 11/11 plans complete
 
 Source todos (`.planning/todos/pending/`):
 - Install and uninstall data safety: `2026-12-03-steam-install-target-is-usr-share-steam-when-libraryfolders-vdf-is-missing` (major), `2026-12-03-steam-uninstall-part-way-remove-failure-reads-as-a-quiet-refusal` (major), `2026-12-03-steam-uninstall-remove-copy-refusal-sends-no-notice`, `2026-12-03-steam-uninstall-root-null-and-invalid-appid-refusals-send-no-done`, `2026-12-03-steam-uninstall-observe-failure-leaves-the-mirror-installed`, `2026-12-05-steam-uninstall-adopted-leaves-the-record-to-the-reply` (after 90.2-33)
@@ -1488,7 +1487,7 @@ Source todos (`.planning/todos/pending/`):
 - Copy and refusals: `2026-12-04-steam-install-lease-refusal-always-says-sign-in`, `2026-12-04-steam-update-prompt-offers-update-now-for-an-update-already-queued`, `2026-12-03-steam-depot-unavailable-copy-appends-object-object-for-a-plain-object`, `2026-12-04-steam-update-size-error-is-untranslated-english-with-the-raw-refusal-word`, `2026-12-03-steam-unsafe-installdir-message-says-pics-for-an-acf-candidate`, `2026-12-03-steam-stall-copy-without-a-duration-reads-no-progress-for-minutes`
 - Launch and library state: `2026-12-06-missing-launch-script-blocks-launch-with-a-vague-error`, `2026-12-05-steam-watch-posix-already-running-at-play-is-never-tracked`, `2026-12-05-amazon-install-shows-not-installed-until-the-game-page-is-reopened`
 
-Plans (4 waves; planned 2026-12-06 with user decisions D-01..D-07):
+Plans (5 waves; planned 2026-12-06 with user decisions D-01..D-07; 90.3-11 added 2026-12-07 as the gap closure for todo 23):
 
 **Wave 1**
 - [x] 90.3-01-PLAN.md — install target and installdir: D-01 library list, unparsed ACF reads as unknown, `a..b` accepted, reserved device names rejected, ACF wording (todos 1 location half, 7, 12, 13, 19 message half)
@@ -1506,7 +1505,10 @@ Plans (4 waves; planned 2026-12-06 with user decisions D-01..D-07):
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [x] 90.3-09-PLAN.md — posix watch tracks a game already running at Play (todo 22; D-05 precondition: the 90.2 gap round for G-90.2-4-WATCH has landed)
-- [ ] 90.3-10-PLAN.md — Amazon stale installed state: diagnostics, then the operator's Windows live run (todo 23; D-06, not autonomous)
+- [x] 90.3-10-PLAN.md — Amazon stale installed state: diagnostics, then the operator's Windows live run (todo 23; D-06, not autonomous)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 90.3-11-PLAN.md — Amazon stale installed state, the fix: nile `installState` keeps the library entry and the stored entry in step (install call moves after the setup check), the missing 90.3-10 SUMMARY, then the operator's second Windows run (todo 23 gap closure; D-06, not autonomous)
 
 ### Phase 90.4: Steam redundant-work and consistency tidy-up (INSERTED)
 

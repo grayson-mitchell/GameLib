@@ -609,6 +609,8 @@ winDescribe(
         expect(built.removed).toEqual([ID])
         expect(built.refreshed.count).toBeGreaterThan(0)
         expect(built.states.at(-1)).toEqual([ID, false])
+        // 90.3-11: install() records the game installed only after the setup check passes.
+        expect(built.states).not.toContainEqual([ID, true])
         expect(built.sent).toContainEqual(['refreshLibrary', 'nile'])
         expect(built.invoked).toEqual([])
         expect(existsSync(join(folder, 'tool.exe'))).toBe(true)
