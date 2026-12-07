@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 94 (Humble Bundle and shortcuts) — EXECUTING
-Plan: 28 of 32 complete (next: 94-29)
+Plan: 29 of 32 complete (next: 94-30)
 Status: Ready to execute
 Last activity: 2026-12-07 - Completed quick task 261207-h4c: whole-number % and MB on the game-page download line
 Progress: [███████████████████░] 334/344 plans ([████████░░] 82%)
