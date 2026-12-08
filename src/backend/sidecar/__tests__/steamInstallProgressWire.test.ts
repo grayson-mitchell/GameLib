@@ -33,6 +33,11 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import { PassThrough } from 'node:stream'
 
+import {
+  INSTALL_NO_PROGRESS_TIMEOUT_MS,
+  isStallError,
+  withStallTimeout
+} from 'backend/downloadmanager/installStallWatchdog'
 import { createBackendEvents } from 'backend/backend_events'
 import type { BackendEventBus } from 'backend/backend_events'
 import { createTestSidecarRpc } from 'backend/testUtils/testSidecarRpc'
@@ -208,4 +213,131 @@ describe('cross-side pins', () => {
       'registerSteamInstallProgressListener(ipc, () => ({ appRuntime: deps.services.appRuntime }))'
     )
   })
+})
+
+// ---- T-D / T-E: the 8-minute watchdog over raw stdin lines ----
+
+/** Lets a rejected race settle through `withStallTimeout`'s `await` and `finally` (no timers involved). */
+async function flushMicrotasks(): Promise<void> {
+  for (let i = 0; i < 10; i++) await Promise.resolve()
+}
+
+interface MutableFrame {
+  id: string
+  channel: string
+  args: { payload: { progress: { percent: number; bytes: string } } }[]
+}
+
+/**
+ * The i-th line of an install, derived from the golden: every key and the envelope come from it, and only the
+ * values that must advance for the watchdog to re-arm (`percent`, `bytes`) change. `over` mutates the parsed frame
+ * (a one-sided rename, an envelope change) before it is serialised.
+ */
+function lineFromGolden(
+  i: number,
+  over?: (frame: MutableFrame) => void
+): string {
+  const frame = JSON.parse(GOLDEN_TEXT) as MutableFrame
+  frame.id = `wire-${i}`
+  const progress = frame.args[0]?.payload.progress
+  if (progress) {
+    progress.percent = 25 + 10 * i
+    progress.bytes = `${i} GiB`
+  }
+  over?.(frame)
+  return `${JSON.stringify(frame)}\n`
+}
+
+/** A real watchdog on a never-settling install, fed by the real listener over the real transport. */
+function startWatchedInstall(): {
+  input: PassThrough
+  aborts: { has: jest.Mock; call: jest.Mock }
+  outcome: { rejection: unknown }
+  emitted: unknown[]
+  appName: string
+} {
+  const appName = golden().args[0]?.payload.appName ?? ''
+  const events = createBackendEvents()
+  const emitted: unknown[] = []
+  events.on(`progressUpdate-${appName}`, (payload) => emitted.push(payload))
+  const aborts = { has: jest.fn(() => true), call: jest.fn() }
+  const outcome: { rejection: unknown } = { rejection: 'pending' }
+  withStallTimeout(
+    { aborts, appRuntime: { events } },
+    new Promise<never>(() => {}),
+    appName,
+    INSTALL_NO_PROGRESS_TIMEOUT_MS,
+    'steam install'
+  ).catch((err: unknown) => {
+    outcome.rejection = err
+  })
+  const { input } = startTransport(events)
+  return { input, aborts, outcome, emitted, appName }
+}
+
+describe('the 8-minute stall watchdog over raw stdin lines', () => {
+  test('T-D: raw stdin frames keep a real 8-minute watchdog alive past three windows, and it trips once they stop', async () => {
+    // The PassThrough delivery rides on nextTick and microtasks, and `flush` rides on setImmediate, so none
+    // of those may be faked (the appShellFlows.test.ts precedent).
+    jest.useFakeTimers({
+      doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask']
+    })
+    const { input, aborts, outcome, emitted, appName } = startWatchedInstall()
+
+    let advanced = 0
+    for (let i = 1; i <= 4; i++) {
+      jest.advanceTimersByTime(INSTALL_NO_PROGRESS_TIMEOUT_MS - 1000)
+      advanced += INSTALL_NO_PROGRESS_TIMEOUT_MS - 1000
+      input.write(lineFromGolden(i))
+      await flush()
+    }
+    await flushMicrotasks()
+    expect(outcome.rejection).toBe('pending')
+    expect(aborts.call).not.toHaveBeenCalled()
+    expect(emitted).toHaveLength(4)
+    // The install ran past three full windows without a trip.
+    expect(advanced).toBeGreaterThan(3 * INSTALL_NO_PROGRESS_TIMEOUT_MS)
+
+    // The frames stop: the window runs out.
+    jest.advanceTimersByTime(INSTALL_NO_PROGRESS_TIMEOUT_MS)
+    await flushMicrotasks()
+    expect(isStallError(outcome.rejection)).toBe(true)
+    expect(aborts.call).toHaveBeenCalledWith(appName)
+    input.end()
+  })
+
+  // Both rows are the gap's failure mode, shown happening: the watchdog starves and trips at 8 minutes.
+  test.each([
+    [
+      'a one-sided channel rename',
+      (frame: MutableFrame) => {
+        frame.channel = `${TS_CHANNEL}Renamed`
+      }
+    ],
+    [
+      'an envelope change (the { event, payload } wrapper dropped)',
+      (frame: MutableFrame) => {
+        frame.args = [frame.args[0]?.payload] as unknown as MutableFrame['args']
+      }
+    ]
+  ])(
+    'T-E: %s starves the watchdog, which trips at 8 minutes',
+    async (_name, over) => {
+      jest.useFakeTimers({
+        doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask']
+      })
+      const { input, aborts, outcome, emitted } = startWatchedInstall()
+
+      jest.advanceTimersByTime(INSTALL_NO_PROGRESS_TIMEOUT_MS - 1000)
+      input.write(lineFromGolden(1, over))
+      await flush()
+      jest.advanceTimersByTime(1000)
+      await flushMicrotasks()
+
+      expect(emitted).toHaveLength(0)
+      expect(isStallError(outcome.rejection)).toBe(true)
+      expect(aborts.call).toHaveBeenCalledTimes(1)
+      input.end()
+    }
+  )
 })
