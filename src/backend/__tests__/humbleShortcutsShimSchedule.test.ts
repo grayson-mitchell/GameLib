@@ -115,7 +115,7 @@ interface ScheduleRow {
  * Rows are added by the plan that creates the survivor, in the same commit. Each row needs its file,
  * name, shape and callers; shims and resolvers a channel; twins and views a vectors test.
  */
-/** The non-test importers of `src/backend/login/loginWindowSeam.ts` (94-04): the boot, the OAuth flows and the test services (Humble's three importers and testHumble.ts left with the Humble TS, 94-30). */
+/** The non-test importers of `src/backend/login/loginWindowSeam.ts` (94-04): the boot, the OAuth flows, the test services and the legendary oracle login rig (91.1-04; it goes with the Epic TypeScript in 91.2) (Humble's three importers and testHumble.ts left with the Humble TS, 94-30). */
 const LOGIN_SEAM_CALLERS: readonly string[] = [
   'src/backend/services/types.ts',
   'src/backend/sidecar/bootstrap.ts',
@@ -126,6 +126,7 @@ const LOGIN_SEAM_CALLERS: readonly string[] = [
   'src/backend/storeManagers/gog/user.ts',
   'src/backend/storeManagers/legendary/user.ts',
   'src/backend/storeManagers/nile/user.ts',
+  'src/backend/testUtils/legendaryOracle/loginWindowRig.ts',
   'src/backend/testUtils/testServices.ts'
 ]
 

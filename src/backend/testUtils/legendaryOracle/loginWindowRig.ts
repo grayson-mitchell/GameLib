@@ -32,7 +32,7 @@ import {
 } from 'backend/login/loginWindowSeam'
 
 /** An answer that rejects with an `Error` of this message. */
-export interface SeamRejects {
+interface SeamRejects {
   rejects: string
 }
 
@@ -58,7 +58,7 @@ export interface LoginWindowScript {
 }
 
 /** What a recorded seam call answered: its value, or the rejection text. */
-export type SeamAnswer = unknown
+type SeamAnswer = unknown
 
 /** One recorded seam call, in call order. */
 export type RecordedSeamCall =

@@ -310,11 +310,12 @@ const FLIGHTS_SHIM_IMPORTERS: readonly string[] = [
 ]
 
 // 88.3-16: the importers of `launchrust/launcher.ts`, every one counted per file. `createStoreManagers` builds the launcher, the
-// service types name its interface and the prepare adapters read its deps (88.3-17 deleted the test-facing TS funnel that extended them).
+// service types name its interface and the prepare adapters read its deps (88.3-17 deleted the test-facing TS funnel that extended them). 91.1-13: the legendary oracle launch rig names its type.
 const LAUNCHER_IMPORTERS: readonly string[] = [
   'src/backend/launchAdapters.ts',
   'src/backend/services/types.ts',
-  'src/backend/storeManagers/index.ts'
+  'src/backend/storeManagers/index.ts',
+  'src/backend/testUtils/legendaryOracle/launchRig.ts'
 ]
 
 // 88.3-13: the importers of `launchrust/raise.ts`, every one counted per file. The sidecar bootstrap builds the raiser, and the
@@ -333,7 +334,8 @@ const RAISE_SHIM_IMPORTERS: readonly string[] = [
 // `registerLaunchManagerHooks` to answer the shell's hook calls. 88.2-21: the bootstrap also builds the kill-aware stream
 // table and the abort forwarding (`runnerKill`, `runnerAbort`), `handlers.ts` registers the output listener,
 // and the spawnAsync adapter calls `spawnAsyncRun` and `runnerKill`. 88.2-22: the legendary, nile and sideload managers' `stop()`
-// calls `trackedKill`, and gog's launch and the launcher's folder-missing prompt call `askForceUninstall`.
+// calls `trackedKill`, and gog's launch and the launcher's folder-missing prompt call `askForceUninstall`. 91.1-13: the legendary
+// oracle launch rig (`testUtils/legendaryOracle/launchRig.ts`, 91.1-05) imports the shim to record the TS launch against; it goes with the Epic TypeScript in 91.2.
 const RUNNER_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/runnerAdapter.ts',
   'src/backend/sidecar/bootstrap.ts',
@@ -342,7 +344,15 @@ const RUNNER_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/gog/games.ts',
   'src/backend/storeManagers/legendary/games.ts',
   'src/backend/storeManagers/nile/games.ts',
-  'src/backend/storeManagers/sideload/games.ts'
+  'src/backend/storeManagers/sideload/games.ts',
+  'src/backend/testUtils/legendaryOracle/launchRig.ts'
+]
+
+// 91.1-13: the importers of `launchrust/funnelHooks.ts`: the runner shim, and the legendary oracle launch rig (91.1-05) that
+// answers the funnel ops the way the TS funnel did.
+const FUNNEL_HOOK_IMPORTERS: readonly string[] = [
+  'src/backend/launchrust/runner.ts',
+  'src/backend/testUtils/legendaryOracle/launchRig.ts'
 ]
 
 /**
@@ -1317,7 +1327,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     file: 'src/backend/launchrust/funnelHooks.ts',
     shape: 'twin',
     vectors: 'src/backend/launchrust/__tests__/managerHooks.test.ts',
-    callers: ['src/backend/launchrust/runner.ts'],
+    callers: FUNNEL_HOOK_IMPORTERS,
     deletedBy: 92
   },
   {
@@ -1325,7 +1335,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     file: 'src/backend/launchrust/funnelHooks.ts',
     shape: 'twin',
     vectors: 'src/backend/launchrust/__tests__/managerHooks.test.ts',
-    callers: ['src/backend/launchrust/runner.ts'],
+    callers: FUNNEL_HOOK_IMPORTERS,
     deletedBy: 92
   },
   // 88.3-10 (D-01, D-04, D-25): one Play of a non-Steam game, through the Rust launch funnel. `launchRun` is the one typed
