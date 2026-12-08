@@ -1,0 +1,82 @@
+{
+  "case": "user--login--runner-error",
+  "flow": "login",
+  "platform": "mac",
+  "input": {
+    "exchangeCode": "<EXCHANGE_CODE>",
+    "userJson": null,
+    "abortId": null,
+    "runnerScript": [
+      {
+        "argv": [
+          "auth",
+          "--code",
+          "<EXCHANGE_CODE>"
+        ],
+        "fragment": "recorded",
+        "transcript": {
+          "caseId": "auth-code-runner-error",
+          "source": "synthetic",
+          "exit": {
+            "code": 1,
+            "signal": null
+          },
+          "chunks": [
+            {
+              "pipe": "stderr",
+              "text": "[cli] ERROR: legendary stopped unexpectedly\n"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "answer": {
+    "status": "failed"
+  },
+  "threw": null,
+  "timeline": [
+    "runner auth --code <EXCHANGE_CODE>"
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "auth",
+        "--code",
+        "<EXCHANGE_CODE>"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "legendary-login",
+      "logMessagePrefix": "Logging in",
+      "logWriters": [],
+      "observes": false
+    }
+  ],
+  "logs": [
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Failed to login with Legendary: Process exited with code 1"
+    }
+  ],
+  "storeCalls": [],
+  "signIn": [],
+  "after": {
+    "userInfo": {
+      "account_id": "oracle-account-id",
+      "displayName": "Oracle Player",
+      "user": "oracle-seeded-user"
+    },
+    "expiredPresent": true,
+    "userJsonPresent": false
+  },
+  "argv": "auth --code oracle-exchange-code-91-1"
+}

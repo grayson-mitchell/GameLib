@@ -1,0 +1,32 @@
+{
+  "case": "user--user-info--corrupted",
+  "flow": "user-info",
+  "platform": "mac",
+  "input": {
+    "exchangeCode": null,
+    "userJson": "{ \"account_id\": \"oracle-account-id\", \"displayName\": \n",
+    "abortId": null,
+    "runnerScript": []
+  },
+  "threw": null,
+  "timeline": [],
+  "runnerCalls": [],
+  "logs": [
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "User info file corrupted, check <CONFIG>/user.json. Error: SyntaxError: <JSON parse error>"
+    }
+  ],
+  "storeCalls": [],
+  "signIn": [],
+  "after": {
+    "userInfo": {
+      "account_id": "oracle-account-id",
+      "displayName": "Oracle Player",
+      "user": "oracle-seeded-user"
+    },
+    "expiredPresent": true,
+    "userJsonPresent": true
+  }
+}

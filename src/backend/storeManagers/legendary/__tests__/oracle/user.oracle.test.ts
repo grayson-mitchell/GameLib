@@ -25,6 +25,9 @@
  *   - `signIn`: the sign-in notes (`noteSignedOut`);
  *   - `rustInvocations`: the rust channels asked (the wiki cache clear);
  *   - `userJson`: whether legendary's `user.json` existed before and after the run.
+ * A `user` golden records `answer` as the call resolved (absent when it resolved `undefined`, as `JSON.stringify` keeps it),
+ * `threw`, the runner calls, the logs, the store calls, the sign-in notes and what is left afterwards; the exchange code
+ * is the placeholder `<EXCHANGE_CODE>` everywhere except the one `argv` line.
  * A case with two logouts (`mac--twice`) has two elements, the second over the state the first left.
  *
  * What is NOT recorded: no real legendary runs and no window opens (D-18). The seam, the runner and the
@@ -42,6 +45,7 @@ import { realTurn } from 'backend/testUtils/legendaryOracle/oracleCommon'
 import {
   assertManifest,
   expectEmptyCasesToFail,
+  loadTranscript,
   syncManifest,
   writeOrCompareGolden,
   type Transcript
@@ -69,10 +73,14 @@ import {
   LegendaryUser,
   type LegendaryUserDeps
 } from 'backend/storeManagers/legendary/user'
+import { probeLegendarySession } from 'backend/signInProbe/runnerProbes'
 
 const LOGOUT = 'logout'
+const USER = 'user'
 /** The count of logout cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */
 const LOGOUT_FLOOR = 17
+/** The count of user cases this file records. */
+const USER_FLOOR = 16
 
 type Json = Record<string, unknown>
 
@@ -823,5 +831,331 @@ describe('legendary sign-in and sign-out oracle: logout', () => {
 
   it('an empty case list fails the floor', () => {
     expectEmptyCasesToFail(LOGOUT, LOGOUT_FLOOR)
+  })
+})
+
+// ---------------------------------------------------------------------------------------------
+// The user slice: login, user info, isLoggedIn and the session probe (D-11)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The exchange code every login case passes. It is made up. It may appear in a golden only as the recorded
+ * `--code` argv value (the `argv` line of a login golden); a log line, an event or an error text that
+ * echoed it fails the case before anything is written.
+ */
+const EXCHANGE_CODE = 'oracle-exchange-code-91-1'
+const CODE_PLACEHOLDER = '<EXCHANGE_CODE>'
+
+/** What a user case does once its rig is up. */
+interface UserCase {
+  id: string
+  /** The group the case belongs to (recorded). */
+  flow: 'login' | 'user-info' | 'is-logged-in' | 'probe'
+  /** The runner answers. */
+  script?: readonly RunnerScriptStep[]
+  /** The content of legendary's `user.json` when the case starts, or absent. */
+  userJson?: string
+  /** The code `login` is given. */
+  code?: string
+  /** The abort id fired while the run is going (the renderer's cancel). */
+  abortId?: string
+  run: (ctx: UserCtx, abortId: string | undefined) => Promise<unknown>
+}
+
+/** A successful `auth --code` ends with legendary having written the account it signed in. */
+const writesUserJson = (
+  parts: readonly string[],
+  result: ExecResult,
+  { put }: { put: (rel: string, text: string) => void }
+): void => {
+  if (
+    parts[0] === 'auth' &&
+    parts[1] === '--code' &&
+    !result.error &&
+    !result.abort &&
+    !result.stderr.includes('ERROR')
+  ) {
+    put('user.json', USER_JSON)
+  }
+}
+
+const loginRun =
+  (code: string) =>
+  (ctx: UserCtx, abortId: string | undefined): Promise<unknown> =>
+    abortId === undefined
+      ? LegendaryUser.login(ctx.deps, code)
+      : abortWhileRunning(ctx.rig, abortId, () =>
+          LegendaryUser.login(ctx.deps, code)
+        )
+
+const probeRun =
+  (abortId?: string) =>
+  (ctx: UserCtx): Promise<unknown> => {
+    const probe = () =>
+      probeLegendarySession({ libraryManagers: ctx.rig.deps.libraryManagers })
+    return abortId === undefined
+      ? probe()
+      : abortWhileRunning(ctx.rig, abortId, probe)
+  }
+
+const AUTH_CODE = ['auth', '--code', EXCHANGE_CODE] as const
+const STATUS = ['status', '--json'] as const
+
+const LOGIN_DONE = invented(
+  'auth-code-done',
+  EXIT_OK,
+  ['stderr', '[Core] INFO: Getting authentication token...\n'],
+  ['stderr', '[cli] INFO: Successfully logged in as "Oracle Player"\n']
+)
+const LOGIN_ERROR_IN_STDERR = invented('auth-code-error-logging-in', EXIT_OK, [
+  'stderr',
+  '[cli] ERROR: Logging in failed: the exchange code was not accepted\n'
+])
+const LOGIN_RUNNER_ERROR = invented('auth-code-runner-error', EXIT_1, [
+  'stderr',
+  '[cli] ERROR: legendary stopped unexpectedly\n'
+])
+const LOGIN_ABORTED = invented(
+  'auth-code-aborted',
+  EXIT_OK,
+  ['stderr', '[Core] INFO: Getting authentication token...\n'],
+  ['stderr', '[cli] INFO: Successfully logged in as "Oracle Player"\n']
+)
+const STATUS_NOT_LOGGED_IN = invented('status-json-not-logged-in', EXIT_OK, [
+  'stdout',
+  '{"account": "<not logged in>", "games_available": 0, "games_installed": 0, "egl_sync_enabled": false, "config_directory": "<CONFIG>"}\n'
+])
+const STATUS_RUNNER_ERROR = invented('status-json-runner-error', EXIT_1, [
+  'stderr',
+  '[cli] ERROR: legendary stopped unexpectedly\n'
+])
+const STATUS_UNPARSEABLE = invented('status-json-unparseable', EXIT_OK, [
+  'stdout',
+  'this is not a status document\n'
+])
+
+const USER_CASES: UserCase[] = [
+  {
+    id: 'user--login--done',
+    flow: 'login',
+    code: EXCHANGE_CODE,
+    script: [{ argv: AUTH_CODE, transcript: LOGIN_DONE }],
+    run: loginRun(EXCHANGE_CODE)
+  },
+  {
+    id: 'user--login--error-logging-in-in-stderr',
+    flow: 'login',
+    code: EXCHANGE_CODE,
+    script: [{ argv: AUTH_CODE, transcript: LOGIN_ERROR_IN_STDERR }],
+    run: loginRun(EXCHANGE_CODE)
+  },
+  {
+    id: 'user--login--runner-error',
+    flow: 'login',
+    code: EXCHANGE_CODE,
+    script: [{ argv: AUTH_CODE, transcript: LOGIN_RUNNER_ERROR }],
+    run: loginRun(EXCHANGE_CODE)
+  },
+  {
+    id: 'user--login--abort',
+    flow: 'login',
+    code: EXCHANGE_CODE,
+    abortId: 'legendary-login',
+    script: [{ argv: AUTH_CODE, transcript: LOGIN_ABORTED }],
+    run: loginRun(EXCHANGE_CODE)
+  },
+  // An empty code never reaches the runner: the schema refuses it before the call.
+  {
+    id: 'user--login--empty-code',
+    flow: 'login',
+    code: '',
+    script: [],
+    run: loginRun('')
+  },
+  {
+    id: 'user--user-info--present',
+    flow: 'user-info',
+    userJson: USER_JSON,
+    run: (ctx) => Promise.resolve(LegendaryUser.getUserInfo(ctx.deps))
+  },
+  // No `user.json`: the stored account is deleted and the answer is undefined.
+  {
+    id: 'user--user-info--absent',
+    flow: 'user-info',
+    run: (ctx) => Promise.resolve(LegendaryUser.getUserInfo(ctx.deps))
+  },
+  {
+    id: 'user--user-info--corrupted',
+    flow: 'user-info',
+    userJson: '{ "account_id": "oracle-account-id", "displayName": \n',
+    run: (ctx) => Promise.resolve(LegendaryUser.getUserInfo(ctx.deps))
+  },
+  {
+    id: 'user--is-logged-in--present',
+    flow: 'is-logged-in',
+    userJson: USER_JSON,
+    run: (ctx) => Promise.resolve(LegendaryUser.isLoggedIn(ctx.deps))
+  },
+  {
+    id: 'user--is-logged-in--absent',
+    flow: 'is-logged-in',
+    run: (ctx) => Promise.resolve(LegendaryUser.isLoggedIn(ctx.deps))
+  },
+  {
+    id: 'user--probe--signed-in',
+    flow: 'probe',
+    script: [{ argv: STATUS, transcript: 'status-json' }],
+    run: probeRun()
+  },
+  {
+    id: 'user--probe--expired-token',
+    flow: 'probe',
+    script: [{ argv: STATUS, transcript: 'status-json-expired-token' }],
+    run: probeRun()
+  },
+  {
+    id: 'user--probe--signed-out',
+    flow: 'probe',
+    script: [{ argv: STATUS, transcript: STATUS_NOT_LOGGED_IN }],
+    run: probeRun()
+  },
+  {
+    id: 'user--probe--runner-error',
+    flow: 'probe',
+    script: [{ argv: STATUS, transcript: STATUS_RUNNER_ERROR }],
+    run: probeRun()
+  },
+  {
+    id: 'user--probe--abort',
+    flow: 'probe',
+    abortId: 'signin-probe-legendary',
+    script: [{ argv: STATUS, transcript: 'status-json' }],
+    run: probeRun('signin-probe-legendary')
+  },
+  {
+    id: 'user--probe--unparseable-output',
+    flow: 'probe',
+    script: [{ argv: STATUS, transcript: STATUS_UNPARSEABLE }],
+    run: probeRun()
+  }
+]
+
+/** `value` with the exchange code replaced by its placeholder in every string (the code stays on the `argv` line). */
+function redactCode<T>(value: T): T {
+  const walk = (entry: unknown): unknown => {
+    if (typeof entry === 'string') {
+      return entry.split(EXCHANGE_CODE).join(CODE_PLACEHOLDER)
+    }
+    if (Array.isArray(entry)) return entry.map(walk)
+    if (entry !== null && typeof entry === 'object') {
+      return Object.fromEntries(
+        Object.entries(entry as Record<string, unknown>).map(([k, v]) => [
+          k,
+          walk(v)
+        ])
+      )
+    }
+    return entry
+  }
+  return walk(value) as T
+}
+
+const runUserCase = async (c: UserCase): Promise<void> => {
+  const script = c.script ?? []
+  await withUserCtx(
+    {
+      platform: 'mac',
+      script,
+      setup: ({ put }) => {
+        if (c.userJson !== undefined) put('user.json', c.userJson)
+      },
+      afterRun: writesUserJson
+    },
+    async (ctx) => {
+      let answer: unknown
+      let threw: string | null = null
+      try {
+        answer = await c.run(ctx, c.abortId)
+      } catch (error) {
+        threw = String(error)
+      }
+      await settle()
+      const rec = ctx.rig.record()
+      const { kvs, legendary } = ctx.rig.deps.stores
+      ctx.rig.runner?.expectAllConsumed()
+      const body = {
+        case: c.id,
+        flow: c.flow,
+        platform: 'mac',
+        input: {
+          exchangeCode: c.code ?? null,
+          userJson: c.userJson ?? null,
+          abortId: c.abortId ?? null,
+          runnerScript: script.map(describeStep)
+        },
+        answer,
+        threw,
+        timeline: ctx.timeline,
+        runnerCalls: rec.runnerCalls,
+        logs: rec.logs,
+        storeCalls: ctx.storeCalls,
+        signIn: ctx.notes,
+        after: {
+          userInfo: kvs.configStore.get_nodefault('userInfo') ?? null,
+          expiredPresent:
+            legendary.legendaryConfigStore.get_nodefault('expired') !==
+            undefined,
+          userJsonPresent: existsSync(ctx.userJsonPath)
+        }
+      }
+      // What the code under test wrote (its log lines, its answer, its error, its store calls) must not echo the
+      // code. The argv it ran with is the one place the code is recorded: it is written once, on the `argv` line,
+      // and everywhere else the argv shows the placeholder.
+      expect(
+        JSON.stringify({
+          answer,
+          threw,
+          logs: rec.logs,
+          storeCalls: ctx.storeCalls,
+          signIn: ctx.notes,
+          after: body.after
+        })
+      ).not.toContain(EXCHANGE_CODE)
+      writeOrCompareGolden(USER, c.id, {
+        ...ctx.rig.profile.normaliseValue(
+          withOsUserPlaceholder(redactCode(body))
+        ),
+        ...(c.code ? { argv: ['auth', '--code', c.code].join(' ') } : {})
+      })
+    }
+  )
+}
+
+describe('legendary sign-in and sign-out oracle: user', () => {
+  it.each(USER_CASES.map((c) => [c.id, c] as const))('%s', async (_id, c) => {
+    await runUserCase(c)
+  })
+
+  it('has the vacuous-pass guards', () => {
+    const ids = USER_CASES.map((c) => c.id)
+    syncManifest(USER, ids, USER_FLOOR)
+    assertManifest(USER, ids, USER_FLOOR)
+  })
+
+  it('an empty case list fails the floor', () => {
+    expectEmptyCasesToFail(USER, USER_FLOOR)
+  })
+
+  it('every transcript a case scripts is committed and says whether it is real', () => {
+    const names = new Set<string>()
+    for (const c of USER_CASES) {
+      for (const step of c.script ?? []) {
+        if (typeof step.transcript === 'string') names.add(step.transcript)
+      }
+    }
+    expect(names.size).toBeGreaterThan(0)
+    for (const name of names) {
+      expect(['real', 'synthetic']).toContain(loadTranscript(name).meta.source)
+    }
   })
 })

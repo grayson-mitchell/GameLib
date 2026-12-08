@@ -1,0 +1,44 @@
+{
+  "case": "user--user-info--present",
+  "flow": "user-info",
+  "platform": "mac",
+  "input": {
+    "exchangeCode": null,
+    "userJson": "{\n  \"account_id\": \"oracle-account-id\",\n  \"displayName\": \"Oracle Player\"\n}\n",
+    "abortId": null,
+    "runnerScript": []
+  },
+  "answer": {
+    "account_id": "oracle-account-id",
+    "displayName": "Oracle Player",
+    "user": "<OS_USER>"
+  },
+  "threw": null,
+  "timeline": [
+    "store.configStore.set userInfo"
+  ],
+  "runnerCalls": [],
+  "logs": [],
+  "storeCalls": [
+    {
+      "store": "configStore",
+      "op": "set",
+      "key": "userInfo",
+      "value": {
+        "account_id": "oracle-account-id",
+        "displayName": "Oracle Player",
+        "user": "<OS_USER>"
+      }
+    }
+  ],
+  "signIn": [],
+  "after": {
+    "userInfo": {
+      "account_id": "oracle-account-id",
+      "displayName": "Oracle Player",
+      "user": "<OS_USER>"
+    },
+    "expiredPresent": true,
+    "userJsonPresent": true
+  }
+}

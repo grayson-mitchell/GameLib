@@ -1,0 +1,72 @@
+{
+  "case": "user--probe--runner-error",
+  "flow": "probe",
+  "platform": "mac",
+  "input": {
+    "exchangeCode": null,
+    "userJson": null,
+    "abortId": null,
+    "runnerScript": [
+      {
+        "argv": [
+          "status",
+          "--json"
+        ],
+        "fragment": "recorded",
+        "transcript": {
+          "caseId": "status-json-runner-error",
+          "source": "synthetic",
+          "exit": {
+            "code": 1,
+            "signal": null
+          },
+          "chunks": [
+            {
+              "pipe": "stderr",
+              "text": "[cli] ERROR: legendary stopped unexpectedly\n"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "answer": "unknown",
+  "threw": null,
+  "timeline": [
+    "runner status --json"
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "status",
+        "--json"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "signin-probe-legendary",
+      "logMessagePrefix": "Sign-in probe",
+      "logWriters": [],
+      "observes": true,
+      "skipErrorHandler": true
+    }
+  ],
+  "logs": [],
+  "storeCalls": [],
+  "signIn": [],
+  "after": {
+    "userInfo": {
+      "account_id": "oracle-account-id",
+      "displayName": "Oracle Player",
+      "user": "oracle-seeded-user"
+    },
+    "expiredPresent": true,
+    "userJsonPresent": false
+  }
+}
