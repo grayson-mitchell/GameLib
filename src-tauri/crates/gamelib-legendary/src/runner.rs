@@ -20,7 +20,6 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
 
-use gamelib_launch::builders::wrappers::ShlexError;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::prepare::epic::{epic_service_offline, EpicService};
 use gamelib_launch::runner::call_runner::{
@@ -30,8 +29,9 @@ use gamelib_launch::runner::call_runner::{
 use gamelib_launch::runner::redact::reduce_in_text;
 use gamelib_launch::runner::stream::{LogHandOff, OutputSink};
 use gamelib_launch::runner::RunnerName;
+use gamelib_log::Level;
 
-use crate::command::LegendaryCommand;
+use crate::command::{ArgvRefusal, LegendaryCommand};
 use crate::ctx::{LegendaryCtx, Platform};
 
 /// A boxed future the seams answer with, so they can be trait objects.
@@ -133,8 +133,8 @@ pub struct RunOptions {
 /// Why a run could not even start.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RunError {
-    /// The launch options could not be split into words (an open quote or a trailing backslash); the TS threw
-    /// `Error: <message>`.
+    /// The launch options could not be split into words (an open quote or a trailing backslash); the fixed text of
+    /// [`ArgvRefusal`] (the TS threw npm shlex's `Error: <message>`, 91.1-13).
     Argv(String),
     /// The legendary binary could not be resolved; the text is the resolver's fixed one, never a path.
     Binary(String),
@@ -149,9 +149,9 @@ impl RunError {
     }
 }
 
-impl From<ShlexError> for RunError {
-    fn from(error: ShlexError) -> RunError {
-        RunError::Argv(error.message().to_string())
+impl From<ArgvRefusal> for RunError {
+    fn from(refusal: ArgvRefusal) -> RunError {
+        RunError::Argv(refusal.message().to_string())
     }
 }
 
@@ -207,6 +207,11 @@ pub fn call_args(
     options: RunOptions,
 ) -> Result<RunnerCallArgs, RunError> {
     let (dir, bin) = resolve_legendary_bin(ctx)?;
+    // Launch options that do not split are refused with a fixed, logged text before anything runs (T-91.1-29).
+    let command_parts = command.to_argv().map_err(|refusal| {
+        ctx.log(Level::Error, refusal.log_line());
+        RunError::from(refusal)
+    })?;
     // Set LEGENDARY_CONFIG_PATH to a GameLib-specific location so user-made changes to Legendary's own config
     // file do not affect us; under snap the shell's XDG_CONFIG_HOME already is that location.
     let mut env = Vec::new();
@@ -219,7 +224,7 @@ pub fn call_args(
     env.extend(options.env);
     Ok(RunnerCallArgs {
         stream_id: String::new(),
-        command_parts: command.to_argv()?,
+        command_parts,
         runner: RunnerProps {
             name: RunnerName::Legendary,
             bin,

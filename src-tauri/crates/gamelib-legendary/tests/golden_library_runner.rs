@@ -1177,3 +1177,43 @@ fn deltas_names_the_log_and_the_thrown_leaf_differences() {
     );
     assert_eq!(expected_thrown("TypeError: x"), None);
 }
+
+/// T-91.1-29: launch options that do not split into words are refused before any run, with a fixed text that
+/// is answered as the run error and logged as a fixed line, and that echoes nothing the user typed.
+#[test]
+fn launch_options_that_do_not_split_are_refused_and_logged_before_a_run() {
+    use gamelib_legendary::command::LegendaryCommand;
+    use gamelib_legendary::runner::{call_args, RunError, RunOptions};
+
+    let rig = rig(&plan("account", vec![], None));
+    for (extra, text, line) in [
+        (
+            "-a \"my secret",
+            "The launch options have an unterminated quote",
+            "Not running legendary: the launch options have an unterminated quote",
+        ),
+        (
+            "-a my secret\\",
+            "The launch options end in a lone backslash",
+            "Not running legendary: the launch options end in a lone backslash",
+        ),
+    ] {
+        let command = LegendaryCommand::launch("OracleNormal").with_extra_arguments(extra);
+        let Err(refusal) = call_args(&rig.ctx, &command, RunOptions::default()) else {
+            panic!("{extra:?} was not refused")
+        };
+        assert!(
+            matches!(&refusal, RunError::Argv(got) if got == text),
+            "{refusal:?}"
+        );
+        let logs = rig.recorder.lines.lock().unwrap().clone();
+        assert!(
+            logs.iter()
+                .any(|(level, _, got)| *level == Level::Error && got == line),
+            "{logs:?}"
+        );
+        assert!(logs.iter().all(|(_, _, got)| !got.contains("secret")));
+        rig.recorder.lines.lock().unwrap().clear();
+    }
+    assert!(rig.runner.calls().is_empty(), "nothing was run");
+}

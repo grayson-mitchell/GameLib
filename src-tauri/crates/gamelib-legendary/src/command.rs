@@ -11,7 +11,7 @@
 //!   `--install-tag <tag>` per tag;
 //! - `launch`: the launch options (`extra_arguments`) split with the npm-faithful lexer
 //!   (`gamelib_launch::builders::wrappers::split`, never the `shlex` crate: Pitfall 12), a quote left open being
-//!   an error;
+//!   a refusal (see [`ArgvRefusal`]);
 //! - each parameter: `true` is the bare flag, `false`, an empty text and a zero or NaN number are skipped (JS
 //!   falsy), any other value follows its key as JS number text or the text itself;
 //! - `launch` with game arguments: `--` and then every game argument verbatim, so legendary never reads one as
@@ -19,11 +19,14 @@
 //!
 //! The argv is a vector and nothing here goes near a shell, so a space or quote in a value is one argument.
 //!
+//! Quirks fixed in Rust (91.1-13), each named in `golden/argv/deltas.json` and replayed in `golden_argv.rs`:
+//! - `legendary-argv-unterminated-quote-in-launch-options-throws`: launch options with an open quote or a trailing
+//!   backslash are refused with a fixed text ([`ArgvRefusal`]), which `call_args` logs and answers as
+//!   [`crate::runner::RunError::Argv`], where the TS threw npm shlex's own message after the user pressed Play.
+//!
 //! Quirks copied as the TypeScript has them (91-06 "D-20 candidates"; todos in `.planning/todos/pending`):
 //! - `legendary-argv-download-subcommand-has-no-positional`: [`LegendaryCommand::plain`] pushes no app name, so
 //!   `download` gets none (no call site uses it);
-//! - `legendary-argv-unterminated-quote-in-launch-options-throws`: an open quote is an `Err`, after the user has
-//!   already confirmed the launch;
 //! - `legendary-argv-empty-sdl-list-emits-a-bare-install-tag`: `Some(vec![])` gives a bare `--install-tag=`
 //!   (unreachable from `install`, which checks the list is non-empty);
 //! - `legendary-argv-falsy-parameter-values-are-dropped`: `""` and `0` never reach the argv.
@@ -31,6 +34,48 @@
 use gamelib_launch::builders::wrappers::{split, ShlexError};
 
 use crate::parse::js;
+
+/// Why the builder will not make an argv: the launch options do not split into words (T-91.1-29). The TS let
+/// npm shlex's `Got EOF while in a quoted string` escape after the user confirmed the launch; Rust answers a fixed
+/// refusal that says what is wrong and which setting it is about, and never echoes the text the user typed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArgvRefusal {
+    /// A quote in the launch options is never closed.
+    UnterminatedQuote,
+    /// The launch options end in a lone backslash.
+    LoneBackslash,
+}
+
+impl ArgvRefusal {
+    /// The fixed answer text (a launch failure's message, a run error's text).
+    pub fn message(self) -> &'static str {
+        match self {
+            ArgvRefusal::UnterminatedQuote => "The launch options have an unterminated quote",
+            ArgvRefusal::LoneBackslash => "The launch options end in a lone backslash",
+        }
+    }
+
+    /// The fixed line the refusal is logged as.
+    pub fn log_line(self) -> &'static str {
+        match self {
+            ArgvRefusal::UnterminatedQuote => {
+                "Not running legendary: the launch options have an unterminated quote"
+            }
+            ArgvRefusal::LoneBackslash => {
+                "Not running legendary: the launch options end in a lone backslash"
+            }
+        }
+    }
+}
+
+impl From<ShlexError> for ArgvRefusal {
+    fn from(error: ShlexError) -> ArgvRefusal {
+        match error {
+            ShlexError::QuotedEof => ArgvRefusal::UnterminatedQuote,
+            ShlexError::EscapeEof => ArgvRefusal::LoneBackslash,
+        }
+    }
+}
 
 /// The value of a `-`-prefixed parameter.
 #[derive(Debug, Clone, PartialEq)]
@@ -170,9 +215,9 @@ impl LegendaryCommand {
         self
     }
 
-    /// `commandToArgsArray`. `Err` is the lexer's error for launch options with an open quote or a trailing
-    /// backslash (the TS threw `Error: <message>`).
-    pub fn to_argv(&self) -> Result<Vec<String>, ShlexError> {
+    /// `commandToArgsArray`. `Err` is the refusal for launch options with an open quote or a trailing backslash
+    /// (the TS threw npm shlex's `Error: <message>`).
+    pub fn to_argv(&self) -> Result<Vec<String>, ArgvRefusal> {
         let subcommand = self.subcommand.as_deref().filter(|s| !s.is_empty());
         let mut argv: Vec<String> = Vec::new();
         if let Some(subcommand) = subcommand {
@@ -191,7 +236,7 @@ impl LegendaryCommand {
             }
             Some("launch") => {
                 if let Some(extra) = self.extra_arguments.as_deref().filter(|e| !e.is_empty()) {
-                    argv.extend(split(extra)?);
+                    argv.extend(split(extra).map_err(ArgvRefusal::from)?);
                 }
             }
             _ => {}
@@ -296,12 +341,25 @@ mod tests {
     }
 
     #[test]
-    fn an_open_quote_is_an_error_with_the_npm_message() {
-        let error = LegendaryCommand::launch("App")
-            .with_extra_arguments("-a \"b c")
+    fn an_open_quote_or_a_lone_backslash_is_a_fixed_refusal_that_echoes_nothing() {
+        let quote = LegendaryCommand::launch("App")
+            .with_extra_arguments("-a \"secret c")
             .to_argv()
             .unwrap_err();
-        assert_eq!(error.message(), "Got EOF while in a quoted string");
+        assert_eq!(quote, ArgvRefusal::UnterminatedQuote);
+        assert_eq!(
+            quote.message(),
+            "The launch options have an unterminated quote"
+        );
+        let backslash = LegendaryCommand::launch("App")
+            .with_extra_arguments("-a secret\\")
+            .to_argv()
+            .unwrap_err();
+        assert_eq!(backslash, ArgvRefusal::LoneBackslash);
+        for refusal in [quote, backslash] {
+            assert!(!refusal.message().contains("secret"));
+            assert!(!refusal.log_line().contains("secret"));
+        }
     }
 
     #[test]
