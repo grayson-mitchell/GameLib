@@ -2,13 +2,14 @@
 //! `--unlink`, or with `--enable-sync` and, off Windows, `--egl-wine-prefix <path>`.
 //!
 //! `egsSync` is Epic-only and in scope for 91; its native channel is 91.1 (D-22). On Windows the Epic Games Launcher's
-//! manifests folder is created first when it is absent, for either action. Off Windows, enabling the sync with a path
-//! that is not absolute answers `Error` without running anything.
+//! manifests folder is created first when it is absent, for the enable action only (the TS created it for `unlink` too,
+//! which has no use for it). Off Windows, enabling the sync with a path that is not absolute answers `Error` without
+//! running anything.
 //!
 //! The run is under the abort id `toggle-sync` with no message prefix and no log writer, and is not observed. A failed
 //! run is logged (`Failed to toggle EGS-Sync <error>`) and answers `Error`. Otherwise its stdout is logged as an info
-//! line; a stderr containing `ERROR` or `error` is logged as an error line and answers `Error`; anything else answers
-//! `<stdout> - <stderr>`. The log lines name no wine prefix (Prohibition 1); the answer is the run's text as it is.
+//! line; a stderr holding an error-level record of legendary's (`[cli] ERROR: ...`, not the bare word) is logged as an
+//! error line and answers `Error`; anything else answers `<stdout> - <stderr>`. The log lines name no wine prefix (Prohibition 1); the answer is the run's text as it is.
 
 use std::sync::Arc;
 
@@ -19,6 +20,7 @@ use gamelib_log::Level;
 use super::{is_rooted, scrub};
 use crate::command::LegendaryCommand;
 use crate::ctx::{LegendaryCtx, Platform};
+use crate::parse::output::egl_sync_failed;
 use crate::runner::{run_legendary, RunOptions};
 
 /// The abort id of the sync run.
@@ -38,7 +40,8 @@ pub async fn egl_sync(
     path_or_action: &str,
 ) -> Result<String, String> {
     let windows = ctx.platform == Platform::Windows;
-    if windows && !ctx.paths.egl_manifests_dir.exists() {
+    // Only enabling the sync reads the manifests folder, so only it makes one.
+    if windows && path_or_action != "unlink" && !ctx.paths.egl_manifests_dir.exists() {
         std::fs::create_dir_all(&ctx.paths.egl_manifests_dir).map_err(|_| FAILED.to_string())?;
     }
 
@@ -87,7 +90,7 @@ pub async fn egl_sync(
         return Ok(ERROR.to_string());
     }
     ctx.log(Level::Info, &scrub(&res.stdout, &named));
-    if res.stderr.contains("ERROR") || res.stderr.contains("error") {
+    if egl_sync_failed(&res.stderr) {
         ctx.log(Level::Error, &scrub(&res.stderr, &named));
         return Ok(ERROR.to_string());
     }

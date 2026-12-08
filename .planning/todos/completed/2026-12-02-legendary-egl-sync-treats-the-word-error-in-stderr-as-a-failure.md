@@ -10,6 +10,8 @@ files:
 severity: minor
 platform: any
 ready: code
+status: "RESOLVED 2026-12-09 by 91.1-21: `egl_sync` now fails a sync only on an error-level record of legendary's (`[<logger>] ERROR: ...`, `parse::output::egl_sync_failed`), not on the word `error` anywhere in stderr, and on Windows makes the manifests folder only for the enable action, not for `unlink`. The two goldens that recorded the quirks replay under the named delta `legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure` in golden/flows/deltas.json (`stderr-with-lowercase-error-is-an-error` answers ` - an error was printed by a helper`, `windows-unlink-still-creates-the-manifests-folder` makes no folder)."
+resolves_phase: "91.1"
 ---
 
 ## Problem

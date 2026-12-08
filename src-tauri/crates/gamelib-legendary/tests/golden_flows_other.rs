@@ -25,6 +25,9 @@
 //! - `third-party-remove-of-an-absent-app-drops-the-last-entry`: removing an app the list does not hold leaves the file
 //!   as it was (the TS dropped the last entry), so the one case that did it replays with the file expected as the seed
 //!   had it;
+//! - `legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure`: a stderr that merely holds the word `error` is
+//!   no failure, and unlinking on Windows no longer makes the manifests folder, so the two cases that recorded those
+//!   replay as a sync that worked and as an unlink that touched no folder;
 //! - `legendary-thrown-validation-is-bad-args`: where the TS threw a zod error for a path that is not absolute, the op
 //!   answers its fixed `<op>:bad-args`, before anything runs.
 //!
@@ -94,6 +97,15 @@ const NEVER_LOADED_CASE: &str = "flows--uninstall--title-never-loaded";
 /// The same run, over a title the library had loaded: its answer and its refresh are the ones the fixed case expects.
 const CLEAN_UNINSTALL_CASE: &str = "flows--uninstall--capture-title";
 const TRACER: &str = "flows--repair--capture-title";
+/// The sync whose stderr only held the word `error` (an `an error was printed by a helper` line): the TS took it for a
+/// failure, the op takes it for a sync that worked (`legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure`).
+const EGL_LOWERCASE_CASE: &str = "flows--togglegamessync--stderr-with-lowercase-error-is-an-error";
+/// The answer of that case now: `<stdout> - <stderr>`, an empty stdout and the one stderr line.
+const EGL_LOWERCASE_ANSWER: &str = " - an error was printed by a helper";
+/// The Windows unlink that the TS made the manifests folder for; the op makes none
+/// (`legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure`).
+const EGL_WINDOWS_UNLINK_CASE: &str =
+    "flows--togglegamessync--windows-unlink-still-creates-the-manifests-folder";
 
 // ---------------------------------------------------------------------------------------------------------
 // The rig
@@ -659,7 +671,12 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
             return Err(format!("{label}: the TS threw, Rust answered"))
         }
         (Outcome::Result(got), None, want) => {
-            let want = want.cloned().unwrap_or(Value::Null);
+            // `legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure`: the word alone is no failure.
+            let want = if id == EGL_LOWERCASE_CASE {
+                json!(EGL_LOWERCASE_ANSWER)
+            } else {
+                want.cloned().unwrap_or(Value::Null)
+            };
             check(got == want, || {
                 format!("{label}: result {got}, golden {want}")
             })?
@@ -742,8 +759,16 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         format!("renderer messages differ.\nRust:   {got_frontend:?}\ngolden: {want_frontend:?}")
     })?;
 
-    // The log lines, in order.
-    let want_logs = top["logs"].as_array().ok_or("no logs")?;
+    // The log lines, in order. The lowercase-`error` sync logs no error line any more: its stderr was not a failure
+    // (`legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure`).
+    let mut want_logs = top["logs"].as_array().ok_or("no logs")?.clone();
+    if id == EGL_LOWERCASE_CASE {
+        let last = want_logs.pop();
+        check(last.is_some_and(|l| l["level"] == "error"), || {
+            "the golden's last line is not the error line the op no longer logs".to_string()
+        })?;
+    }
+    let want_logs = &want_logs;
     let got_logs = rig.recorder.lines.lock().unwrap().clone();
     check(want_logs.len() == got_logs.len(), || {
         format!(
@@ -784,13 +809,16 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     let created = rig.ctx.paths.egl_manifests_dir.exists() && top["fsProbes"][0]["answer"] != true;
     match top.get("fsProbes").and_then(Value::as_array) {
         Some(probes) => {
-            let want_created = probes.iter().any(|p| p["call"] == "mkdirSync");
+            // `legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure`: an unlink makes no folder.
+            let unlink_case = id == EGL_WINDOWS_UNLINK_CASE;
+            let want_created = probes.iter().any(|p| p["call"] == "mkdirSync") && !unlink_case;
             check(created == want_created, || {
                 format!("the manifests folder was created: {created}, golden probes {probes:?}")
             })?;
-            check(rig.ctx.paths.egl_manifests_dir.exists(), || {
-                "the manifests folder is missing after the call".to_string()
-            })?;
+            check(
+                rig.ctx.paths.egl_manifests_dir.exists() != unlink_case,
+                || "the manifests folder is not there exactly when the call needed it".to_string(),
+            )?;
         }
         None => check(!rig.ctx.paths.egl_manifests_dir.exists(), || {
             "a case with no probes touched the manifests folder".to_string()
@@ -1918,6 +1946,7 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
             "import-post-steps-run-in-ts",
             "install-post-steps-run-in-ts",
             "legendary-bus-events-are-sidecar-frames",
+            "legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure",
             "legendary-error-fixed-text",
             "legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error",
             "legendary-sync-saves-arg-can-name-any-legendary-flag",
@@ -1966,6 +1995,14 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
         removal.contains("uninstall--third-party-app-not-listed-drops-the-last-entry"),
         "the delta does not name the flows case"
     );
+    let egl = deltas
+        .get("legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure")
+        .and_then(Json::as_str)
+        .unwrap();
+    for case in [EGL_LOWERCASE_CASE, EGL_WINDOWS_UNLINK_CASE] {
+        let name = case.strip_prefix("flows--togglegamessync--").unwrap();
+        assert!(egl.contains(name), "the delta does not name {name}");
+    }
     let never = deltas
         .get("legendary-uninstall-of-a-title-never-loaded-rejects-after-legendary-removed-it")
         .and_then(Json::as_str)
