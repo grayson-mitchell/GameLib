@@ -323,6 +323,10 @@ async fn run_in(ctx: &EngineCtx, arg: Value) -> Result<Value, String> {
     dispatch(OP, &[arg], ctx).await
 }
 
+/// The one probe the survivor reap makes when `ps` is not scripted: the listing fails, so nothing is known
+/// and nothing is signalled. Every removal of a bottle that is not a link now ends in it (95.1-10).
+const REAP_PROBE: &str = "/bin/ps -ww -axo pid=,command=";
+
 fn programs(spawns: &[RecordedSpawn]) -> Vec<String> {
     spawns
         .iter()
@@ -436,6 +440,7 @@ async fn a_crossover_bottle_is_stopped_then_deleted_by_cxbottle_then_swept_by_th
         programs(&spawns),
         [
             format!("{CX_BIN}/wineserver -k"),
+            REAP_PROBE.to_string(),
             format!("{CX_BIN}/cxbottle --bottle {GAME_BOTTLE} --delete --force"),
         ]
     );
@@ -447,12 +452,13 @@ async fn a_crossover_bottle_is_stopped_then_deleted_by_cxbottle_then_swept_by_th
     );
     // Both are capped helper spawns; the delete's cap is at most the create cap.
     assert!(spawns[0].timeout.is_some());
-    let cap = spawns[1].timeout.expect("the cxbottle delete is capped");
+    let cap = spawns[2].timeout.expect("the cxbottle delete is capped");
     assert!(cap.as_millis() as u64 <= CX_CREATE_CAP_MS);
     // The scripted cxbottle deleted nothing, so the guarded delete took the directory.
     assert!(!world.bottle(GAME_BOTTLE).exists());
     assert_eq!(world.siblings(), siblings);
-    assert!(runner.unscripted().is_empty());
+    // The only spawn nothing answered is the reap's `ps` listing, which proves the reap ran.
+    assert_eq!(runner.unscripted(), [REAP_PROBE.to_string()]);
 }
 
 /// A runner whose `cxbottle` really deletes the bottle directory, as CrossOver does.
@@ -485,7 +491,8 @@ async fn a_bottle_cxbottle_already_deleted_is_removed_without_a_second_delete() 
     let reply = run_in(&ctx, args(Some(GAME_BOTTLE))).await.unwrap();
 
     assert_eq!(reply, json!({"outcome": "removed"}));
-    assert_eq!(inner.spawns().len(), 2);
+    // wineserver -k, the reap's listing, cxbottle.
+    assert_eq!(inner.spawns().len(), 3);
     assert_eq!(world.siblings(), siblings);
 }
 
@@ -501,7 +508,8 @@ async fn failing_wineserver_and_cxbottle_runs_still_end_in_a_guarded_delete() {
     let reply = run_in(&ctx, args(Some(GAME_BOTTLE))).await.unwrap();
 
     assert_eq!(reply, json!({"outcome": "removed"}));
-    assert_eq!(runner.spawns().len(), 2);
+    // wineserver -k, the reap's listing, cxbottle.
+    assert_eq!(runner.spawns().len(), 3);
     assert!(!world.bottle(GAME_BOTTLE).exists());
     assert_eq!(world.siblings(), siblings);
 }
@@ -517,7 +525,7 @@ async fn a_crossover_bottle_without_crossover_present_is_deleted_by_the_guard_al
     let reply = run_in(&ctx, args(Some(GAME_BOTTLE))).await.unwrap();
 
     assert_eq!(reply, json!({"outcome": "removed"}));
-    assert!(runner.spawns().is_empty());
+    assert_eq!(programs(&runner.spawns()), [REAP_PROBE.to_string()]);
     assert!(!world.bottle(GAME_BOTTLE).exists());
     assert_eq!(world.siblings(), siblings);
 }
@@ -537,7 +545,10 @@ async fn a_pinned_bottle_stops_its_own_wineserver_and_never_runs_cxbottle() {
     let reply = run_in(&ctx, args(Some(GAME_BOTTLE))).await.unwrap();
 
     assert_eq!(reply, json!({"outcome": "removed"}));
-    assert_eq!(programs(&runner.spawns()), [format!("{wineserver} -k")]);
+    assert_eq!(
+        programs(&runner.spawns()),
+        [format!("{wineserver} -k"), REAP_PROBE.to_string()]
+    );
     assert!(!world.bottle(GAME_BOTTLE).exists());
     assert_eq!(world.siblings(), siblings);
 }
@@ -555,11 +566,11 @@ async fn a_pinned_marker_naming_a_wineserver_outside_the_engine_root_is_not_run(
     let reply = run_in(&ctx, args(Some(GAME_BOTTLE))).await.unwrap();
 
     assert_eq!(reply, json!({"outcome": "removed"}));
-    assert!(runner.spawns().is_empty());
+    assert_eq!(programs(&runner.spawns()), [REAP_PROBE.to_string()]);
 }
 
 #[tokio::test]
-async fn a_bottle_without_a_marker_spawns_nothing() {
+async fn a_bottle_without_a_marker_spawns_nothing_but_the_reap_listing() {
     let world = World::new();
     std::fs::remove_file(world.bottle(GAME_BOTTLE).join(".gamelib-engine.json")).unwrap();
     let runner = idle();
@@ -569,7 +580,7 @@ async fn a_bottle_without_a_marker_spawns_nothing() {
     let reply = run_in(&ctx, args(Some(GAME_BOTTLE))).await.unwrap();
 
     assert_eq!(reply, json!({"outcome": "removed"}));
-    assert!(runner.spawns().is_empty());
+    assert_eq!(programs(&runner.spawns()), [REAP_PROBE.to_string()]);
     assert_eq!(world.siblings(), siblings);
 }
 
@@ -828,4 +839,125 @@ async fn a_scripted_guard_that_refuses_is_reached_only_through_the_seam_and_noth
     );
     assert_eq!(tree(&world.bottle(GAME_BOTTLE)), game);
     assert_eq!(world.siblings(), siblings);
+}
+
+#[tokio::test]
+async fn a_guard_that_objects_after_cxbottle_answers_failed_and_deletes_nothing_more() {
+    let world = World::new();
+    world.set_marker(GAME_BOTTLE, &crossover_marker());
+    let runner = crossover_runner(GAME_BOTTLE);
+    let ctx = world.ctx_over(runner.clone(), true);
+    let siblings = world.siblings();
+    // Yes before anything is spawned, then no once cxbottle has run (WR-09).
+    let guard = ScriptedGuard::new(&[
+        (Tri::Yes, Reason::Ok),
+        (Tri::No, Reason::InsideKnownInstall),
+    ]);
+
+    let outcome =
+        remove_per_game_bottle_with(&ctx, &request_of(args(Some(GAME_BOTTLE))), &guard).await;
+
+    assert_eq!(
+        outcome,
+        RemovePerGameOutcome::Failed {
+            reason: "guard-objects-after-cxbottle"
+        }
+    );
+    assert_eq!(outcome.to_value()["outcome"], "failed");
+    assert_eq!(guard.checks_asked(), 2);
+    assert_eq!(guard.removes_asked(), 0, "no delete follows the objection");
+    // cxbottle did run: the guard's second look is what stopped the delete, not a missing spawn.
+    let spawns = programs(&runner.spawns());
+    assert_eq!(
+        spawns.last().map(String::as_str),
+        Some(format!("{CX_BIN}/cxbottle --bottle {GAME_BOTTLE} --delete --force").as_str())
+    );
+    // The scripted cxbottle deleted nothing and neither did anything else.
+    assert!(world.bottle(GAME_BOTTLE).exists());
+    assert_eq!(world.siblings(), siblings);
+}
+
+/// A shell that leaves on SIGTERM, standing in for a Wine process that outlived its wineserver.
+fn spawn_idle() -> std::process::Child {
+    std::process::Command::new("/bin/sh")
+        .arg("-c")
+        .arg("while :; do sleep 1; done")
+        .spawn()
+        .unwrap()
+}
+
+fn gone(child: &mut std::process::Child) -> bool {
+    for _ in 0..60 {
+        if child.try_wait().unwrap().is_some() {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    false
+}
+
+#[tokio::test]
+async fn the_bottles_survivors_are_reaped_after_the_wineserver_stop_and_another_bottles_are_not() {
+    let world = World::new();
+    world.set_marker(GAME_BOTTLE, &crossover_marker());
+    let mut orphan = spawn_idle();
+    let mut bystander = spawn_idle();
+    let (orphan_pid, bystander_pid) = (orphan.id(), bystander.id());
+    let own = world.bottle(GAME_BOTTLE).to_string_lossy().into_owned();
+    let other = world.bottle(OTHER_BOTTLE).to_string_lossy().into_owned();
+    let ps_commands = format!(
+        "{orphan_pid:>6} C:\\windows\\system32\\winedevice.exe\n{bystander_pid:>6} C:\\windows\\system32\\winedevice.exe\n"
+    );
+    let ps_names = format!("{orphan_pid:>6} winedevice.exe\n{bystander_pid:>6} winedevice.exe\n");
+    let lsof = format!(
+        "p{orphan_pid}\nfcwd\nn{own}/drive_c/windows\np{bystander_pid}\nfcwd\nn{other}/drive_c/windows\n"
+    );
+    let probe = |stdout: &str| SpecOutput {
+        code: Some(0),
+        stdout: stdout.to_string(),
+        ..SpecOutput::default()
+    };
+    let runner = Arc::new(
+        ScriptedSpecRunner::new(Vec::new())
+            .on(&format!("{CX_BIN}/wineserver"), &["-k"], ok())
+            .on(
+                "/bin/ps",
+                &["-ww", "-axo", "pid=,command="],
+                probe(&ps_commands),
+            )
+            .on("/bin/ps", &["-ww", "-axo", "pid=,ucomm="], probe(&ps_names))
+            .on_program("/usr/sbin/lsof", probe(&lsof))
+            .on(
+                &format!("{CX_BIN}/cxbottle"),
+                &["--bottle", GAME_BOTTLE, "--delete", "--force"],
+                ok(),
+            ),
+    );
+    let ctx = world.ctx_over(runner.clone(), true);
+    let others = world.siblings();
+
+    // The production guard and the production terminator: the orphan is really ended.
+    let reply = run_in(&ctx, args(Some(GAME_BOTTLE))).await.unwrap();
+
+    let orphan_gone = gone(&mut orphan);
+    let bystander_alive = bystander.try_wait().unwrap().is_none();
+    let _ = orphan.kill();
+    let _ = bystander.kill();
+    let _ = bystander.wait();
+    assert_eq!(reply, json!({"outcome": "removed"}));
+    assert!(orphan_gone, "the survivor of the bottle was ended");
+    assert!(bystander_alive, "another bottle's process was not touched");
+    // The order: the stop, then the reap's two listings and the lsof, then cxbottle.
+    let seen = programs(&runner.spawns());
+    assert_eq!(seen.first(), Some(&format!("{CX_BIN}/wineserver -k")));
+    assert!(seen[1].starts_with("/bin/ps "), "{seen:?}");
+    assert!(seen[3].starts_with("/usr/sbin/lsof "), "{seen:?}");
+    assert_eq!(
+        seen.last(),
+        Some(&format!(
+            "{CX_BIN}/cxbottle --bottle {GAME_BOTTLE} --delete --force"
+        ))
+    );
+    assert!(!world.bottle(GAME_BOTTLE).exists());
+    assert_eq!(world.siblings(), others);
 }

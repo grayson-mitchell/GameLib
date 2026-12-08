@@ -13,11 +13,13 @@
 //! - **The directory** is the Bottles root's child named by [`direct_child_dir`]; the delete is
 //!   `gamelib_safety::remove::remove_tree` over a `Bottle` target with the Bottles root as its trust
 //!   root, so a link, a `..`, a sibling and the root itself delete nothing (D-19).
-//! - **Order (D-17, D-19):** the running check (the ledger or a live selection: `in-use`), then the guard's
-//!   check before any spawn, so a refusal touches nothing; then the bottle's wineserver is stopped
-//!   (bounded, [`KILL_TIMEOUT_MS`]) and, for a CrossOver bottle with CrossOver present, `cxbottle --bottle
-//!   <name> --delete --force` runs as a capped helper spawn (`ctx.proc`, the one `gamelib-proc` seam)
-//!   under a shutdown registrant, as the Steam bridge's per-game removal does; then the guarded
+//! - **Order (D-17, D-19), run by the shared core (`remove_core`, 95.1-10):** the running check (the
+//!   ledger or a live selection: `in-use`), then the guard's check before any spawn, so a refusal
+//!   touches nothing; then the bottle's wineserver is stopped (bounded, `KILL_TIMEOUT_MS`), the
+//!   bottle's survivors are reaped (scope all), and, for a CrossOver bottle with CrossOver present,
+//!   `cxbottle --bottle <name> --delete --force` runs as a capped helper spawn (`ctx.proc`, the one
+//!   `gamelib-proc` seam) under a shutdown registrant; the guard is asked again (WR-09: an objection
+//!   answers `failed` with `guard-objects-after-cxbottle` and deletes nothing more); then the guarded
 //!   `remove_tree` takes whatever is left. A bottle that is a link is only unlinked: nothing is spawned
 //!   for it, because a wineserver stop or a `cxbottle` run would follow the link into its referent.
 //! - **The list is the guard's input** (`knownInstalls`): an absent list reads as "could not be read"
@@ -191,5 +193,8 @@ pub async fn remove_per_game_bottle_with(
             RemovePerGameOutcome::Refused { reason, other_key }
         }
         CoreOutcome::Failed { reason } => RemovePerGameOutcome::Failed { reason },
+        CoreOutcome::GuardObjectsAfterCxbottle => RemovePerGameOutcome::Failed {
+            reason: "guard-objects-after-cxbottle",
+        },
     }
 }

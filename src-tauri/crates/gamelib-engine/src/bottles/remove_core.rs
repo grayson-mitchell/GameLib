@@ -8,12 +8,17 @@
 //!   wineserver is stopped (bounded, [`KILL_TIMEOUT_MS`]), `cxbottle --bottle <name> --delete --force`
 //!   runs as a capped helper spawn ([`CXBOTTLE_DELETE_CAP`]) when the plan's [`CxbottlePolicy`] says so,
 //!   then the guarded `remove_tree` takes whatever is left and a final existence check answers.
+//!   After the wineserver stop the survivors of the bottle are reaped (scope all: the stop already ended
+//!   the session, so what still holds the prefix is an orphan such as a `winedevice.exe`); after
+//!   `cxbottle` the guard is asked again (WR-09), because the verdict can change while it runs, and an
+//!   objection ends the removal with [`CoreOutcome::GuardObjectsAfterCxbottle`] and no delete.
 //! - **The seam:** the core reaches `gamelib_safety` only through [`RemovalGuard`]; [`SafetyGuard`] is
 //!   the production guard (`check_removal` / `remove_tree`, `CaseMode::Auto`).
 //! - **The core never picks a bottle.** The caller names one `RemovalPlan`; the core deletes, stops and
 //!   runs `cxbottle` against that bottle only and never follows a link into its referent.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use gamelib_core::process::ProcSpec;
@@ -26,6 +31,7 @@ use crate::bottles::lifecycle::{
 };
 use crate::bottles::marker::{self, EngineKind};
 use crate::bottles::paths::{basename, is_inside};
+use crate::bottles::reap::{reap_bottle_survivors, ProcTerminator, Scope, DEFAULT_GRACE_MS};
 use crate::ctx::EngineCtx;
 use crate::engines::read_bottle_engine_marker_kind;
 use crate::jsutil::path_join;
@@ -93,6 +99,9 @@ pub enum CoreOutcome {
     },
     /// The guard allowed it and a step failed.
     Failed { reason: &'static str },
+    /// The guard allowed the removal, then objected after `cxbottle` returned (WR-09): nothing more
+    /// was deleted. Each caller words this its own way.
+    GuardObjectsAfterCxbottle,
 }
 
 /// The closed word of a guard reason (the same spelling the wire carries).
@@ -216,6 +225,17 @@ pub(crate) async fn remove_bottle_dir(
             )
             .await;
         }
+        // The wineserver stop ends the session but not what outlived it; an orphan holding the prefix
+        // would keep the directory alive or be left running without one. Scope all, bounded by the
+        // grace, and the registrant above keeps exit from waiting on it.
+        reap_bottle_survivors(
+            ctx,
+            name,
+            Scope::All,
+            Duration::from_millis(DEFAULT_GRACE_MS),
+            Arc::new(ProcTerminator),
+        )
+        .await;
         let run_cxbottle = match plan.cxbottle {
             CxbottlePolicy::MarkerCrossover => {
                 read_bottle_engine_marker_kind(ctx, name) == Some(MarkerKind::Crossover)
@@ -231,6 +251,24 @@ pub(crate) async fn remove_bottle_dir(
                     ),
                 ),
             }
+        }
+
+        // WR-09: the verdict can change while cxbottle runs, so the guard is asked again before
+        // anything else is deleted. Only the name and the reason word are logged.
+        let again = guard.check(&plan.request);
+        if !again.overall.allows() {
+            let reason = again
+                .items
+                .iter()
+                .find(|i| !i.verdict.allows())
+                .map_or("bad-reply", |i| reason_word(i.reason));
+            warn(
+                ctx,
+                &format!(
+                    "removeBottle: the removal guard objects to \"{name}\" after cxbottle ({reason})"
+                ),
+            );
+            return CoreOutcome::GuardObjectsAfterCxbottle;
         }
     }
 
