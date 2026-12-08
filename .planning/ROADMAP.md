@@ -206,7 +206,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 92.1: Amazon and sideloaded runners** — not planned
 - [ ] **Phase 93: Download manager** — not planned
 - [x] **Phase 94: Humble Bundle and shortcuts** — 37/37 plans (32 in 18 waves + 5 gap closure 94-33..37 for CR-01, WR-04/05); completed 2026-12-08, re-verified passed 6/6, UAT item 6 passed live on signed v0.15.3 (SVC-04, SVC-05; D-01, D-02)
-- [ ] **Phase 95: Steam bridge install** — not planned
+- [ ] **Phase 95: Steam bridge install** — planned, 15 plans in 8 waves (crate, placement, launch exe, census CLI, TS deletion; no live gate, D-05)
 - [ ] **Phase 95.1: Shared-redistributable runner and per-game bridge bottle removal in Rust**
 - [ ] **Phase 95.2: Bridge install runs in Rust**
 - [ ] **Phase 95.3: Bridge update, verify and uninstall in Rust, final deletion and live gate**
@@ -1799,10 +1799,24 @@ Plans:
   3. `pnpm bridge-census` runs on the new CLI
   4. The TS shim-generation, placement and import-scan modules are deleted; files that 96/97 still import shrink to those exports behind thin `rustInvoke` shims with `deletedBy` 96 or 97
 
-**Plans:** 0 plans
+**Plans:** 15 plans in 8 waves
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 95 to break down)
+- [ ] 95-01-PLAN.md — Tracer: `gamelib-steambridge` and `-cli`, the `.bridge` verdict schema moved out of steamlaunch (A1), `steambridge_resolve_launch_exe` end to end from a TS shim, three-OS CI
+- [ ] 95-02-PLAN.md — The TS golden recorder on a fake HOME, bridge fixture trees, the tree manifest and the redaction gate
+- [ ] 95-03-PLAN.md — `gamelib-scan` gains the interface-version and managed (Mono) readers, replayed from TS vectors
+- [ ] 95-04-PLAN.md — The Phase 95 port-complete gate and crate source rules; the 29 `deletedBy: 95` rows rescheduled (D-05, D-06)
+- [ ] 95-05-PLAN.md — Goldens recorded from TS: walk, originals, coverage
+- [ ] 95-06-PLAN.md — Goldens recorded from TS: place, verdict (dual-writer included), launch_exe
+- [ ] 95-07-PLAN.md — Coverage in Rust, the shim tables moved into the bridge crate, loader and gate tags, scan and PICS ports; win64 route todo folded in
+- [ ] 95-08-PLAN.md — The import walks and original-file rules in Rust
+- [ ] 95-09-PLAN.md — Launch-exe resolution (all arms), the `.bridge` sub-record write and the backfill in Rust
+- [ ] 95-10-PLAN.md — Shim placement and the DRM stamp in Rust; `steambridge_place_shim` with its TS shim
+- [ ] 95-11-PLAN.md — The launch-target backfill runs inside the Rust Refresh (todo folded in); the TS shim drops it
+- [ ] 95-12-PLAN.md — `pnpm bridge-census` on the new CLI, no objdump
+- [ ] 95-13-PLAN.md — Callers re-pointed at the two shims; `shimGenerate.ts`, `shimPlacement.ts` deleted; launchTarget and shimDrmWrapper shrunk
+- [ ] 95-14-PLAN.md — bridgeScan, shimOriginals and importScan shrunk; the TS coverage tables retired
+- [ ] 95-15-PLAN.md — `importParse.ts`, `interfaceVersions.ts`, `managedImports.ts` deleted; final port-complete lists; full suite
 
 ### Phase 95.1: Shared-redistributable runner and per-game bridge bottle removal in Rust (INSERTED)
 
