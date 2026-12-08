@@ -26,10 +26,11 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
-use std::io;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, OnceLock};
 
+use gamelib_scan::interface_versions::DEFAULT_MAX_BYTES;
 use gamelib_steaminstall::bridge_facts::{
     bottle_dir, bridge_bottle_name_for, find_bridge_install_bottle, sanitize_bottle_name,
 };
@@ -596,16 +597,33 @@ fn withhold(ctx: &BridgeCtx, input: WithholdInput<'_>) -> PlaceResult {
     }
 }
 
+/// The most a runner or a game's `steam_api.dll` is read whole for the runner-gap check (WR-04): the same
+/// 512 MiB cap the rest of the crate's reads use.
+const RUNNER_READ_MAX: u64 = DEFAULT_MAX_BYTES;
+
+/// Reads `path` whole, but only when it is at most `max` bytes. The cap is applied to the bytes actually read
+/// (`take(max + 1)`), not to a `metadata` length read earlier, so a file that grows between the two cannot
+/// push past it. `None` for an unreadable file and for one over the cap.
+fn read_capped(path: &Path, max: u64) -> Option<Vec<u8>> {
+    let file = fs::File::open(path).ok()?;
+    let mut bytes = Vec::new();
+    file.take(max.checked_add(1)?)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    (u64::try_from(bytes.len()).ok()? <= max).then_some(bytes)
+}
+
 /// `findRuntimeRunnerGaps` (debug undertale-shim-placed-no-hello): the `SteamAPI_*` names a 32-bit runner
 /// carries that the x86 shim cannot export, narrowed to what the game's own steam_api.dll exports (read
-/// from the original, or its `.gamelib-orig` backup when the shim is already placed). Unreadable: none.
+/// from the original, or its `.gamelib-orig` backup when the shim is already placed). Unreadable, or over
+/// [`RUNNER_READ_MAX`]: none.
 fn find_runtime_runner_gaps(
     exe: &Path,
     x86_entries: &[&RuntimeSteamApiDll],
     bottle_dir: &Path,
 ) -> Vec<String> {
     let read = || -> Option<Vec<String>> {
-        let runner_names = extract_steam_api_names(&fs::read(exe).ok()?);
+        let runner_names = extract_steam_api_names(&read_capped(exe, RUNNER_READ_MAX)?);
         if runner_names.is_empty() {
             return Some(Vec::new());
         }
@@ -621,7 +639,10 @@ fn find_runtime_runner_gaps(
             let Some(original) = original else {
                 continue;
             };
-            original_exports = Some(extract_steam_api_names(&fs::read(original).ok()?));
+            original_exports = Some(extract_steam_api_names(&read_capped(
+                &original,
+                RUNNER_READ_MAX,
+            )?));
             break;
         }
         Some(find_runner_unserved_exports(
@@ -1509,6 +1530,28 @@ fn place_imported(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_capped_read_refuses_a_file_over_the_cap_and_reads_one_at_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("runner.exe");
+        fs::write(&path, vec![b'x'; 64]).expect("write");
+        assert_eq!(read_capped(&path, 64).map(|bytes| bytes.len()), Some(64));
+        assert!(read_capped(&path, 63).is_none());
+        assert!(read_capped(&dir.path().join("missing.exe"), 64).is_none());
+    }
+
+    #[test]
+    fn a_runner_over_the_read_cap_is_unreadable_not_loaded_whole() {
+        // WR-04: `find_runtime_runner_gaps` answers "none" for an unreadable runner. A sparse file one byte
+        // over the cap proves the cap is applied (the old `fs::read` would have tried to allocate it).
+        let dir = tempfile::tempdir().expect("tempdir");
+        let exe = dir.path().join("runner.exe");
+        let file = fs::File::create(&exe).expect("create");
+        file.set_len(RUNNER_READ_MAX + 1).expect("sparse");
+        assert!(find_runtime_runner_gaps(&exe, &[], dir.path()).is_empty());
+        assert!(read_capped(&exe, RUNNER_READ_MAX).is_none());
+    }
 
     #[test]
     fn the_iso_instant_is_javascripts() {
