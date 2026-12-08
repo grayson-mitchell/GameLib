@@ -357,12 +357,24 @@ fn every_place_case_replays_through_the_rust_placement() {
         cases.len(),
         manifest.floor
     );
+    // Every recorded case is replayed: the count the manifest carries is the count compared, and there is no
+    // skip list (the DRM-stamp cases, the last to land, are replayed with the rest).
+    assert_eq!(
+        cases.len(),
+        manifest.count,
+        "the place family is {} cases, the manifest counts {}",
+        cases.len(),
+        manifest.count
+    );
     let mut problems = Vec::new();
+    let mut compared = 0;
     for case in &cases {
         problems.extend(replay(case));
+        compared += 1;
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
-    report("place", cases.len(), PLACE_FLOOR);
+    assert_eq!(compared, manifest.count);
+    report("place", compared, PLACE_FLOOR);
 }
 
 #[test]

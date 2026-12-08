@@ -390,6 +390,145 @@ mod tests {
         assert_eq!(with(Err("down".to_string())), DrmSignal::Absent);
     }
 
+    /// A scan port that records the exes whose SteamStub section it was asked for, and answers `steamstub`
+    /// only for the exes whose name is in `bound`.
+    struct ByName {
+        bound: Vec<&'static str>,
+        asked: Mutex<Vec<String>>,
+    }
+
+    impl PeScans for ByName {
+        fn steam_api_imports(&self, _: &Path, _: &str) -> Result<Value, String> {
+            Err("unscripted".to_string())
+        }
+        fn pe_imported_dlls(&self, _: &Path) -> Result<Value, String> {
+            Err("unscripted".to_string())
+        }
+        fn contained_real(&self, path: &Path, _: &Path) -> Result<Value, String> {
+            Ok(json!({ "real": path, "reason": null }))
+        }
+        fn steam_drm(&self, _: &Path) -> Result<Value, String> {
+            Err("unscripted".to_string())
+        }
+        fn steamstub_section(&self, exe: &Path) -> Result<Value, String> {
+            let name = exe.file_name().unwrap().to_string_lossy().into_owned();
+            self.asked.lock().unwrap().push(name.clone());
+            let wrapper = if self.bound.contains(&name.as_str()) {
+                "steamstub"
+            } else {
+                "none"
+            };
+            Ok(json!({ "drmWrapper": wrapper, "readError": null }))
+        }
+    }
+
+    /// An Unreal title: a stub exe beside `Engine/`, and one Shipping exe per project folder.
+    fn unreal_tree(projects: &[&str]) -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let bottle = std::fs::canonicalize(dir.path()).unwrap();
+        let game = bottle.join("drive_c").join("Game");
+        std::fs::create_dir_all(game.join("Engine")).unwrap();
+        std::fs::write(game.join("Game.exe"), b"MZ").unwrap();
+        for project in projects {
+            let win64 = game.join(project).join("Binaries").join("Win64");
+            std::fs::create_dir_all(&win64).unwrap();
+            std::fs::write(win64.join(format!("{project}-Win64-Shipping.exe")), b"MZ").unwrap();
+        }
+        let exe = game.join("Game.exe");
+        (dir, bottle, exe)
+    }
+
+    fn ctx_by_name(scans: Arc<ByName>) -> BridgeCtx {
+        BridgeCtx {
+            store: Arc::new(NoStore),
+            paths: BridgePaths {
+                user_home: PathBuf::from("/h"),
+                built_shim86: PathBuf::from("/h/a.dll"),
+                built_shim64: PathBuf::from("/h/b.dll"),
+            },
+            scans,
+            cm: Arc::new(NoCm),
+        }
+    }
+
+    #[test]
+    fn an_unreal_shipping_exe_carrying_bind_is_the_wrapper_exe_and_candidates_go_in_path_order() {
+        let (_dir, bottle, exe) = unreal_tree(&["Zed", "Alpha", "Mid"]);
+        let scans = Arc::new(ByName {
+            bound: vec!["Mid-Win64-Shipping.exe"],
+            asked: Mutex::new(Vec::new()),
+        });
+        let got = detect_launch_drm_wrapper(&ctx_by_name(scans.clone()), &bottle, &exe);
+        assert_eq!(got.drm_wrapper, Some(Wrapper::Steamstub));
+        assert_eq!(
+            got.drm_exe,
+            exe.parent()
+                .unwrap()
+                .join("Mid")
+                .join("Binaries")
+                .join("Win64")
+                .join("Mid-Win64-Shipping.exe")
+        );
+        // The launch exe first, then the Shipping exes in path order, stopping at the first `.bind`: Zed is
+        // never read.
+        assert_eq!(
+            *scans.asked.lock().unwrap(),
+            vec![
+                "Game.exe",
+                "Alpha-Win64-Shipping.exe",
+                "Mid-Win64-Shipping.exe"
+            ]
+        );
+    }
+
+    #[test]
+    fn an_unreal_title_with_no_bind_anywhere_keeps_the_launch_exe_and_reads_every_candidate() {
+        let (_dir, bottle, exe) = unreal_tree(&["Alpha", "Zed"]);
+        let scans = Arc::new(ByName {
+            bound: Vec::new(),
+            asked: Mutex::new(Vec::new()),
+        });
+        let got = detect_launch_drm_wrapper(&ctx_by_name(scans.clone()), &bottle, &exe);
+        assert_eq!(got.drm_wrapper, Some(Wrapper::None));
+        assert_eq!(got.drm_exe, exe);
+        assert_eq!(scans.asked.lock().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn a_launch_exe_with_bind_is_the_wrapper_exe_and_no_candidate_is_read() {
+        let (_dir, bottle, exe) = unreal_tree(&["Alpha"]);
+        let scans = Arc::new(ByName {
+            bound: vec!["Game.exe"],
+            asked: Mutex::new(Vec::new()),
+        });
+        let got = detect_launch_drm_wrapper(&ctx_by_name(scans.clone()), &bottle, &exe);
+        assert_eq!(got.drm_exe, exe);
+        assert_eq!(*scans.asked.lock().unwrap(), vec!["Game.exe"]);
+    }
+
+    #[test]
+    fn the_contained_real_path_of_a_game_exe_is_the_only_one_opened() {
+        let scans = fixed(
+            Ok(json!({ "real": "/real/g/Game.exe", "reason": null })),
+            Err(String::new()),
+            Err(String::new()),
+        );
+        let ctx = ctx_over(scans);
+        assert_eq!(
+            contained_game_exe_real(&ctx, Path::new("/links/g/Game.exe")),
+            Some(PathBuf::from("/real/g/Game.exe"))
+        );
+        let refused = ctx_over(fixed(
+            Ok(json!({ "real": null, "reason": "escapes" })),
+            Err(String::new()),
+            Err(String::new()),
+        ));
+        assert_eq!(
+            contained_game_exe_real(&refused, Path::new("/links/g/Game.exe")),
+            None
+        );
+    }
+
     #[test]
     fn the_words_of_a_wrapper_are_the_recorded_ones() {
         assert_eq!(Wrapper::Steamstub.as_str(), "steamstub");
