@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 95
 current_phase_name: Steam bridge install
 status: executing
-stopped_at: Completed 95-20-PLAN.md
-last_updated: "2026-12-08T10:20:48.693Z"
+stopped_at: Completed 95-22-PLAN.md
+last_updated: "2026-12-08T10:25:21.147Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 95 execution started
-state_head: 3c0f35cbd2b203652d81674baf28b34fb6afeb34
+state_head: 8ce2acf402129c8ac6fcfc6fbeeaa1a0f78a6a20
 progress:
   total_phases: 33
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 95 (Steam bridge install) — EXECUTING
-Plan: 21 of 22
+Plan: 22 of 22
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 95 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
@@ -754,6 +754,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95 P19 | 25min | 2 tasks | 9 files |
 | Phase 95 P18 | 35min | 3 tasks | 11 files |
 | Phase 95 P20 | 25min | 2 tasks | 11 files |
+| Phase 95 P22 | 20min | 3 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -2270,8 +2271,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T10:20:35.828Z
-Stopped at: Completed 95-20-PLAN.md
+Last session: 2026-12-08T10:25:07.965Z
+Stopped at: Completed 95-22-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
