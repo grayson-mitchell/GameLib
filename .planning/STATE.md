@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "91.1"
 current_phase_name: Epic sign-in, launch hooks and native channels
 status: executing
-stopped_at: Completed 91.1-10-PLAN.md
-last_updated: "2026-12-08T05:16:11.303Z"
+stopped_at: Completed 91.1-11-PLAN.md
+last_updated: "2026-12-08T06:12:24.940Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 91.1 execution started
-state_head: 5a62bf5cbde8c639f76fcdbe1e08eb1e5f7216d8
+state_head: 808cffdebbb2e0269919b9b51e47203c34f73382
 progress:
   total_phases: 30
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 91.1 (Epic sign-in, launch hooks and native channels) — EXECUTING
-Plan: 11 of 24
+Plan: 12 of 24
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 91.1 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 77%)
@@ -744,6 +744,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.1 P08 | 75min | 2 tasks | 4 files |
 | Phase 91.1 P09 | 65min | 3 tasks | 12 files |
 | Phase 91.1 P10 | 60min | 3 tasks | 19 files |
+| Phase 91.1 P11 | 135min | 3 tasks | 20 files |
 
 ## Accumulated Context
 
@@ -1785,6 +1786,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91.1]: 91.1-09: a failed auth --delete that leaves user.json is reported as legendary_logout:credentials-remain after the cleanup (deltas.json); legendary_logout takes [host]
 - [Phase 91.1]: 91.1-10: no log_sanitizer on RunOptions; the runner already redacts the value after --code, proven through the stub binary
 - [Phase 91.1]: 91.1-10: empty exchange code answers failed after one fixed log line where the TS rejected (delta legendary-login-empty-code-answers-failed)
+- [Phase 91.1]: 91.1-11: launcher steps are one LaunchSteps trait (production GamelibLaunchSteps, replay ScriptedLaunchSteps); a runner spawn failure is an error result, not a throw; handing the launch log to the run claims the owed rotation
 
 ### Pending Todos
 
@@ -2236,8 +2238,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T05:15:58.700Z
-Stopped at: Completed 91.1-10-PLAN.md
+Last session: 2026-12-08T06:12:11.422Z
+Stopped at: Completed 91.1-11-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
