@@ -23,8 +23,12 @@ use super::*;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+use gamelib_engine::config::{self as engine_config, SettingsFacts};
+use gamelib_engine::ctx::EngineCtx;
 use gamelib_launch::ctx::LaunchCtx;
-use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
+use gamelib_legendary::ctx::{
+    GameSettingsSource, GameWineSettings, LegendaryCtx, LegendaryPaths, Platform,
+};
 
 use crate::ipc_contract::{LegendaryInstallArgs, LegendaryUpdateArgs};
 
@@ -58,6 +62,45 @@ fn snap_config_home(snap: Option<OsString>, xdg_config_home: Option<OsString>) -
         .map(PathBuf::from)
 }
 
+/// The per-game settings the Linux EOS prefix lookup reads (`getGame(app).getSettings()`: `winePrefix` and
+/// `wineVersion.type`), answered by the engine crate's settings merge over the stored documents (91.1-07, D-24), so the
+/// lookup reads real settings instead of `<op>:settings-unavailable`. A read is a few small file reads through the
+/// StoreHost; nothing is cached, so a setting written a moment ago is seen.
+struct EngineGameSettings {
+    engine: Arc<EngineCtx>,
+    facts: SettingsFacts,
+}
+
+impl GameSettingsSource for EngineGameSettings {
+    fn wine_settings(&self, app_name: &str) -> Option<GameWineSettings> {
+        let settings = engine_config::game_settings(&self.engine, &self.facts, app_name);
+        Some(GameWineSettings {
+            // `winePrefix` that is not a string is none.
+            wine_prefix: settings
+                .get("winePrefix")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            // No `wineVersion` (or a null one): the TS reads `.type` of `undefined` and throws, so none.
+            proton: match settings.get("wineVersion") {
+                None | Some(Value::Null) => None,
+                Some(wine) => Some(wine.get("type").and_then(Value::as_str) == Some("proton")),
+            },
+        })
+    }
+}
+
+/// What `getFactoryDefaults()` reads from process state the engine context does not carry: `isFlatpak` (the TS
+/// `Boolean(env.FLATPAK_ID)`) and the Windows Steam fallback's base. `GAMELIB_STEAM_ROOT_DEFAULT` is left unset on
+/// purpose: `wine_settings` reads only `winePrefix` and `wineVersion`, neither of which depends on the Steam root, and
+/// discovering it here would be boot work for nothing.
+fn settings_facts(env: &dyn Fn(&str) -> Option<String>) -> SettingsFacts {
+    SettingsFacts {
+        is_flatpak: env("FLATPAK_ID").is_some_and(|value| !value.is_empty()),
+        steam_root_default: None,
+        program_files_x86: env("PROGRAMFILES(X86)"),
+    }
+}
+
 /// Builds the context from its parts. Split from [`install`] so a unit test can build one over a fake home. Nothing
 /// here spawns, connects or waits. The paths are the launch context's engine paths: `app_folder` and
 /// `<app_folder>/tools`, as `deriveLegendaryPaths` takes them.
@@ -72,7 +115,11 @@ pub(crate) fn build_ctx(
         &launch.engine.paths.tools_path,
         snap_config_home,
     );
-    LegendaryCtx::new(launch, paths, platform, snap)
+    let settings = EngineGameSettings {
+        engine: Arc::clone(&launch.engine),
+        facts: settings_facts(&|key| std::env::var(key).ok()),
+    };
+    LegendaryCtx::new(launch, paths, platform, snap).with_game_settings(Arc::new(settings))
 }
 
 /// Builds the one context and stores it. Called from `run_setup` after the launch context is installed; without one
@@ -512,6 +559,70 @@ mod tests {
         let snap = build_ctx(launch_over(&root), Platform::Linux, Some(root.join("xdg")));
         assert!(snap.snap);
         assert_eq!(snap.paths.config_dir, root.join("xdg").join("legendary"));
+    }
+
+    #[test]
+    fn legendary_dispatch_game_settings_reads_the_engine_merge() {
+        let home = FakeHome::new("legendary-shell-settings-");
+        let root = home.root().to_path_buf();
+        let ctx = bare_ctx(&home);
+        // No document for the app: the global defaults, the shared prefix under the engine's home.
+        let none = ctx.game_settings().wine_settings("no-such-app").unwrap();
+        assert_eq!(
+            none.wine_prefix.as_deref(),
+            Some(
+                root.join("home/Games/GameLib/Prefixes/shared")
+                    .to_string_lossy()
+                    .as_ref()
+            )
+        );
+        assert_eq!(none.proton, Some(false), "the default Wine is not proton");
+        // A game document with a proton `wineVersion` and a `~` prefix: both come through, `~` expanded.
+        let games = root.join("GamesConfig");
+        std::fs::create_dir_all(&games).unwrap();
+        std::fs::write(
+            games.join("proton-app.json"),
+            json!({
+                "proton-app": {
+                    "wineVersion": { "bin": "/opt/p/proton", "name": "Proton 9", "type": "proton" },
+                    "winePrefix": "~/Games/Prefixes/proton-app"
+                },
+                "version": "v2"
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let proton = ctx.game_settings().wine_settings("proton-app").unwrap();
+        assert_eq!(
+            proton.wine_prefix.as_deref(),
+            Some(
+                root.join("home/Games/Prefixes/proton-app")
+                    .to_string_lossy()
+                    .as_ref()
+            )
+        );
+        assert_eq!(proton.proton, Some(true));
+    }
+
+    #[test]
+    fn legendary_dispatch_settings_facts_follow_flatpak_and_the_program_files_base() {
+        let env = |pairs: &'static [(&'static str, &'static str)]| {
+            move |key: &str| {
+                pairs
+                    .iter()
+                    .find(|(name, _)| *name == key)
+                    .map(|(_, value)| value.to_string())
+            }
+        };
+        assert!(!settings_facts(&env(&[])).is_flatpak);
+        assert!(!settings_facts(&env(&[("FLATPAK_ID", "")])).is_flatpak);
+        let flatpak = settings_facts(&env(&[
+            ("FLATPAK_ID", "io.x.App"),
+            ("PROGRAMFILES(X86)", "C:\\PF86"),
+        ]));
+        assert!(flatpak.is_flatpak);
+        assert_eq!(flatpak.program_files_x86.as_deref(), Some("C:\\PF86"));
+        assert_eq!(flatpak.steam_root_default, None);
     }
 
     #[test]
