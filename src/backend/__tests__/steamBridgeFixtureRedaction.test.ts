@@ -15,6 +15,7 @@
  */
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs'
 import { dirname, join, relative } from 'path'
+import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import { createFakeHomeProfile } from 'backend/testUtils/fakeHomeProfile'
 import { GOLDEN_ROOT } from 'backend/testUtils/steamBridgeOracle/harness'
 
@@ -112,9 +113,21 @@ function scanTree(root: string): { files: number; offenders: string[] } {
   return { files: files.length, offenders }
 }
 
+/**
+ * The scan must read at least this many committed golden files, so an emptied or moved root cannot pass
+ * it vacuously. Every plan that commits a family raises it by that family's file count (cases plus its
+ * MANIFEST.json): 95-05 commits `walk` (36 cases).
+ */
+const GOLDEN_FILE_FLOOR = 37
+
 describe('Phase 95 steambridge golden redaction scan', () => {
   it('no committed steambridge golden names the operator or carries a real SteamID64', () => {
-    const { offenders } = scanTree(GOLDEN_ROOT)
+    const { files, offenders } = scanTree(GOLDEN_ROOT)
+    assertAtOrAboveFloor(
+      'steambridge golden files scanned',
+      files,
+      GOLDEN_FILE_FLOOR
+    )
     expect(offenders).toEqual([])
   })
 

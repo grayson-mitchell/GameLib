@@ -1,0 +1,99 @@
+{
+  "family": "walk",
+  "case": "walk--contain-sibling-prefix",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [],
+      "scanImports": {}
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "isContainedWithin",
+      "input": {
+        "name": "sibling bottle sharing the prefix",
+        "root": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000",
+        "candidate": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-10000000"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    },
+    {
+      "op": "isContainedWithin",
+      "input": {
+        "name": "a file in the sibling bottle",
+        "root": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000",
+        "candidate": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-10000000/drive_c/x"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    },
+    {
+      "op": "isContainedWithin",
+      "input": {
+        "name": "the root with a character appended",
+        "root": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000",
+        "candidate": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000x"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    },
+    {
+      "op": "isContainedWithin",
+      "input": {
+        "name": "the parent of the root",
+        "root": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000",
+        "candidate": "<HOME>/Library/Application Support/CrossOver/Bottles"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    }
+  ]
+}

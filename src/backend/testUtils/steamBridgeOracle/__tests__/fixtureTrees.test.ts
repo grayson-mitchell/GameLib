@@ -4,7 +4,13 @@
  * as GameLib shims, and the tree manifest hashes only the files the placement rules decide the bytes
  * of and tells two trees one shim byte apart.
  */
-import { existsSync, readFileSync, writeFileSync } from 'fs'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync
+} from 'fs'
 import { join } from 'path'
 import { createFakeHomeProfile } from 'backend/testUtils/fakeHomeProfile'
 import { isGameLibShimBytes } from 'backend/storeManagers/steam/bridge/shimOriginals'
@@ -160,6 +166,21 @@ describe('steam bridge oracle fixture trees', () => {
       // A byte of a file nothing decides the bytes of changes no hash (the size is the same).
       writeFileSync(join(dir, 'sub', 'a.txt'), 'b')
       expect(treeManifest(dir)).toEqual(after)
+    })
+
+    it('lists a symlink as its own entry, never as what it points at', () => {
+      const dir = build('A')
+      mkdirSync(join(dir, 'real'))
+      writeFileSync(join(dir, 'real', 'f.bin'), 'abcdef')
+      symlinkSync('real', join(dir, 'dirlink'))
+      symlinkSync(join('real', 'f.bin'), join(dir, 'filelink'))
+      const manifest = treeManifest(dir)
+      expect(manifest.filter((e) => e.link).map((e) => e.path)).toEqual([
+        'dirlink',
+        'filelink'
+      ])
+      expect(manifest.filter((e) => e.link).map((e) => e.size)).toEqual([0, 0])
+      expect(manifest.find((e) => e.path === 'real/f.bin')?.size).toBe(6)
     })
 
     it('is the same for the same tree built twice in two profiles', () => {

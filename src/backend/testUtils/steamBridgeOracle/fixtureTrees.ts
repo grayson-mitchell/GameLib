@@ -15,10 +15,10 @@
  */
 import { createHash } from 'crypto'
 import {
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
-  statSync,
   writeFileSync
 } from 'fs'
 import { dirname, isAbsolute, join, relative, sep } from 'path'
@@ -35,11 +35,16 @@ const BRIDGE_BOTTLE_PREFIX = 'GameLibSteamBridge'
 /** The GameLib shim marker `isGameLibShimBytes` reads (the native generator's `g_gamelib_shim_marker`). */
 const SHIM_MARKER = 'GameLibSteamBridgeShim/2'
 
-/** One entry of a tree manifest: a file's relative path, its size, and its sha1 when it is a shim or an original. */
+/**
+ * One entry of a tree manifest: a file's relative path, its size, and its sha1 when it is a shim or an
+ * original. A symlink is listed as `{ path, size: 0, link: true }`: its own entry, never the size of
+ * what it points at (a directory's size is the filesystem's, not the case's).
+ */
 export interface TreeManifestEntry {
   path: string
   size: number
   sha1?: string
+  link?: true
 }
 
 export interface BridgeBottleOptions {
@@ -205,10 +210,9 @@ export function treeManifest(gameDir: string): TreeManifestEntry[] {
   return files
     .map((full): TreeManifestEntry => {
       const rel = relative(gameDir, full).split(sep).join('/')
-      const entry: TreeManifestEntry = {
-        path: rel,
-        size: statSync(full).size
-      }
+      const stat = lstatSync(full)
+      if (stat.isSymbolicLink()) return { path: rel, size: 0, link: true }
+      const entry: TreeManifestEntry = { path: rel, size: stat.size }
       const name = rel.slice(rel.lastIndexOf('/') + 1)
       if (HASHED.test(name)) {
         entry.sha1 = createHash('sha1').update(readFileSync(full)).digest('hex')

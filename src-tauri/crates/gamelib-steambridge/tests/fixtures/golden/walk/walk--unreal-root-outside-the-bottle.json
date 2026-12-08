@@ -1,0 +1,52 @@
+{
+  "family": "walk",
+  "case": "walk--unreal-root-outside-the-bottle",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "outside/Engine/Binaries/ThirdParty/Steamworks/Steamv153/Win64/steam_api64.dll",
+          "text": "game original",
+          "base": "home"
+        },
+        {
+          "path": "outside/Game/Binaries/Win64/Game-Win64-Shipping.exe",
+          "text": "MZ",
+          "base": "home"
+        }
+      ],
+      "scanImports": {}
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "findUnrealLayout",
+      "input": {
+        "bottleDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000",
+        "ueRoot": "<HOME>/outside"
+      },
+      "result": {
+        "steamworksDir": null,
+        "shippingExes": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    }
+  ]
+}

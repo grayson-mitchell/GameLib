@@ -1,0 +1,533 @@
+{
+  "family": "walk",
+  "case": "walk--managed-effective-arch",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "anycpu.exe",
+          "managedPe": {
+            "machine": 332,
+            "clrFlags": 1
+          }
+        },
+        {
+          "path": "x86-required.exe",
+          "managedPe": {
+            "machine": 332,
+            "clrFlags": 131073
+          }
+        },
+        {
+          "path": "x86-preferred.exe",
+          "managedPe": {
+            "machine": 332,
+            "clrFlags": 131075
+          }
+        },
+        {
+          "path": "x64-managed.exe",
+          "managedPe": {
+            "machine": 34404,
+            "clrFlags": 1
+          }
+        },
+        {
+          "path": "native-x86.exe",
+          "importPe": {
+            "plus": false,
+            "dlls": [
+              "steam_api.dll"
+            ]
+          }
+        },
+        {
+          "path": "native-x64.exe",
+          "importPe": {
+            "plus": true,
+            "dlls": [
+              "steam_api64.dll"
+            ]
+          }
+        },
+        {
+          "path": "not-a-pe.exe",
+          "text": "plain text, not a PE"
+        },
+        {
+          "path": "truncated.exe",
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+        }
+      ],
+      "scanImports": {}
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "readFileEffectiveArch",
+      "input": {
+        "path": "anycpu.exe"
+      },
+      "result": "x64",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "anycpu.exe",
+          "size": 676
+        },
+        {
+          "path": "native-x64.exe",
+          "size": 33792
+        },
+        {
+          "path": "native-x86.exe",
+          "size": 33792
+        },
+        {
+          "path": "not-a-pe.exe",
+          "size": 20
+        },
+        {
+          "path": "truncated.exe",
+          "size": 100
+        },
+        {
+          "path": "x64-managed.exe",
+          "size": 676
+        },
+        {
+          "path": "x86-preferred.exe",
+          "size": 676
+        },
+        {
+          "path": "x86-required.exe",
+          "size": 676
+        }
+      ]
+    },
+    {
+      "op": "readFileEffectiveArch",
+      "input": {
+        "path": "x86-required.exe"
+      },
+      "result": "x86",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "anycpu.exe",
+          "size": 676
+        },
+        {
+          "path": "native-x64.exe",
+          "size": 33792
+        },
+        {
+          "path": "native-x86.exe",
+          "size": 33792
+        },
+        {
+          "path": "not-a-pe.exe",
+          "size": 20
+        },
+        {
+          "path": "truncated.exe",
+          "size": 100
+        },
+        {
+          "path": "x64-managed.exe",
+          "size": 676
+        },
+        {
+          "path": "x86-preferred.exe",
+          "size": 676
+        },
+        {
+          "path": "x86-required.exe",
+          "size": 676
+        }
+      ]
+    },
+    {
+      "op": "readFileEffectiveArch",
+      "input": {
+        "path": "x86-preferred.exe"
+      },
+      "result": "x86",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "anycpu.exe",
+          "size": 676
+        },
+        {
+          "path": "native-x64.exe",
+          "size": 33792
+        },
+        {
+          "path": "native-x86.exe",
+          "size": 33792
+        },
+        {
+          "path": "not-a-pe.exe",
+          "size": 20
+        },
+        {
+          "path": "truncated.exe",
+          "size": 100
+        },
+        {
+          "path": "x64-managed.exe",
+          "size": 676
+        },
+        {
+          "path": "x86-preferred.exe",
+          "size": 676
+        },
+        {
+          "path": "x86-required.exe",
+          "size": 676
+        }
+      ]
+    },
+    {
+      "op": "readFileEffectiveArch",
+      "input": {
+        "path": "x64-managed.exe"
+      },
+      "result": "x64",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "anycpu.exe",
+          "size": 676
+        },
+        {
+          "path": "native-x64.exe",
+          "size": 33792
+        },
+        {
+          "path": "native-x86.exe",
+          "size": 33792
+        },
+        {
+          "path": "not-a-pe.exe",
+          "size": 20
+        },
+        {
+          "path": "truncated.exe",
+          "size": 100
+        },
+        {
+          "path": "x64-managed.exe",
+          "size": 676
+        },
+        {
+          "path": "x86-preferred.exe",
+          "size": 676
+        },
+        {
+          "path": "x86-required.exe",
+          "size": 676
+        }
+      ]
+    },
+    {
+      "op": "readFileEffectiveArch",
+      "input": {
+        "path": "native-x86.exe"
+      },
+      "result": "x86",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "anycpu.exe",
+          "size": 676
+        },
+        {
+          "path": "native-x64.exe",
+          "size": 33792
+        },
+        {
+          "path": "native-x86.exe",
+          "size": 33792
+        },
+        {
+          "path": "not-a-pe.exe",
+          "size": 20
+        },
+        {
+          "path": "truncated.exe",
+          "size": 100
+        },
+        {
+          "path": "x64-managed.exe",
+          "size": 676
+        },
+        {
+          "path": "x86-preferred.exe",
+          "size": 676
+        },
+        {
+          "path": "x86-required.exe",
+          "size": 676
+        }
+      ]
+    },
+    {
+      "op": "readFileEffectiveArch",
+      "input": {
+        "path": "native-x64.exe"
+      },
+      "result": "x64",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "anycpu.exe",
+          "size": 676
+        },
+        {
+          "path": "native-x64.exe",
+          "size": 33792
+        },
+        {
+          "path": "native-x86.exe",
+          "size": 33792
+        },
+        {
+          "path": "not-a-pe.exe",
+          "size": 20
+        },
+        {
+          "path": "truncated.exe",
+          "size": 100
+        },
+        {
+          "path": "x64-managed.exe",
+          "size": 676
+        },
+        {
+          "path": "x86-preferred.exe",
+          "size": 676
+        },
+        {
+          "path": "x86-required.exe",
+          "size": 676
+        }
+      ]
+    },
+    {
+      "op": "readFileEffectiveArch",
+      "input": {
+        "path": "not-a-pe.exe"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "anycpu.exe",
+          "size": 676
+        },
+        {
+          "path": "native-x64.exe",
+          "size": 33792
+        },
+        {
+          "path": "native-x86.exe",
+          "size": 33792
+        },
+        {
+          "path": "not-a-pe.exe",
+          "size": 20
+        },
+        {
+          "path": "truncated.exe",
+          "size": 100
+        },
+        {
+          "path": "x64-managed.exe",
+          "size": 676
+        },
+        {
+          "path": "x86-preferred.exe",
+          "size": 676
+        },
+        {
+          "path": "x86-required.exe",
+          "size": 676
+        }
+      ]
+    },
+    {
+      "op": "readFileEffectiveArch",
+      "input": {
+        "path": "truncated.exe"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "anycpu.exe",
+          "size": 676
+        },
+        {
+          "path": "native-x64.exe",
+          "size": 33792
+        },
+        {
+          "path": "native-x86.exe",
+          "size": 33792
+        },
+        {
+          "path": "not-a-pe.exe",
+          "size": 20
+        },
+        {
+          "path": "truncated.exe",
+          "size": 100
+        },
+        {
+          "path": "x64-managed.exe",
+          "size": 676
+        },
+        {
+          "path": "x86-preferred.exe",
+          "size": 676
+        },
+        {
+          "path": "x86-required.exe",
+          "size": 676
+        }
+      ]
+    },
+    {
+      "op": "readFileEffectiveArch",
+      "input": {
+        "path": "missing.exe"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "anycpu.exe",
+          "size": 676
+        },
+        {
+          "path": "native-x64.exe",
+          "size": 33792
+        },
+        {
+          "path": "native-x86.exe",
+          "size": 33792
+        },
+        {
+          "path": "not-a-pe.exe",
+          "size": 20
+        },
+        {
+          "path": "truncated.exe",
+          "size": 100
+        },
+        {
+          "path": "x64-managed.exe",
+          "size": 676
+        },
+        {
+          "path": "x86-preferred.exe",
+          "size": 676
+        },
+        {
+          "path": "x86-required.exe",
+          "size": 676
+        }
+      ]
+    }
+  ]
+}

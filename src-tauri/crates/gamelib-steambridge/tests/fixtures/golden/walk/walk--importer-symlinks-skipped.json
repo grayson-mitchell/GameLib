@@ -1,0 +1,115 @@
+{
+  "family": "walk",
+  "case": "walk--importer-symlinks-skipped",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "Game.exe",
+          "text": "MZ"
+        },
+        {
+          "path": "real/Engine.dll",
+          "text": "game original"
+        },
+        {
+          "path": "dirlink",
+          "symlink": "real"
+        },
+        {
+          "path": "Linked.dll",
+          "symlink": "real/Engine.dll"
+        }
+      ],
+      "scanImports": {
+        "real/Engine.dll": {
+          "status": "ok",
+          "arch": "x64",
+          "dll": "steam_api64.dll",
+          "symbols": [
+            "SteamAPI_Init"
+          ]
+        }
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "findSteamApiImporterPes",
+      "input": {
+        "label": "1000000",
+        "root": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame",
+        "excludePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+        "priorityPaths": []
+      },
+      "result": {
+        "found": [
+          {
+            "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/real/Engine.dll",
+            "arch": "x64",
+            "symbols": [
+              "SteamAPI_Init"
+            ],
+            "delaySymbols": []
+          }
+        ],
+        "warnings": []
+      },
+      "rust": [
+        {
+          "channel": "scan_steam_api_imports",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/real/Engine.dll",
+              "appId": "1000000"
+            }
+          ],
+          "reply": {
+            "status": "ok",
+            "arch": "x64",
+            "dll": "steam_api64.dll",
+            "symbols": [
+              "SteamAPI_Init"
+            ]
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Game.exe",
+          "size": 2
+        },
+        {
+          "path": "Linked.dll",
+          "size": 0,
+          "link": true
+        },
+        {
+          "path": "dirlink",
+          "size": 0,
+          "link": true
+        },
+        {
+          "path": "real/Engine.dll",
+          "size": 13
+        }
+      ]
+    }
+  ]
+}

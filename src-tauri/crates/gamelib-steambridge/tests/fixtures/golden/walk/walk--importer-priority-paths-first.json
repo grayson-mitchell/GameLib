@@ -1,0 +1,168 @@
+{
+  "family": "walk",
+  "case": "walk--importer-priority-paths-first",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "Game.exe",
+          "text": "MZ stub"
+        },
+        {
+          "path": "Game/Binaries/Win64/Game-Win64-Shipping.exe",
+          "text": "MZ"
+        },
+        {
+          "path": "Game/Binaries/Win64/Link-Win64-Shipping.exe",
+          "symlink": "Game-Win64-Shipping.exe"
+        },
+        {
+          "path": "Plugins/Online.dll",
+          "text": "game original"
+        }
+      ],
+      "scanImports": {
+        "Game/Binaries/Win64/Game-Win64-Shipping.exe": {
+          "status": "ok",
+          "arch": "x64",
+          "dll": "steam_api64.dll",
+          "symbols": [
+            "SteamAPI_Init"
+          ]
+        },
+        "Game/Binaries/Win64/Link-Win64-Shipping.exe": {
+          "status": "ok",
+          "arch": "x64",
+          "dll": "steam_api64.dll",
+          "symbols": [
+            "SteamAPI_Init"
+          ]
+        },
+        "Game.exe": {
+          "status": "ok",
+          "arch": "x64",
+          "dll": "steam_api64.dll",
+          "symbols": [
+            "SteamAPI_Init"
+          ]
+        },
+        "Plugins/Online.dll": {
+          "status": "ok",
+          "arch": "x64",
+          "dll": "steam_api64.dll",
+          "symbols": [
+            "SteamAPI_Shutdown"
+          ]
+        }
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "findSteamApiImporterPes",
+      "input": {
+        "label": "1000000",
+        "root": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame",
+        "excludePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+        "priorityPaths": [
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game/Binaries/Win64/Game-Win64-Shipping.exe",
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game/Binaries/Win64/Link-Win64-Shipping.exe",
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Missing-Win64-Shipping.exe"
+        ]
+      },
+      "result": {
+        "found": [
+          {
+            "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game/Binaries/Win64/Game-Win64-Shipping.exe",
+            "arch": "x64",
+            "symbols": [
+              "SteamAPI_Init"
+            ],
+            "delaySymbols": []
+          },
+          {
+            "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Plugins/Online.dll",
+            "arch": "x64",
+            "symbols": [
+              "SteamAPI_Shutdown"
+            ],
+            "delaySymbols": []
+          }
+        ],
+        "warnings": []
+      },
+      "rust": [
+        {
+          "channel": "scan_steam_api_imports",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game/Binaries/Win64/Game-Win64-Shipping.exe",
+              "appId": "1000000"
+            }
+          ],
+          "reply": {
+            "status": "ok",
+            "arch": "x64",
+            "dll": "steam_api64.dll",
+            "symbols": [
+              "SteamAPI_Init"
+            ]
+          }
+        },
+        {
+          "channel": "scan_steam_api_imports",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Plugins/Online.dll",
+              "appId": "1000000"
+            }
+          ],
+          "reply": {
+            "status": "ok",
+            "arch": "x64",
+            "dll": "steam_api64.dll",
+            "symbols": [
+              "SteamAPI_Shutdown"
+            ]
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Game.exe",
+          "size": 7
+        },
+        {
+          "path": "Game/Binaries/Win64/Game-Win64-Shipping.exe",
+          "size": 2
+        },
+        {
+          "path": "Game/Binaries/Win64/Link-Win64-Shipping.exe",
+          "size": 0,
+          "link": true
+        },
+        {
+          "path": "Plugins/Online.dll",
+          "size": 13
+        }
+      ]
+    }
+  ]
+}

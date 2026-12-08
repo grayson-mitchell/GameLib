@@ -1,0 +1,87 @@
+{
+  "family": "walk",
+  "case": "walk--runtime-symlinks-skipped",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "real/steam_api64.dll",
+          "text": "game original"
+        },
+        {
+          "path": "dirlink",
+          "symlink": "real"
+        },
+        {
+          "path": "bin/steam_api.dll",
+          "symlink": "../real/steam_api64.dll"
+        },
+        {
+          "base": "home",
+          "path": "outside/steam_api.dll",
+          "text": "outside original"
+        },
+        {
+          "path": "outlink",
+          "symlink": "<HOME>/outside"
+        }
+      ],
+      "scanImports": {}
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "findRuntimeLoadedSteamApiDlls",
+      "input": {
+        "root": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame",
+        "extraRoots": []
+      },
+      "result": [
+        {
+          "name": "steam_api64.dll",
+          "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/real/steam_api64.dll",
+          "isGameLibShim": false
+        }
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "bin/steam_api.dll",
+          "size": 0,
+          "link": true
+        },
+        {
+          "path": "dirlink",
+          "size": 0,
+          "link": true
+        },
+        {
+          "path": "outlink",
+          "size": 0,
+          "link": true
+        },
+        {
+          "path": "real/steam_api64.dll",
+          "size": 13,
+          "sha1": "2feaa9777a671f4b6c948b69ca6b97c79a6a31ea"
+        }
+      ]
+    }
+  ]
+}

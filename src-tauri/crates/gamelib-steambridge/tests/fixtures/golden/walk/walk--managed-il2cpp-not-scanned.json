@@ -1,0 +1,60 @@
+{
+  "family": "walk",
+  "case": "walk--managed-il2cpp-not-scanned",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "Game.exe",
+          "text": "MZ"
+        },
+        {
+          "path": "GameAssembly.dll",
+          "text": "MZ il2cpp"
+        }
+      ],
+      "scanImports": {}
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "scanManagedSteamApi",
+      "input": {
+        "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+        "bottleDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000",
+        "arch": "x64"
+      },
+      "result": {
+        "kind": "il2cpp",
+        "reason": "il2cpp: not scanned"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Game.exe",
+          "size": 2
+        },
+        {
+          "path": "GameAssembly.dll",
+          "size": 9
+        }
+      ]
+    }
+  ]
+}
