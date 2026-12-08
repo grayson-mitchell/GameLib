@@ -1499,6 +1499,14 @@ mod tests {
     /// A home with the bridge bottle of app 1000000, its game folder, an exe and the two built shims.
     #[cfg(unix)]
     fn placement_fixture() -> (tempfile::TempDir, BridgeCtx, PathBuf, PathBuf) {
+        placement_fixture_with(std::sync::Arc::new(X86Importer))
+    }
+
+    /// [`placement_fixture`] with its own scan port.
+    #[cfg(unix)]
+    fn placement_fixture_with(
+        scans: std::sync::Arc<dyn crate::ports::PeScans>,
+    ) -> (tempfile::TempDir, BridgeCtx, PathBuf, PathBuf) {
         let dir = tempfile::tempdir().unwrap();
         let home = fs::canonicalize(dir.path()).unwrap();
         let game = bottle_dir(&home, "GameLibSteamBridge-1000000")
@@ -1526,7 +1534,7 @@ mod tests {
                 built_shim86: built.join("steam_api.dll"),
                 built_shim64: built.join("steam_api64.dll"),
             },
-            scans: std::sync::Arc::new(X86Importer),
+            scans,
             cm: std::sync::Arc::new(crate::ports::test_support::NoCm),
         };
         (dir, ctx, game, exe)
@@ -1661,6 +1669,108 @@ mod tests {
         assert_eq!(
             fs::read(outside.join("steam_api.dll")).unwrap(),
             b"someone else's dll"
+        );
+        assert!(!outside.join("steam_api.dll.gamelib-orig").exists());
+    }
+
+    /// A scan port whose exe imports nothing from `steam_api(64).dll`: the install-root walk places.
+    struct NoImports;
+
+    impl crate::ports::PeScans for NoImports {
+        fn steam_api_imports(&self, _: &Path, _: &str) -> Result<Value, String> {
+            Ok(json!({ "status": "ok", "arch": null, "dll": null, "symbols": [] }))
+        }
+        fn pe_imported_dlls(&self, path: &Path) -> Result<Value, String> {
+            X86Importer.pe_imported_dlls(path)
+        }
+        fn contained_real(&self, path: &Path, root: &Path) -> Result<Value, String> {
+            X86Importer.contained_real(path, root)
+        }
+        fn steam_drm(&self, path: &Path) -> Result<Value, String> {
+            X86Importer.steam_drm(path)
+        }
+        fn steamstub_section(&self, path: &Path) -> Result<Value, String> {
+            X86Importer.steamstub_section(path)
+        }
+    }
+
+    /// The inputs of a withhold over `targets`, every other field empty.
+    fn withhold_over<'a>(bottle: &'a Path, targets: Vec<PathBuf>) -> WithholdInput<'a> {
+        WithholdInput {
+            bottle_dir: bottle,
+            shim_targets: targets,
+            arch: ScanArch::X86,
+            required: Vec::new(),
+            stubbed_interfaces: Vec::new(),
+            all_missing: Vec::new(),
+            unservable: Vec::new(),
+            scanned_at: "t",
+            original_fingerprints: None,
+        }
+    }
+
+    /// WR-05: two placed shims, the first with a restorable backup. `second` sets up the second.
+    #[cfg(unix)]
+    fn withhold_with_a_bad_second_target(second: impl Fn(&Path, &Path)) {
+        let (dir, ctx, game, _exe) = placement_fixture();
+        let bottle = bottle_dir(&ctx.paths.user_home, "GameLibSteamBridge-1000000");
+        let (first, other) = (game.join("steam_api.dll"), game.join("steam_api64.dll"));
+        let shim = b"MZ GameLibSteamBridgeShim/2 x86";
+        fs::write(&first, shim).unwrap();
+        fs::write(
+            game.join("steam_api.dll.gamelib-orig"),
+            b"MZ the first original",
+        )
+        .unwrap();
+        second(dir.path(), &other);
+        let result = withhold(withhold_over(&bottle, vec![first.clone(), other]));
+        assert_eq!(result.status, PlaceStatus::Error, "{result:?}");
+        assert!(
+            fs::read(&first).unwrap() == shim,
+            "the first target was restored before the second failed"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_withhold_that_cannot_restore_every_target_restores_none() {
+        withhold_with_a_bad_second_target(|_, other| {
+            // A GameLib shim with no backup at all.
+            fs::write(other, b"MZ GameLibSteamBridgeShim/2 x64").unwrap();
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_withhold_with_a_symlinked_second_target_restores_none() {
+        withhold_with_a_bad_second_target(|root, other| {
+            let outside = root.join("outside.dll");
+            fs::write(&outside, b"someone else's file").unwrap();
+            std::os::unix::fs::symlink(&outside, other).unwrap();
+        });
+    }
+
+    /// CR-02 on the runtime-loaded branch: the exe's folder is a link out of the bottle, and the walk starts
+    /// at the exe's folder, so it finds the dll there. Nothing may be written outside.
+    #[cfg(unix)]
+    #[test]
+    fn a_runtime_loaded_dll_under_a_directory_symlink_out_of_the_bottle_is_refused() {
+        let (dir, ctx, game, _exe) = placement_fixture_with(std::sync::Arc::new(NoImports));
+        let outside = dir.path().join("outside-dir");
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("Game.exe"), b"MZ").unwrap();
+        fs::write(outside.join("steam_api.dll"), b"MZ game original").unwrap();
+        std::os::unix::fs::symlink(&outside, game.join("bin")).unwrap();
+        let exe = game.join("bin").join("Game.exe");
+        let result = place_shim(&ctx, &args_for(&exe));
+        assert_eq!(result.status, PlaceStatus::Error, "{result:?}");
+        assert_eq!(
+            result.error.as_deref(),
+            Some("Runtime-loaded dll path is outside the bridge bottle")
+        );
+        assert_eq!(
+            fs::read(outside.join("steam_api.dll")).unwrap(),
+            b"MZ game original"
         );
         assert!(!outside.join("steam_api.dll.gamelib-orig").exists());
     }
