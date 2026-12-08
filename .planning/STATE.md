@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "90.4"
-current_phase_name: Steam redundant-work and consistency tidy-up
-status: verifying
-stopped_at: Completed 90.4-08-PLAN.md
-last_updated: "2026-12-07T23:29:41.957Z"
+current_phase: "90.1"
+current_phase_name: Steam install, update, uninstall and the depot path (INSERTED)
+status: executing
+stopped_at: Completed 90.1-29-PLAN.md
+last_updated: "2026-12-08T04:01:57.481Z"
 last_activity: 2026-12-08
-last_activity_desc: Phase 90.4 execution started
-state_head: 3dde5996f46e29b88e7e2850c892f4b4ed50c464
+last_activity_desc: Phase 90.1 execution started
+state_head: 44c697250aa5a8f76d22497f715cf5f15cb5092c
 progress:
-  total_phases: 28
+  total_phases: 29
   completed_phases: 23
-  total_plans: 457
+  total_plans: 489
   completed_plans: 531
-  percent: 82
+  percent: 79
 ---
 
 # Project State
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-29)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 90.4 — Steam redundant-work and consistency tidy-up
+**Current focus:** Phase 90.1 — Steam install, update, uninstall and the depot path (INSERTED)
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,11 +76,11 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 ## Current Position
 
-Phase: 90.4 (Steam redundant-work and consistency tidy-up) — EXECUTING
-Plan: 8 of 8
-Status: Phase complete — ready for verification
-Last activity: 2026-12-08 — Completed quick task 261208-h2x: gamelib-legendary-cli starts online by default (--offline flag), logs on stderr
-Progress: [███████████████████░] 334/344 plans ([████████░░] 82%)
+Phase: 90.1 (Steam install, update, uninstall and the depot path (INSERTED)) — EXECUTING
+Plan: 2 of 29
+Status: Ready to execute
+Last activity: 2026-12-08 — Phase 90.1 execution started
+Progress: [███████████████████░] 334/344 plans ([████████░░] 79%)
 
 ## Native-Install Arc Phase Map (21–25)
 
@@ -734,6 +734,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.4 P06 | 5min | 2 tasks | 1 files |
 | Phase 90.4 P07 | 6 min | 3 tasks | 1 files |
 | Phase 90.4 P08 | 75 min | 3 tasks | 2 files |
+| Phase 90.1 P29 | 10 min | 3 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -1761,6 +1762,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.4]: 90.4-06: item 9 ruled option-a by the operator on 2026-12-08 - the metadata syncing indicator keeps meaning network work in flight; todo closed, no code
 - [Phase 90.4]: Item 14a (resume-verify lease) ruled option-c 2026-12-08: close the todo, no code; a startup resume continues a user-started install, user-install stays the lease reason, session reason vocabulary stays eight words
 - [Phase 90.4]: Item 14b: option-a (operator, 2026-12-08): the plan-build retry's between-attempt acquire is the reconnect wait; todo closed, no code
+- [Phase 90.1]: 90.1-29: the steamInstallProgress contract has one golden line (sidecar_frame/steamInstallProgress.json), asserted by value-equality in Rust and written verbatim to the real sidecar transport in jest
 
 ### Pending Todos
 
@@ -2213,8 +2215,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-07T21:59:09.229Z
-Stopped at: Completed 90.4-08-PLAN.md
+Last session: 2026-12-08T04:01:56.787Z
+Stopped at: Completed 90.1-29-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
