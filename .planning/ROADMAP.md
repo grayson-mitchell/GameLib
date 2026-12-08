@@ -1836,7 +1836,7 @@ Plans:
   3. Per-game bridge bottle removal runs in Rust behind the removal guard (D-02) and never touches a sibling bottle or follows a link
   4. The TS shared-redist modules and their schedule rows are deleted
 
-**Plans:** 20/21 plans executed in 13 waves
+**Plans:** 21/21 plans executed in 13 waves
 
 Plans:
 **Wave 1**
@@ -1884,7 +1884,7 @@ Plans:
 - [x] 95.1-20-PLAN.md — Retire `steaminstall_shared_redist`, pinned in RETIRED_CHANNELS
 
 **Wave 13** *(blocked on Wave 12 completion)*
-- [ ] 95.1-21-PLAN.md — Retire `store_version_gate` and `store_backup_file`; phase gate
+- [x] 95.1-21-PLAN.md — Retire `store_version_gate` and `store_backup_file`; phase gate
 
 ### Phase 95.2: Bridge install runs in Rust (INSERTED)
 

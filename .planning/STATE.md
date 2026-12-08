@@ -4,12 +4,12 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: "95.1"
 current_phase_name: Shared-redistributable runner and per-game bridge bottle removal in Rust
-status: executing
-stopped_at: Completed 95.1-20-PLAN.md
-last_updated: "2026-12-08T23:25:26.493Z"
+status: verifying
+stopped_at: Completed 95.1-21-PLAN.md
+last_updated: "2026-12-08T23:35:43.320Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.1 execution started
-state_head: fce1e932dc1d0db0fc48d55a571efef1cb6cb653
+state_head: 2cff9aa5a98fa16a60b043888fa7d001f3dff9b7
 progress:
   total_phases: 33
   completed_phases: 24
@@ -78,7 +78,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 Phase: 95.1 (Shared-redistributable runner and per-game bridge bottle removal in Rust) — EXECUTING
 Plan: 21 of 21
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-09 — Phase 95.1 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
 
@@ -776,6 +776,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.1 P18 | 25min | 2 tasks | 14 files |
 | Phase 95.1 P19 | 20min | 2 tasks | 14 files |
 | Phase 95.1 P20 | 25min | 2 tasks | 12 files |
+| Phase 95.1 P21 | 20min | 2 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -1865,6 +1866,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.1]: 95.1-17: installBridgeSharedRedists never rejects; wineserverBinDir sent only for a registered DRM runner
 - [Phase 95.1]: 95.1-18: the TS shared-redist runner, recorders, rig, shim and narrower are deleted; the RUST_STEAMINSTALL_SHARED_REDIST channel stays for 95.1-20
 - [Phase 95.1]: 95.1-20: steaminstall_shared_redist retired from every layer and pinned in RETIRED_CHANNELS; download_shared_redist_with stays for the in-process bridge runner
+- [Phase 95.1]: 95.1-21: only the store_version_gate and store_backup_file wire channels retired; the gamelib_store gate and backup functions stay for the in-process Rust ledger
 
 ### Pending Todos
 
@@ -2317,8 +2319,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T23:25:13.405Z
-Stopped at: Completed 95.1-20-PLAN.md
+Last session: 2026-12-08T23:35:30.410Z
+Stopped at: Completed 95.1-21-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
