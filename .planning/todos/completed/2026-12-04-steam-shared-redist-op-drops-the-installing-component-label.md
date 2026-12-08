@@ -25,3 +25,7 @@ Not a D-18 quirk of the TS. It is a gap in the wiring that only the op's caller 
 When the caller moves onto the op, either send the label as a `Frontend::bus` event that the sidecar listens for (the
 `steamInstallProgress` frame shape, with a shell-only event name), or emit the renderer status from Rust directly if the
 label is only shown in the UI. Decide which in 90.1-21 or 95, whichever moves the bottle runner's caller.
+
+## Resolution
+
+Fixed in 95.1-16. The redist runner (`gamelib-steambridge` `redist::run`) now passes a real `on_component` to the download. Each component label is sent as a `gameStatusUpdate` `redist` frame with the label as `context`, through `frontend.emit` and `frontend.bus`, the same shape the per-entry frames use. That is the todo's second option: emit the renderer status from Rust directly. The `steaminstall_shared_redist` rustInvoke arm still passes its no-op, which is right: the bridge runner is the caller that shows the status line now, and it calls `download_shared_redist_with` in process. Held by `a_download_component_label_is_sent_as_a_redist_status_frame` in `redist/run.rs`.

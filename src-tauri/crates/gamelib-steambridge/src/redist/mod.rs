@@ -257,6 +257,17 @@ fn single_flight(app_id: &str, allow_logon: bool, pass: impl FnOnce() -> Answer)
     }
 }
 
+/// How many callers joined the pass in flight for `app_id`, `None` when nothing is in flight. A test that
+/// replays a join waits on it (the golden replay of `joinedFirstCall` steps); it carries no wire meaning.
+#[doc(hidden)]
+pub fn flight_joiners(app_id: &str) -> Option<usize> {
+    FLIGHTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(app_id)
+        .map(|f| f.joined.load(Ordering::SeqCst))
+}
+
 /// Tests that install or empty the process-wide slot take turns on this.
 #[cfg(test)]
 pub(crate) static SLOT_TURN: Mutex<()> = Mutex::new(());
@@ -1154,11 +1165,7 @@ mod tests {
 
     /// The joiners the flight of `app_id` has counted, `None` when nothing is in flight.
     fn joined(app_id: &str) -> Option<usize> {
-        FLIGHTS
-            .lock()
-            .unwrap()
-            .get(app_id)
-            .map(|f| f.joined.load(Ordering::SeqCst))
+        flight_joiners(app_id)
     }
 
     fn wait_until(mut done: impl FnMut() -> bool) {

@@ -581,6 +581,7 @@ pub fn run_pass(
         window_prior: None,
         mono_checked: false,
         stop: false,
+        step_cancelled: false,
         timed_out: false,
         any_failed: false,
         installed: Vec::new(),
@@ -672,6 +673,8 @@ struct Pass<'a> {
     mono_checked: bool,
     /// No further entry runs: a cancel, an abort between entries or an installer timeout.
     stop: bool,
+    /// A wine step answered that the run was cancelled: the pass answers `cancelled` whoever cancelled it.
+    step_cancelled: bool,
     /// An installer hit its bound this pass.
     timed_out: bool,
     any_failed: bool,
@@ -688,7 +691,7 @@ impl Pass<'_> {
 
     /// Whether the run was cancelled: by its own token (the user's cancel) or by the app quitting.
     fn cancelled(&self) -> bool {
-        run_cancelled(self.ctx, self.cancel)
+        self.step_cancelled || run_cancelled(self.ctx, self.cancel)
     }
 
     /// One bounded wine step in the game's bottle.
@@ -982,6 +985,7 @@ impl Pass<'_> {
             let q = self.wine(parts, REG_TIMEOUT);
             if q.cancelled {
                 self.stop = true;
+                self.step_cancelled = true;
                 return;
             }
             if nothing_ran(&q) {
@@ -1044,6 +1048,7 @@ impl Pass<'_> {
             let r = self.wine(parts, REDIST_PROCESS_TIMEOUT);
             if r.cancelled {
                 self.stop = true;
+                self.step_cancelled = true;
                 return;
             }
             if r.timed_out {
@@ -1399,6 +1404,7 @@ mod tests {
             window_prior: None,
             mono_checked: false,
             stop: false,
+            step_cancelled: false,
             timed_out: false,
             any_failed: false,
             installed: Vec::new(),
@@ -1411,6 +1417,245 @@ mod tests {
         assert!(pass.window_prior.is_none(), "no window is held");
         assert!(pass.ledger.display_driver.is_none(), "no marker is kept");
         assert!(!bottle.join(super::super::ledger::LEDGER_FILE).exists());
+    }
+
+    // ---- cancel and quit (95.1-16) ----
+
+    /// Records every wine step: `reg <verb>` for a registry step, `installer` for anything else. A `reg query`
+    /// answers "no such value", every other step as done. The first installer answers that the run was
+    /// cancelled; when `quit` is set it cancels the app's shutdown token first, as a quit during the installer.
+    struct Script {
+        calls: Mutex<Vec<String>>,
+        quit: Option<Shutdown>,
+    }
+
+    impl WineRunner for Script {
+        fn run(&self, command: &Value, _: Duration, _: &CancelToken) -> WineOutcome {
+            let parts: Vec<&str> = command["commandParts"]
+                .as_array()
+                .expect("parts")
+                .iter()
+                .filter_map(Value::as_str)
+                .collect();
+            if parts[0] == "reg" {
+                self.calls.lock().unwrap().push(format!("reg {}", parts[1]));
+                return WineOutcome {
+                    code: Some(if parts[1] == "query" { 1 } else { 0 }),
+                    ..WineOutcome::default()
+                };
+            }
+            self.calls.lock().unwrap().push("installer".to_string());
+            if let Some(quit) = &self.quit {
+                quit.token().cancel();
+            }
+            WineOutcome {
+                cancelled: true,
+                ..WineOutcome::default()
+            }
+        }
+    }
+
+    /// Answers the session end and records the engine ops it was asked.
+    struct SessionEngine(Mutex<Vec<String>>);
+
+    impl BridgeEngine for SessionEngine {
+        fn op(&self, op: &str, _: Value) -> Result<Value, String> {
+            self.0.lock().unwrap().push(op.to_string());
+            match op {
+                "engine_cx_resolve_bin_dir" => Ok(json!("/cx/bin")),
+                "engine_bottle_kill_wineserver" => Ok(json!(true)),
+                _ => Ok(Value::Null),
+            }
+        }
+    }
+
+    /// One vcredist depot with two entries, so a stop after the first shows the second never ran.
+    struct TwoEntries;
+
+    impl RedistDownload for TwoEntries {
+        fn download(&self, _: &Value, _: &CancelToken, _: &dyn Fn(&str)) -> Result<Value, String> {
+            let entry = |name: &str| {
+                json!({
+                    "name": name,
+                    "hasRunKey": null,
+                    "minimumHasRunValue": 1,
+                    "processes": [{
+                        "process": format!("%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\{name}.exe"),
+                        "command": "/quiet"
+                    }],
+                    "requirementOs": null
+                })
+            };
+            Ok(json!({
+                "status": "ok",
+                "depots": [{
+                    "depotId": "228983",
+                    "gid": "gid-228983",
+                    "kind": "vcredist",
+                    "label": "vcredist 2010",
+                    "installDirHost": "/cache/steamapps/common/Steamworks Shared",
+                    "entries": [entry("x86"), entry("x64")]
+                }],
+                "failed": [],
+                "skipped": []
+            }))
+        }
+    }
+
+    /// A pass over a fresh bottle: the wine script, the engine and the shutdown it quits through.
+    fn cancelled_pass(quit: bool) -> (PassOutcome, Vec<String>, Vec<String>, Ledger) {
+        let home = tempfile::tempdir().expect("a profile");
+        let bottle = home.path().join("bottle");
+        fs::create_dir(&bottle).expect("a bottle folder");
+        let shutdown = Shutdown::new();
+        let wine = Arc::new(Script {
+            calls: Mutex::new(Vec::new()),
+            quit: quit.then(|| shutdown.clone()),
+        });
+        let engine = Arc::new(SessionEngine(Mutex::new(Vec::new())));
+        let ctx = RedistCtx {
+            wine: wine.clone(),
+            engine: engine.clone(),
+            download: Arc::new(TwoEntries),
+            opt_in: Arc::new(Nothing),
+            frontend: Arc::new(Nothing),
+            clock: Arc::new(SystemClock),
+            cache_steamapps_dir: home.path().join("cache"),
+            user_home: home.path().to_path_buf(),
+            platform: "darwin",
+            shutdown,
+        };
+        let args: RedistInstallArgs = serde_json::from_value(json!({
+            "appId": "70",
+            "bottleSettings": { "wineCrossoverBottle": "GameLibSteamBridge-70" },
+        }))
+        .expect("args");
+        let out = run_pass(&ctx, &args, &bottle, &CancelToken::new());
+        let ledger = read_ledger_noted(&bottle).0.expect("a readable ledger");
+        let calls = wine.calls.lock().unwrap().clone();
+        let ops = engine.0.lock().unwrap().clone();
+        (out, calls, ops, ledger)
+    }
+
+    /// A user cancel during an installer: the second entry never runs, the display is restored and the session
+    /// ended, the pass answers `cancelled` and never settles.
+    #[test]
+    fn a_user_cancel_during_an_installer_still_restores_the_display_and_never_settles() {
+        let (out, calls, ops, ledger) = cancelled_pass(false);
+        assert_eq!(out.status, PassStatus::Cancelled);
+        assert_eq!(
+            calls,
+            [
+                "reg query",
+                "reg add",
+                "installer",
+                // The restore: the Graphics value was absent, so it is deleted and read back.
+                "reg delete",
+                "reg query"
+            ]
+        );
+        // The window's session end, then the restore's.
+        let kills = ops
+            .iter()
+            .filter(|o| *o == "engine_bottle_kill_wineserver")
+            .count();
+        assert_eq!(kills, 2, "{ops:?}");
+        assert!(ledger.settled.is_none(), "a cancelled pass settled");
+        assert!(ledger.done.is_empty(), "nothing was installed");
+        assert!(
+            ledger.display_driver.is_none(),
+            "the restore cleared the marker"
+        );
+    }
+
+    /// An app quit during an installer: no restore and no session end, the marker stays for the next run.
+    #[test]
+    fn an_app_quit_during_an_installer_does_no_restore_and_no_session_end() {
+        let (out, calls, ops, ledger) = cancelled_pass(true);
+        assert_eq!(out.status, PassStatus::Cancelled);
+        assert_eq!(calls, ["reg query", "reg add", "installer"]);
+        // The one session end is the null display window's, before the installer; the exit path made none.
+        let kills = ops
+            .iter()
+            .filter(|o| *o == "engine_bottle_kill_wineserver")
+            .count();
+        assert_eq!(kills, 1, "{ops:?}");
+        assert!(ledger.settled.is_none(), "a cancelled pass settled");
+        assert!(
+            ledger.display_driver.is_some(),
+            "the exit path cleared the marker"
+        );
+    }
+
+    /// The download's component label reaches the renderer and the bus as a `redist` status frame.
+    #[test]
+    fn a_download_component_label_is_sent_as_a_redist_status_frame() {
+        struct Labelled;
+
+        impl RedistDownload for Labelled {
+            fn download(
+                &self,
+                _: &Value,
+                _: &CancelToken,
+                on_component: &dyn Fn(&str),
+            ) -> Result<Value, String> {
+                on_component("Visual C++ 2019");
+                Err("download-failed".to_string())
+            }
+        }
+
+        struct Frames(Mutex<Vec<(String, Value)>>);
+
+        impl Frontend for Frames {
+            fn emit(&self, channel: &str, payload: Value) {
+                self.0
+                    .lock()
+                    .unwrap()
+                    .push((format!("emit {channel}"), payload));
+            }
+            fn bus(&self, event: &str, payload: Value) {
+                self.0
+                    .lock()
+                    .unwrap()
+                    .push((format!("bus {event}"), payload));
+            }
+        }
+
+        let home = tempfile::tempdir().expect("a profile");
+        let bottle = home.path().join("bottle");
+        fs::create_dir(&bottle).expect("a bottle folder");
+        let frames = Arc::new(Frames(Mutex::new(Vec::new())));
+        let ctx = RedistCtx {
+            wine: Arc::new(Recording(Mutex::new(Vec::new()))),
+            engine: Arc::new(Nothing),
+            download: Arc::new(Labelled),
+            opt_in: Arc::new(Nothing),
+            frontend: frames.clone(),
+            clock: Arc::new(SystemClock),
+            cache_steamapps_dir: home.path().join("cache"),
+            user_home: home.path().to_path_buf(),
+            platform: "darwin",
+            shutdown: Shutdown::new(),
+        };
+        let args: RedistInstallArgs = serde_json::from_value(json!({
+            "appId": "70",
+            "bottleSettings": { "wineCrossoverBottle": "GameLibSteamBridge-70" },
+        }))
+        .expect("args");
+        run_pass(&ctx, &args, &bottle, &CancelToken::new());
+        let status = json!({
+            "appName": "70",
+            "runner": "steam",
+            "status": "redist",
+            "context": "Visual C++ 2019",
+        });
+        assert_eq!(
+            *frames.0.lock().unwrap(),
+            vec![
+                ("emit gameStatusUpdate".to_string(), status.clone()),
+                ("bus gameStatusUpdate".to_string(), status),
+            ]
+        );
     }
 
     #[test]

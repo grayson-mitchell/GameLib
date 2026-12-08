@@ -37,7 +37,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{mpsc, Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 pub mod tree;
@@ -532,6 +532,8 @@ pub struct Scripted {
     cancel_on_opt_in: AtomicBool,
     /// A recorded abort inside the pass: `(when, app id)`, fired once (see [`Scripted::abort_during`]).
     abort: Mutex<Option<(String, String)>>,
+    /// A gate the next download waits on after taking its recorded reply (see [`Scripted::hold_download`]).
+    download_gate: Mutex<Option<mpsc::Receiver<()>>>,
 }
 
 impl Scripted {
@@ -557,6 +559,7 @@ impl Scripted {
             expect_spawns: AtomicBool::new(false),
             cancel_on_opt_in: AtomicBool::new(false),
             abort: Mutex::new(None),
+            download_gate: Mutex::new(None),
         })
     }
 
@@ -676,6 +679,15 @@ impl Scripted {
                 )
             })
             .map(|w| (w.to_string(), app_id.to_string()));
+    }
+
+    /// Holds the next shared-redist download, after it has taken its recorded reply, until the returned sender
+    /// sends (or is dropped, or 30 s pass). The replay of a recorded join uses it to keep a run in flight while
+    /// a second call arrives.
+    pub fn hold_download(&self) -> mpsc::Sender<()> {
+        let (release, gate) = mpsc::channel();
+        *locked(&self.download_gate) = Some(gate);
+        release
     }
 
     /// Takes the armed abort when it is `when`'s, answering the app to cancel.
@@ -1067,6 +1079,10 @@ impl RedistDownload for Scripted {
         _on_component: &dyn Fn(&str),
     ) -> Result<Value, String> {
         let reply = self.take("steaminstall_shared_redist", vec![args.clone()]);
+        let gate = locked(&self.download_gate).take();
+        if let Some(gate) = gate {
+            let _ = gate.recv_timeout(Duration::from_secs(30));
+        }
         if let Some(app) = self.take_abort("while the download is in flight") {
             gamelib_steaminstall::ops::cancel_tracked_app(&app);
             // The TypeScript's abort listener sent `steaminstall_cancel`; the Rust's cancel is the token.
