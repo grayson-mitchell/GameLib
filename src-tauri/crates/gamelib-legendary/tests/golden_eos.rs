@@ -691,7 +691,17 @@ fn replay_case(id: &str, golden: &Value) -> Result<(), String> {
             args: vec![m["payload"].clone()],
         })
         .collect();
-    let got_frames = rig.ui.events();
+    // The library's own mirror frames (91.1-14) are Rust-only and have no TS golden: the recorded frames are the
+    // progress ones.
+    let got_frames: Vec<UiEvent> = rig
+        .ui
+        .events()
+        .into_iter()
+        .filter(|e| {
+            !matches!(e, UiEvent::SendToSidecar { channel, .. }
+                if channel == gamelib_legendary::mirror::LEGENDARY_MIRROR_FRAME_CHANNEL)
+        })
+        .collect();
     check(got_frames == want_frames, || {
         format!("sidecar frames differ.\nRust:   {got_frames:?}\ngolden: {want_frames:?}")
     })?;

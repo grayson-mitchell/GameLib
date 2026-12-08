@@ -1,7 +1,11 @@
 import { defined } from 'backend/testUtils/indexed'
-import { steamGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
+import {
+  legendaryGameInfoFixture,
+  steamGameInfoFixture
+} from 'backend/testUtils/gameInfoFixtures'
 import { channelSchemas } from 'common/types/ipc/channelSchemas'
 import {
+  legendaryLibraryChanged,
   sidecarInternalInvokeArgs,
   sidecarInternalSendArgs
 } from 'common/types/ipc/sidecarInternal'
@@ -45,6 +49,46 @@ function legendaryFrame(over: Record<string, unknown> = {}) {
       runner: 'legendary',
       status: 'installing',
       progress: legendaryProgress()
+    },
+    over
+  )
+}
+/**
+ * The top-level keys of a `legendaryLibraryChanged` frame, the same list `gamelib-legendary`'s `tests/mirror.rs` pins
+ * (`FRAME_KEYS`): a key added on one side fails the other.
+ */
+const LEGENDARY_LIBRARY_FRAME_KEYS = [
+  'rev',
+  'full',
+  'games',
+  'installed',
+  'removedGames',
+  'removedInstalled',
+  'allGames'
+]
+/** A good `legendaryLibraryChanged` frame, with `over` laid on top (an `undefined` value removes the key). */
+function libraryChangedFrame(over: Record<string, unknown> = {}) {
+  return withOver(
+    {
+      rev: 4,
+      full: false,
+      games: [legendaryGameInfoFixture()],
+      installed: [
+        {
+          appName: 'Fortnite',
+          info: {
+            app_name: 'Fortnite',
+            install_path: '/Games/Fortnite',
+            install_size: 123,
+            platform: 'Mac',
+            prereq_info: null,
+            save_path: null
+          }
+        }
+      ],
+      removedGames: ['Gone'],
+      removedInstalled: ['Gone'],
+      allGames: ['Fortnite', 'Gone']
     },
     over
   )
@@ -560,6 +604,66 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [legendaryFrame(), 1]
     ]
   },
+  // 91.1-14: one rev of Rust's Epic library state, for the sidecar's read-only mirror (the crate's `mirror.rs`)
+  legendaryLibraryChanged: {
+    valid: [
+      [libraryChangedFrame()],
+      // an incremental frame leaves `allGames` out
+      [libraryChangedFrame({ allGames: undefined })],
+      // a full frame with nothing in it (an empty library)
+      [
+        libraryChangedFrame({
+          rev: 0,
+          full: true,
+          games: [],
+          installed: [],
+          removedGames: [],
+          removedInstalled: [],
+          allGames: []
+        })
+      ],
+      // a third-party entry carries only its name and platform; a null save path is legendary's own
+      [
+        libraryChangedFrame({
+          installed: [
+            { appName: 'Tp', info: { app_name: 'Tp', platform: 'Windows' } }
+          ]
+        })
+      ]
+    ],
+    invalid: [
+      [],
+      [{}],
+      // a wrong type or a missing key on the frame
+      [libraryChangedFrame({ rev: 'x' })],
+      [libraryChangedFrame({ rev: -1 })],
+      [libraryChangedFrame({ rev: 1.5 })],
+      [libraryChangedFrame({ full: undefined })],
+      [libraryChangedFrame({ games: undefined })],
+      [libraryChangedFrame({ installed: undefined })],
+      [libraryChangedFrame({ removedGames: [1] })],
+      [libraryChangedFrame({ allGames: 'x' })],
+      // an extra key, on the frame, an entry or an installed pair
+      [libraryChangedFrame({ extra: 1 })],
+      [
+        libraryChangedFrame({
+          games: [{ ...legendaryGameInfoFixture(), extra: 1 }]
+        })
+      ],
+      [libraryChangedFrame({ games: [steamGameInfoFixture()] })],
+      [libraryChangedFrame({ installed: [{ appName: 'a', info: {}, x: 1 }] })],
+      [libraryChangedFrame({ installed: [{ appName: 'a', info: { x: 1 } }] })],
+      [
+        libraryChangedFrame({
+          installed: [{ appName: 'a', info: { install_size: '1' } }]
+        })
+      ],
+      // a bare entry where a pair is expected
+      [libraryChangedFrame({ installed: [{ app_name: 'a' }] })],
+      // a second argument
+      [libraryChangedFrame(), 1]
+    ]
+  },
   // 85-10 store_dispatch.rs send_mirror_event: one answer per sidecar store frame
   storeMirrorEvent: {
     valid: [
@@ -627,7 +731,7 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalInvokeArgs, invokeTable)
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
-  it('registers the seventeen channels with the right kind and caller', () => {
+  it('registers the eighteen channels with the right kind and caller', () => {
     const shell = [
       'health',
       'trayResolveRunner',
@@ -644,7 +748,8 @@ describe('sidecarInternal schemas', () => {
       'engineDeadlineFired',
       'runnerOutput',
       'runnerSpawned',
-      'legendaryProgress'
+      'legendaryProgress',
+      'legendaryLibraryChanged'
     ]
     for (const k of Object.keys(sidecarInternalInvokeArgs)) {
       expect(defined(channelSchemas[k], k).kind).toBe('invoke')
@@ -663,9 +768,16 @@ describe('sidecarInternal schemas', () => {
     // 2026-12-05 (90.2-25): 16 -> 15, steamAdoptionState: Rust's steamlaunch slice handles the reading in process.
     // 2026-12-08 (merge of phase 91 into main): 16 -> 17, legendaryProgress (91-19), the Rust Epic install
     // or update's progress frame.
+    // 2026-12-08 (91.1-14): 17 -> 18, legendaryLibraryChanged, the Rust Epic library's frame feed.
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(17)
+    ).toBe(18)
+  })
+
+  it('pins the legendaryLibraryChanged frame keys against the Rust crate', () => {
+    expect(Object.keys(legendaryLibraryChanged.shape).sort()).toEqual(
+      [...LEGENDARY_LIBRARY_FRAME_KEYS].sort()
+    )
   })
 })

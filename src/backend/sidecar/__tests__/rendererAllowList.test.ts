@@ -133,7 +133,9 @@ describe('renderer channel allow-list', () => {
       'runnerOutput',
       'runnerSpawned',
       // 91-19 (T-91-44): Rust to sidecar only; the renderer cannot forge an Epic install's progress.
-      'legendaryProgress'
+      'legendaryProgress',
+      // 91.1-14 (T-91.1-31): Rust to sidecar only; the renderer cannot forge an Epic library change.
+      'legendaryLibraryChanged'
     ]) {
       expect(l.has(n)).toBe(false)
     }
@@ -163,6 +165,14 @@ describe('renderer channel allow-list', () => {
       expect(allowed.has(name)).toBe(false)
       expect(preloadChannels().has(name)).toBe(false)
     }
+  })
+
+  test('legendaryLibraryChanged is a shell-originated send channel the renderer cannot reach (T-91.1-31)', () => {
+    const entry = channelSchemas['legendaryLibraryChanged']
+    expect(entry?.kind).toBe('send')
+    expect(entry?.caller).toBe('shell')
+    expect(allowed.has('legendaryLibraryChanged')).toBe(false)
+    expect(preloadChannels().has('legendaryLibraryChanged')).toBe(false)
   })
 
   test('legendaryProgress is a shell-originated send channel the renderer cannot reach (T-91-44)', () => {

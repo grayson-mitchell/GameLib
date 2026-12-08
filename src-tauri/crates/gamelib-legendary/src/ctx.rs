@@ -17,6 +17,7 @@ use gamelib_log::{Level, Prefix};
 use gamelib_store::json::Json;
 use indexmap::{IndexMap, IndexSet};
 
+use crate::mirror::MirrorShared;
 use crate::parse::progress::ProgressState;
 use crate::runner::{CallRunnerSeam, EpicStatus, LaunchEpicStatus, LegendaryRunner, SeamFuture};
 
@@ -102,6 +103,9 @@ pub struct LibraryState {
     pub library: IndexMap<String, Json>,
     /// `installedGames`: `installed.json` entries in file order, then the third-party entries.
     pub installed_games: IndexMap<String, Json>,
+    /// The owner revision: every write that changed the state moves it by one, in [`crate::mirror::commit`], the
+    /// one place a writer ends (91.1-14). The mirror's frames and the snapshot carry it.
+    pub rev: u64,
 }
 
 /// What installing an EA or Ubisoft title needs from outside: fetching the launcher's installer and running it.
@@ -220,6 +224,8 @@ pub struct LegendaryCtx {
     /// The in-memory library, shared by every clone of this context (one library per boot, like the TS
     /// runtime state). Reach it through [`LegendaryCtx::library`].
     library: Arc<Mutex<LibraryState>>,
+    /// The frame queue behind the library's writes (91.1-14), shared by every clone like the library it serves.
+    mirror: Arc<MirrorShared>,
     /// The one seam every legendary run goes through (D-17): [`CallRunnerSeam`] over the shared runner unless a
     /// test replaces it. Reach it through [`LegendaryCtx::runner`].
     runner: Arc<dyn LegendaryRunner>,
@@ -269,12 +275,14 @@ impl LegendaryCtx {
         let installer: Arc<dyn ThirdPartyInstaller> =
             Arc::new(LaunchInstaller::new(launch.clone()));
         let mover: Arc<dyn MoveSpawner> = Arc::new(LaunchMover::new(launch.clone()));
+        let library = Arc::new(Mutex::new(LibraryState::default()));
         LegendaryCtx {
             launch,
             paths,
             platform,
             snap,
-            library: Arc::new(Mutex::new(LibraryState::default())),
+            mirror: Arc::new(MirrorShared::new(library.clone())),
+            library,
             runner,
             epic,
             installer,
@@ -383,6 +391,11 @@ impl LegendaryCtx {
     /// plain maps, so a half-finished update is still a coherent library).
     pub fn library(&self) -> MutexGuard<'_, LibraryState> {
         self.library.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The mirror's frame queue (see [`crate::mirror`]).
+    pub(crate) fn mirror(&self) -> &Arc<MirrorShared> {
+        &self.mirror
     }
 
     /// A line for `gamelib.log` under the `Legendary` prefix. The text is fixed: an op name, an app name or a

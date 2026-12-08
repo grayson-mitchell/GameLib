@@ -19,6 +19,7 @@ pub mod extra;
 pub mod game;
 pub mod launch;
 pub mod library;
+pub mod mirror;
 pub mod parse;
 pub mod progress_sink;
 pub mod runner;

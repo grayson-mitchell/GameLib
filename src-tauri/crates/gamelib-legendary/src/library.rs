@@ -26,6 +26,7 @@ use gamelib_store::table::row_for_key;
 use crate::command::LegendaryCommand;
 use crate::ctx::{LegendaryCtx, LibraryState, Platform};
 use crate::disk::{self, is_truthy, member, non_nullish, opt_member, Thrown};
+use crate::mirror::{self, Change};
 use crate::runner::{run_legendary, RunError, RunOptions, SeamFuture};
 use crate::stores;
 
@@ -64,7 +65,23 @@ pub fn app_names_of(mut file_names: Vec<String>) -> Vec<String> {
 /// `refreshInstalled`: `installed_games` becomes `installed.json`'s entries followed by the third-party ones.
 pub fn refresh_installed(ctx: &LegendaryCtx) {
     let installed = disk::installed::read_installed(ctx);
-    ctx.library().installed_games = installed;
+    let mut state = ctx.library();
+    let old = std::mem::replace(&mut state.installed_games, installed);
+    let mut change = Change::default();
+    for (name, info) in &state.installed_games {
+        if old.get(name) != Some(info) {
+            change.installed.push(name.clone());
+        }
+    }
+    change.removed_installed = old
+        .keys()
+        .filter(|name| !state.installed_games.contains_key(*name))
+        .cloned()
+        .collect();
+    let old_keys: Vec<&String> = old.keys().collect();
+    let new_keys: Vec<&String> = state.installed_games.keys().collect();
+    change.full = !mirror::order_survives(&old_keys, &new_keys);
+    mirror::commit(ctx, &mut state, change);
 }
 
 /// The boot sequence `init()` runs before it schedules the Mac arch sweep: the account, then the installed set.

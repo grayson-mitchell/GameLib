@@ -14,7 +14,7 @@
  */
 import { z } from 'zod'
 
-import { steamGameInfoSchema } from './gameInfoSchema'
+import { legendaryGameInfoSchema, steamGameInfoSchema } from './gameInfoSchema'
 import { nonEmptyString } from './schemaTypes'
 
 // Phase 85 (FND-06): what the shell tells the sidecar's mirror about a Rust-owned store, in the
@@ -156,6 +156,58 @@ const steamLibraryChanged = z.strictObject({
     )
     .max(steamLibraryMax)
     .optional()
+})
+// Phase 91.1 (91.1-14, D-23): what Rust's Epic library state tells the sidecar's read-only mirror. Keep in lockstep with
+// `gamelib-legendary` `mirror.rs` (`LegendaryMirrorFrame::to_value`, `LegendarySnapshot::to_value`, `INSTALLED_INFO_KEYS`). A
+// `legendaryLibraryChanged` frame is one library `rev`: `games` are whole entries (the strict legendary GameInfo schema),
+// `installed` are `{ appName, info }` pairs (the installed map's key and its `installed.json` entry, cut to the keys legendary
+// writes), `removedGames` and `removedInstalled` are app names, and `allGames`, when present, is the whole account set
+// (always on a full frame, and whenever the set moved). `full: true` means the frame is the whole picture: the mirror replaces
+// what it holds. Every array is bounded so one frame cannot be oversized. Shell-only (T-91.1-31).
+const legendaryLibraryMax = 20000
+const legendaryLibraryRev = z
+  .number()
+  .int()
+  .nonnegative()
+  .max(Number.MAX_SAFE_INTEGER)
+const legendaryAppName = z.string().max(256)
+// The fields of `InstalledJsonMetadata` (legendary.ts); each optional because a third-party entry carries only `app_name` and
+// `platform`. `prereq_info` is legendary's own blob (null when the title has none), the one loose member, bounded.
+const legendaryInstalledInfo = z.strictObject({
+  app_name: z.string().max(256).optional(),
+  base_urls: z.array(z.string().max(4096)).max(4096).optional(),
+  can_run_offline: z.boolean().optional(),
+  egl_guid: z.string().max(4096).optional(),
+  executable: z.string().max(4096).optional(),
+  install_path: z.string().max(4096).optional(),
+  install_size: z.number().optional(),
+  install_tags: z.array(z.string().max(4096)).max(4096).optional(),
+  is_dlc: z.boolean().optional(),
+  launch_parameters: z.string().max(65536).optional(),
+  manifest_path: z.string().max(4096).optional(),
+  needs_verification: z.boolean().optional(),
+  platform: z.string().max(256).optional(),
+  prereq_info: z.looseObject({}).nullable().optional(),
+  requires_ot: z.boolean().optional(),
+  save_path: z.string().max(4096).nullable().optional(),
+  title: z.string().max(4096).optional(),
+  version: z.string().max(4096).optional()
+})
+export const legendaryLibraryChanged = z.strictObject({
+  rev: legendaryLibraryRev,
+  full: z.boolean(),
+  games: z.array(legendaryGameInfoSchema).max(legendaryLibraryMax),
+  installed: z
+    .array(
+      z.strictObject({
+        appName: z.string().max(256),
+        info: legendaryInstalledInfo
+      })
+    )
+    .max(legendaryLibraryMax),
+  removedGames: z.array(legendaryAppName).max(legendaryLibraryMax),
+  removedInstalled: z.array(z.string().max(256)).max(legendaryLibraryMax),
+  allGames: z.array(z.string().max(256)).max(legendaryLibraryMax).optional()
 })
 // Phase 89 (89-15, D-27): the one-way frame the Rust steam poll sink sends the sidecar for the state that stays TS-side
 // (the i386 recovery prompt). No ack and no reply: the owner has already applied the state, so a frame lost or dropped
@@ -446,7 +498,10 @@ export const sidecarInternalSendArgs = {
   runnerSpawned: z.tuple([runnerSpawnedFrame]),
   // Shell-originated: the Rust Epic install or update's progress (91-14 sends it, 91-20 listens, Phase 93 deletes it). Never
   // renderer-reachable.
-  legendaryProgress: z.tuple([legendaryProgressFrame])
+  legendaryProgress: z.tuple([legendaryProgressFrame]),
+  // Shell-originated (91.1-14, D-23): one rev of Rust's Epic library state, for the sidecar's read-only mirror (91.1-17 builds
+  // it, 91.2 reads it). Never renderer-reachable.
+  legendaryLibraryChanged: z.tuple([legendaryLibraryChanged])
 }
 
 /** Channels only the Rust shell invokes; the 67-19 relay allow-list excludes them. */
@@ -466,7 +521,8 @@ export const sidecarInternalCallers = {
   engineDeadlineFired: 'shell',
   runnerOutput: 'shell',
   runnerSpawned: 'shell',
-  legendaryProgress: 'shell'
+  legendaryProgress: 'shell',
+  legendaryLibraryChanged: 'shell'
 } as const
 
 /** One `runnerOutput` frame, as validated off the wire. */

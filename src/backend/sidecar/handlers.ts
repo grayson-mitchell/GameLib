@@ -96,6 +96,7 @@ import {
   registerLaunchManagerHooks,
   registerRunnerOutputListener
 } from 'backend/launchrust/runner'
+import { registerLegendaryLibraryFrameSink } from 'backend/legendaryrust/libraryFrames'
 import { registerLegendaryProgressListener } from 'backend/legendaryrust/progressFrames'
 import { registerShortcutsResolvers } from './shortcutsResolvers'
 import { registerRunnerMiscFlows } from './runnerMiscFlowRegistration'
@@ -439,6 +440,9 @@ export function registerHandlers(deps: {
   // sends `progressUpdate` to the renderer, and this emits `progressUpdate-<appName>` on the backend bus so the install stall
   // watchdog keeps re-arming. Registered once; it creates no timer or handle. Leaves with the watchdog in 93.
   registerLegendaryProgressListener(ipc, deps.services.appRuntime.events)
+  // The Rust Epic library's frame feed (91.1-14, D-23): a validating sink until 91.1-17 puts the read-only `LegendaryLibraryMirror`
+  // on it. Registered once; it creates no timer or handle.
+  registerLegendaryLibraryFrameSink(ipc)
   // Phase 94 (94-22, 86 D-24): the renderer's shortcut handles are answered by Rust; each resolver gathers the
   // game's and the settings' TypeScript-only inputs. The ctrl+q/k/j/l hotkey channel moved unchanged to the app shell
   // (D-27) and goes with the quit path in Phase 98.
