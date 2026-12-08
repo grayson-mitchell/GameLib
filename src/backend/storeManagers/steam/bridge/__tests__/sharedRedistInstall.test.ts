@@ -23,23 +23,22 @@ import {
   REDIST_FAILURE_BACKOFF_AFTER,
   REDIST_FAILURE_BACKOFF_MS,
   REDIST_PROCESS_TIMEOUT_MS,
-  REDIST_TIMEOUT_BACKOFF_AFTER
+  REDIST_TIMEOUT_BACKOFF_AFTER,
+  createSharedRedistInstaller,
+  type SharedRedistInstaller
 } from '../sharedRedistInstall'
-import { createTestBridgeRuntime } from 'backend/testUtils/testBridgeRuntime'
 import { createFakeBottleGateRust } from 'backend/testUtils/fakeBottleGateRust'
 import { yieldUntil } from 'backend/testUtils/yieldUntil'
 
 // One fresh single-flight map and tmp sequence per test (66.4-08).
-let installSteamBridgeSharedRedists: ReturnType<
-  typeof createTestBridgeRuntime
->['sharedRedist']['installSteamBridgeSharedRedists']
+let installSteamBridgeSharedRedists: SharedRedistInstaller['installSteamBridgeSharedRedists']
 // Rust's ledger gate and backup (D-17), answered from the real ledger file; a test that needs it
 // to answer otherwise replaces it (DEPS reads the current one on every call).
 let gateRust: ReturnType<typeof createFakeBottleGateRust>
 beforeEach(() => {
   gateRust = createFakeBottleGateRust()
   installSteamBridgeSharedRedists =
-    createTestBridgeRuntime().sharedRedist.installSteamBridgeSharedRedists
+    createSharedRedistInstaller().installSteamBridgeSharedRedists
 })
 import { classifySharedRedist } from '../sharedRedists'
 import type { InstallScriptEntry } from '../sharedRedists'
@@ -119,9 +118,7 @@ const DEPS = {
     }
   }
 } as unknown as Parameters<
-  ReturnType<
-    typeof createTestBridgeRuntime
-  >['sharedRedist']['installSteamBridgeSharedRedists']
+  SharedRedistInstaller['installSteamBridgeSharedRedists']
 >[0]
 /** One fresh lock table per test, as one boot's install runtime holds one. */
 let mockLocks = createSharedRedistLocks()

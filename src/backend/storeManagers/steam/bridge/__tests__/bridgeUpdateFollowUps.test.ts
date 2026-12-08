@@ -34,7 +34,9 @@ jest.mock('backend/logger', () => ({
   logError: jest.fn(),
   LogPrefix: { Steam: 'Steam' }
 }))
+// The redist shim stays real: the follow-up is observed as the one scripted `steambridge_redist_install` call.
 jest.mock('../../session/bridgeShims', () => ({
+  ...jest.requireActual('../../session/bridgeShims'),
   steambridgeResolveLaunchExe: jest.fn(),
   steambridgePlaceShim: jest.fn()
 }))
@@ -52,23 +54,21 @@ jest.mock('../drm/drmModeLaunch', () => ({
 }))
 jest.mock('../../gameInstallBridge', () => ({
   resolveInstallEngineSettings: jest.fn(),
-  // The real owner of the logon-permitted redist run, routed to this file's deps mock.
+  // The real owner of the logon-permitted redist run: one call to the real adapter.
   // A plain function, not jest.fn: resetMocks would wipe a mock implementation.
   installSharedRedistsWithLogon: (game: SteamGameHandle, settings: unknown) =>
-    game.deps.bridgeRuntime.sharedRedist.installSteamBridgeSharedRedists(
-      game.deps,
-      game.appId,
-      settings as never,
-      undefined,
-      { allowLogon: true }
-    )
+    jest
+      .requireActual('../../bridgeBottleLifecycle')
+      .installBridgeSharedRedists(game.deps, game.appId, settings, {
+        allowLogon: true
+      })
 }))
 jest.mock('../../bridgeBottleLifecycle', () => ({
+  ...jest.requireActual('../../bridgeBottleLifecycle'),
   removePerGameBridgeBottle: jest.fn()
 }))
 
 const SHIM = Buffer.from('xxGameLibSteamBridgeShim/2xx')
-const installRedists = jest.fn()
 // A follow-up step that failed must not mark the bridge failed: that is a call to the owner's bridge-failed op.
 const requestRustInvoke = jest.fn()
 
@@ -78,8 +78,11 @@ function makeGame(): SteamGameHandle {
     deps: {
       paths: { userHome: '/h' },
       requestRustInvoke,
-      bridgeRuntime: {
-        sharedRedist: { installSteamBridgeSharedRedists: installRedists }
+      steamLaunchRuntime: {
+        drmRunners: {
+          getDrmBridgeRunner: () => undefined,
+          drmRunnerBinDir: () => undefined
+        }
       }
     }
   } as unknown as SteamGameHandle
@@ -118,7 +121,11 @@ describe('runBridgeUpdateFollowUps', () => {
     ;(resolveInstallEngineSettings as jest.Mock).mockResolvedValue({
       settings: {}
     })
-    installRedists.mockResolvedValue(undefined)
+    requestRustInvoke.mockResolvedValue({
+      status: 'settled',
+      installed: [],
+      failed: []
+    })
     ;(prefetchBridgeDrmDownloads as jest.Mock).mockResolvedValue(undefined)
   })
 
@@ -164,7 +171,9 @@ describe('runBridgeUpdateFollowUps', () => {
 
   it('attempts every step when one throws and never removes the bottle', async () => {
     writeFileSync(dll, SHIM)
-    installRedists.mockRejectedValue(new Error('redist boom'))
+    ;(resolveInstallEngineSettings as jest.Mock).mockRejectedValue(
+      new Error('redist boom')
+    )
     const report = await runBridgeUpdateFollowUps(makeGame(), {
       changedPaths: [],
       fullReconcile: false,
@@ -178,6 +187,25 @@ describe('runBridgeUpdateFollowUps', () => {
       'steamlib_bridge_failed',
       expect.anything()
     )
+  })
+
+  it('runs the shared redists as one logon-permitted Rust call, and a refusal is no follow-up error', async () => {
+    writeFileSync(dll, SHIM)
+    const settings = { wineCrossoverBottle: 'B' }
+    ;(resolveInstallEngineSettings as jest.Mock).mockResolvedValue({ settings })
+    requestRustInvoke.mockRejectedValue(new Error('steambridge:bad-args'))
+    const report = await runBridgeUpdateFollowUps(makeGame(), {
+      changedPaths: [],
+      fullReconcile: false,
+      bridgeBottleName: 'B'
+    })
+    expect(requestRustInvoke).toHaveBeenCalledTimes(1)
+    expect(requestRustInvoke).toHaveBeenCalledWith(
+      'steambridge_redist_install',
+      [{ appId: '123', bottleSettings: settings, allowLogon: true }]
+    )
+    expect(report.redistRan).toBe(true)
+    expect(report.errors).toHaveLength(0)
   })
 
   it('records an error and skips the shim when no launch exe resolves', async () => {

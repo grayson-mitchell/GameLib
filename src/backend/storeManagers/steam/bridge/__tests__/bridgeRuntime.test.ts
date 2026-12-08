@@ -92,7 +92,6 @@ describe('createBridgeRuntime isolation', () => {
     })
     expect(a.runnerClone).not.toBe(b.runnerClone)
     expect(a.overlayRunnerClone).not.toBe(b.overlayRunnerClone)
-    expect(a.sharedRedist).not.toBe(b.sharedRedist)
     expect(a.signer).not.toBe(b.signer)
   })
 })
