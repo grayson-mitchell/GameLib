@@ -379,3 +379,358 @@ async fn sweep(
     }
     Ok(())
 }
+
+/// The Rust twins of `epicCookieCensus.test.ts` and `epicLogoutDomains.test.ts`: their assertions, not their mocks. The
+/// goldens (`tests/golden_logout.rs`) pin each branch against what the TS recorded; these pin the properties by name.
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+    use std::sync::{Arc, Mutex};
+
+    use gamelib_core::clock::SystemClock;
+    use gamelib_core::login_window::LoginWindow;
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
+    use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
+    use gamelib_info::http::ReqwestHttp;
+    use gamelib_knownfix::ctx::KnownFixCtx;
+    use gamelib_launch::ctx::LaunchCtx;
+    use gamelib_launch::runner::stream::LaunchLogSink;
+    use gamelib_log::{Prefix, TargetBatch};
+    use gamelib_store::host::StoreHost;
+    use gamelib_testutil::FakeHome;
+    use gamelib_wine::ctx::WineCtx;
+    use serde_json::{json, Value};
+
+    use super::*;
+    use crate::ctx::LegendaryPaths;
+    use crate::testing::RecordingLoginWindow;
+
+    #[derive(Default)]
+    struct Lines(Mutex<Vec<(Level, String)>>);
+
+    impl LaunchLogSink for Lines {
+        fn stamp(&self) -> (u64, i32) {
+            (0, 0)
+        }
+        fn submit(&self, _batches: Vec<TargetBatch>) {}
+        fn general(&self, _prefix: Prefix, level: Level, msg: &str) {
+            self.0.lock().unwrap().push((level, msg.to_string()));
+        }
+    }
+
+    struct Rig {
+        _home: FakeHome,
+        ctx: LegendaryCtx,
+        window: Arc<RecordingLoginWindow>,
+        lines: Arc<Lines>,
+    }
+
+    fn launch_ctx(root: &Path, platform: Platform, lines: Arc<Lines>) -> Arc<LaunchCtx> {
+        let (engine_platform, info_platform) = match platform {
+            Platform::Mac => (EnginePlatform::Mac, InfoPlatform::Mac),
+            Platform::Windows => (EnginePlatform::Windows, InfoPlatform::Windows),
+            Platform::Linux => (EnginePlatform::Linux, InfoPlatform::Linux),
+        };
+        let shutdown = Shutdown::new();
+        let engine = Arc::new(EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            engine_platform,
+            EnginePaths {
+                app_folder: root.to_path_buf(),
+                user_data: root.join("userData"),
+                tools_path: root.join("tools"),
+                user_home: root.join("home"),
+                temp: root.join("temp"),
+            },
+            shutdown.clone(),
+        ));
+        let knownfix = Arc::new(KnownFixCtx::new(
+            engine.clone(),
+            None,
+            "https://relay.test",
+            "1.2.3",
+        ));
+        let wine = Arc::new(WineCtx::new(engine.clone(), root.join("runtimes")));
+        let info = Arc::new(InfoCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            info_platform,
+            InfoPaths {
+                app_folder: root.to_path_buf(),
+                user_data: root.join("userData"),
+                temp: root.join("temp"),
+                public_dir: None,
+            },
+            "0.0.0".to_string(),
+            shutdown,
+            Arc::new(ReqwestHttp::new()),
+        ));
+        Arc::new(LaunchCtx::new(engine, knownfix, wine, info).with_log_sink(lines))
+    }
+
+    fn rig(platform: Platform, seam: Value) -> Rig {
+        let home = FakeHome::new("legendary-wipe-");
+        let root = home.root().to_path_buf();
+        let lines = Arc::new(Lines::default());
+        let window = Arc::new(RecordingLoginWindow::from_script(&seam));
+        let seam_window: Arc<dyn LoginWindow> = window.clone();
+        let ctx = LegendaryCtx::new(
+            launch_ctx(&root, platform, lines.clone()),
+            LegendaryPaths::derive(&root, &root.join("tools"), None),
+            platform,
+            false,
+        )
+        .with_login_window(seam_window);
+        Rig {
+            _home: home,
+            ctx,
+            window,
+            lines,
+        }
+    }
+
+    /// A healthy jar: every host holds `matched` cookies before, none after and at the verification, in a jar of 31 more.
+    fn healthy(matched: u64) -> Value {
+        let mut reads = serde_json::Map::new();
+        let mut clears = serde_json::Map::new();
+        for host in EPIC_COOKIE_HOSTS {
+            reads.insert(
+                host.to_string(),
+                json!([
+                    { "total": 31 + matched, "matched": matched },
+                    { "total": 31, "matched": 0 },
+                    { "total": 31, "matched": 0 }
+                ]),
+            );
+            clears.insert(host.to_string(), json!(matched));
+        }
+        json!({ "open": "w1", "close": true, "reads": reads, "clears": clears })
+    }
+
+    fn ops(rig: &Rig) -> Vec<(String, Option<String>)> {
+        rig.window
+            .calls()
+            .iter()
+            .map(|c| {
+                (
+                    c["op"].as_str().unwrap().to_string(),
+                    c["domain"].as_str().map(str::to_string),
+                )
+            })
+            .collect()
+    }
+
+    async fn run(rig: &Rig) -> Result<(), StepError> {
+        clear_cookies_step(&rig.ctx, &rig.ctx.launch.engine.shutdown.token()).await
+    }
+
+    #[test]
+    fn the_host_list_is_exactly_the_five_epic_apexes() {
+        assert_eq!(
+            EPIC_COOKIE_HOSTS,
+            [
+                "epicgames.com",
+                "fortnite.com",
+                "unrealengine.com",
+                "twinmotion.com",
+                "metahuman.com"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_classifier_follows_the_truth_table() {
+        assert_eq!(
+            classify_cookie_read(None, true),
+            Verdict::UnsupportedOrError
+        );
+        assert_eq!(
+            classify_cookie_read(Some(3), false),
+            Verdict::SupportedNonEmpty
+        );
+        assert_eq!(
+            classify_cookie_read(Some(0), true),
+            Verdict::SupportedButEmpty
+        );
+        assert_eq!(classify_cookie_read(Some(0), false), Verdict::Undecidable);
+    }
+
+    #[tokio::test]
+    async fn every_epic_host_is_visited_once_in_one_window_with_an_empty_name_filter() {
+        let rig = rig(Platform::Linux, healthy(2));
+        run(&rig).await.unwrap();
+        let calls = rig.window.calls();
+        // Three reads (before, after, verification) per host, one clear per host.
+        let reads: Vec<&Value> = calls
+            .iter()
+            .filter(|c| c["op"] == "cookiesForDomain")
+            .collect();
+        assert_eq!(reads.len(), 3 * EPIC_COOKIE_HOSTS.len());
+        assert!(reads.iter().all(|c| c["names"] == json!([])));
+        let cleared: Vec<&str> = calls
+            .iter()
+            .filter(|c| c["op"] == "clearCookies")
+            .map(|c| c["domain"].as_str().unwrap())
+            .collect();
+        assert_eq!(cleared, EPIC_COOKIE_HOSTS);
+        // One window for the whole sweep, closed once, and every call names it.
+        let kinds: Vec<String> = ops(&rig).into_iter().map(|(op, _)| op).collect();
+        assert_eq!(kinds.iter().filter(|op| *op == "open").count(), 1);
+        assert_eq!(kinds.iter().filter(|op| *op == "close").count(), 1);
+        assert!(calls
+            .iter()
+            .filter(|c| c["op"] != "open")
+            .all(|c| c["label"] == "w1"));
+        let open = calls.iter().find(|c| c["op"] == "open").unwrap();
+        assert_eq!(open["url"], COOKIE_HANDLE_ORIGIN);
+        assert_eq!(open["visible"], false);
+    }
+
+    #[tokio::test]
+    async fn a_host_outside_the_epic_list_is_never_cleared() {
+        let rig = rig(Platform::Linux, healthy(1));
+        run(&rig).await.unwrap();
+        for (op, domain) in ops(&rig) {
+            if let Some(domain) = domain {
+                assert!(
+                    EPIC_COOKIE_HOSTS.contains(&domain.as_str()),
+                    "{op} reached {domain}"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn on_macos_no_window_is_opened_or_closed_and_the_label_cannot_resolve() {
+        let rig = rig(Platform::Mac, healthy(1));
+        run(&rig).await.unwrap();
+        let calls = rig.window.calls();
+        assert!(calls
+            .iter()
+            .all(|c| c["op"] != "open" && c["op"] != "close"));
+        assert!(calls
+            .iter()
+            .all(|c| c["label"] == EPIC_COOKIE_CLEAR_NO_WINDOW_LABEL));
+    }
+
+    #[tokio::test]
+    async fn a_failing_census_read_is_logged_and_neither_blocks_the_clear_nor_fails_the_step() {
+        let mut seam = healthy(1);
+        seam["reads"]["fortnite.com"][0] = json!({ "rejects": "oracle: the read failed" });
+        let rig = rig(Platform::Linux, seam);
+        run(&rig).await.unwrap();
+        let cleared: Vec<(String, Option<String>)> = ops(&rig)
+            .into_iter()
+            .filter(|(op, _)| op == "clearCookies")
+            .collect();
+        assert_eq!(
+            cleared.len(),
+            EPIC_COOKIE_HOSTS.len(),
+            "every host was still cleared"
+        );
+        let lines = rig.lines.0.lock().unwrap();
+        assert!(lines.iter().any(|(level, text)| *level == Level::Warning
+            && text.starts_with(
+                "Legendary logout: fortnite.com cookie census read failed (non-fatal"
+            )));
+    }
+
+    #[tokio::test]
+    async fn a_domain_that_rejects_midway_fails_the_step_and_the_window_is_still_closed_once() {
+        let mut seam = healthy(1);
+        seam["clears"]["unrealengine.com"] = json!({ "rejects": "oracle: the clear failed" });
+        let rig = rig(Platform::Linux, seam);
+        assert_eq!(run(&rig).await, Err(StepError::Window("failed")));
+        let kinds: Vec<String> = ops(&rig).into_iter().map(|(op, _)| op).collect();
+        assert_eq!(kinds.iter().filter(|op| *op == "close").count(), 1);
+        assert!(
+            !ops(&rig).contains(&(
+                "clearCookies".to_string(),
+                Some("twinmotion.com".to_string())
+            )),
+            "the sweep went on past the failing host"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_close_failure_is_a_warning_and_never_fails_the_step() {
+        let mut seam = healthy(1);
+        seam["close"] = json!({ "rejects": "oracle: the window could not be closed" });
+        let rig = rig(Platform::Windows, seam);
+        run(&rig).await.unwrap();
+        assert!(rig.lines.0.lock().unwrap().iter().any(|(level, text)| {
+            *level == Level::Warning
+                && text.contains("cookie-clear window close failed (non-fatal)")
+        }));
+    }
+
+    #[tokio::test]
+    async fn a_host_proven_populated_whose_clear_removed_nothing_is_fatal_whatever_the_sum() {
+        let mut seam = healthy(1);
+        seam["clears"]["epicgames.com"] = json!(0);
+        let rig = rig(Platform::Linux, seam);
+        let Err(StepError::Failed(text)) = run(&rig).await else {
+            panic!("the step passed")
+        };
+        assert!(text.contains("removed nothing for epicgames.com"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn a_residual_cookie_after_the_clears_is_fatal() {
+        let mut seam = healthy(1);
+        seam["reads"]["fortnite.com"][2] = json!({ "total": 33, "matched": 2 });
+        let rig = rig(Platform::Linux, seam);
+        let Err(StepError::Failed(text)) = run(&rig).await else {
+            panic!("the step passed")
+        };
+        assert!(
+            text.contains("found 2 Epic-owned cookie(s) still present"),
+            "{text}"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_verification_is_fatal_and_never_certifies_a_clean_jar() {
+        let mut seam = healthy(1);
+        seam["reads"]["metahuman.com"][2] = json!({ "rejects": "oracle: unreadable" });
+        let rig = rig(Platform::Linux, seam);
+        let Err(StepError::Failed(text)) = run(&rig).await else {
+            panic!("the step passed")
+        };
+        assert!(
+            text.contains("could not read the cookie jar for metahuman.com"),
+            "{text}"
+        );
+        assert!(rig
+            .lines
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|(_, line)| !line.contains("Epic-owned cookie(s) remain")));
+    }
+
+    #[tokio::test]
+    async fn no_cookie_name_or_value_reaches_a_log_line() {
+        let rig = rig(Platform::Linux, healthy(3));
+        run(&rig).await.unwrap();
+        for (_, line) in rig.lines.0.lock().unwrap().iter() {
+            assert!(!line.contains("oracle-cookie") && !line.contains("fake-cookie-value"));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_genuinely_empty_jar_is_not_fatal() {
+        let rig = rig(Platform::Mac, healthy(0));
+        run(&rig).await.unwrap();
+        assert!(rig
+            .lines
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(_, line)| line.contains("already empty across all 5 Epic-owned domains")));
+    }
+}

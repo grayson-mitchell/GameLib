@@ -697,11 +697,14 @@ fn the_manifest_counts_the_case_files_and_the_floor_holds() {
     assert!(count >= CASE_FLOOR);
 }
 
+/// A named edit of a golden case.
+type Edit<'a> = (&'a str, &'a dyn Fn(&mut Value));
+
 /// Each comparison can fail: the same cases, edited, are refused.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_edited_case_fails_each_comparison() {
     let (id, golden) = cases().into_iter().find(|(id, _)| id == TRACER).unwrap();
-    let edits: [(&str, &dyn Fn(&mut Value)); 5] = [
+    let edits: [Edit; 5] = [
         ("runner abort id", &|g| {
             g["runs"][0]["runnerCalls"][0]["abortId"] = json!("other")
         }),
