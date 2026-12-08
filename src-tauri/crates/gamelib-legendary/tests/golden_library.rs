@@ -32,7 +32,9 @@ use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::runner::stream::LaunchLogSink;
 use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
 use gamelib_legendary::disk::{third_party, Thrown};
-use gamelib_legendary::testing::{golden_dir, manifest_of};
+use gamelib_legendary::testing::{
+    golden_dir, manifest_of, RunnerScriptStep, ScriptedEpicStatus, ScriptedRunner,
+};
 use gamelib_legendary::{dispatch_sync, library};
 use gamelib_log::{Level, Prefix, TargetBatch};
 use gamelib_proc::SpecProcRunner;
@@ -550,7 +552,7 @@ fn run_action(rig: &Rig, action: &Action) -> Outcome {
         Action::LaunchOptions { app } => {
             match dispatch_sync(
                 "legendary_launch_options",
-                &[json!({ "appName": app })],
+                &[json!({ "appName": app }), host()],
                 ctx,
             ) {
                 Ok(options) => Outcome::Result(Some(options)),
@@ -1353,6 +1355,28 @@ fn deltas_names_exactly_the_log_fixed_text_difference() {
 // What the goldens cannot say
 // ---------------------------------------------------------------------------------------------------------
 
+/// What the scripted runner needs to resolve a binary: the user's alternative legendary, which it never runs.
+fn with_scripted_runner(rig: &mut Rig, script: Vec<RunnerScriptStep>) -> Arc<ScriptedRunner> {
+    std::fs::write(
+        rig._home.root().join("config.json"),
+        json!({ "version": "v0", "defaultSettings": { "altLegendaryBin": "/opt/legendary/legendary" } })
+            .to_string(),
+    )
+    .unwrap();
+    let runner = ScriptedRunner::new(script, vec![]);
+    rig.ctx = rig
+        .ctx
+        .clone()
+        .with_runner(runner.clone())
+        .with_epic_status(ScriptedEpicStatus::new(false));
+    runner
+}
+
+/// The runner host the shell would append to `legendary_launch_options` (nothing of the process environment).
+fn host() -> Value {
+    json!({ "env": {}, "path": "" })
+}
+
 fn op(rig: &Rig, name: &str, args: &[Value]) -> Result<Value, String> {
     dispatch_sync(name, args, &rig.ctx)
 }
@@ -1423,6 +1447,12 @@ fn a_bad_argument_is_the_fixed_text_and_an_app_name_cannot_leave_the_metadata_fo
             vec![json!({ "appName": "a\u{0}b" })],
         ] {
             assert_eq!(op(&rig, name, &bad), want, "{bad:?}");
+            // `legendary_launch_options` also takes the runner host: the same refusals with a host present, so
+            // the app name rule itself is what answers.
+            if name == "legendary_launch_options" && bad.len() == 1 {
+                let with_host = [bad[0].clone(), host()];
+                assert_eq!(op(&rig, name, &with_host), want, "{with_host:?}");
+            }
         }
     }
     assert_eq!(
@@ -1468,7 +1498,7 @@ fn a_dlc_app_name_that_climbs_out_of_the_metadata_folder_is_not_read() {
     let options = op(
         &rig,
         "legendary_launch_options",
-        &[json!({ "appName": "LaunchBase" })],
+        &[json!({ "appName": "LaunchBase" }), host()],
     )
     .unwrap();
     assert_eq!(options, json!([]));
@@ -1481,59 +1511,69 @@ fn a_dlc_app_name_that_climbs_out_of_the_metadata_folder_is_not_read() {
     );
 }
 
+/// 91.1-13: a title with no usable cached install info asks legendary (`getInstallInfo`, as the TS
+/// `getLaunchOptions` awaits it) instead of answering the fixed `install-info-not-cached` refusal. The cached cases
+/// never run it. `golden/library_runner` pins the uncached answer against the TS.
 #[test]
-fn launch_options_need_the_cached_install_info_until_the_runner_path_lands() {
-    let rig = rig("launch-options");
+fn launch_options_ask_legendary_only_when_the_cached_install_info_is_not_usable() {
+    let mut rig = rig("launch-options");
+    let runner = with_scripted_runner(
+        &mut rig,
+        vec![RunnerScriptStep::for_subcommand("info", "info-json-Iris").repeating()],
+    );
     op(&rig, "legendary_library_init", &[]).unwrap();
     let ask = || {
         op(
             &rig,
             "legendary_launch_options",
-            &[json!({ "appName": "LaunchBase" })],
+            &[json!({ "appName": "LaunchBase" }), host()],
         )
     };
-    // No cached info: the TS would run `legendary info`, which is 91-13's.
-    assert_eq!(
-        ask(),
-        Err("legendary_launch_options:install-info-not-cached".to_string())
-    );
-    // Fresh, it answers.
-    let info = install_info(
-        json!([{ "name": "Safe Mode", "parameters": "-safe" }]),
-        json!([]),
-    );
-    let stores = apply_setup(
-        &rig,
-        &[Setup::InstallInfo {
-            app: "LaunchBase",
-            info: info.clone(),
-        }],
-    );
-    assert_eq!(
-        ask(),
-        Ok(json!([{ "name": "Safe Mode", "parameters": "-safe" }]))
-    );
-    // Seven hours old: older than the six an entry lives, so it is absent (the TS also deletes it).
+    let safe = json!([{ "name": "Safe Mode", "parameters": "-safe" }]);
+    let info = install_info(safe.clone(), json!([]));
+    let seed = |info: &Value| {
+        apply_setup(
+            &rig,
+            &[Setup::InstallInfo {
+                app: "LaunchBase",
+                info: info.clone(),
+            }],
+        )
+    };
+
+    // No cached info: legendary is asked (once) and its answer is the options (Iris has none).
+    assert_eq!(ask(), Ok(json!([])));
+    assert_eq!(runner.calls().len(), 1);
+    // The answer was cached with a manifest, so the next ask runs nothing.
+    assert_eq!(ask(), Ok(json!([])));
+    assert_eq!(runner.calls().len(), 1);
+
+    // Fresh, it answers from the cache and runs nothing.
+    let stores = seed(&info);
+    assert_eq!(ask(), Ok(safe.clone()));
+    assert_eq!(runner.calls().len(), 1);
+    // Five hours old: still fresh.
     let store = &stores[0].0;
     let now = rig.ctx.launch.engine.clock.now_ms();
     set_in(
         store,
         "__timestamp.LaunchBase",
-        Json::Str(js_date_text(now - 7 * 60 * 60 * 1_000)),
+        Json::Str(js_date_text(now - 5 * 60 * 60 * 1_000)),
     );
-    assert_eq!(
-        ask(),
-        Err("legendary_launch_options:install-info-not-cached".to_string())
-    );
-    // Five hours old: still fresh.
+    assert_eq!(ask(), Ok(safe.clone()));
+    assert_eq!(runner.calls().len(), 1);
+    // Seven hours old: older than the six an entry lives, so it is absent and legendary is asked.
     set_in(
         store,
         "__timestamp.LaunchBase",
-        Json::Str(js_date_text(now - 5 * 60 * 60 * 1_000)),
+        Json::Str(js_date_text(now - 7 * 60 * 60 * 1_000)),
     );
-    assert!(ask().is_ok());
+    assert_eq!(ask(), Ok(json!([])));
+    assert_eq!(runner.calls().len(), 2);
     // No timestamp: absent, like `CacheStore.get`.
-    store
+    let stores = seed(&info);
+    stores[0]
+        .0
         .apply(
             Op::Delete {
                 key: "__timestamp.LaunchBase".to_string(),
@@ -1541,22 +1581,35 @@ fn launch_options_need_the_cached_install_info_until_the_runner_path_lands() {
             Origin::Rust,
         )
         .unwrap();
-    assert_eq!(
-        ask(),
-        Err("legendary_launch_options:install-info-not-cached".to_string())
-    );
+    assert_eq!(ask(), Ok(json!([])));
+    assert_eq!(runner.calls().len(), 3);
     // An entry with no manifest is not usable either.
-    set_in(
-        store,
-        "__timestamp.LaunchBase",
-        Json::Str(js_date_text(now)),
-    );
     let mut bare = info;
     bare.as_object_mut().unwrap().remove("manifest");
-    set_in(store, "LaunchBase", Json::from(bare));
-    assert_eq!(
-        ask(),
-        Err("legendary_launch_options:install-info-not-cached".to_string())
+    seed(&bare);
+    assert_eq!(ask(), Ok(json!([])));
+    assert_eq!(runner.calls().len(), 4);
+    assert!(runner.misses().is_empty(), "{:?}", runner.misses());
+}
+
+/// 91.1-13: when `getInstallInfo` throws, the op answers its message (the TS `getLaunchOptions` rejects with it).
+#[test]
+fn launch_options_answer_the_thrown_message_when_the_install_info_is_unusable() {
+    let mut rig = rig("launch-options");
+    with_scripted_runner(
+        &mut rig,
+        vec![RunnerScriptStep::for_subcommand("info", "list-third-party").repeating()],
+    );
+    op(&rig, "legendary_library_init", &[]).unwrap();
+    let answer = op(
+        &rig,
+        "legendary_launch_options",
+        &[json!({ "appName": "LaunchBase" }), host()],
+    );
+    let message = answer.expect_err("a non-JSON answer is a failure");
+    assert!(
+        message.starts_with("Failed to parse install info for LaunchBase with: "),
+        "{message}"
     );
 }
 

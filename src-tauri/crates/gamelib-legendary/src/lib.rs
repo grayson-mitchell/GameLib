@@ -101,8 +101,8 @@ fn test_ops() -> &'static [&'static str] {
 
 /// Runs `op` over `args`. `Err` is only an unknown op, bad arguments, a shutdown, a wrong thread, a panic
 /// (`<op>:panic`) or an op's own failure text (`<op>:failed` where the TypeScript threw an exception of the JS
-/// engine's, `legendary_launch_options:install-info-not-cached` until the runner path reaches it, the TS thrown
-/// message of `legendary_get_install_info`, the fixed text of a run that could not start).
+/// engine's, the TS thrown message of `legendary_get_install_info` and `legendary_launch_options`, the fixed text of
+/// a run that could not start).
 pub async fn dispatch(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, String> {
     let Some(name) = OPS
         .iter()
@@ -237,21 +237,20 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
                     .collect(),
             ))
         }
-        // `getLaunchOptions(appName)` over the install info in the `legendary_install_info` store. Arguments
-        // `[{ appName }]`. Answers the launch options array (empty for a title that is not installed or is
-        // managed by a third-party launcher). A title with no cached install info answers
-        // `<op>:install-info-not-cached` until 91-13 gives it the runner path; an exception the TS let escape
-        // answers `<op>:failed`.
+        // `getLaunchOptions(appName)`: the options of the install info (`getInstallInfo`: the cached entry, else
+        // `legendary info <app> --json --platform <platform>`, 91.1-13). Arguments `[{ appName }, host]` (`host` is
+        // the runner host the shell or the CLI appends). Answers the launch options array (empty for a title that
+        // is not installed or is managed by a third-party launcher), or the thrown message of `getInstallInfo`
+        // (`Failed to parse install info for <app> with: ...`, the fixed text of a run that could not start); an
+        // exception the TS let escape answers `<op>:failed`.
         "legendary_launch_options" => {
-            let a = decode_one::<AppArgs>(op, args)?;
+            let (a, host) = decode::<(AppArgs, RunnerHost)>(op, args)?;
             if !disk::is_safe_app_name(&a.app_name) {
                 return Err(format!("{op}:bad-args"));
             }
-            match library::launch_options(ctx, &a.app_name) {
+            match library::launch_options(ctx, &host, &a.app_name).await {
                 Ok(options) => Ok(Value::Array(options.iter().map(Json::to_value).collect())),
-                Err(library::LaunchOptionsError::NotCached) => {
-                    Err(format!("{op}:install-info-not-cached"))
-                }
+                Err(library::LaunchOptionsError::InstallInfo(message)) => Err(message),
                 Err(library::LaunchOptionsError::Thrown) => Err(format!("{op}:failed")),
             }
         }

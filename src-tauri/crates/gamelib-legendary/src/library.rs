@@ -417,20 +417,24 @@ pub fn cached_install_info(ctx: &LegendaryCtx, app_name: &str) -> Option<Json> {
 }
 
 /// Why `launch_options` has no answer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LaunchOptionsError {
-    /// There is no cached install info (with a manifest) for the title, so the TS would run `legendary info`.
-    /// That runner path belongs to 91-13; until then the op says so.
-    NotCached,
+    /// `getInstallInfo` threw (legendary's answer was not usable after the retries, or the run could not start):
+    /// the TS thrown message, as `get_install_info` words it.
+    InstallInfo(String),
     /// A JavaScript exception the TS let escape.
     Thrown,
 }
 
-/// `getLaunchOptions(appName)` over the cached install info: the options of the game, then one per DLC that is
-/// itself launchable (an installed DLC with an executable) or adds command-line parameters
-/// (`AdditionalCommandLine` of its metadata). A title that is not installed, or is managed by a third-party
-/// launcher, has none.
-pub fn launch_options(ctx: &LegendaryCtx, app_name: &str) -> Result<Vec<Json>, LaunchOptionsError> {
+/// `getLaunchOptions(appName)`: the options of the game (from `getInstallInfo`, which runs `legendary info` when
+/// the cache has no usable entry), then one per DLC that is itself launchable (an installed DLC with an
+/// executable) or adds command-line parameters (`AdditionalCommandLine` of its metadata). A title that is not
+/// installed, or is managed by a third-party launcher, has none.
+pub async fn launch_options(
+    ctx: &LegendaryCtx,
+    host: &RunnerHost,
+    app_name: &str,
+) -> Result<Vec<Json>, LaunchOptionsError> {
     let info = game_info(ctx, app_name, false).map_err(|_| LaunchOptionsError::Thrown)?;
     let install_platform = info
         .as_ref()
@@ -441,12 +445,16 @@ pub fn launch_options(ctx: &LegendaryCtx, app_name: &str) -> Result<Vec<Json>, L
     if !is_truthy(install_platform.as_ref()) || managed {
         return Ok(Vec::new());
     }
+    drop(info);
 
-    // `getInstallInfo`, cached branch.
-    let install_info = cached_install_info(ctx, app_name)
-        .filter(|cache| is_truthy(opt_member(Some(cache), "manifest")))
-        .ok_or(LaunchOptionsError::NotCached)?;
-    ctx.log(Level::Debug, "Using cached install info");
+    // `await this.getInstallInfo(appName, installPlatform)`: the cached branch, else `legendary info`.
+    // (`install.platform` is a platform name; any other truthy value is not one `legendary info` can be asked about.)
+    let Some(Json::Str(platform_text)) = install_platform else {
+        return Err(LaunchOptionsError::Thrown);
+    };
+    let install_info = get_install_info(ctx, host, app_name, &platform_text, None)
+        .await
+        .map_err(LaunchOptionsError::InstallInfo)?;
 
     let thrown = |_: Thrown| LaunchOptionsError::Thrown;
     let game = member(Some(&install_info), "game").map_err(thrown)?;

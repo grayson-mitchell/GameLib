@@ -1,6 +1,6 @@
-//! The Rust replay of `golden/library_runner` (91-08 recorded 34 cases from the real `LegendaryLibraryManager` over
+//! The Rust replay of `golden/library_runner` (91-08 recorded 34 cases (91.1-06 added a 35th) from the real `LegendaryLibraryManager` over
 //! a scripted runner and seeded legendary config trees, D-13): the reads that run legendary, `refresh`,
-//! `getInstallInfo` and `listUpdateableGames`.
+//! `getInstallInfo`, `listUpdateableGames` and (91.1-13) the uncached `getLaunchOptions`.
 //!
 //! A case names a seed, `golden/library_runner/seed/<seed>/`, a synthetic config tree. The replay copies it under a
 //! disposable profile and builds a context over it with a `ScriptedRunner` (91-13's port of the TS scripted runner:
@@ -35,8 +35,8 @@ use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
 use gamelib_legendary::dispatch_sync;
 use gamelib_legendary::stores;
 use gamelib_legendary::testing::{
-    golden_dir, load_transcript_named, manifest_of, state_snapshot, Fragmentation,
-    RunnerScriptStep, ScriptedEpicStatus, ScriptedRunner,
+    golden_dir, load_transcript_named, manifest_of, state_snapshot, Chunk, Fragmentation, Pipe,
+    RunnerScriptStep, ScriptedEpicStatus, ScriptedRunner, Transcript,
 };
 use gamelib_log::{Level, Prefix, TargetBatch};
 use gamelib_store::host::StoreHost;
@@ -47,9 +47,9 @@ use serde_json::{json, Value};
 
 const SLICE: &str = "library_runner";
 /// The cases the committed `MANIFEST.json` counts: the ones replayed here and the ones 91-15 replays.
-const MANIFEST_COUNT: usize = 34;
+const MANIFEST_COUNT: usize = 35;
 /// The cases this file replays.
-const REPLAYED_FLOOR: usize = 30;
+const REPLAYED_FLOOR: usize = 31;
 /// The cases of `changeGameInstallPath`, replayed with the flows (91-15).
 const DEFERRED_PREFIX: &str = "library_runner--changegameinstallpath--";
 const DEFERRED_COUNT: usize = 4;
@@ -220,6 +220,35 @@ fn plan(seed: &'static str, script: Vec<RunnerScriptStep>, epic_offline: Option<
     }
 }
 
+/// `infoWithLaunchOptions` of `libraryRunner.oracle.test.ts`: the Iris `info --json` answer with the ARK answer's
+/// `game.launch_options` in its place.
+fn info_with_launch_options(case_id: &str) -> Transcript {
+    let mut answer = stdout_json("info-json-Iris");
+    let ark = stdout_json("info-json-aafc587fbf654758802c8e41e4fb3255");
+    let options = ark
+        .get("game")
+        .and_then(|game| game.get("launch_options"))
+        .expect("the ARK answer has launch options")
+        .clone();
+    let Json::Obj(top) = &mut answer else {
+        panic!("the Iris answer is not an object")
+    };
+    let Some(Json::Obj(game)) = top.get_mut("game") else {
+        panic!("the Iris answer has no game")
+    };
+    game.insert_js("launch_options", options);
+    let mut text = String::from_utf8(json::to_compact_bytes(&answer)).unwrap();
+    text.push('\n');
+    Transcript {
+        case_id: case_id.to_string(),
+        chunks: vec![Chunk {
+            pipe: Pipe::Stdout,
+            text,
+        }],
+        meta: json!({ "source": "synthetic", "exit": { "code": 0, "signal": null } }),
+    }
+}
+
 /// `libraryRunner.oracle.test.ts`'s CASES, the options each was given.
 fn plan_of(id: &str) -> Plan {
     let Some(rest) = id.strip_prefix("library_runner--") else {
@@ -363,6 +392,14 @@ fn plan_of(id: &str) -> Plan {
                 .held_after_first_piece()],
             Some(false),
         ),
+        // A synthetic answer (the oracle labels it so): the real Iris `info` answer with the real ARK
+        // `launch_options` laid into it, delivered as the answer for `OracleNormal`.
+        ("getlaunchoptions", "uncached-runs-info") => plan(
+            "account",
+            vec![info("OracleNormal", "Mac", "info-json-Iris")
+                .with_inline(info_with_launch_options("info-with-launch-options"))],
+            Some(false),
+        ),
         other => panic!("no plan for {other:?}"),
     }
 }
@@ -385,6 +422,9 @@ enum Action {
         app: String,
         platform: String,
     },
+    LaunchOptions {
+        app: String,
+    },
 }
 
 fn parse_label(label: &str) -> Result<Action, String> {
@@ -396,6 +436,13 @@ fn parse_label(label: &str) -> Result<Action, String> {
     }
     if label == "listUpdateableGames() aborted while legendary runs" {
         return Ok(Action::ListUpdateableAborted);
+    }
+    if let Some(app) = label
+        .strip_prefix("getLaunchOptions(")
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        let app: String = serde_json::from_str(app).map_err(|e| format!("{label:?}: {e}"))?;
+        return Ok(Action::LaunchOptions { app });
     }
     let inner = label
         .strip_prefix("getInstallInfo(")
@@ -437,6 +484,15 @@ fn run_action(rig: &Rig, action: &Action) -> Outcome {
             rig.runner.abort("legendary-check-updates");
             call.join().expect("the op panicked")
         }),
+        Action::LaunchOptions { app } => {
+            // `rig.boot()` of the TS case: the library is loaded before the call.
+            dispatch_sync("legendary_library_init", &[], &rig.ctx).expect("the library boots");
+            dispatch_sync(
+                "legendary_launch_options",
+                &[json!({ "appName": app }), host()],
+                &rig.ctx,
+            )
+        }
         Action::InstallInfo { app, platform } => dispatch_sync(
             "legendary_get_install_info",
             &[
@@ -548,7 +604,7 @@ fn stdout_json(transcript: &str) -> Json {
     let text: String = load_transcript_named(transcript)
         .chunks
         .iter()
-        .filter(|c| c.pipe == gamelib_legendary::testing::Pipe::Stdout)
+        .filter(|c| c.pipe == Pipe::Stdout)
         .map(|c| c.text.as_str())
         .collect();
     json::parse(text.as_bytes()).unwrap()
@@ -560,7 +616,7 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     check(text_of(top.get("case"), "case")? == id, || {
         "the case field is not its id".to_string()
     })?;
-    const KNOWN_KEYS: [&str; 11] = [
+    const KNOWN_KEYS: [&str; 13] = [
         "case",
         "fn",
         "seed",
@@ -572,6 +628,8 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         "logs",
         "state",
         "infoRunnerCalls",
+        "synthetic",
+        "installPlatform",
     ];
     for (key, _) in top.iter() {
         check(
@@ -752,6 +810,24 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         check(want.to_value() == json!(got), || {
             format!("{got} `info` runs, golden {want:?}")
         })?;
+    }
+    // The facets of the synthetic `getLaunchOptions` case: the answer is the oracle's own labelled one, and the
+    // platform `getInstallInfo` was asked about is the one the call carried to `legendary info`.
+    if let Some(want) = top.get("synthetic") {
+        check(want.to_value() == json!(true), || {
+            format!("synthetic is {want:?}")
+        })?;
+    }
+    if let Some(want) = top.get("installPlatform") {
+        let want = text_of(Some(want), "installPlatform")?;
+        let calls = rig.runner.calls();
+        check(
+            calls.len() == 1
+                && calls[0]["commandParts"]
+                    .as_array()
+                    .is_some_and(|parts| parts.iter().any(|p| p == want)),
+            || format!("`info` was not asked about {want}: {calls:?}"),
+        )?;
     }
     if let Some(want) = top.get("abortCalls") {
         let got = json!(rig.runner.aborted_ids());
