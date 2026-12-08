@@ -161,7 +161,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
       `${STEAM_DIR}/installFlight.ts`,
       `${STEAM_DIR}/gameInstallBridge.ts`
     ],
-    deletedBy: 95
+    // 95-04 (D-06): 95 -> 96. The raw importer pass finds installFlight.ts the one live importer, and installFlight.ts outlives the 95 family (its row installDepotDownload is 96: bottleInstallRoute.ts calls it), so the row waits for it.
+    deletedBy: 96
   },
   {
     shape: 'shim',
@@ -189,7 +190,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 90.1-22: wired (installFlight.ts narrows the install, the route shell the hand-off). 90.2-25: the route shell is
     // deleted, so installFlight.ts is the one reader.
     usedBy: [`${STEAM_DIR}/installFlight.ts`],
-    deletedBy: 95
+    // 95-04 (D-06): 95 -> 96. The raw importer pass finds installFlight.ts the one live importer, and installFlight.ts outlives the 95 family (its row installDepotDownload is 96: bottleInstallRoute.ts calls it), so the row waits for it.
+    deletedBy: 96
   },
   // 90.1-21 Task 2: the other 21 shims. 90.2 was the phase of the interim route shells (installRouteShell.ts,
   // uninstallRouteShell.ts) and of games.ts, gameLaunch.ts and steamLaunchedDeps.ts: 90.2-25 deleted them, and with them
@@ -292,7 +294,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS',
     why: 'the ACF installed-depots read (S8); verifyBridge.ts (the bridge verify, 95) is the one caller',
     usedBy: [`${STEAM_DIR}/verifyBridge.ts`],
-    deletedBy: 95
+    // 95-04 (D-05): 95 -> 95.3. The one importer is verifyBridge.ts, which 95.3 deletes with the verify port.
+    deletedBy: 95.3
   },
   {
     shape: 'shim',
@@ -301,7 +304,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_STEAMINSTALL_DOWNLOAD_DEPOTS',
     why: "the bridge's depot download and update (S7); updateBridge.ts (95) is the one caller",
     usedBy: [`${STEAM_DIR}/updateBridge.ts`],
-    deletedBy: 95
+    // 95-04 (D-05): 95 -> 95.3. The one importer is updateBridge.ts, which 95.3 deletes with the update port.
+    deletedBy: 95.3
   },
   {
     shape: 'shim',
@@ -310,7 +314,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_STEAMINSTALL_VERIFY',
     why: 'the bridge verify job (S8); verifyBridge.ts (95) is the one caller',
     usedBy: [`${STEAM_DIR}/verifyBridge.ts`],
-    deletedBy: 95
+    // 95-04 (D-05): 95 -> 95.3. The one importer is verifyBridge.ts, which 95.3 deletes with the verify port.
+    deletedBy: 95.3
   },
   {
     shape: 'shim',
@@ -328,7 +333,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_STEAMINSTALL_SHARED_REDIST',
     why: 'the shared redist download (S11); bridge/sharedRedistInstall.ts is the one caller, inside the TS shared-redist lock that flips to Rust in 95',
     usedBy: [`${STEAM_DIR}/bridge/sharedRedistInstall.ts`],
-    deletedBy: 95
+    // 95-04 (D-05): 95 -> 95.1. The one importer is bridge/sharedRedistInstall.ts, the TS shared-redist runner 95.1 ports and deletes; bridgeRuntime.ts's launch-time call goes through the bridge shim then.
+    deletedBy: 95.1
   },
   {
     shape: 'shim',
@@ -337,7 +343,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_STEAMINSTALL_ESTIMATE_UPDATE',
     why: "a bridge update's estimate (S7); updateBridge.ts (95) is the one caller",
     usedBy: [`${STEAM_DIR}/updateBridge.ts`],
-    deletedBy: 95
+    // 95-04 (D-05): 95 -> 95.3. The one importer is updateBridge.ts, which 95.3 deletes with the update port.
+    deletedBy: 95.3
   },
   {
     shape: 'shim',
@@ -346,7 +353,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT',
     why: 'where a bridge install lives (S7, S8); updateBridge.ts and verifyBridge.ts (95) are the callers',
     usedBy: [`${STEAM_DIR}/updateBridge.ts`, `${STEAM_DIR}/verifyBridge.ts`],
-    deletedBy: 95
+    // 95-04 (D-05): 95 -> 95.3. The importers are updateBridge.ts and verifyBridge.ts, both deleted by 95.3.
+    deletedBy: 95.3
   },
   // 90.1-21 Task 2: the reply narrowers. Each deletedBy is its shims' latest; `wiredIn` names the plan that wires the
   // first caller, which then drops `wiredIn` for `usedBy`.
@@ -359,7 +367,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 90.1-25: wired by the download queue's head check. The cancel is sent fire-and-forget (installFlight.ts) and
     // narrows nothing yet.
     usedBy: ['src/backend/downloadmanager/downloadqueue.ts'],
-    deletedBy: 95
+    // 95-04 (D-06): 95 -> 93. The raw importer pass finds downloadqueue.ts (93) the one importer and no 95-family file calls it; D-06 says 93 or the 95 family, whichever lands later, and 93 does (the cancel is sent fire-and-forget and narrows nothing).
+    deletedBy: 93
   },
   {
     shape: 'survivor',
@@ -433,7 +442,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/installReplies.ts`,
     why: 'narrows steaminstall_read_acf_installed_depots, failing to null (the full-download path); verifyBridge.ts (95) reads it',
     usedBy: [`${STEAM_DIR}/verifyBridge.ts`],
-    deletedBy: 95
+    // 95-04 (D-05): 95 -> 95.3. The one importer is verifyBridge.ts, which 95.3 deletes with the verify port.
+    deletedBy: 95.3
   },
   {
     shape: 'survivor',
@@ -441,7 +451,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/installReplies.ts`,
     why: 'narrows steaminstall_download_depots and steaminstall_verify to the depot outcome, failing to the generic error; updateBridge.ts and verifyBridge.ts (95) read it',
     usedBy: [`${STEAM_DIR}/updateBridge.ts`, `${STEAM_DIR}/verifyBridge.ts`],
-    deletedBy: 95
+    // 95-04 (D-05): 95 -> 95.3. The importers are updateBridge.ts and verifyBridge.ts, both deleted by 95.3.
+    deletedBy: 95.3
   },
   {
     shape: 'survivor',
@@ -457,7 +468,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/installReplies.ts`,
     why: 'narrows steaminstall_shared_redist, failing to offline (deferred, ledger unsettled); bridge/sharedRedistInstall.ts (95) reads it',
     usedBy: [`${STEAM_DIR}/bridge/sharedRedistInstall.ts`],
-    deletedBy: 95
+    // 95-04 (D-05): 95 -> 95.1. The one importer is bridge/sharedRedistInstall.ts, which 95.1 ports and deletes; no 96 file imports the reply narrower (the pass found none, assumption A4 holds).
+    deletedBy: 95.1
   },
   {
     shape: 'survivor',
@@ -465,7 +477,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/installReplies.ts`,
     why: 'narrows steaminstall_estimate_update to the estimate or { error }; updateBridge.ts (95) reads it',
     usedBy: [`${STEAM_DIR}/updateBridge.ts`],
-    deletedBy: 95
+    // 95-04 (D-05): 95 -> 95.3. The one importer is updateBridge.ts, which 95.3 deletes with the update port.
+    deletedBy: 95.3
   },
   {
     shape: 'survivor',
@@ -473,7 +486,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/installReplies.ts`,
     why: 'narrows steaminstall_bridge_update_context to the context (its GIDs back in a Map) or { error }; updateBridge.ts and verifyBridge.ts (95) read it',
     usedBy: [`${STEAM_DIR}/updateBridge.ts`, `${STEAM_DIR}/verifyBridge.ts`],
-    deletedBy: 95
+    // 95-04 (D-05): 95 -> 95.3. The importers are updateBridge.ts and verifyBridge.ts, both deleted by 95.3.
+    deletedBy: 95.3
   },
   // 90.1-22 (user ruling 1, D-08): the TS that survives the install cut, in two scheduled files outside the session
   // directory, and the engine helper relocated out of the deleted gameInstall.ts.
@@ -500,7 +514,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 90.2-25: the bridge install prescreen (bridge/bridgeInstallPrescreen.ts) lost its caller with the install route
     // shell and was deleted; Rust's route.rs prescreens.
     usedBy: [`${STEAM_DIR}/gameInstallBridge.ts`],
-    deletedBy: 95
+    // 95-04 (D-05): 95 -> 95.2. The one importer is gameInstallBridge.ts, which 95.2 deletes with the install op.
+    deletedBy: 95.2
   },
   {
     shape: 'relocated',
@@ -508,7 +523,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${STEAM_DIR}/gameInstallBridge.ts`,
     from: `${STEAM_DIR}/gameInstall.ts`,
     why: 'the built-in engine an install or launch needs, through Rust; the router (restorePinEngine), the bridge launch engine choice and the bridge install call it, and it goes with the bridge install (95)',
-    deletedBy: 95
+    // 95-04 (D-05): 95 -> 95.2. 95.2 relocates this to its last live caller's file (bridgeLaunchNotices.ts and the router's restorePinEngine, 96) and re-rows it there; gameInstallBridge.ts is deleted by 95.2.
+    deletedBy: 95.2
   },
   // 90.1-24 (user ruling 1, D-08): the TS that survives the uninstall cut. gameUninstall.ts, removeAllCopies.ts and
   // nativeDelete.ts are deleted; the native terminals are Rust's (steaminstall_uninstall_native).
@@ -520,7 +536,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: "the bridge half of the uninstall (the per-game bridge bottle or the legacy shared bottle's install root and manifest), moved unchanged; the route shell calls it, and it goes with the bridge (95)",
     // 90.2-24: the router's uninstall calls it on Rust's `bridge` answer; 90.2-25 deleted the shell.
     usedBy: [`${STEAM_DIR}/router/steamRouter.ts`],
-    deletedBy: 95
+    // 95-04 (D-05): 95 -> 95.3. The router's uninstall member is the one importer that calls it (the other file mentions are comments); 95.3 ports the bridge uninstall to Rust and deletes uninstallBridge.ts.
+    deletedBy: 95.3
   },
   {
     shape: 'survivor',
@@ -564,7 +581,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_STEAMSVC_SESSION_ACQUIRE',
     why: 'one lease acquire; the token never crosses (T-90-49). Last caller is the bridge install (gameInstallBridge.ts, 95); the 90.1 depot and install files leave first',
     usedBy: [`${SESSION_DIR}/sessionShim.ts`],
-    deletedBy: 95
+    // 95-04 (D-05): 95 -> 95.2. The one caller is acquireAuthenticated (sessionShim.ts), whose last caller gameInstallBridge.ts is deleted by 95.2.
+    deletedBy: 95.2
   },
   {
     shape: 'survivor',
@@ -601,7 +619,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
       // the route shell's prescreen lease) is deleted.
       `${STEAM_DIR}/gameInstallBridge.ts`
     ],
-    deletedBy: 95
+    // 95-04 (D-05): 95 -> 95.2. The one production caller is gameInstallBridge.ts, which 95.2 deletes with the install op.
+    deletedBy: 95.2
   },
   {
     shape: 'survivor',
@@ -1294,7 +1313,7 @@ describe('steamServicesShimSchedule', () => {
       // 90.2-26 (2026-12-05): steamsvcEnsureClientReady (90.1) is deleted with its shim and channel.
       steamsvcNoteAuthTrigger: 98,
       noteSteamAuthTrigger: 98,
-      acquireAuthenticated: 95,
+      acquireAuthenticated: 95.2,
       steamsvcSessionAcquireOpen: 97,
       acquireOpenAuthenticated: 97,
       isPublicOnlyEntry: 97,
@@ -1307,7 +1326,8 @@ describe('steamServicesShimSchedule', () => {
       (r) => r.shape === 'shim' && r.channel?.startsWith('RUST_STEAMINSTALL_')
     )
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
-      steaminstallInstall: 95,
+      // 95-04 (D-06): installFlight.ts (96) is the last importer.
+      steaminstallInstall: 96,
       // 90.1-23 (D-07): bridge/originalRestore.ts (97) sends the cancel for its select-files job, so 95 -> 97.
       steaminstallCancel: 97,
       steaminstallDeleteCancelled: 93,
@@ -1320,13 +1340,13 @@ describe('steamServicesShimSchedule', () => {
       steaminstallValidate: 101,
       steaminstallHelperRequest: 101,
       steaminstallLibraryTargets: 101,
-      steaminstallReadAcfInstalledDepots: 95,
-      steaminstallDownloadDepots: 95,
-      steaminstallVerify: 95,
+      steaminstallReadAcfInstalledDepots: 95.3,
+      steaminstallDownloadDepots: 95.3,
+      steaminstallVerify: 95.3,
       steaminstallSelectFiles: 97,
-      steaminstallSharedRedist: 95,
-      steaminstallEstimateUpdate: 95,
-      steaminstallBridgeUpdateContext: 95
+      steaminstallSharedRedist: 95.1,
+      steaminstallEstimateUpdate: 95.3,
+      steaminstallBridgeUpdateContext: 95.3
     })
   })
 })

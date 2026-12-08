@@ -636,7 +636,7 @@ const CENSUS_DIRS = [LIB, `${STEAM}/pollRust`]
  * `startUninstallPolling` (90.1) is deleted with its last caller (90.1-24, 2026-12-04). 90.2-14's census (D-07)
  * re-checked the rest: `startInstallPolling` stays 90.2 (its one caller, installRouteShell.ts, dies in 90.2; 90.2-25
  * deleted both); `isDelegatedInstallPolling` is split into its own row at 98 (gamedetails/dispatch.ts kill()); `readRunningAppId`
- * moves to 101 (moveNative.ts, ruling 7); `invokeSteamPoll` stays 95 (gameInstallBridge.ts).
+ * moves to 101 (moveNative.ts, ruling 7); `invokeSteamPoll` moves to 101 (95-04, D-06: runningPoll.ts and installReconcile.ts, never retired early).
  */
 const D30_POLL_CONTROLS: Readonly<
   Record<string, { file: string; deletedBy: number }>
@@ -648,7 +648,7 @@ const D30_POLL_CONTROLS: Readonly<
   readRunningAppId: { file: `${LIB}/runningPoll.ts`, deletedBy: 101 },
   invokeSteamPoll: {
     file: `${STEAM}/pollRust/rustSteamPoll.ts`,
-    deletedBy: 95
+    deletedBy: 101
   }
 }
 

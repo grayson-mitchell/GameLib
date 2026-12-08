@@ -476,7 +476,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 90.2-23: steamlaunchUninstall takes its facts (a type import).
     // 90.2-24: the router's uninstall gathers them for steamlaunchUninstall.
     usedBy: [LAUNCH_SHIMS, ROUTER],
-    deletedBy: 95
+    // 95-04 (D-05): 95 -> 95.3. The router's uninstall member is the one live caller and launchShims.ts imports only its type; 95.3 ports the bridge uninstall and isBridgeAuthoritativeForInstallState, this file's last input, and re-points that one call. If 95.3 cannot move the facts into Rust, this row moves again (D-06: never retire early).
+    deletedBy: 95.3
   },
   // D-04 (90.2-21, RESEARCH H9): the handle the bridge and bottle modules take in place of the SteamGame class, so the
   // router (90.2-24) hands them a handle and deleting games.ts (90.2-25) changes no bridge file. Its five members are
@@ -562,7 +563,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/games.ts`,
     why: "the router update member's bridge arm: the opt-in DLC run with Rust's ids, the unattended run with its attempt noted first (CR-02), or the user run",
     usedBy: [ROUTER],
-    deletedBy: 95
+    // 95-04 (D-05): 95 -> 95.3. The router's update member is the one importer; 95.3 ports the update and verify runs into Rust and the router reads Rust's answer.
+    deletedBy: 95.3
   },
   // 90.2-24 (D-16): the TS bridge branch of a Play or one-shot, inside the flight Rust adopted for it. It ends that flight
   // once for both arms, so it lives until the later of them: the without-Steam arm (97).
@@ -985,8 +987,8 @@ interface RouterBranch {
   name: string
   /** Its repo-relative file. */
   file: string
-  /** The bridge phase that ports it away (95 install/update/verify, 96 launch and bottle lifecycle, 97 DRM/overlay). */
-  deletedBy: 95 | 96 | 97
+  /** The bridge phase that ports it away (95.1 to 95.3 shared-redist, install, update/verify/uninstall, 96 launch and bottle lifecycle, 97 DRM/overlay). */
+  deletedBy: 95.1 | 95.2 | 95.3 | 96 | 97
 }
 
 /**
@@ -1018,7 +1020,8 @@ const ROUTER_BRANCHES: readonly RouterBranch[] = [
   {
     name: 'updateBridgeAnswer',
     file: `${BRIDGE_DIR}/bridgeUpdateRoute.ts`,
-    deletedBy: 95
+    // 95-04 (D-05): 95 -> 95.3, with its schedule row above.
+    deletedBy: 95.3
   },
   {
     name: 'installBottleOrBridge',
@@ -1033,7 +1036,8 @@ const ROUTER_BRANCHES: readonly RouterBranch[] = [
   {
     name: 'uninstallBridgeGame',
     file: `${STEAM_DIR}/uninstallBridge.ts`,
-    deletedBy: 95
+    // 95-04 (D-05): 95 -> 95.3, with its schedule row in steamServicesShimSchedule.test.ts.
+    deletedBy: 95.3
   },
   {
     name: 'requestBottleSetupForUninstall',
@@ -1048,7 +1052,8 @@ const ROUTER_BRANCHES: readonly RouterBranch[] = [
   {
     name: 'ensureBuiltInEngineForInstall',
     file: `${STEAM_DIR}/gameInstallBridge.ts`,
-    deletedBy: 95
+    // 95-04 (D-05): 95 -> 95.2, with its schedule row in steamServicesShimSchedule.test.ts (95.2 relocates it and re-rows it at 96).
+    deletedBy: 95.2
   }
 ]
 

@@ -188,7 +188,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'apply-shim',
     channel: 'RUST_STEAMLIB_BRIDGE_INSTALLED',
     usedBy: ['src/backend/storeManagers/steam/bridgeInstallState.ts'],
-    deletedBy: 95
+    // 95-04 (D-05): 95 -> 95.2. markBridgeGameInstalled's one caller is gameInstallBridge.ts, which 95.2 deletes.
+    deletedBy: 95.2
   },
   {
     name: 'steamlibBridgeUninstalled',
@@ -196,7 +197,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'apply-shim',
     channel: 'RUST_STEAMLIB_BRIDGE_UNINSTALLED',
     usedBy: ['src/backend/storeManagers/steam/bridgeInstallState.ts'],
-    deletedBy: 95
+    // 95-04 (D-05): 95 -> 95.3. markBridgeGameUninstalled's one caller is uninstallBridge.ts, which 95.3 deletes.
+    deletedBy: 95.3
   },
   {
     name: 'steamlibUninstallObserve',
@@ -246,7 +248,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'push-shim',
     channel: 'RUST_STEAMLIB_SESSION_NATIVE',
     usedBy: [SESSION_FILE],
-    deletedBy: 95
+    // 95-04 (D-06): 95 -> 101, differing from the 98 the plan's table gave. The raw importer pass finds gameSessionState.ts the one caller (TokenedInFlightMap.set and delete push to the owner), and that class is the member nativeInstallsInFlight's, which libraryShims.ts's reconcile helper (steamlibReconcile, 101) still reads; it outlives the 95 family, so the shim waits with it.
+    deletedBy: 101
   },
   {
     name: 'steamlibBridgeFailed',
@@ -297,7 +300,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: ['src/backend/storeManagers/steam/updateBridge.ts'],
     // 90.1-03 (D-07, S6): 90.1 -> 95. `updateBridge.ts` (bridge update, 95) calls `invalidateSteamUpdateState`, which
     // 90.1-23 rewires onto this shim when `updateDetection.ts` is deleted, so the bridge update is its last TS caller.
-    deletedBy: 95
+    // 95-04 (D-05): 95 -> 95.3. The one importer is updateBridge.ts, which 95.3 deletes with the update port.
+    deletedBy: 95.3
   },
   // 90.1-23 (S6): the mirror read relocated verbatim from `updateDetection.ts` (deleted in 90.1-26).
   // Its callers are `updateBridge.ts` (bridge update, 95) and `autoUpdateAttempts.ts` (S4, read by `library/index.ts`,
@@ -339,7 +343,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     member: true,
     why: 'the native install in flight, joined to the Rust session flag (89-18); the TS install flow holds its promise',
-    deletedBy: 95
+    // 95-04 (D-06): 95 -> 101, differing from the 98 the plan's table gave. The raw importer pass finds live readers past 98: libraryShims.ts's reconcileCalls (steamlibReconcile, 101) reads .keys(), beside refreshShim.ts (98), installFlight.ts and bridgeLaunchUpdateGate.ts (96); never retire early.
+    deletedBy: 101
   },
   {
     name: 'bridgeLaunchesInFlight',
@@ -405,7 +410,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: 'src/backend/storeManagers/steam/pollRust/rustSteamPoll.ts',
     shape: 'survivor',
     why: D30,
-    deletedBy: 95
+    // 95-04 (D-06): 95 -> 101. The raw importer pass finds live callers in library/runningPoll.ts (readRunningAppId, 101) and installReconcile.ts (steamlibReconcile, 101), beside installPolling.ts (98) and macArch.ts (96); gameInstallBridge.ts is the only 95-family caller.
+    deletedBy: 101
   }
   // 94-30: the `steamLibraryGames` row (89-20, A10: Humble's Steam ownership gate read the library mirror through an injected
   // reader in src/backend/humble/library.ts) is deleted with that file; the gate is Rust's.
@@ -860,15 +866,15 @@ describe('steamLibShimSchedule', () => {
     ])
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
       steamlibBridgeFailed: 96,
-      steamlibBridgeInstalled: 95,
-      steamlibBridgeUninstalled: 95,
+      steamlibBridgeInstalled: 95.2,
+      steamlibBridgeUninstalled: 95.3,
       // 90.2-14 (D-07): the router's forceUninstall (ruling 4, 98); the i386 listener's consumer (96); moveNative.ts's
       // reconcile collaborator (ruling 7, 101).
       steamlibInstallClear: 98,
       steamlibMacArch: 96,
       steamlibReconcile: 101,
       steamlibUninstallObserve: 96,
-      steamlibUpdateInvalidate: 95
+      steamlibUpdateInvalidate: 95.3
     })
   })
 
@@ -882,7 +888,8 @@ describe('steamLibShimSchedule', () => {
       'steamlibBridgeRunningClear'
     ])
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
-      steamlibSessionNative: 95,
+      // 95-04 (D-06): 101, the phase of the member whose writes it pushes (nativeInstallsInFlight); its readers outlive 98.
+      steamlibSessionNative: 101,
       steamlibBridgeRunningSet: 96,
       steamlibBridgeRunningClear: 96
     })
@@ -891,7 +898,7 @@ describe('steamLibShimSchedule', () => {
   it('every update and Mac arch shim has a schedule row with its re-scheduled deletedBy (89-19, re-scheduled 90-03 and 90.1-03, D-07)', () => {
     // 90.1-26 (2026-12-04): observe, set-estimate and needs-PICS are deleted with updateDetection.ts.
     const expected: Record<string, number> = {
-      steamlibUpdateInvalidate: 95,
+      steamlibUpdateInvalidate: 95.3,
       // 90.2-14 (H7): with the i386 recovery listener, 96.
       steamlibMacArch: 96
     }
@@ -904,7 +911,8 @@ describe('steamLibShimSchedule', () => {
   it('the three surviving poll controls keep the phase of their last TS caller (re-scheduled 90-03, re-checked 90.1-03 and 90.2-14, D-07; startUninstallPolling deleted 90.1-24, startInstallPolling 90.2-25)', () => {
     const rows = SCHEDULE.filter((r) => r.shape === 'survivor' && r.why === D30)
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
-      invokeSteamPoll: 95,
+      // 95-04 (D-06): runningPoll.ts and installReconcile.ts (101) are the last callers.
+      invokeSteamPoll: 101,
       // 90.2-14: moveNative.ts (ruling 7, Phase 101).
       readRunningAppId: 101,
       // 90.2-14 (H7): gamedetails/dispatch.ts kill() (98).
@@ -914,7 +922,7 @@ describe('steamLibShimSchedule', () => {
 
   it('both session shims have a schedule row with their re-scheduled deletedBy (89-18, re-scheduled 90-03, D-07)', () => {
     const expected: Record<string, number> = {
-      steamlibSessionNative: 95,
+      steamlibSessionNative: 101,
       steamlibBridgeFailed: 96,
       // 90.2-07 (ruling 5).
       steamlibBridgeRunningSet: 96,
