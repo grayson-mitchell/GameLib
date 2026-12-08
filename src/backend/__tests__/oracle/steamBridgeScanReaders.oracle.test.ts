@@ -3,7 +3,9 @@
  * `interface_versions` and `managed` readers are held to.
  *
  * Drives the real TypeScript readers, `parseInterfaceVersionStrings`, `parseInterfaceVersionStringsUtf16`,
- * `readInterfaceVersionStrings` and `readManagedInterfaceVersionStrings` (interfaceVersions.ts), over SYNTHETIC inputs only (no game binary, no captured bytes), and records
+ * `readInterfaceVersionStrings` and `readManagedInterfaceVersionStrings` (interfaceVersions.ts), and
+ * `readPeClrHeader`, `effectiveLaunchArch`, `readPeEffectiveArch` and `readManagedSteamApiImports`
+ * (managedImports.ts), over SYNTHETIC inputs only (no game binary, no captured bytes), and records
  * what they answered under `src-tauri/crates/gamelib-scan/tests/fixtures/readers/`:
  *
  *   interface_versions.json   [{ case, reader, maxBytes, input, answer }]
@@ -32,11 +34,21 @@ import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import { createFakeHomeProfile } from 'backend/testUtils/fakeHomeProfile'
 import { steamBridgeGoldenMode } from 'backend/testUtils/steamBridgeOracle/harness'
 import {
+  effectiveLaunchArch,
+  readManagedSteamApiImports,
+  readPeClrHeader,
+  readPeEffectiveArch
+} from 'backend/storeManagers/steam/bridge/managedImports'
+import {
   parseInterfaceVersionStrings,
   parseInterfaceVersionStringsUtf16,
   readInterfaceVersionStrings,
   readManagedInterfaceVersionStrings
 } from 'backend/storeManagers/steam/bridge/interfaceVersions'
+import {
+  buildManagedPe,
+  bufferReader
+} from 'backend/storeManagers/steam/bridge/__tests__/fixtures/managedPe'
 
 const READERS_DIR = join(
   __dirname,
@@ -54,14 +66,26 @@ const READERS_DIR = join(
 
 /** What the recorded counts must not fall below (the tests/readers.rs floors carry the same numbers). */
 const INTERFACE_VERSIONS_FLOOR = 61
+const MANAGED_FLOOR = 117
 
 const CHUNK = 1024 * 1024
 
 type Segment = { base64: string } | { fill: number; count: number }
 
-type Input = { kind: 'segments'; segments: Segment[] } | { kind: 'missing' }
+type Input =
+  | { kind: 'segments'; segments: Segment[] }
+  | { kind: 'missing' }
+  | { kind: 'arch'; machine: 'x86' | 'x64' | null; clrFlags: number | null }
 
-type Reader = 'parseAscii' | 'parseUtf16' | 'readAscii' | 'readManaged'
+type Reader =
+  | 'parseAscii'
+  | 'parseUtf16'
+  | 'readAscii'
+  | 'readManaged'
+  | 'clrHeader'
+  | 'effectiveArch'
+  | 'effectiveLaunchArch'
+  | 'imports'
 
 interface CaseDef {
   case: string
@@ -98,6 +122,33 @@ function padded(
   return { kind: 'segments', segments }
 }
 
+/** Compresses runs of 64 or more zero bytes into fill segments, so a big zero table stays small. */
+function compress(bytes: Buffer): Input {
+  const segments: Segment[] = []
+  let start = 0
+  let i = 0
+  while (i < bytes.length) {
+    if (bytes[i] !== 0) {
+      i++
+      continue
+    }
+    let end = i
+    while (end < bytes.length && bytes[end] === 0) end++
+    if (end - i >= 64) {
+      if (i > start) {
+        segments.push({ base64: bytes.subarray(start, i).toString('base64') })
+      }
+      segments.push({ fill: 0, count: end - i })
+      start = end
+    }
+    i = end
+  }
+  if (start < bytes.length) {
+    segments.push({ base64: bytes.subarray(start).toString('base64') })
+  }
+  return { kind: 'segments', segments }
+}
+
 function materialise(input: Input): Buffer {
   if (input.kind !== 'segments') throw new Error('not a byte input')
   return Buffer.concat(
@@ -118,6 +169,9 @@ const utf16 = (text: string): Buffer => Buffer.from(text, 'utf16le')
 
 async function runReader(def: CaseDef, dir: string): Promise<unknown> {
   const { input } = def
+  if (input.kind === 'arch') {
+    return effectiveLaunchArch(input.machine, input.clrFlags)
+  }
   const options = def.maxBytes === null ? undefined : { maxBytes: def.maxBytes }
   if (input.kind === 'missing') {
     const path = join(dir, 'does-not-exist.bin')
@@ -141,6 +195,14 @@ async function runReader(def: CaseDef, dir: string): Promise<unknown> {
       }
       return readManagedInterfaceVersionStrings(path, options)
     }
+    case 'clrHeader':
+      return readPeClrHeader(bufferReader(bytes))
+    case 'effectiveArch':
+      return readPeEffectiveArch(bufferReader(bytes))
+    case 'imports':
+      return readManagedSteamApiImports(bufferReader(bytes))
+    case 'effectiveLaunchArch':
+      throw new Error('effectiveLaunchArch takes an arch input')
   }
 }
 
@@ -516,6 +578,453 @@ function interfaceVersionCases(): CaseDef[] {
 }
 
 // ---------------------------------------------------------------------------------------------
+// The managed cases
+// ---------------------------------------------------------------------------------------------
+
+const PE_OFFSET = 0x80
+const OPT = PE_OFFSET + 24
+const NUMBER_OF_RVA_AND_SIZES = OPT + 92
+const CLR_DIRECTORY = OPT + 96 + 14 * 8
+const SECTION_RAW = 0x200
+const CLR_HEADER = SECTION_RAW
+const METADATA_ROOT = SECTION_RAW + 72
+
+type PeOptions = NonNullable<Parameters<typeof buildManagedPe>[0]>
+
+function managedCases(): CaseDef[] {
+  const cases: CaseDef[] = []
+  const add = (name: string, reader: Reader, buf: Buffer): void => {
+    cases.push({ case: name, reader, maxBytes: null, input: compress(buf) })
+  }
+  const base: PeOptions = {
+    moduleRefs: ['steam_api64'],
+    implMaps: [{ name: 'SteamAPI_Init', module: 1 }]
+  }
+  const mutate = (buf: Buffer, f: (b: Buffer) => void): Buffer => {
+    const b = Buffer.from(buf)
+    f(b)
+    return b
+  }
+
+  // The pure arch rule.
+  const machines: Array<'x86' | 'x64' | null> = ['x86', 'x64', null]
+  const flagSets: Array<number | null> = [
+    null,
+    0x0,
+    0x1,
+    0x2,
+    0x3,
+    0x20000,
+    0x20001,
+    0x20003
+  ]
+  for (const machine of machines) {
+    for (const clrFlags of flagSets) {
+      cases.push({
+        case: `launch-arch-${String(machine)}-${String(clrFlags)}`,
+        reader: 'effectiveLaunchArch',
+        maxBytes: null,
+        input: { kind: 'arch', machine, clrFlags }
+      })
+    }
+  }
+
+  // Arch and CLR header over PE bytes.
+  const arches: Array<[string, PeOptions]> = [
+    ['anycpu-ilonly', { machine: 0x14c, clrFlags: 0x1 }],
+    ['mixed-mode-no-ilonly', { machine: 0x14c, clrFlags: 0x0 }],
+    ['anycpu-32bit-required', { machine: 0x14c, clrFlags: 0x3 }],
+    ['anycpu-32bit-preferred', { machine: 0x14c, clrFlags: 0x20001 }],
+    ['pe32-native', { machine: 0x14c, clr: false }],
+    ['x64-native', { machine: 0x8664, clr: false }],
+    ['x64-managed', { machine: 0x8664, clrFlags: 0x1 }],
+    ['arm-machine', { machine: 0x1c0, clrFlags: 0x1 }],
+    ['unknown-machine', { machine: 0x0, clr: false }]
+  ]
+  for (const [name, options] of arches) {
+    const pe = buildManagedPe(options)
+    add(`arch-${name}`, 'effectiveArch', pe)
+    add(`clr-header-${name}`, 'clrHeader', pe)
+  }
+  const full = buildManagedPe(base)
+  add('arch-empty-file', 'effectiveArch', Buffer.alloc(0))
+  add('clr-header-empty-file', 'clrHeader', Buffer.alloc(0))
+  add('arch-not-mz', 'effectiveArch', Buffer.alloc(64, 0x41))
+  add('arch-mz-only', 'effectiveArch', ascii('MZ'))
+  add(
+    'arch-pe-signature-wrong',
+    'effectiveArch',
+    mutate(full, (b) => b.writeUInt32LE(0x4550 + 1, PE_OFFSET))
+  )
+  add(
+    'arch-sparse-coff-header-only',
+    'effectiveArch',
+    full.subarray(0, PE_OFFSET + 6)
+  )
+  add(
+    'arch-sparse-x86-no-optional-header',
+    'effectiveArch',
+    full.subarray(0, PE_OFFSET + 8)
+  )
+  add(
+    'arch-e-lfanew-past-eof',
+    'effectiveArch',
+    mutate(full, (b) => b.writeUInt32LE(0x7fffffff, 0x3c))
+  )
+  add(
+    'clr-header-e-lfanew-past-eof',
+    'clrHeader',
+    mutate(full, (b) => b.writeUInt32LE(0x7fffffff, 0x3c))
+  )
+  add(
+    'clr-header-e-lfanew-at-u32-max',
+    'clrHeader',
+    mutate(full, (b) => b.writeUInt32LE(0xffffffff, 0x3c))
+  )
+  add(
+    'clr-header-directory-past-eof',
+    'clrHeader',
+    mutate(full, (b) => b.writeUInt32LE(0x70000000, CLR_DIRECTORY))
+  )
+  add(
+    'clr-header-directory-size-zero',
+    'clrHeader',
+    mutate(full, (b) => b.writeUInt32LE(0, CLR_DIRECTORY + 4))
+  )
+  add(
+    'clr-header-directory-rva-zero',
+    'clrHeader',
+    mutate(full, (b) => b.writeUInt32LE(0, CLR_DIRECTORY))
+  )
+  add(
+    'clr-header-rva-count-below-15',
+    'clrHeader',
+    mutate(full, (b) => b.writeUInt32LE(10, NUMBER_OF_RVA_AND_SIZES))
+  )
+  add('clr-header-truncated', 'clrHeader', full.subarray(0, 0x90))
+  add(
+    'clr-header-bad-optional-magic',
+    'clrHeader',
+    mutate(full, (b) => b.writeUInt16LE(0x1234, OPT))
+  )
+  add(
+    'clr-header-pe32plus-magic-moves-the-directories',
+    'clrHeader',
+    mutate(full, (b) => b.writeUInt16LE(0x20b, OPT))
+  )
+  add(
+    'clr-header-section-count-above-the-cap',
+    'clrHeader',
+    mutate(full, (b) => b.writeUInt16LE(0xffff, PE_OFFSET + 6))
+  )
+  add(
+    'clr-header-no-section-covers-the-rva',
+    'clrHeader',
+    mutate(full, (b) => b.writeUInt32LE(0x100000, OPT + 224 + 12))
+  )
+  add(
+    'clr-header-metadata-rva-zero',
+    'clrHeader',
+    mutate(full, (b) => b.writeUInt32LE(0, CLR_HEADER + 8))
+  )
+  add(
+    'clr-header-metadata-rva-unmapped',
+    'clrHeader',
+    mutate(full, (b) => b.writeUInt32LE(0x900000, CLR_HEADER + 8))
+  )
+  add(
+    'clr-header-flags-cut-off',
+    'clrHeader',
+    full.subarray(0, CLR_HEADER + 18)
+  )
+  add(
+    'arch-x86-clr-header-corrupt-keeps-x86',
+    'effectiveArch',
+    mutate(full, (b) => b.writeUInt32LE(0x70000000, CLR_DIRECTORY))
+  )
+
+  // The imports.
+  add('imports-one-entry', 'imports', full)
+  add(
+    'imports-steamworks-net-style',
+    'imports',
+    buildManagedPe({
+      moduleRefs: [
+        'steam_api',
+        'steam_api64',
+        'CSteamworks',
+        'STEAM_API64.DLL',
+        'kernel32'
+      ],
+      implMaps: [
+        { name: 'SteamAPI_Init', module: 2 },
+        { name: 'SteamAPI_Init', module: 1 },
+        { name: 'SteamAPI_Shutdown', module: 2 },
+        { name: 'ISteamUser_GetSteamID', module: 2 },
+        { name: 'ISteamUser_GetSteamID', module: 4 },
+        { name: 'CSteamworks_Thing', module: 3 },
+        { name: 'GetTickCount', module: 5 },
+        { name: 'SteamAPI_RunCallbacks', module: 2 }
+      ]
+    })
+  )
+  add(
+    'imports-module-name-case-and-dll-suffix',
+    'imports',
+    buildManagedPe({
+      moduleRefs: ['Steam_API64.DLL', 'steam_api.Dll', 'steam_api64'],
+      implMaps: [
+        { name: 'A', module: 1 },
+        { name: 'B', module: 2 },
+        { name: 'C', module: 3 }
+      ]
+    })
+  )
+  add(
+    'imports-wide-strings',
+    'imports',
+    buildManagedPe({ ...base, wideStrings: true })
+  )
+  add(
+    'imports-method-def-count-65536',
+    'imports',
+    buildManagedPe({ ...base, methodDefRows: 65536 })
+  )
+  add(
+    'imports-method-def-count-32768',
+    'imports',
+    buildManagedPe({ ...base, methodDefRows: 32768 })
+  )
+  add('imports-no-module-refs-no-impl-maps', 'imports', buildManagedPe({}))
+  add(
+    'imports-module-refs-only',
+    'imports',
+    buildManagedPe({ moduleRefs: ['steam_api64'] })
+  )
+  add(
+    'imports-native-pe-is-parsed-not-managed',
+    'imports',
+    buildManagedPe({ clr: false })
+  )
+  add(
+    'imports-native-x64-pe-is-parsed-not-managed',
+    'imports',
+    buildManagedPe({ machine: 0x8664, clr: false })
+  )
+  add(
+    'imports-extra-streams-at-the-cap',
+    'imports',
+    buildManagedPe({ ...base, extraStreams: 14 })
+  )
+
+  // Hostile.
+  add('imports-hostile-empty-file', 'imports', Buffer.alloc(0))
+  add('imports-hostile-garbage-bytes', 'imports', Buffer.alloc(64, 0xff))
+  add(
+    'imports-hostile-not-a-pe',
+    'imports',
+    ascii('#!/bin/sh\necho not a pe\n')
+  )
+  add(
+    'imports-hostile-truncated-in-the-tilde-stream',
+    'imports',
+    full.subarray(0, full.length - 40)
+  )
+  add(
+    'imports-hostile-truncated-in-the-strings-heap',
+    'imports',
+    full.subarray(0, full.length - 4)
+  )
+  add(
+    'imports-hostile-truncated-in-the-pe-headers',
+    'imports',
+    full.subarray(0, 0x90)
+  )
+  add(
+    'imports-hostile-truncated-before-the-section',
+    'imports',
+    full.subarray(0, SECTION_RAW)
+  )
+  add(
+    'imports-hostile-truncated-in-the-clr-header',
+    'imports',
+    full.subarray(0, CLR_HEADER + 20)
+  )
+  add(
+    'imports-hostile-truncated-in-the-metadata-root',
+    'imports',
+    full.subarray(0, METADATA_ROOT + 20)
+  )
+  add(
+    'imports-hostile-e-lfanew-past-eof',
+    'imports',
+    mutate(full, (b) => b.writeUInt32LE(0x7fffffff, 0x3c))
+  )
+  add(
+    'imports-hostile-directory-past-eof',
+    'imports',
+    mutate(full, (b) => b.writeUInt32LE(0x70000000, CLR_DIRECTORY))
+  )
+  add(
+    'imports-hostile-stream-offset-past-the-blob',
+    'imports',
+    buildManagedPe({ ...base, streamOffsetOverride: 0x7ffffff0 })
+  )
+  add(
+    'imports-hostile-stream-offset-wraps-past-u32',
+    'imports',
+    buildManagedPe({ ...base, streamOffsetOverride: 0xfffffff0 })
+  )
+  add(
+    'imports-hostile-row-count-runs-past-eof',
+    'imports',
+    buildManagedPe({ ...base, rowCountOverride: 1 << 21 })
+  )
+  add(
+    'imports-hostile-row-count-past-the-stream',
+    'imports',
+    buildManagedPe({ ...base, rowCountOverride: 100000 })
+  )
+  add(
+    'imports-hostile-row-count-above-the-cap',
+    'imports',
+    buildManagedPe({ ...base, rowCountOverride: (1 << 22) + 1 })
+  )
+  add(
+    'imports-hostile-row-count-at-the-cap',
+    'imports',
+    buildManagedPe({ ...base, rowCountOverride: 1 << 22 })
+  )
+  add(
+    'imports-hostile-row-count-u32-max',
+    'imports',
+    buildManagedPe({ ...base, rowCountOverride: 0xffffffff })
+  )
+  add(
+    'imports-hostile-string-index-past-the-heap',
+    'imports',
+    buildManagedPe({ ...base, importNameIndexOverride: 0xfff0 })
+  )
+  add(
+    'imports-hostile-string-index-just-past-the-heap-end',
+    'imports',
+    buildManagedPe({ ...base, importNameIndexOverride: 0x0020 })
+  )
+  add(
+    'imports-hostile-strings-heap-oversized',
+    'imports',
+    buildManagedPe({ ...base, stringsSizeOverride: 0x7fffff00 })
+  )
+  add(
+    'imports-hostile-strings-heap-u32-max',
+    'imports',
+    buildManagedPe({ ...base, stringsSizeOverride: 0xffffffff })
+  )
+  add(
+    'imports-hostile-too-many-streams',
+    'imports',
+    buildManagedPe({ ...base, extraStreams: 20 })
+  )
+  add(
+    'imports-hostile-one-over-the-stream-cap',
+    'imports',
+    buildManagedPe({ ...base, extraStreams: 15 })
+  )
+  add(
+    'imports-hostile-impl-map-scope-zero',
+    'imports',
+    buildManagedPe({
+      moduleRefs: ['steam_api64'],
+      implMaps: [{ name: 'A', module: 0 }]
+    })
+  )
+  add(
+    'imports-hostile-impl-map-scope-past-the-module-refs',
+    'imports',
+    buildManagedPe({
+      moduleRefs: ['steam_api64'],
+      implMaps: [{ name: 'A', module: 9 }]
+    })
+  )
+  add(
+    'imports-hostile-no-bsjb-signature',
+    'imports',
+    mutate(full, (b) => b.writeUInt32LE(0x12345678, METADATA_ROOT))
+  )
+  add(
+    'imports-hostile-version-length-above-the-cap',
+    'imports',
+    mutate(full, (b) => b.writeUInt32LE(257, METADATA_ROOT + 12))
+  )
+  add(
+    'imports-hostile-version-length-at-the-cap',
+    'imports',
+    mutate(full, (b) => b.writeUInt32LE(256, METADATA_ROOT + 12))
+  )
+  add(
+    'imports-hostile-version-length-u32-max',
+    'imports',
+    mutate(full, (b) => b.writeUInt32LE(0xffffffff, METADATA_ROOT + 12))
+  )
+  add(
+    'imports-hostile-stream-count-past-the-headers',
+    'imports',
+    mutate(full, (b) => b.writeUInt16LE(16, METADATA_ROOT + 16 + 12 + 2))
+  )
+  add(
+    'imports-hostile-metadata-size-zero',
+    'imports',
+    mutate(full, (b) => b.writeUInt32LE(0, CLR_HEADER + 12))
+  )
+  add(
+    'imports-hostile-metadata-size-over-64-mib',
+    'imports',
+    mutate(full, (b) => b.writeUInt32LE(64 * 1024 * 1024 + 1, CLR_HEADER + 12))
+  )
+  add(
+    'imports-hostile-metadata-size-at-64-mib',
+    'imports',
+    mutate(full, (b) => b.writeUInt32LE(64 * 1024 * 1024, CLR_HEADER + 12))
+  )
+  add(
+    'imports-hostile-metadata-rva-zero',
+    'imports',
+    mutate(full, (b) => b.writeUInt32LE(0, CLR_HEADER + 8))
+  )
+  add(
+    'imports-hostile-metadata-rva-unmapped',
+    'imports',
+    mutate(full, (b) => b.writeUInt32LE(0x900000, CLR_HEADER + 8))
+  )
+  add(
+    'imports-hostile-bad-optional-magic',
+    'imports',
+    mutate(full, (b) => b.writeUInt16LE(0x1234, OPT))
+  )
+  add(
+    'imports-hostile-tilde-heap-sizes-all-wide',
+    'imports',
+    mutate(full, (b) => b.writeUInt8(0xff, METADATA_ROOT + 64 + 6))
+  )
+  add(
+    'imports-hostile-section-count-above-the-cap',
+    'imports',
+    mutate(full, (b) => b.writeUInt16LE(0xffff, PE_OFFSET + 6))
+  )
+  add(
+    'imports-hostile-all-ones-after-the-pe-headers',
+    'imports',
+    Buffer.concat([full.subarray(0, 0x200), Buffer.alloc(300, 0xff)])
+  )
+  add(
+    'imports-hostile-all-zero-after-the-pe-headers',
+    'imports',
+    Buffer.concat([full.subarray(0, 0x200), Buffer.alloc(300, 0)])
+  )
+  return cases
+}
+
+// ---------------------------------------------------------------------------------------------
 // The tests
 // ---------------------------------------------------------------------------------------------
 
@@ -538,6 +1047,24 @@ describe('steam bridge scan readers oracle (95-03)', () => {
       status: 'ok',
       versions: ['SteamUser016']
     })
+  })
+
+  it('records and replays the managed vectors', async () => {
+    const defs = managedCases()
+    uniqueCases(defs)
+    assertAtOrAboveFloor('managed vectors', defs.length, MANAGED_FLOOR)
+    const recorded = await record(defs)
+    compareOrWrite('managed.json', recorded)
+    // At least one truncated, one oversized-table and one non-PE case answers "not parsed".
+    const parsedOf = (name: string): unknown =>
+      (recorded.find((c) => c.case === name)?.answer as { parsed?: boolean })
+        ?.parsed
+    expect(parsedOf('imports-hostile-truncated-in-the-tilde-stream')).toBe(
+      false
+    )
+    expect(parsedOf('imports-hostile-row-count-above-the-cap')).toBe(false)
+    expect(parsedOf('imports-hostile-not-a-pe')).toBe(false)
+    expect(parsedOf('imports-one-entry')).toBe(true)
   })
 
   it('an empty case list fails the floor guard', () => {

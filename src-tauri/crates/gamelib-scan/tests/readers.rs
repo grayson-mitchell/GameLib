@@ -150,3 +150,98 @@ fn a_version_straddling_the_chunk_boundary_is_recorded_and_found() {
         json!({ "status": "ok", "versions": ["SteamUser016"] })
     );
 }
+
+// @@MANAGED-START
+use gamelib_scan::managed::{self, Arch};
+use gamelib_scan::reader::{FileReader, SliceReader};
+
+const MANAGED: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/readers/managed.json"
+));
+/// The count recorded by the oracle; the file must hold at least this many cases.
+const MANAGED_FLOOR: usize = 117;
+
+fn arch_of(value: &Value) -> Option<Arch> {
+    match value.as_str() {
+        Some("x86") => Some(Arch::X86),
+        Some("x64") => Some(Arch::X64),
+        _ => None,
+    }
+}
+
+/// Runs `read` over the bytes twice, through a slice reader and through a ranged file reader, and
+/// asserts the two answers agree.
+fn over_both_readers<T: PartialEq + std::fmt::Debug>(
+    bytes: &[u8],
+    dir: &Path,
+    read: impl Fn(&mut dyn gamelib_scan::reader::RangeRead) -> T,
+) -> T {
+    let from_slice = read(&mut SliceReader::new(bytes));
+    let path = dir.join("pe.bin");
+    std::fs::write(&path, bytes).expect("write pe");
+    let mut file = FileReader::open(&path).expect("open pe");
+    let from_file = read(&mut file);
+    assert_eq!(from_slice, from_file, "slice and file readers disagree");
+    from_slice
+}
+
+#[test]
+fn managed_vectors_replay() {
+    let cases = load(MANAGED, MANAGED_FLOOR);
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut replayed = 0;
+    for case in &cases {
+        let name = case["case"].as_str().expect("case name");
+        let reader = case["reader"].as_str().expect("reader");
+        let actual = if reader == "effectiveLaunchArch" {
+            let input = &case["input"];
+            let flags = input["clrFlags"].as_u64().map(|f| f as u32);
+            serde_json::to_value(managed::effective_launch_arch(
+                arch_of(&input["machine"]),
+                flags,
+            ))
+            .expect("serialise")
+        } else {
+            let bytes = input_bytes(&case["input"]);
+            match reader {
+                "clrHeader" => serde_json::to_value(over_both_readers(&bytes, dir.path(), |r| {
+                    managed::read_pe_clr_header(r)
+                }))
+                .expect("serialise"),
+                "effectiveArch" => {
+                    serde_json::to_value(over_both_readers(&bytes, dir.path(), |r| {
+                        managed::read_pe_effective_arch(r)
+                    }))
+                    .expect("serialise")
+                }
+                "imports" => serde_json::to_value(over_both_readers(&bytes, dir.path(), |r| {
+                    managed::read_managed_steam_api_imports(r)
+                }))
+                .expect("serialise"),
+                other => panic!("{name}: unknown reader {other}"),
+            }
+        };
+        assert_eq!(actual, case["answer"], "case {name}");
+        replayed += 1;
+    }
+    assert_eq!(replayed, cases.len());
+}
+
+#[test]
+fn hostile_vectors_are_recorded_and_answer_not_parsed() {
+    let cases = load(MANAGED, MANAGED_FLOOR);
+    for name in [
+        "imports-hostile-truncated-in-the-tilde-stream",
+        "imports-hostile-row-count-above-the-cap",
+        "imports-hostile-row-count-past-the-stream",
+        "imports-hostile-not-a-pe",
+    ] {
+        let case = cases
+            .iter()
+            .find(|c| c["case"] == name)
+            .unwrap_or_else(|| panic!("{name} is recorded"));
+        assert_eq!(case["answer"]["parsed"], json!(false), "case {name}");
+    }
+}
+// @@MANAGED-END

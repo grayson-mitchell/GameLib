@@ -1,0 +1,4387 @@
+[
+  {
+    "case": "launch-arch-x86-null",
+    "reader": "effectiveLaunchArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "arch",
+      "machine": "x86",
+      "clrFlags": null
+    },
+    "answer": "x86"
+  },
+  {
+    "case": "launch-arch-x86-0",
+    "reader": "effectiveLaunchArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "arch",
+      "machine": "x86",
+      "clrFlags": 0
+    },
+    "answer": "x86"
+  },
+  {
+    "case": "launch-arch-x86-1",
+    "reader": "effectiveLaunchArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "arch",
+      "machine": "x86",
+      "clrFlags": 1
+    },
+    "answer": "x64"
+  },
+  {
+    "case": "launch-arch-x86-2",
+    "reader": "effectiveLaunchArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "arch",
+      "machine": "x86",
+      "clrFlags": 2
+    },
+    "answer": "x86"
+  },
+  {
+    "case": "launch-arch-x86-3",
+    "reader": "effectiveLaunchArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "arch",
+      "machine": "x86",
+      "clrFlags": 3
+    },
+    "answer": "x86"
+  },
+  {
+    "case": "launch-arch-x86-131072",
+    "reader": "effectiveLaunchArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "arch",
+      "machine": "x86",
+      "clrFlags": 131072
+    },
+    "answer": "x86"
+  },
+  {
+    "case": "launch-arch-x86-131073",
+    "reader": "effectiveLaunchArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "arch",
+      "machine": "x86",
+      "clrFlags": 131073
+    },
+    "answer": "x86"
+  },
+  {
+    "case": "launch-arch-x86-131075",
+    "reader": "effectiveLaunchArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "arch",
+      "machine": "x86",
+      "clrFlags": 131075
+    },
+    "answer": "x86"
+  },
+  {
+    "case": "launch-arch-x64-null",
+    "reader": "effectiveLaunchArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "arch",
+      "machine": "x64",
+      "clrFlags": null
+    },
+    "answer": "x64"
+  },
+  {
+    "case": "launch-arch-x64-0",
+    "reader": "effectiveLaunchArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "arch",
+      "machine": "x64",
+      "clrFlags": 0
+    },
+    "answer": "x64"
+  },
+  {
+    "case": "launch-arch-x64-1",
+    "reader": "effectiveLaunchArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "arch",
+      "machine": "x64",
+      "clrFlags": 1
+    },
+    "answer": "x64"
+  },
+  {
+    "case": "launch-arch-x64-2",
+    "reader": "effectiveLaunchArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "arch",
+      "machine": "x64",
+      "clrFlags": 2
+    },
+    "answer": "x64"
+  },
+  {
+    "case": "launch-arch-x64-3",
+    "reader": "effectiveLaunchArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "arch",
+      "machine": "x64",
+      "clrFlags": 3
+    },
+    "answer": "x64"
+  },
+  {
+    "case": "launch-arch-x64-131072",
+    "reader": "effectiveLaunchArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "arch",
+      "machine": "x64",
+      "clrFlags": 131072
+    },
+    "answer": "x64"
+  },
+  {
+    "case": "launch-arch-x64-131073",
+    "reader": "effectiveLaunchArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "arch",
+      "machine": "x64",
+      "clrFlags": 131073
+    },
+    "answer": "x64"
+  },
+  {
+    "case": "launch-arch-x64-131075",
+    "reader": "effectiveLaunchArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "arch",
+      "machine": "x64",
+      "clrFlags": 131075
+    },
+    "answer": "x64"
+  },
+  {
+    "case": "launch-arch-null-null",
+    "reader": "effectiveLaunchArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "arch",
+      "machine": null,
+      "clrFlags": null
+    },
+    "answer": null
+  },
+  {
+    "case": "launch-arch-null-0",
+    "reader": "effectiveLaunchArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "arch",
+      "machine": null,
+      "clrFlags": 0
+    },
+    "answer": null
+  },
+  {
+    "case": "launch-arch-null-1",
+    "reader": "effectiveLaunchArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "arch",
+      "machine": null,
+      "clrFlags": 1
+    },
+    "answer": null
+  },
+  {
+    "case": "launch-arch-null-2",
+    "reader": "effectiveLaunchArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "arch",
+      "machine": null,
+      "clrFlags": 2
+    },
+    "answer": null
+  },
+  {
+    "case": "launch-arch-null-3",
+    "reader": "effectiveLaunchArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "arch",
+      "machine": null,
+      "clrFlags": 3
+    },
+    "answer": null
+  },
+  {
+    "case": "launch-arch-null-131072",
+    "reader": "effectiveLaunchArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "arch",
+      "machine": null,
+      "clrFlags": 131072
+    },
+    "answer": null
+  },
+  {
+    "case": "launch-arch-null-131073",
+    "reader": "effectiveLaunchArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "arch",
+      "machine": null,
+      "clrFlags": 131073
+    },
+    "answer": null
+  },
+  {
+    "case": "launch-arch-null-131075",
+    "reader": "effectiveLaunchArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "arch",
+      "machine": null,
+      "clrFlags": 131075
+    },
+    "answer": null
+  },
+  {
+    "case": "arch-anycpu-ilonly",
+    "reader": "effectiveArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAACkAAAAABAAAKQAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAXAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAGAAAACN+AABYAAAABAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        }
+      ]
+    },
+    "answer": "x64"
+  },
+  {
+    "case": "clr-header-anycpu-ilonly",
+    "reader": "clrHeader",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAACkAAAAABAAAKQAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAXAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAGAAAACN+AABYAAAABAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        }
+      ]
+    },
+    "answer": {
+      "flags": 1,
+      "metadataRva": 4168,
+      "metadataSize": 92
+    }
+  },
+  {
+    "case": "arch-mixed-mode-no-ilonly",
+    "reader": "effectiveArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAACkAAAAABAAAKQAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAXAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAGAAAACN+AABYAAAABAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        }
+      ]
+    },
+    "answer": "x86"
+  },
+  {
+    "case": "clr-header-mixed-mode-no-ilonly",
+    "reader": "clrHeader",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAACkAAAAABAAAKQAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAXAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAGAAAACN+AABYAAAABAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        }
+      ]
+    },
+    "answer": {
+      "flags": 0,
+      "metadataRva": 4168,
+      "metadataSize": 92
+    }
+  },
+  {
+    "case": "arch-anycpu-32bit-required",
+    "reader": "effectiveArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAACkAAAAABAAAKQAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAXAAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAGAAAACN+AABYAAAABAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        }
+      ]
+    },
+    "answer": "x86"
+  },
+  {
+    "case": "clr-header-anycpu-32bit-required",
+    "reader": "clrHeader",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAACkAAAAABAAAKQAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAXAAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAGAAAACN+AABYAAAABAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        }
+      ]
+    },
+    "answer": {
+      "flags": 3,
+      "metadataRva": 4168,
+      "metadataSize": 92
+    }
+  },
+  {
+    "case": "arch-anycpu-32bit-preferred",
+    "reader": "effectiveArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAACkAAAAABAAAKQAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAXAAAAAEAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAGAAAACN+AABYAAAABAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        }
+      ]
+    },
+    "answer": "x86"
+  },
+  {
+    "case": "clr-header-anycpu-32bit-preferred",
+    "reader": "clrHeader",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAACkAAAAABAAAKQAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAXAAAAAEAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAGAAAACN+AABYAAAABAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        }
+      ]
+    },
+    "answer": {
+      "flags": 131073,
+      "metadataRva": 4168,
+      "metadataSize": 92
+    }
+  },
+  {
+    "case": "arch-pe32-native",
+    "reader": "effectiveArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 131
+        },
+        {
+          "base64": "LnRleHQAAABIAAAAABAAAEgAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 186
+        }
+      ]
+    },
+    "answer": "x86"
+  },
+  {
+    "case": "clr-header-pe32-native",
+    "reader": "clrHeader",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 131
+        },
+        {
+          "base64": "LnRleHQAAABIAAAAABAAAEgAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 186
+        }
+      ]
+    },
+    "answer": null
+  },
+  {
+    "case": "arch-x64-native",
+    "reader": "effectiveArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAGSGAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 131
+        },
+        {
+          "base64": "LnRleHQAAABIAAAAABAAAEgAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 186
+        }
+      ]
+    },
+    "answer": "x64"
+  },
+  {
+    "case": "clr-header-x64-native",
+    "reader": "clrHeader",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAGSGAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 131
+        },
+        {
+          "base64": "LnRleHQAAABIAAAAABAAAEgAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 186
+        }
+      ]
+    },
+    "answer": null
+  },
+  {
+    "case": "arch-x64-managed",
+    "reader": "effectiveArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAGSGAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAACkAAAAABAAAKQAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAXAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAGAAAACN+AABYAAAABAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        }
+      ]
+    },
+    "answer": "x64"
+  },
+  {
+    "case": "clr-header-x64-managed",
+    "reader": "clrHeader",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAGSGAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAACkAAAAABAAAKQAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAXAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAGAAAACN+AABYAAAABAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        }
+      ]
+    },
+    "answer": {
+      "flags": 1,
+      "metadataRva": 4168,
+      "metadataSize": 92
+    }
+  },
+  {
+    "case": "arch-arm-machine",
+    "reader": "effectiveArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAMABAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAACkAAAAABAAAKQAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAXAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAGAAAACN+AABYAAAABAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        }
+      ]
+    },
+    "answer": null
+  },
+  {
+    "case": "clr-header-arm-machine",
+    "reader": "clrHeader",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAMABAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAACkAAAAABAAAKQAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAXAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAGAAAACN+AABYAAAABAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        }
+      ]
+    },
+    "answer": {
+      "flags": 1,
+      "metadataRva": 4168,
+      "metadataSize": 92
+    }
+  },
+  {
+    "case": "arch-unknown-machine",
+    "reader": "effectiveArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAAAAAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 131
+        },
+        {
+          "base64": "LnRleHQAAABIAAAAABAAAEgAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 186
+        }
+      ]
+    },
+    "answer": null
+  },
+  {
+    "case": "clr-header-unknown-machine",
+    "reader": "clrHeader",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAAAAAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 131
+        },
+        {
+          "base64": "LnRleHQAAABIAAAAABAAAEgAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 186
+        }
+      ]
+    },
+    "answer": null
+  },
+  {
+    "case": "arch-empty-file",
+    "reader": "effectiveArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": []
+    },
+    "answer": null
+  },
+  {
+    "case": "clr-header-empty-file",
+    "reader": "clrHeader",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": []
+    },
+    "answer": null
+  },
+  {
+    "case": "arch-not-mz",
+    "reader": "effectiveArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQQ=="
+        }
+      ]
+    },
+    "answer": null
+  },
+  {
+    "case": "arch-mz-only",
+    "reader": "effectiveArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVo="
+        }
+      ]
+    },
+    "answer": null
+  },
+  {
+    "case": "arch-pe-signature-wrong",
+    "reader": "effectiveArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UUUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": null
+  },
+  {
+    "case": "arch-sparse-coff-header-only",
+    "reader": "effectiveArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwB"
+        }
+      ]
+    },
+    "answer": "x86"
+  },
+  {
+    "case": "arch-sparse-x86-no-optional-header",
+    "reader": "effectiveArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQA="
+        }
+      ]
+    },
+    "answer": "x86"
+  },
+  {
+    "case": "arch-e-lfanew-past-eof",
+    "reader": "effectiveArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////fw=="
+        },
+        {
+          "fill": 0,
+          "count": 64
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": null
+  },
+  {
+    "case": "clr-header-e-lfanew-past-eof",
+    "reader": "clrHeader",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////fw=="
+        },
+        {
+          "fill": 0,
+          "count": 64
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": null
+  },
+  {
+    "case": "clr-header-e-lfanew-at-u32-max",
+    "reader": "clrHeader",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/////w=="
+        },
+        {
+          "fill": 0,
+          "count": 64
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": null
+  },
+  {
+    "case": "clr-header-directory-past-eof",
+    "reader": "clrHeader",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 118
+        },
+        {
+          "base64": "cEgAAAAAAAAAAAAAAC50ZXh0AAAA4AAAAAAQAADgAAAAAAI="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": null
+  },
+  {
+    "case": "clr-header-directory-size-zero",
+    "reader": "clrHeader",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAAAAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": null
+  },
+  {
+    "case": "clr-header-directory-rva-zero",
+    "reader": "clrHeader",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 119
+        },
+        {
+          "base64": "SAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": null
+  },
+  {
+    "case": "clr-header-rva-count-below-15",
+    "reader": "clrHeader",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "Cg=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": null
+  },
+  {
+    "case": "clr-header-truncated",
+    "reader": "clrHeader",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAA=="
+        }
+      ]
+    },
+    "answer": null
+  },
+  {
+    "case": "clr-header-bad-optional-magic",
+    "reader": "clrHeader",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAANBI="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": null
+  },
+  {
+    "case": "clr-header-pe32plus-magic-moves-the-directories",
+    "reader": "clrHeader",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwI="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": null
+  },
+  {
+    "case": "clr-header-section-count-above-the-cap",
+    "reader": "clrHeader",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwB//8AAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": null
+  },
+  {
+    "case": "clr-header-no-section-covers-the-rva",
+    "reader": "clrHeader",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAAAAQAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": null
+  },
+  {
+    "case": "clr-header-metadata-rva-zero",
+    "reader": "clrHeader",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAAAAAAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "flags": 1,
+      "metadataRva": 0,
+      "metadataSize": 152
+    }
+  },
+  {
+    "case": "clr-header-metadata-rva-unmapped",
+    "reader": "clrHeader",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAAAAAJAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": null
+  },
+  {
+    "case": "clr-header-flags-cut-off",
+    "reader": "clrHeader",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEA"
+        }
+      ]
+    },
+    "answer": null
+  },
+  {
+    "case": "arch-x86-clr-header-corrupt-keeps-x86",
+    "reader": "effectiveArch",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 118
+        },
+        {
+          "base64": "cEgAAAAAAAAAAAAAAC50ZXh0AAAA4AAAAAAQAADgAAAAAAI="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": "x86"
+  },
+  {
+    "case": "imports-one-entry",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": true,
+      "isManaged": true,
+      "importsByModule": {
+        "steam_api64": [
+          "SteamAPI_Init"
+        ]
+      },
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": [
+          "SteamAPI_Init"
+        ]
+      }
+    }
+  },
+  {
+    "case": "imports-steamworks-net-style",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAAAOAgAAABAAAA4CAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAxgEAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAA3gAAACN+AAAeAQAAqAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAgAAAAFAAAACA=="
+        },
+        {
+          "fill": 0,
+          "count": 115
+        },
+        {
+          "base64": "AQALABcAIwAzAAABAwA8AAIAAAEFADwAAQAAAQcASgACAAABCQBcAAIAAAELAFwABAAAAQ0AcgADAAABDwCEAAUAAAERAJEAAgAAc3RlYW1fYXBpAHN0ZWFtX2FwaTY0AENTdGVhbXdvcmtzAFNURUFNX0FQSTY0LkRMTABrZXJuZWwzMgBTdGVhbUFQSV9Jbml0AFN0ZWFtQVBJX1NodXRkb3duAElTdGVhbVVzZXJfR2V0U3RlYW1JRABDU3RlYW13b3Jrc19UaGluZwBHZXRUaWNrQ291bnQAU3RlYW1BUElfUnVuQ2FsbGJhY2tzAAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": true,
+      "isManaged": true,
+      "importsByModule": {
+        "steam_api64": [
+          "ISteamUser_GetSteamID",
+          "SteamAPI_Init",
+          "SteamAPI_RunCallbacks",
+          "SteamAPI_Shutdown"
+        ],
+        "steam_api": [
+          "SteamAPI_Init"
+        ],
+        "csteamworks": [
+          "CSteamworks_Thing"
+        ],
+        "kernel32": [
+          "GetTickCount"
+        ]
+      },
+      "steamApiImports": {
+        "steam_api": [
+          "SteamAPI_Init"
+        ],
+        "steam_api64": [
+          "ISteamUser_GetSteamID",
+          "SteamAPI_Init",
+          "SteamAPI_RunCallbacks",
+          "SteamAPI_Shutdown"
+        ]
+      }
+    }
+  },
+  {
+    "case": "imports-module-name-case-and-dll-suffix",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAAAoAQAAABAAACgBAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAA4AAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAbAAAACN+AACsAAAANAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAMAAAADAAAAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAEQAfAAABAwArAAEAAAEFAC0AAgAAAQcALwADAABTdGVhbV9BUEk2NC5ETEwAc3RlYW1fYXBpLkRsbABzdGVhbV9hcGk2NABBAEIAQwAAAAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": true,
+      "isManaged": true,
+      "importsByModule": {
+        "steam_api64": [
+          "A",
+          "C"
+        ],
+        "steam_api": [
+          "B"
+        ]
+      },
+      "steamApiImports": {
+        "steam_api": [
+          "B"
+        ],
+        "steam_api64": [
+          "A",
+          "C"
+        ]
+      }
+    }
+  },
+  {
+    "case": "imports-wide-strings",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADmAAAAABAAAOYAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAngAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAQgAAACN+AACCAAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAEAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAEDAA0AAAABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": true,
+      "isManaged": true,
+      "importsByModule": {
+        "steam_api64": [
+          "SteamAPI_Init"
+        ]
+      },
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": [
+          "SteamAPI_Init"
+        ]
+      }
+    }
+  },
+  {
+    "case": "imports-method-def-count-65536",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADUAA4AABAAANQADgAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAjAAOAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAMAAOACN+AABwAA4AHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAAAAQABAAAAAQ=="
+        },
+        {
+          "fill": 0,
+          "count": 917507
+        },
+        {
+          "base64": "AQAAAQMAAAANAAEAAHN0ZWFtX2FwaTY0AFN0ZWFtQVBJX0luaXQAAA=="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": true,
+      "isManaged": true,
+      "importsByModule": {
+        "steam_api64": [
+          "SteamAPI_Init"
+        ]
+      },
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": [
+          "SteamAPI_Init"
+        ]
+      }
+    }
+  },
+  {
+    "case": "imports-method-def-count-32768",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADUAAcAABAAANQABwAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAjAAHAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAMAAHACN+AABwAAcAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAACAAAABAAAAAQ=="
+        },
+        {
+          "fill": 0,
+          "count": 458755
+        },
+        {
+          "base64": "AQAAAQMAAAANAAEAAHN0ZWFtX2FwaTY0AFN0ZWFtQVBJX0luaXQAAA=="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": true,
+      "isManaged": true,
+      "importsByModule": {
+        "steam_api64": [
+          "SteamAPI_Init"
+        ]
+      },
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": [
+          "SteamAPI_Init"
+        ]
+      }
+    }
+  },
+  {
+    "case": "imports-no-module-refs-no-impl-maps",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAACkAAAAABAAAKQAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAXAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAGAAAACN+AABYAAAABAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": true,
+      "isManaged": true,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-module-refs-only",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAAC2AAAAABAAALYAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAbgAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAHgAAACN+AABeAAAAEAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAEAAAABAABzdGVhbV9hcGk2NAAAAAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": true,
+      "isManaged": true,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-native-pe-is-parsed-not-managed",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 131
+        },
+        {
+          "base64": "LnRleHQAAABIAAAAABAAAEgAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 186
+        }
+      ]
+    },
+    "answer": {
+      "parsed": true,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-native-x64-pe-is-parsed-not-managed",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAGSGAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 131
+        },
+        {
+          "base64": "LnRleHQAAABIAAAAABAAAEgAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 186
+        }
+      ]
+    },
+    "answer": {
+      "parsed": true,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-extra-streams-at-the-cap",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAACYAQAAABAAAJgBAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAUAEAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAEAD4AAAAPAAAACN+AAA0AQAAHAAAACNTdHJpbmdzAAAAAFABAAAAAAAAI1gwAFABAAAAAAAAI1gxAFABAAAAAAAAI1gyAFABAAAAAAAAI1gzAFABAAAAAAAAI1g0AFABAAAAAAAAI1g1AFABAAAAAAAAI1g2AFABAAAAAAAAI1g3AFABAAAAAAAAI1g4AFABAAAAAAAAI1g5AFABAAAAAAAAI1gxMAAAAABQAQAAAAAAACNYMTEAAAAAUAEAAAAAAAAjWDEyAAAAAFABAAAAAAAAI1gxMwAAAAAAAAAAAAAAAEAAABQAAAAAAAAAAAAAAAABAAAAAQAAAAEAAAAAAAAAAAAAAAAAAAAAAAEAAAEDAA0AAQAAc3RlYW1fYXBpNjQAU3RlYW1BUElfSW5pdAAA"
+        }
+      ]
+    },
+    "answer": {
+      "parsed": true,
+      "isManaged": true,
+      "importsByModule": {
+        "steam_api64": [
+          "SteamAPI_Init"
+        ]
+      },
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": [
+          "SteamAPI_Init"
+        ]
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-empty-file",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": []
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-garbage-bytes",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "/////////////////////////////////////////////////////////////////////////////////////w=="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-not-a-pe",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "IyEvYmluL3NoCmVjaG8gbm90IGEgcGUK"
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-truncated-in-the-tilde-stream",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAA=="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-truncated-in-the-strings-heap",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbg=="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-truncated-in-the-pe-headers",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAA=="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-truncated-before-the-section",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-truncated-in-the-clr-header",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-truncated-in-the-metadata-root",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-e-lfanew-past-eof",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////fw=="
+        },
+        {
+          "fill": 0,
+          "count": 64
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-directory-past-eof",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 118
+        },
+        {
+          "base64": "cEgAAAAAAAAAAAAAAC50ZXh0AAAA4AAAAAAQAADgAAAAAAI="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-stream-offset-past-the-blob",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgDw//9/PAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-stream-offset-wraps-past-u32",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgDw////PAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-row-count-runs-past-eof",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAAAACAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-row-count-past-the-stream",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAACghgEAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-row-count-above-the-cap",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAEAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-row-count-at-the-cap",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAAAAEAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-row-count-u32-max",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAD/////AQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-string-index-past-the-heap",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMA8P8BAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-string-index-just-past-the-heap-end",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMAIAABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-strings-heap-oversized",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAAP//fyNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-strings-heap-u32-max",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAA/////yNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-too-many-streams",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAAD4AQAAABAAAPgBAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAsAEAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAFgBYAQAAPAAAACN+AACUAQAAHAAAACNTdHJpbmdzAAAAALABAAAAAAAAI1gwALABAAAAAAAAI1gxALABAAAAAAAAI1gyALABAAAAAAAAI1gzALABAAAAAAAAI1g0ALABAAAAAAAAI1g1ALABAAAAAAAAI1g2ALABAAAAAAAAI1g3ALABAAAAAAAAI1g4ALABAAAAAAAAI1g5ALABAAAAAAAAI1gxMAAAAACwAQAAAAAAACNYMTEAAAAAsAEAAAAAAAAjWDEyAAAAALABAAAAAAAAI1gxMwAAAACwAQAAAAAAACNYMTQAAAAAsAEAAAAAAAAjWDE1AAAAALABAAAAAAAAI1gxNgAAAACwAQAAAAAAACNYMTcAAAAAsAEAAAAAAAAjWDE4AAAAALABAAAAAAAAI1gxOQAAAAAAAAAAAAAAAEAAABQAAAAAAAAAAAAAAAABAAAAAQAAAAEAAAAAAAAAAAAAAAAAAAAAAAEAAAEDAA0AAQAAc3RlYW1fYXBpNjQAU3RlYW1BUElfSW5pdAAA"
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-one-over-the-stream-cap",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAACoAQAAABAAAKgBAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAYAEAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAEQAIAQAAPAAAACN+AABEAQAAHAAAACNTdHJpbmdzAAAAAGABAAAAAAAAI1gwAGABAAAAAAAAI1gxAGABAAAAAAAAI1gyAGABAAAAAAAAI1gzAGABAAAAAAAAI1g0AGABAAAAAAAAI1g1AGABAAAAAAAAI1g2AGABAAAAAAAAI1g3AGABAAAAAAAAI1g4AGABAAAAAAAAI1g5AGABAAAAAAAAI1gxMAAAAABgAQAAAAAAACNYMTEAAAAAYAEAAAAAAAAjWDEyAAAAAGABAAAAAAAAI1gxMwAAAABgAQAAAAAAACNYMTQAAAAAAAAAAAAAAABAAAAUAAAAAAAAAAAAAAAAAQAAAAEAAAABAAAAAAAAAAAAAAAAAAAAAAABAAABAwANAAEAAHN0ZWFtX2FwaTY0AFN0ZWFtQVBJX0luaXQAAA=="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-impl-map-scope-zero",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADUAAAAABAAANQAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAjAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAEAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQAAAABzdGVhbV9hcGk2NABBAAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-impl-map-scope-past-the-module-refs",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADUAAAAABAAANQAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAjAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAEAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQAJAABzdGVhbV9hcGk2NABBAAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-no-bsjb-signature",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAeFY0EgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-version-length-above-the-cap",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAAAQEAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-version-length-at-the-cap",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAAAAEAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-version-length-u32-max",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAA/////3Y0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-stream-count-past-the-headers",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAEABAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-metadata-size-zero",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-metadata-size-over-64-mib",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAAQAABAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-metadata-size-at-64-mib",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAAAAABAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": true,
+      "isManaged": true,
+      "importsByModule": {
+        "steam_api64": [
+          "SteamAPI_Init"
+        ]
+      },
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": [
+          "SteamAPI_Init"
+        ]
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-metadata-rva-zero",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAAAAAAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-metadata-rva-unmapped",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAAAAAJAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-bad-optional-magic",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAANBI="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-tilde-heap-sizes-all-wide",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAP8AQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-section-count-above-the-cap",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwB//8AAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "SAAAAAAAAABIEAAAmAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQlNKQgEAAQAAAAAADAAAAHY0LjAuMzAzMTkAAAAAAgBAAAAAPAAAACN+AAB8AAAAHAAAACNTdHJpbmdzAAAAAAAAAAAAAAAAQAAAFAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAQAAAQMADQABAABzdGVhbV9hcGk2NABTdGVhbUFQSV9Jbml0AAA="
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-all-ones-after-the-pe-headers",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 114
+        },
+        {
+          "base64": "////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////"
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  },
+  {
+    "case": "imports-hostile-all-zero-after-the-pe-headers",
+    "reader": "imports",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgA=="
+        },
+        {
+          "fill": 0,
+          "count": 67
+        },
+        {
+          "base64": "UEUAAEwBAQAAAAAAAAAAAAAAAADgAAAACwE="
+        },
+        {
+          "fill": 0,
+          "count": 90
+        },
+        {
+          "base64": "EA=="
+        },
+        {
+          "fill": 0,
+          "count": 116
+        },
+        {
+          "base64": "EAAASAAAAAAAAAAAAAAALnRleHQAAADgAAAAABAAAOAAAAAAAg=="
+        },
+        {
+          "fill": 0,
+          "count": 414
+        }
+      ]
+    },
+    "answer": {
+      "parsed": false,
+      "isManaged": false,
+      "importsByModule": {},
+      "steamApiImports": {
+        "steam_api": [],
+        "steam_api64": []
+      }
+    }
+  }
+]
