@@ -23,10 +23,15 @@ use serde_json::{json, Value};
 use crate::launch_exe;
 use crate::place::{self, PlaceArgs};
 use crate::ports::BridgeCtx;
+use crate::redist::{self, RedistInstallArgs};
 
 /// Every op, sorted: the `steambridge_*` rustInvoke channels (`RUST_STEAMBRIDGE_*` in
 /// `sidecarTransport.ts`), one for one.
-pub const OPS: &[&str] = &["steambridge_place_shim", "steambridge_resolve_launch_exe"];
+pub const OPS: &[&str] = &[
+    "steambridge_place_shim",
+    "steambridge_redist_install",
+    "steambridge_resolve_launch_exe",
+];
 
 /// What an op answers before the shell installed the context.
 pub const NOT_READY: &str = "steambridge:not-ready";
@@ -99,6 +104,13 @@ fn route(op: &str, ctx: &BridgeCtx, args: &[Value]) -> Result<Value, String> {
             }
             Ok(place::place_shim(ctx, &a).to_json())
         }
+        "steambridge_redist_install" => {
+            let a: RedistInstallArgs = decode(op, args)?;
+            if !a.within_bounds() {
+                return Err(bad_args(op));
+            }
+            redist::install_op(&a)
+        }
         _ => Err(format!("{op}:unknown-op")),
     }
 }
@@ -155,9 +167,11 @@ mod tests {
         json!({ "launchTarget": { "executable": "Bin\\g.exe", "installdir": "Game" } })
     }
 
+    const REDIST_OP: &str = "steambridge_redist_install";
+
     #[test]
-    fn the_op_list_is_sorted_and_names_both_ops() {
-        assert_eq!(OPS, &[PLACE_OP, OP]);
+    fn the_op_list_is_sorted_and_names_all_three_ops() {
+        assert_eq!(OPS, &[PLACE_OP, REDIST_OP, OP]);
         let mut sorted = OPS.to_vec();
         sorted.sort_unstable();
         assert_eq!(sorted, OPS);
@@ -480,6 +494,106 @@ mod tests {
         assert_eq!(
             dispatch(PLACE_OP, None, &[place_call("70", "/b/g.exe")]),
             Err(NOT_READY.to_string())
+        );
+    }
+
+    fn redist_call(app_id: &str, bottle: &str) -> Value {
+        json!({ "appId": app_id, "bottleSettings": { "wineCrossoverBottle": bottle } })
+    }
+
+    #[test]
+    fn a_malformed_redist_payload_answers_bad_args() {
+        let home = tempfile::tempdir().unwrap();
+        let c = ctx(home.path(), Arc::new(One(None)));
+        let good = || redist_call("70", "GameLibSteamBridge-70");
+        let with = |k: &str, v: Value| {
+            let mut a = good();
+            a[k] = v;
+            a
+        };
+        let bad: Vec<Vec<Value>> = vec![
+            vec![],
+            vec![json!(null)],
+            vec![json!([])],
+            vec![json!({})],
+            vec![json!({ "appId": "70" })],
+            vec![json!({ "bottleSettings": {} })],
+            // an unknown member, including a planted bottle or a shim path
+            vec![with("bottleName", json!("GameLibSteamBridge-71"))],
+            vec![with("bottle", json!("../x"))],
+            // wrong types
+            vec![with("allowLogon", json!("yes"))],
+            vec![with("wineserverBinDir", json!(5))],
+            vec![redist_call("7x", "GameLibSteamBridge-7x")],
+            vec![json!({ "appId": 70, "bottleSettings": {} })],
+            // an over-long id, and a bin dir that is relative, holds a NUL or is over-long
+            vec![redist_call(&"9".repeat(ID_MAX + 1), "GameLibSteamBridge-9")],
+            vec![with("wineserverBinDir", json!("relative/bin"))],
+            vec![with("wineserverBinDir", json!("/opt/cx\u{0}/bin"))],
+            vec![with(
+                "wineserverBinDir",
+                json!(format!("/{}", "a".repeat(4096))),
+            )],
+            // a settings bottle other than the one the app id names, the bare shared bottle among them
+            vec![redist_call("70", "GameLibSteamBridge-71")],
+            vec![redist_call("70", "GameLibSteamBridge")],
+            vec![redist_call("70", "Steam")],
+            vec![json!({ "appId": "70", "bottleSettings": {} })],
+            vec![json!({ "appId": "70", "bottleSettings": null })],
+            // two objects
+            vec![good(), good()],
+        ];
+        for args in bad {
+            assert_eq!(
+                dispatch(REDIST_OP, Some(&c), &args),
+                Err(format!("{REDIST_OP}:bad-args")),
+                "{args:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_redist_op_answers_not_ready_before_the_redist_boot() {
+        let _turn = crate::redist::SLOT_TURN
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        crate::redist::reset_for_test();
+        let home = tempfile::tempdir().unwrap();
+        let c = ctx(home.path(), Arc::new(One(None)));
+        assert_eq!(
+            dispatch(
+                REDIST_OP,
+                Some(&c),
+                &[redist_call("70", "GameLibSteamBridge-70")]
+            ),
+            Err(NOT_READY.to_string())
+        );
+        assert_eq!(
+            dispatch(
+                REDIST_OP,
+                None,
+                &[redist_call("70", "GameLibSteamBridge-70")]
+            ),
+            Err(NOT_READY.to_string())
+        );
+    }
+
+    #[test]
+    fn a_redist_op_after_shutdown_began_is_refused() {
+        use gamelib_core::shutdown::Shutdown;
+        use std::time::Duration;
+        let home = tempfile::tempdir().unwrap();
+        let shutdown = Shutdown::new();
+        let mut c = ctx(home.path(), Arc::new(One(None)));
+        c.shutdown = shutdown.clone();
+        assert!(shutdown.drain(Duration::ZERO).is_empty());
+        assert_eq!(
+            dispatch(
+                REDIST_OP,
+                Some(&c),
+                &[redist_call("70", "GameLibSteamBridge-70")]
+            ),
+            Err(SHUTTING_DOWN.to_string())
         );
     }
 }

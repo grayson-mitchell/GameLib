@@ -1064,6 +1064,9 @@ export const RUST_STEAMLAUNCH_ENRICH = 'steamlaunch_enrich' as const
  */
 /** Rust-side channel name: `steambridge_place_shim`. Places GameLib's `steam_api(64).dll` shim next to a bridge game's exe inside its bridge bottle (the guards, the import scan, the coverage verdict, the withhold rules, the copy and the DRM stamp). Args `{ appId, gameExePath, bottleName?, persistedInterfaceVersions?, persistedOriginalFingerprints?, gameInstallRoot? }`; the built shim paths are the shell's, never an argument. Answers the `PlaceShimResult` object (`status` is `placed`, `already-placed`, `placed-miss`, `no-steam-api`, `withheld`, `shim-not-built` or `error`). Walks up to 512 PEs and writes the shim and its backup atomically. Long ceiling. */
 export const RUST_STEAMBRIDGE_PLACE_SHIM = 'steambridge_place_shim' as const
+/** Rust-side channel name: `steambridge_redist_install`. Runs a game's shared redistributable pass in its own per-game bridge bottle (95.1-07 puts the op on the wire with its entry rules and the settled fast path; the download and the installers follow in 95.1-12). Args `{ appId, bottleSettings, allowLogon?, wineserverBinDir? }`; `bottleSettings.wineCrossoverBottle` must be the bottle `bridge_bottle_name_for(appId)` names, so the shared bottle can never be addressed. Answers `{ status: 'settled' | 'unsettled' | 'offline' | 'skipped' | 'cancelled', installed: string[], failed: string[] }`. Off macOS it answers `skipped` and touches nothing. Cancellable by app id through `steaminstall_cancel` and by quit. Unbounded ceiling: several 300 s installers plus a download outlast the long one. */
+export const RUST_STEAMBRIDGE_REDIST_INSTALL =
+  'steambridge_redist_install' as const
 /** Rust-side channel name: `steambridge_resolve_launch_exe`. A bridge title's Windows launch executable from the stored `.bridge.launchTarget` under its bridge bottle. Args `{ appId, offline }`; answers `{ exe: string | null }`. A stored-target read, else an anonymous PICS read then an open-session PICS read (25 s each, never a new logon). Long ceiling. */
 export const RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE =
   'steambridge_resolve_launch_exe' as const
@@ -2289,6 +2292,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMBRIDGE_PLACE_SHIM,
+  RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_INFO_RECENT_ADD,
   RUST_INFO_RECENT_REMOVE,
@@ -2545,6 +2549,7 @@ export const RUST_STEAMLAUNCH_CHANNELS = [
  */
 export const RUST_STEAMBRIDGE_CHANNELS = [
   RUST_STEAMBRIDGE_PLACE_SHIM,
+  RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE
 ] as const
 

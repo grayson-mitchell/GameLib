@@ -78,6 +78,7 @@ import {
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMSVC_SESSION_ACQUIRE_OPEN,
   RUST_STEAMBRIDGE_PLACE_SHIM,
+  RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
@@ -1291,6 +1292,36 @@ export const rustInvokeArgs = {
           })
           .optional(),
         gameInstallRoot: steamsvcText(4096)
+          .optional()
+          .meta({ 'x-secret': true })
+      })
+      .strict()
+  ]),
+  // Phase 95.1 (95.1-07): the shared redistributable pass of one per-game bridge bottle. `appId` is bounded text (the
+  // crate answers a non-numeric one `bad-args`); `bottleSettings` is opaque to the generated decode (`x-rust-value`,
+  // `x-secret`: it can carry paths) and the crate checks it is an object whose `wineCrossoverBottle` is exactly the bottle
+  // `bridge_bottle_name_for(appId)` names, so the bare shared bottle can never be addressed. `wineserverBinDir` is a path
+  // the crate checks absolute and NUL-free. `.strict()`: an unknown member is refused.
+  [RUST_STEAMBRIDGE_REDIST_INSTALL]: z.tuple([
+    z
+      .object({
+        appId: steamsvcText(64),
+        bottleSettings: z
+          .unknown()
+          .refine(
+            (value) =>
+              typeof value === 'object' &&
+              value !== null &&
+              !Array.isArray(value),
+            'bottleSettings must be an object'
+          )
+          .meta({
+            title: 'bottleSettings',
+            'x-rust-value': true,
+            'x-secret': true
+          }),
+        allowLogon: z.boolean().optional(),
+        wineserverBinDir: steamsvcText(4096)
           .optional()
           .meta({ 'x-secret': true })
       })

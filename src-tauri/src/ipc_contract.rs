@@ -177,6 +177,7 @@ pub(crate) enum RustInvokeChannel {
     SteamlaunchDirectLaunchVerdict,
     SteamlaunchEnrich,
     SteambridgePlaceShim,
+    SteambridgeRedistInstall,
     SteambridgeResolveLaunchExe,
     InfoRecentAdd,
     InfoRecentRemove,
@@ -438,6 +439,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamlaunchDirectLaunchVerdict,
         RustInvokeChannel::SteamlaunchEnrich,
         RustInvokeChannel::SteambridgePlaceShim,
+        RustInvokeChannel::SteambridgeRedistInstall,
         RustInvokeChannel::SteambridgeResolveLaunchExe,
         RustInvokeChannel::InfoRecentAdd,
         RustInvokeChannel::InfoRecentRemove,
@@ -699,6 +701,7 @@ impl RustInvokeChannel {
             "steamlaunch_direct_launch_verdict" => Some(RustInvokeChannel::SteamlaunchDirectLaunchVerdict),
             "steamlaunch_enrich" => Some(RustInvokeChannel::SteamlaunchEnrich),
             "steambridge_place_shim" => Some(RustInvokeChannel::SteambridgePlaceShim),
+            "steambridge_redist_install" => Some(RustInvokeChannel::SteambridgeRedistInstall),
             "steambridge_resolve_launch_exe" => Some(RustInvokeChannel::SteambridgeResolveLaunchExe),
             "info_recent_add" => Some(RustInvokeChannel::InfoRecentAdd),
             "info_recent_remove" => Some(RustInvokeChannel::InfoRecentRemove),
@@ -962,6 +965,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamlaunchDirectLaunchVerdict => "steamlaunch_direct_launch_verdict",
             RustInvokeChannel::SteamlaunchEnrich => "steamlaunch_enrich",
             RustInvokeChannel::SteambridgePlaceShim => "steambridge_place_shim",
+            RustInvokeChannel::SteambridgeRedistInstall => "steambridge_redist_install",
             RustInvokeChannel::SteambridgeResolveLaunchExe => "steambridge_resolve_launch_exe",
             RustInvokeChannel::InfoRecentAdd => "info_recent_add",
             RustInvokeChannel::InfoRecentRemove => "info_recent_remove",
@@ -4645,6 +4649,38 @@ impl SteambridgePlaceShimArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steambridge_place_shim:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steambridge_place_shim:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteambridgeRedistInstallArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    #[serde(rename = "bottleSettings")]
+    pub(crate) bottle_settings: Value,
+    #[serde(rename = "allowLogon")]
+    #[serde(default)]
+    pub(crate) allow_logon: Option<bool>,
+    #[serde(rename = "wineserverBinDir")]
+    #[serde(default)]
+    pub(crate) wineserver_bin_dir: Option<String>,
+}
+
+impl std::fmt::Debug for SteambridgeRedistInstallArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteambridgeRedistInstallArgs")
+            .field("app_id", &self.app_id)
+            .field("bottle_settings", &"<redacted>")
+            .field("allow_logon", &self.allow_logon)
+            .field("wineserver_bin_dir", &"<redacted>")
+            .finish()
+    }
+}
+
+impl SteambridgeRedistInstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_redist_install:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_redist_install:bad-args".to_string())
     }
 }
 

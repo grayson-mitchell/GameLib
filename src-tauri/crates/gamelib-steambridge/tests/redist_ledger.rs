@@ -255,6 +255,26 @@ fn an_unreadable_ledger_is_backed_up_then_the_pass_starts_empty() {
     assert!(backups(dir.path())[0].contains(".v1."));
 }
 
+/// 95.1-07: the call site logs an app-scoped warning, so the read says which of its four outcomes it was.
+#[test]
+fn the_noted_read_says_what_it_found_beside_the_ledger() {
+    use gamelib_steambridge::redist::ledger::{read_ledger_noted, ReadNote};
+    let dir = tempfile::tempdir().expect("tempdir");
+    assert_eq!(
+        read_ledger_noted(dir.path()),
+        (Some(Ledger::empty()), ReadNote::Clean)
+    );
+    let dir = seed_into_bottle(r#"{"version":2,"done":{},"timedOut":{}}"#);
+    assert_eq!(read_ledger_noted(dir.path()), (None, ReadNote::Newer));
+    let dir = seed_into_bottle("{nope");
+    assert_eq!(
+        read_ledger_noted(dir.path()),
+        (Some(Ledger::empty()), ReadNote::UnreadableBackedUp)
+    );
+    let dir = seed_into_bottle(r#"{"version":1,"done":{},"timedOut":{}}"#);
+    assert_eq!(read_ledger_noted(dir.path()).1, ReadNote::Clean);
+}
+
 #[cfg(unix)]
 #[test]
 fn a_backup_that_cannot_be_written_skips_the_pass_and_leaves_the_ledger() {

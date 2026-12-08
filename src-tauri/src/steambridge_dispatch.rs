@@ -182,6 +182,15 @@ pub(crate) fn rpc_steambridge_place_shim(args: &[Value]) -> Result<Value, String
     run_op("steambridge_place_shim", args)
 }
 
+/// `steambridge_redist_install`: runs a game's shared redistributable pass in its own per-game bridge bottle
+/// (95.1-07) and answers `{ status, installed, failed }`. The generated decode runs first (the shape zod sent);
+/// the crate decodes strictly again, refuses any bottle other than the one the numeric app id names, answers
+/// `skipped` off macOS, and registers the run for `steaminstall_cancel` and a quit.
+pub(crate) fn rpc_steambridge_redist_install(args: &[Value]) -> Result<Value, String> {
+    SteambridgeRedistInstallArgs::from_args(args)?;
+    run_op("steambridge_redist_install", args)
+}
+
 /// `steambridge_resolve_launch_exe`: a bridge title's Windows launch executable, from its stored
 /// `.bridge.launchTarget` under the title's bridge bottle. Answers `{ exe: string | null }`.
 pub(crate) fn rpc_steambridge_resolve_launch_exe(args: &[Value]) -> Result<Value, String> {
@@ -575,6 +584,111 @@ mod tests {
         assert_eq!(
             std::fs::read(game.join("steam_api.dll.gamelib-orig")).expect("read the backup"),
             b"game original SteamUser023"
+        );
+    }
+
+    fn redist_call(app_id: &str) -> Vec<Value> {
+        vec![json!({
+            "appId": app_id,
+            "bottleSettings": { "wineCrossoverBottle": format!("GameLibSteamBridge-{app_id}") }
+        })]
+    }
+
+    #[test]
+    fn steambridge_redist_install_answers_not_ready_before_the_boot() {
+        let _turn = turn();
+        gamelib_steambridge::redist::reset_for_test();
+        assert_eq!(
+            rpc_steambridge_redist_install(&redist_call("70")),
+            Err(gamelib_steambridge::ops::NOT_READY.to_string())
+        );
+        // With the bridge context installed but no redist context the op still answers not-ready.
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(
+            fictional_home().as_path(),
+            json!({}),
+        )));
+        assert_eq!(
+            rpc_steambridge_redist_install(&redist_call("70")),
+            Err(gamelib_steambridge::ops::NOT_READY.to_string())
+        );
+    }
+
+    /// The refusal word of a malformed `steambridge_redist_install` payload, mirroring the place-shim test: the
+    /// generated decode refuses what zod would, then the crate refuses what the generated one tolerates.
+    #[test]
+    fn steambridge_redist_install_decodes_twice_before_it_answers() {
+        let _turn = turn();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(
+            fictional_home().as_path(),
+            json!({}),
+        )));
+        let bad = "steambridge_redist_install:bad-args".to_string();
+        let good = json!({
+            "appId": "70",
+            "bottleSettings": { "wineCrossoverBottle": "GameLibSteamBridge-70" }
+        });
+        // The generated decode refuses a missing member and a wrong type...
+        assert_eq!(rpc_steambridge_redist_install(&[]), Err(bad.clone()));
+        assert_eq!(
+            rpc_steambridge_redist_install(&[json!({ "appId": "70" })]),
+            Err(bad.clone())
+        );
+        assert_eq!(
+            rpc_steambridge_redist_install(&[json!({ "appId": 70, "bottleSettings": {} })]),
+            Err(bad.clone())
+        );
+        // ...and the crate's strict decode and entry rules refuse what the generated one tolerates: an
+        // unknown member, a relative bin dir, and a bottle other than the one the app id names.
+        let mut planted = good.clone();
+        planted["bottleName"] = json!("GameLibSteamBridge-71");
+        assert_eq!(rpc_steambridge_redist_install(&[planted]), Err(bad.clone()));
+        let mut relative = good.clone();
+        relative["wineserverBinDir"] = json!("relative/bin");
+        assert_eq!(
+            rpc_steambridge_redist_install(&[relative]),
+            Err(bad.clone())
+        );
+        assert_eq!(
+            rpc_steambridge_redist_install(&[json!({
+                "appId": "70",
+                "bottleSettings": { "wineCrossoverBottle": "GameLibSteamBridge" }
+            })]),
+            Err(bad)
+        );
+    }
+
+    /// 95.1-07: over the wire from the shell's handler, a settled ledger answers `settled` on macOS with no
+    /// download and no installer, and every other platform answers `skipped` and touches nothing.
+    #[test]
+    fn steambridge_redist_install_answers_the_settled_fast_path_over_the_shell() {
+        let _turn = turn();
+        let home = gamelib_testutil::FakeHome::new("steambridge-redist-");
+        let bottle = home
+            .root()
+            .join("Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000");
+        std::fs::create_dir_all(&bottle).expect("create the bottle");
+        let ledger = br#"{"version":1,"done":{},"timedOut":{},"failures":{},"rejected":{},"markPending":{},"settled":{"optIn":[],"depotIds":[],"skipped":[],"at":"2026-11-29T12:00:00.000Z"}}"#;
+        std::fs::write(bottle.join("gamelib-shared-redists.json"), ledger).expect("seed");
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.root(), json!({}))));
+        gamelib_steambridge::redist::install_for_test(Arc::new(redist_ctx(
+            Arc::new(Silent),
+            home.root(),
+            home.root(),
+        )));
+        let out = rpc_steambridge_redist_install(&redist_call("1000000")).expect("answered");
+        gamelib_steambridge::redist::reset_for_test();
+        let status = if cfg!(target_os = "macos") {
+            "settled"
+        } else {
+            "skipped"
+        };
+        assert_eq!(
+            out,
+            json!({ "status": status, "installed": [], "failed": [] })
+        );
+        assert_eq!(
+            std::fs::read(bottle.join("gamelib-shared-redists.json")).expect("read"),
+            ledger
         );
     }
 

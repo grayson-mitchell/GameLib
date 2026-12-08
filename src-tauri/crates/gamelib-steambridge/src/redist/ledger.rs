@@ -356,36 +356,59 @@ fn back_up_unreadable(path: &Path, from_version: u32) -> Result<(), ()> {
     }
 }
 
+/// What [`read_ledger_noted`] found beside the ledger itself, so a caller that knows the app can log the
+/// app-scoped line the TypeScript reader logged (95.1-07). Reason words only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReadNote {
+    /// A readable ledger, or none on disk.
+    Clean,
+    /// A newer GameLib wrote the file: the pass is skipped and the file untouched.
+    Newer,
+    /// The file could not be read at all: the pass is skipped and the file untouched.
+    ReadFailed,
+    /// The file is unreadable and its backup could not be made: the pass is skipped, the file untouched.
+    BackupFailed,
+    /// The file was unreadable and was copied aside: the pass starts from an empty ledger.
+    UnreadableBackedUp,
+}
+
 /// Reads the bottle's ledger. `None` means the ledger must not be touched this launch and the caller skips
 /// the whole pass, writing nothing: a newer build's file, a file that cannot be read at all, or an unreadable
 /// file whose backup could not be made. A missing file is an empty ledger, as is an unreadable one that was
 /// backed up first.
 pub fn read_ledger(bottle_dir: &Path) -> Option<Ledger> {
+    read_ledger_noted(bottle_dir).0
+}
+
+/// [`read_ledger`] and what it found: the note a caller logs against its app id.
+pub fn read_ledger_noted(bottle_dir: &Path) -> (Option<Ledger>, ReadNote) {
     let path = bottle_dir.join(LEDGER_FILE);
     if version_gate(&path, LEDGER_CHAIN).state == GateState::Newer {
         log::warn!("steam shared redist ledger: newer_version, pass skipped");
-        return None;
+        return (None, ReadNote::Newer);
     }
     let bytes = match fs::read(&path) {
         Ok(b) => b,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Some(Ledger::empty()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            return (Some(Ledger::empty()), ReadNote::Clean)
+        }
         Err(_) => {
             log::warn!("steam shared redist ledger: read_failed, pass skipped");
-            return None;
+            return (None, ReadNote::ReadFailed);
         }
     };
     if let Some(ledger) = decode_ledger(&bytes) {
-        return Some(ledger);
+        return (Some(ledger), ReadNote::Clean);
     }
     let from_version = parse(String::from_utf8_lossy(&bytes).as_bytes())
         .map(|doc| version_of(&doc))
         .unwrap_or(0);
     if back_up_unreadable(&path, from_version).is_err() {
         log::warn!("steam shared redist ledger: backup_failed, pass skipped");
-        return None;
+        return (None, ReadNote::BackupFailed);
     }
     log::warn!("steam shared redist ledger: unreadable, starting empty after a backup");
-    Some(Ledger::empty())
+    (Some(Ledger::empty()), ReadNote::UnreadableBackedUp)
 }
 
 // ---------------------------------------------------------------------------------------------
