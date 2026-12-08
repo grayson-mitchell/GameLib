@@ -18,6 +18,7 @@
 //! a log the manager already rotated.
 
 pub mod failure;
+pub mod setup;
 pub mod steps;
 pub mod writer;
 

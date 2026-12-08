@@ -38,15 +38,16 @@ use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost};
 use gamelib_launch::runner::stream::{LaunchLogSink, OutputSink};
-use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
+use gamelib_legendary::ctx::{GameWineSettings, LegendaryCtx, LegendaryPaths, Platform};
 use gamelib_legendary::launch::{
-    game_title, launch, launch_facts, LaunchArguments, LaunchHosts, LaunchRequest,
+    game_title, launch, launch_facts, setup::legendary_setup, GameLogWriter, LaunchArguments,
+    LaunchHosts, LaunchRequest,
 };
 use gamelib_legendary::library;
-use gamelib_legendary::runner::{LegendaryRunner, SeamFuture};
+use gamelib_legendary::runner::{EpicStatus, LegendaryRunner, SeamFuture};
 use gamelib_legendary::testing::{
     golden_cases, golden_dir, manifest_of, Chunk, Fragmentation, Pipe, RunnerScriptStep,
-    ScriptedLaunchExtras, ScriptedLaunchSteps, ScriptedRunner, Transcript,
+    ScriptedGameSettings, ScriptedLaunchExtras, ScriptedLaunchSteps, ScriptedRunner, Transcript,
 };
 use gamelib_log::{Entry, Level, Prefix, TargetBatch};
 use gamelib_store::host::StoreHost;
@@ -57,10 +58,11 @@ use serde_json::{json, Value};
 
 const SLICE: &str = "launch";
 /// The differences `deltas.json` names; the file holds exactly these.
-const DELTAS: [&str; 3] = [
+const DELTAS: [&str; 4] = [
     "legendary-launch-runner-failure-is-a-result",
     "legendary-launch-hand-off-claims-the-rotation",
     "legendary-launch-copy-failure-names-no-path-in-the-general-log",
+    "legendary-log-fixed-text",
 ];
 /// The cases `MANIFEST.json` counts (91.1-05's floor).
 const CASE_FLOOR: usize = 79;
@@ -260,7 +262,28 @@ impl LegendaryRunner for TimelineRunner {
     }
 }
 
+/// The Epic status check the TS rig scripted (`launch_epic_service_offline`): online, recorded where it is asked.
+struct ScriptedEpic {
+    calls: Arc<Mutex<Vec<Value>>>,
+    timeline: Timeline,
+}
+
+impl EpicStatus for ScriptedEpic {
+    fn offline(&self) -> SeamFuture<'_, bool> {
+        self.calls
+            .lock()
+            .unwrap()
+            .push(json!(["launch_epic_service_offline", [null]]));
+        self.timeline
+            .lock()
+            .unwrap()
+            .push("rust launch_epic_service_offline".to_string());
+        Box::pin(async { false })
+    }
+}
+
 struct Rig {
+    epic_calls: Arc<Mutex<Vec<Value>>>,
     _home: FakeHome,
     root: PathBuf,
     ctx: LegendaryCtx,
@@ -498,6 +521,30 @@ fn prefix_folder(id: &str) -> bool {
 
 fn extras_of(id: &str, places: &Places, input: &Value) -> ScriptedLaunchExtras {
     let mut extras = ScriptedLaunchExtras::default();
+    // The installers a setup case made throw (the TS rig's `wineThrows`, by the program's file name).
+    for (case, program, text) in [
+        (
+            "setup--linux--prerequisites-run-throws",
+            "UEPrereqSetup_x64.exe",
+            "prerequisites installer crashed",
+        ),
+        (
+            "setup--linux--ea-installer-throws",
+            "EAappInstaller.exe",
+            "ea installer failed",
+        ),
+        (
+            "setup--linux--ubisoft-installer-throws",
+            "UbisoftConnectInstaller.exe",
+            "ubisoft installer failed",
+        ),
+    ] {
+        if id == case {
+            extras
+                .wine_throws
+                .push((program.to_string(), text.to_string()));
+        }
+    }
     if input["fakeEpicExe"].as_bool() == Some(true) {
         extras.wine_path = Some(
             places
@@ -509,6 +556,102 @@ fn extras_of(id: &str, places: &Places, input: &Value) -> ScriptedLaunchExtras {
     }
     let _ = id;
     extras
+}
+
+/// The wine facts of the case's game, which the shell's settings merge answers the overlay's prefix lookup from.
+fn wine_settings_of(input: &Value, places: &Places) -> ScriptedGameSettings {
+    let settings = &input["gameSettings"];
+    let wine_prefix = settings["winePrefix"].as_str().map(|p| places.real(p));
+    let proton = settings
+        .get("wineVersion")
+        .and_then(Value::as_object)
+        .map(|v| v.get("type").and_then(Value::as_str) == Some("proton"));
+    ScriptedGameSettings::new().with(
+        "OracleLaunch",
+        GameWineSettings {
+            wine_prefix,
+            proton,
+        },
+    )
+}
+
+/// What the TS setup cases put in the profile besides the seed (their `rig.setup` and `rig.files`, which the golden does
+/// not carry), by case id.
+struct SetupPaths {
+    overlay_install_json: PathBuf,
+    tools: PathBuf,
+    prefix: PathBuf,
+}
+
+fn rig_paths_for_setup(ctx: &LegendaryCtx, places: &Places) -> SetupPaths {
+    SetupPaths {
+        overlay_install_json: ctx.paths.overlay_install_json.clone(),
+        tools: places.tools.clone(),
+        prefix: places.home.join("prefixes/oracle"),
+    }
+}
+
+fn apply_setup_facts(id: &str, paths: &SetupPaths, ctx: &LegendaryCtx) {
+    const REG_FILE: &str = "WINE REGISTRY Version 2\n;; a stand-in user.reg\n";
+    let with_prerequisites = json!({
+        "path": "Engine/Extras/Redist/en-us/UEPrereqSetup_x64.exe",
+        "args": "/quiet /norestart",
+    });
+    // The install info the case cached (`installStore.set(app, { manifest: { prerequisites } })`).
+    let prerequisites = match id {
+        "setup--linux--windows-platform-with-prerequisites"
+        | "setup--linux--prerequisites-run-throws"
+        | "setup--mac--no-overlay-branch" => Some(with_prerequisites),
+        "setup--linux--windows-platform-empty-prerequisites-path" => {
+            Some(json!({ "path": "", "args": "" }))
+        }
+        "setup--linux--windows-platform-no-prerequisites"
+        | "setup--windows--no-overlay-branch"
+        | "setup--linux--overlay-installed-not-enabled"
+        | "setup--linux--overlay-installed-not-enabled-proton-prefix"
+        | "setup--linux--overlay-not-installed"
+        | "setup--linux--overlay-enabled"
+        | "setup--linux--overlay-invalid-prefix" => Some(Value::Null),
+        _ => None,
+    };
+    if let Some(prerequisites) = prerequisites {
+        gamelib_legendary::stores::set_install_info(
+            ctx,
+            "OracleLaunch",
+            gamelib_store::json::Json::from(
+                json!({ "manifest": { "prerequisites": prerequisites } }),
+            ),
+        )
+        .expect("the install-info cache");
+    }
+    // The overlay installed in its default folder.
+    if matches!(
+        id,
+        "setup--linux--overlay-installed-not-enabled"
+            | "setup--linux--overlay-installed-not-enabled-proton-prefix"
+            | "setup--linux--overlay-enabled"
+            | "setup--linux--overlay-invalid-prefix"
+    ) {
+        let text = format!(
+            "{}\n",
+            serde_json::to_string_pretty(&json!({
+                "version": "1.2.3",
+                "install_path": paths.tools.join("eos_overlay"),
+            }))
+            .unwrap()
+        );
+        put(&paths.overlay_install_json, &text);
+    }
+    // A folder that is a valid Wine prefix (it holds `user.reg`); a Proton one keeps it under `pfx`.
+    match id {
+        "setup--linux--overlay-installed-not-enabled"
+        | "setup--linux--overlay-not-installed"
+        | "setup--linux--overlay-enabled" => put(&paths.prefix.join("user.reg"), REG_FILE),
+        "setup--linux--overlay-installed-not-enabled-proton-prefix" => {
+            put(&paths.prefix.join("pfx").join("user.reg"), REG_FILE)
+        }
+        _ => {}
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -603,13 +746,18 @@ fn build_rig(id: &str, golden: &Value) -> (Rig, Places, ScriptedLaunchSteps, Val
             "<CONFIG>".to_string(),
         )],
     );
-    let ctx = LegendaryCtx::new(launch_ctx, paths.clone(), platform, false).with_runner(Arc::new(
-        TimelineRunner {
+    let epic_calls = Arc::new(Mutex::new(Vec::new()));
+    let ctx = LegendaryCtx::new(launch_ctx, paths.clone(), platform, false)
+        .with_runner(Arc::new(TimelineRunner {
             inner: scripted.clone(),
             timeline: timeline.clone(),
             throws: input["runnerThrows"].as_str().map(str::to_string),
-        },
-    ));
+        }))
+        .with_epic_status(Arc::new(ScriptedEpic {
+            calls: epic_calls.clone(),
+            timeline: timeline.clone(),
+        }))
+        .with_game_settings(Arc::new(wine_settings_of(input, &places)));
 
     // The seed library, then the app's own language and what the case installed.
     let seed = golden["seed"].as_str().expect("a seed");
@@ -663,6 +811,8 @@ fn build_rig(id: &str, golden: &Value) -> (Rig, Places, ScriptedLaunchSteps, Val
         );
     }
 
+    apply_setup_facts(id, &rig_paths_for_setup(&ctx, &places), &ctx);
+
     // The process the case ran under: a quiet environment with the case's own variables.
     let empty_bin = root.join("empty-bin");
     std::fs::create_dir_all(&empty_bin).unwrap();
@@ -690,6 +840,7 @@ fn build_rig(id: &str, golden: &Value) -> (Rig, Places, ScriptedLaunchSteps, Val
         extras_of(id, &places, input),
     );
     let rig = Rig {
+        epic_calls,
         _home: home,
         root,
         ctx,
@@ -774,6 +925,17 @@ async fn run_op(
             "title" => game_title(&rig.ctx, app)
                 .map(Value::String)
                 .map_err(|e| e.to_string()),
+            "setup" => {
+                let writer = GameLogWriter::from_hand_off(
+                    rig.ctx.launch.log_sink.clone(),
+                    &request_of(rig, input, places).log,
+                );
+                let host = request_of(rig, input, places).host;
+                legendary_setup(&rig.ctx, &host, steps, app, &writer)
+                    .await
+                    .map(|()| Value::Null)
+                    .map_err(|e| e.general)
+            }
             other => Err(format!("an op this replay does not know: {other}")),
         }
     };
@@ -819,6 +981,12 @@ fn apply_deltas(id: &str, expected: &mut Value) {
         "launch--linux--fake-epic-exe-prefix-folder-missing" => {
             expected["logs"][0]["text"] =
                 json!("Error: ENOENT: no such file or directory, copyfile");
+        }
+        // The install-info failure is logged with its category, not the engine's wording.
+        "setup--linux--prerequisites-lookup-throws" => {
+            expected["logs"][1]["text"] = json!(
+                "getInstallInfo failed with Error: Failed to parse install info for OracleLaunch with: invalid-json"
+            );
         }
         _ => {}
     }
@@ -887,7 +1055,16 @@ async fn replay_case(id: &str, golden: &Value) -> Result<(), String> {
     for (facet, got) in [
         ("launcherCalls", Value::Array(steps.launcher_calls())),
         ("wineCommands", Value::Array(steps.wine_commands())),
-        ("rustInvocations", Value::Array(steps.rust_invocations())),
+        (
+            "rustInvocations",
+            Value::Array(
+                steps
+                    .rust_invocations()
+                    .into_iter()
+                    .chain(rig.epic_calls.lock().unwrap().clone())
+                    .collect(),
+            ),
+        ),
     ] {
         let got = words(&got);
         check(got == expected[facet], || {
@@ -1051,6 +1228,11 @@ async fn every_facts_and_title_golden_replays() {
     assert_eq!(replay_all("title").await, 3, "the title cases");
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn every_setup_golden_replays() {
+    assert_eq!(replay_all("setup").await, 18, "the setup cases");
+}
+
 /// The vacuous-pass guard: the manifest counts the files on disk and the floor is the one 91.1-05 recorded.
 #[test]
 fn the_manifest_counts_the_case_files_and_the_floor_holds() {
@@ -1114,6 +1296,19 @@ async fn an_edited_case_fails_each_comparison() {
     }
 }
 
+/// The setup replay can fail too: a setup case with an edited wine command or writer line is refused.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_edited_setup_case_fails() {
+    let id = "setup--linux--overlay-installed-not-enabled";
+    let golden = cases().into_iter().find(|(c, _)| c == id).unwrap().1;
+    let mut edited = golden.clone();
+    edited["wineCommands"][0]["commandParts"][1] = json!("delete");
+    assert!(replay_case(id, &edited).await.is_err());
+    let mut edited = golden;
+    edited["writerLines"][0]["text"] = json!("EOS Overlay: Disabled");
+    assert!(replay_case(id, &edited).await.is_err());
+}
+
 #[test]
 fn deltas_json_names_exactly_the_differences_this_replay_knows() {
     let text = std::fs::read_to_string(golden_dir(SLICE).join("deltas.json")).unwrap();
@@ -1139,7 +1334,8 @@ fn deltas_json_names_exactly_the_differences_this_replay_knows() {
 /// Each named difference is applied to the case it names, and to no other: the rewrite changes the golden.
 #[test]
 fn every_delta_changes_the_case_it_names_and_only_that_one() {
-    const DELTA_CASES: [&str; 3] = [
+    const DELTA_CASES: [&str; 4] = [
+        "setup--linux--prerequisites-lookup-throws",
         "launch--windows--runner-throws",
         "launch--windows--verbose-logs",
         "launch--linux--fake-epic-exe-prefix-folder-missing",

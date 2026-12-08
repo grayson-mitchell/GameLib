@@ -22,7 +22,7 @@ use gamelib_launch::runner::wine_path::{wine_path, VariantArg, WinePathArgs};
 use gamelib_log::{Level, Prefix};
 use gamelib_store::table::row_for_key;
 use gamelib_wine::tools::ToolsHost;
-use gamelib_wine::wine_cmd::command::{run_wine_command_for_game, umu_supported, ForGameArgs};
+use gamelib_wine::wine_cmd::command::{run_wine_command, umu_supported, WineCommandArgs};
 use gamelib_wine::wine_cmd::env::{GameSettingsView, SetupEnvView};
 use gamelib_wine::wine_cmd::WineHost;
 use serde_json::{json, Value};
@@ -287,6 +287,8 @@ impl LaunchSteps for GamelibLaunchSteps {
                         "Created/Updated Wineprefix"
                     },
                 );
+                // The store's prepare hook: what a prefix needs once, when the game's folder was just written.
+                super::setup::legendary_setup(ctx, &self.hosts.runner, self, app_name, log).await?;
             }
 
             let finish_args: PrepareWineFinishArgs = serde_json::from_value(json!({
@@ -407,20 +409,18 @@ impl LaunchSteps for GamelibLaunchSteps {
     ) -> SeamFuture<'a, Result<(), LaunchError>> {
         Box::pin(async move {
             let view = settings_view(&request.game_settings)?;
-            let args = ForGameArgs {
-                runner: "legendary".to_string(),
-                app_name: String::new(),
-                settings: Some(view),
-                install_path: request.game_install_path,
-                command_parts: json!(request.command_parts),
+            // `deps.commandRunner.runWineCommand`: the plain runner, which creates a missing prefix, builds the
+            // environment and runs the command. It answers a refusal as an empty result, never a throw.
+            let args = WineCommandArgs {
+                game_settings: Some(view),
+                command_parts: request.command_parts,
                 wait: request.wait,
                 proton_verb: request.proton_verb,
-                ..ForGameArgs::default()
+                game_install_path: request.game_install_path,
+                ..WineCommandArgs::default()
             };
-            run_wine_command_for_game(&self.ctx.launch.wine, args, self.wine_host())
-                .await
-                .map(|_| ())
-                .map_err(|error| failed(format!("{error:?}")))
+            run_wine_command(&self.ctx.launch.wine, args, self.wine_host()).await;
+            Ok(())
         })
     }
 }
