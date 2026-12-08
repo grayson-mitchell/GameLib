@@ -300,6 +300,7 @@ impl StoreEmbedState {
     /// full reload of luna.amazon.com, which `pushState`s to another path on boot; that
     /// rewrite equalled the next entry, so it moved the cursor forward again and Back looped
     /// 18 times. This legacy entry point never consults the window.
+    #[cfg(test)]
     pub(crate) fn observe_live_url(&mut self, live_url: &str, observed_generation: u64) -> bool {
         self.observe_inner(live_url, observed_generation, None)
             .is_some()
@@ -641,6 +642,10 @@ pub(crate) fn store_embed_state() -> &'static Mutex<StoreEmbedState> {
     STORE_EMBED_STATE.get_or_init(|| Mutex::new(StoreEmbedState::default()))
 }
 
+/// The parsed `store_embed_open` args: url, x, y, w, h, store key, and the optional home url.
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
+pub(crate) type StoreEmbedOpenParsed = (tauri::Url, f64, f64, f64, f64, String, Option<tauri::Url>);
+
 /// Parse `store_embed_open`'s `{ url, x, y, w, h, storeKey }` args. Extracted pure-parse, same
 /// discipline as `clear_storage_args` above: the decision is testable without
 /// a window. `storeKey` (Phase 50 Plan 01) is read with the same `.and_then(...).ok_or_else(...)`
@@ -650,7 +655,7 @@ pub(crate) fn store_embed_state() -> &'static Mutex<StoreEmbedState> {
 #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
 pub(crate) fn store_embed_open_args(
     args: &[Value],
-) -> Result<(tauri::Url, f64, f64, f64, f64, String, Option<tauri::Url>), String> {
+) -> Result<StoreEmbedOpenParsed, String> {
     let a = StoreEmbedOpenArgs::from_args(args)?;
     // Parsed with `tauri::Url`; a parse failure returns a prefixed `Err`, never a fallback URL
     // (T-40-02-01).

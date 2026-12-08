@@ -98,6 +98,7 @@ pub(crate) fn should_auto_open_devtools(target_os: &str) -> bool {
 ///     a `load` listener alone would record NOTHING for exactly this failure mode.
 ///   - `xhr.timeout` / `xhr.abort` -- the two other XHR terminal events, each fires at
 ///     most once per request per the XHR spec, so there is no double-recording.
+///
 /// EVERY send is unconditionally recorded, so a reader can diff the `id`s present on
 /// `fetch.send`/`xhr.send` records against the `id`s present on ANY outcome record in
 /// the dumped `window.__GAMELIB_DIAG__` array: an `id` with a send but no matching

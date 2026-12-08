@@ -18,9 +18,7 @@ pub(crate) fn next_login_window_label() -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
-    (n, nanos).hash(&mut hasher);
-    let entropy = (hasher.finish() & 0xffff_ffff) as u32;
+    let entropy = (std::collections::hash_map::RandomState::new().hash_one((n, nanos)) & 0xffff_ffff) as u32;
     format!("loginwin-{n:x}-{nanos:x}-{entropy:08x}")
 }
 
