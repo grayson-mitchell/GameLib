@@ -422,6 +422,116 @@ fn a_bridge_app_whose_acf_does_not_read_is_observed_with_no_candidate() {
     );
 }
 
+/// The bridge bottle's `steamapps` directory as the check spells it (the `steamappsDir` field).
+fn bridge_steamapps_text(world: &World) -> String {
+    let bottle = bridge_bottle_name_for(APP).expect("a bridge bottle name");
+    bottle_steamapps_dir(&world.root(), &bottle)
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// Runs one detection pass with `prefetched` handed over, the directory read answering `buildid` 111, and
+/// returns the world so the caller can read the calls made.
+fn detect_with_prefetched(
+    prefetched: impl FnOnce(&str) -> (String, serde_json::Map<String, Value>),
+) -> Arc<World> {
+    let world = World::new(Vec::new());
+    seed_bridge_bottle(&world);
+    let dir = bridge_steamapps_text(&world);
+    locked(&world.poll).push((
+        "steampoll_acf_read_update_from_dir",
+        json!({ "steamappsDir": dir, "buildid": "111", "stateFlags": 4 }),
+    ));
+    detect_updates(
+        &world.ctx(),
+        &settings(&world),
+        &DetectArgs {
+            app_ids: None,
+            force: false,
+            timeout_ms: None,
+            prefetched_bridge_acf: Some(prefetched(&dir)),
+        },
+    );
+    world
+}
+
+fn acf_fields_of(value: Value) -> serde_json::Map<String, Value> {
+    match value {
+        Value::Object(fields) => fields,
+        other => panic!("not an object: {other}"),
+    }
+}
+
+#[test]
+fn a_prefetched_bridge_acf_for_this_app_and_directory_is_reused_without_a_read() {
+    let world = detect_with_prefetched(|dir| {
+        (
+            APP.to_string(),
+            acf_fields_of(json!({ "steamappsDir": dir, "buildid": "222", "stateFlags": 4 })),
+        )
+    });
+
+    assert!(
+        world
+            .calls_to("steampoll_acf_read_update_from_dir")
+            .is_empty(),
+        "a matching hand-over stands in for the directory read"
+    );
+    let observed = world.calls_to("steamlib_update_observe");
+    assert_eq!(observed.len(), 1, "one observation: {observed:?}");
+    assert_eq!(observed[0]["candidate"]["buildid"], json!("222"));
+}
+
+#[test]
+fn a_prefetched_bridge_acf_for_another_app_falls_back_to_the_directory_read() {
+    let world = detect_with_prefetched(|dir| {
+        (
+            "440".to_string(),
+            acf_fields_of(json!({ "steamappsDir": dir, "buildid": "222", "stateFlags": 4 })),
+        )
+    });
+
+    assert_eq!(
+        world.calls_to("steampoll_acf_read_update_from_dir").len(),
+        1,
+        "the other app's hand-over is not used"
+    );
+    let observed = world.calls_to("steamlib_update_observe");
+    assert_eq!(observed.len(), 1, "one observation: {observed:?}");
+    assert_eq!(
+        observed[0]["candidate"]["buildid"],
+        json!("111"),
+        "the observation carries the on-disk fields"
+    );
+}
+
+#[test]
+fn a_prefetched_bridge_acf_for_another_steamapps_dir_falls_back_to_the_directory_read() {
+    let world = detect_with_prefetched(|_| {
+        (
+            APP.to_string(),
+            acf_fields_of(json!({
+                "steamappsDir": "/elsewhere/steamapps",
+                "buildid": "222",
+                "stateFlags": 4
+            })),
+        )
+    });
+
+    assert_eq!(
+        world.calls_to("steampoll_acf_read_update_from_dir").len(),
+        1,
+        "a hand-over naming another directory is not used"
+    );
+    let observed = world.calls_to("steamlib_update_observe");
+    assert_eq!(observed.len(), 1, "one observation: {observed:?}");
+    assert_eq!(
+        observed[0]["candidate"]["buildid"],
+        json!("111"),
+        "the observation carries the on-disk fields"
+    );
+}
+
 #[test]
 fn an_app_with_no_bridge_bottle_and_no_native_manifest_is_still_left_out() {
     let world = World::new(Vec::new());
