@@ -1799,7 +1799,7 @@ Plans:
   3. `pnpm bridge-census` runs on the new CLI
   4. The TS shim-generation, placement and import-scan modules are deleted; files that 96/97 still import shrink to those exports behind thin `rustInvoke` shims with `deletedBy` 96 or 97
 
-**Plans:** 14/15 plans executed in 8 waves
+**Plans:** 15/15 plans executed in 8 waves
 
 Plans:
 - [x] 95-01-PLAN.md — Tracer: `gamelib-steambridge` and `-cli`, the `.bridge` verdict schema moved out of steamlaunch (A1), `steambridge_resolve_launch_exe` end to end from a TS shim, three-OS CI
@@ -1816,7 +1816,7 @@ Plans:
 - [x] 95-12-PLAN.md — `pnpm bridge-census` on the new CLI, no objdump
 - [x] 95-13-PLAN.md — Callers re-pointed at the two shims; `shimGenerate.ts`, `shimPlacement.ts` deleted; launchTarget and shimDrmWrapper shrunk
 - [x] 95-14-PLAN.md — bridgeScan, shimOriginals and importScan shrunk; the TS coverage tables retired
-- [ ] 95-15-PLAN.md — `importParse.ts`, `interfaceVersions.ts`, `managedImports.ts` deleted; final port-complete lists; full suite
+- [x] 95-15-PLAN.md — `importParse.ts`, `interfaceVersions.ts`, `managedImports.ts` deleted; final port-complete lists; full suite
 
 ### Phase 95.1: Shared-redistributable runner and per-game bridge bottle removal in Rust (INSERTED)
 

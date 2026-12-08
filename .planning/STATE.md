@@ -4,12 +4,12 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: 95
 current_phase_name: Steam bridge install
-status: executing
-stopped_at: Completed 95-14-PLAN.md
-last_updated: "2026-12-08T07:49:11.862Z"
+status: verifying
+stopped_at: Completed 95-15-PLAN.md
+last_updated: "2026-12-08T08:03:13.124Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 95 execution started
-state_head: 8bf821252c6cb835f4946da494b21d0eed5e86a2
+state_head: 7dd966accabee18fd2d19a3d2eedaad814d60163
 progress:
   total_phases: 33
   completed_phases: 23
@@ -78,7 +78,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 Phase: 95 (Steam bridge install) — EXECUTING
 Plan: 15 of 15
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-08 — Phase 95 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
 
@@ -748,6 +748,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95 P12 | 85 min | 3 tasks | 15 files |
 | Phase 95 P13 | 60 min | 3 tasks | 25 files |
 | Phase 95 P14 | 100 min | 3 tasks | 24 files |
+| Phase 95 P15 | 35min | 2 tasks | 14 files |
 
 ## Accumulated Context
 
@@ -1805,6 +1806,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95]: 95-13: the placeShimForGame FORBIDDEN pattern skips a following colon because the walk goldens and walk.rs pin the 'placeShimForGame: importer-PE scan hit...' log prefix
 - [Phase 95]: 95-14: the walk, originals and coverage oracles keep the TS run of the surviving exports' cases and pass the deleted ones to retiredCases; the manifest counts the union so no golden or floor moved
 - [Phase 95]: 95-14: the port-complete gate's Forbidden type gained an optional except file list (partitionManagedImports and readVersionsOrEmpty in meta/bridgeCensus.ts, CLI-backed locals)
+- [Phase 95]: 95-15: the coverage and scan-readers oracle runners are deleted whole, not narrowed; their goldens (coverage floor 25) and the gamelib-scan reader vectors stay committed, named in KEPT and replayed in Rust
+- [Phase 95]: 95-15: FORBIDDEN runtimeLoadedSteamApiMarker exempts meta/bridgeCensus.ts, which defines its own local helper of that name
 
 ### Pending Todos
 
@@ -2256,8 +2259,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T07:48:58.816Z
-Stopped at: Completed 95-14-PLAN.md
+Last session: 2026-12-08T08:03:00.029Z
+Stopped at: Completed 95-15-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
