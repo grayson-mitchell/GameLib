@@ -1799,7 +1799,7 @@ Plans:
   3. `pnpm bridge-census` runs on the new CLI
   4. The TS shim-generation, placement and import-scan modules are deleted; files that 96/97 still import shrink to those exports behind thin `rustInvoke` shims with `deletedBy` 96 or 97
 
-**Plans:** 21/22 plans executed: 15/15 executed in 8 waves, plus 7 UAT gap-closure plans (95-16 to 95-22, G-95-1..3) in 3 waves
+**Plans:** 22/22 plans executed: 15/15 executed in 8 waves, plus 7 UAT gap-closure plans (95-16 to 95-22, G-95-1..3) in 3 waves
 
 Plans:
 - [x] 95-01-PLAN.md — Tracer: `gamelib-steambridge` and `-cli`, the `.bridge` verdict schema moved out of steamlaunch (A1), `steambridge_resolve_launch_exe` end to end from a TS shim, three-OS CI
@@ -1822,7 +1822,7 @@ Plans:
 - [x] 95-18-PLAN.md — Gap G-95-2 (WR-01, WR-03): a `steambridge` shutdown Registrant per op, no write or new PICS read after shutdown; both steambridge channels on the long rustInvoke ceiling
 - [x] 95-19-PLAN.md — Gap G-95-3 (TS resolvers): TS `findBridgeInstallBottle` and `listReadyBridgeBottleNames` per-game only; `resolveBridgeBottleName` deleted with the tests that depend on it; `crossoverBottlesRoot`
 - [x] 95-20-PLAN.md — Gap G-95-3 (TS consumers): the shared-bottle uninstall branch and its dead helpers deleted; copy removal and the lifecycle guard stop naming the shared bottle
-- [ ] 95-21-PLAN.md — Gap G-95-3 (final): the uncalled `steamlib_bridge_uninstalled` channel retired (crate op kept); the cross-language shared-bottle gate
+- [x] 95-21-PLAN.md — Gap G-95-3 (final): the uncalled `steamlib_bridge_uninstalled` channel retired (crate op kept); the cross-language shared-bottle gate
 - [x] 95-22-PLAN.md — Gap G-95-3 (sweep): the census and the stop refusal stop treating a bare shared bottle as an install; the docs, the wine-tools test and four inert mock keys stop naming the retired layout or the deleted resolver
 
 ### Phase 95.1: Shared-redistributable runner and per-game bridge bottle removal in Rust (INSERTED)

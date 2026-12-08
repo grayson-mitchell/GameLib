@@ -4,12 +4,12 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: 95
 current_phase_name: Steam bridge install
-status: executing
-stopped_at: Completed 95-22-PLAN.md
-last_updated: "2026-12-08T10:25:21.147Z"
+status: verifying
+stopped_at: Completed 95-21-PLAN.md
+last_updated: "2026-12-08T10:31:21.465Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 95 execution started
-state_head: 8ce2acf402129c8ac6fcfc6fbeeaa1a0f78a6a20
+state_head: 7dd6b9095f58b69e43a9b08e074443abb0a0089b
 progress:
   total_phases: 33
   completed_phases: 23
@@ -78,7 +78,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 Phase: 95 (Steam bridge install) — EXECUTING
 Plan: 22 of 22
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-08 — Phase 95 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
 
@@ -755,6 +755,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95 P18 | 35min | 3 tasks | 11 files |
 | Phase 95 P20 | 25min | 2 tasks | 11 files |
 | Phase 95 P22 | 20min | 3 tasks | 13 files |
+| Phase 95 P21 | 35min | 2 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -1820,6 +1821,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95]: 95-19: resolveBridgeBottleName deleted with no alias; TS resolvers, listing and attribution answer only the per-game bridge bottle; crossoverBottlesRoot is the one Bottles-directory helper
 - [Phase 95]: 95-18: the steambridge Registrant and quit checks live in the crate op bodies; the shell run_op adds none, so one place owns the shutdown contract
 - [Phase 95]: 95-20: a non-numeric appId in uninstallBridgeGame is a typed failure (name guard error), not a throw; shared-bottle uninstall branch deleted
+- [Phase 95]: 95-21: steamlib_bridge_uninstalled retired as a rustInvoke channel (crate op kept for the 95.3 Rust uninstall); sharedBridgeBottleRetired.test.ts gates the bare shared bottle across TS and Rust
 
 ### Pending Todos
 
@@ -2271,8 +2273,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T10:25:07.965Z
-Stopped at: Completed 95-22-PLAN.md
+Last session: 2026-12-08T10:31:08.436Z
+Stopped at: Completed 95-21-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
