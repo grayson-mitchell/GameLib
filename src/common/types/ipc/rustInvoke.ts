@@ -210,6 +210,14 @@ import {
   RUST_LAUNCH_FLIGHT_WAIT,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_WINDOW_RAISE,
+  RUST_LEGENDARY_LIBRARY_INIT,
+  RUST_LEGENDARY_REFRESH,
+  RUST_LEGENDARY_REFRESH_INSTALLED,
+  RUST_LEGENDARY_GAME_INFO,
+  RUST_LEGENDARY_GET_INSTALL_INFO,
+  RUST_LEGENDARY_LIST_UPDATEABLE,
+  RUST_LEGENDARY_LAUNCH_OPTIONS,
+  RUST_LEGENDARY_EXTRA_INFO,
   RUST_LEGENDARY_GAMES_LIST,
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,
@@ -1990,7 +1998,32 @@ export const rustInvokeArgs = {
   // Phase 91.1 (STO-01, 91.1-17): the Epic library mirror's boot pull takes no argument.
   [RUST_LEGENDARY_LIBRARY_SNAPSHOT]: empty,
   // Phase 91.1 (STO-01, 91.1-23): the Rust Epic library list takes no argument.
-  [RUST_LEGENDARY_GAMES_LIST]: empty
+  [RUST_LEGENDARY_GAMES_LIST]: empty,
+  // Phase 91.1 (STO-01, 91.1-23, read ops): the crate re-validates every value (deny_unknown_fields, the app name, platform and path rules)
+  // and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one.
+  [RUST_LEGENDARY_LIBRARY_INIT]: empty,
+  [RUST_LEGENDARY_REFRESH]: empty,
+  [RUST_LEGENDARY_REFRESH_INSTALLED]: empty,
+  [RUST_LEGENDARY_GAME_INFO]: z.tuple([
+    z
+      .object({ appName: z.string(), forceReload: z.boolean().optional() })
+      .strict()
+  ]),
+  [RUST_LEGENDARY_GET_INSTALL_INFO]: z.tuple([
+    z
+      .object({
+        appName: z.string(),
+        installPlatform: z.enum(['Win32', 'Windows', 'Mac'])
+      })
+      .strict()
+  ]),
+  [RUST_LEGENDARY_LIST_UPDATEABLE]: empty,
+  [RUST_LEGENDARY_LAUNCH_OPTIONS]: z.tuple([
+    z.object({ appName: z.string() }).strict()
+  ]),
+  [RUST_LEGENDARY_EXTRA_INFO]: z.tuple([
+    z.object({ appName: z.string() }).strict()
+  ])
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 
 /** The positional args a `rustInvoke` call for channel `C` sends (input side of the schema). */

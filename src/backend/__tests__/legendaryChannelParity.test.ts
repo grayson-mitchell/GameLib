@@ -122,8 +122,24 @@ function extractUnbounded(source: string): string[] {
  *   - is_logged_in is one file existence check.
  *   - library_snapshot reads the Rust library state in memory (91.1-17); the sidecar's boot pull also races it against its own 5 s bound.
  *   - games_list reads the Rust library state in memory (91.1-23).
+ *   - extra_info (91.1-23): a few HTTP fetches each with its own bound.
+ *   - launch_options (91.1-23): the cached install info, else one `legendary info` run.
+ *   - list_updateable (91.1-23): one `legendary list-installed` run.
+ *   - get_install_info (91.1-23): one `legendary info` run, retried a bounded number of times.
+ *   - game_info (91.1-23): reads one metadata file.
+ *   - refresh_installed (91.1-23): reads two files.
+ *   - refresh (91.1-23): one `legendary list` and the metadata read; left under the generic cap by the plan.
+ *   - library_init (91.1-23): reads the library files and runs the Mac arch sweep (each probe is bounded).
  */
 const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
+  RUST_LEGENDARY_EXTRA_INFO: 'bounded',
+  RUST_LEGENDARY_LAUNCH_OPTIONS: 'bounded',
+  RUST_LEGENDARY_LIST_UPDATEABLE: 'bounded',
+  RUST_LEGENDARY_GET_INSTALL_INFO: 'bounded',
+  RUST_LEGENDARY_GAME_INFO: 'bounded',
+  RUST_LEGENDARY_REFRESH_INSTALLED: 'bounded',
+  RUST_LEGENDARY_REFRESH: 'bounded',
+  RUST_LEGENDARY_LIBRARY_INIT: 'bounded',
   RUST_LEGENDARY_GAMES_LIST: 'bounded',
   RUST_LEGENDARY_INSTALL: 'unbounded',
   RUST_LEGENDARY_IS_LOGGED_IN: 'bounded',
@@ -284,7 +300,7 @@ describe('legendary channel parity (91-19, D-12)', () => {
     const literals = [
       ...routerRs.matchAll(/rpc_legendary_op\(\s*"(\w+)"\s*,\s*args/g)
     ].map((m) => defined(m[1], 'literal'))
-    if (literals.length < 2) return
+    expect(literals.length).toBeGreaterThanOrEqual(2)
     const [a, b] = [defined(literals[0], 'a'), defined(literals[1], 'b')]
     const swapped = routerRs
       .replace(`"${a}"`, '"__SWAP__"')

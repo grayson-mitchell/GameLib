@@ -408,6 +408,30 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::LegendaryGamesList => {
             legendary_dispatch::rpc_legendary_op("legendary_games_list", args)
         }
+        RustInvokeChannel::LegendaryLibraryInit => {
+            legendary_dispatch::rpc_legendary_op("legendary_library_init", args)
+        }
+        RustInvokeChannel::LegendaryRefresh => {
+            legendary_dispatch::rpc_legendary_op("legendary_refresh", args)
+        }
+        RustInvokeChannel::LegendaryRefreshInstalled => {
+            legendary_dispatch::rpc_legendary_op("legendary_refresh_installed", args)
+        }
+        RustInvokeChannel::LegendaryGameInfo => {
+            legendary_dispatch::rpc_legendary_op("legendary_game_info", args)
+        }
+        RustInvokeChannel::LegendaryGetInstallInfo => {
+            legendary_dispatch::rpc_legendary_op("legendary_get_install_info", args)
+        }
+        RustInvokeChannel::LegendaryListUpdateable => {
+            legendary_dispatch::rpc_legendary_op("legendary_list_updateable", args)
+        }
+        RustInvokeChannel::LegendaryLaunchOptions => {
+            legendary_dispatch::rpc_legendary_op("legendary_launch_options", args)
+        }
+        RustInvokeChannel::LegendaryExtraInfo => {
+            legendary_dispatch::rpc_legendary_op("legendary_extra_info", args)
+        }
         RustInvokeChannel::LaunchRunnerKill => launch_dispatch::rpc_launch_runner_kill(args),
         RustInvokeChannel::LaunchRunnerAbort => launch_dispatch::rpc_launch_runner_abort(args),
         RustInvokeChannel::LaunchWineCommand => launch_dispatch::rpc_launch_wine_command(args),

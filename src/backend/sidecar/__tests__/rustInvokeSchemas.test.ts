@@ -179,7 +179,9 @@ describe('rustInvokeArgs', () => {
     // Phase 91.1 plan 12 (2026-12-08): 256 -> 260, legendary_logout, legendary_login, legendary_probe and legendary_is_logged_in.
     // Phase 91.1 plan 17 (2026-12-09): 260 -> 261, legendary_library_snapshot (the Epic mirror's boot pull).
     // Phase 91.1 plan 23 (2026-12-09): 261 -> 262, legendary_games_list (the tracer of the generic legendary ops).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(262)
+    // Phase 91.1 plan 23, read ops: 262 -> 270, library_init, refresh, refresh_installed, game_info, get_install_info, list_updateable,
+    // launch_options and extra_info.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(270)
   })
 
   it('parses the store-embed wire fixtures', () => {

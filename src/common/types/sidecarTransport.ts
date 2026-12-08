@@ -1867,6 +1867,41 @@ export const RUST_LAUNCH_READOPTED_ANNOUNCE =
  */
 export const RUST_LAUNCH_WINDOW_RAISE = 'launch_window_raise' as const
 /**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_library_init` op. It takes `[]` and answers `null`: `loadGamesInAccount`, then `refreshInstalled`, then the Mac arch sweep (`LegendaryLibraryManager.init` in Rust). No file is loaded until a game is asked for. Bounded: reads and one `lipo` pass per native Mac build. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_LIBRARY_INIT = 'legendary_library_init' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_refresh` op. It takes `[]` and answers `{ stderr: "", stdout: "" }`: `refresh()`, legendary's account list and every title's metadata into the library, persisted to the `legendary_library` store. The shell appends the runner host. A signed-out account answers without running anything. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_REFRESH = 'legendary_refresh' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_refresh_installed` op. It takes `[]` and answers `null`: `installed.json` then the third-party list into the installed map. A read of two files. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_REFRESH_INSTALLED =
+  'legendary_refresh_installed' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_game_info` op. It takes `[{ appName, forceReload? }]` and answers the `LegendaryGameInfo`, or `null` for a title that is not in the account or whose file is skipped or unreadable. A read of one metadata file. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_GAME_INFO = 'legendary_game_info' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_get_install_info` op. It takes `[{ appName, installPlatform }]` (`installPlatform` one of `Win32`, `Windows` or `Mac`) and answers the install info: the cached entry with a manifest, else `legendary info <app> --json --platform <platform>` (retried up to three times). The shell appends the runner host. A failure rejects with the thrown message (`Failed to parse install info for <app> with: ...`). It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_GET_INSTALL_INFO =
+  'legendary_get_install_info' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_list_updateable` op. It takes `[]` and answers an array of app names with a newer build than the installed one (empty when signed out, offline, aborted or failed). The shell appends the runner host. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_LIST_UPDATEABLE =
+  'legendary_list_updateable' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_launch_options` op. It takes `[{ appName }]` and answers the launch options array (empty for a title that is not installed or is managed by a third-party launcher), or the thrown message of `getInstallInfo`. The shell appends the runner host (the crate takes `[{ appName }, host]`, so a tuple for it never carries a host the sidecar sent). It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_LAUNCH_OPTIONS = 'legendary_launch_options' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_extra_info` op. It takes `[{ appName }]` and answers `{ about, reqs, releaseDate?, storeUrl }`: the game page's description, requirements and store link from the cache, else the store-content API, else the GraphQL sandbox (the empty info offline, or for a title with no namespace). No runner and no host. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_EXTRA_INFO = 'legendary_extra_info' as const
+/**
  * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic library list. `legendary_games_list` takes `[]` and answers an array of
  * `LegendaryGameInfo`: `Array.from(library.values())`, the list `refresh` persists and `getListOfGames` answers. A read of the Rust
  * library state in memory (no runner, no network), so the channel is bounded. It has no TS shim function in 91.1: its caller is the
@@ -2422,6 +2457,14 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LAUNCH_FLIGHT_END,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_WINDOW_RAISE,
+  RUST_LEGENDARY_LIBRARY_INIT,
+  RUST_LEGENDARY_REFRESH,
+  RUST_LEGENDARY_REFRESH_INSTALLED,
+  RUST_LEGENDARY_GAME_INFO,
+  RUST_LEGENDARY_GET_INSTALL_INFO,
+  RUST_LEGENDARY_LIST_UPDATEABLE,
+  RUST_LEGENDARY_LAUNCH_OPTIONS,
+  RUST_LEGENDARY_EXTRA_INFO,
   RUST_LEGENDARY_GAMES_LIST,
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,

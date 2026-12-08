@@ -43,9 +43,11 @@ use gamelib_legendary::runner::SeamFuture;
 use gamelib_legendary::watch as legendary_watch;
 
 use crate::ipc_contract::{
-    LegendaryGamesListArgs, LegendaryInstallArgs, LegendaryIsLoggedInArgs,
-    LegendaryLibrarySnapshotArgs, LegendaryLoginArgs, LegendaryLogoutArgs, LegendaryProbeArgs,
-    LegendaryUpdateArgs,
+    LegendaryExtraInfoArgs, LegendaryGameInfoArgs, LegendaryGamesListArgs,
+    LegendaryGetInstallInfoArgs, LegendaryInstallArgs, LegendaryIsLoggedInArgs,
+    LegendaryLaunchOptionsArgs, LegendaryLibraryInitArgs, LegendaryLibrarySnapshotArgs,
+    LegendaryListUpdateableArgs, LegendaryLoginArgs, LegendaryLogoutArgs, LegendaryProbeArgs,
+    LegendaryRefreshArgs, LegendaryRefreshInstalledArgs, LegendaryUpdateArgs,
 };
 
 /// The one context, set once by [`install`].
@@ -536,6 +538,14 @@ pub(crate) fn rpc_legendary_library_snapshot(args: &[Value]) -> Result<Value, St
 fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
     match op {
         "legendary_games_list" => LegendaryGamesListArgs::from_args(args).map(|_| ()),
+        "legendary_library_init" => LegendaryLibraryInitArgs::from_args(args).map(|_| ()),
+        "legendary_refresh" => LegendaryRefreshArgs::from_args(args).map(|_| ()),
+        "legendary_refresh_installed" => LegendaryRefreshInstalledArgs::from_args(args).map(|_| ()),
+        "legendary_game_info" => LegendaryGameInfoArgs::from_args(args).map(|_| ()),
+        "legendary_get_install_info" => LegendaryGetInstallInfoArgs::from_args(args).map(|_| ()),
+        "legendary_list_updateable" => LegendaryListUpdateableArgs::from_args(args).map(|_| ()),
+        "legendary_launch_options" => LegendaryLaunchOptionsArgs::from_args(args).map(|_| ()),
+        "legendary_extra_info" => LegendaryExtraInfoArgs::from_args(args).map(|_| ()),
         _ => Err([op, ":bad-args"].concat()),
     }
 }
@@ -1256,6 +1266,53 @@ pub(crate) mod tests {
             rpc_legendary_op("legendary_games_list", &[]).unwrap_err(),
             "legendary_games_list:not-ready"
         );
+    }
+
+    /// One valid-shape argument list per generic op this test runs (none that starts a legendary run of its own length).
+    fn generic_op_calls() -> Vec<(&'static str, Vec<Value>)> {
+        vec![
+            ("legendary_library_init", vec![]),
+            ("legendary_refresh", vec![]),
+            ("legendary_refresh_installed", vec![]),
+            ("legendary_game_info", vec![json!({ "appName": "abc" })]),
+            ("legendary_list_updateable", vec![]),
+            (
+                "legendary_launch_options",
+                vec![json!({ "appName": "abc" })],
+            ),
+            ("legendary_extra_info", vec![json!({ "appName": "abc" })]),
+        ]
+    }
+
+    #[test]
+    fn legendary_dispatch_generic_ops_append_the_runner_host_exactly_for_the_runner_host_ops() {
+        let home = FakeHome::new("legendary-shell-generic-host-");
+        let (ctx, _runner) = scripted_ctx(&home);
+        for (op, args) in generic_op_calls() {
+            let asked = std::cell::Cell::new(0);
+            let counting_host = || {
+                asked.set(asked.get() + 1);
+                host()
+            };
+            let answer = rpc_legendary_op_over(Some(&ctx), op, &args, counting_host);
+            let want = usize::from(gamelib_legendary::RUNNER_HOST_OPS.contains(&op));
+            assert_eq!(asked.get(), want, "{op}");
+            let bad_args = format!("{op}:bad-args");
+            assert!(
+                !matches!(&answer, Err(e) if *e == bad_args || e.ends_with(":not-ready")),
+                "{op}: {answer:?}"
+            );
+            // A host of the sidecar's own makes the list one too long, so the crate refuses it before anything runs.
+            let mut with_host = args.clone();
+            with_host.push(host());
+            if want == 1 {
+                assert_eq!(
+                    rpc_legendary_op_over(Some(&ctx), op, &with_host, host).unwrap_err(),
+                    bad_args,
+                    "{op}"
+                );
+            }
+        }
     }
 
     #[test]
