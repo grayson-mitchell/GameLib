@@ -1,0 +1,1101 @@
+[
+  {
+    "case": "parse-ascii-mixed-dedupe-sorted",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "AAH//lN0ZWFtVXNlcjAxNgAQIFNURUFNQVBQU19JTlRFUkZBQ0VfVkVSU0lPTjAwNABnYXJiYWdlU3RlYW1GcmllbmRzMDE1bW9yZQBTdGVhbVVzZXIwMTYAU1RFQU1VR0NfSU5URVJGQUNFX1ZFUlNJT05fMDE1AFNURUFNSFRUUF9JTlRFUkZBQ0VfVjAwMwA="
+        }
+      ]
+    },
+    "answer": [
+      "STEAMAPPS_INTERFACE_VERSION004",
+      "STEAMHTTP_INTERFACE_V003",
+      "STEAMUGC_INTERFACE_VERSION_015",
+      "SteamFriends015",
+      "SteamUser016"
+    ]
+  },
+  {
+    "case": "parse-ascii-empty",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": ""
+        }
+      ]
+    },
+    "answer": []
+  },
+  {
+    "case": "parse-ascii-no-tokens",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U3RlYW1Vc2VyAFN0ZWFtMDEyAFNURUFNQVBQU19JTlRFUkZBQ0UA"
+        }
+      ]
+    },
+    "answer": []
+  },
+  {
+    "case": "parse-ascii-one-letter-run-is-too-short",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U3RlYW1BMDEy"
+        }
+      ]
+    },
+    "answer": []
+  },
+  {
+    "case": "parse-ascii-two-letter-run-is-the-minimum",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U3RlYW1BQjAxMg=="
+        }
+      ]
+    },
+    "answer": [
+      "SteamAB012"
+    ]
+  },
+  {
+    "case": "parse-ascii-lowercase-letters-are-allowed-after-steam",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U3RlYW1hYjAxMg=="
+        }
+      ]
+    },
+    "answer": [
+      "Steamab012"
+    ]
+  },
+  {
+    "case": "parse-ascii-forty-letter-run-matches",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U3RlYW1BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBMDEy"
+        }
+      ]
+    },
+    "answer": [
+      "SteamAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA012"
+    ]
+  },
+  {
+    "case": "parse-ascii-forty-one-letter-run-does-not",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U3RlYW1BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQTAxMg=="
+        }
+      ]
+    },
+    "answer": []
+  },
+  {
+    "case": "parse-ascii-four-digits-keep-three",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U3RlYW1Vc2VyMDE2MQ=="
+        }
+      ]
+    },
+    "answer": [
+      "SteamUser016"
+    ]
+  },
+  {
+    "case": "parse-ascii-digit-after-letters-must-be-zero",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U3RlYW1Vc2VyMTE2"
+        }
+      ]
+    },
+    "answer": []
+  },
+  {
+    "case": "parse-ascii-only-two-digits",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U3RlYW1Vc2VyMDE="
+        }
+      ]
+    },
+    "answer": []
+  },
+  {
+    "case": "parse-ascii-adjacent-tokens",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U3RlYW1Vc2VyMDE2U3RlYW1GcmllbmRzMDE1"
+        }
+      ]
+    },
+    "answer": [
+      "SteamFriends015",
+      "SteamUser016"
+    ]
+  },
+  {
+    "case": "parse-ascii-letters-before-steam-join-the-run",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U3RlYW1Vc2VyU3RlYW1Vc2VyMDE2"
+        }
+      ]
+    },
+    "answer": [
+      "SteamUserSteamUser016"
+    ]
+  },
+  {
+    "case": "parse-ascii-prefix-garbage-does-not-join",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "eFN0ZWFtVXNlcjAxNg=="
+        }
+      ]
+    },
+    "answer": [
+      "SteamUser016"
+    ]
+  },
+  {
+    "case": "parse-ascii-macro-v-form",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U1RFQU1BQl9JTlRFUkZBQ0VfVjAwMQ=="
+        }
+      ]
+    },
+    "answer": [
+      "STEAMAB_INTERFACE_V001"
+    ]
+  },
+  {
+    "case": "parse-ascii-macro-version-form",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U1RFQU1BUFBTX0lOVEVSRkFDRV9WRVJTSU9OMDA0"
+        }
+      ]
+    },
+    "answer": [
+      "STEAMAPPS_INTERFACE_VERSION004"
+    ]
+  },
+  {
+    "case": "parse-ascii-macro-version-underscore-form",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U1RFQU1BUFBTX0lOVEVSRkFDRV9WRVJTSU9OXzAwNA=="
+        }
+      ]
+    },
+    "answer": [
+      "STEAMAPPS_INTERFACE_VERSION_004"
+    ]
+  },
+  {
+    "case": "parse-ascii-macro-version-underscore-v-form-fails",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U1RFQU1BUFBTX0lOVEVSRkFDRV9WRVJTSU9OX1YwMDQ="
+        }
+      ]
+    },
+    "answer": []
+  },
+  {
+    "case": "parse-ascii-macro-one-letter-fails",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U1RFQU1BX0lOVEVSRkFDRV9WMDAx"
+        }
+      ]
+    },
+    "answer": []
+  },
+  {
+    "case": "parse-ascii-macro-lowercase-name-fails",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U1RFQU1hcHBzX0lOVEVSRkFDRV9WMDAx"
+        }
+      ]
+    },
+    "answer": []
+  },
+  {
+    "case": "parse-ascii-macro-forty-letter-name",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U1RFQU1BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBX0lOVEVSRkFDRV9WMDAx"
+        }
+      ]
+    },
+    "answer": [
+      "STEAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA_INTERFACE_V001"
+    ]
+  },
+  {
+    "case": "parse-ascii-macro-forty-one-letter-name-fails",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U1RFQU1BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQV9JTlRFUkZBQ0VfVjAwMQ=="
+        }
+      ]
+    },
+    "answer": []
+  },
+  {
+    "case": "parse-ascii-macro-two-digit-fails",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U1RFQU1BUFBTX0lOVEVSRkFDRV9WRVJTSU9OMDQ="
+        }
+      ]
+    },
+    "answer": []
+  },
+  {
+    "case": "parse-ascii-unknown-family-is-still-a-shape",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U3RlYW1Ob3RoaW5nQXRBbGwwMTI="
+        }
+      ]
+    },
+    "answer": [
+      "SteamNothingAtAll012"
+    ]
+  },
+  {
+    "case": "parse-ascii-upper-steam-prefix-with-camel-fails",
+    "reader": "parseAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U1RFQU1Vc2VyMDE2"
+        }
+      ]
+    },
+    "answer": []
+  },
+  {
+    "case": "parse-utf16-even",
+    "reader": "parseUtf16",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "eAB4AFMAdABlAGEAbQBVAHMAZQByADAAMQA2AAAAUwBUAEUAQQBNAEEAUABQAFMAXwBJAE4AVABFAFIARgBBAEMARQBfAFYARQBSAFMASQBPAE4AMAAwADQA"
+        }
+      ]
+    },
+    "answer": [
+      "STEAMAPPS_INTERFACE_VERSION004",
+      "SteamUser016"
+    ]
+  },
+  {
+    "case": "parse-utf16-odd-aligned",
+    "reader": "parseUtf16",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "B1MAdABlAGEAbQBGAHIAaQBlAG4AZABzADAAMQA1AAAA"
+        }
+      ]
+    },
+    "answer": [
+      "SteamFriends015"
+    ]
+  },
+  {
+    "case": "parse-utf16-odd-length-drops-the-trailing-byte",
+    "reader": "parseUtf16",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "UwB0AGUAYQBtAFUAdABpAGwAcwAwADEAMAAw"
+        }
+      ]
+    },
+    "answer": [
+      "SteamUtils010"
+    ]
+  },
+  {
+    "case": "parse-utf16-non-ascii-digits-are-not-digits",
+    "reader": "parseUtf16",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "UwB0AGUAYQBtAFUAcwBlAHIAMABhBmIGIABTAHQAZQBhAG0AVQBzAGUAcgAwADEANgA="
+        }
+      ]
+    },
+    "answer": [
+      "SteamUser016"
+    ]
+  },
+  {
+    "case": "parse-utf16-non-ascii-letters-do-not-match",
+    "reader": "parseUtf16",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "UwB0AGUAYQBtAOkA6QAwADEANgA="
+        }
+      ]
+    },
+    "answer": []
+  },
+  {
+    "case": "parse-utf16-ascii-bytes-are-not-text",
+    "reader": "parseUtf16",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U3RlYW1Vc2VyMDE2"
+        }
+      ]
+    },
+    "answer": []
+  },
+  {
+    "case": "parse-utf16-empty",
+    "reader": "parseUtf16",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": ""
+        }
+      ]
+    },
+    "answer": []
+  },
+  {
+    "case": "parse-utf16-one-byte",
+    "reader": "parseUtf16",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "Uw=="
+        }
+      ]
+    },
+    "answer": []
+  },
+  {
+    "case": "read-ascii-small-file",
+    "reader": "readAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "AAH//lN0ZWFtVXNlcjAxNgAQIFNURUFNQVBQU19JTlRFUkZBQ0VfVkVSU0lPTjAwNABnYXJiYWdlU3RlYW1GcmllbmRzMDE1bW9yZQBTdGVhbVVzZXIwMTYAU1RFQU1VR0NfSU5URVJGQUNFX1ZFUlNJT05fMDE1AFNURUFNSFRUUF9JTlRFUkZBQ0VfVjAwMwA="
+        }
+      ]
+    },
+    "answer": {
+      "status": "ok",
+      "versions": [
+        "STEAMAPPS_INTERFACE_VERSION004",
+        "STEAMHTTP_INTERFACE_V003",
+        "STEAMUGC_INTERFACE_VERSION_015",
+        "SteamFriends015",
+        "SteamUser016"
+      ]
+    }
+  },
+  {
+    "case": "read-ascii-empty-file",
+    "reader": "readAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": ""
+        }
+      ]
+    },
+    "answer": {
+      "status": "ok",
+      "versions": []
+    }
+  },
+  {
+    "case": "read-ascii-missing-path",
+    "reader": "readAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "missing"
+    },
+    "answer": {
+      "status": "error",
+      "kind": "stat"
+    }
+  },
+  {
+    "case": "read-ascii-over-the-cap",
+    "reader": "readAscii",
+    "maxBytes": 1024,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "fill": 0,
+          "count": 2048
+        },
+        {
+          "base64": "U3RlYW1Vc2VyMDE2"
+        }
+      ]
+    },
+    "answer": {
+      "status": "error",
+      "kind": "cap",
+      "size": 2060,
+      "max": 1024
+    }
+  },
+  {
+    "case": "read-ascii-exactly-at-the-cap",
+    "reader": "readAscii",
+    "maxBytes": 12,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U3RlYW1Vc2VyMDE2"
+        }
+      ]
+    },
+    "answer": {
+      "status": "ok",
+      "versions": [
+        "SteamUser016"
+      ]
+    }
+  },
+  {
+    "case": "read-ascii-empty-file-with-a-zero-cap",
+    "reader": "readAscii",
+    "maxBytes": 0,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": ""
+        }
+      ]
+    },
+    "answer": {
+      "status": "ok",
+      "versions": []
+    }
+  },
+  {
+    "case": "read-ascii-straddles-the-chunk-boundary",
+    "reader": "readAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "fill": 0,
+          "count": 1048571
+        },
+        {
+          "base64": "U3RlYW1Vc2VyMDE2"
+        },
+        {
+          "fill": 0,
+          "count": 200
+        }
+      ]
+    },
+    "answer": {
+      "status": "ok",
+      "versions": [
+        "SteamUser016"
+      ]
+    }
+  },
+  {
+    "case": "read-ascii-macro-straddles-the-chunk-boundary",
+    "reader": "readAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "fill": 0,
+          "count": 1048566
+        },
+        {
+          "base64": "U1RFQU1BUFBTX0lOVEVSRkFDRV9WRVJTSU9OMDA0"
+        },
+        {
+          "fill": 0,
+          "count": 200
+        }
+      ]
+    },
+    "answer": {
+      "status": "ok",
+      "versions": [
+        "STEAMAPPS_INTERFACE_VERSION004"
+      ]
+    }
+  },
+  {
+    "case": "read-ascii-ends-exactly-at-the-chunk-boundary",
+    "reader": "readAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "fill": 0,
+          "count": 1048564
+        },
+        {
+          "base64": "U3RlYW1Vc2VyMDE2"
+        },
+        {
+          "fill": 0,
+          "count": 300
+        }
+      ]
+    },
+    "answer": {
+      "status": "ok",
+      "versions": [
+        "SteamUser016"
+      ]
+    }
+  },
+  {
+    "case": "read-ascii-starts-exactly-at-the-chunk-boundary",
+    "reader": "readAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "fill": 0,
+          "count": 1048576
+        },
+        {
+          "base64": "U3RlYW1Vc2VyMDE2"
+        },
+        {
+          "fill": 0,
+          "count": 300
+        }
+      ]
+    },
+    "answer": {
+      "status": "ok",
+      "versions": [
+        "SteamUser016"
+      ]
+    }
+  },
+  {
+    "case": "read-ascii-straddles-the-second-boundary",
+    "reader": "readAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "fill": 0,
+          "count": 2097149
+        },
+        {
+          "base64": "U3RlYW1Vc2VyMDE2"
+        },
+        {
+          "fill": 0,
+          "count": 400
+        }
+      ]
+    },
+    "answer": {
+      "status": "ok",
+      "versions": [
+        "SteamUser016"
+      ]
+    }
+  },
+  {
+    "case": "read-ascii-final-short-chunk",
+    "reader": "readAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "fill": 0,
+          "count": 1049576
+        },
+        {
+          "base64": "U1RFQU1BUFBTX0lOVEVSRkFDRV9WRVJTSU9OMDA0"
+        }
+      ]
+    },
+    "answer": {
+      "status": "ok",
+      "versions": [
+        "STEAMAPPS_INTERFACE_VERSION004"
+      ]
+    }
+  },
+  {
+    "case": "read-ascii-longest-token-straddles-the-boundary",
+    "reader": "readAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "fill": 0,
+          "count": 1048556
+        },
+        {
+          "base64": "U3RlYW1CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCMDEy"
+        },
+        {
+          "fill": 0,
+          "count": 200
+        }
+      ]
+    },
+    "answer": {
+      "status": "ok",
+      "versions": [
+        "SteamBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB012"
+      ]
+    }
+  },
+  {
+    "case": "read-ascii-run-too-long-straddles-the-boundary",
+    "reader": "readAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "fill": 0,
+          "count": 1048556
+        },
+        {
+          "base64": "U3RlYW1CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQjAxMg=="
+        },
+        {
+          "fill": 0,
+          "count": 200
+        }
+      ]
+    },
+    "answer": {
+      "status": "ok",
+      "versions": []
+    }
+  },
+  {
+    "case": "read-ascii-two-tokens-one-either-side",
+    "reader": "readAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "fill": 46,
+          "count": 1048564
+        },
+        {
+          "base64": "U3RlYW1Vc2VyMDE2"
+        },
+        {
+          "base64": "U1RFQU1BUFBTX0lOVEVSRkFDRV9WRVJTSU9OMDA0"
+        },
+        {
+          "fill": 46,
+          "count": 100
+        }
+      ]
+    },
+    "answer": {
+      "status": "ok",
+      "versions": [
+        "STEAMAPPS_INTERFACE_VERSION004",
+        "SteamUser016"
+      ]
+    }
+  },
+  {
+    "case": "read-ascii-letters-through-two-chunks-no-token",
+    "reader": "readAscii",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U3RlYW0="
+        },
+        {
+          "fill": 65,
+          "count": 2097162
+        }
+      ]
+    },
+    "answer": {
+      "status": "ok",
+      "versions": []
+    }
+  },
+  {
+    "case": "read-managed-small-file",
+    "reader": "readManaged",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "AAECUwB0AGUAYQBtAFUAcwBlAHIAMAAxADYAUwBUAEUAQQBNAEEAUABQAFMAXwBJAE4AVABFAFIARgBBAEMARQBfAFYARQBSAFMASQBPAE4AMAAwADQA"
+        }
+      ]
+    },
+    "answer": [
+      "STEAMAPPS_INTERFACE_VERSION004",
+      "SteamUser016"
+    ]
+  },
+  {
+    "case": "read-managed-empty-file",
+    "reader": "readManaged",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": ""
+        }
+      ]
+    },
+    "answer": []
+  },
+  {
+    "case": "read-managed-missing-path",
+    "reader": "readManaged",
+    "maxBytes": null,
+    "input": {
+      "kind": "missing"
+    },
+    "answer": []
+  },
+  {
+    "case": "read-managed-over-the-cap",
+    "reader": "readManaged",
+    "maxBytes": 1024,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "fill": 0,
+          "count": 2048
+        },
+        {
+          "base64": "UwB0AGUAYQBtAFUAcwBlAHIAMAAxADYA"
+        }
+      ]
+    },
+    "answer": []
+  },
+  {
+    "case": "read-managed-exactly-at-the-cap",
+    "reader": "readManaged",
+    "maxBytes": 24,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "UwB0AGUAYQBtAFUAcwBlAHIAMAAxADYA"
+        }
+      ]
+    },
+    "answer": [
+      "SteamUser016"
+    ]
+  },
+  {
+    "case": "read-managed-ascii-bytes-are-not-text",
+    "reader": "readManaged",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "U3RlYW1Vc2VyMDE2U3RlYW1Vc2VyMDE2"
+        }
+      ]
+    },
+    "answer": []
+  },
+  {
+    "case": "read-managed-straddles-the-chunk-boundary-even",
+    "reader": "readManaged",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "fill": 0,
+          "count": 1048566
+        },
+        {
+          "base64": "UwB0AGUAYQBtAFUAcwBlAHIAMAAxADYA"
+        },
+        {
+          "fill": 0,
+          "count": 200
+        }
+      ]
+    },
+    "answer": [
+      "SteamUser016"
+    ]
+  },
+  {
+    "case": "read-managed-straddles-the-chunk-boundary-odd",
+    "reader": "readManaged",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "fill": 0,
+          "count": 1048565
+        },
+        {
+          "base64": "UwB0AGUAYQBtAFUAcwBlAHIAMAAxADYA"
+        },
+        {
+          "fill": 0,
+          "count": 200
+        }
+      ]
+    },
+    "answer": [
+      "SteamUser016"
+    ]
+  },
+  {
+    "case": "read-managed-macro-straddles-the-chunk-boundary",
+    "reader": "readManaged",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "fill": 0,
+          "count": 1048545
+        },
+        {
+          "base64": "UwBUAEUAQQBNAEEAUABQAFMAXwBJAE4AVABFAFIARgBBAEMARQBfAFYARQBSAFMASQBPAE4AMAAwADQA"
+        },
+        {
+          "fill": 0,
+          "count": 200
+        }
+      ]
+    },
+    "answer": [
+      "STEAMAPPS_INTERFACE_VERSION004"
+    ]
+  },
+  {
+    "case": "read-managed-starts-exactly-at-the-chunk-boundary",
+    "reader": "readManaged",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "fill": 0,
+          "count": 1048576
+        },
+        {
+          "base64": "UwB0AGUAYQBtAFUAcwBlAHIAMAAxADYA"
+        },
+        {
+          "fill": 0,
+          "count": 100
+        }
+      ]
+    },
+    "answer": [
+      "SteamUser016"
+    ]
+  },
+  {
+    "case": "read-managed-straddles-the-second-boundary-odd",
+    "reader": "readManaged",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "fill": 0,
+          "count": 2097145
+        },
+        {
+          "base64": "UwBUAEUAQQBNAEEAUABQAFMAXwBJAE4AVABFAFIARgBBAEMARQBfAFYARQBSAFMASQBPAE4AMAAwADQA"
+        },
+        {
+          "fill": 0,
+          "count": 100
+        }
+      ]
+    },
+    "answer": [
+      "STEAMAPPS_INTERFACE_VERSION004"
+    ]
+  },
+  {
+    "case": "read-managed-odd-length-file",
+    "reader": "readManaged",
+    "maxBytes": null,
+    "input": {
+      "kind": "segments",
+      "segments": [
+        {
+          "base64": "UwB0AGUAYQBtAFUAcwBlAHIAMAAxADYAMA=="
+        }
+      ]
+    },
+    "answer": [
+      "SteamUser016"
+    ]
+  }
+]
