@@ -512,8 +512,8 @@ export default function DownloadDialog({
   useEffect(() => {
     const getGameSdl = async () => {
       if (isStore(runner, 'legendary')) {
-        const { sdl_config } = await window.api.getGameOverride()
-        if (sdl_config && sdl_config[appName]) {
+        const override = await window.api.getGameOverride()
+        if (override?.sdl_config && override.sdl_config[appName]) {
           const sdl = await window.api.getGameSdl(appName)
           if (sdl.length > 0) {
             setSdls(sdl)

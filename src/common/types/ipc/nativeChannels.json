@@ -3130,6 +3130,14 @@
       "returns": "boolean",
       "valid": [[]],
       "invalid": [[1], ["x"]]
+    },
+    "getGameOverride": {
+      "kind": "invoke",
+      "slice": "legendary",
+      "args": [],
+      "returns": "GameOverride | null",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
     }
   }
 }

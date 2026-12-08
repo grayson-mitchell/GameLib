@@ -50,7 +50,7 @@ import type {
   MoveGameArgs,
   Runner
 } from 'common/types'
-import type { GameOverride, SelectiveDownload } from 'common/types/legendary'
+import type { SelectiveDownload } from 'common/types/legendary'
 import type { SideloadGameInfo } from 'common/types/sideload'
 import { isStore, storeCapabilities } from 'common/storeCapabilities'
 
@@ -364,12 +364,6 @@ export function changeGameVersionPinnedStatus(
   status: boolean
 ): void {
   deps.managers.library[runner].changeVersionPinnedStatus(appName, status)
-}
-
-export async function getGameOverride(
-  deps: GameDetailsDeps
-): Promise<GameOverride> {
-  return deps.managers.library['legendary'].getGameOverride()
 }
 
 export async function getGameSdl(

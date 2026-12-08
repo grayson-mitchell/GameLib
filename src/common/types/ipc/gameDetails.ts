@@ -7,7 +7,7 @@ import type {
   InstallInfo,
   LaunchOption
 } from '../../types'
-import type { GameOverride, SelectiveDownload } from '../legendary'
+import type { SelectiveDownload } from '../legendary'
 
 import { installPlatform, sideloadGameInfoSchema } from './gameInfoSchema'
 import {
@@ -66,7 +66,6 @@ export const gameDetailsAsyncArgs = {
     z.strictObject({ appName: nonEmptyString(), runner: runnerArg() })
   ]),
   getLaunchOptions: z.tuple([nonEmptyString(), runnerArg()]),
-  getGameOverride: noArgs,
   getGameSdl: z.tuple([nonEmptyString()]),
   getAvailableCyberpunkMods: noArgs,
   setCyberpunkModConfig: z.tuple([
@@ -94,7 +93,6 @@ interface GameDetailsAsyncReturns {
   changeInstallPath: Promise<void>
   isGameAvailable: Promise<boolean>
   getLaunchOptions: Promise<LaunchOption[]>
-  getGameOverride: Promise<GameOverride>
   getGameSdl: Promise<SelectiveDownload[]>
   getAvailableCyberpunkMods: Promise<string[]>
   setCyberpunkModConfig: Promise<void>

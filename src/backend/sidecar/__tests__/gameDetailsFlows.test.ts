@@ -175,7 +175,6 @@ jest.mock('backend/storeManagers', () => {
     changeGameInstallPath: jest.fn(),
     getLaunchOptions: jest.fn(),
     changeVersionPinnedStatus: jest.fn(),
-    getGameOverride: jest.fn(),
     getGameSdl: jest.fn(),
     refresh: jest.fn(),
     getListOfGames: jest.fn(),
@@ -355,7 +354,6 @@ type ManagerMock = Record<
   | 'changeVersionPinnedStatus'
   | 'getCyberpunkMods'
   | 'getGame'
-  | 'getGameOverride'
   | 'getGameSdl'
   | 'getInstallInfo'
   | 'getLaunchOptions'
@@ -457,7 +455,6 @@ const ALL_13_CHANNELS: [string, unknown[]][] = [
     [{ appName: 'app-1', path: '/x', runner: 'legendary' }]
   ],
   ['readConfig', ['user']],
-  ['getGameOverride', []],
   ['getGameSdl', ['app-1']],
   ['getAvailableCyberpunkMods', []],
   ['setCyberpunkModConfig', [{ enabled: true, modsToLoad: [] }]]
@@ -735,20 +732,11 @@ describe('sidecar game-details/settings flows (Phase 34.2 Plan 04)', () => {
     expect(mockedGetUserInfo).toHaveBeenCalledTimes(1)
   })
 
-  it('REQ-34.2-09 getGameOverride dispatches to the pinned legendary manager only, no args', async () => {
-    const override = { selectiveDownload: { sdl: [] } }
-    legendaryManager.getGameOverride.mockResolvedValue(override)
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'go-1', 'getGameOverride', [])
-    await flush()
-
-    const response = findResponse(frames, 'go-1')
-    expect(response?.ok).toBe(true)
-    expect(response?.result).toEqual(override)
-    expect(legendaryManager.getGameOverride).toHaveBeenCalledTimes(1)
-    expect(steamManager.getGame).not.toHaveBeenCalled()
-    expect(gogManager.getGame).not.toHaveBeenCalled()
+  // Phase 91.1 Plan 21 (D-22): `getGameOverride` is a native `legendary` channel, answered by the shell, so the sidecar
+  // registers no handler for it, and an invoke of it here is the unported-channel answer.
+  it('91.1-21 getGameOverride is not registered by the sidecar', () => {
+    boot()
+    expect(handlerRegistry.has('getGameOverride')).toBe(false)
   })
 
   it('REQ-34.2-09 getGameSdl dispatches to the pinned legendary manager only, forwarding appName', async () => {

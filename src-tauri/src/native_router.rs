@@ -748,6 +748,9 @@ impl NativeRouter {
             "getEpicGamesStatus",
             legendary_native::get_epic_games_status,
         );
+        // Phase 91.1 (91.1-21, D-22): the Legendary game-overrides document the install dialog reads, the same slice, over the
+        // crate's `legendary_game_override` (the seven-day cache, else `heroic.legendary.gl`). The sidecar no longer registers it.
+        invoke.insert("getGameOverride", legendary_native::get_game_override);
         // Phase 90 (90-15, SC1, D-06): the QR sign-in the renderer's login window drives, run by the `steamsvc`
         // slice over the installed services. The sidecar no longer registers either (one owner, D-06).
         invoke.insert("steamStartQR", steamsvc_dispatch::steam_start_qr);
@@ -1450,9 +1453,14 @@ mod tests {
             .filter(|(_, spec)| spec["slice"] == LEGENDARY_SLICE)
             .map(|(name, _)| name.as_str())
             .collect();
-        // 91.1-20's three Epic sign-in state reads.
-        assert_eq!(legendary.len(), 3, "{legendary:?}");
-        for name in ["isLoggedIn", "getUserInfo", "getEpicGamesStatus"] {
+        // 91.1-20's three Epic sign-in state reads and 91.1-21's `getGameOverride`.
+        assert_eq!(legendary.len(), 4, "{legendary:?}");
+        for name in [
+            "isLoggedIn",
+            "getUserInfo",
+            "getEpicGamesStatus",
+            "getGameOverride",
+        ] {
             assert!(legendary.contains(&name), "{legendary:?}");
         }
         let ctx = router.ctx();

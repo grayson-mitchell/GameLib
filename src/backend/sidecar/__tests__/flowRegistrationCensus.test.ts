@@ -114,7 +114,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   'eosOverlayFlowRegistration.ts': { invoke: 8, send: 0 },
   // Phase 86 Plan 10 (D-17): invoke 16 -> 14 -- `getAllGameOverrides` and
   // `getGameMetadataOverride` are native `info` channels.
-  'gameDetailsFlowRegistration.ts': { invoke: 14, send: 3 },
+  // Phase 91.1 Plan 21 (D-22): invoke 14 -> 13 -- `getGameOverride` is a native `legendary` channel.
+  'gameDetailsFlowRegistration.ts': { invoke: 13, send: 3 },
   // Phase 94 Plan 29 (D-16): the `humbleFlowRegistration.ts` row (invoke 13, send 1, after 94-13 made
   // `humbleGetGiftedAt` and `humbleGetOwnershipOverrides` native) and the `humbleLoginFlowRegistration.ts` row
   // (invoke 3, send 1) are gone -- every Humble renderer channel is a native `humble` channel, so both modules

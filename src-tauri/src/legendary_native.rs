@@ -3,7 +3,9 @@
 //! registers none of them (one owner, D-12).
 //!
 //! `isLoggedIn` is whether legendary's `user.json` exists, `getUserInfo` the signed-in account (and the stored `userInfo`
-//! kept in step with it), `getEpicGamesStatus` whether the Epic status page says the service is down.
+//! kept in step with it), `getEpicGamesStatus` whether the Epic status page says the service is down. 91.1-21 adds
+//! `getGameOverride` (the overrides document the install dialog reads), `getGameSdl` (a title's selective-download list)
+//! and `egsSync` (the Epic Games Launcher sync toggle), each over the crate's own op.
 //!
 //! The slice is invoke-only for now, so it has no FIFO worker (a send in a later plan adds one). Each handler validates its
 //! arguments first, so a bad call is rejected the same way before and after the context is installed, then answers
@@ -94,6 +96,25 @@ async fn epic_status_over(
 /// The native `getEpicGamesStatus` handler (slice `legendary`, D-22): whether Epic is offline.
 pub(crate) fn get_epic_games_status(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
     Box::pin(epic_status_over(legendary_ctx().cloned(), args))
+}
+
+/// The native `getGameOverride` handler body over a given context: `LegendaryLibraryManager.getGameOverride`, through the crate's
+/// `legendary_game_override` op (the `legendary_games_override` cache, seven days, else `heroic.legendary.gl`). Answers the overrides
+/// document, or `null` (the TypeScript's `undefined`) when the answer had no `game_overrides`; a failed fetch is the op's fixed
+/// `legendary_game_override:failed`, a rejection as the TS's rethrow was. The fetch waits on the async runtime, never `block_on`, and the
+/// op holds the crate's shutdown registrant for its lifetime.
+async fn game_override_over(
+    ctx: Option<Arc<LegendaryCtx>>,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    parse_no_args("getGameOverride", &args)?;
+    let ctx = ctx.ok_or_else(|| "legendary_game_override:not-ready".to_string())?;
+    gamelib_legendary::dispatch("legendary_game_override", &[], &ctx).await
+}
+
+/// The native `getGameOverride` handler (slice `legendary`, D-22): the Legendary game-overrides document, or `null`.
+pub(crate) fn get_game_override(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(game_override_over(legendary_ctx().cloned(), args))
 }
 
 #[cfg(test)]
@@ -250,6 +271,34 @@ mod tests {
         assert_eq!(
             block_on(epic_status_over(None, vec![])),
             Err("legendary_epic_status:not-ready".to_string())
+        );
+    }
+
+    #[test]
+    fn get_game_override_answers_the_cached_document_and_rejects_an_argument() {
+        let home = FakeHome::new("legendary-native-override-");
+        let ctx = bare_ctx(&home);
+        let document = json!({ "sdl_config": { "abc": 1 }, "reorder_optimization": {}, "executable_override": {} });
+        gamelib_legendary::stores::set_games_override(
+            &ctx,
+            gamelib_store::json::parse(document.to_string().as_bytes()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            block_on(game_override_over(Some(Arc::clone(&ctx)), vec![])),
+            Ok(document)
+        );
+        let secret = "SECRET-override-argument-3";
+        for installed in [None, Some(ctx)] {
+            for args in [vec![json!(secret)], vec![json!(null)]] {
+                let err = block_on(game_override_over(installed.clone(), args)).unwrap_err();
+                assert!(err.contains("too_big"), "{err}");
+                assert!(!err.contains(secret), "{err}");
+            }
+        }
+        assert_eq!(
+            block_on(game_override_over(None, vec![])),
+            Err("legendary_game_override:not-ready".to_string())
         );
     }
 }

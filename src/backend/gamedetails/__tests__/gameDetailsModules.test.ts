@@ -57,7 +57,6 @@ function makeManagerDouble() {
     addNewApp: jest.fn(),
     getCyberpunkMods: jest.fn(),
     setCyberpunkModConfig: jest.fn(),
-    getGameOverride: jest.fn(),
     getGameSdl: jest.fn()
   }
 }
@@ -153,7 +152,6 @@ import {
   changeInstallPath,
   getLaunchOptions,
   changeGameVersionPinnedStatus,
-  getGameOverride,
   getGameSdl,
   readConfig,
   addNewApp,
@@ -719,20 +717,9 @@ describe('backend/gamedetails/dispatch.ts (REQ-34.2-01/REQ-34.2-09)', () => {
     expect(result).toBe('')
   })
 
-  // ── pinned-manager dispatch: getGameOverride/getGameSdl -> legendary,
+  // ── pinned-manager dispatch: getGameSdl -> legendary (`getGameOverride` is a native `legendary` channel since 91.1-21),
   // getAvailableCyberpunkMods/setCyberpunkModConfig -> gog, addNewApp ->
   // sideload -- and to no other runner. ───────────────────────────────
-  it('REQ-34.2-09 getGameOverride dispatches to legendary and to no other runner', async () => {
-    managerMocks.legendary.getGameOverride.mockResolvedValue({})
-
-    await getGameOverride(dispatchDeps)
-
-    expect(managerMocks.legendary.getGameOverride).toHaveBeenCalledTimes(1)
-    for (const runner of OTHER_RUNNERS_FOR_LEGENDARY) {
-      expect(managerMocks[runner].getGameOverride).not.toHaveBeenCalled()
-    }
-  })
-
   it('REQ-34.2-09 getGameSdl dispatches to legendary and to no other runner', async () => {
     managerMocks.legendary.getGameSdl.mockResolvedValue([])
 

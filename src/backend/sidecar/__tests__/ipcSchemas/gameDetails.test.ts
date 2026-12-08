@@ -119,7 +119,6 @@ const asyncTable: FixtureTable<typeof gameDetailsAsyncArgs> = {
     ]
   },
   getLaunchOptions: { valid: [pair], invalid: [['x'], ['x', 'nope']] },
-  getGameOverride: { valid: [[]], invalid: [['x']] },
   getGameSdl: { valid: [['Fortnite']], invalid: [[''], [], [5]] },
   getAvailableCyberpunkMods: { valid: [[]], invalid: [['x']] },
   setCyberpunkModConfig: {
