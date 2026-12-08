@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 95
 current_phase_name: Steam bridge install
 status: executing
-stopped_at: Completed 95-10-PLAN.md
-last_updated: "2026-12-08T06:33:02.444Z"
+stopped_at: Completed 95-11-PLAN.md
+last_updated: "2026-12-08T06:50:33.158Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 95 execution started
-state_head: dee19897698d6a1bac97aef8e1498a07455d1e3c
+state_head: 1d1dc49bd394c2894f52cf7a4c15e1976b8c41f8
 progress:
   total_phases: 33
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 95 (Steam bridge install) — EXECUTING
-Plan: 11 of 15
+Plan: 12 of 15
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 95 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
@@ -744,6 +744,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95 P08 | 55min | 2 tasks | 9 files |
 | Phase 95 P09 | 70min | 2 tasks | 10 files |
 | Phase 95 P10 | 50min | 3 tasks | 16 files |
+| Phase 95 P11 | 55 min | 2 tasks | 21 files |
 
 ## Accumulated Context
 
@@ -1793,6 +1794,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95]: 95-09: backfill_launch_targets takes the held lease id (the goldens record one product_info on the caller's lease, no acquire_open); a refused PICS answer is never recorded; the Rust never fabricates a steam_metadata entry; set_launch_target counts the 512 bound in code points
 - [Phase 95]: 95-10: place_shim returns the scan verdict and never persists it; the scan-verdict writer stays in golden_verdict DEFERRED_OPS (24)
 - [Phase 95]: 95-10: a write over a symbolic link (shim copy or original restore) is refused; placement containment stays lexical as the goldens record it
+- [Phase 95]: 95-11: the Refresh's bridge launch-target backfill is a steamsvc port (BridgeBackfill, lease id plus app ids, async) the shell implements over backfill_launch_targets on a spawn_blocking worker; it runs on the CM path after the apply and before idle, and the Refresh answer is { exec } only — steamsvc sits below the bridge crate so the seam is a trait; the backfill's CM reads block through call_blocking, illegal from the async Refresh; after-apply order keeps the Refresh's own metadata update and the .bridge sub-record both.
 
 ### Pending Todos
 
@@ -2244,8 +2246,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T06:32:49.024Z
-Stopped at: Completed 95-10-PLAN.md
+Last session: 2026-12-08T06:50:20.315Z
+Stopped at: Completed 95-11-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
