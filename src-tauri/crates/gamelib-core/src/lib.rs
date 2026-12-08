@@ -7,6 +7,7 @@
 
 pub mod clock;
 pub mod emitter;
+pub mod login_window;
 pub mod paths;
 pub mod process;
 pub mod shutdown;
