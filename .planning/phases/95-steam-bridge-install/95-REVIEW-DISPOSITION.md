@@ -53,27 +53,27 @@ findings:
     title: "Generality without instantiation, the `steamlib_bridge_uninstalled` crate op kept for a caller that does not exist"
   - id: CR-01
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "A partial shim copy makes the next placement overwrite the game's `.gamelib-orig` backup with the broken shim"
   - id: CR-02
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "Symlink and containment defence is leaf-only, so a directory symlink inside the bottle redirects writes outside it"
   - id: WR-01
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "`steambridge_*` ops skip the Rust shutdown contract and write files with no Registrant"
   - id: WR-03
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "`steambridge_resolve_launch_exe` can exceed the generic 60 s rustInvoke ceiling, and the channel is documented as a file read"
   - id: WR-05
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "`withhold` restores targets one by one and can leave a mixed state on failure"
-open: 17
+open: 12
 total: 17
-recorded: 2026-12-08T10:41:08.828Z
+recorded: 2026-12-08T10:41:21.496Z
 ---
 
 # Phase 95: Code Review Disposition
@@ -92,11 +92,11 @@ recorded: 2026-12-08T10:41:08.828Z
 | IN-05 | info | open | - |
 | IN-06 | info | open | - |
 | IN-07 | info | open | - |
-| CR-01 | critical | open | - (not in the current review) |
-| CR-02 | critical | open | - (not in the current review) |
-| WR-01 | warning | open | - (not in the current review) |
-| WR-03 | warning | open | - (not in the current review) |
-| WR-05 | warning | open | - (not in the current review) |
+| CR-01 | critical | fixed | 95-16 (atomic writes, guarded backup, per-bottle lock; round-2 review confirmed) (not in the current review) |
+| CR-02 | critical | fixed | 95-16 (real-parent containment; round-2 review confirmed) (not in the current review) |
+| WR-01 | warning | fixed | 95-18 (Registrant per op, quitting checks; round-2 review confirmed) (not in the current review) |
+| WR-03 | warning | fixed | 95-18 (both channels in LONG_RUST_CHANNELS; round-2 review confirmed) (not in the current review) |
+| WR-05 | warning | fixed | 95-16 (two-pass withhold; round-2 review confirmed) (not in the current review) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
