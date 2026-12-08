@@ -47,11 +47,9 @@ export function isBridgeBottleReady(
 }
 
 // ── quick/261016-u1w (D-A/D-B): per-game bridge bottles ─────────────────────
-// Every bridge-routed Steam game now gets its OWN dedicated CrossOver bottle
-// (GameLibSteamBridge-<appId>, Proton-style) instead of sharing the single
-// DEFAULT_BRIDGE_BOTTLE_NAME bottle above. The shared bottle is kept as a
-// LEGACY fallback only — resolveBridgeBottleName() below is the single
-// resolver that decides, per appId, which bottle a caller should use.
+// Every bridge-routed Steam game gets its OWN dedicated CrossOver bottle
+// (GameLibSteamBridge-<appId>, Proton-style). There is no shared bridge
+// bottle: GameLib has no users yet, so nothing is kept for back-compat.
 
 /**
  * D-A: pure, NUMERIC_APP_ID-guarded builder for a per-game bridge bottle
@@ -112,26 +110,12 @@ export function resolveBridgeBottleName(
 
 /**
  * Phase 51 Plan 09 (D-51-09): "where does an EXISTING bridge install's bits
- * already live", as distinct from `resolveBridgeBottleName` above (step 3 of
- * which answers "where should a NEW install go" and always returns a name,
- * even for a game that has never been installed at all). `launch()` and
- * `uninstall()` need the FIRST question — dispatching a launch/uninstall
- * into a bottle that was never provisioned, or that holds no manifest for
- * this appId, would act against nothing. Returns `null` when neither the
- * per-game nor the legacy shared bridge bottle actually holds this appId's
- * manifest (appmanifest_<appId>.acf) — including the brand-new,
- * not-yet-installed case `resolveBridgeBottleName` falls back to its
- * per-game name for.
- *
- * Resolution order mirrors `resolveBridgeBottleName`'s, with the per-game
- * branch ALSO requiring the manifest check (resolveBridgeBottleName's step 1
- * only requires "ready", since a fresh install target doesn't have a
- * manifest yet by definition):
- *  1. The per-game bottle (GameLibSteamBridge-<appId>), if ready AND it
- *     holds this appId's manifest.
- *  2. The legacy shared bottle (DEFAULT_BRIDGE_BOTTLE_NAME), if ready AND it
- *     holds this appId's manifest.
- *  3. Otherwise `null` — nothing is installed via the bridge for this appId.
+ * already live". `launch()` and `uninstall()` dispatch on it; acting against
+ * a bottle that was never provisioned, or that holds no manifest for this
+ * appId, would act against nothing. Answers the per-game bottle
+ * (GameLibSteamBridge-<appId>) when it is ready and holds this appId's
+ * manifest (appmanifest_<appId>.acf), else `null`. There is no shared bridge
+ * bottle to fall back to.
  */
 export function findBridgeInstallBottle(
   paths: Pick<AppPaths, 'userHome'>,
@@ -152,18 +136,6 @@ export function findBridgeInstallBottle(
     )
   ) {
     return perGameName
-  }
-
-  if (
-    isBridgeBottleReady(paths, DEFAULT_BRIDGE_BOTTLE_NAME) &&
-    existsSync(
-      join(
-        getBottleSteamappsDir(paths, DEFAULT_BRIDGE_BOTTLE_NAME),
-        `appmanifest_${appId}.acf`
-      )
-    )
-  ) {
-    return DEFAULT_BRIDGE_BOTTLE_NAME
   }
 
   return null

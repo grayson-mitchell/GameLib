@@ -241,24 +241,6 @@ describe('bottle.ts', () => {
         )
       })
 
-      test('falls back to the legacy bridge bottle when it is ready AND holds this appId manifest, and the per-game bottle is NOT ready', () => {
-        mockedExistsSync.mockImplementation((path: string) => {
-          if (path.includes('GameLibSteamBridge-206040')) return false
-          if (
-            path.includes('GameLibSteamBridge') &&
-            path.includes('cxbottle.conf')
-          ) {
-            return true
-          }
-          if (path.includes('appmanifest_206040.acf')) return true
-          return false
-        })
-
-        expect(resolveBridgeBottleName(paths, '206040')).toBe(
-          DEFAULT_BRIDGE_BOTTLE_NAME
-        )
-      })
-
       test('resolves to the per-game bottle name when the legacy bottle is ready but does NOT hold this appId manifest', () => {
         mockedExistsSync.mockImplementation((path: string) => {
           if (path.includes('GameLibSteamBridge-206040')) return false
@@ -293,27 +275,6 @@ describe('bottle.ts', () => {
 
         expect(resolveBridgeBottleName(paths, '206040')).toBe(
           'GameLibSteamBridge-206040'
-        )
-      })
-
-      // 51-REVIEW WR-09: a ready per-game bottle with NO manifest (a bridge
-      // reinstall whose download failed after provisioning) must not beat a
-      // legacy bottle that holds this appId -- the resolver has to agree with
-      // findBridgeInstallBottle, which launch/uninstall decide on.
-      test('WR-09: a ready but manifest-less per-game bottle loses to a legacy bottle holding this appId manifest, agreeing with findBridgeInstallBottle', () => {
-        mockedExistsSync.mockImplementation((path: string) => {
-          if (path.includes('cxbottle.conf')) return true
-          return (
-            path.includes('appmanifest_206040.acf') &&
-            !path.includes('GameLibSteamBridge-206040')
-          )
-        })
-
-        expect(findBridgeInstallBottle(paths, '206040')).toBe(
-          DEFAULT_BRIDGE_BOTTLE_NAME
-        )
-        expect(resolveBridgeBottleName(paths, '206040')).toBe(
-          DEFAULT_BRIDGE_BOTTLE_NAME
         )
       })
 
@@ -426,7 +387,7 @@ describe('bottle.ts', () => {
         expect(findBridgeInstallBottle(paths, '206040')).toBeNull()
       })
 
-      test('falls back to the legacy bridge bottle when it is ready AND holds this appId manifest, and the per-game bottle is not ready', () => {
+      test('never answers the shared GameLibSteamBridge bottle, even when it is ready and holds this appId manifest', () => {
         mockedExistsSync.mockImplementation((path: string) => {
           if (path.includes('GameLibSteamBridge-206040')) return false
           if (
@@ -437,17 +398,14 @@ describe('bottle.ts', () => {
           }
           if (
             path.includes(DEFAULT_BRIDGE_BOTTLE_NAME) &&
-            path.includes('appmanifest_206040.acf') &&
-            !path.includes('GameLibSteamBridge-206040')
+            path.includes('appmanifest_206040.acf')
           ) {
             return true
           }
           return false
         })
 
-        expect(findBridgeInstallBottle(paths, '206040')).toBe(
-          DEFAULT_BRIDGE_BOTTLE_NAME
-        )
+        expect(findBridgeInstallBottle(paths, '206040')).toBeNull()
       })
 
       test('returns null when the legacy bottle is ready but holds no manifest for this appId, and the per-game bottle is not ready either (existing GameLibSteam-only install)', () => {
@@ -467,7 +425,7 @@ describe('bottle.ts', () => {
         expect(findBridgeInstallBottle(paths, '206040')).toBeNull()
       })
 
-      test('the per-game bottle wins even when the legacy bottle is ALSO ready and holds this appId manifest', () => {
+      test('the per-game bottle wins even when the shared bottle is ALSO ready and holds this appId manifest', () => {
         mockedExistsSync.mockImplementation(
           (path: string) =>
             path.includes('cxbottle.conf') ||
