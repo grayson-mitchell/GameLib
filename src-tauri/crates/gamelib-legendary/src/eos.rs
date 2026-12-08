@@ -23,7 +23,6 @@
 //!
 //! Quirks copied as the TypeScript has them (91-10 "D-20 candidates"; todos in `.planning/todos/pending`):
 //! - a declined prefix is silent (no log, no run), and the TS carries an unacted note to tell the user;
-//! - the probe's size in bytes and the install run's own MiB figure share one `current_download_size`;
 //! - the enabled probe is a per-chunk substring test, so a `Yes` on another line of the same chunk answers true;
 //! - a cancelled or failed install still ends `done`;
 //! - a game whose settings have no `wineVersion` makes the Linux prefix lookup throw (`<op>:failed`).
@@ -195,6 +194,11 @@ impl OutputSink for SizeProbe {
     }
 }
 
+/// A size in bytes as MiB, the unit of legendary's `Download size:` line and of the parser's `current_download_size`.
+fn bytes_to_mib(bytes: f64) -> f64 {
+    bytes / 1024f64.powi(2)
+}
+
 /// `install`: the renderer is told `installing` (`updating` when the overlay is installed), the size probe runs and is
 /// ended from its handler, the size is set on the overlay's progress state, the `-y` install runs through the
 /// progress sink, and the renderer is told `done` whatever happened. Answers the install run's error text, if any.
@@ -223,13 +227,15 @@ pub async fn install(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<Option<Str
     .await?;
     let download_size = probe.bytes();
 
-    // The EOS Overlay doesn't support Ctrl-C-pausing, so it's fine to just do this.
+    // The EOS Overlay doesn't support Ctrl-C-pausing, so it's fine to just do this. The parser keeps `current_download_size` in MiB (the
+    // unit of the `Download size:` line it reads), so the probe's bytes are converted: one unit in the one field (todo
+    // 2026-12-02-legendary-eos-install-keeps-two-download-sizes-in-one-field, delta `eos-install-keeps-the-size-in-mib`).
     ctx.progress()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .entry(EOS_OVERLAY_APP_NAME.to_string())
         .or_default()
-        .set_current_download_size(download_size);
+        .set_current_download_size(bytes_to_mib(download_size));
 
     // And now actually install it.
     let sink: Arc<dyn OutputSink> = Arc::new(ProgressSink::new(

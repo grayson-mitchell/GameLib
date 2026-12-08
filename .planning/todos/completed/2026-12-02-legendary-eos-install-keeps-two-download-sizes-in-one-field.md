@@ -11,6 +11,8 @@ files:
 severity: minor
 platform: any
 ready: code
+status: "RESOLVED 2026-12-09 by 91.1-22: `eos::install` sets the probe's size on the overlay in MiB (`bytes_to_mib`), the unit of the `Download size:` line and of the parser's `current_download_size`, so the field holds one unit whether or not the `-y` run prints a size line of its own. The goldens replay under the named delta `eos-install-keeps-the-size-in-mib` in golden/eos/deltas.json (every recorded `setCurrentDownloadSizeCalls` figure is divided by 1024 twice, and the install-error case's left-over size with it); no recorded progress payload changed."
+resolves_phase: "91.1"
 ---
 
 ## Problem

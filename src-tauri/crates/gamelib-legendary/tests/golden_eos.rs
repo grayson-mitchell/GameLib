@@ -16,7 +16,9 @@
 //! - `eos-thrown-is-failed`: where the TS threw a `TypeError` (a game with no `wineVersion`) the op answers
 //!   `<op>:failed`;
 //! - `eos-prefix-from-the-settings-seam`: the Linux prefix lookup reads the settings through the context's
-//!   `GameSettingsSource` (D-07), not `getGame(app).getSettings()`.
+//!   `GameSettingsSource` (D-07), not `getGame(app).getSettings()`;
+//! - `eos-install-keeps-the-size-in-mib` (91.1-22): the install sets the probe's size in MiB, the field's unit, where the TS
+//!   set bytes (`with_deltas` applies it to the cases it affects).
 //!
 //! Each comparison is proved able to fail by editing a copy of a case (82 D-05).
 
@@ -524,8 +526,42 @@ fn parse_label(label: &str) -> Result<(&'static str, Vec<Value>), String> {
     }
 }
 
+/// The install cases whose `-y` run printed no `Download size:` line, so the size the install set is also the size it left.
+const SIZE_LEFT_BY_THE_INSTALL: [&str; 1] = ["eos--install--macos-install-error-is-returned"];
+
+/// The golden as the fixed Rust behaviour answers it (91.1-22): each fix is named in `deltas.json` and applied here, to exactly the
+/// cases it affects and nowhere else, so every other facet of every case is still compared as the TS recorded it.
+///
+/// - `eos-install-keeps-the-size-in-mib`: the size the install sets on the overlay is the probe's size in MiB, the unit of the
+///   `Download size:` line and of the parser's field, where the TS set bytes. The golden's byte figures are divided by 1024 twice.
+fn with_deltas(id: &str, golden: &Value) -> Value {
+    let mut out = golden.clone();
+    if let Some(game) = out.get_mut("overlayGame") {
+        let mib = |value: &mut Value| {
+            if let Some(bytes) = value.as_f64() {
+                *value = json!(bytes / 1024f64.powi(2));
+            }
+        };
+        for call in game
+            .get_mut("setCurrentDownloadSizeCalls")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+        {
+            mib(call);
+        }
+        if SIZE_LEFT_BY_THE_INSTALL.contains(&id) {
+            if let Some(left) = game.get_mut("currentDownloadSize") {
+                mib(left);
+            }
+        }
+    }
+    out
+}
+
 /// One golden case against the Rust ops.
-fn replay_case(id: &str, golden: &Value) -> Result<(), String> {
+fn replay_case(id: &str, recorded: &Value) -> Result<(), String> {
+    let golden = &with_deltas(id, recorded);
     check(golden["case"] == id, || {
         "the case field is not its id".to_string()
     })?;
@@ -826,6 +862,45 @@ fn the_tracer_install_runs_the_probe_aborted_from_its_sink_then_the_install() {
     assert_eq!(results, vec![(true, None), (false, None)]);
 }
 
+/// The size the install sets on the overlay is the probe's size in MiB, one unit in the one field (91.1-22): 247.00 MiB is 247, never
+/// 258998272, and a run that printed no size line of its own leaves exactly that figure.
+#[test]
+fn the_install_sets_the_probes_size_in_mib_and_a_run_with_no_size_line_leaves_it() {
+    for (id, want_set, want_left) in [
+        (TRACER, 247.0, 247.0),
+        (
+            "eos--install--macos-install-error-is-returned",
+            247.0,
+            247.0,
+        ),
+    ] {
+        let golden = golden_named(id);
+        // The recorded golden holds the TS's bytes; the delta turns them into what the fixed op sets.
+        assert_eq!(
+            golden["overlayGame"]["setCurrentDownloadSizeCalls"][0].as_f64(),
+            Some(258_998_272.0),
+            "{id}: the golden records bytes"
+        );
+        let rig = build_rig(&with_deltas(id, &golden), false);
+        let (op, args) = parse_label("install()").unwrap();
+        let _ = dispatch_sync(op, &args, &rig.ctx);
+        let sizes = rig.observing.sizes_at_run.lock().unwrap().clone();
+        assert_eq!(
+            sizes[1],
+            Some(want_set),
+            "{id}: the size set before the run"
+        );
+        let left = rig
+            .ctx
+            .progress()
+            .lock()
+            .unwrap()
+            .get(OVERLAY)
+            .and_then(|state| state.current_download_size());
+        assert_eq!(left, Some(want_left), "{id}: the size after the run");
+    }
+}
+
 #[test]
 fn every_install_case_replays() {
     let cases = install_cases();
@@ -1121,7 +1196,7 @@ fn a_planted_mismatch_in_the_other_branches_fails_the_replay() {
 }
 
 #[test]
-fn deltas_names_the_three_differences() {
+fn deltas_names_the_differences() {
     let text = std::fs::read_to_string(golden_dir(SLICE).join("deltas.json")).unwrap();
     let deltas: Value = serde_json::from_str(&text).unwrap();
     let keys: Vec<&String> = deltas.as_object().unwrap().keys().collect();
@@ -1129,6 +1204,7 @@ fn deltas_names_the_three_differences() {
         keys,
         [
             "eos-bus-events-are-sidecar-frames",
+            "eos-install-keeps-the-size-in-mib",
             "eos-prefix-from-the-settings-seam",
             "eos-thrown-is-failed"
         ]
