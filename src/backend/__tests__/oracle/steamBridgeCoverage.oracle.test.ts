@@ -4,25 +4,18 @@
  *
  * Pure vectors, no game tree: every step is `{ op, input, result }` from the real TypeScript,
  * recorded on a fresh fake HOME like every other family.
- *  - `shimCoverage.ts`: `evaluateShimCoverage` and `evaluateShimCoverageWith` over the real export and
- *    served tables (all exported on x86 and x64, a missing symbol, an unserved required version, a stubbed
- *    served version, the x64 null-object fallback through runtime lookup and its refusal by a bare-accessor
- *    import or by no runtime lookup or by the flag, the x86 per-version fallback for a manifest-backed
- *    version and its refusal for an unknown one, `versionProblems` appended last),
- *    `findUnservableInterfaceVersions`, `classifyUnservableInterfaceVersions`, `extractSteamApiNames`,
- *    `findRunnerUnservedExports`, `SHIM_EXPORT_SET_VERSION` and `computeExportSetVersion` on copies with
- *    one input changed, and `isScanVerdictNowCovered` (arch-scoped);
+ *  - RETIRED (95-14): `shimCoverage.ts` (the coverage evaluation, the unservable-version checks, the runner
+ *    names, the export-set version, the scan-verdict test) and the tables it read are deleted; the Rust
+ *    tables are the only source, so the TS run of those 18 cases is retired through `retiredCases`. Their
+ *    goldens stay committed, counted in the manifest and replayed by the Rust coverage tests;
  *  - `interfaceVersions.ts`: `familyOfInterfaceVersion`, `selectInterfaceVersionPool`,
  *    `resolveRequiredInterfaceVersions` (exact, ambiguous, unknown-version, the runtime-lookup pool),
  *    `usesRuntimeInterfaceLookup`;
- *  - the tables themselves, so the Rust ones are pinned to them: `BARE_ACCESSOR_FAMILY`,
- *    `CORE_STARTUP_FAMILIES`, the served-version maps, the x86 null-object version list, the x86 export
- *    set in full and the x64 export set by count and the sha256 of its sorted names joined by newlines.
+ *  - `BARE_ACCESSOR_FAMILY`, the one table that still runs (retired with `interfaceVersions.ts` in 95-15).
  *
  * `GAMELIB_WRITE_STEAMBRIDGE_GOLDEN=1` records from the TS (write mode exists here, never from Rust); the
  * default run recomputes and compares byte for byte.
  */
-import { createHash } from 'crypto'
 import {
   BARE_ACCESSOR_FAMILY,
   familyOfInterfaceVersion,
@@ -31,28 +24,11 @@ import {
   usesRuntimeInterfaceLookup
 } from 'backend/storeManagers/steam/bridge/interfaceVersions'
 import {
-  CORE_STARTUP_FAMILIES,
-  SHIM64_EXPORTED_SYMBOLS,
-  SHIM_EXPORTED_SYMBOLS,
-  SHIM_EXPORT_SET_VERSION,
-  SHIM_X64_NULL_OBJECT_FALLBACK,
-  classifyUnservableInterfaceVersions,
-  computeExportSetVersion,
-  evaluateShimCoverage,
-  evaluateShimCoverageWith,
-  extractSteamApiNames,
-  findRunnerUnservedExports,
-  findUnservableInterfaceVersions,
-  isScanVerdictNowCovered,
-  shim64ServedInterfaceVersions,
-  shimServedInterfaceVersions
-} from 'backend/storeManagers/steam/bridge/shimCoverage'
-import { SHIM86_NULL_OBJECT_VERSIONS } from 'backend/storeManagers/steam/bridge/shimExports.generated'
-import {
   assertManifest,
   expectEmptyCasesToFail,
   goldenCase,
   recordStep,
+  retiredCases,
   steamBridgeGoldenMode,
   syncManifest,
   withSteamBridgeOracleProfile,
@@ -70,8 +46,6 @@ const MODE = steamBridgeGoldenMode()
  */
 const COVERAGE_FLOOR = 25
 
-type Arch = 'x86' | 'x64'
-
 interface Ctx {
   /** Records one step: the call, what it was given and what it answered. */
   step(op: string, input: unknown, result: unknown): void
@@ -82,717 +56,7 @@ interface CoverageCase {
   run(ctx: Ctx): void
 }
 
-const sorted = (values: Iterable<string>): string[] => [...values].sort()
-const sha256 = (text: string): string =>
-  createHash('sha256').update(text).digest('hex')
-
-const runtimeLookup = ['SteamInternal_CreateInterface', 'SteamAPI_Init']
-
-/** One `evaluateShimCoverage` call recorded with its input. */
-function coverage(
-  c: Ctx,
-  name: string,
-  arch: Arch,
-  symbols: string[],
-  requiredInterfaceVersions: Record<string, string>,
-  versionProblems: string[] = []
-): void {
-  const input = { arch, symbols, requiredInterfaceVersions, versionProblems }
-  c.step(
-    'evaluateShimCoverage',
-    { name, ...input },
-    evaluateShimCoverage(input)
-  )
-}
-
-/** The real sets `evaluateShimCoverage` uses, for the `With` variants. */
-const realSets = (x64NullObjectFallback: boolean) => ({
-  x86ExportedSymbols: SHIM_EXPORTED_SYMBOLS,
-  x64ExportedSymbols: SHIM64_EXPORTED_SYMBOLS,
-  x86ServedVersions: shimServedInterfaceVersions(),
-  x64ServedVersions: shim64ServedInterfaceVersions(),
-  x64NullObjectFallback,
-  x86NullObjectVersions: new Set(SHIM86_NULL_OBJECT_VERSIONS)
-})
-
-/** An x64 export that the x86 shim does not have, by sorted name. */
-const X64_ONLY_SYMBOL =
-  sorted(Object.keys(SHIM64_EXPORTED_SYMBOLS)).find(
-    (name) => !Object.hasOwn(SHIM_EXPORTED_SYMBOLS, name)
-  ) ?? ''
-
-const unservable = (
-  arch: Arch,
-  symbols: string[],
-  requiredInterfaceVersions: Record<string, string>
-) => ({ arch, symbols, requiredInterfaceVersions })
-
 const CASES: CoverageCase[] = [
-  // ----- evaluateShimCoverage ----------------------------------------------------------------
-  {
-    id: 'coverage--eval-all-exported-and-served',
-    run: (c) => {
-      coverage(
-        c,
-        'x86: flat exports, a bare accessor and a served wire version',
-        'x86',
-        ['SteamAPI_Init', 'SteamAPI_Shutdown', 'SteamUser'],
-        { SteamUser: 'SteamUser023' }
-      )
-      coverage(
-        c,
-        'x64: flat exports and a served wire version',
-        'x64',
-        ['SteamAPI_Init', 'SteamAPI_RunCallbacks', 'SteamUser'],
-        { SteamApps: 'STEAMAPPS_INTERFACE_VERSION008' }
-      )
-      coverage(c, 'x86: nothing imported', 'x86', [], {})
-      coverage(c, 'x64: nothing imported', 'x64', [], {})
-    }
-  },
-  {
-    id: 'coverage--eval-missing-symbol',
-    run: (c) => {
-      coverage(
-        c,
-        'x86: unexported symbols come back in import order',
-        'x86',
-        [
-          'SteamAPI_Init',
-          'SteamAPI_NoSuchExport',
-          'AnotherUnknown',
-          'SteamAPI_Shutdown'
-        ],
-        {}
-      )
-      coverage(
-        c,
-        'x86: an x64-only export is missing on x86',
-        'x86',
-        [X64_ONLY_SYMBOL],
-        {}
-      )
-      coverage(
-        c,
-        'x64: the same x64-only export is covered on x64',
-        'x64',
-        [X64_ONLY_SYMBOL],
-        {}
-      )
-      coverage(
-        c,
-        'inherited object keys are never exports',
-        'x64',
-        ['toString', 'constructor', '__proto__', 'hasOwnProperty'],
-        {}
-      )
-    }
-  },
-  {
-    id: 'coverage--eval-unserved-required-version',
-    run: (c) => {
-      coverage(
-        c,
-        'x86: a bare accessor of a family at a version the shim does not serve',
-        'x86',
-        ['SteamUser'],
-        { SteamUser: 'SteamUser099' }
-      )
-      coverage(
-        c,
-        'x64: the same, a bare accessor import',
-        'x64',
-        ['SteamUser'],
-        { SteamUser: 'SteamUser099' }
-      )
-      coverage(
-        c,
-        'order: missing symbols, then unserved versions in family order',
-        'x86',
-        ['SteamAPI_NoSuchExport', 'SteamUser', 'SteamFriends'],
-        { SteamUser: 'SteamUser099', SteamFriends: 'SteamFriends099' }
-      )
-    }
-  },
-  {
-    id: 'coverage--eval-stubbed-served-version',
-    run: (c) => {
-      coverage(
-        c,
-        'x86: a served stub version is a stubbed interface, not a miss',
-        'x86',
-        ['SteamAPI_Init'],
-        { SteamNetworking: 'SteamNetworking005' }
-      )
-      coverage(
-        c,
-        'x64: a served stub and a served wire version together',
-        'x64',
-        ['SteamAPI_Init'],
-        {
-          SteamNetworking: 'SteamNetworking005',
-          SteamUser: 'SteamUser023'
-        }
-      )
-      coverage(
-        c,
-        'the stubbed family is the served entry family, not the request key',
-        'x86',
-        ['SteamAPI_Init'],
-        { Whatever: 'SteamNetworking005' }
-      )
-    }
-  },
-  {
-    id: 'coverage--eval-x64-null-object-through-runtime-lookup',
-    run: (c) => {
-      coverage(
-        c,
-        'x64: an unserved version reached by runtime lookup is a stub (SteamInternal_CreateInterface)',
-        'x64',
-        runtimeLookup,
-        { SteamHTTP: 'STEAMHTTP_INTERFACE_VERSION099' }
-      )
-      coverage(
-        c,
-        'x64: runtime lookup through the SteamClient accessor',
-        'x64',
-        ['SteamClient'],
-        { SteamHTTP: 'STEAMHTTP_INTERFACE_VERSION099' }
-      )
-      coverage(
-        c,
-        'x64: runtime lookup through SteamInternal_FindOrCreateUserInterface',
-        'x64',
-        ['SteamInternal_FindOrCreateUserInterface'],
-        { SteamHTTP: 'STEAMHTTP_INTERFACE_VERSION099' }
-      )
-      coverage(
-        c,
-        'x64: SteamInternal_ContextInit is not runtime lookup',
-        'x64',
-        ['SteamInternal_ContextInit'],
-        { SteamHTTP: 'STEAMHTTP_INTERFACE_VERSION099' }
-      )
-    }
-  },
-  {
-    id: 'coverage--eval-x64-null-object-refused-by-bare-accessor',
-    run: (c) => {
-      coverage(
-        c,
-        'x64: runtime lookup AND a bare accessor import of the family is a miss (CR-03)',
-        'x64',
-        [...runtimeLookup, 'SteamHTTP'],
-        { SteamHTTP: 'STEAMHTTP_INTERFACE_VERSION099' }
-      )
-      coverage(
-        c,
-        'x64: a bare accessor of another family does not refuse it',
-        'x64',
-        [...runtimeLookup, 'SteamUser'],
-        { SteamHTTP: 'STEAMHTTP_INTERFACE_VERSION099' }
-      )
-      coverage(
-        c,
-        'x64: the family spelling follows the accessor table (Matchmaking)',
-        'x64',
-        [...runtimeLookup, 'SteamMatchmaking'],
-        { SteamMatchMaking: 'SteamMatchMaking099' }
-      )
-    }
-  },
-  {
-    id: 'coverage--eval-x64-null-object-refused-without-lookup-or-flag',
-    run: (c) => {
-      coverage(
-        c,
-        'x64: no runtime lookup import is a miss',
-        'x64',
-        ['SteamAPI_Init'],
-        { SteamHTTP: 'STEAMHTTP_INTERFACE_VERSION099' }
-      )
-      const input = {
-        arch: 'x64' as const,
-        symbols: runtimeLookup,
-        requiredInterfaceVersions: {
-          SteamHTTP: 'STEAMHTTP_INTERFACE_VERSION099'
-        },
-        versionProblems: []
-      }
-      for (const flag of [true, false]) {
-        c.step(
-          'evaluateShimCoverageWith',
-          {
-            name: `x64 null-object fallback flag ${flag}`,
-            ...input,
-            x64NullObjectFallback: flag
-          },
-          evaluateShimCoverageWith(realSets(flag), input)
-        )
-      }
-      c.step('SHIM_X64_NULL_OBJECT_FALLBACK', {}, SHIM_X64_NULL_OBJECT_FALLBACK)
-    }
-  },
-  {
-    id: 'coverage--eval-x86-per-version-null-object',
-    run: (c) => {
-      coverage(
-        c,
-        'x86: a manifest-backed unserved version (in the x86 null-object list) through runtime lookup is a stub',
-        'x86',
-        runtimeLookup,
-        { SteamHTTP: 'STEAMHTTP_INTERFACE_VERSION003' }
-      )
-      coverage(
-        c,
-        'x86: the same version reached by a bare accessor import is a miss',
-        'x86',
-        [...runtimeLookup, 'SteamHTTP'],
-        { SteamHTTP: 'STEAMHTTP_INTERFACE_VERSION003' }
-      )
-      coverage(
-        c,
-        'x86: the same version without runtime lookup is a miss',
-        'x86',
-        ['SteamAPI_Init'],
-        { SteamHTTP: 'STEAMHTTP_INTERFACE_VERSION003' }
-      )
-    }
-  },
-  {
-    id: 'coverage--eval-x86-null-object-refused-for-unknown-version',
-    run: (c) => {
-      coverage(
-        c,
-        'x86: a version with no manifest answers NULL and stays a miss, even through runtime lookup',
-        'x86',
-        runtimeLookup,
-        { SteamHTTP: 'STEAMHTTP_INTERFACE_VERSION099' }
-      )
-      const input = {
-        arch: 'x86' as const,
-        symbols: runtimeLookup,
-        requiredInterfaceVersions: {
-          SteamHTTP: 'STEAMHTTP_INTERFACE_VERSION003'
-        },
-        versionProblems: []
-      }
-      c.step(
-        'evaluateShimCoverageWith',
-        { name: 'x86 with an empty null-object version set', ...input },
-        evaluateShimCoverageWith(
-          { ...realSets(true), x86NullObjectVersions: new Set<string>() },
-          input
-        )
-      )
-      c.step(
-        'evaluateShimCoverageWith',
-        { name: 'x86 with the null-object version set absent', ...input },
-        evaluateShimCoverageWith(
-          { ...realSets(true), x86NullObjectVersions: undefined },
-          input
-        )
-      )
-    }
-  },
-  {
-    id: 'coverage--eval-version-problems-appended-last',
-    run: (c) => {
-      coverage(
-        c,
-        'problems follow missing symbols and unserved versions, verbatim',
-        'x86',
-        ['SteamAPI_NoSuchExport', 'SteamUser'],
-        { SteamUser: 'SteamUser099' },
-        [
-          'SteamFriends@unknown-version',
-          'SteamUtils@ambiguous(SteamUtils005,SteamUtils008)'
-        ]
-      )
-      coverage(c, 'problems alone', 'x64', ['SteamAPI_Init'], {}, [
-        'SteamApps@unknown-version'
-      ])
-      c.step(
-        'isScanVerdictNowCovered',
-        {
-          name: 'a problem entry is never covered',
-          arch: 'x64',
-          missingSymbols: ['SteamApps@unknown-version']
-        },
-        isScanVerdictNowCovered({
-          arch: 'x64',
-          missingSymbols: ['SteamApps@unknown-version']
-        })
-      )
-    }
-  },
-
-  // ----- unservable versions -----------------------------------------------------------------
-  {
-    id: 'coverage--unservable-find',
-    run: (c) => {
-      for (const [name, input] of [
-        [
-          'a served version is never unservable',
-          unservable('x64', runtimeLookup, { SteamUser: 'SteamUser023' })
-        ],
-        [
-          'x64, runtime lookup, family not served at all: the designed null-object answer',
-          unservable('x64', runtimeLookup, {
-            SteamUnifiedMessages: 'STEAMUNIFIEDMESSAGES_INTERFACE_VERSION001'
-          })
-        ],
-        [
-          'x64, runtime lookup, family served at another version: skew',
-          unservable('x64', runtimeLookup, { SteamFriends: 'SteamFriends099' })
-        ],
-        [
-          'x64, runtime lookup, a non-core family served at another version: skew',
-          unservable('x64', runtimeLookup, {
-            SteamHTTP: 'STEAMHTTP_INTERFACE_VERSION099'
-          })
-        ],
-        [
-          'x64 without runtime lookup: answered NULL',
-          unservable('x64', ['SteamAPI_Init'], {
-            SteamHTTP: 'STEAMHTTP_INTERFACE_VERSION099'
-          })
-        ],
-        [
-          'x64, family reached by a bare accessor: answered NULL',
-          unservable('x64', [...runtimeLookup, 'SteamHTTP'], {
-            SteamHTTP: 'STEAMHTTP_INTERFACE_VERSION099'
-          })
-        ],
-        [
-          'x86, no manifest for the version: answered NULL',
-          unservable('x86', runtimeLookup, {
-            SteamHTTP: 'STEAMHTTP_INTERFACE_VERSION099'
-          })
-        ],
-        [
-          'x86, manifest-backed version, family not served: the designed answer',
-          unservable('x86', runtimeLookup, {
-            SteamHTTP: 'STEAMHTTP_INTERFACE_VERSION003'
-          })
-        ],
-        [
-          'x86, manifest-backed version, family served at another version: skew',
-          unservable('x86', runtimeLookup, {
-            SteamApps: 'STEAMAPPS_INTERFACE_VERSION007'
-          })
-        ],
-        [
-          'two families sharing one version string are listed once, in entry order',
-          unservable('x64', ['SteamAPI_Init'], {
-            A: 'SteamUser099',
-            B: 'SteamUser099',
-            C: 'SteamFriends099'
-          })
-        ]
-      ] as const) {
-        c.step(
-          'findUnservableInterfaceVersions',
-          { name, ...input },
-          findUnservableInterfaceVersions(input)
-        )
-      }
-    }
-  },
-  {
-    id: 'coverage--unservable-classify',
-    run: (c) => {
-      for (const [name, input] of [
-        [
-          'a core family skewed is blocking even when a null object would answer',
-          unservable('x64', runtimeLookup, { SteamFriends: 'SteamFriends099' })
-        ],
-        [
-          'a non-core family skewed on x64 through runtime lookup is non-core',
-          unservable('x64', runtimeLookup, {
-            SteamRemoteStorage: 'STEAMREMOTESTORAGE_INTERFACE_VERSION099'
-          })
-        ],
-        [
-          'a version answered NULL is blocking whatever its family',
-          unservable('x64', ['SteamAPI_Init'], {
-            SteamRemoteStorage: 'STEAMREMOTESTORAGE_INTERFACE_VERSION099'
-          })
-        ],
-        [
-          'x86 with no manifest is blocking',
-          unservable('x86', runtimeLookup, {
-            SteamRemoteStorage: 'STEAMREMOTESTORAGE_INTERFACE_VERSION099'
-          })
-        ],
-        [
-          'an unknown family the shim serves no version of is answered by the null object, so it is in neither list',
-          unservable('x64', runtimeLookup, {
-            SteamNoSuchFamily: 'SteamNoSuchFamily001',
-            SteamFriends: 'SteamFriends099'
-          })
-        ],
-        [
-          'a family the shim serves no version of is in neither list',
-          unservable('x64', runtimeLookup, {
-            SteamUnifiedMessages: 'STEAMUNIFIEDMESSAGES_INTERFACE_VERSION001'
-          })
-        ],
-        [
-          'blocking and non-core lists keep entry order',
-          unservable('x64', runtimeLookup, {
-            SteamRemoteStorage: 'STEAMREMOTESTORAGE_INTERFACE_VERSION098',
-            SteamUser: 'SteamUser099',
-            SteamNetworking: 'SteamNetworking099',
-            SteamFriends: 'SteamFriends099'
-          })
-        ],
-        [
-          'two families sharing one version string list it once',
-          unservable('x64', runtimeLookup, {
-            SteamRemoteStorage: 'SharedVersion098',
-            SteamNetworking: 'SharedVersion098'
-          })
-        ],
-        ['nothing required', unservable('x86', runtimeLookup, {})]
-      ] as const) {
-        c.step(
-          'classifyUnservableInterfaceVersions',
-          { name, ...input },
-          classifyUnservableInterfaceVersions(input)
-        )
-      }
-    }
-  },
-
-  // ----- runner names ------------------------------------------------------------------------
-  {
-    id: 'coverage--extract-steam-api-names',
-    run: (c) => {
-      for (const [name, latin1] of [
-        [
-          'names among binary noise',
-          'MZ\0SteamAPI_InitSafe\0xx SteamAPI_GetHSteamPipe\0ÿSteamAPI_RunCallbacks'
-        ],
-        [
-          'a name needs two characters after the prefix',
-          'SteamAPI_ SteamAPI_A SteamAPI_AB SteamAPI_ABC'
-        ],
-        [
-          'digits and underscores are part of a name',
-          'SteamAPI_ISteamUser_GetSteamID SteamAPI_Init2_x'
-        ],
-        ['duplicates collapse', 'SteamAPI_Init SteamAPI_Init SteamAPI_Init'],
-        ['lower case prefix is not a name', 'steamapi_init Steamapi_Init'],
-        ['no names', 'nothing here'],
-        ['empty', '']
-      ] as const) {
-        c.step(
-          'extractSteamApiNames',
-          { name, latin1 },
-          sorted(extractSteamApiNames(Buffer.from(latin1, 'latin1')))
-        )
-      }
-    }
-  },
-  {
-    id: 'coverage--runner-unserved-exports',
-    run: (c) => {
-      const runner = [
-        'SteamAPI_Init',
-        'SteamAPI_InitSafe',
-        'SteamAPI_GetHSteamPipe',
-        'SteamAPI_GetHSteamUser',
-        'SteamAPI_RunCallbacks',
-        'SteamAPI_NoSuchExport'
-      ]
-      const cases: Array<
-        [string, Arch, string[], string[] | null | undefined]
-      > = [
-        [
-          'x86, no original exports: every unserved runner name',
-          'x86',
-          runner,
-          undefined
-        ],
-        ['x86, original exports null', 'x86', runner, null],
-        [
-          'x86, narrowed to names the original exports',
-          'x86',
-          runner,
-          ['SteamAPI_Init', 'SteamAPI_InitSafe', 'SteamAPI_GetHSteamPipe']
-        ],
-        ['x86, original exports empty: nothing survives', 'x86', runner, []],
-        ['x64, no original exports', 'x64', runner, undefined],
-        [
-          'x64, narrowed',
-          'x64',
-          runner,
-          ['SteamAPI_InitSafe', 'SteamAPI_NoSuchExport']
-        ],
-        ['no runner names', 'x86', [], undefined]
-      ]
-      for (const [name, arch, runnerNames, originalExports] of cases) {
-        c.step(
-          'findRunnerUnservedExports',
-          { name, arch, runnerNames, originalExports: originalExports ?? null },
-          findRunnerUnservedExports({
-            arch,
-            runnerNames: new Set(runnerNames),
-            originalExports: originalExports
-              ? new Set(originalExports)
-              : originalExports
-          })
-        )
-      }
-    }
-  },
-
-  // ----- the export-set version --------------------------------------------------------------
-  {
-    id: 'coverage--export-set-version',
-    run: (c) => {
-      const base = () => ({
-        x86ExportedSymbols: SHIM_EXPORTED_SYMBOLS,
-        x64ExportedSymbols: SHIM64_EXPORTED_SYMBOLS,
-        x86ServedVersions: shimServedInterfaceVersions(),
-        x64ServedVersions: shim64ServedInterfaceVersions(),
-        x64NullObjectFallback: SHIM_X64_NULL_OBJECT_FALLBACK,
-        x86NullObjectVersions: new Set(SHIM86_NULL_OBJECT_VERSIONS)
-      })
-      c.step('SHIM_EXPORT_SET_VERSION', {}, SHIM_EXPORT_SET_VERSION)
-      c.step(
-        'computeExportSetVersion',
-        { name: 'the real inputs' },
-        computeExportSetVersion(base())
-      )
-      c.step(
-        'computeExportSetVersion',
-        { name: 'one symbol added to a copy of the x86 exports' },
-        computeExportSetVersion({
-          ...base(),
-          x86ExportedSymbols: {
-            ...SHIM_EXPORTED_SYMBOLS,
-            SteamAPI_AddedForTest: true
-          }
-        })
-      )
-      c.step(
-        'computeExportSetVersion',
-        { name: 'one symbol added to a copy of the x64 exports' },
-        computeExportSetVersion({
-          ...base(),
-          x64ExportedSymbols: {
-            ...SHIM64_EXPORTED_SYMBOLS,
-            SteamAPI_AddedForTest: true
-          }
-        })
-      )
-      c.step(
-        'computeExportSetVersion',
-        { name: 'one served version added on x86' },
-        computeExportSetVersion({
-          ...base(),
-          x86ServedVersions: new Map([
-            ...shimServedInterfaceVersions(),
-            ['SteamUser099', { family: 'SteamUser', mode: 'wire' as const }]
-          ])
-        })
-      )
-      c.step(
-        'computeExportSetVersion',
-        { name: 'a served version changing mode' },
-        computeExportSetVersion({
-          ...base(),
-          x64ServedVersions: new Map(
-            [...shim64ServedInterfaceVersions()].map(([v, s]) => [
-              v,
-              v === 'SteamNetworking005' ? { ...s, mode: 'wire' as const } : s
-            ])
-          )
-        })
-      )
-      c.step(
-        'computeExportSetVersion',
-        { name: 'the x64 null-object flag off' },
-        computeExportSetVersion({ ...base(), x64NullObjectFallback: false })
-      )
-      c.step(
-        'computeExportSetVersion',
-        { name: 'no x86 null-object versions (the optional field absent)' },
-        computeExportSetVersion({ ...base(), x86NullObjectVersions: undefined })
-      )
-      c.step(
-        'computeExportSetVersion',
-        { name: 'an empty x86 null-object set equals the absent field' },
-        computeExportSetVersion({
-          ...base(),
-          x86NullObjectVersions: new Set<string>()
-        })
-      )
-    }
-  },
-
-  // ----- isScanVerdictNowCovered -------------------------------------------------------------
-  {
-    id: 'coverage--scan-verdict-now-covered',
-    run: (c) => {
-      const vectors: Array<[string, Arch, string[]]> = [
-        ['an x86 miss the x86 shim now exports', 'x86', ['SteamAPI_Init']],
-        [
-          'an x86 miss of a version the x86 shim now serves',
-          'x86',
-          ['SteamUser023']
-        ],
-        [
-          'an x86 miss of an x64-only symbol is not covered (CR-01)',
-          'x86',
-          [X64_ONLY_SYMBOL]
-        ],
-        [
-          'the same x64-only symbol is covered on x64',
-          'x64',
-          [X64_ONLY_SYMBOL]
-        ],
-        [
-          'an x86-only served version is not covered on x64',
-          'x64',
-          ['SteamUser016']
-        ],
-        [
-          'an unknown-version entry is never covered',
-          'x86',
-          ['SteamUser@unknown-version']
-        ],
-        [
-          'an ambiguous entry is never covered',
-          'x64',
-          ['SteamUser@ambiguous(SteamUser016,SteamUser020)']
-        ],
-        [
-          'one uncovered entry among covered ones',
-          'x86',
-          ['SteamAPI_Init', 'SteamAPI_NoSuchExport']
-        ],
-        ['all entries covered', 'x64', ['SteamAPI_Init', 'SteamUser023']],
-        ['no entries', 'x86', []],
-        [
-          'inherited object keys are never covered',
-          'x64',
-          ['toString', 'constructor']
-        ]
-      ]
-      for (const [name, arch, missingSymbols] of vectors) {
-        c.step(
-          'isScanVerdictNowCovered',
-          { name, arch, missingSymbols },
-          isScanVerdictNowCovered({ arch, missingSymbols })
-        )
-      }
-    }
-  },
-
   // ----- interface versions ------------------------------------------------------------------
   {
     id: 'coverage--family-of-interface-version',
@@ -1049,57 +313,43 @@ const CASES: CoverageCase[] = [
         )
       )
     }
-  },
-  {
-    id: 'coverage--core-startup-families-table',
-    run: (c) => {
-      c.step(
-        'CORE_STARTUP_FAMILIES',
-        {},
-        sorted(Object.keys(CORE_STARTUP_FAMILIES))
-      )
-    }
-  },
-  {
-    id: 'coverage--shim-tables',
-    run: (c) => {
-      const served = (
-        map: ReadonlyMap<string, { family: string; mode: string }>
-      ) =>
-        [...map.entries()]
-          .map(([version, s]) => [version, s.family, s.mode])
-          .sort(([a], [b]) => ((a ?? '') < (b ?? '') ? -1 : 1))
-      c.step(
-        'shimServedInterfaceVersions',
-        {},
-        served(shimServedInterfaceVersions())
-      )
-      c.step(
-        'shim64ServedInterfaceVersions',
-        {},
-        served(shim64ServedInterfaceVersions())
-      )
-      c.step(
-        'SHIM86_NULL_OBJECT_VERSIONS',
-        {},
-        sorted(SHIM86_NULL_OBJECT_VERSIONS)
-      )
-      c.step(
-        'SHIM_EXPORTED_SYMBOLS',
-        {},
-        sorted(Object.keys(SHIM_EXPORTED_SYMBOLS))
-      )
-      const x64 = sorted(Object.keys(SHIM64_EXPORTED_SYMBOLS))
-      c.step(
-        'SHIM64_EXPORTED_SYMBOLS',
-        { digest: 'sha256 of the sorted names joined by a newline' },
-        { count: x64.length, sha256: sha256(x64.join('\n')) }
-      )
-    }
   }
 ]
 
-const CASE_IDS = CASES.map((c) => c.id)
+/**
+ * The cases whose TypeScript was deleted in 95-14: `shimCoverage.ts` (the coverage evaluation, the
+ * unservable-version checks, the runner names, the export-set version, the scan-verdict test and the
+ * served and export tables) and its generated `shimExports.generated.ts` are gone, so the Rust tables in
+ * `gamelib-steambridge` are the only source. The goldens stay committed and counted; the Rust coverage
+ * tests replay them. `retiredCases` asserts each golden file is still there.
+ */
+const RETIRED_CASE_IDS = retiredCases(
+  FAMILY,
+  [
+    'coverage--eval-all-exported-and-served',
+    'coverage--eval-missing-symbol',
+    'coverage--eval-unserved-required-version',
+    'coverage--eval-stubbed-served-version',
+    'coverage--eval-x64-null-object-through-runtime-lookup',
+    'coverage--eval-x64-null-object-refused-by-bare-accessor',
+    'coverage--eval-x64-null-object-refused-without-lookup-or-flag',
+    'coverage--eval-x86-per-version-null-object',
+    'coverage--eval-x86-null-object-refused-for-unknown-version',
+    'coverage--eval-version-problems-appended-last',
+    'coverage--unservable-find',
+    'coverage--unservable-classify',
+    'coverage--extract-steam-api-names',
+    'coverage--runner-unserved-exports',
+    'coverage--export-set-version',
+    'coverage--scan-verdict-now-covered',
+    'coverage--core-startup-families-table',
+    'coverage--shim-tables'
+  ],
+  MODE
+)
+
+/** Every case the manifest counts: the ones still driven here and the retired ones. */
+const CASE_IDS = [...CASES.map((c) => c.id), ...RETIRED_CASE_IDS].sort()
 
 // ---------------------------------------------------------------------------------------------
 // The runner

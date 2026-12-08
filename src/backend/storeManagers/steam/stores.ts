@@ -138,7 +138,7 @@ export interface SteamMetadataCacheEntry {
    * sub-field — NEVER coerce an absent `bridge` (or an absent sub-field
    * inside it) into a routing-affecting value. `bridge.scan` is cleared
    * (not the whole `bridge` object) when a later shim release covers its
-   * `missingSymbols` (`isScanVerdictNowCovered`, shimCoverage.ts) — the
+   * `missingSymbols` (`gamelib_steambridge::coverage::is_scan_verdict_now_covered`) — the
    * user's own `userRoute` override and notice bookkeeping must survive
    * that clear untouched.
    *
@@ -172,12 +172,12 @@ export interface SteamMetadataCacheEntry {
 
 /** Phase 51 Plan 03 (D-51-07): a single persisted import-scan result,
  * produced by 51-02's `scanSteamApiImports`/`resolveRequiredInterfaceVersions`
- * and `shimCoverage.ts`'s `evaluateShimCoverage`, written by
+ * and `gamelib_steambridge::coverage::evaluate_shim_coverage` (over `shim_tables.rs`), written by
  * `bridgeVerdict.ts`'s `writeBridgeScanVerdict`.
  *
- * `shimExportSetVersion` is the stamp (`shimCoverage.ts`'s
- * `SHIM_EXPORT_SET_VERSION` at scan time) that lets a later shim release
- * auto-clear a stale `'miss'` verdict (`isScanVerdictNowCovered`) — no
+ * `shimExportSetVersion` is the stamp (`gamelib_steambridge::coverage::export_set_version`
+ * at scan time) that lets a later shim release
+ * auto-clear a stale `'miss'` verdict (`is_scan_verdict_now_covered`) — no
  * manual "retry" affordance is built for this case (D-51-07). */
 export interface SteamBridgeScanVerdict {
   status: 'clean' | 'miss'
@@ -224,7 +224,7 @@ export interface SteamBridgeScanVerdict {
  * another (e.g. an absent `userRoute` never falls back to `scan.status`). */
 export interface SteamBridgeVerdict {
   /** The most recent import-scan result, or absent when never scanned (or
-   * cleared by `isScanVerdictNowCovered`'s auto-clear). */
+   * cleared by `is_scan_verdict_now_covered`'s auto-clear). */
   scan?: SteamBridgeScanVerdict
   /** D-51-06: the pre-install depot-manifest-file-list prescreen signal —
    * 'none' (no steam_api*.dll at all), 'x86'/'x64'/'both' (which flavor(s)
@@ -258,7 +258,7 @@ export interface SteamBridgeVerdict {
    * post-install PE scan (`peSteamDrm.ts`). 'ceg' means the exe carries
    * Steam CEG resources, which only a Windows Steam client can serve, so the
    * resolver routes the title to bottled Steam as known-bad 'drm-wrapped'.
-   * Kept at the top level, NOT inside `scan`: `isScanVerdictNowCovered`
+   * Kept at the top level, NOT inside `scan`: `is_scan_verdict_now_covered`
    * auto-clears `scan` on a shim export-set bump, and DRM is a property of
    * the exe that must survive that. Absent means not detected or never
    * checked; `writeBridgeDrmVerdict(appId, undefined)` removes the key. */

@@ -190,8 +190,8 @@ export function writeBridgeScanVerdict(
 
 /**
  * D-51-07: clears ONLY `bridge.scan` (e.g. after
- * `shimCoverage.ts`'s `isScanVerdictNowCovered` confirms a later shim
- * release covers a stale miss) — every other `bridge.*` field, including
+ * `gamelib_steambridge::coverage::is_scan_verdict_now_covered` confirms a
+ * later shim release covers a stale miss) — every other `bridge.*` field, including
  * the user's own `userRoute` override, survives untouched. A no-op (never
  * fabricates an entry) when there is nothing to clear, mirroring
  * `clearForcedWindowsViaBottle`'s early-return precedent (games.ts).

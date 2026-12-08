@@ -37,7 +37,7 @@ const DEFAULT_MIN_FILES = 100
 const CODE_EXT = new Set(['.ts', '.tsx', '.cjs', '.mjs', '.js'])
 const SKIP_DIRS = new Set(['__tests__', '__mocks__', 'node_modules'])
 // Paths relative to DEFAULT_ROOT (POSIX). Applies to the default scan only.
-const GENERATED_EXEMPT = new Set(['bridge/shimExports.generated.ts'])
+const GENERATED_EXEMPT = new Set([])
 
 /** @param {string} text */
 function countLines(text) {
