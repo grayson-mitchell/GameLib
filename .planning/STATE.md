@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.1"
 current_phase_name: Shared-redistributable runner and per-game bridge bottle removal in Rust
 status: executing
-stopped_at: Completed 95.1-07-PLAN.md
-last_updated: "2026-12-08T21:35:42.299Z"
+stopped_at: Completed 95.1-08-PLAN.md
+last_updated: "2026-12-08T21:51:17.025Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.1 execution started
-state_head: 3d66dbfb3157fcaf518facfc1937ebb88a457ba7
+state_head: c3931ed5e7c883ee369708af37eb1783ce8c1b0b
 progress:
   total_phases: 33
   completed_phases: 24
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 95.1 (Shared-redistributable runner and per-game bridge bottle removal in Rust) — EXECUTING
-Plan: 10 of 21
+Plan: 11 of 21
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 95.1 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
@@ -765,6 +765,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.1 P06 | 55min | 3 tasks | 6 files |
 | Phase 95.1 P11 | 50min | 3 tasks | 5 files |
 | Phase 95.1 P07 | 45min | 2 tasks | 14 files |
+| Phase 95.1 P08 | n/a | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -1841,6 +1842,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.1]: 95.1-06: read_ledger answers None (skip the pass) for a read error other than not-found; TS started empty and overwrote it
 - [Phase 95.1]: 95.1-11: WhenCrossoverFound stops a marker-less bridge bottle with CrossOver's wineserver; the terminator is a RemovalGuard default method so replays never signal real pids; the core gained the final still-present check
 - [Phase 95.1]: 95.1-07: the per-game bottle rule runs before the platform gate, so a payload naming any other bottle is bad-args on every OS; a per-app-id bottle lock is held across the whole pass so ledger writes (fixed temp name) never race
+- [Phase 95.1]: 95.1-08: the single-flight flight table replaces the per-app-id bottle lock; a joiner needing allowLogon waits for a leader without it, then runs its own pass (Q6)
+- [Phase 95.1]: 95.1-08: the redist_run replay unit is the recorded step, with state carried over from deferred steps; only 5 of 72 cases end before the download
 
 ### Pending Todos
 
@@ -2293,8 +2296,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T21:35:28.962Z
-Stopped at: Completed 95.1-07-PLAN.md
+Last session: 2026-12-08T21:51:04.307Z
+Stopped at: Completed 95.1-08-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
