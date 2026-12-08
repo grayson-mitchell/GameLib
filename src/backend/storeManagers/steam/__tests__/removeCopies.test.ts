@@ -160,11 +160,10 @@ jest.mock('../stores', () => ({
 }))
 
 // ── bottle mock — union of what library.ts AND games.ts import from it ──────
-// resolveBridgeBottleName/removePerGameBridgeBottle/DEFAULT_BRIDGE_BOTTLE_NAME
-// added for D-51-12 (phase 51 plan 05) — library.ts's removeSteamInstallCopy
-// now calls through this seam for the 'bridge' source. DEFAULT_BRIDGE_BOTTLE_NAME
-// is a plain string (not a jest.fn()) so the real `!==` comparison inside
-// removeSteamInstallCopy behaves identically to the real module's constant.
+// removePerGameBridgeBottle/DEFAULT_BRIDGE_BOTTLE_NAME added for D-51-12
+// (phase 51 plan 05) — library.ts's removeSteamInstallCopy calls through this
+// seam for the 'bridge' source. DEFAULT_BRIDGE_BOTTLE_NAME is a plain string
+// (not a jest.fn()) so it matches the real module's constant.
 jest.mock('../bottle', () => ({
   CROSSOVER_MISSING: 'crossover-missing',
   getBottleSteamappsDir: jest.fn(),
@@ -178,7 +177,8 @@ jest.mock('../bridgeBottle', () => ({
   createDrmBridgeRunners: () => ({}),
   isBridgeBottleReady: jest.fn(),
   getBridgeBottleSettings: jest.fn(),
-  resolveBridgeBottleName: jest.fn()
+  // The real per-game naming, which acfState's own-bottle consistency check calls.
+  bridgeBottleNameFor: (appId: string) => `GameLibSteamBridge-${appId}`
 }))
 jest.mock('../bottledSteam', () => ({
   createBottledSteamRaiser: () => ({}),
@@ -469,7 +469,7 @@ describe('removeSteamInstallCopy — bridge bottle cleanup (D-51-12)', () => {
   const BRIDGE_STEAMAPPS = '/bridge/steamapps'
   const BOTTLE_STEAMAPPS = '/bottle/steamapps'
   const PER_GAME_BOTTLE = 'GameLibSteamBridge-206040'
-  const LEGACY_BOTTLE = 'GameLibSteamBridge'
+  const OTHER_APPS_BOTTLE = 'GameLibSteamBridge-999'
 
   function bottleMock() {
     return {
@@ -481,7 +481,6 @@ describe('removeSteamInstallCopy — bridge bottle cleanup (D-51-12)', () => {
       }>('../bridgeBottleLifecycle'),
       ...jest.requireMock<{
         getBridgeBottleSettings: jest.Mock
-        resolveBridgeBottleName: jest.Mock
       }>('../bridgeBottle')
     }
   }
@@ -539,9 +538,9 @@ describe('removeSteamInstallCopy — bridge bottle cleanup (D-51-12)', () => {
     )
   })
 
-  it('resolved bottle is the legacy GameLibSteamBridge -> removePerGameBridgeBottle NOT called, bottleRemoved absent', async () => {
+  it("a bridgeBottle Rust names that is not this app's own per-game bottle never removes a bottle", async () => {
     const mock = bottleMock()
-    removeCopyReplies(LEGACY_BOTTLE)
+    removeCopyReplies(OTHER_APPS_BOTTLE)
 
     const result = await acfState.removeSteamInstallCopy(
       steamTestDeps,

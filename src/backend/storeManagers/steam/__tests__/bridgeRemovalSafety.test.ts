@@ -37,7 +37,6 @@ import {
 } from 'backend/testUtils/testServices'
 import type { ManagerDeps } from 'backend/services/types'
 import type { GameInfo } from 'common/types'
-import type { RemovalRefusalPayload } from 'common/types/removalRefusal'
 import type { SafetyRequest } from 'common/types/safety'
 import { createTestEngineTransport } from 'backend/testUtils/testEngineTransport'
 import { getBottleDir } from 'backend/enginewine/twin'

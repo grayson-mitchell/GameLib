@@ -21,7 +21,8 @@ import type {
   AcfState as RustAcfState,
   RemoveCopyResult as RustRemoveCopyResult
 } from '../pollRust/steamPollTypes'
-import { DEFAULT_BRIDGE_BOTTLE_NAME, type BottleSettingsDeps } from '../bottle'
+import type { BottleSettingsDeps } from '../bottle'
+import { bridgeBottleNameFor } from '../bridgeBottle'
 import {
   removePerGameBridgeBottle,
   type BottleRemovalDeps
@@ -401,8 +402,9 @@ async function removeCopyViaRust(
   if (res.manifestOnly || !res.bridgeBottle) {
     return { status: 'removed', source, manifestOnly: res.manifestOnly }
   }
-  // The caller-side bottle step stays TS: Rust returns only the per-game candidate (80-05).
-  if (res.bridgeBottle === DEFAULT_BRIDGE_BOTTLE_NAME) {
+  // The caller-side bottle step stays TS: Rust returns only the per-game candidate (80-05,
+  // `GameLibSteamBridge-<appId>`). A name that is not this app's own per-game bottle is never removed.
+  if (res.bridgeBottle !== bridgeBottleNameFor(appId)) {
     return { status: 'removed', source, manifestOnly: false }
   }
   const bottleResult = await removePerGameBridgeBottle(deps, appId)

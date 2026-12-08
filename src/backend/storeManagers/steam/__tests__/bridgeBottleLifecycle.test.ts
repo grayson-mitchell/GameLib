@@ -301,6 +301,9 @@ describe('bottle.ts', () => {
     })
 
     describe('provisionBridgeBottle', () => {
+      // The only bottle the product provisions is a title's own per-game one.
+      const PROVISION_BOTTLE = 'GameLibSteamBridge-206040'
+
       test('rejects an unsafe bottle name and does NOT call cxbottle', async () => {
         mockedGetNodefault.mockReturnValue(undefined)
 
@@ -320,7 +323,7 @@ describe('bottle.ts', () => {
         }
 
         const result = await provisionBridgeBottle(spawnDeps, {
-          bottleName: DEFAULT_BRIDGE_BOTTLE_NAME,
+          bottleName: PROVISION_BOTTLE,
           wineVersion: gptk
         })
 
@@ -346,7 +349,7 @@ describe('bottle.ts', () => {
         })
 
         const result = await provisionBridgeBottle(spawnDeps, {
-          bottleName: DEFAULT_BRIDGE_BOTTLE_NAME,
+          bottleName: PROVISION_BOTTLE,
           wineVersion: crossover
         })
 
@@ -359,7 +362,7 @@ describe('bottle.ts', () => {
         )
 
         const result = await provisionBridgeBottle(spawnDeps, {
-          bottleName: DEFAULT_BRIDGE_BOTTLE_NAME
+          bottleName: PROVISION_BOTTLE
         })
 
         expect(result).toEqual({ status: 'done', createdHere: false })
@@ -378,7 +381,7 @@ describe('bottle.ts', () => {
         })
 
         const result = await provisionBridgeBottle(spawnDeps, {
-          bottleName: DEFAULT_BRIDGE_BOTTLE_NAME
+          bottleName: PROVISION_BOTTLE
         })
 
         expect(result.status).toBe('done')
@@ -387,7 +390,7 @@ describe('bottle.ts', () => {
           expect.arrayContaining([
             '--create',
             '--bottle',
-            DEFAULT_BRIDGE_BOTTLE_NAME,
+            PROVISION_BOTTLE,
             '--template',
             'win10_64'
           ]),
@@ -455,7 +458,7 @@ describe('bottle.ts', () => {
         })
 
         await provisionBridgeBottle(spawnDeps, {
-          bottleName: DEFAULT_BRIDGE_BOTTLE_NAME
+          bottleName: PROVISION_BOTTLE
         })
 
         expect(mockedDownloadFile).not.toHaveBeenCalled()
@@ -471,7 +474,7 @@ describe('bottle.ts', () => {
         })
 
         const result = await provisionBridgeBottle(spawnDeps, {
-          bottleName: DEFAULT_BRIDGE_BOTTLE_NAME
+          bottleName: PROVISION_BOTTLE
         })
 
         expect(result.status).toBe('error')
@@ -482,7 +485,7 @@ describe('bottle.ts', () => {
         mockedSpawnAsync.mockRejectedValue(new Error('spawn failed'))
 
         const result = await provisionBridgeBottle(spawnDeps, {
-          bottleName: DEFAULT_BRIDGE_BOTTLE_NAME
+          bottleName: PROVISION_BOTTLE
         })
 
         expect(result.status).toBe('error')
@@ -501,7 +504,7 @@ describe('bottle.ts', () => {
         })
 
         await provisionBridgeBottle(spawnDeps, {
-          bottleName: DEFAULT_BRIDGE_BOTTLE_NAME
+          bottleName: PROVISION_BOTTLE
         })
 
         const wineserverCall = mockedSpawnAsync.mock.calls.find(([bin]) =>
@@ -509,9 +512,7 @@ describe('bottle.ts', () => {
         )
         expect(wineserverCall).toBeDefined()
         expect(wineserverCall?.[1]).toEqual(['-k'])
-        expect(wineserverCall?.[2]?.env?.WINEPREFIX).toContain(
-          DEFAULT_BRIDGE_BOTTLE_NAME
-        )
+        expect(wineserverCall?.[2]?.env?.WINEPREFIX).toContain(PROVISION_BOTTLE)
       })
     })
 
@@ -656,7 +657,7 @@ describe('bottle.ts', () => {
         expect(mockedRmSync).not.toHaveBeenCalled()
       })
 
-      test('never spawns against or rmSyncs the legacy bridge bottle or the Phase 17 GameLibSteam bottle dir, across every case above', async () => {
+      test('never spawns against or rmSyncs the bare-prefix bridge bottle dir or the Phase 17 GameLibSteam bottle dir, across every case above', async () => {
         const legacyDir = getBottleDir(paths, DEFAULT_BRIDGE_BOTTLE_NAME)
         const steamDir = getBottleDir(paths, DEFAULT_STEAM_BOTTLE_NAME)
         mockedExistsSync.mockImplementation(

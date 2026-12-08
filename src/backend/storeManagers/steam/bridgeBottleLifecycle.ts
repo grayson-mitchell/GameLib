@@ -4,7 +4,7 @@
  * registry stays owned by ./bridgeBottle and is read only through its
  * accessors.
  */
-import { dirname, isAbsolute, relative, resolve } from 'path'
+import { isAbsolute, relative, resolve } from 'path'
 import { existsSync } from 'graceful-fs'
 import type { GameSettings, WineInstallation } from 'common/types'
 import type { GlobalConfigSlice } from 'backend/config'
@@ -15,13 +15,16 @@ import {
   type KillBottleDeps,
   type ProvisionBottleResult
 } from './provisionBottle'
-import { bridgeBottleNameFor, isBridgeBottleReady } from './bridgeBottle'
+import {
+  bridgeBottleNameFor,
+  crossoverBottlesRoot,
+  isBridgeBottleReady
+} from './bridgeBottle'
 import {
   CROSSOVER_CREATE_FAILED,
   CROSSOVER_CREATE_TIMEOUT,
   CROSSOVER_MISSING,
   CROSSOVER_REQUIRED_MESSAGE,
-  DEFAULT_BRIDGE_BOTTLE_NAME,
   PROVISION_ABORTED,
   cxbottleIn,
   type SteamBottle
@@ -107,10 +110,7 @@ function guardPerGameBridgeBottleName(
     .configStore()
     .get_nodefault('bottleName')
   const sharedBottle = deps.config.getSettings().wineCrossoverBottle
-  const forbidden = new Set<string>([
-    DEFAULT_BRIDGE_BOTTLE_NAME,
-    DEFAULT_STEAM_BOTTLE_NAME
-  ])
+  const forbidden = new Set<string>([DEFAULT_STEAM_BOTTLE_NAME])
   if (typeof storedPhase17Name === 'string' && storedPhase17Name.trim()) {
     forbidden.add(storedPhase17Name.trim())
   }
@@ -130,9 +130,7 @@ function guardPerGameBridgeBottleName(
 
   // (4) Containment: the resolved bottle dir must sit exactly one segment
   // (== name) below the Bottles root — never above it, never elsewhere.
-  const bottlesRoot = dirname(
-    getBottleDir(deps.paths, DEFAULT_BRIDGE_BOTTLE_NAME)
-  )
+  const bottlesRoot = crossoverBottlesRoot(deps.paths)
   const relFromRoot = relative(
     resolve(bottlesRoot),
     resolve(getBottleDir(deps.paths, name))
@@ -155,16 +153,16 @@ function guardPerGameBridgeBottleName(
  * quick/261016-u1w (D-D): deletes a game's own per-game bridge bottle
  * (`GameLibSteamBridge-<appId>`) on uninstall. This function can NEVER name
  * any other bottle — the guard chain below rejects anything that is not
- * exactly `bridgeBottleNameFor(appId)`, so the legacy shared bridge bottle
- * (DEFAULT_BRIDGE_BOTTLE_NAME), the Phase 17 Steam bottle
- * (DEFAULT_STEAM_BOTTLE_NAME), the user's own stored bottle name, and the
- * shared GOG/Epic bottle (CR-01 mirror) are all unreachable targets (LD-1).
+ * exactly `bridgeBottleNameFor(appId)` (`<prefix>-<digits>`), so the Phase 17
+ * Steam bottle (DEFAULT_STEAM_BOTTLE_NAME), the user's own stored bottle name,
+ * and the shared GOG/Epic bottle (CR-01 mirror) are all unreachable targets
+ * (LD-1). The retired shared bridge bottle is not listed: its bare-prefix name
+ * can never equal a per-game name, so the shape check already excludes it.
  *
  * Guard order, ALL before any spawn/delete side effect:
  * 1. `bridgeBottleNameFor(appId)` must be non-null (numeric appId only).
  * 2. `sanitizeBottleName(name) === name` (T-17-01 chokepoint).
- * 3. `name` must not equal DEFAULT_BRIDGE_BOTTLE_NAME,
- *    DEFAULT_STEAM_BOTTLE_NAME, the trimmed stored Phase 17 bottle name
+ * 3. `name` must not equal DEFAULT_STEAM_BOTTLE_NAME, the trimmed stored Phase 17 bottle name
  *    (steamBottleConfigStore), or the trimmed shared GOG/Epic bottle
  *    (GlobalConfig.wineCrossoverBottle) — mirrors provisionBottle's CR-01.
  * 4. Containment: `relative(resolve(bottlesRoot), resolve(getBottleDir(paths, name)))`
@@ -214,7 +212,7 @@ export async function removePerGameBridgeBottle(
       id: 'bottle',
       path: bottleDir,
       kind: 'bottle',
-      trustRoot: dirname(getBottleDir(deps.paths, DEFAULT_BRIDGE_BOTTLE_NAME))
+      trustRoot: crossoverBottlesRoot(deps.paths)
     }
   ])
   const check = await checkRemoval(deps, request)
@@ -590,10 +588,9 @@ export async function endPerGameBridgeBottleSession(
  * bottle's own readiness signal, distinct from isBottleReady()'s
  * conf-plus-Steam-client check) short-circuits a repeat call.
  *
- * quick/261016-u1w (D-E): `bottleName` is now required — no more silent
- * DEFAULT_BRIDGE_BOTTLE_NAME fallback. Every caller (shared-bottle
- * provisioning, per-game provisioning on install) must say which bottle it
- * means.
+ * quick/261016-u1w (D-E): `bottleName` is required, with no default. The only
+ * caller provisions a per-game bottle on install; no caller provisions a
+ * bottle shared between titles.
  */
 
 /**
