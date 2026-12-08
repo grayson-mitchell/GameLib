@@ -606,7 +606,7 @@
     {
       "number": "90.4",
       "name": "Steam redundant-work and consistency tidy-up",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "91",
@@ -675,9 +675,9 @@
     }
   ],
   "next": {
-    "command": "/gsd:progress --next",
-    "label": "Advance to the next step (plan phase 9)",
-    "reason": "Phase 9 of 29 — needs a plan"
+    "command": "/gsd-resume-work",
+    "label": "Resume work",
+    "reason": "Work is paused — pick up where you left off"
   },
-  "updated_at": "2026-12-08T04:15:46.821Z"
+  "updated_at": "2026-12-08T05:49:08.551Z"
 }

@@ -5,15 +5,15 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.4"
 current_phase_name: Steam redundant-work and consistency tidy-up
 status: verifying
-stopped_at: Phase 90.1 complete (gap closure 90.1-29, re-verified passed 12/12); 90.4 awaiting verification
-last_updated: "2026-12-08T04:21:52.273Z"
+stopped_at: Completed 90.4-09-PLAN.md
+last_updated: "2026-12-08T05:50:11.199Z"
 last_activity: 2026-12-08
-last_activity_desc: Phase 90.1 gap closure 90.1-29 executed, re-verified passed, marked complete
-state_head: 4f790b7e196abe8b1fbc31f9cf5d694193aef41e
+last_activity_desc: Phase 90.4 execution started
+state_head: 6f01a00ff03d335714f15d4688190f957de9f9c8
 progress:
   total_phases: 29
   completed_phases: 23
-  total_plans: 489
+  total_plans: 490
   completed_plans: 531
   percent: 79
 ---
@@ -77,9 +77,9 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.4 (Steam redundant-work and consistency tidy-up) — EXECUTING
-Plan: 8 of 8
+Plan: 9 of 9
 Status: Phase complete — ready for verification
-Last activity: 2026-12-08 — Completed quick task 261208-ntb: gamelib-legendary-cli loads the library before each op, shared RUNNER_HOST_OPS (after Phase 90.1 completed)
+Last activity: 2026-12-08 — Phase 90.4 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 79%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -735,6 +735,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.4 P07 | 6 min | 3 tasks | 1 files |
 | Phase 90.4 P08 | 75 min | 3 tasks | 2 files |
 | Phase 90.1 P29 | 10 min | 3 tasks | 3 files |
+| Phase 90.4 P09 | 20 min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -1763,6 +1764,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.4]: Item 14a (resume-verify lease) ruled option-c 2026-12-08: close the todo, no code; a startup resume continues a user-started install, user-install stays the lease reason, session reason vocabulary stays eight words
 - [Phase 90.4]: Item 14b: option-a (operator, 2026-12-08): the plan-build retry's between-attempt acquire is the reconnect wait; todo closed, no code
 - [Phase 90.1]: 90.1-29: the steamInstallProgress contract has one golden line (sidecar_frame/steamInstallProgress.json), asserted by value-equality in Rust and written verbatim to the real sidecar transport in jest
+- [Phase 90.4]: 90.4-09: delisted stays terminal for needs_enrichment, memberReads.ts and the steamlaunch_enrich op; the macOS capture path (ensure_platforms_captured) is exempt via Freshness::Exempt so a relisted game can clear is_delisted (G-90.4-1, WR-01)
 
 ### Pending Todos
 
@@ -2216,8 +2218,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T04:01:56.787Z
-Stopped at: Phase 90.1 complete (gap closure 90.1-29); 90.4 awaiting verification
+Last session: 2026-12-08T05:49:57.387Z
+Stopped at: Completed 90.4-09-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
