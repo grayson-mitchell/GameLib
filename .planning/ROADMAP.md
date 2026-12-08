@@ -1613,7 +1613,7 @@ Plans:
 **Split 2026-12-08** (D-09, operator-approved at plan time; `91.1-RESEARCH.md` § Scope and Split): research found 91 wired 2 of the crate's 30 ops into the app, about 30 plans in all. 91.1 takes the Rust side (oracles, foundations, sign-in/out, launch, library state, channels); 91.2 takes the stub cut-over, the deletions, the signed build and the live gate.
 **Success Criteria**: 91's SC1 sign-in half and SC2 launch half are proven by goldens here; SC4 (deletions) and the live gate (`91-HUMAN-UAT.md`) are proven in 91.2 (D-09).
 **Carried from 91** (91-VERIFICATION.md, 91-22): the `getLaunchOptions` cut-over must first wire the uncached-title runner path (`legendary_launch_options` answers `install-info-not-cached` where the TS runs `legendary info`; todo `2026-12-03-legendary-launch-options-uncached-title-answers-install-info-not-cached`); the `(91.1)` rows of `91-VALIDATION.md` belong to 91.1; STO-01's traceability row stays `Phase 91 | Pending` until 91.2's live gate passes, so completing Phase 91 or 91.1 does not complete STO-01.
-**Plans:** 18/24 plans executed
+**Plans:** 19/24 plans executed
 
 Plans:
 **Wave 1**
@@ -1657,7 +1657,7 @@ Plans:
 
 **Wave 12** *(blocked on Wave 11 completion)*
 - [x] 91.1-18-PLAN.md — Uninstall write path: third-party list fixes and the never-loaded uninstall (four todos)
-- [ ] 91.1-19-PLAN.md — Library-reader fixes (four todos)
+- [x] 91.1-19-PLAN.md — Library-reader fixes (four todos)
 - [ ] 91.1-20-PLAN.md — Native legendary slice: isLoggedIn, getUserInfo, getEpicGamesStatus
 
 **Wave 13** *(blocked on Wave 12 completion)*

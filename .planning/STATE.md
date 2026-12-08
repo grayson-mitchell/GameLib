@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "91.1"
 current_phase_name: Epic sign-in, launch hooks and native channels
 status: executing
-stopped_at: Completed 91.1-18-PLAN.md
-last_updated: "2026-12-08T14:35:29.026Z"
+stopped_at: Completed 91.1-19-PLAN.md
+last_updated: "2026-12-08T16:33:49.734Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 91.1 execution started
-state_head: 8a1f988537e80f07ebe90c6c268a835df397ff75
+state_head: 3c8ab477817b03e0c1547abfaed041c960e915c7
 progress:
   total_phases: 30
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 91.1 (Epic sign-in, launch hooks and native channels) — EXECUTING
-Plan: 19 of 24
+Plan: 20 of 24
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 91.1 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 77%)
@@ -752,6 +752,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.1 P16 | 2 sessions | 3 tasks | 15 files |
 | Phase 91.1 P17 | 1 session | 3 tasks | 26 files |
 | Phase 91.1 P18 | 1 session | 3 tasks | 24 files |
+| Phase 91.1 P19 | 115min | 3 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -1804,6 +1805,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91.1]: 91.1-16: syncSaves.arg is a closed enum of the four sync directions on both sides (zod and the Rust op); a force_uninstall run that failed logs a failed removal, not an installed.json read error
 - [Phase 91.1]: 91.1-17: the Epic mirror keeps its own versioned slots and rebuilds in Rust's order on a whole picture; the watcher commits a debounce state even when installed.json fails to parse, so a stuck-truncated file is read once
 - [Phase 91.1]: 91.1-18: third-party list fixes carry a delta key in both golden/flows and golden/library; an unreadable list is moved aside to third-party-installed.json.corrupt on add; the list is written through the store crate's atomic writer; a never-loaded title is dropped from the installed set in game/uninstall.rs
+- [Phase 91.1]: 91.1-19: a manifest-less legendary info answer is one run and one error (plan and T-91.1-60 over the todo Solution); retries option removed; delta also covers the retry-then-succeeds case
+- [Phase 91.1]: 91.1-19: the Mac arch replay flake was a moving wall clock (cache set writes key then __timestamp), fixed with a FixedClock in the replay rig, not a sweep race
 
 ### Pending Todos
 
@@ -2255,8 +2258,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T14:35:17.098Z
-Stopped at: Completed 91.1-18-PLAN.md
+Last session: 2026-12-08T16:33:37.681Z
+Stopped at: Completed 91.1-19-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
