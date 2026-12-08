@@ -18,6 +18,7 @@
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
+use gamelib_steambridge::coverage::is_scan_verdict_now_covered;
 use gamelib_steambridge::verdict::{
     parse_bridge_verdict, BridgeVerdict, DrmWrapper, ScanArch, ScanStatus, SteamApi, UserRoute,
     VerdictDrm,
@@ -33,7 +34,6 @@ use serde_json::{json, Map, Value};
 use crate::direct::{KnownFixDrm, SteamBottle, DEFAULT_STEAM_BOTTLE};
 use crate::enrich::{depot_signal_captured, Enricher};
 use crate::ports::LaunchCtx;
-use crate::shim_tables;
 
 // ---------------------------------------------------------------------------------------------
 // The host facts the route reads that no port carries
@@ -373,22 +373,6 @@ fn allowlist() -> &'static Allowlist {
 /// `bridgeAllowlist.has(appId)`: a seed id.
 pub fn allowlist_is_seed(app_id: &str) -> bool {
     allowlist().seed.iter().any(|id| id == app_id)
-}
-
-// ---------------------------------------------------------------------------------------------
-// The scan-miss coverage (`bridge/shimCoverage.ts` `isScanVerdictNowCovered`)
-// ---------------------------------------------------------------------------------------------
-
-/// `isScanVerdictNowCovered`: every missing entry is in the SCANNED arch's export set or its served
-/// interface versions (arch-scoped, CR-01: an x86 miss of an x64-only symbol is never covered).
-pub fn is_scan_verdict_now_covered(arch: ScanArch, missing: &[String]) -> bool {
-    let (exports, served) = match arch {
-        ScanArch::X86 => (shim_tables::SHIM86_EXPORTS, shim_tables::SHIM86_SERVED),
-        ScanArch::X64 => (shim_tables::SHIM64_EXPORTS, shim_tables::SHIM64_SERVED),
-    };
-    missing.iter().all(|entry| {
-        exports.contains(&entry.as_str()) || served.iter().any(|(version, _, _)| version == entry)
-    })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1457,20 +1441,6 @@ mod tests {
         assert!(mac(json!({ "mac_arch": 32 })));
         assert!(mac(
             json!({ "platformsCaptured": 1, "is_mac_native": false })
-        ));
-    }
-
-    #[test]
-    fn route_scan_coverage_is_arch_scoped() {
-        let names = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert!(is_scan_verdict_now_covered(
-            ScanArch::X86,
-            &names(&["SteamAPI_Init"])
-        ));
-        assert!(is_scan_verdict_now_covered(ScanArch::X86, &[]));
-        assert!(!is_scan_verdict_now_covered(
-            ScanArch::X86,
-            &names(&["SteamAPI_OracleNeverExported"])
         ));
     }
 

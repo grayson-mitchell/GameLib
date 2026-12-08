@@ -1,0 +1,409 @@
+//! The loader and the scripted ports prove themselves on a temp root before any family replays through
+//! them: a missing family, a manifest that disagrees with the files, an unknown or missing member, a wrong
+//! argument and a leftover call each fail (82 D-05, T-95-19), and a `<HOME>` path survives the round trip.
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+
+use common::{
+    load_family, load_family_in, validate_case, Case, FakeHome, Scripted, Step, BASE_MS, HOME_TOKEN,
+};
+use gamelib_steambridge::ports::BridgeStore;
+use gamelib_steaminstall::ports::InstallCm;
+use serde_json::{json, Value};
+
+fn write_case(dir: &Path, case: &Value) {
+    let id = case["case"].as_str().expect("a case id");
+    fs::write(dir.join(format!("{id}.json")), case.to_string()).expect("write a case");
+}
+
+fn write_manifest(dir: &Path, count: usize, floor: usize) {
+    fs::write(
+        dir.join("MANIFEST.json"),
+        json!({ "count": count, "floor": floor }).to_string(),
+    )
+    .expect("write the manifest");
+}
+
+fn case_value(id: &str, steps: Value) -> Value {
+    json!({
+        "family": "fam",
+        "case": id,
+        "tag": "none",
+        "platform": "darwin",
+        "seed": { "config": null, "library": null, "stores": {}, "files": {} },
+        "steps": steps,
+    })
+}
+
+fn one_step(rust: Value) -> Value {
+    json!([{
+        "op": "probe", "input": null, "result": null, "rust": rust,
+        "emits": [], "bus": [], "opens": [], "spawns": [],
+        "files": { "created": [], "removed": [] }, "atMs": 0,
+    }])
+}
+
+fn case_of(value: Value) -> Case {
+    Case {
+        id: value["case"].as_str().unwrap_or_default().to_string(),
+        text: value.to_string(),
+        value,
+    }
+}
+
+fn first_step(case: &Case) -> Step {
+    case.steps().into_iter().next().expect("one step")
+}
+
+/// A one-case family on a temp root, loaded.
+fn load_one(value: &Value) -> Result<(), String> {
+    let root = tempfile::tempdir().expect("temp root");
+    let dir = root.path().join("fam");
+    fs::create_dir_all(&dir).expect("family dir");
+    write_case(&dir, value);
+    write_manifest(&dir, 1, 1);
+    load_family_in(root.path(), "fam").map(|_| ())
+}
+
+#[test]
+fn a_missing_family_is_not_recorded_never_empty() {
+    let root = tempfile::tempdir().expect("temp root");
+    let err = load_family_in(root.path(), "absent").expect_err("a missing family errors");
+    assert!(err.contains("not recorded"), "{err}");
+}
+
+#[test]
+fn a_manifest_that_disagrees_with_the_files_or_sits_under_its_floor_errors() {
+    let root = tempfile::tempdir().expect("temp root");
+    let dir = root.path().join("fam");
+    fs::create_dir_all(&dir).expect("family dir");
+    write_case(&dir, &case_value("a", one_step(json!([]))));
+
+    write_manifest(&dir, 2, 1);
+    let err = load_family_in(root.path(), "fam").expect_err("count 2 against 1 file");
+    assert!(err.contains("says 2 cases, 1 case files"), "{err}");
+
+    write_manifest(&dir, 1, 3);
+    let err = load_family_in(root.path(), "fam").expect_err("count 1 under floor 3");
+    assert!(err.contains("below the manifest floor 3"), "{err}");
+
+    write_manifest(&dir, 1, 1);
+    let (cases, manifest) = load_family_in(root.path(), "fam").expect("count == files >= floor");
+    assert_eq!(cases.len(), 1);
+    assert_eq!(manifest.count, 1);
+    assert_eq!(cases[0].steps()[0].op(), "probe");
+
+    // A manifest with a member nothing reads fails too.
+    fs::write(
+        dir.join("MANIFEST.json"),
+        json!({ "count": 1, "floor": 1, "note": "x" }).to_string(),
+    )
+    .expect("write the manifest");
+    let err = load_family_in(root.path(), "fam").expect_err("an unknown manifest member");
+    assert!(err.contains("unknown member"), "{err}");
+}
+
+#[test]
+fn an_unknown_member_anywhere_in_a_case_fails_the_load() {
+    // At the case, the seed, the step, a step's files, and each kind of recorded entry.
+    let mut at_case = case_value("a", one_step(json!([])));
+    at_case["surprise"] = json!(1);
+    let err = load_one(&at_case).expect_err("an unknown case member");
+    assert!(err.contains("the case has the unknown member(s)"), "{err}");
+    assert!(err.contains("surprise"), "{err}");
+
+    let mut at_seed = case_value("a", one_step(json!([])));
+    at_seed["seed"]["treee"] = json!([]);
+    let err = load_one(&at_seed).expect_err("an unknown seed member");
+    assert!(err.contains("`seed` has the unknown member(s)"), "{err}");
+
+    let mut at_step = case_value("a", one_step(json!([])));
+    at_step["steps"][0]["trees"] = json!([]);
+    let err = load_one(&at_step).expect_err("an unknown step member");
+    assert!(err.contains("step 0 has the unknown member(s)"), "{err}");
+
+    let mut at_files = case_value("a", one_step(json!([])));
+    at_files["steps"][0]["files"]["renamed"] = json!([]);
+    let err = load_one(&at_files).expect_err("an unknown files member");
+    assert!(err.contains("`files` has the unknown member(s)"), "{err}");
+
+    let at_rust = case_value(
+        "a",
+        one_step(json!([{ "channel": "c", "args": [], "reply": null, "replay": 1 }])),
+    );
+    let err = load_one(&at_rust).expect_err("an unknown rust entry member");
+    assert!(
+        err.contains("`rust` entry has the unknown member(s)"),
+        "{err}"
+    );
+}
+
+#[test]
+fn a_missing_member_or_a_wrong_shape_fails_the_load() {
+    let mut no_tag = case_value("a", one_step(json!([])));
+    no_tag.as_object_mut().expect("object").remove("tag");
+    let err = load_one(&no_tag).expect_err("a case without a tag");
+    assert!(err.contains("the case has no `tag`"), "{err}");
+
+    let mut no_result = case_value("a", one_step(json!([])));
+    no_result["steps"][0]
+        .as_object_mut()
+        .expect("object")
+        .remove("result");
+    let err = load_one(&no_result).expect_err("a step without a result");
+    assert!(err.contains("step 0 has no `result`"), "{err}");
+
+    let mut bad_list = case_value("a", one_step(json!([])));
+    bad_list["steps"][0]["rust"] = json!({});
+    let err = load_one(&bad_list).expect_err("a rust that is not a list");
+    assert!(err.contains("`rust` is not a list"), "{err}");
+
+    // The step's optional `tree` is a known member.
+    let mut with_tree = case_value("a", one_step(json!([])));
+    with_tree["steps"][0]["tree"] = json!([{ "path": "a", "size": 1, "sha1": "x" }]);
+    load_one(&with_tree).expect("a step may carry a tree manifest");
+    validate_case("direct", &with_tree).expect("validates directly too");
+    let case = case_of(with_tree);
+    assert!(first_step(&case).tree().is_some());
+
+    // A case file that names another family fails.
+    let mut wrong_family = case_value("a", one_step(json!([])));
+    wrong_family["family"] = json!("other");
+    let err = load_one(&wrong_family).expect_err("a case in the wrong family directory");
+    assert!(err.contains("its `family` member is not `fam`"), "{err}");
+}
+
+#[test]
+fn a_recorded_call_with_different_args_fails_finish_naming_the_channel() {
+    let case = case_of(case_value(
+        "wrong-args",
+        one_step(json!([{
+            "channel": "steamcm_depot_key",
+            "args": [{ "leaseId": 7, "appId": 440, "depotId": 441 }],
+            "reply": { "ok": true },
+        }])),
+    ));
+    let home = FakeHome::for_case(&case);
+    let scripted = Scripted::new(&case, &home);
+    scripted.begin(&first_step(&case));
+    let reply = scripted.depot_key(7, 440, 999);
+    assert_eq!(
+        reply,
+        Err("scripted:steamcm_depot_key:mismatch".to_string())
+    );
+    let problems = scripted
+        .finish()
+        .expect_err("a wrong argument fails the case");
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(
+        problems[0].starts_with("steamcm_depot_key:"),
+        "{problems:?}"
+    );
+    assert!(problems[0].contains("999"), "{problems:?}");
+}
+
+#[test]
+fn a_call_the_recording_does_not_hold_fails_finish_naming_the_channel() {
+    let case = case_of(case_value("extra", one_step(json!([]))));
+    let home = FakeHome::for_case(&case);
+    let scripted = Scripted::new(&case, &home);
+    scripted.begin(&first_step(&case));
+    assert_eq!(
+        scripted.licenses(3),
+        Err("scripted:steamcm_licenses:unrecorded".to_string())
+    );
+    let problems = scripted.finish().expect_err("an extra call fails the case");
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].starts_with("steamcm_licenses:"), "{problems:?}");
+    assert!(
+        problems[0].contains("holds no further call"),
+        "{problems:?}"
+    );
+}
+
+#[test]
+fn a_leftover_call_fails_finish_naming_its_channel() {
+    let case = case_of(case_value(
+        "leftover",
+        one_step(json!([
+            { "channel": "steamcm_licenses", "args": [{ "leaseId": 3 }], "reply": [] },
+            { "channel": "steamcm_session_release", "args": [{ "leaseId": 3 }], "reply": {} },
+        ])),
+    ));
+    let home = FakeHome::for_case(&case);
+    let scripted = Scripted::new(&case, &home);
+    scripted.begin(&first_step(&case));
+    assert_eq!(scripted.licenses(3), Ok(json!([])));
+    let problems = scripted
+        .finish()
+        .expect_err("a leftover call fails the case");
+    assert_eq!(
+        problems,
+        vec!["steamcm_session_release: recorded, but the Rust never made it".to_string()]
+    );
+}
+
+#[test]
+fn a_reject_is_an_err_and_a_reply_is_an_ok() {
+    let case = case_of(case_value(
+        "answers",
+        one_step(json!([
+            { "channel": "steamcm_licenses", "args": [{ "leaseId": 1 }], "reject": "timeout" },
+            { "channel": "steamsvc_session_acquire_open", "args": [{ "reason": "user-install" }],
+              "reply": { "ok": true, "leaseId": 9, "steamId": "7656", "licenses": [] } },
+        ])),
+    ));
+    let home = FakeHome::for_case(&case);
+    let scripted = Scripted::new(&case, &home);
+    scripted.begin(&first_step(&case));
+    assert_eq!(scripted.licenses(1), Err("timeout".to_string()));
+    assert_eq!(scripted.acquire_open("user-install"), Some(9));
+    scripted.finish().expect("exactly what was recorded");
+}
+
+#[test]
+fn a_home_path_round_trips_through_the_seed_the_args_and_the_reply() {
+    let mut value = case_value(
+        "home",
+        one_step(json!([{
+            "channel": "steamcm_content_servers",
+            "args": [{ "leaseId": 4, "appId": 440 }],
+            "reply": { "dir": "<HOME>/Steam/steamapps/common/TF2" },
+        }])),
+    );
+    value["seed"]["files"] = json!({
+        "Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\" { \"0\" { \"path\" \"<HOME>/Steam\" } }",
+    });
+    let case = case_of(value);
+    let home = FakeHome::for_case(&case);
+
+    let written = fs::read_to_string(home.path().join("Steam/steamapps/libraryfolders.vdf"))
+        .expect("the seed file is written");
+    assert!(written.contains(&home.text()), "{written}");
+    assert!(!written.contains(HOME_TOKEN), "{written}");
+
+    let scripted = Scripted::new(&case, &home);
+    scripted.begin(&first_step(&case));
+    let reply = scripted
+        .content_servers(4, Some(440))
+        .expect("the recorded call matches");
+    let dir = reply["dir"].as_str().expect("a path");
+    assert!(dir.starts_with(&home.text()), "{dir}");
+    assert_eq!(
+        home.normalise(&reply),
+        json!({ "dir": "<HOME>/Steam/steamapps/common/TF2" })
+    );
+    scripted.finish().expect("the round trip is exact");
+}
+
+#[test]
+fn the_bridge_store_is_seeded_from_steam_metadata_and_writes_stay_in_memory() {
+    let mut value = case_value("store", one_step(json!([])));
+    value["seed"]["stores"] = json!({
+        "steam_metadata": {
+            "1000000": { "art_cover": "", "bridge": { "steamApi": "x86" } },
+            "2000000": { "art_cover": "" },
+        }
+    });
+    let case = case_of(value);
+    let home = FakeHome::for_case(&case);
+    let scripted = Scripted::new(&case, &home);
+    assert_eq!(
+        scripted.bridge_record("1000000"),
+        Some(json!({ "steamApi": "x86" }))
+    );
+    assert_eq!(scripted.bridge_record("2000000"), None);
+    assert_eq!(scripted.bridge_record("3000000"), None);
+    // A write to an app with no entry writes nothing.
+    assert_eq!(
+        scripted.replace_bridge_record("3000000", Some(json!({}))),
+        Ok(false)
+    );
+    assert_eq!(scripted.metadata_entry("3000000"), None);
+    // A write replaces only the `bridge` member.
+    assert_eq!(
+        scripted.replace_bridge_record("2000000", Some(json!({ "launchTarget": null }))),
+        Ok(true)
+    );
+    assert_eq!(
+        scripted.metadata_entry("2000000"),
+        Some(json!({ "art_cover": "", "bridge": { "launchTarget": null } }))
+    );
+    assert_eq!(scripted.replace_bridge_record("2000000", None), Ok(true));
+    assert_eq!(
+        scripted.metadata_entry("2000000"),
+        Some(json!({ "art_cover": "" }))
+    );
+}
+
+#[test]
+fn the_clock_starts_at_base_and_a_step_moves_it() {
+    // `atMs` is relative to BASE_MS; the scripted ports carry no clock, so the case's own recorded value
+    // is what the families read.
+    let mut value = case_value("clock", one_step(json!([])));
+    value["steps"][0]["atMs"] = json!(250);
+    let case = case_of(value);
+    assert_eq!(first_step(&case).at_ms(), 250);
+    assert_eq!(BASE_MS + first_step(&case).at_ms(), 1_795_521_600_250);
+}
+
+#[test]
+fn the_seeded_tree_spec_is_read_from_the_config() {
+    let mut value = case_value("tree", one_step(json!([])));
+    value["seed"]["config"] = json!({
+        "appId": "1000000", "installdir": "G", "tree": [{ "path": "a.txt", "text": "x" }]
+    });
+    let case = case_of(value);
+    assert_eq!(
+        case.seed_tree(),
+        Some(&json!([{ "path": "a.txt", "text": "x" }]))
+    );
+    assert_eq!(
+        case_of(case_value("none", one_step(json!([])))).seed_tree(),
+        None
+    );
+}
+
+#[test]
+fn the_recorded_families_load_with_their_manifests() {
+    for family in [
+        "coverage",
+        "verdict",
+        "launch_exe",
+        "originals",
+        "place",
+        "walk",
+    ] {
+        let (cases, manifest) = load_family(family).expect("the family loads");
+        assert_eq!(cases.len(), manifest.count, "{family}");
+        assert!(manifest.count >= manifest.floor, "{family}");
+        // `rust` never holds `steamfiles_*`: the replay reads the seeded files.
+        for case in &cases {
+            for step in case.steps() {
+                for entry in step.rust() {
+                    let channel = entry["channel"].as_str().unwrap_or_default();
+                    assert!(
+                        !channel.starts_with("steamfiles_"),
+                        "{}: {channel}",
+                        case.id
+                    );
+                }
+            }
+        }
+        common::report(family, cases.len(), manifest.floor);
+    }
+}
+
+#[test]
+fn the_fake_home_refuses_a_seed_path_outside_the_profile() {
+    let home = FakeHome::new();
+    let files = BTreeMap::from([("../escape".to_string(), "x".to_string())]);
+    let escaped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        home.write_files(&files);
+    }));
+    assert!(escaped.is_err());
+}

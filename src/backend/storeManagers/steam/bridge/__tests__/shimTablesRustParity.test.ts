@@ -2,15 +2,17 @@
  * 90.2-08 (ruling 3, D-05): the TS-vs-Rust parity of the bridge shim tables.
  *
  * `meta/gen_vtables.ts` writes a Rust twin of the tables `isScanVerdictNowCovered`
- * reads -- src-tauri/crates/gamelib-steamlaunch/src/shim_tables.rs -- so the Rust
- * route verdict (90.2-15) computes the scan-miss row itself. This suite reads that
- * file as text, parses its four consts and holds each equal, in both directions, to
- * the TS table it twins:
+ * reads -- src-tauri/crates/gamelib-steambridge/src/shim_tables.rs (moved there from
+ * gamelib-steamlaunch at 95-07, beside the coverage module that reads it) -- so the
+ * Rust route verdict (90.2-15) computes the scan-miss row itself. This suite reads
+ * that file as text, parses its five consts and holds each equal, in both
+ * directions, to the TS table it twins:
  *
  *   SHIM86_EXPORTS  <-> SHIM_EXPORTED_SYMBOLS
  *   SHIM64_EXPORTS  <-> SHIM64_EXPORTED_SYMBOLS
  *   SHIM86_SERVED   <-> shimServedInterfaceVersions()   (version -> {family, mode})
  *   SHIM64_SERVED   <-> shim64ServedInterfaceVersions() (version -> {family, mode})
+ *   SHIM86_NULL_OBJECT_VERSIONS <-> the generated SHIM86_NULL_OBJECT_VERSIONS list
  *
  * Adding a symbol or a served version to either side alone fails it. Like
  * shimCoverage.test.ts it imports nothing from meta/ (tsconfig `include` is
@@ -26,13 +28,14 @@ import {
   shimServedInterfaceVersions,
   shim64ServedInterfaceVersions
 } from '../shimCoverage'
+import { SHIM86_NULL_OBJECT_VERSIONS } from '../shimExports.generated'
 
 const REPO_ROOT = join(__dirname, '..', '..', '..', '..', '..', '..')
 const SHIM_TABLES_RS_PATH = join(
   REPO_ROOT,
   'src-tauri',
   'crates',
-  'gamelib-steamlaunch',
+  'gamelib-steambridge',
   'src',
   'shim_tables.rs'
 )
@@ -163,7 +166,26 @@ describe('shim_tables.rs parity with the TS shim tables (90.2-08, ruling 3)', ()
     )
   })
 
+  test('SHIM86_NULL_OBJECT_VERSIONS equals the generated TS list in both directions', () => {
+    const rust = parseStrList(rustSource, 'SHIM86_NULL_OBJECT_VERSIONS')
+    expect(setDrift(rust, new Set(SHIM86_NULL_OBJECT_VERSIONS))).toEqual(
+      NO_DRIFT
+    )
+  })
+
   describe('negative self-tests (the parity cannot pass vacuously)', () => {
+    test('a version missing from the Rust null-object list is reported', () => {
+      const rust = new Set(
+        parseStrList(rustSource, 'SHIM86_NULL_OBJECT_VERSIONS')
+      )
+      const first = [...rust][0] ?? ''
+      rust.delete(first)
+      expect(setDrift(rust, new Set(SHIM86_NULL_OBJECT_VERSIONS))).toEqual({
+        onlyInRust: [],
+        onlyInTs: [first]
+      })
+    })
+
     test('an extra name on the Rust side of the x64 set is reported', () => {
       const rust = new Set(parseStrList(rustSource, 'SHIM64_EXPORTS'))
       rust.add('SteamAPI_NotARealShimExport')

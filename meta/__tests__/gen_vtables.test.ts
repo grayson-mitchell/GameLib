@@ -2818,7 +2818,7 @@ describe('Phase 53 flat API', () => {
       expect(committedRs).toBe(generateShimTablesRs(real))
     })
 
-    it('carries the do-not-edit header naming the generator and the four consts', () => {
+    it('carries the do-not-edit header naming the generator and the five consts', () => {
       const rs = generateShimTablesRs(real)
       expect(rs.startsWith('// GENERATED FILE -- DO NOT EDIT BY HAND.\n')).toBe(
         true
@@ -2829,7 +2829,8 @@ describe('Phase 53 flat API', () => {
         'pub const SHIM86_EXPORTS: &[&str] = &[',
         'pub const SHIM64_EXPORTS: &[&str] = &[',
         'pub const SHIM86_SERVED: &[(&str, &str, ServedMode)] = &[',
-        'pub const SHIM64_SERVED: &[(&str, &str, ServedMode)] = &['
+        'pub const SHIM64_SERVED: &[(&str, &str, ServedMode)] = &[',
+        'pub const SHIM86_NULL_OBJECT_VERSIONS: &[&str] = &['
       ]) {
         expect(rs).toContain(c)
       }
@@ -2853,6 +2854,25 @@ describe('Phase 53 flat API', () => {
           .filter(Boolean)
         expect(listOf(name)).toEqual([...defNames].sort())
       }
+    })
+
+    it('SHIM86_NULL_OBJECT_VERSIONS lists the versions of every manifest that does not target x86, sorted (95-07)', () => {
+      const rs = generateShimTablesRs(real)
+      const start = rs.indexOf(
+        'pub const SHIM86_NULL_OBJECT_VERSIONS: &[&str] = &[\n'
+      )
+      expect(start).toBeGreaterThan(-1)
+      const body = rs.slice(start, rs.indexOf('];', start))
+      const listed = [...body.matchAll(/^ {4}"([^"]+)",$/gm)].map(
+        (x) => x[1] ?? ''
+      )
+      expect(listed.length).toBeGreaterThan(0)
+      expect(listed).toEqual(
+        real
+          .filter((m) => !m.arches.includes('x86'))
+          .map((m) => m.interface)
+          .sort()
+      )
     })
 
     it('served rows: one per manifest of the arch, cfg family spelling, wire iff any method is wire', () => {

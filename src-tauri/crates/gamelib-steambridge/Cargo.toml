@@ -28,6 +28,9 @@ serde_json = "1"
 # Diagnostics through the `log` facade, which the shell bridges into gamelib.log. Names a reason or a
 # refusal only, never an argument or a path (T-28-04).
 log = "0.4"
+# The export-set version (a 12-hex-character sha256 stamp, not a security control). Already locked
+# (gamelib-depot, gamelib-info and others hash with it); no new crate enters the tree.
+sha2 = "0.10"
 
 [dev-dependencies]
 tempfile = "3"

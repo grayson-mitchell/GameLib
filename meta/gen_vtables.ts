@@ -6822,13 +6822,16 @@ export function servedInterfaceRows(
 
 /** 90.2-08 (ruling 3, D-05): the Rust twin of the shim tables shimCoverage.ts
  * reads for `isScanVerdictNowCovered`, written to
- * src-tauri/crates/gamelib-steamlaunch/src/shim_tables.rs by `main()` in the
+ * src-tauri/crates/gamelib-steambridge/src/shim_tables.rs by `main()` in the
  * same run as shimExports.generated.ts. SHIM86_EXPORTS is the x86 .def export
  * list (what SHIM_EXPORTED_SYMBOLS mirrors), SHIM64_EXPORTS the x64 .def list
- * (SHIM64_GENERATED_EXPORTS), and SHIM86_SERVED / SHIM64_SERVED the served
- * interface versions per arch. Every list is sorted and one item per line, so
- * rustfmt leaves the file unchanged. shimTablesRustParity.test.ts holds the
- * four consts equal to the TS tables in both directions. */
+ * (SHIM64_GENERATED_EXPORTS), SHIM86_SERVED / SHIM64_SERVED the served
+ * interface versions per arch, and (95-07) SHIM86_NULL_OBJECT_VERSIONS the
+ * versions the x86 shim answers with a per-version null object. Every list is
+ * sorted and one item per line, so rustfmt leaves the file unchanged.
+ * shimTablesRustParity.test.ts holds the five consts equal to the TS tables in
+ * both directions. The file lives in gamelib-steambridge, beside coverage.rs,
+ * the one reader. */
 export function generateShimTablesRs(manifests: InterfaceManifest[]): string {
   const strList = (name: string, names: string[]): string =>
     `pub const ${name}: &[&str] = &[\n` +
@@ -6878,7 +6881,13 @@ export function generateShimTablesRs(manifests: InterfaceManifest[]): string {
     `\n/// The interface versions the x86 shim serves: (version, family, mode), sorted by version.\n` +
     servedList('SHIM86_SERVED', 'x86') +
     `\n/// The interface versions the x64 shim serves: (version, family, mode), sorted by version.\n` +
-    servedList('SHIM64_SERVED', 'x64')
+    servedList('SHIM64_SERVED', 'x64') +
+    `\n/// The interface versions the x86 shim answers with a per-version null object (every manifest that\n` +
+    `/// does not target x86), sorted.\n` +
+    strList(
+      'SHIM86_NULL_OBJECT_VERSIONS',
+      manifests.filter((m) => !m.arches.includes('x86')).map((m) => m.interface)
+    )
   )
 }
 
@@ -8919,7 +8928,7 @@ const SHIM_EXPORTS_TS_PATH = join(
 export const SHIM_TABLES_RS_PATH = join(
   'src-tauri',
   'crates',
-  'gamelib-steamlaunch',
+  'gamelib-steambridge',
   'src',
   'shim_tables.rs'
 )

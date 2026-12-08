@@ -16,6 +16,8 @@
 //!
 //! Secret hygiene (T-28-04): no op logs an argument, a path or a record. Errors carry fixed codes.
 
+/// Shim coverage and interface-version resolution (95-07), over the generated tables.
+pub mod coverage;
 /// Resolves a bridge title's Windows launch executable (95-01: the stored-target arm).
 pub mod launch_exe;
 /// The op dispatcher: one entry per `steambridge_*` rustInvoke channel.
@@ -24,6 +26,8 @@ pub mod ops;
 pub mod ports;
 /// The production port implementations (no Tauri).
 pub mod prod;
+/// The generated shim export and served-version tables (`meta/gen_vtables.ts`, 95-07).
+pub mod shim_tables;
 /// The `.bridge` verdict record's shape and zod rules.
 pub mod verdict;
 
