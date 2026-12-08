@@ -970,23 +970,46 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/gameBridgeWineLaunch.ts`],
     deletedBy: 96
   },
-  // 95-10: shim placement. The last caller, gameBridgeLaunch.ts (the bridge launch re-places the shim), is 96's, which
-  // moves the launch into Rust where the placement is an in-process call.
+  // 95-10: shim placement, wired in 95-13 (SC4): gameInstallBridge.ts and bridge/bridgeUpdateFollowUps.ts place through
+  // it (95.2, 95.3, which port them), and the last caller, gameBridgeLaunch.ts (the bridge launch re-places the shim),
+  // is 96's, which moves the launch into Rust where the placement is an in-process call.
   {
     shape: 'shim',
     name: 'steambridgePlaceShim',
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_PLACE_SHIM',
-    why: "places GameLib's steam_api(64).dll shim next to a bridge game's exe (placeShimForGame: guards, import scan, coverage, withhold rules, copy and DRM stamp); gameBridgeLaunch.ts is its last caller until 96",
+    why: "places GameLib's steam_api(64).dll shim next to a bridge game's exe (the guards, import scan, coverage verdict, withhold rules, copy and DRM stamp); gameBridgeLaunch.ts is its last caller until 96",
     deletedBy: 96
   },
   {
     shape: 'survivor',
     name: 'parsePlaceShimReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: "narrows steambridge_place_shim to a PlaceShimReply, or { status: 'error' } on any other shape; the install and launch placement callers read it until 96",
-    wiredIn: '95-13',
+    why: "narrows steambridge_place_shim to a PlaceShimReply, or { status: 'error' } on any other shape; the install, update and launch placement callers read it until 96",
+    usedBy: [
+      `${STEAM_DIR}/bridge/bridgeUpdateFollowUps.ts`,
+      `${STEAM_DIR}/gameBridgeLaunch.ts`,
+      `${STEAM_DIR}/gameInstallBridge.ts`
+    ],
     deletedBy: 96
+  },
+  // 95-13 (SC4): shimGenerate.ts and shimPlacement.ts are deleted (Rust's place op replaces them). shimDrmWrapper.ts
+  // keeps the two detectors the launch routing still calls, and both go with those callers in 97.
+  {
+    shape: 'survivor',
+    name: 'detectDrmWrapper',
+    file: `${STEAM_DIR}/bridge/shimDrmWrapper.ts`,
+    why: 'the SteamStub .bind section check over the Rust scan op, for the launch exe the DRM-mode routing resolves (detectLaunchDrmWrapper); bridge/drm/drmScanExe.ts is its one caller until 97',
+    usedBy: [`${STEAM_DIR}/bridge/drm/drmScanExe.ts`],
+    deletedBy: 97
+  },
+  {
+    shape: 'survivor',
+    name: 'detectExeSteamDrm',
+    file: `${STEAM_DIR}/bridge/shimDrmWrapper.ts`,
+    why: 'the path-based Steam CEG and SteamStub scan of one exe for the direct-launch verdict probes; bridge/directLaunchBridge.ts is its one caller until 97',
+    usedBy: [`${STEAM_DIR}/bridge/directLaunchBridge.ts`],
+    deletedBy: 97
   }
 ]
 

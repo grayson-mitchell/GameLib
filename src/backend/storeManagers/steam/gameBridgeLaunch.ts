@@ -18,14 +18,19 @@ import { isBridgeBottleReady, getBridgeBottleSettings } from './bridgeBottle'
 import { getBottleDir } from 'backend/enginewine/twin'
 // Phase 60: Steam overlay in bridged games (macOS).
 import { type OverlayLaunchPayload } from './bridge/overlay/overlayLaunch'
-import { placeShimForGame } from './bridge/shimGenerate'
 import { detectLaunchDrmWrapper } from './bridge/drm/drmScanExe'
 import {
   resolveBridgeMode,
   drmStepError
 } from './bridge/drm/steamclientLayerMode'
-import { steambridgeResolveLaunchExe } from './session/bridgeShims'
-import { parseResolveLaunchExeReply } from './session/bridgeReplies'
+import {
+  steambridgePlaceShim,
+  steambridgeResolveLaunchExe
+} from './session/bridgeShims'
+import {
+  parsePlaceShimReply,
+  parseResolveLaunchExeReply
+} from './session/bridgeReplies'
 import { ensureBridgeHelperReady } from './bridge/helperProcess'
 import {
   createOtherSessionGuard,
@@ -421,31 +426,26 @@ export async function launchBridgeGameBody(
   const persistedOriginalFingerprints =
     persistedScan?.originalFingerprints ??
     persistedVerdict?.originalFingerprints
-  const shimResult = await placeShimForGame(
-    steamGame.deps,
-    steamGame.deps.paths,
-    steamGame.appId,
-    exePath,
-    {
-      bottleName: bridgeBottleSettings.wineCrossoverBottle,
-      gameInstallRoot:
-        resolveBridgeGameInstallRoot(
-          steamGame,
-          exePath,
-          bridgeBottleSettings.wineCrossoverBottle
-        ) ?? undefined,
-      ...(persistedInterfaceVersions ? { persistedInterfaceVersions } : {}),
-      // quick 261026-lif: lets placement notice a new or changed
-      // `.gamelib-orig` and rescan instead of trusting this verdict.
-      // quick 261026-u1a: after an auto-clear the fingerprints
-      // `clearBridgeScanVerdict` kept at the top level are the fallback. A
-      // stale top-level copy cannot shadow a fresher scan: scan wins, and
-      // every new scan write re-persists into scan.
-      ...(persistedOriginalFingerprints
-        ? { persistedOriginalFingerprints }
-        : {})
-    }
-  )
+  // A rejection narrows to the `error` status, a placement that did not happen.
+  const shimResult = await steambridgePlaceShim(steamGame.deps, {
+    appId: steamGame.appId,
+    gameExePath: exePath,
+    bottleName: bridgeBottleSettings.wineCrossoverBottle,
+    gameInstallRoot:
+      resolveBridgeGameInstallRoot(
+        steamGame,
+        exePath,
+        bridgeBottleSettings.wineCrossoverBottle
+      ) ?? undefined,
+    ...(persistedInterfaceVersions ? { persistedInterfaceVersions } : {}),
+    // quick 261026-lif: lets placement notice a new or changed
+    // `.gamelib-orig` and rescan instead of trusting this verdict.
+    // quick 261026-u1a: after an auto-clear the fingerprints
+    // `clearBridgeScanVerdict` kept at the top level are the fallback. A
+    // stale top-level copy cannot shadow a fresher scan: scan wins, and
+    // every new scan write re-persists into scan.
+    ...(persistedOriginalFingerprints ? { persistedOriginalFingerprints } : {})
+  }).then(parsePlaceShimReply, parsePlaceShimReply)
 
   if (shimResult.status === 'shim-not-built' || shimResult.status === 'error') {
     logWarning(

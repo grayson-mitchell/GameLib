@@ -25,9 +25,14 @@ import * as bridgeBottle from './bridgeBottle'
 import { buildFallbackGameSettings } from 'backend/enginewine/twin'
 import type { EnginePin, NonCrossoverEngine } from 'common/types/engine'
 import { ensurePinnedEngineThroughRust } from './engine/pinnedEngine'
-import { placeShimForGame } from './bridge/shimGenerate'
-import { steambridgeResolveLaunchExe } from './session/bridgeShims'
-import { parseResolveLaunchExeReply } from './session/bridgeReplies'
+import {
+  steambridgePlaceShim,
+  steambridgeResolveLaunchExe
+} from './session/bridgeShims'
+import {
+  parsePlaceShimReply,
+  parseResolveLaunchExeReply
+} from './session/bridgeReplies'
 import {
   writeBridgeScanVerdict,
   setBridgeSteamApiPrescreen,
@@ -558,19 +563,15 @@ async function installBridgeGameLeased(
     }
   }
 
-  const shimResult = await placeShimForGame(
-    steamGame.deps,
-    steamGame.deps.paths,
-    steamGame.appId,
-    exePath,
-    {
-      bottleName: bridgeBottleName,
-      gameInstallRoot:
-        resolveBridgeGameInstallRoot(steamGame, exePath, bridgeBottleName) ??
-        undefined
-    }
-  )
-  // Phase 51 Plan 07 (fix during integration, Rule 1): placeShimForGame
+  const shimResult = await steambridgePlaceShim(steamGame.deps, {
+    appId: steamGame.appId,
+    gameExePath: exePath,
+    bottleName: bridgeBottleName,
+    gameInstallRoot:
+      resolveBridgeGameInstallRoot(steamGame, exePath, bridgeBottleName) ??
+      undefined
+  }).then(parsePlaceShimReply, parsePlaceShimReply)
+  // Phase 51 Plan 07 (fix during integration, Rule 1): the placement
   // returns typed statuses rather than throwing. 'no-steam-api' is
   // deliberately NOT a failure here -- nothing needed placing. Amended
   // 2026-10-23 (quick 261023-oq7, user: "Place shim anyway"): a coverage

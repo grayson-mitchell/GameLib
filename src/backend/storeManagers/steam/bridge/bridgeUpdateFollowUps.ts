@@ -13,9 +13,14 @@
  */
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { SteamGameHandle } from '../router/steamGameHandle'
-import { placeShimForGame } from './shimGenerate'
-import { steambridgeResolveLaunchExe } from '../session/bridgeShims'
-import { parseResolveLaunchExeReply } from '../session/bridgeReplies'
+import {
+  steambridgePlaceShim,
+  steambridgeResolveLaunchExe
+} from '../session/bridgeShims'
+import {
+  parsePlaceShimReply,
+  parseResolveLaunchExeReply
+} from '../session/bridgeReplies'
 import { writeBridgeScanVerdict } from './bridgeVerdict'
 import {
   persistBridgeDrmSignal,
@@ -97,12 +102,10 @@ export async function runBridgeUpdateFollowUps(
     }
   } else {
     try {
-      const shimResult = await placeShimForGame(
-        steamGame.deps,
-        steamGame.deps.paths,
-        appId,
-        exePath,
-        {
+      const shimResult = parsePlaceShimReply(
+        await steambridgePlaceShim(steamGame.deps, {
+          appId,
+          gameExePath: exePath,
           bottleName: input.bridgeBottleName,
           gameInstallRoot:
             resolveBridgeGameInstallRoot(
@@ -110,7 +113,7 @@ export async function runBridgeUpdateFollowUps(
               exePath,
               input.bridgeBottleName
             ) ?? undefined
-        }
+        })
       )
       if (
         shimResult.status === 'error' ||

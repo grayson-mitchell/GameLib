@@ -1,5 +1,5 @@
 /**
- * 74-07: bridge update follow-ups. placeShimForGame is replaced by a fake that
+ * 74-07: bridge update follow-ups. The Rust placement (steambridgePlaceShim) is replaced by a fake that
  * runs the REAL backupOriginalBeforeOverwrite and then writes shim bytes, so
  * the handover (new genuine DLL -> .gamelib-orig, shim restored) is pinned
  * against the real backup rule on a real tmp tree.
@@ -18,8 +18,10 @@ import {
   runBridgeUpdateFollowUps
 } from '../bridgeUpdateFollowUps'
 import { backupOriginalBeforeOverwrite } from '../shimOriginals'
-import { placeShimForGame } from '../shimGenerate'
-import { steambridgeResolveLaunchExe } from '../../session/bridgeShims'
+import {
+  steambridgePlaceShim,
+  steambridgeResolveLaunchExe
+} from '../../session/bridgeShims'
 import { prefetchBridgeDrmDownloads } from '../drm/drmModeLaunch'
 import { resolveInstallEngineSettings } from '../../gameInstallBridge'
 import { removePerGameBridgeBottle } from '../../bridgeBottleLifecycle'
@@ -31,9 +33,9 @@ jest.mock('backend/logger', () => ({
   logError: jest.fn(),
   LogPrefix: { Steam: 'Steam' }
 }))
-jest.mock('../shimGenerate', () => ({ placeShimForGame: jest.fn() }))
 jest.mock('../../session/bridgeShims', () => ({
-  steambridgeResolveLaunchExe: jest.fn()
+  steambridgeResolveLaunchExe: jest.fn(),
+  steambridgePlaceShim: jest.fn()
 }))
 jest.mock('../bridgeVerdict', () => ({
   writeBridgeScanVerdict: jest.fn(),
@@ -105,7 +107,7 @@ describe('runBridgeUpdateFollowUps', () => {
     exe = join(root, 'game', 'game.exe')
     writeFileSync(exe, 'exe')
     ;(steambridgeResolveLaunchExe as jest.Mock).mockResolvedValue({ exe })
-    ;(placeShimForGame as jest.Mock).mockImplementation(() => {
+    ;(steambridgePlaceShim as jest.Mock).mockImplementation(() => {
       const r = backupOriginalBeforeOverwrite(root, dll, '123')
       if (!r.ok) return Promise.resolve({ status: 'error', error: r.error })
       writeFileSync(dll, SHIM)
@@ -184,7 +186,7 @@ describe('runBridgeUpdateFollowUps', () => {
       bridgeBottleName: 'B'
     })
     expect(report.exePath).toBeNull()
-    expect(placeShimForGame).not.toHaveBeenCalled()
+    expect(steambridgePlaceShim).not.toHaveBeenCalled()
     expect(report.errors.length).toBeGreaterThan(0)
   })
 })

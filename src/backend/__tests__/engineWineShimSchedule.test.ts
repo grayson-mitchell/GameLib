@@ -132,8 +132,6 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/bridge/drm/stageDrmBottle.ts',
   'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
   'src/backend/storeManagers/steam/bridge/sharedRedistInstall.ts',
-  'src/backend/storeManagers/steam/bridge/shimGenerate.ts',
-  'src/backend/storeManagers/steam/bridge/shimPlacement.ts',
   'src/backend/storeManagers/steam/bridgeBottle.ts',
   'src/backend/storeManagers/steam/bridgeBottleLifecycle.ts',
   'src/backend/storeManagers/steam/bridgeKnownFixes.ts',
