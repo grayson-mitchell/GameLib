@@ -1,0 +1,638 @@
+{
+  "family": "launch_exe",
+  "case": "launch_exe--contain-working-dir-vectors",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame"
+    },
+    "library": null,
+    "stores": {
+      "steam_metadata": {
+        "1000000": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        }
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "containWorkingDir",
+      "input": {
+        "workingdir": null
+      },
+      "result": {
+        "returned": "<HOME>/install-root",
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\"}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\"\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "containWorkingDir",
+      "input": {
+        "workingdir": ""
+      },
+      "result": {
+        "returned": "<HOME>/install-root",
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\"}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\"\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "containWorkingDir",
+      "input": {
+        "workingdir": "Bin"
+      },
+      "result": {
+        "returned": "<HOME>/install-root/Bin",
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\"}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\"\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "containWorkingDir",
+      "input": {
+        "workingdir": "Bin\\x64"
+      },
+      "result": {
+        "returned": "<HOME>/install-root/Bin/x64",
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\"}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\"\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "containWorkingDir",
+      "input": {
+        "workingdir": "Bin/x64"
+      },
+      "result": {
+        "returned": "<HOME>/install-root/Bin/x64",
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\"}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\"\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "containWorkingDir",
+      "input": {
+        "workingdir": "Bin//x64\\\\y"
+      },
+      "result": {
+        "returned": "<HOME>/install-root/Bin/x64/y",
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\"}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\"\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "containWorkingDir",
+      "input": {
+        "workingdir": "./Bin"
+      },
+      "result": {
+        "returned": "<HOME>/install-root/Bin",
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\"}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\"\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "containWorkingDir",
+      "input": {
+        "workingdir": "Bin/./x64"
+      },
+      "result": {
+        "returned": "<HOME>/install-root/Bin/x64",
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\"}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\"\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "containWorkingDir",
+      "input": {
+        "workingdir": ".."
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\"}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\"\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "containWorkingDir",
+      "input": {
+        "workingdir": "../escape"
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\"}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\"\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "containWorkingDir",
+      "input": {
+        "workingdir": "Bin\\..\\..\\escape"
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\"}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\"\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "containWorkingDir",
+      "input": {
+        "workingdir": "Bin/../Other"
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\"}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\"\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "containWorkingDir",
+      "input": {
+        "workingdir": "C:\\Windows"
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\"}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\"\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "containWorkingDir",
+      "input": {
+        "workingdir": "c:relative"
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\"}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\"\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "containWorkingDir",
+      "input": {
+        "workingdir": "/abs"
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\"}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\"\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "containWorkingDir",
+      "input": {
+        "workingdir": "\\abs"
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\"}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\"\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "containWorkingDir",
+      "input": {
+        "workingdir": "Bin\u0000x"
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\"}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\"\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "containWorkingDir",
+      "input": {
+        "workingdir": "..."
+      },
+      "result": {
+        "returned": "<HOME>/install-root/...",
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\"}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\"\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "containWorkingDir",
+      "input": {
+        "workingdir": "a b/c d"
+      },
+      "result": {
+        "returned": "<HOME>/install-root/a b/c d",
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\"}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\"\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -55,6 +55,8 @@ const KEPT = [
   `${GOLDEN}/place/MANIFEST.json`,
   // The verdict golden family (95-06): the `.bridge` schema, the writers and both dual-writer interleavings.
   `${GOLDEN}/verdict/MANIFEST.json`,
+  // The launch_exe golden family (95-06): every resolution arm, the PICS entry choice and the backfill.
+  `${GOLDEN}/launch_exe/MANIFEST.json`,
   // The shim layer over the steambridge channels: one schedule row each, deleted by the later phase that owns the caller.
   `${STEAM}/session/bridgeShims.ts`,
   `${STEAM}/session/bridgeReplies.ts`
