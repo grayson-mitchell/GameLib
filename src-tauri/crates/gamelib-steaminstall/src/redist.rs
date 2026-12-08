@@ -705,17 +705,32 @@ pub struct SharedRedistDepot {
 /// `SharedRedistDownloadResult`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct SharedRedistResult {
-    /// `offline`, `none` or `ok`.
+    /// `offline`, `none`, `ok` or `aborted`. `aborted` (95.1-04) is a cancel that landed during the
+    /// plan-build reads, before any depot was evaluated: the TS threw `DepotPlanAbortedError` there. It
+    /// answers `depots` and `skipped` empty and `failed` the declared depots known at that point (none
+    /// before the game's appinfo was read), so a caller never settles on it; the bridge runner maps it
+    /// to `cancelled`.
     pub status: &'static str,
     /// Depots downloaded and classified runnable, in declared order.
     pub depots: Vec<SharedRedistDepot>,
     /// Declared ids that could not be evaluated or downloaded: retry next launch.
     pub failed: Vec<String>,
-    /// Policy skips (kind `other` and not opted in, or a kind that could not be established).
+    /// Policy skips (kind `other` and not opted in) and an installscript path that escapes the cache
+    /// root (hostile, not transient). A manifest-shaped problem a later Steam publish can fix (two
+    /// installscripts, one that does not parse) is `failed` since 95.1-04, so the next launch retries.
     pub skipped: Vec<String>,
 }
 
 impl SharedRedistResult {
+    /// An abort during the plan-build reads: every declared depot known so far is `failed`, so none
+    /// is settled as done or as a permanent skip.
+    fn aborted(declared: Vec<String>) -> SharedRedistResult {
+        SharedRedistResult {
+            failed: declared,
+            ..SharedRedistResult::empty("aborted")
+        }
+    }
+
     fn empty(status: &'static str) -> SharedRedistResult {
         SharedRedistResult {
             status,
@@ -740,8 +755,9 @@ pub fn download_shared_redist(ctx: &InstallCtx, args: &RedistArgs) -> Result<Val
 
 /// `downloadSharedRedistDepots`: the 228980 depots the game declares, downloaded and each classified
 /// from its own installscript. Answers the `SharedRedistDownloadResult` (`offline` when no lease could
-/// be had). An `Err` is what the TS threw (a game or 228980 appinfo read that failed, an abort before
-/// the reads, an install root outside the cache): the caller does not settle its ledger.
+/// be had, `aborted` when a cancel landed during the plan-build reads: 95.1-04, a documented delta, the
+/// TS threw `DepotPlanAbortedError` there). An `Err` is what the TS still throws (a game or 228980
+/// appinfo read that failed, an install root outside the cache): the caller does not settle its ledger.
 ///
 /// `cancel` is the call's `AbortSignal`; a quit cancels it too. `new_id` names the jobs (production
 /// passes [`random_job_id`]); `on_component` gets the component label before a depot's full download
@@ -808,20 +824,31 @@ fn download_leased(
     let redist_id: u32 = STEAM_COMMON_REDIST_APP_ID.parse().unwrap_or(228_980);
     let mut order = AppinfoOrder::new();
 
-    let game_info = with_plan_build_retry(
+    // An abort answers a result instead of throwing: nothing is declared yet, so nothing is `failed`.
+    let game_info = match with_plan_build_retry(
         ctx,
         cancel,
         &format!("sharedRedist game appinfo {game}"),
         || fetch_app_info(ctx, lease_id, game_id, &mut order),
-    )?;
+    ) {
+        Ok(info) => info,
+        Err(e) if e.is_aborted() => return Ok(SharedRedistResult::aborted(Vec::new())),
+        Err(e) => return Err(e),
+    };
     let declared = declared_shared_redist_depot_ids(&game_info);
     if declared.is_empty() {
         return Ok(SharedRedistResult::empty("none"));
     }
 
-    let redist_info = with_plan_build_retry(ctx, cancel, "sharedRedist 228980 appinfo", || {
-        fetch_app_info(ctx, lease_id, redist_id, &mut order)
-    })?;
+    // Every declared depot is known here, so an abort files them all under `failed`: none is settled.
+    let redist_info =
+        match with_plan_build_retry(ctx, cancel, "sharedRedist 228980 appinfo", || {
+            fetch_app_info(ctx, lease_id, redist_id, &mut order)
+        }) {
+            Ok(info) => info,
+            Err(e) if e.is_aborted() => return Ok(SharedRedistResult::aborted(declared)),
+            Err(e) => return Err(e),
+        };
     let cache = args.cache_steamapps_dir.as_path();
     if !cache.is_absolute() {
         return Err(PlanError::error(format!(
@@ -921,16 +948,19 @@ fn land_depot(
     let script_file = match scripts.as_slice() {
         [one] => one.clone(),
         _ => {
+            // 95.1-04: a manifest Steam may still be publishing (the TS filed it as skipped for good).
             log::info!(
-                "shared redists: skipping depot {id}, {} installscript file(s) in manifest",
+                "shared redists: depot {id} has {} installscript file(s) in its manifest, will retry next launch",
                 scripts.len()
             );
-            return Ok(DepotLanding::Skipped);
+            return Ok(DepotLanding::Failed);
         }
     };
     let script_path = match resolve_contained_path(install_root, &script_file) {
         Ok(path) => path,
         Err(why) => {
+            // Stays `skipped` (95.1-04, A10 decided): a path that escapes the cache root is hostile,
+            // not transient, and a retry would be handed the same manifest.
             log::warn!("shared redists: skipping depot {id}, unsafe installscript path: {why}");
             return Ok(DepotLanding::Skipped);
         }
@@ -1002,8 +1032,11 @@ fn land_depot_locked(
         return Ok(DepotLanding::Failed);
     }
     let Some(entries) = entries else {
-        log::info!("shared redists: skipping depot {id}, installscript did not parse");
-        return Ok(DepotLanding::Skipped);
+        // 95.1-04: a half-published manifest can serve a script that does not parse yet.
+        log::info!(
+            "shared redists: installscript of depot {id} did not parse, will retry next launch"
+        );
+        return Ok(DepotLanding::Failed);
     };
 
     let Classification { kind, label } = classify_shared_redist(script_file, Some(&entries));

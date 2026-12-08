@@ -25,3 +25,11 @@ the abort as an `Err(PlanError)`.
 Answer an abort as a result with every declared depot it already knows under `failed` (or as a distinct `aborted`
 status), not as a throw. The game appinfo has not been read at that point, so "every declared depot" is empty. Decide
 whether an `aborted` status is the clearer shape. Re-record the golden in the same change.
+
+## Resolution
+
+Closed by 95.1-04 (2026-12-09). An abort during the plan-build reads now answers a result with the new status
+`aborted`, `depots` and `skipped` empty and `failed` every declared depot known at the abort (empty before the game's
+appinfo read; all declared ones when the 228980 read is the one cut short), instead of throwing. A caller never
+settles on `aborted`; the bridge runner maps it to `cancelled`. Recorded as a delta on `redist--aborted-throws` in
+`redist/deltas.json`, derived from the recording by the replay.

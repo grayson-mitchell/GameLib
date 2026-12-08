@@ -33,6 +33,15 @@ use gamelib_steaminstall::redist::{
 use gamelib_steaminstall::redist_locks::depot_waiters;
 use serde_json::{json, Value};
 
+/// The cases this replay answers differently from the recording (95.1-04), each named in
+/// `redist/deltas.json` with its reason. The expectation is derived from the recording by
+/// [`expected_result`], never typed by hand, and no case file is edited.
+const DELTAS: [&str; 3] = [
+    "redist--skip-installscript-does-not-parse",
+    "redist--skip-two-installscripts",
+    "redist--aborted-throws",
+];
+
 /// The oracle's installscript fixtures, relative to this crate.
 const FIXTURES: &str =
     "../../../src/backend/storeManagers/steam/bridge/__tests__/fixtures/sharedRedists";
@@ -312,6 +321,41 @@ fn call(
     (home.normalise(&result), components.into_inner().unwrap())
 }
 
+/// What the Rust answers for `case`'s recorded result: the recording itself, or for a [`DELTAS`] case
+/// the recording with the documented change applied.
+///
+/// - Two installscripts and an installscript that does not parse: the depots the recording lists under
+///   `skipped` are listed under `failed` instead (a manifest-shaped problem is retried next launch).
+///   An unsafe installscript path stays `skipped` and is not a delta.
+/// - An abort: the recording threw `DepotPlanAbortedError`; the Rust answers status `aborted` with no
+///   depots and nothing skipped, and every declared depot known at the abort under `failed`. The abort
+///   recorded here lands before the game's appinfo read (the recording holds no product-info read), so
+///   no depot is known yet.
+fn expected_result(case: &Case, step: &Step) -> Value {
+    let recorded = &step.result()["result"];
+    if !DELTAS.contains(&case.id.as_str()) {
+        return recorded.clone();
+    }
+    if recorded["threw"] == json!("DepotPlanAbortedError") {
+        let read_appinfo = step
+            .rust()
+            .iter()
+            .any(|e| e["channel"] == json!("steamcm_product_info"));
+        assert!(
+            !read_appinfo,
+            "{}: the abort is after an appinfo read",
+            case.id
+        );
+        return json!({ "status": "aborted", "depots": [], "failed": [], "skipped": [] });
+    }
+    let mut failed = recorded["failed"].as_array().cloned().unwrap_or_default();
+    failed.extend(recorded["skipped"].as_array().cloned().unwrap_or_default());
+    let mut out = recorded.clone();
+    out["failed"] = json!(failed);
+    out["skipped"] = json!([]);
+    out
+}
+
 fn replay_download(case: &Case, step: &Step) -> Vec<String> {
     let home = FakeHome::for_case(case);
     let scripted = Scripted::new(case, &home);
@@ -323,7 +367,12 @@ fn replay_download(case: &Case, step: &Step) -> Vec<String> {
     scripted.begin(step);
     let (result, components) = call(case, &home, &scripted, &jobs, step.input(), &uuid_namer());
     let recorded = step.result();
-    compare(&mut problems, "result", &recorded["result"], &result);
+    compare(
+        &mut problems,
+        "result",
+        &expected_result(case, step),
+        &result,
+    );
     compare(
         &mut problems,
         "components",
@@ -695,4 +744,31 @@ fn every_redist_case_does_what_the_typescript_did() {
     assert!(failed.is_empty(), "{}", failed.join("\n"));
     assert!(cases.len() >= manifest.floor);
     report("redist", cases.len(), manifest.floor);
+}
+
+/// `redist/deltas.json` names exactly the cases [`DELTAS`] replays differently, each with a reason that
+/// names 95.1-04, and none of the unsafe-path case (it stays `skipped`).
+#[test]
+fn the_documented_redist_deltas_are_exactly_those_this_replay_treats_differently() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(GOLDEN_ROOT)
+        .join("redist")
+        .join("deltas.json");
+    let text = fs::read_to_string(&path).expect("redist/deltas.json exists");
+    let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    let mut named: Vec<&str> = deltas.keys().map(String::as_str).collect();
+    named.sort_unstable();
+    let mut table = DELTAS.to_vec();
+    table.sort_unstable();
+    assert_eq!(named, table);
+    assert!(!named.contains(&"redist--skip-unsafe-installscript-path"));
+    for (case, reason) in deltas {
+        assert!(
+            reason
+                .as_str()
+                .is_some_and(|r| r.len() > 80 && r.contains("95.1-04")),
+            "{case}: a delta carries its reason"
+        );
+    }
 }

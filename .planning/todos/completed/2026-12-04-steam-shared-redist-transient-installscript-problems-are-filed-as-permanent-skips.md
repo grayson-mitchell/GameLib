@@ -28,3 +28,11 @@ The goldens above (recorded by 90.1-08) pin the TS behaviour. 90.1-18 copied it 
 File a manifest-shaped problem under `failed` (retry next launch), and keep `skipped` for the policy decision alone (a
 kind `other` that was not opted in). An unsafe path can stay a skip if it is judged hostile rather than transient.
 Decide that, then re-record the three goldens in the same change.
+
+## Resolution
+
+Closed by 95.1-04 (2026-12-09). A depot whose manifest names two installscripts, and one whose installscript does not
+parse, is now filed under `failed`, so the next launch retries it. An installscript path that escapes the cache root
+stays under `skipped` (A10 decided: hostile, not transient). The two changed outcomes are documented deltas in
+`gamelib-steaminstall/tests/fixtures/golden/redist/deltas.json`, derived from the recordings by the replay; no golden
+file was hand-edited.

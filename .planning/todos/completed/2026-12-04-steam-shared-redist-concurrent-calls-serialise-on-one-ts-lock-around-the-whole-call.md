@@ -31,3 +31,13 @@ summaries.
 When Phase 95 moves the bridge runner to Rust, give `redist.rs` its own per-depot and index lock (an in-process map of
 key -> FIFO mutex, the depot lock taken before the index lock, never the reverse) and drop the TS whole-call lock.
 Then replay the concurrent golden as two threads, asserting the recorded FIFO order of `depot_job_run`.
+
+## Resolution
+
+Closed by 95.1-04 (2026-12-09). The lock moved into Rust as `gamelib_steaminstall::redist_locks`: a per-key FIFO
+ticket lock, `depot:<cache>|<id>` around each depot's section after its installscript names and `index:<cache>`
+around every index read-modify-write. The depot lock may take the index lock; the reverse order is refused with a
+typed error, so the two cannot deadlock. The concurrent golden `redist--concurrent-same-cache-fifo` now replays on two
+threads and asserts the recorded `depot_job_run` order (call 1's `select_files` and `install`, then call 2's
+`verify_only`) and that call 2's first locked job starts only after call 1's last one ends. The TS lock around the
+whole call is retired with the TS runner in 95.1.
