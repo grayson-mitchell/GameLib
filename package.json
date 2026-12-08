@@ -86,6 +86,7 @@
     "build:drm-native": "node meta/runTs.cjs --bundle --platform=node --target=node22 meta/buildDrmNativeParts.ts",
     "build:steamclient-layer-archive": "node meta/runTs.cjs --bundle --platform=node --target=node22 meta/buildSteamClientLayerArchive.ts",
     "scan-cli:build": "cargo build -p gamelib-scan-cli --manifest-path src-tauri/Cargo.toml",
+    "steambridge-cli:build": "cargo build -p gamelib-steambridge-cli --manifest-path src-tauri/Cargo.toml",
     "depot-cli:build": "cargo build -p gamelib-depot-cli --manifest-path src-tauri/Cargo.toml",
     "steamfiles-cli:build": "cargo build -p gamelib-steamfiles-cli --manifest-path src-tauri/Cargo.toml",
     "steamcm-cli:build": "cargo build -p gamelib-steamcm-cli --manifest-path src-tauri/Cargo.toml",

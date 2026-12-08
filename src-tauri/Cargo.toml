@@ -537,6 +537,7 @@ members = [
   "crates/gamelib-steamsvc",
   "crates/gamelib-steaminstall",
   "crates/gamelib-steambridge",
+  "crates/gamelib-steambridge-cli",
   "crates/gamelib-steamlaunch",
   "crates/gamelib-i18n",
   "crates/gamelib-safety",

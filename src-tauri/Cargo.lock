@@ -2099,6 +2099,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "gamelib-steambridge-cli"
+version = "0.1.0"
+dependencies = [
+ "gamelib-steambridge",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "gamelib-steamcm"
 version = "0.1.0"
 dependencies = [
