@@ -25,7 +25,11 @@
  * `*.gamelib-orig`), written as the case builds it (see `fixtureTrees.treeManifest`).
  * `rust` holds the rustInvoke calls in order, never `steamfiles_*`: the harness answers every
  * `steamfiles_*` channel itself from the files seeded in the fake HOME and the Rust replay reads the
- * same seeded files with `gamelib-steamfiles`. `emits` are `sendFrontendMessage` calls, `bus` are
+ * same seeded files with `gamelib-steamfiles`. The redist rig (`redistRig.ts`, 95.1-01) adds
+ * `wine_run_command` entries to the same ordered list through `recordRust`, so a wine step lands
+ * between the rustInvoke calls in true call order; it answers the two ledger-gate channels
+ * (`store_version_gate`, `store_backup_file`) from the real file and records neither: their effects
+ * are the step's `files` and the ledger bytes in its `result`. `emits` are `sendFrontendMessage` calls, `bus` are
  * `appRuntime.events` emits, `opens` are `openExternal` URLs, `spawns` are helper runs. Empty lists
  * are written as `[]`. `atMs` is relative to `PINNED_NOW_MS`. Paths under the profile are spelled
  * `<HOME>`. Ids are synthetic, never real.
@@ -230,6 +234,12 @@ export interface SteamBridgeOracleProfile {
   readonly requestRustInvoke: RequestRustInvoke
   /** `{ requestRustInvoke }`, the one-member slice most Steam modules take. */
   readonly rustDeps: RustInvokeDeps
+  /**
+   * Appends one entry to the ordered `rust` list and returns it, so the caller can fill `reply` or
+   * `reject` when the call settles. The one recorder: `requestRustInvoke` goes through it, and the
+   * redist rig records its `wine_run_command` entries here (95.1-01).
+   */
+  recordRust(channel: string, args: unknown[]): RecordedRust
   /** A `sendFrontendMessage` that records into `emits`. */
   sendFrontendMessage(channel: string, ...args: unknown[]): boolean
   /** An `appRuntime.events`-shaped bus that records into `bus`. */
@@ -329,13 +339,18 @@ export async function withSteamBridgeOracleProfile<T>(
       const stores = createTestStores({}, root)
       const atMs = (): number => Date.now() - PINNED_NOW_MS
 
+      const recordRust = (channel: string, args: unknown[]): RecordedRust => {
+        const entry: RecordedRust = { channel, args: plain(args) as unknown[] }
+        rust.push(entry)
+        return entry
+      }
+
       const requestRustInvoke = ((channel: string, args: unknown[]) => {
         if (channel.startsWith('steamfiles_')) {
           steamfilesCalls.push(channel)
           return steamFiles.requestRustInvoke(channel, args)
         }
-        const entry: RecordedRust = { channel, args: plain(args) as unknown[] }
-        rust.push(entry)
+        const entry = recordRust(channel, args)
         if (!scripts.has(channel)) {
           const message = `unscripted rust channel: ${channel}`
           entry.reject = message
@@ -376,6 +391,7 @@ export async function withSteamBridgeOracleProfile<T>(
         stores,
         requestRustInvoke,
         rustDeps: { requestRustInvoke },
+        recordRust,
         sendFrontendMessage: (channel, ...args) => {
           emits.push({ channel, args: plain(args) as unknown[] })
           return true

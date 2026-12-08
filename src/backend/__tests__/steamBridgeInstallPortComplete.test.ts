@@ -185,6 +185,8 @@ const KEPT = [
   `${GOLDEN}/verdict/MANIFEST.json`,
   // The launch_exe golden family (95-06): every resolution arm, the PICS entry choice and the backfill.
   `${GOLDEN}/launch_exe/MANIFEST.json`,
+  // The redist_run golden family (95.1-01): the shared-redist runner recorded from the TS through the redist rig.
+  `${GOLDEN}/redist_run/MANIFEST.json`,
   // The reader vectors `steamBridgeScanReaders.oracle.test.ts` recorded from the TS (95-15): the interface-version and
   // managed-PE readers `gamelib-scan`'s `tests/readers.rs` replays.
   'src-tauri/crates/gamelib-scan/tests/fixtures/readers/interface_versions.json',

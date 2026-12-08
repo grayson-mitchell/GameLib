@@ -16,12 +16,14 @@ use std::path::{Path, PathBuf};
 
 use common::{load_family_in, print_line, GOLDEN_ROOT};
 
-/// The Phase 95 families, as of 95-07. A family added later must be named here too.
-const FAMILIES: [&str; 6] = [
+/// The Phase 95 families, as of 95-07, plus the shared-redist `redist_run` family (95.1-01). A family added
+/// later must be named here too.
+const FAMILIES: [&str; 7] = [
     "coverage",
     "launch_exe",
     "originals",
     "place",
+    "redist_run",
     "verdict",
     "walk",
 ];
