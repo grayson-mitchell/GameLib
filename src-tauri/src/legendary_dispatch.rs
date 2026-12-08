@@ -1234,7 +1234,9 @@ pub(crate) mod tests {
 
     /// A UI whose sidecar sink keeps every frame, so the real `ShellEngineUi::send_to_sidecar` path (not a headless context) is
     /// what a library write and the READY resend go through.
-    fn sidecar_recording_ui(seen: &Arc<Mutex<Vec<(String, Vec<Value>)>>>) -> Arc<dyn EngineUi> {
+    type SeenFrames = Arc<Mutex<Vec<(String, Vec<Value>)>>>;
+
+    fn sidecar_recording_ui(seen: &SeenFrames) -> Arc<dyn EngineUi> {
         struct NoEmit;
         impl gamelib_core::emitter::FrontendEmitter for NoEmit {
             fn emit(&self, _channel: &str, _args: Vec<Value>) {}

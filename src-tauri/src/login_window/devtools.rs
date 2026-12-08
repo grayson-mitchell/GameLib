@@ -479,9 +479,7 @@ mod tests {
         let host = std::env::consts::OS;
         if cfg!(target_os = "linux") {
             assert!(!should_auto_open_devtools(host));
-        } else if cfg!(target_os = "macos") {
-            assert!(should_auto_open_devtools(host));
-        } else if cfg!(target_os = "windows") {
+        } else if cfg!(any(target_os = "macos", target_os = "windows")) {
             assert!(should_auto_open_devtools(host));
         }
     }

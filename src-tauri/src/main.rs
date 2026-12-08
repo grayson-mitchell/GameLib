@@ -3924,7 +3924,7 @@ mod tests {
     }
 
     #[test]
-    fn the_keyring_available_arm_only_ever_READS_the_probe_account() {
+    fn the_keyring_available_arm_only_ever_reads_the_probe_account() {
         // Reads this file's own source, mirroring
         // `open_external_command_body_calls_the_scheme_check_before_opening` above. Bounded to
         // the arm's own body: without the bound, a match anywhere later in the file (including
