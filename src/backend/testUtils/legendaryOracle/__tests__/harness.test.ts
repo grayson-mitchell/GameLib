@@ -15,7 +15,8 @@ import {
   writeFileSync
 } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { join, relative, isAbsolute } from 'path'
+import { archSpecificBinary } from 'backend/utils'
 import LogWriter from 'backend/logger/targetWriter'
 import { LogPrefix } from 'backend/logger/constants'
 import {
@@ -273,6 +274,37 @@ describe('withLegendaryOracleProfile', () => {
       { seed: { 'user.json': '{}' } }
     )
     expect(existsSync(home)).toBe(false)
+  })
+
+  it('resolves the runner binary inside the profile, never the repo public/bin download', async () => {
+    const repoBin = join(
+      __dirname,
+      '..',
+      '..',
+      '..',
+      '..',
+      '..',
+      'public',
+      'bin'
+    )
+    const repoPublic = join(__dirname, '..', '..', '..', '..', '..', 'public')
+    let kept = ''
+    await withLegendaryOracleProfile((profile) => {
+      const bin = archSpecificBinary('legendary', profile.paths)
+      const rel = relative(profile.home, bin)
+      expect(rel.startsWith('..') || isAbsolute(rel)).toBe(false)
+      expect(relative(repoBin, bin).startsWith('..')).toBe(true)
+      expect(normalisePaths(profile, bin).startsWith('<BIN>/')).toBe(true)
+      // Every other entry of the real public/ stays reachable with the same content.
+      const manifest = join(profile.paths.publicDir, 'manifest.json')
+      expect(readFileSync(manifest, 'utf8')).toBe(
+        readFileSync(join(repoPublic, 'manifest.json'), 'utf8')
+      )
+      expect(existsSync(join(profile.paths.publicDir, 'locales'))).toBe(true)
+      kept = join(repoPublic, 'locales')
+    })
+    // Disposal removed the links, never their targets.
+    expect(existsSync(kept)).toBe(true)
   })
 
   it('a case gets a fresh profile every time', async () => {
