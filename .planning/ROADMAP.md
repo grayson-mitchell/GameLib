@@ -1836,7 +1836,7 @@ Plans:
   3. Per-game bridge bottle removal runs in Rust behind the removal guard (D-02) and never touches a sibling bottle or follows a link
   4. The TS shared-redist modules and their schedule rows are deleted
 
-**Plans:** 12/21 plans executed in 13 waves
+**Plans:** 13/21 plans executed in 13 waves
 
 Plans:
 **Wave 1**
@@ -1862,7 +1862,7 @@ Plans:
 - [x] 95.1-14-PLAN.md — `engine_bottle_remove_bridge` on the wire: engine op, channel, shell arms and pins, prefix parity
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 95.1-12-PLAN.md — The redist run body, happy path: download, entries, installers, marks, display window, restore, settle; Mono repair and engine hint (H1/H2)
+- [x] 95.1-12-PLAN.md — The redist run body, happy path: download, entries, installers, marks, display window, restore, settle; Mono repair and engine hint (H1/H2)
 - [ ] 95.1-15-PLAN.md — `removeBridgeBottle` shim; `removePerGameBridgeBottle` becomes a thin adapter; TS tests reduced; bottle_remove recorder retired
 
 **Wave 7** *(blocked on Wave 6 completion)*

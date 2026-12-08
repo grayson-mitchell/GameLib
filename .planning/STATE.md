@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.1"
 current_phase_name: Shared-redistributable runner and per-game bridge bottle removal in Rust
 status: executing
-stopped_at: Completed 95.1-14-PLAN.md
-last_updated: "2026-12-08T22:04:12.128Z"
+stopped_at: Completed 95.1-12-PLAN.md
+last_updated: "2026-12-08T22:19:40.579Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.1 execution started
-state_head: 05041a3883120ccb0634d0115a98b06f27dc78f8
+state_head: 8b47cc600469342e9a1e3f2865f14f28f3b92ba4
 progress:
   total_phases: 33
   completed_phases: 24
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 95.1 (Shared-redistributable runner and per-game bridge bottle removal in Rust) — EXECUTING
-Plan: 13 of 21
+Plan: 14 of 21
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 95.1 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
@@ -768,6 +768,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.1 P08 | n/a | 2 tasks | 4 files |
 | Phase 95.1 P09 | 15min | 2 tasks | 4 files |
 | Phase 95.1 P14 | 25min | 2 tasks | 11 files |
+| Phase 95.1 P12 | 90min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -1848,6 +1849,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.1]: 95.1-08: the redist_run replay unit is the recorded step, with state carried over from deferred steps; only 5 of 72 cases end before the download
 - [Phase 95.1]: 95.1-09: parseRedistInstallReply reads an aborted or any word outside the five as unsettled, explicitly (not offline)
 - [Phase 95.1]: 95.1-14: engine_bottle_remove_bridge reuses engineOpRequest (strict crate-side decode, no name or path member); engine bridge prefix pinned to bridge_facts by a shell test
+- [Phase 95.1]: 95.1-12: the end-of-pass display restore runs on a fresh cancel token unless the app is quitting, so a user cancel never leaves a bottle on the null driver; a quit leaves the ledger marker to the next launch
+- [Phase 95.1]: 95.1-12: an unported failure arm sets any_failed (and stop on a timeout) so a pass that did not install can never settle before 95.1-13 records it; download aborted maps to cancelled or unsettled, never offline
 
 ### Pending Todos
 
@@ -2300,8 +2303,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T22:03:56.116Z
-Stopped at: Completed 95.1-14-PLAN.md
+Last session: 2026-12-08T22:19:23.213Z
+Stopped at: Completed 95.1-12-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
