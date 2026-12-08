@@ -49,8 +49,8 @@ const SHIM_BYTES_BACKUP_CASES: [&str; 3] = [
 const DELTAS: [&str; 1] = ["originals--backup-existing-differing-backup-overwritten"];
 
 /// The step to hold a delta case's game folder to: the recording, except that a `.gamelib-orig` row keeps the
-/// bytes the SEED gave it. The recorded TypeScript overwrote an existing differing backup with the smaller
-/// target; the Rust keeps the backup (95-16 CR-01). Size and sha1 are computed here from `seed.config.tree`,
+/// bytes the SEED gave it. The recorded TypeScript overwrote an existing differing backup with the target; the
+/// Rust keeps the backup when the target is not a complete PE (95-16 CR-01, narrowed by WR-06). Size and sha1 are computed here from `seed.config.tree`,
 /// never typed.
 fn expected_step(case: &Case, step: &Step) -> Step {
     if !DELTAS.contains(&case.id.as_str()) {

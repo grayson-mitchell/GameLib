@@ -18,7 +18,7 @@
 //! Nothing here truncates a file in place (95-16, CR-01): a write is a same-directory temp, filled, synced
 //! and renamed over the target, so an interrupted write leaves the old file, not a prefix of the new one.
 //! An existing regular, non-shim `.gamelib-orig` is the only copy of a game's original and is kept when the
-//! target in hand is smaller than it or is not a complete PE ([`is_plausible_pe_file`]).
+//! target in hand is not a complete PE ([`is_plausible_pe_file`]); size is not a test (WR-06).
 //!
 //! The TypeScript read whole files to hash or compare them; here a file is streamed in chunks, so a file
 //! of any size is never held whole.
@@ -256,15 +256,17 @@ pub fn is_plausible_pe_file(path: &Path) -> bool {
 /// - a target that is already a GameLib shim has nothing to keep (`Ok`, nothing written);
 /// - a backup path that is a symlink or not a regular file is refused;
 /// - an existing regular, non-shim backup is the only copy of the original and is NOT replaced when the
-///   target is byte-identical to it (`Ok`, nothing written), or is smaller than it, or is not a complete PE
-///   (a truncated shim prefix from an interrupted placement reads as a game original): the backup is kept
-///   and the caller goes on to overwrite the bad target with the shim. A backup carrying shim bytes, or one
-///   that cannot be read, is replaced;
+///   target is byte-identical to it (`Ok`, nothing written), or is not a complete PE (a truncated copy reads
+///   as a game original): the backup is kept and the caller goes on to overwrite the bad target with the
+///   shim. A backup carrying shim bytes, or one that cannot be read, is replaced;
 /// - the target's parent, resolved through links, must sit inside the bottle ([`parent_is_within_bottle`]);
 /// - the shim check runs again just before the write, then [`write_file_atomically`] writes the backup.
 ///
-/// Kept-backup trade-off: a genuine Steam update that ships a smaller `steam_api` leaves the older original
-/// as the backup. That is chosen over losing the only original. Never panics.
+/// WR-06: size is deliberately not a test. A genuine Steam update can ship a smaller `steam_api` (a downgrade,
+/// a trimmed build, another SDK), and keeping the older, larger backup would make it the restore source and
+/// lose the new dll. The "smaller than the backup" clause caught a truncated shim prefix from an interrupted
+/// placement; since 95-16 the target is only replaced by `rename` of a completed temp, so that state no longer
+/// arises, and [`is_plausible_pe_file`] still catches a truncated PE through its section extents. Never panics.
 pub fn backup_original_before_overwrite(
     bottle_dir: &Path,
     target: &Path,
@@ -299,10 +301,9 @@ pub fn backup_original_before_overwrite(
             if is_byte_identical(target, &backup) {
                 return Ok(());
             }
-            let target_len = fs::metadata(target).map_or(0, |m| m.len());
-            if target_len < meta.len() || !is_plausible_pe_file(target) {
+            if !is_plausible_pe_file(target) {
                 log::warn!(
-                    "steambridge: kept the existing .gamelib-orig: the target is smaller or not a complete PE"
+                    "steambridge: kept the existing .gamelib-orig: the target is not a complete PE"
                 );
                 return Ok(());
             }
@@ -756,7 +757,7 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn an_existing_backup_is_kept_unless_the_target_is_a_complete_pe_at_least_as_large() {
+    fn an_existing_backup_is_kept_unless_the_target_is_a_complete_pe() {
         let (_dir, bottle, game) = bottle_fixture();
         let target = game.join("steam_api.dll");
         let backup = backup_path_for(&target);
@@ -772,6 +773,15 @@ mod tests {
         fs::write(&target, &other).expect("write");
         assert_eq!(backup_original_before_overwrite(&bottle, &target), Ok(()));
         assert!(fs::read(&backup).expect("read") == other);
+        // WR-06: a genuine Steam update that ships a SMALLER, complete PE is a new original too. It replaces
+        // the backup; the older, larger one must not become the restore source.
+        let mut smaller = pe[..0x400].to_vec();
+        smaller[0x188..0x18C].copy_from_slice(&0x200u32.to_le_bytes());
+        fs::write(&target, &smaller).expect("write");
+        assert!(is_plausible_pe_file(&target));
+        assert!(smaller.len() < fs::read(&backup).expect("read").len());
+        assert_eq!(backup_original_before_overwrite(&bottle, &target), Ok(()));
+        assert!(fs::read(&backup).expect("read") == smaller);
         // A backup carrying shim bytes is replaced, never kept.
         fs::write(&backup, b"MZ GameLibSteamBridgeShim/2 x86").expect("write");
         fs::write(&target, &pe[..0x300]).expect("write");
