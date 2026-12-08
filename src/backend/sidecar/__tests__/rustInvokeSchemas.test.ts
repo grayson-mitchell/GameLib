@@ -10,6 +10,7 @@ import { z } from 'zod'
 import { defined } from 'backend/testUtils/indexed'
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
+  RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_HUMBLE_ACTION_CLOSE,
   RUST_HUMBLE_ACTION_OPEN,
   RUST_HUMBLE_ACTION_POST,
@@ -183,7 +184,8 @@ describe('rustInvokeArgs', () => {
     // Phase 95 plan 10 (2026-12-08): 257 -> 258, steambridge_place_shim.
     // 95-21 (2026-12-08): 258 -> 257, steamlib_bridge_uninstalled retired with its uncalled shim (95-20); the crate op stays for the 95.3 Rust bridge uninstall.
     // 95.1-07 (2026-12-09): 257 -> 258, steambridge_redist_install.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(258)
+    // 95.1-14 (2026-12-09): 258 -> 259, engine_bottle_remove_bridge.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(259)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -1446,6 +1448,17 @@ describe('rustInvokeArgs', () => {
         ...RUST_STEAMBRIDGE_CHANNELS
       ])
     })
+  })
+
+  // 95.1-14: the bridge bottle removal takes the one request object, opaque here and decoded strictly by the engine
+  // (which has no bottle-name or path member). The tuple is arity-checked, nothing more.
+  it('engine_bottle_remove_bridge takes exactly one request object', () => {
+    const schema = rustInvokeArgs[RUST_ENGINE_BOTTLE_REMOVE_BRIDGE]
+    expect(
+      schema.safeParse([{ appId: '620', knownInstalls: [] }]).success
+    ).toBe(true)
+    expect(schema.safeParse([]).success).toBe(false)
+    expect(schema.safeParse([{ appId: '620' }, {}]).success).toBe(false)
   })
 
   it.each([...RUST_INVOKE_CHANNELS])(

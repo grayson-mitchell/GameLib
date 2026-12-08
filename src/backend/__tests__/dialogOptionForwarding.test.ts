@@ -374,12 +374,16 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
       'RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE',
       'RUST_STEAMBRIDGE_PLACE_SHIM'
     ]
+    // 95.1-14: a Steam game's per-game bridge bottle removal stops the wineserver, runs the capped cxbottle and deletes
+    // the bottle tree, so it outlasts the generic 60 s cap too.
+    const ENGINE = ['RUST_ENGINE_BOTTLE_REMOVE_BRIDGE']
     for (const channel of [
       ...KNOWNFIX,
       ...STEAMSVC,
       ...STEAMINSTALL,
       ...STEAMLAUNCH,
-      ...STEAMBRIDGE
+      ...STEAMBRIDGE,
+      ...ENGINE
     ]) {
       expect(members).not.toContain(channel)
     }
@@ -395,7 +399,8 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
         ...STEAMSVC,
         ...STEAMINSTALL,
         ...STEAMLAUNCH,
-        ...STEAMBRIDGE
+        ...STEAMBRIDGE,
+        ...ENGINE
       ])
     )
     expect(code).toMatch(/RUST_LONG_INVOKE_TIMEOUT_MS = 10 \* 60_000/)

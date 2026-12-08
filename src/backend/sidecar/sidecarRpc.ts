@@ -85,6 +85,7 @@ import {
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMINSTALL_DETECT_UPDATES,
+  RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
@@ -425,6 +426,10 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
  * it outlasts the generic 60 s cap; place_shim walks up to 512 PEs and writes. Rust bounds each step and holds the
  * `steambridge` shutdown registrant (95-18), and the ceiling only ends a lost reply. A TS timeout under 60 s used to
  * narrow to "no exe" and fail Play for a title that would have resolved.
+ *
+ * Phase 95.1 (95.1-14) adds `engine_bottle_remove_bridge`: a Steam game's per-game bridge bottle removal stops the
+ * wineserver, runs the capped `cxbottle --delete` and then deletes the bottle tree, which can be gigabytes. Rust bounds each
+ * step; the ceiling only ends a lost reply.
  */
 const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_KNOWNFIX_APPLY_REGISTRY,
@@ -440,7 +445,8 @@ const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
-  RUST_STEAMBRIDGE_PLACE_SHIM
+  RUST_STEAMBRIDGE_PLACE_SHIM,
+  RUST_ENGINE_BOTTLE_REMOVE_BRIDGE
 ]
 
 /** The ceiling for a [`LONG_RUST_CHANNELS`] channel. */

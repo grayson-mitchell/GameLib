@@ -481,7 +481,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     expect(matches.length).toBe(1)
   })
 
-  test('71-07 rust_dispatch.rs is a flat router: 258 one-line arms and no catch-all arm', () => {
+  test('71-07 rust_dispatch.rs is a flat router: 259 one-line arms and no catch-all arm', () => {
     const router = readTauriShellProductionFile('rust_dispatch.rs')
     // Phase 85 plan 16: 122 -> 123, store_read_only_notice.
     // Phase 86 plan 08: 123 -> 125, info_recent_add and info_recent_remove.
@@ -559,7 +559,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 95 plan 10 (2026-12-08): 257 -> 258, steambridge_place_shim.
     // 95-21 (2026-12-08): 258 -> 257, steamlib_bridge_uninstalled retired with its uncalled shim (95-20); the crate op stays for the 95.3 Rust bridge uninstall.
     // 95.1-07 (2026-12-09): 257 -> 258, steambridge_redist_install.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(258)
+    // 95.1-14 (2026-12-09): 258 -> 259, engine_bottle_remove_bridge.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(259)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1150,6 +1151,12 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 87 plan 70: the per-game bottle removal (`enginewine/bottles.ts` removeGameBottle shim). PROVEN:
       // `engine_dispatch::tests` drives the arm on a FakeHome context (removed, sibling intact).
       'engine_bottle_remove_per_game',
+      // 95.1-14: the Steam game's per-game bridge bottle removal (the `removePerGameBridgeBottle` shim lands in 95.1-15).
+      // PROVEN: `engine_dispatch::tests` drives the channel's resolution and the strict decode (an unknown member, a planted
+      // bottle name among them, answers the bad-args word) and pins the engine's bridge prefix to `bridge_facts`;
+      // `gamelib-engine`'s `golden_bridge_bottle_remove` replays the 26 recorded removals. NOT ATTEMPTED here: a live
+      // rustInvoke round trip (no TS caller until 95.1-15).
+      'engine_bottle_remove_bridge',
       // Phase 88 plan 12: the managers' known-fix launch overrides (`launchrust/knownFixes.ts` shim). PROVEN:
       // `knownfix_dispatch::tests` drives the arm's decode, not-ready and a seeded read.
       'knownfix_launch_overrides',
