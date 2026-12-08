@@ -24,10 +24,11 @@
 //!
 //! Secret hygiene (T-28-04): nothing logs a path, an app id or a symbol name.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Condvar, Mutex, OnceLock};
 
 use gamelib_steaminstall::bridge_facts::{
     bottle_dir, bridge_bottle_name_for, find_bridge_install_bottle, sanitize_bottle_name,
@@ -661,13 +662,58 @@ fn guard(ctx: &BridgeCtx, args: &PlaceArgs) -> Result<Guarded, Box<PlaceResult>>
     })
 }
 
+/// The bottles being placed into right now, and the condvar a waiting placement sleeps on (CR-01).
+static PLACING: OnceLock<(Mutex<HashSet<PathBuf>>, Condvar)> = OnceLock::new();
+
+/// CR-01, the concurrent route: the install follow-up and a launch can place for one title at once on
+/// separate threads, and two interleaved placements can each take the other's half-written file for the game
+/// original. One placement per bottle at a time: `acquire` waits while another holds the bottle and `Drop`
+/// frees it and wakes the waiters.
+///
+/// The key is the guarded bottle directory, and every bridge title has its own per-game bottle, so per bottle
+/// is per title: two titles never wait on each other. The wait has no timeout. A placement is bounded (the
+/// walks are capped at 512 PEs), so a waiter waits at most one placement. Poison-tolerant, as gamelib-core's
+/// shutdown registry is: a panic in a placement must not wedge every later one. Plan 95-18 adds the
+/// shutdown check that runs after the lock is taken.
+struct PlacementLock {
+    key: PathBuf,
+}
+
+impl PlacementLock {
+    fn acquire(key: &Path) -> Self {
+        let (held, freed) = PLACING.get_or_init(|| (Mutex::new(HashSet::new()), Condvar::new()));
+        let mut bottles = held.lock().unwrap_or_else(|e| e.into_inner());
+        while bottles.contains(key) {
+            bottles = freed.wait(bottles).unwrap_or_else(|e| e.into_inner());
+        }
+        bottles.insert(key.to_path_buf());
+        Self {
+            key: key.to_path_buf(),
+        }
+    }
+}
+
+impl Drop for PlacementLock {
+    fn drop(&mut self) {
+        if let Some((held, freed)) = PLACING.get() {
+            held.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&self.key);
+            freed.notify_all();
+        }
+    }
+}
+
 /// `placeShimForGame`: places the shim for `args.app_id`'s game exe (see the module docs), then stamps a
-/// non-error result with the DRM facts. Never panics; every refusal is a typed result.
+/// non-error result with the DRM facts. Never panics; every refusal is a typed result. The per-bottle
+/// placement lock is taken after the guards (they read nothing) and held to the end of the DRM stamp, so the
+/// shim check, the backup and the copy of one placement never interleave with another's (CR-01).
 pub fn place_shim(ctx: &BridgeCtx, args: &PlaceArgs) -> PlaceResult {
     let guarded = match guard(ctx, args) {
         Ok(guarded) => guarded,
         Err(refused) => return *refused,
     };
+    let _placing = PlacementLock::acquire(&guarded.bottle_dir);
     let mut result = place_inner(ctx, args, &guarded);
     if result.status != PlaceStatus::Error {
         result.stamp = Some(stamp_for(ctx, &guarded.bottle_dir, &guarded.exe));
