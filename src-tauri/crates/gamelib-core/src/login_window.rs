@@ -108,6 +108,56 @@ pub trait LoginWindow: Send + Sync {
     fn clear_storage(&self, origin: String, user_agent: String) -> LoginFuture<StorageClearReport>;
 }
 
+/// The login window a context holds until the shell installs its own (legendary's `LegendaryCtx` takes it
+/// in 91.1-09): every call resolves
+/// `Err(LoginWindowError("no-window"))`, the fixed word for "there is no window to do that".
+#[derive(Debug, Default, Clone, Copy)]
+pub struct NoLoginWindow;
+
+impl LoginWindow for NoLoginWindow {
+    fn open(&self, _url: String, _visible: bool, _user_agent: String) -> LoginFuture<String> {
+        Box::pin(async { Err(LoginWindowError("no-window")) })
+    }
+
+    fn cookies(
+        &self,
+        _label: String,
+        _host: String,
+        _names: Vec<String>,
+    ) -> LoginFuture<CookieRead> {
+        Box::pin(async { Err(LoginWindowError("no-window")) })
+    }
+
+    fn cookies_for_domain(
+        &self,
+        _label: String,
+        _domain: String,
+        _names: Vec<String>,
+    ) -> LoginFuture<CookieRead> {
+        Box::pin(async { Err(LoginWindowError("no-window")) })
+    }
+
+    fn take_events(&self, _label: String) -> LoginFuture<Vec<NavEvent>> {
+        Box::pin(async { Err(LoginWindowError("no-window")) })
+    }
+
+    fn close(&self, _label: String) -> LoginFuture<bool> {
+        Box::pin(async { Err(LoginWindowError("no-window")) })
+    }
+
+    fn clear_cookies(&self, _label: String, _domain: String) -> LoginFuture<u64> {
+        Box::pin(async { Err(LoginWindowError("no-window")) })
+    }
+
+    fn clear_storage(
+        &self,
+        _origin: String,
+        _user_agent: String,
+    ) -> LoginFuture<StorageClearReport> {
+        Box::pin(async { Err(LoginWindowError("no-window")) })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, Mutex};
