@@ -50,7 +50,7 @@ import type { WineInstallation } from 'common/types'
 
 const SLICE = 'game_settings'
 /** The count of cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */
-const CASE_FLOOR = 1
+const CASE_FLOOR = 28
 
 /** The fixtures root of the gamelib-engine crate: the harness defaults to the legendary crate's. */
 const REPO_ROOT = join(__dirname, '..', '..', '..', '..')
@@ -81,8 +81,8 @@ const WINE: WineInstallation = {
 interface SettingsCase {
   id: string
   platform: OraclePlatform
-  /** The installation `getDefaultWineBinary` answers; windows never asks. */
-  defaultWine: WineInstallation
+  /** The installation `getDefaultWineBinary` answers; windows never asks, so it is `null` there. */
+  defaultWine: WineInstallation | null
   /** `FLATPAK_ID` set: `isFlatpak` true. */
   flatpak?: boolean
   /** The `defaultSettings` of a stored `config.json`; absent: no global document. */
@@ -90,18 +90,142 @@ interface SettingsCase {
   /** The game's own settings under `<app>` in `GamesConfig/<app>.json`; absent: no game document. */
   gameDoc?: Json
   step: Step
-  /** After-set-setting only: the key and value handed to `GlobalConfig.setSetting`. */
+  /**
+   * The key and value handed to `GlobalConfig.setSetting` before the answers are read: on the same
+   * instance (`after-set-setting`) or over a new one built on the flushed file (`fresh-from-file`).
+   */
   setSetting?: { key: string; value: unknown }
 }
 
-const tracer: SettingsCase = {
-  id: 'game-settings--mac--no-documents',
-  platform: 'mac',
-  defaultWine: WINE,
-  step: 'fresh-from-file'
+const TOOLKIT: WineInstallation = {
+  bin: '/opt/oracle/toolkit/bin/wine64',
+  name: 'Game Porting Toolkit',
+  type: 'toolkit'
 }
 
-const CASES: SettingsCase[] = [tracer]
+const PROTON: WineInstallation = {
+  bin: '/opt/oracle/proton/proton',
+  name: 'Proton 9',
+  type: 'proton'
+}
+
+const PLATFORMS: readonly OraclePlatform[] = ['mac', 'linux', 'windows']
+
+/** The platform's default Wine: windows never asks for one. */
+const wineOf = (platform: OraclePlatform): WineInstallation | null =>
+  platform === 'windows' ? null : WINE
+
+/** The cases every platform runs; `what` names the behaviour in config.ts / game_config.ts they pin. */
+function commonCases(platform: OraclePlatform): SettingsCase[] {
+  const base = { platform, defaultWine: wineOf(platform) }
+  const id = (what: string) => `game-settings--${platform}--${what}`
+  return [
+    // No global and no game document: the global defaults, `disableUMU: false` (a new game).
+    { ...base, id: id('no-documents'), step: 'fresh-from-file' },
+    // Stored global keys merge over the factory defaults; a key the factory does not know is kept.
+    {
+      ...base,
+      id: id('stored-global-keys'),
+      globalDoc: {
+        language: 'fr',
+        enableEsync: false,
+        maxWorkers: 4,
+        showFps: true,
+        useGameMode: true,
+        launcherArgs: '-windowed',
+        customWinePaths: ['/opt/oracle/custom-wine'],
+        enviromentOptions: [{ key: 'DXVK_HUD', value: 'fps' }],
+        unknownOracleKey: 'kept'
+      },
+      step: 'fresh-from-file'
+    },
+    // The legacy `defaultWinePrefix` alone: back-filled into `defaultWinePrefixDir`.
+    {
+      ...base,
+      id: id('legacy-default-wine-prefix'),
+      globalDoc: { defaultWinePrefix: '/opt/oracle/legacy-prefix' },
+      step: 'fresh-from-file'
+    },
+    // A global `winePrefix` that starts with `~`: expanded, and '' on windows.
+    {
+      ...base,
+      id: id('global-wine-prefix-tilde'),
+      globalDoc: { winePrefix: '~/Games/Prefixes/global' },
+      step: 'fresh-from-file'
+    },
+    // A game document that exists but holds no settings: no `disableUMU` default.
+    {
+      ...base,
+      id: id('game-doc-present-empty'),
+      globalDoc: {},
+      gameDoc: {},
+      step: 'fresh-from-file'
+    },
+    // A game document overriding wine, prefix (with `~`), language, environment and target exe.
+    {
+      ...base,
+      id: id('game-overrides'),
+      globalDoc: { winePrefix: '/opt/oracle/global-prefix' },
+      gameDoc: {
+        wineVersion: PROTON,
+        winePrefix: '~/Games/Prefixes/game',
+        language: 'de',
+        enviromentOptions: [{ key: 'MANGOHUD', value: '1' }],
+        targetExe: 'Game.exe'
+      },
+      step: 'fresh-from-file'
+    },
+    // `setSetting` on the global config, read on the same instance (the TS in-memory cache) ...
+    {
+      ...base,
+      id: id('set-global--after-set-setting'),
+      globalDoc: { language: 'fr' },
+      setSetting: { key: 'winePrefix', value: '~/Games/Prefixes/set' },
+      step: 'after-set-setting'
+    },
+    // ... and read again over a new instance built on the flushed file.
+    {
+      ...base,
+      id: id('set-global--fresh-from-file'),
+      globalDoc: { language: 'fr' },
+      setSetting: { key: 'winePrefix', value: '~/Games/Prefixes/set' },
+      step: 'fresh-from-file'
+    }
+  ]
+}
+
+const CASES: SettingsCase[] = [
+  ...PLATFORMS.flatMap(commonCases),
+  // mac only: `wineCrossoverBottle` is carried from the global document.
+  {
+    id: 'game-settings--mac--crossover-bottle',
+    platform: 'mac',
+    defaultWine: WINE,
+    globalDoc: { wineCrossoverBottle: 'OracleBottle' },
+    step: 'fresh-from-file'
+  },
+  // A `toolkit` default wine: `advertiseAvxForRosetta` is true on mac only.
+  {
+    id: 'game-settings--mac--toolkit-default-wine',
+    platform: 'mac',
+    defaultWine: TOOLKIT,
+    step: 'fresh-from-file'
+  },
+  {
+    id: 'game-settings--linux--toolkit-default-wine',
+    platform: 'linux',
+    defaultWine: TOOLKIT,
+    step: 'fresh-from-file'
+  },
+  // linux under Flatpak: `checkForUpdatesOnStartup` and `useGameMode` follow `isFlatpak`.
+  {
+    id: 'game-settings--linux--flatpak',
+    platform: 'linux',
+    defaultWine: WINE,
+    flatpak: true,
+    step: 'fresh-from-file'
+  }
+]
 
 /** Both env keys the default Steam root reads are cleared, so a host value cannot reach a golden. */
 const ENV_KEYS = ['GAMELIB_STEAM_ROOT_DEFAULT', 'PROGRAMFILES(X86)'] as const
@@ -137,7 +261,12 @@ async function runCase(c: SettingsCase): Promise<Json> {
       (() => {
         const spy = jest
           .spyOn(compatibilityLayers, 'getDefaultWineBinary')
-          .mockImplementation(() => c.defaultWine)
+          .mockImplementation(() => {
+            if (!c.defaultWine) {
+              throw new Error(`${c.id}: the default wine was asked for`)
+            }
+            return c.defaultWine
+          })
         return () => spy.mockRestore()
       })(),
       (() => {
@@ -149,30 +278,39 @@ async function runCase(c: SettingsCase): Promise<Json> {
     return withInjected(restores, async () => {
       // Seed through a root the TypeScript uses; the case itself then runs over a new root.
       const seedRoot = createTestStoreRoot(paths.appFolder)
-      if (c.globalDoc) {
+      if (c.globalDoc !== undefined) {
         writeSettingsDoc(seedRoot, paths.configPath, {
           defaultSettings: c.globalDoc,
           version: currentGlobalConfigVersion
         })
       }
-      if (c.gameDoc) {
+      if (c.gameDoc !== undefined) {
         writeSettingsDoc(seedRoot, join(paths.gamesConfigPath, `${APP}.json`), {
           [APP]: c.gameDoc,
           version: currentGameConfigVersion,
           explicit: true
         })
       }
-      const root = createTestStoreRoot(paths.appFolder)
-      const globalConfig = createGlobalConfig({
-        requestRustInvoke: jest.fn(),
-        root,
-        paths
-      })
-      if (c.step === 'after-set-setting') {
-        if (!c.setSetting) throw new Error(`${c.id}: no setSetting given`)
+      const build = () => {
+        const root = createTestStoreRoot(paths.appFolder)
+        return {
+          root,
+          globalConfig: createGlobalConfig({
+            requestRustInvoke: jest.fn(),
+            root,
+            paths
+          })
+        }
+      }
+      let { root, globalConfig } = build()
+      if (c.setSetting) {
         globalConfig.setSetting(c.setSetting.key as never, c.setSetting.value, {
           configStore: noopConfigStore as never
         })
+        // A new instance over a new root: only what the flush put in the file survives.
+        if (c.step === 'fresh-from-file') ({ root, globalConfig } = build())
+      } else if (c.step === 'after-set-setting') {
+        throw new Error(`${c.id}: after-set-setting needs a setSetting`)
       }
       const gameConfigs = createGameConfigs({
         config: globalConfig,
