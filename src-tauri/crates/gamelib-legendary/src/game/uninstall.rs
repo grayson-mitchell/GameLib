@@ -9,6 +9,13 @@
 //! neither failed nor was aborted marks the title not installed in the library. The renderer is then told to refresh
 //! the library, whatever the run did. The result is the run's own.
 //!
+//! A title the library never loaded (its metadata file is not there, so there is no entry to mark) has the TS reject
+//! after the run: `installState(app, false)` sets a property of `undefined`, so legendary has removed the install and
+//! the renderer is never told to refresh (91.1-18, `golden/flows/deltas.json`,
+//! `legendary-uninstall-of-a-title-never-loaded-rejects-after-legendary-removed-it`). Rust treats such a title as
+//! already not installed: it drops it from the installed set, through the mirror-committing write, and carries on to
+//! the refresh.
+//!
 //! What the TS did after that mark stays in the TS caller until 91.1 (`golden/flows/deltas.json`,
 //! `uninstall-post-steps-run-in-ts`): removing the desktop and Start menu shortcuts and the Steam non-Steam entry.
 //! They act on TS-owned state, and the TS ran them before the refresh message.
@@ -32,10 +39,11 @@ use crate::command::LegendaryCommand;
 use crate::ctx::LegendaryCtx;
 use crate::disk::third_party;
 use crate::library;
+use crate::mirror::{self, Change};
 use crate::runner::{run_legendary, RunOptions};
 
 /// The fixed text of an uninstall the TS would have thrown out of: a metadata file it could not read, a third-party
-/// list with a `null` entry, a title that was never loaded into the library.
+/// list with a `null` entry.
 const FAILED: &str = "legendary_uninstall:failed";
 
 /// `sendFrontendMessage('refreshLibrary', 'legendary')`.
@@ -44,6 +52,17 @@ fn refresh_library(ctx: &LegendaryCtx) {
         .engine
         .emitter
         .emit("refreshLibrary", vec![json!("legendary")]);
+}
+
+/// A title the library never loaded, uninstalled: there is no entry to mark `is_installed: false`, so the installed
+/// set is all there is to change. The write goes through [`mirror::commit`], so the mirror feed hears of it.
+fn forget_installed(ctx: &LegendaryCtx, app_name: &str) {
+    let mut state = ctx.library();
+    let mut change = Change::default();
+    if state.installed_games.shift_remove(app_name).is_some() {
+        change.removed_installed.push(app_name.to_string());
+    }
+    mirror::commit(ctx, &mut state, change);
 }
 
 /// `LegendaryGame.uninstall`. `Err` is where the TS rejected (see [`FAILED`]) or a run that could not start (a fixed
@@ -84,7 +103,11 @@ pub async fn uninstall(
             &format!("Failed to uninstall {app_name}: {error}"),
         );
     } else if res.abort != Some(true) {
-        library::install_state(ctx, app_name, false).map_err(|_| FAILED.to_string())?;
+        // `install_state(.., false)` answers `Err` only for a title with no loaded entry: the TS rejected there, after
+        // legendary had removed the install; the title is already not installed, so it leaves the installed set.
+        if library::install_state(ctx, app_name, false).is_err() {
+            forget_installed(ctx, app_name);
+        }
     }
     refresh_library(ctx);
     Ok(res)

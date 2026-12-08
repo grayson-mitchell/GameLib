@@ -87,8 +87,12 @@ const REFUSED_ARG_CASES: [&str; 3] = [
 const UNLISTED_REMOVAL_CASE: &str =
     "flows--uninstall--third-party-app-not-listed-drops-the-last-entry";
 /// The uninstall of a title the library never loaded (its metadata file is not there): the TS ran legendary, which
-/// removed the install, and then rejected before it sent the refresh (recorded by 91.1-18 before the fix).
+/// removed the install, and then rejected before it sent the refresh (recorded by 91.1-18 before the fix). The Rust
+/// resolves it like a clean uninstall, `CLEAN_UNINSTALL_CASE`, with the title dropped from the installed set
+/// (`legendary-uninstall-of-a-title-never-loaded-rejects-after-legendary-removed-it`).
 const NEVER_LOADED_CASE: &str = "flows--uninstall--title-never-loaded";
+/// The same run, over a title the library had loaded: its answer and its refresh are the ones the fixed case expects.
+const CLEAN_UNINSTALL_CASE: &str = "flows--uninstall--capture-title";
 const TRACER: &str = "flows--repair--capture-title";
 
 // ---------------------------------------------------------------------------------------------------------
@@ -610,8 +614,10 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     // The result. Where the TS threw a validation error the op answers its fixed `<op>:bad-args`
     // (`legendary-thrown-validation-is-bad-args`); `forceUninstall` answers nothing, which is `null`.
     let refused_arg = REFUSED_ARG_CASES.contains(&id);
+    let never_loaded = id == NEVER_LOADED_CASE;
     // The state before the call: a refused sync leaves it as it was (the TS loaded the game's entry while it ran).
     let state_before = state_snapshot(&rig.ctx);
+    let rev_before = rig.ctx.library().rev;
     match (
         run_call(&rig, &call),
         calls[0].get("threw"),
@@ -628,11 +634,18 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
                 "{label}: the op ran with a word outside the sync options: {got}"
             ))
         }
-        // The TS rejected after the run (`installState` of a title that was never loaded); Rust copies it as `failed`.
-        (Outcome::Threw(error), Some(_), _) if id == NEVER_LOADED_CASE => {
-            check(error == format!("{}:failed", call.op()), || {
-                format!("{label}: the TS threw after the run, Rust answered {error:?}")
+        // `legendary-uninstall-of-a-title-never-loaded-rejects-after-legendary-removed-it`: the TS rejected after the
+        // run, the op answers the run's own result, the one a clean uninstall of the same run answers.
+        (Outcome::Result(got), Some(_), _) if never_loaded => {
+            let want = golden_of(CLEAN_UNINSTALL_CASE).to_value()["calls"][0]["result"].clone();
+            check(got == want, || {
+                format!("{label}: result {got}, a clean uninstall answers {want}")
             })?
+        }
+        (Outcome::Threw(error), Some(_), _) if never_loaded => {
+            return Err(format!(
+                "{label}: the TS threw after the run, the op still answers {error:?}"
+            ))
         }
         (Outcome::Threw(error), Some(_), _) => {
             check(error == format!("{}:bad-args", call.op()), || {
@@ -651,6 +664,13 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
                 format!("{label}: result {got}, golden {want}")
             })?
         }
+    }
+    // Dropping the never-loaded title from the installed set is a write the mirror feed hears of (`mirror::commit`).
+    if never_loaded {
+        let rev_after = rig.ctx.library().rev;
+        check(rev_after > rev_before, || {
+            format!("the installed set changed without a mirror commit (rev {rev_before} -> {rev_after})")
+        })?;
     }
     // The caller's `addShortcuts` of an import loads the game's info into the library (`import-post-steps-run-in-ts`).
     if matches!(call, Call::Import { .. }) {
@@ -702,7 +722,13 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     }
 
     // What the renderer was sent.
-    let want_frontend: Vec<Value> = top["frontend"].as_array().ok_or("no frontend")?.to_vec();
+    // The never-loaded title's refresh is the one a clean uninstall of the same run sends (the TS never sent it).
+    let clean = golden_of(CLEAN_UNINSTALL_CASE).to_value();
+    let frontend_of = if never_loaded { &clean } else { &top };
+    let want_frontend: Vec<Value> = frontend_of["frontend"]
+        .as_array()
+        .ok_or("no frontend")?
+        .to_vec();
     let got_frontend: Vec<Value> = rig
         .emitter
         .pushed()
@@ -774,6 +800,13 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     // The state, ordered: keys and number text count.
     let want_state = if refused_arg {
         state_before
+    } else if never_loaded {
+        // The recorded state holds the title in the installed set (the TS threw before it dropped it); the op drops it.
+        let mut state = expand_json(&rig, golden.get("state").ok_or("no state")?);
+        if let Json::Obj(fields) = &mut state {
+            fields.insert_js("installedGames", Json::Arr(Vec::new()));
+        }
+        state
     } else {
         expand_json(&rig, golden.get("state").ok_or("no state")?)
     };
@@ -1271,6 +1304,31 @@ fn a_planted_mismatch_in_the_uninstall_cases_fails_the_replay() {
         &["abortCalls"],
         Json::from(json!(["other"])),
         "the abort id",
+    );
+    // The never-loaded title resolves like a clean uninstall: its refresh and the installed set it leaves are compared,
+    // and a run that was never made would not be.
+    let never = golden_of(NEVER_LOADED_CASE);
+    replay_case(NEVER_LOADED_CASE, &never).unwrap_or_else(|e| panic!("{e}"));
+    refused(
+        NEVER_LOADED_CASE,
+        &never,
+        &["runnerCalls", "0", "commandParts", "2"],
+        text("--keep-files"),
+        "the argv",
+    );
+    refused(
+        NEVER_LOADED_CASE,
+        &never,
+        &["state", "library"],
+        Json::from(json!([["x", {}]])),
+        "the library entries",
+    );
+    refused(
+        NEVER_LOADED_CASE,
+        &never,
+        &["logs"],
+        Json::from(json!([])),
+        "the log lines",
     );
     // A third-party title runs nothing and rewrites the list; an app the list does not hold leaves it as it was.
     for id in [
@@ -1864,6 +1922,7 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
             "legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error",
             "legendary-sync-saves-arg-can-name-any-legendary-flag",
             "legendary-thrown-validation-is-bad-args",
+            "legendary-uninstall-of-a-title-never-loaded-rejects-after-legendary-removed-it",
             "third-party-add-duplicates-and-overwrites-a-corrupt-list",
             "third-party-remove-of-an-absent-app-drops-the-last-entry",
             "third-party-write-is-not-atomic",
@@ -1906,6 +1965,14 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
     assert!(
         removal.contains("uninstall--third-party-app-not-listed-drops-the-last-entry"),
         "the delta does not name the flows case"
+    );
+    let never = deltas
+        .get("legendary-uninstall-of-a-title-never-loaded-rejects-after-legendary-removed-it")
+        .and_then(Json::as_str)
+        .unwrap();
+    assert!(
+        never.contains(NEVER_LOADED_CASE) && never.contains(CLEAN_UNINSTALL_CASE),
+        "the delta does not name the cases"
     );
     assert_eq!(expected_log("Importing x."), "Importing x.");
 }

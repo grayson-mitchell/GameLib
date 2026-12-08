@@ -1236,6 +1236,20 @@ const DELTAS: Record<string, string> = {
     "replay as that refusal: the golden's runner call is not compared (nothing ran) and neither is its answer; its " +
     'frontend messages and logs are, as recorded (both empty), and its state is compared with the state before the call, ' +
     "because the TS loaded the game's entry into the library while it ran and a refused sync loads nothing.",
+  'legendary-uninstall-of-a-title-never-loaded-rejects-after-legendary-removed-it':
+    'The TS `uninstall` ran `legendary uninstall <app> -y` and then called `installState(app, false)`, which ' +
+    'sets properties of the library entry; for a title the library never loaded (here an installed title with ' +
+    'no metadata file, so `getGameInfo()` found no entry and logged its two lines) that entry is `undefined`, ' +
+    'the assignment threw `TypeError: Cannot set properties of undefined (setting `is_installed`)`, and ' +
+    '`uninstall` rejected after legendary had already removed the install and before it sent ' +
+    '`refreshLibrary`. The Rust `legendary_uninstall` op treats a title with no loaded entry as already not ' +
+    'installed: it drops the title from the installed set (through the mirror-committing write, so the mirror ' +
+    'feed hears of it) and carries on to the refresh, and answers the run own result. ' +
+    '`flows--uninstall--title-never-loaded` (recorded from the TS by 91.1-18) therefore replays as a resolved ' +
+    'call whose result and `refreshLibrary` message are the ones of `flows--uninstall--capture-title` (the ' +
+    'same run), whose state is the recorded one with the installed set emptied, and whose runner call and log ' +
+    'lines are compared as recorded. Todo: ' +
+    'legendary-uninstall-of-a-title-never-loaded-rejects-after-legendary-removed-it (91.1-18).',
   'legendary-thrown-validation-is-bad-args':
     "Where the TS threw a zod validation error (`Path.parse` of a `syncSaves` path that is not absolute; the golden's " +
     '`threw` is the issue list as JSON) the Rust op answers its fixed `<op>:bad-args` before anything runs, and the ' +

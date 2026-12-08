@@ -10,6 +10,8 @@ files:
 severity: minor
 platform: any
 ready: code
+status: "RESOLVED 2026-12-09 by 91.1-18: golden-first case `flows--uninstall--title-never-loaded` records the TS rejection; `game/uninstall.rs` drops a title with no loaded entry from the installed set (mirror-committing write) and carries on to the refresh. Named delta: `legendary-uninstall-of-a-title-never-loaded-rejects-after-legendary-removed-it` in golden/flows/deltas.json."
+resolves_phase: "91.1"
 ---
 
 ## Problem
