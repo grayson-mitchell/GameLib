@@ -8,7 +8,7 @@ files:
 severity: minor
 platform: any
 ready: code
-status: "RESOLVED 2026-12-09 by 91.1-19: `library::get_install_info` runs `legendary info` once for an answer with no manifest and answers `Failed to parse install info for <app> with: Error: Install info for <app> does not include manifest data.`, with no retry and no per-level wrapping; the `retries` option is gone (5 callers). The todo Solution said to keep the count; the 91.1-19 plan and its threat T-91.1-60 said once, and the plan was followed. Named delta: `info-runs-four-times-for-a-manifest-less-answer` in golden/library_runner/deltas.json (it covers the retries-then-throws case and the retry-then-a-manifest-succeeds case)."
+status: "RESOLVED 2026-12-09 by 91.1-19, corrected by 91.1-20: `library::get_install_info` keeps the count (the initial run and three retries, four `legendary info` runs for an answer with no manifest, as recorded) and words the error once: `Failed to parse install info for <app> with: Error: Install info for <app> does not include manifest data after 3 retries.`, no longer wrapped at every level. The retries are a loop, not a recursion. 91.1-19 first made it one run (following its plan and threat T-91.1-60 over this Solution); the orchestrator reversed that, and the retry-then-a-manifest-succeeds case replays as recorded again. Named delta: `info-runs-four-times-for-a-manifest-less-answer` in golden/library_runner/deltas.json, now the error wording of the retries-then-throws case only."
 resolves_phase: "91.1"
 ---
 

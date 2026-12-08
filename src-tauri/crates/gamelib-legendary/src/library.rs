@@ -850,19 +850,30 @@ const LEAF_UNEXPECTED_SHAPE: &str = "unexpected-shape";
 const LEAF_STORE_UNAVAILABLE: &str = "store-unavailable";
 
 /// `Failed to parse install info for <app> with: <inner>`: every exception inside `getInstallInfo`'s `try` ends up
-/// in this one wrapper, including the ones a retry threw.
+/// in this one wrapper.
 fn install_info_failure(app_name: &str, inner: &str) -> String {
     format!("Failed to parse install info for {app_name} with: {inner}")
 }
 
+/// How many times `legendary info` is asked again for an answer with no manifest: the initial run and three retries,
+/// four runs in all, as the TS recorded (`retries` undefined counted down 3, 2, 1).
+const INFO_RETRIES: u32 = 3;
+
+/// What one pass of `getInstallInfo` came to: an answer (or the error that ends the call), or an answer with no manifest
+/// that the caller may ask for again.
+enum InfoPass {
+    Done(Result<Json, String>),
+    NoManifest,
+}
+
 /// `getInstallInfo(appName, installPlatform)`: the cached install info when it has a manifest, else the answer of
 /// `legendary info <app> --json --platform <platform>` (with `--offline` when Epic is offline), cached when it has a
-/// manifest. An answer with no manifest is an error after that one run (91.1-19, `golden/library_runner/deltas.json`
-/// `info-runs-four-times-for-a-manifest-less-answer`): the TS asked up to three more times, four runs in all, and wrapped
-/// the error of the level below at every level.
+/// manifest and asked again, up to three more times, when it has none.
 ///
-/// `Err` is `Failed to parse install info for <app> with: ...`. A run that could not even start (an argument or binary
-/// the TS threw on, outside its `try`) is the run error's fixed text.
+/// `Err` is `Failed to parse install info for <app> with: ...`, worded once. The TS wrapped the error of the level
+/// below at every retry level (`golden/library_runner/deltas.json` `info-runs-four-times-for-a-manifest-less-answer`); here
+/// the retries are a loop, so the error that ends the call is the one run's own. A run that could not even start (an
+/// argument or binary the TS threw on, outside its `try`) is the run error's fixed text.
 pub fn get_install_info<'a>(
     ctx: &'a LegendaryCtx,
     host: &'a RunnerHost,
@@ -870,54 +881,89 @@ pub fn get_install_info<'a>(
     install_platform: &'a str,
 ) -> SeamFuture<'a, Result<Json, String>> {
     Box::pin(async move {
-        // `cache && cache.manifest`
-        if let Some(cache) = stores::get_install_info(ctx, app_name) {
-            if is_truthy(opt_member(Some(&cache), "manifest")) {
-                ctx.log(Level::Debug, "Using cached install info");
-                return Ok(cache);
+        let mut retries_left = INFO_RETRIES;
+        loop {
+            match install_info_pass(ctx, host, app_name, install_platform).await {
+                InfoPass::Done(answer) => return answer,
+                InfoPass::NoManifest if retries_left > 0 => {
+                    retries_left -= 1;
+                    ctx.log_as(
+                        Prefix::General,
+                        Level::Warning,
+                        &format!(
+                            "Install info for {app_name} does not include manifest data. Retrying."
+                        ),
+                    );
+                }
+                InfoPass::NoManifest => {
+                    return Err(install_info_failure(
+                        app_name,
+                        &format!(
+                            "Error: Install info for {app_name} does not include manifest data after {INFO_RETRIES} retries."
+                        ),
+                    ));
+                }
             }
         }
-
-        ctx.log(Level::Info, "Getting more details with 'legendary info'");
-        let mut command = LegendaryCommand::info(app_name)
-            .flag("--json")
-            .text("--platform", install_platform);
-        if ctx.epic().offline().await {
-            command = command.flag("--offline");
-        }
-        let options = RunOptions {
-            abort_id: Some(app_name.to_string()),
-            ..RunOptions::default()
-        };
-        let res = run_legendary(ctx, &command, options, host, Arc::new(NullSink))
-            .await
-            .map_err(|e| e.text().to_string())?;
-
-        if let Some(error) = &res.error {
-            ctx.log(
-                Level::Error,
-                &format!("Failed to get more details: {error}"),
-            );
-        }
-        let Ok(info) = gamelib_store::json::parse(res.stdout.as_bytes()) else {
-            return Err(install_info_failure(app_name, LEAF_INVALID_JSON));
-        };
-        // `info.manifest`: a property read of `null` throws, any other value reads it as `undefined` or a value.
-        let manifest = match &info {
-            Json::Null => return Err(install_info_failure(app_name, LEAF_UNEXPECTED_SHAPE)),
-            other => is_truthy(opt_member(Some(other), "manifest")),
-        };
-        if manifest {
-            return match stores::set_install_info(ctx, app_name, info.clone()) {
-                Ok(()) => Ok(info),
-                Err(_) => Err(install_info_failure(app_name, LEAF_STORE_UNAVAILABLE)),
-            };
-        }
-        Err(install_info_failure(
-            app_name,
-            &format!("Error: Install info for {app_name} does not include manifest data."),
-        ))
     })
+}
+
+/// One pass of `getInstallInfo`: the cache check, then one `legendary info` run.
+async fn install_info_pass(
+    ctx: &LegendaryCtx,
+    host: &RunnerHost,
+    app_name: &str,
+    install_platform: &str,
+) -> InfoPass {
+    // `cache && cache.manifest`
+    if let Some(cache) = stores::get_install_info(ctx, app_name) {
+        if is_truthy(opt_member(Some(&cache), "manifest")) {
+            ctx.log(Level::Debug, "Using cached install info");
+            return InfoPass::Done(Ok(cache));
+        }
+    }
+
+    ctx.log(Level::Info, "Getting more details with 'legendary info'");
+    let mut command = LegendaryCommand::info(app_name)
+        .flag("--json")
+        .text("--platform", install_platform);
+    if ctx.epic().offline().await {
+        command = command.flag("--offline");
+    }
+    let options = RunOptions {
+        abort_id: Some(app_name.to_string()),
+        ..RunOptions::default()
+    };
+    let res = match run_legendary(ctx, &command, options, host, Arc::new(NullSink)).await {
+        Ok(res) => res,
+        Err(e) => return InfoPass::Done(Err(e.text().to_string())),
+    };
+
+    if let Some(error) = &res.error {
+        ctx.log(
+            Level::Error,
+            &format!("Failed to get more details: {error}"),
+        );
+    }
+    let Ok(info) = gamelib_store::json::parse(res.stdout.as_bytes()) else {
+        return InfoPass::Done(Err(install_info_failure(app_name, LEAF_INVALID_JSON)));
+    };
+    // `info.manifest`: a property read of `null` throws, any other value reads it as `undefined` or a value.
+    let manifest = match &info {
+        Json::Null => {
+            return InfoPass::Done(Err(install_info_failure(app_name, LEAF_UNEXPECTED_SHAPE)));
+        }
+        other => is_truthy(opt_member(Some(other), "manifest")),
+    };
+    if !manifest {
+        return InfoPass::NoManifest;
+    }
+    InfoPass::Done(
+        match stores::set_install_info(ctx, app_name, info.clone()) {
+            Ok(()) => Ok(info),
+            Err(_) => Err(install_info_failure(app_name, LEAF_STORE_UNAVAILABLE)),
+        },
+    )
 }
 
 /// `refreshLegendary`: `legendary list --third-party` (abort id `legendary-refresh`). Skipped, with a warning, when Epic is offline.
