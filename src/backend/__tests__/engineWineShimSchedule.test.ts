@@ -172,14 +172,14 @@ const LAUNCH_PREPARE_SHIM_IMPORTERS: readonly string[] = [
 ]
 /**
  * Every non-test importer of `launchrust/launchUtils.ts` (the check is per file, so every row of that file lists them all):
- * the three sidecar flow registrations that answer the Epic status or gate on it, the legendary library and the download
+ * the two sidecar flow registrations that gate on the Epic status (`getEpicGamesStatus` is a native `legendary` channel since
+ * 91.1-20, so `runnerAuthFlowRegistration.ts` no longer imports it), the legendary library and the download
  * manager's install and update gates, and the `checkWineBeforeLaunch` adapter (88.1-16).
  */
 const LAUNCH_UTILS_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/downloadmanager/utils.ts',
   'src/backend/launchAdapters.ts',
   'src/backend/sidecar/installFlowRegistration.ts',
-  'src/backend/sidecar/runnerAuthFlowRegistration.ts',
   'src/backend/sidecar/runnerMiscFlowRegistration.ts',
   'src/backend/storeManagers/legendary/library.ts'
 ]

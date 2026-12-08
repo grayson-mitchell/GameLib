@@ -4,9 +4,6 @@ use std::time::Instant;
 
 // ---- Shell state ----
 
-/// One in-flight invoke: its channel name and the one-shot sender the reader thread fulfils.
-pub(crate) type PendingInvoke = (String, Sender<Result<Value, String>>);
-
 /// Shared handle to the sidecar: its stdin, the pending-invoke correlation table, and an
 /// id counter. Wrapped in an Arc and `manage`d so the four commands can reach it.
 pub(crate) struct SidecarState {
@@ -14,7 +11,9 @@ pub(crate) struct SidecarState {
     /// id -> (channel, one-shot sender the reader thread fulfils when the matching response
     /// arrives). The channel name is retained alongside the sender so an abandoned id can still
     /// be ATTRIBUTED after the fact — see `abandoned` below and F-9 (quick task `260905-omc`).
-    pub(crate) pending: Mutex<HashMap<String, PendingInvoke>>,
+    // The inline tuple is what `abandonedInvokeAttribution.test.ts` pins; an alias would hide it.
+    #[allow(clippy::type_complexity)]
+    pub(crate) pending: Mutex<HashMap<String, (String, Sender<Result<Value, String>>)>>,
     /// Recently abandoned invokes: `id -> channel`, for ids whose pending entry was removed by a
     /// timeout or a sidecar disconnect. Bounded at `ABANDONED_IDS_CAP`, oldest-dropped.
     ///

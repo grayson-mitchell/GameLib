@@ -32,7 +32,7 @@ const MODULES: ModuleSpec[] = [
   {
     name: 'runnerAuth',
     path: join(__dirname, '../runnerAuthFlowRegistration.ts'),
-    expectedCount: 10
+    expectedCount: 7
   },
   // Phase 87 Plan 36 (D-23): the `wineTools` module (`wineToolsFlowRegistration.ts`) is deleted: its last channel,
   // `runWineCommand`, is a scheduled resolver (`engineWineResolvers.ts`), like every channel of the wine tools cluster.
@@ -176,8 +176,10 @@ describe('invoke-return-value sweep anti-rot gate (F-34.5-G6-08 / U-34.5-15)', (
   // scheduled resolver).
   // Phase 94 Plan 22: 26 -> 21, the `shortcuts` module spec above is gone (its five remaining channels are
   // scheduled resolvers).
-  it('extracts exactly 21 channels total', () => {
-    expect(allChannels).toHaveLength(21)
+  // Phase 91.1 Plan 20 (D-22): 21 -> 18, `isLoggedIn`, `getUserInfo` and `getEpicGamesStatus` are native `legendary` channels
+  // (the `runnerAuth` spec above, 10 -> 7).
+  it('extracts exactly 18 channels total', () => {
+    expect(allChannels).toHaveLength(18)
   })
 
   it.each(MODULES)('$name has exactly $expectedCount channels', (spec) => {

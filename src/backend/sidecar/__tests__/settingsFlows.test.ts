@@ -628,7 +628,10 @@ describe('sidecar settings generic reads (Phase 31 Plan 01)', () => {
   // place (following the `readConfig` precedent immediately above) to prove
   // the OPPOSITE of what it originally proved: the channel now routes through
   // the real function, not the unported marker.
-  it('getUserInfo routes through the REAL LegendaryUser.getUserInfo(), not the unported marker (Phase 34.5 Plan 06)', async () => {
+  //
+  // NOTE (Phase 91.1 Plan 20, D-22): `getUserInfo` is a native `legendary` channel, answered by the shell, so the sidecar
+  // registers no handler for it again and an invoke here is the unported-channel answer.
+  it('getUserInfo is not registered by the sidecar: the shell answers it natively (Phase 91.1 Plan 20)', async () => {
     const { input, frames } = boot()
     writeInvoke(input, 'user-info-1', 'getUserInfo', [])
     await flush()
@@ -636,14 +639,10 @@ describe('sidecar settings generic reads (Phase 31 Plan 01)', () => {
     const userInfoResponse = frames.find(
       (frame) => frame.id === 'user-info-1'
     ) as { ok: boolean; error?: string; result?: unknown } | undefined
-    expect(userInfoResponse?.ok).toBe(true)
-    expect(userInfoResponse?.error).toBeUndefined()
-    // No legendary user.json exists under this suite's disposable homedir
-    // (jest.setupContainment.ts / this file's own os mock), so the real
-    // LegendaryUser.isLoggedIn() is false and getUserInfo() resolves
-    // undefined — proving the REAL function ran, without fixturing legendary
-    // CLI state this suite has no reason to own.
-    expect(userInfoResponse?.result).toBeUndefined()
+    expect(userInfoResponse?.ok).toBe(false)
+    expect(String(userInfoResponse?.error ?? '')).toContain(
+      UNPORTED_CHANNEL_MARKER
+    )
 
     writeInvoke(input, 'health-after-generic-reads', 'health', [])
     await flush()
