@@ -36,7 +36,6 @@ import {
   RUST_STEAMLIB_BRIDGE_FAILED,
   RUST_STEAMLIB_BRIDGE_INSTALLED,
   RUST_STEAMLIB_BRIDGE_RUNNING,
-  RUST_STEAMLIB_BRIDGE_UNINSTALLED,
   RUST_STEAMLIB_CHANNELS,
   RUST_STEAMLIB_INSTALL_CLEAR,
   RUST_STEAMLIB_INSTALL_SET,
@@ -181,7 +180,8 @@ describe('rustInvokeArgs', () => {
     // Phase 91 plan 19 (merged 2026-12-08): 254 -> 256, legendary_install and legendary_update.
     // Phase 95 plan 01 (2026-12-08): 256 -> 257, steambridge_resolve_launch_exe.
     // Phase 95 plan 10 (2026-12-08): 257 -> 258, steambridge_place_shim.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(258)
+    // 95-21 (2026-12-08): 258 -> 257, steamlib_bridge_uninstalled retired with its uncalled shim (95-20); the crate op stays for the 95.3 Rust bridge uninstall.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(257)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -597,10 +597,6 @@ describe('rustInvokeArgs', () => {
           [{ ...app }],
           [{ ...app, op: 'set', extra: 1 }]
         ]
-      },
-      [RUST_STEAMLIB_BRIDGE_UNINSTALLED]: {
-        ok: [app],
-        bad: [[{ appId: '1234567890123' }], [{ ...app, extra: 1 }]]
       },
       [RUST_STEAMLIB_INSTALL_CLEAR]: {
         ok: [app],

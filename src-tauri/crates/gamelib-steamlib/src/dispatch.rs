@@ -46,7 +46,7 @@ pub const OPS: &[&str] = &[
     "steamlib_bridge_failed",
     "steamlib_bridge_installed",
     "steamlib_bridge_running",
-    "steamlib_bridge_uninstalled",
+    "steamlib_bridge_uninstalled", // retired as a rustInvoke channel (95-21), kept for in-process callers: see RETIRED_OPS in steamLibChannelParity.test.ts
     "steamlib_install_clear",
     "steamlib_install_set",
     "steamlib_mac_arch",

@@ -43,9 +43,13 @@ const OPS = extractOps(dispatchRs)
  * - `steamlib_resume`, `steamlib_update_needs_pics`, `steamlib_update_observe` and `steamlib_update_set_estimate`
  *   (90.2-26, the 90.1 deferred sweep): their TS shims were deleted in 90.1-26, and `gamelib-steaminstall` reaches each
  *   op on the owner in process (`install.rs`, `cancel_delete.rs`, `queue_head.rs`, `resume.rs`, `update.rs`).
+ * - `steamlib_bridge_uninstalled` (95-21, G-95-3): 95-20 deleted its only TS caller (the shared-bottle uninstall branch's
+ *   `markBridgeGameUninstalled`), so the channel retires; the crate op and the owner's `bridge_uninstalled` stay for the
+ *   95.3 Rust bridge uninstall, which reaches them in process.
  */
 const RETIRED_OPS = [
   'steamlib_apply_refresh',
+  'steamlib_bridge_uninstalled',
   'steamlib_resume',
   'steamlib_update_needs_pics',
   'steamlib_update_observe',
@@ -60,6 +64,7 @@ describe('steamlib channel parity (plan 89-12)', () => {
     expect(OPS).toHaveLength(18)
     expect(RETIRED_OPS).toEqual([
       'steamlib_apply_refresh',
+      'steamlib_bridge_uninstalled',
       'steamlib_resume',
       'steamlib_update_needs_pics',
       'steamlib_update_observe',

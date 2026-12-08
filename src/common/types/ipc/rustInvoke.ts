@@ -64,7 +64,6 @@ import {
   RUST_STEAMLIB_BRIDGE_FAILED,
   RUST_STEAMLIB_BRIDGE_RUNNING,
   RUST_STEAMLIB_BRIDGE_INSTALLED,
-  RUST_STEAMLIB_BRIDGE_UNINSTALLED,
   RUST_STEAMLIB_INSTALL_CLEAR,
   RUST_STEAMLIB_MAC_ARCH,
   RUST_STEAMLIB_RECONCILE,
@@ -900,7 +899,6 @@ export const rustInvokeArgs = {
       .object({ appId: steamlibAppId, installPath: steamlibText(65536) })
       .strict()
   ]),
-  [RUST_STEAMLIB_BRIDGE_UNINSTALLED]: steamlibAppArg,
   [RUST_STEAMLIB_INSTALL_CLEAR]: steamlibAppArg,
   [RUST_STEAMLIB_INSTALL_SET]: z.tuple([
     z

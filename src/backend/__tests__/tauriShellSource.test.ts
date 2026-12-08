@@ -557,7 +557,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 91 plan 19 (merged 2026-12-08): 254 -> 256, legendary_install and legendary_update.
     // Phase 95 plan 01 (2026-12-08): 256 -> 257, steambridge_resolve_launch_exe.
     // Phase 95 plan 10 (2026-12-08): 257 -> 258, steambridge_place_shim.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(258)
+    // 95-21 (2026-12-08): 258 -> 257, steamlib_bridge_uninstalled retired with its uncalled shim (95-20); the crate op stays for the 95.3 Rust bridge uninstall.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(257)
     expect(router).not.toContain('_ =>')
   })
 
@@ -898,7 +899,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 90.2 plan 07 (ruling 5): the bridge TS writes the union of its launch tables to the owner. PROVEN: the
       // crate's `tests/bridge_running.rs` and `steamlib_dispatch::tests` drive the op and the EOF clear.
       'steamlib_bridge_running',
-      'steamlib_bridge_uninstalled',
       'steamlib_install_clear',
       'steamlib_mac_arch',
       'steamlib_reconcile',
@@ -909,7 +909,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 90.2 plan 26 (2026-12-05): steamlib_resume, steamlib_update_needs_pics, steamlib_update_observe and
       // steamlib_update_set_estimate are retired as channels (the 90.1 deferred sweep). `steamLibChannelParity.test.ts`
       // pins that no constant, allowlist entry or arm remains; the crate ops stay for gamelib-steaminstall's in-process
-      // callers.
+      // callers. 95-21 (2026-12-08) retires steamlib_bridge_uninstalled the same way (its only TS caller went in 95-20).
       // Phase 90 plan 14: the Steam services channels. PROVEN: `steamsvc_dispatch::tests` drives each arm's decode, not-ready and answer
       // over fake ports; `gamelib-steamsvc`'s own goldens replay the crate.
       'steamsvc_probe_credential',
