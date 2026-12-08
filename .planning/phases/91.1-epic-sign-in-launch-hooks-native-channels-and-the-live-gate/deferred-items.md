@@ -26,3 +26,14 @@ Nothing outstanding. The entries 91.1-05, 91.1-09 and 91.1-12 recorded (the two 
 
 - The two shell-bin reds the dispatch note named (`steamlaunch_dispatch_delete_route_...` and `steamsvc_dispatch::...a_download_that_dies_mid_body...`)
   were left alone, as told.
+
+## 91.1-18 (found 2026-12-09, not caused by it)
+
+- `gamelib-legendary` `tests/golden_library.rs::every_golden_library_case_replays` and
+  `a_planted_mismatch_in_the_mac_arch_cases_fails_the_replay` fail intermittently on
+  `library--applymacarch--cached-and-stored`: "the library store moved by 3 revisions, the golden has 2 writes of 1"
+  (`golden_library.rs`, the `per_write * writes.len()` check). It failed 1 of 4 and then 5 of 6 solo runs on a loaded machine
+  (`syspolicyd` at 100% CPU, load average ~3), and 0 of 3 in a crate-wide run. The case runs `Action::Init`, so a boot-time
+  mac-arch sweep write races the two `applyLegendaryMacArch` calls. 91.1-18 touches no mac-arch or library-store code (its
+  `golden_library.rs` edits are the third-party file facet only). Owner: whoever next touches the init/sweep write path
+  (91.1-15 / 91.1-17 added the bounded boot init); likely a missing wait for the sweep to finish before the replay counts revisions.
