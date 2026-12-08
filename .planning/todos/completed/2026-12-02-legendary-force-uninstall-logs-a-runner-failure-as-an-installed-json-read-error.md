@@ -9,6 +9,8 @@ files:
 severity: minor
 platform: any
 ready: code
+status: "RESOLVED 2026-12-08 by 91.1-16: force_uninstall reads the run's result, logs `Failed to remove <app> from installed.json: <error>` for a failed run and sends the refresh only for a run that worked; the start failure keeps its own line. Named delta: `legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error` in golden/flows/deltas.json."
+resolves_phase: "91.1"
 ---
 
 ## Problem

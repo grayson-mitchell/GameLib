@@ -16,8 +16,10 @@
 //!   the TS caller makes (`shortcuts_remove`, `shortcuts_steam_remove`, `shortcuts_add`); the import's
 //!   `addShortcuts` also loads the game's info into the library, so the replay loads it after the call, as the caller
 //!   will;
-//! - `legendary-run-failure-is-a-start-failure`: the Rust runner never rejects after it ran, so the one case the TS
-//!   rejected after the run (`forceUninstall`) is replayed as a run that cannot start;
+//! - `legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error`: the Rust runner never rejects
+//!   after it ran, so the one case the TS rejected after the run (`forceUninstall`) is replayed as a run that exited 1,
+//!   whose line is `Failed to remove <app> from installed.json: Process exited with code 1` (and no refresh, as
+//!   recorded); a run that cannot start keeps its own line, pinned by a test of its own;
 //! - `legendary-thrown-validation-is-bad-args`: where the TS threw a zod error for a path that is not absolute, the op
 //!   answers its fixed `<op>:bad-args`, before anything runs.
 //!
@@ -280,9 +282,23 @@ fn build_rig(
     }
 }
 
+/// A legendary run that exits 1 with nothing printed.
+fn failing_run_step() -> RunnerScriptStep {
+    RunnerScriptStep::for_subcommand("uninstall", "inline").with_inline(Transcript {
+        case_id: "force-uninstall-exits-1".to_string(),
+        chunks: Vec::new(),
+        meta: json!({ "source": "synthetic", "exit": { "code": 1 } }),
+    })
+}
+
 /// A `golden/flows` case's rig. An abort lands while the run is delivering: the first piece is out, then the run
 /// waits to be ended (`hold_first_piece`).
 fn rig(top: &Value, hold_first_piece: bool) -> Rig {
+    rig_over(top, hold_first_piece, true)
+}
+
+/// [`rig`], with or without the alternative legendary binary the crate resolves: without it a run cannot start.
+fn rig_over(top: &Value, hold_first_piece: bool, with_binary: bool) -> Rig {
     let input = &top["input"];
     let mut script: Vec<RunnerScriptStep> = input["runnerScript"]
         .as_array()
@@ -296,8 +312,11 @@ fn rig(top: &Value, hold_first_piece: bool) -> Rig {
             .map(RunnerScriptStep::held_after_first_piece)
             .collect();
     }
-    // The failing-run case has no binary to run, so the run cannot start (`legendary-run-failure-is-a-start-failure`).
-    let with_binary = top["case"] != FAILING_RUN_CASE;
+    // The failing-run case is a run that ran and exited 1 (`legendary-force-uninstall-logs-a-runner-failure-as-an-
+    // installed-json-read-error`): the TS rejected the runner after it ran.
+    if top["case"] == FAILING_RUN_CASE {
+        script = vec![failing_run_step()];
+    }
     let rig = build_rig(
         SLICE,
         top["seed"].as_str().expect("seed"),
@@ -512,10 +531,12 @@ fn expand_runner_calls(rig: &Rig, golden: &Value) -> Value {
 }
 
 /// The text Rust logs for a golden log line: the golden's, except the force-uninstall `catch`'s, which the TS wrote
-/// with the config path and the JS error it caught (`legendary-run-failure-is-a-start-failure`).
+/// with the config path and the JS error it caught for a run that failed after it ran; Rust reads the run's result and
+/// words that failure as a failed removal (`legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error`).
 fn expected_log(golden: &str) -> String {
+    // `legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error`: the run exited 1.
     if golden.starts_with("Error reading <CONFIG>/installed.json, could not complete operation: ") {
-        return "Error reading installed.json, could not complete operation: runner binary not found".to_string();
+        return format!("Failed to remove {APP} from installed.json: Process exited with code 1");
     }
     golden.to_string()
 }
@@ -601,11 +622,7 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     check(rig.runner.misses().is_empty(), || {
         format!("unscripted runner calls: {:?}", rig.runner.misses())
     })?;
-    if id == FAILING_RUN_CASE {
-        check(rig.runner.calls().is_empty(), || {
-            "a run that cannot start reached the runner".to_string()
-        })?;
-    } else {
+    {
         check(rig.runner.unconsumed().is_empty(), || {
             format!("unconsumed script steps: {:?}", rig.runner.unconsumed())
         })?;
@@ -1266,6 +1283,14 @@ fn a_planted_mismatch_in_the_force_uninstall_and_import_cases_fails_the_replay()
         Json::from(json!([])),
         "the log line",
     );
+    // The run started, so its call is compared now (it was a run that could not start before 91.1-16).
+    refused(
+        failing,
+        &golden,
+        &["runnerCalls", "0", "commandParts", "3"],
+        text("--force"),
+        "the argv",
+    );
 
     // The import's `error` is every `ERROR:` line joined with no separator, and is set even when it is empty.
     let joined = "flows--import--error-lines-are-joined-without-a-separator";
@@ -1732,7 +1757,7 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
             "install-post-steps-run-in-ts",
             "legendary-bus-events-are-sidecar-frames",
             "legendary-error-fixed-text",
-            "legendary-run-failure-is-a-start-failure",
+            "legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error",
             "legendary-thrown-validation-is-bad-args",
             "uninstall-post-steps-run-in-ts"
         ]
@@ -1744,18 +1769,22 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
         let text = deltas.get(key).and_then(Json::as_str).unwrap();
         assert!(text.contains("91.1"), "{key} does not say who removes it");
     }
-    // The rule the replay applies to the force-uninstall catch's line.
+    // The rule the replay applies to the force-uninstall catch's line: the run exited 1, and the line says the removal failed.
     assert_eq!(
         expected_log(
             "Error reading <CONFIG>/installed.json, could not complete operation: Error: x"
         ),
-        "Error reading installed.json, could not complete operation: runner binary not found"
+        format!("Failed to remove {APP} from installed.json: Process exited with code 1")
     );
+    assert!(deltas
+        .get("legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error")
+        .and_then(Json::as_str)
+        .is_some());
     assert_eq!(expected_log("Importing x."), "Importing x.");
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// The legendary hooks over the flows ops (91.1-16)
+// The force-uninstall fix (91.1-16) and the legendary hooks over the flows ops
 // ---------------------------------------------------------------------------------------------------------
 
 const KEEP_CASE: &str = "flows--forceuninstall--keeps-the-files-and-refreshes-the-library";
@@ -1770,6 +1799,85 @@ fn recorded(rig: &Rig) -> (Vec<(Level, Prefix, String)>, Vec<Value>) {
         .map(|(channel, args)| json!({ "channel": channel, "payload": args[0] }))
         .collect();
     (lines, pushed)
+}
+
+/// A force-uninstall whose legendary could not be started keeps its own line and sends no refresh
+/// (`legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error`: the start failure's line is the
+/// one the fix leaves as it was).
+#[test]
+fn a_force_uninstall_that_cannot_start_keeps_its_own_line() {
+    let top = golden_of(KEEP_CASE).to_value();
+    let rig = rig_over(&top, false, false);
+    assert!(matches!(
+        run_call(&rig, &Call::ForceUninstall),
+        Outcome::Result(Value::Null)
+    ));
+    let (lines, pushed) = recorded(&rig);
+    assert_eq!(
+        lines,
+        [(
+            Level::Error,
+            Prefix::Legendary,
+            "Error reading installed.json, could not complete operation: runner binary not found"
+                .to_string()
+        )]
+    );
+    assert!(pushed.is_empty(), "no refresh: {pushed:?}");
+    assert!(rig.runner.calls().is_empty(), "nothing ran");
+}
+
+/// A force-uninstall whose run exited non-zero is a failed removal: the run's own error in the line, and no refresh.
+#[test]
+fn a_force_uninstall_whose_run_failed_is_logged_as_a_failed_removal_and_does_not_refresh() {
+    // The failing case's rig scripts a run that exits 1 (see `rig_over`).
+    let failing = golden_of(FAILING_RUN_CASE).to_value();
+    let rig = rig_over(&failing, false, true);
+    assert!(matches!(
+        run_call(&rig, &Call::ForceUninstall),
+        Outcome::Result(Value::Null)
+    ));
+    let (lines, pushed) = recorded(&rig);
+    assert_eq!(
+        lines,
+        [(
+            Level::Error,
+            Prefix::Legendary,
+            format!("Failed to remove {APP} from installed.json: Process exited with code 1")
+        )]
+    );
+    assert!(
+        pushed.is_empty(),
+        "no refresh after a failed run: {pushed:?}"
+    );
+    assert_eq!(rig.runner.calls().len(), 1, "the run started");
+}
+
+/// An aborted run changed nothing and failed at nothing: no line and no refresh.
+#[test]
+fn a_force_uninstall_that_is_aborted_logs_nothing_and_does_not_refresh() {
+    let top = golden_of(KEEP_CASE).to_value();
+    let rig = rig_over(&top, true, true);
+    let args = vec![Call::ForceUninstall.argument(), host()];
+    let answered = std::thread::scope(|scope| {
+        let running = scope.spawn(|| dispatch_sync("legendary_force_uninstall", &args, &rig.ctx));
+        let started = Instant::now();
+        while rig.runner.held_runs() == 0 {
+            assert!(
+                started.elapsed() < Duration::from_secs(30),
+                "the run never started"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        rig.runner.abort(APP);
+        running.join().expect("the op panicked")
+    });
+    assert_eq!(answered, Ok(Value::Null));
+    let (lines, pushed) = recorded(&rig);
+    assert!(lines.is_empty(), "an aborted run logs nothing: {lines:?}");
+    assert!(
+        pushed.is_empty(),
+        "an aborted run sends no refresh: {pushed:?}"
+    );
 }
 
 /// What the shell supplies the legendary hooks, over a flows rig: its context and the process facts the op reads.

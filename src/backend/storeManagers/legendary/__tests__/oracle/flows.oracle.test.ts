@@ -1197,15 +1197,19 @@ const DELTAS: Record<string, string> = {
     "DownloadManager prefix, a line that names the URL. The Rust op answers `{ status: 'error', error: '<category>' }` and " +
     'logs `Downloader: failed to download the installer (<category>)` under the same prefix, where `<category>` is the ' +
     "engine `FetchError` text (`failed-to-get-headers` here). The replay maps the golden's text to those two.",
-  'legendary-run-failure-is-a-start-failure':
-    'The Rust runner never rejects after a run: a run that ran answers its result, and the only failure is a run that ' +
-    'could not start (the binary cannot be resolved, the arguments cannot be built). The TS oracle rejects the runner ' +
-    'after the run ended (`legendary could not be waited on`) to reach the `catch` of `forceUninstall`, which logs ' +
-    '`Error reading <config>/installed.json, could not complete operation: <the JS error>`. The replay therefore runs ' +
-    "that one case with no binary to resolve: the call never reaches the runner (the golden's runner call is not " +
-    'compared), no refresh is sent, and the line is `Error reading installed.json, could not complete operation: ' +
-    "runner binary not found` (the file's name, never its path, and the start failure's fixed text in place of the JS " +
-    'error, Prohibition 1).',
+  'legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error':
+    'The TS `forceUninstall` wrapped `runRunnerCommand` in a `catch` that logged ' +
+    '`Error reading <config>/installed.json, could not complete operation: <the JS error>` for any rejection, never read ' +
+    "the run's result, and sent the library refresh after a run that exited non-zero. The oracle reaches the `catch` by " +
+    'rejecting the runner after the run ended (`legendary could not be waited on`). The Rust runner never rejects after a ' +
+    'run: a run that ran answers its result. Rust reads that result: a run that failed is logged as `Failed to remove ' +
+    "<app> from installed.json: <the run's error>` and sends no refresh, an aborted run sends none either, and only a run " +
+    'that worked refreshes the library. The replay runs that one case as a run that exited 1 and expects `Failed to remove ' +
+    "<app> from installed.json: Process exited with code 1` in place of the golden's line (the golden's runner call, no " +
+    'refresh and state are compared as recorded). A run that could not start (the binary cannot be resolved, the ' +
+    'arguments cannot be built) keeps its own line, `Error reading installed.json, could not complete operation: <the ' +
+    "start failure's fixed text>` (the file's name, never its path, and never a JS error, Prohibition 1); a Rust test " +
+    'pins it.',
   'legendary-thrown-validation-is-bad-args':
     "Where the TS threw a zod validation error (`Path.parse` of a `syncSaves` path that is not absolute; the golden's " +
     '`threw` is the issue list as JSON) the Rust op answers its fixed `<op>:bad-args` before anything runs, and the ' +

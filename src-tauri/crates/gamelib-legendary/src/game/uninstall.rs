@@ -13,9 +13,12 @@
 //! `uninstall-post-steps-run-in-ts`): removing the desktop and Start menu shortcuts and the Steam non-Steam entry.
 //! They act on TS-owned state, and the TS ran them before the refresh message.
 //!
-//! `force_uninstall`: `legendary uninstall <app> -y --keep-files` under the abort id, then the library refresh message.
-//! It reads no result, so a failed or aborted run refreshes all the same. Quirk copied as the TypeScript has it
-//! (todo in `.planning/todos/pending`): a run that could not be started is logged as an `installed.json` read error.
+//! `force_uninstall`: `legendary uninstall <app> -y --keep-files` under the abort id, then the library refresh message,
+//! for a run that worked. A run that failed is logged as `Failed to remove <app> from installed.json: <error>` and
+//! sends no refresh, and an aborted run sends none either; the TypeScript read no result, so it logged any rejection as
+//! an `installed.json` read error and refreshed after a run that exited non-zero (91.1-16, `golden/flows/deltas.json`,
+//! `legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error`). A run that could not be started
+//! keeps its own line, which names the start failure.
 
 use std::sync::Arc;
 
@@ -87,8 +90,8 @@ pub async fn uninstall(
     Ok(res)
 }
 
-/// `LegendaryGame.forceUninstall`. It answers nothing and never fails: the TS `catch` logged a rejection and went
-/// on, and so does this.
+/// `LegendaryGame.forceUninstall`. It answers nothing and never fails: a failed run and one that could not start are
+/// logged, as the TS `catch` did for the second, and the caller goes on.
 pub async fn force_uninstall(ctx: &LegendaryCtx, host: &RunnerHost, app_name: &str) {
     let command = LegendaryCommand::uninstall(app_name)
         .flag("-y")
@@ -110,7 +113,15 @@ pub async fn force_uninstall(ctx: &LegendaryCtx, host: &RunnerHost, app_name: &s
     )
     .await
     {
-        Ok(_) => refresh_library(ctx),
+        // The run's own result decides: only a run that worked changed the installed list.
+        Ok(res) => match &res.error {
+            Some(error) => ctx.log(
+                Level::Error,
+                &format!("Failed to remove {app_name} from installed.json: {error}"),
+            ),
+            None if res.abort == Some(true) => {}
+            None => refresh_library(ctx),
+        },
         // The TS `catch` named `installed.json` for any rejection; the cause here is a fixed text, never a path.
         Err(error) => ctx.log(
             Level::Error,
