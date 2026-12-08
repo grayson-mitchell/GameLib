@@ -45,6 +45,7 @@ use tokio::runtime::{Builder, Handle, Runtime};
 /// adds (the TS download manager reaches them through the D-12 shims); an op moves from [`CLI_ONLY_OPS`] to here in
 /// the commit that gives it an app channel.
 pub const OPS: &[&str] = &[
+    "legendary_games_list",
     "legendary_install",
     "legendary_is_logged_in",
     "legendary_library_snapshot",
@@ -73,7 +74,6 @@ pub const CLI_ONLY_OPS: &[&str] = &[
     "legendary_game_info",
     "legendary_game_override",
     "legendary_game_sdl",
-    "legendary_games_list",
     "legendary_get_install_info",
     "legendary_import",
     "legendary_launch_options",
@@ -855,4 +855,105 @@ pub fn dispatch_sync(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Val
     runtime()
         .map_err(|e| format!("{op}:no-runtime ({e})"))?
         .block_on(dispatch(op, args, ctx))
+}
+
+#[cfg(all(test, feature = "testing"))]
+mod tests {
+    use super::*;
+    use crate::ctx::{LegendaryPaths, Platform};
+    use crate::testing::ScriptedRunner;
+    use gamelib_core::clock::SystemClock;
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
+    use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
+    use gamelib_info::http::ReqwestHttp;
+    use gamelib_knownfix::ctx::KnownFixCtx;
+    use gamelib_launch::ctx::LaunchCtx;
+    use gamelib_proc::SpecProcRunner;
+    use gamelib_store::host::StoreHost;
+    use gamelib_wine::ctx::WineCtx;
+    use std::path::Path;
+    use std::sync::Arc;
+
+    /// A `LaunchCtx` rooted in `root`, built the way `gamelib-launch-cli` builds one: nothing reads the real profile.
+    fn launch_ctx(root: &Path) -> Arc<LaunchCtx> {
+        let engine = Arc::new(
+            EngineCtx::new(
+                Arc::new(StoreHost::new()),
+                Arc::new(SystemClock),
+                EnginePlatform::Linux,
+                EnginePaths {
+                    app_folder: root.to_path_buf(),
+                    user_data: root.to_path_buf(),
+                    tools_path: root.join("tools"),
+                    user_home: root.join("home"),
+                    temp: root.join("temp"),
+                },
+                Shutdown::new(),
+            )
+            .with_proc(Arc::new(SpecProcRunner)),
+        );
+        let knownfix = Arc::new(KnownFixCtx::new(
+            engine.clone(),
+            None,
+            "https://relay.test",
+            "1.2.3",
+        ));
+        let wine = Arc::new(WineCtx::new(engine.clone(), root.join("runtimes")));
+        let info = Arc::new(InfoCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            InfoPlatform::Linux,
+            InfoPaths {
+                app_folder: root.to_path_buf(),
+                user_data: root.to_path_buf(),
+                temp: root.join("temp"),
+                public_dir: None,
+            },
+            "0.0.0".to_string(),
+            Shutdown::new(),
+            Arc::new(ReqwestHttp::new()),
+        ));
+        Arc::new(LaunchCtx::new(engine, knownfix, wine, info))
+    }
+
+    /// Every op the crate lists (`OPS` and `CLI_ONLY_OPS`) has a `route` arm: `route` ends in a `_` arm that answers
+    /// `unknown op: <op>`, so an op listed but never given an arm would answer that. The call carries three booleans, an
+    /// argument list no op accepts, over a context whose runner is unscripted (a run it was asked for would be noted as a miss
+    /// and answered with an error, never reach a real legendary), so every op stops at its argument decode.
+    #[tokio::test]
+    async fn every_listed_op_reaches_its_route() {
+        let home = gamelib_testutil::FakeHome::new("legendary-route-reach-");
+        let runner = ScriptedRunner::new(Vec::new(), Vec::new());
+        let ctx = LegendaryCtx::new(
+            launch_ctx(home.root()),
+            LegendaryPaths::derive(home.root(), &home.root().join("tools"), None),
+            Platform::Linux,
+            false,
+        )
+        .with_runner(runner.clone());
+        let nothing_accepts = [Value::Bool(true), Value::Bool(true), Value::Bool(true)];
+        let mut reached = 0;
+        for op in OPS.iter().chain(CLI_ONLY_OPS.iter()) {
+            let answer = dispatch(op, &nothing_accepts, &ctx).await;
+            let Err(text) = answer else {
+                panic!("{op} accepted an argument list no op accepts: {answer:?}");
+            };
+            assert!(
+                !text.starts_with("unknown op:"),
+                "{op} is listed but has no route arm: {text}"
+            );
+            assert_eq!(text, format!("{op}:bad-args"), "{op}");
+            reached += 1;
+        }
+        assert_eq!(reached, OPS.len() + CLI_ONLY_OPS.len());
+        assert!(reached > 0);
+        assert!(runner.calls().is_empty(), "no op may run legendary here");
+        assert!(runner.misses().is_empty());
+        // And the check can fail: a name in neither list is the one answer it looks for.
+        assert_eq!(
+            dispatch("legendary_not_an_op", &[], &ctx).await,
+            Err("unknown op: legendary_not_an_op".to_string())
+        );
+    }
 }

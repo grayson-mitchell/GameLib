@@ -89,6 +89,7 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
     assert_eq!(
         OPS,
         [
+            "legendary_games_list",
             "legendary_install",
             "legendary_is_logged_in",
             "legendary_library_snapshot",
@@ -117,7 +118,6 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
             "legendary_game_info",
             "legendary_game_override",
             "legendary_game_sdl",
-            "legendary_games_list",
             "legendary_get_install_info",
             "legendary_import",
             "legendary_launch_options",

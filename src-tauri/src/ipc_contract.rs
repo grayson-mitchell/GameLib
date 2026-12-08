@@ -270,6 +270,7 @@ pub(crate) enum RustInvokeChannel {
     LaunchFlightEnd,
     LaunchReadoptedAnnounce,
     LaunchWindowRaise,
+    LegendaryGamesList,
     LegendaryInstall,
     LegendaryIsLoggedIn,
     LegendaryLibrarySnapshot,
@@ -535,6 +536,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::LaunchFlightEnd,
         RustInvokeChannel::LaunchReadoptedAnnounce,
         RustInvokeChannel::LaunchWindowRaise,
+        RustInvokeChannel::LegendaryGamesList,
         RustInvokeChannel::LegendaryInstall,
         RustInvokeChannel::LegendaryIsLoggedIn,
         RustInvokeChannel::LegendaryLibrarySnapshot,
@@ -800,6 +802,7 @@ impl RustInvokeChannel {
             "launch_flight_end" => Some(RustInvokeChannel::LaunchFlightEnd),
             "launch_readopted_announce" => Some(RustInvokeChannel::LaunchReadoptedAnnounce),
             "launch_window_raise" => Some(RustInvokeChannel::LaunchWindowRaise),
+            "legendary_games_list" => Some(RustInvokeChannel::LegendaryGamesList),
             "legendary_install" => Some(RustInvokeChannel::LegendaryInstall),
             "legendary_is_logged_in" => Some(RustInvokeChannel::LegendaryIsLoggedIn),
             "legendary_library_snapshot" => Some(RustInvokeChannel::LegendaryLibrarySnapshot),
@@ -1067,6 +1070,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::LaunchFlightEnd => "launch_flight_end",
             RustInvokeChannel::LaunchReadoptedAnnounce => "launch_readopted_announce",
             RustInvokeChannel::LaunchWindowRaise => "launch_window_raise",
+            RustInvokeChannel::LegendaryGamesList => "legendary_games_list",
             RustInvokeChannel::LegendaryInstall => "legendary_install",
             RustInvokeChannel::LegendaryIsLoggedIn => "legendary_is_logged_in",
             RustInvokeChannel::LegendaryLibrarySnapshot => "legendary_library_snapshot",
@@ -6389,6 +6393,15 @@ impl LaunchWindowRaiseArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "launch_window_raise:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "launch_window_raise:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LegendaryGamesListArgs;
+
+impl LegendaryGamesListArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
     }
 }
 

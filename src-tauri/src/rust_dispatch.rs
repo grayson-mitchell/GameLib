@@ -405,6 +405,9 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::LegendaryLibrarySnapshot => {
             legendary_dispatch::rpc_legendary_library_snapshot(args)
         }
+        RustInvokeChannel::LegendaryGamesList => {
+            legendary_dispatch::rpc_legendary_op("legendary_games_list", args)
+        }
         RustInvokeChannel::LaunchRunnerKill => launch_dispatch::rpc_launch_runner_kill(args),
         RustInvokeChannel::LaunchRunnerAbort => launch_dispatch::rpc_launch_runner_abort(args),
         RustInvokeChannel::LaunchWineCommand => launch_dispatch::rpc_launch_wine_command(args),

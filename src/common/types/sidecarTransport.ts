@@ -1867,6 +1867,13 @@ export const RUST_LAUNCH_READOPTED_ANNOUNCE =
  */
 export const RUST_LAUNCH_WINDOW_RAISE = 'launch_window_raise' as const
 /**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic library list. `legendary_games_list` takes `[]` and answers an array of
+ * `LegendaryGameInfo`: `Array.from(library.values())`, the list `refresh` persists and `getListOfGames` answers. A read of the Rust
+ * library state in memory (no runner, no network), so the channel is bounded. It has no TS shim function in 91.1: its caller is the
+ * 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_GAMES_LIST = 'legendary_games_list' as const
+/**
  * Phase 91 (STO-01, 91-19, D-12): the Rust Epic install. `legendary_install` takes `[{ appName, path, sdlList?, platformToInstall }]`
  * (the TS `InstallArgs` and the app name; `sdlList` is the SDL tags to install, `platformToInstall` one of `Win32`, `Windows` or
  * `Mac`) and answers `{ status: 'done' | 'error' | 'abort', error? }`; the shell appends the runner host (the environment and `PATH`) itself.
@@ -2415,6 +2422,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LAUNCH_FLIGHT_END,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_WINDOW_RAISE,
+  RUST_LEGENDARY_GAMES_LIST,
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,
   RUST_LEGENDARY_LIBRARY_SNAPSHOT,

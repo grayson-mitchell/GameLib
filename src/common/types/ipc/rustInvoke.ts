@@ -210,6 +210,7 @@ import {
   RUST_LAUNCH_FLIGHT_WAIT,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_WINDOW_RAISE,
+  RUST_LEGENDARY_GAMES_LIST,
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,
   RUST_LEGENDARY_LIBRARY_SNAPSHOT,
@@ -1987,7 +1988,9 @@ export const rustInvokeArgs = {
   [RUST_LEGENDARY_PROBE]: empty,
   [RUST_LEGENDARY_IS_LOGGED_IN]: empty,
   // Phase 91.1 (STO-01, 91.1-17): the Epic library mirror's boot pull takes no argument.
-  [RUST_LEGENDARY_LIBRARY_SNAPSHOT]: empty
+  [RUST_LEGENDARY_LIBRARY_SNAPSHOT]: empty,
+  // Phase 91.1 (STO-01, 91.1-23): the Rust Epic library list takes no argument.
+  [RUST_LEGENDARY_GAMES_LIST]: empty
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 
 /** The positional args a `rustInvoke` call for channel `C` sends (input side of the schema). */

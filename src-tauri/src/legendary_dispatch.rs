@@ -43,8 +43,9 @@ use gamelib_legendary::runner::SeamFuture;
 use gamelib_legendary::watch as legendary_watch;
 
 use crate::ipc_contract::{
-    LegendaryInstallArgs, LegendaryIsLoggedInArgs, LegendaryLibrarySnapshotArgs,
-    LegendaryLoginArgs, LegendaryLogoutArgs, LegendaryProbeArgs, LegendaryUpdateArgs,
+    LegendaryGamesListArgs, LegendaryInstallArgs, LegendaryIsLoggedInArgs,
+    LegendaryLibrarySnapshotArgs, LegendaryLoginArgs, LegendaryLogoutArgs, LegendaryProbeArgs,
+    LegendaryUpdateArgs,
 };
 
 /// The one context, set once by [`install`].
@@ -527,6 +528,43 @@ pub(crate) fn rpc_legendary_library_snapshot_over(
 /// Bounded (it reads memory), and the sidecar races it against its own 5 s bound besides.
 pub(crate) fn rpc_legendary_library_snapshot(args: &[Value]) -> Result<Value, String> {
     rpc_legendary_library_snapshot_over(legendary_ctx(), args)
+}
+
+/// The generated decode of the generic arms' own channels (the contract's strict zod tuples, read as the shell's `from_args`), by
+/// op: a bad call is the fixed `<op>:bad-args` before anything else happens, never echoing what was sent. An op with no generated
+/// decode here is not a generic arm and is refused the same way.
+fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
+    match op {
+        "legendary_games_list" => LegendaryGamesListArgs::from_args(args).map(|_| ()),
+        _ => Err([op, ":bad-args"].concat()),
+    }
+}
+
+/// The body of the generic legendary arms over a given context and host: `op` is the op the arm names (a string literal the
+/// parity test holds equal to the arm's own name), `args` are what the sidecar sent. The generated decode runs first, then the
+/// shell appends the runner host (the environment and `PATH`, its own facts, T-88.1-14) only for the ops in the crate's
+/// `RUNNER_HOST_OPS`, and only once the context is there; a sidecar that sends a host of its own makes the argument list one too
+/// long, so the crate's strict decode answers the fixed `<op>:bad-args` (never echoing the value).
+pub(crate) fn rpc_legendary_op_over(
+    ctx: Option<&Arc<LegendaryCtx>>,
+    op: &'static str,
+    args: &[Value],
+    host: impl FnOnce() -> Value,
+) -> Result<Value, String> {
+    generated_decode(op, args)?;
+    let ctx = ctx.ok_or_else(|| [op, ":not-ready"].concat())?;
+    let mut call = args.to_vec();
+    if gamelib_legendary::RUNNER_HOST_OPS.contains(&op) {
+        call.push(host());
+    }
+    gamelib_legendary::dispatch_sync(op, &call, ctx)
+}
+
+/// The generic legendary `rustInvoke` arms (91.1-23, RESEARCH Pattern 5): one shared body for every op the 91.2 thin stub calls,
+/// each arm of the router naming its own op. The ops that run legendary to its end (repair, uninstall, move_install, import,
+/// sync_saves, change_install_path) are unbounded on the sidecar (`UNBOUNDED_RUST_CHANNELS`).
+pub(crate) fn rpc_legendary_op(op: &'static str, args: &[Value]) -> Result<Value, String> {
+    rpc_legendary_op_over(legendary_ctx(), op, args, launch_dispatch::runner_host)
 }
 
 /// Sidecar READY (91.1-17, carry-forward from 91.1-14): queues one full mirror frame at the library's current `rev`, because every
@@ -1190,6 +1228,37 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn legendary_dispatch_generic_op_answers_not_ready_bad_args_and_its_own_op_without_a_host() {
+        let home = FakeHome::new("legendary-shell-generic-op-");
+        let (ctx, runner) = scripted_ctx(&home);
+        let host = || -> Value { panic!("legendary_games_list takes no runner host") };
+        // No context yet.
+        assert_eq!(
+            rpc_legendary_op_over(None, "legendary_games_list", &[], host).unwrap_err(),
+            "legendary_games_list:not-ready"
+        );
+        // A stray argument is the crate's fixed text and never echoes what was sent.
+        let secret = "SECRET-generic-op-argument-47";
+        let err = rpc_legendary_op_over(Some(&ctx), "legendary_games_list", &[json!(secret)], host)
+            .unwrap_err();
+        assert_eq!(err, "legendary_games_list:bad-args");
+        assert!(!err.contains(secret));
+        // An op with no generated decode here is refused, never reaching the crate.
+        assert_eq!(
+            rpc_legendary_op_over(Some(&ctx), "legendary_install", &[], host).unwrap_err(),
+            "legendary_install:bad-args"
+        );
+        // The op itself: the (empty) library as an array, with no runner call.
+        let answer = rpc_legendary_op_over(Some(&ctx), "legendary_games_list", &[], host).unwrap();
+        assert_eq!(answer, json!([]));
+        assert!(runner.hosts.lock().unwrap().is_empty());
+        assert_eq!(
+            rpc_legendary_op("legendary_games_list", &[]).unwrap_err(),
+            "legendary_games_list:not-ready"
+        );
+    }
+
+    #[test]
     fn legendary_dispatch_library_snapshot_bad_args_and_not_ready_answer_the_fixed_text() {
         let home = FakeHome::new("legendary-shell-snapshot-badargs-");
         let installed = bare_ctx(&home);
@@ -1350,7 +1419,7 @@ pub(crate) mod tests {
         assert!(!source.contains("format!("));
         assert!(!source.contains("shell_log"));
         // The arms append the shell's runner host, never one the sidecar sent.
-        assert_eq!(source.matches("launch_dispatch::runner_host)").count(), 4);
+        assert_eq!(source.matches("launch_dispatch::runner_host)").count(), 5);
         // The login arm appends the shell's OS user and the shell's runner host, taken only once the context is there.
         assert!(source.contains("os_user_name,\n        launch_dispatch::runner_host,"));
     }
