@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 95
 current_phase_name: Steam bridge install
 status: executing
-stopped_at: Completed 95-18-PLAN.md
-last_updated: "2026-12-08T10:13:03.616Z"
+stopped_at: Completed 95-20-PLAN.md
+last_updated: "2026-12-08T10:20:48.693Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 95 execution started
-state_head: 84aa4f690848148ac0806bc5b980531b9b5e8dd6
+state_head: 3c0f35cbd2b203652d81674baf28b34fb6afeb34
 progress:
   total_phases: 33
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 95 (Steam bridge install) — EXECUTING
-Plan: 20 of 22
+Plan: 21 of 22
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 95 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
@@ -753,6 +753,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95 P17 | 12 min | 2 tasks | 9 files |
 | Phase 95 P19 | 25min | 2 tasks | 9 files |
 | Phase 95 P18 | 35min | 3 tasks | 11 files |
+| Phase 95 P20 | 25min | 2 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -1817,6 +1818,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95]: 95-17: find_bridge_install_bottle is per-game only; the retired shared GameLibSteamBridge bottle is never an install bottle
 - [Phase 95]: 95-19: resolveBridgeBottleName deleted with no alias; TS resolvers, listing and attribution answer only the per-game bridge bottle; crossoverBottlesRoot is the one Bottles-directory helper
 - [Phase 95]: 95-18: the steambridge Registrant and quit checks live in the crate op bodies; the shell run_op adds none, so one place owns the shutdown contract
+- [Phase 95]: 95-20: a non-numeric appId in uninstallBridgeGame is a typed failure (name guard error), not a throw; shared-bottle uninstall branch deleted
 
 ### Pending Todos
 
@@ -2268,8 +2270,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T10:12:50.666Z
-Stopped at: Completed 95-18-PLAN.md
+Last session: 2026-12-08T10:20:35.828Z
+Stopped at: Completed 95-20-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
