@@ -165,7 +165,6 @@ mod steamsvc_dispatch;
 mod store_boot;
 mod store_dispatch;
 mod store_embed;
-mod store_gate_dispatch;
 mod store_native;
 mod store_policy;
 mod terminate_veto;
@@ -199,7 +198,6 @@ use steamlib_dispatch::*;
 use steampoll_dispatch::*;
 use steamsvc_dispatch::*;
 use store_embed::*;
-use store_gate_dispatch::*;
 use terminate_veto::*;
 use tray::*;
 use wake_lock::*;
@@ -2579,7 +2577,6 @@ mod tests {
         "steamsvc_dispatch.rs",
         "store_boot.rs",
         "store_dispatch.rs",
-        "store_gate_dispatch.rs",
         "store_native.rs",
         "store_policy.rs",
         "steamcm_dispatch.rs",
@@ -2660,7 +2657,6 @@ mod tests {
         include_str!("steamsvc_dispatch.rs"),
         include_str!("store_boot.rs"),
         include_str!("store_dispatch.rs"),
-        include_str!("store_gate_dispatch.rs"),
         include_str!("store_native.rs"),
         include_str!("store_policy.rs"),
         include_str!("steamcm_dispatch.rs"),

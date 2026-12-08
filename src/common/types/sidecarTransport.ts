@@ -508,29 +508,6 @@ export const RUST_SAFETY_CHECK_REMOVAL = 'safety_check_removal' as const
 export const RUST_SAFETY_REMOVE_TREE = 'safety_remove_tree' as const
 
 /**
- * Rust-side channel name: Phase 85 (D-17) version gate `store_version_gate` for the two bottle-local
- * versioned files (`<bottle>/.gamelib-engine.json`, `<bottle>/gamelib-shared-redists.json`).
- *
- * Takes ONE object arg `{ path, chain }`: an absolute path with no `..` whose file name is one of
- * the two marker names, and the chain key that file name belongs to (`engine/gamelib-engine-marker`,
- * `steam_bridge/shared-redists`). Resolves `{ state, version, current }` where `state` is `absent`,
- * `ok`, `unreadable` or `newer`; it never writes. Anything else rejects `store_version_gate:bad-args`.
- * Callers go through `backend/stores/bottleVersionGate.ts`.
- */
-export const RUST_STORE_VERSION_GATE = 'store_version_gate' as const
-
-/**
- * Rust-side channel name: Phase 85 (D-17) `store_backup_file`, the pre-migration backup of one of
- * the two bottle-local versioned files (`<name>.v<from>.<stamp>.bak.json`, 0600, beside the file, at
- * most 3 kept, skipped when equal to the newest).
- *
- * Takes ONE object arg `{ path, fromVersion }` (the same path rule as `store_version_gate`).
- * Resolves the backup's file name, or `null` when the file is absent or its bytes could not be
- * backed up. Bad args reject `store_backup_file:bad-args`.
- */
-export const RUST_STORE_BACKUP_FILE = 'store_backup_file' as const
-
-/**
  * Rust-side channel name: Phase 85 (85-16, D-12) `store_read_only_notice`. The renderer's read-only
  * stores notice is raised by Rust once per launch: `frontendReady`
  * sends ONE object arg `{ tsEntries: [{ storeKey, reason }] }` with the stores TS still reported
@@ -2188,8 +2165,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_SCAN_WINEMAC_METAL_EXPORTS,
   RUST_SAFETY_CHECK_REMOVAL,
   RUST_SAFETY_REMOVE_TREE,
-  RUST_STORE_VERSION_GATE,
-  RUST_STORE_BACKUP_FILE,
   RUST_STORE_READ_ONLY_NOTICE,
   RUST_STEAMFILES_FIND_ACF,
   RUST_STEAMFILES_PARSE_VALVE_MANIFEST,
