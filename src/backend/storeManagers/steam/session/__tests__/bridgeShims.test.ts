@@ -35,6 +35,27 @@ const CASES: ReadonlyArray<{
       }),
     channel: 'steambridge_resolve_launch_exe',
     args: [{ appId: '200510', offline: true }]
+  },
+  {
+    name: 'steambridgePlaceShim',
+    call: (rust) =>
+      shims.steambridgePlaceShim(rust, {
+        appId: '200510',
+        gameExePath: '/b/Game.exe',
+        bottleName: 'GameLibSteamBridge-200510',
+        persistedInterfaceVersions: { SteamUser: 'SteamUser023' },
+        gameInstallRoot: '/b/g'
+      }),
+    channel: 'steambridge_place_shim',
+    args: [
+      {
+        appId: '200510',
+        gameExePath: '/b/Game.exe',
+        bottleName: 'GameLibSteamBridge-200510',
+        persistedInterfaceVersions: { SteamUser: 'SteamUser023' },
+        gameInstallRoot: '/b/g'
+      }
+    ]
   }
 ]
 
@@ -73,7 +94,10 @@ describe('parseResolveLaunchExeReply (95-01)', () => {
   })
 
   it('the narrower table covers every exported narrower', () => {
-    expect(Object.keys(replies)).toEqual(['parseResolveLaunchExeReply'])
+    expect(Object.keys(replies).sort()).toEqual([
+      'parsePlaceShimReply',
+      'parseResolveLaunchExeReply'
+    ])
   })
 
   it('reads the executable path out of { exe }, dropping unknown members, with no warning', () => {
@@ -100,4 +124,141 @@ describe('parseResolveLaunchExeReply (95-01)', () => {
     expect(replies.parseResolveLaunchExeReply(raw)).toBeUndefined()
     expect(warn).toHaveBeenCalledTimes(1)
   })
+})
+
+describe('parsePlaceShimReply (95-10)', () => {
+  let warn: jest.SpyInstance
+  beforeEach(() => {
+    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
+  })
+  afterEach(() => {
+    warn.mockRestore()
+  })
+
+  const verdict = {
+    status: 'clean',
+    arch: 'x86',
+    missingSymbols: [],
+    interfaceVersions: { SteamUser: 'SteamUser023' },
+    stubbedInterfaces: [],
+    shimExportSetVersion: '53858936e3f3',
+    scannedAt: '2026-11-29T12:00:00.000Z'
+  }
+  const malformed = {
+    status: 'error',
+    error: 'steambridge_place_shim answered a malformed reply'
+  }
+
+  it.each([
+    [
+      'placed with a stamp',
+      {
+        status: 'placed',
+        shimPath: '/b/steam_api.dll',
+        verdict,
+        exeArch: 'x86',
+        drmWrapper: 'none',
+        drm: null
+      }
+    ],
+    [
+      'placed with CEG markers',
+      {
+        status: 'placed',
+        shimPath: '/b/steam_api.dll',
+        verdict,
+        exeArch: null,
+        drm: { kind: 'ceg', markers: ['SteamAPI_RestartAppIfNecessary'] }
+      }
+    ],
+    [
+      'already-placed',
+      { status: 'already-placed', shimPath: '/b/steam_api.dll' }
+    ],
+    [
+      'already-placed over several runtime-loaded dlls',
+      {
+        status: 'already-placed',
+        shimPath: '/b/a/steam_api.dll',
+        shimPaths: ['/b/a/steam_api.dll', '/b/b/steam_api64.dll']
+      }
+    ],
+    [
+      'placed-miss',
+      {
+        status: 'placed-miss',
+        shimPaths: ['/b/steam_api64.dll'],
+        verdict: { ...verdict, status: 'miss', arch: 'x64' },
+        exeArch: 'x64',
+        drmWrapper: 'steamstub'
+      }
+    ],
+    ['no-steam-api', { status: 'no-steam-api', verdict, exeArch: 'x86' }],
+    [
+      'withheld',
+      { status: 'withheld', verdict, restored: ['/b/steam_api.dll'] }
+    ],
+    ['shim-not-built', { status: 'shim-not-built', arch: 'x64', drm: null }],
+    ['error', { status: 'error', error: 'Invalid appId: "x"' }]
+  ])(
+    'passes a well-formed %s reply through, with no warning',
+    (_label, raw) => {
+      expect(replies.parsePlaceShimReply(raw)).toEqual(raw)
+      expect(warn).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([
+    ['a rejection', new Error('steambridge:not-ready')],
+    ['null', null],
+    ['undefined', undefined],
+    ['a bare string', 'placed'],
+    ['an array', [{ status: 'placed' }]],
+    ['no status', { shimPath: '/b/steam_api.dll' }],
+    ['an unknown status', { status: 'rejected', error: 'x' }],
+    ['placed with no shimPath', { status: 'placed' }],
+    ['placed with an empty shimPath', { status: 'placed', shimPath: '' }],
+    [
+      'placed with a non-list shimPaths',
+      { status: 'placed', shimPath: '/b/s.dll', shimPaths: '/b/s.dll' }
+    ],
+    [
+      'placed with a malformed verdict',
+      { status: 'placed', shimPath: '/b/s.dll', verdict: { status: 'clean' } }
+    ],
+    [
+      'placed with an unknown arch in its verdict',
+      {
+        status: 'placed',
+        shimPath: '/b/s.dll',
+        verdict: { ...verdict, arch: 'arm64' }
+      }
+    ],
+    ['placed-miss with no verdict', { status: 'placed-miss', shimPaths: [] }],
+    ['withheld with no restored list', { status: 'withheld', verdict }],
+    ['no-steam-api with no verdict', { status: 'no-steam-api' }],
+    [
+      'shim-not-built with an unknown arch',
+      { status: 'shim-not-built', arch: 'arm64' }
+    ],
+    ['error with no message', { status: 'error' }],
+    [
+      'an unknown exeArch',
+      { status: 'already-placed', shimPath: '/b/s.dll', exeArch: 'arm64' }
+    ],
+    [
+      'an unknown drmWrapper',
+      { status: 'already-placed', shimPath: '/b/s.dll', drmWrapper: 'cef' }
+    ],
+    [
+      'a drm that is not null or a CEG object',
+      { status: 'already-placed', shimPath: '/b/s.dll', drm: { kind: 'x' } }
+    ]
+  ])(
+    'fails closed to an error status with one warning on %s',
+    (_label, raw) => {
+      expect(replies.parsePlaceShimReply(raw)).toEqual(malformed)
+      expect(warn).toHaveBeenCalledTimes(1)
+    }
+  )
 })

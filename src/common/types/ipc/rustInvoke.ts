@@ -78,6 +78,7 @@ import {
   RUST_STEAMSVC_REFRESH,
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMSVC_SESSION_ACQUIRE_OPEN,
+  RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
@@ -1259,6 +1260,44 @@ export const rustInvokeArgs = {
   // Phase 95 (95-01): the bridge install ops. `appId` is the u32-in-digits string the steamlaunch ops take; the crate
   // re-decodes it strictly (`gamelib_steambridge::ops`) and answers `{ exe: null }` for anything it will not resolve.
   // `offline` is the caller's no-network-at-launch flag, always sent.
+  // Phase 95 (95-10): shim placement. `appId` is a plain bounded string, not the u32 refine of the steamlaunch ops: a
+  // non-numeric id is a typed `error` result of the placement (T-24-06), not a refused call. The exe path, the bottle
+  // name, the install root and the persisted maps are re-validated by the crate (`gamelib_steambridge::place`); the built
+  // shim paths are never an argument (T-95-28), so `.strict()` refuses one. The two maps are opaque to the generated
+  // decode and strict in the crate.
+  [RUST_STEAMBRIDGE_PLACE_SHIM]: z.tuple([
+    z
+      .object({
+        appId: steamsvcText(64),
+        gameExePath: steamsvcText(4096).meta({ 'x-secret': true }),
+        bottleName: steamsvcText(256).optional(),
+        persistedInterfaceVersions: z
+          .record(z.string().max(1024), z.string().max(1024))
+          .refine((m) => Object.keys(m).length <= 256, 'at most 256 entries')
+          .meta({ title: 'persistedInterfaceVersions', 'x-rust-value': true })
+          .optional(),
+        persistedOriginalFingerprints: z
+          .record(
+            z.string().max(1024),
+            z
+              .object({
+                size: z.number().int().min(0),
+                sha1: z.string().max(64)
+              })
+              .strict()
+          )
+          .refine((m) => Object.keys(m).length <= 256, 'at most 256 entries')
+          .meta({
+            title: 'persistedOriginalFingerprints',
+            'x-rust-value': true
+          })
+          .optional(),
+        gameInstallRoot: steamsvcText(4096)
+          .optional()
+          .meta({ 'x-secret': true })
+      })
+      .strict()
+  ]),
   [RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE]: z.tuple([
     z.object({ appId: steamlaunchAppId, offline: z.boolean() }).strict()
   ]),

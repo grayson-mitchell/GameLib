@@ -177,6 +177,7 @@ pub(crate) enum RustInvokeChannel {
     SteamlaunchRoute,
     SteamlaunchDirectLaunchVerdict,
     SteamlaunchEnrich,
+    SteambridgePlaceShim,
     SteambridgeResolveLaunchExe,
     InfoRecentAdd,
     InfoRecentRemove,
@@ -438,6 +439,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamlaunchRoute,
         RustInvokeChannel::SteamlaunchDirectLaunchVerdict,
         RustInvokeChannel::SteamlaunchEnrich,
+        RustInvokeChannel::SteambridgePlaceShim,
         RustInvokeChannel::SteambridgeResolveLaunchExe,
         RustInvokeChannel::InfoRecentAdd,
         RustInvokeChannel::InfoRecentRemove,
@@ -699,6 +701,7 @@ impl RustInvokeChannel {
             "steamlaunch_route" => Some(RustInvokeChannel::SteamlaunchRoute),
             "steamlaunch_direct_launch_verdict" => Some(RustInvokeChannel::SteamlaunchDirectLaunchVerdict),
             "steamlaunch_enrich" => Some(RustInvokeChannel::SteamlaunchEnrich),
+            "steambridge_place_shim" => Some(RustInvokeChannel::SteambridgePlaceShim),
             "steambridge_resolve_launch_exe" => Some(RustInvokeChannel::SteambridgeResolveLaunchExe),
             "info_recent_add" => Some(RustInvokeChannel::InfoRecentAdd),
             "info_recent_remove" => Some(RustInvokeChannel::InfoRecentRemove),
@@ -962,6 +965,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamlaunchRoute => "steamlaunch_route",
             RustInvokeChannel::SteamlaunchDirectLaunchVerdict => "steamlaunch_direct_launch_verdict",
             RustInvokeChannel::SteamlaunchEnrich => "steamlaunch_enrich",
+            RustInvokeChannel::SteambridgePlaceShim => "steambridge_place_shim",
             RustInvokeChannel::SteambridgeResolveLaunchExe => "steambridge_resolve_launch_exe",
             RustInvokeChannel::InfoRecentAdd => "info_recent_add",
             RustInvokeChannel::InfoRecentRemove => "info_recent_remove",
@@ -4618,6 +4622,46 @@ impl SteamlaunchEnrichArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamlaunch_enrich:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamlaunch_enrich:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteambridgePlaceShimArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    #[serde(rename = "gameExePath")]
+    pub(crate) game_exe_path: String,
+    #[serde(rename = "bottleName")]
+    #[serde(default)]
+    pub(crate) bottle_name: Option<String>,
+    #[serde(rename = "persistedInterfaceVersions")]
+    #[serde(default)]
+    pub(crate) persisted_interface_versions: Option<Value>,
+    #[serde(rename = "persistedOriginalFingerprints")]
+    #[serde(default)]
+    pub(crate) persisted_original_fingerprints: Option<Value>,
+    #[serde(rename = "gameInstallRoot")]
+    #[serde(default)]
+    pub(crate) game_install_root: Option<String>,
+}
+
+impl std::fmt::Debug for SteambridgePlaceShimArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteambridgePlaceShimArgs")
+            .field("app_id", &self.app_id)
+            .field("game_exe_path", &"<redacted>")
+            .field("bottle_name", &self.bottle_name)
+            .field("persisted_interface_versions", &self.persisted_interface_versions)
+            .field("persisted_original_fingerprints", &self.persisted_original_fingerprints)
+            .field("game_install_root", &"<redacted>")
+            .finish()
+    }
+}
+
+impl SteambridgePlaceShimArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_place_shim:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_place_shim:bad-args".to_string())
     }
 }
 

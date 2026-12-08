@@ -30,6 +30,7 @@ import {
   RUST_SHORTCUTS_STEAM_IS_ADDED,
   RUST_SHORTCUTS_STEAM_REMOVE,
   RUST_STEAMBRIDGE_CHANNELS,
+  RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMLIB_APPLY_ENRICHMENT,
   RUST_STEAMLIB_BRIDGE_FAILED,
@@ -179,7 +180,8 @@ describe('rustInvokeArgs', () => {
     // Phase 94 plan 32 (D-26, 2026-12-07): 255 -> 254, humble_reveal_post, deleted after the live gate reveal-posted through humble_action_post.
     // Phase 91 plan 19 (merged 2026-12-08): 254 -> 256, legendary_install and legendary_update.
     // Phase 95 plan 01 (2026-12-08): 256 -> 257, steambridge_resolve_launch_exe.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(257)
+    // Phase 95 plan 10 (2026-12-08): 257 -> 258, steambridge_place_shim.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(258)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -1271,6 +1273,87 @@ describe('rustInvokeArgs', () => {
       unknown[][],
       unknown[][]
     ][] = [
+      [
+        RUST_STEAMBRIDGE_PLACE_SHIM,
+        [
+          [{ appId: '1000000', gameExePath: '/b/Game.exe' }],
+          [{ appId: 'not-numeric', gameExePath: '/b/Game.exe' }],
+          [
+            {
+              appId: '1000000',
+              gameExePath: '/b/Game.exe',
+              bottleName: 'GameLibSteamBridge-1000000',
+              persistedInterfaceVersions: { SteamUser: 'SteamUser023' },
+              persistedOriginalFingerprints: {
+                'drive_c/steam_api.dll': { size: 43, sha1: '0'.repeat(40) }
+              },
+              gameInstallRoot: '/b/g'
+            }
+          ]
+        ],
+        [
+          [],
+          [{}],
+          [{ appId: '1000000' }],
+          [{ gameExePath: '/b/Game.exe' }],
+          [{ appId: 1000000, gameExePath: '/b/Game.exe' }],
+          [{ appId: '9'.repeat(65), gameExePath: '/b/Game.exe' }],
+          [{ appId: '1', gameExePath: 'x'.repeat(4097) }],
+          [{ appId: '1', gameExePath: '/b/Game.exe', bottleName: 7 }],
+          [
+            {
+              appId: '1',
+              gameExePath: '/b/Game.exe',
+              bottleName: 'x'.repeat(257)
+            }
+          ],
+          [
+            {
+              appId: '1',
+              gameExePath: '/b/Game.exe',
+              persistedInterfaceVersions: []
+            }
+          ],
+          [
+            {
+              appId: '1',
+              gameExePath: '/b/Game.exe',
+              persistedInterfaceVersions: { a: 1 }
+            }
+          ],
+          [
+            {
+              appId: '1',
+              gameExePath: '/b/Game.exe',
+              persistedOriginalFingerprints: { k: { size: -1, sha1: 'a' } }
+            }
+          ],
+          [
+            {
+              appId: '1',
+              gameExePath: '/b/Game.exe',
+              persistedOriginalFingerprints: {
+                k: { size: 1, sha1: 'a', extra: 1 }
+              }
+            }
+          ],
+          [
+            {
+              appId: '1',
+              gameExePath: '/b/Game.exe',
+              shimSourcePath: '/tmp/evil.dll'
+            }
+          ],
+          [
+            {
+              appId: '1',
+              gameExePath: '/b/Game.exe',
+              shim64SourcePath: '/tmp/evil.dll'
+            }
+          ],
+          [{ appId: '1', gameExePath: '/b/Game.exe' }, {}]
+        ]
+      ],
       [
         RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
         [

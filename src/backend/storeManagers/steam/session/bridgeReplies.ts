@@ -1,4 +1,5 @@
 import { logWarning, LogPrefix } from 'backend/logger'
+import type { SteamBridgeScanVerdict } from '../stores'
 
 /**
  * The narrowers for what the `steambridge_*` shims answer (`bridgeShims.ts`, Phase 95). Each reads the `unknown` a shim
@@ -29,4 +30,133 @@ export function parseResolveLaunchExeReply(raw: unknown): string | undefined {
     LogPrefix.Steam
   )
   return undefined
+}
+
+type PlaceArch = 'x86' | 'x64'
+
+/** What the DRM stamp adds to a placement that carries a shim outcome (`drm` alone on `shim-not-built`). */
+interface PlaceShimStamp {
+  exeArch?: PlaceArch | null
+  drmWrapper?: 'steamstub' | 'none'
+  /** An object means CEG was detected; `null` means the exe parsed as a PE and is not CEG; absent means not checked. */
+  drm?: { kind: 'ceg'; markers: string[] } | null
+}
+
+/**
+ * What `steambridge_place_shim` answers: the `PlaceShimResult` of `placeShimForGame`, by status. A placement is a typed
+ * result, never a rejection: `error` carries the reason, `shim-not-built` the arch whose built shim is missing.
+ */
+export type PlaceShimReply =
+  | ({
+      status: 'placed' | 'already-placed'
+      shimPath: string
+      shimPaths?: string[]
+      verdict?: SteamBridgeScanVerdict
+    } & PlaceShimStamp)
+  | ({
+      status: 'placed-miss'
+      shimPaths: string[]
+      verdict: SteamBridgeScanVerdict
+    } & PlaceShimStamp)
+  | ({
+      status: 'no-steam-api'
+      verdict: SteamBridgeScanVerdict
+    } & PlaceShimStamp)
+  | ({
+      status: 'withheld'
+      verdict: SteamBridgeScanVerdict
+      restored: string[]
+    } & PlaceShimStamp)
+  | ({ status: 'shim-not-built'; arch: PlaceArch } & PlaceShimStamp)
+  | { status: 'error'; error: string }
+
+const PLACE_MALFORMED: PlaceShimReply = {
+  status: 'error',
+  error: 'steambridge_place_shim answered a malformed reply'
+}
+
+type Obj = Record<string, unknown>
+
+const isObj = (v: unknown): v is Obj =>
+  typeof v === 'object' && v !== null && !Array.isArray(v)
+
+const isStrings = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.every((s) => typeof s === 'string')
+
+const isArch = (v: unknown): v is PlaceArch => v === 'x86' || v === 'x64'
+
+/** The members of a scan verdict a caller persists; a reply whose verdict lacks one is malformed. */
+function isPlacedVerdict(v: unknown): v is SteamBridgeScanVerdict {
+  return (
+    isObj(v) &&
+    (v.status === 'clean' || v.status === 'miss') &&
+    isArch(v.arch) &&
+    isStrings(v.missingSymbols) &&
+    isObj(v.interfaceVersions) &&
+    Object.values(v.interfaceVersions).every((x) => typeof x === 'string') &&
+    isStrings(v.stubbedInterfaces) &&
+    typeof v.shimExportSetVersion === 'string' &&
+    typeof v.scannedAt === 'string'
+  )
+}
+
+/** `exeArch`, `drmWrapper` and `drm` when present are of the documented shapes. */
+function hasValidStamp(r: Obj): boolean {
+  if ('exeArch' in r && r.exeArch !== null && !isArch(r.exeArch)) return false
+  if (
+    'drmWrapper' in r &&
+    r.drmWrapper !== 'steamstub' &&
+    r.drmWrapper !== 'none'
+  ) {
+    return false
+  }
+  if ('drm' in r && r.drm !== null) {
+    const drm = r.drm
+    if (!isObj(drm) || drm.kind !== 'ceg' || !isStrings(drm.markers)) {
+      return false
+    }
+  }
+  return true
+}
+
+function isPlaceReply(r: Obj): boolean {
+  switch (r.status) {
+    case 'placed':
+    case 'already-placed':
+      return (
+        typeof r.shimPath === 'string' &&
+        r.shimPath.length > 0 &&
+        (r.shimPaths === undefined || isStrings(r.shimPaths)) &&
+        (r.verdict === undefined || isPlacedVerdict(r.verdict))
+      )
+    case 'placed-miss':
+      return isStrings(r.shimPaths) && isPlacedVerdict(r.verdict)
+    case 'no-steam-api':
+      return isPlacedVerdict(r.verdict)
+    case 'withheld':
+      return isPlacedVerdict(r.verdict) && isStrings(r.restored)
+    case 'shim-not-built':
+      return isArch(r.arch)
+    case 'error':
+      return typeof r.error === 'string'
+    default:
+      return false
+  }
+}
+
+/**
+ * Narrows `steambridge_place_shim`: a known status with its members, and a stamp of the documented shapes, passes; any
+ * other shape, a rejection included, becomes `{ status: 'error', error: 'steambridge_place_shim answered a malformed
+ * reply' }` with one warning. A caller reads the result as it reads `placeShimForGame`'s: an `error` is a placement that
+ * did not happen and says why.
+ */
+export function parsePlaceShimReply(raw: unknown): PlaceShimReply {
+  if (isObj(raw) && isPlaceReply(raw) && hasValidStamp(raw)) {
+    return raw as PlaceShimReply
+  }
+  logWarning(
+    'steambridge_place_shim: the reply is not a placement result',
+    LogPrefix.Steam
+  )
+  return { ...PLACE_MALFORMED }
 }

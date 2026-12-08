@@ -1066,6 +1066,8 @@ export const RUST_STEAMLAUNCH_ENRICH = 'steamlaunch_enrich' as const
  * (`gamelib_steambridge::ops::dispatch`). Each takes one strict object; the crate re-decodes it strictly and answers its
  * own fixed refusal codes. The crate never calls TS (D-03).
  */
+/** Rust-side channel name: `steambridge_place_shim`. Places GameLib's `steam_api(64).dll` shim next to a bridge game's exe inside its bridge bottle (the guards, the import scan, the coverage verdict, the withhold rules, the copy and the DRM stamp). Args `{ appId, gameExePath, bottleName?, persistedInterfaceVersions?, persistedOriginalFingerprints?, gameInstallRoot? }`; the built shim paths are the shell's, never an argument. Answers the `PlaceShimResult` object (`status` is `placed`, `already-placed`, `placed-miss`, `no-steam-api`, `withheld`, `shim-not-built` or `error`). Bounded (file-system reads and one copy). */
+export const RUST_STEAMBRIDGE_PLACE_SHIM = 'steambridge_place_shim' as const
 /** Rust-side channel name: `steambridge_resolve_launch_exe`. A bridge title's Windows launch executable from the stored `.bridge.launchTarget` under its bridge bottle. Args `{ appId, offline }`; answers `{ exe: string | null }`. Bounded (a file-system read). */
 export const RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE =
   'steambridge_resolve_launch_exe' as const
@@ -2291,6 +2293,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
+  RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_INFO_RECENT_ADD,
   RUST_INFO_RECENT_REMOVE,
@@ -2547,6 +2550,7 @@ export const RUST_STEAMLAUNCH_CHANNELS = [
  * `gamelib_steambridge::ops::OPS` (a shell test holds the two equal).
  */
 export const RUST_STEAMBRIDGE_CHANNELS = [
+  RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE
 ] as const
 

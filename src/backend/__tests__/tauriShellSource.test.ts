@@ -481,7 +481,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     expect(matches.length).toBe(1)
   })
 
-  test('71-07 rust_dispatch.rs is a flat router: 257 one-line arms and no catch-all arm', () => {
+  test('71-07 rust_dispatch.rs is a flat router: 258 one-line arms and no catch-all arm', () => {
     const router = readTauriShellProductionFile('rust_dispatch.rs')
     // Phase 85 plan 16: 122 -> 123, store_read_only_notice.
     // Phase 86 plan 08: 123 -> 125, info_recent_add and info_recent_remove.
@@ -556,7 +556,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 94 plan 32 (D-26, 2026-12-07): 255 -> 254, humble_reveal_post, deleted once item 2 of the live gate reveal-posted through humble_action_post.
     // Phase 91 plan 19 (merged 2026-12-08): 254 -> 256, legendary_install and legendary_update.
     // Phase 95 plan 01 (2026-12-08): 256 -> 257, steambridge_resolve_launch_exe.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(257)
+    // Phase 95 plan 10 (2026-12-08): 257 -> 258, steambridge_place_shim.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(258)
     expect(router).not.toContain('_ =>')
   })
 
@@ -961,6 +962,11 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // scripted store, and `gamelib-steambridge`'s own tests decode strictly and resolve every stored-target edge.
       // NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 95-13).
       'steambridge_resolve_launch_exe',
+      // Phase 95 plan 10: shim placement. PROVEN: `steambridge_dispatch::tests` drives the arm's generated and strict decodes,
+      // the not-ready answer, a typed refusal for an exe outside the bottle and a real placement over a temp bottle (the
+      // built shim copied, the original kept as .gamelib-orig); `gamelib-steambridge`'s golden_place replays all 83 recorded
+      // placements. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 95-13).
+      'steambridge_place_shim',
 
       // Quick 261117-ubb -- the pinned libsteam_api.dylib resolver (macOS bridge helper).
       // PROVEN: `gamelib_depot::steam_api_pin` tests (cache, snapshot, CDN, every integrity failure).

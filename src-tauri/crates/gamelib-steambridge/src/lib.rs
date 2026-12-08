@@ -18,6 +18,8 @@
 
 /// Shim coverage and interface-version resolution (95-07), over the generated tables.
 pub mod coverage;
+/// The DRM stamp on a placement result: SteamStub wrapper, CEG markers and the effective arch (95-10).
+pub mod drm_stamp;
 /// Resolves a bridge title's Windows launch executable (95-01: the stored-target arm).
 pub mod launch_exe;
 /// The op dispatcher: one entry per `steambridge_*` rustInvoke channel.
@@ -25,6 +27,8 @@ pub mod ops;
 /// The original-file rules: the shim marker test, the `.gamelib-orig` backup, fingerprints, probe and
 /// restore (95-08).
 pub mod originals;
+/// Shim placement: the guards, the import scan, the coverage verdict, the withhold rules and the copy (95-10).
+pub mod place;
 /// The seams the crate fills against and the context that bundles them.
 pub mod ports;
 /// The production port implementations (no Tauri).

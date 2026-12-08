@@ -16,11 +16,12 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::launch_exe;
+use crate::place::{self, PlaceArgs};
 use crate::ports::BridgeCtx;
 
 /// Every op, sorted: the `steambridge_*` rustInvoke channels (`RUST_STEAMBRIDGE_*` in
 /// `sidecarTransport.ts`), one for one.
-pub const OPS: &[&str] = &["steambridge_resolve_launch_exe"];
+pub const OPS: &[&str] = &["steambridge_place_shim", "steambridge_resolve_launch_exe"];
 
 /// What an op answers before the shell installed the context.
 pub const NOT_READY: &str = "steambridge:not-ready";
@@ -78,6 +79,13 @@ fn route(op: &str, ctx: &BridgeCtx, args: &[Value]) -> Result<Value, String> {
                 .and_then(|path| path.to_str().map(str::to_string));
             Ok(json!({ "exe": exe }))
         }
+        "steambridge_place_shim" => {
+            let a: PlaceArgs = decode(op, args)?;
+            if !a.within_bounds() {
+                return Err(bad_args(op));
+            }
+            Ok(place::place_shim(ctx, &a).to_json())
+        }
         _ => Err(format!("{op}:unknown-op")),
     }
 }
@@ -127,14 +135,15 @@ mod tests {
     }
 
     const OP: &str = "steambridge_resolve_launch_exe";
+    const PLACE_OP: &str = "steambridge_place_shim";
 
     fn record() -> Value {
         json!({ "launchTarget": { "executable": "Bin\\g.exe", "installdir": "Game" } })
     }
 
     #[test]
-    fn the_op_list_is_sorted_and_names_the_one_op() {
-        assert_eq!(OPS, &[OP]);
+    fn the_op_list_is_sorted_and_names_both_ops() {
+        assert_eq!(OPS, &[PLACE_OP, OP]);
         let mut sorted = OPS.to_vec();
         sorted.sort_unstable();
         assert_eq!(sorted, OPS);
@@ -251,5 +260,93 @@ mod tests {
         let c = ctx(home.path(), Arc::new(Panics));
         let out = dispatch(OP, Some(&c), &[json!({ "appId": "70", "offline": true })]);
         assert_eq!(out, Err(format!("{OP}:panic")));
+    }
+
+    fn place_call(app_id: &str, exe: &str) -> Value {
+        json!({ "appId": app_id, "gameExePath": exe })
+    }
+
+    #[test]
+    fn a_placement_with_a_non_numeric_app_id_answers_an_error_status_not_a_refusal() {
+        let home = tempfile::tempdir().unwrap();
+        let c = ctx(home.path(), Arc::new(One(None)));
+        let out = dispatch(PLACE_OP, Some(&c), &[place_call("7x", "/b/g.exe")]).unwrap();
+        assert_eq!(
+            out,
+            json!({ "status": "error", "error": "Invalid appId: \"7x\"" })
+        );
+    }
+
+    #[test]
+    fn a_placement_outside_the_bottle_answers_an_error_status_before_any_read() {
+        let home = tempfile::tempdir().unwrap();
+        let c = ctx(home.path(), Arc::new(One(None)));
+        let out = dispatch(PLACE_OP, Some(&c), &[place_call("70", "/elsewhere/g.exe")]).unwrap();
+        assert_eq!(out["status"], "error");
+        assert!(out["error"]
+            .as_str()
+            .unwrap()
+            .contains("outside the bridge bottle"));
+        let unsafe_bottle =
+            json!({ "appId": "70", "gameExePath": "/b/g.exe", "bottleName": "../x" });
+        let out = dispatch(PLACE_OP, Some(&c), &[unsafe_bottle]).unwrap();
+        assert_eq!(out["error"], "Invalid bottle name: \"../x\"");
+    }
+
+    #[test]
+    fn a_malformed_placement_payload_answers_bad_args() {
+        let home = tempfile::tempdir().unwrap();
+        let c = ctx(home.path(), Arc::new(One(None)));
+        let long = "9".repeat(ID_MAX + 1);
+        let bad: Vec<Vec<Value>> = vec![
+            vec![],
+            vec![json!({})],
+            vec![json!({ "appId": "70" })],
+            vec![json!({ "gameExePath": "/b/g.exe" })],
+            vec![place_call(&long, "/b/g.exe")],
+            vec![json!({ "appId": 70, "gameExePath": "/b/g.exe" })],
+            vec![
+                json!({ "appId": "70", "gameExePath": "/b/g.exe", "persistedInterfaceVersions": { "a": 1 } }),
+            ],
+            vec![
+                json!({ "appId": "70", "gameExePath": "/b/g.exe", "persistedOriginalFingerprints": { "k": { "size": 1 } } }),
+            ],
+            vec![place_call("70", "/b/g.exe"), place_call("70", "/b/g.exe")],
+        ];
+        for args in bad {
+            assert_eq!(
+                dispatch(PLACE_OP, Some(&c), &args),
+                Err(format!("{PLACE_OP}:bad-args")),
+                "{args:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_planted_shim_path_is_refused_the_built_shims_are_never_an_argument() {
+        let home = tempfile::tempdir().unwrap();
+        let c = ctx(home.path(), Arc::new(One(None)));
+        for member in [
+            "shimSourcePath",
+            "shim64SourcePath",
+            "builtShim86",
+            "builtShim64",
+        ] {
+            let mut args = place_call("70", "/b/g.exe");
+            args[member] = json!("/tmp/evil.dll");
+            assert_eq!(
+                dispatch(PLACE_OP, Some(&c), &[args]),
+                Err(format!("{PLACE_OP}:bad-args")),
+                "{member}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_place_op_answers_not_ready_before_the_boot() {
+        assert_eq!(
+            dispatch(PLACE_OP, None, &[place_call("70", "/b/g.exe")]),
+            Err(NOT_READY.to_string())
+        );
     }
 }

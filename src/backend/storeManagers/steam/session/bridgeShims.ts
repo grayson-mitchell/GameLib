@@ -1,5 +1,6 @@
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import {
+  RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   type RustInvokeChannel
 } from 'common/types/sidecarTransport'
@@ -33,4 +34,17 @@ export async function steambridgeResolveLaunchExe(
   args: OpArgs<typeof RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE, [args])
+}
+
+/**
+ * Places GameLib's `steam_api(64).dll` shim next to a bridge game's exe inside its bridge bottle (`placeShimForGame`: the
+ * guards, the import scan, the coverage verdict, the withhold rules, the copy and the DRM stamp). The built shim paths are
+ * the shell's, never an argument. Answers the `PlaceShimResult` object; `parsePlaceShimReply` narrows it and fails closed
+ * to an `error` status.
+ */
+export async function steambridgePlaceShim(
+  rust: RustInvokeDeps,
+  args: OpArgs<typeof RUST_STEAMBRIDGE_PLACE_SHIM>
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMBRIDGE_PLACE_SHIM, [args])
 }

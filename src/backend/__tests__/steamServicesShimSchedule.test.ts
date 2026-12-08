@@ -954,6 +954,24 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'narrows steambridge_resolve_launch_exe to the executable path, or undefined (no exe) on { exe: null } or any other shape; the bridge launch branch reads it until 97',
     wiredIn: '95-13',
     deletedBy: 97
+  },
+  // 95-10: shim placement. The last caller, gameBridgeLaunch.ts (the bridge launch re-places the shim), is 96's, which
+  // moves the launch into Rust where the placement is an in-process call.
+  {
+    shape: 'shim',
+    name: 'steambridgePlaceShim',
+    file: `${SESSION_DIR}/bridgeShims.ts`,
+    channel: 'RUST_STEAMBRIDGE_PLACE_SHIM',
+    why: "places GameLib's steam_api(64).dll shim next to a bridge game's exe (placeShimForGame: guards, import scan, coverage, withhold rules, copy and DRM stamp); gameBridgeLaunch.ts is its last caller until 96",
+    deletedBy: 96
+  },
+  {
+    shape: 'survivor',
+    name: 'parsePlaceShimReply',
+    file: `${SESSION_DIR}/bridgeReplies.ts`,
+    why: "narrows steambridge_place_shim to a PlaceShimReply, or { status: 'error' } on any other shape; the install and launch placement callers read it until 96",
+    wiredIn: '95-13',
+    deletedBy: 96
   }
 ]
 
