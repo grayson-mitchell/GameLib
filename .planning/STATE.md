@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "91.1"
 current_phase_name: Epic sign-in, launch hooks and native channels
 status: executing
-stopped_at: Completed 91.1-08-PLAN.md
-last_updated: "2026-12-08T04:01:47.618Z"
+stopped_at: Completed 91.1-09-PLAN.md
+last_updated: "2026-12-08T04:46:21.020Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 91.1 execution started
-state_head: bfaa365749985db4bacb4070fb1cedeae0b0d754
+state_head: dda15f71a32d17c0d70c5d49aad9333f0534bcd3
 progress:
   total_phases: 30
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 91.1 (Epic sign-in, launch hooks and native channels) — EXECUTING
-Plan: 9 of 24
+Plan: 10 of 24
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 91.1 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 77%)
@@ -742,6 +742,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.1 P06 | 14 min | 2 tasks | 33 files |
 | Phase 91.1 P07 | 70min | 3 tasks | 4 files |
 | Phase 91.1 P08 | 75min | 2 tasks | 4 files |
+| Phase 91.1 P09 | 65min | 3 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -1780,6 +1781,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91.1]: 91.1-07: SettingsFacts carries is_flatpak, steam_root_default and program_files_x86 (home comes from EnginePaths.user_home); the shell leaves steam_root_default unset because wine_settings reads only winePrefix and wineVersion
 - [Phase 91.1]: get_wine_flags returns Result: the TS Path.parse throws on an unrooted wine/toolkit/crossover bin, the port refuses it with WineFlagsError::PathNotValid
 - [Phase 91.1]: umu_supported_unchecked added beside pub umu_supported for isUmuSupported(checkUmuInstalled=false); unknown wine type is refused at decode (WineKind has four variants), not replayed
+- [Phase 91.1]: 91.1-09: a failed auth --delete that leaves user.json is reported as legendary_logout:credentials-remain after the cleanup (deltas.json); legendary_logout takes [host]
 
 ### Pending Todos
 
@@ -2231,8 +2233,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T04:01:34.688Z
-Stopped at: Completed 91.1-08-PLAN.md
+Last session: 2026-12-08T04:46:08.779Z
+Stopped at: Completed 91.1-09-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
