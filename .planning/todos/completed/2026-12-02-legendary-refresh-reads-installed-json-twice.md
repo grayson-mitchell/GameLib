@@ -8,6 +8,8 @@ files:
 severity: minor
 platform: any
 ready: code
+status: "RESOLVED 2026-12-09 by 91.1-19: `library::refresh_legendary` no longer ends with `refresh_installed`; the call in `refresh` (after the account reload) is the one read, so `installed.json` and the third-party list are read once per refresh and a corrupt one is logged once. No recorded case changed, so there is no delta key; `tests/golden_library.rs` `a_refresh_reads_installed_json_once` pins it."
+resolves_phase: "91.1"
 ---
 
 ## Problem

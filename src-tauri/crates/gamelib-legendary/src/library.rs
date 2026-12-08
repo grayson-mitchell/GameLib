@@ -936,8 +936,11 @@ pub fn get_install_info<'a>(
     })
 }
 
-/// `refreshLegendary`: `legendary list --third-party` (abort id `legendary-refresh`), then `refreshInstalled`.
-/// Skipped, with a warning, when Epic is offline.
+/// `refreshLegendary`: `legendary list --third-party` (abort id `legendary-refresh`). Skipped, with a warning, when Epic is offline.
+///
+/// The TS ended it with `refreshInstalled()`, and `refresh` called it again after reloading the account, so `installed.json` and the
+/// third-party list were read twice and a corrupt one logged twice (91.1-19, `refresh-reads-installed-json-twice`). Only the
+/// call in [`refresh`] stays: nothing reads `installed_games` between the two, and the one in `refresh` is after the account reload.
 async fn refresh_legendary(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<(), RunError> {
     ctx.log(Level::Info, "Refreshing Epic Games...");
     if ctx.epic().offline().await {
@@ -957,7 +960,6 @@ async fn refresh_legendary(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<(), 
     if let Some(error) = &res.error {
         ctx.log(Level::Error, &format!("Failed to refresh library: {error}"));
     }
-    refresh_installed(ctx);
     Ok(())
 }
 

@@ -2164,6 +2164,34 @@ fn a_forced_reload_drops_the_entry_from_the_mirror_and_keeps_the_installed_set_w
     );
 }
 
+/// 91.1-19, `refresh-reads-installed-json-twice` (T-91.1-60): a refresh reads `installed.json` once. Each read of a corrupt file
+/// logs one line, so the lines counted are the reads (the TS read it in `refreshLegendary` and again in `refresh`, and logged twice).
+#[test]
+fn a_refresh_reads_installed_json_once() {
+    let mut rig = rig("normal-game");
+    std::fs::write(&rig.ctx.paths.installed_json, "{ not json").unwrap();
+    std::fs::write(&rig.ctx.paths.user_json, "{}").unwrap();
+    with_scripted_runner(
+        &mut rig,
+        vec![RunnerScriptStep::new(
+            &["list", "--third-party"],
+            "list-third-party",
+        )],
+    );
+    op(&rig, "legendary_refresh", &[host()]).unwrap();
+    let reads = rig
+        .recorder
+        .lines
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, _, text)| text.starts_with("Corrupted installed.json file"))
+        .count();
+    assert_eq!(reads, 1, "installed.json was read {reads} times");
+    // The title still loads: the refresh did what it did before, once.
+    assert!(rig.ctx.library().library.contains_key("OracleNormal"));
+}
+
 /// The names of `metadata/` come in byte order whatever order the files were made in (Node's `readdirSync`).
 #[test]
 fn load_games_in_account_takes_the_names_in_byte_order() {
