@@ -216,6 +216,47 @@ async fn an_installed_json_created_after_boot_is_noticed() {
     handle.await.unwrap();
 }
 
+/// `watcher-keeps-installed-on-corrupt` (`golden/library/deltas.json`, T-91.1-34): a poll can land on an `installed.json` that
+/// legendary has written only in part. The TS watcher read it as an empty list and emptied the installed set; Rust keeps the set
+/// and the mirror as they were, sends no frame and no `refreshLibrary`, and refreshes when the write that completes the file lands.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_truncated_installed_json_keeps_the_installed_set_and_sends_no_frame() {
+    let w = wired();
+    write_installed(&w, "Alpha", "/Games/Alpha");
+    let ctx = Arc::new(w.rig.ctx.clone());
+    gamelib_legendary::library::refresh_installed(&ctx);
+    let before = frames(&w).len();
+    assert!(ctx.library().installed_games.contains_key("Alpha"));
+    let handle = watch::start_with(Arc::clone(&ctx), w.shutdown.clone(), TIMING);
+
+    // Legendary is mid-write: the document stops half way and stays so for several debounce windows.
+    std::thread::sleep(Duration::from_millis(30));
+    std::fs::write(
+        &ctx.paths.installed_json,
+        "{\"Alpha\": {\"app_name\": \"Alp",
+    )
+    .unwrap();
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(refresh_pushes(&w), 0, "nothing refreshed, nothing pushed");
+    assert!(
+        ctx.library().installed_games.contains_key("Alpha"),
+        "the installed set is kept, not emptied"
+    );
+    assert_eq!(frames(&w).len(), before, "and no frame says it emptied");
+
+    // The write completes: a new state, so the refresh runs and the change reaches the mirror.
+    write_installed(&w, "Beta", "/Games/Beta");
+    eventually("refreshLibrary legendary", || refresh_pushes(&w) >= 1).await;
+    assert!(ctx.library().installed_games.contains_key("Beta"));
+    assert!(!ctx.library().installed_games.contains_key("Alpha"));
+    let frames = frames(&w);
+    assert_eq!(frames.len(), before + 1, "{frames:?}");
+    assert_eq!(frames[before]["installed"][0]["appName"], "Beta");
+
+    w.shutdown.token().cancel();
+    handle.await.unwrap();
+}
+
 /// The watcher holds its registrant while armed and gives it up inside the exit budget when the token is cancelled.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cancelling_the_token_stops_the_task_and_drops_the_registrant_within_the_exit_budget() {

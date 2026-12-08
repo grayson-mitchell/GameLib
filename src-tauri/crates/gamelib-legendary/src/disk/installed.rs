@@ -51,7 +51,7 @@ pub fn read_installed_file(paths: &LegendaryPaths) -> Result<Vec<(String, Json)>
 /// `Map` the TS builds from them (a name that comes twice keeps its first position and takes the last value).
 /// A failure to read either file is logged and reads as an empty list.
 pub fn read_installed(ctx: &LegendaryCtx) -> IndexMap<String, Json> {
-    let mut entries = match read_installed_file(&ctx.paths) {
+    let entries = match read_installed_file(&ctx.paths) {
         Ok(entries) => entries,
         Err(failure) => {
             // The TS comment: "disabling log here because its giving false positives on import command".
@@ -65,6 +65,20 @@ pub fn read_installed(ctx: &LegendaryCtx) -> IndexMap<String, Json> {
             Vec::new()
         }
     };
+    with_third_party(ctx, entries)
+}
+
+/// [`read_installed`] that does not swallow the failure (91.1-17): `installed.json` that exists and cannot be read as an object is
+/// the `Err`, and nothing is logged here (the caller decides what a failed read means). The third-party list is still only appended
+/// to a good read.
+pub fn try_read_installed(ctx: &LegendaryCtx) -> Result<IndexMap<String, Json>, Failure> {
+    Ok(with_third_party(ctx, read_installed_file(&ctx.paths)?))
+}
+
+fn with_third_party(
+    ctx: &LegendaryCtx,
+    mut entries: Vec<(String, Json)>,
+) -> IndexMap<String, Json> {
     entries.extend(third_party::get_installed_games(ctx));
     entries.into_iter().collect()
 }

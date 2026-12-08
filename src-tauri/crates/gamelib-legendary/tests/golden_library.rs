@@ -1667,11 +1667,23 @@ fn deltas_names_exactly_the_known_differences() {
         panic!("deltas.json is not an object")
     };
     let keys: Vec<&str> = deltas.iter().map(|(k, _)| k.as_str()).collect();
-    assert_eq!(keys, ["legendary-log-fixed-text", "watcher-absent-at-boot"]);
+    assert_eq!(
+        keys,
+        [
+            "legendary-log-fixed-text",
+            "watcher-absent-at-boot",
+            "watcher-keeps-installed-on-corrupt"
+        ]
+    );
     let watcher = deltas.get(keys[1]).and_then(Json::as_str).unwrap();
     assert!(
         watcher.contains("tests/watcher.rs"),
         "the watcher delta names the test that pins it"
+    );
+    let corrupt = deltas.get(keys[2]).and_then(Json::as_str).unwrap();
+    assert!(
+        corrupt.contains("tests/watcher.rs"),
+        "the corrupt-file delta names the test that pins it"
     );
     let prose = deltas.get(keys[0]).and_then(Json::as_str).unwrap();
     assert!(

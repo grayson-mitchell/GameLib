@@ -24,6 +24,7 @@ use gamelib_store::host::Origin;
 use gamelib_store::json::{Json, Num, Obj};
 use gamelib_store::ops::Op;
 use gamelib_store::table::row_for_key;
+use indexmap::IndexMap;
 
 use crate::command::LegendaryCommand;
 use crate::ctx::{LegendaryCtx, LibraryState, MacArchVerdict, Platform};
@@ -66,9 +67,37 @@ pub fn app_names_of(mut file_names: Vec<String>) -> Vec<String> {
         .collect()
 }
 
-/// `refreshInstalled`: `installed_games` becomes `installed.json`'s entries followed by the third-party ones.
+/// `refreshInstalled`: `installed_games` becomes `installed.json`'s entries followed by the third-party ones. A file that
+/// cannot be read reads as an empty list (the TS did, golden-pinned), so the installed set empties.
 pub fn refresh_installed(ctx: &LegendaryCtx) {
-    let installed = disk::installed::read_installed(ctx);
+    apply_installed(ctx, disk::installed::read_installed(ctx));
+}
+
+/// [`refresh_installed`] for the watcher (91.1-17, T-91.1-34, `golden/library/deltas.json` `watcher-keeps-installed-on-corrupt`): a
+/// `installed.json` that cannot be read as an object (legendary writes it in pieces, so a poll can land on a truncated document)
+/// leaves the installed set and the mirror as they were, logs the fixed line and answers false. The TS watcher would have emptied
+/// the set and the next good write refilled it. True when the state was refreshed.
+pub fn refresh_installed_keeping_on_failure(ctx: &LegendaryCtx) -> bool {
+    match disk::installed::try_read_installed(ctx) {
+        Ok(installed) => {
+            apply_installed(ctx, installed);
+            true
+        }
+        Err(failure) => {
+            ctx.log(
+                Level::Error,
+                &format!(
+                    "Corrupted installed.json file, keeping the installed games already loaded {}",
+                    failure.as_str()
+                ),
+            );
+            false
+        }
+    }
+}
+
+/// Replaces the installed map with `installed` and commits the change as one mirror frame (none when nothing moved).
+fn apply_installed(ctx: &LegendaryCtx, installed: IndexMap<String, Json>) {
     let mut state = ctx.library();
     let old = std::mem::replace(&mut state.installed_games, installed);
     let mut change = Change::default();
