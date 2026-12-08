@@ -171,9 +171,9 @@ impl EmitGate {
                 self.pending = false;
                 return None;
             }
-            let due = self
-                .last_emit
-                .map_or(true, |t| now.saturating_duration_since(t) >= MIN_EMIT_INTERVAL);
+            let due = self.last_emit.map_or(true, |t| {
+                now.saturating_duration_since(t) >= MIN_EMIT_INTERVAL
+            });
             if !due {
                 self.pending = true;
                 return None;

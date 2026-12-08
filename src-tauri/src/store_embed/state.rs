@@ -653,9 +653,7 @@ pub(crate) type StoreEmbedOpenParsed = (tauri::Url, f64, f64, f64, f64, String, 
 /// knows which store is opening and can route macOS's Epic key to `macos_epic_embed::open`
 /// (D-02) before this parse result is used for anything else.
 #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
-pub(crate) fn store_embed_open_args(
-    args: &[Value],
-) -> Result<StoreEmbedOpenParsed, String> {
+pub(crate) fn store_embed_open_args(args: &[Value]) -> Result<StoreEmbedOpenParsed, String> {
     let a = StoreEmbedOpenArgs::from_args(args)?;
     // Parsed with `tauri::Url`; a parse failure returns a prefixed `Err`, never a fallback URL
     // (T-40-02-01).
