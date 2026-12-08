@@ -656,7 +656,7 @@ impl Enricher {
     /// entry it was built from. A stale write re-reads the metadata and library entries, re-merges the
     /// fetched details onto them and tries again, up to [`MERGE_ATTEMPTS`] merges; the written merge's
     /// game goes to the owner. CPU-only: no store call, wait, thread or timer, on the fetching thread under
-    /// the registrant [`Self::fetch_metadata_if_needed`] holds.
+    /// the registrant `Self::fetch_metadata` holds.
     fn merge_and_write(&self, ctx: &LaunchCtx, app_id: &str, current: &Value, fetched: Fetched) {
         let Fetched {
             snapshot,
