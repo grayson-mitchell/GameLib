@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "91.1"
 current_phase_name: Epic sign-in, launch hooks and native channels
 status: executing
-stopped_at: Completed 91.1-04-PLAN.md
-last_updated: "2026-12-08T01:56:03.424Z"
+stopped_at: Completed 91.1-05-PLAN.md
+last_updated: "2026-12-08T02:13:59.833Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 91.1 execution started
-state_head: aabf2121833836cd52222b6d585c4d39d8fe4bdd
+state_head: d581408839cc3075fe68c5620dac960cba863272
 progress:
   total_phases: 30
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 91.1 (Epic sign-in, launch hooks and native channels) — EXECUTING
-Plan: 5 of 24
+Plan: 6 of 24
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 91.1 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 77%)
@@ -738,6 +738,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.1 P02 | 40min | 2 tasks | 3 files |
 | Phase 91.1 P03 | 25 min | 2 tasks | 30 files |
 | Phase 91.1 P04 | 45min | 3 tasks | 37 files |
+| Phase 91.1 P05 | 15 min | 3 tasks | 92 files |
 
 ## Accumulated Context
 
@@ -1770,6 +1771,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91.1]: 91.1-02: LoginWindow seam hoisted to gamelib-core (single trait; humble re-exports) so Epic sign-out needs no Humble dependency
 - [Phase 91.1]: 91.1-03: settings-merge oracle store root is paths.appFolder (not profile.userData); set-global cases come as an after-set-setting / fresh-from-file pair per platform, so 91.1-07 matches the flushed state, not the TS cache
 - [Phase 91.1]: 91.1-04: logout goldens nest each run under runs[]; the exchange code is the <EXCHANGE_CODE> placeholder everywhere except one argv line of a login golden
+- [Phase 91.1]: 91.1-05: launch, facts, title and setup goldens share one slice (launch); game_title is recorded through the registered launchManagerCall handler, the rest through answerFunnelHook
+- [Phase 91.1]: 91.1-05: dialog goldens carry English text from the shipped catalogs through a real i18next, not the jest mock's keys
 
 ### Pending Todos
 
@@ -2221,8 +2224,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T01:55:51.312Z
-Stopped at: Completed 91.1-04-PLAN.md
+Last session: 2026-12-08T02:13:32.621Z
+Stopped at: Completed 91.1-05-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
