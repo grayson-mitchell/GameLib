@@ -5,23 +5,23 @@ titles: json
 findings:
   - id: WR-02
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "The bridge backfill's `spawn_blocking` worker outlives the cancelled Refresh and keeps using a released lease"
   - id: WR-04
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "`find_runtime_runner_gaps` reads whole executables into memory"
   - id: WR-06
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "The backup-keep rule refuses a legitimate smaller Steam update, so the stale original becomes the restore source and the new dll is lost"
   - id: WR-07
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "Two TS writers into the bottle still bypass the atomic write, the real-parent check and the placement lock"
   - id: WR-08
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "The shared-bottle gate cannot see most Rust production code"
   - id: IN-01
     severity: info
@@ -71,20 +71,20 @@ findings:
     severity: warning
     disposition: fixed
     title: "`withhold` restores targets one by one and can leave a mixed state on failure"
-open: 12
+open: 7
 total: 17
-recorded: 2026-12-08T10:41:21.496Z
+recorded: 2026-12-08T10:53:16.737Z
 ---
 
 # Phase 95: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-02 | warning | open | - |
-| WR-04 | warning | open | - |
-| WR-06 | warning | open | - |
-| WR-07 | warning | open | - |
-| WR-08 | warning | open | - |
+| WR-02 | warning | fixed | 95-REVIEW-FIX.md |
+| WR-04 | warning | fixed | 95-REVIEW-FIX.md |
+| WR-06 | warning | fixed | 95-REVIEW-FIX.md |
+| WR-07 | warning | fixed | 95-REVIEW-FIX.md |
+| WR-08 | warning | fixed | 95-REVIEW-FIX.md |
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |
 | IN-03 | info | open | - |
