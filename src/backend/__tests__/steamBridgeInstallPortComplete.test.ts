@@ -187,6 +187,8 @@ const KEPT = [
   `${GOLDEN}/launch_exe/MANIFEST.json`,
   // The redist_run golden family (95.1-01): the shared-redist runner recorded from the TS through the redist rig.
   `${GOLDEN}/redist_run/MANIFEST.json`,
+  // The redist_pure golden family (95.1-01): the vectors of every pure sharedRedists.ts helper with no Rust twin yet.
+  `${GOLDEN}/redist_pure/MANIFEST.json`,
   // The reader vectors `steamBridgeScanReaders.oracle.test.ts` recorded from the TS (95-15): the interface-version and
   // managed-PE readers `gamelib-scan`'s `tests/readers.rs` replays.
   'src-tauri/crates/gamelib-scan/tests/fixtures/readers/interface_versions.json',

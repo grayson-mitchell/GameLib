@@ -27,6 +27,7 @@
  * `setTimeout` (a passthrough spy) to read each bound, and `expireHung` fires the watched timer by
  * hand. Nothing is mocked at module level. The rig spawns nothing.
  */
+import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
 import type { GameSettings } from 'common/types'
 import {
@@ -41,17 +42,45 @@ import { createTestSteamBottle } from 'backend/testUtils/testSteamBottle'
 import { createTestSteamLaunchRuntime } from 'backend/testUtils/testSteamLaunchRuntime'
 import { createTestSteamInstallRuntime } from 'backend/testUtils/testSteamInstallRuntime'
 import type { SharedRedistInstaller } from 'backend/storeManagers/steam/bridge/sharedRedistInstall'
+import type { InstallScriptEntry } from 'backend/storeManagers/steam/bridge/sharedRedists'
 import {
   seedFiles,
   type RecordedRust,
   type SteamBridgeOracleProfile
 } from './harness'
-import { existsSync, readFileSync } from 'fs'
 
 /** The deps type of the installer under test (the module keeps it private). */
 export type RedistDeps = Parameters<
   SharedRedistInstaller['installSteamBridgeSharedRedists']
 >[0]
+
+/**
+ * The recorded installscript entries the TS suite's fixtures hold, by file name
+ * (`228983-vcredist-2010.vdf`, ...): what Rust's `steamfiles_read_installscript` answers for the
+ * seven measured depots. Read from the fixture file, never typed.
+ */
+export function loadRedistEntryFixtures(): Record<
+  string,
+  InstallScriptEntry[]
+> {
+  return JSON.parse(
+    readFileSync(
+      join(
+        __dirname,
+        '..',
+        '..',
+        'storeManagers',
+        'steam',
+        'bridge',
+        '__tests__',
+        'fixtures',
+        'sharedRedists',
+        'entries.json'
+      ),
+      'utf8'
+    )
+  ) as Record<string, InstallScriptEntry[]>
+}
 
 /** The channel a wine call is recorded under. */
 export const WINE_RUN_COMMAND = 'wine_run_command'

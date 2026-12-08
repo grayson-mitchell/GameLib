@@ -1,0 +1,313 @@
+{
+  "family": "redist_pure",
+  "case": "pure--process-command-parts-measured",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe",
+          "command": "/quiet /norestart"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "Z:\\cache\\steamapps\\common\\Steamworks Shared\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe",
+        "/quiet",
+        "/norestart"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\vcredist_x64.exe",
+          "command": "/quiet /norestart"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "Z:\\cache\\steamapps\\common\\Steamworks Shared\\_CommonRedist\\vcredist\\2010\\vcredist_x64.exe",
+        "/quiet",
+        "/norestart"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2015\\Microsoft Visual C++ 2015 x86.cmd"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "cmd",
+        "/c",
+        "Z:\\cache\\steamapps\\common\\Steamworks Shared\\_CommonRedist\\vcredist\\2015\\Microsoft Visual C++ 2015 x86.cmd"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2022\\Microsoft Visual C++ 2022 x64.cmd"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "cmd",
+        "/c",
+        "Z:\\cache\\steamapps\\common\\Steamworks Shared\\_CommonRedist\\vcredist\\2022\\Microsoft Visual C++ 2022 x64.cmd"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\DirectX\\Jun2010\\DXSETUP.exe",
+          "command": "/silent"
+        },
+        "kind": "directx",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "Z:\\cache\\steamapps\\common\\Steamworks Shared\\_CommonRedist\\DirectX\\Jun2010\\DXSETUP.exe",
+        "/silent"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "msiexec",
+          "command": "/i \"%INSTALLDIR%\\_CommonRedist\\PhysX\\9.14.0702\\PhysX-9.14.0702-SystemSoftware.msi\" /quiet /norestart"
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "msiexec",
+        "/i",
+        "Z:\\cache\\steamapps\\common\\Steamworks Shared\\_CommonRedist\\PhysX\\9.14.0702\\PhysX-9.14.0702-SystemSoftware.msi",
+        "/quiet",
+        "/norestart"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\DotNet\\4.5.2\\Microsoft .NET Framework 4.5.2.cmd"
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "cmd",
+        "/c",
+        "Z:\\cache\\steamapps\\common\\Steamworks Shared\\_CommonRedist\\DotNet\\4.5.2\\Microsoft .NET Framework 4.5.2.cmd"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\DotNet\\4.8\\Microsoft .NET Framework 4.8.cmd"
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "cmd",
+        "/c",
+        "Z:\\cache\\steamapps\\common\\Steamworks Shared\\_CommonRedist\\DotNet\\4.8\\Microsoft .NET Framework 4.8.cmd"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "msiexec",
+          "command": "/i \"%INSTALLDIR%\\_CommonRedist\\PhysX\\9.14.0702\\PhysX-9.14.0702-SystemSoftware.msi\" /quiet /norestart"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "msiexec",
+          "command": "/i \"%INSTALLDIR%\\_CommonRedist\\PhysX\\9.14.0702\\PhysX-9.14.0702-SystemSoftware.msi\" /quiet /norestart"
+        },
+        "kind": "directx",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\DotNet\\4.5.2\\Microsoft .NET Framework 4.5.2.cmd"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "cmd",
+        "/c",
+        "Z:\\cache\\steamapps\\common\\Steamworks Shared\\_CommonRedist\\DotNet\\4.5.2\\Microsoft .NET Framework 4.5.2.cmd"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\DirectX\\Jun2010\\DXSETUP.exe",
+          "command": "/silent"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "Z:\\cache\\steamapps\\common\\Steamworks Shared\\_CommonRedist\\DirectX\\Jun2010\\DXSETUP.exe",
+        "/silent"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

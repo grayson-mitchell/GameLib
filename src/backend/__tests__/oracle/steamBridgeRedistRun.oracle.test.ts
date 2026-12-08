@@ -18,8 +18,6 @@
  * never from Rust); the default run recomputes and compares byte for byte. Every case runs on a fresh
  * fake HOME, with synthetic ids.
  */
-import { readFileSync } from 'fs'
-import { join } from 'path'
 import type { GameSettings } from 'common/types'
 import {
   RUST_ENGINE_BOTTLE_REAP_SURVIVORS,
@@ -46,6 +44,7 @@ import {
 import {
   createRedistRig,
   EXIT_OK,
+  loadRedistEntryFixtures,
   REG_ABSENT,
   type RedistRig
 } from 'backend/testUtils/steamBridgeOracle/redistRig'
@@ -69,23 +68,7 @@ const DEPOT_ROOT = '/cache/steamapps/common/Steamworks Shared'
 const CX_BIN =
   '/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin'
 
-const ENTRIES = JSON.parse(
-  readFileSync(
-    join(
-      __dirname,
-      '..',
-      '..',
-      'storeManagers',
-      'steam',
-      'bridge',
-      '__tests__',
-      'fixtures',
-      'sharedRedists',
-      'entries.json'
-    ),
-    'utf8'
-  )
-) as Record<string, InstallScriptEntry[]>
+const ENTRIES = loadRedistEntryFixtures()
 
 /** The shape of the `steaminstall_shared_redist` reply the TS narrows (one depot). */
 interface DepotReply {

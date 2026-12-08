@@ -1,0 +1,1314 @@
+{
+  "family": "redist_pure",
+  "case": "pure--process-command-parts-containment",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe",
+          "command": "/quiet C:\\evil.exe"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe",
+          "command": "/quiet\n/x"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe",
+          "command": "/quiet\r/x"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe\u0000",
+          "command": "/q"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe",
+          "command": "/quiet \"/norestart\""
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe",
+          "command": "/quiet /no-restart"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe",
+          "command": "/qu/iet"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe",
+          "command": "/log:C:"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "Z:\\cache\\steamapps\\common\\Steamworks Shared\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe",
+        "/log:C:"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe",
+          "command": "   /quiet    /norestart  "
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "Z:\\cache\\steamapps\\common\\Steamworks Shared\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe",
+        "/quiet",
+        "/norestart"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "Z:\\cache\\steamapps\\common\\Steamworks Shared\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe",
+          "command": ""
+        },
+        "kind": "directx",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "Z:\\cache\\steamapps\\common\\Steamworks Shared\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe",
+          "command": "/a\tb"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\..\\evil.exe"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\..\\evil.exe"
+        },
+        "kind": "directx",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\..\\evil.exe"
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist/../evil.exe"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist/../evil.exe"
+        },
+        "kind": "directx",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist/../evil.exe"
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "C:\\Windows\\system32\\cmd.exe",
+          "command": "/c"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "C:\\Windows\\system32\\cmd.exe",
+          "command": "/c"
+        },
+        "kind": "directx",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "C:\\Windows\\system32\\cmd.exe",
+          "command": "/c"
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\other\\x.exe"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%installdir%\\_commonredist\\vcredist\\x.exe"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "Z:\\cache\\steamapps\\common\\Steamworks Shared\\_commonredist\\vcredist\\x.exe"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%%INSTALLDIR%\\_CommonRedist\\x.exe"
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\x.EXE"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "Z:\\cache\\steamapps\\common\\Steamworks Shared\\_CommonRedist\\x.EXE"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\x.CMD"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "cmd",
+        "/c",
+        "Z:\\cache\\steamapps\\common\\Steamworks Shared\\_CommonRedist\\x.CMD"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\x.bat"
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\x.msi"
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\x"
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": ""
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "  %INSTALLDIR%\\_CommonRedist\\x.exe  ",
+          "command": "/q"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "Z:\\cache\\steamapps\\common\\Steamworks Shared\\_CommonRedist\\x.exe",
+        "/q"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\a\tb.exe",
+          "command": "/q"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "Z:\\cache\\steamapps\\common\\Steamworks Shared\\_CommonRedist\\a\tb.exe",
+        "/q"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\a\"b.exe"
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\a\rb.exe"
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\a\nb.exe"
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "msiexec",
+          "command": "/i \"%INSTALLDIR%\\_CommonRedist\\x\\y z.msi\" /quiet /norestart"
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "msiexec",
+        "/i",
+        "Z:\\cache\\steamapps\\common\\Steamworks Shared\\_CommonRedist\\x\\y z.msi",
+        "/quiet",
+        "/norestart"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "MSIEXEC",
+          "command": "/x {GUID}"
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "msiexec",
+        "/x",
+        "{GUID}"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "  msiexec  ",
+          "command": "/i"
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "msiexec",
+        "/i"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "msiexec.exe",
+          "command": "/i"
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "msiexec",
+          "command": "/i x.msi"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "msiexec",
+          "command": "/i x.msi"
+        },
+        "kind": "directx",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "msiexec",
+          "command": "/i \"%INSTALLDIR%\\other\\x.msi\" /quiet"
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "msiexec",
+          "command": "/i \"%INSTALLDIR%\\_CommonRedist\\..\\x.msi\""
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "msiexec",
+          "command": "/i \"%INSTALLDIR%\\..\\x.msi\""
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "msiexec",
+          "command": "/i %installdir%\\x.msi"
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "msiexec",
+          "command": "/i \"unterminated"
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "msiexec",
+        "/i",
+        "unterminated"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "msiexec",
+          "command": "/i \"\""
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "msiexec",
+        "/i",
+        ""
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "msiexec",
+          "command": "/i \"a b\" \"\" c"
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "msiexec",
+        "/i",
+        "a b",
+        "",
+        "c"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "msiexec",
+          "command": "/i\tx.msi\t/quiet"
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": [
+        "msiexec",
+        "/i",
+        "x.msi",
+        "/quiet"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "msiexec",
+          "command": "/i x.msi\n/quiet"
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "msiexec",
+          "command": "/i x.msi\u0000"
+        },
+        "kind": "other",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe",
+          "command": "/quiet /norestart"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\steamapps\\common\\Steamworks Shared\\\\"
+      },
+      "result": [
+        "Z:\\cache\\steamapps\\common\\Steamworks Shared\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe",
+        "/quiet",
+        "/norestart"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe",
+          "command": "/quiet /norestart"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\..\\steamapps"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe",
+          "command": "/quiet /norestart"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\a\nb"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe",
+          "command": "/quiet /norestart"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\a\rb"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe",
+          "command": "/quiet /norestart"
+        },
+        "kind": "vcredist",
+        "installDirWin": "Z:\\cache\\a\u0000b"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildRedistProcessCommandParts",
+      "input": {
+        "proc": {
+          "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe",
+          "command": "/quiet /norestart"
+        },
+        "kind": "vcredist",
+        "installDirWin": ""
+      },
+      "result": [
+        "\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe",
+        "/quiet",
+        "/norestart"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

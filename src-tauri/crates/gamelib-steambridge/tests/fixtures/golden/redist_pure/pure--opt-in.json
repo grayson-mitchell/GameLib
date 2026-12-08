@@ -1,0 +1,433 @@
+{
+  "family": "redist_pure",
+  "case": "pure--opt-in",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "normaliseSharedRedistOptIn",
+      "input": {
+        "value": [
+          "229007",
+          229004,
+          "abc",
+          "229007",
+          null
+        ]
+      },
+      "result": [
+        "229007"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "normaliseSharedRedistOptIn",
+      "input": {
+        "value": [
+          "229007",
+          "229004"
+        ]
+      },
+      "result": [
+        "229007",
+        "229004"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "normaliseSharedRedistOptIn",
+      "input": {
+        "value": [
+          "1",
+          "1",
+          "2",
+          "1"
+        ]
+      },
+      "result": [
+        "1",
+        "2"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "normaliseSharedRedistOptIn",
+      "input": {
+        "value": []
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "normaliseSharedRedistOptIn",
+      "input": {
+        "value": [
+          ""
+        ]
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "normaliseSharedRedistOptIn",
+      "input": {
+        "value": [
+          "0"
+        ]
+      },
+      "result": [
+        "0"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "normaliseSharedRedistOptIn",
+      "input": {
+        "value": [
+          "007",
+          "7"
+        ]
+      },
+      "result": [
+        "007",
+        "7"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "normaliseSharedRedistOptIn",
+      "input": {
+        "value": [
+          "١٢٣"
+        ]
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "normaliseSharedRedistOptIn",
+      "input": {
+        "value": [
+          " 1"
+        ]
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "normaliseSharedRedistOptIn",
+      "input": {
+        "value": [
+          "1 "
+        ]
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "normaliseSharedRedistOptIn",
+      "input": {
+        "value": [
+          "1\n"
+        ]
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "normaliseSharedRedistOptIn",
+      "input": {
+        "value": [
+          "-1"
+        ]
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "normaliseSharedRedistOptIn",
+      "input": {
+        "value": [
+          "1.5"
+        ]
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "normaliseSharedRedistOptIn",
+      "input": {
+        "value": [
+          "1e3"
+        ]
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "normaliseSharedRedistOptIn",
+      "input": {
+        "value": [
+          "99999999999999999999"
+        ]
+      },
+      "result": [
+        "99999999999999999999"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "normaliseSharedRedistOptIn",
+      "input": {
+        "value": [
+          [
+            "1"
+          ],
+          {
+            "a": 1
+          },
+          true,
+          1
+        ]
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "normaliseSharedRedistOptIn",
+      "input": {},
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "normaliseSharedRedistOptIn",
+      "input": {
+        "value": null
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "normaliseSharedRedistOptIn",
+      "input": {
+        "value": "229007"
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "normaliseSharedRedistOptIn",
+      "input": {
+        "value": 229007
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "normaliseSharedRedistOptIn",
+      "input": {
+        "value": {
+          "0": "1",
+          "length": 1
+        }
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

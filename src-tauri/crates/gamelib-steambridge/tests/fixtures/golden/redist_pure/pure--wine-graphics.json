@@ -1,0 +1,631 @@
+{
+  "family": "redist_pure",
+  "case": "pure--wine-graphics",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "buildWineGraphicsQueryParts",
+      "input": {},
+      "result": [
+        "reg",
+        "query",
+        "HKEY_CURRENT_USER\\Software\\Wine\\Drivers",
+        "/v",
+        "Graphics"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildWineGraphicsDeleteParts",
+      "input": {},
+      "result": [
+        "reg",
+        "delete",
+        "HKEY_CURRENT_USER\\Software\\Wine\\Drivers",
+        "/v",
+        "Graphics",
+        "/f"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildWineGraphicsSetParts",
+      "input": {
+        "value": "null"
+      },
+      "result": [
+        "reg",
+        "add",
+        "HKEY_CURRENT_USER\\Software\\Wine\\Drivers",
+        "/v",
+        "Graphics",
+        "/t",
+        "REG_SZ",
+        "/d",
+        "null",
+        "/f"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildWineGraphicsSetParts",
+      "input": {
+        "value": "mac"
+      },
+      "result": [
+        "reg",
+        "add",
+        "HKEY_CURRENT_USER\\Software\\Wine\\Drivers",
+        "/v",
+        "Graphics",
+        "/t",
+        "REG_SZ",
+        "/d",
+        "mac",
+        "/f"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildWineGraphicsSetParts",
+      "input": {
+        "value": "x11"
+      },
+      "result": [
+        "reg",
+        "add",
+        "HKEY_CURRENT_USER\\Software\\Wine\\Drivers",
+        "/v",
+        "Graphics",
+        "/t",
+        "REG_SZ",
+        "/d",
+        "x11",
+        "/f"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildWineGraphicsSetParts",
+      "input": {
+        "value": ""
+      },
+      "result": [
+        "reg",
+        "add",
+        "HKEY_CURRENT_USER\\Software\\Wine\\Drivers",
+        "/v",
+        "Graphics",
+        "/t",
+        "REG_SZ",
+        "/d",
+        "",
+        "/f"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildWineGraphicsSetParts",
+      "input": {
+        "value": "mac,x11"
+      },
+      "result": [
+        "reg",
+        "add",
+        "HKEY_CURRENT_USER\\Software\\Wine\\Drivers",
+        "/v",
+        "Graphics",
+        "/t",
+        "REG_SZ",
+        "/d",
+        "mac,x11",
+        "/f"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildWineGraphicsSetParts",
+      "input": {
+        "value": "with space"
+      },
+      "result": [
+        "reg",
+        "add",
+        "HKEY_CURRENT_USER\\Software\\Wine\\Drivers",
+        "/v",
+        "Graphics",
+        "/t",
+        "REG_SZ",
+        "/d",
+        "with space",
+        "/f"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildWineGraphicsSetParts",
+      "input": {
+        "value": "é"
+      },
+      "result": [
+        "reg",
+        "add",
+        "HKEY_CURRENT_USER\\Software\\Wine\\Drivers",
+        "/v",
+        "Graphics",
+        "/t",
+        "REG_SZ",
+        "/d",
+        "é",
+        "/f"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildWineGraphicsSetParts",
+      "input": {
+        "value": "a&b|c"
+      },
+      "result": [
+        "reg",
+        "add",
+        "HKEY_CURRENT_USER\\Software\\Wine\\Drivers",
+        "/v",
+        "Graphics",
+        "/t",
+        "REG_SZ",
+        "/d",
+        "a&b|c",
+        "/f"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildWineGraphicsSetParts",
+      "input": {
+        "value": "a\""
+      },
+      "result": {
+        "throws": "Graphics driver contains a forbidden character"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildWineGraphicsSetParts",
+      "input": {
+        "value": "a\r"
+      },
+      "result": {
+        "throws": "Graphics driver contains a forbidden character"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildWineGraphicsSetParts",
+      "input": {
+        "value": "a\n"
+      },
+      "result": {
+        "throws": "Graphics driver contains a forbidden character"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildWineGraphicsSetParts",
+      "input": {
+        "value": "a\u0000"
+      },
+      "result": {
+        "throws": "Graphics driver contains a forbidden character"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildWineGraphicsSetParts",
+      "input": {
+        "value": "\""
+      },
+      "result": {
+        "throws": "Graphics driver contains a forbidden character"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryGraphics",
+      "input": {
+        "stdout": "HKEY_CURRENT_USER\\Software\\Wine\\Drivers\r\n    Graphics    REG_SZ    mac\r\n"
+      },
+      "result": "mac",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryGraphics",
+      "input": {
+        "stdout": "HKEY_CURRENT_USER\\Software\\Wine\\Drivers\r\n    Graphics    REG_SZ    \r\n"
+      },
+      "result": "",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryGraphics",
+      "input": {
+        "stdout": "HKEY_CURRENT_USER\\Software\\Wine\\Drivers\r\n    Graphics    REG_SZ\r\n"
+      },
+      "result": "",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryGraphics",
+      "input": {
+        "stdout": "HKEY_CURRENT_USER\\Software\\Wine\\Drivers\r\n    Graphics    REG_SZ"
+      },
+      "result": "",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryGraphics",
+      "input": {
+        "stdout": "    graphics    reg_sz    x11\r\n"
+      },
+      "result": "x11",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryGraphics",
+      "input": {
+        "stdout": "HKEY_CURRENT_USER\\Software\\Wine\\Drivers\r\n"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryGraphics",
+      "input": {
+        "stdout": "    Other    REG_SZ    mac\r\n"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryGraphics",
+      "input": {
+        "stdout": ""
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryGraphics",
+      "input": {
+        "stdout": "HKEY_CURRENT_USER\\Software\\Wine\\Drivers\n    Graphics\tREG_SZ\tmac,x11  \n"
+      },
+      "result": "mac,x11",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryGraphics",
+      "input": {
+        "stdout": "HKEY_CURRENT_USER\\Software\\Wine\\Drivers\r\n    Graphics    REG_DWORD    0x1\r\n"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryGraphics",
+      "input": {
+        "stdout": "    MyGraphics    REG_SZ    mac\r\n"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryGraphics",
+      "input": {
+        "stdout": "Graphics    REG_SZ    first\r\n    Graphics    REG_SZ    second\r\n"
+      },
+      "result": "first",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryGraphics",
+      "input": {
+        "stdout": "HKEY_CURRENT_USER\\Software\\Wine\\Drivers\r\n    Other    REG_SZ    a\r\n    Graphics    REG_SZ    late\r\n"
+      },
+      "result": "late",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryGraphics",
+      "input": {
+        "stdout": "    Graphics    REG_SZ    with  inner   spaces  \r\n"
+      },
+      "result": "with  inner   spaces",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryGraphics",
+      "input": {
+        "stdout": "    Graphics    REG_SZ    été\r\n"
+      },
+      "result": "été",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
