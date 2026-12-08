@@ -74,6 +74,7 @@ import {
   RUST_LAUNCH_RUN,
   RUST_LAUNCH_FLIGHT_WAIT,
   RUST_LEGENDARY_INSTALL,
+  RUST_LEGENDARY_LOGIN,
   RUST_LEGENDARY_LOGOUT,
   RUST_LEGENDARY_UPDATE,
   RUST_LAUNCH_WINDOW_RAISE,
@@ -327,7 +328,10 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * Thirty-fourth (Phase 91.1, 91.1-12): `legendary_logout` runs `legendary auth --delete`, then the storage and cookie wipe through the
  * shell's login window (each step waits on a page load or the cookie store) and the credential cleanup. The TS `LegendaryUser.logout`
  * it replaces had no timeout, and a 60 s cut-off would reject the sign-out while Rust still carried on, so the user would see a failed
- * sign-out that then completes. The app shutdown ends it (the crate holds a `legendary-logout` registrant).
+ * sign-out that then completes. The app shutdown ends it (the crate holds a `legendary-logout` registrant). `legendary_login`
+ * runs `legendary auth --code` and the account read; the TS `login` it replaces had no timeout either, and a 60 s cut-off would report
+ * a failed sign-in for an account that then signs in. The abort id `legendary-login` and the shutdown end it. `legendary_probe` (ended by
+ * the probe's 45 s bound-abort by its id) and `legendary_is_logged_in` (one file existence check) stay bounded.
  */
 const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_DIALOG_OPEN,
@@ -386,7 +390,8 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMLAUNCH_UPDATE,
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_UPDATE,
-  RUST_LEGENDARY_LOGOUT
+  RUST_LEGENDARY_LOGOUT,
+  RUST_LEGENDARY_LOGIN
 ]
 
 /**

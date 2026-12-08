@@ -271,7 +271,10 @@ pub(crate) enum RustInvokeChannel {
     LaunchReadoptedAnnounce,
     LaunchWindowRaise,
     LegendaryInstall,
+    LegendaryIsLoggedIn,
+    LegendaryLogin,
     LegendaryLogout,
+    LegendaryProbe,
     LegendaryUpdate,
     ShortcutsExist,
     ShortcutsAdd,
@@ -532,7 +535,10 @@ impl RustInvokeChannel {
         RustInvokeChannel::LaunchReadoptedAnnounce,
         RustInvokeChannel::LaunchWindowRaise,
         RustInvokeChannel::LegendaryInstall,
+        RustInvokeChannel::LegendaryIsLoggedIn,
+        RustInvokeChannel::LegendaryLogin,
         RustInvokeChannel::LegendaryLogout,
+        RustInvokeChannel::LegendaryProbe,
         RustInvokeChannel::LegendaryUpdate,
         RustInvokeChannel::ShortcutsExist,
         RustInvokeChannel::ShortcutsAdd,
@@ -793,7 +799,10 @@ impl RustInvokeChannel {
             "launch_readopted_announce" => Some(RustInvokeChannel::LaunchReadoptedAnnounce),
             "launch_window_raise" => Some(RustInvokeChannel::LaunchWindowRaise),
             "legendary_install" => Some(RustInvokeChannel::LegendaryInstall),
+            "legendary_is_logged_in" => Some(RustInvokeChannel::LegendaryIsLoggedIn),
+            "legendary_login" => Some(RustInvokeChannel::LegendaryLogin),
             "legendary_logout" => Some(RustInvokeChannel::LegendaryLogout),
+            "legendary_probe" => Some(RustInvokeChannel::LegendaryProbe),
             "legendary_update" => Some(RustInvokeChannel::LegendaryUpdate),
             "shortcuts_exist" => Some(RustInvokeChannel::ShortcutsExist),
             "shortcuts_add" => Some(RustInvokeChannel::ShortcutsAdd),
@@ -1056,7 +1065,10 @@ impl RustInvokeChannel {
             RustInvokeChannel::LaunchReadoptedAnnounce => "launch_readopted_announce",
             RustInvokeChannel::LaunchWindowRaise => "launch_window_raise",
             RustInvokeChannel::LegendaryInstall => "legendary_install",
+            RustInvokeChannel::LegendaryIsLoggedIn => "legendary_is_logged_in",
+            RustInvokeChannel::LegendaryLogin => "legendary_login",
             RustInvokeChannel::LegendaryLogout => "legendary_logout",
+            RustInvokeChannel::LegendaryProbe => "legendary_probe",
             RustInvokeChannel::LegendaryUpdate => "legendary_update",
             RustInvokeChannel::ShortcutsExist => "shortcuts_exist",
             RustInvokeChannel::ShortcutsAdd => "shortcuts_add",
@@ -6382,9 +6394,39 @@ impl LegendaryInstallArgs {
 }
 
 #[derive(Debug, Clone, Copy)]
+pub(crate) struct LegendaryIsLoggedInArgs;
+
+impl LegendaryIsLoggedInArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct LegendaryLoginArgs {
+    pub(crate) code: String,
+}
+
+impl LegendaryLoginArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let code = serde_json::from_value(args.first().ok_or_else(|| "legendary_login:bad-args".to_string())?.clone()).map_err(|_| "legendary_login:bad-args".to_string())?;
+        Ok(Self { code })
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
 pub(crate) struct LegendaryLogoutArgs;
 
 impl LegendaryLogoutArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LegendaryProbeArgs;
+
+impl LegendaryProbeArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
     }

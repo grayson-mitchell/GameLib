@@ -37,7 +37,10 @@ use gamelib_legendary::ctx::{
     GameSettingsSource, GameWineSettings, LegendaryCtx, LegendaryPaths, Platform,
 };
 
-use crate::ipc_contract::{LegendaryInstallArgs, LegendaryLogoutArgs, LegendaryUpdateArgs};
+use crate::ipc_contract::{
+    LegendaryInstallArgs, LegendaryIsLoggedInArgs, LegendaryLoginArgs, LegendaryLogoutArgs,
+    LegendaryProbeArgs, LegendaryUpdateArgs,
+};
 
 /// The one context, set once by [`install`].
 static LEGENDARY_CTX: OnceLock<Arc<LegendaryCtx>> = OnceLock::new();
@@ -161,8 +164,20 @@ fn dispatch_over(
     leading: &[Value],
     host: impl FnOnce() -> Value,
 ) -> Result<Value, String> {
+    dispatch_over_with(ctx, op, not_ready, || leading.to_vec(), host)
+}
+
+/// [`dispatch_over`] for an op whose leading values the shell completes with facts of its own (the OS user): `leading` runs only
+/// once the context is there, as `host` does.
+fn dispatch_over_with(
+    ctx: Option<&Arc<LegendaryCtx>>,
+    op: &'static str,
+    not_ready: &'static str,
+    leading: impl FnOnce() -> Vec<Value>,
+    host: impl FnOnce() -> Value,
+) -> Result<Value, String> {
     let ctx = ctx.ok_or_else(|| not_ready.to_string())?;
-    let mut args = leading.to_vec();
+    let mut args = leading();
     args.push(host());
     gamelib_legendary::dispatch_sync(op, &args, ctx)
 }
@@ -254,6 +269,143 @@ pub(crate) fn rpc_legendary_logout(args: &[Value]) -> Result<Value, String> {
     rpc_legendary_logout_over(legendary_ctx(), args, launch_dispatch::runner_host)
 }
 
+/// The OS user name the stored Epic account carries (`os.userInfo().username`, which the TS read in `getUserInfo`): on Unix the
+/// passwd entry of the effective user (libuv's `uv_os_get_passwd` does the same), falling back to `USER` and `LOGNAME`; on Windows
+/// `USERNAME`. Empty when none can be found: the account is still stored, only its `user` field is empty. Read once per login,
+/// never logged.
+fn os_user_name() -> String {
+    #[cfg(unix)]
+    {
+        if let Some(name) = passwd_user_name() {
+            return name;
+        }
+        ["USER", "LOGNAME"]
+            .iter()
+            .find_map(|key| std::env::var(key).ok().filter(|value| !value.is_empty()))
+            .unwrap_or_default()
+    }
+    #[cfg(not(unix))]
+    {
+        std::env::var("USERNAME").unwrap_or_default()
+    }
+}
+
+/// The login name of the effective user from the passwd database, `None` when the lookup fails.
+#[cfg(unix)]
+fn passwd_user_name() -> Option<String> {
+    // SAFETY: `getpwuid_r` fills `pwd` from `buf`; `pw_name` points into `buf`, which outlives the copy made below, and `result`
+    // is checked for null before `pwd` is read.
+    unsafe {
+        let uid = libc::geteuid();
+        let mut size = 1024usize;
+        loop {
+            let mut pwd: libc::passwd = std::mem::zeroed();
+            let mut result: *mut libc::passwd = std::ptr::null_mut();
+            let mut buf: Vec<libc::c_char> = vec![0; size];
+            let status = libc::getpwuid_r(uid, &mut pwd, buf.as_mut_ptr(), buf.len(), &mut result);
+            if status == libc::ERANGE && size < 64 * 1024 {
+                size *= 2;
+                continue;
+            }
+            if status != 0 || result.is_null() || pwd.pw_name.is_null() {
+                return None;
+            }
+            let name = std::ffi::CStr::from_ptr(pwd.pw_name)
+                .to_string_lossy()
+                .into_owned();
+            return if name.is_empty() { None } else { Some(name) };
+        }
+    }
+}
+
+/// The longest exchange code the arm hands legendary (T-91.1-25): Epic issues 32 hex characters, so 512 bytes is generous and a
+/// value beyond it is not a code. The generated contract carries no string bounds, so the cap is held here.
+const LOGIN_CODE_MAX_BYTES: usize = 512;
+
+/// The body of the `legendary_login` arm over a given context, OS user and host: the generated decode (one string, the exchange
+/// code) and an arity check first, so a bad call is the fixed `legendary_login:bad-args` and never echoes the code, then the crate
+/// over `[{ code, osUser }, host]`. The OS user and the host are the shell's own facts, read only once the context is there.
+/// Answers `{ status: "done" | "failed", data }`, `data` the account or `null` (where the TS answered `undefined`). An empty code
+/// answers `failed` without a runner call; the code never reaches a log line, an answer or an error.
+pub(crate) fn rpc_legendary_login_over(
+    ctx: Option<&Arc<LegendaryCtx>>,
+    args: &[Value],
+    os_user: impl FnOnce() -> String,
+    host: impl FnOnce() -> Value,
+) -> Result<Value, String> {
+    let decoded = LegendaryLoginArgs::from_args(args)?;
+    if args.len() != 1 || decoded.code.len() > LOGIN_CODE_MAX_BYTES {
+        return Err("legendary_login:bad-args".to_string());
+    }
+    dispatch_over_with(
+        ctx,
+        "legendary_login",
+        "legendary_login:not-ready",
+        || vec![serde_json::json!({ "code": decoded.code, "osUser": os_user() })],
+        host,
+    )
+}
+
+/// The body of the `legendary_probe` arm: no argument, then the crate over `[host]`. Answers `"healthy"`, `"expired"` or
+/// `"unknown"` (never an error: a run that could not start is `"unknown"`).
+pub(crate) fn rpc_legendary_probe_over(
+    ctx: Option<&Arc<LegendaryCtx>>,
+    args: &[Value],
+    host: impl FnOnce() -> Value,
+) -> Result<Value, String> {
+    LegendaryProbeArgs::from_args(args)?;
+    if !args.is_empty() {
+        return Err("legendary_probe:bad-args".to_string());
+    }
+    dispatch_over(
+        ctx,
+        "legendary_probe",
+        "legendary_probe:not-ready",
+        &[],
+        host,
+    )
+}
+
+/// The body of the `legendary_is_logged_in` arm: no argument and, unlike the runner ops, no host (the answer is whether legendary's
+/// `user.json` exists). Answers a boolean.
+pub(crate) fn rpc_legendary_is_logged_in_over(
+    ctx: Option<&Arc<LegendaryCtx>>,
+    args: &[Value],
+) -> Result<Value, String> {
+    LegendaryIsLoggedInArgs::from_args(args)?;
+    if !args.is_empty() {
+        return Err("legendary_is_logged_in:bad-args".to_string());
+    }
+    let ctx = ctx.ok_or_else(|| "legendary_is_logged_in:not-ready".to_string())?;
+    gamelib_legendary::dispatch_sync("legendary_is_logged_in", &[], ctx)
+}
+
+/// The `legendary_login` `rustInvoke` arm (91.1-12, D-11): `legendary auth --code <code>`, then the expiry flag cleared and the
+/// account read and stored, answered as `{ status, data }`. The sidecar's handler notes the sign-in (D-25). The call can run as long
+/// as legendary's own network exchange, which the TS it replaces did not bound either, so the sidecar lists the channel as unbounded
+/// (`UNBOUNDED_RUST_CHANNELS`): a 60 s cut-off would report a failed sign-in for an account that then signs in. The abort id
+/// `legendary-login` and the shutdown token end it. The shell appends the OS user and the runner host.
+pub(crate) fn rpc_legendary_login(args: &[Value]) -> Result<Value, String> {
+    rpc_legendary_login_over(
+        legendary_ctx(),
+        args,
+        os_user_name,
+        launch_dispatch::runner_host,
+    )
+}
+
+/// The `legendary_probe` `rustInvoke` arm (91.1-12): `legendary status --json` under the abort id `signin-probe-legendary`,
+/// classified in Rust. Bounded: the sidecar's probe bound (45 s) ends the run by its abort id before the generic 60 s cap.
+pub(crate) fn rpc_legendary_probe(args: &[Value]) -> Result<Value, String> {
+    rpc_legendary_probe_over(legendary_ctx(), args, launch_dispatch::runner_host)
+}
+
+/// The `legendary_is_logged_in` `rustInvoke` arm (91.1-12): whether legendary's `user.json` exists. One file existence check, so
+/// bounded.
+pub(crate) fn rpc_legendary_is_logged_in(args: &[Value]) -> Result<Value, String> {
+    rpc_legendary_is_logged_in_over(legendary_ctx(), args)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -270,8 +422,8 @@ mod tests {
     use gamelib_launch::runner::stream::OutputSink;
     use gamelib_legendary::runner::{LegendaryRunner, SeamFuture};
     use gamelib_legendary::testing::{
-        golden_dir, load_transcript_named, Pipe, RunnerScriptStep, ScriptedEpicStatus,
-        ScriptedRunner,
+        golden_dir, load_transcript_named, Chunk, Pipe, RunnerScriptStep, ScriptedEpicStatus,
+        ScriptedRunner, Transcript,
     };
     use gamelib_legendary::{library, stores};
     use gamelib_store::host::StoreHost;
@@ -683,6 +835,242 @@ mod tests {
         assert_eq!(snap_config_home(os("/snap/gamelib/1"), os("")), None);
     }
 
+    /// A context over a fake home whose runner answers `steps` and records the host of every call.
+    fn recording_ctx(
+        home: &FakeHome,
+        steps: Vec<RunnerScriptStep>,
+    ) -> (Arc<LegendaryCtx>, Arc<HostRecordingRunner>) {
+        // The runner is only reached once legendary's binary resolves: point the settings at one (nothing runs it).
+        std::fs::write(
+            home.root().join("config.json"),
+            json!({ "version": "v0", "defaultSettings": { "altLegendaryBin": "/opt/legendary/legendary" } })
+                .to_string(),
+        )
+        .unwrap();
+        let recording = Arc::new(HostRecordingRunner {
+            inner: ScriptedRunner::new(steps, Vec::new()),
+            hosts: Mutex::new(Vec::new()),
+        });
+        let ctx = build_ctx(launch_over(home.root()), Platform::Mac, None)
+            .with_runner(recording.clone())
+            .with_epic_status(ScriptedEpicStatus::new(false));
+        (Arc::new(ctx), recording)
+    }
+
+    /// A scripted run of `subcommand` that ends with `exit_code` after `stdout`.
+    fn run_step(subcommand: &str, exit_code: i64, stdout: &str) -> RunnerScriptStep {
+        RunnerScriptStep::for_subcommand(subcommand, "inline").with_inline(Transcript {
+            case_id: "inline".to_string(),
+            chunks: vec![Chunk {
+                pipe: Pipe::Stdout,
+                text: stdout.to_string(),
+            }],
+            meta: json!({ "source": "synthetic", "exit": { "code": exit_code, "signal": null } }),
+        })
+    }
+
+    #[test]
+    fn legendary_dispatch_login_bad_args_answer_the_fixed_text_before_and_after_install_and_never_echo_the_code(
+    ) {
+        let home = FakeHome::new("legendary-shell-login-badargs-");
+        let installed = bare_ctx(&home);
+        let secret = "SECRET-exchange-code-31337";
+        let cases: Vec<(&str, Vec<Value>)> = vec![
+            ("no argument", vec![]),
+            ("an object", vec![json!({ "code": secret, "osUser": "x" })]),
+            ("a number", vec![json!(secret.len())]),
+            ("two arguments", vec![json!(secret), json!(secret)]),
+            (
+                "a code over the cap",
+                vec![json!(format!(
+                    "{secret}{}",
+                    "x".repeat(LOGIN_CODE_MAX_BYTES)
+                ))],
+            ),
+        ];
+        for (label, args) in &cases {
+            for ctx in [None, Some(&installed)] {
+                let err = rpc_legendary_login_over(ctx, args, || "someone".to_string(), host)
+                    .unwrap_err();
+                assert_eq!(err, "legendary_login:bad-args", "{label}");
+                assert!(
+                    !err.contains(secret),
+                    "{label}: the answer echoed the input"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn legendary_dispatch_login_before_install_answers_not_ready_and_takes_neither_the_user_nor_the_host(
+    ) {
+        let taken = std::cell::Cell::new(0);
+        let err = rpc_legendary_login_over(
+            None,
+            &[json!("a-code")],
+            || {
+                taken.set(taken.get() + 1);
+                "someone".to_string()
+            },
+            || {
+                taken.set(taken.get() + 1);
+                host()
+            },
+        )
+        .unwrap_err();
+        assert_eq!(err, "legendary_login:not-ready");
+        assert_eq!(
+            taken.get(),
+            0,
+            "the shell read its facts for a call that could not run"
+        );
+        // The real arm reads the process-wide context, which no unit test installs.
+        assert_eq!(
+            rpc_legendary_login(&[json!("a-code")]).unwrap_err(),
+            "legendary_login:not-ready"
+        );
+    }
+
+    #[test]
+    fn legendary_dispatch_login_over_a_scripted_runner_answers_done_with_the_shells_user_and_host()
+    {
+        let home = FakeHome::new("legendary-shell-login-");
+        let (ctx, recording) = recording_ctx(
+            &home,
+            vec![run_step("auth", 0, "[cli] INFO: Successfully logged in\n")],
+        );
+        std::fs::create_dir_all(&ctx.paths.config_dir).unwrap();
+        std::fs::write(
+            &ctx.paths.user_json,
+            json!({ "account_id": "acct-1", "displayName": "Player One" }).to_string(),
+        )
+        .unwrap();
+        let code = "a-fresh-exchange-code";
+        let answer = rpc_legendary_login_over(
+            Some(&ctx),
+            &[json!(code)],
+            || "the-os-user".to_string(),
+            host,
+        )
+        .unwrap();
+        assert_eq!(answer["status"], json!("done"));
+        assert_eq!(answer["data"]["user"], json!("the-os-user"));
+        assert_eq!(answer["data"]["account_id"], json!("acct-1"));
+        assert_eq!(answer["data"]["displayName"], json!("Player One"));
+        assert!(
+            !answer.to_string().contains(code),
+            "the answer carried the code"
+        );
+        let hosts = recording.hosts.lock().unwrap();
+        assert_eq!(hosts.len(), 1, "login ran more than one legendary command");
+        assert_eq!(
+            hosts[0].path, "/host/bin",
+            "the shell's PATH was not appended"
+        );
+    }
+
+    #[test]
+    fn legendary_dispatch_login_with_an_empty_code_answers_failed_with_null_data_and_runs_nothing()
+    {
+        let home = FakeHome::new("legendary-shell-login-empty-");
+        let (ctx, recording) = recording_ctx(&home, Vec::new());
+        let answer =
+            rpc_legendary_login_over(Some(&ctx), &[json!("")], || "someone".to_string(), host)
+                .unwrap();
+        assert_eq!(answer, json!({ "status": "failed", "data": null }));
+        assert!(recording.hosts.lock().unwrap().is_empty(), "legendary ran");
+    }
+
+    #[test]
+    fn legendary_dispatch_probe_answers_the_verdict_and_the_run_saw_the_host() {
+        let home = FakeHome::new("legendary-shell-probe-");
+        let (ctx, recording) = recording_ctx(
+            &home,
+            vec![run_step(
+                "status",
+                0,
+                "{\"account\": \"someone\", \"games_available\": 3}",
+            )],
+        );
+        let answer = rpc_legendary_probe_over(Some(&ctx), &[], host).unwrap();
+        assert_eq!(answer, json!("healthy"));
+        let hosts = recording.hosts.lock().unwrap();
+        assert_eq!(hosts.len(), 1);
+        assert_eq!(hosts[0].path, "/host/bin");
+
+        let (expired_ctx, _) = recording_ctx(
+            &home,
+            vec![run_step(
+                "status",
+                1,
+                "Stored credentials are no longer valid! Please login again.",
+            )],
+        );
+        assert_eq!(
+            rpc_legendary_probe_over(Some(&expired_ctx), &[], host).unwrap(),
+            json!("expired")
+        );
+    }
+
+    #[test]
+    fn legendary_dispatch_probe_and_is_logged_in_bad_args_and_not_ready_answer_the_fixed_text() {
+        let home = FakeHome::new("legendary-shell-probe-badargs-");
+        let installed = bare_ctx(&home);
+        let secret = "SECRET-probe-argument-88";
+        for ctx in [None, Some(&installed)] {
+            for args in [vec![json!(secret)], vec![json!({ "x": secret })]] {
+                let err = rpc_legendary_probe_over(ctx, &args, host).unwrap_err();
+                assert_eq!(err, "legendary_probe:bad-args");
+                assert!(!err.contains(secret));
+                let err = rpc_legendary_is_logged_in_over(ctx, &args).unwrap_err();
+                assert_eq!(err, "legendary_is_logged_in:bad-args");
+                assert!(!err.contains(secret));
+            }
+        }
+        assert_eq!(
+            rpc_legendary_probe_over(None, &[], host).unwrap_err(),
+            "legendary_probe:not-ready"
+        );
+        assert_eq!(
+            rpc_legendary_is_logged_in_over(None, &[]).unwrap_err(),
+            "legendary_is_logged_in:not-ready"
+        );
+        assert_eq!(
+            rpc_legendary_probe(&[]).unwrap_err(),
+            "legendary_probe:not-ready"
+        );
+        assert_eq!(
+            rpc_legendary_is_logged_in(&[]).unwrap_err(),
+            "legendary_is_logged_in:not-ready"
+        );
+    }
+
+    #[test]
+    fn legendary_dispatch_is_logged_in_follows_legendarys_user_json() {
+        let home = FakeHome::new("legendary-shell-isloggedin-");
+        let ctx = bare_ctx(&home);
+        assert_eq!(
+            rpc_legendary_is_logged_in_over(Some(&ctx), &[]).unwrap(),
+            json!(false)
+        );
+        std::fs::create_dir_all(&ctx.paths.config_dir).unwrap();
+        std::fs::write(&ctx.paths.user_json, "{}").unwrap();
+        assert_eq!(
+            rpc_legendary_is_logged_in_over(Some(&ctx), &[]).unwrap(),
+            json!(true)
+        );
+    }
+
+    /// The OS user name the account carries is the one the OS reports (`os.userInfo().username`), never empty on a Unix host where
+    /// the effective user has a passwd entry; it needs no environment variable.
+    #[cfg(unix)]
+    #[test]
+    fn legendary_dispatch_os_user_name_comes_from_the_passwd_entry() {
+        let name = passwd_user_name().expect("the effective user has a passwd entry");
+        assert!(!name.is_empty());
+        assert_eq!(os_user_name(), name);
+    }
+
     /// The production half of this file (the test module cut off).
     fn production_source() -> &'static str {
         let source = include_str!("legendary_dispatch.rs");
@@ -700,7 +1088,9 @@ mod tests {
         assert!(!source.contains("format!("));
         assert!(!source.contains("shell_log"));
         // The arms append the shell's runner host, never one the sidecar sent.
-        assert_eq!(source.matches("launch_dispatch::runner_host)").count(), 3);
+        assert_eq!(source.matches("launch_dispatch::runner_host)").count(), 4);
+        // The login arm appends the shell's OS user and the shell's runner host, taken only once the context is there.
+        assert!(source.contains("os_user_name,\n        launch_dispatch::runner_host,"));
     }
 
     #[test]
@@ -709,6 +1099,10 @@ mod tests {
         assert!(source.contains("LegendaryInstallArgs::from_args(args)?;"));
         assert!(source.contains("LegendaryUpdateArgs::from_args(args)?;"));
         assert!(source.contains("LegendaryLogoutArgs::from_args(args)?;"));
+        assert!(source.contains("LegendaryProbeArgs::from_args(args)?;"));
+        assert!(source.contains("LegendaryIsLoggedInArgs::from_args(args)?;"));
+        // The login decode keeps its result: the code is read from it, never from the raw arguments.
+        assert!(source.contains("LegendaryLoginArgs::from_args(args)?;"));
     }
 
     /// 91.1-12 (D-10): the context the app installs carries the shell's real login window, so the Rust wipe clears the same

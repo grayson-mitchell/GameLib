@@ -113,9 +113,12 @@ import type { OnlineMonitor } from '../online_monitor'
 // `./handlers` (Step 2, above) already pulls both classes in transitively:
 // `handlers.ts` imports `registerRunnerAuthFlows` from `./runnerAuthFlowRegistration`, which
 // itself imports `LegendaryUser` from `../storeManagers/legendary/user` and `GOGUser` from
-// `../storeManagers/gog/user`. So these three imports add NO new module to the sidecar
+// `../storeManagers/gog/user`. (91.1-12: the Epic half of Block E asks Rust through the
+// `legendaryIsLoggedIn` shim instead, so this file no longer imports `LegendaryUser`; the
+// shim module is a one-call file the same handlers already import.) So these imports add NO new module to the sidecar
 // bundle — each is a second binding onto an already-resident module, not a new edge.
-import { LegendaryUser } from '../storeManagers/legendary/user'
+import { legendaryIsLoggedIn } from '../legendaryrust/auth'
+import type { RustInvokeDeps } from '../host/rustInvokeDeps'
 import { GOGUser, type GOGUserDeps } from '../storeManagers/gog/user'
 import type { GOGPresenceDeps } from '../storeManagers/gog/presence'
 // Block H (todo 2026-09-06, quick-260909-k5x). `grep -rn "gog/presence" src/backend
@@ -807,7 +810,7 @@ export function clearStrandedPlaytimeSyncLock(deps: {
  * quick-260908-fre). The deleted source, `main.ts:442-457`, ran inside `app.whenReady()`:
  *
  *     runOnceWhenOnline(async () => {
- *       if (!LegendaryUser.isLoggedIn(deps.gogUser)) {
+ *       if (!<LegendaryUser's isLoggedIn>(deps.gogUser)) {
  *         logInfo('User Not Found, removing it from Store', { prefix: ..., forceLog: true })
  *         configStore.delete('userInfo')
  *       }
@@ -819,18 +822,20 @@ export function clearStrandedPlaytimeSyncLock(deps: {
  * logged out. This function restores the EAGER boot-time leg only — it is a second, earlier
  * trigger for the same delete, not the sole reconciliation mechanism.
  *
- * The callback passed to `runOnceWhenOnline` is deliberately SYNCHRONOUS (`() => {...}`), unlike
- * the deleted `main.ts` version's `async` callback, which was never `await`ed for anything and
- * gained nothing from being `async`. A sync callback makes the floated `getUserDetails()`
- * promise and its `.catch` below syntactically obvious, instead of hiding a floated call behind
- * an unawaited `async` function body.
+ * 91.1-12 (D-24, RESEARCH wave C): the Epic half asks Rust (`legendary_is_logged_in` through the `legendaryIsLoggedIn` shim: the
+ * existence of legendary's `user.json`) instead of the TS `LegendaryUser` one, so nothing in the bootstrap reads that file or imports the
+ * TS `LegendaryUser` for it. The callback is `async` for that one `await`; the whole body stays inside its own try/catch, so the
+ * discarded promise can never reject, and the floated `getUserDetails()` promise keeps its explicit `.catch` below. Only an answer of
+ * exactly `false` deletes `userInfo`: a rejected call, a malformed answer or a not-ready shell is logged and leaves the stored account
+ * alone (the TS read of the file could not fail that way, and deleting a signed-in user's account on a transport hiccup would be worse
+ * than the stale value the lazy `getUserInfo` delete corrects later).
  *
  * TWO try/catch layers, not one — this is the subtle part. `runOnceWhenOnline` either invokes
  * the callback immediately (if already online) or defers it to
  * `connectivityEmitter.once('online', ...)` (if offline), so when offline the callback body runs
  * on a LATER turn, outside the stack frame of any `try` wrapping the `runOnceWhenOnline(...)`
  * call itself. An outer `try { runOnceWhenOnline(cb) } catch {}` therefore protects only the
- * registration, never the deferred work. Both `LegendaryUser.isLoggedIn()` (an `existsSync`) and
+ * registration, never the deferred work. Both the Epic signed-in check (a Rust call, so it can reject) and
  * `configStore.delete()` can throw, so the callback body gets its OWN inner try/catch too. This
  * repo's standing rule is that a boot-time block must never fail boot — here that costs two
  * guards, not one. Do not "simplify" this back down to one.
@@ -852,17 +857,19 @@ export function clearStrandedPlaytimeSyncLock(deps: {
  * @public Consumed by sidecar tests through require() in a fresh module registry (D-08),
  * which knip cannot see.
  */
-export function reconcileStoreUsersWhenOnline(deps: {
-  kvs: Pick<Stores['kvs'], 'configStore'>
-  gogUser: GOGUserDeps
-  onlineMonitor: Pick<OnlineMonitor, 'runOnceWhenOnline'>
-}): void {
+export function reconcileStoreUsersWhenOnline(
+  deps: {
+    kvs: Pick<Stores['kvs'], 'configStore'>
+    gogUser: GOGUserDeps
+    onlineMonitor: Pick<OnlineMonitor, 'runOnceWhenOnline'>
+  } & RustInvokeDeps
+): void {
   const { runOnceWhenOnline } = deps.onlineMonitor
   const { configStore } = deps.kvs
   try {
-    runOnceWhenOnline(() => {
+    runOnceWhenOnline(async () => {
       try {
-        if (!LegendaryUser.isLoggedIn(deps.gogUser)) {
+        if ((await legendaryIsLoggedIn(deps)) === false) {
           // Verbatim, unprefixed — see the doc comment above (D5).
           logInfo('User Not Found, removing it from Store', {
             prefix: LogPrefix.Backend,
@@ -1096,7 +1103,7 @@ export function checkRosettaWhenMac(
  *     Block H has no analogue.
  *   - *Not* dependent on Block E (`reconcileStoreUsersWhenOnline`). Block E's
  *     `configStore.delete('userInfo')` arm is Epic-scoped and gated on
- *     `!LegendaryUser.isLoggedIn()`; its GOG arm only calls `GOGUser.getUserDetails()` when
+ *     the Epic signed-in check; its GOG arm only calls `GOGUser.getUserDetails()` when
  *     ALREADY logged in, which cannot change what `GOGUser.isLoggedIn()` returns. `setPresence`
  *     calls `GOGUser.getCredentials()` itself and refreshes on its own.
  *   - *Not* dependent on Block F (`i18nReady`). Block H paints no dialog and reads no catalog.
@@ -2651,6 +2658,7 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
         reconcileStoreUsersWhenOnline({
           kvs: requireServices(state).stores.kvs,
           onlineMonitor: requireServices(state).onlineMonitor,
+          requestRustInvoke: requireHost(state).requestRustInvoke,
           gogUser: {
             appInfo: requireServices(state).appInfo,
             onlineMonitor: requireServices(state).onlineMonitor,

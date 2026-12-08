@@ -14,6 +14,11 @@
  * for its own existence, and this file follows its shape: a virgin file gets a virgin module
  * registry and a virgin guard flag for free, with zero module tricks.
  *
+ * 91.1-12 (D-24): the Epic half asks Rust (`legendary_is_logged_in` through the `legendaryIsLoggedIn` shim) instead of reading
+ * `user.json` itself, so every case controls that one answer: the boot's wiring proof answers the booted sidecar's `rustInvoke`
+ * frame (`rustAnswers`), the direct calls hand the helper a `requestRustInvoke` mock. The helper's callback is async now, so each
+ * case lets the pending microtasks and the frame round trip settle (`settle()`) before it asserts.
+ *
  * NO per-suite `jest.mock('os', ...)`. Containment is structural: `src/backend/jest.config.js`
  * registers `setupFiles: ['<rootDir>/src/backend/jest.setupContainment.ts']` for the whole
  * `Backend` project, redirecting HOME/USERPROFILE/APPDATA/XDG_* before any test file's own
@@ -48,6 +53,7 @@ import { createTestStoreRoot } from '../../testUtils/testStoreRoot'
 import { LogPrefix } from '../../logger'
 import { bootFresh } from './helpers/sidecarHarness'
 import { createStoreRegistry } from 'backend/stores/storeRegistry'
+import { RUST_LEGENDARY_IS_LOGGED_IN } from 'common/types/sidecarTransport'
 
 const EXPECTED_LOG_MESSAGE = 'User Not Found, removing it from Store'
 const EXPECTED_LOG_OPTIONS = {
@@ -56,15 +62,23 @@ const EXPECTED_LOG_OPTIONS = {
 }
 
 interface World {
-  LegendaryUser: typeof import('../../storeManagers/legendary/user').LegendaryUser
   GOGUser: typeof import('../../storeManagers/gog/user').GOGUser
   configStore: ReturnType<
     typeof import('../../constants/key_value_stores').createKvsStores
   >['configStore']
   loggerModule: typeof import('../../logger')
+  /** The transport the direct calls hand the helper: arm its answer per case. */
+  requestRustInvoke: jest.Mock
   reconcileStoreUsersWhenOnline: () => void
 }
 let lastWorld: World | undefined
+
+/** Lets the async callback (the shim call, then its continuation) and the booted sidecar's frame round trip run. */
+async function settle(): Promise<void> {
+  for (let turn = 0; turn < 20; turn++) {
+    await new Promise(setImmediate)
+  }
+}
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 /**
@@ -72,17 +86,18 @@ let lastWorld: World | undefined
  * stores and logger a top-level import would hold belong to the registry that was reset away.
  * `resetMocks: true` strips every `jest.fn` implementation, so the inline-invoke behaviour is
  * re-armed in `before` on the fresh registry's own mock. `seed` runs in `before` as well, ahead
- * of the boot's own reconciliation pass.
+ * of the boot's own reconciliation pass. `epicLoggedIn` is what the booted sidecar's
+ * `legendary_is_logged_in` frame is answered with; it defaults to signed in, so the boot's own (now asynchronous) pass leaves alone
+ * what a direct-call case seeds afterwards.
  */
-function bootedWorld(opts?: {
+async function bootedWorld(opts?: {
   epicLoggedIn?: boolean
   seed?: (w: {
     configStore: ReturnType<
       typeof import('../../constants/key_value_stores').createKvsStores
     >['configStore']
   }) => void
-}): World {
-  let LegendaryUser!: typeof import('../../storeManagers/legendary/user').LegendaryUser
+}): Promise<World> {
   let GOGUser!: typeof import('../../storeManagers/gog/user').GOGUser
   let configStore!: ReturnType<
     typeof import('../../constants/key_value_stores').createKvsStores
@@ -92,29 +107,30 @@ function bootedWorld(opts?: {
   const root = createTestStoreRoot()
   bootFresh({
     services: { storeRoot: root },
+    rustAnswers: {
+      [RUST_LEGENDARY_IS_LOGGED_IN]: () => opts?.epicLoggedIn ?? true
+    },
     before: () => {
       // Load bootstrap first so the module graph resolves in its natural order (requiring the
       // online_monitor mock first hits a circular import and drops its re-exports).
       require('../bootstrap')
-      LegendaryUser =
-        require('../../storeManagers/legendary/user').LegendaryUser
       GOGUser = require('../../storeManagers/gog/user').GOGUser
       configStore = require('../../constants/key_value_stores').createKvsStores(
         { registry: createStoreRegistry(), root }
       ).configStore
       loggerModule = require('../../logger')
-      jest
-        .spyOn(LegendaryUser, 'isLoggedIn')
-        .mockReturnValue(opts?.epicLoggedIn ?? false)
       jest.spyOn(GOGUser, 'isLoggedIn').mockReturnValue(false)
       opts?.seed?.({ configStore })
     }
   })
+  // The boot's own reconciliation pass is asynchronous now (a frame round trip): let it finish before the case acts.
+  await settle()
+  const requestRustInvoke = jest.fn()
   lastWorld = {
-    LegendaryUser,
     GOGUser,
     configStore,
     loggerModule,
+    requestRustInvoke,
     // The helper takes its stores as a dep (66.1-04); pass the same configStore the suite seeds.
     reconcileStoreUsersWhenOnline: () =>
       (
@@ -122,34 +138,40 @@ function bootedWorld(opts?: {
           reconcileStoreUsersWhenOnline: (deps: {
             kvs: { configStore: unknown }
             onlineMonitor: { runOnceWhenOnline: (cb: () => unknown) => void }
+            requestRustInvoke: jest.Mock
           }) => void
         }
       ).reconcileStoreUsersWhenOnline({
         kvs: { configStore },
-        onlineMonitor: { runOnceWhenOnline: (cb) => cb() }
+        onlineMonitor: { runOnceWhenOnline: (cb) => cb() },
+        requestRustInvoke
       })
   }
   return lastWorld
 }
 /* eslint-enable @typescript-eslint/no-require-imports */
 
+const STALE_USER = {
+  account_id: 'stale',
+  displayName: 'Stale',
+  user: 'stale-user'
+}
+
 describe('todo 2026-09-06 -- sidecar boot restores Epic/GOG user reconciliation', () => {
   // WIRING PROOF, deliberately the FIRST test in this file that calls `init()`: this is the
   // test that proves `reconcileStoreUsersWhenOnline` is actually CALLED from `init()`, not
   // merely present as an exported, uncalled function.
-  it('wiring proof: one boot reconciles a logged-out Epic user and logs it', () => {
+  it('wiring proof: one boot reconciles a logged-out Epic user and logs it', async () => {
     let logInfoSpy!: jest.SpyInstance
-    const { configStore } = bootedWorld({
+    const { configStore } = await bootedWorld({
+      epicLoggedIn: false,
       seed: ({ configStore: store }) => {
-        store.set('userInfo', {
-          account_id: 'stale',
-          displayName: 'Stale',
-          user: 'stale-user'
-        })
+        store.set('userInfo', STALE_USER)
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         logInfoSpy = jest.spyOn(require('../../logger'), 'logInfo')
       }
     })
+    await settle()
 
     expect(configStore.has('userInfo')).toBe(false)
     expect(logInfoSpy).toHaveBeenCalledWith(
@@ -163,25 +185,27 @@ describe('todo 2026-09-06 -- sidecar boot restores Epic/GOG user reconciliation'
       lastWorld?.configStore.delete('userInfo')
     })
 
-    it('case 2 -- Epic logged OUT: seeded userInfo is deleted, exact log call made', () => {
+    it('case 2 -- Epic logged OUT: seeded userInfo is deleted, exact log call made, Rust asked with no arguments', async () => {
       const {
-        LegendaryUser,
         GOGUser,
         configStore,
         loggerModule,
+        requestRustInvoke,
         reconcileStoreUsersWhenOnline
-      } = bootedWorld()
-      jest.spyOn(LegendaryUser, 'isLoggedIn').mockReturnValue(false)
+      } = await bootedWorld()
+      requestRustInvoke.mockResolvedValue(false)
       jest.spyOn(GOGUser, 'isLoggedIn').mockReturnValue(false)
-      configStore.set('userInfo', {
-        account_id: 'stale',
-        displayName: 'Stale',
-        user: 'stale-user'
-      })
+      configStore.set('userInfo', STALE_USER)
       const logInfoSpy = jest.spyOn(loggerModule, 'logInfo')
 
       reconcileStoreUsersWhenOnline()
+      await settle()
 
+      expect(requestRustInvoke).toHaveBeenCalledTimes(1)
+      expect(requestRustInvoke).toHaveBeenCalledWith(
+        RUST_LEGENDARY_IS_LOGGED_IN,
+        []
+      )
       expect(configStore.has('userInfo')).toBe(false)
       // Assert the options object, not just the message -- `forceLog` is the receipt D5 exists
       // to protect, and a message-only assertion would pass with it silently dropped.
@@ -193,15 +217,15 @@ describe('todo 2026-09-06 -- sidecar boot restores Epic/GOG user reconciliation'
       expect(matchingCalls).toHaveLength(1)
     })
 
-    it('case 3 -- Epic logged IN: seeded userInfo SURVIVES, no such log call made', () => {
+    it('case 3 -- Epic logged IN: seeded userInfo SURVIVES, no such log call made', async () => {
       const {
-        LegendaryUser,
         GOGUser,
         configStore,
         loggerModule,
+        requestRustInvoke,
         reconcileStoreUsersWhenOnline
-      } = bootedWorld()
-      jest.spyOn(LegendaryUser, 'isLoggedIn').mockReturnValue(true)
+      } = await bootedWorld()
+      requestRustInvoke.mockResolvedValue(true)
       jest.spyOn(GOGUser, 'isLoggedIn').mockReturnValue(false)
       configStore.set('userInfo', {
         account_id: 'live',
@@ -211,6 +235,7 @@ describe('todo 2026-09-06 -- sidecar boot restores Epic/GOG user reconciliation'
       const logInfoSpy = jest.spyOn(loggerModule, 'logInfo')
 
       reconcileStoreUsersWhenOnline()
+      await settle()
 
       expect(configStore.get_nodefault('userInfo')).toEqual({
         account_id: 'live',
@@ -225,9 +250,9 @@ describe('todo 2026-09-06 -- sidecar boot restores Epic/GOG user reconciliation'
     })
 
     it('case 4 -- GOG logged IN: getUserDetails() called exactly once', async () => {
-      const { LegendaryUser, GOGUser, reconcileStoreUsersWhenOnline } =
-        bootedWorld()
-      jest.spyOn(LegendaryUser, 'isLoggedIn').mockReturnValue(true)
+      const { GOGUser, requestRustInvoke, reconcileStoreUsersWhenOnline } =
+        await bootedWorld()
+      requestRustInvoke.mockResolvedValue(true)
       jest.spyOn(GOGUser, 'isLoggedIn').mockReturnValue(true)
       const gogGetUserDetailsSpy = jest
         .spyOn(GOGUser, 'getUserDetails')
@@ -236,31 +261,32 @@ describe('todo 2026-09-06 -- sidecar boot restores Epic/GOG user reconciliation'
       reconcileStoreUsersWhenOnline()
       // Flush the microtask the floated .catch() attaches to, so the spy's call is settled
       // before the test body returns.
-      await new Promise(setImmediate)
+      await settle()
 
       expect(gogGetUserDetailsSpy).toHaveBeenCalledTimes(1)
     })
 
-    it('case 5 -- GOG logged OUT: getUserDetails() NOT called', () => {
-      const { LegendaryUser, GOGUser, reconcileStoreUsersWhenOnline } =
-        bootedWorld()
-      jest.spyOn(LegendaryUser, 'isLoggedIn').mockReturnValue(true)
+    it('case 5 -- GOG logged OUT: getUserDetails() NOT called', async () => {
+      const { GOGUser, requestRustInvoke, reconcileStoreUsersWhenOnline } =
+        await bootedWorld()
+      requestRustInvoke.mockResolvedValue(true)
       jest.spyOn(GOGUser, 'isLoggedIn').mockReturnValue(false)
       const gogGetUserDetailsSpy = jest.spyOn(GOGUser, 'getUserDetails')
 
       reconcileStoreUsersWhenOnline()
+      await settle()
 
       expect(gogGetUserDetailsSpy).not.toHaveBeenCalled()
     })
 
     it('case 6 -- never-fails-boot (async arm): a rejected getUserDetails() is caught and warned', async () => {
       const {
-        LegendaryUser,
         GOGUser,
         loggerModule,
+        requestRustInvoke,
         reconcileStoreUsersWhenOnline
-      } = bootedWorld()
-      jest.spyOn(LegendaryUser, 'isLoggedIn').mockReturnValue(true)
+      } = await bootedWorld()
+      requestRustInvoke.mockResolvedValue(true)
       jest.spyOn(GOGUser, 'isLoggedIn').mockReturnValue(true)
       jest
         .spyOn(GOGUser, 'getUserDetails')
@@ -270,7 +296,7 @@ describe('todo 2026-09-06 -- sidecar boot restores Epic/GOG user reconciliation'
       expect(() => reconcileStoreUsersWhenOnline()).not.toThrow()
       // This is what proves D4's `.catch` exists: without it, this rejection would surface as
       // an unhandled rejection instead of a caught, logged warning.
-      await new Promise(setImmediate)
+      await settle()
 
       expect(
         logWarningSpy.mock.calls.some(([message]) =>
@@ -279,33 +305,84 @@ describe('todo 2026-09-06 -- sidecar boot restores Epic/GOG user reconciliation'
       ).toBe(true)
     })
 
-    it('case 7 -- never-fails-boot (sync arm): a throwing isLoggedIn() is caught and warned', () => {
+    it('case 7 -- never-fails-boot (Epic arm): a rejected shim call is caught and warned, and the stored account is left alone', async () => {
       const {
-        LegendaryUser,
         GOGUser,
+        configStore,
         loggerModule,
+        requestRustInvoke,
         reconcileStoreUsersWhenOnline
-      } = bootedWorld()
-      // With `runOnceWhenOnline` mocked to invoke its callback INLINE (the preamble above),
-      // the outer try/catch around the `runOnceWhenOnline(...)` registration call ALSO covers
-      // this synchronous throw -- so this test alone cannot distinguish the outer guard from
-      // the inner one. What it DOES prove is that the throw is caught somewhere and boot is
-      // never failed; case 6 above is what isolates the inner guard (a throw that occurs after
-      // `runOnceWhenOnline` has already returned, on a later microtask turn, which the outer
-      // try/catch's stack frame cannot reach).
-      jest.spyOn(LegendaryUser, 'isLoggedIn').mockImplementation(() => {
-        throw new Error('existsSync EACCES')
-      })
+      } = await bootedWorld()
+      requestRustInvoke.mockRejectedValue(
+        new Error('legendary_is_logged_in:not-ready')
+      )
       jest.spyOn(GOGUser, 'isLoggedIn').mockReturnValue(false)
+      configStore.set('userInfo', STALE_USER)
       const logWarningSpy = jest.spyOn(loggerModule, 'logWarning')
 
       expect(() => reconcileStoreUsersWhenOnline()).not.toThrow()
+      await settle()
 
       expect(
         logWarningSpy.mock.calls.some(([message]) =>
           String(message).includes('reconcileStoreUsersWhenOnline')
         )
       ).toBe(true)
+      // A failed question is not "signed out": the account stays until the lazy `getUserInfo` delete corrects it.
+      expect(configStore.get_nodefault('userInfo')).toEqual(STALE_USER)
+    })
+
+    it('case 8 -- never-fails-boot (sync arm): a transport that throws on the call is caught and warned', async () => {
+      const {
+        GOGUser,
+        loggerModule,
+        requestRustInvoke,
+        reconcileStoreUsersWhenOnline
+      } = await bootedWorld()
+      // With `runOnceWhenOnline` mocked to invoke its callback INLINE (the preamble above), the
+      // outer try/catch around the `runOnceWhenOnline(...)` registration call would also cover a
+      // synchronous throw -- but the callback is async now, so a throw inside it becomes a
+      // rejection of the discarded promise and only the callback's OWN try/catch keeps it from
+      // escaping. Case 6 isolates the deferred (offline) timing; this one proves the throw is
+      // caught and logged rather than left as an unhandled rejection.
+      requestRustInvoke.mockImplementation(() => {
+        throw new Error('transport closed')
+      })
+      jest.spyOn(GOGUser, 'isLoggedIn').mockReturnValue(false)
+      const logWarningSpy = jest.spyOn(loggerModule, 'logWarning')
+
+      expect(() => reconcileStoreUsersWhenOnline()).not.toThrow()
+      await settle()
+
+      expect(
+        logWarningSpy.mock.calls.some(([message]) =>
+          String(message).includes('reconcileStoreUsersWhenOnline')
+        )
+      ).toBe(true)
+    })
+
+    it('case 9 -- a malformed answer is not "signed out": userInfo SURVIVES and no removal is logged', async () => {
+      const {
+        GOGUser,
+        configStore,
+        loggerModule,
+        requestRustInvoke,
+        reconcileStoreUsersWhenOnline
+      } = await bootedWorld()
+      requestRustInvoke.mockResolvedValue({ unexpected: true })
+      jest.spyOn(GOGUser, 'isLoggedIn').mockReturnValue(false)
+      configStore.set('userInfo', STALE_USER)
+      const logInfoSpy = jest.spyOn(loggerModule, 'logInfo')
+
+      reconcileStoreUsersWhenOnline()
+      await settle()
+
+      expect(configStore.get_nodefault('userInfo')).toEqual(STALE_USER)
+      expect(
+        logInfoSpy.mock.calls.some(
+          ([message]) => message === EXPECTED_LOG_MESSAGE
+        )
+      ).toBe(false)
     })
   })
 })

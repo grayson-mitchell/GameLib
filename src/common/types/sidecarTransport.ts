@@ -1891,6 +1891,29 @@ export const RUST_LEGENDARY_UPDATE = 'legendary_update' as const
  * unbounded (`UNBOUNDED_RUST_CHANNELS`); the app shutdown ends it. `noteSignedOut('legendary')` stays with the TS handler (D-25).
  */
 export const RUST_LEGENDARY_LOGOUT = 'legendary_logout' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-12, D-11): the Rust Epic sign-in. `legendary_login` takes `[code]` (the Epic authorization code, a
+ * non-empty string) and answers `{ status: 'done' | 'failed', data }`: `legendary auth --code <code>`, then the expiry flag cleared and
+ * the account read and stored (`LegendaryUser.login()` in Rust); `data` is the account, or `null` where the TS answered `undefined`.
+ * The shell appends the OS user name and the runner host. A failed run answers `failed`, never an error, and the code never reaches
+ * a log line, an answer or an error. `noteSignInSucceeded('legendary')` stays with the TS handler (D-25). The TS `login` had no timeout,
+ * and a 60 s cut-off would report a failed sign-in for an account that then signs in, so the channel is unbounded
+ * (`UNBOUNDED_RUST_CHANNELS`); the abort id `legendary-login` and the app shutdown end it.
+ */
+export const RUST_LEGENDARY_LOGIN = 'legendary_login' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-12): the Rust Epic session probe. `legendary_probe` takes `[]` and answers `'healthy' | 'expired' |
+ * 'unknown'`: `legendary status --json` under the abort id `signin-probe-legendary`, its output captured and classified in Rust (a
+ * run that could not start is `'unknown'`, never an error). The shell appends the runner host. The TS keeps the outcome bookkeeping
+ * and the 45 s bound that aborts the run by its id, so the channel stays inside the generic 60 s cap.
+ */
+export const RUST_LEGENDARY_PROBE = 'legendary_probe' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-12): whether Epic is signed in. `legendary_is_logged_in` takes `[]` and answers a boolean: the existence of
+ * legendary's `user.json` (`LegendaryUser.isLoggedIn()` in Rust). No runner is spawned and the shell appends no host. The boot user
+ * reconcile asks it instead of reading the file itself.
+ */
+export const RUST_LEGENDARY_IS_LOGGED_IN = 'legendary_is_logged_in' as const
 export const RUST_ENGINE_STATE_RECORD_DECISION =
   'engine_state_record_decision' as const
 export const RUST_ENGINE_STATE_PUBLISH_OVERLAY_NOTICE =
@@ -2385,7 +2408,10 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_WINDOW_RAISE,
   RUST_LEGENDARY_INSTALL,
+  RUST_LEGENDARY_IS_LOGGED_IN,
+  RUST_LEGENDARY_LOGIN,
   RUST_LEGENDARY_LOGOUT,
+  RUST_LEGENDARY_PROBE,
   RUST_LEGENDARY_UPDATE,
   RUST_SHORTCUTS_EXIST,
   RUST_SHORTCUTS_ADD,

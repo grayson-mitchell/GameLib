@@ -129,6 +129,7 @@ import { ipcViews } from 'backend/testUtils/ipcViews'
 import { logWarning } from 'backend/logger'
 import {
   RUST_LAUNCH_EPIC_SERVICE_OFFLINE,
+  RUST_LEGENDARY_LOGIN,
   RUST_LEGENDARY_LOGOUT
 } from 'common/types/sidecarTransport'
 // REAL module — pure, no seam/logger side effects requiring a mock (T-34.5-34 integration proof).
@@ -214,33 +215,90 @@ describe('T-34.5-21/T-34.5-22 — login and authGOG reject a non-string/empty pa
   const loginHandler = () => handlerRegistry.get('login')!
   const authGOGHandler = () => handlerRegistry.get('authGOG')!
 
-  it('REQ-34.5-04 login rejects a non-string payload without invoking LegendaryUser.login, and never logs the payload value', async () => {
+  it('REQ-34.5-04 login rejects a non-string payload without calling Rust, and never logs the payload value', async () => {
     const secretValue = 'super-secret-sid-value-12345'
     const result = await loginHandler()(undefined, { not: 'a string' })
 
     expect(result).toEqual({ status: 'failed', data: undefined })
     expect(mockLegendaryLogin).not.toHaveBeenCalled()
+    expect(flowDeps.requestRustInvoke).not.toHaveBeenCalled()
+    expect(mockNoteSignInSucceeded).not.toHaveBeenCalled()
     for (const call of (logWarning as jest.Mock).mock.calls) {
       expect(JSON.stringify(call)).not.toContain(secretValue)
     }
   })
 
-  it('REQ-34.5-04 login rejects an empty string without invoking LegendaryUser.login', async () => {
+  it('REQ-34.5-04 login rejects an empty string without calling Rust', async () => {
     const result = await loginHandler()(undefined, '')
 
     expect(result).toEqual({ status: 'failed', data: undefined })
     expect(mockLegendaryLogin).not.toHaveBeenCalled()
+    expect(flowDeps.requestRustInvoke).not.toHaveBeenCalled()
+    expect(mockNoteSignInSucceeded).not.toHaveBeenCalled()
   })
 
-  it('REQ-34.5-04 login calls LegendaryUser.login for a valid non-empty string payload', async () => {
-    mockLegendaryLogin.mockResolvedValue({ status: 'done', data: undefined })
+  it('91.1-12 login sends legendary_login with the code alone, notes the sign-in on done and answers the account', async () => {
+    const request = flowDeps.requestRustInvoke as jest.Mock
+    const account = { account_id: 'a', displayName: 'A', user: 'u' }
+    request.mockResolvedValueOnce({ status: 'done', data: account })
 
-    await loginHandler()(undefined, 'valid-sid')
+    const result = await loginHandler()(undefined, 'valid-sid')
 
-    expect(mockLegendaryLogin).toHaveBeenCalledWith(
-      expect.anything(),
-      'valid-sid'
-    )
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(request).toHaveBeenCalledWith(RUST_LEGENDARY_LOGIN, ['valid-sid'])
+    expect(result).toEqual({ status: 'done', data: account })
+    expect(mockNoteSignInSucceeded).toHaveBeenCalledTimes(1)
+    expect(mockNoteSignInSucceeded).toHaveBeenCalledWith('legendary')
+    expect(mockLegendaryLogin).not.toHaveBeenCalled()
+  })
+
+  it('91.1-12 login answers data: undefined where Rust sends null (both mean none), still noting a done sign-in', async () => {
+    const request = flowDeps.requestRustInvoke as jest.Mock
+    request.mockResolvedValueOnce({ status: 'done', data: null })
+
+    const result = await loginHandler()(undefined, 'valid-sid')
+
+    expect(result).toEqual({ status: 'done', data: undefined })
+    expect((result as { data: unknown }).data).toBeUndefined()
+    expect(mockNoteSignInSucceeded).toHaveBeenCalledTimes(1)
+  })
+
+  it('91.1-12 login does not note a sign-in for a failed answer, and treats a malformed one as failed', async () => {
+    const request = flowDeps.requestRustInvoke as jest.Mock
+    request.mockResolvedValueOnce({ status: 'failed', data: null })
+    await expect(loginHandler()(undefined, 'valid-sid')).resolves.toEqual({
+      status: 'failed',
+      data: undefined
+    })
+
+    request.mockResolvedValueOnce('unexpected')
+    await expect(loginHandler()(undefined, 'valid-sid')).resolves.toEqual({
+      status: 'failed',
+      data: undefined
+    })
+
+    expect(mockNoteSignInSucceeded).not.toHaveBeenCalled()
+  })
+
+  it('91.1-12 login answers failed, without noting a sign-in, when the Rust call is rejected, and logs only the fixed word', async () => {
+    const request = flowDeps.requestRustInvoke as jest.Mock
+    const secretValue = 'valid-sid-SECRET-4471'
+    request.mockRejectedValueOnce(new Error('legendary_login:not-ready'))
+    await expect(loginHandler()(undefined, secretValue)).resolves.toEqual({
+      status: 'failed',
+      data: undefined
+    })
+    // A rejection whose text is not a fixed word is logged as `unknown`, never as its own text.
+    request.mockRejectedValueOnce(new Error(`unexpected ${secretValue}`))
+    await expect(loginHandler()(undefined, secretValue)).resolves.toEqual({
+      status: 'failed',
+      data: undefined
+    })
+
+    expect(mockNoteSignInSucceeded).not.toHaveBeenCalled()
+    const logged = JSON.stringify((logWarning as jest.Mock).mock.calls)
+    expect(logged).toContain('legendary_login:not-ready')
+    expect(logged).not.toContain(secretValue)
   })
 
   it('REQ-34.5-04 authGOG rejects a non-string payload without invoking GOGUser.login, and never logs the payload value', async () => {

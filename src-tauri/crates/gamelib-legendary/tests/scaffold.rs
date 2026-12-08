@@ -88,7 +88,14 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
     }
     assert_eq!(
         OPS,
-        ["legendary_install", "legendary_logout", "legendary_update"]
+        [
+            "legendary_install",
+            "legendary_is_logged_in",
+            "legendary_login",
+            "legendary_logout",
+            "legendary_probe",
+            "legendary_update"
+        ]
     );
     assert_eq!(
         CLI_ONLY_OPS,
@@ -111,13 +118,10 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
             "legendary_games_list",
             "legendary_get_install_info",
             "legendary_import",
-            "legendary_is_logged_in",
             "legendary_launch_options",
             "legendary_library_init",
             "legendary_list_updateable",
-            "legendary_login",
             "legendary_move_install",
-            "legendary_probe",
             "legendary_refresh",
             "legendary_refresh_installed",
             "legendary_repair",

@@ -397,6 +397,11 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::LegendaryInstall => legendary_dispatch::rpc_legendary_install(args),
         RustInvokeChannel::LegendaryUpdate => legendary_dispatch::rpc_legendary_update(args),
         RustInvokeChannel::LegendaryLogout => legendary_dispatch::rpc_legendary_logout(args),
+        RustInvokeChannel::LegendaryLogin => legendary_dispatch::rpc_legendary_login(args),
+        RustInvokeChannel::LegendaryProbe => legendary_dispatch::rpc_legendary_probe(args),
+        RustInvokeChannel::LegendaryIsLoggedIn => {
+            legendary_dispatch::rpc_legendary_is_logged_in(args)
+        }
         RustInvokeChannel::LaunchRunnerKill => launch_dispatch::rpc_launch_runner_kill(args),
         RustInvokeChannel::LaunchRunnerAbort => launch_dispatch::rpc_launch_runner_abort(args),
         RustInvokeChannel::LaunchWineCommand => launch_dispatch::rpc_launch_wine_command(args),

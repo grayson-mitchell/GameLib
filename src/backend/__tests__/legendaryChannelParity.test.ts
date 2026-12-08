@@ -1,8 +1,9 @@
 /**
- * Phase 91 (plan 91-19, README section 3 item 5): the gamelib-legendary `OPS` (the ops with an app channel), the
- * `RUST_LEGENDARY_*` channel wire names and the shell's `RustInvokeChannel::Legendary*` arms must not drift. Every other
- * legendary op stays in `CLI_ONLY_OPS` until 91.1 gives it a native channel (D-22), so none of them has a wire name or an
- * arm. Static reads only, no spawn.
+ * Phase 91 (plan 91-19, README section 3 item 5), extended by 91.1-12: the gamelib-legendary `OPS` (the ops with an app channel),
+ * the `RUST_LEGENDARY_*` channel wire names, their zod argument tuples and the shell's `RustInvokeChannel::Legendary*` arms must not
+ * drift. An op in `OPS` has all four; an op in `CLI_ONLY_OPS` has none of them until its own plan gives it a channel. Each
+ * channel's timeout class (bounded or unbounded) is a recorded decision, compared both ways with the sidecar's
+ * `UNBOUNDED_RUST_CHANNELS`, so a channel added without one fails. Static reads only, no spawn.
  *
  * Each extractor is proved able to fail: it throws on a source with nothing to find, and the comparison is proved to go red
  * when an arm is removed from an in-memory copy of the router.
@@ -12,6 +13,7 @@ import { join } from 'node:path'
 import { defined } from 'backend/testUtils/indexed'
 import { readTauriShellProductionFile } from 'backend/testUtils/tauriShellSource'
 import * as transport from '../../common/types/sidecarTransport'
+import { rustInvokeArgs } from '../../common/types/ipc/rustInvoke'
 
 const ROOT = join(__dirname, '..', '..', '..')
 const libRs = readFileSync(
@@ -59,11 +61,14 @@ function pascalToSnake(name: string): string {
   return name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase()
 }
 
-/** The snake-case names of the `RustInvokeChannel::Legendary*` arms that call `legendary_dispatch::rpc_<name>(args)`. */
+/**
+ * The snake-case names of the `RustInvokeChannel::Legendary*` arms that call `legendary_dispatch::rpc_<name>(args)`, on one line or
+ * (when rustfmt wraps a long one) in a block.
+ */
 function extractArms(router: string): string[] {
   const arms = [
     ...router.matchAll(
-      /RustInvokeChannel::(Legendary[A-Za-z0-9]*)\s*=>\s*legendary_dispatch::rpc_(\w+)\(args\)/g
+      /RustInvokeChannel::(Legendary[A-Za-z0-9]*)\s*=>\s*\{?\s*legendary_dispatch::rpc_(\w+)\(args\)/g
     )
   ].map((m) => {
     const arm = pascalToSnake(defined(m[1], 'arm variant'))
@@ -94,6 +99,25 @@ function extractUnbounded(source: string): string[] {
   return [...defined(m[1], 'unbounded body').matchAll(/RUST_[A-Z0-9_]+/g)].map(
     (x) => x[0]
   )
+}
+
+/**
+ * The recorded timeout decision of every legendary channel (91.1-12): `unbounded` is on the sidecar's `UNBOUNDED_RUST_CHANNELS`,
+ * `bounded` is under the generic 60 s cap. A new `RUST_LEGENDARY_*` constant must be added here with the reason.
+ *   - install and update run as long as their download (91-19).
+ *   - logout waits on the login window and the network, and the TS it replaces had no timeout.
+ *   - login runs legendary's own network exchange, which the TS it replaces did not bound either: a cut-off would report a failed
+ *     sign-in for an account that then signs in.
+ *   - probe is ended by the pass's 45 s bound-abort by its abort id, inside the cap.
+ *   - is_logged_in is one file existence check.
+ */
+const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
+  RUST_LEGENDARY_INSTALL: 'unbounded',
+  RUST_LEGENDARY_IS_LOGGED_IN: 'bounded',
+  RUST_LEGENDARY_LOGIN: 'unbounded',
+  RUST_LEGENDARY_LOGOUT: 'unbounded',
+  RUST_LEGENDARY_PROBE: 'bounded',
+  RUST_LEGENDARY_UPDATE: 'unbounded'
 }
 
 const OPS = extractConst(libRs, 'OPS')
@@ -144,21 +168,57 @@ describe('legendary channel parity (91-19, D-12)', () => {
     expect(extractLegendaryVariants(routerRs)).toEqual([...ARMS].sort())
   })
 
-  it('no CLI-only op has a wire name or an arm until 91.1 (D-22)', () => {
+  it('every OPS op has a wire constant, a zod tuple and a router arm; no CLI-only op has any of them', () => {
+    const wires = [...WIRE.values()]
+    const tupleChannels = Object.keys(rustInvokeArgs)
+    for (const op of OPS) {
+      expect({ op, wire: wires.includes(op) }).toEqual({ op, wire: true })
+      expect({ op, tuple: tupleChannels.includes(op) }).toEqual({
+        op,
+        tuple: true
+      })
+      expect({ op, arm: ARMS.includes(op) }).toEqual({ op, arm: true })
+    }
     for (const op of CLI_ONLY) {
-      expect([...WIRE.values()]).not.toContain(op)
-      expect(ARMS).not.toContain(op)
+      expect({ op, wire: wires.includes(op) }).toEqual({ op, wire: false })
+      expect({ op, tuple: tupleChannels.includes(op) }).toEqual({
+        op,
+        tuple: false
+      })
+      expect({ op, arm: ARMS.includes(op) }).toEqual({ op, arm: false })
     }
   })
 
-  it('every legendary channel is on the rustInvoke allowlist and, being as long as its download, unbounded', () => {
-    const unbounded = extractUnbounded(sidecarRpcTs)
-    for (const [constant, wire] of WIRE) {
+  it('every legendary channel is on the rustInvoke allowlist', () => {
+    for (const wire of WIRE.values()) {
       expect(transport.RUST_INVOKE_CHANNELS as readonly string[]).toContain(
         wire
       )
-      expect(unbounded).toContain(constant)
     }
+  })
+
+  it('every legendary channel has a recorded timeout class, and the sidecar lists exactly the unbounded ones', () => {
+    // Both ways: a constant with no recorded decision fails, and so does a decision for a constant that is gone.
+    expect(Object.keys(TIMEOUT_CLASS).sort()).toEqual([...WIRE.keys()].sort())
+    const unbounded = extractUnbounded(sidecarRpcTs).filter((constant) =>
+      constant.startsWith('RUST_LEGENDARY_')
+    )
+    expect(unbounded.sort()).toEqual(
+      Object.entries(TIMEOUT_CLASS)
+        .filter(([, kind]) => kind === 'unbounded')
+        .map(([constant]) => constant)
+        .sort()
+    )
+  })
+
+  it('the arm extractor reads a block-bodied arm (rustfmt wraps a long one) and the timeout comparison goes red for a new constant', () => {
+    const wrapped =
+      'RustInvokeChannel::LegendaryIsLoggedIn => {\n    legendary_dispatch::rpc_legendary_is_logged_in(args)\n}'
+    expect(extractArms(wrapped)).toEqual(['legendary_is_logged_in'])
+    // A channel constant added without a recorded decision is not in `TIMEOUT_CLASS`.
+    expect(Object.keys(TIMEOUT_CLASS).sort()).not.toEqual(
+      [...WIRE.keys(), 'RUST_LEGENDARY_NEW'].sort()
+    )
   })
 
   it('removing an arm from a copy of the router makes the comparison go red', () => {

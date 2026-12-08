@@ -53,6 +53,12 @@ const CHANNEL_PREFIXES = ['RUST_LEGENDARY_'] as const
 const FLOWS_FILE = `${LEGENDARYRUST_DIR}/flows.ts`
 const PROGRESS_FILE = `${LEGENDARYRUST_DIR}/progressFrames.ts`
 const AUTH_FILE = `${LEGENDARYRUST_DIR}/auth.ts`
+/** The files that import `auth.ts` (the check is per file, so every row of it lists all three): each calls its own shim. */
+const AUTH_CALLERS = [
+  'src/backend/signInProbe/runnerProbes.ts',
+  'src/backend/sidecar/bootstrap.ts',
+  'src/backend/sidecar/runnerAuthFlowRegistration.ts'
+] as const
 
 /** The phases a row may be deleted by: 88 to 99, with the inserted 90.x and 91.1 phases. */
 export const ALLOWED_DELETED_BY: readonly number[] = [
@@ -112,7 +118,37 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     file: AUTH_FILE,
     shape: 'shim',
     channel: 'RUST_LEGENDARY_LOGOUT',
-    callers: ['src/backend/sidecar/runnerAuthFlowRegistration.ts'],
+    callers: AUTH_CALLERS,
+    deletedBy: 99
+  },
+  // 91.1-12, D-11, D-25: the `login` handler's one call (the Rust `auth::login`); the handler notes the sign-in. Phase 99 deletes it
+  // with the sidecar.
+  {
+    name: 'legendaryLogin',
+    file: AUTH_FILE,
+    shape: 'shim',
+    channel: 'RUST_LEGENDARY_LOGIN',
+    callers: AUTH_CALLERS,
+    deletedBy: 99
+  },
+  // 91.1-12: the boot session probe's run (the Rust `auth::probe`); the TS keeps the outcome bookkeeping and the bound-abort. Phase 99
+  // deletes it with the sidecar.
+  {
+    name: 'legendaryProbe',
+    file: AUTH_FILE,
+    shape: 'shim',
+    channel: 'RUST_LEGENDARY_PROBE',
+    callers: AUTH_CALLERS,
+    deletedBy: 99
+  },
+  // 91.1-12, RESEARCH wave C: the boot user reconcile's Epic half asks Rust whether `user.json` exists instead of reading it. Phase 99
+  // deletes it with the sidecar.
+  {
+    name: 'legendaryIsLoggedIn',
+    file: AUTH_FILE,
+    shape: 'shim',
+    channel: 'RUST_LEGENDARY_IS_LOGGED_IN',
+    callers: AUTH_CALLERS,
     deletedBy: 99
   }
 ]
@@ -278,7 +314,10 @@ describe('legendaryShimSchedule', () => {
     ).toEqual([
       ['legendaryInstall', 93],
       ['legendaryUpdate', 93],
-      ['legendaryLogout', 99]
+      ['legendaryLogout', 99],
+      ['legendaryLogin', 99],
+      ['legendaryProbe', 99],
+      ['legendaryIsLoggedIn', 99]
     ])
     expect(scheduledKeys(SCHEDULE)).toContain(
       key(PROGRESS_FILE, 'registerLegendaryProgressListener')

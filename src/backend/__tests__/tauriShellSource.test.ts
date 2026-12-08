@@ -481,7 +481,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     expect(matches.length).toBe(1)
   })
 
-  test('71-07 rust_dispatch.rs is a flat router: 257 one-line arms and no catch-all arm', () => {
+  test('71-07 rust_dispatch.rs is a flat router: 260 one-line arms and no catch-all arm', () => {
     const router = readTauriShellProductionFile('rust_dispatch.rs')
     // Phase 85 plan 16: 122 -> 123, store_read_only_notice.
     // Phase 86 plan 08: 123 -> 125, info_recent_add and info_recent_remove.
@@ -555,8 +555,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 94 plan 29 (2026-12-07): 252 -> 255, humble_sign_in_probe, humble_is_logged_in and humble_recompute_ownership.
     // Phase 94 plan 32 (D-26, 2026-12-07): 255 -> 254, humble_reveal_post, deleted once item 2 of the live gate reveal-posted through humble_action_post.
     // Phase 91 plan 19 (merged 2026-12-08): 254 -> 256, legendary_install and legendary_update.
-    // Phase 91.1 plan 12 (2026-12-08): 256 -> 257, legendary_logout.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(257)
+    // Phase 91.1 plan 12 (2026-12-08): 256 -> 260, legendary_logout, legendary_login, legendary_probe and legendary_is_logged_in.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(260)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1223,6 +1223,11 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 91.1 plan 12: the Rust Epic sign-out (the `logoutLegendary` handler's shim). PROVEN: `legendary_dispatch::tests` drives its not-ready, the fixed bad-args (no echo) and a
       // sign-out over a context with no login window answering the window's fixed word with the shell's runner host appended; `gamelib-legendary`'s `golden_logout.rs` replays every recorded TS sign-out.
       'legendary_logout',
+      // Phase 91.1 plan 12: sign-in, the session probe and the signed-in check. PROVEN: `legendary_dispatch::tests` drives each arm's decode, not-ready and fixed bad-args (the code never echoed),
+      // the OS user and host taken only once the context is there, and the passwd lookup; `gamelib-legendary`'s `golden_login.rs` replays every recorded TS sign-in, user-info and probe case.
+      'legendary_login',
+      'legendary_probe',
+      'legendary_is_logged_in',
       // Phase 94 plan 11: the shortcut exists check (`shortcutsResolvers.ts` resolver). PROVEN: `shortcuts_dispatch::tests`
       // drives the arm's decode, not-ready and a real exists answer on a FakeHome; `golden_paths.rs` replays the TS goldens.
       'shortcuts_exist',

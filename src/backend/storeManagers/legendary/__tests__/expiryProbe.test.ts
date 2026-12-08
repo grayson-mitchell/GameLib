@@ -6,6 +6,11 @@
  * `runRunnerCommand` is mocked and driven through `options.onOutput`, so no
  * binary is spawned (the isolated half of the fake-HOME two-profile rule holds
  * by construction).
+ *
+ * 91.1-12: the Epic probe's run and classification are Rust's (`legendary_probe`), so the
+ * probe tests below answer its verdict over a mocked `requestRustInvoke` (the markers the
+ * classifier reads are replayed by `golden_login.rs` and `classify.test.ts`); sign-in and
+ * sign-out still run the TypeScript `LegendaryUser` here, through the mocked runner.
  */
 import { readFileSync } from 'fs'
 import { join } from 'path'
@@ -45,6 +50,7 @@ jest.mock('../../../login/userAgent', () => ({
 }))
 
 const mockRunRunnerCommand = jest.fn()
+const mockRustInvoke = jest.fn()
 
 // Plain-object fake store (immune to resetMocks) for this store's verdict flag.
 jest.mock('backend/storeManagers/legendary/stores', () => ({
@@ -65,11 +71,7 @@ const verdictDeps = {
   }
 } as unknown as Parameters<typeof applySignInVerdict<'legendary'>>[0]
 const probeDeps = {
-  libraryManagers: {
-    legendary: {
-      runRunnerCommand: (...args: unknown[]) => mockRunRunnerCommand(...args)
-    }
-  }
+  requestRustInvoke: (...args: unknown[]) => mockRustInvoke(...args)
 } as unknown as Parameters<typeof probeLegendarySession>[0]
 
 const kvsConfigStore = { delete: jest.fn(), set: jest.fn(), get: jest.fn() }
@@ -125,10 +127,8 @@ beforeEach(() => {
 })
 
 describe('Epic: an authentication failure latches the flag', () => {
-  it('latches expired for "Stored credentials are no longer valid" through applySignInVerdict', async () => {
-    armRunner(['Stored credentials are no longer valid! Please login again.'], {
-      error: 'Process exited with code 1'
-    })
+  it('latches expired for the expired verdict Rust classified, through applySignInVerdict', async () => {
+    mockRustInvoke.mockResolvedValue('expired')
 
     const { outcome, result } = await probeAndApply()
 
@@ -141,18 +141,20 @@ describe('Epic: an authentication failure latches the flag', () => {
 describe('Epic: a non-auth failure leaves the flag unchanged (260822-vov)', () => {
   it.each([
     [
-      'HTTP request for login failed',
-      ['HTTP request for login failed: connection reset'],
-      { error: 'Process exited with code 1' }
+      'an unknown verdict (a network failure, an abort or a joined spawn)',
+      () => mockRustInvoke.mockResolvedValue('unknown')
     ],
     [
-      'an abort (timeout or bound)',
-      ['Stored credentials are no longer valid! Please login again.'],
-      { abort: true }
+      'a rejected call (the shell not ready, a lost reply)',
+      () =>
+        mockRustInvoke.mockRejectedValue(new Error('legendary_probe:not-ready'))
     ],
-    ['a joined spawn that produced no output', [], {}]
-  ])('%s does not set expired', async (_label, chunks, result) => {
-    armRunner(chunks, result)
+    [
+      'an answer that is not a verdict',
+      () => mockRustInvoke.mockResolvedValue({ outcome: 'expired' })
+    ]
+  ])('%s does not set expired', async (_label, arm) => {
+    arm()
 
     const applied = await probeAndApply()
 
@@ -164,7 +166,7 @@ describe('Epic: a non-auth failure leaves the flag unchanged (260822-vov)', () =
 
   it('does not clear an already latched flag on a non-auth failure either', async () => {
     flag.data.set('expired', true)
-    armRunner(['HTTP request for login failed: timeout'], { error: 'exit 1' })
+    mockRustInvoke.mockResolvedValue('unknown')
 
     await probeAndApply()
 

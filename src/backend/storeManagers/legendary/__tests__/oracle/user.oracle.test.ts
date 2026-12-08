@@ -38,7 +38,7 @@
  * A recorded answer that looks wrong is kept as recorded (D-15, D-20); the SUMMARY lists those.
  * `GAMELIB_WRITE_LEGENDARY_GOLDEN=1` writes goldens and the manifest; the default compares.
  */
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { userInfo } from 'os'
 import { dirname, join } from 'path'
 import { realTurn } from 'backend/testUtils/legendaryOracle/oracleCommon'
@@ -73,7 +73,6 @@ import {
   LegendaryUser,
   type LegendaryUserDeps
 } from 'backend/storeManagers/legendary/user'
-import { probeLegendarySession } from 'backend/signInProbe/runnerProbes'
 
 const LOGOUT = 'logout'
 const USER = 'user'
@@ -888,15 +887,17 @@ const loginRun =
           LegendaryUser.login(ctx.deps, code)
         )
 
-const probeRun =
-  (abortId?: string) =>
-  (ctx: UserCtx): Promise<unknown> => {
-    const probe = () =>
-      probeLegendarySession({ libraryManagers: ctx.rig.deps.libraryManagers })
-    return abortId === undefined
-      ? probe()
-      : abortWhileRunning(ctx.rig, abortId, probe)
-  }
+/**
+ * Retired after the cut-over (91.1-12, D-13): `probeLegendarySession` now asks Rust (`legendary_probe`), so the TypeScript no longer
+ * runs the recorded `status --json` flow and the probe cases cannot be recorded or compared from it. They are listed in
+ * `RETIRED_AFTER_CUTOVER`; compare and write mode skip their recording, their goldens stay as the committed reference, and the Rust
+ * replay (`golden_login.rs`, `every_probe_golden_replays`) holds `auth::probe` to them. A test below asserts each retired golden
+ * still exists and that the Rust replay names the slice and the probe flow.
+ */
+const probeRun = (_abortId?: string) => (): Promise<unknown> =>
+  Promise.reject(
+    new Error('retired after the 91.1-12 cut-over: replayed in Rust')
+  )
 
 const AUTH_CODE = ['auth', '--code', EXCHANGE_CODE] as const
 const STATUS = ['status', '--json'] as const
@@ -1131,9 +1132,52 @@ const runUserCase = async (c: UserCase): Promise<void> => {
   )
 }
 
+const isRetired = (c: UserCase): boolean => c.flow === 'probe'
+const RETIRED_AFTER_CUTOVER: readonly string[] = USER_CASES.filter(
+  isRetired
+).map((c) => c.id)
+
+const RUST_CRATE = join(
+  __dirname,
+  ...Array<string>(6).fill('..'),
+  'src-tauri',
+  'crates',
+  'gamelib-legendary',
+  'tests'
+)
+const RUST_REPLAY = join(RUST_CRATE, 'golden_login.rs')
+const GOLDEN_DIR = join(RUST_CRATE, 'fixtures', 'golden', USER)
+
 describe('legendary sign-in and sign-out oracle: user', () => {
-  it.each(USER_CASES.map((c) => [c.id, c] as const))('%s', async (_id, c) => {
+  it.each(
+    USER_CASES.filter((c) => !isRetired(c)).map((c) => [c.id, c] as const)
+  )('%s', async (_id, c) => {
     await runUserCase(c)
+  })
+
+  it('the probe cases are retired from compare mode: each golden stays and the Rust replay names them', () => {
+    // Anti-vacuity: the retired list is exactly the probe cases and is not empty, and every other case still compares.
+    expect(RETIRED_AFTER_CUTOVER).toHaveLength(6)
+    expect(
+      RETIRED_AFTER_CUTOVER.every((id) => id.startsWith('user--probe--'))
+    ).toBe(true)
+    expect(
+      USER_CASES.filter((c) => !isRetired(c)).every(
+        (c) => !c.id.startsWith('user--probe--')
+      )
+    ).toBe(true)
+    for (const id of RETIRED_AFTER_CUTOVER) {
+      expect({
+        id,
+        golden: existsSync(join(GOLDEN_DIR, `${id}.json`))
+      }).toEqual({ id, golden: true })
+    }
+    // The Rust replay holds `auth::probe` to them: it replays the probe flow and as many cases.
+    const replay = readFileSync(RUST_REPLAY, 'utf8')
+    expect(replay).toContain('golden["flow"] == "probe"')
+    expect(replay).toContain(
+      `assert_eq!(all.len(), ${RETIRED_AFTER_CUTOVER.length}, "the probe cases");`
+    )
   })
 
   it('has the vacuous-pass guards', () => {
