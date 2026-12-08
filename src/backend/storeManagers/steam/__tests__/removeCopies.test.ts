@@ -462,8 +462,10 @@ describe('removeSteamInstallCopy', () => {
 // Closes LD-5 (folded todo 2026-10-16-bridge-bottle-cleanup-gaps-after-per-game-bottles.md):
 // "Remove all copies" on a per-game bridge install must also delete the
 // emptied GameLibSteamBridge-<appId> bottle, via the existing
-// removePerGameBridgeBottle guard chain — never for the legacy shared
-// bottle, and never for 'native'/'bottle' sources.
+// removePerGameBridgeBottle (95.1-15: a thin adapter over Rust's
+// engine_bottle_remove_bridge, stubbed here; its own contract is in
+// bridgeBottleLifecycle.test.ts) — never for the legacy shared bottle, and
+// never for 'native'/'bottle' sources.
 describe('removeSteamInstallCopy — bridge bottle cleanup (D-51-12)', () => {
   const APP_ID = '206040'
   const BRIDGE_STEAMAPPS = '/bridge/steamapps'

@@ -70,7 +70,11 @@ const DELETED_ORACLE_RUNNERS: readonly string[] = [
   'src/backend/__tests__/oracle/steamBridgeLaunchExe.oracle.test.ts',
   'src/backend/__tests__/oracle/steamBridgePlace.oracle.test.ts',
   'src/backend/__tests__/oracle/steamBridgeCoverage.oracle.test.ts',
-  'src/backend/__tests__/oracle/steamBridgeScanReaders.oracle.test.ts'
+  'src/backend/__tests__/oracle/steamBridgeScanReaders.oracle.test.ts',
+  // 95.1-15: the TS removal body `steamBridgeBottleRemove.oracle.test.ts` drove is gone (`removePerGameBridgeBottle` is
+  // an adapter over `engine_bottle_remove_bridge`); its `bottle_remove` goldens stay counted and KEPT, and replay in
+  // `gamelib-engine/tests/golden_bridge_bottle_remove.rs`.
+  'src/backend/__tests__/oracle/steamBridgeBottleRemove.oracle.test.ts'
 ]
 
 const DELETED: readonly string[] = [

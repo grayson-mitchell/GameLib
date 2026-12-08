@@ -46,8 +46,8 @@ use serde_json::{json, Value};
 
 use common::Profile;
 
-/// The recorder's `BOTTLE_REMOVE_FLOOR` (`steamBridgeBottleRemove.oracle.test.ts`): the lowest number of
-/// cases the family may ever hold. Never lower it; raise it when the recorder's floor is raised.
+/// The floor the retired recorder held (`steamBridgeBottleRemove.oracle.test.ts`, retired in 95.1-15 with the TS
+/// removal body it drove): the lowest number of cases the family may ever hold. Never lower it.
 const BOTTLE_REMOVE_FLOOR: usize = 26;
 
 const CASE_MEMBERS: [&str; 6] = ["family", "case", "tag", "platform", "seed", "steps"];

@@ -17,6 +17,7 @@ import {
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
   RUST_ENGINE_BOTTLE_REAP_SURVIVORS,
   RUST_ENGINE_BOTTLE_RECORD_PINNED,
+  RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_ENGINE_BOTTLE_REMOVE_CREATED,
   RUST_SAFETY_CHECK_REMOVAL,
   RUST_SAFETY_REMOVE_TREE
@@ -42,15 +43,11 @@ import {
   createTestManagers,
   createTestStores
 } from 'backend/testUtils/testServices'
-import {
-  fakeSafetyRustInvoke,
-  type FakeSafetyOptions
-} from 'backend/testUtils/fakeSafetyRust'
+import { fakeSafetyRustInvoke } from 'backend/testUtils/fakeSafetyRust'
 import type { RequestRustInvoke } from 'backend/host'
 import {
   createSteamBottle,
   bottleWineArch,
-  DEFAULT_BRIDGE_BOTTLE_NAME,
   CROSSOVER_CREATE_FAILED,
   CROSSOVER_CREATE_TIMEOUT,
   CROSSOVER_MISSING,
@@ -72,7 +69,6 @@ import { createGlobalTimerClock } from 'backend/testUtils/globalTimerClock'
 const setEngineSelection = setSteamEngineSelection
 const clearEngineSelection = (key: string) => engineSelectionView.clear(key)
 import type { NonCrossoverSelection } from 'common/types/engine'
-import { DEFAULT_STEAM_BOTTLE_NAME } from '../constants'
 import type { WineInstallation, GameSettings } from 'common/types'
 import type { ManagerDeps, Stores } from 'backend/services/types'
 
@@ -232,8 +228,6 @@ const withSafety = (
     config: { getSettings(): GameSettings }
   }
 const spawnDeps = withSafety()
-const depsWithSafety = (options: FakeSafetyOptions) =>
-  withSafety(fakeSafetyRustInvoke(options).requestRustInvoke)
 const mockedDownloadFile = downloadFile as jest.Mock
 const mockedRunWineCommand = jest.fn()
 
@@ -516,11 +510,24 @@ describe('bottle.ts', () => {
       })
     })
 
-    // quick/261016-u1w (D-D): deletes exactly GameLibSteamBridge-<appId>,
-    // behind a guard chain that can never name any other bottle.
-    describe('removePerGameBridgeBottle', () => {
-      const perGameName = 'GameLibSteamBridge-206040'
-      const perGameDir = getBottleDir(paths, perGameName)
+    // quick/261016-u1w (D-D), 95.1-15: the removal runs in Rust (`engine_bottle_remove_bridge`; its behaviour is held
+    // by the bottle_remove goldens and the engine's real-tree tests). What is tested here is the adapter: what it
+    // sends, how each answer maps, and that it deletes, spawns and guards nothing itself.
+    describe('removePerGameBridgeBottle (the adapter over engine_bottle_remove_bridge)', () => {
+      type Sent = {
+        appId: string
+        knownInstalls: unknown[] | null
+        selfKey?: string | null
+        protectedRoots: string[]
+        protectedNames: string[]
+      }
+      const removeCalls = () =>
+        bottleRust.calls.filter(
+          (c) => c.channel === RUST_ENGINE_BOTTLE_REMOVE_BRIDGE
+        )
+      const script = (reply: unknown) => {
+        bottleRustOthers[RUST_ENGINE_BOTTLE_REMOVE_BRIDGE] = () => reply
+      }
 
       beforeEach(() => {
         mockedGetNodefault.mockReturnValue(undefined)
@@ -529,162 +536,189 @@ describe('bottle.ts', () => {
         })
       })
 
-      test('present dir: stops the wineserver (WINEPREFIX exactly the per-game bottle dir), runs cxbottle --bottle <name> --delete --force, and returns removed with no rmSync', async () => {
-        let present = true
-        mockedExistsSync.mockImplementation(
-          (path: string) => path === perGameDir && present
-        )
-        mockedSpawnAsync.mockImplementation((bin: string) => {
-          if (String(bin).includes('cxbottle')) {
-            present = false
-          }
-          return Promise.resolve({ code: 0, stdout: '', stderr: '' })
-        })
-
-        const result = await removePerGameBridgeBottle(spawnDeps, '206040')
-
-        expect(result).toEqual({ status: 'removed' })
-        const wineserverCall = mockedSpawnAsync.mock.calls.find(([bin]) =>
-          String(bin).includes('wineserver')
-        )
-        expect(wineserverCall).toBeDefined()
-        expect(wineserverCall?.[1]).toEqual(['-k'])
-        expect(wineserverCall?.[2]?.env?.WINEPREFIX).toBe(perGameDir)
-        const deleteCall = mockedSpawnAsync.mock.calls.find(([bin]) =>
-          String(bin).includes('cxbottle')
-        )
-        expect(deleteCall).toBeDefined()
-        expect(deleteCall?.[1]).toEqual([
-          '--bottle',
-          perGameName,
-          '--delete',
-          '--force'
-        ])
-        expect(mockedRmSync).not.toHaveBeenCalled()
-      })
-
-      test('when the dir survives cxbottle, the guarded delete runs and removal still succeeds', async () => {
-        mockedExistsSync.mockImplementation(
-          (path: string) => path === perGameDir
-        )
-        mockedSpawnAsync.mockResolvedValue({ code: 0, stdout: '', stderr: '' })
-        // The guarded delete is the safety channel: its reply is what makes the dir go away here.
-        const safety = fakeSafetyRustInvoke()
-        const result = await removePerGameBridgeBottle(
-          withSafety((channel, args) => {
-            if (channel === 'safety_remove_tree') {
-              mockedExistsSync.mockImplementation(() => false)
-            }
-            return safety.requestRustInvoke(channel, args)
-          }),
-          '206040'
-        )
-
-        expect(result).toEqual({ status: 'removed' })
-        // Pre-check, the WR-09 re-check after cxbottle, then guardedRemoveTree's own check and delete.
-        expect(safety.calls.map((c) => c.channel)).toEqual([
-          'safety_check_removal',
-          'safety_check_removal',
-          'safety_check_removal',
-          'safety_remove_tree'
-        ])
-        expect(mockedRmSync).not.toHaveBeenCalled()
-      })
-
-      test('when the guarded delete fails and the dir still exists, returns error without throwing', async () => {
-        mockedExistsSync.mockImplementation(
-          (path: string) => path === perGameDir
-        )
-        mockedSpawnAsync.mockResolvedValue({ code: 0, stdout: '', stderr: '' })
-
-        const result = await removePerGameBridgeBottle(
-          depsWithSafety({ rejectRemove: true }),
-          '206040'
-        )
-
-        expect(result.status).toBe('error')
-        expect(mockedRmSync).not.toHaveBeenCalled()
-      })
-
-      test('absent dir: returns absent with no spawnAsync and no rmSync', async () => {
-        mockedExistsSync.mockReturnValue(false)
-
-        const result = await removePerGameBridgeBottle(spawnDeps, '206040')
-
-        expect(result).toEqual({ status: 'absent' })
-        expect(mockedSpawnAsync).not.toHaveBeenCalled()
-        expect(mockedRmSync).not.toHaveBeenCalled()
-      })
-
-      test.each(['', 'abc', '../1', '206040/..', ' '])(
-        'rejects an invalid appId %j with no spawnAsync and no rmSync',
-        async (appId) => {
-          const result = await removePerGameBridgeBottle(spawnDeps, appId)
-
-          expect(result.status).toBe('error')
-          expect(mockedSpawnAsync).not.toHaveBeenCalled()
-          expect(mockedRmSync).not.toHaveBeenCalled()
-        }
-      )
-
-      test('refuses when the stored Phase 17 bottle name equals the per-game name (trimmed)', async () => {
+      test('sends the appId and the guard facts, with no bottle name and no path', async () => {
         mockedGetNodefault.mockImplementation((key: string) =>
-          key === 'bottleName' ? `  ${perGameName}  ` : undefined
+          key === 'bottleName' ? '  MyPhase17Bottle  ' : undefined
         )
-        mockedExistsSync.mockReturnValue(true)
-
-        const result = await removePerGameBridgeBottle(spawnDeps, '206040')
-
-        expect(result.status).toBe('error')
-        expect(mockedSpawnAsync).not.toHaveBeenCalled()
-        expect(mockedRmSync).not.toHaveBeenCalled()
-      })
-
-      test('refuses when the shared GOG/Epic bottle equals the per-game name (trimmed)', async () => {
         mockedGlobalConfigGet.mockReturnValue({
           getSettings: () =>
             ({
               wineVersion: defaultWine,
-              wineCrossoverBottle: `  ${perGameName}  `
+              wineCrossoverBottle: ' SharedBottle '
             }) as GameSettings
         })
-        mockedExistsSync.mockReturnValue(true)
+        script({ outcome: 'removed' })
+
+        await removePerGameBridgeBottle(spawnDeps, '206040')
+
+        expect(removeCalls()).toHaveLength(1)
+        const sent = removeCalls()[0]?.arg as Sent
+        expect(Object.keys(sent).sort()).toEqual([
+          'appId',
+          'knownInstalls',
+          'protectedNames',
+          'protectedRoots',
+          'selfKey'
+        ])
+        expect(sent.appId).toBe('206040')
+        expect(sent.selfKey).toBe('steam:206040')
+        expect(sent.knownInstalls).toEqual([])
+        expect(Array.isArray(sent.protectedRoots)).toBe(true)
+        expect(sent.protectedNames).toEqual(['MyPhase17Bottle', 'SharedBottle'])
+        expect(JSON.stringify(sent)).not.toContain('GameLibSteamBridge')
+      })
+
+      test('sends no protected name when none is stored or set', async () => {
+        script({ outcome: 'absent' })
+
+        await removePerGameBridgeBottle(spawnDeps, '206040')
+
+        expect((removeCalls()[0]?.arg as Sent).protectedNames).toEqual([])
+      })
+
+      test('forwards a known-installs list that could not be read as null, never as an empty list (T-95.1-24)', async () => {
+        script({ outcome: 'refused', reason: 'known-installs-unreadable' })
+        const unreadable = {
+          ...spawnDeps,
+          libraryManagers: Object.fromEntries(
+            Object.entries(emptyLibraries).map(([runner, manager]) => [
+              runner,
+              {
+                ...manager,
+                getListOfGames: () => {
+                  throw new Error('manager down')
+                }
+              }
+            ])
+          )
+        } as unknown as typeof spawnDeps
+
+        const result = await removePerGameBridgeBottle(unreadable, '206040')
+
+        expect((removeCalls()[0]?.arg as Sent).knownInstalls).toBeNull()
+        expect(result).toEqual({
+          status: 'refused',
+          reason: 'known-installs-unreadable'
+        })
+      })
+
+      test.each([
+        [{ outcome: 'removed' }, { status: 'removed' }],
+        [{ outcome: 'absent' }, { status: 'absent' }],
+        [
+          { outcome: 'refused', reason: 'rust-invoke-failed' },
+          { status: 'refused', reason: 'rust-invoke-failed' }
+        ],
+        [
+          {
+            outcome: 'refused',
+            reason: 'nested-known-install',
+            otherKey: 'gog:gog-1'
+          },
+          {
+            status: 'refused',
+            reason: 'nested-known-install',
+            otherKey: 'gog:gog-1'
+          }
+        ],
+        [
+          { outcome: 'invalid', reason: 'protected-name' },
+          {
+            status: 'error',
+            error:
+              'Bottle removal for app 206040 did not complete (protected-name)'
+          }
+        ],
+        [
+          { outcome: 'failed', reason: 'guard-objects-after-cxbottle' },
+          {
+            status: 'error',
+            error:
+              'Bottle removal for app 206040 did not complete (guard-objects-after-cxbottle)'
+          }
+        ]
+      ])('maps the Rust answer %j to %j', async (reply, expected) => {
+        script(reply)
+
+        const result = await removePerGameBridgeBottle(spawnDeps, '206040')
+
+        expect(result).toEqual(expected)
+      })
+
+      test.each(['', 'abc', '../1', '206040/..', ' '])(
+        'forwards an invalid appId %j to Rust verbatim and answers its invalid outcome as an error',
+        async (appId) => {
+          script({ outcome: 'invalid', reason: 'bad-app-id' })
+
+          const result = await removePerGameBridgeBottle(spawnDeps, appId)
+
+          expect((removeCalls()[0]?.arg as Sent).appId).toBe(appId)
+          expect(result.status).toBe('error')
+        }
+      )
+
+      test('a rejection answers a path-free error and does not throw', async () => {
+        bottleRustOthers[RUST_ENGINE_BOTTLE_REMOVE_BRIDGE] = () => {
+          throw new Error('/Users/someone/Library/Bottles/secret failed')
+        }
+
+        const result = await removePerGameBridgeBottle(spawnDeps, '206040')
+
+        expect(result).toEqual({
+          status: 'error',
+          error: 'Bottle removal answered unexpectedly'
+        })
+      })
+
+      test.each([
+        [null],
+        ['removed'],
+        [{}],
+        [{ outcome: 'weird' }],
+        [{ outcome: 'refused' }]
+      ])(
+        'an unexpected reply %j answers an error and does not throw',
+        async (reply) => {
+          script(reply)
+
+          const result = await removePerGameBridgeBottle(spawnDeps, '206040')
+
+          expect(result).toEqual({
+            status: 'error',
+            error: 'Bottle removal answered unexpectedly'
+          })
+        }
+      )
+
+      test('a fact that cannot be gathered answers an error and does not throw', async () => {
+        mockedGlobalConfigGet.mockReturnValue({
+          getSettings: () => {
+            throw new Error('settings unreadable')
+          }
+        })
+        script({ outcome: 'removed' })
 
         const result = await removePerGameBridgeBottle(spawnDeps, '206040')
 
         expect(result.status).toBe('error')
+        expect(removeCalls()).toHaveLength(0)
+      })
+
+      test('deletes, spawns and guards nothing in TS: only the one Rust call, no safety channel, no spawn, no rmSync', async () => {
+        mockedExistsSync.mockReturnValue(true)
+        script({ outcome: 'removed' })
+
+        const result = await removePerGameBridgeBottle(spawnDeps, '206040')
+
+        expect(result).toEqual({ status: 'removed' })
+        expect(bottleRust.calls.map((c) => c.channel)).toEqual([
+          RUST_ENGINE_BOTTLE_REMOVE_BRIDGE
+        ])
         expect(mockedSpawnAsync).not.toHaveBeenCalled()
         expect(mockedRmSync).not.toHaveBeenCalled()
       })
 
-      test('never spawns against or rmSyncs the bare-prefix bridge bottle dir or the Phase 17 GameLibSteam bottle dir, across every case above', async () => {
-        const legacyDir = getBottleDir(paths, DEFAULT_BRIDGE_BOTTLE_NAME)
-        const steamDir = getBottleDir(paths, DEFAULT_STEAM_BOTTLE_NAME)
-        mockedExistsSync.mockImplementation(
-          (path: string) => path === perGameDir
-        )
-        mockedSpawnAsync.mockResolvedValue({ code: 0, stdout: '', stderr: '' })
-
-        await removePerGameBridgeBottle(spawnDeps, '206040')
-
-        for (const call of mockedSpawnAsync.mock.calls) {
-          const [bin, args, opts] = call
-          expect(bin).not.toBe(legacyDir)
-          expect(bin).not.toBe(steamDir)
-          if (Array.isArray(args)) {
-            expect(args).not.toContain(legacyDir)
-            expect(args).not.toContain(steamDir)
-          }
-          expect(opts?.env?.WINEPREFIX).not.toBe(legacyDir)
-          expect(opts?.env?.WINEPREFIX).not.toBe(steamDir)
-        }
-        for (const call of mockedRmSync.mock.calls) {
-          expect(call[0]).not.toBe(legacyDir)
-          expect(call[0]).not.toBe(steamDir)
-        }
-      })
-
-      test('source contains no reference to the Windows Steam installer (R6-style grep guard)', () => {
+      test('source holds no deletion, spawn or guard call, and no reference to the Windows Steam installer', () => {
         const source = readRealFile(
           joinPath(__dirname, '../bridgeBottleLifecycle.ts'),
           'utf8'
@@ -693,13 +727,23 @@ describe('bottle.ts', () => {
           'export async function removePerGameBridgeBottle'
         )
         const fnEnd = source.indexOf(
-          'export async function provisionBridgeBottle'
+          'Stop-button counterpart of removePerGameBridgeBottle'
         )
         expect(fnStart).toBeGreaterThan(-1)
         expect(fnEnd).toBeGreaterThan(fnStart)
         const fnSource = source.slice(fnStart, fnEnd)
-        expect(fnSource).not.toContain('SteamSetup.exe')
-        expect(fnSource).not.toContain('STEAM_SETUP_EXE_URL')
+        for (const token of [
+          '--delete',
+          'spawnAsync',
+          'rmSync',
+          'guardedRemoveTree',
+          'checkRemoval',
+          'killBottleWineServer',
+          'SteamSetup.exe',
+          'STEAM_SETUP_EXE_URL'
+        ]) {
+          expect(fnSource).not.toContain(token)
+        }
       })
     })
 

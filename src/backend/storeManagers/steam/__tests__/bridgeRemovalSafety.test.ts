@@ -1,34 +1,25 @@
 /**
- * Phase 82 (FND-02; D-10, D-11, D-12, D-13, D-15, D-16): the Steam bridge's destructive paths ask
- * the Rust guard before anything is deleted. These suites drive the real bridge uninstall (`uninstallBridgeGame`, the
- * route the router's uninstall takes when Rust answers `bridge`; the TS route shell went in 90.2-25) and the real
- * `removePerGameBridgeBottle` over real tmp bottle trees, with
- * `fakeSafetyRustInvoke` answering the two safety channels. No module is mocked.
+ * Phase 82 (FND-02; D-10, D-11, D-12, D-13) and 95.1-15: the Steam bridge's destructive paths ask the Rust guard
+ * before anything is deleted. The per-game bottle removal itself is Rust's (`engine_bottle_remove_bridge`, held by the
+ * bottle_remove goldens and the engine's real-tree tests), so these suites drive the real bridge uninstall
+ * (`uninstallBridgeGame`, the route the router's uninstall takes when Rust answers `bridge`) and the real
+ * `removePerGameBridgeBottle` adapter over real tmp bottle trees, with the one Rust channel scripted. They pin what
+ * the adapter sends, how each outcome reaches the uninstall route, and that TS touches no tree and spawns nothing.
+ * No module is mocked.
  */
 import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
 import {
   existsSync,
-  lstatSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   rmSync,
-  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import type { RequestRustInvoke } from 'backend/host'
-import {
-  RUST_ENGINE_CX_RESOLVE_BIN_DIR,
-  RUST_SAFETY_CHECK_REMOVAL,
-  RUST_SAFETY_REMOVE_TREE
-} from 'common/types/sidecarTransport'
+import { RUST_ENGINE_BOTTLE_REMOVE_BRIDGE } from 'common/types/sidecarTransport'
 import { initHeadless } from 'backend/logger'
-import {
-  fakeSafetyRustInvoke,
-  type FakeSafetyOptions
-} from 'backend/testUtils/fakeSafetyRust'
 import { createTestAppPaths } from 'backend/testUtils/testAppPaths'
 import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
 import {
@@ -37,7 +28,6 @@ import {
 } from 'backend/testUtils/testServices'
 import type { ManagerDeps } from 'backend/services/types'
 import type { GameInfo } from 'common/types'
-import type { SafetyRequest } from 'common/types/safety'
 import { createTestEngineTransport } from 'backend/testUtils/testEngineTransport'
 import { getBottleDir } from 'backend/enginewine/twin'
 import { DEFAULT_BRIDGE_BOTTLE_NAME, getBottleSteamappsDir } from '../bottle'
@@ -48,84 +38,66 @@ import type { SteamGameHandle } from '../router/steamGameHandle'
 import type { SteamGameInfo } from 'common/types/steam'
 
 const APP_ID = '206040'
-const CX_BIN_DIR =
-  '/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin'
-
-function isSymlink(path: string | undefined): boolean {
-  if (!path) return false
-  try {
-    return lstatSync(path).isSymbolicLink()
-  } catch {
-    return false
-  }
-}
 const TITLE = 'Avernum 4'
 
 type Sent = [string, unknown]
+
+interface RemoveCall {
+  appId: string
+  knownInstalls: { key?: string }[] | null
+  selfKey?: string | null
+  protectedRoots: string[]
+  protectedNames: string[]
+}
 
 interface Harness {
   root: string
   deps: ManagerDeps
   steamGame: SteamGameHandle
   sent: Sent[]
-  safetyCalls: { channel: string }[]
+  /** The `engine_bottle_remove_bridge` requests, in order. */
+  removeCalls: RemoveCall[]
+  /** Every channel asked of Rust, in order. */
+  channels: string[]
   spawned: { bin: string; args: string[] }[]
-  /** Safety calls and spawns in the order they happened, so a test can pin check-before-spawn. */
-  events: string[]
   /** The tmp bottle dir for a bottle name (what getBottleDir resolves). */
   bottleDir: (name: string) => string
   steamapps: (name: string) => string
 }
 
 function makeHarness(
-  options: FakeSafetyOptions & {
+  options: {
+    /** What the scripted Rust removal answers; a function may throw to script a rejection. */
+    removeReply?: unknown
     otherGames?: GameInfo[]
-    /** Stamped on every non-yes item, as the crate does for a nested or inside known install. */
-    otherKey?: string
   } = {}
 ): Harness {
   const root = mkdtempSync(join(tmpdir(), 'gamelib-bridge-removal-'))
   const paths = createTestAppPaths(root)
   const sent: Sent[] = []
   const spawned: { bin: string; args: string[] }[] = []
-  // 87-55: Rust finds CrossOver (a fixed bin dir); every other non-safety channel keeps the test transport's own answers.
+  const channels: string[] = []
+  const removeCalls: RemoveCall[] = []
   const engineTransport = createTestEngineTransport()
-  const safety = fakeSafetyRustInvoke({
-    ...options,
-    base: ((channel: string, args: unknown[]) =>
-      channel === RUST_ENGINE_CX_RESOLVE_BIN_DIR
-        ? Promise.resolve(CX_BIN_DIR)
-        : (
-            engineTransport.requestRustInvoke as (
-              c: string,
-              a: unknown[]
-            ) => Promise<unknown>
-          )(channel, args)) as RequestRustInvoke
-  })
-  const events: string[] = []
-  const requestRustInvoke: RequestRustInvoke = async (channel, args) => {
-    const isSafety =
-      channel === RUST_SAFETY_CHECK_REMOVAL ||
-      channel === RUST_SAFETY_REMOVE_TREE
-    if (!isSafety) return safety.requestRustInvoke(channel, args)
-    events.push(`safety:${channel}`)
-    const reply = (await safety.requestRustInvoke(channel, args)) as {
-      items?: { id: string; verdict: string }[]
+  const requestRustInvoke: RequestRustInvoke = (async (
+    channel: string,
+    args: unknown[]
+  ) => {
+    channels.push(channel)
+    if (channel === RUST_ENGINE_BOTTLE_REMOVE_BRIDGE) {
+      removeCalls.push(args[0] as RemoveCall)
+      const reply = options.removeReply
+      return typeof reply === 'function'
+        ? (reply as () => unknown)()
+        : (reply ?? { outcome: 'removed' })
     }
-    if (!reply.items) return reply
-    const request = (args as unknown as [SafetyRequest])[0]
-    return {
-      ...reply,
-      items: reply.items.map((item) => ({
-        ...item,
-        // The crate reports a symlink target as a link; the fake does not model that.
-        isLink: isSymlink(request.targets.find((t) => t.id === item.id)?.path),
-        ...(options.otherKey && item.verdict !== 'yes'
-          ? { otherKey: options.otherKey }
-          : {})
-      }))
-    }
-  }
+    return (
+      engineTransport.requestRustInvoke as (
+        c: string,
+        a: unknown[]
+      ) => Promise<unknown>
+    )(channel, args)
+  }) as RequestRustInvoke
   const managers = createTestManagers().library
   const otherGames = options.otherGames ?? []
   // Every manager answers its list (a manager that throws reads as an unknown known-installs list).
@@ -149,16 +121,9 @@ function makeHarness(
     sendFrontendMessage: ((name: string, payload: unknown) => {
       sent.push([name, payload])
     }) as ManagerDeps['sendFrontendMessage'],
-    // CrossOver is installed (a fixed bin dir, answered above); its cxbottle --delete removes the bottle like the real one.
+    // TS spawns nothing for the removal; any spawn is recorded so a test can pin that.
     spawnAsync: ((bin: string, args: string[]) => {
       spawned.push({ bin, args })
-      events.push(`spawn:${basename(bin)}`)
-      if (basename(bin) === 'cxbottle' && args.includes('--delete')) {
-        rmSync(getBottleDir(paths, args[args.indexOf('--bottle') + 1] ?? ''), {
-          recursive: true,
-          force: true
-        })
-      }
       return Promise.resolve({ code: 0, stdout: '', stderr: '' })
     }) as ManagerDeps['spawnAsync']
   })
@@ -192,9 +157,9 @@ function makeHarness(
     deps,
     steamGame,
     sent,
-    safetyCalls: safety.calls,
+    removeCalls,
+    channels,
     spawned,
-    events,
     bottleDir: (name) => getBottleDir(paths, name),
     steamapps: (name) => getBottleSteamappsDir(paths, name)
   }
@@ -236,8 +201,9 @@ describe('bridge uninstall never reaches the shared bottle (G-95-3, T-95-52)', (
   })
 
   it('an install left in the shared GameLibSteamBridge bottle is never touched by an uninstall', async () => {
-    h = makeHarness()
-    // The shared bottle holds the title's manifest and an install dir; the per-game bottle was never made.
+    // The per-game bottle was never made, so Rust answers absent.
+    h = makeHarness({ removeReply: { outcome: 'absent' } })
+    // The shared bottle holds the title's manifest and an install dir.
     seedBottle(h, DEFAULT_BRIDGE_BOTTLE_NAME)
     const installDir = join(
       h.steamapps(DEFAULT_BRIDGE_BOTTLE_NAME),
@@ -254,25 +220,24 @@ describe('bridge uninstall never reaches the shared bottle (G-95-3, T-95-52)', (
     const result = await uninstallBridgeGame(h.steamGame)
 
     expect(result).toEqual({ stdout: '', stderr: '' })
-    // Nothing under the shared bottle was removed.
+    // Nothing under the shared bottle was removed, and TS spawned nothing.
     expect(existsSync(join(installDir, 'Avernum4.exe'))).toBe(true)
     expect(existsSync(manifestPath)).toBe(true)
     expect(existsSync(h.bottleDir(DEFAULT_BRIDGE_BOTTLE_NAME))).toBe(true)
-    // The removal guard was never asked about a path in the shared bottle.
-    const sharedDir = h.bottleDir(DEFAULT_BRIDGE_BOTTLE_NAME)
-    for (const call of h.safetyCalls as unknown as {
-      channel: string
-      args: unknown[]
-    }[]) {
-      expect(JSON.stringify(call.args)).not.toContain(sharedDir)
-    }
+    expect(h.spawned).toEqual([])
+    // Rust was asked once, about the appId only: no path, so no way to name the shared bottle.
+    expect(h.removeCalls).toHaveLength(1)
+    expect(h.removeCalls[0]?.appId).toBe(APP_ID)
+    expect(JSON.stringify(h.removeCalls)).not.toContain(
+      h.bottleDir(DEFAULT_BRIDGE_BOTTLE_NAME)
+    )
     // The uninstall completes through the poll, as the per-game `absent` path does.
     expect(pollSpy).toHaveBeenCalledWith(h.deps, APP_ID, 'bridge')
     expect(messages(h, 'removalRefusedNotice')).toEqual([])
   })
 })
 
-describe('per-game bridge bottle removal (D-11, D-12, D-15, D-16)', () => {
+describe('per-game bridge bottle removal (D-11, D-12, D-16, 95.1-15)', () => {
   const PER_GAME = `GameLibSteamBridge-${APP_ID}`
   let h: Harness
   let bottleDir: string
@@ -287,57 +252,51 @@ describe('per-game bridge bottle removal (D-11, D-12, D-15, D-16)', () => {
     rmSync(h.root, { recursive: true, force: true })
   })
 
-  it('yes: checks first, then stops the wineserver and runs cxbottle --delete, and reports removed', async () => {
-    seedPerGame()
+  it('removed: one Rust call carrying this game, the guard facts and the other games, and TS touches nothing', async () => {
+    const other = {
+      runner: 'gog',
+      app_name: 'gog-1',
+      title: 'Other',
+      is_installed: true,
+      install: { install_path: join(tmpdir(), 'gog-1-install') }
+    } as unknown as GameInfo
+    seedPerGame({ otherGames: [other] })
 
     const result = await removePerGameBridgeBottle(h.deps, APP_ID)
 
     expect(result).toEqual({ status: 'removed' })
-    expect(existsSync(bottleDir)).toBe(false)
-    expect(h.events).toEqual([
-      'safety:safety_check_removal',
-      'spawn:wineserver',
-      'spawn:cxbottle',
-      // WR-09: the guard is asked again once cxbottle --delete has returned.
-      'safety:safety_check_removal'
-    ])
-    const deleteCall = h.spawned.find((c) => basename(c.bin) === 'cxbottle')
-    expect(deleteCall?.args).toEqual([
-      '--bottle',
-      PER_GAME,
-      '--delete',
-      '--force'
-    ])
-    const request = (h.safetyCalls[0] as unknown as { args: [SafetyRequest] })
-      .args[0]
+    expect(h.channels).toEqual([RUST_ENGINE_BOTTLE_REMOVE_BRIDGE])
+    expect(h.removeCalls).toHaveLength(1)
+    const request = h.removeCalls[0] as RemoveCall
+    expect(request.appId).toBe(APP_ID)
     expect(request.selfKey).toBe(`steam:${APP_ID}`)
-    expect(request.targets).toEqual([
-      {
-        id: 'bottle',
-        path: bottleDir,
-        kind: 'bottle',
-        trustRoot: join(bottleDir, '..')
-      }
-    ])
+    expect(request.knownInstalls).toHaveLength(1)
+    expect(Array.isArray(request.protectedRoots)).toBe(true)
+    expect(request.protectedNames).toEqual([])
+    // The bottle is on disk and stays: deletion is Rust's, so a TS that touched it would show here.
+    expect(existsSync(join(bottleDir, 'cxbottle.conf'))).toBe(true)
+    expect(h.spawned).toEqual([])
   })
 
-  it('D-12 rejection: a failed check refuses and touches nothing (no wineserver stop, no cxbottle, bottle intact)', async () => {
-    seedPerGame({ rejectCheck: true })
+  it('a Rust refusal reaches the caller with its reason and touches nothing in TS', async () => {
+    seedPerGame({
+      removeReply: { outcome: 'refused', reason: 'rust-invoke-failed' }
+    })
 
     const result = await removePerGameBridgeBottle(h.deps, APP_ID)
 
     expect(result).toEqual({ status: 'refused', reason: 'rust-invoke-failed' })
-    expect(existsSync(bottleDir)).toBe(true)
     expect(existsSync(join(bottleDir, 'cxbottle.conf'))).toBe(true)
     expect(h.spawned).toEqual([])
-    expect(h.events).toEqual(['safety:safety_check_removal'])
   })
 
-  it('D-16: a bottle holding another store game is refused naming that game, and nothing is touched', async () => {
+  it('D-16: a bottle holding another store game is refused naming that game', async () => {
     seedPerGame({
-      checkVerdict: 'no',
-      reason: 'nested-known-install',
-      otherKey: 'gog:gog-1'
+      removeReply: {
+        outcome: 'refused',
+        reason: 'nested-known-install',
+        otherKey: 'gog:gog-1'
+      }
     })
 
     const result = await removePerGameBridgeBottle(h.deps, APP_ID)
@@ -348,66 +307,40 @@ describe('per-game bridge bottle removal (D-11, D-12, D-15, D-16)', () => {
       otherKey: 'gog:gog-1'
     })
     expect(existsSync(bottleDir)).toBe(true)
-    expect(h.spawned).toEqual([])
   })
 
-  it('D-15: a symlinked bottle is only unlinked; its referent survives and cxbottle never runs', async () => {
-    h = makeHarness()
-    const referent = join(h.root, 'precious-referent')
-    mkdirSync(referent, { recursive: true })
-    writeFileSync(join(referent, 'precious.txt'), 'keep me')
-    bottleDir = h.bottleDir(PER_GAME)
-    mkdirSync(join(bottleDir, '..'), { recursive: true })
-    symlinkSync(referent, bottleDir)
+  it('WR-09: a failure after the delete ran is an error, not removed', async () => {
+    seedPerGame({
+      removeReply: { outcome: 'failed', reason: 'guard-objects-after-cxbottle' }
+    })
 
     const result = await removePerGameBridgeBottle(h.deps, APP_ID)
 
-    expect(result).toEqual({ status: 'removed' })
-    expect(isSymlink(bottleDir)).toBe(false)
-    expect(existsSync(bottleDir)).toBe(false)
-    expect(readFileSync(join(referent, 'precious.txt'), 'utf8')).toBe('keep me')
-    expect(h.spawned).toEqual([])
-    expect(h.events).toEqual([
-      'safety:safety_check_removal',
-      'safety:safety_check_removal',
-      'safety:safety_remove_tree'
-    ])
-  })
-
-  it('WR-09: a guard that objects after cxbottle --delete returns reports an error, not removed', async () => {
-    seedPerGame()
-    const objecting = fakeSafetyRustInvoke({
-      checkVerdict: 'no',
-      reason: 'nested-known-install'
-    }).requestRustInvoke
-    let checks = 0
-    const deps: ManagerDeps = {
-      ...h.deps,
-      requestRustInvoke: (channel, args) => {
-        if (channel === 'safety_check_removal' && ++checks === 2) {
-          return objecting(channel, args)
-        }
-        return h.deps.requestRustInvoke(channel, args)
-      }
-    }
-
-    const result = await removePerGameBridgeBottle(deps, APP_ID)
-
-    expect(checks).toBe(2)
     expect(result.status).toBe('error')
-    expect(h.spawned.map((c) => basename(c.bin))).toEqual([
-      'wineserver',
-      'cxbottle'
-    ])
   })
 
-  it('an absent bottle needs no guard call at all', async () => {
-    h = makeHarness()
+  it('an absent bottle is answered absent', async () => {
+    h = makeHarness({ removeReply: { outcome: 'absent' } })
 
     const result = await removePerGameBridgeBottle(h.deps, APP_ID)
 
     expect(result).toEqual({ status: 'absent' })
-    expect(h.events).toEqual([])
+    expect(h.channels).toEqual([RUST_ENGINE_BOTTLE_REMOVE_BRIDGE])
+  })
+
+  it('a rejected call answers an error and never throws', async () => {
+    h = makeHarness({
+      removeReply: () => {
+        throw new Error('engine_bottle_remove_bridge:bad-args')
+      }
+    })
+
+    const result = await removePerGameBridgeBottle(h.deps, APP_ID)
+
+    expect(result).toEqual({
+      status: 'error',
+      error: 'Bottle removal answered unexpectedly'
+    })
   })
 
   describe('through the uninstall route (D-13)', () => {
@@ -421,7 +354,9 @@ describe('per-game bridge bottle removal (D-11, D-12, D-15, D-16)', () => {
     afterEach(() => pollSpy.mockRestore())
 
     it('a refused bottle pushes the generic notice, settles the tile and keeps the bottle', async () => {
-      seedPerGame({ rejectCheck: true })
+      seedPerGame({
+        removeReply: { outcome: 'refused', reason: 'rust-invoke-failed' }
+      })
 
       const result = await uninstallBridgeGame(h.steamGame)
 
@@ -444,15 +379,29 @@ describe('per-game bridge bottle removal (D-11, D-12, D-15, D-16)', () => {
       expect(statuses(h).at(-1)).toBe('done')
     })
 
-    it('a yes removes the bottle and completes through the poll with no refusal notice', async () => {
+    it('a failed removal fails the uninstall with the uninstall-failed notice and no poll', async () => {
+      seedPerGame({
+        removeReply: { outcome: 'failed', reason: 'delete-failed' }
+      })
+
+      const result = await uninstallBridgeGame(h.steamGame)
+
+      expect(result.failed).toBe(true)
+      expect(result.stderr).toContain('delete-failed')
+      expect(pollSpy).not.toHaveBeenCalled()
+      expect(messages(h, 'removalRefusedNotice')).toEqual([])
+      expect(messages(h, 'steamRequestNotice')).toHaveLength(1)
+    })
+
+    it('a yes completes through the poll with no refusal notice', async () => {
       seedPerGame()
 
       const result = await uninstallBridgeGame(h.steamGame)
 
       expect(result).toEqual({ stdout: '', stderr: '' })
-      expect(existsSync(bottleDir)).toBe(false)
       expect(pollSpy).toHaveBeenCalledWith(h.deps, APP_ID, 'bridge')
       expect(messages(h, 'removalRefusedNotice')).toEqual([])
+      expect(h.spawned).toEqual([])
     })
   })
 })
