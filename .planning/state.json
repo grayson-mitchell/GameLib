@@ -596,7 +596,7 @@
     {
       "number": "90.2",
       "name": "Steam launch, Mac Steam adoption and the router",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "90.3",
@@ -611,6 +611,16 @@
     {
       "number": "91",
       "name": "Epic (legendary) runner",
+      "status": "pending"
+    },
+    {
+      "number": "91.1",
+      "name": "Epic sign-in, launch hooks and native channels",
+      "status": "in_progress"
+    },
+    {
+      "number": "91.2",
+      "name": "Epic stub cut-over, TS deletion and the live gate",
       "status": "pending"
     },
     {
@@ -631,7 +641,7 @@
     {
       "number": "94",
       "name": "Humble Bundle and shortcuts",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "95",
@@ -672,7 +682,7 @@
   "next": {
     "command": "/gsd-progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 46 of 53 · 82% · executing"
+    "reason": "Phase 43 of 55 · 77% · executing"
   },
-  "updated_at": "2026-12-07T09:32:09.523Z"
+  "updated_at": "2026-12-08T01:00:25.938Z"
 }

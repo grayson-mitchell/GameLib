@@ -2,14 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "90.4"
-current_phase_name: Steam redundant-work and consistency tidy-up
-status: verifying
-stopped_at: Completed 90.4-08-PLAN.md
-last_updated: "2026-12-07T23:18:41.100Z"
+current_phase: "91.1"
+current_phase_name: Epic sign-in, launch hooks and native channels
+status: executing
+stopped_at: Completed 91.1-01-PLAN.md
+last_updated: "2026-12-08T01:01:12.836Z"
 last_activity: 2026-12-08
-last_activity_desc: Phase 90.4 execution started
-state_head: 755b3eed4adb3c2b7102ee694f9fdd38273b9c50
+last_activity_desc: Phase 91.1 execution started
+state_head: f5bd6d8b944f23509db4d474c2428d518bf35bb2
 progress:
   total_phases: 30
   completed_phases: 23
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-29)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 90.4 — Steam redundant-work and consistency tidy-up
+**Current focus:** Phase 91.1 — Epic sign-in, launch hooks and native channels
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 ## Current Position
 
-Phase: 90.4 (Steam redundant-work and consistency tidy-up) — EXECUTING
-Plan: 8 of 8
-Status: Phase complete — ready for verification
-Last activity: 2026-12-08 — Phase 90.4 execution started
+Phase: 91.1 (Epic sign-in, launch hooks and native channels) — EXECUTING
+Plan: 2 of 24
+Status: Ready to execute
+Last activity: 2026-12-08 — Phase 91.1 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 77%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -734,6 +734,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.4 P06 | 5min | 2 tasks | 1 files |
 | Phase 90.4 P07 | 6 min | 3 tasks | 1 files |
 | Phase 90.4 P08 | 75 min | 3 tasks | 2 files |
+| Phase 91.1 P01 | 35min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -1762,6 +1763,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.4]: 90.4-06: item 9 ruled option-a by the operator on 2026-12-08 - the metadata syncing indicator keeps meaning network work in flight; todo closed, no code
 - [Phase 90.4]: Item 14a (resume-verify lease) ruled option-c 2026-12-08: close the todo, no code; a startup resume continues a user-started install, user-install stays the lease reason, session reason vocabulary stays eight words
 - [Phase 90.4]: Item 14b: option-a (operator, 2026-12-08): the plan-build retry's between-attempt acquire is the reconnect wait; todo closed, no code
+- [Phase 91.1]: 91.1-01: oracle runner placeholders cover darwin, linux and win32 (cases inject process.platform); steamlaunch dispatch todo is platform any
 
 ### Pending Todos
 
@@ -2213,8 +2215,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-07T21:59:09.229Z
-Stopped at: Completed 90.4-08-PLAN.md
+Last session: 2026-12-08T01:01:01.286Z
+Stopped at: Completed 91.1-01-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
