@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 95
 current_phase_name: Steam bridge install
 status: executing
-stopped_at: Completed 95-06-PLAN.md
-last_updated: "2026-12-08T05:14:08.876Z"
+stopped_at: Completed 95-07-PLAN.md
+last_updated: "2026-12-08T05:37:30.310Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 95 execution started
-state_head: 97dededa596d63819e3d03b97f60c3f273235021
+state_head: e11cf7087ae2e1634fb722b0a6e19ab631ef26b8
 progress:
   total_phases: 33
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 95 (Steam bridge install) — EXECUTING
-Plan: 7 of 15
+Plan: 8 of 15
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 95 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
@@ -740,6 +740,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95 P04 | 30 min | 2 tasks | 5 files |
 | Phase 95 P05 | 50 min | 3 tasks | 12 files |
 | Phase 95 P06 | 75 min | 3 tasks | 8 files |
+| Phase 95 P07 | 70m | 3 tasks | 22 files |
 
 ## Accumulated Context
 
@@ -1781,6 +1782,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95]: 95-05: treeManifest lists a symlink as its own entry (size 0, link true); the redaction gate carries a file floor (100) and the port-complete gate KEPT names the three golden MANIFEST.json files
 - [Phase 95]: 95-06: the .bridge twin counts launchTarget lengths in code points (zod 4), not UTF-16 units; the writer's own check still counts units, both recorded in the verdict goldens
 - [Phase 95]: 95-06: the dual-writer goldens model the owner's .bridge sub-record write as an edit of the store file landing between the TS read and its set; the redaction gate floor is 272 and the port-complete KEPT list names the place, verdict and launch_exe manifests
+- [Phase 95]: 95-07: the generated shim tables live only in gamelib-steambridge/src/shim_tables.rs; steamlaunch reads coverage from gamelib_steambridge::coverage (no alias)
+- [Phase 95]: 95-07: golden object member order is read from the recording's text (Case.text), since serde_json::Value sorts members and requiredInterfaceVersions order decides coverage answer order
+- [Phase 95]: 95-07: win64-no-shim row 5 lists only uncovered symbols (todo 2026-12-05 fixed in the port, delta route--row5-x64-scan-miss-carries-symbols); rows 6 and 7 keep the whole stored list
 
 ### Pending Todos
 
@@ -2232,8 +2236,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T05:13:56.623Z
-Stopped at: Completed 95-06-PLAN.md
+Last session: 2026-12-08T05:36:28.532Z
+Stopped at: Completed 95-07-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
