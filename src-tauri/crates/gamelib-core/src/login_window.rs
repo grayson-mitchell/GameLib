@@ -107,3 +107,152 @@ pub trait LoginWindow: Send + Sync {
     /// The origin-scoped web-storage clear, in a hidden window the call opens and closes itself.
     fn clear_storage(&self, origin: String, user_agent: String) -> LoginFuture<StorageClearReport>;
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+    use std::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
+
+    use super::*;
+
+    /// Drives a future that is ready at its first poll (every future here is). Core has no runtime.
+    fn ready<T>(fut: LoginFuture<T>) -> Result<T, LoginWindowError> {
+        fn clone(_: *const ()) -> RawWaker {
+            RawWaker::new(std::ptr::null(), &VTABLE)
+        }
+        fn noop(_: *const ()) {}
+        static VTABLE: RawWakerVTable = RawWakerVTable::new(clone, noop, noop, noop);
+        // SAFETY: every vtable function ignores its data pointer, so a null one is sound.
+        let waker = unsafe { Waker::from_raw(RawWaker::new(std::ptr::null(), &VTABLE)) };
+        let mut cx = Context::from_waker(&waker);
+        let mut fut = fut;
+        match fut.as_mut().poll(&mut cx) {
+            Poll::Ready(out) => out,
+            Poll::Pending => panic!("the test future was not ready at its first poll"),
+        }
+    }
+
+    /// Records each call's name when the method is CALLED (the trait's contract), not when polled.
+    struct Recorder {
+        calls: Arc<Mutex<Vec<&'static str>>>,
+    }
+
+    impl Recorder {
+        fn note(&self, name: &'static str) {
+            self.calls.lock().unwrap().push(name);
+        }
+    }
+
+    impl LoginWindow for Recorder {
+        fn open(&self, _url: String, _visible: bool, _ua: String) -> LoginFuture<String> {
+            self.note("open");
+            Box::pin(async { Ok("w".to_string()) })
+        }
+
+        fn cookies(&self, _l: String, _h: String, _n: Vec<String>) -> LoginFuture<CookieRead> {
+            self.note("cookies");
+            Box::pin(async {
+                Ok(CookieRead {
+                    total: 0,
+                    matched: Vec::new(),
+                })
+            })
+        }
+
+        fn cookies_for_domain(
+            &self,
+            _l: String,
+            _d: String,
+            _n: Vec<String>,
+        ) -> LoginFuture<CookieRead> {
+            self.note("cookies_for_domain");
+            Box::pin(async {
+                Ok(CookieRead {
+                    total: 3,
+                    matched: vec![LoginCookie {
+                        name: "n".into(),
+                        domain: None,
+                        value: "v".into(),
+                    }],
+                })
+            })
+        }
+
+        fn take_events(&self, _l: String) -> LoginFuture<Vec<NavEvent>> {
+            self.note("take_events");
+            Box::pin(async { Ok(vec![NavEvent::Finished]) })
+        }
+
+        fn close(&self, _l: String) -> LoginFuture<bool> {
+            self.note("close");
+            Box::pin(async { Ok(true) })
+        }
+
+        fn clear_cookies(&self, _l: String, _d: String) -> LoginFuture<u64> {
+            self.note("clear_cookies");
+            Box::pin(async { Ok(1) })
+        }
+
+        fn clear_storage(&self, _o: String, _ua: String) -> LoginFuture<StorageClearReport> {
+            self.note("clear_storage");
+            Box::pin(async {
+                Ok(StorageClearReport {
+                    local_storage: StorageCount::Count(2),
+                    session_storage: StorageCount::Unsupported,
+                    indexed_db: StorageCount::Count(0),
+                    caches: StorageCount::Count(0),
+                    service_workers: StorageCount::Count(0),
+                })
+            })
+        }
+    }
+
+    #[test]
+    fn a_dyn_login_window_records_calls_in_call_order_without_polling() {
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let window: Box<dyn LoginWindow> = Box::new(Recorder {
+            calls: Arc::clone(&calls),
+        });
+        // Created and dropped unpolled: the call is still recorded, as the trait doc states.
+        drop(window.open("https://x.test".into(), false, "ua".into()));
+        let jar = ready(window.cookies_for_domain("w".into(), "x.test".into(), vec![])).unwrap();
+        assert_eq!((jar.total, jar.matched.len()), (3, 1));
+        let report = ready(window.clear_storage("https://x.test".into(), "ua".into())).unwrap();
+        assert_eq!(report.local_storage.text(), "2");
+        assert_eq!(report.session_storage.text(), "unsupported");
+        assert_eq!(
+            ready(window.clear_cookies("w".into(), "x.test".into())),
+            Ok(1)
+        );
+        assert_eq!(ready(window.close("w".into())), Ok(true));
+        assert_eq!(
+            *calls.lock().unwrap(),
+            [
+                "open",
+                "cookies_for_domain",
+                "clear_storage",
+                "clear_cookies",
+                "close"
+            ]
+        );
+    }
+
+    #[test]
+    fn no_login_window_answers_no_window_for_every_call() {
+        let window: &dyn LoginWindow = &NoLoginWindow;
+        let no_window = LoginWindowError("no-window");
+        assert_eq!(
+            ready(window.open("u".into(), true, "ua".into())),
+            Err(no_window)
+        );
+        assert_eq!(ready(window.take_events("w".into())), Err(no_window));
+        assert_eq!(ready(window.close("w".into())), Err(no_window));
+        assert_eq!(
+            ready(window.clear_cookies("w".into(), "d".into())),
+            Err(no_window)
+        );
+        assert!(ready(window.cookies("w".into(), "h".into(), vec![])).is_err());
+        assert!(ready(window.cookies_for_domain("w".into(), "d".into(), vec![])).is_err());
+        assert!(ready(window.clear_storage("o".into(), "ua".into())).is_err());
+    }
+}
