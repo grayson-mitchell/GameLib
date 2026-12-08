@@ -26,6 +26,7 @@ pub mod runner;
 pub mod stores;
 #[cfg(feature = "testing")]
 pub mod testing;
+pub mod watch;
 
 use ctx::LegendaryCtx;
 use gamelib_launch::runner::call_runner::RunnerHost;
