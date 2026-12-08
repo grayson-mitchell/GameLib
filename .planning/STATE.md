@@ -4,16 +4,16 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: 95
 current_phase_name: Steam bridge install
-status: verifying
-stopped_at: Completed 95-15-PLAN.md
-last_updated: "2026-12-08T08:03:13.124Z"
+status: executing
+stopped_at: Completed 95-16-PLAN.md
+last_updated: "2026-12-08T09:53:03.014Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 95 execution started
-state_head: 7dd966accabee18fd2d19a3d2eedaad814d60163
+state_head: 39ffaff59d1fbac8920717b5af3f631ff50c98ed
 progress:
   total_phases: 33
   completed_phases: 23
-  total_plans: 503
+  total_plans: 510
   completed_plans: 531
   percent: 70
 ---
@@ -77,8 +77,8 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 95 (Steam bridge install) — EXECUTING
-Plan: 15 of 15
-Status: Phase complete — ready for verification
+Plan: 17 of 22
+Status: Ready to execute
 Last activity: 2026-12-08 — Phase 95 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
 
@@ -749,6 +749,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95 P13 | 60 min | 3 tasks | 25 files |
 | Phase 95 P14 | 100 min | 3 tasks | 24 files |
 | Phase 95 P15 | 35min | 2 tasks | 14 files |
+| Phase 95 P16 | 45 min | 3 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -1808,6 +1809,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95]: 95-14: the port-complete gate's Forbidden type gained an optional except file list (partitionManagedImports and readVersionsOrEmpty in meta/bridgeCensus.ts, CLI-backed locals)
 - [Phase 95]: 95-15: the coverage and scan-readers oracle runners are deleted whole, not narrowed; their goldens (coverage floor 25) and the gamelib-scan reader vectors stay committed, named in KEPT and replayed in Rust
 - [Phase 95]: 95-15: FORBIDDEN runtimeLoadedSteamApiMarker exempts meta/bridgeCensus.ts, which defines its own local helper of that name
+- [Phase 95]: 95-16: parent_is_within_bottle calls contained_real in process, not through the PeScans port (the recorded place replays hold every port call to the TS recording)
+- [Phase 95]: 95-16: an existing non-shim .gamelib-orig is kept when the target is identical, smaller or not a complete PE; a genuine smaller Steam update keeps the older original (chosen over losing the only original)
 
 ### Pending Todos
 
@@ -2259,8 +2262,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T08:03:00.029Z
-Stopped at: Completed 95-15-PLAN.md
+Last session: 2026-12-08T09:52:50.184Z
+Stopped at: Completed 95-16-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
