@@ -1836,7 +1836,7 @@ Plans:
   3. Per-game bridge bottle removal runs in Rust behind the removal guard (D-02) and never touches a sibling bottle or follows a link
   4. The TS shared-redist modules and their schedule rows are deleted
 
-**Plans:** 6/21 plans executed in 13 waves
+**Plans:** 7/21 plans executed in 13 waves
 
 Plans:
 **Wave 1**
@@ -1850,7 +1850,7 @@ Plans:
 - [x] 95.1-05-PLAN.md — TS recorder: bottle_remove goldens with Bottles-root manifests (WR-09, link-only, siblings)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 95.1-06-PLAN.md — The pure redist helpers and the per-bottle ledger in Rust (gate, backup, contained atomic write)
+- [x] 95.1-06-PLAN.md — The pure redist helpers and the per-bottle ledger in Rust (gate, backup, contained atomic write)
 - [ ] 95.1-11-PLAN.md — Bridge bottle removal on the shared core: bridge rule, real-tree arms with byte-identical siblings, golden replay
 
 **Wave 4** *(blocked on Wave 3 completion)*

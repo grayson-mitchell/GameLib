@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.1"
 current_phase_name: Shared-redistributable runner and per-game bridge bottle removal in Rust
 status: executing
-stopped_at: Completed 95.1-05-PLAN.md
-last_updated: "2026-12-08T20:54:34.235Z"
+stopped_at: Completed 95.1-06-PLAN.md
+last_updated: "2026-12-08T21:06:30.222Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.1 execution started
-state_head: 01718f1c27adbc82bbe5f26ed1d650bb2bff732d
+state_head: 8efd1098b1f4dfb5a7caf7fd70c24b496b1eda29
 progress:
   total_phases: 33
   completed_phases: 24
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 95.1 (Shared-redistributable runner and per-game bridge bottle removal in Rust) — EXECUTING
-Plan: 7 of 21
+Plan: 8 of 21
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 95.1 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
@@ -762,6 +762,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.1 P10 | 30min | 2 tasks | 4 files |
 | Phase 95.1 P02 | 75min | 2 tasks | 7 files |
 | Phase 95.1 P05 | 40min | 2 tasks | 33 files |
+| Phase 95.1 P06 | 55min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -1834,6 +1835,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.1]: [95.1-10] The survivor reap and the WR-09 guard re-check run for every non-link bottle removal in the shared core, not only when a wineserver was stopped or cxbottle ran
 - [Phase 95.1]: 95.1-02: redist_run records the real session end (engine_* calls, wineserver -k helper runs) instead of mocking it; gate answers are case arrangement in seed.config.gate, not rust entries
 - [Phase 95.1]: 95.1-05: bottle_remove goldens keep the shared case contract: stored bottleName and wineCrossoverBottle in seed.config, spawn env in tree.spawnEnv[i]
+- [Phase 95.1]: 95.1-06: ledger write accepts a parent equal to the bottle or strictly inside it (parent_is_within_bottle refuses parent == root); write_ledger_at takes the path so link refusal is testable
+- [Phase 95.1]: 95.1-06: read_ledger answers None (skip the pass) for a read error other than not-found; TS started empty and overwrote it
 
 ### Pending Todos
 
@@ -2286,8 +2289,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T20:54:05.543Z
-Stopped at: Completed 95.1-05-PLAN.md
+Last session: 2026-12-08T21:06:17.729Z
+Stopped at: Completed 95.1-06-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
