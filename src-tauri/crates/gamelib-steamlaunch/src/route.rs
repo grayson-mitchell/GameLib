@@ -18,7 +18,7 @@
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use gamelib_steambridge::coverage::is_scan_verdict_now_covered;
+use gamelib_steambridge::coverage::{is_scan_verdict_now_covered, uncovered};
 use gamelib_steambridge::verdict::{
     parse_bridge_verdict, BridgeVerdict, DrmWrapper, ScanArch, ScanStatus, SteamApi, UserRoute,
     VerdictDrm,
@@ -571,11 +571,15 @@ pub fn resolve_bridge_route(input: &BridgeRouteInput) -> RouteVerdict {
     let is_x64 = verdict.and_then(|v| v.steam_api) == Some(SteamApi::X64)
         || scan.is_some_and(|s| s.arch == ScanArch::X64);
     if is_x64 && !input.win64_shim_present {
+        // 95-07 (todo 2026-12-05): the answer names only what the shim still lacks. The TypeScript passed the
+        // whole stored miss list through, covered symbols included; `route--row5-x64-scan-miss-carries-symbols`
+        // is a documented delta (`route/deltas.json`).
+        let still_missing = scan.map_or_else(Vec::new, |s| uncovered(s.arch, &missing));
         return to(
             Route::Bottle,
             RouteReason::Win64NoShim,
             known_bad_reason,
-            missing,
+            still_missing,
             !acknowledged(verdict, RouteReason::Win64NoShim),
         );
     }

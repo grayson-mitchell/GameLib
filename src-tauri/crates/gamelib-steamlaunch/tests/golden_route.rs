@@ -30,6 +30,12 @@
 //! the appId `4294967296` does not fit a u32, so the verdict refuses it before any read. The answer is the
 //! recorded fail-closed answer of `route--bridge-route-read-rejects-signed` and the recorded `steamlib_mac_arch`
 //! call is not owed. Everything else in the step is the recording.
+//!
+//! One more delta (95-07, folding in todo 2026-12-05): `route--row5-x64-scan-miss-carries-symbols`. The
+//! TypeScript's `win64-no-shim` answer carried the whole stored miss list, a covered `SteamAPI_Init` among
+//! it; the Rust answers only what `gamelib_steambridge::coverage::uncovered` says the x64 shim still lacks.
+//! The expected answer's `missingSymbols` is the recorded list through that same function; the stored
+//! `.bridge` scan (the `metadata` half of the result) is the recording, nothing rewrites it.
 
 mod common;
 
@@ -40,6 +46,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use common::{build_ctx, golden_root, load_family_in, report, FakeHome, GoldenCase, Scripted};
+use gamelib_steambridge::coverage::uncovered;
+use gamelib_steambridge::verdict::ScanArch;
 use gamelib_steamlaunch::direct::{KnownFixDrm, SteamBottle};
 use gamelib_steamlaunch::enrich::{Enricher, KnownFixMacArch, MetadataWrite};
 use gamelib_steamlaunch::ports::{
@@ -76,6 +84,10 @@ const DELTAS: &[Delta] = &[
     Delta {
         id: "route--bridge-route-u32-overflow-windows-only",
         quick: "261206-boy",
+    },
+    Delta {
+        id: "route--row5-x64-scan-miss-carries-symbols",
+        quick: "95-07",
     },
 ];
 
@@ -856,6 +868,26 @@ fn expected_case(mut case: GoldenCase) -> GoldenCase {
             step.result["answer"] = rejected_answer();
             step.rust.clear();
         }
+        "route--row5-x64-scan-miss-carries-symbols" => {
+            let id = case.case.clone();
+            assert_eq!(case.steps.len(), 1, "{id}: the steps this delta derives");
+            let step = &mut case.steps[0];
+            assert_eq!(step.op, "bridge-route", "{id}: the recorded op");
+            assert_eq!(step.result["answer"]["reason"], "win64-no-shim", "{id}");
+            let recorded: Vec<String> =
+                serde_json::from_value(step.result["answer"]["missingSymbols"].clone())
+                    .expect("the recorded missing symbols");
+            let scan_arch = match step.result["metadata"]["bridge"]["scan"]["arch"].as_str() {
+                Some("x64") => ScanArch::X64,
+                other => panic!("{id}: the recorded scan arch is {other:?}"),
+            };
+            let still_missing = uncovered(scan_arch, &recorded);
+            assert!(
+                !still_missing.is_empty() && still_missing.len() < recorded.len(),
+                "{id}: the recording must hold a covered and an uncovered symbol for the delta to mean anything"
+            );
+            step.result["answer"]["missingSymbols"] = json!(still_missing);
+        }
         other => panic!("{other} is in DELTAS but expected_case has no derivation for it"),
     }
     case
@@ -942,7 +974,7 @@ fn bridge_route_uncovered_scan_miss_routes_to_the_bridge_with_a_notice() {
 /// recorder sees a route that does read.
 #[test]
 fn bridge_route_refuses_a_u32_overflow_app_id_before_any_read() {
-    for delta in DELTAS {
+    for delta in DELTAS.iter().filter(|d| d.quick == "261206-boy") {
         let case = expected_case(load(delta.id));
         let (problems, reads) = replay_case(&case);
         assert!(problems.is_empty(), "{}", problems.join("\n"));

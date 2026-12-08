@@ -18,3 +18,7 @@ Source: 90.2-01 quirk 2; case `route--row5-x64-scan-miss-carries-symbols`. Filed
 ## Fix
 
 Filter `missingSymbols` to the uncovered ones with `shim_tables::covered`, and re-record the case.
+
+## RESOLVED 2026-12-08 (95-07)
+
+Fixed in the port, not filed again (the standing "fix as you go" rule). Row 5 (`win64-no-shim`) of `resolve_bridge_route` in `gamelib-steamlaunch/src/route.rs` now filters the stored miss list through `gamelib_steambridge::coverage::uncovered` for the scanned arch, so the answer lists only symbols the shim lacks. `route--row5-x64-scan-miss-carries-symbols` replays as a documented delta (`route/deltas.json`, quick id `95-07`). The "`shim_tables::covered`" this todo named is `coverage::uncovered`: the generated tables moved to `gamelib-steambridge` in 95-07.
