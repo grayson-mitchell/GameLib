@@ -1,0 +1,1 @@
+{"id":"1","kind":"send","channel":"steamInstallProgress","args":[{"event":"progressUpdate-70","payload":{"appName":"70","progress":{"bytes":"1 MiB","diskSpeed":0,"downSpeed":0,"eta":"","percent":25},"runner":"steam","status":"installing"}}]}

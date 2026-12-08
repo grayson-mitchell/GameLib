@@ -1217,12 +1217,9 @@ mod tests {
         assert_eq!(frontend_args(json!({ "a": 1 })), vec![json!({ "a": 1 })]);
     }
 
-    /// 90.1-20: the bus event a real `ProgressMapper` sends, framed as `ShellFrontend::bus` frames it, has
-    /// exactly the keys the sidecar's strict `steamInstallProgress` schema admits (`sidecarInternal.ts`):
-    /// `progressUpdate-<digits>` naming the payload's app, `steam`, a status word, and the five bounded
-    /// progress members. A key added here without the schema would drop every frame and starve the watchdog.
-    #[test]
-    fn steaminstall_dispatch_progress_frame_carries_the_schema_shape() {
+    /// The one bus event a real `ProgressMapper` sends for app "70" (1 MiB of 4 MiB, 1 of 4 files): its
+    /// name and payload, before `ShellFrontend::bus` frames them.
+    fn app_70_progress_bus_event() -> (String, Value) {
         use gamelib_core::clock::Clock;
         use gamelib_depot::job::JobEventBody;
         use gamelib_depot::JobEvent;
@@ -1256,11 +1253,20 @@ mod tests {
             },
         });
         let emits = recording.emits.lock().unwrap().clone();
-        let (event, payload) = emits
+        emits
             .iter()
             .find(|(name, _)| name.starts_with("progressUpdate-"))
             .cloned()
-            .expect("one bus event");
+            .expect("one bus event")
+    }
+
+    /// 90.1-20: the bus event a real `ProgressMapper` sends, framed as `ShellFrontend::bus` frames it, has
+    /// exactly the keys the sidecar's strict `steamInstallProgress` schema admits (`sidecarInternal.ts`):
+    /// `progressUpdate-<digits>` naming the payload's app, `steam`, a status word, and the five bounded
+    /// progress members. A key added here without the schema would drop every frame and starve the watchdog.
+    #[test]
+    fn steaminstall_dispatch_progress_frame_carries_the_schema_shape() {
+        let (event, payload) = app_70_progress_bus_event();
         let frame = progress_frame_payload(&event, payload);
         let keys = |v: &Value| -> Vec<String> {
             let mut k: Vec<String> = v.as_object().expect("object").keys().cloned().collect();
@@ -1281,6 +1287,44 @@ mod tests {
             ["bytes", "diskSpeed", "downSpeed", "eta", "percent"]
         );
         assert_eq!(frame["payload"]["progress"]["percent"], json!(25));
+    }
+
+    /// G-90.1-2: this is the exact line `ShellFrontend::bus`'s frame becomes on the sidecar's stdin; it is
+    /// pinned against the golden that `src/backend/sidecar/__tests__/steamInstallProgressWire.test.ts` feeds
+    /// through the real sidecar transport, so neither side keeps its own copy of the contract.
+    #[test]
+    fn steaminstall_dispatch_progress_frame_matches_the_sidecar_golden_line() {
+        let (event, payload) = app_70_progress_bus_event();
+        // The request `engine_dispatch::send_frame_to_sidecar` builds; `id` is the `next_id` counter's
+        // string form.
+        let request = crate::SidecarRpcRequest {
+            id: "1".to_string(),
+            kind: "send",
+            channel: PROGRESS_FRAME.to_string(),
+            args: vec![progress_frame_payload(&event, payload)],
+        };
+        // `write_raw` writes this string, and `write_line` then adds the newline.
+        let line = serde_json::to_string(&request).expect("serialises");
+        assert!(!line.contains('\n'), "one line: {line}");
+        let golden_path = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+            "crates/gamelib-steaminstall/tests/fixtures/sidecar_frame/steamInstallProgress.json",
+        );
+        let golden = std::fs::read_to_string(&golden_path)
+            .unwrap_or_else(|e| panic!("golden unreadable ({e}); Rust's own line is: {line}"));
+        assert!(
+            !golden.contains('\r') && golden.matches('\n').count() == 1 && golden.ends_with('\n'),
+            "the golden is one LF-terminated line; Rust's own line is: {line}"
+        );
+        // Value equality, not byte equality, on purpose: the sidecar JSON.parses the line, so key order is
+        // not part of the contract, and a serde_json feature change that reorders keys must not turn this
+        // test red.
+        let golden_value: Value = serde_json::from_str(golden.trim_end_matches('\n'))
+            .unwrap_or_else(|e| panic!("golden is not JSON ({e}); Rust's own line is: {line}"));
+        assert_eq!(
+            golden_value,
+            serde_json::to_value(&request).expect("to_value"),
+            "the golden drifted from Rust's own line: {line}"
+        );
     }
 
     #[test]
