@@ -1799,7 +1799,7 @@ Plans:
   3. `pnpm bridge-census` runs on the new CLI
   4. The TS shim-generation, placement and import-scan modules are deleted; files that 96/97 still import shrink to those exports behind thin `rustInvoke` shims with `deletedBy` 96 or 97
 
-**Plans:** 11/15 plans executed in 8 waves
+**Plans:** 12/15 plans executed in 8 waves
 
 Plans:
 - [x] 95-01-PLAN.md — Tracer: `gamelib-steambridge` and `-cli`, the `.bridge` verdict schema moved out of steamlaunch (A1), `steambridge_resolve_launch_exe` end to end from a TS shim, three-OS CI
@@ -1813,7 +1813,7 @@ Plans:
 - [x] 95-09-PLAN.md — Launch-exe resolution (all arms), the `.bridge` sub-record write and the backfill in Rust
 - [x] 95-10-PLAN.md — Shim placement and the DRM stamp in Rust; `steambridge_place_shim` with its TS shim
 - [x] 95-11-PLAN.md — The launch-target backfill runs inside the Rust Refresh (todo folded in); the TS shim drops it
-- [ ] 95-12-PLAN.md — `pnpm bridge-census` on the new CLI, no objdump
+- [x] 95-12-PLAN.md — `pnpm bridge-census` on the new CLI, no objdump
 - [ ] 95-13-PLAN.md — Callers re-pointed at the two shims; `shimGenerate.ts`, `shimPlacement.ts` deleted; launchTarget and shimDrmWrapper shrunk
 - [ ] 95-14-PLAN.md — bridgeScan, shimOriginals and importScan shrunk; the TS coverage tables retired
 - [ ] 95-15-PLAN.md — `importParse.ts`, `interfaceVersions.ts`, `managedImports.ts` deleted; final port-complete lists; full suite
