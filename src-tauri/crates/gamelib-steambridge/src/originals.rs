@@ -28,7 +28,7 @@
 
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 
 use gamelib_scan::interface_versions::{read_interface_version_strings, DEFAULT_MAX_BYTES};
@@ -164,15 +164,17 @@ pub fn parent_is_within_bottle(bottle_dir: &Path, path: &Path) -> bool {
         .is_some()
 }
 
-/// CR-01: copies `src` over `dst` so that `dst` is, at every instant, either its old content or the complete
+/// CR-01: the one temp-then-rename core. `dst` is, at every instant, either its old content or the complete
 /// new one. A same-directory temp (`<dst>.gamelib-tmp`) is created exclusively (`O_EXCL` never follows a
 /// link, and a stale entry at that path, a link included, is removed first: `remove_file` removes the link
-/// and never its referent), filled, synced and renamed over `dst`. On any error the temp is removed and `dst`
-/// is untouched. `fs::copy` is not used: it follows a link at its destination and truncates in place.
+/// and never its referent), filled by `fill`, synced and renamed over `dst`. On any error the temp is removed
+/// and `dst` is untouched.
 ///
 /// The caller holds the per-bottle placement lock, so two writers never share a temp path.
-pub fn write_file_atomically(src: &Path, dst: &Path) -> io::Result<()> {
-    let mut from = File::open(src)?;
+fn write_atomically_with(
+    dst: &Path,
+    fill: impl FnOnce(&mut File) -> io::Result<()>,
+) -> io::Result<()> {
     let mut temp_name = dst.as_os_str().to_os_string();
     temp_name.push(ATOMIC_TEMP_SUFFIX);
     let temp = PathBuf::from(temp_name);
@@ -183,20 +185,34 @@ pub fn write_file_atomically(src: &Path, dst: &Path) -> io::Result<()> {
         .write(true)
         .create_new(true)
         .open(&temp)?;
-    let filled = (|| -> io::Result<()> {
-        io::copy(&mut from, &mut out)?;
-        // The copy kept the source's mode; a failure to set it is not a failure to copy.
-        if let Ok(meta) = from.metadata() {
-            let _ = out.set_permissions(meta.permissions());
-        }
-        out.sync_all()
-    })();
+    let filled = fill(&mut out).and_then(|()| out.sync_all());
     drop(out);
     let renamed = filled.and_then(|()| fs::rename(&temp, dst));
     if renamed.is_err() {
         let _ = fs::remove_file(&temp);
     }
     renamed
+}
+
+/// CR-01: copies `src` over `dst` atomically (see [`write_atomically_with`]). `fs::copy` is not used: it
+/// follows a link at its destination and truncates in place. A source that cannot be opened fails before any
+/// temp exists.
+pub fn write_file_atomically(src: &Path, dst: &Path) -> io::Result<()> {
+    let mut from = File::open(src)?;
+    write_atomically_with(dst, |out| {
+        io::copy(&mut from, out)?;
+        // The copy kept the source's mode; a failure to set it is not a failure to copy.
+        if let Ok(meta) = from.metadata() {
+            let _ = out.set_permissions(meta.permissions());
+        }
+        Ok(())
+    })
+}
+
+/// CR-01: writes `bytes` to `dst` atomically (see [`write_atomically_with`]): the per-bottle ledger and any
+/// other small file that must never be torn or redirected through a link at its temp name.
+pub fn write_bytes_atomically(dst: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_atomically_with(dst, |out| out.write_all(bytes))
 }
 
 /// `Some(true)` iff `prefix` (the first bytes of a file of `len` bytes) holds a PE whose headers and section
