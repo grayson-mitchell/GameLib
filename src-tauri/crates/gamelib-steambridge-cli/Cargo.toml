@@ -13,6 +13,9 @@ path = "src/main.rs"
 
 [dependencies]
 gamelib-steambridge = { path = "../gamelib-steambridge" }
+# The managed-assembly interface-version reader (`interface_versions` with `managed`): a path dependency
+# already in the tree, behind gamelib-steambridge.
+gamelib-scan = { path = "../gamelib-scan" }
 serde_json = "1"
 
 [dev-dependencies]

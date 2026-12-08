@@ -866,7 +866,7 @@ fn place_runtime_loaded(
         .map(|u| u.shipping_exes.clone())
         .unwrap_or_default();
     let importers = find_steam_api_importer_pes(
-        ctx,
+        ctx.scans.as_ref(),
         app_id,
         walk_root,
         exe,
@@ -1195,11 +1195,17 @@ fn place_imported(
         exe,
         args.game_install_root.as_deref().map(Path::new),
     );
-    let importers: Vec<SteamApiImporterPe> =
-        find_steam_api_importer_pes(ctx, app_id, &importer_root, exe, &[], &mut log_walk_warning)
-            .into_iter()
-            .filter(|i| i.arch == arch)
-            .collect();
+    let importers: Vec<SteamApiImporterPe> = find_steam_api_importer_pes(
+        ctx.scans.as_ref(),
+        app_id,
+        &importer_root,
+        exe,
+        &[],
+        &mut log_walk_warning,
+    )
+    .into_iter()
+    .filter(|i| i.arch == arch)
+    .collect();
     let symbols: Vec<String> = unique(
         import_symbols
             .iter()

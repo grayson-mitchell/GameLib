@@ -237,7 +237,7 @@ impl Replay<'_> {
         };
         let mut warnings: Vec<String> = Vec::new();
         let found = find_steam_api_importer_pes(
-            &ctx,
+            ctx.scans.as_ref(),
             input["label"].as_str().expect("a label"),
             &self.path_in(input, "root"),
             &self.path_in(input, "excludePath"),

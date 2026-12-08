@@ -31,7 +31,7 @@ use gamelib_scan::managed::{read_managed_steam_api_imports, read_pe_effective_ar
 use gamelib_scan::reader::FileReader;
 
 use crate::originals::is_gamelib_shim_file;
-use crate::ports::BridgeCtx;
+use crate::ports::PeScans;
 use crate::shim_tables::{SHIM64_SERVED, SHIM86_SERVED};
 use crate::verdict::ScanArch;
 
@@ -407,10 +407,10 @@ fn importer_from_reply(path: &Path, reply: &serde_json::Value) -> Option<SteamAp
 /// the launch exe that import `steam_api(64).dll` (Grim Dawn's `x64/Engine.dll`). `priority_paths` (the
 /// Unreal Shipping exes) are scanned first, outside the file cap, and never again by the walk. Candidates
 /// are `.exe`/`.dll` files only; `steam_api*.dll` themselves and `exclude_path` are never scanned. Scans
-/// run one after another through `ctx.scans`; a scan error skips that file. The 512th file past the cap
+/// run one after another through `ctx.scans`; a scan error skips that file. Only the `PeScans` port is needed, so a front end with no bridge context (the CLI) can run the walk. The 512th file past the cap
 /// is the one that raises [`WalkWarning::ImporterCap`], once.
 pub fn find_steam_api_importer_pes(
-    ctx: &BridgeCtx,
+    scans: &dyn PeScans,
     label: &str,
     root: &Path,
     exclude_path: &Path,
@@ -418,7 +418,7 @@ pub fn find_steam_api_importer_pes(
     warn: &mut dyn FnMut(WalkWarning),
 ) -> Vec<SteamApiImporterPe> {
     struct State<'a> {
-        ctx: &'a BridgeCtx,
+        scans: &'a dyn PeScans,
         label: &'a str,
         exclude: PathBuf,
         seen: BTreeSet<PathBuf>,
@@ -429,7 +429,7 @@ pub fn find_steam_api_importer_pes(
     }
 
     fn scan(state: &mut State<'_>, path: &Path) {
-        if let Ok(reply) = state.ctx.scans.steam_api_imports(path, state.label) {
+        if let Ok(reply) = state.scans.steam_api_imports(path, state.label) {
             if let Some(found) = importer_from_reply(path, &reply) {
                 state.found.push(found);
             }
@@ -484,7 +484,7 @@ pub fn find_steam_api_importer_pes(
     }
 
     let mut state = State {
-        ctx,
+        scans,
         label,
         exclude: lexical_resolve(exclude_path),
         seen: BTreeSet::new(),
