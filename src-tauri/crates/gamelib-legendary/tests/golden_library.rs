@@ -15,6 +15,9 @@
 //! `golden/library/deltas.json` names the one difference (Prohibition 1): where the TS logged, or threw, a
 //! JavaScript error object, Rust logs the same prefix and a fixed failure category, and answers a fixed error.
 //!
+//! 91.1-18 adds the third-party list's fixes (`third-party-remove-of-an-absent-app-drops-the-last-entry`, ...): the
+//! cases that pinned a quirk the Rust fixed replay with the file expected as the fix leaves it, and the delta names them.
+//!
 //! The count constant below equals the cases on disk and the committed manifest, so editing the JSON alone cannot
 //! lower the bar, and each comparison is proved able to fail by editing a copy of a case (82 D-05).
 
@@ -52,6 +55,15 @@ use serde_json::{json, Value};
 /// The count of cases this file replays; the committed `MANIFEST.json` must equal it.
 const LIBRARY_FLOOR: usize = 97;
 const SLICE: &str = "library";
+
+/// The cases that removed an app the third-party list does not hold, or removed from a list that cannot be read: the TS
+/// rewrote the file (dropped the last entry, wrote `[]`), the Rust leaves it as the seed had it
+/// (`third-party-remove-of-an-absent-app-drops-the-last-entry`).
+const UNCHANGED_LIST_CASES: [&str; 3] = [
+    "library--thirdparty--remove-an-absent-app-drops-the-last-entry",
+    "library--thirdparty--remove-from-a-corrupt-file-empties-it",
+    "library--thirdparty--remove-from-an-absent-file-writes-an-empty-list",
+];
 
 // ---------------------------------------------------------------------------------------------------------
 // The rig: a context over a copy of a seed, a recording log sink
@@ -832,8 +844,17 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         for (name, want) in files.iter() {
             let got = std::fs::read_to_string(rig.ctx.paths.config_dir.join(name))
                 .map_or(Json::Null, Json::Str);
-            check(&got == want, || {
-                format!("file {name}: {got:?}, golden {want:?}")
+            // A fixed removal leaves the list as the seed had it (an absent file stays absent).
+            let want = if UNCHANGED_LIST_CASES.contains(&id) && name == "third-party-installed.json"
+            {
+                seeded_files.get(name).map_or(Json::Null, |bytes| {
+                    Json::Str(String::from_utf8_lossy(bytes).into_owned())
+                })
+            } else {
+                want.clone()
+            };
+            check(got == want, || {
+                format!("file {name}: {got:?}, expected {want:?}")
             })?;
         }
         // The one file this crate writes is the third-party list: every other file is as the seed had it.
@@ -1602,11 +1623,11 @@ fn a_planted_mismatch_in_the_other_facets_fails_the_replay() {
         (
             "library--thirdparty--remove-an-absent-app-drops-the-last-entry",
             vec![(
-                "the third-party file's bytes",
+                "the state after the call",
                 planted(
                     &golden_of("library--thirdparty--remove-an-absent-app-drops-the-last-entry"),
-                    &["files", "third-party-installed.json"],
-                    text(r#"[["ThirdA","Windows"],["ThirdB","Mac"]]"#),
+                    &["state", "installedGames"],
+                    json::parse(br#"[["ThirdA",{}]]"#).unwrap(),
                 ),
             )],
         ),
@@ -1658,6 +1679,34 @@ fn a_planted_mismatch_in_the_other_facets_fails_the_replay() {
     }
 }
 
+/// `third-party-remove-of-an-absent-app-drops-the-last-entry` is a real difference only while the TS golden holds
+/// bytes other than the seed's: each case recorded the file rewritten, and the replay expects it untouched.
+#[test]
+fn the_unchanged_list_cases_differ_from_what_the_ts_recorded() {
+    for id in UNCHANGED_LIST_CASES {
+        let golden = golden_of(id);
+        let recorded = golden
+            .get("files")
+            .and_then(|files| files.get("third-party-installed.json"))
+            .and_then(Json::as_str)
+            .unwrap_or_else(|| panic!("{id}: no recorded file"));
+        let seed = text_of(golden.get("seed"), "seed").unwrap();
+        let seeded = std::fs::read_to_string(
+            golden_dir(SLICE)
+                .join("seed")
+                .join(seed)
+                .join("third-party-installed.json"),
+        )
+        .ok();
+        assert_ne!(
+            seeded.as_deref(),
+            Some(recorded),
+            "{id}: the TS left the file as the seed had it, so the delta is not one"
+        );
+        replay_case(id, &golden).unwrap_or_else(|e| panic!("{e}"));
+    }
+}
+
 /// `deltas.json` names exactly the known differences (the log fixed-text rule, and the watcher that Rust arms at
 /// boot even when `installed.json` is absent), and the replay's two rules for the first hold on their own.
 #[test]
@@ -1671,16 +1720,22 @@ fn deltas_names_exactly_the_known_differences() {
         keys,
         [
             "legendary-log-fixed-text",
+            "third-party-remove-of-an-absent-app-drops-the-last-entry",
             "watcher-absent-at-boot",
             "watcher-keeps-installed-on-corrupt"
         ]
     );
-    let watcher = deltas.get(keys[1]).and_then(Json::as_str).unwrap();
+    let removal = deltas.get(keys[1]).and_then(Json::as_str).unwrap();
+    for case in UNCHANGED_LIST_CASES {
+        let name = case.strip_prefix("library--thirdparty--").unwrap();
+        assert!(removal.contains(name), "the delta does not name {name}");
+    }
+    let watcher = deltas.get(keys[2]).and_then(Json::as_str).unwrap();
     assert!(
         watcher.contains("tests/watcher.rs"),
         "the watcher delta names the test that pins it"
     );
-    let corrupt = deltas.get(keys[2]).and_then(Json::as_str).unwrap();
+    let corrupt = deltas.get(keys[3]).and_then(Json::as_str).unwrap();
     assert!(
         corrupt.contains("tests/watcher.rs"),
         "the corrupt-file delta names the test that pins it"

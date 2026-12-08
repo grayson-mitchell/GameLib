@@ -150,9 +150,10 @@ fn entry_is(entry: &Json, app_name: &str) -> Result<bool, Thrown> {
 }
 
 /// `removeInstalledGame(paths, appName)`: removes the entry for `appName` and writes the list. An app that is
-/// not in the list removes the LAST entry instead (the `splice(-1, 1)` quirk), and a file that cannot be read
-/// writes an empty list. A `null` entry in the file is an exception in the TS (the promise rejects) and writes
-/// nothing.
+/// not in the list changes nothing: the file is not rewritten (the TS dropped the LAST entry, `splice(-1, 1)`,
+/// `legendary-third-party-remove-of-an-absent-app-drops-the-last-entry`), and a file that cannot be read is
+/// logged and left as it is (the TS wrote `[]` over it). A `null` entry in the file is an exception in the TS
+/// (the promise rejects) and writes nothing.
 pub fn remove_installed_game(ctx: &LegendaryCtx, app_name: &str) -> Result<(), Thrown> {
     let mut list = match read_list(&ctx.paths) {
         Ok(items) => items,
@@ -164,7 +165,7 @@ pub fn remove_installed_game(ctx: &LegendaryCtx, app_name: &str) -> Result<(), T
                     failure.as_str()
                 ),
             );
-            Vec::new()
+            return Ok(());
         }
     };
     let mut index = None;
@@ -174,15 +175,10 @@ pub fn remove_installed_game(ctx: &LegendaryCtx, app_name: &str) -> Result<(), T
             break;
         }
     }
-    // `splice(-1, 1)`: a negative start counts from the end.
-    match index {
-        Some(i) => {
-            list.remove(i);
-        }
-        None => {
-            list.pop();
-        }
-    }
+    let Some(index) = index else {
+        return Ok(());
+    };
+    list.remove(index);
     write_list(ctx, list, ":");
     Ok(())
 }

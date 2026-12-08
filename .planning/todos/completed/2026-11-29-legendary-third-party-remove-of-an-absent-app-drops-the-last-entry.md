@@ -9,6 +9,8 @@ files:
 severity: medium
 platform: any
 ready: code
+status: "RESOLVED 2026-12-09 by 91.1-18: `third_party::remove_installed_game` removes and writes only when it finds the app, so an unlisted app leaves the list byte-equal and a list that cannot be read is logged and not rewritten. Named delta: `third-party-remove-of-an-absent-app-drops-the-last-entry` in golden/flows/deltas.json and golden/library/deltas.json."
+resolves_phase: "91.1"
 ---
 
 ## Problem

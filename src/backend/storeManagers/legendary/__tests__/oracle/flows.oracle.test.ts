@@ -1229,6 +1229,19 @@ const DELTAS: Record<string, string> = {
     'the TS schema: an app name or `arg` that legendary would read as an option, a path that is not absolute, a text ' +
     "over 4096 characters or with a NUL, and an `arg` that would replace the command's own `subcommand` or `appName` " +
     'key (the TS built a command legendary was never given).',
+  'third-party-remove-of-an-absent-app-drops-the-last-entry':
+    'The TS `removeInstalledGame` looked the app up with `findIndex` and spliced at the result, so an app ' +
+    'that was not in `third-party-installed.json` (index -1) removed the LAST entry instead, and a file that ' +
+    'could not be read, or was absent, was overwritten with `[]`. The Rust ' +
+    '`third_party::remove_installed_game` removes an entry only when it finds one and writes only then: an ' +
+    'app the list does not hold leaves the file byte for byte as it was, and an unreadable or absent file is ' +
+    'logged (the warning is as recorded) and not written. The `golden/flows` case ' +
+    '`flows--uninstall--third-party-app-not-listed-drops-the-last-entry` and the `golden/library` cases ' +
+    '`library--thirdparty--remove-an-absent-app-drops-the-last-entry`, ' +
+    '`library--thirdparty--remove-from-a-corrupt-file-empties-it` and ' +
+    '`library--thirdparty--remove-from-an-absent-file-writes-an-empty-list` therefore replay with the file ' +
+    'expected as the seed had it (an absent file stays absent); everything else in each case is compared as ' +
+    'recorded. Todo: legendary-third-party-remove-of-an-absent-app-drops-the-last-entry (91.1-18).',
   'uninstall-post-steps-run-in-ts':
     'The TS `uninstall` removes the desktop and Start menu shortcuts and the Steam non-Steam entry ' +
     '(`removeShortcutsUtil` and `removeNonSteamGame`, the `shortcuts_remove` and `shortcuts_steam_remove` rust ' +

@@ -22,6 +22,9 @@
 //!   recorded); a run that cannot start keeps its own line, pinned by a test of its own;
 //! - `legendary-sync-saves-arg-can-name-any-legendary-flag`: the op accepts only legendary's five sync options, so the
 //!   three cases that sent another word replay as the op's fixed `<op>:bad-args`, with nothing run;
+//! - `third-party-remove-of-an-absent-app-drops-the-last-entry`: removing an app the list does not hold leaves the file
+//!   as it was (the TS dropped the last entry), so the one case that did it replays with the file expected as the seed
+//!   had it;
 //! - `legendary-thrown-validation-is-bad-args`: where the TS threw a zod error for a path that is not absolute, the op
 //!   answers its fixed `<op>:bad-args`, before anything runs.
 //!
@@ -79,6 +82,10 @@ const REFUSED_ARG_CASES: [&str; 3] = [
     "flows--syncsaves--an-arg-with-a-space-is-one-argument",
     "flows--syncsaves--an-arg-without-a-dash-is-dropped",
 ];
+/// The case whose uninstall named an app the third-party list does not hold: the TS dropped the last entry, the
+/// list is left as it was (`third-party-remove-of-an-absent-app-drops-the-last-entry`).
+const UNLISTED_REMOVAL_CASE: &str =
+    "flows--uninstall--third-party-app-not-listed-drops-the-last-entry";
 const TRACER: &str = "flows--repair--capture-title";
 
 // ---------------------------------------------------------------------------------------------------------
@@ -586,6 +593,7 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
 
     let aborted = top.get("abortCalls").is_some();
     let rig = rig(&top, aborted);
+    let third_party_before = ctx_file(&rig, "third-party-installed.json");
     let calls = top["calls"].as_array().ok_or("no calls")?;
     check(calls.len() == 1, || {
         format!("{} calls, the replay runs one", calls.len())
@@ -725,12 +733,15 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     }
 
     // `third-party-installed.json` afterwards.
+    // The one case that removed an app the list does not hold expects the list as the seed had it.
     let file = ctx_file(&rig, "third-party-installed.json");
-    check(file == top["files"]["third-party-installed.json"], || {
-        format!(
-            "third-party-installed.json holds {file}, golden {}",
-            top["files"]["third-party-installed.json"]
-        )
+    let want_file = if id == UNLISTED_REMOVAL_CASE {
+        &third_party_before
+    } else {
+        &top["files"]["third-party-installed.json"]
+    };
+    check(&file == want_file, || {
+        format!("third-party-installed.json holds {file}, expected {want_file}")
     })?;
 
     // The Epic Games Launcher's manifests folder: what the TS probed (`existsSync`, then `mkdirSync` when it was
@@ -1252,19 +1263,21 @@ fn a_planted_mismatch_in_the_uninstall_cases_fails_the_replay() {
         Json::from(json!(["other"])),
         "the abort id",
     );
-    // A third-party title runs nothing and rewrites the list; the app not in the list drops the last entry.
+    // A third-party title runs nothing and rewrites the list; an app the list does not hold leaves it as it was.
     for id in [
         "flows--uninstall--third-party-app-removes-its-entry",
-        "flows--uninstall--third-party-app-not-listed-drops-the-last-entry",
+        UNLISTED_REMOVAL_CASE,
     ] {
         let golden = replay_ok(id);
-        refused(
-            id,
-            &golden,
-            &["files", "third-party-installed.json"],
-            text("[[\"x\",\"Windows\"]]"),
-            "the third-party file",
-        );
+        if id != UNLISTED_REMOVAL_CASE {
+            refused(
+                id,
+                &golden,
+                &["files", "third-party-installed.json"],
+                text("[[\"x\",\"Windows\"]]"),
+                "the third-party file",
+            );
+        }
         refused(
             id,
             &golden,
@@ -1273,6 +1286,20 @@ fn a_planted_mismatch_in_the_uninstall_cases_fails_the_replay() {
             "a refresh a third-party uninstall does not send",
         );
     }
+}
+
+/// `third-party-remove-of-an-absent-app-drops-the-last-entry`: the TS recorded the list emptied, the replay expects
+/// the seed's list untouched, and the delta is real only while those two differ.
+#[test]
+fn an_uninstall_of_an_unlisted_app_leaves_the_list_as_the_seed_had_it() {
+    let golden = golden_of(UNLISTED_REMOVAL_CASE).to_value();
+    assert_eq!(golden["files"]["third-party-installed.json"], "[]");
+    let rig = rig_over(&golden, false, false);
+    assert_eq!(
+        ctx_file(&rig, "third-party-installed.json"),
+        json!(r#"[["OtherThirdPartyApp","Windows"]]"#)
+    );
+    replay_ok(UNLISTED_REMOVAL_CASE);
 }
 
 #[test]
@@ -1828,6 +1855,7 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
             "legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error",
             "legendary-sync-saves-arg-can-name-any-legendary-flag",
             "legendary-thrown-validation-is-bad-args",
+            "third-party-remove-of-an-absent-app-drops-the-last-entry",
             "uninstall-post-steps-run-in-ts"
         ]
     );
@@ -1860,6 +1888,14 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
         let name = case.strip_prefix("flows--syncsaves--").unwrap();
         assert!(sync.contains(name), "the delta does not name {name}");
     }
+    let removal = deltas
+        .get("third-party-remove-of-an-absent-app-drops-the-last-entry")
+        .and_then(Json::as_str)
+        .unwrap();
+    assert!(
+        removal.contains("uninstall--third-party-app-not-listed-drops-the-last-entry"),
+        "the delta does not name the flows case"
+    );
     assert_eq!(expected_log("Importing x."), "Importing x.");
 }
 
