@@ -2,7 +2,7 @@
  * Phase 100 (D-03, D-21): cloudSync is pure apart from `window.api`, which each
  * test assigns, and the injected `syncSaves`. Mock-free.
  */
-import type { SyncType } from 'common/types'
+import type { SyncDirection } from 'common/types'
 import type { GOGCloudSavesLocation } from 'common/types/gog'
 import {
   cloudSavesPathMissing,
@@ -98,7 +98,7 @@ describe('cloudSavesPathMissing', () => {
 })
 
 describe('executeCloudSync', () => {
-  const syncType = '--skip-upload' as SyncType
+  const syncType = '--skip-upload' as SyncDirection
 
   it('gog with no saved locations asks for the default, syncs and logs stderr', async () => {
     const defaults = [gogLocation('/default')]

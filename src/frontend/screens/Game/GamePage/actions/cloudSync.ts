@@ -1,5 +1,5 @@
 import { isStore } from 'common/storeCapabilities'
-import type { Runner, SyncType } from 'common/types'
+import type { Runner, SyncDirection } from 'common/types'
 import type { GOGCloudSavesLocation } from 'common/types/gog'
 
 /**
@@ -17,7 +17,7 @@ export const SYNC_TYPES = [
   '--skip-download',
   '--force-download',
   '--force-upload'
-] as const
+] as const satisfies readonly SyncDirection[]
 
 export type CloudSavesValue = 'unsupported' | 'syncing' | 'auto' | 'manual'
 
@@ -66,14 +66,14 @@ export function cloudSavesPathMissing({
 interface ExecuteCloudSyncOptions {
   appName: string
   runner: Runner
-  syncType: SyncType
+  syncType: SyncDirection
   savesPath: string
   gogSaves: GOGCloudSavesLocation[]
   syncSaves: (
     savesPath: string,
     appName: string,
     runner: Runner,
-    syncType?: string
+    syncType?: SyncDirection
   ) => Promise<string>
 }
 

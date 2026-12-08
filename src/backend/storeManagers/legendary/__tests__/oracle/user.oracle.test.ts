@@ -205,6 +205,7 @@ async function withUserCtx<T>(
   const timeline: string[] = []
   const storeCalls: StoreCall[] = []
   const notes: SignInNote[] = []
+  const { seam: seamOptions = {} } = options
   return withLibraryRig(
     {
       script: options.script,
@@ -237,7 +238,7 @@ async function withUserCtx<T>(
       }
       const base = { rig, put, userJsonPath }
       options.setup?.(base)
-      const seam = createRecordingLoginWindowSeam(options.seam ?? {}, (call) =>
+      const seam = createRecordingLoginWindowSeam(seamOptions, (call) =>
         timeline.push(traceSeam(call))
       )
       // The runner call is a step of the timeline, and finishing it is when legendary's files change.

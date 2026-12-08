@@ -455,6 +455,16 @@ export interface Reqs {
 
 export type SyncType = 'Download' | 'Upload' | 'Force download' | 'Force upload'
 
+/**
+ * The four directions `syncSaves` accepts: the closed list the `syncSaves` IPC schema decodes (`syncDirection` in
+ * `common/types/ipc/runnerMisc.ts`). `SyncType` above is a display label set the renderer never sends.
+ */
+export type SyncDirection =
+  | '--skip-upload'
+  | '--skip-download'
+  | '--force-download'
+  | '--force-upload'
+
 export type UserInfo = {
   account_id: string
   displayName: string

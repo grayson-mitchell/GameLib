@@ -24,16 +24,5 @@ Nothing outstanding. The entries 91.1-05, 91.1-09 and 91.1-12 recorded (the two 
 
 ## 91.1-17 (found 2026-12-09, not caused by it)
 
-- `pnpm exec tsc --noEmit -p .` fails with one error: `src/frontend/helpers/index.ts(55,5): TS2322: Type 'string | undefined' is not
-  assignable to type '"--skip-upload" | "--skip-download" | "--force-download" | "--force-upload" | null | undefined'`. The renderer's
-  `syncSaves` helper types its `arg` as `string`, and `window.api.syncSaves` now takes the closed sync-direction list. It arrived with
-  `2275c00e7` (91.1-16, "the syncSaves arg accepts only the sync directions"): that commit changed the zod enum and did not change the
-  helper or its two callers (`Settings/sections/SyncSaves/legendary.tsx`, `Game/GamePage/actions/cloudSync.ts`). 91.1-17 touches no
-  renderer file. Fix: type the helper's `arg` (and the callers' `syncType`) as the same union. Owner: 91.1-23 (the native channels
-  and the renderer's side of them) or a quick task; `pnpm codecheck` stays red until then.
 - The two shell-bin reds the dispatch note named (`steamlaunch_dispatch_delete_route_...` and `steamsvc_dispatch::...a_download_that_dies_mid_body...`)
   were left alone, as told.
-- `meta/__tests__/loginWindowSeamPredicateRemoved.test.ts` (REQ-39-03) fails on one line: `src/backend/storeManagers/legendary/__tests__/oracle/user.oracle.test.ts:240`
-  (`options.seam ?? {}` reads as the same-line optional-chaining form of the removed `getLoginWindowSeam()` predicate). The file came with
-  `a1efa1b86` (91.1-12's oracle) and 91.1-17 does not touch it. Fix: reword the line (a local named `seamOptions`) or add the file to that gate's
-  documented exceptions. It was the only red of a whole-repo `pnpm exec jest` (1135 of 1136 suites passed, 25041 tests).
