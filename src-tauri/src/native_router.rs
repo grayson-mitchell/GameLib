@@ -22,6 +22,7 @@ use crate::humble_dispatch;
 use crate::info_dispatch;
 use crate::ipc_contract::{IPC_INVALID_ARGS, IPC_INVALID_ARGS_MARKER};
 use crate::knownfix_dispatch;
+use crate::legendary_native;
 use crate::log_dispatch;
 use crate::log_upload::{self, PasteClient};
 use crate::native_handlers;
@@ -469,6 +470,13 @@ pub(crate) const KNOWNFIX_SLICE: &str = "knownfix";
 /// wipe, which is the order the renderer fired them in.
 pub(crate) const HUMBLE_SLICE: &str = "humble";
 
+/// The slice that owns Epic's sign-in state reads in `nativeChannels.json` (Phase 91.1, 91.1-20, D-22): `isLoggedIn`,
+/// `getUserInfo` and `getEpicGamesStatus`, answered from Rust over the installed `LegendaryCtx`. Invoke channels only, so
+/// it has no send queue (a send added by a later plan adds the FIFO worker to the list below). Named here, with the
+/// other invoke-only slices, for the manifest-slice test.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const LEGENDARY_SLICE: &str = "legendary";
+
 /// The slice that owns the Steam sign-in, redeem, identity, client-setup and synced-at channels in
 /// `nativeChannels.json` (Phase 90, 90-15): the invoke handlers drive the installed `gamelib-steamsvc` services on
 /// the async runtime (never `block_on`, P-06). It has one send, `logoutSteam`, so it has a FIFO worker too (a sign-out
@@ -728,6 +736,9 @@ impl NativeRouter {
         invoke.insert("humbleStartLogin", humble_dispatch::start_login);
         invoke.insert("humbleReconnect", humble_dispatch::reconnect);
         invoke.insert("humbleRevealKey", humble_dispatch::reveal_key);
+        // Phase 91.1 (91.1-20, D-22): Epic's signed-in check, run by the `legendary` slice over the installed
+        // `LegendaryCtx` (`user.json` exists). The sidecar no longer registers `isLoggedIn` (one owner, D-12).
+        invoke.insert("isLoggedIn", legendary_native::is_logged_in);
         // Phase 90 (90-15, SC1, D-06): the QR sign-in the renderer's login window drives, run by the `steamsvc`
         // slice over the installed services. The sidecar no longer registers either (one owner, D-06).
         invoke.insert("steamStartQR", steamsvc_dispatch::steam_start_qr);

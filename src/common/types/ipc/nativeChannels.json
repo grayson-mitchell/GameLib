@@ -3106,6 +3106,14 @@
         ["570", "extra"],
         ["11111111111111111111111111111111111111111111111111111111111111111"]
       ]
+    },
+    "isLoggedIn": {
+      "kind": "invoke",
+      "slice": "legendary",
+      "args": [],
+      "returns": "boolean",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
     }
   }
 }

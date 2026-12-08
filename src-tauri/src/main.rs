@@ -135,6 +135,7 @@ mod knownfix_dispatch;
 mod launch_dispatch;
 mod legendary_dispatch;
 mod legendary_hooks;
+mod legendary_native;
 mod log_dispatch;
 mod log_upload;
 mod login_window;
@@ -2542,6 +2543,7 @@ mod tests {
         "launch_dispatch.rs",
         "legendary_dispatch.rs",
         "legendary_hooks.rs",
+        "legendary_native.rs",
         "log_dispatch.rs",
         "log_upload.rs",
         "login_window.rs",
@@ -2623,6 +2625,7 @@ mod tests {
         include_str!("launch_dispatch.rs"),
         include_str!("legendary_dispatch.rs"),
         include_str!("legendary_hooks.rs"),
+        include_str!("legendary_native.rs"),
         include_str!("log_dispatch.rs"),
         include_str!("log_upload.rs"),
         include_str!("login_window.rs"),

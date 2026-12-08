@@ -544,7 +544,7 @@ pub(crate) fn on_sidecar_ready_legendary_over(ctx: Option<&Arc<LegendaryCtx>>) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::sync::Mutex;
 
@@ -704,7 +704,7 @@ mod tests {
     }
 
     /// A context that no op can run over: built over the fake home, scripted with nothing.
-    fn bare_ctx(home: &FakeHome) -> Arc<LegendaryCtx> {
+    pub(crate) fn bare_ctx(home: &FakeHome) -> Arc<LegendaryCtx> {
         Arc::new(build_ctx(launch_over(home.root()), Platform::Linux, None))
     }
 

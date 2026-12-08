@@ -313,6 +313,9 @@ export interface NativeAsync {
   humbleStartLogin: () => Promise<HumbleLoginOutcome>
   humbleReconnect: () => Promise<HumbleLoginOutcome>
   humbleRevealKey: (identity: HumbleKeyIdentity) => Promise<RevealOutcome>
+  // Phase 91.1 (91.1-20, D-22): Epic's sign-in state, answered by the Rust `legendary` slice over the installed
+  // `LegendaryCtx`. `isLoggedIn` is whether legendary's `user.json` exists. Each takes no argument.
+  isLoggedIn: () => Promise<boolean>
   // Phase 90 (90-15, SC1, D-06): the Steam QR sign-in the login window drives, answered by the Rust `steamsvc`
   // slice over the installed `gamelib-steamsvc` services (`SignIn::start_qr` and `poll_qr`). Neither takes an
   // argument. A start is `done` with the challenge to draw, or `error`; a poll is `waiting` (with `challengeUrl`

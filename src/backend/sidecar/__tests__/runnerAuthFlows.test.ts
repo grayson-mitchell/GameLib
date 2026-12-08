@@ -1,7 +1,7 @@
 /**
- * Bidirectional registration-kind proof for the sidecar's 11 curated Epic/GOG/Amazon
+ * Bidirectional registration-kind proof for the sidecar's curated Epic/GOG/Amazon
  * auth/sign-out channels (Phase 34.5 Plan 06 — Task 3, extended by Plan 10 — Task 2,
- * REQ-34.5-04).
+ * REQ-34.5-04; 11 then, 10 since Phase 91.1 Plan 20 moved `isLoggedIn` to the Rust `legendary` slice).
  *
  * Mirrors `humbleLoginFlows.test.ts`'s Describe 1 template (registration-kind cross-check,
  * both directions) plus `steamAuthFlows.test.ts`'s real-shim/disposable-homedir mock preamble —
@@ -87,13 +87,11 @@ jest.mock('backend/logger', () => ({
 // not the runners' own internal logic ──────────────────────────────────────────────────────────
 const mockLegendaryLogin = jest.fn()
 const mockLegendaryLogout = jest.fn()
-const mockLegendaryIsLoggedIn = jest.fn()
 const mockLegendaryGetUserInfo = jest.fn()
 jest.mock('../../storeManagers/legendary/user', () => ({
   LegendaryUser: {
     login: (...args: unknown[]) => mockLegendaryLogin(...args),
     logout: (...args: unknown[]) => mockLegendaryLogout(...args),
-    isLoggedIn: (...args: unknown[]) => mockLegendaryIsLoggedIn(...args),
     getUserInfo: (...args: unknown[]) => mockLegendaryGetUserInfo(...args)
   }
 }))
@@ -159,11 +157,10 @@ const flowDeps = {
 registerRunnerAuthFlows(flowDeps)
 
 // ── Describe 1: Registration kind (bidirectional) ──────────────────────────────────────────────
-describe('registration kind — all 11 auth channels are registered with the correct kind, both directions', () => {
+describe('registration kind — the 10 sidecar-owned auth channels are registered with the correct kind, both directions', () => {
   const HANDLE_CHANNELS = [
     'getEpicGamesStatus',
     'getUserInfo',
-    'isLoggedIn',
     'login',
     'logoutLegendary',
     'authGOG',
@@ -187,6 +184,21 @@ describe('registration kind — all 11 auth channels are registered with the cor
     (channel) => {
       expect((listenerRegistry.get(channel) ?? []).length).toBe(1)
       expect(handlerRegistry.has(channel)).toBe(false)
+    }
+  )
+})
+
+// ── Describe 1b: one owner (91.1-20, D-22, D-12) ───────────────────────────────────────────────
+// Epic's sign-in state reads are answered natively by the shell (`legendary` slice of the native router), so the sidecar
+// registers none of them, as a handler or as a listener. The channel set lives in `nativeChannels.json`.
+describe('91.1-20: the channels the Rust legendary slice owns are not registered by the sidecar', () => {
+  const NATIVE_LEGENDARY_CHANNELS = ['isLoggedIn']
+
+  it.each(NATIVE_LEGENDARY_CHANNELS)(
+    '%s has no sidecar handler and no sidecar listener',
+    (channel) => {
+      expect(handlerRegistry.has(channel)).toBe(false)
+      expect((listenerRegistry.get(channel) ?? []).length).toBe(0)
     }
   )
 })

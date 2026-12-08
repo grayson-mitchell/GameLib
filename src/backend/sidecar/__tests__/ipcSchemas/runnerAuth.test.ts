@@ -29,7 +29,6 @@ const asyncTable: FixtureTable<typeof runnerAuthAsyncArgs> = {
   getEpicGamesStatus: noArgs,
   getUserInfo: noArgs,
   getAmazonUserInfo: noArgs,
-  isLoggedIn: noArgs,
   login: {
     valid: [['0123456789abcdef']],
     invalid: [[''], [42], [], ['a', 'b']]
