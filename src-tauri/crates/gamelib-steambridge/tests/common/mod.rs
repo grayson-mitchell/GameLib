@@ -36,13 +36,20 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 pub mod tree;
 
-use gamelib_steambridge::ports::{BridgeCtx, BridgePaths, BridgeStore, PeScans};
-use gamelib_steaminstall::ports::{Acquired, InstallCm};
+use gamelib_core::clock::Clock;
+use gamelib_steambridge::ports::{
+    BridgeCtx, BridgeEngine, BridgePaths, BridgeStore, PeScans, RedistDownload, RedistOptIn,
+    WineOutcome, WineRunner,
+};
+use gamelib_steambridge::redist::RedistCtx;
+use gamelib_steaminstall::plan::CancelToken;
+use gamelib_steaminstall::ports::{Acquired, Frontend, InstallCm};
 use serde_json::{json, Map, Value};
 
 /// `PINNED_NOW_MS` of the TypeScript harness. A recorded `atMs` is relative to it.
@@ -501,6 +508,8 @@ struct StepState {
     opens: Vec<Value>,
     now_ms: u64,
     problems: Vec<String>,
+    /// The step's recorded `spawns` not yet taken, `<HOME>` expanded (only when [`Scripted::expect_spawns`]).
+    spawns: VecDeque<Value>,
 }
 
 /// Every port the bridge crate fills against, answered from a recording. One queue of the current step's
@@ -515,6 +524,11 @@ pub struct Scripted {
     stores: Map<String, Value>,
     metadata: Mutex<Map<String, Value>>,
     state: Mutex<StepState>,
+    /// Whether the family replays the TypeScript's direct `spawns` (the redist session end): a recorded spawn
+    /// the Rust never ran is then a problem.
+    expect_spawns: AtomicBool,
+    /// Cancels the step's app from inside the opt-in read (a recorded abort before the call).
+    cancel_on_opt_in: AtomicBool,
 }
 
 impl Scripted {
@@ -537,6 +551,8 @@ impl Scripted {
                 now_ms: BASE_MS,
                 ..StepState::default()
             }),
+            expect_spawns: AtomicBool::new(false),
+            cancel_on_opt_in: AtomicBool::new(false),
         })
     }
 
@@ -553,6 +569,11 @@ impl Scripted {
     pub fn begin(&self, step: &Step) {
         let mut st = locked(&self.state);
         st.rust = step.rust().iter().map(|e| self.expand(e)).collect();
+        st.spawns = if self.expect_spawns.load(Ordering::SeqCst) {
+            step.spawns().iter().map(|e| self.expand(e)).collect()
+        } else {
+            VecDeque::new()
+        };
         st.want_emits = step.emits();
         st.want_bus = step.bus();
         st.want_opens = step.opens();
@@ -587,6 +608,46 @@ impl Scripted {
         answer(&next)
     }
 
+    /// The channel of the next recorded `rust` entry not yet taken.
+    pub fn next_channel(&self) -> Option<String> {
+        locked(&self.state)
+            .rust
+            .front()
+            .and_then(|e| e["channel"].as_str().map(str::to_string))
+    }
+
+    /// Makes the recorded `spawns` part of what a step must do (see [`Scripted::take_spawn`]). Call before
+    /// the first [`Scripted::begin`].
+    pub fn expect_spawns(&self) {
+        self.expect_spawns.store(true, Ordering::SeqCst);
+    }
+
+    /// Asserts `argv` and `timeout_ms` against the next recorded `spawns` entry (the TypeScript spawned a
+    /// helper directly where the Rust goes through an engine op: a seam translation, never a behaviour delta)
+    /// and answers its `reply`. A spawn the recording does not hold, or one that differs, is a problem.
+    pub fn take_spawn(&self, argv: &[String], timeout_ms: u64) -> Result<Value, String> {
+        let mut st = locked(&self.state);
+        let Some(next) = st.spawns.pop_front() else {
+            st.problems.push(format!(
+                "spawn {argv:?}: the recording holds no further spawn"
+            ));
+            return Err("scripted:spawn:unrecorded".to_string());
+        };
+        if next["argv"] != json!(argv) || next["timeoutMs"] != json!(timeout_ms) {
+            st.problems.push(format!(
+                "spawn: the next recorded spawn is {} within {}, the Rust ran {argv:?} within {timeout_ms}",
+                next["argv"], next["timeoutMs"]
+            ));
+            return Err("scripted:spawn:mismatch".to_string());
+        }
+        Ok(next["reply"].clone())
+    }
+
+    /// Makes the next opt-in read cancel the running op of the app it was asked about.
+    pub fn cancel_on_opt_in(&self, on: bool) {
+        self.cancel_on_opt_in.store(on, Ordering::SeqCst);
+    }
+
     /// What went wrong so far in this step, one line per problem.
     pub fn problems(&self) -> Vec<String> {
         locked(&self.state).problems.clone()
@@ -598,6 +659,12 @@ impl Scripted {
     pub fn finish(&self) -> Result<(), Vec<String>> {
         let mut st = locked(&self.state);
         let mut out = std::mem::take(&mut st.problems);
+        for left in std::mem::take(&mut st.spawns) {
+            out.push(format!(
+                "spawn {}: recorded, but the Rust never ran it",
+                left["argv"]
+            ));
+        }
         for left in st.rust.drain(..) {
             out.push(format!(
                 "{}: recorded, but the Rust never made it",
@@ -879,5 +946,127 @@ impl InstallCm for Scripted {
                 .map(str::to_string)
         };
         from(self.stores.get("steam_store")).or_else(|| from(self.config.as_ref()))
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The shared-redist runner's ports (95.1-08)
+// ---------------------------------------------------------------------------------------------
+
+/// The clock a redist step runs on: pinned at [`BASE_MS`] plus the step's `atMs`.
+struct ScriptedClock(Arc<Scripted>);
+
+impl Clock for ScriptedClock {
+    fn now_ms(&self) -> u64 {
+        locked(&self.0.state).now_ms
+    }
+}
+
+impl WineRunner for Scripted {
+    /// One wine step: `command` and the bound are asserted against the recording (`wine_run_command` with
+    /// `{ command, timeoutMs }`). A recorded `hangs` is a step that ran to its bound; a recorded `reject` is a
+    /// step the TypeScript saw throw, which the port answers as nothing having run.
+    fn run(&self, command: &Value, bound: Duration, _cancel: &CancelToken) -> WineOutcome {
+        let args = vec![json!({ "command": command, "timeoutMs": bound.as_millis() as u64 })];
+        match self.take("wine_run_command", args) {
+            Ok(reply) if reply["hangs"] == json!(true) => WineOutcome {
+                timed_out: true,
+                ..WineOutcome::default()
+            },
+            Ok(reply) => WineOutcome {
+                code: reply["code"].as_i64().map(|c| c as i32),
+                stdout: reply["stdout"].as_str().unwrap_or_default().to_string(),
+                ..WineOutcome::default()
+            },
+            Err(_) => WineOutcome::default(),
+        }
+    }
+}
+
+impl BridgeEngine for Scripted {
+    /// Every `engine_*` channel is answered from the recording. One seam translation: where the TypeScript's
+    /// stock-CrossOver session end spawned `<bin>/wineserver -k` itself (a recorded `spawns` entry), the Rust
+    /// asks `engine_bottle_kill_wineserver`. The call is held to that spawn (the binary, `-k`, the bound) and
+    /// answers as the TypeScript read the spawn: it ran to an exit unless its code was null.
+    fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+        if op == "engine_bottle_kill_wineserver" && self.next_channel().as_deref() != Some(op) {
+            let bin = args["wineserverBin"].as_str().unwrap_or_default();
+            let timeout = args["timeoutMs"].as_u64().unwrap_or(0);
+            let reply = self.take_spawn(&[bin.to_string(), "-k".to_string()], timeout)?;
+            return Ok(json!(!reply["code"].is_null()));
+        }
+        self.take(op, vec![args])
+    }
+}
+
+impl RedistDownload for Scripted {
+    fn download(
+        &self,
+        args: &Value,
+        _cancel: &CancelToken,
+        _on_component: &dyn Fn(&str),
+    ) -> Result<Value, String> {
+        self.take("steaminstall_shared_redist", vec![args.clone()])
+    }
+}
+
+impl RedistOptIn for Scripted {
+    /// The `steamSharedRedists` member of the game's local known-fix profile, in the fake profile (the file
+    /// a step's `before` writes), `None` when there is none.
+    fn steam_shared_redists(&self, app_id: &str) -> Option<Value> {
+        if self.cancel_on_opt_in.load(Ordering::SeqCst) {
+            gamelib_steaminstall::ops::cancel_tracked_app(app_id);
+        }
+        let path = self
+            .home
+            .join("Library/Application Support/GameLib/fixes/local")
+            .join(format!("{app_id}-steam.profile.json"));
+        let text = fs::read_to_string(path).ok()?;
+        serde_json::from_str::<Value>(&text)
+            .ok()?
+            .get("steamSharedRedists")
+            .cloned()
+    }
+}
+
+impl Frontend for Scripted {
+    fn emit(&self, channel: &str, payload: Value) {
+        let args = if payload.is_array() {
+            payload
+        } else {
+            json!([payload])
+        };
+        locked(&self.state)
+            .emits
+            .push(json!({ "channel": channel, "args": args }));
+    }
+
+    fn bus(&self, event: &str, payload: Value) {
+        locked(&self.state)
+            .bus
+            .push(json!({ "event": event, "payload": payload }));
+    }
+}
+
+/// A [`RedistCtx`] over `scripted` for `home` (macOS, the platform the recordings were made on): the wine
+/// step, every engine channel, the shared-redist download, the known-fix opt-in and the frontend all answered
+/// from the recording, the clock pinned at [`BASE_MS`] plus the step's `atMs`, and the cache where the
+/// recordings put it (`<HOME>/Library/Application Support/GameLib/steam_store/sharedRedist/steamapps`).
+/// Also makes the recorded `spawns` part of each step ([`Scripted::expect_spawns`]).
+pub fn build_redist_ctx(scripted: &Arc<Scripted>, home: &FakeHome) -> RedistCtx {
+    scripted.expect_spawns();
+    RedistCtx {
+        wine: scripted.clone(),
+        engine: scripted.clone(),
+        download: scripted.clone(),
+        opt_in: scripted.clone(),
+        frontend: scripted.clone(),
+        clock: Arc::new(ScriptedClock(scripted.clone())),
+        cache_steamapps_dir: home
+            .path()
+            .join("Library/Application Support/GameLib/steam_store/sharedRedist/steamapps"),
+        user_home: home.path().to_path_buf(),
+        platform: "darwin",
+        shutdown: gamelib_core::shutdown::Shutdown::new(),
     }
 }
