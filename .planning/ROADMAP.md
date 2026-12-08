@@ -1836,7 +1836,7 @@ Plans:
   3. Per-game bridge bottle removal runs in Rust behind the removal guard (D-02) and never touches a sibling bottle or follows a link
   4. The TS shared-redist modules and their schedule rows are deleted
 
-**Plans:** 16/21 plans executed in 13 waves
+**Plans:** 17/21 plans executed in 13 waves
 
 Plans:
 **Wave 1**
@@ -1872,7 +1872,7 @@ Plans:
 - [x] 95.1-16-PLAN.md — Cancel and shutdown: op-level `tests/shutdown.rs`, user cancel, the Q6 delta, the component label
 
 **Wave 9** *(blocked on Wave 8 completion)*
-- [ ] 95.1-17-PLAN.md — TS cutover: Play, install and update run the shared redists through one adapter and the Rust op
+- [x] 95.1-17-PLAN.md — TS cutover: Play, install and update run the shared redists through one adapter and the Rust op
 
 **Wave 10** *(blocked on Wave 9 completion)*
 - [ ] 95.1-18-PLAN.md — Delete the TS shared-redist runner, its recorders, the shim and narrower with their rows, and its importer-list entries (SC4)
