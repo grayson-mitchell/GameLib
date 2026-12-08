@@ -1441,6 +1441,46 @@ mod tests {
     }
 
     #[test]
+    fn native_manifest_legendary_channels_are_registered_in_the_legendary_slice() {
+        let m = manifest();
+        let channels = m["channels"].as_object().expect("channels object");
+        let router = router();
+        let legendary: Vec<&str> = channels
+            .iter()
+            .filter(|(_, spec)| spec["slice"] == LEGENDARY_SLICE)
+            .map(|(name, _)| name.as_str())
+            .collect();
+        // 91.1-20's three Epic sign-in state reads.
+        assert_eq!(legendary.len(), 3, "{legendary:?}");
+        for name in ["isLoggedIn", "getUserInfo", "getEpicGamesStatus"] {
+            assert!(legendary.contains(&name), "{legendary:?}");
+        }
+        let ctx = router.ctx();
+        for name in legendary {
+            // The legendary slice is invoke-only: a channel in it has an invoke handler, no send route, and the slice has no queue.
+            assert_eq!(m["channels"][name]["kind"], "invoke", "{name}");
+            let handler = router
+                .invoke_handler(name)
+                .unwrap_or_else(|| panic!("{name} has no handler"));
+            assert!(router.send_validator(name).is_none(), "{name}");
+            // Every `invalid` vector is rejected with the fixed invalid-args marker, whether or not the context is installed.
+            for args in vectors(&m["channels"][name], "invalid") {
+                let err = run(handler, &ctx, &args).expect_err(name);
+                let payload = tail(&err);
+                assert_eq!(payload["channel"], name, "{err}");
+            }
+            // Every `valid` vector passes validation: the unit-test shell has no installed legendary context, so the
+            // answer is the op's fixed not-ready word and never the marker.
+            for args in vectors(&m["channels"][name], "valid") {
+                let err = run(handler, &ctx, &args).expect_err(name);
+                assert!(!err.starts_with(IPC_INVALID_ARGS_MARKER), "{name}: {err}");
+                assert!(err.ends_with(":not-ready"), "{name}: {err}");
+            }
+        }
+        assert!(!router.queues.contains_key(LEGENDARY_SLICE));
+    }
+
+    #[test]
     fn native_manifest_steamsvc_channels_are_registered_in_the_steamsvc_slice() {
         let m = manifest();
         let channels = m["channels"].as_object().expect("channels object");
