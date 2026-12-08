@@ -1,14 +1,14 @@
 ---
-status: diagnosed
+status: partial
 phase: 91-epic-legendary-runner
 source: [91-VERIFICATION.md]
 started: 2026-12-03T04:10:00Z
-updated: 2026-12-08T00:00:00Z
+updated: 2026-12-08T04:27:26Z
 ---
 
 ## Current Test
 
-[testing complete]
+[testing paused — 1 items outstanding]
 
 ## Tests
 
@@ -32,18 +32,16 @@ result: pass — operator accepted the D-21 91 / 91.1 split (2026-12-03); D-22..
 
 ### 5. Windows host check of the Rust install/update/move/EOS paths (robocopy move, Windows registry per-game overlay toggle, Windows Game Job kill) against real legendary
 expected: Matches the goldens
-result: blocked
-blocked_by: prior-phase
-reason: Windows CI leg of test 3 already fails on the same move_install and stub-runner paths; re-run on a Windows host once that gap is closed (CI gap closed 2026-12-08; the Windows host run is still owed)
+result: pass — operator-confirmed 2026-12-08 on a Windows 11 host against real legendary 0.21.0, driven through gamelib-legendary-cli (Our Free World Demo, a65a0afe57db4cd1ae1d3f38e5c536a2, isolated profile). install, move_install (robocopy; log order matches move--windows--robocopy-code-1-logs-finished-moving), list_updateable, update, repair, uninstall, eos install/status/latest_version/enable/is_enabled/disable/remove all answered as expected and every runner argv matches its argv golden; enable/disable wrote and cleared HKCU\Software\Epic Games\EOS OverlayPath, branch restored to baseline. Not covered: the Windows Game Job kill (launch is 91.1). Observed once, not reproduced in 9 reruns: the first eos_is_enabled answered true with no overlay enabled (raw output not captured). Driving it needed three CLI fixes: quick 261208-h2x (CLI started offline) and 261208-ntb (no library load; incomplete RUNNER_OPS). The app-side library-load gap is todo 2026-12-08-legendary-app-context-never-loads-the-library.
 
 ## Summary
 
 total: 5
-passed: 3
+passed: 4
 issues: 0
 pending: 0
 skipped: 0
-blocked: 2
+blocked: 1
 
 ## Gaps
 
