@@ -109,7 +109,10 @@ pub async fn init_and_sweep(ctx: &LegendaryCtx) -> Vec<(String, MacArchVerdict)>
 /// it short. A cut sweep loses nothing: a title with no recorded verdict is probed again at the next boot.
 pub async fn init_and_sweep_bounded(ctx: &LegendaryCtx, bound: std::time::Duration) -> bool {
     let token = ctx.launch.engine.shutdown.token();
+    // `biased`: an exit that has begun must win even when the init is ready on its first poll (a quiet profile has nothing to
+    // await), or an unbiased `select!` picks the ready init about half the time and an exit runs the sweep (91.1-17).
     tokio::select! {
+        biased;
         _ = token.cancelled() => false,
         outcome = tokio::time::timeout(bound, init_and_sweep(ctx)) => outcome.is_ok(),
     }
