@@ -2,7 +2,6 @@ import { isDeepStrictEqual } from 'util'
 import { join } from 'path'
 import * as logger from 'backend/logger'
 import { parseValveClientManifestFile } from '../../bridge/drm/valveClient'
-import { readInstallScript } from '../../bridge/sharedRedists'
 import { listFiles, normalizeForGolden } from './fixtures/fixtureCopy'
 import {
   expectedFor,
@@ -11,10 +10,13 @@ import {
 } from './fixtures/replayParity'
 
 /**
- * P75-E: the real bridge wrappers (`parseValveClientManifestFile`, `readInstallScript`) fed the
+ * P75-E: the real bridge wrappers (`parseValveClientManifestFile`) fed the
  * RECORDED Rust results equal the captured oracle, or the case has an overrides/bridge.json entry
  * with a divergenceNote. Each case replays against the temp copy of the fixtures, the same path
  * the recording named.
+ *
+ * The `parseInstallScript/*` loop left with the TS installscript reader (95.1-19): the Rust reader's goldens live in
+ * `gamelib-steamfiles` and `gamelib-steaminstall`.
  *
  * Not replayed: the synthesised `oversize` and `not-text` manifest cases. They are inputs the TS
  * oracle built in memory (a 512 KiB+ string, `undefined`); the file-based wrapper cannot express
@@ -41,7 +43,7 @@ describe('bridge replay parity (TS wrappers over recorded Rust results)', () => 
     jest.spyOn(logger, 'logDebug').mockImplementation(() => undefined)
   })
   afterEach(() => jest.restoreAllMocks())
-  it('replays every valve manifest and installscript case', async () => {
+  it('replays every valve manifest case', async () => {
     await withFixtureCopy('', async (root) => {
       const rust = replayDeps(root)
       for (const file of listFiles(join(root, 'valve'))) {
@@ -50,16 +52,11 @@ describe('bridge replay parity (TS wrappers over recorded Rust results)', () => 
           parseValveClientManifestFile(rust, join(root, 'valve', file))
         )
       }
-      for (const file of listFiles(join(root, 'installscript'))) {
-        const name = file.slice(0, -'.vdf'.length)
-        await check(`parseInstallScript/${name}`, root, () =>
-          readInstallScript(rust, join(root, 'installscript', file))
-        )
-      }
     })
     // Every mismatch is listed at once so an override review sees them all.
     expect(mismatches).toEqual([])
     // Anti-vacuity: the area is replayed, not skipped.
-    expect(replayed.length).toBeGreaterThanOrEqual(12)
+    // Re-measured 2026-12-09 (95.1-19): the 9 valve manifest cases that still replay, after the installscript loop left.
+    expect(replayed.length).toBeGreaterThanOrEqual(9)
   })
 })

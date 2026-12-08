@@ -76,7 +76,10 @@ const DELETED_MODULES = [
   `${STEAM}/validateNative.ts`,
   `${STEAM}/library/resumeBreadcrumbs.ts`,
   // The Node half of the depot callback round trip (90.1-26)
-  'src/backend/sidecar/depotHostRegistration.ts'
+  'src/backend/sidecar/depotHostRegistration.ts',
+  // 95.1-19: the shared-redist lock the install runtime held for the TS runner; it lives in
+  // `gamelib-steaminstall::redist_locks` now.
+  `${STEAM}/bridge/sharedRedistLocks.ts`
 ]
 
 /** The oracle world files that drove the deleted TS (90.1-26); the runners are retired, the goldens kept. */
@@ -155,8 +158,6 @@ const KEPT = [
   ].map((family) => `${GOLDEN}/${family}/MANIFEST.json`),
   // The depot crate stays for the CLI and the in-process host.
   'src-tauri/crates/gamelib-depot/Cargo.toml',
-  // The shared-redist locks the install runtime still holds.
-  `${STEAM}/bridge/sharedRedistLocks.ts`,
   // The shim layer over the steaminstall channels.
   `${STEAM}/session/installShims.ts`,
   `${STEAM}/session/installReplies.ts`,

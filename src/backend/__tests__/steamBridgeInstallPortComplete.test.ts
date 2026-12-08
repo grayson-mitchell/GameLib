@@ -49,7 +49,11 @@ const DELETED_MODULES: readonly string[] = [
   `${STEAM}/bridge/managedImports.ts`,
   // 95.1-18 (SC4): the shared-redist runner is Rust's `steambridge_redist_install` op; every caller reaches it through the
   // `installBridgeSharedRedists` adapter (95.1-17), and the TS runner and its session shim are gone.
-  `${STEAM}/bridge/sharedRedistInstall.ts`
+  `${STEAM}/bridge/sharedRedistInstall.ts`,
+  // 95.1-19 (SC4): the pure helpers the runner left behind and the TS FIFO lock; the Rust `redist` module owns the helpers and
+  // `gamelib-steaminstall::redist_locks` the lock. `bridge/__tests__/fixtures/sharedRedists/` stays (the oracle reads it).
+  `${STEAM}/bridge/sharedRedists.ts`,
+  `${STEAM}/bridge/sharedRedistLocks.ts`
 ]
 
 /** The unit tests that went with a deleted module: its behaviour lives in the goldens Rust replays. */
@@ -62,7 +66,9 @@ const DELETED_TESTS: readonly string[] = [
   `${STEAM}/bridge/__tests__/managedImports.test.ts`,
   `${STEAM}/bridge/__tests__/fixtures/objdumpImports.ts`,
   // 95.1-18: the runner's unit test; its cases live in the `redist_run` goldens Rust replays.
-  `${STEAM}/bridge/__tests__/sharedRedistInstall.test.ts`
+  `${STEAM}/bridge/__tests__/sharedRedistInstall.test.ts`,
+  // 95.1-19: the pure helpers' unit test; its vectors live in the `redist_pure` goldens Rust replays.
+  `${STEAM}/bridge/__tests__/sharedRedists.test.ts`
 ]
 
 /**
@@ -190,7 +196,13 @@ const FORBIDDEN: readonly Forbidden[] = [
   {
     name: 'createSharedRedistInstaller',
     re: /\bcreateSharedRedistInstaller\b/
-  }
+  },
+  // 95.1-19: the pure helpers and the TS lock (their paths are in DELETED_MODULES, so an import also fires). A copy of the
+  // lock would bypass the Rust FIFO lock; a copy of the reader or the classifier would fork the Rust vectors.
+  { name: 'createSharedRedistLocks', re: /\bcreateSharedRedistLocks\b/ },
+  { name: 'withSharedRedistLock', re: /\bwithSharedRedistLock\b/ },
+  { name: 'readInstallScript', re: /\breadInstallScript\b/ },
+  { name: 'classifySharedRedist', re: /\bclassifySharedRedist\b/ }
 ]
 
 const KEPT = [
