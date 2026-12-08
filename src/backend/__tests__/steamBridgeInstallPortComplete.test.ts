@@ -13,7 +13,9 @@
  * The scaffold is 95-04's. `DELETED_MODULES` and `FORBIDDEN` started empty by design: 95-13, 95-14 and 95-15 fill them as
  * each file goes, so the gate never names a file before the plan that deletes it. 95-13 filled the TS shim placement
  * and launch-exe resolver; 95-14 the shim coverage tables and the exports the walk, originals and import-scan files
- * shed; the scan floor, the planted empty walk, KEPT and the crate source rules were live from the start.
+ * shed; 95-15 the import-parse, interface-version and managed-import modules; the scan floor, the planted empty walk,
+ * KEPT and the crate source rules were live from the start. Phase 95's lists are complete with 95-15; 95.1 to 95.3
+ * extend this same gate as each deletes its own files.
  */
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
@@ -31,7 +33,7 @@ const GOLDEN = `${CRATE}/tests/fixtures/golden`
 /** Directories 95 deletes whole: anything under them is deleted too. Empty until 95-13 to 95-15 fill it. */
 const DELETED_DIRS: readonly string[] = []
 
-/** Every production module 95 and its sub-phases delete by name. 95-13 fills the placement pair, 95-14 the coverage tables; 95-15 adds the rest. */
+/** Every production module 95 deletes by name: 95-13 the placement pair, 95-14 the coverage tables, 95-15 the import-parse, interface-version and managed-import modules. 95.1 to 95.3 add theirs. */
 const DELETED_MODULES: readonly string[] = [
   // 95-13: placement is Rust's `place` op (`steambridge_place_shim`); the TS orchestrator and its placement body are gone.
   `${STEAM}/bridge/shimGenerate.ts`,
@@ -39,24 +41,36 @@ const DELETED_MODULES: readonly string[] = [
   // 95-14 (G7): the shim coverage tables exist once, in Rust (`gamelib-steambridge` `coverage.rs` over the generated
   // `shim_tables.rs`); `gen_vtables.ts` no longer writes a TS export file.
   `${STEAM}/bridge/shimCoverage.ts`,
-  `${STEAM}/bridge/shimExports.generated.ts`
+  `${STEAM}/bridge/shimExports.generated.ts`,
+  // 95-15 (SC4): the import-table text parser, the interface-version resolution and the managed (CLI assembly) reader
+  // are Rust's (`gamelib-scan` readers, `gamelib-steambridge` coverage and originals).
+  `${STEAM}/bridge/importParse.ts`,
+  `${STEAM}/bridge/interfaceVersions.ts`,
+  `${STEAM}/bridge/managedImports.ts`
 ]
 
 /** The unit tests that went with a deleted module: its behaviour lives in the goldens Rust replays. */
 const DELETED_TESTS: readonly string[] = [
   `${STEAM}/bridge/__tests__/shimGenerate.test.ts`,
   `${STEAM}/bridge/__tests__/shimCoverage.test.ts`,
-  `${STEAM}/bridge/__tests__/shimTablesRustParity.test.ts`
+  `${STEAM}/bridge/__tests__/shimTablesRustParity.test.ts`,
+  // 95-15: the tests of the three modules above, and the objdump text fixture only they and the parser cases used.
+  `${STEAM}/bridge/__tests__/interfaceVersions.test.ts`,
+  `${STEAM}/bridge/__tests__/managedImports.test.ts`,
+  `${STEAM}/bridge/__tests__/fixtures/objdumpImports.ts`
 ]
 
 /**
- * The oracle runners that drove the deleted TS (95-13). The runners are retired and the goldens they recorded stay
- * committed under their MANIFEST floor (the `place` and `launch_exe` families are in KEPT), which the crate's
- * `golden_place` and `golden_launch_exe` replay (the 90.1-26 and 63-13 precedent).
+ * The oracle runners that drove the deleted TS (95-13, 95-15). The runners are retired and the goldens and vectors they
+ * recorded stay committed under their MANIFEST floor (the `place`, `launch_exe` and `coverage` families and the two
+ * reader vector files are in KEPT), which the crate's `golden_place`, `golden_launch_exe` and `golden_coverage` and
+ * `gamelib-scan`'s `readers` test replay (the 90.1-26 and 63-13 precedent).
  */
 const DELETED_ORACLE_RUNNERS: readonly string[] = [
   'src/backend/__tests__/oracle/steamBridgeLaunchExe.oracle.test.ts',
-  'src/backend/__tests__/oracle/steamBridgePlace.oracle.test.ts'
+  'src/backend/__tests__/oracle/steamBridgePlace.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgeCoverage.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgeScanReaders.oracle.test.ts'
 ]
 
 const DELETED: readonly string[] = [
@@ -77,7 +91,7 @@ interface Forbidden {
   except?: readonly string[]
 }
 
-/** Symbols that must not reappear in non-test source. 95-13 lists the removed placement and launch-exe exports, 95-14 the coverage, walk, originals and import-scan ones; 95-15 adds its own. */
+/** Symbols that must not reappear in non-test source. 95-13 lists the removed placement and launch-exe exports, 95-14 the coverage, walk, originals and import-scan ones, 95-15 those of the import-parse, interface-version and managed-import modules. */
 const FORBIDDEN: readonly Forbidden[] = [
   // Word-bounded, so `steambridgePlaceShim` and `steambridgeResolveLaunchExe` (the shims) never match. `placeShimForGame`
   // alone also skips a following colon: `placeShimForGame: ...` is a log prefix the Rust walk emits verbatim and
@@ -122,7 +136,38 @@ const FORBIDDEN: readonly Forbidden[] = [
     except: ['meta/bridgeCensus.ts']
   },
   // 95-14: the objdump text wrapper in importScan.ts (the scan is Rust's `scan_steam_api_imports`).
-  { name: 'parseSteamApiImports', re: /\bparseSteamApiImports\b/ }
+  { name: 'parseSteamApiImports', re: /\bparseSteamApiImports\b/ },
+  // 95-15: the objdump table parser, the interface-version resolution and the managed-PE readers (Rust's `gamelib-scan`
+  // readers and `gamelib-steambridge` coverage own them). The census tool defines a local, unrelated
+  // `runtimeLoadedSteamApiMarker` message helper.
+  { name: 'parseSteamApiImportTable', re: /\bparseSteamApiImportTable\b/ },
+  {
+    name: 'runtimeLoadedSteamApiMarker',
+    re: /\bruntimeLoadedSteamApiMarker\b/,
+    except: ['meta/bridgeCensus.ts']
+  },
+  {
+    name: 'readInterfaceVersionStrings',
+    re: /\breadInterfaceVersionStrings\b/
+  },
+  {
+    name: 'readManagedInterfaceVersionStrings',
+    re: /\breadManagedInterfaceVersionStrings\b/
+  },
+  {
+    name: 'resolveRequiredInterfaceVersions',
+    re: /\bresolveRequiredInterfaceVersions\b/
+  },
+  {
+    name: 'selectInterfaceVersionPool',
+    re: /\bselectInterfaceVersionPool\b/
+  },
+  {
+    name: 'readManagedSteamApiImports',
+    re: /\breadManagedSteamApiImports\b/
+  },
+  { name: 'readPeEffectiveArch', re: /\breadPeEffectiveArch\b/ },
+  { name: 'readPeClrHeader', re: /\breadPeClrHeader\b/ }
 ]
 
 const KEPT = [
@@ -130,6 +175,7 @@ const KEPT = [
   `${CRATE}/Cargo.toml`,
   `${CLI_CRATE}/Cargo.toml`,
   // The walk, originals and coverage golden families recorded from the TS (95-05); each MANIFEST.json holds its floor.
+  // The coverage family also holds the interface-version cases `steamBridgeCoverage.oracle.test.ts` recorded (95-15).
   `${GOLDEN}/walk/MANIFEST.json`,
   `${GOLDEN}/originals/MANIFEST.json`,
   `${GOLDEN}/coverage/MANIFEST.json`,
@@ -139,6 +185,10 @@ const KEPT = [
   `${GOLDEN}/verdict/MANIFEST.json`,
   // The launch_exe golden family (95-06): every resolution arm, the PICS entry choice and the backfill.
   `${GOLDEN}/launch_exe/MANIFEST.json`,
+  // The reader vectors `steamBridgeScanReaders.oracle.test.ts` recorded from the TS (95-15): the interface-version and
+  // managed-PE readers `gamelib-scan`'s `tests/readers.rs` replays.
+  'src-tauri/crates/gamelib-scan/tests/fixtures/readers/interface_versions.json',
+  'src-tauri/crates/gamelib-scan/tests/fixtures/readers/managed.json',
   // What of the TS launch-exe and DRM code 96 and 97 still import (95-13): the working-dir read and the two detectors.
   // Each goes with its caller, behind a survivor row in steamServicesShimSchedule.test.ts.
   `${STEAM}/bridge/launchTarget.ts`, // resolveBridgeLaunchWorkingDir only; deleted by 96 (the bridge Wine launch)
