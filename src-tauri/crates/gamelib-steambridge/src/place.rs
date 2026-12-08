@@ -1721,6 +1721,135 @@ mod tests {
         }
     }
 
+    /// A scan port that parks every `steam_api_imports` call until a permit is released, and counts how many
+    /// calls are inside it at once.
+    struct ParkedScans {
+        entries: std::sync::atomic::AtomicUsize,
+        inside: std::sync::atomic::AtomicUsize,
+        max_inside: std::sync::atomic::AtomicUsize,
+        entered: std::sync::Mutex<std::sync::mpsc::Sender<()>>,
+        permits: (std::sync::Mutex<usize>, std::sync::Condvar),
+    }
+
+    impl ParkedScans {
+        fn new() -> (std::sync::Arc<Self>, std::sync::mpsc::Receiver<()>) {
+            let (sender, receiver) = std::sync::mpsc::channel();
+            let scans = std::sync::Arc::new(Self {
+                entries: 0.into(),
+                inside: 0.into(),
+                max_inside: 0.into(),
+                entered: std::sync::Mutex::new(sender),
+                permits: (std::sync::Mutex::new(0), std::sync::Condvar::new()),
+            });
+            (scans, receiver)
+        }
+
+        fn release(&self, count: usize) {
+            *self.permits.0.lock().unwrap() += count;
+            self.permits.1.notify_all();
+        }
+
+        fn entries(&self) -> usize {
+            self.entries.load(std::sync::atomic::Ordering::SeqCst)
+        }
+    }
+
+    impl crate::ports::PeScans for ParkedScans {
+        fn steam_api_imports(&self, path: &Path, app_id: &str) -> Result<Value, String> {
+            use std::sync::atomic::Ordering::SeqCst;
+            self.entries.fetch_add(1, SeqCst);
+            let now = self.inside.fetch_add(1, SeqCst) + 1;
+            self.max_inside.fetch_max(now, SeqCst);
+            let _ = self.entered.lock().unwrap().send(());
+            {
+                let mut permits = self.permits.0.lock().unwrap();
+                while *permits == 0 {
+                    permits = self.permits.1.wait(permits).unwrap();
+                }
+                *permits -= 1;
+            }
+            self.inside.fetch_sub(1, SeqCst);
+            X86Importer.steam_api_imports(path, app_id)
+        }
+        fn pe_imported_dlls(&self, path: &Path) -> Result<Value, String> {
+            X86Importer.pe_imported_dlls(path)
+        }
+        fn contained_real(&self, path: &Path, root: &Path) -> Result<Value, String> {
+            X86Importer.contained_real(path, root)
+        }
+        fn steam_drm(&self, path: &Path) -> Result<Value, String> {
+            X86Importer.steam_drm(path)
+        }
+        fn steamstub_section(&self, path: &Path) -> Result<Value, String> {
+            X86Importer.steamstub_section(path)
+        }
+    }
+
+    const WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+    /// CR-01, the concurrent route: a second placement of one title waits for the first to finish.
+    #[cfg(unix)]
+    #[test]
+    fn two_placements_of_one_title_never_interleave() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let (scans, entered) = ParkedScans::new();
+        let (_dir, ctx, game, exe) = placement_fixture_with(scans.clone());
+        // A game original, so the first placement leaves a backup the second sees (and places again).
+        fs::write(game.join("steam_api.dll"), b"game original SteamUser023").unwrap();
+        let args = args_for(&exe);
+        let (first, second, seen_while_parked) = std::thread::scope(|scope| {
+            let a = scope.spawn(|| place_shim(&ctx, &args));
+            entered
+                .recv_timeout(WAIT)
+                .expect("the first placement scans");
+            let b = scope.spawn(|| place_shim(&ctx, &args));
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            let seen = scans.entries();
+            // Always release, so a failing run cannot hang the scope.
+            scans.release(8);
+            (a.join().unwrap(), b.join().unwrap(), seen)
+        });
+        assert_eq!(
+            seen_while_parked, 1,
+            "the second placement scanned while the first was parked"
+        );
+        assert_eq!(first.status, PlaceStatus::Placed, "{first:?}");
+        assert_eq!(second.status, PlaceStatus::Placed, "{second:?}");
+        assert_eq!(scans.entries(), 2);
+        assert_eq!(scans.max_inside.load(SeqCst), 1);
+    }
+
+    /// The lock is per bottle, not global: two titles scan side by side.
+    #[cfg(unix)]
+    #[test]
+    fn placements_of_two_titles_run_side_by_side() {
+        let (scans, entered) = ParkedScans::new();
+        let (_dir, ctx, _game, exe) = placement_fixture_with(scans.clone());
+        let second_game = bottle_dir(&ctx.paths.user_home, "GameLibSteamBridge-1000001")
+            .join("drive_c")
+            .join("Game");
+        fs::create_dir_all(&second_game).unwrap();
+        let second_exe = second_game.join("Game.exe");
+        fs::write(&second_exe, b"MZ").unwrap();
+        let first_args = args_for(&exe);
+        let mut second_args = args_for(&second_exe);
+        second_args.app_id = "1000001".to_string();
+        let (first, second, both_in) = std::thread::scope(|scope| {
+            let a = scope.spawn(|| place_shim(&ctx, &first_args));
+            entered.recv_timeout(WAIT).expect("the first title scans");
+            let b = scope.spawn(|| place_shim(&ctx, &second_args));
+            let both_in = entered
+                .recv_timeout(std::time::Duration::from_secs(2))
+                .is_ok();
+            scans.release(8);
+            (a.join().unwrap(), b.join().unwrap(), both_in)
+        });
+        assert!(both_in, "the second title waited on the first title's lock");
+        assert_eq!(scans.entries(), 2);
+        assert_eq!(first.status, PlaceStatus::Placed, "{first:?}");
+        assert_eq!(second.status, PlaceStatus::Placed, "{second:?}");
+    }
+
     /// The inputs of a withhold over `targets`, every other field empty.
     fn withhold_over<'a>(bottle: &'a Path, targets: Vec<PathBuf>) -> WithholdInput<'a> {
         WithholdInput {
