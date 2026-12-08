@@ -23,6 +23,7 @@
  * never from Rust); the default run recomputes and compares byte for byte. Every case runs on a fresh
  * fake HOME, with synthetic ids.
  */
+import { join } from 'path'
 import type { GameSettings } from 'common/types'
 import {
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
@@ -34,7 +35,8 @@ import {
 import {
   createSharedRedistInstaller,
   REDIST_FAILURE_BACKOFF_AFTER,
-  REDIST_FAILURE_BACKOFF_MS
+  REDIST_FAILURE_BACKOFF_MS,
+  REDIST_TIMEOUT_BACKOFF_AFTER
 } from 'backend/storeManagers/steam/bridge/sharedRedistInstall'
 import {
   classifySharedRedist,
@@ -71,10 +73,12 @@ const MODE = steamBridgeGoldenMode()
 
 /**
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The
- * recorded count is the floor: measured 2026-12-09 as the number of case files after the tracer pass
- * of 95.1-02 (one case per describe group of `sharedRedistInstall.test.ts`).
+ * recorded count is the floor: measured 2026-12-09 as the number of case files, which is one case per
+ * `it` of `sharedRedistInstall.test.ts` (67, the two `it.each` rows counting separately), the tracer
+ * case of 95.1-01 and the two join cases the Q6 fix needs. 95.1-06, -08, -12, -13 and -16 replay this
+ * family; raise the floor when a case is added, never lower it.
  */
-const REDIST_RUN_FLOOR = 11
+const REDIST_RUN_FLOOR = 72
 
 /** A synthetic app id, never a real title. */
 const APP_ID = '1000000'
@@ -135,6 +139,13 @@ const vc2010 = (): DepotReply =>
     '228983-vcredist-2010.vdf',
     '_CommonRedist\\vcredist\\2010\\installscript.vdf'
   )
+const net452 = (): DepotReply =>
+  depot(
+    '229004',
+    '229004-dotnet-4.5.2.vdf',
+    '_CommonRedist\\DotNet\\4.5.2\\installscript.vdf'
+  )
+
 /** What `steaminstall_shared_redist` answers for a finished download. */
 const ok = (
   depots: DepotReply[],
@@ -170,6 +181,12 @@ function defaultWine(
     const p = partsOf(command)
     return overrides(p) ?? (isRegQuery(p) ? REG_ABSENT : EXIT_OK)
   }
+}
+
+/** The HasRunKey query answer for a mark that is already set. */
+const MARKED: WineReply = {
+  code: 0,
+  stdout: '    dxsetup    REG_DWORD    0x1\r\n'
 }
 
 /** A Graphics value the fake tracks the way `wine reg` reports it (`initial` null = no value). */
@@ -226,6 +243,13 @@ function seedWithLedger(
     ...seedFiles(p, { [rig.ledgerRel(APP_ID)]: content })
   }
 }
+
+/** The pinned clock as the ISO string the ledger stamps carry. */
+const nowIso = (p: SteamBridgeOracleProfile): string =>
+  new Date(p.nowMs).toISOString()
+
+/** How long the slow pre-installer case holds the download back, in real time (the TS suite's 250 ms). */
+const SLOW_PRE_INSTALLER_MS = 250
 
 /** The bundled Wine Mono installer an engine ships (the H1 repair looks for it). */
 const MONO_MSI =
@@ -345,6 +369,198 @@ const CASES: RedistRunCase[] = [
     }
   },
 
+  {
+    id: 'run--h2-fallback-engine-settings-pass-engine-wineserver-to-both-session-ends',
+    seed: (rig, p) => ({
+      ...rig.seedBottle(APP_ID),
+      // The engine's own wineserver exists, so the hint is usable.
+      ...seedFiles(p, { 'pins/bin/wineserver': 'x' })
+    }),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      // Both session ends go to the engine's wineserver through Rust: no helper run.
+      c.scriptSessionEnds(0)
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({ bottleSettings: engineSettings(`${c.home}/pins`) })
+    }
+  },
+  {
+    id: 'run--h2-crossover-settings-pass-no-engine-hint-to-either-session-end',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({
+        bottleSettings: engineSettings('/cx', 'crossover', 'CrossOver')
+      })
+    }
+  },
+  {
+    id: 'run--skips-installer-when-registry-already-holds-the-mark',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.rig.scriptWineDefault(
+        defaultWine((p) => (p[1] === 'query' ? MARKED : undefined))
+      )
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--writes-ledger-atomically-leaving-no-temp-file-behind',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([dx(), vc2010()]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--settled-ledger-with-equal-optin-makes-no-download-and-no-wine-call',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({})
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--re-evaluates-skipped-depot-once-profile-opts-into-it',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(
+        ok([dx()], { skipped: ['229004'] }),
+        ok([dx(), net452()])
+      )
+      c.scriptSessionEnds(4)
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({})
+      // DirectX is already in the ledger; only the real .NET entry runs (noop is XP-only).
+      await c.install({
+        before: () =>
+          c.rig.seedKnownFix(APP_ID, { steamSharedRedists: ['229004'] })
+      })
+    }
+  },
+  {
+    id: 'run--does-not-settle-when-client-is-offline-and-retries-next-call',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(nothing('offline'))
+      await c.install({})
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--does-not-settle-when-declared-depot-failed-and-retries',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([], { failed: ['228990'] }))
+      await c.install({})
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--records-depots-that-installed-but-does-not-settle-when-another-failed',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()], { failed: ['228983'] }))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--settles-with-a-policy-skip-recorded',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()], { skipped: ['229004'] }))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--settles-for-status-none-so-later-launches-cost-nothing',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(nothing('none'))
+      await c.install({})
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--resolves-void-with-warning-when-download-rejects',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(() => {
+        throw new Error('CM down')
+      })
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--treats-unreadable-ledger-as-empty-with-warning-and-still-runs',
+    seed: (rig, p) => seedWithLedger(rig, p, '{nope'),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--resolves-void-when-runwinecommand-throws-without-settling',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.rig.scriptWineDefault(() => ({ throws: 'wine exploded' }))
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--runs-x86-and-x64-vcredist-2010-and-counts-3010-as-done',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([vc2010()]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(
+        defaultWine((p) =>
+          exe(p, 'vcredist_x86.exe') ? { code: 3010, stdout: '' } : undefined
+        )
+      )
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--does-not-mark-a-non-success-exit-or-settle-and-still-runs-next-entry',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([vc2010()]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(
+        defaultWine((p) =>
+          exe(p, 'vcredist_x86.exe') ? { code: 1, stdout: '' } : undefined
+        )
+      )
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--skips-entries-whose-requirement-os-does-not-apply',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([net452()]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({})
+    }
+  },
+
   // H1: Wine Mono repair before DirectX
   {
     id: 'run--h1-registers-bundled-mono-msi-before-dxsetup',
@@ -359,6 +575,83 @@ const CASES: RedistRunCase[] = [
       c.scriptDownload(ok([dx()]))
       // The engine's wineserver does not exist under the profile: the hint is unusable, the stock
       // CrossOver `wineserver -k` ends both sessions.
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({ bottleSettings: engineSettings(`${c.home}/engine`) })
+    }
+  },
+
+  {
+    id: 'run--h1-skips-repair-when-mono-is-already-registered',
+    seed: (rig, p) => ({
+      ...rig.seedBottle(APP_ID),
+      ...seedFiles(p, {
+        [MONO_MSI]: 'x',
+        [`${BOTTLE_REL}/system.reg`]:
+          '"InstallRoot"="C:\\\\windows\\\\mono\\\\wine-mono-11.3.0"\n'
+      })
+    }),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({ bottleSettings: engineSettings(`${c.home}/engine`) })
+    }
+  },
+  {
+    id: 'run--h1-no-bundled-msi-warns-and-still-runs-dxsetup',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({ bottleSettings: engineSettings(`${c.home}/engine`) })
+    }
+  },
+  {
+    id: 'run--h1-a-failing-msi-does-not-stop-dxsetup',
+    seed: (rig, p) => ({
+      ...rig.seedBottle(APP_ID),
+      ...seedFiles(p, { [MONO_MSI]: 'x' })
+    }),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(
+        defaultWine((p) =>
+          p[0] === 'msiexec' ? { code: 1, stdout: '' } : undefined
+        )
+      )
+      await c.install({ bottleSettings: engineSettings(`${c.home}/engine`) })
+    }
+  },
+  {
+    id: 'run--h1-crossover-bottle-unchanged-no-mono-check-no-msiexec',
+    seed: (rig, p) => ({
+      ...rig.seedBottle(APP_ID),
+      ...seedFiles(p, { [MONO_MSI]: 'x' })
+    }),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({
+        bottleSettings: engineSettings(
+          `${c.home}/engine`,
+          'crossover',
+          'CrossOver'
+        )
+      })
+    }
+  },
+  {
+    id: 'run--h1-a-non-directx-entry-never-triggers-the-repair',
+    seed: (rig, p) => ({
+      ...rig.seedBottle(APP_ID),
+      ...seedFiles(p, { [MONO_MSI]: 'x' })
+    }),
+    run: async (c) => {
+      c.scriptDownload(ok([vc2010()]))
       c.scriptSessionEnds(2)
       c.rig.scriptWineDefault(defaultWine())
       await c.install({ bottleSettings: engineSettings(`${c.home}/engine`) })
@@ -392,6 +685,137 @@ const CASES: RedistRunCase[] = [
     }
   },
 
+  {
+    id: 'run--wr04-backs-off-sooner-when-last-failure-was-a-timeout',
+    seed: (rig, p) =>
+      seedWithLedger(
+        rig,
+        p,
+        JSON.stringify({
+          version: 1,
+          done: {},
+          timedOut: { [DX_KEY]: nowIso(p) },
+          failures: {
+            [DX_KEY]: {
+              gid: 'gid-228990',
+              count: REDIST_TIMEOUT_BACKOFF_AFTER,
+              at: nowIso(p)
+            }
+          }
+        })
+      ),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--wr04-does-not-back-off-below-threshold-or-for-a-count-from-another-gid',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.scriptSessionEnds(4)
+      c.rig.scriptWineDefault(defaultWine())
+      const failures = [
+        {
+          gid: 'gid-228990',
+          count: REDIST_FAILURE_BACKOFF_AFTER - 1,
+          at: nowIso(c.p)
+        },
+        { gid: 'gid-old', count: 99, at: nowIso(c.p) }
+      ]
+      for (const f of failures) {
+        await c.install({
+          before: () =>
+            seedFiles(c.p, {
+              [c.rig.ledgerRel(APP_ID)]: JSON.stringify({
+                version: 1,
+                done: {},
+                timedOut: {},
+                failures: { [DX_KEY]: f }
+              })
+            })
+        })
+      }
+    }
+  },
+  {
+    id: 'run--wr04-counts-a-throw-as-a-failure',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.rig.scriptWineDefault(() => ({ throws: 'wine exploded' }))
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--wr04-records-a-containment-rejection-per-gid-and-settles-without-marking-it-done',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      const unsafe: DepotReply = {
+        depotId: '229999',
+        gid: 'gid-229999',
+        kind: 'other',
+        label: 'Evil 1.0',
+        installDirHost: DEPOT_ROOT,
+        entries: [
+          {
+            name: 'evil',
+            hasRunKey:
+              'HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\Evil\\1.0',
+            minimumHasRunValue: 1,
+            requirementOs: null,
+            processes: [
+              { process: '%INSTALLDIR%\\_CommonRedist\\Evil\\1.0\\ok.exe' },
+              {
+                process:
+                  '%INSTALLDIR%\\_CommonRedist\\Evil\\1.0\\a & evil.exe & b.cmd'
+              }
+            ]
+          }
+        ]
+      }
+      c.scriptDownload(ok([unsafe]))
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({})
+      // Same GID on a re-evaluation (opt-in changed): skipped without a warning.
+      await c.install({
+        before: () =>
+          c.rig.seedKnownFix(APP_ID, { steamSharedRedists: ['229999'] })
+      })
+    }
+  },
+  {
+    id: 'run--runs-same-named-entries-without-a-hasrunkey-in-two-depots',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      const noKey = (id: string, family: string): DepotReply => ({
+        depotId: id,
+        gid: `gid-${id}`,
+        kind: 'other',
+        label: `${family} 1.0`,
+        installDirHost: DEPOT_ROOT,
+        entries: [
+          {
+            name: 'install',
+            minimumHasRunValue: 1,
+            requirementOs: null,
+            processes: [
+              {
+                process: `%INSTALLDIR%\\_CommonRedist\\${family}\\1.0\\setup.exe`
+              }
+            ]
+          }
+        ]
+      })
+      c.scriptDownload(ok([noKey('229100', 'A'), noKey('229101', 'B')]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({})
+    }
+  },
+
   // HasRunKey mark failure (IN-01)
   {
     id: 'run--in01-mark-failure-non-zero-exit-keeps-done-then-retries-mark',
@@ -407,6 +831,23 @@ const CASES: RedistRunCase[] = [
       )
       await c.install({})
       // Next launch: no installer, the mark is retried and now succeeds, then it settles.
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({})
+    }
+  },
+
+  {
+    id: 'run--in01-mark-failure-throw-keeps-done-then-retries-mark',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.scriptSessionEnds(1)
+      c.rig.scriptWineDefault(
+        defaultWine((p) =>
+          p[1] === 'add' ? { throws: 'reg exploded' } : undefined
+        )
+      )
+      await c.install({})
       c.rig.scriptWineDefault(defaultWine())
       await c.install({})
     }
@@ -437,6 +878,67 @@ const CASES: RedistRunCase[] = [
     }
   },
 
+  {
+    id: 'run--wr06-already-aborted-signal-downloads-nothing-and-settles-nothing',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      const ctl = new AbortController()
+      ctl.abort()
+      c.scriptDownload(ok([dx()]))
+      await c.install({ signal: ctl.signal, abort: 'before the call' })
+    }
+  },
+  {
+    id: 'run--wr06-holds-the-shared-redist-index-lock-around-the-download',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      let release: () => void = () => undefined
+      const held =
+        c.rig.deps.steamInstallRuntime.sharedRedistLocks.withSharedRedistLock(
+          `index:${join(c.p.userData, 'steam_store', 'sharedRedist', 'steamapps')}`,
+          () =>
+            new Promise<void>((resolve) => {
+              release = resolve
+            })
+        )
+      c.scriptDownload(ok([]))
+      const pending = c.start({})
+      await new Promise((resolve) => setImmediate(resolve))
+      // Nothing ran while the lock was held: this step records no download call.
+      c.observe('observeWhileIndexLockHeld', {}, { lockHeld: true })
+      release()
+      await held
+      await pending.done
+    }
+  },
+  {
+    id: 'run--wr06-a-malformed-download-reply-is-offline-nothing-runs-or-settles',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload({ status: 'ok', depots: [{ id: 1 }] })
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--wr06-stops-before-the-next-entry-once-aborted-and-does-not-settle',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      const ctl = new AbortController()
+      c.scriptDownload(ok([vc2010(), dx()]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(
+        defaultWine((p) => {
+          if (exe(p, 'vcredist_x86.exe')) ctl.abort()
+          return undefined
+        })
+      )
+      await c.install({
+        signal: ctl.signal,
+        abort: 'when the first installer runs'
+      })
+    }
+  },
+
   // installer timeout
   {
     id: 'run--timeout-records-timedout-stops-further-entries-and-statuses',
@@ -456,6 +958,46 @@ const CASES: RedistRunCase[] = [
     }
   },
 
+  {
+    id: 'run--timeout-waits-for-first-installer-call-when-pre-installer-phase-is-slow',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(
+        () =>
+          new Promise((resolve) => {
+            setTimeout(() => resolve(ok([vc2010()])), SLOW_PRE_INSTALLER_MS)
+          })
+      )
+      c.scriptSessionEnds(1)
+      c.rig.scriptWineDefault((command) =>
+        partsOf(command)[0] === 'reg' ? REG_ABSENT : HANGS
+      )
+      const pending = c.start({})
+      await c.rig.untilHung()
+      c.rig.expireHung()
+      await pending.done
+    }
+  },
+  {
+    id: 'run--timeout-clears-the-timedout-marker-on-a-later-successful-run',
+    seed: (rig, p) =>
+      seedWithLedger(
+        rig,
+        p,
+        JSON.stringify({
+          version: 1,
+          done: {},
+          timedOut: { [DX_KEY]: '2026-10-25T00:00:00.000Z' }
+        })
+      ),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({})
+    }
+  },
+
   // null display window (261027-nd3)
   {
     id: 'run--nd3-orders-session-ends-around-installer',
@@ -463,6 +1005,268 @@ const CASES: RedistRunCase[] = [
     run: async (c) => {
       c.scriptDownload(ok([dx()]))
       c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(gfxWine(null))
+      await c.install({})
+    }
+  },
+
+  {
+    id: 'run--nd3-switches-once-for-two-entries',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([vc2010()]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(gfxWine(null))
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--nd3-restores-a-pre-existing-value-with-reg-add',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(gfxWine('mac'))
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--nd3-restores-after-an-installer-non-success-exit',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(
+        gfxWine('mac', (p) =>
+          exe(p, 'DXSETUP.exe') ? { code: 5, stdout: '' } : undefined
+        )
+      )
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--nd3-restores-after-an-installer-throw',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(
+        gfxWine('mac', (p) =>
+          exe(p, 'DXSETUP.exe') ? { throws: 'boom' } : undefined
+        )
+      )
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--nd3-restores-after-an-abort-between-entries',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      const ctl = new AbortController()
+      c.scriptDownload(ok([vc2010(), dx()]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(
+        gfxWine(null, (p) => {
+          if (exe(p, 'vcredist_x86.exe')) ctl.abort()
+          return undefined
+        })
+      )
+      await c.install({
+        signal: ctl.signal,
+        abort: 'when the first installer runs'
+      })
+    }
+  },
+  {
+    id: 'run--nd3-restores-after-an-installer-timeout',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([vc2010()]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(
+        gfxWine(null, (p) => (p[0] !== 'reg' ? HANGS : undefined))
+      )
+      const pending = c.start({})
+      await c.rig.untilHung()
+      c.rig.expireHung()
+      await pending.done
+    }
+  },
+  {
+    id: 'run--nd3-no-switch-settled-fast-path',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([]))
+      await c.install({})
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--nd3-no-switch-offline',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(nothing('offline'))
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--nd3-no-switch-every-entry-already-marked',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.rig.scriptWineDefault(
+        defaultWine((p) => (p[1] === 'query' ? MARKED : undefined))
+      )
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--nd3-no-switch-rejected-only-run',
+    seed: (rig, p) =>
+      seedWithLedger(
+        rig,
+        p,
+        JSON.stringify({
+          version: 1,
+          done: {},
+          timedOut: {},
+          rejected: { [DX_KEY]: dx().gid }
+        })
+      ),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--nd3-no-switch-backed-off-only-run',
+    seed: (rig, p) =>
+      seedWithLedger(
+        rig,
+        p,
+        JSON.stringify({
+          version: 1,
+          done: {},
+          timedOut: {},
+          failures: {
+            [DX_KEY]: {
+              gid: dx().gid,
+              count: REDIST_FAILURE_BACKOFF_AFTER,
+              at: nowIso(p)
+            }
+          }
+        })
+      ),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--nd3-no-switch-shared-bottle',
+    seed: (rig, p) => ({
+      ...rig.seedBottle(APP_ID),
+      ...seedFiles(p, {
+        'Library/Application Support/CrossOver/Bottles/GameLibSteamBridge/cxbottle.conf':
+          '[Bottle]\n'
+      })
+    }),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({
+        bottleSettings: {
+          wineCrossoverBottle: 'GameLibSteamBridge'
+        } as GameSettings
+      })
+    }
+  },
+  {
+    id: 'run--nd3-no-switch-graphics-query-exits-0-with-unparseable-stdout',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.rig.scriptWineDefault(
+        defaultWine((p) =>
+          isGfx(p) && p[1] === 'query'
+            ? { code: 0, stdout: 'garbage' }
+            : undefined
+        )
+      )
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--nd3-no-switch-graphics-query-times-out',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.rig.scriptWineDefault(
+        defaultWine((p) => (isGfx(p) && p[1] === 'query' ? HANGS : undefined))
+      )
+      const pending = c.start({})
+      await c.rig.untilHung()
+      c.rig.expireHung()
+      await pending.done
+    }
+  },
+  {
+    id: 'run--nd3-add-null-failure-warns-restores-and-installers-still-run',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.scriptSessionEnds(1)
+      c.rig.scriptWineDefault(
+        gfxWine(null, (p) =>
+          isGfx(p) && p[1] === 'add' && p[8] === 'null'
+            ? { code: 1, stdout: '' }
+            : undefined
+        )
+      )
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--nd3-first-session-end-false-restores-immediately-and-continues',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      // The first `wineserver -k` is killed by its timeout (code null): the session end is false.
+      c.scriptSessionEnds([
+        { code: null, stdout: '', stderr: '' },
+        { code: 0, stdout: '', stderr: '' }
+      ])
+      c.rig.scriptWineDefault(gfxWine(null))
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--nd3-restore-failure-two-attempts-loud-warning-marker-kept-next-launch-recovers',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.scriptSessionEnds(3)
+      // The Graphics value stays "null" whatever the restore does; the first query finds none.
+      let firstQuery = true
+      let addedNull = false
+      c.rig.scriptWineDefault((command) => {
+        const p = partsOf(command)
+        if (!isGfx(p)) return isRegQuery(p) ? REG_ABSENT : EXIT_OK
+        if (p[1] === 'add' && p[8] === 'null') addedNull = true
+        if (p[1] !== 'query') return EXIT_OK
+        if (firstQuery) {
+          firstQuery = false
+          return REG_ABSENT
+        }
+        return {
+          code: 0,
+          stdout: `${DRIVERS}\r\n    Graphics    REG_SZ    ${addedNull ? 'null' : 'x'}\r\n`
+        }
+      })
+      await c.install({})
+      // Next launch: the settled ledger plus the marker restores first, no download.
       c.rig.scriptWineDefault(gfxWine(null))
       await c.install({})
     }
@@ -489,6 +1293,76 @@ const CASES: RedistRunCase[] = [
     }
   },
 
+  {
+    id: 'run--uv4-round-trips-a-fresh-install-is-stamped-and-the-second-call-is-settled',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({})
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--uv4-asks-rust-about-the-ledger-by-its-path-and-chain-before-it-reads-or-writes-it',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--uv4-skips-the-pass-and-leaves-the-ledger-alone-when-rust-says-newer',
+    gate: { answer: 'newer' },
+    seed: (rig, p) => seedWithLedger(rig, p, pendingRestore(1)),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--uv4-skips-the-pass-and-writes-nothing-when-rust-cannot-be-asked',
+    gate: { rejectGate: true },
+    seed: (rig, p) => seedWithLedger(rig, p, pendingRestore(1)),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--uv4-backs-an-unreadable-ledger-up-through-store-backup-file-then-starts-empty',
+    seed: (rig, p) => seedWithLedger(rig, p, '{nope'),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--uv4-backs-up-a-wrong-shape-ledger-with-its-version-before-starting-empty',
+    seed: (rig, p) =>
+      seedWithLedger(rig, p, JSON.stringify({ version: 1, done: 'x' })),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(defaultWine())
+      await c.install({})
+    }
+  },
+  {
+    id: 'run--uv4-skips-the-pass-and-does-not-clobber-when-the-backup-cannot-be-written',
+    gate: { rejectBackup: true },
+    seed: (rig, p) => seedWithLedger(rig, p, '{nope'),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      await c.install({})
+    }
+  },
+
   // Phase 54: allowLogon threading
   {
     id: 'run--p54-passes-no-allowlogon-at-play-time-and-true-when-install-asks',
@@ -497,6 +1371,52 @@ const CASES: RedistRunCase[] = [
       c.scriptDownload(nothing('offline'))
       await c.install({})
       await c.install({ opts: { allowLogon: true } })
+    }
+  },
+
+  {
+    id: 'run--p54-a-play-time-call-joining-an-install-time-in-flight-run-returns-the-same-promise',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(nothing('offline'))
+      const first = c.start({ opts: { allowLogon: true } })
+      let joined = false
+      const second = c.start({}, () => ({ joinedFirstCall: joined }))
+      joined = first.promise === second.promise
+      await first.done
+      await second.done
+    }
+  },
+  {
+    id: 'run--join-allowlogon-after-play',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(nothing('offline'))
+      // A Play call (no allowLogon) is in flight; an install call that allows logon joins it. The TS
+      // quirk: one download with allowLogon absent, and the second call resolves with the first.
+      const play = c.start({})
+      let joined = false
+      const install = c.start({ opts: { allowLogon: true } }, () => ({
+        joinedFirstCall: joined
+      }))
+      joined = play.promise === install.promise
+      await play.done
+      await install.done
+    }
+  },
+  {
+    id: 'run--join-same-options',
+    seed: (rig) => rig.seedBottle(APP_ID),
+    run: async (c) => {
+      c.scriptDownload(ok([dx()]))
+      c.scriptSessionEnds(2)
+      c.rig.scriptWineDefault(defaultWine())
+      const first = c.start({})
+      let joined = false
+      const second = c.start({}, () => ({ joinedFirstCall: joined }))
+      joined = first.promise === second.promise
+      await first.done
+      await second.done
     }
   }
 ]

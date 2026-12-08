@@ -1,0 +1,81 @@
+{
+  "family": "redist_run",
+  "case": "run--wr04-backs-off-sooner-when-last-failure-was-a-timeout",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000"
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/gamelib-shared-redists.json": "{\"version\":1,\"done\":{},\"timedOut\":{\"hkey_local_machine\\\\software\\\\valve\\\\steam\\\\apps\\\\commonredist\\\\directx\\\\jun2010|dxsetup\":\"2026-11-29T12:00:00.000Z\"},\"failures\":{\"hkey_local_machine\\\\software\\\\valve\\\\steam\\\\apps\\\\commonredist\\\\directx\\\\jun2010|dxsetup\":{\"gid\":\"gid-228990\",\"count\":2,\"at\":\"2026-11-29T12:00:00.000Z\"}}}"
+    }
+  },
+  "steps": [
+    {
+      "op": "installSteamBridgeSharedRedists",
+      "input": {
+        "appId": "1000000",
+        "bottleSettings": {
+          "wineCrossoverBottle": "GameLibSteamBridge-1000000"
+        },
+        "opts": null
+      },
+      "result": {
+        "ledger": "{\"version\":1,\"done\":{},\"timedOut\":{\"hkey_local_machine\\\\software\\\\valve\\\\steam\\\\apps\\\\commonredist\\\\directx\\\\jun2010|dxsetup\":\"2026-11-29T12:00:00.000Z\"},\"failures\":{\"hkey_local_machine\\\\software\\\\valve\\\\steam\\\\apps\\\\commonredist\\\\directx\\\\jun2010|dxsetup\":{\"gid\":\"gid-228990\",\"count\":2,\"at\":\"2026-11-29T12:00:00.000Z\"}}}"
+      },
+      "rust": [
+        {
+          "channel": "steaminstall_shared_redist",
+          "args": [
+            {
+              "gameAppId": "1000000",
+              "cacheSteamappsDir": "<HOME>/Library/Application Support/GameLib/steam_store/sharedRedist/steamapps",
+              "optInDepotIds": []
+            }
+          ],
+          "reply": {
+            "status": "ok",
+            "depots": [
+              {
+                "depotId": "228990",
+                "gid": "gid-228990",
+                "kind": "directx",
+                "label": "DirectX Jun2010",
+                "installDirHost": "/cache/steamapps/common/Steamworks Shared",
+                "entries": [
+                  {
+                    "name": "dxsetup",
+                    "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\DirectX\\Jun2010",
+                    "minimumHasRunValue": 1,
+                    "processes": [
+                      {
+                        "process": "%INSTALLDIR%\\_CommonRedist\\DirectX\\Jun2010\\DXSETUP.exe",
+                        "command": "/silent"
+                      }
+                    ],
+                    "requirementOs": null
+                  }
+                ]
+              }
+            ],
+            "failed": [],
+            "skipped": []
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

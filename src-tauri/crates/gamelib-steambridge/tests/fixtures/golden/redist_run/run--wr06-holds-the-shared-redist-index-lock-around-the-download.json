@@ -1,0 +1,77 @@
+{
+  "family": "redist_run",
+  "case": "run--wr06-holds-the-shared-redist-index-lock-around-the-download",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000"
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/cxbottle.conf": "[Bottle]\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "observeWhileIndexLockHeld",
+      "input": {},
+      "result": {
+        "lockHeld": true
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "installSteamBridgeSharedRedists",
+      "input": {
+        "appId": "1000000",
+        "bottleSettings": {
+          "wineCrossoverBottle": "GameLibSteamBridge-1000000"
+        },
+        "opts": null
+      },
+      "result": {
+        "ledger": "{\n  \"version\": 1,\n  \"done\": {},\n  \"timedOut\": {},\n  \"failures\": {},\n  \"rejected\": {},\n  \"markPending\": {},\n  \"settled\": {\n    \"optIn\": [],\n    \"depotIds\": [],\n    \"skipped\": [],\n    \"rejected\": [],\n    \"at\": \"2026-11-29T12:00:00.000Z\"\n  }\n}"
+      },
+      "rust": [
+        {
+          "channel": "steaminstall_shared_redist",
+          "args": [
+            {
+              "gameAppId": "1000000",
+              "cacheSteamappsDir": "<HOME>/Library/Application Support/GameLib/steam_store/sharedRedist/steamapps",
+              "optInDepotIds": []
+            }
+          ],
+          "reply": {
+            "status": "ok",
+            "depots": [],
+            "failed": [],
+            "skipped": []
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/gamelib-shared-redists.json"
+        ],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
