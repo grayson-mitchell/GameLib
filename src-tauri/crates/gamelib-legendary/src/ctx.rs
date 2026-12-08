@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use gamelib_core::login_window::{LoginWindow, NoLoginWindow};
 use gamelib_engine::fetch::FetchRequest;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::move_install::{LaunchMover, MoveSpawner};
@@ -233,6 +234,26 @@ pub struct LegendaryCtx {
     progress: ProgressStates,
     /// The per-game settings the Linux EOS prefix lookup asks: [`NoGameSettings`] until the shell fills it (D-24).
     game_settings: Arc<dyn GameSettingsSource>,
+    /// The shell's login window seam (cookie and storage ops on Epic's origins): [`NoLoginWindow`] until the shell
+    /// installs its own (91.1-09), which makes every window call answer `no-window`.
+    login_window: Arc<dyn LoginWindow>,
+    /// Whether a window was installed (`getLoginWindowSeamOrThrow` throws when none is): a wipe step fails at its start
+    /// when it was not, before any window call.
+    login_window_installed: bool,
+    /// The runtime's own user agent string (`appInfo.userAgentFallback`), from which the plain Chrome user agent a
+    /// login window is given is derived.
+    user_agent_fallback: String,
+}
+
+/// The runtime user agent a context holds until the shell hands the real one in: the platform token of the host and a
+/// Chrome token, no `Electron/x.y.z`.
+fn default_user_agent_fallback(platform: Platform) -> String {
+    let token = match platform {
+        Platform::Mac => "Macintosh; Intel Mac OS X 10_15_7",
+        Platform::Windows => "Windows NT 10.0; Win64; x64",
+        Platform::Linux => "X11; Linux x86_64",
+    };
+    format!("Mozilla/5.0 ({token}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.7444.52 Safari/537.36")
 }
 
 impl LegendaryCtx {
@@ -260,6 +281,9 @@ impl LegendaryCtx {
             mover,
             progress: Arc::new(Mutex::new(HashMap::new())),
             game_settings: Arc::new(NoGameSettings),
+            login_window: Arc::new(NoLoginWindow),
+            login_window_installed: false,
+            user_agent_fallback: default_user_agent_fallback(platform),
         }
     }
 
@@ -291,6 +315,34 @@ impl LegendaryCtx {
     /// Fills the per-game settings seam (the shell, over the 91.1 settings merge; a scripted source in a test).
     pub fn with_game_settings(mut self, settings: Arc<dyn GameSettingsSource>) -> LegendaryCtx {
         self.game_settings = settings;
+        self
+    }
+
+    /// The shell's login window seam (the sign-out wipe).
+    pub fn login_window(&self) -> &dyn LoginWindow {
+        self.login_window.as_ref()
+    }
+
+    /// Whether the shell (or a test) installed a login window.
+    pub fn has_login_window(&self) -> bool {
+        self.login_window_installed
+    }
+
+    /// Fills the login window seam (the shell, over its Rust-owned login windows; a recording window in a test).
+    pub fn with_login_window(mut self, window: Arc<dyn LoginWindow>) -> LegendaryCtx {
+        self.login_window = window;
+        self.login_window_installed = true;
+        self
+    }
+
+    /// The runtime's user agent string.
+    pub fn user_agent_fallback(&self) -> &str {
+        &self.user_agent_fallback
+    }
+
+    /// Hands in the runtime's own user agent string (`appInfo.userAgentFallback`).
+    pub fn with_user_agent_fallback(mut self, user_agent: String) -> LegendaryCtx {
+        self.user_agent_fallback = user_agent;
         self
     }
 

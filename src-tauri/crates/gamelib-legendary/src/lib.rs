@@ -10,6 +10,7 @@
 //! `gamelib-engine` and `gamelib-info`; none of them ever depends on it (`cargo tree -i gamelib-legendary`
 //! lists only the CLI).
 
+pub mod auth;
 pub mod command;
 pub mod ctx;
 pub mod disk;
@@ -67,6 +68,7 @@ pub const CLI_ONLY_OPS: &[&str] = &[
     "legendary_launch_options",
     "legendary_library_init",
     "legendary_list_updateable",
+    "legendary_logout",
     "legendary_move_install",
     "legendary_refresh",
     "legendary_refresh_installed",
@@ -253,6 +255,21 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
                 Ok(names) => Ok(Value::Array(names.into_iter().map(Value::String).collect())),
                 Err(library::UpdateCheckError::Run(e)) => Err(e.text().to_string()),
                 Err(library::UpdateCheckError::Thrown) => Err(format!("{op}:failed")),
+            }
+        }
+        // `LegendaryUser.logout()` (91.1-09, D-10): `auth --delete`, the storage step and the cookie step of the shell's login
+        // window, then the credential cleanup on every path. Arguments `[host]`. Answers `null`. A cookie-step failure answers
+        // the verdict's text (or the window's fixed word), `<op>:credentials-remain` for a failed `auth --delete` that left
+        // `user.json`, `<op>:cancelled` for a shutdown mid-wipe. The wipe runs in a task of its own, so the guard's shutdown
+        // race does not drop it before the credential cleanup ran: it holds its own `legendary-logout` registrant.
+        "legendary_logout" => {
+            let (host,) = decode::<(RunnerHost,)>(op, args)?;
+            let ctx = ctx.clone();
+            let task = tokio::spawn(async move { auth::logout::logout(&ctx, &host).await });
+            match task.await {
+                Ok(Ok(_)) => Ok(Value::Null),
+                Ok(Err(error)) => Err(error.text()),
+                Err(_) => Err(format!("{op}:panic")),
             }
         }
         // `LegendaryGame.install({ path, sdlList, platformToInstall })` up to its result (the TS shortcuts and macOS

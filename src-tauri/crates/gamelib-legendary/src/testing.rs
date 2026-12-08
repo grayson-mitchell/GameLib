@@ -8,6 +8,10 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use gamelib_core::login_window::{
+    CookieRead, LoginCookie, LoginFuture, LoginWindow, LoginWindowError, NavEvent,
+    StorageClearReport, StorageCount,
+};
 use gamelib_core::process::Pipe as CorePipe;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost};
@@ -847,6 +851,263 @@ impl ScriptedGameSettings {
 impl GameSettingsSource for ScriptedGameSettings {
     fn wine_settings(&self, app_name: &str) -> Option<GameWineSettings> {
         locked(&self.entries).get(app_name).cloned()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The recording login window (91.1-09): the Rust twin of the oracle's `createRecordingLoginWindowSeam`
+// ---------------------------------------------------------------------------------------------------------
+
+/// A scripted, call-recording [`LoginWindow`], answering from the `input.seam` of a `golden/logout` case:
+/// `{ open?, reads?, clears?, storage?, close? }` (see `loginWindowRig.ts`). Each call is recorded when it is MADE, in the
+/// shape the TS rig recorded (`{ op, label, domain, nth, answer, ... }`), with names and domains only: a cookie value never
+/// leaves the fake. A scripted rejection answers `Err(LoginWindowError("failed"))`, the seam's fixed word (the JS message
+/// is only recorded). A call the script has no answer for answers `failed` too, as the rig rejected it.
+pub struct RecordingLoginWindow {
+    script: Value,
+    calls: Mutex<Vec<Value>>,
+    reads: Mutex<HashMap<String, usize>>,
+    clears: Mutex<HashMap<String, usize>>,
+    timeline: Mutex<Option<Arc<Mutex<Vec<String>>>>>,
+    hang: Mutex<Option<Arc<tokio::sync::Notify>>>,
+}
+
+fn rejection_of(scripted: &Value) -> Option<String> {
+    scripted
+        .get("rejects")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+}
+
+/// The n-th answer of a sequence (a list, or one value), the last one repeating.
+fn nth_of(scripted: Option<&Value>, nth: usize) -> Option<Value> {
+    match scripted? {
+        Value::Array(list) if list.is_empty() => None,
+        Value::Array(list) => Some(list[nth.min(list.len()) - 1].clone()),
+        one => Some(one.clone()),
+    }
+}
+
+impl RecordingLoginWindow {
+    pub fn from_script(script: &Value) -> RecordingLoginWindow {
+        RecordingLoginWindow {
+            script: script.clone(),
+            calls: Mutex::new(Vec::new()),
+            reads: Mutex::new(HashMap::new()),
+            clears: Mutex::new(HashMap::new()),
+            timeline: Mutex::new(None),
+            hang: Mutex::new(None),
+        }
+    }
+
+    /// Also notes each call (`seam.<op>` and the host of a cookie op) on a timeline shared with another recorder, so the order
+    /// of window and runner calls can be compared.
+    pub fn with_timeline(self, timeline: Arc<Mutex<Vec<String>>>) -> RecordingLoginWindow {
+        *locked(&self.timeline) = Some(timeline);
+        self
+    }
+
+    /// Makes every `cookies_for_domain` call record itself, tell `reached` and then never answer.
+    pub fn hanging_on_reads(self, reached: Arc<tokio::sync::Notify>) -> RecordingLoginWindow {
+        *locked(&self.hang) = Some(reached);
+        self
+    }
+
+    /// Every call so far, in order.
+    pub fn calls(&self) -> Vec<Value> {
+        locked(&self.calls).clone()
+    }
+
+    fn note(&self, call: Value, trace: String) {
+        locked(&self.calls).push(call);
+        if let Some(timeline) = locked(&self.timeline).as_ref() {
+            locked(timeline).push(trace);
+        }
+    }
+
+    /// Records `call` with `answer` and settles with `ok`, or with the fixed word when the script rejects or is silent.
+    fn settle<T: Send + 'static>(
+        &self,
+        mut call: Value,
+        trace: String,
+        scripted: Option<Value>,
+        what: &str,
+        present: impl FnOnce(&Value) -> Option<(Value, T)>,
+    ) -> LoginFuture<T> {
+        let outcome: Result<T, LoginWindowError> = match scripted {
+            None => {
+                call["answer"] = json!({ "rejects": format!("unscripted seam call: {what}") });
+                Err(LoginWindowError("failed"))
+            }
+            Some(value) => match rejection_of(&value) {
+                Some(message) => {
+                    call["answer"] = json!({ "rejects": message });
+                    Err(LoginWindowError("failed"))
+                }
+                None => match present(&value) {
+                    Some((answer, ok)) => {
+                        call["answer"] = answer;
+                        Ok(ok)
+                    }
+                    None => {
+                        call["answer"] = json!({ "rejects": format!("malformed script: {what}") });
+                        Err(LoginWindowError("failed"))
+                    }
+                },
+            },
+        };
+        self.note(call, trace);
+        Box::pin(async move { outcome })
+    }
+}
+
+fn storage_count(value: &Value) -> Option<StorageCount> {
+    match value {
+        Value::String(text) if text == "unsupported" => Some(StorageCount::Unsupported),
+        other => other.as_u64().map(StorageCount::Count),
+    }
+}
+
+impl LoginWindow for RecordingLoginWindow {
+    fn open(&self, url: String, visible: bool, user_agent: String) -> LoginFuture<String> {
+        self.settle(
+            json!({ "op": "open", "url": url, "visible": visible, "userAgent": user_agent }),
+            "seam.open".to_string(),
+            self.script.get("open").cloned(),
+            "open",
+            |value| {
+                value
+                    .as_str()
+                    .map(|label| (json!(label), label.to_string()))
+            },
+        )
+    }
+
+    fn cookies(
+        &self,
+        label: String,
+        _host: String,
+        _names: Vec<String>,
+    ) -> LoginFuture<CookieRead> {
+        self.settle(
+            json!({ "op": "cookies", "label": label }),
+            "seam.cookies".to_string(),
+            None,
+            "cookies",
+            |_| None,
+        )
+    }
+
+    fn cookies_for_domain(
+        &self,
+        label: String,
+        domain: String,
+        names: Vec<String>,
+    ) -> LoginFuture<CookieRead> {
+        let nth = {
+            let mut reads = locked(&self.reads);
+            let count = reads.entry(domain.clone()).or_insert(0);
+            *count += 1;
+            *count
+        };
+        let scripted = nth_of(self.script["reads"].get(&domain), nth);
+        let call = json!({
+            "op": "cookiesForDomain", "label": label, "domain": domain, "names": names, "nth": nth
+        });
+        let host = domain.clone();
+        let future = self.settle(
+            call,
+            format!("seam.cookiesForDomain {domain}"),
+            scripted,
+            &format!("cookiesForDomain {domain} #{nth}"),
+            move |value| {
+                let total = value["total"].as_u64()?;
+                let matched = value["matched"].as_u64()?;
+                let cookies: Vec<LoginCookie> = (1..=matched)
+                    .map(|index| LoginCookie {
+                        name: format!("oracle-cookie-{index}"),
+                        domain: Some(format!(".{host}")),
+                        value: "oracle-fake-cookie-value".to_string(),
+                    })
+                    .collect();
+                let listed: Vec<Value> = cookies
+                    .iter()
+                    .map(|c| json!({ "name": c.name, "domain": c.domain }))
+                    .collect();
+                Some((
+                    json!({ "total": total, "matched": listed }),
+                    CookieRead {
+                        total,
+                        matched: cookies,
+                    },
+                ))
+            },
+        );
+        match locked(&self.hang).clone() {
+            Some(reached) => {
+                reached.notify_one();
+                Box::pin(std::future::pending())
+            }
+            None => future,
+        }
+    }
+
+    fn take_events(&self, label: String) -> LoginFuture<Vec<NavEvent>> {
+        self.settle(
+            json!({ "op": "takeEvents", "label": label }),
+            "seam.takeEvents".to_string(),
+            None,
+            "takeEvents",
+            |_| None,
+        )
+    }
+
+    fn close(&self, label: String) -> LoginFuture<bool> {
+        self.settle(
+            json!({ "op": "close", "label": label }),
+            "seam.close".to_string(),
+            self.script.get("close").cloned(),
+            "close",
+            |value| value.as_bool().map(|b| (json!(b), b)),
+        )
+    }
+
+    fn clear_cookies(&self, label: String, domain: String) -> LoginFuture<u64> {
+        let nth = {
+            let mut clears = locked(&self.clears);
+            let count = clears.entry(domain.clone()).or_insert(0);
+            *count += 1;
+            *count
+        };
+        let scripted = nth_of(self.script["clears"].get(&domain), nth);
+        self.settle(
+            json!({ "op": "clearCookies", "label": label, "domain": domain, "nth": nth }),
+            format!("seam.clearCookies {domain}"),
+            scripted,
+            &format!("clearCookies {domain} #{nth}"),
+            |value| value.as_u64().map(|n| (json!(n), n)),
+        )
+    }
+
+    fn clear_storage(&self, origin: String, user_agent: String) -> LoginFuture<StorageClearReport> {
+        self.settle(
+            json!({ "op": "clearStorage", "originUrl": origin, "userAgent": user_agent }),
+            "seam.clearStorage".to_string(),
+            self.script.get("storage").cloned(),
+            "clearStorage",
+            |value| {
+                Some((
+                    value.clone(),
+                    StorageClearReport {
+                        local_storage: storage_count(&value["localStorage"])?,
+                        session_storage: storage_count(&value["sessionStorage"])?,
+                        indexed_db: storage_count(&value["indexedDB"])?,
+                        caches: storage_count(&value["caches"])?,
+                        service_workers: storage_count(&value["serviceWorkers"])?,
+                    },
+                ))
+            },
+        )
     }
 }
 

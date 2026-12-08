@@ -37,6 +37,9 @@ indexmap = "2"
 # unifies features across the build graph (gamelib-humble and gamelib-shortcuts turn on `unicode-gencat`), so a
 # stray `\d` can still compile. The patterns are guarded by the source scan in `src/parse/progress.rs`. The
 # version the lockfile already holds.
+# The shutdown token the sign-out wipe races its window calls against (`Shutdown::token()` is this type). Already
+# locked: gamelib-core and gamelib-engine depend on the same version.
+tokio-util = "0.7"
 regex = { version = "1", default-features = false, features = ["std", "perf"] }
 
 [features]
@@ -58,8 +61,6 @@ gamelib-testutil = { path = "../gamelib-testutil" }
 gamelib-knownfix = { path = "../gamelib-knownfix" }
 gamelib-wine = { path = "../gamelib-wine" }
 tempfile = "3"
-# The stub tests' fake status page implements the engine's `Fetch` seam, whose download takes a cancel token.
-tokio-util = "0.7"
 
 [lints.clippy]
 dbg_macro = "deny"
