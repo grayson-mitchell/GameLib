@@ -1,0 +1,27 @@
+{
+  "case": "wine-flags--linux--proton-disable-umu-false-is-supported",
+  "platform": "linux",
+  "input": {
+    "wineVersion": {
+      "bin": "/opt/oracle/proton/proton",
+      "name": "oracle proton",
+      "type": "proton"
+    },
+    "disableUMU": false,
+    "wrapper": "",
+    "umuOnPath": true,
+    "defaultUmuExists": false
+  },
+  "flags": {
+    "--no-wine": true,
+    "--wrapper": "\"<UMU_BIN>/umu-run\""
+  },
+  "flagsArray": [
+    "--no-wine",
+    "--wrapper",
+    "\"<UMU_BIN>/umu-run\""
+  ],
+  "umuPath": "<UMU_BIN>/umu-run",
+  "umuSupported": true,
+  "umuSupportedNoCheck": true
+}

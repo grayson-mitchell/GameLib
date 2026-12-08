@@ -24,7 +24,8 @@ import {
   syncManifest,
   syncSeeds,
   writeOrCheckSeed,
-  writeOrCompareGolden
+  writeOrCompareGolden,
+  type Transcript
 } from 'backend/testUtils/legendaryOracle/harness'
 import {
   attribute,
@@ -39,7 +40,7 @@ import type { RunnerScriptStep } from 'backend/testUtils/legendaryOracle/scripte
 
 const SLICE = 'library_runner'
 /** The count of cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */
-const RUNNER_FLOOR = 34
+const RUNNER_FLOOR = 35
 
 type Json = Record<string, unknown>
 type Seed = Record<string, string>
@@ -190,6 +191,31 @@ function infoJson(transcript: string): unknown {
   return JSON.parse(stdout)
 }
 
+/**
+ * An `info --json` answer for a title that has launch options, labelled synthetic (D-04): every committed
+ * real `info` transcript with a manifest has `launch_options: []` (the one real answer with options, ARK,
+ * carries no manifest, so `getInstallInfo` would retry it). This is the real Iris answer with the real ARK
+ * `launch_options` laid into it, delivered as the answer for `OracleNormal`.
+ */
+function infoWithLaunchOptions(caseId: string): Transcript {
+  const answer = infoJson('info-json-Iris') as {
+    game: { launch_options: unknown }
+  }
+  const options = (
+    infoJson('info-json-aafc587fbf654758802c8e41e4fb3255') as {
+      game: { launch_options: unknown }
+    }
+  ).game.launch_options
+  answer.game.launch_options = options
+  const text = `${JSON.stringify(answer)}\n`
+  return {
+    caseId,
+    chunks: [{ pipe: 'stdout', delayMs: 0, text }],
+    meta: { source: 'synthetic', exit: { code: 0, signal: null } },
+    text
+  }
+}
+
 const list = (transcript: string): RunnerScriptStep => ({
   argv: ['list', '--third-party'],
   transcript
@@ -197,7 +223,7 @@ const list = (transcript: string): RunnerScriptStep => ({
 const info = (
   app: string,
   platform: string,
-  transcript: string,
+  transcript: RunnerScriptStep['transcript'],
   extra: Partial<RunnerScriptStep> = {}
 ): RunnerScriptStep => ({
   argv: ['info', app, '--json', '--platform', platform],
@@ -265,6 +291,31 @@ const installInfoCase = (
     })
     // The retry case pins how many `info` runs one call makes (the initial one and three retries).
     return { infoRunnerCalls: rig.runner?.calls.length ?? 0 }
+  }
+})
+
+const launchOptionsCase = (
+  branch: string,
+  app: string,
+  platform: 'Windows' | 'Mac',
+  options: RunnerCase['options']
+): RunnerCase => ({
+  id: `library_runner--getlaunchoptions--${branch}`,
+  fn: 'getLaunchOptions',
+  seed: 'account',
+  options,
+  run: async (rig) => {
+    await rig.boot()
+    await withScript(rig, async () => {
+      await rig.call(`getLaunchOptions(${JSON.stringify(app)})`, () =>
+        rig.manager.getLaunchOptions(app)
+      )
+    })
+    return {
+      synthetic: true,
+      installPlatform: platform,
+      infoRunnerCalls: rig.runner?.calls.length ?? 0
+    }
   }
 })
 
@@ -452,6 +503,19 @@ const CASES: readonly RunnerCase[] = [
   ),
 
   // --- listUpdateableGames ----------------------------------------------------------------
+  // --- getLaunchOptions -------------------------------------------------------------------
+  // A title with no cached install info runs `legendary info <app> --json` and answers from that reply.
+  launchOptionsCase('uncached-runs-info', 'OracleNormal', 'Mac', {
+    script: [
+      info(
+        'OracleNormal',
+        'Mac',
+        infoWithLaunchOptions('info-with-launch-options')
+      )
+    ],
+    epicOffline: false
+  }),
+
   updatesCase('not-logged-in-is-empty', 'logged-out', { script: [] }),
   updatesCase('app-offline-is-empty', 'updates-available', {
     script: [],

@@ -1,0 +1,27 @@
+{
+  "case": "wine-flags--linux--proton-disable-umu-with-wrapper",
+  "platform": "linux",
+  "input": {
+    "wineVersion": {
+      "bin": "/opt/oracle/proton/proton",
+      "name": "oracle proton",
+      "type": "proton"
+    },
+    "disableUMU": true,
+    "wrapper": "gamemoderun",
+    "umuOnPath": false,
+    "defaultUmuExists": true
+  },
+  "flags": {
+    "--no-wine": true,
+    "--wrapper": "gamemoderun \"/opt/oracle/proton/proton\" waitforexitandrun"
+  },
+  "flagsArray": [
+    "--no-wine",
+    "--wrapper",
+    "gamemoderun \"/opt/oracle/proton/proton\" waitforexitandrun"
+  ],
+  "umuPath": "<TOOLS>/runtimes/umu/umu_run.py",
+  "umuSupported": false,
+  "umuSupportedNoCheck": false
+}

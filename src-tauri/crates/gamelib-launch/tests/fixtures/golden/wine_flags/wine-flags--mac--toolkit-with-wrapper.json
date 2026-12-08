@@ -1,0 +1,28 @@
+{
+  "case": "wine-flags--mac--toolkit-with-wrapper",
+  "platform": "mac",
+  "input": {
+    "wineVersion": {
+      "bin": "/opt/oracle/toolkit/bin/wine64",
+      "name": "oracle toolkit",
+      "type": "toolkit"
+    },
+    "disableUMU": null,
+    "wrapper": "gamemoderun",
+    "umuOnPath": false,
+    "defaultUmuExists": false
+  },
+  "flags": {
+    "--wine": "/opt/oracle/toolkit/bin/wine64",
+    "--wrapper": "gamemoderun"
+  },
+  "flagsArray": [
+    "--wine",
+    "/opt/oracle/toolkit/bin/wine64",
+    "--wrapper",
+    "gamemoderun"
+  ],
+  "umuPath": "<TOOLS>/runtimes/umu/umu_run.py",
+  "umuSupported": false,
+  "umuSupportedNoCheck": false
+}

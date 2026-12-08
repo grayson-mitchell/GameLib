@@ -1,0 +1,20 @@
+{
+  "case": "wine-flags--linux--unknown-type",
+  "platform": "linux",
+  "input": {
+    "wineVersion": {
+      "bin": "/opt/oracle/wine/bin/wine",
+      "name": "oracle oracle-unknown",
+      "type": "oracle-unknown"
+    },
+    "disableUMU": null,
+    "wrapper": "gamemoderun",
+    "umuOnPath": true,
+    "defaultUmuExists": false
+  },
+  "flags": {},
+  "flagsArray": [],
+  "umuPath": "<UMU_BIN>/umu-run",
+  "umuSupported": false,
+  "umuSupportedNoCheck": false
+}

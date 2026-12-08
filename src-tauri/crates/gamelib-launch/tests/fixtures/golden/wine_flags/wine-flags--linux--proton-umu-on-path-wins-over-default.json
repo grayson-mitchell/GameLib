@@ -1,0 +1,27 @@
+{
+  "case": "wine-flags--linux--proton-umu-on-path-wins-over-default",
+  "platform": "linux",
+  "input": {
+    "wineVersion": {
+      "bin": "/opt/oracle/proton/proton",
+      "name": "oracle proton",
+      "type": "proton"
+    },
+    "disableUMU": null,
+    "wrapper": "",
+    "umuOnPath": true,
+    "defaultUmuExists": true
+  },
+  "flags": {
+    "--no-wine": true,
+    "--wrapper": "\"<UMU_BIN>/umu-run\""
+  },
+  "flagsArray": [
+    "--no-wine",
+    "--wrapper",
+    "\"<UMU_BIN>/umu-run\""
+  ],
+  "umuPath": "<UMU_BIN>/umu-run",
+  "umuSupported": true,
+  "umuSupportedNoCheck": true
+}

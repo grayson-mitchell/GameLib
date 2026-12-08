@@ -1,0 +1,253 @@
+{
+  "case": "library_runner--getlaunchoptions--uncached-runs-info",
+  "fn": "getLaunchOptions",
+  "seed": "account",
+  "calls": [
+    {
+      "call": "getLaunchOptions(\"OracleNormal\")",
+      "result": [
+        {
+          "name": "Launch ARK (DirectX 10, Low-End Graphics)",
+          "parameters": "-sm4 -nomansky"
+        },
+        {
+          "name": "Launch ARK (Extremely Low Memory)",
+          "parameters": "-lowmemory -sm4 -nomansky"
+        },
+        {
+          "name": "Launch ARK (No Sky Effects)",
+          "parameters": "-nomansky"
+        },
+        {
+          "name": "Launch ARK (Reset Active Total Conversion)",
+          "parameters": "-nobattleye -TotalConversionMod=0"
+        },
+        {
+          "name": "Launch ARK with NVIDIA Ansel",
+          "parameters": "-allowansel"
+        },
+        {
+          "name": "Play ARK: No BattlEye AntiCheat, Unofficial Servers Only",
+          "parameters": "-nobattleye"
+        },
+        {
+          "name": "Reset Game Resolution",
+          "parameters": "-nobattleye -resetres"
+        },
+        {
+          "name": "Uninstall BattlEye",
+          "parameters": "4"
+        }
+      ]
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "info",
+        "OracleNormal",
+        "--json",
+        "--platform",
+        "Mac"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "OracleNormal",
+      "logMessagePrefix": null,
+      "logWriters": [],
+      "observes": false
+    }
+  ],
+  "rustInvocations": [
+    [
+      "launch_epic_service_offline",
+      [
+        null
+      ]
+    ]
+  ],
+  "storeWrites": [
+    {
+      "store": "install",
+      "key": "OracleNormal",
+      "value": {
+        "game": {
+          "app_name": "Iris",
+          "title": "Phoenix Point",
+          "version": "1.30.75137M",
+          "platform_versions": {
+            "Mac": "1.30.75137M",
+            "Windows": "1.30.75137"
+          },
+          "grant_date": "2020-01-23T00:06:31.423Z",
+          "cloud_saves_supported": true,
+          "cloud_save_folder": "{appdata}/../locallow/Snapshot Games Inc/Phoenix Point/EGS/{EpicID}/",
+          "cloud_save_folder_mac": "{UserLibrary}/Application Support/com.snapshotgames.phoenixpoint/EGS/{EpicID}/",
+          "is_dlc": false,
+          "external_activation": null,
+          "launch_options": [
+            {
+              "name": "Launch ARK (DirectX 10, Low-End Graphics)",
+              "parameters": "-sm4 -nomansky"
+            },
+            {
+              "name": "Launch ARK (Extremely Low Memory)",
+              "parameters": "-lowmemory -sm4 -nomansky"
+            },
+            {
+              "name": "Launch ARK (No Sky Effects)",
+              "parameters": "-nomansky"
+            },
+            {
+              "name": "Launch ARK (Reset Active Total Conversion)",
+              "parameters": "-nobattleye -TotalConversionMod=0"
+            },
+            {
+              "name": "Launch ARK with NVIDIA Ansel",
+              "parameters": "-allowansel"
+            },
+            {
+              "name": "Play ARK: No BattlEye AntiCheat, Unofficial Servers Only",
+              "parameters": "-nobattleye"
+            },
+            {
+              "name": "Reset Game Resolution",
+              "parameters": "-nobattleye -resetres"
+            },
+            {
+              "name": "Uninstall BattlEye",
+              "parameters": "4"
+            }
+          ],
+          "command_line": null,
+          "owned_dlc": [
+            {
+              "app_name": null,
+              "title": "Season Pass Audience",
+              "installable": [],
+              "id": "a15d2cdd6ce9417fb0a138787d0d1c0f"
+            }
+          ]
+        },
+        "install": null,
+        "manifest": {
+          "size": 2696699,
+          "type": "binary",
+          "version": 17,
+          "feature_level": 17,
+          "compressed": true,
+          "encrypted": false,
+          "app_name": "Iris",
+          "launch_exe": "PhoenixPointOSX.app/Contents/MacOS/Phoenix Point",
+          "launch_command": "",
+          "build_version": "1.30.75137M",
+          "build_id": "hCqOk6M6HxS-z5_a_WgC9gkj2Ms",
+          "prerequisites": null,
+          "uninstaller": null,
+          "install_tags": [
+            ""
+          ],
+          "num_files": 5618,
+          "num_chunks": 37093,
+          "disk_size": 40326376433,
+          "download_size": 24429239883,
+          "tag_disk_size": [],
+          "tag_download_size": [],
+          "is_preloaded": false
+        }
+      }
+    }
+  ],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Getting more details with 'legendary info'"
+    }
+  ],
+  "state": {
+    "library": [
+      [
+        "OracleNormal",
+        {
+          "app_name": "OracleNormal",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Oracle Normal is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/oracle-normal"
+          },
+          "folder_name": "OracleNormal",
+          "install": {
+            "executable": "OracleNormal.app",
+            "install_path": "/Applications/Oracle Games/Oracle Normal",
+            "install_size": "117.74 MiB",
+            "is_dlc": false,
+            "version": "1.0.0",
+            "platform": "Mac"
+          },
+          "is_installed": true,
+          "namespace": "oracle-namespace",
+          "is_mac_native": true,
+          "save_folder": "",
+          "save_path": null,
+          "title": "Oracle Normal",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/oracle-normal"
+        }
+      ]
+    ],
+    "installedGames": [
+      [
+        "OracleNormal",
+        {
+          "app_name": "OracleNormal",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "OracleNormal-egl-guid",
+          "executable": "OracleNormal.app",
+          "install_path": "/Applications/Oracle Games/Oracle Normal",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Mac",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Oracle Normal",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    "allGames": [
+      "OracleManaged",
+      "OracleMod",
+      "OracleNormal",
+      "OracleSecond",
+      "UeNamespace"
+    ]
+  },
+  "synthetic": true,
+  "installPlatform": "Mac",
+  "infoRunnerCalls": 1
+}

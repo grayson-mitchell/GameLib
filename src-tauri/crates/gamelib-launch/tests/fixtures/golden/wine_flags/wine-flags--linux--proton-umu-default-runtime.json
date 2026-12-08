@@ -1,0 +1,27 @@
+{
+  "case": "wine-flags--linux--proton-umu-default-runtime",
+  "platform": "linux",
+  "input": {
+    "wineVersion": {
+      "bin": "/opt/oracle/proton/proton",
+      "name": "oracle proton",
+      "type": "proton"
+    },
+    "disableUMU": null,
+    "wrapper": "",
+    "umuOnPath": false,
+    "defaultUmuExists": true
+  },
+  "flags": {
+    "--no-wine": true,
+    "--wrapper": "\"<TOOLS>/runtimes/umu/umu_run.py\""
+  },
+  "flagsArray": [
+    "--no-wine",
+    "--wrapper",
+    "\"<TOOLS>/runtimes/umu/umu_run.py\""
+  ],
+  "umuPath": "<TOOLS>/runtimes/umu/umu_run.py",
+  "umuSupported": true,
+  "umuSupportedNoCheck": true
+}

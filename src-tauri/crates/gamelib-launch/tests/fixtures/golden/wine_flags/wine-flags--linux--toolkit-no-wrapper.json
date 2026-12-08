@@ -1,0 +1,25 @@
+{
+  "case": "wine-flags--linux--toolkit-no-wrapper",
+  "platform": "linux",
+  "input": {
+    "wineVersion": {
+      "bin": "/opt/oracle/toolkit/bin/wine64",
+      "name": "oracle toolkit",
+      "type": "toolkit"
+    },
+    "disableUMU": null,
+    "wrapper": "",
+    "umuOnPath": false,
+    "defaultUmuExists": false
+  },
+  "flags": {
+    "--wine": "/opt/oracle/toolkit/bin/wine64"
+  },
+  "flagsArray": [
+    "--wine",
+    "/opt/oracle/toolkit/bin/wine64"
+  ],
+  "umuPath": "<TOOLS>/runtimes/umu/umu_run.py",
+  "umuSupported": false,
+  "umuSupportedNoCheck": false
+}

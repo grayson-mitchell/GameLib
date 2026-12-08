@@ -38,7 +38,7 @@ import type { GameSettings, WineInstallation } from 'common/types'
 
 const SLICE = 'wine_flags'
 /** The count of cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */
-const CASE_FLOOR = 1
+const CASE_FLOOR = 28
 
 /** The fixtures root of the gamelib-launch crate: the harness defaults to the legendary crate's. */
 const REPO_ROOT = join(__dirname, '..', '..', '..', '..')
@@ -71,9 +71,14 @@ interface FlagsCase {
   defaultUmuExists?: boolean
 }
 
+const WINE_BIN = '/opt/oracle/wine/bin/wine'
 const PROTON_BIN = '/opt/oracle/proton/proton'
+const TOOLKIT_BIN = '/opt/oracle/toolkit/bin/wine64'
+const CROSSOVER_BIN = '/opt/oracle/crossover/bin/wine'
+const WRAPPER = 'gamemoderun'
 
 const CASES: FlagsCase[] = [
+  // --- linux: proton, with and without umu ---------------------------------------------------
   {
     id: 'wine-flags--linux--proton-umu-on-path',
     platform: 'linux',
@@ -81,6 +86,213 @@ const CASES: FlagsCase[] = [
     wineBin: PROTON_BIN,
     wrapper: '',
     umuOnPath: true
+  },
+  {
+    id: 'wine-flags--linux--proton-umu-on-path-with-wrapper',
+    platform: 'linux',
+    wineType: 'proton',
+    wineBin: PROTON_BIN,
+    wrapper: WRAPPER,
+    umuOnPath: true
+  },
+  {
+    id: 'wine-flags--linux--proton-umu-default-runtime',
+    platform: 'linux',
+    wineType: 'proton',
+    wineBin: PROTON_BIN,
+    wrapper: '',
+    defaultUmuExists: true
+  },
+  {
+    id: 'wine-flags--linux--proton-umu-default-runtime-with-wrapper',
+    platform: 'linux',
+    wineType: 'proton',
+    wineBin: PROTON_BIN,
+    wrapper: WRAPPER,
+    defaultUmuExists: true
+  },
+  {
+    id: 'wine-flags--linux--proton-umu-on-path-wins-over-default',
+    platform: 'linux',
+    wineType: 'proton',
+    wineBin: PROTON_BIN,
+    wrapper: '',
+    umuOnPath: true,
+    defaultUmuExists: true
+  },
+  {
+    id: 'wine-flags--linux--proton-umu-missing',
+    platform: 'linux',
+    wineType: 'proton',
+    wineBin: PROTON_BIN,
+    wrapper: ''
+  },
+  {
+    id: 'wine-flags--linux--proton-umu-missing-with-wrapper',
+    platform: 'linux',
+    wineType: 'proton',
+    wineBin: PROTON_BIN,
+    wrapper: WRAPPER
+  },
+  {
+    id: 'wine-flags--linux--proton-disable-umu',
+    platform: 'linux',
+    wineType: 'proton',
+    wineBin: PROTON_BIN,
+    wrapper: '',
+    disableUMU: true,
+    umuOnPath: true
+  },
+  {
+    id: 'wine-flags--linux--proton-disable-umu-with-wrapper',
+    platform: 'linux',
+    wineType: 'proton',
+    wineBin: PROTON_BIN,
+    wrapper: WRAPPER,
+    disableUMU: true,
+    defaultUmuExists: true
+  },
+  {
+    id: 'wine-flags--linux--proton-disable-umu-false-is-supported',
+    platform: 'linux',
+    wineType: 'proton',
+    wineBin: PROTON_BIN,
+    wrapper: '',
+    disableUMU: false,
+    umuOnPath: true
+  },
+  // --- linux: the other wine types -----------------------------------------------------------
+  {
+    id: 'wine-flags--linux--wine-no-wrapper',
+    platform: 'linux',
+    wineType: 'wine',
+    wineBin: WINE_BIN,
+    wrapper: ''
+  },
+  {
+    id: 'wine-flags--linux--wine-with-wrapper',
+    platform: 'linux',
+    wineType: 'wine',
+    wineBin: WINE_BIN,
+    wrapper: WRAPPER
+  },
+  {
+    id: 'wine-flags--linux--wine-quoted-bin',
+    platform: 'linux',
+    wineType: 'wine',
+    wineBin: `'${WINE_BIN}'`,
+    wrapper: ''
+  },
+  {
+    id: 'wine-flags--linux--proton-quoted-bin-umu-missing',
+    platform: 'linux',
+    wineType: 'proton',
+    wineBin: `'${PROTON_BIN}'`,
+    wrapper: WRAPPER
+  },
+  {
+    id: 'wine-flags--linux--toolkit-no-wrapper',
+    platform: 'linux',
+    wineType: 'toolkit',
+    wineBin: TOOLKIT_BIN,
+    wrapper: ''
+  },
+  {
+    id: 'wine-flags--linux--crossover-with-wrapper',
+    platform: 'linux',
+    wineType: 'crossover',
+    wineBin: CROSSOVER_BIN,
+    wrapper: WRAPPER
+  },
+  {
+    id: 'wine-flags--linux--unknown-type',
+    platform: 'linux',
+    wineType: 'oracle-unknown',
+    wineBin: WINE_BIN,
+    wrapper: WRAPPER,
+    umuOnPath: true
+  },
+  // --- mac -----------------------------------------------------------------------------------
+  {
+    id: 'wine-flags--mac--wine-no-wrapper',
+    platform: 'mac',
+    wineType: 'wine',
+    wineBin: WINE_BIN,
+    wrapper: ''
+  },
+  {
+    id: 'wine-flags--mac--wine-with-wrapper',
+    platform: 'mac',
+    wineType: 'wine',
+    wineBin: WINE_BIN,
+    wrapper: WRAPPER
+  },
+  {
+    id: 'wine-flags--mac--toolkit-with-wrapper',
+    platform: 'mac',
+    wineType: 'toolkit',
+    wineBin: TOOLKIT_BIN,
+    wrapper: WRAPPER
+  },
+  {
+    id: 'wine-flags--mac--crossover-no-wrapper',
+    platform: 'mac',
+    wineType: 'crossover',
+    wineBin: CROSSOVER_BIN,
+    wrapper: ''
+  },
+  {
+    id: 'wine-flags--mac--crossover-with-wrapper',
+    platform: 'mac',
+    wineType: 'crossover',
+    wineBin: CROSSOVER_BIN,
+    wrapper: WRAPPER
+  },
+  {
+    id: 'wine-flags--mac--proton-is-not-umu-supported',
+    platform: 'mac',
+    wineType: 'proton',
+    wineBin: PROTON_BIN,
+    wrapper: WRAPPER,
+    umuOnPath: true,
+    defaultUmuExists: true
+  },
+  {
+    id: 'wine-flags--mac--unknown-type',
+    platform: 'mac',
+    wineType: 'oracle-unknown',
+    wineBin: WINE_BIN,
+    wrapper: ''
+  },
+  // --- windows -------------------------------------------------------------------------------
+  {
+    id: 'wine-flags--windows--wine-with-wrapper',
+    platform: 'windows',
+    wineType: 'wine',
+    wineBin: WINE_BIN,
+    wrapper: WRAPPER
+  },
+  {
+    id: 'wine-flags--windows--proton-is-not-umu-supported',
+    platform: 'windows',
+    wineType: 'proton',
+    wineBin: PROTON_BIN,
+    wrapper: '',
+    defaultUmuExists: true
+  },
+  {
+    id: 'wine-flags--windows--crossover-no-wrapper',
+    platform: 'windows',
+    wineType: 'crossover',
+    wineBin: CROSSOVER_BIN,
+    wrapper: ''
+  },
+  {
+    id: 'wine-flags--windows--unknown-type',
+    platform: 'windows',
+    wineType: 'oracle-unknown',
+    wineBin: WINE_BIN,
+    wrapper: ''
   }
 ]
 

@@ -1,0 +1,25 @@
+{
+  "case": "wine-flags--windows--crossover-no-wrapper",
+  "platform": "windows",
+  "input": {
+    "wineVersion": {
+      "bin": "/opt/oracle/crossover/bin/wine",
+      "name": "oracle crossover",
+      "type": "crossover"
+    },
+    "disableUMU": null,
+    "wrapper": "",
+    "umuOnPath": false,
+    "defaultUmuExists": false
+  },
+  "flags": {
+    "--wine": "/opt/oracle/crossover/bin/wine"
+  },
+  "flagsArray": [
+    "--wine",
+    "/opt/oracle/crossover/bin/wine"
+  ],
+  "umuPath": "<TOOLS>/runtimes/umu/umu_run.py",
+  "umuSupported": false,
+  "umuSupportedNoCheck": false
+}
