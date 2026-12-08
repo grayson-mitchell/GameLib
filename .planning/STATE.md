@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.1"
 current_phase_name: Shared-redistributable runner and per-game bridge bottle removal in Rust
 status: executing
-stopped_at: Completed 95.1-04-PLAN.md
-last_updated: "2026-12-08T20:23:20.302Z"
+stopped_at: Completed 95.1-10-PLAN.md
+last_updated: "2026-12-08T20:32:21.589Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.1 execution started
-state_head: 2dead5f309d4e7a60afc04a6d325f4851227030b
+state_head: 1b540d17cf41eeb3d2d21f4d9d903532c12ede15
 progress:
   total_phases: 33
   completed_phases: 24
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 95.1 (Shared-redistributable runner and per-game bridge bottle removal in Rust) — EXECUTING
-Plan: 4 of 21
+Plan: 5 of 21
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 95.1 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
@@ -759,6 +759,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.1 P01 | 40min | 2 tasks | 14 files |
 | Phase 95.1 P03 | 40min | 2 tasks | 12 files |
 | Phase 95.1 P04 | 45min | 3 tasks | 7 files |
+| Phase 95.1 P10 | 30min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -1828,6 +1829,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.1]: 95.1-01: redist rig reads each wine call's bound from the TS-armed timer through a passthrough setTimeout spy, never typed
 - [Phase 95.1]: 95.1-03: WineHost.bound (serde skip, default None) is the one bound for a wine step; WineCommandResult carries timed_out/cancelled; RedistCtx has its own slot, BridgeCtx untouched
 - [Phase 95.1]: 95.1-04: redist lock keys are lexical, both lock fns refuse a reverse or re-entered order; manifest-shaped installscript problems are failed (unsafe path stays skipped); an abort answers status aborted
+- [Phase 95.1]: [95.1-10] The survivor reap and the WR-09 guard re-check run for every non-link bottle removal in the shared core, not only when a wineserver was stopped or cxbottle ran
 
 ### Pending Todos
 
@@ -2280,8 +2282,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T20:23:07.981Z
-Stopped at: Completed 95.1-04-PLAN.md
+Last session: 2026-12-08T20:32:04.284Z
+Stopped at: Completed 95.1-10-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
