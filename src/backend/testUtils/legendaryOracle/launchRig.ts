@@ -67,7 +67,7 @@ type Json = Record<string, unknown>
 export const LAUNCH_APP = 'OracleLaunch'
 
 /** What `launcher.prepareLaunch` answers. */
-export interface PrepareAnswer {
+interface PrepareAnswer {
   success: boolean
   failureReason?: string
   mangoHudCommand?: string[]
@@ -77,7 +77,7 @@ export interface PrepareAnswer {
 }
 
 /** What `launcher.prepareWineLaunch` answers. */
-export interface PrepareWineAnswer {
+interface PrepareWineAnswer {
   success: boolean
   failureReason?: string
   envVars?: Record<string, string>
@@ -85,7 +85,7 @@ export interface PrepareWineAnswer {
 }
 
 /** The answers of the launcher's steps; a step not given answers the quiet default. */
-export interface LauncherScript {
+interface LauncherScript {
   prepareLaunch?: PrepareAnswer
   prepareWineLaunch?: PrepareWineAnswer
   setupWrapperEnvVars?: Record<string, string>
@@ -97,10 +97,10 @@ export interface LauncherScript {
 }
 
 /** What the known-fix launch-overrides channel answers: a value, or a rejection with this text. */
-export type KnownFixAnswer = { value: unknown } | { rejects: string }
+type KnownFixAnswer = { value: unknown } | { rejects: string }
 
 /** What the umu id channel answers: an id or `null`, or a rejection with this text. */
-export type UmuIdAnswer = { id: string | null } | { rejects: string }
+type UmuIdAnswer = { id: string | null } | { rejects: string }
 
 export interface LaunchRigOptions extends Pick<
   LibraryRigOptions,

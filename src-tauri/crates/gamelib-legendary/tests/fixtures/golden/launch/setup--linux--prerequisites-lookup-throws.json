@@ -1,0 +1,164 @@
+{
+  "case": "setup--linux--prerequisites-lookup-throws",
+  "op": "setup",
+  "seed": "windows",
+  "platform": "linux",
+  "input": {
+    "call": {
+      "appName": "OracleLaunch"
+    },
+    "gameSettings": {
+      "wineVersion": {
+        "type": "wine",
+        "name": "Wine-Oracle",
+        "bin": "/opt/oracle/wine/bin/wine"
+      },
+      "winePrefix": "<HOME>/prefixes/oracle"
+    },
+    "globalSettings": null,
+    "globalLanguage": null,
+    "launcher": {},
+    "fakeEpicExe": false,
+    "umuInstalled": false,
+    "knownFix": null,
+    "umuId": null,
+    "engineOverlay": null,
+    "cliNoGui": false,
+    "processEnv": {},
+    "runnerThrows": null,
+    "runnerScript": [
+      {
+        "transcript": {
+          "caseId": "setup-info-not-json",
+          "source": "synthetic",
+          "exit": {
+            "code": 0,
+            "signal": null
+          },
+          "chunks": 1,
+          "chars": 17,
+          "text": [
+            {
+              "pipe": "stdout",
+              "text": "this is not json\n"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "meta": {
+    "notes": [
+      "`getInstallInfo` failing is logged and setup goes on."
+    ]
+  },
+  "answer": null,
+  "launcherCalls": [],
+  "wineCommands": [
+    {
+      "gameSettings": {
+        "wineVersion": {
+          "type": "wine",
+          "name": "Wine-Oracle",
+          "bin": "/opt/oracle/wine/bin/wine"
+        },
+        "winePrefix": "<HOME>/prefixes/oracle"
+      },
+      "commandParts": [
+        "reg",
+        "add",
+        "HKEY_CLASSES_ROOT\\com.epicgames.launcher",
+        "/f"
+      ],
+      "wait": true,
+      "protonVerb": "run"
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "info",
+        "OracleLaunch",
+        "--json",
+        "--platform",
+        "Windows"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "OracleLaunch",
+      "logMessagePrefix": null,
+      "logWriters": [],
+      "observes": false
+    }
+  ],
+  "statusUpdates": [
+    {
+      "appName": "OracleLaunch",
+      "runner": "legendary",
+      "status": "redist",
+      "context": "EPIC"
+    }
+  ],
+  "dialogs": [],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Getting more details with 'legendary info'"
+    },
+    {
+      "level": "error",
+      "prefix": null,
+      "text": "getInstallInfo failed with Error: Failed to parse install info for OracleLaunch with: SyntaxError: <JSON parse error>"
+    }
+  ],
+  "writerLines": [
+    {
+      "target": {
+        "kind": "game",
+        "appName": "OracleLaunch",
+        "runner": "legendary",
+        "type": "launch"
+      },
+      "rotate": true,
+      "level": "INFO",
+      "prefix": "",
+      "text": "EOS Overlay: Not Installed"
+    }
+  ],
+  "rustInvocations": [
+    [
+      "launch_epic_service_offline",
+      [
+        null
+      ]
+    ]
+  ],
+  "storeWrites": [],
+  "bus": [
+    {
+      "channel": "gameStatusUpdate",
+      "payload": {
+        "appName": "OracleLaunch",
+        "runner": "legendary",
+        "status": "redist",
+        "context": "EPIC"
+      }
+    }
+  ],
+  "timeline": [
+    "frontend gameStatusUpdate redist",
+    "wine reg add HKEY_CLASSES_ROOT\\com.epicgames.launcher /f",
+    "rust launch_epic_service_offline",
+    "runner info OracleLaunch --json --platform Windows",
+    "writer INFO EOS Overlay: Not Installed"
+  ],
+  "abortCalls": []
+}

@@ -57,7 +57,7 @@ import type { GameSettings, LaunchOption, WineInstallation } from 'common/types'
 
 const SLICE = 'launch'
 /** The count of cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */
-const CASE_FLOOR = 61
+const CASE_FLOOR = 79
 
 const APP = LAUNCH_APP
 const TITLE = 'Oracle Launch'
@@ -242,6 +242,12 @@ const titleCase = (
   what: string,
   rest: Parameters<typeof named>[4] = {}
 ): LaunchCase => named('title', 'title', platform, what, rest)
+
+const setupCase = (
+  platform: OraclePlatform,
+  what: string,
+  rest: Parameters<typeof named>[4] = {}
+): LaunchCase => named('setup', 'setup', platform, what, rest)
 
 /** The runner steps a case starts from: a launch answers `legendary launch`, the other ops run no legendary. */
 const defaultScript = (op: Op): readonly RunnerScriptStep[] =>
@@ -793,7 +799,212 @@ const OP_CASES: readonly LaunchCase[] = [
   })
 ]
 
-const CASES: readonly LaunchCase[] = [...LAUNCH_CASES, ...OP_CASES]
+// --- legendarySetup (the `prepareLaunch` hook, run before a wine launch in a prefix that gained the game) ---
+
+/** What `getInstallInfo` answers from the install cache: the manifest, with or without prerequisites. */
+const prerequisitesCache =
+  (prerequisites: Json | null) => (rig: LibraryRig) => {
+    rig.deps.stores.legendary.installStore.set(APP, {
+      manifest: { prerequisites }
+    } as never)
+  }
+const PREREQUISITES = {
+  path: 'Engine/Extras/Redist/en-us/UEPrereqSetup_x64.exe',
+  args: '/quiet /norestart'
+}
+const withPrerequisites = prerequisitesCache(PREREQUISITES)
+const withoutPrerequisites = prerequisitesCache(null)
+
+/** The EOS overlay installed in its default folder (legendary's `overlay_install.json`). */
+const overlayInstalled = (rig: LibraryRig): Record<string, string> => ({
+  [join(rig.profile.legendaryConfigPath, 'overlay_install.json')]:
+    `${JSON.stringify(
+      {
+        version: '1.2.3',
+        install_path: join(rig.profile.toolsPath, 'eos_overlay')
+      },
+      null,
+      2
+    )}\n`
+})
+/** A folder that is a valid Wine prefix (it holds `user.reg`), a Proton one keeps it under `pfx`. */
+const REG_FILE = 'WINE REGISTRY Version 2\n;; a stand-in user.reg\n'
+const validPrefix = (rig: LibraryRig): Record<string, string> => ({
+  [join(PREFIX(rig), 'user.reg')]: REG_FILE
+})
+const validProtonPrefix = (rig: LibraryRig): Record<string, string> => ({
+  [join(PREFIX(rig), 'pfx', 'user.reg')]: REG_FILE
+})
+const together =
+  (...parts: Array<(rig: LibraryRig) => Record<string, string>>) =>
+  (rig: LibraryRig): Record<string, string> =>
+    Object.assign({}, ...parts.map((part) => part(rig))) as Record<
+      string,
+      string
+    >
+
+const eosCall =
+  (action: string) =>
+  (parts: readonly string[]): boolean =>
+    parts[0] === 'eos-overlay' && parts[1] === action
+const eosInfo = (transcript: string): RunnerScriptStep => ({
+  match: eosCall('info'),
+  transcript
+})
+const eosEnable: RunnerScriptStep = {
+  match: eosCall('enable'),
+  transcript: 'eos-enable'
+}
+
+const isEaInstaller = (parts: readonly string[]): boolean =>
+  parts[0]?.endsWith('EAappInstaller.exe') ?? false
+const isUbisoftInstaller = (parts: readonly string[]): boolean =>
+  parts[0]?.endsWith('UbisoftConnectInstaller.exe') ?? false
+const isPrerequisite = (parts: readonly string[]): boolean =>
+  parts[0]?.endsWith('UEPrereqSetup_x64.exe') ?? false
+
+const SETUP_CASES: readonly LaunchCase[] = [
+  setupCase('linux', 'no-game-info', {
+    seed: 'other-game',
+    settings: withWine(),
+    notes: [
+      'The game is not in the library, but `getGameInfo` answers an empty object (never undefined), so the early return is dead and the whole setup runs.'
+    ]
+  }),
+  setupCase('linux', 'windows-platform-with-prerequisites', {
+    settings: withWine(),
+    rig: { setup: withPrerequisites },
+    notes: [
+      'A Windows install: `reg add`, then the prerequisites installer from the cached install info.'
+    ]
+  }),
+  setupCase('linux', 'windows-platform-no-prerequisites', {
+    settings: withWine(),
+    rig: { setup: withoutPrerequisites }
+  }),
+  setupCase('linux', 'windows-platform-empty-prerequisites-path', {
+    settings: withWine(),
+    rig: { setup: prerequisitesCache({ path: '', args: '' }) },
+    notes: ['An empty prerequisites path runs nothing.']
+  }),
+  setupCase('linux', 'non-windows-platform-skips-prerequisites', {
+    seed: 'mac',
+    settings: withWine(),
+    notes: [
+      'An install whose platform is not a Windows one never asks for the prerequisites.'
+    ]
+  }),
+  setupCase('linux', 'prerequisites-lookup-throws', {
+    settings: withWine(),
+    script: [
+      {
+        match: (parts) => parts[0] === 'info',
+        transcript: invented('setup-info-not-json', EXIT_OK, [
+          'stdout',
+          'this is not json\n'
+        ])
+      }
+    ],
+    notes: ['`getInstallInfo` failing is logged and setup goes on.']
+  }),
+  setupCase('linux', 'prerequisites-run-throws', {
+    settings: withWine(),
+    rig: {
+      setup: withPrerequisites,
+      wineThrows: (parts) =>
+        isPrerequisite(parts) ? 'prerequisites installer crashed' : undefined
+    },
+    notes: [
+      'A throwing prerequisites installer is logged as `getInstallInfo failed with ...` and setup goes on.'
+    ]
+  }),
+  setupCase('linux', 'ea-installer', {
+    seed: 'ea',
+    settings: withWine(),
+    notes: [
+      'An EA-managed title skips the prerequisites and runs the EA app installer.'
+    ]
+  }),
+  setupCase('linux', 'ea-installer-throws', {
+    seed: 'ea',
+    settings: withWine(),
+    rig: {
+      wineThrows: (parts) =>
+        isEaInstaller(parts) ? 'ea installer failed' : undefined
+    }
+  }),
+  setupCase('linux', 'ubisoft-installer', {
+    seed: 'ubisoft',
+    settings: withWine()
+  }),
+  setupCase('linux', 'ubisoft-installer-throws', {
+    seed: 'ubisoft',
+    settings: withWine(),
+    rig: {
+      wineThrows: (parts) =>
+        isUbisoftInstaller(parts) ? 'ubisoft installer failed' : undefined
+    }
+  }),
+  setupCase('linux', 'overlay-installed-not-enabled', {
+    settings: withWine(),
+    script: [eosInfo('eos-info-enabled-no'), eosEnable],
+    rig: {
+      setup: withoutPrerequisites,
+      files: together(overlayInstalled, validPrefix)
+    },
+    notes: [
+      'The Linux EOS overlay branch: not enabled and installed, so it is enabled for the prefix.'
+    ]
+  }),
+  setupCase('linux', 'overlay-installed-not-enabled-proton-prefix', {
+    settings: withWine(PROTON),
+    script: [eosInfo('eos-info-enabled-no'), eosEnable],
+    rig: {
+      setup: withoutPrerequisites,
+      files: together(overlayInstalled, validProtonPrefix)
+    },
+    notes: ['A Proton prefix keeps the Wine prefix under `pfx`.']
+  }),
+  setupCase('linux', 'overlay-not-installed', {
+    settings: withWine(),
+    script: [eosInfo('eos-info-enabled-no')],
+    rig: { setup: withoutPrerequisites, files: validPrefix },
+    notes: [
+      'Not enabled and not installed: only the log line `EOS Overlay: Not Installed`.'
+    ]
+  }),
+  setupCase('linux', 'overlay-enabled', {
+    settings: withWine(),
+    script: [eosInfo('eos-info-enabled-yes')],
+    rig: {
+      setup: withoutPrerequisites,
+      files: together(overlayInstalled, validPrefix)
+    },
+    notes: ['Already enabled: the probe runs and nothing else.']
+  }),
+  setupCase('linux', 'overlay-invalid-prefix', {
+    settings: withWine(),
+    rig: { setup: withoutPrerequisites, files: overlayInstalled },
+    notes: [
+      'A prefix with no `user.reg` is declined silently: no probe run, then `enable` runs nothing either.'
+    ]
+  }),
+  setupCase('mac', 'no-overlay-branch', {
+    settings: withWine(CROSSOVER),
+    rig: { setup: withPrerequisites },
+    notes: ['Only Linux enables the overlay: no EOS probe on macOS.']
+  }),
+  setupCase('windows', 'no-overlay-branch', {
+    settings: withWine(),
+    rig: { setup: withoutPrerequisites }
+  })
+]
+
+const CASES: readonly LaunchCase[] = [
+  ...LAUNCH_CASES,
+  ...OP_CASES,
+  ...SETUP_CASES
+]
 
 // ---------------------------------------------------------------------------------------------
 // Runner
@@ -804,6 +1015,16 @@ const abortCallsOf = (lr: LaunchRig): string[] => [
 ]
 
 const runCase = async (c: LaunchCase): Promise<void> => {
+  // `legendarySetup` prints `Installing <path>` for the Ubisoft installer; it is not behaviour to record.
+  const quiet = jest.spyOn(console, 'log').mockImplementation(() => undefined)
+  try {
+    await runRecorded(c)
+  } finally {
+    quiet.mockRestore()
+  }
+}
+
+const runRecorded = async (c: LaunchCase): Promise<void> => {
   const seedDir = writeOrCheckSeed(SLICE, c.seed, SEEDS[c.seed] ?? {})
   const script = c.script ?? defaultScript(c.op)
   let gameSettings: Json = {}

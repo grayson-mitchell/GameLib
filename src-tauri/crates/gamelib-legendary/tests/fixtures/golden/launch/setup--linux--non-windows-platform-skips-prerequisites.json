@@ -1,0 +1,102 @@
+{
+  "case": "setup--linux--non-windows-platform-skips-prerequisites",
+  "op": "setup",
+  "seed": "mac",
+  "platform": "linux",
+  "input": {
+    "call": {
+      "appName": "OracleLaunch"
+    },
+    "gameSettings": {
+      "wineVersion": {
+        "type": "wine",
+        "name": "Wine-Oracle",
+        "bin": "/opt/oracle/wine/bin/wine"
+      },
+      "winePrefix": "<HOME>/prefixes/oracle"
+    },
+    "globalSettings": null,
+    "globalLanguage": null,
+    "launcher": {},
+    "fakeEpicExe": false,
+    "umuInstalled": false,
+    "knownFix": null,
+    "umuId": null,
+    "engineOverlay": null,
+    "cliNoGui": false,
+    "processEnv": {},
+    "runnerThrows": null,
+    "runnerScript": []
+  },
+  "meta": {
+    "notes": [
+      "An install whose platform is not a Windows one never asks for the prerequisites."
+    ]
+  },
+  "answer": null,
+  "launcherCalls": [],
+  "wineCommands": [
+    {
+      "gameSettings": {
+        "wineVersion": {
+          "type": "wine",
+          "name": "Wine-Oracle",
+          "bin": "/opt/oracle/wine/bin/wine"
+        },
+        "winePrefix": "<HOME>/prefixes/oracle"
+      },
+      "commandParts": [
+        "reg",
+        "add",
+        "HKEY_CLASSES_ROOT\\com.epicgames.launcher",
+        "/f"
+      ],
+      "wait": true,
+      "protonVerb": "run"
+    }
+  ],
+  "runnerCalls": [],
+  "statusUpdates": [
+    {
+      "appName": "OracleLaunch",
+      "runner": "legendary",
+      "status": "redist",
+      "context": "EPIC"
+    }
+  ],
+  "dialogs": [],
+  "logs": [],
+  "writerLines": [
+    {
+      "target": {
+        "kind": "game",
+        "appName": "OracleLaunch",
+        "runner": "legendary",
+        "type": "launch"
+      },
+      "rotate": true,
+      "level": "INFO",
+      "prefix": "",
+      "text": "EOS Overlay: Not Installed"
+    }
+  ],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "bus": [
+    {
+      "channel": "gameStatusUpdate",
+      "payload": {
+        "appName": "OracleLaunch",
+        "runner": "legendary",
+        "status": "redist",
+        "context": "EPIC"
+      }
+    }
+  ],
+  "timeline": [
+    "frontend gameStatusUpdate redist",
+    "wine reg add HKEY_CLASSES_ROOT\\com.epicgames.launcher /f",
+    "writer INFO EOS Overlay: Not Installed"
+  ],
+  "abortCalls": []
+}
