@@ -23,8 +23,9 @@ const ROOT = join(__dirname, '..', '..', '..')
 const STEAM = 'src/backend/storeManagers/steam'
 const CRATE = 'src-tauri/crates/gamelib-steambridge'
 const CLI_CRATE = 'src-tauri/crates/gamelib-steambridge-cli'
-// No GOLDEN constant yet: the crate's golden families do not exist on disk until the port plans record them, and a
-// KEPT row for a manifest that is not there would fail. The plan that records a family adds its MANIFEST.json to KEPT.
+// The crate's golden families exist on disk only once a plan records them, and a KEPT row for a manifest that is not
+// there would fail. The plan that records a family adds its MANIFEST.json to KEPT (95-05: walk, originals, coverage).
+const GOLDEN = `${CRATE}/tests/fixtures/golden`
 
 /** Directories 95 deletes whole: anything under them is deleted too. Empty until 95-13 to 95-15 fill it. */
 const DELETED_DIRS: readonly string[] = []
@@ -46,6 +47,10 @@ const KEPT = [
   // The crate and its CLI (95-01).
   `${CRATE}/Cargo.toml`,
   `${CLI_CRATE}/Cargo.toml`,
+  // The walk, originals and coverage golden families recorded from the TS (95-05); each MANIFEST.json holds its floor.
+  `${GOLDEN}/walk/MANIFEST.json`,
+  `${GOLDEN}/originals/MANIFEST.json`,
+  `${GOLDEN}/coverage/MANIFEST.json`,
   // The shim layer over the steambridge channels: one schedule row each, deleted by the later phase that owns the caller.
   `${STEAM}/session/bridgeShims.ts`,
   `${STEAM}/session/bridgeReplies.ts`
