@@ -12,8 +12,8 @@
  *
  * The scaffold is 95-04's. `DELETED_MODULES` and `FORBIDDEN` started empty by design: 95-13, 95-14 and 95-15 fill them as
  * each file goes, so the gate never names a file before the plan that deletes it. 95-13 filled the TS shim placement
- * and launch-exe resolver; the scan floor, the planted empty walk, KEPT and the crate source rules were live from the
- * start.
+ * and launch-exe resolver; 95-14 the shim coverage tables and the exports the walk, originals and import-scan files
+ * shed; the scan floor, the planted empty walk, KEPT and the crate source rules were live from the start.
  */
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
@@ -31,16 +31,22 @@ const GOLDEN = `${CRATE}/tests/fixtures/golden`
 /** Directories 95 deletes whole: anything under them is deleted too. Empty until 95-13 to 95-15 fill it. */
 const DELETED_DIRS: readonly string[] = []
 
-/** Every production module 95 and its sub-phases delete by name. 95-13 fills the placement pair; 95-14 and 95-15 add the rest. */
+/** Every production module 95 and its sub-phases delete by name. 95-13 fills the placement pair, 95-14 the coverage tables; 95-15 adds the rest. */
 const DELETED_MODULES: readonly string[] = [
   // 95-13: placement is Rust's `place` op (`steambridge_place_shim`); the TS orchestrator and its placement body are gone.
   `${STEAM}/bridge/shimGenerate.ts`,
-  `${STEAM}/bridge/shimPlacement.ts`
+  `${STEAM}/bridge/shimPlacement.ts`,
+  // 95-14 (G7): the shim coverage tables exist once, in Rust (`gamelib-steambridge` `coverage.rs` over the generated
+  // `shim_tables.rs`); `gen_vtables.ts` no longer writes a TS export file.
+  `${STEAM}/bridge/shimCoverage.ts`,
+  `${STEAM}/bridge/shimExports.generated.ts`
 ]
 
 /** The unit tests that went with a deleted module: its behaviour lives in the goldens Rust replays. */
 const DELETED_TESTS: readonly string[] = [
-  `${STEAM}/bridge/__tests__/shimGenerate.test.ts`
+  `${STEAM}/bridge/__tests__/shimGenerate.test.ts`,
+  `${STEAM}/bridge/__tests__/shimCoverage.test.ts`,
+  `${STEAM}/bridge/__tests__/shimTablesRustParity.test.ts`
 ]
 
 /**
@@ -63,9 +69,15 @@ const DELETED: readonly string[] = [
 interface Forbidden {
   name: string
   re: RegExp
+  /**
+   * Repo-relative files where the name is a different, local thing and not the deleted export. The census tool
+   * (`meta/bridgeCensus.ts`) names its own CLI-backed `partitionManagedImports` dependency and `readVersionsOrEmpty`
+   * helper; both call `gamelib-steambridge-cli`, not the deleted TS.
+   */
+  except?: readonly string[]
 }
 
-/** Symbols that must not reappear in non-test source. 95-13 lists the removed placement and launch-exe exports; 95-14 and 95-15 add theirs. */
+/** Symbols that must not reappear in non-test source. 95-13 lists the removed placement and launch-exe exports, 95-14 the coverage, walk, originals and import-scan ones; 95-15 adds its own. */
 const FORBIDDEN: readonly Forbidden[] = [
   // Word-bounded, so `steambridgePlaceShim` and `steambridgeResolveLaunchExe` (the shims) never match. `placeShimForGame`
   // alone also skips a following colon: `placeShimForGame: ...` is a log prefix the Rust walk emits verbatim and
@@ -78,7 +90,39 @@ const FORBIDDEN: readonly Forbidden[] = [
     name: 'backfillBridgeLaunchTargets',
     re: /\bbackfillBridgeLaunchTargets\b/
   },
-  { name: 'withDrmWrapper', re: /\bwithDrmWrapper\b/ }
+  { name: 'withDrmWrapper', re: /\bwithDrmWrapper\b/ },
+  // 95-14: the dead TS route resolver and the coverage tables (Rust's `coverage.rs` owns both).
+  { name: 'resolveBridgeRoute', re: /\bresolveBridgeRoute\b/ },
+  { name: 'isScanVerdictNowCovered', re: /\bisScanVerdictNowCovered\b/ },
+  { name: 'evaluateShimCoverage', re: /\bevaluateShimCoverage\b/ },
+  { name: 'SHIM_EXPORT_SET_VERSION', re: /\bSHIM_EXPORT_SET_VERSION\b/ },
+  // 95-14: the importer-PE walk, the managed scan and the arch read (Rust's walk and `gamelib-scan` own them).
+  { name: 'findSteamApiImporterPes', re: /\bfindSteamApiImporterPes\b/ },
+  { name: 'scanManagedSteamApi', re: /\bscanManagedSteamApi\b/ },
+  {
+    name: 'partitionManagedImports',
+    re: /\bpartitionManagedImports\b/,
+    except: ['meta/bridgeCensus.ts']
+  },
+  { name: 'servedFamiliesFor', re: /\bservedFamiliesFor\b/ },
+  { name: 'readFileEffectiveArch', re: /\breadFileEffectiveArch\b/ },
+  // 95-14: the original-backup writer, restore, fingerprints and interface-version read (Rust's originals own them).
+  {
+    name: 'collectOriginalFingerprints',
+    re: /\bcollectOriginalFingerprints\b/
+  },
+  {
+    name: 'backupOriginalBeforeOverwrite',
+    re: /\bbackupOriginalBeforeOverwrite\b/
+  },
+  { name: 'restoreOriginalIfBackedUp', re: /\brestoreOriginalIfBackedUp\b/ },
+  {
+    name: 'readVersionsOrEmpty',
+    re: /\breadVersionsOrEmpty\b/,
+    except: ['meta/bridgeCensus.ts']
+  },
+  // 95-14: the objdump text wrapper in importScan.ts (the scan is Rust's `scan_steam_api_imports`).
+  { name: 'parseSteamApiImports', re: /\bparseSteamApiImports\b/ }
 ]
 
 const KEPT = [
@@ -99,6 +143,11 @@ const KEPT = [
   // Each goes with its caller, behind a survivor row in steamServicesShimSchedule.test.ts.
   `${STEAM}/bridge/launchTarget.ts`, // resolveBridgeLaunchWorkingDir only; deleted by 96 (the bridge Wine launch)
   `${STEAM}/bridge/shimDrmWrapper.ts`, // detectDrmWrapper and detectExeSteamDrm only; deleted by 97 (the launch routing)
+  // What of the TS scan, originals and import-scan files 97, 101 and 95.3 still import (95-14): each export is a survivor
+  // row in steamServicesShimSchedule.test.ts with its exact callers.
+  `${STEAM}/bridge/bridgeScan.ts`, // isContainedWithin (101), findRuntimeLoadedSteamApiDlls, findUnrealLayout and resolveWalkRoot (97)
+  `${STEAM}/bridge/shimOriginals.ts`, // the two filename constants (95.3), isGameLibShimBytes and probeOriginalBackup (97)
+  `${STEAM}/bridge/importScan.ts`, // scanSteamApiImports only; deleted by 97 (the direct-launch scan)
   // The shim layer over the steambridge channels: one schedule row each, deleted by the later phase that owns the caller.
   `${STEAM}/session/bridgeShims.ts`,
   `${STEAM}/session/bridgeReplies.ts`
@@ -166,7 +215,7 @@ const findHits = (
 ): string[] => {
   const code = stripComments(src)
   const hits = forbidden
-    .filter(({ re }) => re.test(code))
+    .filter(({ re, except }) => re.test(code) && !except?.includes(rel))
     .map(({ name }) => name)
   if (!rel.endsWith('.rs')) {
     for (const m of code.matchAll(SPECIFIER)) {
@@ -233,6 +282,14 @@ describe('steam bridge install port complete (Phase 95 SC4)', () => {
         files
       )
     ).toContain(`import of deleted ${STEAM}/planted.ts`)
+    // An exemption holds for the file it names and for no other.
+    const exempt: readonly Forbidden[] = [
+      { name: 'PlantedSymbol', re: /\bPlantedSymbol\b/, except: [at] }
+    ]
+    expect(findHits('PlantedSymbol()', at, exempt, dirs, files)).toEqual([])
+    expect(
+      findHits('PlantedSymbol()', `${STEAM}/b.ts`, exempt, dirs, files)
+    ).toContain('PlantedSymbol')
     // A same-named module somewhere else is not the deleted one.
     expect(
       findHits(
