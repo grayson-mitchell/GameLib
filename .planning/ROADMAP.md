@@ -1613,7 +1613,7 @@ Plans:
 **Split 2026-12-08** (D-09, operator-approved at plan time; `91.1-RESEARCH.md` § Scope and Split): research found 91 wired 2 of the crate's 30 ops into the app, about 30 plans in all. 91.1 takes the Rust side (oracles, foundations, sign-in/out, launch, library state, channels); 91.2 takes the stub cut-over, the deletions, the signed build and the live gate.
 **Success Criteria**: 91's SC1 sign-in half and SC2 launch half are proven by goldens here; SC4 (deletions) and the live gate (`91-HUMAN-UAT.md`) are proven in 91.2 (D-09).
 **Carried from 91** (91-VERIFICATION.md, 91-22): the `getLaunchOptions` cut-over must first wire the uncached-title runner path (`legendary_launch_options` answers `install-info-not-cached` where the TS runs `legendary info`; todo `2026-12-03-legendary-launch-options-uncached-title-answers-install-info-not-cached`); the `(91.1)` rows of `91-VALIDATION.md` belong to 91.1; STO-01's traceability row stays `Phase 91 | Pending` until 91.2's live gate passes, so completing Phase 91 or 91.1 does not complete STO-01.
-**Plans:** 15/24 plans executed
+**Plans:** 16/24 plans executed
 
 Plans:
 **Wave 1**
@@ -1650,7 +1650,7 @@ Plans:
 - [x] 91.1-15-PLAN.md — Rust installed.json watcher (bounded poll) and boot library init; absent-at-boot fix
 
 **Wave 10** *(blocked on Wave 9 completion)*
-- [ ] 91.1-16-PLAN.md — LegendaryHooks and the RoutedHooks router; force-uninstall and sync-saves hooks and fixes; wine_settings_write stays on the sidecar (D-16 amended, operator 2026-12-08)
+- [x] 91.1-16-PLAN.md — LegendaryHooks and the RoutedHooks router; force-uninstall and sync-saves hooks and fixes; wine_settings_write stays on the sidecar (D-16 amended, operator 2026-12-08)
 
 **Wave 11** *(blocked on Wave 10 completion)*
 - [ ] 91.1-17-PLAN.md — TS LegendaryLibraryMirror (read-only), frame listener and bounded boot snapshot pull
