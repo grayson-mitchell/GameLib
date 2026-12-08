@@ -1,9 +1,9 @@
 ---
-status: diagnosed
+status: complete
 phase: 95-steam-bridge-install
 source: [95-VERIFICATION.md]
 started: 2026-12-08T00:00:00Z
-updated: 2026-12-08T09:02:38.313Z
+updated: 2026-12-08T11:06:36.697Z
 ---
 
 ## Current Test
@@ -43,7 +43,9 @@ blocked: 0
 
 - gap_id: G-95-1
   truth: "The shim copy and the original backup/restore are atomic, and the write path resolves the exe's parent directory (not only the leaf) inside the bottle (review CR-01, CR-02)"
-  status: failed
+  status: resolved
+  resolved_by: 95-16-PLAN.md
+  resolved_at: 2026-12-09
   reason: "User reported: fix now (decision: fix CR-01 and CR-02 in the port now, not accept/schedule)"
   severity: major
   test: 1
@@ -67,7 +69,9 @@ blocked: 0
 
 - gap_id: G-95-2
   truth: "Each steambridge op holds a gamelib_core::shutdown::global() Registrant; RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE and RUST_STEAMBRIDGE_PLACE_SHIM are in LONG_RUST_CHANNELS (review WR-01, WR-03)"
-  status: failed
+  status: resolved
+  resolved_by: 95-18-PLAN.md
+  resolved_at: 2026-12-09
   reason: "User reported: fix now (decision: fix WR-01 and WR-03 in the port now, not accept/schedule)"
   severity: major
   test: 2
@@ -88,7 +92,9 @@ blocked: 0
 
 - gap_id: G-95-3
   truth: "No back-compat for retired shapes: launch-exe resolution uses only the per-game bridge bottle (GameLibSteamBridge-<appid>), never the retired shared GameLibSteamBridge bottle"
-  status: failed
+  status: resolved
+  resolved_by: 95-21-PLAN.md
+  resolved_at: 2026-12-09
   reason: "User reported: drop the legacy bottle"
   severity: major
   test: 3
