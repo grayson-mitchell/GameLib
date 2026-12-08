@@ -1011,10 +1011,6 @@ export const RUST_STEAMINSTALL_SELECT_FILES =
 /** Rust-side channel name: `steaminstall_prescreen`. The bridge's steam_api prescreen. Args `{ appId, opts }`; answers `none`, `x86`, `x64`, `both` or `unknown`. Long ceiling. */
 export const RUST_STEAMINSTALL_PRESCREEN = 'steaminstall_prescreen' as const
 
-/** Rust-side channel name: `steaminstall_shared_redist`. Downloads the Steamworks shared redistributables a game declares. Args `{ gameAppId, cacheSteamappsDir, optInDepotIds?, allowLogon? }`; answers the download result. Unbounded. */
-export const RUST_STEAMINSTALL_SHARED_REDIST =
-  'steaminstall_shared_redist' as const
-
 /** Rust-side channel name: `steaminstall_estimate_update`. A bridge update's download estimate. Args `{ appId, timeoutMs?, chosenOptInDlc? }`; answers the estimate or `{ error }`. Long ceiling. */
 export const RUST_STEAMINSTALL_ESTIMATE_UPDATE =
   'steaminstall_estimate_update' as const
@@ -2281,7 +2277,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMINSTALL_VERIFY,
   RUST_STEAMINSTALL_SELECT_FILES,
   RUST_STEAMINSTALL_PRESCREEN,
-  RUST_STEAMINSTALL_SHARED_REDIST,
   RUST_STEAMINSTALL_ESTIMATE_UPDATE,
   RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMLAUNCH_PLAY,
@@ -2521,7 +2516,6 @@ export const RUST_STEAMINSTALL_CHANNELS = [
   RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS,
   RUST_STEAMINSTALL_RESUME,
   RUST_STEAMINSTALL_SELECT_FILES,
-  RUST_STEAMINSTALL_SHARED_REDIST,
   RUST_STEAMINSTALL_UNINSTALL_NATIVE,
   RUST_STEAMINSTALL_UPDATE_NATIVE,
   RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,

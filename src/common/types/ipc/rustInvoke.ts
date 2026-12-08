@@ -105,7 +105,6 @@ import {
   RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS,
   RUST_STEAMINSTALL_RESUME,
   RUST_STEAMINSTALL_SELECT_FILES,
-  RUST_STEAMINSTALL_SHARED_REDIST,
   RUST_STEAMINSTALL_UNINSTALL_NATIVE,
   RUST_STEAMINSTALL_UPDATE_NATIVE,
   RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
@@ -1174,16 +1173,6 @@ export const rustInvokeArgs = {
   ]),
   [RUST_STEAMINSTALL_PRESCREEN]: z.tuple([
     z.object({ appId: steaminstallAppId, opts: steaminstallDepotOpts }).strict()
-  ]),
-  [RUST_STEAMINSTALL_SHARED_REDIST]: z.tuple([
-    z
-      .object({
-        gameAppId: steaminstallId,
-        cacheSteamappsDir: steaminstallPath,
-        optInDepotIds: steaminstallIds.optional(),
-        allowLogon: z.boolean().optional()
-      })
-      .strict()
   ]),
   [RUST_STEAMINSTALL_ESTIMATE_UPDATE]: z.tuple([
     z

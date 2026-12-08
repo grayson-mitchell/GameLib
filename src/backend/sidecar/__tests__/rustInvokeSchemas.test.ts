@@ -64,7 +64,6 @@ import {
   RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS,
   RUST_STEAMINSTALL_RESUME,
   RUST_STEAMINSTALL_SELECT_FILES,
-  RUST_STEAMINSTALL_SHARED_REDIST,
   RUST_STEAMINSTALL_UNINSTALL_NATIVE,
   RUST_STEAMINSTALL_UPDATE_NATIVE,
   RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
@@ -185,7 +184,8 @@ describe('rustInvokeArgs', () => {
     // 95-21 (2026-12-08): 258 -> 257, steamlib_bridge_uninstalled retired with its uncalled shim (95-20); the crate op stays for the 95.3 Rust bridge uninstall.
     // 95.1-07 (2026-12-09): 257 -> 258, steambridge_redist_install.
     // 95.1-14 (2026-12-09): 258 -> 259, engine_bottle_remove_bridge.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(259)
+    // 95.1-20 (2026-12-09): 259 -> 258, steaminstall_shared_redist retired (the bridge runner downloads in process).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(258)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -913,8 +913,9 @@ describe('rustInvokeArgs', () => {
       ).toBe(false)
     })
 
-    it('has twenty-three channels', () => {
-      expect(RUST_STEAMINSTALL_CHANNELS).toHaveLength(23)
+    // 95.1-20: 23 -> 22, steaminstall_shared_redist retired.
+    it('has twenty-two channels', () => {
+      expect(RUST_STEAMINSTALL_CHANNELS).toHaveLength(22)
     })
 
     const opts = {
@@ -1024,21 +1025,6 @@ describe('rustInvokeArgs', () => {
         RUST_STEAMINSTALL_SELECT_FILES,
         [{ ...app, opts, selectPaths: ['bin\\steam_api64.dll'] }],
         [[{ ...app, opts }], [{ ...app, opts, selectPaths: [1] }]]
-      ],
-      [
-        RUST_STEAMINSTALL_SHARED_REDIST,
-        [
-          {
-            gameAppId: '70',
-            cacheSteamappsDir: '/c/steamapps',
-            optInDepotIds: ['228983'],
-            allowLogon: true
-          }
-        ],
-        [
-          [{ gameAppId: '70' }],
-          [{ gameAppId: '70', cacheSteamappsDir: '/c', x: 1 }]
-        ]
       ],
       [
         RUST_STEAMINSTALL_UNINSTALL_NATIVE,

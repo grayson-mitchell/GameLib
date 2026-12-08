@@ -34,7 +34,6 @@ use crate::location;
 use crate::plan::{CancelToken, PlanOpts};
 use crate::ports::InstallCtx;
 use crate::queue_head::{self, QueueHeadArgs};
-use crate::redist::{self, RedistArgs};
 use crate::resume::{self, ResumeArgs};
 use crate::uninstall::{self, UninstallArgs};
 use crate::update::{self, AnswerArgs, DetectArgs, PromptArgs, UpdateSettings};
@@ -60,7 +59,6 @@ pub const OPS: &[&str] = &[
     "steaminstall_read_acf_installed_depots",
     "steaminstall_resume",
     "steaminstall_select_files",
-    "steaminstall_shared_redist",
     "steaminstall_uninstall_native",
     "steaminstall_update_native",
     "steaminstall_update_prompt_answer",
@@ -603,23 +601,6 @@ fn route(
                 &random_job_id,
             ))
         }
-        "steaminstall_shared_redist" => {
-            let map = one_object(op, args)?;
-            check_keys(
-                op,
-                map,
-                &[
-                    "gameAppId",
-                    "cacheSteamappsDir",
-                    "optInDepotIds",
-                    "allowLogon",
-                ],
-            )?;
-            let a: RedistArgs = decode(op, args)?;
-            let tracked = Tracked::start(ctx, "shared redist download", &a.game_app_id);
-            redist::download_shared_redist_with(ctx, &a, tracked.token(), &random_job_id, &|_| {})
-                .map_err(|e| e.message)
-        }
         "steaminstall_uninstall_native" => {
             let map = one_object(op, args)?;
             check_keys(
@@ -749,8 +730,8 @@ mod tests {
     }
 
     #[test]
-    fn ops_hold_the_twenty_three_channels() {
-        assert_eq!(OPS.len(), 23);
+    fn ops_hold_the_twenty_two_channels() {
+        assert_eq!(OPS.len(), 22); // 95.1-20: steaminstall_shared_redist retired
         assert!(OPS.iter().all(|op| op.starts_with("steaminstall_")));
         // `sanitize_installdir` is not a channel: the TS keeps a sync pure twin (90.1-03 S9).
         assert!(!OPS.contains(&"steaminstall_sanitize_installdir"));

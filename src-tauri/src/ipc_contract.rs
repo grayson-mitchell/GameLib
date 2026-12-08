@@ -164,7 +164,6 @@ pub(crate) enum RustInvokeChannel {
     SteaminstallVerify,
     SteaminstallSelectFiles,
     SteaminstallPrescreen,
-    SteaminstallSharedRedist,
     SteaminstallEstimateUpdate,
     SteaminstallBridgeUpdateContext,
     SteamlaunchPlay,
@@ -427,7 +426,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteaminstallVerify,
         RustInvokeChannel::SteaminstallSelectFiles,
         RustInvokeChannel::SteaminstallPrescreen,
-        RustInvokeChannel::SteaminstallSharedRedist,
         RustInvokeChannel::SteaminstallEstimateUpdate,
         RustInvokeChannel::SteaminstallBridgeUpdateContext,
         RustInvokeChannel::SteamlaunchPlay,
@@ -690,7 +688,6 @@ impl RustInvokeChannel {
             "steaminstall_verify" => Some(RustInvokeChannel::SteaminstallVerify),
             "steaminstall_select_files" => Some(RustInvokeChannel::SteaminstallSelectFiles),
             "steaminstall_prescreen" => Some(RustInvokeChannel::SteaminstallPrescreen),
-            "steaminstall_shared_redist" => Some(RustInvokeChannel::SteaminstallSharedRedist),
             "steaminstall_estimate_update" => Some(RustInvokeChannel::SteaminstallEstimateUpdate),
             "steaminstall_bridge_update_context" => Some(RustInvokeChannel::SteaminstallBridgeUpdateContext),
             "steamlaunch_play" => Some(RustInvokeChannel::SteamlaunchPlay),
@@ -955,7 +952,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteaminstallVerify => "steaminstall_verify",
             RustInvokeChannel::SteaminstallSelectFiles => "steaminstall_select_files",
             RustInvokeChannel::SteaminstallPrescreen => "steaminstall_prescreen",
-            RustInvokeChannel::SteaminstallSharedRedist => "steaminstall_shared_redist",
             RustInvokeChannel::SteaminstallEstimateUpdate => "steaminstall_estimate_update",
             RustInvokeChannel::SteaminstallBridgeUpdateContext => "steaminstall_bridge_update_context",
             RustInvokeChannel::SteamlaunchPlay => "steamlaunch_play",
@@ -4370,38 +4366,6 @@ impl SteaminstallPrescreenArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steaminstall_prescreen:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steaminstall_prescreen:bad-args".to_string())
-    }
-}
-
-#[derive(Clone, Deserialize)]
-pub(crate) struct SteaminstallSharedRedistArgs {
-    #[serde(rename = "gameAppId")]
-    pub(crate) game_app_id: String,
-    #[serde(rename = "cacheSteamappsDir")]
-    pub(crate) cache_steamapps_dir: String,
-    #[serde(rename = "optInDepotIds")]
-    #[serde(default)]
-    pub(crate) opt_in_depot_ids: Option<Vec<String>>,
-    #[serde(rename = "allowLogon")]
-    #[serde(default)]
-    pub(crate) allow_logon: Option<bool>,
-}
-
-impl std::fmt::Debug for SteaminstallSharedRedistArgs {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SteaminstallSharedRedistArgs")
-            .field("game_app_id", &self.game_app_id)
-            .field("cache_steamapps_dir", &"<redacted>")
-            .field("opt_in_depot_ids", &self.opt_in_depot_ids)
-            .field("allow_logon", &self.allow_logon)
-            .finish()
-    }
-}
-
-impl SteaminstallSharedRedistArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steaminstall_shared_redist:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_shared_redist:bad-args".to_string())
     }
 }
 

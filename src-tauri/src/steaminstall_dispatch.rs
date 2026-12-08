@@ -772,12 +772,6 @@ pub(crate) fn rpc_steaminstall_prescreen(args: &[Value]) -> Result<Value, String
     run_op("steaminstall_prescreen", args)
 }
 
-/// `steaminstall_shared_redist`: downloads the shared redistributables a game declares.
-pub(crate) fn rpc_steaminstall_shared_redist(args: &[Value]) -> Result<Value, String> {
-    SteaminstallSharedRedistArgs::from_args(args)?;
-    run_op("steaminstall_shared_redist", args)
-}
-
 /// `steaminstall_estimate_update`: a bridge update's download estimate.
 pub(crate) fn rpc_steaminstall_estimate_update(args: &[Value]) -> Result<Value, String> {
     SteaminstallEstimateUpdateArgs::from_args(args)?;
@@ -1494,11 +1488,6 @@ mod tests {
                 vec![json!({ "appId": "70", "opts": depot_opts(), "selectPaths": ["bin/a.dll"] })],
             ),
             (
-                "steaminstall_shared_redist",
-                rpc_steaminstall_shared_redist,
-                vec![json!({ "gameAppId": "70", "cacheSteamappsDir": "/c/steamapps" })],
-            ),
-            (
                 "steaminstall_uninstall_native",
                 rpc_steaminstall_uninstall_native,
                 vec![json!({ "appId": "70", "mode": "direct", "roots": { "steamRoot": "/s" } })],
@@ -1541,7 +1530,8 @@ mod tests {
             .collect();
         generated.sort_unstable();
         assert_eq!(generated, gamelib_steaminstall::ops::OPS);
-        assert_eq!(gamelib_steaminstall::ops::OPS.len(), 23);
+        // 95.1-20: 23 -> 22, steaminstall_shared_redist retired.
+        assert_eq!(gamelib_steaminstall::ops::OPS.len(), 22);
         // The TS constants, read from the source (`sanitize_installdir` is not a channel: the TS keeps a pure twin).
         let ts = include_str!("../../src/common/types/sidecarTransport.ts");
         let mut declared: Vec<&str> = ts
@@ -1651,14 +1641,6 @@ mod tests {
                 bad("steaminstall_verify")
             );
             assert_eq!(
-                rpc_steaminstall_shared_redist(&[json!({
-                    "gameAppId": "70",
-                    "cacheSteamappsDir": "/c",
-                    "extra": 1,
-                })]),
-                bad("steaminstall_shared_redist")
-            );
-            assert_eq!(
                 rpc_steaminstall_library_targets(&[json!({})]),
                 bad("steaminstall_library_targets")
             );
@@ -1759,13 +1741,6 @@ mod tests {
             format!(
                 "{:?}",
                 SteaminstallPrescreenArgs::from_args(&[json!({ "appId": "70", "opts": opts })])
-            ),
-            format!(
-                "{:?}",
-                SteaminstallSharedRedistArgs::from_args(&[json!({
-                    "gameAppId": "70",
-                    "cacheSteamappsDir": secret,
-                })])
             ),
         ];
         for line in shown {

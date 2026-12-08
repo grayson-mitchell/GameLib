@@ -5,7 +5,7 @@
 //! (`classifySharedRedist`, `declaredSharedRedistDepotIds`, `readInstallScript`).
 //!
 //! A game's appinfo declares shared depots with `depotfromapp: 228980` (Steamworks Common
-//! Redistributables). [`download_shared_redist`] holds one lease for the whole call, reads the game's
+//! Redistributables). [`download_shared_redist_with`] holds one lease for the whole call, reads the game's
 //! and 228980's appinfo, and for each declared depot asks its key under 228980, reads the manifest's
 //! installscript names (`depot_manifest_summary`), fetches the one installscript (a `select_files`
 //! job), classifies it, and downloads the depot in full (an `install` job with no finalize, so no
@@ -49,8 +49,8 @@ use serde_json::{json, Value};
 use crate::host::{CodeScope, InProcessJobHost};
 use crate::install::ShutdownWatch;
 use crate::job::{
-    build_depot_job, job_host, log_outcome, random_job_id, run_depot_job, to_rust_depot_refs,
-    to_rust_hosts, JobArgs,
+    build_depot_job, job_host, log_outcome, run_depot_job, to_rust_depot_refs, to_rust_hosts,
+    JobArgs,
 };
 use crate::location::{normalize_lexical, sanitize_installdir};
 use crate::plan::{
@@ -746,11 +746,6 @@ enum DepotLanding {
     Ok(Box<SharedRedistDepot>),
     Failed,
     Skipped,
-}
-
-/// [`download_shared_redist_with`] with a fresh cancel token, fresh job ids and no component callback.
-pub fn download_shared_redist(ctx: &InstallCtx, args: &RedistArgs) -> Result<Value, PlanError> {
-    download_shared_redist_with(ctx, args, &CancelToken::new(), &random_job_id, &|_| {})
 }
 
 /// `downloadSharedRedistDepots`: the 228980 depots the game declares, downloaded and each classified

@@ -193,7 +193,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteaminstallVerify => rpc_steaminstall_verify(args),
         RustInvokeChannel::SteaminstallSelectFiles => rpc_steaminstall_select_files(args),
         RustInvokeChannel::SteaminstallPrescreen => rpc_steaminstall_prescreen(args),
-        RustInvokeChannel::SteaminstallSharedRedist => rpc_steaminstall_shared_redist(args),
         RustInvokeChannel::SteaminstallEstimateUpdate => rpc_steaminstall_estimate_update(args),
         RustInvokeChannel::SteaminstallBridgeUpdateContext => {
             rpc_steaminstall_bridge_update_context(args)
