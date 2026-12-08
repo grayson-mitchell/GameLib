@@ -12,6 +12,8 @@ files:
 severity: medium
 platform: any
 ready: code
+status: "RESOLVED 2026-12-09 by 91.1-19: `metadata::load_file` logs `Failed to parse metadata for <app>: unexpected-shape` and skips a title whose metadata has no `metadata` object, no `categories` list or no `releaseInfo` list (or a DLC whose base game has none), so `getGameInfo` answers nothing and `refresh` loads the titles after it. Named delta: `load-file-throws-on-metadata-missing-keys` in golden/library/deltas.json and golden/library_runner/deltas.json."
+resolves_phase: "91.1"
 ---
 
 ## Problem

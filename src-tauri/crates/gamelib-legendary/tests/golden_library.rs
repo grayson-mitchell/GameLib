@@ -15,6 +15,9 @@
 //! `golden/library/deltas.json` names the one difference (Prohibition 1): where the TS logged, or threw, a
 //! JavaScript error object, Rust logs the same prefix and a fixed failure category, and answers a fixed error.
 //!
+//! 91.1-19 fixes the metadata reader (`load-file-throws-on-metadata-missing-keys`): the four cases that recorded a title with a
+//! missing key throwing replay with the title skipped and logged.
+//!
 //! 91.1-18 adds the third-party list's fixes (`third-party-remove-of-an-absent-app-drops-the-last-entry`, ...): the
 //! cases that pinned a quirk the Rust fixed replay with the file expected as the fix leaves it, and the delta names them.
 //!
@@ -71,6 +74,16 @@ const UNCHANGED_LIST_CASES: [&str; 3] = [
     "library--thirdparty--remove-an-absent-app-drops-the-last-entry",
     "library--thirdparty--remove-from-a-corrupt-file-empties-it",
     "library--thirdparty--remove-from-an-absent-file-writes-an-empty-list",
+];
+
+/// The cases that recorded `getGameInfo` throwing for a metadata file with a missing key: the TS threw out of `loadFile`, the
+/// Rust logs `Failed to parse metadata for <app>: unexpected-shape` after whatever the TS logged first and answers nothing, as
+/// for a file it cannot parse (`load-file-throws-on-metadata-missing-keys`).
+const SKIPPED_METADATA_CASES: [&str; 4] = [
+    "library--loadfile--categories-missing-throws",
+    "library--loadfile--dlc-main-game-without-release-info-throws",
+    "library--loadfile--metadata-key-missing-throws",
+    "library--loadfile--release-info-missing-throws",
 ];
 
 // ---------------------------------------------------------------------------------------------------------
@@ -786,6 +799,7 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         .get("calls")
         .and_then(Json::as_array)
         .ok_or("no calls")?;
+    let mut skipped: Vec<String> = Vec::new();
     for (index, expected) in calls.iter().enumerate() {
         let label = text_of(expected.get("call"), "call")?;
         let action = parse_label(label)?;
@@ -803,6 +817,22 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         };
         let want_threw = expected.get("threw");
         let want_result = expected.get("result");
+        // The delta (`load-file-throws-on-metadata-missing-keys`): the TS threw a JavaScript error, Rust answers nothing
+        // and logs the skip.
+        if SKIPPED_METADATA_CASES.contains(&id) {
+            let golden_text = text_of(want_threw, &format!("{label}: threw"))?;
+            check(
+                js_error_split(&format!("x {golden_text}")).is_some(),
+                || format!("{label}: the golden's error is not a JavaScript error text"),
+            )?;
+            check(matches!(outcome, Outcome::Result(None)), || {
+                format!("{label}: Rust did not skip the title")
+            })?;
+            if let Action::GameInfo { app, .. } = &action {
+                skipped.push(app.to_string());
+            }
+            continue;
+        }
         match outcome {
             Outcome::Threw(error) => {
                 let golden_text = text_of(want_threw, &format!("{label}: threw"))?;
@@ -828,7 +858,26 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     }
 
     // The log lines, in order.
-    let want_logs = top.get("logs").and_then(Json::as_array).ok_or("no logs")?;
+    let mut want_logs = top
+        .get("logs")
+        .and_then(Json::as_array)
+        .ok_or("no logs")?
+        .to_vec();
+    // A skipped title is logged like a file that cannot be parsed, after the lines the TS logged before it threw.
+    for app in &skipped {
+        want_logs.push(
+            json::parse(
+                json!({
+                    "level": "error",
+                    "prefix": "Legendary",
+                    "text": format!("Failed to parse metadata for {app}: unexpected-shape"),
+                })
+                .to_string()
+                .as_bytes(),
+            )
+            .map_err(|_| "the skip's log line".to_string())?,
+        );
+    }
     let got_logs = rig.recorder.lines.lock().unwrap().clone();
     check(want_logs.len() == got_logs.len(), || {
         format!(
@@ -1773,6 +1822,47 @@ fn the_unchanged_list_cases_differ_from_what_the_ts_recorded() {
     }
 }
 
+/// `load-file-throws-on-metadata-missing-keys` is a real difference only while the TS golden recorded a throw: the four cases
+/// recorded `threw`, and the replay expects the title skipped, with the log line the skip adds.
+#[test]
+fn the_skipped_metadata_cases_differ_from_what_the_ts_recorded() {
+    for id in SKIPPED_METADATA_CASES {
+        let golden = golden_of(id);
+        let calls = golden.get("calls").and_then(Json::as_array).unwrap();
+        assert_eq!(calls.len(), 1, "{id}");
+        assert!(
+            calls[0].get("threw").is_some(),
+            "{id}: the TS did not throw"
+        );
+        replay_case(id, &golden).unwrap_or_else(|e| panic!("{e}"));
+        // The skip's log line is part of the comparison: a golden that already held it would be a replay that
+        // expects it twice.
+        let with_the_line = planted(
+            &golden,
+            &["logs"],
+            Json::Arr(
+                golden
+                    .get("logs")
+                    .and_then(Json::as_array)
+                    .unwrap()
+                    .iter()
+                    .cloned()
+                    .chain(std::iter::once(
+                        json::parse(
+                            br#"{"level":"error","prefix":"Legendary","text":"Failed to parse metadata for X: unexpected-shape"}"#,
+                        )
+                        .unwrap(),
+                    ))
+                    .collect(),
+            ),
+        );
+        assert!(
+            replay_case(id, &with_the_line).is_err(),
+            "{id}: an extra recorded log line was not caught"
+        );
+    }
+}
+
 /// `deltas.json` names exactly the known differences (the log fixed-text rule, and the watcher that Rust arms at
 /// boot even when `installed.json` is absent), and the replay's two rules for the first hold on their own.
 #[test]
@@ -1786,6 +1876,7 @@ fn deltas_names_exactly_the_known_differences() {
         keys,
         [
             "legendary-log-fixed-text",
+            "load-file-throws-on-metadata-missing-keys",
             "third-party-add-duplicates-and-overwrites-a-corrupt-list",
             "third-party-remove-of-an-absent-app-drops-the-last-entry",
             "third-party-write-is-not-atomic",
@@ -1793,7 +1884,14 @@ fn deltas_names_exactly_the_known_differences() {
             "watcher-keeps-installed-on-corrupt"
         ]
     );
-    let adding = deltas.get(keys[1]).and_then(Json::as_str).unwrap();
+    // Read by name, so a key added in sorted order does not move the others (the list above pins the order).
+    let delta = |name: &str| {
+        deltas
+            .get(name)
+            .and_then(Json::as_str)
+            .unwrap_or_else(|| panic!("no delta {name}"))
+    };
+    let adding = delta("third-party-add-duplicates-and-overwrites-a-corrupt-list");
     for case in [DUPLICATE_ADD_CASE, CORRUPT_ADD_CASE] {
         assert!(adding.contains(case), "the delta does not name {case}");
     }
@@ -1801,22 +1899,27 @@ fn deltas_names_exactly_the_known_differences() {
         adding.contains(ASIDE_FILE),
         "the delta does not name the aside file"
     );
-    let removal = deltas.get(keys[2]).and_then(Json::as_str).unwrap();
+    let removal = delta("third-party-remove-of-an-absent-app-drops-the-last-entry");
     for case in UNCHANGED_LIST_CASES {
         let name = case.strip_prefix("library--thirdparty--").unwrap();
         assert!(removal.contains(name), "the delta does not name {name}");
     }
-    let watcher = deltas.get(keys[4]).and_then(Json::as_str).unwrap();
+    let watcher = delta("watcher-absent-at-boot");
     assert!(
         watcher.contains("tests/watcher.rs"),
         "the watcher delta names the test that pins it"
     );
-    let corrupt = deltas.get(keys[5]).and_then(Json::as_str).unwrap();
+    let corrupt = delta("watcher-keeps-installed-on-corrupt");
     assert!(
         corrupt.contains("tests/watcher.rs"),
         "the corrupt-file delta names the test that pins it"
     );
-    let prose = deltas.get(keys[0]).and_then(Json::as_str).unwrap();
+    let skipping = delta("load-file-throws-on-metadata-missing-keys");
+    for case in SKIPPED_METADATA_CASES {
+        let name = case.strip_prefix("library--loadfile--").unwrap();
+        assert!(skipping.contains(name), "the delta does not name {name}");
+    }
+    let prose = delta("legendary-log-fixed-text");
     assert!(
         prose.contains("Prohibition 1"),
         "the delta names its reason"
@@ -1882,6 +1985,53 @@ fn host() -> Value {
 
 fn op(rig: &Rig, name: &str, args: &[Value]) -> Result<Value, String> {
     dispatch_sync(name, args, &rig.ctx)
+}
+
+/// 91.1-19, `load-file-throws-on-metadata-missing-keys` (T-91.1-43): a refresh over an account whose first titles have
+/// metadata with keys missing skips and logs each of them and loads the title after them, where the TS stopped at the
+/// first and left the rest out of the library.
+#[test]
+fn a_refresh_skips_the_titles_with_missing_keys_and_loads_the_rest() {
+    let mut rig = rig("metadata-unusable");
+    // `Z...` sorts after the seed's four unusable `Oracle...` titles.
+    std::fs::write(
+        rig.ctx.paths.metadata_dir.join("ZGood.json"),
+        metadata_file("ZGood", "Z Good", &["Windows"], "oracle-namespace"),
+    )
+    .unwrap();
+    std::fs::write(&rig.ctx.paths.user_json, "{}").unwrap();
+    with_scripted_runner(
+        &mut rig,
+        vec![RunnerScriptStep::new(
+            &["list", "--third-party"],
+            "list-third-party",
+        )],
+    );
+    op(&rig, "legendary_refresh", &[host()]).unwrap();
+    let state = rig.ctx.library();
+    let loaded: Vec<&String> = state.library.keys().collect();
+    assert_eq!(loaded, ["ZGood"]);
+    assert_eq!(state.all_games.len(), 5);
+    drop(state);
+    let errors: Vec<String> = rig
+        .recorder
+        .lines
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(level, _, _)| *level == Level::Error)
+        .map(|(_, _, text)| text.clone())
+        .collect();
+    for app in [
+        "OracleNoCategories",
+        "OracleNoMetadataKey",
+        "OracleNoRelease",
+    ] {
+        let line = format!("Failed to parse metadata for {app}: unexpected-shape");
+        assert!(errors.contains(&line), "{line} is not logged: {errors:?}");
+    }
+    // The title `loadAll` used to throw at no longer ends the sweep with the bare shape line.
+    assert!(!errors.iter().any(|line| line == "unexpected-shape"));
 }
 
 /// The names of `metadata/` come in byte order whatever order the files were made in (Node's `readdirSync`).

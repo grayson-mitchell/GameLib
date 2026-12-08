@@ -50,6 +50,8 @@ const SLICE: &str = "library_runner";
 const MANIFEST_COUNT: usize = 35;
 /// The cases this file replays.
 const REPLAYED_FLOOR: usize = 31;
+/// The title of the `account-broken-metadata` seed whose metadata has no `metadata` key (the one `loadAll` threw at).
+const LOAD_ALL_BROKEN_APP: &str = "OracleNoMetadataKey";
 /// The cases of `changeGameInstallPath`, replayed with the flows (91-15).
 const DEFERRED_PREFIX: &str = "library_runner--changegameinstallpath--";
 const DEFERRED_COUNT: usize = 4;
@@ -551,9 +553,10 @@ fn js_error_split(golden: &str) -> Option<(&str, &'static str)> {
 
 /// The text Rust logs for a golden log line: the golden's with the delta applied.
 fn expected_log(golden: &str) -> String {
-    // The refresh's `loadAll` failure: the TS logged the bare error object.
+    // The refresh's `loadAll` failure: the TS logged the bare error object and stopped; Rust skips the title with the line a
+    // file it cannot parse gets (`load-file-throws-on-metadata-missing-keys`, 91.1-19).
     if golden.starts_with("TypeError: ") {
-        return "unexpected-shape".to_string();
+        return format!("Failed to parse metadata for {LOAD_ALL_BROKEN_APP}: unexpected-shape");
     }
     // A line names the file, never its path.
     let named = golden.replace("<CONFIG>/", "");
@@ -1138,7 +1141,8 @@ fn deltas_names_the_log_and_the_thrown_leaf_differences() {
         keys,
         [
             "legendary-log-fixed-text",
-            "legendary-install-info-thrown-leaf"
+            "legendary-install-info-thrown-leaf",
+            "load-file-throws-on-metadata-missing-keys"
         ]
     );
     assert!(deltas
@@ -1162,7 +1166,7 @@ fn deltas_names_the_log_and_the_thrown_leaf_differences() {
         expected_log(
             "TypeError: Cannot destructure property 'namespace' of 'metadata' as it is undefined."
         ),
-        "unexpected-shape"
+        "Failed to parse metadata for OracleNoMetadataKey: unexpected-shape"
     );
     assert_eq!(
         expected_log("Failed to get more details: Process exited with code 1"),

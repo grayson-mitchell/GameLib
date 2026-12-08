@@ -3,20 +3,20 @@
 //!
 //! The answer is the store crate's ordered [`Json`], built in the key order of the TS object literal, with an
 //! `undefined` field left out (as `JSON.stringify` leaves it out). Where the TS let a JavaScript exception
-//! escape (a metadata file without `metadata`, `categories` or `releaseInfo`, a `null` where an array was read)
+//! escape (a `null` where an array was read, a field of a type the TS cannot use)
 //! the answer is [`Thrown`], which carries no JS engine text (Prohibition 1, `golden/library/deltas.json`);
 //! where it caught one and logged it (`Failed to parse metadata for <app>:`) the log line keeps the prefix and
 //! ends with a fixed failure category.
 //!
+//! Fixed (91.1-19, `golden/library/deltas.json` `load-file-throws-on-metadata-missing-keys`): a title with no
+//! `metadata`, `categories` or `releaseInfo`, or a DLC whose base game has no `releaseInfo`, is logged like an
+//! unparsable file and skipped; the TS threw out of `getGameInfo` and, in `refresh`, aborted the whole `loadAll`
+//! loop (`library--loadfile--metadata-key-missing-throws`, `...categories-missing-throws`,
+//! `...release-info-missing-throws`, `...dlc-main-game-without-release-info-throws`).
+//!
 //! Quirks copied as the TS has them (D-15, filed as todos; the golden/library case ids are in brackets):
-//! - a title with no `metadata`, `categories` or `releaseInfo` throws instead of being skipped, and the
-//!   exception reaches the caller of `getGameInfo` and, in `refresh`, aborts the whole `loadAll` loop
-//!   (`library--loadfile--metadata-key-missing-throws`, `...categories-missing-throws`,
-//!   `...release-info-missing-throws`);
 //! - an empty `releaseInfo` is skipped as mobile-only, because `[].every(...)` is true
 //!   (`library--loadfile--mobile-empty-release-info-skipped`);
-//! - a DLC whose base game has no `releaseInfo` throws after the "No platforms info" warning
-//!   (`library--loadfile--dlc-main-game-without-release-info-throws`);
 //! - the Cloud save folder of a Mac title is read only once it is installed on a Mac, so a Mac title is
 //!   `cloud_save_enabled: false` before install (`library--loadfile--cloud-save-folder-mac-ignored-when-not-installed`);
 //! - the store url keeps `(`, `)` and `|` (the character class of `cleanTitle` lists them as members), and
@@ -85,18 +85,24 @@ pub fn load_file(
             return Ok(None);
         }
     };
-    // `const { namespace } = metadata` and `metadata.categories` throw for anything but an object.
+    // `const { namespace } = metadata` threw for a file without `metadata`; it is skipped and logged now (91.1-19).
     let Some(Json::Obj(metadata)) = member(Some(&data), "metadata")? else {
-        return Err(Thrown);
+        return skip_unusable(ctx, app_name);
     };
 
     let namespace = metadata.get("namespace");
     let categories = metadata.get("categories");
+    // `namespace === 'ue' || categories.find(...)`: a title without a categories list is skipped and logged now.
     let is_ue = is_str(namespace, "ue")
-        || find_in(categories, |item| {
+        || {
+            let Some(Json::Arr(_)) = categories else {
+                return skip_unusable(ctx, app_name);
+            };
+            find_in(categories, |item| {
             matches!(opt_member(Some(item), "path"), Some(Json::Str(p)) if UE_CATEGORIES.contains(&p.as_str()))
         })?
-        .is_some();
+        .is_some()
+        };
     if is_ue {
         return Ok(None);
     }
@@ -129,7 +135,10 @@ pub fn load_file(
 
     // Titles only for Android or iOS (Epic's mobile store) are not games of this library. `every` of nothing is
     // true, so an empty `releaseInfo` is skipped too.
-    let releases = array_of(release_info)?;
+    let Some(Json::Arr(releases)) = release_info else {
+        return skip_unusable(ctx, app_name);
+    };
+    let releases = releases.as_slice();
     if only_mobile(releases)? {
         return Ok(None);
     }
@@ -230,7 +239,8 @@ pub fn load_file(
         let base_release = match non_nullish(main_game_item) {
             None => None,
             Some(main) => match member(Some(main), "releaseInfo")? {
-                None | Some(Json::Null) => return Err(Thrown),
+                // `mainGameItem.releaseInfo[0]` threw; the title is skipped and logged now.
+                None | Some(Json::Null) => return skip_unusable(ctx, app_name),
                 Some(Json::Arr(items)) => items.first(),
                 Some(Json::Obj(fields)) => fields.get("0"),
                 Some(_) => None,
@@ -336,6 +346,21 @@ pub fn load_file(
     put(&mut out, "runner", Some(Json::Str("legendary".to_string())));
     put(&mut out, "store_url", Some(Json::Str(store_url)));
     Ok(Some(Json::Obj(out)))
+}
+
+/// A title whose metadata lacks a key the entry is built from (`metadata`, `categories`, `releaseInfo`, or the base
+/// game's `releaseInfo` for a DLC): the TS threw out of `loadFile`, and out of `loadAll` with it, so every title
+/// after it was missing from the library. It is logged like an unparsable file and skipped (91.1-19,
+/// `golden/library/deltas.json` `load-file-throws-on-metadata-missing-keys`).
+fn skip_unusable(ctx: &LegendaryCtx, app_name: &str) -> Result<Option<Json>, Thrown> {
+    ctx.log(
+        Level::Error,
+        &format!(
+            "Failed to parse metadata for {app_name}: {}",
+            Failure::UnexpectedShape.as_str()
+        ),
+    );
+    Ok(None)
 }
 
 /// An object literal field: `undefined` (`None`) is left out, as `JSON.stringify` leaves it out.
