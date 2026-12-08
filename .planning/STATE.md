@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.1"
 current_phase_name: Shared-redistributable runner and per-game bridge bottle removal in Rust
 status: executing
-stopped_at: Completed 95.1-01-PLAN.md
-last_updated: "2026-12-08T19:59:36.715Z"
+stopped_at: Completed 95.1-03-PLAN.md
+last_updated: "2026-12-08T20:11:03.997Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.1 execution started
-state_head: 0f02dd2f522e52ba84fdd1f8968cd2496562aad8
+state_head: a2645a47d5513cc2fb8ff658238133d0c198915a
 progress:
   total_phases: 33
   completed_phases: 24
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 95.1 (Shared-redistributable runner and per-game bridge bottle removal in Rust) — EXECUTING
-Plan: 2 of 21
+Plan: 3 of 21
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 95.1 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
@@ -757,6 +757,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95 P22 | 20min | 3 tasks | 13 files |
 | Phase 95 P21 | 35min | 2 tasks | 10 files |
 | Phase 95.1 P01 | 40min | 2 tasks | 14 files |
+| Phase 95.1 P03 | 40min | 2 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -1824,6 +1825,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95]: 95-20: a non-numeric appId in uninstallBridgeGame is a typed failure (name guard error), not a throw; shared-bottle uninstall branch deleted
 - [Phase 95]: 95-21: steamlib_bridge_uninstalled retired as a rustInvoke channel (crate op kept for the 95.3 Rust uninstall); sharedBridgeBottleRetired.test.ts gates the bare shared bottle across TS and Rust
 - [Phase 95.1]: 95.1-01: redist rig reads each wine call's bound from the TS-armed timer through a passthrough setTimeout spy, never typed
+- [Phase 95.1]: 95.1-03: WineHost.bound (serde skip, default None) is the one bound for a wine step; WineCommandResult carries timed_out/cancelled; RedistCtx has its own slot, BridgeCtx untouched
 
 ### Pending Todos
 
@@ -2276,8 +2278,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T19:59:24.316Z
-Stopped at: Completed 95.1-01-PLAN.md
+Last session: 2026-12-08T20:10:51.148Z
+Stopped at: Completed 95.1-03-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
