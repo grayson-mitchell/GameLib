@@ -596,7 +596,7 @@
     {
       "number": "90.2",
       "name": "Steam launch, Mac Steam adoption and the router",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "90.3",
@@ -611,6 +611,16 @@
     {
       "number": "91",
       "name": "Epic (legendary) runner",
+      "status": "pending"
+    },
+    {
+      "number": "91.1",
+      "name": "Epic sign-in, launch hooks and native channels",
+      "status": "pending"
+    },
+    {
+      "number": "91.2",
+      "name": "Epic stub cut-over, TS deletion and the live gate",
       "status": "pending"
     },
     {
@@ -631,11 +641,26 @@
     {
       "number": "94",
       "name": "Humble Bundle and shortcuts",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "95",
       "name": "Steam bridge install",
+      "status": "in_progress"
+    },
+    {
+      "number": "95.1",
+      "name": "Shared-redistributable runner and per-game bridge bottle removal in Rust",
+      "status": "pending"
+    },
+    {
+      "number": "95.2",
+      "name": "Bridge install runs in Rust",
+      "status": "pending"
+    },
+    {
+      "number": "95.3",
+      "name": "Bridge update, verify and uninstall in Rust, final deletion and live gate",
       "status": "pending"
     },
     {
@@ -672,7 +697,7 @@
   "next": {
     "command": "/gsd-progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 46 of 53 · 82% · executing"
+    "reason": "Phase 49 of 58 · 70% · executing"
   },
-  "updated_at": "2026-12-07T09:32:09.523Z"
+  "updated_at": "2026-12-08T03:49:58.394Z"
 }

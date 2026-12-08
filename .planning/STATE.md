@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "90.4"
-current_phase_name: Steam redundant-work and consistency tidy-up
-status: verifying
+current_phase: 95
+current_phase_name: Steam bridge install
+status: executing
 stopped_at: Completed 90.4-08-PLAN.md
-last_updated: "2026-12-07T23:18:41.100Z"
+last_updated: "2026-12-08T03:49:58.365Z"
 last_activity: 2026-12-08
-last_activity_desc: Phase 90.4 execution started
-state_head: 755b3eed4adb3c2b7102ee694f9fdd38273b9c50
+last_activity_desc: Phase 95 execution started
+state_head: ae467d7314f0f6fd66313a58eb60860b830b2deb
 progress:
-  total_phases: 30
+  total_phases: 33
   completed_phases: 23
-  total_plans: 488
+  total_plans: 503
   completed_plans: 531
-  percent: 77
+  percent: 70
 ---
 
 # Project State
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-29)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 90.4 — Steam redundant-work and consistency tidy-up
+**Current focus:** Phase 95 — Steam bridge install
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,11 +76,11 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 ## Current Position
 
-Phase: 90.4 (Steam redundant-work and consistency tidy-up) — EXECUTING
-Plan: 8 of 8
-Status: Phase complete — ready for verification
-Last activity: 2026-12-08 — Phase 90.4 execution started
-Progress: [███████████████████░] 334/344 plans ([████████░░] 77%)
+Phase: 95 (Steam bridge install) — EXECUTING
+Plan: 1 of 15
+Status: Executing Phase 95
+Last activity: 2026-12-08 — Phase 95 execution started
+Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
 
 ## Native-Install Arc Phase Map (21–25)
 
