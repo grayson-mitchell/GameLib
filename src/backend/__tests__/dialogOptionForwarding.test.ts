@@ -364,11 +364,18 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
       'RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT',
       'RUST_STEAMLAUNCH_ENRICH'
     ]
+    // Phase 95 gap closure (G-95-2, WR-03): resolve_launch_exe can make two 25 s PICS reads plus connect and acquire,
+    // and place_shim walks up to 512 PEs and writes, so both outlast the generic 60 s cap.
+    const STEAMBRIDGE = [
+      'RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE',
+      'RUST_STEAMBRIDGE_PLACE_SHIM'
+    ]
     for (const channel of [
       ...KNOWNFIX,
       ...STEAMSVC,
       ...STEAMINSTALL,
-      ...STEAMLAUNCH
+      ...STEAMLAUNCH,
+      ...STEAMBRIDGE
     ]) {
       expect(members).not.toContain(channel)
     }
@@ -379,7 +386,13 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
       .map((entry) => entry.trim())
       .filter(Boolean)
     expect(new Set(longMembers)).toEqual(
-      new Set([...KNOWNFIX, ...STEAMSVC, ...STEAMINSTALL, ...STEAMLAUNCH])
+      new Set([
+        ...KNOWNFIX,
+        ...STEAMSVC,
+        ...STEAMINSTALL,
+        ...STEAMLAUNCH,
+        ...STEAMBRIDGE
+      ])
     )
     expect(code).toMatch(/RUST_LONG_INVOKE_TIMEOUT_MS = 10 \* 60_000/)
   })

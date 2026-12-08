@@ -85,6 +85,8 @@ import {
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMINSTALL_DETECT_UPDATES,
+  RUST_STEAMBRIDGE_PLACE_SHIM,
+  RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMLAUNCH_INSTALL,
@@ -410,6 +412,12 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
  * Phase 90.2 code review (WR-02) adds `steamlaunch_enrich`: the op waits for one of five metadata fetch slots (each fetch is
  * bounded at 15 s in Rust), so a library render that asks about more than about 20 un-enriched games queues each request
  * past the generic 60 s cap, while Rust runs on. Rust bounds each wait; the ceiling only ends a lost reply.
+ *
+ * Phase 95 gap closure (95-18, WR-03) adds `steambridge_resolve_launch_exe` and `steambridge_place_shim`.
+ * resolve_launch_exe can make an anonymous PICS read and then an open-session one (25 s each) plus connect and acquire, so
+ * it outlasts the generic 60 s cap; place_shim walks up to 512 PEs and writes. Rust bounds each step and holds the
+ * `steambridge` shutdown registrant (95-18), and the ceiling only ends a lost reply. A TS timeout under 60 s used to
+ * narrow to "no exe" and fail Play for a title that would have resolved.
  */
 const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_KNOWNFIX_APPLY_REGISTRY,
@@ -423,7 +431,9 @@ const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
-  RUST_STEAMLAUNCH_ENRICH
+  RUST_STEAMLAUNCH_ENRICH,
+  RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
+  RUST_STEAMBRIDGE_PLACE_SHIM
 ]
 
 /** The ceiling for a [`LONG_RUST_CHANNELS`] channel. */
