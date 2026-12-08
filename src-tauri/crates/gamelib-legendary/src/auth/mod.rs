@@ -9,7 +9,9 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
+pub mod login;
 pub mod logout;
+pub mod user_info;
 pub mod wipe;
 
 /// The real Epic login page. The storage step must load it: web storage is origin-scoped and only reachable from a

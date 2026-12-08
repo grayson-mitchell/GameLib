@@ -112,13 +112,15 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
             "legendary_launch_options",
             "legendary_library_init",
             "legendary_list_updateable",
+            "legendary_login",
             "legendary_logout",
             "legendary_move_install",
             "legendary_refresh",
             "legendary_refresh_installed",
             "legendary_repair",
             "legendary_sync_saves",
-            "legendary_uninstall"
+            "legendary_uninstall",
+            "legendary_user_info"
         ]
     );
 }

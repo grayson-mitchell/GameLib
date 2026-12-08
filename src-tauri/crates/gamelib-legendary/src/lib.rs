@@ -68,6 +68,7 @@ pub const CLI_ONLY_OPS: &[&str] = &[
     "legendary_launch_options",
     "legendary_library_init",
     "legendary_list_updateable",
+    "legendary_login",
     "legendary_logout",
     "legendary_move_install",
     "legendary_refresh",
@@ -75,6 +76,7 @@ pub const CLI_ONLY_OPS: &[&str] = &[
     "legendary_repair",
     "legendary_sync_saves",
     "legendary_uninstall",
+    "legendary_user_info",
 ];
 
 /// Ops that exist only for the dispatch-contract tests (`testing` feature). Never part of a release list.
@@ -121,6 +123,24 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
         "legendary_is_logged_in" => {
             decode::<NoArgs>(op, args)?;
             Ok(Value::Bool(disk::user::is_logged_in(&ctx.paths)))
+        }
+        // `LegendaryUser.login(code)` up to its answer (`noteSignInSucceeded` stays with the TS handler, D-25): `legendary
+        // auth --code <code>`, then on success the `expired` flag deleted and the account read and stored. Arguments `[{
+        // code, osUser }, host]`; `osUser` is the OS user name the stored account carries. Answers `{ status: "done" |
+        // "failed", data }`, `data` the account or `null`. An empty code answers `failed` without a runner call. The code
+        // never appears in a log line, an event or an answer.
+        "legendary_login" => {
+            let (a, host) = decode::<(LoginWire, RunnerHost)>(op, args)?;
+            let outcome = auth::login::login(ctx, &host, &a.code, &a.os_user).await;
+            serde_json::to_value(&outcome).map_err(|_| format!("{op}:failed"))
+        }
+        // `LegendaryUser.getUserInfo()`: the account of `user.json`, stored as `userInfo`. Arguments `[{ osUser }]`.
+        // Answers `{ account_id, displayName, user }`, or `null` for a signed-out account (the stored one is deleted)
+        // or a `user.json` that does not parse (logged).
+        "legendary_user_info" => {
+            let a = decode_one::<UserInfoArgs>(op, args)?;
+            Ok(auth::user_info::get_user_info(ctx, &a.os_user)
+                .map_or(Value::Null, |info| info.to_value()))
         }
         // `LegendaryLibraryManager.init` without its Mac arch sweep: `loadGamesInAccount`, then
         // `refreshInstalled`. Arguments `[]`. Answers `null`. No file is loaded until a game is asked for.
@@ -623,6 +643,22 @@ struct EosRemoveWire {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct EosOptionalAppWire {
     app_name: Option<String>,
+}
+
+/// The arguments of `legendary_login`. The code is a credential: this type has no `Debug`, so it can never be formatted
+/// into a log line or an error.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct LoginWire {
+    code: String,
+    os_user: String,
+}
+
+/// The argument of `legendary_user_info`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct UserInfoArgs {
+    os_user: String,
 }
 
 /// The argument of `legendary_launch_options`: an app name, held to the same rule as `GameInfoArgs`.

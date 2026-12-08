@@ -69,7 +69,7 @@ impl LogoutError {
 }
 
 /// Deletes `key` from the user-state store `row_key` (`<dir>/config`), as `Origin::Rust` so the sidecar's mirror is told.
-fn delete_stored(ctx: &LegendaryCtx, row_key: &str, dir: &str, key: &str) -> bool {
+pub(super) fn delete_stored(ctx: &LegendaryCtx, row_key: &str, dir: &str, key: &str) -> bool {
     let Some(row) = row_for_key(row_key) else {
         return false;
     };
