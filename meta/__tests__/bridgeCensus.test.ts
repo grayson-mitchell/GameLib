@@ -2,18 +2,20 @@
  * Phase 51 Plan 18, Task 1: unit tests for the pure half of the closing
  * census tool -- `classifyCensusTitle` and `summarizeCensus`. Per the task's
  * own contract these are exercised against FIXTURE inputs only (no
- * filesystem, no objdump spawn, no real bottle) -- the impure I/O half
- * (bottle enumeration, ACF parsing, objdump spawning, file reads) is only
+ * filesystem, no scan spawn, no real bottle) -- the impure I/O half
+ * (bottle enumeration, ACF parsing, the CLI scans, file reads) is only
  * exercised live via `pnpm bridge-census` (the plan's second `<verify>`
  * line), never here.
  *
- * `classifyCensusTitle` defaults its coverage dependencies to the REAL,
- * shipped `resolveRequiredInterfaceVersions`/`evaluateShimCoverage`/
- * `SHIM64_EXPORTED_SYMBOLS` -- most cases below rely on that real,
- * currently-shipped coverage data (the census tool's whole point is to
- * measure against whatever the build actually ships). Only the
- * 'win64-no-shim' structural case injects a fake, empty x64 export set,
- * because the real one is non-empty since 51-15's D-51-13 GO.
+ * Phase 95 plan 12: the classifier's coverage dependencies are the Rust
+ * `gamelib-steambridge-cli`'s answers (`coverage_evaluate`, `managed_partition`,
+ * `shim_exports`, `verdict_parse`). Most cases below rely on the real,
+ * currently-shipped coverage data (the census tool's whole point is to measure
+ * against whatever the build actually ships), so they run over answers RECORDED
+ * from that CLI (`fixtures/steambridgeCliReplay.ts`): no binary is needed here,
+ * and a question nobody recorded fails. Only the 'win64-no-shim' structural
+ * case injects `x64ShimBuilt: () => false`, because the real x64 set is
+ * non-empty since 51-15's D-51-13 GO.
  */
 
 import {
@@ -28,6 +30,7 @@ import { join } from 'node:path'
 import { at } from './fixtures/indexed'
 
 import {
+  type CensusCoverageDeps,
   assertCensusInputs,
   drmAppLogSegmentFor,
   appLogSegmentFor,
@@ -40,12 +43,13 @@ import {
   findUnityPlayerLogs,
   resetCensusAccumulators,
   selectLatestUnrealLogs,
-  classifyCensusTitle,
+  classifyCensusTitle as classifyCensusTitleWith,
   countX86ModernOrFlat,
   countX86ModernOrFlatUnexported,
   detectEngine,
   isInitOnlyImportSet,
   formatCensusMarkdown,
+  makeCoverageDeps,
   pickRuntimeSteamApiDll,
   readManifests,
   readPersistedScanArch,
@@ -59,6 +63,33 @@ import {
   formatDrmTraceLine,
   type DrmTraceEvent
 } from '../../src/backend/storeManagers/steam/bridge/drm/drmTrace'
+import { replayCli } from './fixtures/steambridgeCliReplay'
+
+/** The coverage dependencies over the recorded CLI answers. */
+const recordedDeps = makeCoverageDeps(replayCli)
+
+/** `classifyCensusTitle` over the recorded answers unless a case injects its own. */
+const classifyCensusTitle = (
+  input: Parameters<typeof classifyCensusTitleWith>[0],
+  deps: CensusCoverageDeps = recordedDeps
+): ReturnType<typeof classifyCensusTitleWith> =>
+  classifyCensusTitleWith(input, deps)
+
+/** `verdict_parse` over the recorded answers. */
+const parseRecorded = (record: unknown) =>
+  replayCli('verdict_parse', { record })
+
+/** A whole `bridge.scan` record: what the app persists, and what Rust's verdict reader accepts. */
+const fullScan = (over: Record<string, unknown> = {}): unknown => ({
+  status: 'clean',
+  arch: 'x64',
+  missingSymbols: [],
+  interfaceVersions: {},
+  stubbedInterfaces: [],
+  shimExportSetVersion: '0123456789ab',
+  scannedAt: '2026-12-01T00:00:00.000Z',
+  ...over
+})
 
 describe('classifyCensusTitle', () => {
   it('an x86 import set fully covered by the shipped shim classifies "bridge"', () => {
@@ -79,8 +110,8 @@ describe('classifyCensusTitle', () => {
   })
 
   it('x64 with an empty SHIM64 export set classifies "win64-no-shim" without evaluating coverage', () => {
-    const resolveRequiredInterfaceVersions = jest.fn()
-    const evaluateShimCoverage = jest.fn()
+    const coverageEvaluate = jest.fn()
+    const partitionManagedImports = jest.fn()
 
     const row = classifyCensusTitle(
       {
@@ -95,15 +126,15 @@ describe('classifyCensusTitle', () => {
         }
       },
       {
-        resolveRequiredInterfaceVersions,
-        evaluateShimCoverage,
-        x64ExportedSymbols: {}
+        coverageEvaluate,
+        partitionManagedImports,
+        x64ShimBuilt: () => false
       }
     )
 
     expect(row.class).toBe('win64-no-shim')
-    expect(resolveRequiredInterfaceVersions).not.toHaveBeenCalled()
-    expect(evaluateShimCoverage).not.toHaveBeenCalled()
+    expect(coverageEvaluate).not.toHaveBeenCalled()
+    expect(partitionManagedImports).not.toHaveBeenCalled()
   })
 
   it('x64 covered by the real shipped SHIM64 set classifies "bridge"', () => {
@@ -518,24 +549,31 @@ describe('quick 261024-f0w: dual-arch exe selection', () => {
         art_cover: '',
         bridge: {
           steamApi: 'both',
-          scan: { status: 'clean', arch: 'x64' }
+          scan: fullScan()
         }
       }
     })
-    expect(readPersistedScanArch(text, '230070')).toBe('x64')
+    expect(readPersistedScanArch(text, '230070', parseRecorded)).toBe('x64')
   })
 
   it('readPersistedScanArch is total over missing and malformed input', () => {
     const noScan = JSON.stringify({ '1': { bridge: { steamApi: 'both' } } })
     const badArch = JSON.stringify({
-      '1': { bridge: { scan: { arch: 'arm' } } }
+      '1': { bridge: { scan: fullScan({ arch: 'arm' }) } }
     })
-    expect(readPersistedScanArch(noScan, '1')).toBeUndefined()
-    expect(readPersistedScanArch(noScan, '2')).toBeUndefined()
-    expect(readPersistedScanArch(badArch, '1')).toBeUndefined()
-    expect(readPersistedScanArch('{not json', '1')).toBeUndefined()
-    expect(readPersistedScanArch('null', '1')).toBeUndefined()
-    expect(readPersistedScanArch(null, '1')).toBeUndefined()
+    // A scan that is not a whole verdict fails Rust's shape: never scanned.
+    const partial = JSON.stringify({
+      '1': { bridge: { scan: { status: 'clean', arch: 'x64' } } }
+    })
+    expect(readPersistedScanArch(noScan, '1', parseRecorded)).toBeUndefined()
+    expect(readPersistedScanArch(noScan, '2', parseRecorded)).toBeUndefined()
+    expect(readPersistedScanArch(badArch, '1', parseRecorded)).toBeUndefined()
+    expect(readPersistedScanArch(partial, '1', parseRecorded)).toBeUndefined()
+    expect(
+      readPersistedScanArch('{not json', '1', parseRecorded)
+    ).toBeUndefined()
+    expect(readPersistedScanArch('null', '1', parseRecorded)).toBeUndefined()
+    expect(readPersistedScanArch(null, '1', parseRecorded)).toBeUndefined()
   })
 
   it('persisted x64 picks AoD64.exe even though AoD.exe is first', () => {
@@ -884,43 +922,47 @@ describe('quick 261024-uir: shim-placed runtime-loaded steam_api', () => {
   it('readPersistedScanVerdict is total and sanitises', () => {
     const wrap = (scan: unknown): string =>
       JSON.stringify({ '1': { bridge: { scan } } })
-    expect(readPersistedScanVerdict(null, '1')).toBeUndefined()
-    expect(readPersistedScanVerdict('{not json', '1')).toBeUndefined()
-    expect(readPersistedScanVerdict('null', '1')).toBeUndefined()
-    expect(readPersistedScanVerdict('{}', '1')).toBeUndefined()
-    expect(readPersistedScanVerdict(wrap({ arch: 'x64' }), '1')).toBeUndefined()
+    const read = (text: string | null) =>
+      readPersistedScanVerdict(text, '1', parseRecorded)
+    expect(read(null)).toBeUndefined()
+    expect(read('{not json')).toBeUndefined()
+    expect(read('null')).toBeUndefined()
+    expect(read('{}')).toBeUndefined()
+    expect(read(wrap({ arch: 'x64' }))).toBeUndefined()
+    expect(read(wrap(fullScan({ status: 'weird' })))).toBeUndefined()
+    expect(read(wrap(fullScan({ arch: 'arm' })))).toBeUndefined()
+    // Rust refuses the whole record for a non-string symbol or version, and for a scan
+    // whose lists are not lists: it reads as never scanned, not as a sanitised half.
     expect(
-      readPersistedScanVerdict(wrap({ status: 'weird', arch: 'x64' }), '1')
+      read(wrap(fullScan({ missingSymbols: ['A', 5], arch: 'x86' })))
     ).toBeUndefined()
     expect(
-      readPersistedScanVerdict(wrap({ status: 'miss', arch: 'arm' }), '1')
+      read(wrap(fullScan({ interfaceVersions: { SteamUser: 7 } })))
     ).toBeUndefined()
-    const v = readPersistedScanVerdict(
-      wrap({
-        status: 'miss',
-        arch: 'x86',
-        missingSymbols: ['A', 5, 'a/b', 'c\\d', 'x'.repeat(129), 'B'],
-        interfaceVersions: { SteamUser: 'SteamUser023', Bad: 7 }
-      }),
-      '1'
-    )
-    expect(v).toEqual({
+    expect(
+      read(
+        wrap(fullScan({ missingSymbols: 'nope', interfaceVersions: 'nope' }))
+      )
+    ).toBeUndefined()
+    // A path-bearing or overlong symbol is dropped before it can reach a row (T-51-39).
+    expect(
+      read(
+        wrap(
+          fullScan({
+            status: 'miss',
+            arch: 'x86',
+            missingSymbols: ['A', 'a/b', 'c\\d', 'x'.repeat(129), 'B'],
+            interfaceVersions: { SteamUser: 'SteamUser023' }
+          })
+        )
+      )
+    ).toEqual({
       status: 'miss',
       arch: 'x86',
       missingSymbols: ['A', 'B'],
       interfaceVersions: { SteamUser: 'SteamUser023' }
     })
-    expect(
-      readPersistedScanVerdict(
-        wrap({
-          status: 'clean',
-          arch: 'x64',
-          missingSymbols: 'nope',
-          interfaceVersions: 'nope'
-        }),
-        '1'
-      )
-    ).toEqual({
+    expect(read(wrap(fullScan()))).toEqual({
       status: 'clean',
       arch: 'x64',
       missingSymbols: [],
@@ -1284,7 +1326,9 @@ describe('D-53-12 census shares the install scan', () => {
         'SteamInternal_FindOrCreateUserInterface'
       ]
     }
-    expect(countX86ModernOrFlatUnexported([amnesia])).toEqual({
+    expect(
+      countX86ModernOrFlatUnexported([amnesia], undefined, replayCli)
+    ).toEqual({
       count: 0,
       appids: []
     })
@@ -1296,15 +1340,19 @@ describe('D-53-12 census shares the install scan', () => {
       arch: 'x86' as const,
       symbols: ['SteamAPI_ISteamClient_GetISteamUser']
     }
-    expect(countX86ModernOrFlatUnexported([amnesia, flat])).toEqual({
+    expect(
+      countX86ModernOrFlatUnexported([amnesia, flat], undefined, replayCli)
+    ).toEqual({
       count: 1,
       appids: ['593280']
     })
     // x64 titles never count; an explicit export table is honoured.
     expect(
-      countX86ModernOrFlatUnexported([
-        { appid: '9', arch: 'x64', symbols: ['SteamInternal_ContextInit'] }
-      ])
+      countX86ModernOrFlatUnexported(
+        [{ appid: '9', arch: 'x64', symbols: ['SteamInternal_ContextInit'] }],
+        undefined,
+        replayCli
+      )
     ).toEqual({ count: 0, appids: [] })
     expect(
       countX86ModernOrFlatUnexported([amnesia], {
@@ -1313,9 +1361,18 @@ describe('D-53-12 census shares the install scan', () => {
     ).toBe(1)
   })
 
-  it('keeps no parallel scan copy: imports bridgeScan, defines no walkUnreal*/findRuntimeSteamApiDll/arch reader', () => {
+  it('keeps no parallel scan copy: reads the walks, readers and coverage through the CLIs, imports none of the TS bridge modules, spawns no objdump', () => {
     const src = readFileSync(join(__dirname, '..', 'bridgeCensus.ts'), 'utf-8')
-    expect(src).toMatch(/storeManagers\/steam\/bridge\/bridgeScan/)
+    const code = src
+      .split('\n')
+      .filter((l) => !/^\s*(\/\/|\/?\*)/.test(l))
+      .join('\n')
+    expect(code).toMatch(/runSteambridgeCliSync/)
+    expect(code).not.toMatch(
+      /bridge\/(importParse|interfaceVersions|shimCoverage|managedImports|bridgeScan)'/
+    )
+    expect(code).not.toMatch(/objdump/i)
+    expect(code).not.toMatch(/spawnSync/)
     expect(src).not.toMatch(/function\s+walkUnreal/)
     expect(src).not.toMatch(/function\s+findRuntimeSteamApiDll/)
     expect(src).not.toMatch(/function\s+readPe(Machine|Effective)?Arch/)
