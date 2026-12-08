@@ -67,8 +67,11 @@ interface Forbidden {
 
 /** Symbols that must not reappear in non-test source. 95-13 lists the removed placement and launch-exe exports; 95-14 and 95-15 add theirs. */
 const FORBIDDEN: readonly Forbidden[] = [
-  // Word-bounded, so `steambridgePlaceShim` and `steambridgeResolveLaunchExe` (the shims) never match.
-  { name: 'placeShimForGame', re: /\bplaceShimForGame\b/ },
+  // Word-bounded, so `steambridgePlaceShim` and `steambridgeResolveLaunchExe` (the shims) never match. `placeShimForGame`
+  // alone also skips a following colon: `placeShimForGame: ...` is a log prefix the Rust walk emits verbatim and
+  // `golden_walk` / `steamBridgeWalk.oracle.test.ts` pin in the walk goldens, so it stays in bridgeScan.ts and
+  // shimOriginals.ts. A call, an import or a mention in code still matches.
+  { name: 'placeShimForGame', re: /\bplaceShimForGame\b(?!:)/ },
   { name: 'placeShimForGameInner', re: /\bplaceShimForGameInner\b/ },
   { name: 'resolveBridgeLaunchExe', re: /\bresolveBridgeLaunchExe\b/ },
   {
@@ -258,6 +261,10 @@ describe('steam bridge install port complete (Phase 95 SC4)', () => {
         hit: true
       })
     }
+    // The pinned log prefix is not a use of the removed export.
+    expect(
+      findHits('`placeShimForGame: appId ${appId} kept it`', `${STEAM}/a.ts`)
+    ).toEqual([])
     const shims =
       'steambridgePlaceShim(deps, a); steambridgeResolveLaunchExe(deps, a); resolveBridgeLaunchWorkingDir(d, id)'
     expect(findHits(shims, `${STEAM}/a.ts`)).toEqual([])

@@ -179,7 +179,7 @@ export function backupFingerprintChanged(
     const reason = !was ? 'new .gamelib-orig' : 'fingerprint changed'
     if (!now || !was || was.size !== now.size || was.sha1 !== now.sha1) {
       logInfo(
-        `shimOriginals: appId ${appId} ${key}: ${reason} -- discarding the persisted verdict and rescanning (quick 261026-lif)`,
+        `placeShimForGame: appId ${appId} ${key}: ${reason} -- discarding the persisted verdict and rescanning (quick 261026-lif)`,
         LogPrefix.Steam
       )
       return true
@@ -216,14 +216,14 @@ export function backupOriginalBeforeOverwrite(
     }
     copyFileSync(target, backup)
     logInfo(
-      `shimOriginals: appId ${appId} kept the game-original ${relative(dirname(target), target)} as ${ORIGINAL_BACKUP_SUFFIX} before placing the shim`,
+      `placeShimForGame: appId ${appId} kept the game-original ${relative(dirname(target), target)} as ${ORIGINAL_BACKUP_SUFFIX} before placing the shim`,
       LogPrefix.Steam
     )
     return { ok: true }
   } catch (error) {
     logWarning(
       [
-        `shimOriginals: could not back up the original "${target}" for appId ${appId} -- not overwriting it`,
+        `placeShimForGame: could not back up the original "${target}" for appId ${appId} -- not overwriting it`,
         error
       ],
       LogPrefix.Steam
@@ -276,7 +276,7 @@ export async function readVersionsOrEmpty(
   const result = await readInterfaceVersionStrings(filePath)
   if (result.status === 'error') {
     logWarning(
-      `shimOriginals: could not read interface-version strings from "${filePath}" for appId ${appId}: ${result.error}`,
+      `placeShimForGame: could not read interface-version strings from "${filePath}" for appId ${appId}: ${result.error}`,
       LogPrefix.Steam
     )
     return []
@@ -314,21 +314,21 @@ export function restoreOriginalIfBackedUp(
     }
     if (isGameLibShimBytes(readFileSync(backup))) {
       logWarning(
-        `shimOriginals: appId ${appId}: "${backup}" carries shim bytes (tampered?) -- not restoring it`,
+        `placeShimForGame: appId ${appId}: "${backup}" carries shim bytes (tampered?) -- not restoring it`,
         LogPrefix.Steam
       )
       return 'refused'
     }
     copyFileSync(backup, target)
     logInfo(
-      `shimOriginals: appId ${appId} restored the game-original ${basename(target)} from ${ORIGINAL_BACKUP_SUFFIX}`,
+      `placeShimForGame: appId ${appId} restored the game-original ${basename(target)} from ${ORIGINAL_BACKUP_SUFFIX}`,
       LogPrefix.Steam
     )
     return 'restored'
   } catch (error) {
     logWarning(
       [
-        `shimOriginals: appId ${appId}: could not restore "${target}" from its backup`,
+        `placeShimForGame: appId ${appId}: could not restore "${target}" from its backup`,
         error
       ],
       LogPrefix.Steam
