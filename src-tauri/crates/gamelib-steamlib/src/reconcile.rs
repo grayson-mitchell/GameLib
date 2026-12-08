@@ -43,8 +43,9 @@
 //!
 //! `roots` comes from the caller per call, as the polls' do (`pollRootsFor`): Rust cannot resolve the
 //! TS-owned bottle config yet. A bottle or bridge root that is `None` is not provisioned and holds no copy.
-//! One bridge root is one legacy shared bridge bottle; the per-game bridge bottles are the caller's to
-//! pass as that root while the TS owns the bottle config.
+//! One bridge root is the `steamapps` of one title's per-game bridge bottle, resolved by the caller
+//! (`pollRootsFor`, `libraryShims`) while the TS owns the bottle config. No bridge bottle is shared
+//! between titles.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;

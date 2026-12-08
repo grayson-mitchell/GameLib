@@ -276,8 +276,8 @@ pub enum RemoveCopyResult {
         source: AcfSource,
         manifest_only: bool,
         /// Set only for a full `bridge` removal: the per-game bottle name
-        /// (`GameLibSteamBridge-<appId>`) the TS caller resolves (legacy shared bottle => skip)
-        /// and hands to `removePerGameBridgeBottle`. Rust never removes a bottle.
+        /// (`GameLibSteamBridge-<appId>`) the TS caller resolves and hands to
+        /// `removePerGameBridgeBottle`. Rust never removes a bottle.
         bridge_bottle: Option<String>,
     },
     Absent {
