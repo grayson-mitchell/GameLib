@@ -18,3 +18,5 @@ ready: code
 ## Solution
 
 In 91.2, before the TS sweep is deleted, act on the `Bits32` verdicts from the Rust boot sweep (or the `legendary_apply_mac_arch` op) and make the same offer. Also delete `installedJsonWatcher.ts` in 91.2 (91.1-15's Rust watcher replaces it; until then a change may refresh twice).
+
+Also for the 91.2 cut-over (from 91.1-18): Rust uninstall now resolves and refreshes for a never-loaded title where the TS caller rejected, so the TS caller's post-steps (shortcut removal, `uninstall-post-steps-run-in-ts`) must run for that case too.
