@@ -1,0 +1,665 @@
+{
+  "family": "coverage",
+  "case": "coverage--shim-tables",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "shimServedInterfaceVersions",
+      "input": {},
+      "result": [
+        [
+          "STEAMAPPS_INTERFACE_VERSION004",
+          "SteamApps",
+          "wire"
+        ],
+        [
+          "STEAMAPPS_INTERFACE_VERSION005",
+          "SteamApps",
+          "wire"
+        ],
+        [
+          "STEAMAPPS_INTERFACE_VERSION008",
+          "SteamApps",
+          "wire"
+        ],
+        [
+          "STEAMREMOTESTORAGE_INTERFACE_VERSION005",
+          "SteamRemoteStorage",
+          "stub"
+        ],
+        [
+          "STEAMREMOTESTORAGE_INTERFACE_VERSION008",
+          "SteamRemoteStorage",
+          "stub"
+        ],
+        [
+          "STEAMREMOTESTORAGE_INTERFACE_VERSION010",
+          "SteamRemoteStorage",
+          "stub"
+        ],
+        [
+          "STEAMUGC_INTERFACE_VERSION013",
+          "SteamUGC",
+          "stub"
+        ],
+        [
+          "STEAMUSERSTATS_INTERFACE_VERSION010",
+          "SteamUserStats",
+          "wire"
+        ],
+        [
+          "STEAMUSERSTATS_INTERFACE_VERSION011",
+          "SteamUserStats",
+          "wire"
+        ],
+        [
+          "STEAMUSERSTATS_INTERFACE_VERSION012",
+          "SteamUserStats",
+          "wire"
+        ],
+        [
+          "SteamController007",
+          "SteamController",
+          "stub"
+        ],
+        [
+          "SteamFriends011",
+          "SteamFriends",
+          "wire"
+        ],
+        [
+          "SteamFriends013",
+          "SteamFriends",
+          "wire"
+        ],
+        [
+          "SteamFriends017",
+          "SteamFriends",
+          "wire"
+        ],
+        [
+          "SteamFriends018",
+          "SteamFriends",
+          "wire"
+        ],
+        [
+          "SteamInput001",
+          "SteamInput",
+          "stub"
+        ],
+        [
+          "SteamMatchMaking009",
+          "SteamMatchMaking",
+          "wire"
+        ],
+        [
+          "SteamMatchMakingServers002",
+          "SteamMatchMakingServers",
+          "stub"
+        ],
+        [
+          "SteamNetworking005",
+          "SteamNetworking",
+          "stub"
+        ],
+        [
+          "SteamUser016",
+          "SteamUser",
+          "wire"
+        ],
+        [
+          "SteamUser020",
+          "SteamUser",
+          "wire"
+        ],
+        [
+          "SteamUser023",
+          "SteamUser",
+          "wire"
+        ],
+        [
+          "SteamUtils005",
+          "SteamUtils",
+          "wire"
+        ],
+        [
+          "SteamUtils009",
+          "SteamUtils",
+          "wire"
+        ],
+        [
+          "SteamUtils010",
+          "SteamUtils",
+          "wire"
+        ]
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "shim64ServedInterfaceVersions",
+      "input": {},
+      "result": [
+        [
+          "STEAMAPPLIST_INTERFACE_VERSION001",
+          "SteamAppList",
+          "stub"
+        ],
+        [
+          "STEAMAPPS_INTERFACE_VERSION007",
+          "SteamApps",
+          "wire"
+        ],
+        [
+          "STEAMAPPS_INTERFACE_VERSION008",
+          "SteamApps",
+          "wire"
+        ],
+        [
+          "STEAMHTMLSURFACE_INTERFACE_VERSION_003",
+          "SteamHTMLSurface",
+          "stub"
+        ],
+        [
+          "STEAMHTMLSURFACE_INTERFACE_VERSION_005",
+          "SteamHTMLSurface",
+          "stub"
+        ],
+        [
+          "STEAMHTTP_INTERFACE_VERSION002",
+          "SteamHTTP",
+          "stub"
+        ],
+        [
+          "STEAMHTTP_INTERFACE_VERSION003",
+          "SteamHTTP",
+          "stub"
+        ],
+        [
+          "STEAMINVENTORY_INTERFACE_V001",
+          "SteamInventory",
+          "stub"
+        ],
+        [
+          "STEAMINVENTORY_INTERFACE_V003",
+          "SteamInventory",
+          "stub"
+        ],
+        [
+          "STEAMMUSICREMOTE_INTERFACE_VERSION001",
+          "SteamMusicRemote",
+          "stub"
+        ],
+        [
+          "STEAMMUSIC_INTERFACE_VERSION001",
+          "SteamMusic",
+          "stub"
+        ],
+        [
+          "STEAMPARENTALSETTINGS_INTERFACE_VERSION001",
+          "SteamParentalSettings",
+          "stub"
+        ],
+        [
+          "STEAMREMOTEPLAY_INTERFACE_VERSION001",
+          "SteamRemotePlay",
+          "stub"
+        ],
+        [
+          "STEAMREMOTEPLAY_INTERFACE_VERSION002",
+          "SteamRemotePlay",
+          "stub"
+        ],
+        [
+          "STEAMREMOTESTORAGE_INTERFACE_VERSION012",
+          "SteamRemoteStorage",
+          "stub"
+        ],
+        [
+          "STEAMREMOTESTORAGE_INTERFACE_VERSION013",
+          "SteamRemoteStorage",
+          "stub"
+        ],
+        [
+          "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+          "SteamRemoteStorage",
+          "stub"
+        ],
+        [
+          "STEAMSCREENSHOTS_INTERFACE_VERSION002",
+          "SteamScreenshots",
+          "stub"
+        ],
+        [
+          "STEAMSCREENSHOTS_INTERFACE_VERSION003",
+          "SteamScreenshots",
+          "stub"
+        ],
+        [
+          "STEAMTIMELINE_INTERFACE_V001",
+          "SteamTimeline",
+          "stub"
+        ],
+        [
+          "STEAMUGC_INTERFACE_VERSION007",
+          "SteamUGC",
+          "stub"
+        ],
+        [
+          "STEAMUGC_INTERFACE_VERSION010",
+          "SteamUGC",
+          "stub"
+        ],
+        [
+          "STEAMUGC_INTERFACE_VERSION016",
+          "SteamUGC",
+          "stub"
+        ],
+        [
+          "STEAMUGC_INTERFACE_VERSION017",
+          "SteamUGC",
+          "stub"
+        ],
+        [
+          "STEAMUGC_INTERFACE_VERSION020",
+          "SteamUGC",
+          "stub"
+        ],
+        [
+          "STEAMUSERSTATS_INTERFACE_VERSION011",
+          "SteamUserStats",
+          "wire"
+        ],
+        [
+          "STEAMUSERSTATS_INTERFACE_VERSION012",
+          "SteamUserStats",
+          "wire"
+        ],
+        [
+          "STEAMUSERSTATS_INTERFACE_VERSION013",
+          "SteamUserStats",
+          "wire"
+        ],
+        [
+          "STEAMVIDEO_INTERFACE_V001",
+          "SteamVideo",
+          "stub"
+        ],
+        [
+          "STEAMVIDEO_INTERFACE_V002",
+          "SteamVideo",
+          "stub"
+        ],
+        [
+          "STEAMVIDEO_INTERFACE_V007",
+          "SteamVideo",
+          "stub"
+        ],
+        [
+          "SteamClient014",
+          "SteamClient",
+          "wire"
+        ],
+        [
+          "SteamClient017",
+          "SteamClient",
+          "wire"
+        ],
+        [
+          "SteamClient020",
+          "SteamClient",
+          "wire"
+        ],
+        [
+          "SteamClient021",
+          "SteamClient",
+          "wire"
+        ],
+        [
+          "SteamController006",
+          "SteamController",
+          "stub"
+        ],
+        [
+          "SteamController008",
+          "SteamController",
+          "stub"
+        ],
+        [
+          "SteamFriends015",
+          "SteamFriends",
+          "wire"
+        ],
+        [
+          "SteamFriends017",
+          "SteamFriends",
+          "wire"
+        ],
+        [
+          "SteamFriends018",
+          "SteamFriends",
+          "wire"
+        ],
+        [
+          "SteamGameServer012",
+          "SteamGameServer",
+          "stub"
+        ],
+        [
+          "SteamGameServer014",
+          "SteamGameServer",
+          "stub"
+        ],
+        [
+          "SteamGameServer015",
+          "SteamGameServer",
+          "stub"
+        ],
+        [
+          "SteamGameServerStats001",
+          "SteamGameServerStats",
+          "stub"
+        ],
+        [
+          "SteamInput006",
+          "SteamInput",
+          "stub"
+        ],
+        [
+          "SteamMatchGameSearch001",
+          "SteamGameSearch",
+          "stub"
+        ],
+        [
+          "SteamMatchMaking009",
+          "SteamMatchMaking",
+          "wire"
+        ],
+        [
+          "SteamMatchMakingServers002",
+          "SteamMatchMakingServers",
+          "stub"
+        ],
+        [
+          "SteamMatchMakingServers003",
+          "SteamMatchMakingServers",
+          "wire"
+        ],
+        [
+          "SteamNetworking005",
+          "SteamNetworking",
+          "stub"
+        ],
+        [
+          "SteamNetworking006",
+          "SteamNetworking",
+          "wire"
+        ],
+        [
+          "SteamNetworkingMessages002",
+          "SteamNetworkingMessages",
+          "wire"
+        ],
+        [
+          "SteamNetworkingSockets012",
+          "SteamNetworkingSockets",
+          "wire"
+        ],
+        [
+          "SteamNetworkingSockets013",
+          "SteamNetworkingSockets",
+          "wire"
+        ],
+        [
+          "SteamNetworkingUtils004",
+          "SteamNetworkingUtils",
+          "wire"
+        ],
+        [
+          "SteamParties002",
+          "SteamParties",
+          "stub"
+        ],
+        [
+          "SteamUser018",
+          "SteamUser",
+          "wire"
+        ],
+        [
+          "SteamUser019",
+          "SteamUser",
+          "wire"
+        ],
+        [
+          "SteamUser021",
+          "SteamUser",
+          "wire"
+        ],
+        [
+          "SteamUser023",
+          "SteamUser",
+          "wire"
+        ],
+        [
+          "SteamUtils007",
+          "SteamUtils",
+          "wire"
+        ],
+        [
+          "SteamUtils008",
+          "SteamUtils",
+          "wire"
+        ],
+        [
+          "SteamUtils009",
+          "SteamUtils",
+          "wire"
+        ],
+        [
+          "SteamUtils010",
+          "SteamUtils",
+          "wire"
+        ]
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "SHIM86_NULL_OBJECT_VERSIONS",
+      "input": {},
+      "result": [
+        "STEAMAPPLIST_INTERFACE_VERSION001",
+        "STEAMAPPS_INTERFACE_VERSION007",
+        "STEAMHTMLSURFACE_INTERFACE_VERSION_003",
+        "STEAMHTMLSURFACE_INTERFACE_VERSION_005",
+        "STEAMHTTP_INTERFACE_VERSION002",
+        "STEAMHTTP_INTERFACE_VERSION003",
+        "STEAMINVENTORY_INTERFACE_V001",
+        "STEAMINVENTORY_INTERFACE_V003",
+        "STEAMMUSICREMOTE_INTERFACE_VERSION001",
+        "STEAMMUSIC_INTERFACE_VERSION001",
+        "STEAMPARENTALSETTINGS_INTERFACE_VERSION001",
+        "STEAMREMOTEPLAY_INTERFACE_VERSION001",
+        "STEAMREMOTEPLAY_INTERFACE_VERSION002",
+        "STEAMREMOTESTORAGE_INTERFACE_VERSION012",
+        "STEAMREMOTESTORAGE_INTERFACE_VERSION013",
+        "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+        "STEAMSCREENSHOTS_INTERFACE_VERSION002",
+        "STEAMSCREENSHOTS_INTERFACE_VERSION003",
+        "STEAMTIMELINE_INTERFACE_V001",
+        "STEAMUGC_INTERFACE_VERSION007",
+        "STEAMUGC_INTERFACE_VERSION010",
+        "STEAMUGC_INTERFACE_VERSION016",
+        "STEAMUGC_INTERFACE_VERSION017",
+        "STEAMUGC_INTERFACE_VERSION020",
+        "STEAMUSERSTATS_INTERFACE_VERSION013",
+        "STEAMVIDEO_INTERFACE_V001",
+        "STEAMVIDEO_INTERFACE_V002",
+        "STEAMVIDEO_INTERFACE_V007",
+        "SteamClient014",
+        "SteamClient017",
+        "SteamClient020",
+        "SteamClient021",
+        "SteamController006",
+        "SteamController008",
+        "SteamFriends015",
+        "SteamGameServer012",
+        "SteamGameServer014",
+        "SteamGameServer015",
+        "SteamGameServerStats001",
+        "SteamInput006",
+        "SteamMatchGameSearch001",
+        "SteamMatchMakingServers003",
+        "SteamNetworking006",
+        "SteamNetworkingMessages002",
+        "SteamNetworkingSockets012",
+        "SteamNetworkingSockets013",
+        "SteamNetworkingUtils004",
+        "SteamParties002",
+        "SteamUser018",
+        "SteamUser019",
+        "SteamUser021",
+        "SteamUtils007",
+        "SteamUtils008"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "SHIM_EXPORTED_SYMBOLS",
+      "input": {},
+      "result": [
+        "SteamAPI_GetHSteamPipe",
+        "SteamAPI_GetHSteamUser",
+        "SteamAPI_Init",
+        "SteamAPI_InitFlat",
+        "SteamAPI_IsSteamRunning",
+        "SteamAPI_RegisterCallResult",
+        "SteamAPI_RegisterCallback",
+        "SteamAPI_RestartAppIfNecessary",
+        "SteamAPI_RunCallbacks",
+        "SteamAPI_Shutdown",
+        "SteamAPI_SteamApps_v004",
+        "SteamAPI_SteamApps_v005",
+        "SteamAPI_SteamApps_v008",
+        "SteamAPI_SteamController_v007",
+        "SteamAPI_SteamFriends_v011",
+        "SteamAPI_SteamFriends_v013",
+        "SteamAPI_SteamFriends_v017",
+        "SteamAPI_SteamFriends_v018",
+        "SteamAPI_SteamInput_v001",
+        "SteamAPI_SteamMatchMakingServers_v002",
+        "SteamAPI_SteamMatchMaking_v009",
+        "SteamAPI_SteamMatchmakingServers_v002",
+        "SteamAPI_SteamMatchmaking_v009",
+        "SteamAPI_SteamNetworking_v005",
+        "SteamAPI_SteamRemoteStorage_v005",
+        "SteamAPI_SteamRemoteStorage_v008",
+        "SteamAPI_SteamRemoteStorage_v010",
+        "SteamAPI_SteamUGC_v013",
+        "SteamAPI_SteamUserStats_v010",
+        "SteamAPI_SteamUserStats_v011",
+        "SteamAPI_SteamUserStats_v012",
+        "SteamAPI_SteamUser_v016",
+        "SteamAPI_SteamUser_v020",
+        "SteamAPI_SteamUser_v023",
+        "SteamAPI_SteamUtils_v005",
+        "SteamAPI_SteamUtils_v009",
+        "SteamAPI_SteamUtils_v010",
+        "SteamAPI_UnregisterCallResult",
+        "SteamAPI_UnregisterCallback",
+        "SteamApps",
+        "SteamController",
+        "SteamFriends",
+        "SteamGameServer",
+        "SteamGameServerNetworking",
+        "SteamGameServerStats",
+        "SteamGameServerUtils",
+        "SteamGameServer_BSecure",
+        "SteamGameServer_GetHSteamPipe",
+        "SteamGameServer_GetHSteamUser",
+        "SteamGameServer_GetSteamID",
+        "SteamGameServer_Init",
+        "SteamGameServer_RunCallbacks",
+        "SteamGameServer_Shutdown",
+        "SteamInput",
+        "SteamInternal_ContextInit",
+        "SteamInternal_CreateInterface",
+        "SteamInternal_FindOrCreateGameServerInterface",
+        "SteamInternal_FindOrCreateUserInterface",
+        "SteamInternal_GameServer_Init",
+        "SteamInternal_GameServer_Init_V2",
+        "SteamInternal_SteamAPI_Init",
+        "SteamMatchmaking",
+        "SteamMatchmakingServers",
+        "SteamNetworking",
+        "SteamRemoteStorage",
+        "SteamUGC",
+        "SteamUser",
+        "SteamUserStats",
+        "SteamUtils"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "SHIM64_EXPORTED_SYMBOLS",
+      "input": {
+        "digest": "sha256 of the sorted names joined by a newline"
+      },
+      "result": {
+        "count": 1139,
+        "sha256": "5e9b97377530c219ad2910843038e263bcdd6acb84e9fbfed05d3492ed49fe82"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

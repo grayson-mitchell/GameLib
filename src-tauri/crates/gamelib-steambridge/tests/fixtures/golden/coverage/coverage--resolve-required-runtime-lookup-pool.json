@@ -1,0 +1,265 @@
+{
+  "family": "coverage",
+  "case": "coverage--resolve-required-runtime-lookup-pool",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "resolveRequiredInterfaceVersions",
+      "input": {
+        "name": "SteamInternal_CreateInterface: every known family in the pool",
+        "importedSymbols": [
+          "SteamInternal_CreateInterface"
+        ],
+        "dllVersions": [
+          "SteamUser019",
+          "STEAMAPPS_INTERFACE_VERSION008",
+          "SteamFriends015",
+          "SteamFriends017",
+          "STEAMHTTP_INTERFACE_VERSION002",
+          "SteamFoo001"
+        ],
+        "exeVersions": []
+      },
+      "result": {
+        "required": {
+          "SteamUser": "SteamUser019",
+          "SteamApps": "STEAMAPPS_INTERFACE_VERSION008",
+          "SteamHTTP": "STEAMHTTP_INTERFACE_VERSION002"
+        },
+        "problems": [
+          "SteamFriends@ambiguous(SteamFriends015,SteamFriends017)"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveRequiredInterfaceVersions",
+      "input": {
+        "name": "the SteamClient accessor",
+        "importedSymbols": [
+          "SteamClient"
+        ],
+        "dllVersions": [
+          "SteamUser019",
+          "STEAMAPPS_INTERFACE_VERSION008",
+          "SteamFriends015",
+          "SteamFriends017",
+          "STEAMHTTP_INTERFACE_VERSION002",
+          "SteamFoo001"
+        ],
+        "exeVersions": []
+      },
+      "result": {
+        "required": {
+          "SteamUser": "SteamUser019",
+          "SteamApps": "STEAMAPPS_INTERFACE_VERSION008",
+          "SteamHTTP": "STEAMHTTP_INTERFACE_VERSION002"
+        },
+        "problems": [
+          "SteamFriends@ambiguous(SteamFriends015,SteamFriends017)"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveRequiredInterfaceVersions",
+      "input": {
+        "name": "FindOrCreateUserInterface",
+        "importedSymbols": [
+          "SteamInternal_FindOrCreateUserInterface"
+        ],
+        "dllVersions": [],
+        "exeVersions": [
+          "SteamUser019",
+          "STEAMAPPS_INTERFACE_VERSION008",
+          "SteamFriends015",
+          "SteamFriends017",
+          "STEAMHTTP_INTERFACE_VERSION002",
+          "SteamFoo001"
+        ]
+      },
+      "result": {
+        "required": {
+          "SteamUser": "SteamUser019",
+          "SteamApps": "STEAMAPPS_INTERFACE_VERSION008",
+          "SteamHTTP": "STEAMHTTP_INTERFACE_VERSION002"
+        },
+        "problems": [
+          "SteamFriends@ambiguous(SteamFriends015,SteamFriends017)"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveRequiredInterfaceVersions",
+      "input": {
+        "name": "FindOrCreateGameServerInterface",
+        "importedSymbols": [
+          "SteamInternal_FindOrCreateGameServerInterface"
+        ],
+        "dllVersions": [
+          "SteamUser019",
+          "STEAMAPPS_INTERFACE_VERSION008",
+          "SteamFriends015",
+          "SteamFriends017",
+          "STEAMHTTP_INTERFACE_VERSION002",
+          "SteamFoo001"
+        ],
+        "exeVersions": []
+      },
+      "result": {
+        "required": {
+          "SteamUser": "SteamUser019",
+          "SteamApps": "STEAMAPPS_INTERFACE_VERSION008",
+          "SteamHTTP": "STEAMHTTP_INTERFACE_VERSION002"
+        },
+        "problems": [
+          "SteamFriends@ambiguous(SteamFriends015,SteamFriends017)"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveRequiredInterfaceVersions",
+      "input": {
+        "name": "runtime lookup ignores the bare accessors imported beside it",
+        "importedSymbols": [
+          "SteamInternal_CreateInterface",
+          "SteamUtils"
+        ],
+        "dllVersions": [
+          "SteamUser019",
+          "STEAMAPPS_INTERFACE_VERSION008",
+          "SteamFriends015",
+          "SteamFriends017",
+          "STEAMHTTP_INTERFACE_VERSION002",
+          "SteamFoo001"
+        ],
+        "exeVersions": []
+      },
+      "result": {
+        "required": {
+          "SteamUser": "SteamUser019",
+          "SteamApps": "STEAMAPPS_INTERFACE_VERSION008",
+          "SteamHTTP": "STEAMHTTP_INTERFACE_VERSION002"
+        },
+        "problems": [
+          "SteamFriends@ambiguous(SteamFriends015,SteamFriends017)"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveRequiredInterfaceVersions",
+      "input": {
+        "name": "SteamInternal_ContextInit is not runtime lookup",
+        "importedSymbols": [
+          "SteamInternal_ContextInit",
+          "SteamUser"
+        ],
+        "dllVersions": [
+          "SteamUser019",
+          "STEAMAPPS_INTERFACE_VERSION008",
+          "SteamFriends015",
+          "SteamFriends017",
+          "STEAMHTTP_INTERFACE_VERSION002",
+          "SteamFoo001"
+        ],
+        "exeVersions": []
+      },
+      "result": {
+        "required": {
+          "SteamUser": "SteamUser019"
+        },
+        "problems": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveRequiredInterfaceVersions",
+      "input": {
+        "name": "an empty pool resolves nothing",
+        "importedSymbols": [
+          "SteamInternal_CreateInterface"
+        ],
+        "dllVersions": [],
+        "exeVersions": []
+      },
+      "result": {
+        "required": {},
+        "problems": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

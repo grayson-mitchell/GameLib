@@ -1,0 +1,122 @@
+{
+  "family": "coverage",
+  "case": "coverage--eval-all-exported-and-served",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "evaluateShimCoverage",
+      "input": {
+        "name": "x86: flat exports, a bare accessor and a served wire version",
+        "arch": "x86",
+        "symbols": [
+          "SteamAPI_Init",
+          "SteamAPI_Shutdown",
+          "SteamUser"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamUser": "SteamUser023"
+        },
+        "versionProblems": []
+      },
+      "result": {
+        "missingSymbols": [],
+        "stubbedInterfaces": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "evaluateShimCoverage",
+      "input": {
+        "name": "x64: flat exports and a served wire version",
+        "arch": "x64",
+        "symbols": [
+          "SteamAPI_Init",
+          "SteamAPI_RunCallbacks",
+          "SteamUser"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamApps": "STEAMAPPS_INTERFACE_VERSION008"
+        },
+        "versionProblems": []
+      },
+      "result": {
+        "missingSymbols": [],
+        "stubbedInterfaces": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "evaluateShimCoverage",
+      "input": {
+        "name": "x86: nothing imported",
+        "arch": "x86",
+        "symbols": [],
+        "requiredInterfaceVersions": {},
+        "versionProblems": []
+      },
+      "result": {
+        "missingSymbols": [],
+        "stubbedInterfaces": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "evaluateShimCoverage",
+      "input": {
+        "name": "x64: nothing imported",
+        "arch": "x64",
+        "symbols": [],
+        "requiredInterfaceVersions": {},
+        "versionProblems": []
+      },
+      "result": {
+        "missingSymbols": [],
+        "stubbedInterfaces": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

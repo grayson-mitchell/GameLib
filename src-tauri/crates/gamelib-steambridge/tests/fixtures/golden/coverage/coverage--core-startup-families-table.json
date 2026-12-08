@@ -1,0 +1,36 @@
+{
+  "family": "coverage",
+  "case": "coverage--core-startup-families-table",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "CORE_STARTUP_FAMILIES",
+      "input": {},
+      "result": [
+        "SteamApps",
+        "SteamClient",
+        "SteamFriends",
+        "SteamUser",
+        "SteamUserStats",
+        "SteamUtils"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

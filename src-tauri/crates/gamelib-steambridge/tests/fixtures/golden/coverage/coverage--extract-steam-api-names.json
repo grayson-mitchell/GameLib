@@ -1,0 +1,152 @@
+{
+  "family": "coverage",
+  "case": "coverage--extract-steam-api-names",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "extractSteamApiNames",
+      "input": {
+        "name": "names among binary noise",
+        "latin1": "MZ\u0000SteamAPI_InitSafe\u0000xx SteamAPI_GetHSteamPipe\u0000ÿSteamAPI_RunCallbacks"
+      },
+      "result": [
+        "SteamAPI_GetHSteamPipe",
+        "SteamAPI_InitSafe",
+        "SteamAPI_RunCallbacks"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "extractSteamApiNames",
+      "input": {
+        "name": "a name needs two characters after the prefix",
+        "latin1": "SteamAPI_ SteamAPI_A SteamAPI_AB SteamAPI_ABC"
+      },
+      "result": [
+        "SteamAPI_AB",
+        "SteamAPI_ABC"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "extractSteamApiNames",
+      "input": {
+        "name": "digits and underscores are part of a name",
+        "latin1": "SteamAPI_ISteamUser_GetSteamID SteamAPI_Init2_x"
+      },
+      "result": [
+        "SteamAPI_ISteamUser_GetSteamID",
+        "SteamAPI_Init2_x"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "extractSteamApiNames",
+      "input": {
+        "name": "duplicates collapse",
+        "latin1": "SteamAPI_Init SteamAPI_Init SteamAPI_Init"
+      },
+      "result": [
+        "SteamAPI_Init"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "extractSteamApiNames",
+      "input": {
+        "name": "lower case prefix is not a name",
+        "latin1": "steamapi_init Steamapi_Init"
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "extractSteamApiNames",
+      "input": {
+        "name": "no names",
+        "latin1": "nothing here"
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "extractSteamApiNames",
+      "input": {
+        "name": "empty",
+        "latin1": ""
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

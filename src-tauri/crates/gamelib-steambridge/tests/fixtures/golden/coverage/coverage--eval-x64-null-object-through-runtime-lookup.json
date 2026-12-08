@@ -1,0 +1,135 @@
+{
+  "family": "coverage",
+  "case": "coverage--eval-x64-null-object-through-runtime-lookup",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "evaluateShimCoverage",
+      "input": {
+        "name": "x64: an unserved version reached by runtime lookup is a stub (SteamInternal_CreateInterface)",
+        "arch": "x64",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamHTTP": "STEAMHTTP_INTERFACE_VERSION099"
+        },
+        "versionProblems": []
+      },
+      "result": {
+        "missingSymbols": [],
+        "stubbedInterfaces": [
+          "SteamHTTP"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "evaluateShimCoverage",
+      "input": {
+        "name": "x64: runtime lookup through the SteamClient accessor",
+        "arch": "x64",
+        "symbols": [
+          "SteamClient"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamHTTP": "STEAMHTTP_INTERFACE_VERSION099"
+        },
+        "versionProblems": []
+      },
+      "result": {
+        "missingSymbols": [],
+        "stubbedInterfaces": [
+          "SteamHTTP"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "evaluateShimCoverage",
+      "input": {
+        "name": "x64: runtime lookup through SteamInternal_FindOrCreateUserInterface",
+        "arch": "x64",
+        "symbols": [
+          "SteamInternal_FindOrCreateUserInterface"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamHTTP": "STEAMHTTP_INTERFACE_VERSION099"
+        },
+        "versionProblems": []
+      },
+      "result": {
+        "missingSymbols": [],
+        "stubbedInterfaces": [
+          "SteamHTTP"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "evaluateShimCoverage",
+      "input": {
+        "name": "x64: SteamInternal_ContextInit is not runtime lookup",
+        "arch": "x64",
+        "symbols": [
+          "SteamInternal_ContextInit"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamHTTP": "STEAMHTTP_INTERFACE_VERSION099"
+        },
+        "versionProblems": []
+      },
+      "result": {
+        "missingSymbols": [
+          "STEAMHTTP_INTERFACE_VERSION099"
+        ],
+        "stubbedInterfaces": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

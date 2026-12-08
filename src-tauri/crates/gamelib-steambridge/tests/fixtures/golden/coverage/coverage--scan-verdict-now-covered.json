@@ -1,0 +1,246 @@
+{
+  "family": "coverage",
+  "case": "coverage--scan-verdict-now-covered",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "isScanVerdictNowCovered",
+      "input": {
+        "name": "an x86 miss the x86 shim now exports",
+        "arch": "x86",
+        "missingSymbols": [
+          "SteamAPI_Init"
+        ]
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isScanVerdictNowCovered",
+      "input": {
+        "name": "an x86 miss of a version the x86 shim now serves",
+        "arch": "x86",
+        "missingSymbols": [
+          "SteamUser023"
+        ]
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isScanVerdictNowCovered",
+      "input": {
+        "name": "an x86 miss of an x64-only symbol is not covered (CR-01)",
+        "arch": "x86",
+        "missingSymbols": [
+          "SteamAPI_GetSteamInstallPath"
+        ]
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isScanVerdictNowCovered",
+      "input": {
+        "name": "the same x64-only symbol is covered on x64",
+        "arch": "x64",
+        "missingSymbols": [
+          "SteamAPI_GetSteamInstallPath"
+        ]
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isScanVerdictNowCovered",
+      "input": {
+        "name": "an x86-only served version is not covered on x64",
+        "arch": "x64",
+        "missingSymbols": [
+          "SteamUser016"
+        ]
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isScanVerdictNowCovered",
+      "input": {
+        "name": "an unknown-version entry is never covered",
+        "arch": "x86",
+        "missingSymbols": [
+          "SteamUser@unknown-version"
+        ]
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isScanVerdictNowCovered",
+      "input": {
+        "name": "an ambiguous entry is never covered",
+        "arch": "x64",
+        "missingSymbols": [
+          "SteamUser@ambiguous(SteamUser016,SteamUser020)"
+        ]
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isScanVerdictNowCovered",
+      "input": {
+        "name": "one uncovered entry among covered ones",
+        "arch": "x86",
+        "missingSymbols": [
+          "SteamAPI_Init",
+          "SteamAPI_NoSuchExport"
+        ]
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isScanVerdictNowCovered",
+      "input": {
+        "name": "all entries covered",
+        "arch": "x64",
+        "missingSymbols": [
+          "SteamAPI_Init",
+          "SteamUser023"
+        ]
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isScanVerdictNowCovered",
+      "input": {
+        "name": "no entries",
+        "arch": "x86",
+        "missingSymbols": []
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isScanVerdictNowCovered",
+      "input": {
+        "name": "inherited object keys are never covered",
+        "arch": "x64",
+        "missingSymbols": [
+          "toString",
+          "constructor"
+        ]
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

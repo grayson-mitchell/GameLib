@@ -1,0 +1,110 @@
+{
+  "family": "coverage",
+  "case": "coverage--eval-x64-null-object-refused-by-bare-accessor",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "evaluateShimCoverage",
+      "input": {
+        "name": "x64: runtime lookup AND a bare accessor import of the family is a miss (CR-03)",
+        "arch": "x64",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init",
+          "SteamHTTP"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamHTTP": "STEAMHTTP_INTERFACE_VERSION099"
+        },
+        "versionProblems": []
+      },
+      "result": {
+        "missingSymbols": [
+          "STEAMHTTP_INTERFACE_VERSION099"
+        ],
+        "stubbedInterfaces": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "evaluateShimCoverage",
+      "input": {
+        "name": "x64: a bare accessor of another family does not refuse it",
+        "arch": "x64",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init",
+          "SteamUser"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamHTTP": "STEAMHTTP_INTERFACE_VERSION099"
+        },
+        "versionProblems": []
+      },
+      "result": {
+        "missingSymbols": [],
+        "stubbedInterfaces": [
+          "SteamHTTP"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "evaluateShimCoverage",
+      "input": {
+        "name": "x64: the family spelling follows the accessor table (Matchmaking)",
+        "arch": "x64",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init",
+          "SteamMatchmaking"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamMatchMaking": "SteamMatchMaking099"
+        },
+        "versionProblems": []
+      },
+      "result": {
+        "missingSymbols": [
+          "SteamMatchMaking099"
+        ],
+        "stubbedInterfaces": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

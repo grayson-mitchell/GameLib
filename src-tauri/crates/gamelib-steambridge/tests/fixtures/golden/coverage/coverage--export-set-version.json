@@ -1,0 +1,165 @@
+{
+  "family": "coverage",
+  "case": "coverage--export-set-version",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "SHIM_EXPORT_SET_VERSION",
+      "input": {},
+      "result": "53858936e3f3",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "computeExportSetVersion",
+      "input": {
+        "name": "the real inputs"
+      },
+      "result": "53858936e3f3",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "computeExportSetVersion",
+      "input": {
+        "name": "one symbol added to a copy of the x86 exports"
+      },
+      "result": "6f6035cfc4af",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "computeExportSetVersion",
+      "input": {
+        "name": "one symbol added to a copy of the x64 exports"
+      },
+      "result": "b5bf16f2f52e",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "computeExportSetVersion",
+      "input": {
+        "name": "one served version added on x86"
+      },
+      "result": "7cfec0661f0f",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "computeExportSetVersion",
+      "input": {
+        "name": "a served version changing mode"
+      },
+      "result": "50afaf218afd",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "computeExportSetVersion",
+      "input": {
+        "name": "the x64 null-object flag off"
+      },
+      "result": "6906f7ab022d",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "computeExportSetVersion",
+      "input": {
+        "name": "no x86 null-object versions (the optional field absent)"
+      },
+      "result": "09249b2f4a34",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "computeExportSetVersion",
+      "input": {
+        "name": "an empty x86 null-object set equals the absent field"
+      },
+      "result": "09249b2f4a34",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

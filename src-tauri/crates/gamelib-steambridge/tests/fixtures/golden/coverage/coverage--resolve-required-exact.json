@@ -1,0 +1,195 @@
+{
+  "family": "coverage",
+  "case": "coverage--resolve-required-exact",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "resolveRequiredInterfaceVersions",
+      "input": {
+        "name": "each imported accessor resolves from the dll pool",
+        "importedSymbols": [
+          "SteamUser",
+          "SteamUtils",
+          "SteamAPI_Init"
+        ],
+        "dllVersions": [
+          "SteamUser016",
+          "SteamUtils005"
+        ],
+        "exeVersions": []
+      },
+      "result": {
+        "required": {
+          "SteamUser": "SteamUser016",
+          "SteamUtils": "SteamUtils005"
+        },
+        "problems": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveRequiredInterfaceVersions",
+      "input": {
+        "name": "the exe pool counts too",
+        "importedSymbols": [
+          "SteamApps"
+        ],
+        "dllVersions": [],
+        "exeVersions": [
+          "STEAMAPPS_INTERFACE_VERSION004"
+        ]
+      },
+      "result": {
+        "required": {
+          "SteamApps": "STEAMAPPS_INTERFACE_VERSION004"
+        },
+        "problems": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveRequiredInterfaceVersions",
+      "input": {
+        "name": "the same version in both pools is one version",
+        "importedSymbols": [
+          "SteamUser"
+        ],
+        "dllVersions": [
+          "SteamUser016"
+        ],
+        "exeVersions": [
+          "SteamUser016"
+        ]
+      },
+      "result": {
+        "required": {
+          "SteamUser": "SteamUser016"
+        },
+        "problems": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveRequiredInterfaceVersions",
+      "input": {
+        "name": "the Matchmaking accessor spelling maps to the version-string family",
+        "importedSymbols": [
+          "SteamMatchmaking"
+        ],
+        "dllVersions": [
+          "SteamMatchMaking009"
+        ],
+        "exeVersions": []
+      },
+      "result": {
+        "required": {
+          "SteamMatchMaking": "SteamMatchMaking009"
+        },
+        "problems": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveRequiredInterfaceVersions",
+      "input": {
+        "name": "a bare accessor with no family entry is ignored",
+        "importedSymbols": [
+          "SteamGameServer",
+          "SteamAPI_Init"
+        ],
+        "dllVersions": [
+          "SteamUser016"
+        ],
+        "exeVersions": []
+      },
+      "result": {
+        "required": {},
+        "problems": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveRequiredInterfaceVersions",
+      "input": {
+        "name": "strings of an unrecognised shape are ignored",
+        "importedSymbols": [
+          "SteamUser"
+        ],
+        "dllVersions": [
+          "SteamUser016",
+          "SteamFoo001",
+          "noise"
+        ],
+        "exeVersions": []
+      },
+      "result": {
+        "required": {
+          "SteamUser": "SteamUser016"
+        },
+        "problems": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

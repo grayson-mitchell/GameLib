@@ -1,0 +1,112 @@
+{
+  "family": "coverage",
+  "case": "coverage--select-interface-version-pool",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "selectInterfaceVersionPool",
+      "input": {
+        "name": "managed versions replace both pools",
+        "managedVersions": [
+          "SteamUser023"
+        ],
+        "dllVersions": [
+          "SteamUser016",
+          "SteamUser020"
+        ],
+        "exeVersions": [
+          "SteamApps008"
+        ]
+      },
+      "result": {
+        "dllVersions": [],
+        "exeVersions": [
+          "SteamUser023"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "selectInterfaceVersionPool",
+      "input": {
+        "name": "an empty managed list keeps the pools",
+        "managedVersions": [],
+        "dllVersions": [
+          "SteamUser016",
+          "SteamUser020"
+        ],
+        "exeVersions": [
+          "SteamApps008"
+        ]
+      },
+      "result": {
+        "dllVersions": [
+          "SteamUser016",
+          "SteamUser020"
+        ],
+        "exeVersions": [
+          "SteamApps008"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "selectInterfaceVersionPool",
+      "input": {
+        "name": "no managed scan keeps the pools",
+        "managedVersions": null,
+        "dllVersions": [
+          "SteamUser016",
+          "SteamUser020"
+        ],
+        "exeVersions": [
+          "SteamApps008"
+        ]
+      },
+      "result": {
+        "dllVersions": [
+          "SteamUser016",
+          "SteamUser020"
+        ],
+        "exeVersions": [
+          "SteamApps008"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

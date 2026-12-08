@@ -1,0 +1,354 @@
+{
+  "family": "coverage",
+  "case": "coverage--family-of-interface-version",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "familyOfInterfaceVersion",
+      "input": {
+        "version": "STEAMAPPS_INTERFACE_VERSION004"
+      },
+      "result": "SteamApps",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "familyOfInterfaceVersion",
+      "input": {
+        "version": "STEAMUSERSTATS_INTERFACE_VERSION011"
+      },
+      "result": "SteamUserStats",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "familyOfInterfaceVersion",
+      "input": {
+        "version": "STEAMHTMLSURFACE_INTERFACE_VERSION_005"
+      },
+      "result": "SteamHTMLSurface",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "familyOfInterfaceVersion",
+      "input": {
+        "version": "STEAMINVENTORY_INTERFACE_V003"
+      },
+      "result": "SteamInventory",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "familyOfInterfaceVersion",
+      "input": {
+        "version": "STEAMTIMELINE_INTERFACE_V001"
+      },
+      "result": "SteamTimeline",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "familyOfInterfaceVersion",
+      "input": {
+        "version": "STEAMREMOTEPLAY_INTERFACE_VERSION002"
+      },
+      "result": "SteamRemotePlay",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "familyOfInterfaceVersion",
+      "input": {
+        "version": "STEAMFOO_INTERFACE_VERSION001"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "familyOfInterfaceVersion",
+      "input": {
+        "version": "SteamUser016"
+      },
+      "result": "SteamUser",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "familyOfInterfaceVersion",
+      "input": {
+        "version": "SteamFriends018"
+      },
+      "result": "SteamFriends",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "familyOfInterfaceVersion",
+      "input": {
+        "version": "SteamMatchMaking009"
+      },
+      "result": "SteamMatchMaking",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "familyOfInterfaceVersion",
+      "input": {
+        "version": "SteamMatchMakingServers002"
+      },
+      "result": "SteamMatchMakingServers",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "familyOfInterfaceVersion",
+      "input": {
+        "version": "SteamGameServer012"
+      },
+      "result": "SteamGameServer",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "familyOfInterfaceVersion",
+      "input": {
+        "version": "SteamMatchGameSearch001"
+      },
+      "result": "SteamGameSearch",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "familyOfInterfaceVersion",
+      "input": {
+        "version": "SteamParties002"
+      },
+      "result": "SteamParties",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "familyOfInterfaceVersion",
+      "input": {
+        "version": "SteamFoo001"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "familyOfInterfaceVersion",
+      "input": {
+        "version": "SteamUser16"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "familyOfInterfaceVersion",
+      "input": {
+        "version": "SteamUser0161"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "familyOfInterfaceVersion",
+      "input": {
+        "version": "steamuser016"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "familyOfInterfaceVersion",
+      "input": {
+        "version": "SteamInput006"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "familyOfInterfaceVersion",
+      "input": {
+        "version": ""
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
