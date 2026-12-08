@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "91.1"
 current_phase_name: Epic sign-in, launch hooks and native channels
 status: executing
-stopped_at: Completed 91.1-14-PLAN.md
-last_updated: "2026-12-08T08:39:00.678Z"
+stopped_at: Completed 91.1-15-PLAN.md
+last_updated: "2026-12-08T09:14:26.121Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 91.1 execution started
-state_head: fa3b61ed08e91f980db45e08b7767e2c8cdc6560
+state_head: b7cf37cf425c0d1f90104e602ce73f44641ee2f3
 progress:
   total_phases: 30
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 91.1 (Epic sign-in, launch hooks and native channels) — EXECUTING
-Plan: 15 of 24
+Plan: 16 of 24
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 91.1 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 77%)
@@ -748,6 +748,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.1 P12 | 150min | 3 tasks | 24 files |
 | Phase 91.1 P13 | 55min | 2 tasks | 14 files |
 | Phase 91.1 P14 | long | 3 tasks | 29 files |
+| Phase 91.1 P15 | 1 session | 3 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -1795,6 +1796,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91.1]: 91.1-13: legendary_launch_options takes [{ appName }, host] and asks the runner on a cache miss; an unterminated quote in launch options is a fixed, logged refusal (ArgvRefusal -> RunError::Argv) before any run
 - [Phase 91.1]: 91.1-13: the argv builder skips only false (and NaN); call sites that relied on dropping an empty value guard their own; TS goldens stay unedited, each fix is a deltas.json key plus a FIXES replay row
 - [Phase 91.1]: 91.1-14: library::init stays sync; legendary_library_init and library::init_and_sweep run the Mac arch sweep (91.1-15 must call init_and_sweep); the sweep is a no-op until the shell installs a MacArchProbe
+- [Phase 91.1]: 91.1-15: installed.json poll 1 s with 500 ms debounce; watcher armed before the boot init; boot init+sweep bounded 60 s; production MacArchProbe reuses steampoll's lipo/file locator on Mac contexts only
 
 ### Pending Todos
 
@@ -2246,8 +2248,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T08:38:48.893Z
-Stopped at: Completed 91.1-14-PLAN.md
+Last session: 2026-12-08T09:14:14.626Z
+Stopped at: Completed 91.1-15-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
