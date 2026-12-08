@@ -48,11 +48,17 @@ export const SAFETY_ADAPTER_REASONS = [
 ] as const
 
 /**
- * Reasons only the engine's per-game bottle op answers (87-66, `remove_per_game.rs`): the bottle's name is not one
- * GameLib made for this game, or a game is running in it. Never on the gamelib-safety wire; the parity test pins
- * every `reason:` literal of the op to this set.
+ * Reasons only the engine's bottle removal ops answer (`remove_per_game.rs`, `remove_bridge.rs` and the core they share,
+ * `remove_core.rs`): the bottle's name is not one GameLib made for this game, a game is running in it, the guard
+ * objected after `cxbottle` had already run, or the bottle was still on disk after a delete that said removed. Never
+ * on the gamelib-safety wire; the parity test pins every `reason:` literal of those three files to this set.
  */
-export const BOTTLE_REMOVAL_REASONS = ['in-use', 'unsafe-name'] as const
+export const BOTTLE_REMOVAL_REASONS = [
+  'in-use',
+  'unsafe-name',
+  'guard-objects-after-cxbottle',
+  'still-present'
+] as const
 
 /** Every reason a caller can be handed: the Rust set, then the adapter's, then the bottle op's. */
 export const REMOVAL_REASONS = [

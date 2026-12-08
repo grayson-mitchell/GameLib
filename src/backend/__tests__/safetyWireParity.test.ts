@@ -19,10 +19,12 @@ const ROOT = join(__dirname, '..', '..', '..')
 const CRATE_SRC = join(ROOT, 'src-tauri/crates/gamelib-safety/src')
 const wireRs = readFileSync(join(CRATE_SRC, 'wire.rs'), 'utf8')
 const triRs = readFileSync(join(CRATE_SRC, 'tri.rs'), 'utf8')
-const bottleOpRs = readFileSync(
-  join(ROOT, 'src-tauri/crates/gamelib-engine/src/bottles/remove_per_game.rs'),
-  'utf8'
-)
+// The bottle removal ops: the per-game and bridge callers, and the core they share (95.1-10 moved the
+// delete and the final existence check, so `delete-failed` and `still-present` live there now).
+const BOTTLES_SRC = join(ROOT, 'src-tauri/crates/gamelib-engine/src/bottles')
+const bottleOpRs = ['remove_per_game.rs', 'remove_bridge.rs', 'remove_core.rs']
+  .map((file) => readFileSync(join(BOTTLES_SRC, file), 'utf8'))
+  .join('\n')
 
 /** Every `reason: "<word>"` literal of a Rust source, in order of appearance. */
 const reasonLiterals = (source: string) =>
@@ -93,9 +95,15 @@ describe('gamelib-safety wire parity (plan 82-03)', () => {
 
   it('every reason literal the bottle op answers is in REMOVAL_REASONS (87-75, RF6)', () => {
     const words = reasonLiterals(bottleOpRs)
-    // Anti-vacuity: the op's own two words and a guard word are among what the extractor found.
+    // Anti-vacuity: a word of each of the three files is among what the extractor found.
     expect(words).toEqual(
-      expect.arrayContaining(['unsafe-name', 'in-use', 'delete-failed'])
+      expect.arrayContaining([
+        'unsafe-name',
+        'in-use',
+        'guard-objects-after-cxbottle',
+        'delete-failed',
+        'still-present'
+      ])
     )
     for (const word of words) {
       expect(REMOVAL_REASONS as readonly string[]).toContain(word)
