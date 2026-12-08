@@ -67,3 +67,72 @@ pub struct BridgeCtx {
     /// never signed out.
     pub cm: Arc<dyn InstallCm>,
 }
+
+/// A CM that answers every read as down and holds no session: the unit tests of this crate never reach a
+/// real one (a real one would open the Steam services).
+#[cfg(test)]
+pub(crate) mod test_support {
+    use std::time::Duration;
+
+    use gamelib_steaminstall::ports::{Acquired, InstallCm};
+    use serde_json::{json, Value};
+
+    /// A CM that answers every read as down and holds no session: the unit tests never reach a real one.
+    pub struct NoCm;
+
+    impl InstallCm for NoCm {
+        fn acquire(&self, _: &str, _: Option<&str>) -> Acquired {
+            Acquired::Refused {
+                refusal: "not-signed-in".to_string(),
+            }
+        }
+        fn acquire_open(&self, _: &str) -> Option<u32> {
+            None
+        }
+        fn release(&self, _: u32) {}
+        fn licenses(&self, _: u32) -> Result<Value, String> {
+            Err("down".to_string())
+        }
+        fn product_info(
+            &self,
+            _: u32,
+            _: Vec<u32>,
+            _: Vec<u32>,
+            _: bool,
+            _: Option<Duration>,
+        ) -> Result<Value, String> {
+            Err("down".to_string())
+        }
+        fn depot_key(&self, _: u32, _: u32, _: u32) -> Result<Value, String> {
+            Err("down".to_string())
+        }
+        fn manifest_request_code(
+            &self,
+            _: u32,
+            _: u32,
+            _: u32,
+            _: String,
+            _: String,
+        ) -> Result<Value, String> {
+            Err("down".to_string())
+        }
+        fn content_servers(&self, _: u32, _: Option<u32>) -> Result<Value, String> {
+            Err("down".to_string())
+        }
+        fn anon_product_info(
+            &self,
+            _: Vec<u32>,
+            _: Vec<u32>,
+            _: bool,
+            _: Option<Duration>,
+        ) -> Result<Value, String> {
+            Err("down".to_string())
+        }
+        fn ensure_client_ready(&self, _: &str) -> Value {
+            json!({ "status": "needs-install", "ready": false })
+        }
+        fn persisted_steam_id64(&self) -> Option<String> {
+            None
+        }
+    }
+}

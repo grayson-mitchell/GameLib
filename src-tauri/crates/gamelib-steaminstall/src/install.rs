@@ -258,13 +258,13 @@ pub fn location_error_result(catalog: &Catalog, app_id: &str, error: &LocationEr
 /// Releases the lease on every exit path, including an abort and a panic (the 90 IN-03 class).
 /// WR-03: every lease holder in the crate takes one, so a panic that `ops::dispatch` turns into an
 /// `<op>:panic` answer never leaves a lease counted (and the signed-in CM session open) until quit.
-pub(crate) struct LeaseGuard {
+pub struct LeaseGuard {
     cm: Arc<dyn InstallCm>,
     lease_id: u32,
 }
 
 impl LeaseGuard {
-    pub(crate) fn new(cm: Arc<dyn InstallCm>, lease_id: u32) -> LeaseGuard {
+    pub fn new(cm: Arc<dyn InstallCm>, lease_id: u32) -> LeaseGuard {
         LeaseGuard { cm, lease_id }
     }
 }

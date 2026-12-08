@@ -33,7 +33,7 @@ pub const SYSTEM_STEAM_LIBRARY: &str = "/usr/share/steam";
 pub const PICS_TIMEOUT: Duration = Duration::from_millis(25_000);
 
 /// The `acquireOpenAuthenticated` reason the installdir fallback passes.
-const OPEN_SESSION_REASON: &str = "user-install";
+pub const OPEN_SESSION_REASON: &str = "user-install";
 
 const FALLBACK_INSTALLDIR_PREFIX: &str = "app_";
 
@@ -387,7 +387,7 @@ struct InstalldirAnswer {
 
 /// `isPublicOnlyEntry`: the token-gated half was withheld (`missingToken`) or the entry is flagged
 /// `public_only`.
-fn is_public_only_entry(entry: Option<&Value>) -> bool {
+pub fn is_public_only_entry(entry: Option<&Value>) -> bool {
     let Some(entry @ Value::Object(_)) = entry else {
         return false;
     };

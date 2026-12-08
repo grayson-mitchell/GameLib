@@ -10,6 +10,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::ports::BridgeStore;
+
 /// The scanned arch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -249,6 +251,75 @@ pub fn parse_bridge_verdict(raw: &Value) -> Option<BridgeVerdict> {
     let object = raw.as_object()?;
     let verdict: BridgeVerdict = serde_json::from_value(raw.clone()).ok()?;
     zod_rules_hold(&verdict, object).then_some(verdict)
+}
+
+/// `setBridgeLaunchTarget`: records the Windows launch entry PICS resolved in `.bridge.launchTarget`, so a
+/// later Play for a license-gated app (anonymous PICS answers `public_only`) with no open Steam session can
+/// still resolve its exe.
+///
+/// The write is the `.bridge` sub-record only (Pitfall 5): the record is read, `launchTarget` is the one
+/// member changed, and the whole record goes back through [`BridgeStore::replace_bridge_record`], which
+/// writes `steam_metadata.<appId>.bridge` and nothing else in the entry. No other key of the entry is read
+/// or written, so a `mac_arch` verdict the library owner wrote a moment before survives.
+///
+/// Answers `Ok(true)` when the store holds the target afterwards (written, or already identical, which
+/// writes nothing), `Ok(false)` when nothing was written: a non-numeric app id, an empty or oversized
+/// member, or an app with no `steam_metadata` entry. Two differences from the TypeScript, both recorded in
+/// `verdict/deltas.json`: it fabricated a minimal entry for an app with none (the Rust never creates an
+/// entry; the library owner does), and it counted UTF-16 units against the 512 bound where the reader
+/// counts code points (the writer now uses the reader's own rule, so it can never refuse what the reader
+/// accepts). Logs the app id only (T-28-04).
+pub fn set_launch_target(
+    store: &dyn BridgeStore,
+    app_id: &str,
+    target: &LaunchTarget,
+) -> Result<bool, String> {
+    if app_id.is_empty() || !app_id.bytes().all(|b| b.is_ascii_digit()) {
+        log::warn!("bridgeVerdict: setBridgeLaunchTarget rejected a non-numeric appId");
+        return Ok(false);
+    }
+    if !zod_len_ok(&target.executable)
+        || !zod_len_ok(&target.installdir)
+        || target.workingdir.as_deref().is_some_and(|w| !zod_len_ok(w))
+    {
+        log::warn!(
+            "bridgeVerdict: setBridgeLaunchTarget rejected an empty or oversized launch target for appId {app_id}"
+        );
+        return Ok(false);
+    }
+
+    let mut record = match store.bridge_record(app_id) {
+        Some(Value::Object(record)) => record,
+        _ => Map::new(),
+    };
+    let identical = record
+        .get("launchTarget")
+        .and_then(Value::as_object)
+        .is_some_and(|current| {
+            current.get("executable").and_then(Value::as_str) == Some(target.executable.as_str())
+                && current.get("installdir").and_then(Value::as_str)
+                    == Some(target.installdir.as_str())
+                && current.get("workingdir").and_then(Value::as_str) == target.workingdir.as_deref()
+                && current.get("workingdir").is_some() == target.workingdir.is_some()
+        });
+    if identical {
+        return Ok(true);
+    }
+
+    let mut launch_target = Map::new();
+    launch_target.insert(
+        "executable".to_string(),
+        Value::String(target.executable.clone()),
+    );
+    launch_target.insert(
+        "installdir".to_string(),
+        Value::String(target.installdir.clone()),
+    );
+    if let Some(workingdir) = &target.workingdir {
+        launch_target.insert("workingdir".to_string(), Value::String(workingdir.clone()));
+    }
+    record.insert("launchTarget".to_string(), Value::Object(launch_target));
+    store.replace_bridge_record(app_id, Some(Value::Object(record)))
 }
 
 #[cfg(test)]

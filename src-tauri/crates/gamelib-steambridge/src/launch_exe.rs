@@ -1,24 +1,479 @@
 //! `resolveBridgeLaunchExe` (`bridge/launchTarget.ts`): the absolute path of a bridge title's Windows launch
 //! executable, as `runWineCommand`'s first argument takes it.
 //!
-//! 95-01 wires the stored-target arm only: the persisted `bridge.launchTarget` joined under the title's
-//! bridge bottle (`steamapps/common/<sanitised installdir>`), backslash segments split. That is the TS
-//! offline arm and its last fallback. 95-09 puts the anonymous-PICS and open-session arms in front of it.
+//! The source order is the TypeScript's (`launchTarget.ts`, Phase 54), and nothing else:
 //!
-//! The stored record came from PICS, so it is untrusted (T-95-01): the appId must be digits, the installdir
-//! goes through the install crate's `sanitize_installdir_from` (denylist and containment), and an executable
-//! with a `..` segment, a drive colon or a NUL answers `None`, never a path outside the bottle. Every refusal
-//! answers `None` and logs nothing about the record (T-28-04).
+//! 1. offline at launch with a stored target: the stored target alone (G25), no CM call at all;
+//! 2. anonymous PICS (`PICS_TIMEOUT`), which never logs on: an answer with a Windows launch entry that is
+//!    not `public_only` is taken;
+//! 3. a `public_only` or failed anonymous answer falls to an already-open signed-in session
+//!    (`acquire_open`, never a new logon; the lease is released on every exit through steaminstall's
+//!    `LeaseGuard`), whose answer is taken `public_only` or not;
+//! 4. the stored target, the last fallback.
+//!
+//! The stored target and the PICS answer are untrusted (T-95-01, T-95-23): the appId must be digits and fit a
+//! `u32`, the installdir goes through the install crate's `sanitize_installdir_from` (denylist and
+//! containment), and an executable with a `..` segment, a drive colon or a NUL answers `None`, never a path
+//! outside the bottle. Every source goes through the same refusals, and every refusal answers `None`.
+//!
+//! A PICS answer with an installdir is recorded in `.bridge.launchTarget` (`verdict::set_launch_target`, the
+//! `.bridge` sub-record only), but only when the answer passed those refusals: the TypeScript wrote the raw
+//! PICS values first and refused them on the next read, so one denylisted answer replaced a good stored
+//! target with one that could never resolve. Recorded in `launch_exe/deltas.json`.
+//!
+//! Logs app ids and counts only, never a path, an installdir or a token (T-95-26, T-28-04).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use gamelib_steaminstall::bridge_facts::{
     bottle_steamapps_dir, bridge_bottle_name_for, find_bridge_install_bottle,
 };
-use gamelib_steaminstall::location::{sanitize_installdir_from, InstalldirSource};
+use gamelib_steaminstall::install::LeaseGuard;
+use gamelib_steaminstall::location::{
+    is_public_only_entry, sanitize_installdir_from, InstalldirSource, OPEN_SESSION_REASON,
+    PICS_TIMEOUT,
+};
+use gamelib_steaminstall::plan::STEAM_PICS_BULK_TIMEOUT_MS;
+use serde_json::Value;
 
 use crate::ports::BridgeCtx;
-use crate::verdict::{parse_bridge_verdict, LaunchTarget};
+use crate::verdict::{parse_bridge_verdict, set_launch_target, LaunchTarget};
+
+/// The branch a launch entry is resolved for when no installed branch is known (`DEFAULT_LAUNCH_BRANCH`).
+const DEFAULT_LAUNCH_BRANCH: &str = "public";
+
+/// The Windows launch entry as PICS spells it (raw executable, installdir).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WindowsLaunch {
+    pub executable: String,
+    pub installdir: Option<String>,
+    /// PICS `config.launch.<n>.workingdir`: relative to the install dir, usually absent.
+    pub workingdir: Option<String>,
+}
+
+/// `Object.values` over a PICS `config.launch`: integer-like keys ascending, then the rest. The member
+/// order of a parsed `Value` is sorted, so `"10"` would sort ahead of `"2"` without this.
+fn launch_entries(launch: &Value) -> Vec<&Value> {
+    match launch {
+        Value::Array(items) => items.iter().collect(),
+        Value::Object(map) => {
+            let mut indexed: Vec<(u32, &Value)> = Vec::new();
+            let mut named: Vec<&Value> = Vec::new();
+            for (key, value) in map {
+                match array_index(key) {
+                    Some(index) => indexed.push((index, value)),
+                    None => named.push(value),
+                }
+            }
+            indexed.sort_by_key(|(index, _)| *index);
+            indexed
+                .into_iter()
+                .map(|(_, value)| value)
+                .chain(named)
+                .collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// A JS array index: canonical decimal digits (no leading zero), below `2^32 - 1`.
+fn array_index(key: &str) -> Option<u32> {
+    if key.is_empty()
+        || !key.bytes().all(|b| b.is_ascii_digit())
+        || (key.len() > 1 && key.starts_with('0'))
+    {
+        return None;
+    }
+    key.parse::<u32>().ok().filter(|index| *index != u32::MAX)
+}
+
+/// `launchEntryAppliesToBranch`: an entry with no (or a blank) `config.betakey` applies to every branch;
+/// otherwise the comma-separated list must name `branch`.
+fn applies_to_branch(entry: &Value, branch: &str) -> bool {
+    let Some(betakey) = entry["config"]["betakey"].as_str() else {
+        return true;
+    };
+    if betakey.trim().is_empty() {
+        return true;
+    }
+    betakey.split(',').any(|key| key.trim() == branch)
+}
+
+/// `launchEntryTypeRank`: lower sorts first. The `default` launch option, then an untyped entry, then the
+/// rest.
+fn type_rank(entry: &Value) -> u8 {
+    match &entry["type"] {
+        Value::String(kind) if kind == "default" => 0,
+        Value::Null => 1,
+        Value::String(kind) if kind.is_empty() => 1,
+        _ => 2,
+    }
+}
+
+/// An entry's `config.oslist`: the tag, `""` for an absent one (the untagged tier), `None` for a value that
+/// is not a string (never taken).
+fn oslist(entry: &Value) -> Option<&str> {
+    match &entry["config"]["oslist"] {
+        Value::String(os) => Some(os.as_str()),
+        Value::Null => Some(""),
+        _ => None,
+    }
+}
+
+/// `pickWindowsLaunch`: prefer an explicit windows-tagged entry; fall back to a single untagged entry (no
+/// `oslist`) for Windows-only titles that do not tag it at all (D-UAT-24-03). Never a mac or linux tagged
+/// entry. Only entries that apply to the public branch are considered, a `betakey`-gated dev entry listed
+/// first never shadows the public one, and within a tier the `type: "default"` entry wins (the sort is
+/// stable, so PICS order decides between equal ranks).
+pub fn pick_windows_launch(appinfo: Option<&Value>) -> Option<WindowsLaunch> {
+    let appinfo = appinfo?;
+    let mut entries: Vec<&Value> = launch_entries(&appinfo["config"]["launch"])
+        .into_iter()
+        .filter(|entry| {
+            entry["executable"].as_str().is_some_and(|e| !e.is_empty())
+                && applies_to_branch(entry, DEFAULT_LAUNCH_BRANCH)
+        })
+        .collect();
+    entries.sort_by_key(|entry| type_rank(entry));
+    let chosen = entries
+        .iter()
+        .find(|entry| oslist(entry) == Some("windows"))
+        .or_else(|| entries.iter().find(|entry| oslist(entry) == Some("")))?;
+    let non_empty = |value: &Value| {
+        value
+            .as_str()
+            .filter(|text| !text.is_empty())
+            .map(str::to_string)
+    };
+    Some(WindowsLaunch {
+        executable: chosen["executable"].as_str()?.to_string(),
+        installdir: appinfo["config"]["installdir"].as_str().map(str::to_string),
+        workingdir: non_empty(&chosen["workingdir"]),
+    })
+}
+
+/// One PICS read's answer: the Windows launch entry (if any) and whether the token-gated half was withheld.
+struct LaunchAnswer {
+    launch: Option<WindowsLaunch>,
+    public_only: bool,
+}
+
+/// `readLaunch`: one bounded PICS read. A rejected read, a timeout or a facade `ok:false` counts as
+/// `public_only` with no entry.
+fn read_launch(reply: Result<Value, String>, key: &str, app_id: &str) -> LaunchAnswer {
+    let result = match reply {
+        Ok(reply) if reply["ok"] == Value::Bool(true) => reply["result"].clone(),
+        _ => {
+            log::warn!("resolveBridgeLaunchExe: getProductInfo failed for appId {app_id}");
+            return LaunchAnswer {
+                launch: None,
+                public_only: true,
+            };
+        }
+    };
+    let entry = result["apps"].get(key).filter(|e| !e.is_null());
+    LaunchAnswer {
+        launch: pick_windows_launch(entry.and_then(|e| e.get("appinfo"))),
+        public_only: is_public_only_entry(entry),
+    }
+}
+
+/// An installdir and executable that passed the refusals, ready to join under a bottle's `steamapps`.
+struct SafeLaunch {
+    installdir: String,
+    segments: Vec<String>,
+}
+
+/// The refusals every source goes through (T-95-23): the executable's segments and the sanitised installdir.
+/// `None` for an unsafe one.
+fn safe_launch(
+    app_id: &str,
+    executable: &str,
+    installdir: Option<&str>,
+    steamapps: &Path,
+) -> Option<SafeLaunch> {
+    let segments = executable_segments(executable)?
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    match sanitize_installdir_from(InstalldirSource::Pics, installdir, app_id, steamapps) {
+        Ok(installdir) => Some(SafeLaunch {
+            installdir,
+            segments,
+        }),
+        Err(_) => {
+            log::warn!("resolveBridgeLaunchExe: rejected an unsafe installdir for appId {app_id}");
+            None
+        }
+    }
+}
+
+/// `resolveBridgeBottleName` and `getBottleSteamappsDir`: the `steamapps` of the bottle an existing install
+/// lives in, else of the per-game bottle its own install will create. Every `getBridgeBottleSettings` arm
+/// (DRM runner, fallback engine, stock) keeps this name.
+fn bridge_steamapps(ctx: &BridgeCtx, app_id: &str) -> Option<PathBuf> {
+    let home = &ctx.paths.user_home;
+    let bottle =
+        find_bridge_install_bottle(home, app_id).or_else(|| bridge_bottle_name_for(app_id))?;
+    Some(bottle_steamapps_dir(home, &bottle))
+}
+
+/// A numeric app id that fits a `u32` (a Steam app id never exceeds it), as its PICS key.
+fn pics_app_id(app_id: &str) -> Option<u32> {
+    if !numeric_app_id(app_id) {
+        return None;
+    }
+    app_id.parse::<u32>().ok()
+}
+
+/// What the stored target answers as a `WindowsLaunch`.
+fn from_stored(target: LaunchTarget) -> WindowsLaunch {
+    WindowsLaunch {
+        executable: target.executable,
+        installdir: Some(target.installdir),
+        workingdir: target.workingdir,
+    }
+}
+
+/// Records a PICS answer's launch entry, the `.bridge` sub-record only. Never fails the caller: a refused
+/// or failed write is logged by app id and the resolve goes on. `true` when the store holds the target
+/// afterwards; `false` for an answer without an installdir, a refused member and an app with no
+/// `steam_metadata` entry (the owner creates entries, this crate never does).
+fn record_launch(ctx: &BridgeCtx, app_id: &str, launch: &WindowsLaunch) -> bool {
+    let Some(installdir) = launch.installdir.as_deref().filter(|d| !d.is_empty()) else {
+        return false;
+    };
+    let target = LaunchTarget {
+        executable: launch.executable.clone(),
+        installdir: installdir.to_string(),
+        workingdir: launch.workingdir.clone(),
+    };
+    match set_launch_target(ctx.store.as_ref(), app_id, &target) {
+        Ok(held) => held,
+        Err(_) => {
+            log::warn!(
+                "resolveBridgeLaunchExe: recording the launch target failed for appId {app_id}"
+            );
+            false
+        }
+    }
+}
+
+/// The absolute path of `app_id`'s launch executable under its bridge bottle, in the source order of the
+/// module doc. `None` for a non-numeric appId, no answer anywhere, or an unsafe installdir or executable.
+///
+/// `offline` is the caller's "no network at launch" flag: with a stored target it answers from it alone,
+/// so the launch does not wait for a CM connect to fail (G25). It never opens a logon.
+pub fn resolve_launch_exe(ctx: &BridgeCtx, app_id: &str, offline: bool) -> Option<PathBuf> {
+    let Some(numeric) = pics_app_id(app_id) else {
+        log::warn!("resolveBridgeLaunchExe: rejected a non-numeric appId");
+        return None;
+    };
+    let key = numeric.to_string();
+
+    let mut launch: Option<WindowsLaunch> = None;
+    let mut from_pics = false;
+
+    if offline {
+        if let Some(stored) = stored_launch_target(ctx, app_id) {
+            log::info!(
+                "resolveBridgeLaunchExe: offline at launch for appId {app_id}, using the stored launch target without a CM logon"
+            );
+            launch = Some(from_stored(stored));
+        }
+    }
+
+    if launch.is_none() {
+        let answer = read_launch(
+            ctx.cm
+                .anon_product_info(vec![numeric], Vec::new(), true, Some(PICS_TIMEOUT)),
+            &key,
+            app_id,
+        );
+        if answer.launch.is_some() && !answer.public_only {
+            launch = answer.launch;
+            from_pics = true;
+        }
+    }
+
+    if launch.is_none() {
+        if let Some(lease) = ctx.cm.acquire_open(OPEN_SESSION_REASON) {
+            let held = LeaseGuard::new(ctx.cm.clone(), lease);
+            let answer = read_launch(
+                ctx.cm
+                    .product_info(lease, vec![numeric], Vec::new(), true, Some(PICS_TIMEOUT)),
+                &key,
+                app_id,
+            );
+            drop(held);
+            if answer.launch.is_some() {
+                launch = answer.launch;
+                from_pics = true;
+            }
+        }
+    }
+
+    if launch.is_none() {
+        if let Some(stored) = stored_launch_target(ctx, app_id) {
+            log::info!(
+                "resolveBridgeLaunchExe: PICS unavailable for appId {app_id}, using the stored launch target"
+            );
+            launch = Some(from_stored(stored));
+        }
+    }
+
+    let Some(launch) = launch else {
+        log::warn!("resolveBridgeLaunchExe: no windows launch entry found for appId {app_id}");
+        return None;
+    };
+
+    let steamapps = bridge_steamapps(ctx, app_id)?;
+    let safe = safe_launch(
+        app_id,
+        &launch.executable,
+        launch.installdir.as_deref(),
+        &steamapps,
+    )?;
+    if from_pics {
+        record_launch(ctx, app_id, &launch);
+    }
+    let mut path = steamapps.join("common").join(safe.installdir);
+    for segment in safe.segments {
+        path.push(segment);
+    }
+    Some(path)
+}
+
+/// `containWorkingDir`: a PICS `workingdir` (relative to the install dir, either separator) as an absolute
+/// directory contained in `install_root`. `install_root` itself when there is no workingdir, `None` when the
+/// value is unsafe (absolute, drive-lettered, a NUL, or a `..` segment), so the caller falls back to the
+/// install root. A `.` segment is dropped, as the TypeScript's `resolve` collapses it.
+pub fn contain_working_dir(install_root: &Path, workingdir: Option<&str>) -> Option<PathBuf> {
+    let Some(workingdir) = workingdir.filter(|w| !w.is_empty()) else {
+        return Some(install_root.to_path_buf());
+    };
+    let drive_lettered = {
+        let mut chars = workingdir.chars();
+        chars.next().is_some_and(|c| c.is_ascii_alphabetic()) && chars.next() == Some(':')
+    };
+    let segments: Vec<&str> = workingdir
+        .split(['\\', '/'])
+        .filter(|segment| !segment.is_empty())
+        .collect();
+    if drive_lettered
+        || workingdir.starts_with(['/', '\\'])
+        || workingdir.contains('\0')
+        || segments.contains(&"..")
+    {
+        return None;
+    }
+    let mut path = install_root.to_path_buf();
+    for segment in segments.into_iter().filter(|segment| *segment != ".") {
+        path.push(segment);
+    }
+    Some(path)
+}
+
+/// `resolveBridgeLaunchWorkingDir`: the directory a bridge game's process starts in. Real Steam starts a
+/// game in its install root (or the launch entry's `workingdir`), not in the exe's own directory. Reads the
+/// stored target [`resolve_launch_exe`] recorded moments earlier, so it needs no PICS round trip. `None`
+/// when there is no stored target or its installdir is unsafe; an unsafe `workingdir` answers the install
+/// root.
+pub fn resolve_launch_working_dir(ctx: &BridgeCtx, app_id: &str) -> Option<PathBuf> {
+    if !numeric_app_id(app_id) {
+        return None;
+    }
+    let stored = stored_launch_target(ctx, app_id)?;
+    let steamapps = bridge_steamapps(ctx, app_id)?;
+    let installdir = match sanitize_installdir_from(
+        InstalldirSource::Pics,
+        Some(&stored.installdir),
+        app_id,
+        &steamapps,
+    ) {
+        Ok(installdir) => installdir,
+        Err(_) => {
+            log::warn!(
+                "resolveBridgeLaunchWorkingDir: rejected an unsafe installdir for appId {app_id}"
+            );
+            return None;
+        }
+    };
+    let install_root = steamapps.join("common").join(installdir);
+    match contain_working_dir(&install_root, stored.workingdir.as_deref()) {
+        Some(contained) => Some(contained),
+        None => {
+            log::warn!(
+                "resolveBridgeLaunchWorkingDir: ignoring unsafe workingdir for appId {app_id}, using the install root"
+            );
+            Some(install_root)
+        }
+    }
+}
+
+/// `backfillBridgeLaunchTargets`: records a launch target for every installed bridge appId that lacks one,
+/// from ONE bulk PICS read on the session `lease_id` names, which the caller already holds (a lease Refresh
+/// or sign-in opened). It never acquires or releases a lease and never opens a logon, and it never fails:
+/// a failed read answers 0. A numeric id with a stored target is left alone, an answer without an installdir
+/// or with an unsafe installdir or executable records nothing, and neither does an id with no
+/// `steam_metadata` entry. Answers the recorded count.
+pub fn backfill_launch_targets(ctx: &BridgeCtx, lease_id: u32, app_ids: &[String]) -> usize {
+    let missing: Vec<(u32, &str)> = app_ids
+        .iter()
+        .filter_map(|id| Some((pics_app_id(id)?, id.as_str())))
+        .filter(|(_, id)| stored_launch_target(ctx, id).is_none())
+        .collect();
+    if missing.is_empty() {
+        return 0;
+    }
+
+    let reply = ctx.cm.product_info(
+        lease_id,
+        missing.iter().map(|(numeric, _)| *numeric).collect(),
+        Vec::new(),
+        true,
+        Some(Duration::from_millis(STEAM_PICS_BULK_TIMEOUT_MS)),
+    );
+    let result = match reply {
+        Ok(reply) if reply["ok"] == Value::Bool(true) => reply["result"].clone(),
+        _ => {
+            log::warn!("backfillBridgeLaunchTargets: bulk PICS read failed");
+            return 0;
+        }
+    };
+
+    let mut recorded = 0;
+    for (numeric, id) in missing {
+        let entry = result["apps"].get(numeric.to_string());
+        let Some(launch) = pick_windows_launch(entry.and_then(|e| e.get("appinfo"))) else {
+            continue;
+        };
+        if launch.installdir.as_deref().is_none_or(str::is_empty) {
+            continue;
+        }
+        let Some(steamapps) = bridge_steamapps(ctx, id) else {
+            continue;
+        };
+        if safe_launch(
+            id,
+            &launch.executable,
+            launch.installdir.as_deref(),
+            &steamapps,
+        )
+        .is_none()
+        {
+            continue;
+        }
+        if record_launch(ctx, id, &launch) {
+            recorded += 1;
+        }
+    }
+    log::info!(
+        "resolveBridgeLaunchExe: backfilled {recorded} launch targets from the held Steam session"
+    );
+    recorded
+}
 
 /// `NUMERIC_APP_ID` (`/^\d+$/`): any run of ASCII digits.
 fn numeric_app_id(app_id: &str) -> bool {
@@ -69,46 +524,6 @@ fn executable_segments(executable: &str) -> Option<Vec<&str>> {
         Some(out)
     }
 }
-
-/// The absolute path of `app_id`'s launch executable under its bridge bottle, from the stored launch
-/// target. `None` for a non-numeric appId, no stored target, an unsafe installdir or executable.
-///
-/// `offline` is the caller's "no network at launch" flag. The stored-target arm is the same either way, so
-/// it changes nothing here; 95-09's PICS arms read it to skip the CM connect.
-pub fn resolve_launch_exe(ctx: &BridgeCtx, app_id: &str, offline: bool) -> Option<PathBuf> {
-    let _ = offline;
-    if !numeric_app_id(app_id) {
-        log::warn!("resolveBridgeLaunchExe: rejected a non-numeric appId");
-        return None;
-    }
-    let target = stored_launch_target(ctx, app_id)?;
-    let segments = executable_segments(&target.executable)?;
-    // `resolveBridgeBottleName`: the bottle an existing install lives in, else the per-game bottle its own
-    // install will create. Every `getBridgeBottleSettings` arm (DRM runner, fallback engine, stock) keeps
-    // this name.
-    let home = &ctx.paths.user_home;
-    let bottle =
-        find_bridge_install_bottle(home, app_id).or_else(|| bridge_bottle_name_for(app_id))?;
-    let steamapps = bottle_steamapps_dir(home, &bottle);
-    let installdir = match sanitize_installdir_from(
-        InstalldirSource::Pics,
-        Some(&target.installdir),
-        app_id,
-        &steamapps,
-    ) {
-        Ok(installdir) => installdir,
-        Err(_) => {
-            log::warn!("resolveBridgeLaunchExe: rejected an unsafe installdir");
-            return None;
-        }
-    };
-    let mut path = steamapps.join("common").join(installdir);
-    for segment in segments {
-        path.push(segment);
-    }
-    Some(path)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,7 +563,7 @@ mod tests {
                 built_shim64: home.join("steam_api64.dll"),
             },
             scans: Arc::new(crate::prod::InProcessScans),
-            cm: Arc::new(gamelib_steaminstall::prod::ServicesInstallCm),
+            cm: Arc::new(crate::ports::test_support::NoCm),
         }
     }
 
