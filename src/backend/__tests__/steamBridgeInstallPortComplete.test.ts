@@ -53,6 +53,8 @@ const KEPT = [
   `${GOLDEN}/coverage/MANIFEST.json`,
   // The place golden family (95-06), the SC2 layout oracle.
   `${GOLDEN}/place/MANIFEST.json`,
+  // The verdict golden family (95-06): the `.bridge` schema, the writers and both dual-writer interleavings.
+  `${GOLDEN}/verdict/MANIFEST.json`,
   // The shim layer over the steambridge channels: one schedule row each, deleted by the later phase that owns the caller.
   `${STEAM}/session/bridgeShims.ts`,
   `${STEAM}/session/bridgeReplies.ts`
