@@ -119,6 +119,15 @@ pub struct RunOptions {
     /// The runner's own failure handling is skipped: a failed run is the caller's to read (the sign-in probe classifies
     /// the output, and the error handler would pop a dialog for a proven expiry).
     pub skip_error_handler: bool,
+    /// Variables the run adds to the child's environment, after `LEGENDARY_CONFIG_PATH` (the TS `env` of
+    /// `runRunnerCommand`'s options; a later entry for the same name wins).
+    pub env: Vec<(String, String)>,
+    /// The wrapper words the runner logs and the TS passed to `callRunner` (`legendary launch` takes the same wrappers
+    /// through `--wrapper`, in its own argv).
+    pub wrappers: Vec<String>,
+    /// Which spawn class the run asks for: a store CLI is a `Helper` (the default); the game itself is a `Game`, the
+    /// user's own process, which outlives GameLib (D-05).
+    pub spawn_class: SpawnClassArg,
 }
 
 /// Why a run could not even start.
@@ -207,6 +216,7 @@ pub fn call_args(
             ctx.paths.config_dir.to_string_lossy().into_owned(),
         ));
     }
+    env.extend(options.env);
     Ok(RunnerCallArgs {
         stream_id: String::new(),
         command_parts: command.to_argv()?,
@@ -217,7 +227,7 @@ pub fn call_args(
             log_prefix: "Legendary".to_string(),
         },
         env: EnvList(env),
-        wrappers: Vec::new(),
+        wrappers: options.wrappers,
         log_message_prefix: options.log_message_prefix,
         log_targets: options.log_targets,
         log_sanitizer: None,
@@ -226,7 +236,7 @@ pub fn call_args(
         cwd: None,
         skip_error_handler: options.skip_error_handler,
         observe: options.observe,
-        spawn_class: SpawnClassArg::Helper,
+        spawn_class: options.spawn_class,
     })
 }
 

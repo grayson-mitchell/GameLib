@@ -119,6 +119,7 @@ pub async fn install(
             log_targets: vec![log_writer(app_name, "install", settings.disable_logs, true)],
             observe: true,
             skip_error_handler: false,
+            ..Default::default()
         },
         host,
         sink.clone(),
@@ -144,6 +145,7 @@ pub async fn install(
                 )],
                 observe: true,
                 skip_error_handler: false,
+                ..Default::default()
             },
             host,
             sink,

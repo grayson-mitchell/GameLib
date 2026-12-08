@@ -128,6 +128,7 @@ fn plain_run(log_message_prefix: Option<&str>) -> RunOptions {
         log_targets: Vec::new(),
         observe: false,
         skip_error_handler: false,
+        ..Default::default()
     }
 }
 
@@ -139,6 +140,7 @@ fn observed_run(log_message_prefix: &str) -> RunOptions {
         log_targets: Vec::new(),
         observe: true,
         skip_error_handler: false,
+        ..Default::default()
     }
 }
 

@@ -67,6 +67,7 @@ pub async fn uninstall(
             log_targets: Vec::new(),
             observe: false,
             skip_error_handler: false,
+            ..Default::default()
         },
         host,
         sink,
@@ -102,6 +103,7 @@ pub async fn force_uninstall(ctx: &LegendaryCtx, host: &RunnerHost, app_name: &s
             log_targets: Vec::new(),
             observe: false,
             skip_error_handler: false,
+            ..Default::default()
         },
         host,
         sink,

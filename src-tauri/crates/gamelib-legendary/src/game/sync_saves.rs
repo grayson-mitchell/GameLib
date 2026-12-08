@@ -103,6 +103,7 @@ pub async fn sync_saves(
             log_targets: Vec::new(),
             observe: true,
             skip_error_handler: false,
+            ..Default::default()
         },
         host,
         sink,

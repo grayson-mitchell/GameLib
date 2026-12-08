@@ -13,8 +13,8 @@ path = "src/lib.rs"
 # legendary-state readers and the runner flows, from the TypeScript sidecar. No `tauri`, no `keyring` (the shell
 # owns the Keychain), no `shlex` crate (Pitfall 12 in gamelib-launch's Cargo.toml: it disagrees with the npm lexer
 # the argument builders port), and no environment reads: the roots and the snap fact arrive in `LegendaryCtx`.
-# May depend on `gamelib-launch`, `gamelib-proc`, `gamelib-store`, `gamelib-core`, `gamelib-engine` and
-# `gamelib-info`; none of them ever depends on this crate (the one-way rule, proved with `cargo tree -i`).
+# May depend on `gamelib-launch`, `gamelib-proc`, `gamelib-store`, `gamelib-core`, `gamelib-engine`, `gamelib-info`,
+# `gamelib-wine` and `gamelib-knownfix` (the launch composition names their types, 91.1-11); none of them ever depends on this crate (the one-way rule, proved with `cargo tree -i`).
 gamelib-launch = { path = "../gamelib-launch" }
 # The spawn seam for the runner's children (`SpawnClass::Helper`; `Game` only for what must outlive GameLib).
 gamelib-proc = { path = "../gamelib-proc" }
@@ -23,6 +23,9 @@ gamelib-store = { path = "../gamelib-store" }
 gamelib-core = { path = "../gamelib-core" }
 gamelib-engine = { path = "../gamelib-engine" }
 gamelib-info = { path = "../gamelib-info" }
+# The wine and known-fix types the launch composition names (in-repo crates the launch crate already depends on).
+gamelib-wine = { path = "../gamelib-wine" }
+gamelib-knownfix = { path = "../gamelib-knownfix" }
 gamelib-log = { path = "../gamelib-log" }
 # `rt-multi-thread` like the other service crates: the shell calls `dispatch_sync` from several plain worker
 # threads, and concurrent `block_on` calls on a current-thread runtime stall.

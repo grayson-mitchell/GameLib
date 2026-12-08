@@ -112,6 +112,7 @@ fn start_cleanup(ctx: &LegendaryCtx, host: &RunnerHost) -> JoinHandle<()> {
                 log_targets: Vec::new(),
                 observe: false,
                 skip_error_handler: false,
+                ..Default::default()
             },
             &host,
             Arc::new(NullSink),
@@ -173,6 +174,7 @@ pub async fn logout_tracked(
             log_targets: Vec::new(),
             observe: false,
             skip_error_handler: false,
+            ..Default::default()
         },
         host,
         Arc::new(NullSink),

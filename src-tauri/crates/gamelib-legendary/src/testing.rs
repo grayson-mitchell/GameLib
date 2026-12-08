@@ -532,9 +532,14 @@ impl ScriptedRunner {
             ),
         );
         call.insert("observes".into(), json!(args.observe));
-        // Only what the caller set, as the TS records it.
-        if !args.wrappers.is_empty() {
+        // Only what the caller set, as the TS records it. A game launch always passes its wrapper list (an empty
+        // array is still "set"); the store CLIs pass none.
+        let is_game = args.spawn_class == gamelib_launch::runner::call_runner::SpawnClassArg::Game;
+        if is_game || !args.wrappers.is_empty() {
             call.insert("wrappers".into(), json!(args.wrappers));
+        }
+        if is_game {
+            call.insert("spawnClass".into(), json!("game"));
         }
         if args.skip_error_handler {
             call.insert("skipErrorHandler".into(), json!(true));
@@ -1141,6 +1146,366 @@ pub fn state_snapshot(ctx: &LegendaryCtx) -> Json {
         Json::Arr(all.into_iter().map(|a| Json::Str(a.clone())).collect()),
     );
     Json::Obj(out)
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The scripted launcher steps (91.1-11): `LaunchSteps` answering what the TS launch oracle scripted
+// ---------------------------------------------------------------------------------------------------------
+
+/// What the rig derives for a case that the golden does not carry (the TS rig's functions): the path `getWinePath`
+/// answers, and the wine commands that reject.
+#[derive(Debug, Clone, Default)]
+pub struct ScriptedLaunchExtras {
+    /// What `commandRunner.getWinePath` answers; `None` rejects (`unscripted getWinePath call`).
+    pub wine_path: Option<String>,
+    /// A wine command whose first word ends with the first text rejects with the second.
+    pub wine_throws: Vec<(String, String)>,
+}
+
+/// The launcher steps of one golden case. The steps the TS rig scripted (the prepare step, the env sources, the wrappers,
+/// the wine prepare, `getWinePath`, the known-fix and umu channels, the engine's launch settings and the wine commands)
+/// answer from the case and are recorded in the shape the TS recorded; the pure ones (the wine flags, `isUmuSupported`) run
+/// for real over the context, as they did in the TS.
+///
+/// Every value it hands out and records is the case's, with real paths: the replay maps a placeholder to a real path on
+/// the way in and back on the way out.
+pub struct ScriptedLaunchSteps {
+    inner: crate::launch::GamelibLaunchSteps,
+    launcher: Value,
+    stored_settings: Value,
+    engine_overlay: Value,
+    known_fix: Value,
+    umu_id: Value,
+    extras: ScriptedLaunchExtras,
+    launcher_calls: Mutex<Vec<Value>>,
+    wine_commands: Mutex<Vec<Value>>,
+    rust_invocations: Mutex<Vec<Value>>,
+    timeline: Arc<Mutex<Vec<String>>>,
+}
+
+fn pairs_of(value: Option<&Value>) -> Vec<(String, String)> {
+    value
+        .and_then(Value::as_object)
+        .map(|map| {
+            map.iter()
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or_default().to_string()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn words_of(value: Option<&Value>) -> Option<Vec<String>> {
+    value.and_then(Value::as_array).map(|items| {
+        items
+            .iter()
+            .filter_map(|item| item.as_str().map(str::to_string))
+            .collect()
+    })
+}
+
+impl ScriptedLaunchSteps {
+    /// `case` is a golden case with its paths made real (`input.launcher`, `gameSettings`, `engineOverlay`, `knownFix` and
+    /// `umuId`). `timeline` is the one the replay's other recorders write to, so the order across all of them is kept.
+    pub fn from_case(
+        case: &Value,
+        ctx: LegendaryCtx,
+        hosts: crate::launch::LaunchHosts,
+        timeline: Arc<Mutex<Vec<String>>>,
+        extras: ScriptedLaunchExtras,
+    ) -> ScriptedLaunchSteps {
+        let input = &case["input"];
+        ScriptedLaunchSteps {
+            inner: crate::launch::GamelibLaunchSteps::new(ctx, hosts),
+            launcher: input["launcher"].clone(),
+            stored_settings: input["gameSettings"].clone(),
+            engine_overlay: input["engineOverlay"].clone(),
+            known_fix: input["knownFix"].clone(),
+            umu_id: input["umuId"].clone(),
+            extras,
+            launcher_calls: Mutex::new(Vec::new()),
+            wine_commands: Mutex::new(Vec::new()),
+            rust_invocations: Mutex::new(Vec::new()),
+            timeline,
+        }
+    }
+
+    /// The recorded `launcherCalls`.
+    pub fn launcher_calls(&self) -> Vec<Value> {
+        locked(&self.launcher_calls).clone()
+    }
+
+    /// The recorded `wineCommands`.
+    pub fn wine_commands(&self) -> Vec<Value> {
+        locked(&self.wine_commands).clone()
+    }
+
+    /// The recorded `rustInvocations`.
+    pub fn rust_invocations(&self) -> Vec<Value> {
+        locked(&self.rust_invocations).clone()
+    }
+
+    fn note(&self, entry: String) {
+        locked(&self.timeline).push(entry);
+    }
+
+    /// One scripted launcher step: its call is recorded, then it answers or throws.
+    fn step(&self, name: &str, args: Value) -> Result<(), crate::launch::LaunchError> {
+        locked(&self.launcher_calls).push(json!({ "step": name, "args": args }));
+        self.note(format!("launcher.{name}"));
+        match self.launcher["throws"][name].as_str() {
+            Some(text) => Err(crate::launch::LaunchError::new(format!("Error: {text}"))),
+            None => Ok(()),
+        }
+    }
+
+    fn rust(&self, channel: &str, args: Value) {
+        self.note(format!("rust {channel}"));
+        locked(&self.rust_invocations).push(json!([channel, [args]]));
+    }
+}
+
+impl crate::launch::LaunchSteps for ScriptedLaunchSteps {
+    fn game_settings(&self, _app_name: &str) -> Value {
+        self.stored_settings.clone()
+    }
+
+    fn launch_settings(&self, key: Option<&str>, stored: &Value) -> Value {
+        self.rust(
+            "engine_launch_settings_get",
+            json!({ "key": key, "stored": stored }),
+        );
+        let mut merged = stored.clone();
+        if let (Some(into), Some(over)) = (merged.as_object_mut(), self.engine_overlay.as_object())
+        {
+            for (k, v) in over {
+                into.insert(k.clone(), v.clone());
+            }
+        }
+        merged
+    }
+
+    fn prepare_launch<'a>(
+        &'a self,
+        settings: &'a Value,
+        log: &'a crate::launch::GameLogWriter,
+        game_info: &'a Value,
+    ) -> SeamFuture<'a, Result<crate::launch::PrepareResult, crate::launch::LaunchError>> {
+        Box::pin(async move {
+            self.step(
+                "prepareLaunch",
+                json!({ "gameSettings": settings, "logWriter": log.target_value(), "gameInfo": game_info }),
+            )?;
+            let answer = self
+                .launcher
+                .get("prepareLaunch")
+                .cloned()
+                .unwrap_or(json!({ "success": true }));
+            Ok(crate::launch::PrepareResult {
+                success: answer["success"].as_bool().unwrap_or(false),
+                failure_reason: answer["failureReason"].as_str().map(str::to_string),
+                mango_hud_command: words_of(answer.get("mangoHudCommand")),
+                game_mode_bin: answer["gameModeBin"].as_str().map(str::to_string),
+                game_scope_command: words_of(answer.get("gameScopeCommand")),
+                offline_mode: answer["offlineMode"].as_bool().unwrap_or(false),
+            })
+        })
+    }
+
+    fn wrapper_env<'a>(
+        &'a self,
+        app_name: &'a str,
+    ) -> SeamFuture<'a, Result<Vec<(String, String)>, crate::launch::LaunchError>> {
+        Box::pin(async move {
+            self.step(
+                "setupWrapperEnvVars",
+                json!({ "wrapperEnv": { "appName": app_name, "appRunner": "legendary" } }),
+            )?;
+            Ok(pairs_of(self.launcher.get("setupWrapperEnvVars")))
+        })
+    }
+
+    fn env<'a>(
+        &'a self,
+        settings: &'a Value,
+        install_path: Option<&'a str>,
+    ) -> SeamFuture<'a, Result<Vec<(String, String)>, crate::launch::LaunchError>> {
+        Box::pin(async move {
+            let mut args = json!({ "gameSettings": settings });
+            if let Some(path) = install_path {
+                args["installPath"] = json!(path);
+            }
+            self.step("setupEnvVars", args)?;
+            Ok(pairs_of(self.launcher.get("setupEnvVars")))
+        })
+    }
+
+    fn known_fix_env<'a>(
+        &'a self,
+        app_name: &'a str,
+    ) -> SeamFuture<'a, Result<Vec<(String, String)>, crate::launch::LaunchError>> {
+        Box::pin(async move {
+            self.step(
+                "getKnownFixesEnvVariables",
+                json!({ "appName": app_name, "runner": "legendary" }),
+            )?;
+            Ok(pairs_of(self.launcher.get("getKnownFixesEnvVariables")))
+        })
+    }
+
+    fn wrappers<'a>(
+        &'a self,
+        settings: &'a Value,
+        mango_hud_command: Option<&'a [String]>,
+        game_mode_bin: Option<&'a str>,
+        game_scope_command: Option<&'a [String]>,
+    ) -> SeamFuture<'a, Result<Vec<String>, crate::launch::LaunchError>> {
+        Box::pin(async move {
+            let mut args = json!({ "gameSettings": settings });
+            if let Some(words) = mango_hud_command {
+                args["mangoHudCommand"] = json!(words);
+            }
+            if let Some(bin) = game_mode_bin {
+                args["gameModeBin"] = json!(bin);
+            }
+            if let Some(words) = game_scope_command {
+                args["gameScopeCommand"] = json!(words);
+            }
+            self.step("setupWrappers", args)?;
+            Ok(words_of(self.launcher.get("setupWrappers")).unwrap_or_default())
+        })
+    }
+
+    fn prepare_wine_launch<'a>(
+        &'a self,
+        app_name: &'a str,
+        log: &'a crate::launch::GameLogWriter,
+    ) -> SeamFuture<'a, Result<crate::launch::WinePrepareResult, crate::launch::LaunchError>> {
+        Box::pin(async move {
+            self.step(
+                "prepareWineLaunch",
+                json!({
+                    "game": { "appName": app_name, "runner": "legendary" },
+                    "logWriter": log.target_value(),
+                }),
+            )?;
+            let answer = self
+                .launcher
+                .get("prepareWineLaunch")
+                .cloned()
+                .unwrap_or(json!({ "success": true, "envVars": {} }));
+            Ok(crate::launch::WinePrepareResult {
+                success: answer["success"].as_bool().unwrap_or(false),
+                failure_reason: answer["failureReason"].as_str().map(str::to_string),
+                env_vars: pairs_of(answer.get("envVars")),
+            })
+        })
+    }
+
+    fn wine_path<'a>(
+        &'a self,
+        win_path: &'a str,
+        settings: &'a Value,
+    ) -> SeamFuture<'a, Result<String, crate::launch::LaunchError>> {
+        Box::pin(async move {
+            locked(&self.launcher_calls).push(json!({
+                "step": "commandRunner.getWinePath",
+                "args": { "path": win_path, "gameSettings": settings, "variant": "unix" },
+            }));
+            self.note("commandRunner.getWinePath".to_string());
+            self.extras.wine_path.clone().ok_or_else(|| {
+                crate::launch::LaunchError::new("Error: unscripted getWinePath call")
+            })
+        })
+    }
+
+    fn known_fix_launch_overrides<'a>(
+        &'a self,
+        app_name: &'a str,
+        install_path: Option<&'a str>,
+    ) -> SeamFuture<'a, Result<Value, crate::launch::LaunchError>> {
+        Box::pin(async move {
+            let mut args = json!({ "appName": app_name, "runner": "legendary" });
+            if let Some(path) = install_path {
+                args["installPath"] = json!(path);
+            }
+            self.rust("knownfix_launch_overrides", args);
+            if let Some(text) = self.known_fix["rejects"].as_str() {
+                return Err(crate::launch::LaunchError::new(format!("Error: {text}")));
+            }
+            Ok(self
+                .known_fix
+                .get("value")
+                .cloned()
+                .unwrap_or(json!({ "launchArgs": [], "exeOverride": null })))
+        })
+    }
+
+    fn umu_supported(&self, settings: &Value) -> bool {
+        self.inner.umu_supported(settings)
+    }
+
+    fn umu_id<'a>(
+        &'a self,
+        app_name: &'a str,
+    ) -> SeamFuture<'a, Result<Option<String>, crate::launch::LaunchError>> {
+        Box::pin(async move {
+            self.rust(
+                "info_umu_get",
+                json!({ "appName": app_name, "runner": "legendary" }),
+            );
+            if let Some(text) = self.umu_id["rejects"].as_str() {
+                return Err(crate::launch::LaunchError::new(format!("Error: {text}")));
+            }
+            Ok(self.umu_id["id"].as_str().map(str::to_string))
+        })
+    }
+
+    fn wine_flags(
+        &self,
+        settings: &Value,
+        wrapper: &str,
+    ) -> Result<gamelib_launch::builders::wine_flags::WineFlags, crate::launch::LaunchError> {
+        self.inner.wine_flags(settings, wrapper)
+    }
+
+    fn is_overlay_enabled<'a>(&'a self, app_name: &'a str) -> SeamFuture<'a, bool> {
+        self.inner.is_overlay_enabled(app_name)
+    }
+
+    fn run_wine_command<'a>(
+        &'a self,
+        request: crate::launch::WineCommandRequest,
+    ) -> SeamFuture<'a, Result<(), crate::launch::LaunchError>> {
+        Box::pin(async move {
+            let mut call = json!({
+                "gameSettings": request.game_settings,
+                "commandParts": request.command_parts,
+                "wait": request.wait,
+            });
+            if let Some(path) = &request.game_install_path {
+                call["gameInstallPath"] = json!(path);
+            }
+            if let Some(verb) = &request.proton_verb {
+                call["protonVerb"] = json!(verb);
+            }
+            locked(&self.wine_commands).push(call);
+            self.note(format!("wine {}", request.command_parts.join(" ")));
+            let first = request
+                .command_parts
+                .first()
+                .map(String::as_str)
+                .unwrap_or_default();
+            if let Some((_, text)) = self
+                .extras
+                .wine_throws
+                .iter()
+                .find(|(suffix, _)| first.ends_with(suffix.as_str()))
+            {
+                return Err(crate::launch::LaunchError::new(format!("Error: {text}")));
+            }
+            Ok(())
+        })
+    }
 }
 
 #[cfg(test)]

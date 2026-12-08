@@ -60,6 +60,7 @@ pub async fn import_game(
             log_targets: vec![log_writer(app_name, "import", disable_logs(ctx), true)],
             observe: false,
             skip_error_handler: false,
+            ..Default::default()
         },
         host,
         sink,

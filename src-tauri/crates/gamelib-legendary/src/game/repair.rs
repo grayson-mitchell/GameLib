@@ -50,6 +50,7 @@ pub async fn repair(
             log_targets: vec![log_writer(app_name, "repair", settings.disable_logs, true)],
             observe: false,
             skip_error_handler: false,
+            ..Default::default()
         },
         host,
         sink,
