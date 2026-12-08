@@ -47,13 +47,14 @@ use gamelib_steambridge::ports::{
     BridgeCtx, BridgeEngine, BridgePaths, BridgeStore, PeScans, RedistDownload, RedistOptIn,
     WineOutcome, WineRunner,
 };
+use gamelib_steambridge::redist::run::REDIST_PROCESS_TIMEOUT;
 use gamelib_steambridge::redist::RedistCtx;
 use gamelib_steaminstall::plan::CancelToken;
 use gamelib_steaminstall::ports::{Acquired, Frontend, InstallCm};
 use serde_json::{json, Map, Value};
 
 /// `PINNED_NOW_MS` of the TypeScript harness. A recorded `atMs` is relative to it.
-pub const BASE_MS: u64 = 1_795_521_600_000;
+pub const BASE_MS: u64 = 1_795_953_600_000;
 
 /// Where the families live, relative to the crate root.
 pub const GOLDEN_ROOT: &str = "tests/fixtures/golden";
@@ -529,6 +530,8 @@ pub struct Scripted {
     expect_spawns: AtomicBool,
     /// Cancels the step's app from inside the opt-in read (a recorded abort before the call).
     cancel_on_opt_in: AtomicBool,
+    /// A recorded abort inside the pass: `(when, app id)`, fired once (see [`Scripted::abort_during`]).
+    abort: Mutex<Option<(String, String)>>,
 }
 
 impl Scripted {
@@ -553,15 +556,26 @@ impl Scripted {
             }),
             expect_spawns: AtomicBool::new(false),
             cancel_on_opt_in: AtomicBool::new(false),
+            abort: Mutex::new(None),
         })
     }
 
+    /// `<HOME>` as the profile's path. A bottle path is `Z:` plus the host path with its `/` turned to `\`,
+    /// and the recorder spelled the profile inside one as `<HOME>` in its backslash form (`Z:<HOME>\engine`).
     fn expand(&self, value: &Value) -> Value {
-        map_strings(value, &|s| s.replace(HOME_TOKEN, &self.home_text))
+        let bottle_home = format!("Z:{}", self.home_text.replace('/', "\\"));
+        map_strings(value, &|s| {
+            s.replace(&format!("Z:{HOME_TOKEN}"), &bottle_home)
+                .replace(HOME_TOKEN, &self.home_text)
+        })
     }
 
     fn normalise(&self, value: &Value) -> Value {
-        map_strings(value, &|s| s.replace(&self.home_text, HOME_TOKEN))
+        let bottle_home = format!("Z:{}", self.home_text.replace('/', "\\"));
+        map_strings(value, &|s| {
+            s.replace(&bottle_home, &format!("Z:{HOME_TOKEN}"))
+                .replace(&self.home_text, HOME_TOKEN)
+        })
     }
 
     /// Loads `step`'s recorded calls and sets the clock to its `atMs`. A step left unfinished is
@@ -646,6 +660,31 @@ impl Scripted {
     /// Makes the next opt-in read cancel the running op of the app it was asked about.
     pub fn cancel_on_opt_in(&self, on: bool) {
         self.cancel_on_opt_in.store(on, Ordering::SeqCst);
+    }
+
+    /// Arms a recorded abort that lands inside the pass, cancelling `app_id`'s run once: `when` is the
+    /// recording's own words, `while the download is in flight` (from the download port; the TypeScript's
+    /// `steaminstall_cancel` call is consumed there, the Rust's cancel reaching the run's token directly) or
+    /// `when the first installer runs` (from the first wine step under the installer bound, which then
+    /// completes as the recorded one did: a running installer is not killed). Any other `when` arms nothing.
+    pub fn abort_during(&self, when: Option<&str>, app_id: &str) {
+        *locked(&self.abort) = when
+            .filter(|w| {
+                matches!(
+                    *w,
+                    "while the download is in flight" | "when the first installer runs"
+                )
+            })
+            .map(|w| (w.to_string(), app_id.to_string()));
+    }
+
+    /// Takes the armed abort when it is `when`'s, answering the app to cancel.
+    fn take_abort(&self, when: &str) -> Option<String> {
+        let mut armed = locked(&self.abort);
+        if armed.as_ref().is_some_and(|(w, _)| w == when) {
+            return armed.take().map(|(_, app)| app);
+        }
+        None
     }
 
     /// What went wrong so far in this step, one line per problem.
@@ -968,6 +1007,11 @@ impl WineRunner for Scripted {
     /// step the TypeScript saw throw, which the port answers as nothing having run.
     fn run(&self, command: &Value, bound: Duration, _cancel: &CancelToken) -> WineOutcome {
         let args = vec![json!({ "command": command, "timeoutMs": bound.as_millis() as u64 })];
+        if bound == REDIST_PROCESS_TIMEOUT {
+            if let Some(app) = self.take_abort("when the first installer runs") {
+                gamelib_steaminstall::ops::cancel_tracked_app(&app);
+            }
+        }
         match self.take("wine_run_command", args) {
             Ok(reply) if reply["hangs"] == json!(true) => WineOutcome {
                 timed_out: true,
@@ -995,6 +1039,22 @@ impl BridgeEngine for Scripted {
             let reply = self.take_spawn(&[bin.to_string(), "-k".to_string()], timeout)?;
             return Ok(json!(!reply["code"].is_null()));
         }
+        if op == "engine_cx_resolve_bin_dir"
+            && args["hintWineBins"]
+                .as_array()
+                .is_some_and(|h| !h.is_empty())
+        {
+            // The TypeScript hinted CrossOver's location from the Steam bottle's persisted engine (none is
+            // seeded here); the Rust hints from the game's own bottle settings, and only for a CrossOver
+            // engine. A recorded empty hint takes any hint the Rust built.
+            let recorded_empty = locked(&self.state)
+                .rust
+                .front()
+                .is_some_and(|e| e["args"] == json!([{ "hintWineBins": [] }]));
+            if recorded_empty {
+                return self.take(op, vec![json!({ "hintWineBins": [] })]);
+            }
+        }
         self.take(op, vec![args])
     }
 }
@@ -1006,7 +1066,13 @@ impl RedistDownload for Scripted {
         _cancel: &CancelToken,
         _on_component: &dyn Fn(&str),
     ) -> Result<Value, String> {
-        self.take("steaminstall_shared_redist", vec![args.clone()])
+        let reply = self.take("steaminstall_shared_redist", vec![args.clone()]);
+        if let Some(app) = self.take_abort("while the download is in flight") {
+            gamelib_steaminstall::ops::cancel_tracked_app(&app);
+            // The TypeScript's abort listener sent `steaminstall_cancel`; the Rust's cancel is the token.
+            let _ = self.take("steaminstall_cancel", vec![json!({ "appId": app })]);
+        }
+        reply
     }
 }
 

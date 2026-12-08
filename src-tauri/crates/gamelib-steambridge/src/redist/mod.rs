@@ -511,7 +511,7 @@ mod tests {
     }
 
     #[test]
-    fn a_stale_settled_is_cleared_and_the_pass_stops_at_the_download_boundary() {
+    fn a_stale_settled_is_cleared_and_a_failed_download_leaves_the_pass_unsettled() {
         let home = tempfile::tempdir().unwrap();
         let counts = Counting::new(Some(json!(["228991"])));
         let ctx = ctx_over(home.path(), "darwin", counts.clone(), &counts);
@@ -525,12 +525,12 @@ mod tests {
         let ledger = read_ledger(&bottle).expect("readable");
         assert!(ledger.settled.is_none(), "the stale mark is cleared");
         assert!(ledger.done.contains_key("key|dxsetup"), "the rest is kept");
-        assert_eq!(counts.download.load(Ordering::SeqCst), 0);
+        assert_eq!(counts.download.load(Ordering::SeqCst), 1);
         assert_eq!(counts.wine.load(Ordering::SeqCst), 0);
     }
 
     #[test]
-    fn a_ledger_with_nothing_settled_is_unsettled_and_writes_nothing() {
+    fn a_download_error_leaves_the_pass_unsettled_and_writes_nothing() {
         let home = tempfile::tempdir().unwrap();
         let counts = Counting::new(None);
         let ctx = ctx_over(home.path(), "darwin", counts.clone(), &counts);
@@ -538,7 +538,7 @@ mod tests {
         let out = install_op_with(&ctx, &args_for("9510704"));
         assert_eq!(status_of(&out), "unsettled");
         assert!(!bottle.join(LEDGER_FILE).exists(), "no ledger is created");
-        assert_eq!(counts.download.load(Ordering::SeqCst), 0);
+        assert_eq!(counts.download.load(Ordering::SeqCst), 1);
     }
 
     // ---- 95.1-08: the display-driver marker repair and the session end ----
@@ -773,7 +773,7 @@ mod tests {
         );
         let ledger = read_ledger(&bottle).unwrap();
         assert!(ledger.display_driver.is_none() && ledger.settled.is_none());
-        assert_eq!(counts.download.load(Ordering::SeqCst), 0);
+        assert_eq!(counts.download.load(Ordering::SeqCst), 1);
     }
 
     fn args_with(app_id: &str, extra: Value) -> RedistInstallArgs {
@@ -1334,5 +1334,245 @@ mod tests {
         );
         assert_eq!(counts.opt_in_reads.load(Ordering::SeqCst), 0);
         assert_eq!(std::fs::read(bottle.join(LEDGER_FILE)).unwrap(), before);
+    }
+
+    // ---- 95.1-12: the download, the entry loop and the settle ----
+
+    /// A download that answers a fixed reply, cancelling the run of `cancel_app` first when told to.
+    struct Replying {
+        reply: Value,
+        cancel_app: Option<&'static str>,
+        calls: AtomicUsize,
+        most: AtomicUsize,
+        inside: AtomicUsize,
+        args: Mutex<Vec<Value>>,
+    }
+
+    impl Replying {
+        fn new(reply: Value, cancel_app: Option<&'static str>) -> Arc<Replying> {
+            Arc::new(Replying {
+                reply,
+                cancel_app,
+                calls: AtomicUsize::new(0),
+                most: AtomicUsize::new(0),
+                inside: AtomicUsize::new(0),
+                args: Mutex::new(Vec::new()),
+            })
+        }
+    }
+
+    impl RedistDownload for Replying {
+        fn download(
+            &self,
+            args: &Value,
+            _: &CancelToken,
+            _: &dyn Fn(&str),
+        ) -> Result<Value, String> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            self.args.lock().unwrap().push(args.clone());
+            let now = self.inside.fetch_add(1, Ordering::SeqCst) + 1;
+            self.most.fetch_max(now, Ordering::SeqCst);
+            if let Some(app) = self.cancel_app {
+                gamelib_steaminstall::ops::cancel_tracked_app(app);
+            }
+            std::thread::sleep(Duration::from_millis(60));
+            self.inside.fetch_sub(1, Ordering::SeqCst);
+            Ok(self.reply.clone())
+        }
+    }
+
+    /// A wine step that answers like a bottle with nothing installed and no Graphics value that parses (so the
+    /// display is never switched): the HasRunKey query is not marked, every other step succeeds. An installer
+    /// (the 300 s bound) answers `installer_code`.
+    struct Bottle {
+        runs: Mutex<Vec<Vec<String>>>,
+        installer_code: i32,
+    }
+
+    impl Bottle {
+        fn new(installer_code: i32) -> Arc<Bottle> {
+            Arc::new(Bottle {
+                runs: Mutex::new(Vec::new()),
+                installer_code,
+            })
+        }
+    }
+
+    impl WineRunner for Bottle {
+        fn run(&self, command: &Value, bound: Duration, _: &CancelToken) -> WineOutcome {
+            let parts: Vec<String> = command["commandParts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|p| p.as_str().unwrap().to_string())
+                .collect();
+            let query = parts.get(1).map(String::as_str) == Some("query");
+            let graphics = query && parts.get(2).is_some_and(|k| k.contains("Drivers"));
+            self.runs.lock().unwrap().push(parts);
+            let code = if bound == super::run::REDIST_PROCESS_TIMEOUT {
+                self.installer_code
+            } else if query && !graphics {
+                1
+            } else {
+                0
+            };
+            WineOutcome {
+                code: Some(code),
+                ..WineOutcome::default()
+            }
+        }
+    }
+
+    fn vcredist_reply() -> Value {
+        json!({
+            "status": "ok",
+            "depots": [{
+                "depotId": "228983",
+                "gid": "gid-228983",
+                "kind": "vcredist",
+                "label": "vcredist 2010",
+                "installDirHost": "/cache/steamapps/common/Steamworks Shared",
+                "entries": [{
+                    "name": "x86",
+                    "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2010",
+                    "minimumHasRunValue": 1,
+                    "processes": [{
+                        "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe",
+                        "command": "/quiet /norestart"
+                    }],
+                    "requirementOs": null
+                }]
+            }],
+            "failed": [],
+            "skipped": []
+        })
+    }
+
+    fn ctx_downloading(
+        home: &Path,
+        download: &Arc<Replying>,
+        bottle: &Arc<Bottle>,
+        counts: &Arc<Counting>,
+    ) -> RedistCtx {
+        RedistCtx {
+            wine: bottle.clone(),
+            download: download.clone(),
+            ..ctx_over(home, "darwin", counts.clone(), counts)
+        }
+    }
+
+    #[test]
+    fn a_download_that_answers_aborted_is_cancelled_when_the_run_was_cancelled_else_unsettled() {
+        let aborted =
+            json!({ "status": "aborted", "depots": [], "failed": ["228983"], "skipped": [] });
+        let home = tempfile::tempdir().unwrap();
+        let counts = Counting::new(None);
+        let bottle = Bottle::new(0);
+
+        // The op's own token fired during the plan-build reads.
+        let cancelled = Replying::new(aborted.clone(), Some("9510731"));
+        let ctx = ctx_downloading(home.path(), &cancelled, &bottle, &counts);
+        assert_eq!(
+            status_of(&install_op_with(&ctx, &args_for("9510731"))),
+            "cancelled"
+        );
+
+        // Aborted with nothing cancelled on our side: retry next launch, and never `offline`.
+        let plain = Replying::new(aborted, None);
+        let ctx = ctx_downloading(home.path(), &plain, &bottle, &counts);
+        assert_eq!(
+            status_of(&install_op_with(&ctx, &args_for("9510732"))),
+            "unsettled"
+        );
+
+        assert!(bottle.runs.lock().unwrap().is_empty(), "nothing ran");
+        for app in ["9510731", "9510732"] {
+            assert!(
+                !bottle_of(home.path(), app).join(LEDGER_FILE).exists(),
+                "nothing settled or was written"
+            );
+        }
+    }
+
+    #[test]
+    fn the_download_call_carries_the_run_and_a_malformed_reply_is_offline() {
+        let home = tempfile::tempdir().unwrap();
+        let counts = Counting::new(Some(json!(["228991", "x"])));
+        let bottle = Bottle::new(0);
+        let download = Replying::new(json!({ "status": "ok", "depots": [{ "id": 1 }] }), None);
+        let ctx = ctx_downloading(home.path(), &download, &bottle, &counts);
+        let out = install_op_with(&ctx, &args_with("9510733", json!({ "allowLogon": true })));
+        assert_eq!(status_of(&out), "offline");
+        let sent = download.args.lock().unwrap()[0].clone();
+        assert_eq!(sent["gameAppId"], json!("9510733"));
+        assert_eq!(sent["optInDepotIds"], json!(["228991"]));
+        assert_eq!(sent["allowLogon"], json!(true));
+        assert!(sent["cacheSteamappsDir"]
+            .as_str()
+            .unwrap()
+            .ends_with("cache/steamapps"));
+        assert!(bottle.runs.lock().unwrap().is_empty(), "nothing ran");
+
+        // No `allowLogon` asked for: none in the download call.
+        install_op_with(&ctx, &args_for("9510734")).unwrap();
+        assert!(download.args.lock().unwrap()[1].get("allowLogon").is_none());
+    }
+
+    #[test]
+    fn an_install_writes_its_ledger_inside_the_flight_and_a_waiting_call_finds_it_settled() {
+        // The pass's entry-loop writes (the done record, the settle) happen only while the app id's flight is
+        // held: a second call that needs logon waits for it, then reads the finished ledger.
+        let home = tempfile::tempdir().unwrap();
+        let counts = Counting::new(None);
+        let bottle = Bottle::new(0);
+        let download = Replying::new(vcredist_reply(), None);
+        let ctx = Arc::new(ctx_downloading(home.path(), &download, &bottle, &counts));
+        let first = {
+            let ctx = ctx.clone();
+            std::thread::spawn(move || install_op_with(&ctx, &args_for("9510735")))
+        };
+        wait_until(|| download.inside.load(Ordering::SeqCst) == 1);
+        let second = {
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                install_op_with(&ctx, &args_with("9510735", json!({ "allowLogon": true })))
+            })
+        };
+        let first = first.join().unwrap().unwrap();
+        assert_eq!(first["status"], json!("settled"));
+        assert_eq!(first["installed"], json!(["vcredist 2010"]));
+        assert_eq!(status_of(&second.join().unwrap()), "settled");
+        assert_eq!(
+            download.calls.load(Ordering::SeqCst),
+            1,
+            "the second call found the ledger settled"
+        );
+        assert_eq!(download.most.load(Ordering::SeqCst), 1);
+        let dir = bottle_of(home.path(), "9510735");
+        let ledger = read_ledger(&dir).expect("the ledger is intact");
+        assert_eq!(ledger.done.len(), 1);
+        assert_eq!(ledger.settled.expect("settled").depot_ids, vec!["228983"]);
+        let tmp = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".gamelib-tmp"))
+            .count();
+        assert_eq!(tmp, 0, "no temp file is left");
+    }
+
+    #[test]
+    fn an_installer_that_does_not_succeed_never_settles_and_is_answered_as_failed() {
+        // 95.1-13 records the failure; until then the pass still must not settle what did not install.
+        let home = tempfile::tempdir().unwrap();
+        let counts = Counting::new(None);
+        let bottle = Bottle::new(5);
+        let download = Replying::new(vcredist_reply(), None);
+        let ctx = ctx_downloading(home.path(), &download, &bottle, &counts);
+        let out = install_op_with(&ctx, &args_for("9510736")).unwrap();
+        assert_eq!(out["status"], json!("unsettled"));
+        assert_eq!(out["installed"], json!([]));
+        assert_eq!(out["failed"].as_array().unwrap().len(), 1);
+        let ledger = read_ledger(&bottle_of(home.path(), "9510736")).unwrap();
+        assert!(ledger.settled.is_none() && ledger.done.is_empty());
     }
 }

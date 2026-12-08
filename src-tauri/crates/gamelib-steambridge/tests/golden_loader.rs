@@ -411,7 +411,7 @@ fn the_clock_starts_at_base_and_a_step_moves_it() {
     value["steps"][0]["atMs"] = json!(250);
     let case = case_of(value);
     assert_eq!(first_step(&case).at_ms(), 250);
-    assert_eq!(BASE_MS + first_step(&case).at_ms(), 1_795_521_600_250);
+    assert_eq!(BASE_MS + first_step(&case).at_ms(), 1_795_953_600_250);
 }
 
 #[test]

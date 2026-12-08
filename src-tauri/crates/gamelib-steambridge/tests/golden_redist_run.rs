@@ -2,9 +2,10 @@
 //! (95.1-08): the shared-redist pass over one per-game bridge bottle.
 //!
 //! The unit is the recorded STEP, not the case. A step is replayed when the Rust pass answers it today: the
-//! recording makes no `steaminstall_shared_redist` call (the pass ends before the download boundary, which
-//! 95.1-12 builds). Every other step is in the DEFERRED list below, each with the reason it is there, and the
-//! list's length is asserted, so no step is skipped silently. 95.1-12 and 95.1-13 shrink it; 95.1-16 empties it.
+//! settled fast paths and the repair (95.1-08), and (95.1-12) the download, the entry loop, the null display
+//! window, the Mono repair and the engine hint. Every other step is in the DEFERRED list below, each with the
+//! reason it is there, and the list's length is asserted, so no step is skipped silently. 95.1-13 empties the
+//! `Arms` reason; 95.1-16 empties the rest.
 //!
 //! State. A step's ledger is the bottle's whole persisted state, and a recording holds the ledger after every
 //! step (`result.ledger`). A step is replayed on the ledger its predecessor left in the recording: a replayed
@@ -22,7 +23,15 @@
 //!   timeoutMs }`. `common::Scripted` holds that call to the spawn (binary, `-k`, bound).
 //! - A recorded `abort: "before the call"` is a signal already aborted. The wire op has no abort input: the
 //!   app's cancel reaches a run through `steaminstall_cancel` by app id. The replay cancels the app from inside
-//!   the opt-in read, which the pass makes after the ledger and before anything else.
+//!   the opt-in read, which the pass makes after the ledger and before anything else. The other two recorded
+//!   aborts land inside the pass and are fired by `Scripted::abort_during`: from the download port (the
+//!   TypeScript's abort listener sent `steaminstall_cancel`, which the port consumes; the Rust's cancel is the
+//!   run's token) and from the first installer step (which completes, as a running installer is not killed).
+//! - A backup of an unreadable ledger is named with the wall clock's stamp, the TypeScript's with its pinned
+//!   one, so a file name is compared with the stamp masked.
+//! - The engine hint of the session end: the TypeScript hinted CrossOver from the Steam bottle's persisted
+//!   engine (none is seeded), the Rust from the game's own CrossOver `wineVersion.bin`. See `Scripted`.
+//! - `<HOME>` inside a bottle path (`Z:<HOME>\engine`) is the profile in its backslash form.
 //! - A recorded `gate.rejectBackup` makes the TypeScript's backup write fail. The Rust gate is in process, so
 //!   the replay makes the bottle folder read-only (a process that can write anyway, root, cannot show the
 //!   refusal and is counted apart).
@@ -51,8 +60,10 @@ const REDIST_RUN_FLOOR: usize = 72;
 /// Why a step is not replayed yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Deferral {
-    /// The recording downloads (`steaminstall_shared_redist`): the download and the entry loop are 95.1-12.
-    Download,
+    /// An arm 95.1-13 ports: a failed, thrown or timed-out installer recorded in the ledger and backed off, an
+    /// entry rejected by the containment rules, the retry of an owed HasRunKey mark, and the shared-bottle
+    /// no-switch case (the op refuses a bottle that is not the app's own).
+    Arms,
     /// The step joined a run in flight (`joinedFirstCall`): the join needs concurrent callers, which a step-by-step
     /// replay cannot make, and it reaches the download as well. Q6's golden delta is recorded by 95.1-16.
     Join,
@@ -65,16 +76,41 @@ enum Deferral {
 
 /// Every recorded step of the family: 93 at the time of writing.
 const STEPS_TOTAL: usize = 93;
-/// The steps replayed through the op: the four settled fast paths, the newer ledger, the unwritable backup,
-/// the aborted call, and (95.1-08) the display-driver marker repair.
-const STEPS_REPLAYED: usize = 8;
+/// The steps replayed through the op: the settled fast paths, the newer ledger, the unwritable backup, the
+/// aborted calls, the display-driver marker repair (95.1-08), and (95.1-12) every plain install, offline,
+/// download-error, null-display-window and H1/H2 step.
+const STEPS_REPLAYED: usize = 67;
 /// The DEFERRED list's exact length, and its length by reason.
-const DEFERRED_LEN: usize = 85;
+const DEFERRED_LEN: usize = 26;
 const DEFERRED_BY_REASON: [(Deferral, usize); 4] = [
-    (Deferral::Download, 79),
+    (Deferral::Arms, 20),
     (Deferral::Join, 3),
     (Deferral::InjectedGate, 2),
     (Deferral::OtherOp, 1),
+];
+
+/// The steps 95.1-13 ports (`<case id>#<step>`): each is in the replay's DEFERRED list as `Arms`.
+const ARMS: [&str; 20] = [
+    "run--does-not-mark-a-non-success-exit-or-settle-and-still-runs-next-entry#0",
+    "run--in01-mark-failure-non-zero-exit-keeps-done-then-retries-mark#1",
+    "run--in01-mark-failure-throw-keeps-done-then-retries-mark#1",
+    "run--nd3-no-switch-backed-off-only-run#0",
+    "run--nd3-no-switch-rejected-only-run#0",
+    "run--nd3-no-switch-shared-bottle#0",
+    "run--nd3-restores-after-an-installer-non-success-exit#0",
+    "run--nd3-restores-after-an-installer-throw#0",
+    "run--nd3-restores-after-an-installer-timeout#0",
+    "run--resolves-void-when-runwinecommand-throws-without-settling#0",
+    "run--timeout-records-timedout-stops-further-entries-and-statuses#0",
+    "run--timeout-waits-for-first-installer-call-when-pre-installer-phase-is-slow#0",
+    "run--wr04-backs-off-sooner-when-last-failure-was-a-timeout#0",
+    "run--wr04-counts-a-throw-as-a-failure#0",
+    "run--wr04-counts-consecutive-failures-backs-off-and-retries-after-window#0",
+    "run--wr04-counts-consecutive-failures-backs-off-and-retries-after-window#1",
+    "run--wr04-counts-consecutive-failures-backs-off-and-retries-after-window#2",
+    "run--wr04-counts-consecutive-failures-backs-off-and-retries-after-window#3",
+    "run--wr04-records-a-containment-rejection-per-gid-and-settles-without-marking-it-done#0",
+    "run--wr04-records-a-containment-rejection-per-gid-and-settles-without-marking-it-done#1",
 ];
 
 fn app_id(step: &Step) -> String {
@@ -90,12 +126,6 @@ fn ledger_path(home: &Path, app_id: &str) -> PathBuf {
         .join(LEDGER_FILE)
 }
 
-fn downloads(step: &Step) -> bool {
-    step.rust()
-        .iter()
-        .any(|call| call["channel"] == "steaminstall_shared_redist")
-}
-
 fn injected_gate(case: &Case) -> bool {
     case.seed_config()
         .and_then(|c| c.get("gate"))
@@ -109,7 +139,7 @@ fn rejects_backup(case: &Case) -> bool {
 }
 
 /// Why `step` waits, `None` when the op answers it today.
-fn deferral(case: &Case, step: &Step) -> Option<Deferral> {
+fn deferral(case: &Case, index: usize, step: &Step) -> Option<Deferral> {
     if step.op() != "installSteamBridgeSharedRedists" {
         return Some(Deferral::OtherOp);
     }
@@ -119,8 +149,8 @@ fn deferral(case: &Case, step: &Step) -> Option<Deferral> {
     if injected_gate(case) {
         return Some(Deferral::InjectedGate);
     }
-    if downloads(step) {
-        return Some(Deferral::Download);
+    if ARMS.contains(&format!("{}#{index}", case.id).as_str()) {
+        return Some(Deferral::Arms);
     }
     None
 }
@@ -149,12 +179,29 @@ fn snapshot(root: &Path) -> BTreeSet<String> {
     out
 }
 
-/// A recorded list of `<HOME>` paths, as sorted paths relative to the profile.
+/// `path` with a backup's stamp replaced by `<STAMP>`: the part of `<name>.v<N>.<stamp>.bak.json` between the
+/// version and the extension (the Rust writes the wall clock's stamp, the TypeScript harness a counter).
+fn mask_stamp(path: &str) -> String {
+    let Some(stem) = path.strip_suffix(".bak.json") else {
+        return path.to_string();
+    };
+    let Some(at) = stem.rfind(".v") else {
+        return path.to_string();
+    };
+    let tail = &stem[at + 2..];
+    let digits = tail.bytes().take_while(u8::is_ascii_digit).count();
+    if digits == 0 || tail.as_bytes().get(digits) != Some(&b'.') {
+        return path.to_string();
+    }
+    format!("{}.v{}.<STAMP>.bak.json", &stem[..at], &tail[..digits])
+}
+
+/// A recorded list of `<HOME>` paths, as sorted paths relative to the profile, stamps masked.
 fn recorded_paths(list: &[Value]) -> Vec<String> {
     let mut out: Vec<String> = list
         .iter()
         .filter_map(|p| p.as_str())
-        .map(|p| p.trim_start_matches("<HOME>/").to_string())
+        .map(|p| mask_stamp(p.trim_start_matches("<HOME>/")))
         .collect();
     out.sort();
     out
@@ -193,11 +240,11 @@ fn carry_over(home: &FakeHome, step: &Step) {
 }
 
 /// The op's argument object for a step: `opts.allowLogon` becomes `allowLogon`.
-fn op_args(step: &Step) -> Value {
+fn op_args(home: &FakeHome, step: &Step) -> Value {
     let input = step.input();
     let mut args = json!({
         "appId": input["appId"],
-        "bottleSettings": input["bottleSettings"],
+        "bottleSettings": home.expand(&input["bottleSettings"]),
     });
     if let Some(allow) = input["opts"]["allowLogon"].as_bool() {
         args["allowLogon"] = json!(allow);
@@ -240,9 +287,10 @@ fn replay_step(
 
     scripted.begin(step);
     scripted.cancel_on_opt_in(step.input()["abort"] == json!("before the call"));
+    scripted.abort_during(step.input()["abort"].as_str(), &app_id(step));
     let before = snapshot(home.path());
     let bridge = build_ctx(scripted, home);
-    let answer = ops::dispatch(OP, Some(&bridge), &[op_args(step)]);
+    let answer = ops::dispatch(OP, Some(&bridge), &[op_args(home, step)]);
     let after = snapshot(home.path());
     scripted.cancel_on_opt_in(false);
     if rejects_backup(case) {
@@ -281,8 +329,8 @@ fn replay_step(
         ),
     }
 
-    let created: Vec<String> = after.difference(&before).cloned().collect();
-    let removed: Vec<String> = before.difference(&after).cloned().collect();
+    let created: Vec<String> = after.difference(&before).map(|p| mask_stamp(p)).collect();
+    let removed: Vec<String> = before.difference(&after).map(|p| mask_stamp(p)).collect();
     assert_eq!(
         created,
         recorded_paths(&step.files_created()),
@@ -310,7 +358,7 @@ fn every_step_the_pass_answers_replays_and_every_other_step_is_counted() {
         redist::install_for_test(Arc::new(build_redist_ctx(&scripted, &home)));
         for (index, step) in case.steps().iter().enumerate() {
             total += 1;
-            match deferral(case, step) {
+            match deferral(case, index, step) {
                 Some(reason) => {
                     deferred.push((format!("{}#{index}", case.id), reason));
                     carry_over(&home, step);
