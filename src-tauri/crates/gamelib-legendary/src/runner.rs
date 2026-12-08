@@ -116,6 +116,9 @@ pub struct RunOptions {
     /// The caller watches the stream: the call neither joins nor registers as joinable (49-REVIEW WR-01, Pitfall
     /// 14). True exactly when the caller handed an observer.
     pub observe: bool,
+    /// The runner's own failure handling is skipped: a failed run is the caller's to read (the sign-in probe classifies
+    /// the output, and the error handler would pop a dialog for a proven expiry).
+    pub skip_error_handler: bool,
 }
 
 /// Why a run could not even start.
@@ -221,7 +224,7 @@ pub fn call_args(
         abort_id: options.abort_id,
         track_key: None,
         cwd: None,
-        skip_error_handler: false,
+        skip_error_handler: options.skip_error_handler,
         observe: options.observe,
         spawn_class: SpawnClassArg::Helper,
     })

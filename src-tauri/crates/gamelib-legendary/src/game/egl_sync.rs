@@ -64,6 +64,7 @@ pub async fn egl_sync(
             log_message_prefix: None,
             log_targets: Vec::new(),
             observe: false,
+            skip_error_handler: false,
         },
         host,
         sink,

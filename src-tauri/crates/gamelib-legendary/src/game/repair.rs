@@ -49,6 +49,7 @@ pub async fn repair(
             log_message_prefix: Some(format!("Repairing {app_name}")),
             log_targets: vec![log_writer(app_name, "repair", settings.disable_logs, true)],
             observe: false,
+            skip_error_handler: false,
         },
         host,
         sink,

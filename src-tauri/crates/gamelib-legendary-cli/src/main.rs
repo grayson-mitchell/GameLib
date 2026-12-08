@@ -41,6 +41,7 @@ const RUNNER_OPS: &[&str] = &[
     "legendary_list_updateable",
     "legendary_login",
     "legendary_logout",
+    "legendary_probe",
     "legendary_refresh",
     "legendary_repair",
     "legendary_sync_saves",

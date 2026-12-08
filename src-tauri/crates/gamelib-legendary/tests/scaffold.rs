@@ -115,6 +115,7 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
             "legendary_login",
             "legendary_logout",
             "legendary_move_install",
+            "legendary_probe",
             "legendary_refresh",
             "legendary_refresh_installed",
             "legendary_repair",

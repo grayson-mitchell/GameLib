@@ -102,6 +102,7 @@ pub async fn sync_saves(
             log_message_prefix: Some(format!("Syncing saves for {title}")),
             log_targets: Vec::new(),
             observe: true,
+            skip_error_handler: false,
         },
         host,
         sink,

@@ -127,6 +127,7 @@ fn plain_run(log_message_prefix: Option<&str>) -> RunOptions {
         log_message_prefix: log_message_prefix.map(str::to_string),
         log_targets: Vec::new(),
         observe: false,
+        skip_error_handler: false,
     }
 }
 
@@ -137,6 +138,7 @@ fn observed_run(log_message_prefix: &str) -> RunOptions {
         log_message_prefix: Some(log_message_prefix.to_string()),
         log_targets: Vec::new(),
         observe: true,
+        skip_error_handler: false,
     }
 }
 

@@ -71,6 +71,7 @@ pub const CLI_ONLY_OPS: &[&str] = &[
     "legendary_login",
     "legendary_logout",
     "legendary_move_install",
+    "legendary_probe",
     "legendary_refresh",
     "legendary_refresh_installed",
     "legendary_repair",
@@ -133,6 +134,15 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
             let (a, host) = decode::<(LoginWire, RunnerHost)>(op, args)?;
             let outcome = auth::login::login(ctx, &host, &a.code, &a.os_user).await;
             serde_json::to_value(&outcome).map_err(|_| format!("{op}:failed"))
+        }
+        // `probeLegendarySession`: `legendary status --json` (abort id `signin-probe-legendary`, prefix `Sign-in probe`),
+        // its output captured and classified as `classifyLegendaryStatus` does. Arguments `[host]`. Answers `"healthy"`,
+        // `"expired"` or `"unknown"` (never an error: a run that could not start is `"unknown"`). The probe's bound is
+        // the caller's: it ends the run by its abort id.
+        "legendary_probe" => {
+            let (host,) = decode::<(RunnerHost,)>(op, args)?;
+            serde_json::to_value(auth::probe::probe(ctx, &host).await)
+                .map_err(|_| format!("{op}:failed"))
         }
         // `LegendaryUser.getUserInfo()`: the account of `user.json`, stored as `userInfo`. Arguments `[{ osUser }]`.
         // Answers `{ account_id, displayName, user }`, or `null` for a signed-out account (the stored one is deleted)

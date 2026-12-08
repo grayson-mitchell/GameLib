@@ -37,6 +37,7 @@ use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost};
 use gamelib_launch::runner::stream::{LaunchLogSink, OutputSink};
 use gamelib_legendary::auth::login::{login, LOGIN_ABORT_ID};
+use gamelib_legendary::auth::probe::probe;
 use gamelib_legendary::auth::user_info::get_user_info;
 use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
 use gamelib_legendary::disk::user::is_logged_in;
@@ -410,6 +411,9 @@ async fn run_flow(
                 Ok(get_user_info(&rig.ctx, OS_USER).map_or(Value::Null, |i| i.to_value()))
             }
             "is-logged-in" => Ok(Value::Bool(is_logged_in(&rig.ctx.paths))),
+            "probe" => {
+                serde_json::to_value(probe(&rig.ctx, &host).await).map_err(|e| e.to_string())
+            }
             other => Err(format!("a flow this replay does not know: {other}")),
         }
     };
@@ -623,6 +627,14 @@ fn user_cases() -> Vec<(String, Value)> {
         .collect()
 }
 
+/// The cases of the sign-in probe.
+fn probe_cases() -> Vec<(String, Value)> {
+    cases()
+        .into_iter()
+        .filter(|(_, golden)| golden["flow"] == "probe")
+        .collect()
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------------------------------------
@@ -655,6 +667,34 @@ async fn every_login_and_user_info_golden_replays() {
     );
     // 5 login, 3 user-info and 2 is-logged-in cases.
     assert_eq!(all.len(), 10, "the login, user-info and is-logged-in cases");
+}
+
+/// Every `probe--*` case: the same output, classified as `classifyLegendaryStatus` did.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn every_probe_golden_replays() {
+    let mut failures = Vec::new();
+    let all = probe_cases();
+    for (id, golden) in &all {
+        if let Err(error) = replay_case(id, golden).await {
+            failures.push(format!("{id}: {error}"));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} case(s) differ:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    // signed-in, expired-token, signed-out, runner-error, abort and unparseable-output.
+    assert_eq!(all.len(), 6, "the probe cases");
+    // The verdicts the cases pin are all three outcomes.
+    let mut verdicts: Vec<&str> = all
+        .iter()
+        .filter_map(|(_, g)| g["answer"].as_str())
+        .collect();
+    verdicts.sort_unstable();
+    verdicts.dedup();
+    assert_eq!(verdicts, ["expired", "healthy", "unknown"]);
 }
 
 /// The vacuous-pass guard: the manifest counts the files on disk and the floor is the one 91.1-04 recorded.

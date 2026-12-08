@@ -11,6 +11,7 @@ use regex::Regex;
 
 pub mod login;
 pub mod logout;
+pub mod probe;
 pub mod user_info;
 pub mod wipe;
 

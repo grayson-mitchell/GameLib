@@ -66,6 +66,7 @@ pub async fn update(
             log_message_prefix: Some(format!("Updating {app_name}")),
             log_targets: vec![log_writer(app_name, "update", settings.disable_logs, true)],
             observe: true,
+            skip_error_handler: false,
         },
         host,
         sink,
