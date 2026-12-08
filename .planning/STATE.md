@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "91.1"
 current_phase_name: Epic sign-in, launch hooks and native channels
 status: executing
-stopped_at: Completed 91.1-02-PLAN.md
-last_updated: "2026-12-08T01:37:50.458Z"
+stopped_at: Completed 91.1-03-PLAN.md
+last_updated: "2026-12-08T01:43:54.507Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 91.1 execution started
-state_head: 4315a260223a12bb4a5b9f06d3707deeffac2840
+state_head: 547e17566ab3859d38b0fdc22836af2ae46f95c8
 progress:
   total_phases: 30
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 91.1 (Epic sign-in, launch hooks and native channels) — EXECUTING
-Plan: 3 of 24
+Plan: 4 of 24
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 91.1 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 77%)
@@ -736,6 +736,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.4 P08 | 75 min | 3 tasks | 2 files |
 | Phase 91.1 P01 | 35min | 2 tasks | 6 files |
 | Phase 91.1 P02 | 40min | 2 tasks | 3 files |
+| Phase 91.1 P03 | 25 min | 2 tasks | 30 files |
 
 ## Accumulated Context
 
@@ -1766,6 +1767,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.4]: Item 14b: option-a (operator, 2026-12-08): the plan-build retry's between-attempt acquire is the reconnect wait; todo closed, no code
 - [Phase 91.1]: 91.1-01: oracle runner placeholders cover darwin, linux and win32 (cases inject process.platform); steamlaunch dispatch todo is platform any
 - [Phase 91.1]: 91.1-02: LoginWindow seam hoisted to gamelib-core (single trait; humble re-exports) so Epic sign-out needs no Humble dependency
+- [Phase 91.1]: 91.1-03: settings-merge oracle store root is paths.appFolder (not profile.userData); set-global cases come as an after-set-setting / fresh-from-file pair per platform, so 91.1-07 matches the flushed state, not the TS cache
 
 ### Pending Todos
 
@@ -2217,8 +2219,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T01:37:38.669Z
-Stopped at: Completed 91.1-02-PLAN.md
+Last session: 2026-12-08T01:43:42.353Z
+Stopped at: Completed 91.1-03-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
