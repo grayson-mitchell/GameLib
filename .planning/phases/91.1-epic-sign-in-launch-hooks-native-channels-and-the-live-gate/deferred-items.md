@@ -36,3 +36,10 @@ Nothing outstanding. The entries 91.1-05, 91.1-09 and 91.1-12 recorded (the two 
   count was one high whenever a millisecond boundary fell between the seed and a write (seen on `library--init--mac-arch-sweep-applies-verdicts`
   and `library--applymacarch--stored-only-pushes-the-old-entry`). The Mac arch replay now runs on a clock that stands still;
   the revision assertion is unchanged. 25 of 25 solo runs passed (2 of 14 failed before).
+
+## 91.1-20 (found 2026-12-09, not caused by it)
+
+- `pnpm find-deadcode` fails with `new knip finding: types | src/frontend/types.ts | SyncType`. `SyncType` (`src/frontend/types.ts:130`)
+  lost its last importer when 91.1-18's `c5f843877` typed `syncSaves` with the closed `SyncDirection` union (`gog.tsx` imports its
+  own `SyncType` from `common/types`). 91.1-20 touches no file under `src/frontend`. Fix: delete the export (or tag it `@public`).
+  Owner: whoever next touches `src/frontend/types.ts`, or 91.1-23.
