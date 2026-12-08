@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.1"
 current_phase_name: Shared-redistributable runner and per-game bridge bottle removal in Rust
 status: executing
-stopped_at: Completed 95.1-13-PLAN.md
-last_updated: "2026-12-08T22:38:38.537Z"
+stopped_at: Completed 95.1-16-PLAN.md
+last_updated: "2026-12-08T22:52:01.802Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.1 execution started
-state_head: 01cf35b60d7d392d0f7cb6127223d5ed2ba14b48
+state_head: 496a5251b862bfdf7da7671ff5e4d241c9728fd2
 progress:
   total_phases: 33
   completed_phases: 24
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 95.1 (Shared-redistributable runner and per-game bridge bottle removal in Rust) — EXECUTING
-Plan: 16 of 21
+Plan: 17 of 21
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 95.1 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
@@ -771,6 +771,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.1 P12 | 90min | 2 tasks | 5 files |
 | Phase 95.1 P15 | 40min | 2 tasks | 9 files |
 | Phase 95.1 P13 | 45min | 2 tasks | 2 files |
+| Phase 95.1 P16 | 70min | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -1855,6 +1856,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.1]: 95.1-12: an unported failure arm sets any_failed (and stop on a timeout) so a pass that did not install can never settle before 95.1-13 records it; download aborted maps to cancelled or unsettled, never offline
 - [Phase 95.1]: 95.1-15: removePerGameBridgeBottle no longer runs the TS name guard; Rust owns the name rule, protected set and containment and answers invalid for a non-numeric appId
 - [Phase 95.1]: 95.1-13: the shared-bottle no-switch recording is replayed as the op's bad-args refusal (T-95.1-12), not as the recorded install
+- [Phase 95.1]: 95.1-16: on app quit the redist pass skips the display restore and session end and leaves the displayDriver marker; a user cancel still restores. A step that reports cancelled answers cancelled.
+- [Phase 95.1]: 95.1-16: Q6 is the one redist_run delta (run--join-allowlogon-after-play); the injected-gate pair replays as in-process equivalents; observeWhileIndexLockHeld is delegated to the gamelib-steaminstall replay.
 
 ### Pending Todos
 
@@ -2307,8 +2310,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T22:38:25.910Z
-Stopped at: Completed 95.1-13-PLAN.md
+Last session: 2026-12-08T22:51:48.640Z
+Stopped at: Completed 95.1-16-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
