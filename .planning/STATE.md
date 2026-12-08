@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 95
 current_phase_name: Steam bridge install
 status: executing
-stopped_at: Completed 95-08-PLAN.md
-last_updated: "2026-12-08T05:52:56.180Z"
+stopped_at: Completed 95-09-PLAN.md
+last_updated: "2026-12-08T06:10:37.927Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 95 execution started
-state_head: 4be47c8021cd09957f1475ae172d2dd28ce77d0a
+state_head: 5aae1ab163d4bc88634a42520ebc4ff77fa4316d
 progress:
   total_phases: 33
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 95 (Steam bridge install) — EXECUTING
-Plan: 9 of 15
+Plan: 10 of 15
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 95 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
@@ -742,6 +742,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95 P06 | 75 min | 3 tasks | 8 files |
 | Phase 95 P07 | 70m | 3 tasks | 22 files |
 | Phase 95 P08 | 55min | 2 tasks | 9 files |
+| Phase 95 P09 | 70min | 2 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -1788,6 +1789,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95]: 95-07: win64-no-shim row 5 lists only uncovered symbols (todo 2026-12-05 fixed in the port, delta route--row5-x64-scan-miss-carries-symbols); rows 6 and 7 keep the whole stored list
 - [Phase 95]: 95-08: containment in walk.rs is lexical resolve-and-relative, not canonicalize: the goldens record that a symlink inside the bottle reads as contained and the walks refuse to follow it
 - [Phase 95]: 95-08: walk cap warnings return as data (WalkWarning); message() is the TS text for goldens, reason() the only form a log line may carry
+- [Phase 95]: 95-09: backfill_launch_targets takes the held lease id (the goldens record one product_info on the caller's lease, no acquire_open); a refused PICS answer is never recorded; the Rust never fabricates a steam_metadata entry; set_launch_target counts the 512 bound in code points
 
 ### Pending Todos
 
@@ -2239,8 +2241,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T05:52:43.601Z
-Stopped at: Completed 95-08-PLAN.md
+Last session: 2026-12-08T06:10:24.774Z
+Stopped at: Completed 95-09-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
