@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 95
 current_phase_name: Steam bridge install
 status: executing
-stopped_at: Completed 95-16-PLAN.md
-last_updated: "2026-12-08T09:53:03.014Z"
+stopped_at: Completed 95-17-PLAN.md
+last_updated: "2026-12-08T09:59:46.872Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 95 execution started
-state_head: 39ffaff59d1fbac8920717b5af3f631ff50c98ed
+state_head: e92853ca0e7d233a9f37798b095797e1af46c929
 progress:
   total_phases: 33
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 95 (Steam bridge install) — EXECUTING
-Plan: 17 of 22
+Plan: 18 of 22
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 95 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
@@ -750,6 +750,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95 P14 | 100 min | 3 tasks | 24 files |
 | Phase 95 P15 | 35min | 2 tasks | 14 files |
 | Phase 95 P16 | 45 min | 3 tasks | 4 files |
+| Phase 95 P17 | 12 min | 2 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -1811,6 +1812,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95]: 95-15: FORBIDDEN runtimeLoadedSteamApiMarker exempts meta/bridgeCensus.ts, which defines its own local helper of that name
 - [Phase 95]: 95-16: parent_is_within_bottle calls contained_real in process, not through the PeScans port (the recorded place replays hold every port call to the TS recording)
 - [Phase 95]: 95-16: an existing non-shim .gamelib-orig is kept when the target is identical, smaller or not a complete PE; a genuine smaller Steam update keeps the older original (chosen over losing the only original)
+- [Phase 95]: 95-17: find_bridge_install_bottle is per-game only; the retired shared GameLibSteamBridge bottle is never an install bottle
 
 ### Pending Todos
 
@@ -2262,8 +2264,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T09:52:50.184Z
-Stopped at: Completed 95-16-PLAN.md
+Last session: 2026-12-08T09:59:33.633Z
+Stopped at: Completed 95-17-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
