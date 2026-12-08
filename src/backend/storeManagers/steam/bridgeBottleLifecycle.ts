@@ -570,7 +570,7 @@ export async function endPerGameBridgeBottleSession(
 }
 
 /**
- * Creates the dedicated, SHARED bridge bottle (D-03) via the same LOCKED
+ * Creates a title's own per-game bridge bottle (`bottleName`, D-03) via the same LOCKED
  * cxbottle --create --template win10_64 mechanism provisionBottle() uses
  * above, but — unlike provisionBottle() — this function never downloads or
  * runs any Windows Steam client installer artifact. R6's acceptance bar is a

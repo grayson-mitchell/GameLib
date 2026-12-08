@@ -36,7 +36,7 @@ import {
 import { dirname } from 'node:path'
 import { isContainedWithin } from './bridgeScan'
 
-export const ATOMIC_TEMP_SUFFIX = '.gamelib-tmp'
+const ATOMIC_TEMP_SUFFIX = '.gamelib-tmp'
 
 /** Thrown for a refusal this helper makes before it writes a byte (not for an I/O failure). */
 export class ContainedWriteRefusal extends Error {}
@@ -45,10 +45,7 @@ export class ContainedWriteRefusal extends Error {}
  * True iff the directory holding `target`, resolved through every link, sits strictly inside `bottleDir`
  * resolved through every link. False when either cannot be resolved.
  */
-export function parentIsWithinBottle(
-  bottleDir: string,
-  target: string
-): boolean {
+function parentIsWithinBottle(bottleDir: string, target: string): boolean {
   try {
     return isContainedWithin(
       realpathSync(bottleDir),

@@ -49,13 +49,13 @@ export interface CoverageEvaluateResult {
   stubbedInterfaces: string[]
 }
 
-export interface WalkedRuntimeDll {
+interface WalkedRuntimeDll {
   name: 'steam_api.dll' | 'steam_api64.dll'
   path: string
   isGamelibShim: boolean
 }
 
-export interface WalkedImporterPe {
+interface WalkedImporterPe {
   path: string
   arch: Arch
   symbols: string[]
@@ -63,7 +63,7 @@ export interface WalkedImporterPe {
 }
 
 /** What `managed_scan` answers; `warnings` are fixed reason words (`managed-cap`), never a path. */
-export type ManagedScanAnswer = { warnings: string[] } & (
+type ManagedScanAnswer = { warnings: string[] } & (
   | {
       kind: 'mono'
       assemblies: number
@@ -88,7 +88,7 @@ export interface ParsedBridgeVerdict {
 }
 
 /** Every CLI op: `[arguments, answer]`. */
-export interface SteambridgeCliContract {
+interface SteambridgeCliContract {
   coverage_evaluate: [CoverageEvaluateArgs, CoverageEvaluateResult]
   effective_arch: [{ path: string }, { arch: Arch | null }]
   importer_pes: [

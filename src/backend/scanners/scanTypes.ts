@@ -61,7 +61,7 @@ type PeImportedDllsResult = {
   readError: string | null
 }
 
-export type PeDelayImportScanResult = {
+type PeDelayImportScanResult = {
   /** false when the bytes are not a well-formed PE (treat as no evidence) */
   parsed: boolean
   dll: 'steam_api.dll' | 'steam_api64.dll' | null

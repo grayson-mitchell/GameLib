@@ -27,7 +27,7 @@ import { writeGamePe } from './fixtureTrees'
 import { buildManagedPe } from 'backend/storeManagers/steam/bridge/__tests__/fixtures/managedPe'
 
 /** The JSON-safe subset of the managed PE builder's options. */
-export interface ManagedPeSpec {
+interface ManagedPeSpec {
   machine?: number
   clr?: boolean
   clrFlags?: number
