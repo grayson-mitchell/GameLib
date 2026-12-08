@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "91.1"
 current_phase_name: Epic sign-in, launch hooks and native channels
 status: executing
-stopped_at: Completed 91.1-13-PLAN.md
-last_updated: "2026-12-08T07:31:23.337Z"
+stopped_at: Completed 91.1-14-PLAN.md
+last_updated: "2026-12-08T08:39:00.678Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 91.1 execution started
-state_head: ab9d15a4943ffc0f90603c0cece1825e047ec550
+state_head: fa3b61ed08e91f980db45e08b7767e2c8cdc6560
 progress:
   total_phases: 30
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 91.1 (Epic sign-in, launch hooks and native channels) — EXECUTING
-Plan: 14 of 24
+Plan: 15 of 24
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 91.1 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 77%)
@@ -747,6 +747,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.1 P11 | 135min | 3 tasks | 20 files |
 | Phase 91.1 P12 | 150min | 3 tasks | 24 files |
 | Phase 91.1 P13 | 55min | 2 tasks | 14 files |
+| Phase 91.1 P14 | long | 3 tasks | 29 files |
 
 ## Accumulated Context
 
@@ -1793,6 +1794,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91.1]: 91.1-12: the login code cap (512 bytes) is held by the shell arm because the contract generator rejects string bounds; the reconcile deletes userInfo only on an exact false from legendary_is_logged_in
 - [Phase 91.1]: 91.1-13: legendary_launch_options takes [{ appName }, host] and asks the runner on a cache miss; an unterminated quote in launch options is a fixed, logged refusal (ArgvRefusal -> RunError::Argv) before any run
 - [Phase 91.1]: 91.1-13: the argv builder skips only false (and NaN); call sites that relied on dropping an empty value guard their own; TS goldens stay unedited, each fix is a deltas.json key plus a FIXES replay row
+- [Phase 91.1]: 91.1-14: library::init stays sync; legendary_library_init and library::init_and_sweep run the Mac arch sweep (91.1-15 must call init_and_sweep); the sweep is a no-op until the shell installs a MacArchProbe
 
 ### Pending Todos
 
@@ -2244,8 +2246,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T07:30:37.037Z
-Stopped at: Completed 91.1-13-PLAN.md
+Last session: 2026-12-08T08:38:48.893Z
+Stopped at: Completed 91.1-14-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
