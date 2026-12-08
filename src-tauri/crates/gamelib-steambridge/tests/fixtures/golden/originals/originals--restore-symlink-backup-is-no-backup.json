@@ -1,0 +1,64 @@
+{
+  "family": "originals",
+  "case": "originals--restore-symlink-backup-is-no-backup",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "steam_api64.dll",
+          "text": "MZ\u0000\u0000GameLibSteamBridgeShim/2 fake shim bytes\u0000"
+        },
+        {
+          "path": "keep/real.bin",
+          "text": "MZ the game original steam_api64.dll bytes"
+        },
+        {
+          "path": "steam_api64.dll.gamelib-orig",
+          "symlink": "keep/real.bin"
+        }
+      ]
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "restoreOriginalIfBackedUp",
+      "input": {
+        "target": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll"
+      },
+      "result": "no-backup",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "keep/real.bin",
+          "size": 42
+        },
+        {
+          "path": "steam_api64.dll",
+          "size": 45,
+          "sha1": "3a0c75444b12332207bc0dcb7464d91137176751"
+        },
+        {
+          "path": "steam_api64.dll.gamelib-orig",
+          "size": 0,
+          "link": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "family": "originals",
+  "case": "originals--fingerprint-changed-second-target",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "steam_api64.dll",
+          "text": "MZ\u0000\u0000GameLibSteamBridgeShim/2 fake shim bytes\u0000"
+        },
+        {
+          "path": "steam_api64.dll.gamelib-orig",
+          "text": "MZ the game original steam_api64.dll bytes"
+        },
+        {
+          "path": "bin/steam_api.dll",
+          "text": "MZ\u0000\u0000GameLibSteamBridgeShim/2 fake shim bytes\u0000"
+        },
+        {
+          "path": "bin/steam_api.dll.gamelib-orig",
+          "text": "MZ a different game original, same family of file"
+        }
+      ]
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "backupFingerprintChanged",
+      "input": {
+        "shimPaths": [
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll",
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/bin/steam_api.dll"
+        ],
+        "persisted": {
+          "drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll": {
+            "size": 42,
+            "sha1": "4bef674f423e8de27f1e2afa3207c4df04339b45"
+          },
+          "drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/bin/steam_api.dll": {
+            "size": 49,
+            "sha1": "1111111111111111111111111111111111111111"
+          }
+        }
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "bin/steam_api.dll",
+          "size": 45,
+          "sha1": "3a0c75444b12332207bc0dcb7464d91137176751"
+        },
+        {
+          "path": "bin/steam_api.dll.gamelib-orig",
+          "size": 49,
+          "sha1": "2aa37cfaa861571064599add6a662dc3c73a8e67"
+        },
+        {
+          "path": "steam_api64.dll",
+          "size": 45,
+          "sha1": "3a0c75444b12332207bc0dcb7464d91137176751"
+        },
+        {
+          "path": "steam_api64.dll.gamelib-orig",
+          "size": 42,
+          "sha1": "4bef674f423e8de27f1e2afa3207c4df04339b45"
+        }
+      ]
+    }
+  ]
+}

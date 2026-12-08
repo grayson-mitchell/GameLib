@@ -1,0 +1,68 @@
+{
+  "family": "originals",
+  "case": "originals--fingerprints-original-targets",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "steam_api64.dll",
+          "text": "MZ the game original steam_api64.dll bytes"
+        },
+        {
+          "path": "bin/steam_api.dll",
+          "text": "MZ a different game original, same family of file"
+        }
+      ]
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "collectOriginalFingerprints",
+      "input": {
+        "targets": [
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll",
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/bin/steam_api.dll"
+        ]
+      },
+      "result": {
+        "drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll": {
+          "size": 42,
+          "sha1": "4bef674f423e8de27f1e2afa3207c4df04339b45"
+        },
+        "drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/bin/steam_api.dll": {
+          "size": 49,
+          "sha1": "2aa37cfaa861571064599add6a662dc3c73a8e67"
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "bin/steam_api.dll",
+          "size": 49,
+          "sha1": "2aa37cfaa861571064599add6a662dc3c73a8e67"
+        },
+        {
+          "path": "steam_api64.dll",
+          "size": 42,
+          "sha1": "4bef674f423e8de27f1e2afa3207c4df04339b45"
+        }
+      ]
+    }
+  ]
+}

@@ -116,9 +116,9 @@ function scanTree(root: string): { files: number; offenders: string[] } {
 /**
  * The scan must read at least this many committed golden files, so an emptied or moved root cannot pass
  * it vacuously. Every plan that commits a family raises it by that family's file count (cases plus its
- * MANIFEST.json): 95-05 commits `walk` (36 cases).
+ * MANIFEST.json): 95-05 commits `walk` (36 cases), `originals` (36) and `coverage`.
  */
-const GOLDEN_FILE_FLOOR = 37
+const GOLDEN_FILE_FLOOR = 74
 
 describe('Phase 95 steambridge golden redaction scan', () => {
   it('no committed steambridge golden names the operator or carries a real SteamID64', () => {

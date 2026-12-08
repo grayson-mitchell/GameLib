@@ -1,0 +1,45 @@
+{
+  "family": "originals",
+  "case": "originals--backup-path-outside-the-bottle-refused",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "base": "home",
+          "path": "outside/steam_api64.dll",
+          "text": "MZ the game original steam_api64.dll bytes"
+        }
+      ]
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "backupOriginalBeforeOverwrite",
+      "input": {
+        "target": "<HOME>/outside/steam_api64.dll"
+      },
+      "result": {
+        "ok": false,
+        "error": "Error: backup path is outside the bridge bottle"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    }
+  ]
+}

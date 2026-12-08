@@ -1,0 +1,47 @@
+{
+  "family": "originals",
+  "case": "originals--versions-none-in-the-file",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "steam_api64.dll",
+          "text": "MZ no interface version strings here"
+        }
+      ]
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "readVersionsOrEmpty",
+      "input": {
+        "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll"
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "steam_api64.dll",
+          "size": 36,
+          "sha1": "396aeb9e707cf92a766d5de8e18e576b889f52b7"
+        }
+      ]
+    }
+  ]
+}
