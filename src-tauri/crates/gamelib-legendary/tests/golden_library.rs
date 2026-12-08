@@ -1658,15 +1658,21 @@ fn a_planted_mismatch_in_the_other_facets_fails_the_replay() {
     }
 }
 
-/// `deltas.json` names the one difference, and the replay's two rules for it hold on their own.
+/// `deltas.json` names exactly the known differences (the log fixed-text rule, and the watcher that Rust arms at
+/// boot even when `installed.json` is absent), and the replay's two rules for the first hold on their own.
 #[test]
-fn deltas_names_exactly_the_log_fixed_text_difference() {
+fn deltas_names_exactly_the_known_differences() {
     let bytes = std::fs::read(golden_dir(SLICE).join("deltas.json")).unwrap();
     let Json::Obj(deltas) = json::parse(&bytes).unwrap() else {
         panic!("deltas.json is not an object")
     };
     let keys: Vec<&str> = deltas.iter().map(|(k, _)| k.as_str()).collect();
-    assert_eq!(keys, ["legendary-log-fixed-text"]);
+    assert_eq!(keys, ["legendary-log-fixed-text", "watcher-absent-at-boot"]);
+    let watcher = deltas.get(keys[1]).and_then(Json::as_str).unwrap();
+    assert!(
+        watcher.contains("tests/watcher.rs"),
+        "the watcher delta names the test that pins it"
+    );
     let prose = deltas.get(keys[0]).and_then(Json::as_str).unwrap();
     assert!(
         prose.contains("Prohibition 1"),
