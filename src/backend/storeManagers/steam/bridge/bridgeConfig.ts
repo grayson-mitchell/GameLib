@@ -25,12 +25,12 @@
  * to a concurrently-reading shim).
  */
 import type { AppPaths } from 'backend/process/context'
-import { chmodSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 import { logError, logWarning, LogPrefix } from 'backend/logger'
 import { getBottleDir, sanitizeBottleName } from 'backend/enginewine/twin'
 import { NUMERIC_APP_ID } from '../gameConstants'
+import { writeFileAtomicallyWithin } from './containedWrite'
 
 // Pattern repeated verbatim across bottle.ts:836, clientSetup.ts:40,
 // importScan.ts, shimGenerate.ts -- reuse the SAME regex value/name, do not
@@ -235,18 +235,15 @@ export function writeBridgeConfig(
   const configPaths: string[] = []
   for (const dir of targetDirs) {
     const configPath = join(dir, BRIDGE_CONFIG_FILENAME)
-    const tmpPath = `${configPath}.tmp`
     try {
-      writeFileSync(tmpPath, content, { encoding: 'utf-8', mode: 0o600 })
-      // A stale pre-existing .tmp keeps its old mode through writeFileSync.
-      chmodSync(tmpPath, 0o600)
-      renameSync(tmpPath, configPath)
+      // WR-07: the cfg carries the launch secret. A temp opened `wx` (a planted link at the temp path is removed,
+      // never followed), mode 0600 on the open descriptor, fsync, rename. The target folder is resolved through
+      // every link against the bottle's own real path first, so a directory link out of the bottle is refused.
+      writeFileAtomicallyWithin(bottleDir, configPath, content, {
+        mode: 0o600,
+        tempSuffix: '.tmp'
+      })
     } catch (error) {
-      try {
-        rmSync(tmpPath, { force: true })
-      } catch {
-        // best-effort cleanup only -- the real error below is what matters.
-      }
       logError(
         [
           `writeBridgeConfig: failed to write config "${configPath}" for appId ${appId}`,

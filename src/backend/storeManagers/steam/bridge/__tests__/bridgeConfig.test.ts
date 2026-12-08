@@ -15,11 +15,14 @@
  */
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -319,6 +322,73 @@ describe('bridgeConfig.ts -- writeBridgeConfig', () => {
 
       expect(result.status).toBe('error')
       expect(existsSync(missing)).toBe(false)
+    })
+  })
+
+  // WR-07: a game in the bottle can create symlinks (T-95-27). The cfg carries the launch secret.
+  describe('WR-07 never follows a link', () => {
+    const BOTTLE = 'GameLibSteamBridge-206060'
+    const posix = process.platform !== 'win32'
+    const write = (exePath: string, shimPaths?: string[]) =>
+      writeBridgeConfig({
+        paths: appPaths,
+        exePath,
+        bottleName: BOTTLE,
+        appId: APP_ID,
+        port: PORT,
+        secret: SECRET,
+        shimPaths
+      })
+
+    test('a planted .tmp link is replaced, its target is never written', () => {
+      if (!posix) return
+      const victim = join(root, 'victim.txt')
+      writeFileSync(victim, 'keep')
+      symlinkSync(victim, join(gameDir, `${BRIDGE_CONFIG_FILENAME}.tmp`))
+      const result = write(gameExePath)
+      expect(result.status).toBe('written')
+      expect(readFileSync(victim, 'utf-8')).toBe('keep')
+      const cfg = join(gameDir, BRIDGE_CONFIG_FILENAME)
+      expect(lstatSync(cfg).isSymbolicLink()).toBe(false)
+      expect(readFileSync(cfg, 'utf-8')).toContain(`secret=${SECRET}`)
+      expect(statSync(cfg).mode & 0o777).toBe(0o600)
+      expect(existsSync(`${cfg}.tmp`)).toBe(false)
+    })
+
+    test('a directory link that leaves the bottle is refused, nothing is written outside', () => {
+      if (!posix) return
+      const outside = join(root, 'outside')
+      mkdirSync(outside, { recursive: true })
+      symlinkSync(outside, join(gameDir, 'bin'))
+      const result = write(join(gameDir, 'bin', 'Game.exe'))
+      expect(result.status).toBe('error')
+      expect(existsSync(join(outside, BRIDGE_CONFIG_FILENAME))).toBe(false)
+      expect(existsSync(join(outside, `${BRIDGE_CONFIG_FILENAME}.tmp`))).toBe(
+        false
+      )
+    })
+
+    test('a shim directory that is a link out of the bottle is refused', () => {
+      if (!posix) return
+      const outside = join(root, 'outside')
+      mkdirSync(outside, { recursive: true })
+      symlinkSync(outside, join(gameDir, 'plugins'))
+      const result = write(gameExePath, [
+        join(gameDir, 'plugins', 'steam_api64.dll')
+      ])
+      expect(result.status).toBe('error')
+      expect(readdirSync(outside)).toEqual([])
+    })
+
+    test('a link at the cfg path itself is replaced, never written through', () => {
+      if (!posix) return
+      const victim = join(root, 'victim.txt')
+      writeFileSync(victim, 'keep')
+      const cfg = join(gameDir, BRIDGE_CONFIG_FILENAME)
+      symlinkSync(victim, cfg)
+      expect(write(gameExePath).status).toBe('written')
+      expect(readFileSync(victim, 'utf-8')).toBe('keep')
+      expect(lstatSync(cfg).isSymbolicLink()).toBe(false)
     })
   })
 

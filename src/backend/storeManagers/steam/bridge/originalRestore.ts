@@ -15,16 +15,10 @@
  * and `sha1File` are relocated verbatim below as private helpers (this file was their last TS user), so the bridge
  * keeps its own containment and sha1 checks over the staged files (T-90.1-70).
  */
-import {
-  createReadStream,
-  lstatSync,
-  mkdirSync,
-  readFileSync,
-  writeFileSync
-} from 'node:fs'
+import { createReadStream, lstatSync, readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { rm } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import type { RUST_STEAMINSTALL_SELECT_FILES } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
@@ -36,6 +30,10 @@ import {
 import { parseSelectFilesReply } from '../session/installReplies'
 import { findRuntimeLoadedSteamApiDlls, isContainedWithin } from './bridgeScan'
 import { isGameLibShimBytes, probeOriginalBackup } from './shimOriginals'
+import {
+  ContainedWriteRefusal,
+  writeFileAtomicallyWithin
+} from './containedWrite'
 
 /** The select-files shim's args (`steaminstall_select_files`); `opts` carries what the TS `DownloadSteamDepotsOpts` did. */
 export type SelectFilesArgs = RustInvokeArgsOf<
@@ -271,9 +269,19 @@ export async function restoreBridgeSteamApiOriginals(
           outcomes.push({ path, outcome: 'backup-refused' })
           continue
         }
-        mkdirSync(dirname(backup), { recursive: true })
-        // 'wx' (O_EXCL): refuses an existing path, including a symlink.
-        writeFileSync(backup, bytes, { flag: 'wx' })
+        // WR-07: temp (`wx`) + fsync + rename, the target folder resolved through links against the bottle's own
+        // real path, no `mkdir` (the shim's folder exists). `replace: false` refuses an existing backup of any kind.
+        try {
+          writeFileAtomicallyWithin(bottleDir, backup, bytes, {
+            replace: false
+          })
+        } catch (err) {
+          if (err instanceof ContainedWriteRefusal) {
+            outcomes.push({ path, outcome: 'backup-refused' })
+            continue
+          }
+          throw err
+        }
         logInfo(
           `restoreBridgeSteamApiOriginals: appId ${appId} wrote ${backup} (sha1 ${sha})`,
           LogPrefix.Steam

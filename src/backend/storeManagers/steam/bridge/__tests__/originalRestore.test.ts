@@ -188,6 +188,53 @@ describe('restoreBridgeSteamApiOriginals', () => {
     expect(dl).not.toHaveBeenCalled()
   })
 
+  // WR-07: a game in the bottle can create symlinks (T-95-27).
+  it('refuses a dll whose folder is a link out of the bottle and writes nothing outside', async () => {
+    const outside = mkdtempSync(join(tmpdir(), 'lif-outside-'))
+    try {
+      writeFileSync(join(outside, 'steam_api64.dll'), SHIM)
+      symlinkSync(outside, join(root, 'linked'))
+      const dll = join(root, 'linked', 'steam_api64.dll')
+      const r = await restoreBridgeSteamApiOriginals(
+        {
+          rust: {
+            requestRustInvoke: fakeDownload({ 'linked/steam_api64.dll': ORIG })
+          } as never,
+          config: CONFIG,
+          appId: '123',
+          bottleDir: bottle,
+          installRoot: root,
+          installdir: INSTALLDIR
+        },
+        {
+          findDlls: () =>
+            Promise.resolve([
+              { name: 'steam_api64.dll', path: dll, isGameLibShim: true }
+            ])
+        }
+      )
+      expect(at(r.outcomes, 0).outcome).toBe('backup-refused')
+      expect(existsSync(join(outside, 'steam_api64.dll.gamelib-orig'))).toBe(
+        false
+      )
+      expect(readFileSync(join(outside, 'steam_api64.dll'))).toEqual(SHIM)
+    } finally {
+      rmSync(outside, { recursive: true, force: true })
+    }
+  })
+
+  it('writes the backup through a temp and leaves none behind, replacing a planted temp link', async () => {
+    const shim = put('bin/steam_api64.dll', SHIM)
+    const victim = join(bottle, 'victim.bin')
+    writeFileSync(victim, 'keep')
+    symlinkSync(victim, shim + '.gamelib-orig.gamelib-tmp')
+    const r = await run(fakeDownload({ 'bin/steam_api64.dll': ORIG }))
+    expect(r.outcomes).toEqual([{ path: shim, outcome: 'restored' }])
+    expect(readFileSync(shim + '.gamelib-orig')).toEqual(ORIG)
+    expect(readFileSync(victim, 'utf8')).toBe('keep')
+    expect(existsSync(shim + '.gamelib-orig.gamelib-tmp')).toBe(false)
+  })
+
   it('reports download-failed with the error text and removes staging', async () => {
     put('bin/steam_api64.dll', SHIM)
     const r = await run(fakeDownload({}, { status: 'error' }))
