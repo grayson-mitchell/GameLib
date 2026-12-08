@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: 95
-current_phase_name: Steam bridge install
-status: verifying
-stopped_at: Completed 95-21-PLAN.md
+current_phase: 95.1
+current_phase_name: Shared-redistributable runner and per-game bridge bottle removal in Rust
+status: planning
+stopped_at: Phase 95 complete (UAT gaps closed, re-verified passed)
 last_updated: "2026-12-08T10:31:21.465Z"
-last_activity: 2026-12-08
-last_activity_desc: Phase 95 execution started
+last_activity: 2026-12-09
+last_activity_desc: Phase 95 complete — gap closure 95-16..95-22, round-2 review fixes, re-verified passed
 state_head: 7dd6b9095f58b69e43a9b08e074443abb0a0089b
 progress:
   total_phases: 33
-  completed_phases: 23
+  completed_phases: 24
   total_plans: 510
   completed_plans: 531
   percent: 70
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-29)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 95 — Steam bridge install
+**Current focus:** Phase 95.1 — Shared-redistributable runner and per-game bridge bottle removal in Rust
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 ## Current Position
 
-Phase: 95 (Steam bridge install) — EXECUTING
-Plan: 22 of 22
-Status: Phase complete — ready for verification
-Last activity: 2026-12-08 — Phase 95 execution started
+Phase: 95.1 (Shared-redistributable runner and per-game bridge bottle removal in Rust) — READY TO PLAN
+Plan: 0 of TBD
+Status: Phase 95 complete (2026-12-09); 95.1 not yet planned
+Last activity: 2026-12-09 — Phase 95 complete: UAT gaps G-95-1..3 closed by 95-16..95-22, re-verified passed
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
 
 ## Native-Install Arc Phase Map (21–25)

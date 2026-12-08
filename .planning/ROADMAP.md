@@ -206,7 +206,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 92.1: Amazon and sideloaded runners** — not planned
 - [ ] **Phase 93: Download manager** — not planned
 - [x] **Phase 94: Humble Bundle and shortcuts** — 37/37 plans (32 in 18 waves + 5 gap closure 94-33..37 for CR-01, WR-04/05); completed 2026-12-08, re-verified passed 6/6, UAT item 6 passed live on signed v0.15.3 (SVC-04, SVC-05; D-01, D-02)
-- [ ] **Phase 95: Steam bridge install** — planned, 15 plans in 8 waves (crate, placement, launch exe, census CLI, TS deletion; no live gate, D-05)
+- [x] **Phase 95: Steam bridge install** — complete 2026-12-09: 22 plans (15 in 8 waves, plus 7 UAT gap-closure plans); no live gate (D-05)
 - [ ] **Phase 95.1: Shared-redistributable runner and per-game bridge bottle removal in Rust**
 - [ ] **Phase 95.2: Bridge install runs in Rust**
 - [ ] **Phase 95.3: Bridge update, verify and uninstall in Rust, final deletion and live gate**
@@ -1799,7 +1799,7 @@ Plans:
   3. `pnpm bridge-census` runs on the new CLI
   4. The TS shim-generation, placement and import-scan modules are deleted; files that 96/97 still import shrink to those exports behind thin `rustInvoke` shims with `deletedBy` 96 or 97
 
-**Plans:** 22/22 plans executed: 15/15 executed in 8 waves, plus 7 UAT gap-closure plans (95-16 to 95-22, G-95-1..3) in 3 waves
+**Plans:** 22/22 plans complete: 15/15 executed in 8 waves, plus 7 UAT gap-closure plans (95-16 to 95-22, G-95-1..3) in 3 waves
 
 Plans:
 - [x] 95-01-PLAN.md — Tracer: `gamelib-steambridge` and `-cli`, the `.bridge` verdict schema moved out of steamlaunch (A1), `steambridge_resolve_launch_exe` end to end from a TS shim, three-OS CI
