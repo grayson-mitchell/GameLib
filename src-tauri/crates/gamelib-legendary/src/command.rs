@@ -12,8 +12,9 @@
 //! - `launch`: the launch options (`extra_arguments`) split with the npm-faithful lexer
 //!   (`gamelib_launch::builders::wrappers::split`, never the `shlex` crate: Pitfall 12), a quote left open being
 //!   a refusal (see [`ArgvRefusal`]);
-//! - each parameter: `true` is the bare flag, `false`, an empty text and a zero or NaN number are skipped (JS
-//!   falsy), any other value follows its key as JS number text or the text itself;
+//! - each parameter: `true` is the bare flag and `false` is skipped; a text (the empty one too) and a number
+//!   (zero too) follow their key as the text itself or JS number text, one argv element each; NaN is no number
+//!   and is skipped;
 //! - `launch` with game arguments: `--` and then every game argument verbatim, so legendary never reads one as
 //!   an option of its own.
 //!
@@ -30,8 +31,10 @@
 //! - `legendary-argv-empty-sdl-list-emits-a-bare-install-tag`: an empty SDL list is treated as absent, so no
 //!   bare `--install-tag=` (the TS `if (command.sdlList)` is true for `[]`; `install()` never passed one).
 //!
-//! Quirks copied as the TypeScript has them (91-06 "D-20 candidates"; todos in `.planning/todos/pending`):
-//! - `legendary-argv-falsy-parameter-values-are-dropped`: `""` and `0` never reach the argv.
+//! - `legendary-argv-falsy-parameter-values-are-dropped`: the TS `if (!value) continue` lost `''` and `0` (a zero
+//!   `--max-workers`); only `false` is skipped now, and the types of the flows decide which values are allowed.
+//!   Each Rust call site that relied on the dropping guards the value itself (install's `--base-path`, the
+//!   alternative executable of a launch).
 
 use gamelib_launch::builders::wrappers::{split, ShlexError};
 
@@ -84,9 +87,9 @@ impl From<ShlexError> for ArgvRefusal {
 pub enum ParamValue {
     /// A boolean parameter: the bare flag for `true`, nothing for `false`.
     Flag(bool),
-    /// A number, stringified as JS does (`16`, `0.5`); zero and NaN are skipped like any falsy value.
+    /// A number, stringified as JS does (`16`, `0.5`, `0`); NaN is no number and is skipped.
     Number(f64),
-    /// A text value; an empty one is skipped.
+    /// A text value, the empty one included.
     Text(String),
 }
 
@@ -250,7 +253,7 @@ impl LegendaryCommand {
             _ => {}
         }
 
-        // Parameters: anything starting with `-`, and only a truthy value.
+        // Parameters: anything starting with `-`, unless it is `false` (or NaN, which is no number).
         for (key, value) in &self.params {
             if !key.starts_with('-') {
                 continue;
@@ -258,12 +261,11 @@ impl LegendaryCommand {
             match value {
                 ParamValue::Flag(true) => argv.push(key.clone()),
                 ParamValue::Flag(false) => {}
-                ParamValue::Text(text) if text.is_empty() => {}
                 ParamValue::Text(text) => {
                     argv.push(key.clone());
                     argv.push(text.clone());
                 }
-                ParamValue::Number(n) if *n == 0.0 || n.is_nan() => {}
+                ParamValue::Number(n) if n.is_nan() => {}
                 ParamValue::Number(n) => {
                     argv.push(key.clone());
                     argv.push(js::number_text(*n));
@@ -332,17 +334,18 @@ mod tests {
     }
 
     #[test]
-    fn falsy_parameter_values_are_dropped_and_numbers_print_as_js() {
+    fn only_false_and_nan_are_dropped_and_numbers_print_as_js() {
         let command = LegendaryCommand::plain("list")
             .param("--a", ParamValue::Flag(false))
             .text("--b", "")
             .number("--c", 0.0)
             .number("--d", 16.0)
             .number("--e", 0.5)
+            .number("--f", f64::NAN)
             .text("not-a-parameter", "x");
         assert_eq!(
             command.to_argv().unwrap(),
-            strings(&["list", "--d", "16", "--e", "0.5"])
+            strings(&["list", "--b", "", "--c", "0", "--d", "16", "--e", "0.5"])
         );
     }
 

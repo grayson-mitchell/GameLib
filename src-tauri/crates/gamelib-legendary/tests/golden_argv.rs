@@ -89,6 +89,12 @@ const FIXES: &[Fix] = &[
             "-y",
         ]),
     },
+    Fix {
+        delta: "legendary-argv-falsy-parameter-values-are-dropped",
+        case: "argv--semantics-empty-string-and-zero-skipped",
+        ts: Answer::Argv(&["launch", "Fortnite"]),
+        rust: Answer::Argv(&["launch", "Fortnite", "--language", "", "--max-workers", "0"]),
+    },
 ];
 
 /// Every case of the slice (`deltas.json` is the list of differences, not a case).

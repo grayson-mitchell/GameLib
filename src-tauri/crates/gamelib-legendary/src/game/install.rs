@@ -171,11 +171,14 @@ pub async fn install(
 
 /// The `LegendaryCommand` of an install: the parameters in the order the TS object held them.
 fn install_command(args: &InstallArgs, settings: &RunSettings) -> LegendaryCommand {
-    let mut command = LegendaryCommand::install(&args.app_name)
-        .text("--platform", &args.platform_to_install)
-        .text("--base-path", &args.path)
-        .flag("--skip-dlcs")
-        .flag("-y");
+    let mut command =
+        LegendaryCommand::install(&args.app_name).text("--platform", &args.platform_to_install);
+    // An empty path is no `--base-path`: the TS builder dropped the falsy value, and legendary then installs under
+    // its own default. The builder no longer drops it (91.1-13), so the call site says so.
+    if !args.path.is_empty() {
+        command = command.text("--base-path", &args.path);
+    }
+    let mut command = command.flag("--skip-dlcs").flag("-y");
     if let Some(workers) = settings.max_workers {
         command = command.number("--max-workers", workers);
     }

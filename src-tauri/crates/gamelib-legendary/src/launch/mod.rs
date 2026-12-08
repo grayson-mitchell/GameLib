@@ -719,7 +719,8 @@ async fn launch_inner(
     };
     match launch_arguments {
         Some(arguments) if arguments.kind.as_deref() == Some("altExe") => {
-            if let Some(executable) = arguments.executable.as_deref() {
+            // An empty executable is no `--override-exe`: the TS builder dropped the falsy value (91.1-13).
+            if let Some(executable) = arguments.executable.as_deref().filter(|e| !e.is_empty()) {
                 command = command.text("--override-exe", executable);
             }
         }
