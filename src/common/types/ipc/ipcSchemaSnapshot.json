@@ -1197,13 +1197,9 @@
     {
       "channel": "getEosOverlayStatus",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "{ isInstalled: boolean, version?: string, install_path?: string }"
     },
     {
       "channel": "getEpicGamesStatus",

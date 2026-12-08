@@ -1346,6 +1346,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "getAlternativeWine",
     "getAnticheatInfo",
     "getDefaultEngine",
+    "getEosOverlayStatus",
     "getEpicGamesStatus",
     "getGameMetadataOverride",
     "getGameOverride",

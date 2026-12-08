@@ -332,6 +332,13 @@ export interface NativeAsync {
   // or `<stdout> - <stderr>`.
   getGameSdl: (appName: string) => Promise<SelectiveDownload[]>
   egsSync: (pathOrAction: string) => Promise<string>
+  // Phase 91.1 (91.1-22, D-22): whether the EOS overlay is installed and, when it is, the version and install path legendary recorded
+  // (`overlay_install.json`). Takes no argument; a state file that cannot be read is a rejection.
+  getEosOverlayStatus: () => Promise<{
+    isInstalled: boolean
+    version?: string
+    install_path?: string
+  }>
   // Phase 90 (90-15, SC1, D-06): the Steam QR sign-in the login window drives, answered by the Rust `steamsvc`
   // slice over the installed `gamelib-steamsvc` services (`SignIn::start_qr` and `poll_qr`). Neither takes an
   // argument. A start is `done` with the challenge to draw, or `error`; a poll is `waiting` (with `challengeUrl`

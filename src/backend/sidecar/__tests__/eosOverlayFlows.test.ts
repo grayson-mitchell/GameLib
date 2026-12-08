@@ -97,9 +97,8 @@ const registeredSendChannels = [...listenerRegistry]
   .map(([channel]) => channel)
 
 // ── Describe 1: Registration kind ──────────────────────────────────────────────────────────────
-describe('registration kind — all 8 EOS overlay channels are registered with the correct kind, both directions', () => {
+describe('registration kind — the 7 remaining EOS overlay channels are registered with the correct kind, both directions', () => {
   const HANDLE_CHANNELS = [
-    'getEosOverlayStatus',
     'getLatestEosOverlayVersion',
     'updateEosOverlayInfo',
     'installEosOverlay',
@@ -123,14 +122,14 @@ describe('registration kind — all 8 EOS overlay channels are registered with t
     expect(registeredSendChannels).toEqual([])
   })
 
-  it('REQ-34.6-01 exactly 8 ipcMain.handle registrations and 0 ipcMain.on registrations appear in the source', () => {
+  it('REQ-34.6-01 exactly 7 ipcMain.handle registrations and 0 ipcMain.on registrations appear in the source', () => {
     const source = readFileSync(
       join(__dirname, '..', 'eosOverlayFlowRegistration.ts'),
       'utf-8'
     )
     const handleMatches = source.match(/deps\.ipc\.handle\(/g) ?? []
     const onMatches = source.match(/deps\.ipc\.on\(/g) ?? []
-    expect(handleMatches.length).toBe(8)
+    expect(handleMatches.length).toBe(7)
     expect(onMatches.length).toBe(0)
   })
 })
@@ -212,7 +211,6 @@ describe('argument-forwarding proof — enable/disable forward appName unchanged
 // ── Describe 4: Idempotence ─────────────────────────────────────────────────────────────────────
 describe('idempotence — calling registerEosOverlayFlows() twice does not throw or double-register', () => {
   const HANDLE_CHANNELS = [
-    'getEosOverlayStatus',
     'getLatestEosOverlayVersion',
     'updateEosOverlayInfo',
     'installEosOverlay',

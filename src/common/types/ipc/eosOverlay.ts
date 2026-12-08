@@ -5,7 +5,6 @@ import { nonEmptyString, optionalArg, type InvokeFns } from './schemaTypes'
 const noArgs = z.tuple([])
 
 export const eosOverlayAsyncArgs = {
-  getEosOverlayStatus: noArgs,
   getLatestEosOverlayVersion: noArgs,
   updateEosOverlayInfo: noArgs,
   installEosOverlay: noArgs,
@@ -16,11 +15,6 @@ export const eosOverlayAsyncArgs = {
 }
 
 interface EosOverlayAsyncReturns {
-  getEosOverlayStatus: {
-    isInstalled: boolean
-    version?: string
-    install_path?: string
-  }
   getLatestEosOverlayVersion: Promise<string>
   updateEosOverlayInfo: Promise<void>
   installEosOverlay: Promise<string | undefined>

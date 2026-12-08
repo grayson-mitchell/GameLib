@@ -52,7 +52,6 @@ import type { AppRuntimeSlice } from 'backend/appRuntime'
 import type { SendFrontendMessage } from '../host/frontendMessage'
 import type { IpcRegistry } from './ipcRegistry'
 import {
-  getStatus,
   getLatestVersion,
   updateInfo,
   install,
@@ -73,11 +72,11 @@ export interface EosOverlayFlowDeps extends AppRuntimeSlice<'events'> {
 }
 
 /**
- * Registers this cluster's 8 channels (8 invoke, 0 send). Called once from `handlers.ts` — this
+ * Registers this cluster's 7 channels (7 invoke, 0 send); `getEosOverlayStatus` is a native `legendary` channel (Phase 91.1 Plan 22, D-22). Called once from `handlers.ts` — this
  * module owns no side effects at import time; the caller decides when registration onto the
  * handler registry happens.
  *
- * No idempotence guard is needed: all 8 registrations are `ipcMain.handle`, which is naturally
+ * No idempotence guard is needed: all 7 registrations are `ipcMain.handle`, which is naturally
  * idempotent (the IPC registry's handler table is a `Map`, so a second `.set()` for the same
  * channel replaces the prior entry rather than stacking a duplicate — unlike `ipcMain.on`'s
  * array-append semantics, which is what forces the `let registered = false` guard in modules that
@@ -90,10 +89,6 @@ export function registerEosOverlayFlows(deps: EosOverlayFlowDeps): void {
     paths: deps.paths,
     sendFrontendMessage: deps.sendFrontendMessage,
     appRuntime: deps.appRuntime
-  })
-
-  deps.ipc.handle('getEosOverlayStatus', async () => {
-    return getStatus(eosDeps())
   })
 
   deps.ipc.handle('getLatestEosOverlayVersion', async () => {

@@ -195,6 +195,23 @@ pub(crate) fn egs_sync(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
     Box::pin(egs_sync_over(legendary_ctx().cloned(), runner_host, args))
 }
 
+/// The native `getEosOverlayStatus` handler body over a given context: `eos_overlay.getStatus()`, through the crate's `legendary_eos_status`
+/// op (`overlay_install.json`: whether the overlay is installed and, when it is, the version and install path legendary recorded). Takes no
+/// argument. A state file the TS threw on is the op's fixed `legendary_eos_status:failed`.
+async fn eos_status_over(
+    ctx: Option<Arc<LegendaryCtx>>,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    parse_no_args("getEosOverlayStatus", &args)?;
+    let ctx = ctx.ok_or_else(|| "legendary_eos_status:not-ready".to_string())?;
+    gamelib_legendary::dispatch("legendary_eos_status", &[], &ctx).await
+}
+
+/// The native `getEosOverlayStatus` handler (slice `legendary`, D-22): whether the EOS overlay is installed, and its recorded version and path.
+pub(crate) fn eos_status(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(eos_status_over(legendary_ctx().cloned(), args))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -527,6 +544,40 @@ mod tests {
             Ok(json!("Error"))
         );
         assert!(runner.calls().is_empty() && runner.misses().is_empty());
+    }
+
+    #[test]
+    fn get_eos_overlay_status_reads_the_install_record_and_rejects_an_argument() {
+        let home = FakeHome::new("legendary-native-eos-status-");
+        let ctx = bare_ctx(&home);
+        assert_eq!(
+            block_on(eos_status_over(Some(Arc::clone(&ctx)), vec![])),
+            Ok(json!({ "isInstalled": false }))
+        );
+        std::fs::create_dir_all(ctx.paths.overlay_install_json.parent().unwrap()).unwrap();
+        std::fs::write(
+            &ctx.paths.overlay_install_json,
+            json!({ "version": "1.2.3", "install_path": "/elsewhere/eos_overlay" }).to_string(),
+        )
+        .unwrap();
+        assert_eq!(
+            block_on(eos_status_over(Some(Arc::clone(&ctx)), vec![])),
+            Ok(
+                json!({ "isInstalled": true, "version": "1.2.3", "install_path": "/elsewhere/eos_overlay" })
+            )
+        );
+        let secret = "SECRET-eos-status-argument-4";
+        for installed in [None, Some(ctx)] {
+            for args in [vec![json!(secret)], vec![json!(null)]] {
+                let err = block_on(eos_status_over(installed.clone(), args)).unwrap_err();
+                assert!(err.contains("too_big"), "{err}");
+                assert!(!err.contains(secret), "{err}");
+            }
+        }
+        assert_eq!(
+            block_on(eos_status_over(None, vec![])),
+            Err("legendary_eos_status:not-ready".to_string())
+        );
     }
 
     #[test]

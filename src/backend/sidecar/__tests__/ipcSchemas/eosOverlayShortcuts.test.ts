@@ -7,7 +7,6 @@ import {
 } from 'backend/testUtils/ipcSchemaFixtures'
 
 const eosTable: FixtureTable<typeof eosOverlayAsyncArgs> = {
-  getEosOverlayStatus: { valid: [[]], invalid: [['x']] },
   getLatestEosOverlayVersion: { valid: [[]], invalid: [[1]] },
   updateEosOverlayInfo: { valid: [[]], invalid: [['x']] },
   installEosOverlay: { valid: [[]], invalid: [[true]] },

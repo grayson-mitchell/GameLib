@@ -111,7 +111,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   'enrichmentFlowRegistration.ts': { invoke: 4, send: 0 },
   // Phase 34.6 Plan 08 (2026-08-24): new module — the 8 EOS overlay channels ported
   // byte-equivalently from eos_overlay/ipc_handler.ts (all invoke-kind, D-09).
-  'eosOverlayFlowRegistration.ts': { invoke: 8, send: 0 },
+  // Phase 91.1 Plan 22 (D-22): invoke 8 -> 7 -- `getEosOverlayStatus` is a native `legendary` channel.
+  'eosOverlayFlowRegistration.ts': { invoke: 7, send: 0 },
   // Phase 86 Plan 10 (D-17): invoke 16 -> 14 -- `getAllGameOverrides` and
   // `getGameMetadataOverride` are native `info` channels.
   // Phase 91.1 Plan 21 (D-22): invoke 14 -> 12 -- `getGameOverride` and `getGameSdl` are native `legendary` channels.

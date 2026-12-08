@@ -756,6 +756,9 @@ impl NativeRouter {
         // no longer registers either (one owner, D-12).
         invoke.insert("getGameSdl", legendary_native::get_game_sdl);
         invoke.insert("egsSync", legendary_native::egs_sync);
+        // Phase 91.1 (91.1-22, D-22): the EOS overlay's install record (the crate's `legendary_eos_status`), the same slice. The sidecar
+        // no longer registers it (one owner, D-12); the other seven EOS channels follow in this plan.
+        invoke.insert("getEosOverlayStatus", legendary_native::eos_status);
         // Phase 90 (90-15, SC1, D-06): the QR sign-in the renderer's login window drives, run by the `steamsvc`
         // slice over the installed services. The sidecar no longer registers either (one owner, D-06).
         invoke.insert("steamStartQR", steamsvc_dispatch::steam_start_qr);
@@ -1458,8 +1461,8 @@ mod tests {
             .filter(|(_, spec)| spec["slice"] == LEGENDARY_SLICE)
             .map(|(name, _)| name.as_str())
             .collect();
-        // 91.1-20's three Epic sign-in state reads and 91.1-21's `getGameOverride`, `getGameSdl` and `egsSync`.
-        assert_eq!(legendary.len(), 6, "{legendary:?}");
+        // 91.1-20's three Epic sign-in state reads, 91.1-21's `getGameOverride`, `getGameSdl` and `egsSync`, and 91.1-22's EOS overlay.
+        assert_eq!(legendary.len(), 7, "{legendary:?}");
         for name in [
             "isLoggedIn",
             "getUserInfo",
@@ -1467,6 +1470,7 @@ mod tests {
             "getGameOverride",
             "getGameSdl",
             "egsSync",
+            "getEosOverlayStatus",
         ] {
             assert!(legendary.contains(&name), "{legendary:?}");
         }

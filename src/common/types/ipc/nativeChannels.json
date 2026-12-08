@@ -3171,6 +3171,14 @@
       "returns": "string",
       "valid": [["/home/u/prefix"], ["unlink"], [""]],
       "invalid": [[], [1], [null], ["a\u0000b"], ["a", "b"]]
+    },
+    "getEosOverlayStatus": {
+      "kind": "invoke",
+      "slice": "legendary",
+      "args": [],
+      "returns": "{ isInstalled: boolean, version?: string, install_path?: string }",
+      "valid": [[]],
+      "invalid": [[1], ["x"], [null]]
     }
   }
 }

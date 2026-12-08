@@ -241,8 +241,8 @@ const RUNNER_MISC_CHANNELS = [
 
 // Phase 34.6 Plan 08 (REQ-34.6-01/08/13): the 8 EOS overlay channels, ported from the DEFERRED
 // set (Describe 7 below) into real registration. All 8 are invoke-kind — no send-kind member.
+// Phase 91.1 Plan 22 (D-22): `getEosOverlayStatus` left this list -- it is a native `legendary` channel.
 const EOS_OVERLAY_CHANNELS = [
-  'getEosOverlayStatus',
   'getLatestEosOverlayVersion',
   'updateEosOverlayInfo',
   'installEosOverlay',
@@ -558,7 +558,7 @@ describe('completeness — all 66 channels are registered with the right kind, a
     restoreCanonicalRegistrations()
   })
 
-  it('exactly 29 channels are handle-kind and exactly 1 is listen-kind (Phase 91.1 Plan 21: 30/1 -> 29/1, `egsSync` is a native `legendary` channel; Phase 91.1 Plan 20: 33/1 -> 30/1, isLoggedIn, getUserInfo and getEpicGamesStatus are native `legendary` channels; 88/94 merge: 39/2 -> 33/1, the removals of both phases together; Phase 94 Plan 22: 40/2 -> 35/1, the shortcuts module is deleted: addShortcut, removeShortcut, addToSteam, removeFromSteam and isAddedToSteam are scheduled resolvers and processShortcut moved to appShellFlowRegistration.ts; Phase 94 Plan 11: 41/2 -> 40/2, shortcutsExists is a scheduled resolver; Phase 88 Plan 08: 41/2 -> 39/2, getKnownFixes and getGamelibFixStatus are native `knownfix` channels; Phase 87 Plan 36: 44/2 -> 41/2, runWineCommandForGame, runWineCommand and callTool are scheduled resolvers; Phase 87 Plan 35: 49/2 -> 44/2, the five Winetricks channels are scheduled resolvers or native `wine` channels; Phase 87 Plan 34: 52/2 -> 49/2, the three DXVK toggles are scheduled resolvers; Phase 87 Plan 26: 53/2 -> 52/2, getAlternativeWine is a native `wine` channel; Phase 87 Plan 24: 54/2 -> 53/2, wine.isValidVersion is a native `wine` channel; Phase 87 Plan 20: 57/2 -> 54/2, installWineVersion, refreshWineVersionInfo and removeWineVersion are native `wine` channels; Phase 87 Plan 18: 58/2 -> 57/2, downloadRuntime is a native `wine` channel; Phase 87 Plan 17: 59/2 -> 58/2, isRuntimeInstalled is a native `wine` channel; Phase 86 Plan 22: 60/2 -> 59/2, getWikiGameInfo is a native `info` channel; Phase 86 Plan 16: 65/2 -> 60/2, the five ITAD channels are native `info` channels; Phase 86 Plan 15: 70/2 -> 65/2, the five steamgriddb.* channels are native `info` channels; Phase 47 Plan 12: 70/2 -> 72/2, +2 invoke itad.getKeyStatus/itad.setApiKey; Quick 261029-mkz, d601ff705: 68/2 -> 70/2, +2 invoke getRunsForMeMap/setRunsForMe, +0 send; Quick 261027-ch9, a2385f6bf: 67/2 -> 68/2, +1 invoke getGamelibFixStatus, +0 send; Quick 261012-ca6, 2026-10-12: 65/4 -> 67/2, +2 invoke -2 send, kind-swapped not added, total channels unchanged; Phase 34.6 Plan 10: 59/5 -> 62/5, +3 invoke +0 send; Phase 45 Plan 01, 2026-10-10: 62/5 -> 65/5, +3 invoke winetricksApply/winetricksQueueState/winetricksCancelRemaining +0 send; Phase 45 Plan 02, 2026-10-10: 65/5 -> 65/4, +0 invoke -1 send — winetricksInstall retired outright, not kind-swapped)', () => {
+  it('exactly 28 channels are handle-kind and exactly 1 is listen-kind (Phase 91.1 Plan 22: 29/1 -> 28/1, `getEosOverlayStatus` is a native `legendary` channel; Phase 91.1 Plan 21: 30/1 -> 29/1, `egsSync` is a native `legendary` channel; Phase 91.1 Plan 20: 33/1 -> 30/1, isLoggedIn, getUserInfo and getEpicGamesStatus are native `legendary` channels; 88/94 merge: 39/2 -> 33/1, the removals of both phases together; Phase 94 Plan 22: 40/2 -> 35/1, the shortcuts module is deleted: addShortcut, removeShortcut, addToSteam, removeFromSteam and isAddedToSteam are scheduled resolvers and processShortcut moved to appShellFlowRegistration.ts; Phase 94 Plan 11: 41/2 -> 40/2, shortcutsExists is a scheduled resolver; Phase 88 Plan 08: 41/2 -> 39/2, getKnownFixes and getGamelibFixStatus are native `knownfix` channels; Phase 87 Plan 36: 44/2 -> 41/2, runWineCommandForGame, runWineCommand and callTool are scheduled resolvers; Phase 87 Plan 35: 49/2 -> 44/2, the five Winetricks channels are scheduled resolvers or native `wine` channels; Phase 87 Plan 34: 52/2 -> 49/2, the three DXVK toggles are scheduled resolvers; Phase 87 Plan 26: 53/2 -> 52/2, getAlternativeWine is a native `wine` channel; Phase 87 Plan 24: 54/2 -> 53/2, wine.isValidVersion is a native `wine` channel; Phase 87 Plan 20: 57/2 -> 54/2, installWineVersion, refreshWineVersionInfo and removeWineVersion are native `wine` channels; Phase 87 Plan 18: 58/2 -> 57/2, downloadRuntime is a native `wine` channel; Phase 87 Plan 17: 59/2 -> 58/2, isRuntimeInstalled is a native `wine` channel; Phase 86 Plan 22: 60/2 -> 59/2, getWikiGameInfo is a native `info` channel; Phase 86 Plan 16: 65/2 -> 60/2, the five ITAD channels are native `info` channels; Phase 86 Plan 15: 70/2 -> 65/2, the five steamgriddb.* channels are native `info` channels; Phase 47 Plan 12: 70/2 -> 72/2, +2 invoke itad.getKeyStatus/itad.setApiKey; Quick 261029-mkz, d601ff705: 68/2 -> 70/2, +2 invoke getRunsForMeMap/setRunsForMe, +0 send; Quick 261027-ch9, a2385f6bf: 67/2 -> 68/2, +1 invoke getGamelibFixStatus, +0 send; Quick 261012-ca6, 2026-10-12: 65/4 -> 67/2, +2 invoke -2 send, kind-swapped not added, total channels unchanged; Phase 34.6 Plan 10: 59/5 -> 62/5, +3 invoke +0 send; Phase 45 Plan 01, 2026-10-10: 62/5 -> 65/5, +3 invoke winetricksApply/winetricksQueueState/winetricksCancelRemaining +0 send; Phase 45 Plan 02, 2026-10-10: 65/5 -> 65/4, +0 invoke -1 send — winetricksInstall retired outright, not kind-swapped)', () => {
     const handleChannels = [...handlerRegistry.keys()]
     const listenChannels = [...listenerRegistry.entries()]
       .filter(([, listeners]) => listeners.length > 0)
@@ -599,7 +599,8 @@ describe('completeness — all 66 channels are registered with the right kind, a
     // Phase 91.1 Plan 20 (D-22): `isLoggedIn`, `getUserInfo` and `getEpicGamesStatus` are native `legendary` channels, no longer
     // registered -- 33-3=30.
     // Phase 91.1 Plan 21 (D-22): `egsSync` is a native `legendary` channel too -- 30-1=29.
-    expect(handleChannels.length).toBe(29)
+    // Phase 91.1 Plan 22 (D-22): `getEosOverlayStatus` is a native `legendary` channel too -- 29-1=28.
+    expect(handleChannels.length).toBe(28)
     expect(listenChannels.length).toBe(1)
   })
 
@@ -630,7 +631,7 @@ describe('completeness — all 66 channels are registered with the right kind, a
     }
   )
 
-  it('per-module declared counts are exactly 8 / 10 / 8 / 4, totalling 30 (Phase 91.1 Plan 21: registerRunnerMiscFlows 11 -> 10, `egsSync` is a native `legendary` channel; Phase 91.1 Plan 20: registerRunnerAuthFlows 11 -> 8, isLoggedIn, getUserInfo and getEpicGamesStatus are native `legendary` channels; 88/94 merge: the removals of both phases together; Phase 94 Plan 22: registerShortcutsFlows 6 -> 0 and the module is deleted; Phase 94 Plan 11: registerShortcutsFlows 7 -> 6, shortcutsExists is a scheduled resolver; Phase 88 Plan 08: enrichment 6 -> 4, getKnownFixes and getGamelibFixStatus are native `knownfix` channels; Phase 87 Plan 36: registerWineToolsFlows 2 -> 0 and the module is deleted, callTool leaves registerRunnerMiscFlows 12 -> 11, all three are scheduled resolvers; Phase 87 Plan 35: registerWineToolsFlows 4 -> 2, winetricksAvailable and winetricksInstalled are scheduled resolvers; Phase 87 Plan 34: registerWineToolsFlows 7 -> 4, the three DXVK toggles are scheduled resolvers; Phase 87 Plan 26: registerWineToolsFlows 8 -> 7, getAlternativeWine is a native `wine` channel; Phase 87 Plan 24: registerWineToolsFlows 9 -> 8, wine.isValidVersion is a native `wine` channel; Phase 87 Plan 20: registerWineToolsFlows 12 -> 9, installWineVersion, refreshWineVersionInfo and removeWineVersion are native `wine` channels; Phase 87 Plan 18: registerRunnerMiscFlows 13 -> 12, downloadRuntime is a native `wine` channel; Phase 87 Plan 17: registerRunnerMiscFlows 14 -> 13, isRuntimeInstalled is a native `wine` channel; Phase 86 Plan 22: enrichment 7 -> 6, getWikiGameInfo is a native `info` channel; Phase 86 Plan 16: enrichment 12 -> 7, the five ITAD channels are native `info` channels; Phase 86 Plan 15: enrichment 17 -> 12, the five steamgriddb.* channels are native `info` channels; Phase 86 Plan 12: enrichment 18 -> 17, getAnticheatInfo is a native `info` channel; Phase 86 Plan 08: enrichment 19 -> 18, removeRecent is a native `info` channel; Phase 47 Plan 12: enrichment 17 -> 19; Quick 261029-mkz, d601ff705: enrichment 15 -> 17; Quick 261027-ch9, a2385f6bf: enrichment 14 -> 15; Phase 34.6 Plan 10: registerRunnerMiscFlows grew 11 -> 14; Phase 45 Plan 02 retired winetricksInstall from registerWineToolsFlows, 13 -> 12)', () => {
+  it('per-module declared counts are exactly 8 / 10 / 7 / 4, totalling 29 (Phase 91.1 Plan 22: the EOS overlay module 8 -> 7, `getEosOverlayStatus` is a native `legendary` channel; Phase 91.1 Plan 21: registerRunnerMiscFlows 11 -> 10, `egsSync` is a native `legendary` channel; Phase 91.1 Plan 20: registerRunnerAuthFlows 11 -> 8, isLoggedIn, getUserInfo and getEpicGamesStatus are native `legendary` channels; 88/94 merge: the removals of both phases together; Phase 94 Plan 22: registerShortcutsFlows 6 -> 0 and the module is deleted; Phase 94 Plan 11: registerShortcutsFlows 7 -> 6, shortcutsExists is a scheduled resolver; Phase 88 Plan 08: enrichment 6 -> 4, getKnownFixes and getGamelibFixStatus are native `knownfix` channels; Phase 87 Plan 36: registerWineToolsFlows 2 -> 0 and the module is deleted, callTool leaves registerRunnerMiscFlows 12 -> 11, all three are scheduled resolvers; Phase 87 Plan 35: registerWineToolsFlows 4 -> 2, winetricksAvailable and winetricksInstalled are scheduled resolvers; Phase 87 Plan 34: registerWineToolsFlows 7 -> 4, the three DXVK toggles are scheduled resolvers; Phase 87 Plan 26: registerWineToolsFlows 8 -> 7, getAlternativeWine is a native `wine` channel; Phase 87 Plan 24: registerWineToolsFlows 9 -> 8, wine.isValidVersion is a native `wine` channel; Phase 87 Plan 20: registerWineToolsFlows 12 -> 9, installWineVersion, refreshWineVersionInfo and removeWineVersion are native `wine` channels; Phase 87 Plan 18: registerRunnerMiscFlows 13 -> 12, downloadRuntime is a native `wine` channel; Phase 87 Plan 17: registerRunnerMiscFlows 14 -> 13, isRuntimeInstalled is a native `wine` channel; Phase 86 Plan 22: enrichment 7 -> 6, getWikiGameInfo is a native `info` channel; Phase 86 Plan 16: enrichment 12 -> 7, the five ITAD channels are native `info` channels; Phase 86 Plan 15: enrichment 17 -> 12, the five steamgriddb.* channels are native `info` channels; Phase 86 Plan 12: enrichment 18 -> 17, getAnticheatInfo is a native `info` channel; Phase 86 Plan 08: enrichment 19 -> 18, removeRecent is a native `info` channel; Phase 47 Plan 12: enrichment 17 -> 19; Quick 261029-mkz, d601ff705: enrichment 15 -> 17; Quick 261027-ch9, a2385f6bf: enrichment 14 -> 15; Phase 34.6 Plan 10: registerRunnerMiscFlows grew 11 -> 14; Phase 45 Plan 02 retired winetricksInstall from registerWineToolsFlows, 13 -> 12)', () => {
     const counts = MODULES.map((m) => m.declaredChannels.length)
     // Measured (jest failure ACTUAL) and independently re-derived (64 prior total + 3 new = 67,
     // then -1 for winetricksInstall's retirement = 66, then +1 getGamelibFixStatus = 67, then +2 getRunsForMeMap/setRunsForMe = 69, then +2 itad.getKeyStatus/itad.setApiKey = 71) — agree.
@@ -656,8 +657,9 @@ describe('completeness — all 66 channels are registered with the right kind, a
     // Phase 91.1 Plan 20 (D-22): 34 - 3 (isLoggedIn, getUserInfo, getEpicGamesStatus: native `legendary` channels) = 31;
     // registerRunnerAuthFlows 11 -> 8.
     // Phase 91.1 Plan 21 (D-22): 31 - 1 (`egsSync`) = 30; registerRunnerMiscFlows 11 -> 10.
-    expect(counts).toEqual([8, 10, 8, 4])
-    expect(counts.reduce((sum, n) => sum + n, 0)).toBe(30)
+    // Phase 91.1 Plan 22 (D-22): 30 - 1 (`getEosOverlayStatus`) = 29; the EOS overlay module 8 -> 7.
+    expect(counts).toEqual([8, 10, 7, 4])
+    expect(counts.reduce((sum, n) => sum + n, 0)).toBe(29)
   })
 
   afterAll(() => {
@@ -802,7 +804,9 @@ const WINETRICKS_CENSUS_CHANNELS: string[] = []
 // sidecar no longer registers them.
 // Phase 87 Plan 35 (D-23): `winetricksAvailable` and `winetricksInstalled` are scheduled resolvers.
 // Phase 87 Plan 36 (D-23): `runWineCommandForGame` is a scheduled resolver.
+// Phase 91.1 Plan 22 (D-22): the EOS overlay channels are native `legendary` channels, so the sidecar no longer registers them.
 const RETIRED_SINCE_CENSUS = [
+  'getEosOverlayStatus',
   'winetricksInstall',
   'runWineCommandForGame',
   'winetricksAvailable',
@@ -892,12 +896,12 @@ describe('23-channel census (Phase 34.6 Plan 10, D-01/T-34.6-30; Phase 45 Plan 0
     restoreCanonicalRegistrations()
   })
 
-  it('lists exactly 15 live names: EOS overlay 8 + SteamGridDB 0 + winetricks 0 + late-discovered 7 (runWineCommandForGame is a scheduled resolver, Phase 87 Plan 36; winetricksInstall retired, Phase 45 Plan 02; SteamGridDB native, Phase 86 Plan 15; winetricksAvailable and winetricksInstalled are scheduled resolvers, Phase 87 Plan 35)', () => {
-    expect(EOS_OVERLAY_CHANNELS.length).toBe(8)
+  it('lists exactly 14 live names: EOS overlay 7 + SteamGridDB 0 + winetricks 0 + late-discovered 7 (runWineCommandForGame is a scheduled resolver, Phase 87 Plan 36; winetricksInstall retired, Phase 45 Plan 02; SteamGridDB native, Phase 86 Plan 15; winetricksAvailable and winetricksInstalled are scheduled resolvers, Phase 87 Plan 35)', () => {
+    expect(EOS_OVERLAY_CHANNELS.length).toBe(7)
     expect(STEAMGRIDDB_CENSUS_CHANNELS.length).toBe(0)
     expect(WINETRICKS_CENSUS_CHANNELS.length).toBe(0)
     expect(LATE_DISCOVERED_CENSUS_CHANNELS.length).toBe(7)
-    expect(CENSUS_CHANNELS.length).toBe(15)
+    expect(CENSUS_CHANNELS.length).toBe(14)
   })
 
   it("matches .planning/IPC-PORT-INVENTORY.md's two Phase-34.6 bucket lines exactly — set equality against the document itself, not a retyped copy", () => {
@@ -970,11 +974,11 @@ describe('23-channel census (Phase 34.6 Plan 10, D-01/T-34.6-30; Phase 45 Plan 0
     }
   )
 
-  it('exactly 14 of the live 15 are invoke-kind and exactly 1 (frontendReady) is send-kind (winetricksInstall retired, Phase 45 Plan 02; SteamGridDB native, Phase 86 Plan 15; the Winetricks reads are scheduled resolvers, Phase 87 Plan 35)', () => {
+  it('exactly 13 of the live 14 are invoke-kind and exactly 1 (frontendReady) is send-kind (winetricksInstall retired, Phase 45 Plan 02; SteamGridDB native, Phase 86 Plan 15; the Winetricks reads are scheduled resolvers, Phase 87 Plan 35)', () => {
     const sendCount = CENSUS_CHANNELS.filter((channel) =>
       CENSUS_SEND_CHANNELS.includes(channel)
     ).length
     expect(sendCount).toBe(1)
-    expect(CENSUS_CHANNELS.length - sendCount).toBe(14)
+    expect(CENSUS_CHANNELS.length - sendCount).toBe(13)
   })
 })
