@@ -21,6 +21,7 @@ pub mod pin_marker;
 pub mod prefix;
 pub mod reap;
 pub mod registry;
+pub mod remove_bridge;
 pub mod remove_core;
 pub mod remove_per_game;
 pub mod switch;

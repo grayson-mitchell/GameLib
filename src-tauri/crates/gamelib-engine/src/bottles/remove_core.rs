@@ -31,7 +31,9 @@ use crate::bottles::lifecycle::{
 };
 use crate::bottles::marker::{self, EngineKind};
 use crate::bottles::paths::{basename, is_inside};
-use crate::bottles::reap::{reap_bottle_survivors, ProcTerminator, Scope, DEFAULT_GRACE_MS};
+use crate::bottles::reap::{
+    reap_bottle_survivors, ProcTerminator, Scope, Terminator, DEFAULT_GRACE_MS,
+};
 use crate::ctx::EngineCtx;
 use crate::engines::read_bottle_engine_marker_kind;
 use crate::jsutil::path_join;
@@ -47,11 +49,17 @@ pub type CheckReply = Reply;
 pub type RemoveAnswer = RemoveReply;
 
 /// The seam to the removal guard: what the core may ask, and the only way it reaches `gamelib_safety`.
+/// It also names the terminator the survivor reap signals with, so a replay can name the pids it would
+/// end instead of ending them; the production answer is [`ProcTerminator`].
 pub trait RemovalGuard: Send + Sync {
     /// Whether `req` may be removed, deciding nothing and touching nothing.
     fn check(&self, req: &Request) -> CheckReply;
     /// Removes `req`'s targets after the guard has checked them again.
     fn remove(&self, req: &Request) -> RemoveAnswer;
+    /// The signalling half of the survivor reap.
+    fn terminator(&self) -> Arc<dyn Terminator> {
+        Arc::new(ProcTerminator)
+    }
 }
 
 /// The production guard: `gamelib_safety`'s check and `remove_tree`, `CaseMode::Auto`.
@@ -73,6 +81,10 @@ impl RemovalGuard for SafetyGuard {
 pub enum CxbottlePolicy {
     /// Only when the bottle's engine marker says CrossOver (the non-Steam per-game removal).
     MarkerCrossover,
+    /// Whenever CrossOver is found, whatever the marker says (the Steam bridge removal, as the TS did).
+    /// A bottle with no marker is stopped with CrossOver's own wineserver; a bottle with one is stopped
+    /// by the marker, which is never obeyed outside the engine's root.
+    WhenCrossoverFound,
 }
 
 /// What one removal is about: one bottle, the guard's request for it, and the `cxbottle` policy.
@@ -142,13 +154,7 @@ fn wineserver_for(
     bin_dir: Option<&str>,
 ) -> Option<(String, Vec<(String, String)>)> {
     match read_bottle_engine_marker_kind(ctx, name)? {
-        MarkerKind::Crossover => {
-            let bin_dir = bin_dir?;
-            Some((
-                path_join(&[bin_dir, "wineserver"]),
-                vec![("CX_ROOT".to_string(), dirname(bin_dir))],
-            ))
-        }
+        MarkerKind::Crossover => Some(crossover_wineserver(bin_dir?)),
         MarkerKind::NonCrossover => {
             if let Some(pinned) = marker::read_marker_summary(ctx, name)?.pin_wineserver_bin {
                 return Some((pinned, Vec::new()));
@@ -161,6 +167,14 @@ fn wineserver_for(
                 .then(|| (marker.wineserver_bin, Vec::new()))
         }
     }
+}
+
+/// CrossOver's own wineserver and the `CX_ROOT` it needs, from CrossOver's `bin` directory.
+fn crossover_wineserver(bin_dir: &str) -> (String, Vec<(String, String)>) {
+    (
+        path_join(&[bin_dir, "wineserver"]),
+        vec![("CX_ROOT".to_string(), dirname(bin_dir))],
+    )
 }
 
 /// `cxbottle --bottle <name> --delete --force` as a capped helper spawn. Best effort: a run that
@@ -215,7 +229,17 @@ pub(crate) async fn remove_bottle_dir(
         // In-flight work holds a registrant for exactly as long as it runs (D-17).
         let _held = ctx.shutdown.register("engine-bottle-remove");
         let bin_dir = (ctx.crossover_bin_dir)().await.filter(|d| !d.is_empty());
-        if let Some((wineserver, extra_env)) = wineserver_for(ctx, name, dir, bin_dir.as_deref()) {
+        let stop = match plan.cxbottle {
+            CxbottlePolicy::MarkerCrossover => wineserver_for(ctx, name, dir, bin_dir.as_deref()),
+            CxbottlePolicy::WhenCrossoverFound => {
+                if read_bottle_engine_marker_kind(ctx, name).is_some() {
+                    wineserver_for(ctx, name, dir, bin_dir.as_deref())
+                } else {
+                    bin_dir.as_deref().map(crossover_wineserver)
+                }
+            }
+        };
+        if let Some((wineserver, extra_env)) = stop {
             kill_bottle_wineserver(
                 ctx,
                 name,
@@ -233,13 +257,14 @@ pub(crate) async fn remove_bottle_dir(
             name,
             Scope::All,
             Duration::from_millis(DEFAULT_GRACE_MS),
-            Arc::new(ProcTerminator),
+            guard.terminator(),
         )
         .await;
         let run_cxbottle = match plan.cxbottle {
             CxbottlePolicy::MarkerCrossover => {
                 read_bottle_engine_marker_kind(ctx, name) == Some(MarkerKind::Crossover)
             }
+            CxbottlePolicy::WhenCrossoverFound => bin_dir.is_some(),
         };
         if run_cxbottle {
             match bin_dir.as_deref() {
@@ -277,6 +302,16 @@ pub(crate) async fn remove_bottle_dir(
     }
     let reply = guard.remove(&plan.request);
     match reply.outcome {
+        // The final existence check: a delete that said removed and left the bottle behind is not one.
+        Outcome::Removed if std::fs::symlink_metadata(Path::new(dir)).is_ok() => {
+            warn(
+                ctx,
+                &format!("removeBottle: \"{name}\" is still present after the guarded delete"),
+            );
+            CoreOutcome::Failed {
+                reason: "still-present",
+            }
+        }
         Outcome::Removed => CoreOutcome::Removed,
         Outcome::Refused => {
             let blocking = reply.items.iter().find(|i| !i.verdict.allows());
