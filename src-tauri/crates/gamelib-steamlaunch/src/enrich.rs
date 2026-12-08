@@ -862,6 +862,55 @@ mod tests {
         assert!(!entry_is_fresh(&with_art, None));
     }
 
+    /// `entry_is_fresh` is the inverse of `gamelib_steamcm::refresh::needs_enrichment` over every
+    /// value the writers produce (IN-01): the two gates must not drift apart silently.
+    #[test]
+    fn entry_is_fresh_is_the_inverse_of_needs_enrichment() {
+        use gamelib_steamcm::refresh::enrich::needs_enrichment;
+
+        let games = [
+            json!({}),
+            json!({ "art_cover": "" }),
+            json!({ "art_cover": "https://x.invalid/7.jpg" }),
+            json!({ "is_delisted": true }),
+            json!({ "is_delisted": true, "art_cover": "" }),
+            json!({ "is_delisted": true, "art_cover": "https://x.invalid/7.jpg" }),
+            json!({ "is_delisted": false }),
+            json!({ "is_delisted": false, "art_cover": "" }),
+            json!({ "is_delisted": false, "art_cover": "https://x.invalid/7.jpg" }),
+        ];
+        let captured = {
+            let mut entry = SteamMetadataEntry::blank();
+            entry.platforms_captured = Some(true);
+            entry.is_windows_native = Some(false);
+            entry
+        };
+        let residue = {
+            let mut entry = SteamMetadataEntry::blank();
+            entry.platforms_captured = Some(true);
+            entry
+        };
+        let uncaptured = SteamMetadataEntry::blank();
+        let metadata = [
+            (None, None),
+            (
+                Some(json!({ "platformsCaptured": true, "is_windows_native": false })),
+                Some(&captured),
+            ),
+            (Some(json!({ "platformsCaptured": true })), Some(&residue)),
+            (Some(json!({})), Some(&uncaptured)),
+        ];
+        for game in &games {
+            for (value, entry) in &metadata {
+                assert_eq!(
+                    entry_is_fresh(game, value.as_ref()),
+                    !needs_enrichment(game, *entry),
+                    "gates disagree for game {game} and metadata {value:?}"
+                );
+            }
+        }
+    }
+
     /// Every port the enrich path touches, answered in memory; the store call is held per appId.
     #[derive(Default)]
     struct Fake {
