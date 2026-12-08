@@ -15,6 +15,7 @@ import { join } from 'path'
 import { createFakeHomeProfile } from 'backend/testUtils/fakeHomeProfile'
 import { isGameLibShimBytes } from 'backend/storeManagers/steam/bridge/shimOriginals'
 import {
+  bottlesManifest,
   seedBridgeBottle,
   treeManifest,
   writeBuiltShims,
@@ -203,6 +204,71 @@ describe('steam bridge oracle fixture trees', () => {
       } finally {
         second.dispose()
       }
+    })
+  })
+  describe('bottlesManifest', () => {
+    const put = (rel: string, content: string): void => {
+      const file = join(fake.root, 'Bottles', ...rel.split('/'))
+      mkdirSync(join(file, '..'), { recursive: true })
+      writeFileSync(file, content)
+    }
+    const root = (): string => join(fake.root, 'Bottles')
+
+    it('lists files with size and sha1, directories by path and links by target, sorted by path', () => {
+      put('B/cxbottle.conf', '[Bottle]\n')
+      put('A/drive_c/x.txt', 'xx')
+      mkdirSync(join(root(), 'A', 'empty'))
+
+      expect(bottlesManifest(root())).toEqual([
+        { path: 'A', kind: 'dir' },
+        { path: 'A/drive_c', kind: 'dir' },
+        {
+          path: 'A/drive_c/x.txt',
+          kind: 'file',
+          size: 2,
+          sha1: 'dd7b7b74ea160e049dd128478e074ce47254bde8'
+        },
+        { path: 'A/empty', kind: 'dir' },
+        { path: 'B', kind: 'dir' },
+        {
+          path: 'B/cxbottle.conf',
+          kind: 'file',
+          size: 9,
+          sha1: expect.stringMatching(/^[0-9a-f]{40}$/)
+        }
+      ])
+    })
+
+    it('lists a link and its target and never follows it', () => {
+      const referent = join(fake.root, 'referent')
+      mkdirSync(referent)
+      writeFileSync(join(referent, 'precious.txt'), 'keep me')
+      mkdirSync(root())
+      symlinkSync(referent, join(root(), 'LINKED'))
+
+      const manifest = bottlesManifest(root())
+
+      expect(manifest).toEqual([
+        { path: 'LINKED', kind: 'link', target: referent }
+      ])
+    })
+
+    it('gives two trees differing in one byte of a sibling file two manifests', () => {
+      put('target/a.txt', 'same')
+      put('sibling/b.txt', 'aaaa')
+      const one = bottlesManifest(root())
+      writeFileSync(join(root(), 'sibling', 'b.txt'), 'aaab')
+
+      const two = bottlesManifest(root())
+
+      expect(two).not.toEqual(one)
+      expect(two.filter((e) => e.path.startsWith('target'))).toEqual(
+        one.filter((e) => e.path.startsWith('target'))
+      )
+    })
+
+    it('has an empty manifest for a root that does not exist', () => {
+      expect(bottlesManifest(join(fake.root, 'nowhere'))).toEqual([])
     })
   })
 })

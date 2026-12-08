@@ -15,10 +15,12 @@
  */
 import { createHash } from 'crypto'
 import {
+  existsSync,
   lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   writeFileSync
 } from 'fs'
 import { dirname, isAbsolute, join, relative, sep } from 'path'
@@ -220,4 +222,56 @@ export function treeManifest(gameDir: string): TreeManifestEntry[] {
       return entry
     })
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+}
+
+/**
+ * One entry of a Bottles-root manifest (95.1-05): a file with its size and the sha1 of its bytes, a
+ * directory by its path alone, a link with the target it reads (`readlink`, never followed).
+ */
+export interface BottlesManifestEntry {
+  /** Relative to the root, `/`-joined. */
+  path: string
+  kind: 'file' | 'dir' | 'link'
+  size?: number
+  sha1?: string
+  target?: string
+}
+
+function walkEntries(
+  root: string,
+  dir: string,
+  out: BottlesManifestEntry[]
+): void {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name)
+    const path = relative(root, full).split(sep).join('/')
+    // lstat, never stat: a link is its own entry and nothing under its referent is listed through it.
+    const stat = lstatSync(full)
+    if (stat.isSymbolicLink()) {
+      out.push({ path, kind: 'link', target: readlinkSync(full) })
+    } else if (stat.isDirectory()) {
+      out.push({ path, kind: 'dir' })
+      walkEntries(root, full, out)
+    } else {
+      out.push({
+        path,
+        kind: 'file',
+        size: stat.size,
+        sha1: createHash('sha1').update(readFileSync(full)).digest('hex')
+      })
+    }
+  }
+}
+
+/**
+ * The manifest of a Bottles root: every entry under it (files, directories and links, so an empty
+ * directory counts) as `{ path, kind, size?, sha1?, target? }`, sorted by path. Files carry the size and the
+ * lowercase-hex sha1 of every file, links carry their `readlink` target and are never followed, so "a removal
+ * touched no sibling bottle and followed no link" is a comparison of two manifests. A root that does not
+ * exist has an empty manifest.
+ */
+export function bottlesManifest(bottlesRoot: string): BottlesManifestEntry[] {
+  const out: BottlesManifestEntry[] = []
+  if (existsSync(bottlesRoot)) walkEntries(bottlesRoot, bottlesRoot, out)
+  return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
 }
