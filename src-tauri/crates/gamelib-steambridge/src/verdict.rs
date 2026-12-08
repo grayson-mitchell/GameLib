@@ -253,6 +253,39 @@ pub fn parse_bridge_verdict(raw: &Value) -> Option<BridgeVerdict> {
     zod_rules_hold(&verdict, object).then_some(verdict)
 }
 
+/// `readBridgeVerdict`: the stored `.bridge` record of `app_id` as a verdict, `None` for a non-numeric app
+/// id, no record, a falsy record (`null`, `false`, `0`, `""`: the TypeScript's `!existing?.bridge`) or a
+/// record that fails the shape (logged by app id only, T-28-04). `None` is "never scanned", the safe default
+/// direction: a reader never crashes the routing decision that depends on it.
+pub fn read_bridge_verdict(store: &dyn BridgeStore, app_id: &str) -> Option<BridgeVerdict> {
+    if app_id.is_empty() || !app_id.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let raw = store.bridge_record(app_id)?;
+    let truthy = match &raw {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(_) | Value::Object(_) => true,
+    };
+    if !truthy {
+        return None;
+    }
+    let parsed = parse_bridge_verdict(&raw);
+    if parsed.is_none() {
+        log::warn!(
+            "bridgeVerdict: appId {app_id} -- stored bridge verdict failed shape validation, treating as never-scanned"
+        );
+    }
+    parsed
+}
+
+/// `readBridgeModeVerdict`: the persisted bridge mode, `None` when never recorded or the record is refused.
+pub fn read_bridge_mode_verdict(store: &dyn BridgeStore, app_id: &str) -> Option<BridgeMode> {
+    read_bridge_verdict(store, app_id)?.mode
+}
+
 /// `setBridgeLaunchTarget`: records the Windows launch entry PICS resolved in `.bridge.launchTarget`, so a
 /// later Play for a license-gated app (anonymous PICS answers `public_only`) with no open Steam session can
 /// still resolve its exe.
@@ -423,5 +456,106 @@ mod tests {
         .is_none());
         // A non-string interfaceVersions value.
         assert!(parse_bridge_verdict(&json!({ "interfaceVersions": { "A": 1 } })).is_none());
+    }
+
+    /// An in-memory entry per app whose `bridge` member is the only thing a write replaces.
+    struct Entries(std::sync::Mutex<std::collections::BTreeMap<String, Value>>);
+
+    impl Entries {
+        fn with(app: &str, entry: Value) -> Entries {
+            Entries(std::sync::Mutex::new(
+                [(app.to_string(), entry)].into_iter().collect(),
+            ))
+        }
+        fn entry(&self, app: &str) -> Option<Value> {
+            self.0.lock().unwrap().get(app).cloned()
+        }
+    }
+
+    impl BridgeStore for Entries {
+        fn bridge_record(&self, app_id: &str) -> Option<Value> {
+            self.entry(app_id)?.get("bridge").cloned()
+        }
+        fn replace_bridge_record(
+            &self,
+            app_id: &str,
+            record: Option<Value>,
+        ) -> Result<bool, String> {
+            let mut all = self.0.lock().unwrap();
+            let Some(Value::Object(entry)) = all.get_mut(app_id) else {
+                return Ok(false);
+            };
+            match record {
+                Some(record) => entry.insert("bridge".to_string(), record),
+                None => entry.remove("bridge"),
+            };
+            Ok(true)
+        }
+    }
+
+    fn target(workingdir: Option<&str>) -> LaunchTarget {
+        LaunchTarget {
+            executable: "a\\b.exe".to_string(),
+            installdir: "G".to_string(),
+            workingdir: workingdir.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn set_launch_target_changes_the_launch_target_and_nothing_else() {
+        let store = Entries::with(
+            "70",
+            json!({
+                "mac_arch": "64",
+                "bridge": { "steamApi": "x64", "launchTarget": { "executable": "old.exe", "installdir": "O" } }
+            }),
+        );
+        assert_eq!(
+            set_launch_target(&store, "70", &target(Some("w"))),
+            Ok(true)
+        );
+        assert_eq!(
+            store.entry("70"),
+            Some(json!({
+                "mac_arch": "64",
+                "bridge": {
+                    "steamApi": "x64",
+                    "launchTarget": { "executable": "a\\b.exe", "installdir": "G", "workingdir": "w" }
+                }
+            }))
+        );
+    }
+
+    #[test]
+    fn set_launch_target_on_an_entry_without_a_bridge_record_creates_only_the_target() {
+        let store = Entries::with("70", json!({ "mac_arch": "64" }));
+        assert_eq!(set_launch_target(&store, "70", &target(None)), Ok(true));
+        assert_eq!(
+            store.entry("70"),
+            Some(json!({
+                "mac_arch": "64",
+                "bridge": { "launchTarget": { "executable": "a\\b.exe", "installdir": "G" } }
+            }))
+        );
+    }
+
+    #[test]
+    fn set_launch_target_for_an_app_with_no_entry_writes_nothing_and_answers_false() {
+        let store = Entries::with("70", json!({}));
+        assert_eq!(set_launch_target(&store, "71", &target(None)), Ok(false));
+        assert_eq!(store.entry("71"), None);
+    }
+
+    #[test]
+    fn set_launch_target_refuses_a_non_numeric_id_and_an_empty_or_oversized_member() {
+        let store = Entries::with("70", json!({}));
+        assert_eq!(set_launch_target(&store, "7x", &target(None)), Ok(false));
+        let mut bad = target(None);
+        bad.executable = String::new();
+        assert_eq!(set_launch_target(&store, "70", &bad), Ok(false));
+        let mut long = target(None);
+        long.installdir = "x".repeat(513);
+        assert_eq!(set_launch_target(&store, "70", &long), Ok(false));
+        assert_eq!(store.entry("70"), Some(json!({})));
     }
 }

@@ -38,7 +38,7 @@ use gamelib_steaminstall::plan::STEAM_PICS_BULK_TIMEOUT_MS;
 use serde_json::Value;
 
 use crate::ports::BridgeCtx;
-use crate::verdict::{parse_bridge_verdict, set_launch_target, LaunchTarget};
+use crate::verdict::{read_bridge_verdict, set_launch_target, LaunchTarget};
 
 /// The branch a launch entry is resolved for when no installed branch is known (`DEFAULT_LAUNCH_BRANCH`).
 const DEFAULT_LAUNCH_BRANCH: &str = "public";
@@ -481,27 +481,9 @@ fn numeric_app_id(app_id: &str) -> bool {
 }
 
 /// The stored `.bridge.launchTarget` of `app_id`, `None` for no record, a record that fails the shape, or
-/// a record without a target. A falsy record (`null`, `false`, `0`, `""`) is absent, as `readBridgeVerdict`
-/// reads it.
+/// a record without a target (`readBridgeVerdict(...)?.launchTarget`).
 fn stored_launch_target(ctx: &BridgeCtx, app_id: &str) -> Option<LaunchTarget> {
-    let raw = ctx.store.bridge_record(app_id)?;
-    let truthy = match &raw {
-        serde_json::Value::Null => false,
-        serde_json::Value::Bool(b) => *b,
-        serde_json::Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
-        serde_json::Value::String(s) => !s.is_empty(),
-        serde_json::Value::Array(_) | serde_json::Value::Object(_) => true,
-    };
-    if !truthy {
-        return None;
-    }
-    let parsed = parse_bridge_verdict(&raw);
-    if parsed.is_none() {
-        log::warn!(
-            "resolveBridgeLaunchExe: appId {app_id} -- stored bridge verdict failed shape validation, treating as never-scanned"
-        );
-    }
-    parsed?.launch_target
+    read_bridge_verdict(ctx.store.as_ref(), app_id)?.launch_target
 }
 
 /// The executable's segments: PICS writes Windows separators (`Binaries\Win32\XComGame.exe`), and some
