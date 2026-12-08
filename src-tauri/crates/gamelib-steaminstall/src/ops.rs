@@ -731,7 +731,7 @@ mod tests {
 
     #[test]
     fn ops_hold_the_twenty_two_channels() {
-        assert_eq!(OPS.len(), 22); // 95.1-20: steaminstall_shared_redist retired
+        assert_eq!(OPS.len(), 22); // 95.1-20: the shared-redist channel retired
         assert!(OPS.iter().all(|op| op.starts_with("steaminstall_")));
         // `sanitize_installdir` is not a channel: the TS keeps a sync pure twin (90.1-03 S9).
         assert!(!OPS.contains(&"steaminstall_sanitize_installdir"));
