@@ -16,9 +16,12 @@ use gamelib_core::process::{BoxFuture, LineSink, ProcSpec, SpecOutput, SpecRunne
 use gamelib_engine::bottles::remove_bridge::{
     remove_bridge_bottle, remove_bridge_bottle_with, RemoveBridgeOutcome, RemoveBridgeRequest,
 };
-use gamelib_engine::ctx::EngineCtx;
+use gamelib_engine::bottles::remove_core::{CheckReply, RemovalGuard, RemoveAnswer, SafetyGuard};
+use gamelib_engine::ctx::{EngineCtx, Platform};
 use gamelib_engine::testing::{RecordedSpawn, RecordingLog, ScriptedSpecRunner};
-use gamelib_safety::wire::Known;
+use gamelib_safety::tri::Tri;
+use gamelib_safety::wire::{Item, Known, Reason, Request};
+use serde_json::json;
 
 use common::{sha256_hex, Profile};
 
@@ -269,15 +272,461 @@ async fn the_guard_alone_removes_a_bottle_when_no_crossover_is_found() {
     let ctx = world.ctx_over(runner.clone(), false);
     let others = world.others();
 
-    let outcome = remove_bridge_bottle_with(
-        &ctx,
-        &request("4242"),
-        &gamelib_engine::bottles::remove_core::SafetyGuard,
-    )
-    .await;
+    let outcome = remove_bridge_bottle_with(&ctx, &request("4242"), &SafetyGuard).await;
 
     assert_eq!(outcome, RemoveBridgeOutcome::Removed);
     assert_eq!(removal_spawns(&runner.spawns()), Vec::<String>::new());
     assert!(!world.bottle(TARGET).exists());
     assert_eq!(world.others(), others);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The arms: WR-09, the reap, links, refusals, absent, the name rule, look-alike names
+// ---------------------------------------------------------------------------------------------
+
+/// A guard whose check answers are scripted in order (`Yes` once they run out), counting what the core
+/// asks of it. Its delete is the production guard's, so what it removes is really removed.
+struct ScriptedGuard {
+    checks: std::sync::Mutex<std::collections::VecDeque<(Tri, Reason)>>,
+    asked: std::sync::atomic::AtomicUsize,
+    removed: std::sync::atomic::AtomicUsize,
+}
+
+impl ScriptedGuard {
+    fn new(answers: &[(Tri, Reason)]) -> ScriptedGuard {
+        ScriptedGuard {
+            checks: std::sync::Mutex::new(answers.iter().copied().collect()),
+            asked: std::sync::atomic::AtomicUsize::new(0),
+            removed: std::sync::atomic::AtomicUsize::new(0),
+        }
+    }
+
+    fn checks_asked(&self) -> usize {
+        self.asked.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn removes_asked(&self) -> usize {
+        self.removed.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl RemovalGuard for ScriptedGuard {
+    fn check(&self, req: &Request) -> CheckReply {
+        self.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let (verdict, reason) = self
+            .checks
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or((Tri::Yes, Reason::Ok));
+        // The production answer carries `absent` and `is_link`; only the verdict is scripted.
+        let mut reply = SafetyGuard.check(req);
+        reply.items = vec![Item {
+            verdict,
+            reason,
+            ..reply.items[0].clone()
+        }];
+        reply.overall = verdict;
+        reply
+    }
+
+    fn remove(&self, req: &Request) -> RemoveAnswer {
+        self.removed
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        SafetyGuard.remove(req)
+    }
+}
+
+#[tokio::test]
+async fn a_guard_that_objects_after_cxbottle_answers_failed_and_deletes_nothing_more() {
+    let world = World::new();
+    let runner = crossover_runner(TARGET);
+    let ctx = world.ctx_over(runner.clone(), true);
+    let others = world.others();
+    // Yes before anything is spawned, then no once cxbottle has run (WR-09).
+    let guard = ScriptedGuard::new(&[
+        (Tri::Yes, Reason::Ok),
+        (Tri::No, Reason::InsideKnownInstall),
+    ]);
+
+    let outcome = remove_bridge_bottle_with(&ctx, &request("4242"), &guard).await;
+
+    assert_eq!(
+        outcome,
+        RemoveBridgeOutcome::Failed {
+            reason: "guard-objects-after-cxbottle"
+        }
+    );
+    assert_eq!(outcome.to_value()["outcome"], "failed");
+    assert_eq!(guard.checks_asked(), 2);
+    assert_eq!(guard.removes_asked(), 0, "no delete follows the objection");
+    // cxbottle did run: the second look is what stopped the delete, not a missing spawn.
+    assert_eq!(
+        removal_spawns(&runner.spawns()).last().map(String::as_str),
+        Some(format!("{CX_BIN}/cxbottle --bottle {TARGET} --delete --force").as_str())
+    );
+    // The scripted cxbottle deleted nothing and neither did anything else.
+    assert!(world.bottle(TARGET).exists());
+    assert_eq!(world.others(), others);
+}
+
+/// A guard whose delete claims success and deletes nothing.
+struct LyingGuard;
+
+impl RemovalGuard for LyingGuard {
+    fn check(&self, req: &Request) -> CheckReply {
+        SafetyGuard.check(req)
+    }
+
+    fn remove(&self, req: &Request) -> RemoveAnswer {
+        RemoveAnswer {
+            overall: Tri::Yes,
+            items: SafetyGuard.check(req).items,
+            outcome: gamelib_safety::wire::Outcome::Removed,
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_delete_that_says_removed_and_leaves_the_bottle_is_failed_still_present() {
+    let world = World::new();
+    let ctx = world.ctx_over(Arc::new(ScriptedSpecRunner::new(Vec::new())), false);
+    let others = world.others();
+
+    let outcome = remove_bridge_bottle_with(&ctx, &request("4242"), &LyingGuard).await;
+
+    assert_eq!(
+        outcome,
+        RemoveBridgeOutcome::Failed {
+            reason: "still-present"
+        }
+    );
+    assert!(world.bottle(TARGET).exists());
+    assert_eq!(world.others(), others);
+}
+
+#[tokio::test]
+async fn a_refusing_scripted_guard_is_reached_only_through_the_seam_and_nothing_is_spawned() {
+    let world = World::new();
+    let runner = crossover_runner(TARGET);
+    let ctx = world.ctx_over(runner.clone(), true);
+    let target = tree(&world.bottle(TARGET));
+    let others = world.others();
+    let guard = ScriptedGuard::new(&[(Tri::No, Reason::InsideKnownInstall)]);
+
+    let outcome = remove_bridge_bottle_with(&ctx, &request("4242"), &guard).await;
+
+    assert_eq!(
+        outcome,
+        RemoveBridgeOutcome::Refused {
+            reason: "inside-known-install",
+            other_key: None
+        }
+    );
+    assert_eq!(guard.checks_asked(), 1);
+    assert_eq!(guard.removes_asked(), 0);
+    assert!(runner.spawns().is_empty());
+    assert_eq!(tree(&world.bottle(TARGET)), target);
+    assert_eq!(world.others(), others);
+}
+
+/// A shell that leaves on SIGTERM, standing in for a Wine process that outlived its wineserver.
+fn spawn_idle() -> std::process::Child {
+    std::process::Command::new("/bin/sh")
+        .arg("-c")
+        .arg("while :; do sleep 1; done")
+        .spawn()
+        .unwrap()
+}
+
+fn gone(child: &mut std::process::Child) -> bool {
+    for _ in 0..60 {
+        if child.try_wait().unwrap().is_some() {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    false
+}
+
+#[tokio::test]
+async fn the_bottles_survivors_are_reaped_after_the_wineserver_stop_and_another_bottles_are_not() {
+    let world = World::new();
+    let mut orphan = spawn_idle();
+    let mut bystander = spawn_idle();
+    let (orphan_pid, bystander_pid) = (orphan.id(), bystander.id());
+    let own = world.bottle(TARGET).to_string_lossy().into_owned();
+    let other = world.bottle(SIBLING).to_string_lossy().into_owned();
+    let ps_commands = format!(
+        "{orphan_pid:>6} C:\\windows\\system32\\winedevice.exe\n{bystander_pid:>6} C:\\windows\\system32\\winedevice.exe\n"
+    );
+    let ps_names = format!("{orphan_pid:>6} winedevice.exe\n{bystander_pid:>6} winedevice.exe\n");
+    let lsof = format!(
+        "p{orphan_pid}\nfcwd\nn{own}/drive_c/windows\np{bystander_pid}\nfcwd\nn{other}/drive_c/windows\n"
+    );
+    let probe = |stdout: &str| SpecOutput {
+        code: Some(0),
+        stdout: stdout.to_string(),
+        ..SpecOutput::default()
+    };
+    let runner = Arc::new(
+        ScriptedSpecRunner::new(Vec::new())
+            .on(&format!("{CX_BIN}/wineserver"), &["-k"], ok())
+            .on(
+                "/bin/ps",
+                &["-ww", "-axo", "pid=,command="],
+                probe(&ps_commands),
+            )
+            .on("/bin/ps", &["-ww", "-axo", "pid=,ucomm="], probe(&ps_names))
+            .on_program("/usr/sbin/lsof", probe(&lsof))
+            .on(
+                &format!("{CX_BIN}/cxbottle"),
+                &["--bottle", TARGET, "--delete", "--force"],
+                ok(),
+            ),
+    );
+    let ctx = world.ctx_over(runner.clone(), true);
+    let others = world.others();
+
+    // The production guard and the production terminator: the orphan is really ended.
+    let outcome = remove_bridge_bottle(&ctx, &request("4242")).await;
+
+    let orphan_gone = gone(&mut orphan);
+    let bystander_alive = bystander.try_wait().unwrap().is_none();
+    let _ = orphan.kill();
+    let _ = bystander.kill();
+    let _ = bystander.wait();
+    assert_eq!(outcome, RemoveBridgeOutcome::Removed);
+    assert!(orphan_gone, "the survivor of the bottle was ended");
+    assert!(bystander_alive, "another bottle's process was not touched");
+    // The order: the stop, then the reap's two listings and the lsof, then cxbottle.
+    let seen = programs(&runner.spawns());
+    assert_eq!(seen.first(), Some(&format!("{CX_BIN}/wineserver -k")));
+    assert!(seen[1].starts_with("/bin/ps "), "{seen:?}");
+    assert!(seen[3].starts_with("/usr/sbin/lsof "), "{seen:?}");
+    assert_eq!(
+        seen.last(),
+        Some(&format!(
+            "{CX_BIN}/cxbottle --bottle {TARGET} --delete --force"
+        ))
+    );
+    assert!(!world.bottle(TARGET).exists());
+    assert_eq!(world.others(), others);
+}
+
+#[tokio::test]
+async fn a_bottle_that_is_a_link_is_only_unlinked_and_its_referent_keeps_every_byte() {
+    let world = World::new();
+    // The referent is a CrossOver bottle outside the Bottles root: a stray stop or cxbottle would hit it.
+    let referent = world.profile.root().join("precious-referent");
+    make_bottle(&world.profile, "referent-source");
+    std::fs::rename(world.bottle("referent-source"), &referent).unwrap();
+    std::fs::remove_dir_all(world.bottle(TARGET)).unwrap();
+    std::os::unix::fs::symlink(&referent, world.bottle(TARGET)).unwrap();
+    let runner = crossover_runner(TARGET);
+    let ctx = world.ctx_over(runner.clone(), true);
+    let referent_before = tree(&referent);
+    let others = world.others();
+
+    let outcome = remove_bridge_bottle(&ctx, &request("4242")).await;
+
+    assert_eq!(outcome, RemoveBridgeOutcome::Removed);
+    assert!(
+        runner.spawns().is_empty(),
+        "no stop, no reap, no cxbottle for a link: {:?}",
+        programs(&runner.spawns())
+    );
+    assert!(std::fs::symlink_metadata(world.bottle(TARGET)).is_err());
+    assert_eq!(tree(&referent), referent_before);
+    assert_eq!(world.others(), others);
+}
+
+#[tokio::test]
+async fn a_link_inside_the_bottle_aimed_at_a_sibling_is_unlinked_not_followed() {
+    let world = World::new();
+    std::os::unix::fs::symlink(
+        world.bottle(SIBLING),
+        world.bottle(TARGET).join("drive_c/escape"),
+    )
+    .unwrap();
+    let ctx = world.ctx_over(Arc::new(ScriptedSpecRunner::new(Vec::new())), false);
+    let others = world.others();
+
+    let outcome = remove_bridge_bottle(&ctx, &request("4242")).await;
+
+    assert_eq!(outcome, RemoveBridgeOutcome::Removed);
+    assert!(!world.bottle(TARGET).exists());
+    assert_eq!(world.others(), others);
+}
+
+#[tokio::test]
+async fn absent_known_installs_make_the_guard_refuse_and_nothing_changes() {
+    let world = World::new();
+    let runner = crossover_runner(TARGET);
+    let ctx = world.ctx_over(runner.clone(), true);
+    let target = tree(&world.bottle(TARGET));
+    let others = world.others();
+    let mut req = request("4242");
+    req.known_installs = None;
+
+    let outcome = remove_bridge_bottle(&ctx, &req).await;
+
+    assert_eq!(
+        outcome.to_value(),
+        json!({"outcome": "refused", "reason": "known-installs-unreadable"})
+    );
+    assert!(runner.spawns().is_empty());
+    assert_eq!(tree(&world.bottle(TARGET)), target);
+    assert_eq!(world.others(), others);
+}
+
+#[tokio::test]
+async fn another_stores_game_inside_the_bottle_refuses_with_its_key_before_any_spawn() {
+    let world = World::new();
+    let runner = crossover_runner(TARGET);
+    let ctx = world.ctx_over(runner.clone(), true);
+    let target = tree(&world.bottle(TARGET));
+    let others = world.others();
+    let mut req = request("4242");
+    req.known_installs = Some(vec![Known {
+        key: "gog:gog-1".to_string(),
+        path: world
+            .bottle(TARGET)
+            .join("drive_c/Games/Other")
+            .to_string_lossy()
+            .into_owned(),
+    }]);
+
+    let outcome = remove_bridge_bottle(&ctx, &req).await;
+
+    assert_eq!(
+        outcome.to_value(),
+        json!({"outcome": "refused", "reason": "nested-known-install", "otherKey": "gog:gog-1"})
+    );
+    assert!(runner.spawns().is_empty());
+    assert_eq!(tree(&world.bottle(TARGET)), target);
+    assert_eq!(world.others(), others);
+}
+
+#[tokio::test]
+async fn an_absent_bottle_answers_absent_without_a_spawn_or_a_guard_call() {
+    let world = World::new();
+    std::fs::remove_dir_all(world.bottle(TARGET)).unwrap();
+    let runner = crossover_runner(TARGET);
+    let ctx = world.ctx_over(runner.clone(), true);
+    let others = world.others();
+    let guard = ScriptedGuard::new(&[]);
+
+    let outcome = remove_bridge_bottle_with(&ctx, &request("4242"), &guard).await;
+
+    assert_eq!(outcome.to_value(), json!({"outcome": "absent"}));
+    assert_eq!(guard.checks_asked(), 0);
+    assert!(runner.spawns().is_empty());
+    assert_eq!(world.others(), others);
+}
+
+#[tokio::test]
+async fn names_that_are_not_a_bridge_bottle_are_invalid_and_touch_nothing() {
+    let cases: [(&str, Vec<&str>, &str); 9] = [
+        ("12a", vec![], "bad-app-id"),
+        ("", vec![], "bad-app-id"),
+        (" ", vec![], "bad-app-id"),
+        ("../1", vec![], "bad-app-id"),
+        ("4242/..", vec![], "bad-app-id"),
+        ("4242\n", vec![], "bad-app-id"),
+        // Full-width digits are not ASCII digits (the TS `\d` is ASCII).
+        ("\u{ff14}\u{ff12}\u{ff14}\u{ff12}", vec![], "bad-app-id"),
+        // The caller's protected names, trimmed as the TS trims them.
+        ("4242", vec!["GameLibSteamBridge-4242"], "protected-name"),
+        (
+            "4242",
+            vec!["  GameLibSteamBridge-4242  "],
+            "protected-name",
+        ),
+    ];
+    for (app_id, protected, reason) in cases {
+        let world = World::new();
+        let runner = crossover_runner(TARGET);
+        let ctx = world.ctx_over(runner.clone(), true);
+        let target = tree(&world.bottle(TARGET));
+        let others = world.others();
+        let mut req = request(app_id);
+        req.protected_names = protected.iter().map(|s| s.to_string()).collect();
+
+        let outcome = remove_bridge_bottle(&ctx, &req).await;
+
+        assert_eq!(
+            outcome.to_value(),
+            json!({"outcome": "invalid", "reason": reason}),
+            "appId {app_id:?}"
+        );
+        assert!(runner.spawns().is_empty(), "appId {app_id:?}");
+        assert_eq!(tree(&world.bottle(TARGET)), target, "appId {app_id:?}");
+        assert_eq!(world.others(), others, "appId {app_id:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_host_that_is_not_macos_answers_invalid_unsupported_platform() {
+    for platform in [Platform::Linux, Platform::Windows] {
+        let world = World::new();
+        let runner = crossover_runner(TARGET);
+        let mut ctx = world.ctx_over(runner.clone(), true);
+        ctx.platform = platform;
+        let before = (tree(&world.bottle(TARGET)), world.others());
+
+        let outcome = remove_bridge_bottle(&ctx, &request("4242")).await;
+
+        assert_eq!(
+            outcome.to_value(),
+            json!({"outcome": "invalid", "reason": "unsupported-platform"})
+        );
+        assert!(runner.spawns().is_empty());
+        assert_eq!((tree(&world.bottle(TARGET)), world.others()), before);
+    }
+}
+
+#[tokio::test]
+async fn the_retired_shared_bottle_and_lookalike_names_are_never_reached() {
+    let world = World::new();
+    // Normalisation and look-alike spellings of the target's name: a combining mark after the digits (the
+    // NFD-shaped spelling), full-width digits (the NFKC-equivalent spelling), a longer and a shorter
+    // appId, a suffix, and another store's per-game name.
+    let lookalikes = [
+        "GameLibSteamBridge-4242\u{301}",
+        "GameLibSteamBridge-\u{ff14}\u{ff12}\u{ff14}\u{ff12}",
+        "GameLibSteamBridge-424",
+        "GameLibSteamBridge-42420",
+        "GameLibSteamBridge-4242-x",
+        "GameLibSteamBridge-4242.bak",
+        "GameLib-gog-4242",
+    ];
+    for name in lookalikes {
+        make_bottle(&world.profile, name);
+    }
+    let inner = crossover_runner(TARGET);
+    let ctx = world.ctx_over(
+        Arc::new(DeletingCxbottle {
+            inner: inner.clone(),
+            dir: world.bottle(TARGET),
+        }),
+        true,
+    );
+    let others = world.others();
+
+    let outcome = remove_bridge_bottle(&ctx, &request("4242")).await;
+
+    assert_eq!(outcome, RemoveBridgeOutcome::Removed);
+    assert!(!world.bottle(TARGET).exists());
+    // The shared bottle's every byte, and each look-alike's, as before.
+    assert_eq!(world.others(), others);
+    assert!(world.bottle(SHARED).exists());
+    assert!(
+        inner
+            .spawns()
+            .iter()
+            .all(|s| !s.argv.iter().any(|a| a == SHARED)),
+        "no spawn names the shared bottle: {:?}",
+        programs(&inner.spawns())
+    );
 }
