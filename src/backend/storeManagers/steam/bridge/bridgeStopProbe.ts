@@ -49,7 +49,7 @@ export async function stopBridgeSession(
       }
     } else {
       logWarning(
-        `SteamGame.stop: appId ${steamGame.appId} runs in the shared bridge bottle ${bridgeRecord.bottle}; refusing the bottle-wide wineserver -k (it would kill other games) — the game process is not killed`,
+        `SteamGame.stop: appId ${steamGame.appId} runs in bottle ${bridgeRecord.bottle}, which is not its own per-game bridge bottle; refusing the bottle-wide wineserver -k (it could kill other games) — the game process is not killed`,
         LogPrefix.Steam
       )
     }

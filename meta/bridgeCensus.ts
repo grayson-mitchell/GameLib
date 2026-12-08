@@ -1359,15 +1359,11 @@ function isExcludedExeName(name: string): boolean {
   return REDIST_EXE_NAME.test(name) || UNINSTALLER_EXE_NAME.test(name)
 }
 
-/** The three bottle-name shapes D-51-15/D-51-12 route bridge installs
- * through: the legacy shared bottle, the Phase 24 shared bridge bottle, and
- * any per-game `GameLibSteamBridge-<appId>` bottle (D-51-12). */
+/** The two bottle-name shapes bridge installs live in: the Phase 17
+ * `GameLibSteam` bottle and any per-game `GameLibSteamBridge-<appId>` bottle
+ * (D-51-12). A bare `GameLibSteamBridge` bottle on disk is never visited. */
 function isBridgeBottleName(name: string): boolean {
-  return (
-    name === 'GameLibSteam' ||
-    name === 'GameLibSteamBridge' ||
-    name.startsWith('GameLibSteamBridge-')
-  )
+  return name === 'GameLibSteam' || name.startsWith('GameLibSteamBridge-')
 }
 
 function findBridgeBottles(): string[] {
