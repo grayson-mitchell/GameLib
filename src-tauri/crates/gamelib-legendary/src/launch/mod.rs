@@ -18,6 +18,7 @@
 //! a log the manager already rotated.
 
 pub mod failure;
+pub mod hooks;
 pub mod setup;
 pub mod steps;
 pub mod writer;
@@ -40,6 +41,7 @@ pub use failure::{
     classify_launch_failure, launch_failure_dialog, show_dialog_box_modal_auto,
     LaunchOutputCapture, LEGENDARY_LAUNCH_OUTPUT_CAP,
 };
+pub use hooks::{launch_request, LaunchSource, LegendaryHooks};
 pub use steps::{GamelibLaunchSteps, LaunchHosts};
 pub use writer::GameLogWriter;
 

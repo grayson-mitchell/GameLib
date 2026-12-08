@@ -134,6 +134,7 @@ mod keyring_dispatch;
 mod knownfix_dispatch;
 mod launch_dispatch;
 mod legendary_dispatch;
+mod legendary_hooks;
 mod log_dispatch;
 mod log_upload;
 mod login_window;

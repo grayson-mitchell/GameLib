@@ -36,12 +36,15 @@ use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
+use gamelib_launch::funnel::log::{LogHandOffWire, LogTargetWire};
+use gamelib_launch::hooks::{LaunchHookArgs, ManagerHooks};
 use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost};
 use gamelib_launch::runner::stream::{LaunchLogSink, OutputSink};
+use gamelib_launch::runner::RunnerName;
 use gamelib_legendary::ctx::{GameWineSettings, LegendaryCtx, LegendaryPaths, Platform};
 use gamelib_legendary::launch::{
-    game_title, launch, launch_facts, setup::legendary_setup, GameLogWriter, LaunchArguments,
-    LaunchHosts, LaunchRequest,
+    setup::legendary_setup, GameLogWriter, LaunchArguments, LaunchHosts, LaunchRequest,
+    LaunchSource, LaunchSteps, LegendaryHooks,
 };
 use gamelib_legendary::library;
 use gamelib_legendary::runner::{EpicStatus, LegendaryRunner, SeamFuture};
@@ -903,35 +906,119 @@ fn request_of(rig: &Rig, input: &Value, places: &Places) -> LaunchRequest {
     }
 }
 
-/// Runs the case's op, answering what the funnel answered. The abort case fires its abort id while the run is held.
+/// What the shell supplies the legendary hooks per call (91.1-16), over the case's rig: its context, the scripted launcher
+/// steps, the process environment the case ran under and whether the process started with `--no-gui`.
+struct RigSource {
+    ctx: Arc<LegendaryCtx>,
+    steps: Arc<ScriptedLaunchSteps>,
+    runner: RunnerHost,
+    no_gui: bool,
+}
+
+impl LaunchSource for RigSource {
+    fn ctx(&self) -> Option<Arc<LegendaryCtx>> {
+        Some(Arc::clone(&self.ctx))
+    }
+
+    fn hosts(&self) -> LaunchHosts {
+        LaunchHosts {
+            runner: self.runner.clone(),
+            ..LaunchHosts::default()
+        }
+    }
+
+    fn cli_no_gui(&self) -> bool {
+        self.no_gui
+    }
+
+    fn steps(&self, _ctx: &Arc<LegendaryCtx>, _hosts: LaunchHosts) -> Arc<dyn LaunchSteps> {
+        self.steps.clone()
+    }
+}
+
+/// The funnel's `launch` hook call of a case: the arguments exactly as the funnel sends them.
+fn hook_args_of(input: &Value, app: &str) -> LaunchHookArgs {
+    let call = &input["call"];
+    LaunchHookArgs {
+        launch_arguments: call.get("launchArguments").cloned(),
+        args: call["args"].as_array().map(|args| {
+            args.iter()
+                .filter_map(|a| a.as_str().map(str::to_string))
+                .collect()
+        }),
+        skip_version_check: call["skipVersionCheck"].as_bool(),
+        log: LogHandOffWire {
+            target: LogTargetWire {
+                kind: "game",
+                app_name: app.to_string(),
+                runner: "legendary",
+                log_type: "launch",
+            },
+            disabled: false,
+            rotate: true,
+        },
+    }
+}
+
+/// Runs the case's op, answering what the funnel answered. The op goes through the legendary `ManagerHooks` the shell
+/// routes the funnel to (91.1-16), so every launch, facts and title golden also holds the hook's mapping to the crate.
+/// The abort case fires its abort id while the run is held.
 async fn run_op(
     rig: &Rig,
     golden: &Value,
-    steps: &ScriptedLaunchSteps,
+    steps: &Arc<ScriptedLaunchSteps>,
     places: &Places,
 ) -> Result<Value, String> {
     let input = &golden["input"];
     let app = input["call"]["appName"].as_str().expect("an appName");
     let cli_no_gui = input["cliNoGui"].as_bool().unwrap_or(false);
     let op = golden["op"].as_str().ok_or("op")?;
+    let hooks = LegendaryHooks::new(Arc::new(RigSource {
+        ctx: Arc::new(rig.ctx.clone()),
+        steps: Arc::clone(steps),
+        runner: request_of(rig, input, places).host,
+        no_gui: cli_no_gui,
+    }));
+    let refused = |hook: &str, error: gamelib_launch::hooks::HookError| {
+        format!("the {hook} hook answered {}", error.0)
+    };
     let run = async {
         match op {
-            "launch" => Ok(launch(&rig.ctx, steps, request_of(rig, input, places))
+            "launch" => hooks
+                .launch(RunnerName::Legendary, app, hook_args_of(input, app))
                 .await
-                .to_value()),
-            "facts" => launch_facts(&rig.ctx, steps, app, cli_no_gui)
-                .map(|facts| facts.to_value())
-                .map_err(|e| e.to_string()),
-            "title" => game_title(&rig.ctx, app)
+                .map(|reply| json!({ "launched": reply.launched, "rotated": reply.rotated }))
+                .map_err(|e| refused("launch", e)),
+            "facts" => hooks
+                .launch_facts(RunnerName::Legendary, app)
+                .await
+                .map(|facts| {
+                    json!({
+                        "gameInfo": facts.game_info,
+                        "settings": facts.settings,
+                        "isNative": facts.is_native,
+                        "global": {
+                            "minimizeOnLaunch": facts.global.minimize_on_launch,
+                            "noTrayIcon": facts.global.no_tray_icon,
+                            "disableLogs": facts.global.disable_logs,
+                            "disablePlaytimeSync": facts.global.disable_playtime_sync,
+                        },
+                        "cliNoGui": facts.cli_no_gui,
+                    })
+                })
+                .map_err(|e| refused("launch_facts", e)),
+            "title" => hooks
+                .game_title(RunnerName::Legendary, app)
+                .await
                 .map(Value::String)
-                .map_err(|e| e.to_string()),
+                .map_err(|e| refused("game_title", e)),
             "setup" => {
                 let writer = GameLogWriter::from_hand_off(
                     rig.ctx.launch.log_sink.clone(),
                     &request_of(rig, input, places).log,
                 );
                 let host = request_of(rig, input, places).host;
-                legendary_setup(&rig.ctx, &host, steps, app, &writer)
+                legendary_setup(&rig.ctx, &host, steps.as_ref(), app, &writer)
                     .await
                     .map(|()| Value::Null)
                     .map_err(|e| e.general)
@@ -1039,6 +1126,7 @@ async fn replay_case(id: &str, golden: &Value) -> Result<(), String> {
         })?;
     }
     let (rig, places, steps, real_case) = build_rig(id, golden);
+    let steps = Arc::new(steps);
     let answer = run_op(&rig, &real_case, &steps, &places).await?;
 
     let mut expected = golden.clone();
@@ -1349,4 +1437,39 @@ fn every_delta_changes_the_case_it_names_and_only_that_one() {
             "{id}: a delta applied (or missing)"
         );
     }
+}
+
+/// 91.1-13's carry-forward (T-91.1-29): launch options that do not split are refused before any run. The launch answers
+/// `launched: false` with the exception lines (`Error: <text>`, the flow's wrap of `RunError`), nothing was run, and the
+/// funnel, which sends `done` after any `launched: false` answer (`funnel/run.rs`, covered by `gamelib-launch`'s funnel
+/// tests), resets the game's status from the `playing` the launch sent.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_launch_whose_options_do_not_split_fails_through_the_hook_and_runs_nothing() {
+    let (id, mut golden) = cases()
+        .into_iter()
+        .find(|(id, _)| id == TRACER)
+        .expect("the tracer case");
+    golden["input"]["gameSettings"]["launcherArgs"] = json!("--fast 'unterminated");
+    let (rig, places, steps, real_case) = build_rig(&id, &golden);
+    let steps = Arc::new(steps);
+    let answer = run_op(&rig, &real_case, &steps, &places)
+        .await
+        .expect("a refused launch is an answer, not a hook failure");
+    assert_eq!(answer["launched"], json!(false), "the launch failed");
+    assert!(
+        rig.runner.calls().is_empty(),
+        "nothing ran: {:?}",
+        rig.runner.calls()
+    );
+    let lines = values(&rig.recorded.writer_lines).to_string();
+    assert!(
+        lines.contains("An exception occurred when launching the game:")
+            && lines.contains("Error: The launch options have an unterminated quote"),
+        "the game's own log carries the refusal: {lines}"
+    );
+    let statuses = values(&rig.recorded.status_updates).to_string();
+    assert!(
+        statuses.contains("playing"),
+        "the launch had sent playing, which the funnel's done resets: {statuses}"
+    );
 }
