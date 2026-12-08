@@ -1836,7 +1836,7 @@ Plans:
   3. Per-game bridge bottle removal runs in Rust behind the removal guard (D-02) and never touches a sibling bottle or follows a link
   4. The TS shared-redist modules and their schedule rows are deleted
 
-**Plans:** 4/21 plans executed in 13 waves
+**Plans:** 5/21 plans executed in 13 waves
 
 Plans:
 **Wave 1**
@@ -1846,7 +1846,7 @@ Plans:
 - [x] 95.1-10-PLAN.md — Shared removal core in gamelib-engine (OD-1): the RemovalGuard seam, WR-09 and the survivor reap; the non-Steam removal moved onto it
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 95.1-02-PLAN.md — TS recorder: the rest of redist_run (one case per runner behaviour, the Q6 join cases) and `REDIST_RUN_FLOOR`
+- [x] 95.1-02-PLAN.md — TS recorder: the rest of redist_run (one case per runner behaviour, the Q6 join cases) and `REDIST_RUN_FLOOR`
 - [ ] 95.1-05-PLAN.md — TS recorder: bottle_remove goldens with Bottles-root manifests (WR-09, link-only, siblings)
 
 **Wave 3** *(blocked on Wave 2 completion)*
