@@ -8,6 +8,55 @@ fn cli() -> Command {
     c
 }
 
+/// Copy the golden `init-two-games` seed (`installed.json` and `metadata/`) into legendary's config folder under
+/// `user_data`, where the CLI's context reads it.
+fn seed_two_games(user_data: &std::path::Path) {
+    let seed = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../gamelib-legendary/tests/fixtures/golden/library/seed/init-two-games");
+    let config = user_data.join("legendaryConfig").join("legendary");
+    std::fs::create_dir_all(config.join("metadata")).unwrap();
+    std::fs::copy(seed.join("installed.json"), config.join("installed.json")).unwrap();
+    for entry in std::fs::read_dir(seed.join("metadata")).unwrap() {
+        let entry = entry.unwrap();
+        std::fs::copy(
+            entry.path(),
+            config.join("metadata").join(entry.file_name()),
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn game_info_finds_a_title_of_the_seeded_library() {
+    let home = FakeHome::new("legendary-cli-");
+    let user_data = home.root().join("userData");
+    seed_two_games(&user_data);
+    let run = |app: &str| {
+        let out = cli()
+            .args(["op", "legendary_game_info"])
+            .arg(format!(r#"[{{"appName":"{app}"}}]"#))
+            .arg("--user-data")
+            .arg(&user_data)
+            .arg("--offline")
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert_eq!(out.status.code(), Some(0), "{stderr}");
+        assert!(!stderr.contains("was not found in library"), "{stderr}");
+        let stdout = String::from_utf8(out.stdout).unwrap();
+        serde_json::from_str::<serde_json::Value>(stdout.trim()).unwrap()
+    };
+    let one = run("OracleOne");
+    assert_eq!(one["title"], "Oracle One", "{one}");
+    assert_eq!(one["is_installed"], true, "{one}");
+    assert_eq!(
+        one["install"]["install_path"], "/Games/Oracle/OracleOne",
+        "{one}"
+    );
+    let two = run("OracleTwo");
+    assert_eq!(two["is_installed"], false, "{two}");
+}
+
 #[test]
 fn ops_lists_every_op_one_name_per_line() {
     let out = cli().arg("ops").output().unwrap();

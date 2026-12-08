@@ -7,8 +7,13 @@
 //!     run one op through `dispatch_sync` over a context rooted in `<dir>` (the app folder; the tools
 //!     directory is `<dir>/tools`, legendary's config lives under `<dir>/legendaryConfig/legendary`) and
 //!     print the JSON result. `<json-args>` is a JSON array of the op's arguments. An op error prints on
-//!     stderr and exits 2. `--home <dir>` is the operator's home directory the ops see (default
-//!     `<dir>/home`: the real profile is never read). An op that runs legendary (the runner ops) is
+//!     stderr and exits 2. Each invocation first loads the Epic library from disk, as the
+//!     `legendary_library_init` op does (the TS `LegendaryLibraryManager.init` without its Mac arch sweep: the
+//!     account's metadata names, then `installed.json` and the third-party list). Each run is a fresh process
+//!     with an empty library, so without the load an op that looks a title up finds nothing. The load runs no
+//!     legendary and opens no socket; `legendary_library_init` itself skips the extra load. A corrupt
+//!     `installed.json` is reported on stderr by every op. `--home <dir>` is the operator's home directory the
+//!     ops see (default `<dir>/home`: the real profile is never read). An op that runs legendary (the runner ops) is
 //!     handed the runner host as its trailing argument, built here from this process's environment with the
 //!     home and config variables pointed at the fake profile (the crate never reads the environment); pass
 //!     the op's own arguments only. To run a stand-in binary, set `altLegendaryBin` in `<dir>/config.json`.
@@ -57,6 +62,16 @@ const RUNNER_OPS: &[&str] = &[
     "legendary_uninstall",
     "legendary_update",
 ];
+
+/// The op that loads the Epic library from disk. Every other op runs it first (see [`loads_library_first`]).
+const LIBRARY_INIT_OP: &str = "legendary_library_init";
+
+/// Whether `op` is preceded by the library load: every op but [`LIBRARY_INIT_OP`], which is the load and would
+/// run it twice. The ops that never read the library load too: the load is a folder listing and two small file
+/// reads, and a skip list would be one more list to keep in step.
+fn loads_library_first(op: &str) -> bool {
+    op != LIBRARY_INIT_OP
+}
 
 /// The variables that name a profile (the two-profile rule: the CLI's default is the fake one).
 const PROFILE_VARIABLES: &[&str] = &[
@@ -301,6 +316,11 @@ fn run_op(args: &[String]) {
         op_args.push(runner_host(&options.home));
     }
     let ctx = build_ctx(&options);
+    if loads_library_first(name) {
+        if let Err(e) = gamelib_legendary::dispatch_sync(LIBRARY_INIT_OP, &[], &ctx) {
+            bad(&e);
+        }
+    }
     match gamelib_legendary::dispatch_sync(name, &op_args, &ctx) {
         Ok(value) => println!("{value}"),
         Err(e) => bad(&e),
@@ -358,6 +378,18 @@ mod tests {
             let options = parse_options(&rest);
             assert_eq!(options.user_data, user_data, "{rest:?}");
             assert!(!build_ctx(&options).launch.engine.is_online(), "{rest:?}");
+        }
+    }
+
+    #[test]
+    fn every_op_but_library_init_loads_the_library_first() {
+        assert!(!loads_library_first("legendary_library_init"));
+        for op in gamelib_legendary::OPS
+            .iter()
+            .chain(gamelib_legendary::CLI_ONLY_OPS)
+            .filter(|op| **op != "legendary_library_init")
+        {
+            assert!(loads_library_first(op), "{op}");
         }
     }
 
