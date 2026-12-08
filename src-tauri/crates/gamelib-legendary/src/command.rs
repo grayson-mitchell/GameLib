@@ -24,9 +24,10 @@
 //!   backslash are refused with a fixed text ([`ArgvRefusal`]), which `call_args` logs and answers as
 //!   [`crate::runner::RunError::Argv`], where the TS threw npm shlex's own message after the user pressed Play.
 //!
+//! - `legendary-argv-download-subcommand-has-no-positional`: `download` takes the app name like `install`
+//!   ([`LegendaryCommand::download`]); the TS `switch` had no `case` for it (no call site uses it).
+//!
 //! Quirks copied as the TypeScript has them (91-06 "D-20 candidates"; todos in `.planning/todos/pending`):
-//! - `legendary-argv-download-subcommand-has-no-positional`: [`LegendaryCommand::plain`] pushes no app name, so
-//!   `download` gets none (no call site uses it);
 //! - `legendary-argv-empty-sdl-list-emits-a-bare-install-tag`: `Some(vec![])` gives a bare `--install-tag=`
 //!   (unreachable from `install`, which checks the list is non-empty);
 //! - `legendary-argv-falsy-parameter-values-are-dropped`: `""` and `0` never reach the argv.
@@ -122,8 +123,8 @@ impl LegendaryCommand {
         LegendaryCommand::with(None, Vec::new())
     }
 
-    /// A subcommand the builder gives no positional word: `list`, `status`, `cleanup`, `auth`, `egl-sync` and
-    /// `download` (the TS has no `case` for it, so no app name is pushed).
+    /// A subcommand the builder gives no positional word: `list`, `status`, `cleanup`, `auth` and `egl-sync`.
+    /// (`download` is not one: it takes the app name, [`LegendaryCommand::download`].)
     pub fn plain(subcommand: &str) -> LegendaryCommand {
         LegendaryCommand::with(Some(subcommand), Vec::new())
     }
@@ -134,6 +135,12 @@ impl LegendaryCommand {
 
     pub fn install(app_name: &str) -> LegendaryCommand {
         LegendaryCommand::with_app("install", app_name)
+    }
+
+    /// `download <app>`. The TS `commandToArgsArray` had no `case` for it and pushed no app name
+    /// (`['download', '-y']`, delta `legendary-argv-download-subcommand-has-no-positional`); no call site uses it.
+    pub fn download(app_name: &str) -> LegendaryCommand {
+        LegendaryCommand::with_app("download", app_name)
     }
 
     pub fn launch(app_name: &str) -> LegendaryCommand {
@@ -300,6 +307,15 @@ mod tests {
                 "Windows",
                 "-y"
             ])
+        );
+    }
+
+    #[test]
+    fn download_takes_the_app_name_like_install() {
+        let command = LegendaryCommand::download("Fortnite").flag("-y");
+        assert_eq!(
+            command.to_argv().unwrap(),
+            strings(&["download", "Fortnite", "-y"])
         );
     }
 

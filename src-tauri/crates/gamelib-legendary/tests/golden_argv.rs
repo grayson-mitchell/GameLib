@@ -58,6 +58,12 @@ const FIXES: &[Fix] = &[
         ts: Answer::Message("Got EOF while in a quoted string"),
         rust: Answer::Message("The launch options have an unterminated quote"),
     },
+    Fix {
+        delta: "legendary-argv-download-subcommand-has-no-positional",
+        case: "argv--download-has-no-positional",
+        ts: Answer::Argv(&["download", "-y"]),
+        rust: Answer::Argv(&["download", "Fortnite", "-y"]),
+    },
 ];
 
 /// Every case of the slice (`deltas.json` is the list of differences, not a case).
@@ -99,6 +105,7 @@ fn command_from(input: &Input) -> Result<LegendaryCommand, String> {
     let mut command = match entry(input, "subcommand").and_then(Value::as_str) {
         None => LegendaryCommand::without_subcommand(),
         Some("install") => LegendaryCommand::install(text(input, "appName")?),
+        Some("download") => LegendaryCommand::download(text(input, "appName")?),
         Some("launch") => LegendaryCommand::launch(text(input, "appName")?),
         Some("update") => LegendaryCommand::update(text(input, "appName")?),
         Some("info") => LegendaryCommand::info(text(input, "appName")?),
@@ -113,7 +120,7 @@ fn command_from(input: &Input) -> Result<LegendaryCommand, String> {
             text(input, "appName")?,
             text(input, "installationDirectory")?,
         ),
-        // list, status, cleanup, auth, egl-sync and `download`, which the TS builder has no `case` for.
+        // list, status, cleanup, auth and egl-sync, which take no positional word.
         Some(other) => LegendaryCommand::plain(other),
     };
     if let Some(tags) = entry(input, "sdlList") {
