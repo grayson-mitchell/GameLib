@@ -10,6 +10,7 @@
  */
 import type { LegendaryGameInfo } from 'common/types/legendary'
 import type { InstalledJsonMetadata } from 'common/types/legendary'
+import { LegendaryLibraryMirror } from './mirror/LegendaryLibraryMirror'
 
 interface LegendaryLibraryState {
   /** Every app name found in the account's metadata folder. */
@@ -29,10 +30,13 @@ function createLegendaryLibraryState(): LegendaryLibraryState {
 
 export interface LegendaryRuntime {
   libraryState: LegendaryLibraryState
+  /** The read-only mirror of Rust's Epic library (91.1-17, D-23). Nothing reads it in place of `libraryState` until 91.2. */
+  mirror: LegendaryLibraryMirror
 }
 
 export function createLegendaryRuntime(): LegendaryRuntime {
   return {
-    libraryState: createLegendaryLibraryState()
+    libraryState: createLegendaryLibraryState(),
+    mirror: new LegendaryLibraryMirror()
   }
 }
