@@ -1,0 +1,60 @@
+{
+  "family": "place",
+  "case": "place--error-exe-outside-the-bottle",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "base": "home",
+          "path": "outside/Game.exe",
+          "text": "MZ outside"
+        }
+      ],
+      "builtShims": {
+        "x86": true,
+        "x64": true
+      },
+      "shimFilenames": {
+        "x86": "steam_api.dll",
+        "x64": "steam_api64.dll"
+      },
+      "scan": {}
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "placeShimForGame",
+      "input": {
+        "appId": "1000000",
+        "gameExePath": "<HOME>/outside/Game.exe",
+        "opts": {
+          "shimSourcePath": "<HOME>/built-shims/steam_api.dll",
+          "shim64SourcePath": "<HOME>/built-shims/steam_api64.dll",
+          "gameInstallRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame"
+        }
+      },
+      "result": {
+        "status": "error",
+        "error": "Game exe path is outside the bridge bottle: \"<HOME>/outside/Game.exe\""
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    }
+  ]
+}

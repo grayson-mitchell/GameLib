@@ -1,0 +1,143 @@
+{
+  "family": "place",
+  "case": "place--drm-no-steam-api-verdict-is-stamped-steamstub",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "Game.exe",
+          "importPe": {
+            "plus": false,
+            "dlls": [
+              "kernel32.dll"
+            ]
+          }
+        }
+      ],
+      "builtShims": {
+        "x86": true,
+        "x64": true
+      },
+      "shimFilenames": {
+        "x86": "steam_api.dll",
+        "x64": "steam_api64.dll"
+      },
+      "scan": {
+        "steamstub": {
+          "Game.exe": {
+            "drmWrapper": "steamstub",
+            "readError": null
+          }
+        }
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "placeShimForGame",
+      "input": {
+        "appId": "1000000",
+        "gameExePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+        "opts": {
+          "shimSourcePath": "<HOME>/built-shims/steam_api.dll",
+          "shim64SourcePath": "<HOME>/built-shims/steam_api64.dll",
+          "gameInstallRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame"
+        }
+      },
+      "result": {
+        "status": "no-steam-api",
+        "verdict": {
+          "status": "clean",
+          "arch": "x86",
+          "missingSymbols": [],
+          "interfaceVersions": {},
+          "stubbedInterfaces": [],
+          "shimExportSetVersion": "53858936e3f3",
+          "scannedAt": "2026-11-29T12:00:00.000Z",
+          "drmWrapper": "steamstub"
+        },
+        "exeArch": "x86",
+        "drmWrapper": "steamstub",
+        "drm": null
+      },
+      "rust": [
+        {
+          "channel": "scan_steam_api_imports",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+              "appId": "1000000"
+            }
+          ],
+          "reply": {
+            "status": "ok",
+            "arch": "none",
+            "dll": null,
+            "symbols": []
+          }
+        },
+        {
+          "channel": "scan_contained_real",
+          "args": [
+            {
+              "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+              "rootDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame"
+            }
+          ],
+          "reply": {
+            "real": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+            "reason": null
+          }
+        },
+        {
+          "channel": "scan_steamstub_section",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe"
+            }
+          ],
+          "reply": {
+            "drmWrapper": "steamstub",
+            "readError": null
+          }
+        },
+        {
+          "channel": "scan_steam_drm",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe"
+            }
+          ],
+          "reply": {
+            "parsed": true,
+            "cegMarkers": [],
+            "hasBindSection": false,
+            "readError": null
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Game.exe",
+          "size": 33792
+        }
+      ]
+    }
+  ]
+}
