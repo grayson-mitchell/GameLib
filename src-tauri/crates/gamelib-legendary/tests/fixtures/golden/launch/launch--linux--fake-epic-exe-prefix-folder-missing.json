@@ -1,0 +1,218 @@
+{
+  "case": "launch--linux--fake-epic-exe-prefix-folder-missing",
+  "op": "launch",
+  "seed": "windows",
+  "platform": "linux",
+  "input": {
+    "call": {
+      "appName": "OracleLaunch"
+    },
+    "gameSettings": {
+      "wineVersion": {
+        "type": "wine",
+        "name": "Wine-Oracle",
+        "bin": "/opt/oracle/wine/bin/wine"
+      },
+      "winePrefix": "<HOME>/prefixes/oracle"
+    },
+    "globalSettings": null,
+    "globalLanguage": null,
+    "launcher": {},
+    "fakeEpicExe": true,
+    "umuInstalled": false,
+    "knownFix": null,
+    "umuId": null,
+    "engineOverlay": null,
+    "cliNoGui": false,
+    "processEnv": {
+      "USE_FAKE_EPIC_EXE": "1"
+    },
+    "runnerThrows": null,
+    "runnerScript": []
+  },
+  "meta": {
+    "notes": [
+      "The copy into a prefix whose folder does not exist throws out of launch(): the funnel exception path."
+    ]
+  },
+  "answer": {
+    "launched": false,
+    "rotated": true
+  },
+  "launcherCalls": [
+    {
+      "step": "prepareLaunch",
+      "args": {
+        "gameSettings": {
+          "wineVersion": {
+            "type": "wine",
+            "name": "Wine-Oracle",
+            "bin": "/opt/oracle/wine/bin/wine"
+          },
+          "winePrefix": "<HOME>/prefixes/oracle"
+        },
+        "logWriter": {
+          "kind": "game",
+          "appName": "OracleLaunch",
+          "runner": "legendary",
+          "type": "launch"
+        },
+        "gameInfo": {
+          "app_name": "OracleLaunch",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Oracle Launch is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/oracle-launch"
+          },
+          "folder_name": "OracleLaunch",
+          "install": {
+            "executable": "Game.exe",
+            "install_path": "/Games/Oracle/OracleLaunch",
+            "install_size": "117.74 MiB",
+            "is_dlc": false,
+            "version": "1.0.0",
+            "platform": "Windows"
+          },
+          "is_installed": true,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "save_path": null,
+          "title": "Oracle Launch",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/oracle-launch"
+        }
+      }
+    },
+    {
+      "step": "setupWrapperEnvVars",
+      "args": {
+        "wrapperEnv": {
+          "appName": "OracleLaunch",
+          "appRunner": "legendary"
+        }
+      }
+    },
+    {
+      "step": "setupEnvVars",
+      "args": {
+        "gameSettings": {
+          "wineVersion": {
+            "type": "wine",
+            "name": "Wine-Oracle",
+            "bin": "/opt/oracle/wine/bin/wine"
+          },
+          "winePrefix": "<HOME>/prefixes/oracle"
+        },
+        "installPath": "/Games/Oracle/OracleLaunch"
+      }
+    },
+    {
+      "step": "getKnownFixesEnvVariables",
+      "args": {
+        "appName": "OracleLaunch",
+        "runner": "legendary"
+      }
+    },
+    {
+      "step": "commandRunner.getWinePath",
+      "args": {
+        "path": "C:\\windows\\command\\EpicGamesLauncher.exe",
+        "gameSettings": {
+          "wineVersion": {
+            "type": "wine",
+            "name": "Wine-Oracle",
+            "bin": "/opt/oracle/wine/bin/wine"
+          },
+          "winePrefix": "<HOME>/prefixes/oracle"
+        },
+        "variant": "unix"
+      }
+    }
+  ],
+  "wineCommands": [],
+  "runnerCalls": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "logs": [
+    {
+      "level": "error",
+      "prefix": "Backend",
+      "text": "Error: ENOENT: no such file or directory, copyfile '<BIN>/x64/win32/EpicGamesLauncher.exe' -> '<HOME>/prefixes/oracle/drive_c/windows/command/EpicGamesLauncher.exe'"
+    }
+  ],
+  "writerLines": [
+    {
+      "target": {
+        "kind": "game",
+        "appName": "OracleLaunch",
+        "runner": "legendary",
+        "type": "launch"
+      },
+      "rotate": true,
+      "level": "ERROR",
+      "prefix": "",
+      "text": "An exception occurred when launching the game:"
+    },
+    {
+      "target": {
+        "kind": "game",
+        "appName": "OracleLaunch",
+        "runner": "legendary",
+        "type": "launch"
+      },
+      "rotate": false,
+      "level": "ERROR",
+      "prefix": "",
+      "text": "{\n  \"errno\": -2,\n  \"code\": \"ENOENT\",\n  \"syscall\": \"copyfile\",\n  \"path\": \"<BIN>/x64/win32/EpicGamesLauncher.exe\",\n  \"dest\": \"<HOME>/prefixes/oracle/drive_c/windows/command/EpicGamesLauncher.exe\"\n}"
+    }
+  ],
+  "rustInvocations": [
+    [
+      "engine_launch_settings_get",
+      [
+        {
+          "key": "legendary:OracleLaunch",
+          "stored": {
+            "wineVersion": {
+              "type": "wine",
+              "name": "Wine-Oracle",
+              "bin": "/opt/oracle/wine/bin/wine"
+            },
+            "winePrefix": "<HOME>/prefixes/oracle"
+          }
+        }
+      ]
+    ]
+  ],
+  "storeWrites": [],
+  "bus": [],
+  "timeline": [
+    "rust engine_launch_settings_get",
+    "launcher.prepareLaunch",
+    "launcher.setupWrapperEnvVars",
+    "launcher.setupEnvVars",
+    "launcher.getKnownFixesEnvVariables",
+    "commandRunner.getWinePath",
+    "writer ERROR An exception occurred when launching the game:",
+    "writer ERROR {",
+    "flushLogForwarder"
+  ],
+  "abortCalls": [],
+  "after": {
+    "fakeExeInPrefix": {
+      "exists": false
+    }
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "case": "title--linux--unknown-app",
+  "op": "title",
+  "seed": "other-game",
+  "platform": "linux",
+  "input": {
+    "call": {
+      "appName": "OracleLaunch"
+    },
+    "gameSettings": {},
+    "globalSettings": null,
+    "globalLanguage": null,
+    "launcher": {},
+    "fakeEpicExe": false,
+    "umuInstalled": false,
+    "knownFix": null,
+    "umuId": null,
+    "engineOverlay": null,
+    "cliNoGui": false,
+    "processEnv": {},
+    "runnerThrows": null,
+    "runnerScript": []
+  },
+  "meta": {
+    "notes": [
+      "An unknown app has no title: the dialog title falls back to the app name."
+    ]
+  },
+  "answer": "OracleLaunch",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "runnerCalls": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "Requested game OracleLaunch was not found in library"
+    },
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Could not get game info for OracleLaunch, returning empty object. Something is probably gonna go wrong soon"
+    }
+  ],
+  "writerLines": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "bus": [],
+  "timeline": [],
+  "abortCalls": []
+}

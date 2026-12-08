@@ -1,0 +1,40 @@
+{
+  "case": "title--linux--installed",
+  "op": "title",
+  "seed": "windows",
+  "platform": "linux",
+  "input": {
+    "call": {
+      "appName": "OracleLaunch"
+    },
+    "gameSettings": {},
+    "globalSettings": null,
+    "globalLanguage": null,
+    "launcher": {},
+    "fakeEpicExe": false,
+    "umuInstalled": false,
+    "knownFix": null,
+    "umuId": null,
+    "engineOverlay": null,
+    "cliNoGui": false,
+    "processEnv": {},
+    "runnerThrows": null,
+    "runnerScript": []
+  },
+  "meta": {
+    "notes": []
+  },
+  "answer": "Oracle Launch",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "runnerCalls": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "logs": [],
+  "writerLines": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "bus": [],
+  "timeline": [],
+  "abortCalls": []
+}

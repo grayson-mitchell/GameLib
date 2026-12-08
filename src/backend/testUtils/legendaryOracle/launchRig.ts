@@ -17,7 +17,8 @@
  *     per-game log writer sent, `{ target, rotate, level, prefix, text }`, and the raw entries);
  *   - `rustInvocations`, `storeWrites`, `bus` and `timeline`, one ordered list of short labels across all of
  *     the above so a port can hold the cross-source order too.
- * Every string goes through the profile's path normaliser. An Error's stack frames are dropped from a
+ * A dialog carries the English text a player reads (the shipped catalogs through a real i18next, `englishTranslator`), not
+ * the key the jest mock would answer. Every string goes through the profile's path normaliser. An Error's stack frames are dropped from a
  * recorded line (their paths and line numbers are not behaviour).
  *
  * Isolation (D-18): a fresh fake HOME per case, nothing spawned. The platform is injected per call
@@ -26,8 +27,9 @@
  * `GAMEID`, `SNAP` and `LEGENDARY_CONFIG_PATH` are removed from `process.env` for the length of the case.
  * All of it is restored afterwards.
  */
-import { existsSync, mkdirSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
+import * as i18nextModule from 'i18next'
 import * as logger from 'backend/logger'
 import LogWriter from 'backend/logger/targetWriter'
 import { launchManagerCallUnion } from 'common/types/ipc/sidecarInternal'
@@ -187,6 +189,41 @@ const withoutFrames = (text: string): string =>
     .split('\n')
     .filter((line) => !/^\s+at /.test(line))
     .join('\n')
+
+/** The repo root: this file is `src/backend/testUtils/legendaryOracle/launchRig.ts`. */
+const REPO_ROOT = join(__dirname, '..', '..', '..', '..')
+
+/**
+ * A real i18next over the shipped English catalogs, set up as the sidecar's boot sets it (`ns: ['translation',
+ * 'gamelib']`, `defaultNS: 'translation'`). The backend's own `i18next` import is the jest auto-mock (it answers
+ * the key), so a dialog would record `box.error.launchAborted` and not the text a player reads; the rig points
+ * the mock's `t` at this instance for the length of a case.
+ */
+async function englishTranslator(): Promise<{
+  t: (...args: unknown[]) => unknown
+}> {
+  const actual = jest.requireActual<typeof import('i18next')>('i18next')
+  const instance = actual.createInstance()
+  const catalog = (name: string): Record<string, unknown> =>
+    JSON.parse(
+      readFileSync(join(REPO_ROOT, 'public', 'locales', 'en', name), 'utf8')
+    ) as Record<string, unknown>
+  await instance.init({
+    lng: 'en',
+    fallbackLng: 'en',
+    ns: ['translation', 'gamelib'],
+    defaultNS: 'translation',
+    resources: {
+      en: {
+        translation: catalog('translation.json'),
+        gamelib: catalog('gamelib.json')
+      }
+    },
+    returnEmptyString: false,
+    returnNull: false
+  })
+  return { t: instance.t.bind(instance) as (...args: unknown[]) => unknown }
+}
 
 const KEYS_GAMELIB_READS = [
   'USE_FAKE_EPIC_EXE',
@@ -451,6 +488,18 @@ export async function createLaunchRig<T>(
           .mockImplementation(() => {
             timeline.push('appState.raiseMainWindowForInAppDialog')
           }) as unknown as jest.SpyInstance
+      )
+
+      const english = await englishTranslator()
+      spies.push(
+        jest
+          .spyOn(
+            i18nextModule as unknown as { t: (...args: unknown[]) => unknown },
+            't'
+          )
+          .mockImplementation((...args: unknown[]) =>
+            english.t(...args)
+          ) as unknown as jest.SpyInstance
       )
 
       // --- the per-game log writer's lines and the forwarder's flush --------------------------------

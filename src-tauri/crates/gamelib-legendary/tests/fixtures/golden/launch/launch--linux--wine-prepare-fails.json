@@ -1,0 +1,219 @@
+{
+  "case": "launch--linux--wine-prepare-fails",
+  "op": "launch",
+  "seed": "windows",
+  "platform": "linux",
+  "input": {
+    "call": {
+      "appName": "OracleLaunch"
+    },
+    "gameSettings": {
+      "wineVersion": {
+        "type": "wine",
+        "name": "Wine-Oracle",
+        "bin": "/opt/oracle/wine/bin/wine"
+      },
+      "winePrefix": "<HOME>/prefixes/oracle"
+    },
+    "globalSettings": null,
+    "globalLanguage": null,
+    "launcher": {
+      "prepareWineLaunch": {
+        "success": false,
+        "failureReason": "The Wine prefix could not be created"
+      }
+    },
+    "fakeEpicExe": false,
+    "umuInstalled": false,
+    "knownFix": null,
+    "umuId": null,
+    "engineOverlay": null,
+    "cliNoGui": false,
+    "processEnv": {},
+    "runnerThrows": null,
+    "runnerScript": []
+  },
+  "meta": {
+    "notes": [
+      "A failed wine prepare with a reason: the log line, the dialog and `launched: false`; no runner call."
+    ]
+  },
+  "answer": {
+    "launched": false,
+    "rotated": true
+  },
+  "launcherCalls": [
+    {
+      "step": "prepareLaunch",
+      "args": {
+        "gameSettings": {
+          "wineVersion": {
+            "type": "wine",
+            "name": "Wine-Oracle",
+            "bin": "/opt/oracle/wine/bin/wine"
+          },
+          "winePrefix": "<HOME>/prefixes/oracle"
+        },
+        "logWriter": {
+          "kind": "game",
+          "appName": "OracleLaunch",
+          "runner": "legendary",
+          "type": "launch"
+        },
+        "gameInfo": {
+          "app_name": "OracleLaunch",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Oracle Launch is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/oracle-launch"
+          },
+          "folder_name": "OracleLaunch",
+          "install": {
+            "executable": "Game.exe",
+            "install_path": "/Games/Oracle/OracleLaunch",
+            "install_size": "117.74 MiB",
+            "is_dlc": false,
+            "version": "1.0.0",
+            "platform": "Windows"
+          },
+          "is_installed": true,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "save_path": null,
+          "title": "Oracle Launch",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/oracle-launch"
+        }
+      }
+    },
+    {
+      "step": "setupWrapperEnvVars",
+      "args": {
+        "wrapperEnv": {
+          "appName": "OracleLaunch",
+          "appRunner": "legendary"
+        }
+      }
+    },
+    {
+      "step": "setupEnvVars",
+      "args": {
+        "gameSettings": {
+          "wineVersion": {
+            "type": "wine",
+            "name": "Wine-Oracle",
+            "bin": "/opt/oracle/wine/bin/wine"
+          },
+          "winePrefix": "<HOME>/prefixes/oracle"
+        },
+        "installPath": "/Games/Oracle/OracleLaunch"
+      }
+    },
+    {
+      "step": "getKnownFixesEnvVariables",
+      "args": {
+        "appName": "OracleLaunch",
+        "runner": "legendary"
+      }
+    },
+    {
+      "step": "setupWrappers",
+      "args": {
+        "gameSettings": {
+          "wineVersion": {
+            "type": "wine",
+            "name": "Wine-Oracle",
+            "bin": "/opt/oracle/wine/bin/wine"
+          },
+          "winePrefix": "<HOME>/prefixes/oracle"
+        }
+      }
+    },
+    {
+      "step": "prepareWineLaunch",
+      "args": {
+        "game": {
+          "appName": "OracleLaunch",
+          "runner": "legendary"
+        },
+        "logWriter": {
+          "kind": "game",
+          "appName": "OracleLaunch",
+          "runner": "legendary",
+          "type": "launch"
+        }
+      }
+    }
+  ],
+  "wineCommands": [],
+  "runnerCalls": [],
+  "statusUpdates": [],
+  "dialogs": [
+    {
+      "title": "Launch aborted",
+      "message": "The Wine prefix could not be created",
+      "type": "ERROR"
+    }
+  ],
+  "logs": [],
+  "writerLines": [
+    {
+      "target": {
+        "kind": "game",
+        "appName": "OracleLaunch",
+        "runner": "legendary",
+        "type": "launch"
+      },
+      "rotate": true,
+      "level": "ERROR",
+      "prefix": "",
+      "text": "Launch aborted: The Wine prefix could not be created"
+    }
+  ],
+  "rustInvocations": [
+    [
+      "engine_launch_settings_get",
+      [
+        {
+          "key": "legendary:OracleLaunch",
+          "stored": {
+            "wineVersion": {
+              "type": "wine",
+              "name": "Wine-Oracle",
+              "bin": "/opt/oracle/wine/bin/wine"
+            },
+            "winePrefix": "<HOME>/prefixes/oracle"
+          }
+        }
+      ]
+    ]
+  ],
+  "storeWrites": [],
+  "bus": [],
+  "timeline": [
+    "rust engine_launch_settings_get",
+    "launcher.prepareLaunch",
+    "launcher.setupWrapperEnvVars",
+    "launcher.setupEnvVars",
+    "launcher.getKnownFixesEnvVariables",
+    "launcher.setupWrappers",
+    "launcher.prepareWineLaunch",
+    "writer ERROR Launch aborted: The Wine prefix could not be created",
+    "appState.raiseMainWindowForInAppDialog",
+    "frontend showDialog Launch aborted",
+    "flushLogForwarder"
+  ],
+  "abortCalls": []
+}

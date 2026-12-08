@@ -15,6 +15,7 @@
       },
       "winePrefix": "<HOME>/prefixes/oracle"
     },
+    "globalSettings": null,
     "globalLanguage": null,
     "launcher": {
       "setupWrapperEnvVars": {

@@ -1,0 +1,93 @@
+{
+  "case": "facts--windows--installed-native",
+  "op": "facts",
+  "seed": "windows",
+  "platform": "windows",
+  "input": {
+    "call": {
+      "appName": "OracleLaunch"
+    },
+    "gameSettings": {},
+    "globalSettings": {
+      "minimizeOnLaunch": true,
+      "noTrayIcon": false,
+      "disableLogs": true,
+      "disablePlaytimeSync": false
+    },
+    "globalLanguage": null,
+    "launcher": {},
+    "fakeEpicExe": false,
+    "umuInstalled": false,
+    "knownFix": null,
+    "umuId": null,
+    "engineOverlay": null,
+    "cliNoGui": true,
+    "processEnv": {},
+    "runnerThrows": null,
+    "runnerScript": []
+  },
+  "meta": {
+    "notes": [
+      "The global flags are narrowed to booleans; `cliNoGui` is the process flag."
+    ]
+  },
+  "answer": {
+    "gameInfo": {
+      "app_name": "OracleLaunch",
+      "art_cover": "fallback",
+      "art_square": "fallback",
+      "cloud_save_enabled": false,
+      "developer": "Oracle Studio",
+      "extra": {
+        "about": {
+          "description": "Oracle Launch is a made-up catalog entry.",
+          "shortDescription": ""
+        },
+        "reqs": [],
+        "storeUrl": "https://www.epicgames.com/store/product/oracle-launch"
+      },
+      "folder_name": "OracleLaunch",
+      "install": {
+        "executable": "Game.exe",
+        "install_path": "/Games/Oracle/OracleLaunch",
+        "install_size": "117.74 MiB",
+        "is_dlc": false,
+        "version": "1.0.0",
+        "platform": "Windows"
+      },
+      "is_installed": true,
+      "namespace": "oracle-namespace",
+      "is_mac_native": false,
+      "save_folder": "",
+      "save_path": null,
+      "title": "Oracle Launch",
+      "canRunOffline": false,
+      "isEAManaged": false,
+      "isUbisoftManaged": false,
+      "is_linux_native": false,
+      "runner": "legendary",
+      "store_url": "https://www.epicgames.com/store/product/oracle-launch"
+    },
+    "settings": {},
+    "isNative": true,
+    "global": {
+      "minimizeOnLaunch": true,
+      "noTrayIcon": false,
+      "disableLogs": true,
+      "disablePlaytimeSync": false
+    },
+    "cliNoGui": true
+  },
+  "launcherCalls": [],
+  "wineCommands": [],
+  "runnerCalls": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "logs": [],
+  "writerLines": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "bus": [],
+  "timeline": [],
+  "abortCalls": []
+}

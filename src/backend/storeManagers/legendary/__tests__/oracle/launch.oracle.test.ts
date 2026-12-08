@@ -24,7 +24,8 @@
  * A recorded answer that looks wrong is kept as recorded (D-15, D-20); the SUMMARY lists those.
  * `GAMELIB_WRITE_LEGENDARY_GOLDEN=1` writes goldens and seeds; the default compares.
  */
-import { join } from 'path'
+import { readFileSync } from 'fs'
+import { dirname, join } from 'path'
 import {
   assertManifest,
   expectEmptyCasesToFail,
@@ -52,11 +53,11 @@ import {
 } from 'backend/testUtils/legendaryOracle/launchRig'
 import type { RunnerScriptStep } from 'backend/testUtils/legendaryOracle/scriptedRunner'
 import type { OraclePlatform } from 'backend/testUtils/engineWineOracle/harness'
-import type { GameSettings, WineInstallation } from 'common/types'
+import type { GameSettings, LaunchOption, WineInstallation } from 'common/types'
 
 const SLICE = 'launch'
 /** The count of cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */
-const CASE_FLOOR = 1
+const CASE_FLOOR = 61
 
 const APP = LAUNCH_APP
 const TITLE = 'Oracle Launch'
@@ -192,33 +193,71 @@ type RigOptions = Omit<
   'platform' | 'seedDir' | 'script' | 'gameSettings'
 >
 
+/** Which funnel op (or hook) a case drives. */
+type Op = 'launch' | 'facts' | 'title' | 'setup'
+
 interface LaunchCase {
   id: string
+  op: Op
   platform: OraclePlatform
   seed: string
   settings?: (rig: LibraryRig) => Partial<GameSettings>
   rig?: RigOptions
   script?: readonly RunnerScriptStep[]
   input?: Partial<LaunchInput>
-  /** Replaces the plain `launch(...)` of the funnel (an abort fired mid-run, say). */
+  /** Replaces the plain op call (an abort fired mid-run, say). */
   run?: (lr: LaunchRig) => Promise<Outcome>
   /** What the case looks at afterwards (a copied file, say), recorded as `after`. */
   after?: (lr: LaunchRig) => Json
   notes?: readonly string[]
 }
 
-/** The shape every launch case is named by. */
-const launchCase = (
+/** The shape every case is named by: `<prefix>--<platform>--<what>`. */
+const named = (
+  prefix: string,
+  op: Op,
   platform: OraclePlatform,
   what: string,
-  rest: Omit<LaunchCase, 'id' | 'platform' | 'seed'> &
+  rest: Omit<LaunchCase, 'id' | 'op' | 'platform' | 'seed'> &
     Partial<Pick<LaunchCase, 'seed'>>
 ): LaunchCase => ({
-  id: `launch--${platform}--${what}`,
+  id: `${prefix}--${platform}--${what}`,
+  op,
   platform,
   seed: 'windows',
   ...rest
 })
+const launchCase = (
+  platform: OraclePlatform,
+  what: string,
+  rest: Parameters<typeof named>[4] = {}
+): LaunchCase => named('launch', 'launch', platform, what, rest)
+const factsCase = (
+  platform: OraclePlatform,
+  what: string,
+  rest: Parameters<typeof named>[4] = {}
+): LaunchCase => named('facts', 'facts', platform, what, rest)
+const titleCase = (
+  platform: OraclePlatform,
+  what: string,
+  rest: Parameters<typeof named>[4] = {}
+): LaunchCase => named('title', 'title', platform, what, rest)
+
+/** The runner steps a case starts from: a launch answers `legendary launch`, the other ops run no legendary. */
+const defaultScript = (op: Op): readonly RunnerScriptStep[] =>
+  op === 'launch' ? [launchStep()] : []
+
+const PROTON: WineInstallation = {
+  type: 'proton',
+  name: 'Proton-Oracle',
+  bin: '/opt/oracle/proton/proton'
+}
+const CROSSOVER: WineInstallation = {
+  type: 'crossover',
+  name: 'CrossOver-Oracle',
+  bin: '/opt/oracle/crossover/bin/wine'
+}
+const GAME_DIR = `/Games/Oracle/${APP}`
 
 /** The launcher answers that show the order the env is built in: a later source wins. */
 const PRECEDENCE_SCRIPT = {
@@ -236,7 +275,57 @@ const PRECEDENCE_SCRIPT = {
   }
 }
 
+// --- Transcripts of a failed launch (invented, labelled synthetic) ---------------------------------
+
+/** The text of a failed `legendary launch`, by what it says. */
+const FAILURE = {
+  credentials:
+    '[cli] ERROR: Stored credentials are no longer valid! Please sign in again.\n',
+  network: '[Core] ERROR: HTTP request for login failed: connection refused\n',
+  login: '[cli] ERROR: Login failed, cannot continue!\n',
+  other: '[cli] ERROR: The game OracleLaunch could not be started\n'
+}
+const failing = (caseId: string, text: string, exit: Exit = EXIT_1) =>
+  launchStep(invented(caseId, exit, ['stderr', text]))
+
+/** One output chunk of exactly `size` characters. */
+const filler = (size: number): ['stderr', string] => [
+  'stderr',
+  `${'[Core] DEBUG: oracle filler '.padEnd(size - 1, '.')}\n`
+]
+const fillers = (count: number, size = 2000): Array<['stderr', string]> =>
+  Array.from({ length: count }, () => filler(size))
+const MARKER = 'Stored credentials are no longer valid'
+
+/** Starts a launch, waits until the runner has seen its call, then fires the abort id (the renderer's cancel). */
+async function abortWhileRunning(lr: LaunchRig): Promise<Outcome> {
+  const before = lr.rig.runner?.calls.length ?? 0
+  const pending = lr.launch({ appName: APP })
+  for (let turn = 0; turn < 1000; turn += 1) {
+    if ((lr.rig.runner?.calls.length ?? 0) > before) break
+    await Promise.resolve()
+  }
+  lr.rig.runner?.aborts.call(APP)
+  return pending
+}
+
+// --- The fake EPIC exe's copy into a prefix ------------------------------------------------------
+
+const PREFIX = (rig: LibraryRig): string =>
+  join(rig.profile.home, 'prefixes', 'oracle')
+const EXE_IN_PREFIX = (rig: LibraryRig): string =>
+  join(PREFIX(rig), 'drive_c', 'windows', 'command', 'EpicGamesLauncher.exe')
+const fileState = (lr: LaunchRig, path: string): Json =>
+  lr.exists(path)
+    ? { exists: true, text: readFileSync(path, 'utf8') }
+    : { exists: false }
+/** A case that wants the folder of the prefix's exe to exist (the copy needs it) writes a marker beside it. */
+const prefixFolder = (rig: LibraryRig): Record<string, string> => ({
+  [join(dirname(EXE_IN_PREFIX(rig)), '.oracle-keep')]: ''
+})
+
 const LAUNCH_CASES: readonly LaunchCase[] = [
+  // --- linux ---------------------------------------------------------------------------------------
   // The tracer: a Linux wine launch reached through the funnel, every launcher step answering.
   launchCase('linux', 'wine', {
     settings: withWine(),
@@ -255,10 +344,456 @@ const LAUNCH_CASES: readonly LaunchCase[] = [
     notes: [
       'Env precedence: the wrapper env, the settings env and the known-fix env, then the wine prepare env: the later one wins (ORACLE_PRECEDENCE).'
     ]
+  }),
+  launchCase('linux', 'wine-with-wrappers', {
+    settings: withWine(),
+    rig: {
+      launcher: {
+        prepareLaunch: {
+          success: true,
+          mangoHudCommand: ['mangohud', '--dlsym'],
+          gameModeBin: '/usr/bin/gamemoderun',
+          gameScopeCommand: ['gamescope', '-f', '--']
+        },
+        setupWrappers: ['gamemoderun', 'mangohud --dlsym']
+      }
+    },
+    notes: [
+      'The wrappers answer joins into `--wrapper` through the wine flags (not the first `--wrapper`, which a non-native launch replaces).'
+    ]
+  }),
+  launchCase('linux', 'proton', {
+    settings: withWine(PROTON),
+    notes: [
+      'No umu runner installed: Proton runs through `--no-wine --wrapper "<proton>" waitforexitandrun`.'
+    ]
+  }),
+  launchCase('linux', 'umu', {
+    settings: withWine(PROTON),
+    rig: { umuInstalled: true, umuId: { id: 'umu-oracle-id' } },
+    notes: [
+      'umu installed and an id found: GAMEID is set and the wrapper is the umu runner.'
+    ]
+  }),
+  launchCase('linux', 'umu-no-id', {
+    settings: withWine(PROTON),
+    rig: { umuInstalled: true, umuId: { id: null } },
+    notes: [
+      'umu installed, the lookup answers null: no GAMEID, the wrapper is still the umu runner.'
+    ]
+  }),
+  launchCase('linux', 'umu-lookup-rejects', {
+    settings: withWine(PROTON),
+    rig: { umuInstalled: true, umuId: { rejects: 'network down' } },
+    notes: [
+      'The lookup failing is a warning and the launch goes on without GAMEID.'
+    ]
+  }),
+  launchCase('linux', 'umu-disabled-in-settings', {
+    settings: withWine(PROTON, { disableUMU: true }),
+    rig: { umuInstalled: true, umuId: { id: 'umu-oracle-id' } },
+    notes: [
+      '`disableUMU` skips umu: no lookup is asked and the proton wrapper is used.'
+    ]
+  }),
+  launchCase('linux', 'fake-epic-exe-copied', {
+    settings: withWine(),
+    rig: {
+      fakeEpicExe: true,
+      processEnv: { USE_FAKE_EPIC_EXE: '1' },
+      winePath: EXE_IN_PREFIX,
+      files: prefixFolder
+    },
+    after: (lr) => ({ fakeExeInPrefix: fileState(lr, EXE_IN_PREFIX(lr.rig)) }),
+    notes: [
+      'Not native: the fake exe is copied into the prefix and LEGENDARY_WRAPPER_EXE is the Windows path.'
+    ]
+  }),
+  launchCase('linux', 'fake-epic-exe-already-in-prefix', {
+    settings: withWine(),
+    rig: {
+      fakeEpicExe: true,
+      processEnv: { USE_FAKE_EPIC_EXE: 'true' },
+      winePath: EXE_IN_PREFIX,
+      files: (rig) => ({
+        ...prefixFolder(rig),
+        [EXE_IN_PREFIX(rig)]: 'already in the prefix\n'
+      })
+    },
+    after: (lr) => ({ fakeExeInPrefix: fileState(lr, EXE_IN_PREFIX(lr.rig)) }),
+    notes: ['A copy already in the prefix is kept as it is.']
+  }),
+  launchCase('linux', 'fake-epic-exe-prefix-folder-missing', {
+    settings: withWine(),
+    script: [],
+    rig: {
+      fakeEpicExe: true,
+      processEnv: { USE_FAKE_EPIC_EXE: '1' },
+      winePath: EXE_IN_PREFIX
+    },
+    after: (lr) => ({ fakeExeInPrefix: fileState(lr, EXE_IN_PREFIX(lr.rig)) }),
+    notes: [
+      'The copy into a prefix whose folder does not exist throws out of launch(): the funnel exception path.'
+    ]
+  }),
+  launchCase('linux', 'fake-epic-exe-disabled-by-value', {
+    settings: withWine(),
+    rig: { fakeEpicExe: true, processEnv: { USE_FAKE_EPIC_EXE: 'false' } },
+    notes: [
+      '`0`, `false` and an unset variable switch the fake exe off; no getWinePath is asked.'
+    ]
+  }),
+  launchCase('linux', 'wine-prepare-fails', {
+    settings: withWine(),
+    script: [],
+    rig: {
+      launcher: {
+        prepareWineLaunch: {
+          success: false,
+          failureReason: 'The Wine prefix could not be created'
+        }
+      }
+    },
+    notes: [
+      'A failed wine prepare with a reason: the log line, the dialog and `launched: false`; no runner call.'
+    ]
+  }),
+  launchCase('linux', 'wine-prepare-fails-without-reason', {
+    settings: withWine(),
+    script: [],
+    rig: { launcher: { prepareWineLaunch: { success: false } } },
+    notes: ['No reason means no dialog, only the writer line.']
+  }),
+
+  // --- mac -----------------------------------------------------------------------------------------
+  launchCase('mac', 'native', {
+    seed: 'mac',
+    notes: ['A Mac install on macOS is native: no wine prepare, no wine flags.']
+  }),
+  launchCase('mac', 'crossover', {
+    settings: withWine(CROSSOVER),
+    rig: {
+      launcher: {
+        prepareWineLaunch: {
+          success: true,
+          envVars: { CX_BOTTLE: 'oracle-bottle' }
+        }
+      },
+      engineOverlay: { wineVersion: CROSSOVER }
+    },
+    notes: [
+      'A Windows install on macOS runs under CrossOver: `--wine <cx wine>`.'
+    ]
+  }),
+
+  // --- windows -------------------------------------------------------------------------------------
+  launchCase('windows', 'native', {
+    rig: { launcher: PRECEDENCE_SCRIPT }
+  }),
+  launchCase('windows', 'wrappers-on-native', {
+    rig: { launcher: { setupWrappers: ['/opt/oracle/my wrapper', '--flag'] } },
+    notes: [
+      'A wrapper with a space is quoted by shlex.join into the one `--wrapper` value.'
+    ]
+  }),
+  launchCase('windows', 'fake-epic-exe', {
+    rig: { fakeEpicExe: true, processEnv: { USE_FAKE_EPIC_EXE: '1' } },
+    notes: [
+      'On Windows the wrapper exe is the shipped fake exe itself, nothing is copied.'
+    ]
+  }),
+  launchCase('windows', 'fake-epic-exe-missing-file', {
+    rig: { processEnv: { USE_FAKE_EPIC_EXE: '1' } },
+    notes: [
+      'The variable is on but the shipped exe is absent: no LEGENDARY_WRAPPER_EXE.'
+    ]
+  }),
+  launchCase('windows', 'known-fix-args-and-exe', {
+    rig: {
+      knownFix: {
+        value: {
+          launchArgs: ['--fix-a', '--fix-b value'],
+          exeOverride: `${GAME_DIR}/Fix.exe`
+        }
+      }
+    },
+    notes: [
+      'Known-fix launch args come before the caller args after `--`; the exe override becomes `--override-exe`.'
+    ]
+  }),
+  launchCase('windows', 'known-fix-overrides-rejects', {
+    rig: { knownFix: { rejects: 'timeout' } },
+    notes: ['A rejected overrides read is a warning and the defaults.']
+  }),
+  launchCase('windows', 'known-fix-bad-shape', {
+    rig: { knownFix: { value: { launchArgs: 'not-a-list' } } },
+    notes: ['An answer of the wrong shape is a warning and the defaults.']
+  }),
+  launchCase('windows', 'target-exe', {
+    settings: () => ({ targetExe: `${GAME_DIR}/Target.exe` }),
+    rig: {
+      knownFix: {
+        value: { launchArgs: [], exeOverride: `${GAME_DIR}/Fix.exe` }
+      }
+    },
+    notes: ['The game setting beats the known fix.']
+  }),
+  launchCase('windows', 'alt-exe', {
+    input: {
+      launchArguments: {
+        type: 'altExe',
+        executable: `${GAME_DIR}/Alt.exe`
+      } as unknown as LaunchOption
+    }
+  }),
+  launchCase('windows', 'alt-exe-beats-target-exe-and-known-fix', {
+    settings: () => ({ targetExe: `${GAME_DIR}/Target.exe` }),
+    rig: {
+      knownFix: {
+        value: { launchArgs: [], exeOverride: `${GAME_DIR}/Fix.exe` }
+      }
+    },
+    input: {
+      launchArguments: {
+        type: 'altExe',
+        executable: `${GAME_DIR}/Alt.exe`
+      } as unknown as LaunchOption
+    }
+  }),
+  launchCase('windows', 'dlc', {
+    input: {
+      launchArguments: {
+        type: 'dlc',
+        dlcAppName: 'OracleDlc',
+        dlcTitle: 'Oracle DLC'
+      }
+    },
+    notes: [
+      'The DLC is launched by its own app name; the abort id and the log prefix stay the base game.'
+    ]
+  }),
+  launchCase('windows', 'basic-parameters', {
+    input: {
+      launchArguments: {
+        type: 'basic',
+        name: 'Windowed',
+        parameters: '-windowed -nosplash'
+      }
+    }
+  }),
+  launchCase('windows', 'basic-parameters-without-type', {
+    input: {
+      launchArguments: { name: 'Untyped', parameters: '-untyped' }
+    },
+    notes: ['A launch option with no `type` is a basic one.']
+  }),
+  launchCase('windows', 'launcher-args-and-caller-args', {
+    settings: () => ({ launcherArgs: '-from-settings' }),
+    input: {
+      launchArguments: {
+        type: 'basic',
+        name: 'Windowed',
+        parameters: '-windowed'
+      },
+      args: ['--game-arg', 'two words']
+    }
+  }),
+  launchCase('windows', 'ea', {
+    seed: 'ea',
+    notes: ['An EA-managed title carries `--origin`.']
+  }),
+  launchCase('windows', 'ubisoft', {
+    seed: 'ubisoft',
+    notes: ['A Ubisoft-managed title carries `--ubisoft`.']
+  }),
+  launchCase('windows', 'offline', {
+    rig: { launcher: { prepareLaunch: { success: true, offlineMode: true } } }
+  }),
+  launchCase('windows', 'language-from-game-settings', {
+    settings: () => ({ language: 'fr' }),
+    rig: { globalLanguage: 'de' },
+    notes: ['The game setting wins over the global store.']
+  }),
+  launchCase('windows', 'language-from-global-store', {
+    rig: { globalLanguage: 'de' }
+  }),
+  launchCase('windows', 'skip-version-check', {
+    input: { skipVersionCheck: true }
+  }),
+  launchCase('windows', 'no-gui', {
+    rig: { cliNoGui: true },
+    notes: ['`--no-gui` sets `--skip-version-check` too.']
+  }),
+  launchCase('windows', 'verbose-logs', {
+    settings: () => ({ verboseLogs: true }),
+    notes: ['`verboseLogs` hands the launch log writer to the runner call.']
+  }),
+  launchCase('windows', 'game-not-installed', {
+    seed: 'not-installed'
+  }),
+  launchCase('windows', 'game-not-in-library', {
+    seed: 'other-game',
+    notes: [
+      'An unknown app gets the empty game info (and a logged error) and the launch goes on with it.'
+    ]
+  }),
+  launchCase('windows', 'prepare-fails', {
+    script: [],
+    rig: {
+      launcher: {
+        prepareLaunch: {
+          success: false,
+          failureReason: 'The game is not installed'
+        }
+      }
+    },
+    notes: [
+      'A failed prepare: the writer line, the dialog and `launched: false`; no other launcher step, no runner call.'
+    ]
+  }),
+  launchCase('windows', 'prepare-fails-without-reason', {
+    script: [],
+    rig: { launcher: { prepareLaunch: { success: false } } },
+    notes: [
+      'A failed prepare with no reason still shows a dialog (its message absent).'
+    ]
+  }),
+  launchCase('windows', 'prepare-throws', {
+    script: [],
+    rig: {
+      launcher: {
+        throws: {
+          prepareLaunch: 'prepareLaunch: the reply was not a prepare result'
+        }
+      }
+    },
+    notes: [
+      'A throw out of launch(): the funnel logs `An exception occurred when launching the game:` and answers false.'
+    ]
+  }),
+  launchCase('windows', 'runner-throws', {
+    rig: { runnerThrows: 'spawn legendary EACCES' },
+    notes: [
+      'The runner call rejecting is the funnel exception path, after the playing status.'
+    ]
+  }),
+
+  // --- what a failed `legendary launch` says -------------------------------------------------------
+  launchCase('windows', 'sign-in-credentials-failure', {
+    script: [failing('launch-sign-in-credentials', FAILURE.credentials)]
+  }),
+  launchCase('windows', 'sign-in-network-failure', {
+    script: [failing('launch-sign-in-network', FAILURE.network)]
+  }),
+  launchCase('windows', 'sign-in-login-failed', {
+    script: [failing('launch-sign-in-login-failed', FAILURE.login)]
+  }),
+  launchCase('windows', 'error-without-sign-in-marker', {
+    script: [failing('launch-error-plain', FAILURE.other)],
+    notes: [
+      'A failed run that is not a sign-in failure: `launched: false` and no dialog, no writer line.'
+    ]
+  }),
+  launchCase('windows', 'sign-in-marker-without-error', {
+    script: [failing('launch-marker-exit-0', FAILURE.credentials, EXIT_OK)],
+    notes: [
+      'The marker in the output of a run that ended cleanly is not a failure.'
+    ]
+  }),
+  launchCase('windows', 'sign-in-marker-but-aborted', {
+    script: [
+      launchStep(
+        invented(
+          'launch-marker-then-abort',
+          EXIT_1,
+          ['stderr', FAILURE.credentials],
+          ['stderr', '[Core] INFO: still going 1\n'],
+          ['stderr', '[Core] INFO: still going 2\n'],
+          ['stderr', '[Core] INFO: still going 3\n'],
+          ['stderr', '[Core] INFO: still going 4\n']
+        )
+      )
+    ],
+    run: abortWhileRunning,
+    notes: [
+      'An abort ends the run with `abort` and no error: nothing is classified, and the launch answers true.'
+    ]
+  }),
+  launchCase('windows', 'output-past-cap-sign-in-in-head', {
+    script: [
+      launchStep(
+        invented(
+          'launch-cap-marker-in-head',
+          EXIT_1,
+          ['stderr', FAILURE.credentials],
+          ...fillers(9)
+        )
+      )
+    ],
+    notes: [
+      'More than 16,000 characters of output; the capture keeps the head, so a marker in it is classified.'
+    ]
+  }),
+  launchCase('windows', 'output-past-cap-marker-after-cap', {
+    script: [
+      launchStep(
+        invented('launch-cap-marker-after-cap', EXIT_1, ...fillers(8), [
+          'stderr',
+          FAILURE.credentials
+        ])
+      )
+    ],
+    notes: [
+      'The capture is the head, 16,000 characters: a sign-in failure printed after them is not seen (no dialog).'
+    ]
+  }),
+  launchCase('windows', 'output-past-cap-marker-cut-by-cap', {
+    script: [
+      launchStep(
+        invented('launch-cap-marker-cut', EXIT_1, ...fillers(7), filler(1990), [
+          'stderr',
+          `${MARKER}\n`
+        ])
+      )
+    ],
+    notes: [
+      'The marker starts 10 characters before the cap: its head is kept and the match fails.'
+    ]
   })
 ]
 
-const CASES: readonly LaunchCase[] = LAUNCH_CASES
+/** `launch_facts` and `game_title`, the funnel's other legendary ops. */
+const OP_CASES: readonly LaunchCase[] = [
+  factsCase('windows', 'installed-native', {
+    rig: {
+      settings: {
+        minimizeOnLaunch: true,
+        noTrayIcon: false,
+        disableLogs: true,
+        disablePlaytimeSync: false
+      },
+      cliNoGui: true
+    },
+    notes: [
+      'The global flags are narrowed to booleans; `cliNoGui` is the process flag.'
+    ]
+  }),
+  factsCase('mac', 'installed-mac-native', { seed: 'mac' }),
+  factsCase('mac', 'windows-install-is-not-native'),
+  factsCase('linux', 'installed', { settings: withWine() }),
+  factsCase('linux', 'not-installed', { seed: 'not-installed' }),
+  factsCase('linux', 'unknown-app', { seed: 'other-game' }),
+  titleCase('linux', 'installed'),
+  titleCase('linux', 'not-installed', { seed: 'not-installed' }),
+  titleCase('linux', 'unknown-app', {
+    seed: 'other-game',
+    notes: [
+      'An unknown app has no title: the dialog title falls back to the app name.'
+    ]
+  })
+]
+
+const CASES: readonly LaunchCase[] = [...LAUNCH_CASES, ...OP_CASES]
 
 // ---------------------------------------------------------------------------------------------
 // Runner
@@ -268,15 +803,16 @@ const abortCallsOf = (lr: LaunchRig): string[] => [
   ...(lr.rig.runner?.aborts.calledIds ?? [])
 ]
 
-const runLaunchCase = async (c: LaunchCase): Promise<void> => {
+const runCase = async (c: LaunchCase): Promise<void> => {
   const seedDir = writeOrCheckSeed(SLICE, c.seed, SEEDS[c.seed] ?? {})
+  const script = c.script ?? defaultScript(c.op)
   let gameSettings: Json = {}
   await createLaunchRig(
     {
       ...c.rig,
       platform: c.platform,
       seedDir,
-      script: c.script ?? [launchStep()],
+      script,
       gameSettings: (rig) => {
         const settings = c.settings?.(rig) ?? {}
         gameSettings = rig.profile.normaliseValue(settings) as Json
@@ -284,19 +820,30 @@ const runLaunchCase = async (c: LaunchCase): Promise<void> => {
       }
     },
     async (lr) => {
-      const outcome = await (c.run
-        ? c.run(lr)
-        : lr.launch({ appName: APP, ...c.input }))
+      const call = async (): Promise<Outcome> => {
+        switch (c.op) {
+          case 'launch':
+            return lr.launch({ appName: APP, ...c.input })
+          case 'facts':
+            return lr.facts(APP)
+          case 'title':
+            return lr.title(APP)
+          case 'setup':
+            return lr.setup(APP)
+        }
+      }
+      const outcome = await (c.run ? c.run(lr) : call())
       lr.rig.runner?.expectAllConsumed()
       const after = c.after?.(lr)
       writeOrCompareGolden(SLICE, c.id, {
         case: c.id,
-        op: 'launch',
+        op: c.op,
         seed: c.seed,
         platform: c.platform,
         input: {
           call: { appName: APP, ...c.input },
           gameSettings,
+          globalSettings: c.rig?.settings ?? null,
           globalLanguage: c.rig?.globalLanguage ?? null,
           launcher: c.rig?.launcher ?? {},
           fakeEpicExe: c.rig?.fakeEpicExe ?? false,
@@ -307,10 +854,10 @@ const runLaunchCase = async (c: LaunchCase): Promise<void> => {
           cliNoGui: c.rig?.cliNoGui ?? false,
           processEnv: c.rig?.processEnv ?? {},
           runnerThrows: c.rig?.runnerThrows ?? null,
-          runnerScript: (c.script ?? [launchStep()]).map(describeStep)
+          runnerScript: script.map(describeStep)
         },
         meta: { notes: c.notes ?? [] },
-        ...outcome,
+        ...lr.rig.profile.normaliseValue(outcome),
         ...lr.record({
           abortCalls: abortCallsOf(lr),
           ...(after ? { after } : {})
@@ -322,7 +869,7 @@ const runLaunchCase = async (c: LaunchCase): Promise<void> => {
 
 describe('legendary launch oracle', () => {
   it.each(CASES.map((c) => [c.id, c] as const))('%s', async (_id, c) => {
-    await runLaunchCase(c)
+    await runCase(c)
   })
 
   it('has the vacuous-pass guards', () => {
@@ -342,7 +889,7 @@ describe('legendary launch oracle', () => {
   it('every transcript a case scripts is committed and says whether it is real', () => {
     const names = new Set<string>()
     for (const c of CASES) {
-      for (const step of c.script ?? [launchStep()]) {
+      for (const step of c.script ?? defaultScript(c.op)) {
         if (typeof step.transcript === 'string') names.add(step.transcript)
       }
     }

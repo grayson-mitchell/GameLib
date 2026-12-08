@@ -1,0 +1,86 @@
+{
+  "case": "facts--mac--installed-mac-native",
+  "op": "facts",
+  "seed": "mac",
+  "platform": "mac",
+  "input": {
+    "call": {
+      "appName": "OracleLaunch"
+    },
+    "gameSettings": {},
+    "globalSettings": null,
+    "globalLanguage": null,
+    "launcher": {},
+    "fakeEpicExe": false,
+    "umuInstalled": false,
+    "knownFix": null,
+    "umuId": null,
+    "engineOverlay": null,
+    "cliNoGui": false,
+    "processEnv": {},
+    "runnerThrows": null,
+    "runnerScript": []
+  },
+  "meta": {
+    "notes": []
+  },
+  "answer": {
+    "gameInfo": {
+      "app_name": "OracleLaunch",
+      "art_cover": "fallback",
+      "art_square": "fallback",
+      "cloud_save_enabled": false,
+      "developer": "Oracle Studio",
+      "extra": {
+        "about": {
+          "description": "Oracle Launch is a made-up catalog entry.",
+          "shortDescription": ""
+        },
+        "reqs": [],
+        "storeUrl": "https://www.epicgames.com/store/product/oracle-launch"
+      },
+      "folder_name": "OracleLaunch",
+      "install": {
+        "executable": "OracleLaunch.app",
+        "install_path": "/Applications/Oracle Games/Oracle Launch",
+        "install_size": "117.74 MiB",
+        "is_dlc": false,
+        "version": "1.0.0",
+        "platform": "Mac"
+      },
+      "is_installed": true,
+      "namespace": "oracle-namespace",
+      "is_mac_native": true,
+      "save_folder": "",
+      "save_path": null,
+      "title": "Oracle Launch",
+      "canRunOffline": false,
+      "isEAManaged": false,
+      "isUbisoftManaged": false,
+      "is_linux_native": false,
+      "runner": "legendary",
+      "store_url": "https://www.epicgames.com/store/product/oracle-launch"
+    },
+    "settings": {},
+    "isNative": true,
+    "global": {
+      "minimizeOnLaunch": false,
+      "noTrayIcon": false,
+      "disableLogs": false,
+      "disablePlaytimeSync": false
+    },
+    "cliNoGui": false
+  },
+  "launcherCalls": [],
+  "wineCommands": [],
+  "runnerCalls": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "logs": [],
+  "writerLines": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "bus": [],
+  "timeline": [],
+  "abortCalls": []
+}

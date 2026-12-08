@@ -1,0 +1,198 @@
+{
+  "case": "launch--windows--game-not-in-library",
+  "op": "launch",
+  "seed": "other-game",
+  "platform": "windows",
+  "input": {
+    "call": {
+      "appName": "OracleLaunch"
+    },
+    "gameSettings": {},
+    "globalSettings": null,
+    "globalLanguage": null,
+    "launcher": {},
+    "fakeEpicExe": false,
+    "umuInstalled": false,
+    "knownFix": null,
+    "umuId": null,
+    "engineOverlay": null,
+    "cliNoGui": false,
+    "processEnv": {},
+    "runnerThrows": null,
+    "runnerScript": [
+      {
+        "transcript": "launch-dry-run-installed"
+      }
+    ]
+  },
+  "meta": {
+    "notes": [
+      "An unknown app gets the empty game info (and a logged error) and the launch goes on with it."
+    ]
+  },
+  "answer": {
+    "launched": true,
+    "rotated": false
+  },
+  "launcherCalls": [
+    {
+      "step": "prepareLaunch",
+      "args": {
+        "gameSettings": {},
+        "logWriter": {
+          "kind": "game",
+          "appName": "OracleLaunch",
+          "runner": "legendary",
+          "type": "launch"
+        },
+        "gameInfo": {
+          "app_name": "",
+          "runner": "legendary",
+          "art_cover": "",
+          "art_square": "",
+          "install": {},
+          "is_installed": false,
+          "title": "",
+          "canRunOffline": false
+        }
+      }
+    },
+    {
+      "step": "setupWrapperEnvVars",
+      "args": {
+        "wrapperEnv": {
+          "appName": "OracleLaunch",
+          "appRunner": "legendary"
+        }
+      }
+    },
+    {
+      "step": "setupEnvVars",
+      "args": {
+        "gameSettings": {}
+      }
+    },
+    {
+      "step": "getKnownFixesEnvVariables",
+      "args": {
+        "appName": "OracleLaunch",
+        "runner": "legendary"
+      }
+    },
+    {
+      "step": "setupWrappers",
+      "args": {
+        "gameSettings": {}
+      }
+    }
+  ],
+  "wineCommands": [],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "launch",
+        "OracleLaunch"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "OracleLaunch",
+      "logMessagePrefix": "Launching ",
+      "logWriters": [],
+      "observes": true,
+      "wrappers": [],
+      "spawnClass": "game"
+    }
+  ],
+  "statusUpdates": [
+    {
+      "appName": "OracleLaunch",
+      "runner": "legendary",
+      "status": "playing"
+    }
+  ],
+  "dialogs": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "Requested game OracleLaunch was not found in library"
+    },
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Could not get game info for OracleLaunch, returning empty object. Something is probably gonna go wrong soon"
+    },
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "Requested game OracleLaunch was not found in library"
+    },
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Could not get game info for OracleLaunch, returning empty object. Something is probably gonna go wrong soon"
+    },
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "Requested game OracleLaunch was not found in library"
+    },
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Could not get game info for OracleLaunch, returning empty object. Something is probably gonna go wrong soon"
+    }
+  ],
+  "writerLines": [],
+  "rustInvocations": [
+    [
+      "engine_launch_settings_get",
+      [
+        {
+          "key": "legendary:OracleLaunch",
+          "stored": {}
+        }
+      ]
+    ],
+    [
+      "knownfix_launch_overrides",
+      [
+        {
+          "appName": "OracleLaunch",
+          "runner": "legendary"
+        }
+      ]
+    ]
+  ],
+  "storeWrites": [],
+  "bus": [
+    {
+      "channel": "gameStatusUpdate",
+      "payload": {
+        "appName": "OracleLaunch",
+        "runner": "legendary",
+        "status": "playing"
+      }
+    }
+  ],
+  "timeline": [
+    "rust engine_launch_settings_get",
+    "launcher.prepareLaunch",
+    "launcher.setupWrapperEnvVars",
+    "launcher.setupEnvVars",
+    "launcher.getKnownFixesEnvVariables",
+    "launcher.setupWrappers",
+    "rust knownfix_launch_overrides",
+    "frontend gameStatusUpdate playing",
+    "runner launch OracleLaunch",
+    "flushLogForwarder"
+  ],
+  "abortCalls": []
+}
