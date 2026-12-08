@@ -5,8 +5,6 @@
 import { lstatSync, readFileSync, readlinkSync } from 'fs'
 import { join } from 'path'
 import { createFakeHomeProfile } from 'backend/testUtils/fakeHomeProfile'
-import { readManagedSteamApiImports } from 'backend/storeManagers/steam/bridge/managedImports'
-import { bufferReader } from 'backend/storeManagers/steam/bridge/__tests__/fixtures/managedPe'
 import { buildTree } from '../treeSpec'
 
 describe('steam bridge oracle tree spec', () => {
@@ -49,10 +47,11 @@ describe('steam bridge oracle tree spec', () => {
       'steam_api64.dll'
     )
     const bytes = readFileSync(join(game, 'm.dll'))
-    expect(
-      readManagedSteamApiImports(bufferReader(bytes)).steamApiImports
-        .steam_api64
-    ).toEqual(['SteamAPI_Init'])
+    // The reader that parsed this is Rust's now (`gamelib-scan`); the tree builder is pinned by the bytes it writes:
+    // an MZ image whose #Strings heap carries the module reference and the imported name, NUL-terminated.
+    expect(bytes.subarray(0, 2).toString('latin1')).toBe('MZ')
+    expect(bytes.toString('latin1')).toContain('steam_api64\0')
+    expect(bytes.toString('latin1')).toContain('SteamAPI_Init\0')
     expect(bytes.toString('latin1')).toContain(
       Buffer.from('SteamUser023', 'utf16le').toString('latin1')
     )

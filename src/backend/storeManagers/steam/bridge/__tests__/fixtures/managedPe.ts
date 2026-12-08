@@ -1,5 +1,5 @@
 /**
- * Phase 53-02: synthetic CLI-assembly builder for managedImports tests. Builds
+ * Phase 53-02: synthetic CLI-assembly builder for the bridge oracle fixture trees. Builds
  * a minimal PE32 with one `.text` section holding a CLR header and an
  * ECMA-335 metadata root with a `#~` stream (MethodDef, ModuleRef, ImplMap
  * tables only) and a `#Strings` heap. No game binaries are used or checked in.
@@ -183,12 +183,4 @@ export function buildManagedPe(opts: ManagedPeOptions = {}): Buffer {
   buf.writeUInt32LE(SECTION_RAW, sec + 20)
   section.copy(buf, SECTION_RAW)
   return buf
-}
-
-/** A ranged reader over a buffer: null when the range runs past EOF. */
-export function bufferReader(buf: Buffer) {
-  return (offset: number, length: number): Uint8Array | null =>
-    offset < 0 || offset + length > buf.length
-      ? null
-      : buf.subarray(offset, offset + length)
 }
