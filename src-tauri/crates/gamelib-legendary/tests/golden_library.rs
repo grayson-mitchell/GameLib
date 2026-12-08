@@ -15,6 +15,9 @@
 //! `golden/library/deltas.json` names the one difference (Prohibition 1): where the TS logged, or threw, a
 //! JavaScript error object, Rust logs the same prefix and a fixed failure category, and answers a fixed error.
 //!
+//! 91.1-19 fixes the forced reload (`force-reload-keeps-the-old-entry-and-merges-stale-install-fields`): the three cases that
+//! recorded the old entry, or the stale install field, replay with the entry dropped and the file's field.
+//!
 //! 91.1-19 fixes the metadata reader (`load-file-throws-on-metadata-missing-keys`): the four cases that recorded a title with a
 //! missing key throwing replay with the title skipped and logged.
 //!
@@ -85,6 +88,30 @@ const SKIPPED_METADATA_CASES: [&str; 4] = [
     "library--loadfile--metadata-key-missing-throws",
     "library--loadfile--release-info-missing-throws",
 ];
+
+/// The cases whose forced reload found the file gone, or the title now skipped: the TS answered the entry from before the reload
+/// and kept it, the Rust drops it, so the second call answers nothing and the library is empty afterwards
+/// (`force-reload-keeps-the-old-entry-and-merges-stale-install-fields`).
+const DROPPED_ON_RELOAD_CASES: [&str; 2] = [
+    "library--getgameinfo--force-reload-of-unreadable-file-keeps-old-entry",
+    "library--getgameinfo--force-reload-of-skipped-title-keeps-old-entry",
+];
+/// The case whose forced reload followed a change of `installed.json`: the TS answered the stale `save_path` of its in-memory map,
+/// the Rust reads the file again and answers the new one.
+const STALE_SAVE_PATH_CASE: &str = "library--staleness--save-path-stale-until-refresh-installed";
+const STALE_SAVE_PATH_OLD: &str = "/qop/OLD-stale-save-path";
+const STALE_SAVE_PATH_NEW: &str = "/qop/NEW-fresh-save-path";
+
+/// What the fixed forced reload answers at call `index` of a case, where it differs from what the TS recorded (`None`: as recorded).
+fn force_reload_answer(id: &str, index: usize) -> Option<Option<Value>> {
+    if DROPPED_ON_RELOAD_CASES.contains(&id) && index == 1 {
+        return Some(None);
+    }
+    if id == STALE_SAVE_PATH_CASE && index == 0 {
+        return Some(Some(json!(STALE_SAVE_PATH_NEW)));
+    }
+    None
+}
 
 // ---------------------------------------------------------------------------------------------------------
 // The rig: a context over a copy of a seed, a recording log sink
@@ -849,7 +876,8 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
                 check(want_threw.is_none(), || {
                     format!("{label}: the TS threw, Rust answered")
                 })?;
-                let want = want_result.map(Json::to_value);
+                let want = force_reload_answer(id, index)
+                    .unwrap_or_else(|| want_result.map(Json::to_value));
                 check(got == want, || {
                     format!("{label} (call {index}): result {got:?}, golden {want:?}")
                 })?;
@@ -902,6 +930,13 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
 
     // The state, ordered: keys and number text count.
     let want_state = top.get("state").ok_or("no state")?;
+    // The dropped entry is not in the library.
+    let want_state = if DROPPED_ON_RELOAD_CASES.contains(&id) {
+        planted(want_state, &["library"], Json::Arr(Vec::new()))
+    } else {
+        want_state.clone()
+    };
+    let want_state = &want_state;
     let got_state = state_snapshot(&rig.ctx);
     check(&got_state == want_state, || {
         format!(
@@ -1863,6 +1898,40 @@ fn the_skipped_metadata_cases_differ_from_what_the_ts_recorded() {
     }
 }
 
+/// `force-reload-keeps-the-old-entry-and-merges-stale-install-fields` is a real difference only while the TS golden recorded the old
+/// entry and the stale field: the replay expects other answers, and the golden holds the recorded ones.
+#[test]
+fn the_force_reload_cases_differ_from_what_the_ts_recorded() {
+    for id in DROPPED_ON_RELOAD_CASES {
+        let golden = golden_of(id);
+        let calls = golden.get("calls").and_then(Json::as_array).unwrap();
+        assert_eq!(
+            calls[1].get("result").and_then(Json::as_str),
+            Some("Oracle Normal"),
+            "{id}: the TS answered the entry from before the reload"
+        );
+        let library = golden
+            .get("state")
+            .and_then(|state| state.get("library"))
+            .and_then(Json::as_array)
+            .unwrap();
+        assert_eq!(library.len(), 1, "{id}: the TS kept the entry");
+        replay_case(id, &golden).unwrap_or_else(|e| panic!("{e}"));
+    }
+    let golden = golden_of(STALE_SAVE_PATH_CASE);
+    let calls = golden.get("calls").and_then(Json::as_array).unwrap();
+    assert_eq!(
+        calls[0].get("result").and_then(Json::as_str),
+        Some(STALE_SAVE_PATH_OLD),
+        "the TS answered the stale save path of its in-memory map"
+    );
+    assert_eq!(
+        calls[2].get("result").and_then(Json::as_str),
+        Some(STALE_SAVE_PATH_NEW)
+    );
+    replay_case(STALE_SAVE_PATH_CASE, &golden).unwrap_or_else(|e| panic!("{e}"));
+}
+
 /// `deltas.json` names exactly the known differences (the log fixed-text rule, and the watcher that Rust arms at
 /// boot even when `installed.json` is absent), and the replay's two rules for the first hold on their own.
 #[test]
@@ -1875,6 +1944,7 @@ fn deltas_names_exactly_the_known_differences() {
     assert_eq!(
         keys,
         [
+            "force-reload-keeps-the-old-entry-and-merges-stale-install-fields",
             "legendary-log-fixed-text",
             "load-file-throws-on-metadata-missing-keys",
             "third-party-add-duplicates-and-overwrites-a-corrupt-list",
@@ -1914,6 +1984,14 @@ fn deltas_names_exactly_the_known_differences() {
         corrupt.contains("tests/watcher.rs"),
         "the corrupt-file delta names the test that pins it"
     );
+    let reloading = delta("force-reload-keeps-the-old-entry-and-merges-stale-install-fields");
+    for case in DROPPED_ON_RELOAD_CASES
+        .iter()
+        .chain(std::iter::once(&STALE_SAVE_PATH_CASE))
+    {
+        let name = case.strip_prefix("library--").unwrap();
+        assert!(reloading.contains(name), "the delta does not name {name}");
+    }
     let skipping = delta("load-file-throws-on-metadata-missing-keys");
     for case in SKIPPED_METADATA_CASES {
         let name = case.strip_prefix("library--loadfile--").unwrap();
@@ -2032,6 +2110,58 @@ fn a_refresh_skips_the_titles_with_missing_keys_and_loads_the_rest() {
     }
     // The title `loadAll` used to throw at no longer ends the sweep with the bare shape line.
     assert!(!errors.iter().any(|line| line == "unexpected-shape"));
+}
+
+/// 91.1-19, `force-reload-keeps-the-old-entry-and-merges-stale-install-fields`: the entry a forced reload drops is dropped from
+/// the mirror too (the snapshot the renderer's mirror pulls), and an `installed.json` that cannot be read at the reload leaves
+/// the installed set as it was, where a plain refresh would empty it.
+#[test]
+fn a_forced_reload_drops_the_entry_from_the_mirror_and_keeps_the_installed_set_when_the_file_is_unreadable(
+) {
+    let rig = rig("normal-game");
+    op(&rig, "legendary_library_init", &[]).unwrap();
+    let info = |force: bool| {
+        op(
+            &rig,
+            "legendary_game_info",
+            &[json!({ "appName": "OracleNormal", "forceReload": force })],
+        )
+        .unwrap()
+    };
+    assert_eq!(info(false)["title"], "Oracle Normal");
+    let games_of = |snapshot: Value| snapshot["games"].as_array().unwrap().len();
+    assert_eq!(
+        games_of(op(&rig, "legendary_library_snapshot", &[]).unwrap()),
+        1
+    );
+
+    // An installed.json that cannot be read: the reload still answers, and the installed set is not emptied.
+    std::fs::write(&rig.ctx.paths.installed_json, "{ not json").unwrap();
+    assert_eq!(info(true)["title"], "Oracle Normal");
+    assert_eq!(rig.ctx.library().installed_games.len(), 1);
+    let kept = "Corrupted installed.json file, keeping the installed games already loaded unexpected-shape";
+    let logged = |text: &str| {
+        rig.recorder
+            .lines
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(level, _, line)| *level == Level::Error && line == text)
+    };
+    assert!(
+        logged(kept) || logged(&kept.replace("unexpected-shape", "invalid-json")),
+        "{:?}",
+        rig.recorder.lines.lock().unwrap()
+    );
+
+    // The file is gone: the entry goes from the library and from the mirror.
+    std::fs::remove_file(rig.ctx.paths.metadata_dir.join("OracleNormal.json")).unwrap();
+    assert_eq!(info(true), Value::Null);
+    assert!(rig.ctx.library().library.is_empty());
+    assert_eq!(
+        games_of(op(&rig, "legendary_library_snapshot", &[]).unwrap()),
+        0
+    );
 }
 
 /// The names of `metadata/` come in byte order whatever order the files were made in (Node's `readdirSync`).

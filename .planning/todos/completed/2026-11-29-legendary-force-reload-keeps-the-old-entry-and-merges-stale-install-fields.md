@@ -11,6 +11,8 @@ files:
 severity: minor
 platform: any
 ready: code
+status: "RESOLVED 2026-12-09 by 91.1-19: `library::game_info` with `forceReload` reads `installed.json` again first (an unreadable one leaves the installed set as it was) and drops the entry when the file is gone, unreadable or now skipped, so the call answers nothing and the mirror loses the entry. Named delta: `force-reload-keeps-the-old-entry-and-merges-stale-install-fields` in golden/library/deltas.json. `installState(app, false)` for a never-loaded title is unchanged (it still fails, as recorded)."
+resolves_phase: "91.1"
 ---
 
 ## Problem

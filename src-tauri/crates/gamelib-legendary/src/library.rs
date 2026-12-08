@@ -7,11 +7,13 @@
 //! writes no store: it reads the Mac arch verdicts and the cached install info through the one store owner
 //! (`gamelib_store::host::StoreHost`, through the engine context), as a reader.
 //!
+//! Fixed (91.1-19, `golden/library/deltas.json` `force-reload-keeps-the-old-entry-and-merges-stale-install-fields`): a forced
+//! reload of a title whose file is gone, unreadable or now skipped drops the entry (the TS kept the OLD one,
+//! `library--getgameinfo--force-reload-of-unreadable-file-keeps-old-entry`, `...of-skipped-title-keeps-old-entry`), and a
+//! forced reload reads `installed.json` again (the TS merged the install fields from its in-memory map, so a changed
+//! `save_path` was stale until `refresh_installed` ran, `library--staleness--save-path-stale-until-refresh-installed`).
+//!
 //! Quirks copied as recorded (D-15, filed as todos; case ids of golden/library in brackets):
-//! - a forced reload of a title whose file is unreadable, or is now skipped, keeps the OLD entry
-//!   (`library--getgameinfo--force-reload-of-unreadable-file-keeps-old-entry`, `...of-skipped-title-keeps-old-entry`);
-//! - a reload merges the install fields from the in-memory `installed_games`, so a changed `save_path` is stale
-//!   until `refresh_installed` runs (`library--staleness--save-path-stale-until-refresh-installed`);
 //! - a file named `.json` in the metadata folder adds the empty app name, and `dotted.app.name.json` adds
 //!   `dotted.app.name` (`library--loadgamesinaccount--filenames`).
 
@@ -372,23 +374,37 @@ fn load_file_into(
 
 /// `getGameInfo(appName, forceReload)`: `Ok(None)` when the title is not in the account (with the warning) or
 /// has no loaded entry (a skipped or unreadable file). It loads the file on a miss, or when forced.
+///
+/// A forced reload (91.1-19, `golden/library/deltas.json` `force-reload-keeps-the-old-entry-and-merges-stale-install-fields`)
+/// first reads `installed.json` again, so the install fields of the entry are the file's and not a stale map's, and drops
+/// the entry when its file is gone, unreadable or now skipped (Unreal Engine content, a mod, a mobile-only title), where
+/// the TS answered the entry from before the reload. An `installed.json` that cannot be read leaves the installed set as it was.
 pub fn game_info(
     ctx: &LegendaryCtx,
     app_name: &str,
     force_reload: bool,
 ) -> Result<Option<Json>, Thrown> {
-    let mut state = ctx.library();
-    if !state.all_games.contains(app_name) {
+    if !ctx.library().all_games.contains(app_name) {
         ctx.log(
             Level::Warning,
             &format!("Requested game {app_name} was not found in library"),
         );
         return Ok(None);
     }
+    if force_reload {
+        refresh_installed_keeping_on_failure(ctx);
+    }
+    let mut state = ctx.library();
     // We have the game, but info wasn't loaded yet.
     if !state.library.contains_key(app_name) || force_reload {
         let mut change = Change::default();
         let loaded = load_file_into(ctx, &mut state, &mut change, app_name);
+        if force_reload
+            && matches!(loaded, Ok(false))
+            && state.library.shift_remove(app_name).is_some()
+        {
+            change.removed_games.push(app_name.to_string());
+        }
         mirror::commit(ctx, &mut state, change);
         loaded?;
     }
