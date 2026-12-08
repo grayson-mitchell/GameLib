@@ -133,8 +133,9 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // (`nativeChannels.json`, slice `logger`) and the module registered nothing, so it was deleted
   // (84-05 had already moved its other five channels: send 3 -> 0, invoke 3 -> 2).
   'oauthLoginFlowRegistration.ts': { invoke: 1, send: 0 },
-  // Phase 91.1 Plan 20 (D-22): invoke 10 -> 9 -- `isLoggedIn` is a native `legendary` channel.
-  'runnerAuthFlowRegistration.ts': { invoke: 9, send: 1 },
+  // Phase 91.1 Plan 20 (D-22): invoke 10 -> 7 -- `isLoggedIn`, `getUserInfo` and `getEpicGamesStatus` are native `legendary`
+  // channels.
+  'runnerAuthFlowRegistration.ts': { invoke: 7, send: 1 },
   // Phase 34.6 Plan 10 (2026-08-24): invoke 11 -> 14 -- getAchievements/getDefaultSavePath/
   // getPlaytimeFromRunner ported byte-equivalently from main.ts (D-14); send count unchanged.
   // Phase 87 Plan 17 (D-14): invoke 14 -> 13 -- `isRuntimeInstalled` is a native `wine` channel.

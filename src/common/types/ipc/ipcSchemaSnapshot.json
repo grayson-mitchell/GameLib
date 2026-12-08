@@ -1210,13 +1210,9 @@
     {
       "channel": "getEpicGamesStatus",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "boolean"
     },
     {
       "channel": "getExtraInfo",
@@ -1922,13 +1918,9 @@
     {
       "channel": "getUserInfo",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "UserInfo | null"
     },
     {
       "channel": "getWebviewPreloadPath",

@@ -23,8 +23,6 @@ export const runnerAuthSyncArgs = {
 }
 
 export const runnerAuthAsyncArgs = {
-  getEpicGamesStatus: noArgs,
-  getUserInfo: noArgs,
   getAmazonUserInfo: noArgs,
   login: z.tuple([nonEmptyString(4096)]),
   authGOG: z.tuple([nonEmptyString(4096)]),
@@ -35,8 +33,6 @@ export const runnerAuthAsyncArgs = {
 }
 
 interface RunnerAuthAsyncReturns {
-  getEpicGamesStatus: Promise<boolean>
-  getUserInfo: Promise<UserInfo | undefined>
   getAmazonUserInfo: Promise<NileUserData | undefined>
   login: Promise<{
     status: 'done' | 'failed'

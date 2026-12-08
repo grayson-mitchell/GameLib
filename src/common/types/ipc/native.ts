@@ -12,6 +12,7 @@ import type {
   KnowFixesInfo,
   Runner,
   RuntimeName,
+  UserInfo,
   UploadedLogData,
   WikiInfo,
   WineInstallation,
@@ -314,8 +315,13 @@ export interface NativeAsync {
   humbleReconnect: () => Promise<HumbleLoginOutcome>
   humbleRevealKey: (identity: HumbleKeyIdentity) => Promise<RevealOutcome>
   // Phase 91.1 (91.1-20, D-22): Epic's sign-in state, answered by the Rust `legendary` slice over the installed
-  // `LegendaryCtx`. `isLoggedIn` is whether legendary's `user.json` exists. Each takes no argument.
+  // `LegendaryCtx`. `isLoggedIn` is whether legendary's `user.json` exists. `getUserInfo` is the signed-in account
+  // (`{ account_id, displayName, user }`, the stored `userInfo` kept in step with `user.json`), or `null` signed out (the
+  // TypeScript's `undefined`, as `humbleGetUserInfo`). `getEpicGamesStatus` is whether Epic is offline: only a
+  // `major_outage` on the status page, an unreachable page or an offline app says so (D-27). Each takes no argument.
   isLoggedIn: () => Promise<boolean>
+  getUserInfo: () => Promise<UserInfo | null>
+  getEpicGamesStatus: () => Promise<boolean>
   // Phase 90 (90-15, SC1, D-06): the Steam QR sign-in the login window drives, answered by the Rust `steamsvc`
   // slice over the installed `gamelib-steamsvc` services (`SignIn::start_qr` and `poll_qr`). Neither takes an
   // argument. A start is `done` with the challenge to draw, or `error`; a poll is `waiting` (with `challengeUrl`

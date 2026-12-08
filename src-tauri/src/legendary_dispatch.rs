@@ -375,7 +375,7 @@ pub(crate) fn rpc_legendary_logout(args: &[Value]) -> Result<Value, String> {
 /// passwd entry of the effective user (libuv's `uv_os_get_passwd` does the same), falling back to `USER` and `LOGNAME`; on Windows
 /// `USERNAME`. Empty when none can be found: the account is still stored, only its `user` field is empty. Read once per login,
 /// never logged.
-fn os_user_name() -> String {
+pub(crate) fn os_user_name() -> String {
     #[cfg(unix)]
     {
         if let Some(name) = passwd_user_name() {
@@ -573,7 +573,7 @@ pub(crate) mod tests {
     const APP: &str = "a65a0afe57db4cd1ae1d3f38e5c536a2";
 
     /// A launch context over a fake home, built as the 91-14 replay builds its own (a Mac host, online).
-    fn launch_over(root: &Path) -> Arc<LaunchCtx> {
+    pub(crate) fn launch_over(root: &Path) -> Arc<LaunchCtx> {
         launch_over_with(root, None)
     }
 

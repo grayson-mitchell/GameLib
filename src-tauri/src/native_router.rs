@@ -739,6 +739,15 @@ impl NativeRouter {
         // Phase 91.1 (91.1-20, D-22): Epic's signed-in check, run by the `legendary` slice over the installed
         // `LegendaryCtx` (`user.json` exists). The sidecar no longer registers `isLoggedIn` (one owner, D-12).
         invoke.insert("isLoggedIn", legendary_native::is_logged_in);
+        // Phase 91.1 (91.1-20, D-22): the signed-in Epic account and the Epic service status, the same slice. The
+        // account is `LegendaryUser.getUserInfo` (it keeps the stored `userInfo` in step with `user.json`); the
+        // status is `isEpicServiceOffline` through the crate's status seam (only `major_outage` counts, D-27). The
+        // sidecar no longer registers either (one owner, D-12).
+        invoke.insert("getUserInfo", legendary_native::get_user_info);
+        invoke.insert(
+            "getEpicGamesStatus",
+            legendary_native::get_epic_games_status,
+        );
         // Phase 90 (90-15, SC1, D-06): the QR sign-in the renderer's login window drives, run by the `steamsvc`
         // slice over the installed services. The sidecar no longer registers either (one owner, D-06).
         invoke.insert("steamStartQR", steamsvc_dispatch::steam_start_qr);

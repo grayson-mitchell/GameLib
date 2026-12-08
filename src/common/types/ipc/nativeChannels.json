@@ -3114,6 +3114,22 @@
       "returns": "boolean",
       "valid": [[]],
       "invalid": [[1], ["x"]]
+    },
+    "getUserInfo": {
+      "kind": "invoke",
+      "slice": "legendary",
+      "args": [],
+      "returns": "UserInfo | null",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "getEpicGamesStatus": {
+      "kind": "invoke",
+      "slice": "legendary",
+      "args": [],
+      "returns": "boolean",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
     }
   }
 }

@@ -1,7 +1,7 @@
 /**
  * Bidirectional registration-kind proof for the sidecar's curated Epic/GOG/Amazon
  * auth/sign-out channels (Phase 34.5 Plan 06 — Task 3, extended by Plan 10 — Task 2,
- * REQ-34.5-04; 11 then, 10 since Phase 91.1 Plan 20 moved `isLoggedIn` to the Rust `legendary` slice).
+ * REQ-34.5-04; 11 then, 8 since Phase 91.1 Plan 20 moved `isLoggedIn`, `getUserInfo` and `getEpicGamesStatus` to the Rust `legendary` slice).
  *
  * Mirrors `humbleLoginFlows.test.ts`'s Describe 1 template (registration-kind cross-check,
  * both directions) plus `steamAuthFlows.test.ts`'s real-shim/disposable-homedir mock preamble —
@@ -87,12 +87,10 @@ jest.mock('backend/logger', () => ({
 // not the runners' own internal logic ──────────────────────────────────────────────────────────
 const mockLegendaryLogin = jest.fn()
 const mockLegendaryLogout = jest.fn()
-const mockLegendaryGetUserInfo = jest.fn()
 jest.mock('../../storeManagers/legendary/user', () => ({
   LegendaryUser: {
     login: (...args: unknown[]) => mockLegendaryLogin(...args),
-    logout: (...args: unknown[]) => mockLegendaryLogout(...args),
-    getUserInfo: (...args: unknown[]) => mockLegendaryGetUserInfo(...args)
+    logout: (...args: unknown[]) => mockLegendaryLogout(...args)
   }
 }))
 
@@ -126,7 +124,6 @@ import { createIpcRegistry } from '../ipcRegistry'
 import { ipcViews } from 'backend/testUtils/ipcViews'
 import { logWarning } from 'backend/logger'
 import {
-  RUST_LAUNCH_EPIC_SERVICE_OFFLINE,
   RUST_LEGENDARY_LOGIN,
   RUST_LEGENDARY_LOGOUT
 } from 'common/types/sidecarTransport'
@@ -157,10 +154,8 @@ const flowDeps = {
 registerRunnerAuthFlows(flowDeps)
 
 // ── Describe 1: Registration kind (bidirectional) ──────────────────────────────────────────────
-describe('registration kind — the 10 sidecar-owned auth channels are registered with the correct kind, both directions', () => {
+describe('registration kind — the 8 sidecar-owned auth channels are registered with the correct kind, both directions', () => {
   const HANDLE_CHANNELS = [
-    'getEpicGamesStatus',
-    'getUserInfo',
     'login',
     'logoutLegendary',
     'authGOG',
@@ -192,7 +187,11 @@ describe('registration kind — the 10 sidecar-owned auth channels are registere
 // Epic's sign-in state reads are answered natively by the shell (`legendary` slice of the native router), so the sidecar
 // registers none of them, as a handler or as a listener. The channel set lives in `nativeChannels.json`.
 describe('91.1-20: the channels the Rust legendary slice owns are not registered by the sidecar', () => {
-  const NATIVE_LEGENDARY_CHANNELS = ['isLoggedIn']
+  const NATIVE_LEGENDARY_CHANNELS = [
+    'isLoggedIn',
+    'getUserInfo',
+    'getEpicGamesStatus'
+  ]
 
   it.each(NATIVE_LEGENDARY_CHANNELS)(
     '%s has no sidecar handler and no sidecar listener',
@@ -472,21 +471,6 @@ describe('T-34.5-18 — logoutGOG never lets a synchronous GOGUser.logout() thro
     ).not.toThrow()
     expect(mockGOGLogout).toHaveBeenCalled()
     expect(logWarning).not.toHaveBeenCalled()
-  })
-})
-
-describe('88.1-16: getEpicGamesStatus is answered by Rust', () => {
-  it('sends launch_epic_service_offline with no service over the registered transport and answers its reply', async () => {
-    const request = flowDeps.requestRustInvoke as jest.Mock
-    request.mockResolvedValueOnce(true)
-    const answer = await defined(
-      handlerRegistry.get('getEpicGamesStatus'),
-      'getEpicGamesStatus handler'
-    )({})
-    expect(answer).toBe(true)
-    expect(request).toHaveBeenLastCalledWith(RUST_LAUNCH_EPIC_SERVICE_OFFLINE, [
-      undefined
-    ])
   })
 })
 

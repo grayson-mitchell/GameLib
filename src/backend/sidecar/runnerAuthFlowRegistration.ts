@@ -6,14 +6,12 @@
  * Amazon's 4 channels (`getAmazonLoginData`/`authAmazon`/`getAmazonUserInfo`/`logoutAmazon`),
  * completing the cluster at 11.
  *
- * Declared channel list (11 total at Phase 34.5; `isLoggedIn` has been a native Rust channel since Phase 91.1 Plan 20, so the
- * module registers one fewer — verified against `main.ts` by 34.5-RESEARCH.md and this
- * plan's own `<interfaces>` block):
+ * Declared channel list (11 total at Phase 34.5; `isLoggedIn`, `getUserInfo` and `getEpicGamesStatus` have been native Rust
+ * channels of the `legendary` slice since Phase 91.1 Plan 20, so the module registers three fewer — verified against `main.ts`
+ * by 34.5-RESEARCH.md and this plan's own `<interfaces>` block):
  *
- *   invoke (deps.ipc.handle, 9):
+ *   invoke (deps.ipc.handle, 7):
  *     - `login`                -> main.ts:877 -> `LegendaryUser.login(sid)`
- *     - `getUserInfo`          -> main.ts:868
- *     - `getEpicGamesStatus`   -> main.ts:772 -> `isEpicServiceOffline()`
  *     - `logoutLegendary`      -> main.ts:879 -> `LegendaryUser.logout()`
  *     - `authGOG`              -> main.ts:878 -> `GOGUser.login(code)`
  *     - `getAmazonLoginData`   -> main.ts:882 -> `NileUser.getLoginData()`
@@ -71,10 +69,8 @@ import type { Notifications } from '../host/notifications'
 import type { OnlineMonitor } from '../online_monitor'
 import type { AppInfo } from '../process/context'
 import type { IpcRegistry } from './ipcRegistry'
-import { LegendaryUser } from '../storeManagers/legendary/user'
 import { GOGUser } from '../storeManagers/gog/user'
 import { NileUser } from '../storeManagers/nile/user'
-import { isEpicServiceOffline } from '../launchrust/launchUtils'
 import { legendaryLogin, legendaryLogout } from '../legendaryrust/auth'
 import { logWarning, LogPrefix } from '../logger'
 import type { NileRegisterData } from '../../common/types/nile'
@@ -142,8 +138,7 @@ function logSendFailure(channel: string, error: unknown): void {
 }
 
 /**
- * Registers all 10 auth channels (9 invoke + 1 send): Epic's `getEpicGamesStatus`/`getUserInfo`/
- * `login`/`logoutLegendary`, GOG's `authGOG`/`logoutGOG`, and Amazon's
+ * Registers all 8 auth channels (7 invoke + 1 send): Epic's `login`/`logoutLegendary`, GOG's `authGOG`/`logoutGOG`, and Amazon's
  * `getAmazonLoginData`/`authAmazon`/`getAmazonUserInfo`/`logoutAmazon`. Called once from
  * `handlers.ts` — this module owns no side effects at import time beyond the imports above; the
  * caller decides when registration onto the handler registry happens.
@@ -167,16 +162,6 @@ export function registerRunnerAuthFlows(deps: RunnerAuthFlowDeps): void {
     nileRuntime: deps.nileRuntime,
     paths: deps.paths,
     requestRustInvoke: deps.requestRustInvoke
-  })
-
-  // Source: main.ts:772 -> `isEpicServiceOffline()`.
-  deps.ipc.handle('getEpicGamesStatus', async () => {
-    return isEpicServiceOffline(deps)
-  })
-
-  // Source: main.ts:868 -> `LegendaryUser.getUserInfo()`.
-  deps.ipc.handle('getUserInfo', async () => {
-    return LegendaryUser.getUserInfo(userDeps())
   })
 
   // Source: main.ts:877 -> `LegendaryUser.login(sid)`, which runs in Rust now (91.1-12, D-11). `sid` is an Epic authorization code — a
