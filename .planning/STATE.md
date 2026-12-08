@@ -6,10 +6,10 @@ current_phase: "90.4"
 current_phase_name: Steam redundant-work and consistency tidy-up
 status: verifying
 stopped_at: Phase 90.1 complete (gap closure 90.1-29, re-verified passed 12/12); 90.4 awaiting verification
-last_updated: "2026-12-08T04:15:46.758Z"
+last_updated: "2026-12-08T04:21:52.273Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 90.1 gap closure 90.1-29 executed, re-verified passed, marked complete
-state_head: f87b8e6dc2937ed21ad2b95e5910b9f55f289666
+state_head: 4f790b7e196abe8b1fbc31f9cf5d694193aef41e
 progress:
   total_phases: 29
   completed_phases: 23
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 Phase: 90.4 (Steam redundant-work and consistency tidy-up) — EXECUTING
 Plan: 8 of 8
 Status: Phase complete — ready for verification
-Last activity: 2026-12-08 — Phase 90.1 complete: gap closure 90.1-29 (G-90.1-2) executed, re-verified passed 12/12
+Last activity: 2026-12-08 — Completed quick task 261208-ntb: gamelib-legendary-cli loads the library before each op, shared RUNNER_HOST_OPS (after Phase 90.1 completed)
 Progress: [███████████████████░] 334/344 plans ([████████░░] 79%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -2017,6 +2017,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261207-h4c | downloads in gamepage show fractions of mb, remove 2 decimal places from both % and mb downloaded | 2026-12-07 | f84988cba | — | [261207-h4c-downloads-in-gamepage-show-fractions-of-](./quick/261207-h4c-downloads-in-gamepage-show-fractions-of-/) |
 | 261207-pbv | Remove jest.mock from the two Amazon tests flagged by backend-di-ceilings | 2026-12-07 | 832a80809 | — | [261207-pbv-remove-jest-mock-from-the-two-amazon-tes](./quick/261207-pbv-remove-jest-mock-from-the-two-amazon-tes/) |
 | 261208-h2x | Start gamelib-legendary-cli online by default with an --offline flag; print its log lines on stderr | 2026-12-08 | d01e347c8 | — | [261208-h2x-start-gamelib-legendary-cli-online-by-de](./quick/261208-h2x-start-gamelib-legendary-cli-online-by-de/) |
+| 261208-ntb | gamelib-legendary-cli loads the legendary library before each op; RUNNER_HOST_OPS shared from the crate with a drift test | 2026-12-08 | 4f790b7e1 | — | [261208-ntb-load-the-legendary-library-and-complete-](./quick/261208-ntb-load-the-legendary-library-and-complete-/) |
 
 ## Deferred Items
 
