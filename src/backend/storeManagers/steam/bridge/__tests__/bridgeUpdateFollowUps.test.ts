@@ -1,10 +1,11 @@
 /**
  * 74-07: bridge update follow-ups. The Rust placement (steambridgePlaceShim) is replaced by a fake that
- * runs the REAL backupOriginalBeforeOverwrite and then writes shim bytes, so
- * the handover (new genuine DLL -> .gamelib-orig, shim restored) is pinned
- * against the real backup rule on a real tmp tree.
+ * backs a non-shim target up to `.gamelib-orig` (the rule the Rust placement owns and its originals golden pins,
+ * 95-14) and then writes shim bytes, so the handover (new genuine DLL -> .gamelib-orig, shim restored) runs on a
+ * real tmp tree.
  */
 import {
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -17,7 +18,7 @@ import {
   isSteamApiDllPath,
   runBridgeUpdateFollowUps
 } from '../bridgeUpdateFollowUps'
-import { backupOriginalBeforeOverwrite } from '../shimOriginals'
+import { isGameLibShimBytes } from '../shimOriginals'
 import {
   steambridgePlaceShim,
   steambridgeResolveLaunchExe
@@ -108,8 +109,9 @@ describe('runBridgeUpdateFollowUps', () => {
     writeFileSync(exe, 'exe')
     ;(steambridgeResolveLaunchExe as jest.Mock).mockResolvedValue({ exe })
     ;(steambridgePlaceShim as jest.Mock).mockImplementation(() => {
-      const r = backupOriginalBeforeOverwrite(root, dll, '123')
-      if (!r.ok) return Promise.resolve({ status: 'error', error: r.error })
+      if (!isGameLibShimBytes(readFileSync(dll))) {
+        copyFileSync(dll, dll + '.gamelib-orig')
+      }
       writeFileSync(dll, SHIM)
       return Promise.resolve({ status: 'placed', shimPath: dll })
     })

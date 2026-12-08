@@ -9,17 +9,15 @@
  */
 
 import { logInfo, logWarning } from 'backend/logger'
-import { parseSteamApiImports, scanSteamApiImports } from '../importScan'
+import { scanSteamApiImports } from '../importScan'
 import { parseImportedDllNames, parseSteamApiImportTable } from '../importParse'
 import {
-  AVERNUM_4_OBJDUMP_OUTPUT,
   AVERNUM_6_OBJDUMP_OUTPUT,
   CONFLICTING_DLL_HEADINGS_OBJDUMP_OUTPUT,
   DATA_EXPORT_ROW_OBJDUMP_OUTPUT,
   ELEX_X64_OBJDUMP_OUTPUT,
   GRIM_DAWN_EXE_IMPORTS,
   HOARD_REUBEN_REAL_OBJDUMP_OUTPUT,
-  HOARD_SPIKE_RECONSTRUCTED_OBJDUMP_OUTPUT,
   NO_STEAM_API_OBJDUMP_OUTPUT,
   XCOM_EU_OBJDUMP_OUTPUT
 } from './fixtures/objdumpImports'
@@ -45,39 +43,6 @@ const HOARD_BARE_ACCESSORS = [
 ]
 
 describe('importScan', () => {
-  describe('parseSteamApiImports (pure wrapper over parseSteamApiImportTable)', () => {
-    it('extracts exactly the 2 steam_api imports from the Avernum 4 fixture', () => {
-      const symbols = parseSteamApiImports(AVERNUM_4_OBJDUMP_OUTPUT)
-      expect(symbols).toEqual(['SteamAPI_Init', 'SteamAPI_Shutdown'])
-    })
-
-    it('extracts exactly the 7 steam_api imports from the reconstructed Hoard fixture', () => {
-      const symbols = parseSteamApiImports(
-        HOARD_SPIKE_RECONSTRUCTED_OBJDUMP_OUTPUT
-      )
-      expect(symbols).toEqual([
-        'SteamAPI_Init',
-        'SteamAPI_RestartAppIfNecessary',
-        'SteamAPI_RunCallbacks',
-        'SteamAPI_RegisterCallback',
-        'SteamAPI_UnregisterCallback',
-        'SteamAPI_RegisterCallResult',
-        'SteamAPI_UnregisterCallResult'
-      ])
-    })
-
-    it('returns an empty array (not an error) when steam_api.dll is not imported at all', () => {
-      const symbols = parseSteamApiImports(NO_STEAM_API_OBJDUMP_OUTPUT)
-      expect(symbols).toEqual([])
-    })
-
-    it('never captures a symbol from a DIFFERENT DLL block', () => {
-      const symbols = parseSteamApiImports(AVERNUM_4_OBJDUMP_OUTPUT)
-      expect(symbols).not.toContain('GetProcAddress')
-      expect(symbols).not.toContain('MessageBoxA')
-    })
-  })
-
   describe('parseSteamApiImportTable (pure parser, dll/arch/symbols/conflict)', () => {
     it('reports the Avernum 6 fixture as x86 steam_api.dll with exactly the 2 lifecycle symbols', () => {
       const result = parseSteamApiImportTable(AVERNUM_6_OBJDUMP_OUTPUT)

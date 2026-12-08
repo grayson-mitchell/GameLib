@@ -9,11 +9,9 @@
  * A drop-in shim must export EVERY symbol a game imports from
  * `steam_api.dll` (SPEC.md Constraint) or the game will not load. This
  * module is the "what does this game actually import" half of that
- * contract -- `shimGenerate.ts` (Task 2) is the "does our shim cover it"
- * half.
+ * contract; the coverage verdict over it is Rust's (`gamelib-steambridge`).
  *
- * The app no longer spawns objdump (Phase 63, D-05): the scan is native Rust only. The pure,
- * dependency-free `importParse.ts` stays for the closing census tool's own objdump arm (D-51-15).
+ * The app no longer spawns objdump (Phase 63, D-05): the scan is native Rust only.
  *
  * Phase 52 Plan 05: the scan also follows a bounded static-import closure
  * (same directory as the exe only, depth <= 2, <= 32 DLLs) so a title whose
@@ -32,23 +30,10 @@
 
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
-import { parseSteamApiImportTable } from './importParse'
 import { NUMERIC_APP_ID } from '../gameConstants'
 import { invokeScan } from '../../../scanners/rustScan'
 import { RUST_SCAN_STEAM_API_IMPORTS } from 'common/types/sidecarTransport'
 import type { ImportScanResult } from '../../../scanners/scanTypes'
-
-/**
- * Pure wrapper over `parseSteamApiImportTable`: extracts the exact set of
- * symbols imported from the `steam_api(64)?.dll` block, in file order, from
- * `objdump --private-headers` stdout. Returns `[]` (not an error) when the
- * binary imports nothing from `steam_api(64)?.dll` (e.g. no such DLL
- * heading present at all). Kept so existing callers (`shimGenerate.ts`)
- * compile unchanged.
- */
-export function parseSteamApiImports(objdumpOutput: string): string[] {
-  return parseSteamApiImportTable(objdumpOutput).symbols
-}
 
 /**
  * Scans <exePath> with the native Rust scanner (no objdump) and returns the game's exact imported `steam_api(64)?.dll` arch, dll

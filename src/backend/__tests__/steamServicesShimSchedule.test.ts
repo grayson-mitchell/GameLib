@@ -1010,6 +1010,115 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'the path-based Steam CEG and SteamStub scan of one exe for the direct-launch verdict probes; bridge/directLaunchBridge.ts is its one caller until 97',
     usedBy: [`${STEAM_DIR}/bridge/directLaunchBridge.ts`],
     deletedBy: 97
+  },
+  // 95-14 (SC4, D-06): bridgeScan.ts, shimOriginals.ts and importScan.ts shrank to what 96, 97 and 101 still import. A raw
+  // importer pass (comments intact) found each caller below; the importer-PE walk, the managed scan, the arch read, the
+  // served families, the backup and restore writers and the objdump wrapper are Rust's now.
+  {
+    shape: 'survivor',
+    name: 'isContainedWithin',
+    file: `${STEAM_DIR}/bridge/bridgeScan.ts`,
+    why: "the resolve-and-relative bottle containment check (never a string prefix); the DRM stage and restore, the original restore and the move-install path guard call it, and moveNative.ts, the last of them, is Phase 101's; bridgeConfig.ts defines its own local function of the same name (a word match, not an import)",
+    usedBy: [
+      `${STEAM_DIR}/bridge/bridgeConfig.ts`,
+      `${STEAM_DIR}/bridge/drm/drmRestore.ts`,
+      `${STEAM_DIR}/bridge/drm/stageDrmBottle.ts`,
+      `${STEAM_DIR}/bridge/originalRestore.ts`,
+      `${STEAM_DIR}/bridge/shimOriginals.ts`,
+      `${STEAM_DIR}/moveNative.ts`
+    ],
+    deletedBy: 101
+  },
+  {
+    shape: 'survivor',
+    name: 'findRuntimeLoadedSteamApiDlls',
+    file: `${STEAM_DIR}/bridge/bridgeScan.ts`,
+    why: "the bounded walk of a game's install tree for steam_api(64).dll files, flagging GameLib shims; the DRM stage and restore, the original restore and the direct-launch scan call it until 97",
+    usedBy: [
+      `${STEAM_DIR}/bridge/directLaunchBridge.ts`,
+      `${STEAM_DIR}/bridge/drm/drmRestore.ts`,
+      `${STEAM_DIR}/bridge/drm/stageDrmTypes.ts`,
+      `${STEAM_DIR}/bridge/originalRestore.ts`
+    ],
+    deletedBy: 97
+  },
+  {
+    shape: 'survivor',
+    name: 'findUnrealLayout',
+    file: `${STEAM_DIR}/bridge/bridgeScan.ts`,
+    why: 'the Unreal Engine stub-plus-Shipping layout probe; the DRM stage, restore and exe scan and the direct-launch scan call it until 97',
+    usedBy: [
+      `${STEAM_DIR}/bridge/directLaunchBridge.ts`,
+      `${STEAM_DIR}/bridge/drm/drmRestore.ts`,
+      `${STEAM_DIR}/bridge/drm/drmScanExe.ts`,
+      `${STEAM_DIR}/bridge/drm/stageDrmTypes.ts`
+    ],
+    deletedBy: 97
+  },
+  {
+    shape: 'survivor',
+    name: 'resolveWalkRoot',
+    file: `${STEAM_DIR}/bridge/bridgeScan.ts`,
+    why: "the bottle-contained root the steam_api walks start from, falling back to the exe's own folder; the DRM restore and the direct-launch scan call it until 97",
+    usedBy: [
+      `${STEAM_DIR}/bridge/directLaunchBridge.ts`,
+      `${STEAM_DIR}/bridge/drm/drmRestore.ts`
+    ],
+    deletedBy: 97
+  },
+  {
+    shape: 'survivor',
+    name: 'isGameLibShimBytes',
+    file: `${STEAM_DIR}/bridge/shimOriginals.ts`,
+    why: "the two-signal check that a steam_api(64).dll is a GameLib shim and not the game's own dll; the DRM restore, the original restore and the direct-launch scan call it until 97; meta/bridgeCensus.ts keeps its own local copy of the check (a word match, not an import)",
+    usedBy: [
+      'meta/bridgeCensus.ts',
+      `${STEAM_DIR}/bridge/directLaunchBridge.ts`,
+      `${STEAM_DIR}/bridge/drm/drmRestore.ts`,
+      `${STEAM_DIR}/bridge/originalRestore.ts`
+    ],
+    deletedBy: 97
+  },
+  {
+    shape: 'survivor',
+    name: 'probeOriginalBackup',
+    file: `${STEAM_DIR}/bridge/shimOriginals.ts`,
+    why: 'the read-only probe of a `.gamelib-orig` backup (restorable, no backup, refused); the DRM restore and the original restore decide on it until 97',
+    usedBy: [
+      `${STEAM_DIR}/bridge/drm/drmRestore.ts`,
+      `${STEAM_DIR}/bridge/originalRestore.ts`
+    ],
+    deletedBy: 97
+  },
+  {
+    shape: 'survivor',
+    name: 'BRIDGE_SHIM_FILENAME',
+    file: `${STEAM_DIR}/bridge/shimOriginals.ts`,
+    why: "the 32-bit shim's file name; bridge/bridgeUpdateFollowUps.ts tells a shim dll from a game dll by it until 95.3 ports that file, and the oracle fixture trees (testUtils/steamBridgeOracle/fixtureTrees.ts) name the dll they seed by it, so 95.3 re-points that file when it deletes the constant",
+    usedBy: [
+      `${STEAM_DIR}/bridge/bridgeUpdateFollowUps.ts`,
+      'src/backend/testUtils/steamBridgeOracle/fixtureTrees.ts'
+    ],
+    deletedBy: 95.3
+  },
+  {
+    shape: 'survivor',
+    name: 'BRIDGE_SHIM64_FILENAME',
+    file: `${STEAM_DIR}/bridge/shimOriginals.ts`,
+    why: "the 64-bit shim's file name; bridge/bridgeUpdateFollowUps.ts tells a shim dll from a game dll by it until 95.3 ports that file, and the oracle fixture trees (testUtils/steamBridgeOracle/fixtureTrees.ts) name the dll they seed by it, so 95.3 re-points that file when it deletes the constant",
+    usedBy: [
+      `${STEAM_DIR}/bridge/bridgeUpdateFollowUps.ts`,
+      'src/backend/testUtils/steamBridgeOracle/fixtureTrees.ts'
+    ],
+    deletedBy: 95.3
+  },
+  {
+    shape: 'survivor',
+    name: 'scanSteamApiImports',
+    file: `${STEAM_DIR}/bridge/importScan.ts`,
+    why: "the one Rust scan call (scan_steam_api_imports) behind the app-id check and the diagnostics forwarding; bridge/directLaunchBridge.ts's launch-exe import probe is its one caller until 97",
+    usedBy: [`${STEAM_DIR}/bridge/directLaunchBridge.ts`],
+    deletedBy: 97
   }
 ]
 
