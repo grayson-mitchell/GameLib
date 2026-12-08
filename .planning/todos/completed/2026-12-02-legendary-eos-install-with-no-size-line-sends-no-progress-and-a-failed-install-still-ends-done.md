@@ -11,6 +11,8 @@ files:
 severity: minor
 platform: any
 ready: code
+status: "RESOLVED 2026-12-09 by 91.1-22: `eos::install` ends with the status it had: `canceled` for a `-y` run ended from outside, `error` for a run that failed (the answer is still its error text) and `done` only for an install that finished; a probe that printed no `Download size:` line stops the install there (no `-y` run, no size set, status `error`, the probe's own error text or the fixed `Could not read the EOS Overlay install size`). The three goldens replay under the named delta `eos-install-ends-with-the-status-it-had` in golden/eos/deltas.json."
+resolves_phase: "91.1"
 ---
 
 ## Problem

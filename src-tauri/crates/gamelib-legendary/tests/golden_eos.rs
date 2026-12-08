@@ -18,7 +18,9 @@
 //! - `eos-prefix-from-the-settings-seam`: the Linux prefix lookup reads the settings through the context's
 //!   `GameSettingsSource` (D-07), not `getGame(app).getSettings()`;
 //! - `eos-install-keeps-the-size-in-mib` (91.1-22): the install sets the probe's size in MiB, the field's unit, where the TS
-//!   set bytes (`with_deltas` applies it to the cases it affects).
+//!   set bytes (`with_deltas` applies it to the cases it affects);
+//! - `eos-install-ends-with-the-status-it-had` (91.1-22): a cancelled install ends `canceled`, a failed one `error`, and a probe
+//!   that printed no size line stops the install, where the TS ended every one of them `done`.
 //!
 //! Each comparison is proved able to fail by editing a copy of a case (82 D-05).
 
@@ -39,6 +41,7 @@ use gamelib_legendary::ctx::{
     GameWineSettings, LegendaryCtx, LegendaryPaths, Platform, ProgressStates,
 };
 use gamelib_legendary::dispatch_sync;
+use gamelib_legendary::eos::NO_INSTALL_SIZE_TEXT;
 use gamelib_legendary::runner::{LegendaryRunner, SeamFuture};
 use gamelib_legendary::testing::{
     golden_cases, golden_dir, manifest_of, state_snapshot, Chunk, Fragmentation,
@@ -529,13 +532,57 @@ fn parse_label(label: &str) -> Result<(&'static str, Vec<Value>), String> {
 /// The install cases whose `-y` run printed no `Download size:` line, so the size the install set is also the size it left.
 const SIZE_LEFT_BY_THE_INSTALL: [&str; 1] = ["eos--install--macos-install-error-is-returned"];
 
+/// The install cases whose `-y` run was ended from outside: the renderer is told `canceled`, where the TS said `done`.
+const INSTALL_CANCELED: [&str; 1] = ["eos--install--macos-aborted-during-the-install-run"];
+/// The install cases whose `-y` run failed: the renderer is told `error`, where the TS said `done`.
+const INSTALL_FAILED: [&str; 1] = ["eos--install--macos-install-error-is-returned"];
+/// The install case whose size probe printed no `Download size:` line: the install stops there.
+const PROBE_WITHOUT_A_SIZE: &str = "eos--install--macos-probe-without-a-size-line";
+
+/// Sets the status of the last `gameStatusUpdate` the renderer was sent, in the golden's `frontend` and in its `bus` (which repeats it).
+fn end_status(golden: &mut Value, status: &str) {
+    for facet in ["frontend", "bus"] {
+        let last = golden[facet]
+            .as_array_mut()
+            .and_then(|messages| {
+                messages
+                    .iter_mut()
+                    .rev()
+                    .find(|m| m["channel"] == "gameStatusUpdate")
+            })
+            .expect("a status message");
+        last["payload"]["status"] = json!(status);
+    }
+}
+
 /// The golden as the fixed Rust behaviour answers it (91.1-22): each fix is named in `deltas.json` and applied here, to exactly the
 /// cases it affects and nowhere else, so every other facet of every case is still compared as the TS recorded it.
 ///
 /// - `eos-install-keeps-the-size-in-mib`: the size the install sets on the overlay is the probe's size in MiB, the unit of the
 ///   `Download size:` line and of the parser's field, where the TS set bytes. The golden's byte figures are divided by 1024 twice.
+/// - `eos-install-ends-with-the-status-it-had`: the install's last status is `canceled` for a run ended from outside and `error` for a
+///   run that failed, where the TS said `done` for both; and a probe that printed no size line stops the install (the `-y` run is not
+///   made, no size is set, the answer is the fixed text and the status `error`).
 fn with_deltas(id: &str, golden: &Value) -> Value {
     let mut out = golden.clone();
+    if INSTALL_CANCELED.contains(&id) {
+        end_status(&mut out, "canceled");
+    }
+    if INSTALL_FAILED.contains(&id) {
+        end_status(&mut out, "error");
+    }
+    if id == PROBE_WITHOUT_A_SIZE {
+        for (facet, keep) in [("runnerCalls", 1), ("runnerResults", 1)] {
+            out[facet].as_array_mut().expect(facet).truncate(keep);
+        }
+        out["input"]["runnerScript"]
+            .as_array_mut()
+            .expect("a runner script")
+            .truncate(1);
+        out.as_object_mut().expect("a case").remove("overlayGame");
+        out["calls"][0]["result"] = json!(NO_INSTALL_SIZE_TEXT);
+        end_status(&mut out, "error");
+    }
     if let Some(game) = out.get_mut("overlayGame") {
         let mib = |value: &mut Value| {
             if let Some(bytes) = value.as_f64() {
@@ -901,6 +948,60 @@ fn the_install_sets_the_probes_size_in_mib_and_a_run_with_no_size_line_leaves_it
     }
 }
 
+/// A probe that prints no size line stops the install (91.1-22): the `-y` run is never made, no size is set, the renderer is told `installing`
+/// and then `error`, and the answer is the fixed text. A cancel and a failure end with their own status, and nothing else ends `done` but a
+/// finished install.
+#[test]
+fn a_probe_with_no_size_line_stops_the_install_and_each_ending_has_its_own_status() {
+    let golden = golden_named(PROBE_WITHOUT_A_SIZE);
+    let rig = build_rig(&with_deltas(PROBE_WITHOUT_A_SIZE, &golden), false);
+    let (op, args) = parse_label("install()").unwrap();
+    assert_eq!(
+        dispatch_sync(op, &args, &rig.ctx),
+        Ok(json!(NO_INSTALL_SIZE_TEXT))
+    );
+    let calls = rig.scripted.calls();
+    assert_eq!(calls.len(), 1, "only the probe ran: {calls:?}");
+    assert!(!calls[0]["commandParts"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("-y")));
+    assert!(
+        rig.ctx.progress().lock().unwrap().get(OVERLAY).is_none(),
+        "no size was set"
+    );
+    let statuses: Vec<String> = rig
+        .emitter
+        .pushed()
+        .into_iter()
+        .filter(|(channel, _)| channel == "gameStatusUpdate")
+        .map(|(_, args)| args[0]["status"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(statuses, ["installing", "error"]);
+
+    // The last status of every other install case is the one its ending names.
+    for (id, golden) in install_cases() {
+        if id == PROBE_WITHOUT_A_SIZE {
+            continue;
+        }
+        let want = if INSTALL_CANCELED.contains(&id.as_str()) {
+            "canceled"
+        } else if INSTALL_FAILED.contains(&id.as_str()) {
+            "error"
+        } else {
+            "done"
+        };
+        let last = with_deltas(&id, &golden)["frontend"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .rev()
+            .find(|m| m["channel"] == "gameStatusUpdate")
+            .map(|m| m["payload"]["status"].as_str().unwrap().to_string());
+        assert_eq!(last.as_deref(), Some(want), "{id}");
+    }
+}
+
 #[test]
 fn every_install_case_replays() {
     let cases = install_cases();
@@ -1204,6 +1305,7 @@ fn deltas_names_the_differences() {
         keys,
         [
             "eos-bus-events-are-sidecar-frames",
+            "eos-install-ends-with-the-status-it-had",
             "eos-install-keeps-the-size-in-mib",
             "eos-prefix-from-the-settings-seam",
             "eos-thrown-is-failed"

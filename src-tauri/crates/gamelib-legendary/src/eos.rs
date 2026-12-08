@@ -24,7 +24,6 @@
 //! Quirks copied as the TypeScript has them (91-10 "D-20 candidates"; todos in `.planning/todos/pending`):
 //! - a declined prefix is silent (no log, no run), and the TS carries an unacted note to tell the user;
 //! - the enabled probe is a per-chunk substring test, so a `Yes` on another line of the same chunk answers true;
-//! - a cancelled or failed install still ends `done`;
 //! - a game whose settings have no `wineVersion` makes the Linux prefix lookup throw (`<op>:failed`).
 
 use std::path::Path;
@@ -77,6 +76,9 @@ impl From<RunError> for EosError {
         EosError::Run(error.text().to_string())
     }
 }
+
+/// What `install` answers when the size probe ended without a `Download size:` line and without an error of its own.
+pub const NO_INSTALL_SIZE_TEXT: &str = "Could not read the EOS Overlay install size";
 
 /// The default install location as legendary is given it (`<toolsPath>/eos_overlay`).
 fn default_install_path(ctx: &LegendaryCtx) -> String {
@@ -163,6 +165,8 @@ struct SizeProbe {
     ctx: LegendaryCtx,
     /// The size in bytes the probe read, 0 until a line was seen.
     bytes: Mutex<f64>,
+    /// Whether the probe printed a `Download size:` line at all.
+    seen: AtomicBool,
 }
 
 impl SizeProbe {
@@ -170,7 +174,12 @@ impl SizeProbe {
         SizeProbe {
             ctx: ctx.clone(),
             bytes: Mutex::new(0.0),
+            seen: AtomicBool::new(false),
         }
+    }
+
+    fn seen(&self) -> bool {
+        self.seen.load(Ordering::SeqCst)
     }
 
     fn bytes(&self) -> f64 {
@@ -190,6 +199,7 @@ impl OutputSink for SizeProbe {
         // Output is in MiB, we want it in bytes.
         *self.bytes.lock().unwrap_or_else(|e| e.into_inner()) =
             js::parse_float(size) * 1024f64.powi(2);
+        self.seen.store(true, Ordering::SeqCst);
         abort_probe(&self.ctx);
     }
 }
@@ -201,7 +211,8 @@ fn bytes_to_mib(bytes: f64) -> f64 {
 
 /// `install`: the renderer is told `installing` (`updating` when the overlay is installed), the size probe runs and is
 /// ended from its handler, the size is set on the overlay's progress state, the `-y` install runs through the
-/// progress sink, and the renderer is told `done` whatever happened. Answers the install run's error text, if any.
+/// progress sink, and the renderer is told how it ended (`done`, `error` or `canceled`). A probe with no size line stops the install
+/// (`error`). Answers the install run's error text, if any.
 pub async fn install(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<Option<String>, EosError> {
     send_game_status(
         ctx,
@@ -217,7 +228,7 @@ pub async fn install(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<Option<Str
     // Run download without -y to get the install size.
     let probe = Arc::new(SizeProbe::new(ctx));
     let probe_sink: Arc<dyn OutputSink> = probe.clone();
-    run_legendary(
+    let probe_run = run_legendary(
         ctx,
         &LegendaryCommand::eos_overlay("install").text("--path", &path),
         observed_run("Getting EOS Overlay install size"),
@@ -225,6 +236,23 @@ pub async fn install(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<Option<Str
         probe_sink,
     )
     .await?;
+    // A probe that printed no `Download size:` line is not ended from its handler and leaves nothing to install against. The TS went on
+    // with a size of 0, so the `-y` run sent no progress and the install ended `done` all the same; here the install stops with the probe's
+    // own error (or the fixed text) and the renderer is told `error`, or `canceled` when the probe was ended from outside (todo
+    // 2026-12-02-legendary-eos-install-with-no-size-line-sends-no-progress-and-a-failed-install-still-ends-done, delta
+    // `eos-install-ends-with-the-status-it-had`).
+    if !probe.seen() {
+        if probe_run.abort == Some(true) {
+            send_game_status(ctx, EOS_OVERLAY_APP_NAME, "canceled");
+            return Ok(None);
+        }
+        send_game_status(ctx, EOS_OVERLAY_APP_NAME, "error");
+        return Ok(Some(
+            probe_run
+                .error
+                .unwrap_or_else(|| NO_INSTALL_SIZE_TEXT.to_string()),
+        ));
+    }
     let download_size = probe.bytes();
 
     // The EOS Overlay doesn't support Ctrl-C-pausing, so it's fine to just do this. The parser keeps `current_download_size` in MiB (the
@@ -255,7 +283,16 @@ pub async fn install(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<Option<Str
     )
     .await?;
 
-    send_game_status(ctx, EOS_OVERLAY_APP_NAME, "done");
+    // The renderer is told how the install ended: `canceled` for a run ended from outside, `error` for a run that failed, `done` otherwise.
+    // The TS said `done` whatever happened (delta `eos-install-ends-with-the-status-it-had`).
+    let status = if res.abort == Some(true) {
+        "canceled"
+    } else if res.error.is_some() {
+        "error"
+    } else {
+        "done"
+    };
+    send_game_status(ctx, EOS_OVERLAY_APP_NAME, status);
     Ok(res.error)
 }
 
