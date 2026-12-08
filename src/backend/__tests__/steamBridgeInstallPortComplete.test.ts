@@ -1,0 +1,323 @@
+/**
+ * Phase 95 deletion gate (SC4, D-05): the Steam bridge install, update, verify and uninstall live only in Rust
+ * (`crates/gamelib-steambridge`, driven through the `steambridge_*` rustInvoke channels). Fails if a TS file 95 or its
+ * sub-phases (95.1 shared-redist runner, 95.2 install op, 95.3 update, verify and uninstall) deleted comes back, if a
+ * deleted module is imported again or a forbidden symbol reappears in non-test source (comments stripped), or if a kept
+ * path (the two crate manifests, the two session shim files) goes missing.
+ *
+ * The shape is `steamInstallPortComplete.test.ts`'s (Phase 90.1): DELETED, FORBIDDEN, KEPT, SELF, a scan floor and a
+ * planted empty walk that fails (82 D-05). The deleted-module imports are found by resolving each import, require,
+ * dynamic import and mock specifier against the importing file (relative, or the `src/` baseUrl), so a specifier
+ * spelled any way that reaches a deleted file convicts, and a same-named module elsewhere does not.
+ *
+ * This is the Wave 2 scaffold (95-04). `DELETED_MODULES` and `FORBIDDEN` start empty by design: 95-13, 95-14 and 95-15
+ * fill them as each file goes, so the gate never names a file before the plan that deletes it. The scan floor, the
+ * planted empty walk, KEPT and the crate source rules are live from the start.
+ */
+import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
+import { dirname, join, relative, resolve } from 'path'
+
+const ROOT = join(__dirname, '..', '..', '..')
+const STEAM = 'src/backend/storeManagers/steam'
+const CRATE = 'src-tauri/crates/gamelib-steambridge'
+const CLI_CRATE = 'src-tauri/crates/gamelib-steambridge-cli'
+// No GOLDEN constant yet: the crate's golden families do not exist on disk until the port plans record them, and a
+// KEPT row for a manifest that is not there would fail. The plan that records a family adds its MANIFEST.json to KEPT.
+
+/** Directories 95 deletes whole: anything under them is deleted too. Empty until 95-13 to 95-15 fill it. */
+const DELETED_DIRS: readonly string[] = []
+
+/** Every production module 95 and its sub-phases delete by name. Empty until 95-13 to 95-15 fill it. */
+const DELETED_MODULES: readonly string[] = []
+
+const DELETED: readonly string[] = [...DELETED_DIRS, ...DELETED_MODULES]
+
+interface Forbidden {
+  name: string
+  re: RegExp
+}
+
+/** Symbols that must not reappear in non-test source. Empty until 95-13 to 95-15 fill it. */
+const FORBIDDEN: readonly Forbidden[] = []
+
+const KEPT = [
+  // The crate and its CLI (95-01).
+  `${CRATE}/Cargo.toml`,
+  `${CLI_CRATE}/Cargo.toml`,
+  // The shim layer over the steambridge channels: one schedule row each, deleted by the later phase that owns the caller.
+  `${STEAM}/session/bridgeShims.ts`,
+  `${STEAM}/session/bridgeReplies.ts`
+]
+
+// This file names every deleted path and forbidden symbol by design.
+const SELF = join(__dirname, 'steamBridgeInstallPortComplete.test.ts')
+
+/**
+ * Floor on files scanned (D-05): the walk read 1,343 files (1,262 non-test .ts/.tsx/.cjs/.js files under src and meta,
+ * and the shell's 81 .rs files) when measured at 95-04 (2026-12-08), rounded down to a hundred. Never lower.
+ */
+const SCANNED_FILES_FLOOR = 1300
+
+function walk(dir: string, out: string[]): void {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (e.name === 'node_modules' || e.name === '__tests__') continue
+    // meta/__tests__/runTsSignals.test.ts writes meta/runTs.__probe__.cjs for a moment; a scan that
+    // lists the file and then reads it after the unlink died with ENOENT under full-suite load.
+    if (e.name.includes('.__probe__.')) continue
+    if (/\.test\.(ts|tsx)$/.test(e.name)) continue
+    const full = join(dir, e.name)
+    if (e.isDirectory()) walk(full, out)
+    else if (/\.(ts|tsx|cjs|js|rs)$/.test(e.name)) out.push(full)
+  }
+}
+
+/** Block comments, then whole-line `//` comments (Rust `///` and `//!` docs included). */
+const stripComments = (src: string): string =>
+  src
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .split('\n')
+    .filter((l) => !/^\s*\/\//.test(l))
+    .join('\n')
+
+const SPECIFIER =
+  /(?:from\s*|require\(\s*|import\(\s*|mock\(\s*|import\s+)['"]([^'"]+)['"]/g
+
+/** The repo-relative deleted path a specifier reaches, or null. */
+function deletedTarget(
+  spec: string,
+  fromRel: string,
+  deletedDirs: readonly string[] = DELETED_DIRS,
+  deletedFiles: ReadonlySet<string> = new Set(DELETED_MODULES)
+): string | null {
+  const base = spec.startsWith('.')
+    ? resolve(ROOT, dirname(fromRel), spec)
+    : join(ROOT, 'src', spec)
+  const rel = relative(ROOT, base)
+  for (const dir of deletedDirs) {
+    if (rel === dir || rel.startsWith(`${dir}/`)) return rel
+  }
+  for (const candidate of [rel, `${rel}.ts`, `${rel}.tsx`, `${rel}/index.ts`]) {
+    if (deletedFiles.has(candidate)) return candidate
+  }
+  return null
+}
+
+const findHits = (
+  src: string,
+  rel: string,
+  forbidden: readonly Forbidden[] = FORBIDDEN,
+  deletedDirs: readonly string[] = DELETED_DIRS,
+  deletedFiles: ReadonlySet<string> = new Set(DELETED_MODULES)
+): string[] => {
+  const code = stripComments(src)
+  const hits = forbidden
+    .filter(({ re }) => re.test(code))
+    .map(({ name }) => name)
+  if (!rel.endsWith('.rs')) {
+    for (const m of code.matchAll(SPECIFIER)) {
+      const target = deletedTarget(m[1] ?? '', rel, deletedDirs, deletedFiles)
+      if (target) hits.push(`import of deleted ${target}`)
+    }
+  }
+  return hits
+}
+
+describe('steam bridge install port complete (Phase 95 SC4)', () => {
+  const files: string[] = []
+  walk(join(ROOT, 'src'), files)
+  walk(join(ROOT, 'meta'), files)
+  walk(join(ROOT, 'src-tauri/src'), files)
+  const scanned = files.filter((f) => f !== SELF)
+
+  // Empty until 95-13 to 95-15: `it.each([])` would throw, so the loop is a plain one.
+  for (const p of DELETED) {
+    it(`${p} stays deleted`, () => {
+      expect(existsSync(join(ROOT, p))).toBe(false)
+    })
+  }
+
+  it('no deleted module is imported and no forbidden symbol remains in non-test source (comments stripped)', () => {
+    const hits: string[] = []
+    for (const f of scanned) {
+      const rel = relative(ROOT, f)
+      for (const needle of findHits(readFileSync(f, 'utf8'), rel))
+        hits.push(`${rel}: ${needle}`)
+    }
+    expect(hits).toEqual([])
+  })
+
+  it('the scan can fail: a forbidden symbol or deleted import in code is caught, the same in a comment is not', () => {
+    // The live lists are empty until 95-13 to 95-15, so the planted cases run against planted lists.
+    const planted: readonly Forbidden[] = [
+      { name: 'PlantedSymbol', re: /\bPlantedSymbol\b/ }
+    ]
+    const dirs = [`${STEAM}/plantedDir`]
+    const files = new Set([`${STEAM}/planted.ts`])
+    const at = `${STEAM}/a.ts`
+    expect(
+      findHits('const x = new PlantedSymbol()', at, planted, dirs, files)
+    ).toContain('PlantedSymbol')
+    expect(
+      findHits("import { p } from './planted'", at, planted, dirs, files)
+    ).toContain(`import of deleted ${STEAM}/planted.ts`)
+    expect(
+      findHits(
+        "import { p } from './plantedDir/inner'",
+        at,
+        planted,
+        dirs,
+        files
+      )
+    ).toContain(`import of deleted ${STEAM}/plantedDir/inner`)
+    expect(
+      findHits(
+        "jest.mock('backend/storeManagers/steam/planted')",
+        'src/backend/x.ts',
+        planted,
+        dirs,
+        files
+      )
+    ).toContain(`import of deleted ${STEAM}/planted.ts`)
+    // A same-named module somewhere else is not the deleted one.
+    expect(
+      findHits(
+        "import x from './planted'",
+        'src/backend/other/a.ts',
+        planted,
+        dirs,
+        files
+      )
+    ).toEqual([])
+    expect(
+      findHits(
+        '// PlantedSymbol was retired\n/* PlantedSymbol */\n/// PlantedSymbol',
+        at,
+        planted,
+        dirs,
+        files
+      )
+    ).toEqual([])
+  })
+
+  it.each(KEPT)('%s is kept', (p) => {
+    expect(existsSync(join(ROOT, p))).toBe(true)
+  })
+
+  it('anti-vacuity: the walk scanned a real tree, the shell included', () => {
+    assertAtOrAboveFloor(
+      'steamBridgeInstallPortComplete files',
+      scanned.length,
+      SCANNED_FILES_FLOOR
+    )
+    expect(scanned.some((f) => f.endsWith('depot_dispatch.rs'))).toBe(true)
+  })
+
+  it('empty-input (D-05): an empty directory walks no files and fails the scan floor', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'steam-bridge-port-complete-'))
+    try {
+      const found: string[] = []
+      walk(dir, found)
+      expect(found).toHaveLength(0)
+      expect(() =>
+        assertAtOrAboveFloor(
+          'steamBridgeInstallPortComplete files',
+          found.length,
+          SCANNED_FILES_FLOOR
+        )
+      ).toThrow(/steamBridgeInstallPortComplete files/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+/**
+ * The crate's own source rules (the Rust shutdown contract and D-19), scanned comments stripped over
+ * `gamelib-steambridge/src` only (its tests may call anything):
+ *
+ * - no bare process spawn: `gamelib-proc`'s `ProcSpec` is the one way to start a child (`std::process::Command` and
+ *   `Command::new(`, std and tokio alike);
+ * - no hand-rolled kill: `libc::kill` and `PR_SET_PDEATHSIG` (a child must outlive neither the shutdown budget nor
+ *   GameLib by accident; `gamelib-proc` owns termination);
+ * - no `remove_dir_all`: every removal goes through `gamelib-safety` (`check_removal`, `remove_tree`).
+ */
+const CRATE_FORBIDDEN: readonly Forbidden[] = [
+  { name: 'std::process::Command', re: /\bstd::process::Command\b/ },
+  {
+    name: 'std::process import of Command',
+    re: /\bstd::process::\{[^}]*\bCommand\b/
+  },
+  { name: 'Command::new(', re: /\bCommand::new\s*\(/ },
+  { name: 'libc::kill', re: /\blibc::kill\b/ },
+  { name: 'PR_SET_PDEATHSIG', re: /\bPR_SET_PDEATHSIG\b/ },
+  { name: 'remove_dir_all', re: /\bremove_dir_all\b/ }
+]
+
+const crateHits = (src: string): string[] => {
+  const code = stripComments(src)
+  return CRATE_FORBIDDEN.filter(({ re }) => re.test(code)).map(
+    ({ name }) => name
+  )
+}
+
+describe('gamelib-steambridge source rules (Rust shutdown contract, D-19)', () => {
+  const crateFiles: string[] = []
+  walk(join(ROOT, CRATE, 'src'), crateFiles)
+
+  it('no bare spawn, hand-rolled kill, PR_SET_PDEATHSIG or remove_dir_all in the crate source (comments stripped)', () => {
+    const hits: string[] = []
+    for (const f of crateFiles) {
+      for (const h of crateHits(readFileSync(f, 'utf8')))
+        hits.push(`${relative(ROOT, f)}: ${h}`)
+    }
+    expect(hits).toEqual([])
+  })
+
+  it('anti-vacuity: the crate walk read its real source, the modules the rules guard included', () => {
+    // Six .rs files under src/ at 95-04 (2026-12-08): lib, ops, ports, prod, verdict, launch_exe. Grows with the phase.
+    assertAtOrAboveFloor('steambridge crate src files', crateFiles.length, 6)
+    for (const m of ['lib.rs', 'ops.rs', 'launch_exe.rs'])
+      expect(crateFiles.some((f) => f.endsWith(`/src/${m}`))).toBe(true)
+  })
+
+  it('the crate scan can fail: each planted rule fires, the same in comments does not', () => {
+    expect(crateHits('use std::process::Command;')).toContain(
+      'std::process::Command'
+    )
+    expect(crateHits('let c = std::process::Command::new("wine");')).toEqual(
+      expect.arrayContaining(['std::process::Command', 'Command::new('])
+    )
+    expect(crateHits('use std::process::{Child, Command};')).toContain(
+      'std::process import of Command'
+    )
+    expect(
+      crateHits('let c = tokio::process::Command::new("wine");')
+    ).toContain('Command::new(')
+    expect(crateHits('unsafe { libc::kill(pid, libc::SIGKILL) };')).toContain(
+      'libc::kill'
+    )
+    expect(
+      crateHits('libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);')
+    ).toContain('PR_SET_PDEATHSIG')
+    expect(crateHits('std::fs::remove_dir_all(&dir)?;')).toContain(
+      'remove_dir_all'
+    )
+    expect(crateHits('use std::fs::{remove_dir_all, read};')).toContain(
+      'remove_dir_all'
+    )
+    // Legal shapes: a ProcSpec through the proc seam.
+    expect(
+      crateHits(
+        'let spec = ProcSpec::new("redist", bin).argv(args);\nctx.proc.run(spec)?;'
+      )
+    ).toEqual([])
+    // The same text in comments is not code.
+    expect(
+      crateHits(
+        '//! Never std::process::Command or Command::new( here\n/// no libc::kill, no PR_SET_PDEATHSIG\n/* remove_dir_all */'
+      )
+    ).toEqual([])
+  })
+})
