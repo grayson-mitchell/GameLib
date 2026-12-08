@@ -78,7 +78,7 @@ const MODE = steamBridgeGoldenMode()
  * cxbottle, a leftover directory, a lookup or reap that fails). 95.1-11 replays this family; raise the
  * floor when a case is added, never lower it.
  */
-const BOTTLE_REMOVE_FLOOR = 1
+const BOTTLE_REMOVE_FLOOR = 26
 
 /** A synthetic app id, never a real title. */
 const APP_ID = '1000000'
@@ -129,6 +129,135 @@ interface CaseDef {
 const CASES: CaseDef[] = [
   {
     id: 'remove--yes-stops-wineserver-reaps-runs-cxbottle-removed',
+    spawns: ['ok', 'deletes-bottle']
+  },
+  {
+    id: 'remove--guard-refuses-touches-nothing',
+    safety: { rejectCheck: true },
+    spawns: []
+  },
+  {
+    id: 'remove--guard-unknown-verdict-refuses-touches-nothing',
+    safety: { checkVerdict: 'unknown', reason: 'canonicalize-failed' },
+    spawns: []
+  },
+  {
+    id: 'remove--guard-malformed-reply-refuses-bad-reply',
+    safety: { malformed: true },
+    spawns: []
+  },
+  {
+    id: 'remove--other-store-game-inside-refused-with-other-key',
+    safety: {
+      checkVerdict: 'no',
+      reason: 'nested-known-install',
+      otherKey: 'gog:gog-1'
+    },
+    spawns: []
+  },
+  {
+    id: 'remove--symlinked-bottle-only-unlinked-referent-survives',
+    target: 'link',
+    spawns: []
+  },
+  {
+    id: 'remove--symlinked-bottle-unlink-refused-when-guard-changes-its-mind',
+    target: 'link',
+    perCheck: { 2: { checkVerdict: 'no', reason: 'nested-known-install' } },
+    spawns: []
+  },
+  {
+    id: 'remove--wr09-guard-objects-after-cxbottle-error',
+    perCheck: { 2: { checkVerdict: 'no', reason: 'nested-known-install' } },
+    spawns: ['ok', 'deletes-bottle']
+  },
+  {
+    id: 'remove--absent-no-guard-call',
+    target: 'none',
+    spawns: []
+  },
+  {
+    id: 'remove--no-crossover-skips-cxbottle-guarded-delete',
+    crossover: 'none',
+    spawns: []
+  },
+  {
+    id: 'remove--crossover-lookup-rejects-same-as-no-crossover',
+    crossover: 'rejects',
+    spawns: []
+  },
+  {
+    id: 'remove--cxbottle-throws-guarded-delete-follows',
+    spawns: ['ok', 'throws']
+  },
+  {
+    id: 'remove--wineserver-throws-removal-goes-on',
+    spawns: ['throws', 'deletes-bottle']
+  },
+  {
+    id: 'remove--survivors-reaped-before-cxbottle',
+    reap: 'kills',
+    spawns: ['ok', 'deletes-bottle']
+  },
+  {
+    id: 'remove--reap-rejects-removal-goes-on',
+    reap: 'rejects',
+    spawns: ['ok', 'deletes-bottle']
+  },
+  {
+    id: 'remove--leftover-guarded-delete-refused',
+    perCheck: { 3: { checkVerdict: 'no', reason: 'nested-known-install' } },
+    spawns: ['ok', 'ok']
+  },
+  {
+    id: 'remove--leftover-delete-failed-error',
+    safety: { rejectRemove: true },
+    spawns: ['ok', 'ok']
+  },
+  {
+    id: 'remove--still-present-after-removal-error',
+    removeDeletes: false,
+    spawns: ['ok', 'ok']
+  },
+  {
+    id: 'remove--non-numeric-appid-error',
+    appId: 'abc',
+    spawns: []
+  },
+  {
+    id: 'remove--empty-appid-error',
+    appId: '',
+    spawns: []
+  },
+  {
+    id: 'remove--traversal-appid-error',
+    appId: '../1',
+    spawns: []
+  },
+  {
+    id: 'remove--trailing-traversal-appid-error',
+    appId: `${APP_ID}/..`,
+    spawns: []
+  },
+  {
+    id: 'remove--blank-appid-error',
+    appId: ' ',
+    spawns: []
+  },
+  {
+    id: 'remove--stored-phase17-bottlename-equals-per-game-name-error',
+    storedBottleName: `  ${TARGET}  `,
+    spawns: []
+  },
+  {
+    id: 'remove--shared-crossover-bottle-setting-equals-per-game-name-error',
+    wineCrossoverBottle: `  ${TARGET}  `,
+    spawns: []
+  },
+  {
+    id: 'remove--other-stored-and-settings-bottles-do-not-block-removal',
+    storedBottleName: 'GameLibSteam',
+    wineCrossoverBottle: 'My GOG Bottle',
     spawns: ['ok', 'deletes-bottle']
   }
 ]
