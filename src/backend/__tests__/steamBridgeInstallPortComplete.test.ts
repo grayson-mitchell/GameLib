@@ -493,8 +493,9 @@ describe('gamelib-steambridge source rules (Rust shutdown contract, D-19)', () =
   })
 
   it('anti-vacuity: the crate walk read its real source, the modules the rules guard included', () => {
-    // Six .rs files under src/ at 95-04 (2026-12-08): lib, ops, ports, prod, verdict, launch_exe. Grows with the phase.
-    assertAtOrAboveFloor('steambridge crate src files', crateFiles.length, 6)
+    // Six .rs files under src/ at 95-04 (2026-12-08): lib, ops, ports, prod, verdict, launch_exe. 95.1-19 (2026-12-09)
+    // re-measured 16 (the 12 top-level files plus `redist/{mod,pure,ledger,run}.rs`) and raised the floor to it. Never lower.
+    assertAtOrAboveFloor('steambridge crate src files', crateFiles.length, 16)
     for (const m of ['lib.rs', 'ops.rs', 'launch_exe.rs'])
       expect(crateFiles.some((f) => f.endsWith(`/src/${m}`))).toBe(true)
   })

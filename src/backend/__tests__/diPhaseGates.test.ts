@@ -679,7 +679,6 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     'src/backend/storeManagers/steam/bridge/drm/runnerEntitlements.ts',
     'src/backend/storeManagers/steam/bridge/overlay/overlayLaunch.ts',
     'src/backend/storeManagers/steam/bridge/overlay/overlayRunnerClone.ts',
-    'src/backend/storeManagers/steam/bridge/sharedRedistInstall.ts',
     'src/backend/storeManagers/steam/bridgeBottle.ts',
     'src/backend/storeManagers/steam/gameDrmLaunch.ts',
     'src/backend/storeManagers/steam/gameLaunchOverlay.ts',
@@ -758,7 +757,8 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     // with depot/ and depotRust/ (D-08, SC4): 47 -> 44. The same plan deleted depotDecodeErrors.ts and depotErrors.ts by
     // name (D-08, SC4): 44 -> 42.
     // Phase 95 Plan 15 deleted bridge/interfaceVersions.ts with the TS interface-version module (SC4): 42 -> 41.
-    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 41)
+    // Phase 95.1 Plan 19 dropped the shared-redist runner path (deleted by 95.1-18 with the TS shared-redist runner, SC4): 41 -> 40.
+    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 40)
   })
 
   it.each(OWNED_66_4)('%s is absent from the census', (file) => {

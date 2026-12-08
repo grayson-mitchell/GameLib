@@ -107,7 +107,12 @@ const DELETED = [
   // two survivors moved (KEPT below). Every file is listed so a partial restore also fails.
   ...STORE_VERSIONING_FILES,
   ...STORE_MIGRATIONS_FILES,
-  'meta/backendDiCeilings/storeVersioning.json'
+  'meta/backendDiCeilings/storeVersioning.json',
+  // 95.1-19 (Q3): the TS bottle-version gate module, its test and its fake. Its only production caller was the shared-redist
+  // runner 95.1-18 deleted; the gate is Rust's (`store_version_gate`, `store_backup_file`), whose constants 95.1-21 retires.
+  'src/backend/stores/bottleVersionGate.ts',
+  'src/backend/stores/__tests__/bottleVersionGate.test.ts',
+  'src/backend/testUtils/fakeBottleGateRust.ts'
 ]
 
 /** What the mirror and the Rust tests still need; deleting one of these is a regression. */
@@ -120,7 +125,6 @@ const KEPT = [
   'src/backend/stores/dotPath.ts',
   'src/backend/stores/storeFrames.ts',
   'src/backend/stores/settingsDocs.ts',
-  'src/backend/stores/bottleVersionGate.ts',
   // 85-24 Task 2: the two survivors of storeVersioning/* and storeMigrations/*. rustRefresh.ts
   // strips the Steam library to its schema (until Phase 89); the store classes declare their kind.
   'src/backend/utils/schemaStrip.ts',
