@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 95
 current_phase_name: Steam bridge install
 status: executing
-stopped_at: Completed 95-03-PLAN.md
-last_updated: "2026-12-08T04:29:17.613Z"
+stopped_at: Completed 95-04-PLAN.md
+last_updated: "2026-12-08T04:39:06.067Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 95 execution started
-state_head: 7e2edb8d083c42d8265f5706b7bb25309e810677
+state_head: ce1f049659a4f4faabc21355f35f318faf608620
 progress:
   total_phases: 33
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 95 (Steam bridge install) — EXECUTING
-Plan: 4 of 15
+Plan: 5 of 15
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 95 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
@@ -737,6 +737,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95 P01 | 16min | 3 tasks | 32 files |
 | Phase 95 P02 | 25 min | 2 tasks | 5 files |
 | Phase 95 P03 | 40 min | 2 tasks | 7 files |
+| Phase 95 P04 | 30 min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -1772,6 +1773,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95]: 95-02: the bridge golden recorder is isolated fake HOME only with no real-profile arm; writeBuiltShims writes under <home>/built-shims and returns the source paths a placement call takes
 - [Phase 95]: 95-03: read_interface_version_strings returns Result<Vec<String>, ReadError>; vectors keep the error kind and cap numbers, not the OS message
 - [Phase 95]: 95-03: managed readers take &mut dyn RangeRead; the replay requires the slice reader and the file reader to agree on every PE vector
+- [Phase 95]: 95-04: nativeInstallsInFlight and steamlibSessionNative reschedule to 101, not 98: libraryShims reconcile (101) still reads the member (D-06)
+- [Phase 95]: 95-04: the Phase 95 gate has no GOLDEN constant until a recorder plan lands a family; it then adds its MANIFEST.json to KEPT
 
 ### Pending Todos
 
@@ -2223,8 +2226,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T04:29:05.285Z
-Stopped at: Completed 95-03-PLAN.md
+Last session: 2026-12-08T04:38:52.444Z
+Stopped at: Completed 95-04-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
