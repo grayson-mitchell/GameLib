@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 
+use gamelib_core::shutdown::Shutdown;
 use gamelib_i18n::Catalog;
 use gamelib_steamfiles::acf;
 use serde::Deserialize;
@@ -559,7 +560,18 @@ impl ShutdownWatch {
         app_id: &str,
         on_shutdown: impl FnOnce() + Send + 'static,
     ) -> ShutdownWatch {
-        let token = ctx.shutdown.token();
+        ShutdownWatch::start_on(&ctx.shutdown, what, app_id, on_shutdown)
+    }
+
+    /// [`ShutdownWatch::start_with`] over a bare [`Shutdown`], for a caller that holds no `InstallCtx`
+    /// (a non-install op that registers through `ops::track_op`).
+    pub(crate) fn start_on(
+        shutdown: &Shutdown,
+        what: &'static str,
+        app_id: &str,
+        on_shutdown: impl FnOnce() + Send + 'static,
+    ) -> ShutdownWatch {
+        let token = shutdown.token();
         let (done, ended) = tokio::sync::oneshot::channel::<()>();
         let app_id = app_id.to_string();
         let thread = std::thread::Builder::new()

@@ -19,7 +19,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
-use gamelib_core::shutdown::Registrant;
+use gamelib_core::shutdown::{Registrant, Shutdown};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -356,44 +356,69 @@ fn tracked_ops() -> MutexGuard<'static, Vec<TrackedEntry>> {
 
 static NEXT_TRACKED: AtomicU64 = AtomicU64::new(1);
 
-/// A cancellable op (a verify, a helper `--wait`, a bridge depot job, an estimate, a redist download):
-/// its token is reachable from `steaminstall_cancel` by app and from [`cancel_all`], a quit cancels it
-/// (the shutdown watch), and it holds a registrant for exactly as long as it runs (D-19). Dropped in
-/// field order: the registry entry first (in `drop`), then the watch, then the registrant.
-struct Tracked {
+/// A cancellable op (a verify, a helper `--wait`, a bridge depot job, an estimate, a redist download)
+/// registered by [`track_op`]: its token is reachable from `steaminstall_cancel` by app and from
+/// [`cancel_all_tracked`], a quit cancels it (the shutdown watch), and it holds a registrant for exactly
+/// as long as it runs (D-19). Dropped in field order: the registry entry first (in `drop`), then the
+/// watch, then the registrant.
+///
+/// The one caller outside this crate is the bridge redist runner (95.1-07), which holds one for its
+/// whole run, the download and the wine steps alike, so a cancel by app id and a quit reach it.
+/// This does not close the cancel-before-register gap (the pending todo
+/// `2026-12-04-steam-cancel-before-op-registers-is-lost-in-rust`, `ready: blocked`): a cancel that
+/// arrives before the op registers is still lost.
+pub struct TrackedOp {
     id: u64,
     token: CancelToken,
     _watch: ShutdownWatch,
     _registrant: Registrant,
 }
 
-impl Tracked {
-    fn start(ctx: &InstallCtx, what: &'static str, app_id: &str) -> Tracked {
-        let registrant = ctx.shutdown.register(SHUTDOWN_NAME);
-        let token = CancelToken::new();
-        let id = NEXT_TRACKED.fetch_add(1, Ordering::SeqCst);
-        tracked_ops().push(TrackedEntry {
-            id,
-            app_id: app_id.to_string(),
-            token: token.clone(),
-        });
-        let quit = token.clone();
-        Tracked {
-            id,
-            token,
-            _watch: ShutdownWatch::start_with(ctx, what, app_id, move || quit.cancel()),
-            _registrant: registrant,
-        }
+/// Registers a cancellable op for `app_id` against `shutdown`: the one implementation [`Tracked::start`]
+/// uses. `what` names the op in the shutdown watch's log lines. The registrant (`steam-install-op`) is
+/// held until the returned [`TrackedOp`] drops, which also removes it from the cancel registry.
+pub fn track_op(shutdown: &Shutdown, what: &'static str, app_id: &str) -> TrackedOp {
+    let registrant = shutdown.register(SHUTDOWN_NAME);
+    let token = CancelToken::new();
+    let id = NEXT_TRACKED.fetch_add(1, Ordering::SeqCst);
+    tracked_ops().push(TrackedEntry {
+        id,
+        app_id: app_id.to_string(),
+        token: token.clone(),
+    });
+    let quit = token.clone();
+    TrackedOp {
+        id,
+        token,
+        _watch: ShutdownWatch::start_on(shutdown, what, app_id, move || quit.cancel()),
+        _registrant: registrant,
     }
+}
 
-    fn token(&self) -> &CancelToken {
+impl TrackedOp {
+    /// The op's cancel token: cancelled by [`cancel_tracked_app`], `steaminstall_cancel` and a quit.
+    pub fn token(&self) -> &CancelToken {
         &self.token
     }
 }
 
-impl Drop for Tracked {
+impl Drop for TrackedOp {
     fn drop(&mut self) {
         tracked_ops().retain(|entry| entry.id != self.id);
+    }
+}
+
+/// An op of this crate's own dispatch: a thin wrapper over [`track_op`] on the install context's
+/// shutdown.
+struct Tracked(TrackedOp);
+
+impl Tracked {
+    fn start(ctx: &InstallCtx, what: &'static str, app_id: &str) -> Tracked {
+        Tracked(track_op(&ctx.shutdown, what, app_id))
+    }
+
+    fn token(&self) -> &CancelToken {
+        self.0.token()
     }
 }
 
@@ -410,8 +435,10 @@ fn cancel_tracked_where(matches: impl Fn(&str) -> bool) -> usize {
     tokens.len()
 }
 
-/// Cancels `app_id`'s cancellable ops. Answers how many.
-fn cancel_tracked(app_id: &str) -> usize {
+/// Cancels the cancellable ops registered for `app_id`: what the `steaminstall_cancel` arm calls (beside
+/// the native install run it also cancels), public so a crate that holds no `InstallCtx` cancels by app
+/// id exactly as that op does. Answers how many it cancelled; one already cancelled is not counted.
+pub fn cancel_tracked_app(app_id: &str) -> usize {
     cancel_tracked_where(|id| id == app_id)
 }
 
@@ -456,7 +483,7 @@ fn route(
         "steaminstall_cancel" => {
             let a: AppArgs = decode(op, args)?;
             let run = install::cancel(&a.app_id);
-            let ops = cancel_tracked(&a.app_id);
+            let ops = cancel_tracked_app(&a.app_id);
             Ok(Value::Bool(run || ops > 0))
         }
         "steaminstall_delete_cancelled" => {
@@ -773,7 +800,60 @@ mod tests {
 
     #[test]
     fn nothing_tracked_cancels_nothing() {
-        assert_eq!(cancel_tracked("no-such-app"), 0);
+        assert_eq!(cancel_tracked_app("no-such-app"), 0);
+    }
+
+    fn wait_for(what: &str, cond: impl Fn() -> bool) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !cond() {
+            assert!(std::time::Instant::now() < deadline, "timed out: {what}");
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
+    #[test]
+    fn a_tracked_op_is_cancelled_by_app_id_and_gone_after_it_drops() {
+        let shutdown = Shutdown::new();
+        let op = track_op(&shutdown, "shared redist run", "4242");
+        assert!(!op.token().is_cancelled());
+        // The same by-app cancel `steaminstall_cancel` makes, through the public helper.
+        assert_eq!(cancel_tracked_app("4242"), 1);
+        assert!(op.token().is_cancelled());
+        // A cancelled op is not counted again; another app's op is not reached.
+        assert_eq!(cancel_tracked_app("4242"), 0);
+        drop(op);
+        assert_eq!(cancel_tracked_app("4242"), 0);
+    }
+
+    #[test]
+    fn a_tracked_op_that_is_dropped_is_no_longer_reached() {
+        let shutdown = Shutdown::new();
+        let op = track_op(&shutdown, "shared redist run", "4243");
+        let other = track_op(&shutdown, "shared redist run", "4244");
+        drop(op);
+        assert_eq!(cancel_tracked_app("4243"), 0);
+        assert!(!other.token().is_cancelled());
+        assert_eq!(cancel_tracked_app("4244"), 1);
+    }
+
+    #[test]
+    fn a_tracked_op_holds_the_install_op_registrant_and_a_quit_cancels_it() {
+        let shutdown = Shutdown::new();
+        let op = track_op(&shutdown, "shared redist run", "4245");
+        assert!(!op.token().is_cancelled());
+        // The drain cancels the shutdown token and names what is still running: the op.
+        assert_eq!(
+            shutdown.drain(std::time::Duration::from_millis(50)),
+            vec![SHUTDOWN_NAME]
+        );
+        wait_for("the shutdown watch to cancel the op", || {
+            op.token().is_cancelled()
+        });
+        drop(op);
+        assert!(shutdown
+            .drain(std::time::Duration::from_millis(50))
+            .is_empty());
+        assert_eq!(cancel_tracked_app("4245"), 0);
     }
 
     #[test]
