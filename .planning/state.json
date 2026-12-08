@@ -695,9 +695,9 @@
     }
   ],
   "next": {
-    "command": "/gsd-plan-phase 95.1",
-    "label": "Plan the next phase",
-    "reason": "Phase 95 complete; 95.1 not planned"
+    "command": "/gsd-execute-phase 95.1",
+    "label": "Execute the phase",
+    "reason": "Phase 95.1 planned: 21 plans in 13 waves"
   },
-  "updated_at": "2026-12-09T00:00:00.000Z"
+  "updated_at": "2026-12-08T18:29:29.940Z"
 }

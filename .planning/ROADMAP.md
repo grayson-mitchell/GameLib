@@ -1836,10 +1836,55 @@ Plans:
   3. Per-game bridge bottle removal runs in Rust behind the removal guard (D-02) and never touches a sibling bottle or follows a link
   4. The TS shared-redist modules and their schedule rows are deleted
 
-**Plans:** 0 plans
+**Plans:** 21 plans in 13 waves
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 95.1 to break down)
+**Wave 1**
+- [ ] 95.1-01-PLAN.md — TS recorders: the redist rig with the first redist_run case, and the redist_pure goldens from the real runner; FAMILIES and KEPT
+- [ ] 95.1-03-PLAN.md — Rust seams and the shutdown tracer: `WineHost.bound` (OD-2), the production wine runner, RedistCtx and its ports, one-test `tests/shutdown.rs`
+- [ ] 95.1-04-PLAN.md — gamelib-steaminstall: the depot-then-index FIFO lock (two-thread replay), `track_op`, transient-skip and abort todos as deltas
+- [ ] 95.1-10-PLAN.md — Shared removal core in gamelib-engine (OD-1): the RemovalGuard seam, WR-09 and the survivor reap; the non-Steam removal moved onto it
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 95.1-02-PLAN.md — TS recorder: the rest of redist_run (one case per runner behaviour, the Q6 join cases) and `REDIST_RUN_FLOOR`
+- [ ] 95.1-05-PLAN.md — TS recorder: bottle_remove goldens with Bottles-root manifests (WR-09, link-only, siblings)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 95.1-06-PLAN.md — The pure redist helpers and the per-bottle ledger in Rust (gate, backup, contained atomic write)
+- [ ] 95.1-11-PLAN.md — Bridge bottle removal on the shared core: bridge rule, real-tree arms with byte-identical siblings, golden replay
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 95.1-07-PLAN.md — `steambridge_redist_install` on the wire: channel, shell arms and pins, op entry (args, platform gate, per-game rule, `track_op`), settled fast path
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 95.1-08-PLAN.md — The redist_run replay rig; single-flight with the allowLogon fix (Q6); display-marker repair and session end
+- [ ] 95.1-09-PLAN.md — TS shim `steambridgeRedistInstall` and narrower `parseRedistInstallReply`, scheduled for 96
+- [ ] 95.1-14-PLAN.md — `engine_bottle_remove_bridge` on the wire: engine op, channel, shell arms and pins, prefix parity
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 95.1-12-PLAN.md — The redist run body, happy path: download, entries, installers, marks, display window, restore, settle; Mono repair and engine hint (H1/H2)
+- [ ] 95.1-15-PLAN.md — `removeBridgeBottle` shim; `removePerGameBridgeBottle` becomes a thin adapter; TS tests reduced; bottle_remove recorder retired
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 95.1-13-PLAN.md — The redist run body, the rest: skip, reject, backoff, mark failure, timeout, the null display window's no-switch arms, the settle rule
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 95.1-16-PLAN.md — Cancel and shutdown: op-level `tests/shutdown.rs`, user cancel, the Q6 delta, the component label
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 95.1-17-PLAN.md — TS cutover: Play, install and update run the shared redists through one adapter and the Rust op
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 95.1-18-PLAN.md — Delete the TS shared-redist runner, its recorders, the shim and narrower with their rows, and its importer-list entries (SC4)
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 95.1-19-PLAN.md — Delete the pure helpers, the TS lock and `bottleVersionGate.ts`; re-measure the floors (SC4, Q3)
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 95.1-20-PLAN.md — Retire `steaminstall_shared_redist`, pinned in RETIRED_CHANNELS
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [ ] 95.1-21-PLAN.md — Retire `store_version_gate` and `store_backup_file`; phase gate
 
 ### Phase 95.2: Bridge install runs in Rust (INSERTED)
 

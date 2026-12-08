@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: 95.1
+current_phase: "95.1"
 current_phase_name: Shared-redistributable runner and per-game bridge bottle removal in Rust
-status: planning
-stopped_at: Phase 95 complete (UAT gaps closed, re-verified passed)
-last_updated: "2026-12-08T10:31:21.465Z"
+status: executing
+stopped_at: Phase 95.1 planned, ready to execute
+last_updated: "2026-12-08T18:29:29.909Z"
 last_activity: 2026-12-09
-last_activity_desc: Phase 95 complete — gap closure 95-16..95-22, round-2 review fixes, re-verified passed
-state_head: 7dd6b9095f58b69e43a9b08e074443abb0a0089b
+last_activity_desc: Phase 95.1 planned — 21 plans in 13 waves
+state_head: ace5769897c754053c7516abc761d03623a7a7ce
 progress:
   total_phases: 33
   completed_phases: 24
-  total_plans: 510
+  total_plans: 531
   completed_plans: 531
-  percent: 70
+  percent: 73
 ---
 
 # Project State
@@ -76,11 +76,11 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 95.1 (Shared-redistributable runner and per-game bridge bottle removal in Rust) — READY TO PLAN
+Phase: 95.1 (Shared-redistributable runner and per-game bridge bottle removal in Rust) — READY TO EXECUTE
 Plan: Not started
-Status: Phase 95 complete (2026-12-09); 95.1 not yet planned
-Last activity: 2026-12-09 — Phase 95 complete: UAT gaps G-95-1..3 closed by 95-16..95-22, re-verified passed
-Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
+Status: Ready to execute
+Last activity: 2026-12-09 — Phase 95.1 planned: 21 plans in 13 waves (research, pattern map, 3 checker iterations)
+Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
 
 ## Native-Install Arc Phase Map (21–25)
 
