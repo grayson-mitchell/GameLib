@@ -37,12 +37,14 @@ const EPIC_LAUNCHER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) App
 /// The overrides document (`axiosClient`, so the GameLib User-Agent).
 const OVERRIDE_URL: &str = "https://heroic.legendary.gl/v1/version.json";
 
-/// The slug query's text with `{NS}` where the TS interpolated the namespace, as `(indent, line)` pairs: the TS
-/// template literal's own spaces, so the request body equals the recorded one byte for byte (D-15).
+/// The slug query's text, as `(indent, line)` pairs: the TS template literal's own spaces. Where the TS pasted the namespace
+/// into the text (`catalogNs(namespace: "<ns>")`), the namespace is the variable `$ns` of the operation line and travels in the
+/// request's `variables`, so a namespace holding a quote or a brace is a value of the query, never part of it
+/// (`legendary-extra-info-graphql-query-interpolates-the-namespace-as-text`, 91.1-23).
 const SLUG_QUERY: [(usize, &str); 10] = [
-    (0, "{"),
+    (0, "query ($ns: String!) {"),
     (10, "Catalog {"),
-    (12, "catalogNs(namespace: \"{NS}\") {"),
+    (12, "catalogNs(namespace: $ns) {"),
     (14, "mappings (pageType: \"productHome\") {"),
     (16, "pageSlug"),
     (16, "pageType"),
@@ -52,11 +54,11 @@ const SLUG_QUERY: [(usize, &str); 10] = [
     (6, "}"),
 ];
 
-/// The sandbox query's text with `{NS}` where the TS interpolated the namespace.
+/// The sandbox query's text, with the namespace as the variable `$ns` as [`SLUG_QUERY`] has it.
 const SANDBOX_QUERY: [(usize, &str); 25] = [
-    (0, "{"),
+    (0, "query ($ns: String!) {"),
     (8, "Product {"),
-    (10, "sandbox(sandboxId: \"{NS}\") {"),
+    (10, "sandbox(sandboxId: $ns) {"),
     (12, "configuration {"),
     (14, "... on StoreConfiguration {"),
     (16, "configs {"),
@@ -81,9 +83,9 @@ const SANDBOX_QUERY: [(usize, &str); 25] = [
     (6, "}"),
 ];
 
-/// A GraphQL query text: the lines joined by newlines, each indented as the TS template literal indents it, and the
-/// namespace put where the TS interpolated it.
-fn query_text(lines: &[(usize, &str)], namespace: &str) -> String {
+/// A GraphQL query text: the lines joined by newlines, each indented as the TS template literal indents it. The text holds no
+/// namespace: that is a variable of the request.
+fn query_text(lines: &[(usize, &str)]) -> String {
     let mut out = String::new();
     for (n, (indent, text)) in lines.iter().enumerate() {
         if n > 0 {
@@ -92,7 +94,7 @@ fn query_text(lines: &[(usize, &str)], namespace: &str) -> String {
         out.push_str(&" ".repeat(*indent));
         out.push_str(text);
     }
-    out.replace("{NS}", namespace)
+    out
 }
 
 /// Why a fetch-and-read step did not produce what the TS read from it.
@@ -139,9 +141,12 @@ fn axios_data(body: &[u8]) -> Json {
     json::parse(body).unwrap_or_else(|_| Json::Str(String::from_utf8_lossy(body).into_owned()))
 }
 
-/// A GraphQL POST as the TS makes it.
-fn graphql_request(query: &str) -> FetchRequest {
-    let body = serde_json::to_string(&serde_json::json!({ "query": query })).unwrap_or_default();
+/// A GraphQL POST: the TS body (`{"query": ...}`) with the namespace as the variable `ns` beside it.
+fn graphql_request(query: &str, namespace: &str) -> FetchRequest {
+    let body = serde_json::to_string(
+        &serde_json::json!({ "query": query, "variables": { "ns": namespace } }),
+    )
+    .unwrap_or_default();
     FetchRequest::post(GRAPHQL_URL, body.into_bytes())
         .header("Accept", ACCEPT)
         .header("Content-Type", "application/json")
@@ -255,8 +260,8 @@ pub fn empty_extra_info() -> Json {
 /// The slug query's answer: the first `productHome` mapping's `pageSlug` as the text the TS interpolates, or none
 /// when the namespace has no such mapping.
 async fn fetch_slug(ctx: &LegendaryCtx, namespace: &str) -> Result<Option<String>, Fail> {
-    let query = query_text(&SLUG_QUERY, namespace);
-    let response = send(ctx, graphql_request(&query)).await?;
+    let query = query_text(&SLUG_QUERY);
+    let response = send(ctx, graphql_request(&query, namespace)).await?;
     let data = axios_data(&response.body);
     // `result.data.data.Catalog`, then `res.catalogNs.mappings.find(...)`.
     let inner = member(Some(&data), "data")?;
@@ -423,8 +428,8 @@ fn read_sandbox(data: &Json, slug: &str) -> Result<Option<Json>, Fail> {
 /// is logged (its category) and answers none.
 async fn extra_from_graphql(ctx: &LegendaryCtx, namespace: &str, slug: &str) -> Option<Json> {
     let attempt = async {
-        let query = query_text(&SANDBOX_QUERY, namespace);
-        let response = send(ctx, graphql_request(&query)).await?;
+        let query = query_text(&SANDBOX_QUERY);
+        let response = send(ctx, graphql_request(&query, namespace)).await?;
         read_sandbox(&axios_data(&response.body), slug)
     };
     match attempt.await {
@@ -644,6 +649,33 @@ pub async fn game_sdl(ctx: &LegendaryCtx, app_name: &str) -> Vec<Json> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::{json, Value};
+
+    /// The namespace is a value of the request, never part of the query text: a namespace holding a quote, a brace or a
+    /// GraphQL comment changes only `variables.ns`, and both queries are the same text whatever it is.
+    #[test]
+    fn the_namespace_is_a_graphql_variable_and_never_part_of_the_query_text() {
+        let hostile = "a\"}) { Catalog } #\\";
+        for lines in [&SLUG_QUERY[..], &SANDBOX_QUERY[..]] {
+            let query = query_text(lines);
+            assert!(query.starts_with("query ($ns: String!) {\n"));
+            assert!(query.contains("$ns"));
+            assert!(!query.contains("{NS}"));
+            let plain = graphql_request(&query, "oracle-ns");
+            let injected = graphql_request(&query, hostile);
+            let body = |request: &FetchRequest| -> Value {
+                serde_json::from_slice(request.body.as_deref().unwrap()).unwrap()
+            };
+            let (plain, injected) = (body(&plain), body(&injected));
+            // The query text is identical, and the namespace is exactly the variable.
+            assert_eq!(plain["query"], injected["query"]);
+            assert_eq!(plain["query"], json!(query));
+            assert_eq!(plain["variables"], json!({ "ns": "oracle-ns" }));
+            assert_eq!(injected["variables"], json!({ "ns": hostile }));
+            assert!(!injected["query"].as_str().unwrap().contains(hostile));
+            assert_eq!(injected.as_object().unwrap().len(), 2);
+        }
+    }
 
     #[test]
     fn the_sdl_content_type_is_compared_as_a_media_type() {

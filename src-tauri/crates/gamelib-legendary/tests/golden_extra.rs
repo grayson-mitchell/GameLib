@@ -22,6 +22,11 @@
 //! answers `<op>:failed`. The replay maps each golden error text to its category, so the delta is proved sound and the
 //! category is compared rather than skipped.
 //!
+//! The GraphQL requests replay under the rules of `legendary-extra-info-graphql-query-interpolates-the-namespace-as-text`
+//! (91.1-23): the TS pasted the namespace into the query text, the op sends it as the variable `$ns`. The golden's body is
+//! put into that shape before it is compared ([`variable_form`]), and the recorded exchange is served for the op's request by
+//! putting the TS body back ([`ts_form`]), so the namespace is still compared and a request that differs in anything else fails.
+//!
 //! The count constant below equals the cases on disk and the committed manifest, so editing the JSON alone cannot lower
 //! the bar, and each comparison is proved able to fail by editing a copy of a case (82 D-05).
 
@@ -68,6 +73,40 @@ const NO_LANGUAGE_CASE: &str =
     "extra--getExtraInfo--no-language-configured-leaves-an-empty-path-segment";
 const EMPTY_SEGMENT: &str = "/api//content/";
 const EN_US_SEGMENT: &str = "/api/en-US/content/";
+/// The delta of the namespace (`legendary-extra-info-graphql-query-interpolates-the-namespace-as-text`): the operation line the
+/// op's queries open with, where the TS text opened with a bare `{`.
+const VARIABLE_HEAD: &str = "query ($ns: String!) {";
+const GRAPHQL_URL: &str = "https://launcher.store.epicgames.com/graphql";
+
+/// The TS body of a GraphQL request (`{"query": "<text with "<ns>" pasted in>"}`) in the op's shape: the namespace put back as
+/// the variable `$ns` and sent in `variables`. `None` for a body that is not one of the two TS queries.
+fn variable_form(ts_body: &str) -> Option<String> {
+    let body: Value = serde_json::from_str(ts_body).ok()?;
+    let query = body["query"].as_str()?;
+    let rest = query.strip_prefix('{')?;
+    let namespace = ["namespace: \"", "sandboxId: \""]
+        .iter()
+        .find_map(|marker| {
+            let from = query.find(marker)? + marker.len();
+            Some(query[from..].split('"').next()?.to_string())
+        })?;
+    let rest = rest.replacen(&format!("\"{namespace}\""), "$ns", 1);
+    Some(
+        json!({ "query": format!("{VARIABLE_HEAD}{rest}"), "variables": { "ns": namespace } })
+            .to_string(),
+    )
+}
+
+/// The op's GraphQL body in the TS shape, the inverse of [`variable_form`]: the recorded exchange is pinned to the TS body byte
+/// for byte, so the replay serves it for the op's request through this.
+fn ts_form(op_body: &str) -> Option<String> {
+    let body: Value = serde_json::from_str(op_body).ok()?;
+    let namespace = body["variables"]["ns"].as_str()?;
+    let rest = body["query"].as_str()?.strip_prefix(VARIABLE_HEAD)?;
+    let query = format!("{{{}", rest.replacen("$ns", &format!("\"{namespace}\""), 1));
+    Some(json!({ "query": query }).to_string())
+}
+
 /// The cases the committed `MANIFEST.json` counts (the TS oracle holds the same constant).
 const EXTRA_FLOOR: usize = 27;
 /// The app version the capture recorded in the GameLib User-Agent (`GameLib/0.11.0 (+...)`), put where the golden has
@@ -126,6 +165,16 @@ impl Fetch for Recording {
         let mut req = req;
         if let Some((asked, recorded)) = self.serves_as {
             req.url = req.url.replace(asked, recorded);
+        }
+        if req.url == GRAPHQL_URL {
+            // The namespace delta: the recorded exchange holds the TS body.
+            if let Some(ts) = req
+                .body
+                .as_deref()
+                .and_then(|b| ts_form(&String::from_utf8_lossy(b)))
+            {
+                req.body = Some(ts.into_bytes());
+            }
         }
         self.inner.get(req)
     }
@@ -471,6 +520,13 @@ fn replay_case(id: &str, golden: &Value) -> Result<(), String> {
         .iter()
         .map(|request| {
             let mut request = normal_request(request);
+            if request["url"] == GRAPHQL_URL {
+                // The namespace delta: the op sends the namespace as a variable.
+                // A body that is not one of the two TS queries stays as it is, and so fails the comparison.
+                if let Some(op) = request["body"].as_str().and_then(variable_form) {
+                    request["body"] = json!(op);
+                }
+            }
             if id == NO_LANGUAGE_CASE {
                 let url = request["url"]
                     .as_str()
@@ -889,10 +945,16 @@ fn deltas_names_the_one_difference() {
     assert_eq!(
         keys,
         [
+            "legendary-extra-info-graphql-query-interpolates-the-namespace-as-text",
             "legendary-log-fixed-text",
             "legendary-sdl-content-type-is-compared-exactly-and-an-empty-language-leaves-a-blank-url-segment"
         ]
     );
+    let graphql = deltas
+        .get("legendary-extra-info-graphql-query-interpolates-the-namespace-as-text")
+        .and_then(Value::as_str)
+        .unwrap();
+    assert!(graphql.contains("$ns") && graphql.contains("variables"));
     let sdl = deltas
         .get("legendary-sdl-content-type-is-compared-exactly-and-an-empty-language-leaves-a-blank-url-segment")
         .and_then(Value::as_str)
@@ -906,6 +968,48 @@ fn deltas_names_the_one_difference() {
         .unwrap()
         .values()
         .all(|v| v.as_str().is_some_and(|t| t.len() > 80)));
+}
+
+/// The namespace delta is sound: each recorded GraphQL body goes to the op's shape and back to the recorded bytes, the op's
+/// shape holds the namespace only as the variable, and a golden whose namespace is changed fails the replay (the namespace is
+/// compared, not skipped).
+#[test]
+fn the_namespace_delta_round_trips_and_a_changed_namespace_fails_the_replay() {
+    let mut seen = 0;
+    for (id, golden) in golden_cases(SLICE) {
+        for request in golden["requests"].as_array().into_iter().flatten() {
+            if request["url"] != GRAPHQL_URL {
+                continue;
+            }
+            let ts = request["body"].as_str().unwrap();
+            let op =
+                variable_form(ts).expect("a recorded GraphQL body is one of the two TS queries");
+            assert_eq!(
+                ts_form(&op).as_deref(),
+                Some(ts),
+                "{id}: the body does not round trip"
+            );
+            let op: Value = serde_json::from_str(&op).unwrap();
+            let namespace = op["variables"]["ns"].as_str().unwrap();
+            assert!(
+                !namespace.is_empty() && !op["query"].as_str().unwrap().contains(namespace),
+                "{id}"
+            );
+            seen += 1;
+        }
+    }
+    assert!(seen >= 14, "{seen} recorded GraphQL requests");
+    // A hand-made body: the inverse puts a namespace holding a quote back as the TS pasted it, and a body of another shape is none.
+    assert_eq!(variable_form("{\"query\":\"nothing\"}"), None);
+    assert_eq!(ts_form("{\"query\":\"{ }\"}"), None);
+    // The namespace of the tracer's slug request, changed in the golden: the replay sees the difference.
+    let golden = golden_named(TRACER);
+    assert_eq!(replay_case(TRACER, &golden), Ok(()));
+    let mut edited = golden.clone();
+    let body = edited["requests"][0]["body"].as_str().unwrap().to_string();
+    assert!(body.contains("\\\"fn\\\""), "{body}");
+    edited["requests"][0]["body"] = json!(body.replacen("\\\"fn\\\"", "\\\"other\\\"", 1));
+    assert!(replay_case(TRACER, &edited).is_err());
 }
 
 // ---------------------------------------------------------------------------------------------------------
