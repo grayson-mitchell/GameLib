@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 
 use gamelib_core::clock::SystemClock;
 use gamelib_core::login_window::LoginWindow;
-use gamelib_core::shutdown::Shutdown;
+use gamelib_core::shutdown::{ExitBudget, Shutdown};
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
 use gamelib_info::cache_view::CacheView;
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
@@ -757,4 +757,64 @@ fn deltas_json_names_exactly_the_differences_this_replay_knows() {
             "{key} has no reason"
         );
     }
+}
+
+/// The shutdown contract (T-91.1-18): cancelled while a window read is pending, the logout stops at that step, closes the
+/// window it opened, still deletes the stored account and the expiry flag and clears the caches, and holds no registrant
+/// past the exit budget. The cancelled `Shutdown` is private to the test, never `global()`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cancelled_mid_wipe_closes_the_window_cleans_up_and_releases_within_the_budget() {
+    let golden = cases()
+        .into_iter()
+        .find(|(id, _)| id == "logout--linux--hidden-window")
+        .expect("the linux case")
+        .1;
+    let input = &golden["input"];
+    let reached = Arc::new(tokio::sync::Notify::new());
+    let rig = build_rig(
+        "linux",
+        input["userAgentFallback"].as_str().unwrap(),
+        runner_script(input),
+        &input["seam"],
+        Some(reached.clone()),
+    );
+    let ctx = rig.ctx.clone();
+    let logout = tokio::spawn(async move { logout_tracked(&ctx, &host()).await });
+
+    // The read is pending: the window is open, the account is still stored.
+    tokio::time::timeout(Duration::from_secs(30), reached.notified())
+        .await
+        .expect("the wipe never reached its first cookie read");
+    let (user_info, expired, _) = leftovers(&rig.ctx);
+    assert!(user_info && expired, "the cleanup ran before the cancel");
+
+    let started = Instant::now();
+    let shutdown = rig.shutdown.clone();
+    let held =
+        tokio::task::spawn_blocking(move || shutdown.drain(ExitBudget::DEFAULT.drain_budget()))
+            .await
+            .unwrap();
+    let (result, cleanup) = tokio::time::timeout(Duration::from_secs(5), logout)
+        .await
+        .expect("the logout did not end")
+        .unwrap();
+    cleanup.await.unwrap();
+
+    assert!(held.is_empty(), "registrants still held: {held:?}");
+    assert!(
+        started.elapsed() < ExitBudget::DEFAULT.total,
+        "released too late"
+    );
+    assert_eq!(result.unwrap_err(), LogoutError::Cancelled);
+    let calls = rig.window.as_ref().unwrap().calls();
+    let ops: Vec<&str> = calls.iter().map(|c| c["op"].as_str().unwrap()).collect();
+    assert_eq!(ops, ["clearStorage", "open", "cookiesForDomain", "close"]);
+    assert_eq!(
+        calls[3]["label"], "oracle-window-1",
+        "the opened window is the one closed"
+    );
+    assert_eq!(leftovers(&rig.ctx), (false, false, 0));
+    let started_runs: Vec<Value> = rig.runner.calls();
+    let argv: Vec<&Value> = started_runs.iter().map(|c| &c["commandParts"]).collect();
+    assert_eq!(argv, [&json!(["auth", "--delete"]), &json!(["cleanup"])]);
 }

@@ -31,14 +31,11 @@ use super::*;
 /// apexes only -- widening it to any non-Epic domain would recreate exactly the over-broad
 /// clear `REQ-34.4.1-06` closed, which is why `epic_cookie_domain_matches` below is tested in
 /// BOTH directions (every member matches; Humble/GOG/Amazon still do not).
+///
+/// Since 91.1-09 the list is DEFINED ONCE, in `gamelib_legendary::auth::EPIC_COOKIE_HOSTS`, which the Rust sign-out sweep
+/// iterates; this is that list, so the sweep and this guard cannot drift. It is still maintained by hand (edit it there).
 #[cfg(target_os = "macos")]
-pub(crate) const EPIC_COOKIE_DOMAINS: &[&str] = &[
-    "epicgames.com",
-    "fortnite.com",
-    "unrealengine.com",
-    "twinmotion.com",
-    "metahuman.com",
-];
+pub(crate) const EPIC_COOKIE_DOMAINS: &[&str] = &gamelib_legendary::auth::EPIC_COOKIE_HOSTS;
 
 /// True when `domain` is (or is a subdomain of) ANY Epic-owned apex in `EPIC_COOKIE_DOMAINS`.
 ///
@@ -447,17 +444,11 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn epic_cookie_domain_matches_accepts_every_epic_owned_apex() {
-        // Every apex the TS side (`legendary/user.ts`'s `EPIC_COOKIE_HOSTS`) actually passes.
-        // Before this plan, four of these five fell through the guard to
+        // Every apex the sign-out sweep actually passes (`gamelib_legendary::auth::EPIC_COOKIE_HOSTS`).
+        // Before plan 35-09, four of five fell through the guard to
         // `humble_login:no-window:{label}` -- an error, not a clear (`35-AB-RETEST.md` Item 7
         // measured `EPIC_DEVICE` surviving on all four).
-        for domain in [
-            "epicgames.com",
-            "fortnite.com",
-            "unrealengine.com",
-            "twinmotion.com",
-            "metahuman.com",
-        ] {
+        for domain in gamelib_legendary::auth::EPIC_COOKIE_HOSTS {
             assert!(
                 epic_cookie_domain_matches(domain),
                 "expected the Epic-owned apex `{domain}` to reach the macOS clear path"
@@ -532,22 +523,15 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
-    fn epic_cookie_domains_is_exactly_the_operator_approved_set() {
-        // Pins the SET itself, not just the comparator's behaviour on it. Which domains belong
-        // in the clear's filter was an explicit operator scope decision (D-09-CORRECTED,
-        // `deferred-items.md` D-35-09-01, 2026-08-29), not an implementation detail: a future
-        // edit that adds or drops an entry must be reviewed as a scope change, and must also
-        // update `legendary/user.ts`'s `EPIC_COOKIE_HOSTS` in the same commit or the two sides
-        // silently half-fix (T-35-41).
+    fn epic_cookie_domains_is_the_one_list_the_sign_out_sweep_iterates() {
+        // The SET is an explicit operator scope decision (D-09-CORRECTED): it is pinned, entry for entry, where it is
+        // defined (`gamelib-legendary`'s `auth::wipe` tests and the TS gate `epicLogoutDomains.test.ts`). Here only
+        // that this guard IS that list, not a second copy that could drift (T-35-41).
         assert_eq!(
             EPIC_COOKIE_DOMAINS,
-            &[
-                "epicgames.com",
-                "fortnite.com",
-                "unrealengine.com",
-                "twinmotion.com",
-                "metahuman.com",
-            ]
+            &gamelib_legendary::auth::EPIC_COOKIE_HOSTS
         );
+        assert_eq!(EPIC_COOKIE_DOMAINS.len(), 5);
+        assert!(EPIC_COOKIE_DOMAINS.contains(&"epicgames.com"));
     }
 }

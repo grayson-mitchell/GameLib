@@ -25,7 +25,8 @@
  *  4. Counts and domain names only ever reach a log sink. This repo is PUBLIC
  *     (T-35-04), so a cookie name, value, token or account identifier in a log
  *     line is a disclosure, not a debugging convenience.
- *  5. The TS list and `main.rs`'s `EPIC_COOKIE_DOMAINS` are the SAME list. A
+ *  5. The TS list and the Rust list (`gamelib_legendary::auth::EPIC_COOKIE_HOSTS`, which the
+ *    shell's `EPIC_COOKIE_DOMAINS` is) are the SAME list. A
  *     domain present on one side only is a silent half-fix (T-35-41): the Rust
  *     macOS fallback guard only admits members of ITS set, so a TS-only addition
  *     returns `humble_login:no-window:{label}` — an error, not a clear.
@@ -142,6 +143,11 @@ const seamSlot = createLoginWindowSeamSlot()
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
 
 const LEGENDARY_USER_TS = join(__dirname, '../user.ts')
+// The one Rust definition of the Epic cookie hosts (91.1-09): the shell's `EPIC_COOKIE_DOMAINS` is this list.
+const RUST_EPIC_HOSTS_RS = join(
+  __dirname,
+  '../../../../../src-tauri/crates/gamelib-legendary/src/auth/mod.rs'
+)
 
 /**
  * The domains this plan's operator decision (D-09-CORRECTED) approved, written
@@ -509,7 +515,7 @@ describe('logs carry counts and domains only — never a cookie name or value (T
   })
 })
 
-describe('the TS list and main.rs EPIC_COOKIE_DOMAINS are the SAME list (T-35-41)', () => {
+describe('the TS list and the Rust EPIC_COOKIE_HOSTS are the SAME list (T-35-41)', () => {
   /**
    * Pulls the quoted entries out of a `const NAME ... [ ... ]` array literal in
    * the given (comment-stripped) source. Deliberately shared by both sides so
@@ -544,17 +550,24 @@ describe('the TS list and main.rs EPIC_COOKIE_DOMAINS are the SAME list (T-35-41
     })
   }
 
-  it('main.rs EPIC_COOKIE_DOMAINS is exactly the approved set', () => {
+  it('the shell EPIC_COOKIE_DOMAINS is the one Rust EPIC_COOKIE_HOSTS, and that is exactly the approved set', () => {
     const raw = readTauriShellProductionSource()
     // Stripper-integrity guard: `stripSourceComments` drops every line starting
     // with `*`, so a source gate over Rust can go silently vacuous. Prove the
-    // entries survive the strip by counting them in the RAW file first — a drop
-    // to zero here is the stripper, not an absent feature.
-    const rawHits = (raw.match(/^\s+"epicgames\.com",$/gm) ?? []).length
-    expect(rawHits).toBeGreaterThan(0)
+    // definition survives the strip by finding it in the RAW file first.
+    expect(raw).toMatch(
+      /const EPIC_COOKIE_DOMAINS: &\[&str\] =\s*&gamelib_legendary::auth::EPIC_COOKIE_HOSTS;/
+    )
+    // The shell spells no host literal of its own (the list is defined once).
+    const shell = stripSourceComments(raw)
+    expect(shell).toContain('&gamelib_legendary::auth::EPIC_COOKIE_HOSTS')
 
-    const stripped = stripSourceComments(raw)
-    const rustDomains = extractQuotedList(stripped, 'const EPIC_COOKIE_DOMAINS')
+    const rawHosts = readFileSync(RUST_EPIC_HOSTS_RS, 'utf-8')
+    expect((rawHosts.match(/^\s+"epicgames\.com",$/gm) ?? []).length).toBe(1)
+    const rustDomains = extractQuotedList(
+      stripSourceComments(rawHosts),
+      'pub const EPIC_COOKIE_HOSTS'
+    )
     expect(rustDomains).toEqual(EXPECTED_EPIC_DOMAINS)
   })
 
