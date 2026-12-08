@@ -25,7 +25,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use gamelib_core::clock::SystemClock;
+use gamelib_core::clock::{Clock, SystemClock};
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
 use gamelib_engine::testing::RecordingEmitter;
@@ -95,15 +95,28 @@ impl LaunchLogSink for Recorder {
     }
 }
 
+/// A wall clock that does not move. A cache store's `set` writes the key and then `__timestamp.<key>`, and the second write is
+/// a revision of its own only when the clock has ticked since the last one, so a replay that counts the library store's
+/// revisions against the writes the TS made needs a clock that stands still (91.1-19: on the wall clock the count was one
+/// too high whenever a millisecond boundary fell between the seed and a write, and the Mac arch replays failed at random).
+struct FixedClock(u64);
+
+impl Clock for FixedClock {
+    fn now_ms(&self) -> u64 {
+        self.0
+    }
+}
+
 fn launch_ctx(
     root: &Path,
     recorder: Arc<Recorder>,
     emitter: Arc<RecordingEmitter>,
+    clock: Arc<dyn Clock>,
 ) -> Arc<LaunchCtx> {
     let engine = Arc::new(
         EngineCtx::new(
             Arc::new(StoreHost::new()),
-            Arc::new(SystemClock),
+            clock,
             EnginePlatform::Mac,
             EnginePaths {
                 app_folder: root.to_path_buf(),
@@ -163,12 +176,17 @@ fn copy_tree(from: &Path, to: &Path) {
 
 /// A context over a copy of `golden/library/seed/<seed>/`, as the TS rig made one over the fake profile.
 fn rig(seed: &str) -> Rig {
+    rig_with_clock(seed, Arc::new(SystemClock))
+}
+
+/// [`rig`] over the given engine clock.
+fn rig_with_clock(seed: &str, clock: Arc<dyn Clock>) -> Rig {
     let home = FakeHome::new("legendary-library-");
     let root = home.root().to_path_buf();
     let recorder = Arc::new(Recorder::default());
     let emitter = Arc::new(RecordingEmitter::new());
     let ctx = LegendaryCtx::new(
-        launch_ctx(&root, recorder.clone(), emitter.clone()),
+        launch_ctx(&root, recorder.clone(), emitter.clone(), clock),
         LegendaryPaths::derive(&root, &root.join("tools"), None),
         Platform::Mac,
         false,
@@ -993,7 +1011,8 @@ fn replay_mac_arch_case(id: &str, golden: &Json) -> Result<(), String> {
     }
 
     let sweep = id == SWEEP_CASE;
-    let mut rig = rig(seed);
+    // A clock that stands still, so a write of the library store after the seed is one revision (see `FixedClock`).
+    let mut rig = rig_with_clock(seed, Arc::new(FixedClock(1_700_000_000_000)));
     let probe = Arc::new(
         ScriptedMacArchProbe::new()
             .with("SweepA", MacArchVerdict::Bits64)

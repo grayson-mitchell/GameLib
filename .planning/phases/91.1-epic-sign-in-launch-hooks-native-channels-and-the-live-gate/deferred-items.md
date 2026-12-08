@@ -29,11 +29,10 @@ Nothing outstanding. The entries 91.1-05, 91.1-09 and 91.1-12 recorded (the two 
 
 ## 91.1-18 (found 2026-12-09, not caused by it)
 
-- `gamelib-legendary` `tests/golden_library.rs::every_golden_library_case_replays` and
-  `a_planted_mismatch_in_the_mac_arch_cases_fails_the_replay` fail intermittently on
-  `library--applymacarch--cached-and-stored`: "the library store moved by 3 revisions, the golden has 2 writes of 1"
-  (`golden_library.rs`, the `per_write * writes.len()` check). It failed 1 of 4 and then 5 of 6 solo runs on a loaded machine
-  (`syspolicyd` at 100% CPU, load average ~3), and 0 of 3 in a crate-wide run. The case runs `Action::Init`, so a boot-time
-  mac-arch sweep write races the two `applyLegendaryMacArch` calls. 91.1-18 touches no mac-arch or library-store code (its
-  `golden_library.rs` edits are the third-party file facet only). Owner: whoever next touches the init/sweep write path
-  (91.1-15 / 91.1-17 added the bounded boot init); likely a missing wait for the sweep to finish before the replay counts revisions.
+- CLOSED by 91.1-19. `gamelib-legendary` `tests/golden_library.rs::every_golden_library_case_replays` and
+  `a_planted_mismatch_in_the_mac_arch_cases_fails_the_replay` failed intermittently on a Mac arch case ("the library store moved
+  by 3 revisions, the golden has 2 writes of 1"). The cause was not the boot sweep: a cache store's `set` writes the key and then
+  `__timestamp.<key>`, and the second is a revision of its own only when the wall clock has ticked since the last write, so the
+  count was one high whenever a millisecond boundary fell between the seed and a write (seen on `library--init--mac-arch-sweep-applies-verdicts`
+  and `library--applymacarch--stored-only-pushes-the-old-entry`). The Mac arch replay now runs on a clock that stands still;
+  the revision assertion is unchanged. 25 of 25 solo runs passed (2 of 14 failed before).
