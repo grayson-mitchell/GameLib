@@ -836,6 +836,8 @@ mod tests {
         released: Mutex<(HashSet<String>, bool)>,
         release_turn: Condvar,
         seeds: Mutex<usize>,
+        /// AppIds whose library entry is flagged `is_delisted: true`.
+        delisted: Mutex<HashSet<String>>,
     }
 
     impl Fake {
@@ -866,7 +868,11 @@ mod tests {
             }
         }
         fn entry(&self, app_id: &str) -> Option<Value> {
-            Some(json!({ "app_name": app_id, "runner": "steam" }))
+            let mut entry = json!({ "app_name": app_id, "runner": "steam" });
+            if locked(&self.delisted).contains(app_id) {
+                entry["is_delisted"] = Value::Bool(true);
+            }
+            Some(entry)
         }
         fn metadata(&self, app_id: &str) -> Option<Value> {
             locked(&self.metadata).get(app_id).cloned()
@@ -1193,5 +1199,37 @@ mod tests {
             ctx.shutdown.drain(Duration::from_millis(500)).is_empty(),
             "no registrant outlives the capture"
         );
+    }
+
+    #[test]
+    fn enrich_a_delisted_entry_is_fetched_again_on_the_mac_capture_path() {
+        let fake = Arc::new(Fake::default());
+        locked(&fake.delisted).insert("900399".to_string());
+        let ctx = ctx(&fake);
+        let enricher = enricher(&fake);
+        // Released first, so a regression on either half fails an assertion instead of holding a call.
+        fake.release("900399");
+
+        // Exactly what `Request::Enrich` in ops.rs reads.
+        let entry = ctx.owner.entry("900399").expect("a library entry");
+        assert_eq!(entry["is_delisted"], Value::Bool(true));
+
+        assert_eq!(
+            enricher.fetch_metadata_if_needed(&ctx, "900399", &entry),
+            Fetch::Fresh,
+            "the op path keeps delisted terminal"
+        );
+        assert!(
+            fake.calls().is_empty(),
+            "the op path makes no store call for a delisted entry"
+        );
+
+        assert_eq!(
+            enricher.ensure_platforms_captured(&ctx, "900399"),
+            Capture::Captured,
+            "the macOS capture path re-asks the store for a delisted entry (WR-01, G-90.4-1)"
+        );
+        assert_eq!(fake.calls(), vec!["900399"]);
+        assert!(enricher.pending_fetches().is_empty());
     }
 }
