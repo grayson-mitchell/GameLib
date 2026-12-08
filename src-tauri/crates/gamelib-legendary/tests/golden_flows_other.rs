@@ -35,9 +35,13 @@ use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
+use gamelib_launch::hooks::{HookError, ManagerHooks, SyncDirection, SyncSavesArgs};
+use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_launch::runner::stream::LaunchLogSink;
+use gamelib_launch::runner::RunnerName;
 use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
 use gamelib_legendary::dispatch_sync;
+use gamelib_legendary::launch::{LaunchHosts, LaunchSource, LegendaryHooks};
 use gamelib_legendary::testing::{
     golden_dir, manifest_of, state_snapshot, Chunk, Fragmentation, Pipe, RunnerScriptStep,
     ScriptedRunner, Transcript,
@@ -1748,4 +1752,139 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
         "Error reading installed.json, could not complete operation: runner binary not found"
     );
     assert_eq!(expected_log("Importing x."), "Importing x.");
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The legendary hooks over the flows ops (91.1-16)
+// ---------------------------------------------------------------------------------------------------------
+
+const KEEP_CASE: &str = "flows--forceuninstall--keeps-the-files-and-refreshes-the-library";
+
+/// The log lines and renderer messages a rig recorded so far.
+fn recorded(rig: &Rig) -> (Vec<(Level, Prefix, String)>, Vec<Value>) {
+    let lines = rig.recorder.lines.lock().unwrap().clone();
+    let pushed = rig
+        .emitter
+        .pushed()
+        .into_iter()
+        .map(|(channel, args)| json!({ "channel": channel, "payload": args[0] }))
+        .collect();
+    (lines, pushed)
+}
+
+/// What the shell supplies the legendary hooks, over a flows rig: its context and the process facts the op reads.
+struct FlowsSource {
+    ctx: Arc<LegendaryCtx>,
+}
+
+impl LaunchSource for FlowsSource {
+    fn ctx(&self) -> Option<Arc<LegendaryCtx>> {
+        Some(Arc::clone(&self.ctx))
+    }
+
+    fn hosts(&self) -> LaunchHosts {
+        LaunchHosts {
+            runner: serde_json::from_value::<RunnerHost>(host()).unwrap(),
+            ..LaunchHosts::default()
+        }
+    }
+
+    fn cli_no_gui(&self) -> bool {
+        false
+    }
+}
+
+fn hooks_over(rig: &Rig) -> LegendaryHooks {
+    LegendaryHooks::new(Arc::new(FlowsSource {
+        ctx: Arc::new(rig.ctx.clone()),
+    }))
+}
+
+/// The funnel's force-uninstall hook runs the op: the same run, the same refresh.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_force_uninstall_hook_runs_the_op() {
+    let top = golden_of(KEEP_CASE).to_value();
+    let rig = rig(&top, false);
+    let answer = hooks_over(&rig)
+        .force_uninstall(RunnerName::Legendary, APP)
+        .await;
+    assert_eq!(answer, Ok(()));
+    let (lines, pushed) = recorded(&rig);
+    assert!(lines.is_empty(), "{lines:?}");
+    assert_eq!(
+        pushed,
+        [json!({ "channel": "refreshLibrary", "payload": "legendary" })]
+    );
+    assert_eq!(rig.runner.calls().len(), 1);
+    // A name legendary would read as an option never reaches it: the hook is the op's `bad-args`, answered as `failed`.
+    assert_eq!(
+        hooks_over(&rig)
+            .force_uninstall(RunnerName::Legendary, "--help")
+            .await,
+        Err(HookError("failed"))
+    );
+    assert_eq!(rig.runner.calls().len(), 1, "the refused name ran nothing");
+}
+
+/// The funnel's save-sync hook runs the op in the direction asked, and a refusal is the TS handler's line and `failed`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_sync_saves_hook_runs_the_op_in_the_direction_asked() {
+    let id = "flows--syncsaves--skip-upload-collects-the-output";
+    let top = golden_of(id).to_value();
+    let rig = rig(&top, false);
+    let saves = rig.expand("<HOME>/Saves");
+    let hooks = hooks_over(&rig);
+    let args = |direction, path: &str| SyncSavesArgs {
+        direction,
+        saves_path: json!(path),
+        gog_saves: Value::Null,
+    };
+    assert_eq!(
+        hooks
+            .sync_saves(
+                RunnerName::Legendary,
+                APP,
+                args(SyncDirection::SkipUpload, &saves)
+            )
+            .await,
+        Ok(())
+    );
+    let calls = rig.runner.calls();
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    let parts: Vec<&str> = calls[0]["commandParts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert_eq!(&parts[..3], ["sync-saves", APP, "--skip-upload"]);
+    assert!(
+        recorded(&rig).0.is_empty(),
+        "a sync that worked logs no failure"
+    );
+
+    // A save path that is not absolute is refused before anything runs, and the TS handler's line is written.
+    assert_eq!(
+        hooks
+            .sync_saves(
+                RunnerName::Legendary,
+                APP,
+                args(SyncDirection::SkipDownload, "relative/saves")
+            )
+            .await,
+        Err(HookError("failed"))
+    );
+    assert_eq!(rig.runner.calls().len(), 1, "the refused sync ran nothing");
+    let (lines, _) = recorded(&rig);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert_eq!(lines[0].0, Level::Error);
+    assert_eq!(lines[0].1, Prefix::Backend);
+    assert!(
+        lines[0].2.starts_with("Error uploading saves for ")
+            && lines[0]
+                .2
+                .ends_with(". Error: legendary_sync_saves:bad-args"),
+        "{}",
+        lines[0].2
+    );
 }
