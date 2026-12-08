@@ -93,16 +93,20 @@ const DELETED_ORACLE_HELPERS = [
 const DELETED = [...DELETED_DIRS, ...DELETED_MODULES, ...DELETED_ORACLE_HELPERS]
 
 /**
- * The four rustInvoke channels 90.1-27 retired with the shell's depot job host, and `steaminstall_shared_redist`
+ * The four rustInvoke channels 90.1-27 retired with the shell's depot job host, `steaminstall_shared_redist`
  * (95.1-20; the bridge runner downloads in process under the FIFO lock, so no sidecar-reachable channel can start
- * the download outside the Rust runner's lock and cancel registration).
+ * the download outside the Rust runner's lock and cancel registration), and `store_version_gate` and
+ * `store_backup_file` (95.1-21, Q3; after 95.1-19 no TS file called them, and the Rust ledger asks `gamelib_store`
+ * in process, so no sidecar-reachable channel can write a sidecar-named file into a bottle).
  */
 const RETIRED_CHANNELS = [
   'depot_finalize',
   'depot_job_cancel',
   'depot_job_run',
   'depot_manifest_summary',
-  'steaminstall_shared_redist'
+  'steaminstall_shared_redist',
+  'store_version_gate',
+  'store_backup_file'
 ]
 const RETIRED_CHANNEL_CONSTANTS = RETIRED_CHANNELS.map(
   (c) => `RUST_${c.toUpperCase()}`

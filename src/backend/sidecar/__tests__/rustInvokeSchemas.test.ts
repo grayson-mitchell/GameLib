@@ -185,7 +185,8 @@ describe('rustInvokeArgs', () => {
     // 95.1-07 (2026-12-09): 257 -> 258, steambridge_redist_install.
     // 95.1-14 (2026-12-09): 258 -> 259, engine_bottle_remove_bridge.
     // 95.1-20 (2026-12-09): 259 -> 258, steaminstall_shared_redist retired (the bridge runner downloads in process).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(258)
+    // 95.1-21 (2026-12-09): 258 -> 256, store_version_gate and store_backup_file retired (Q3; the Rust ledger asks gamelib_store in process).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(256)
   })
 
   it('parses the store-embed wire fixtures', () => {

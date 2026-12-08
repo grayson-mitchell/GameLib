@@ -481,7 +481,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     expect(matches.length).toBe(1)
   })
 
-  test('71-07 rust_dispatch.rs is a flat router: 258 one-line arms and no catch-all arm', () => {
+  test('71-07 rust_dispatch.rs is a flat router: 256 one-line arms and no catch-all arm', () => {
     const router = readTauriShellProductionFile('rust_dispatch.rs')
     // Phase 85 plan 16: 122 -> 123, store_read_only_notice.
     // Phase 86 plan 08: 123 -> 125, info_recent_add and info_recent_remove.
@@ -561,7 +561,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 95.1-07 (2026-12-09): 257 -> 258, steambridge_redist_install.
     // 95.1-14 (2026-12-09): 258 -> 259, engine_bottle_remove_bridge.
     // 95.1-20 (2026-12-09): 259 -> 258, steaminstall_shared_redist retired (the bridge runner downloads in process).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(258)
+    // 95.1-21 (2026-12-09): 258 -> 256, store_version_gate and store_backup_file retired (Q3).
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(256)
     expect(router).not.toContain('_ =>')
   })
 
@@ -811,13 +812,10 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'safety_check_removal',
       'safety_remove_tree',
 
-      // Phase 85 plan 18 (D-17) -- two arms into `gamelib-store` for the bottle-local versioned files
-      // (`.gamelib-engine.json`, `gamelib-shared-redists.json`): the refuse-newer gate and the
-      // unreadable-ledger backup. PROVEN: the `store_gate_*` shell tests in store_gate_dispatch.rs
-      // (every state through the arm, path and chain rejection, 0600 backups capped at 3) and
-      // `bottleVersionGate.test.ts` for the sidecar side. NOT ATTEMPTED here: a live sidecar round trip.
-      'store_version_gate',
-      'store_backup_file',
+      // Phase 85 plan 18 (D-17) added `store_version_gate` and `store_backup_file`, two arms into
+      // `gamelib-store` for the bottle-local versioned files. 95.1-21 (Q3) retired both: after 95.1-19 no
+      // TS file called them, and the Rust bridge ledger asks `gamelib_store` in process. The retirement is
+      // pinned in `steamInstallPortComplete.test.ts` (RETIRED_CHANNELS).
 
       // Phase 85 plan 16 (D-12) -- the read-only stores notice raised by Rust: TS's entries merged
       // with the StoreHost's, mapped to areas, de-duplicated and pushed once per process. PROVEN:

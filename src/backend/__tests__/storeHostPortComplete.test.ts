@@ -109,7 +109,7 @@ const DELETED = [
   ...STORE_MIGRATIONS_FILES,
   'meta/backendDiCeilings/storeVersioning.json',
   // 95.1-19 (Q3): the TS bottle-version gate module, its test and its fake. Its only production caller was the shared-redist
-  // runner 95.1-18 deleted; the gate is Rust's (`store_version_gate`, `store_backup_file`), whose constants 95.1-21 retires.
+  // runner 95.1-18 deleted; the gate is Rust's (`store_version_gate`, `store_backup_file`); 95.1-21 retired both channels.
   'src/backend/stores/bottleVersionGate.ts',
   'src/backend/stores/__tests__/bottleVersionGate.test.ts',
   'src/backend/testUtils/fakeBottleGateRust.ts'
