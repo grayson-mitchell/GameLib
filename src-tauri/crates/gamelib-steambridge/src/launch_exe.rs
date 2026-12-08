@@ -429,7 +429,15 @@ pub fn resolve_launch_working_dir(ctx: &BridgeCtx, app_id: &str) -> Option<PathB
 /// a failed read answers 0. A numeric id with a stored target is left alone, an answer without an installdir
 /// or with an unsafe installdir or executable records nothing, and neither does an id with no
 /// `steam_metadata` entry. Answers the recorded count.
+///
+/// Shutdown (WR-02, the Rust shutdown contract): the Refresh that owns `lease_id` stops waiting at the app-wide
+/// token but keeps the lease for a short grace so this worker can end. Once the token is cancelled no PICS read
+/// starts and no `.bridge` write starts; the one read already in flight is bounded by `STEAM_PICS_BULK_TIMEOUT_MS`.
 pub fn backfill_launch_targets(ctx: &BridgeCtx, lease_id: u32, app_ids: &[String]) -> usize {
+    let quitting = || ctx.shutdown.token().is_cancelled();
+    if quitting() {
+        return 0;
+    }
     let missing: Vec<(u32, &str)> = app_ids
         .iter()
         .filter_map(|id| Some((pics_app_id(id)?, id.as_str())))
@@ -456,6 +464,9 @@ pub fn backfill_launch_targets(ctx: &BridgeCtx, lease_id: u32, app_ids: &[String
 
     let mut recorded = 0;
     for (numeric, id) in missing {
+        if quitting() {
+            break;
+        }
         let entry = result["apps"].get(numeric.to_string());
         let Some(launch) = pick_windows_launch(entry.and_then(|e| e.get("appinfo"))) else {
             continue;
@@ -680,6 +691,26 @@ mod tests {
         );
         assert_eq!(cm.calls(), 0, "no PICS read and no session acquire");
         assert_eq!(store.1.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
+    /// WR-02: once shutdown has begun the backfill makes no PICS read at all (it is the worker the Refresh keeps its
+    /// lease open for, so it must end promptly), and before shutdown the same call does read, so the skip is proved.
+    #[test]
+    fn a_cancelled_backfill_makes_no_pics_read_and_an_uncancelled_one_does() {
+        let home = tempfile::tempdir().unwrap();
+        let ids = ["10", "20"].map(String::from);
+        let cm = Arc::new(CountingCm::default());
+        let mut ctx = ctx_with(home.path(), &[]);
+        ctx.cm = cm.clone();
+        assert_eq!(backfill_launch_targets(&ctx, 7, &ids), 0);
+        assert_eq!(cm.calls(), 1, "an uncancelled backfill reads once");
+
+        let cm = Arc::new(CountingCm::default());
+        let mut ctx = ctx_with(home.path(), &[]);
+        ctx.cm = cm.clone();
+        let _ = ctx.shutdown.drain(std::time::Duration::ZERO);
+        assert_eq!(backfill_launch_targets(&ctx, 7, &ids), 0);
+        assert_eq!(cm.calls(), 0, "a cancelled backfill reads nothing");
     }
 
     /// The same resolve before shutdown reads PICS (the anonymous read, then the open session), so the test

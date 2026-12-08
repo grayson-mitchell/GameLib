@@ -515,17 +515,36 @@ fn run_bridge_backfill(
     })
 }
 
+/// The registrant a backfill worker holds for exactly as long as it runs (WR-02, the Rust shutdown contract).
+const BACKFILL_REGISTRANT: &str = "steam-bridge-backfill";
+
+/// Starts the backfill on a blocking worker that holds a `shutdown` registrant until it ends, a panic included. The
+/// registrant is taken HERE, before the worker is queued, and moved into it: a Refresh the shutdown cut short stops
+/// awaiting the handle, and the registrant is what makes the exit wait for this worker (or name it at the deadline)
+/// instead of leaving it as unaccounted work using a released lease.
+fn spawn_registered_backfill(
+    shutdown: &gamelib_core::shutdown::Shutdown,
+    ctx: Option<Arc<gamelib_steambridge::ports::BridgeCtx>>,
+    lease_id: u32,
+    app_ids: Vec<String>,
+) -> tauri::async_runtime::JoinHandle<usize> {
+    let registrant = shutdown.register(BACKFILL_REGISTRANT);
+    tauri::async_runtime::spawn_blocking(move || {
+        let _registrant = registrant;
+        run_bridge_backfill(ctx.as_deref(), lease_id, &app_ids)
+    })
+}
+
 impl BridgeBackfill for ShellBridgeBackfill {
     fn backfill(&self, lease_id: u32, app_ids: Vec<String>) -> PortFuture<'_, usize> {
-        Box::pin(async move {
-            let ctx = gamelib_steambridge::current();
-            tauri::async_runtime::spawn_blocking(move || {
-                run_bridge_backfill(ctx.as_deref(), lease_id, &app_ids)
-            })
-            .await
-            // A panicked worker is a failed backfill, and a backfill never fails the Refresh.
-            .unwrap_or(0)
-        })
+        let worker = spawn_registered_backfill(
+            gamelib_core::shutdown::global(),
+            gamelib_steambridge::current(),
+            lease_id,
+            app_ids,
+        );
+        // A panicked worker is a failed backfill, and a backfill never fails the Refresh.
+        Box::pin(async move { worker.await.unwrap_or(0) })
     }
 }
 
@@ -2978,6 +2997,8 @@ mod tests {
     /// services, and nothing is written), and holds no session.
     struct RecordingCm {
         reads: StdMutex<Vec<PicsCall>>,
+        /// When set, the next read tells `started` and then blocks until `go` is sent (one-shot).
+        gate: StdMutex<Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>>,
     }
 
     impl gamelib_steaminstall::ports::InstallCm for RecordingCm {
@@ -3006,6 +3027,11 @@ mod tests {
                 apps,
                 incl_tokens,
             ));
+            let gate = self.gate.lock().unwrap_or_else(|e| e.into_inner()).take();
+            if let Some((started, go)) = gate {
+                let _ = started.send(());
+                let _ = go.recv();
+            }
             Err("down".to_string())
         }
         fn depot_key(&self, _: u32, _: u32, _: u32) -> Result<Value, String> {
@@ -3081,6 +3107,7 @@ mod tests {
     fn the_bridge_backfill_reads_pics_once_on_the_held_lease_and_fails_soft() {
         let cm = Arc::new(RecordingCm {
             reads: StdMutex::new(Vec::new()),
+            gate: StdMutex::new(None),
         });
         let ctx = bridge_ctx_over(Arc::clone(&cm));
         let ids = ["10", "20", "not-an-app"].map(String::from);
@@ -3088,6 +3115,40 @@ mod tests {
         assert_eq!(
             *cm.reads.lock().unwrap_or_else(|e| e.into_inner()),
             vec![(7, vec![10, 20], true)]
+        );
+    }
+
+    /// WR-02: the backfill's blocking worker holds a shutdown registrant for exactly as long as it runs, so a Refresh
+    /// the shutdown cut short leaves a worker the exit can see (and name), not unaccounted work on a released lease.
+    #[test]
+    fn the_bridge_backfill_worker_holds_a_shutdown_registrant_until_it_ends() {
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let (go_tx, go_rx) = std::sync::mpsc::channel();
+        let cm = Arc::new(RecordingCm {
+            reads: StdMutex::new(Vec::new()),
+            gate: StdMutex::new(Some((started_tx, go_rx))),
+        });
+        let ctx = Arc::new(bridge_ctx_over(Arc::clone(&cm)));
+        let shutdown = gamelib_core::shutdown::Shutdown::new();
+        let worker = spawn_registered_backfill(
+            &shutdown,
+            Some(ctx),
+            7,
+            vec!["10".to_string(), "20".to_string()],
+        );
+        started_rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the worker reached its PICS read");
+        // Drain with no budget: the Refresh side is gone and the worker is still inside its read.
+        assert_eq!(
+            shutdown.drain(std::time::Duration::ZERO),
+            ["steam-bridge-backfill"]
+        );
+        go_tx.send(()).expect("the read is waiting");
+        assert_eq!(tauri::async_runtime::block_on(worker).unwrap_or(99), 0);
+        assert!(
+            shutdown.drain(std::time::Duration::ZERO).is_empty(),
+            "the registrant is released when the worker ends"
         );
     }
 }

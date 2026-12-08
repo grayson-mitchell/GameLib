@@ -1676,6 +1676,97 @@ async fn a_refresh_writes_steam_metadata_after_the_library_apply_and_before_the_
     );
 }
 
+/// A backfill whose worker outlives the shutdown token for `after_cancel` (WR-02): it records when it starts and when
+/// it ends in the shared trace, so a test can pin the lease release against the worker's end. `None` never ends.
+struct LingeringBackfill {
+    trace: CallTrace,
+    shutdown: Shutdown,
+    after_cancel: Option<std::time::Duration>,
+}
+
+impl BridgeBackfill for LingeringBackfill {
+    fn backfill(&self, _lease_id: u32, _app_ids: Vec<String>) -> PortFuture<'_, usize> {
+        locked(&self.trace).push("backfill_worker_start".to_string());
+        let token = self.shutdown.token();
+        let trace = Arc::clone(&self.trace);
+        let after = self.after_cancel;
+        Box::pin(async move {
+            token.cancelled().await;
+            match after {
+                Some(after) => tokio::time::sleep(after).await,
+                None => std::future::pending::<()>().await,
+            }
+            locked(&trace).push("backfill_worker_done".to_string());
+            0
+        })
+    }
+}
+
+/// The tracer's Refresh with one bridge id forced in, so the CM path runs the backfill over [`LingeringBackfill`],
+/// and a shutdown drain landing once the worker has started. Returns the trace and the fixture.
+async fn refresh_cancelled_during_backfill(
+    after_cancel: Option<std::time::Duration>,
+) -> (Vec<String>, Fixture) {
+    let local = Shutdown::new();
+    let mut f = fixture(case_named(TRACER).rust_calls(), local.clone(), 1);
+    f.deps.backfill = Arc::new(LingeringBackfill {
+        trace: Arc::clone(&f.trace),
+        shutdown: local.clone(),
+        after_cancel,
+    });
+    f.deps = f.deps.with_inputs_builder(Arc::new(
+        move |roots, in_flight, metadata, previous, host| {
+            let (body, _) = build_refresh_inputs(roots, in_flight, metadata, previous, host)?;
+            Ok((body, vec![MAC_FORCED_BRIDGE_ID.to_string()]))
+        },
+    ));
+    f.trigger
+        .note_refresh_trigger(None, Some("action-icons-refresh-button"));
+    let run = refresh(&f.deps, f.call.clone());
+    let driver = async {
+        for _ in 0..400 {
+            if locked(&f.trace)
+                .iter()
+                .any(|c| c == "backfill_worker_start")
+            {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+        assert!(locked(&f.trace)
+            .iter()
+            .any(|c| c == "backfill_worker_start"));
+        local.drain(std::time::Duration::ZERO);
+    };
+    let (_, ()) = tokio::join!(run, driver);
+    let trace = locked(&f.trace).clone();
+    (trace, f)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_backfill_worker_still_running_at_shutdown_keeps_the_lease_until_it_ends() {
+    // WR-02: the worker stops at the token a moment later. The lease it reads PICS on must not go back before then.
+    let (trace, f) =
+        refresh_cancelled_during_backfill(Some(std::time::Duration::from_millis(50))).await;
+    let at = |name: &str| trace.iter().position(|c| c == name);
+    let done = at("backfill_worker_done").expect("the worker was waited for, not dropped");
+    let release = at("steamcm_session_release").expect("the lease went back");
+    assert!(
+        done < release,
+        "the lease was released before the worker ended: {trace:?}"
+    );
+    f.cm.finish().expect("the recorded calls, with the release");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_backfill_worker_that_never_ends_cannot_hold_the_lease_past_the_grace() {
+    // The wait is bounded: a worker that ignores the token is abandoned, and the lease still goes back.
+    let (trace, f) = refresh_cancelled_during_backfill(None).await;
+    assert!(trace.iter().any(|c| c == "steamcm_session_release"));
+    assert!(!trace.iter().any(|c| c == "backfill_worker_done"));
+    f.cm.finish().expect("the recorded calls, with the release");
+}
+
 #[test]
 fn the_call_rejects_an_unknown_field_and_the_answer_is_exec_only() {
     let ok = json!({ "roots": { "steamRoot": "/s" }, "inFlight": ["10"] });

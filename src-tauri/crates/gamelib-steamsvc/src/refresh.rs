@@ -52,6 +52,11 @@ use crate::trigger::{AuthTriggerState, RefreshLogonGrant};
 /// The registrant a Refresh in flight holds.
 const REGISTRANT: &str = "steam-refresh";
 
+/// How long a Refresh cut by shutdown keeps its lease for the bridge backfill's worker to stop (WR-02). The worker
+/// checks the shutdown token between its PICS read and each record write, so it ends well inside this; the exit's
+/// drain budget is 3.5 s, and this leaves most of it to the other drains.
+const BACKFILL_CANCEL_GRACE: std::time::Duration = std::time::Duration::from_millis(1500);
+
 /// The reason an explicit or inferred Refresh leases under.
 const USER_REFRESH: &str = "user-refresh";
 
@@ -492,8 +497,15 @@ impl Run<'_> {
 
     /// The bridge launch-target backfill (P-03) over the lease this Refresh holds: one bulk PICS read and a
     /// `.bridge` sub-record write per recorded target, all inside the port. Never fails the Refresh: the port's
-    /// failure answers 0. Stopped at the shutdown token like the CM call, so a slow read cannot hold the exit (D-19);
-    /// the read itself is bounded by the PICS bulk timeout. The count goes to the log only.
+    /// failure answers 0. The count goes to the log only.
+    ///
+    /// Shutdown (D-19, WR-02): the Refresh stops WAITING for a slow read, but it does not drop the backfill. The
+    /// port's worker is a blocking thread that keeps using this lease until it sees the token, and a dropped
+    /// future cannot stop it, so dropping it here would let [`Self::with_lease`] release the lease under a worker
+    /// that is still reading PICS with it. Instead the same future is polled for up to
+    /// [`BACKFILL_CANCEL_GRACE`] more, which the worker meets by stopping at the token, and the lease goes back
+    /// only after that. A worker that does not stop in the grace is abandoned: it holds its own shutdown
+    /// registrant, so the exit names it, and the lease goes back anyway (bounded, never an exit that waits on it).
     async fn backfill_bridge(&self, lease: &LeaseGrant, app_ids: Vec<String>) {
         if app_ids.is_empty() {
             return;
@@ -502,12 +514,21 @@ impl Run<'_> {
         if token.is_cancelled() {
             return;
         }
+        let mut work = self.svc.backfill.backfill(lease.lease_id, app_ids);
         tokio::select! {
             biased;
             _ = token.cancelled() => {
                 log::warn!("Steam Refresh: the bridge launch-target backfill was stopped by shutdown");
+                match tokio::time::timeout(BACKFILL_CANCEL_GRACE, &mut work).await {
+                    Ok(recorded) => log::info!(
+                        "Steam Refresh: bridge launch-target backfill ended at shutdown recorded={recorded}"
+                    ),
+                    Err(_) => log::warn!(
+                        "Steam Refresh: the bridge launch-target backfill did not stop in time; the lease goes back"
+                    ),
+                }
             }
-            recorded = self.svc.backfill.backfill(lease.lease_id, app_ids) => {
+            recorded = &mut work => {
                 log::info!("Steam Refresh: bridge launch-target backfill recorded={recorded}");
             }
         }
