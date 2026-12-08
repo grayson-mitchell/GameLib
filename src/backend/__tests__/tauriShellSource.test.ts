@@ -558,7 +558,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 95 plan 01 (2026-12-08): 256 -> 257, steambridge_resolve_launch_exe.
     // Phase 95 plan 10 (2026-12-08): 257 -> 258, steambridge_place_shim.
     // 95-21 (2026-12-08): 258 -> 257, steamlib_bridge_uninstalled retired with its uncalled shim (95-20); the crate op stays for the 95.3 Rust bridge uninstall.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(257)
+    // 95.1-07 (2026-12-09): 257 -> 258, steambridge_redist_install.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(258)
     expect(router).not.toContain('_ =>')
   })
 
@@ -967,6 +968,12 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // built shim copied, the original kept as .gamelib-orig); `gamelib-steambridge`'s golden_place replays all 83 recorded
       // placements. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 95-13).
       'steambridge_place_shim',
+      // 95.1-07: the shared redist pass of one per-game bridge bottle. PROVEN: `steambridge_dispatch::tests` drives the arm's
+      // generated and strict decodes (an unknown member, a relative bin dir and any bottle but the app id's own), the
+      // not-ready answer and the settled fast path over a seeded ledger; `gamelib-steambridge`'s redist tests hold the entry
+      // rules, the cancel registration and the per-bottle ledger lock. NOT ATTEMPTED here: the download and the installers
+      // (95.1-12) and a live rustInvoke round trip (no TS caller until 95.1-17).
+      'steambridge_redist_install',
 
       // Quick 261117-ubb -- the pinned libsteam_api.dylib resolver (macOS bridge helper).
       // PROVEN: `gamelib_depot::steam_api_pin` tests (cache, snapshot, CDN, every integrity failure).

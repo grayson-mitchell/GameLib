@@ -86,6 +86,7 @@ import {
   RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_STEAMBRIDGE_PLACE_SHIM,
+  RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
@@ -324,6 +325,11 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * as long as the download takes (the TS `LegendaryGame.install` and `update` they replace had no timeout either). The run is observed under
  * the app name's abort id, which the TS abort registry forwards to `launch_runner_abort`; the crate's `guarded` registrant and the shutdown
  * token end it, so no entry can outlive the sidecar.
+ *
+ * Thirty-fourth (Phase 95.1, 95.1-07, A4): `steambridge_redist_install` runs a game's shared redistributable pass: a download of
+ * the shared depots, then several installers of up to 300 s each, one after another. Together they outlast the 10-minute LONG
+ * ceiling, so a finite one would reject on the TS side while Rust carried on. The run registers with the cancel table
+ * (`steaminstall_cancel` by app id reaches it) and holds a shutdown registrant, so a quit ends it. Not a dialog channel.
  */
 const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_DIALOG_OPEN,
@@ -375,6 +381,7 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMINSTALL_VERIFY,
   RUST_STEAMINSTALL_SELECT_FILES,
   RUST_STEAMINSTALL_SHARED_REDIST,
+  RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMLAUNCH_PLAY,
   RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
   RUST_STEAMLAUNCH_INSTALL,

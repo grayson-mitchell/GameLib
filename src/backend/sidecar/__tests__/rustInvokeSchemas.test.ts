@@ -31,6 +31,7 @@ import {
   RUST_SHORTCUTS_STEAM_REMOVE,
   RUST_STEAMBRIDGE_CHANNELS,
   RUST_STEAMBRIDGE_PLACE_SHIM,
+  RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMLIB_APPLY_ENRICHMENT,
   RUST_STEAMLIB_BRIDGE_FAILED,
@@ -181,7 +182,8 @@ describe('rustInvokeArgs', () => {
     // Phase 95 plan 01 (2026-12-08): 256 -> 257, steambridge_resolve_launch_exe.
     // Phase 95 plan 10 (2026-12-08): 257 -> 258, steambridge_place_shim.
     // 95-21 (2026-12-08): 258 -> 257, steamlib_bridge_uninstalled retired with its uncalled shim (95-20); the crate op stays for the 95.3 Rust bridge uninstall.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(257)
+    // 95.1-07 (2026-12-09): 257 -> 258, steambridge_redist_install.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(258)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -1348,6 +1350,52 @@ describe('rustInvokeArgs', () => {
             }
           ],
           [{ appId: '1', gameExePath: '/b/Game.exe' }, {}]
+        ]
+      ],
+      [
+        RUST_STEAMBRIDGE_REDIST_INSTALL,
+        [
+          [
+            {
+              appId: '1000000',
+              bottleSettings: {
+                wineCrossoverBottle: 'GameLibSteamBridge-1000000'
+              }
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              bottleSettings: {},
+              allowLogon: true,
+              wineserverBinDir: '/opt/cx/bin'
+            }
+          ],
+          // Looser than the crate: a non-numeric app id and any bottle reach the crate's own refusal.
+          [{ appId: 'not-numeric', bottleSettings: { a: 1 } }]
+        ],
+        [
+          [],
+          [{}],
+          [{ appId: '1000000' }],
+          [{ bottleSettings: {} }],
+          [{ appId: 1000000, bottleSettings: {} }],
+          [{ appId: '1000000', bottleSettings: null }],
+          [{ appId: '1000000', bottleSettings: [] }],
+          [{ appId: '1000000', bottleSettings: 'GameLibSteamBridge-1000000' }],
+          [{ appId: '1000000', bottleSettings: {}, allowLogon: 'yes' }],
+          [{ appId: '1000000', bottleSettings: {}, wineserverBinDir: 5 }],
+          [
+            {
+              appId: '1000000',
+              bottleSettings: {},
+              wineserverBinDir: '/'.padEnd(4098, 'a')
+            }
+          ],
+          [{ appId: '9'.repeat(65), bottleSettings: {} }],
+          // The strict object: an unknown member, a planted bottle name among them, is refused.
+          [{ appId: '1000000', bottleSettings: {}, bottleName: 'x' }],
+          [{ appId: '1000000', bottleSettings: {} }, {}]
         ]
       ],
       [

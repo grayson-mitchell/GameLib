@@ -302,6 +302,10 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_STEAMINSTALL_VERIFY',
     'RUST_STEAMINSTALL_SELECT_FILES',
     'RUST_STEAMINSTALL_SHARED_REDIST',
+    // 95.1-07 (A4): steambridge_redist_install downloads the shared depots and then runs several installers of up to 300 s each,
+    // so the whole pass outlasts the 10-minute long ceiling. It registers with the cancel table and holds a shutdown registrant.
+    // Not a dialog channel.
+    'RUST_STEAMBRIDGE_REDIST_INSTALL',
     // Phase 90.2 plan 20 (2026-12-05): steamlaunch_play and steamlaunch_launch_without_steam_once lead or join the one Steam
     // flight; a joiner waits the leader's whole dispatch, as launch_flight_wait does. Each holds a registrant on a sidecar
     // session that EOF cancels. Not dialog channels.
