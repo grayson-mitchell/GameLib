@@ -79,38 +79,21 @@ const STEPS_TOTAL: usize = 93;
 /// The steps replayed through the op: the settled fast paths, the newer ledger, the unwritable backup, the
 /// aborted calls, the display-driver marker repair (95.1-08), and (95.1-12) every plain install, offline,
 /// download-error, null-display-window and H1/H2 step.
-const STEPS_REPLAYED: usize = 67;
+const STEPS_REPLAYED: usize = 84;
 /// The DEFERRED list's exact length, and its length by reason.
-const DEFERRED_LEN: usize = 26;
+const DEFERRED_LEN: usize = 9;
 const DEFERRED_BY_REASON: [(Deferral, usize); 4] = [
-    (Deferral::Arms, 20),
+    (Deferral::Arms, 3),
     (Deferral::Join, 3),
     (Deferral::InjectedGate, 2),
     (Deferral::OtherOp, 1),
 ];
 
-/// The steps 95.1-13 ports (`<case id>#<step>`): each is in the replay's DEFERRED list as `Arms`.
-const ARMS: [&str; 20] = [
-    "run--does-not-mark-a-non-success-exit-or-settle-and-still-runs-next-entry#0",
-    "run--in01-mark-failure-non-zero-exit-keeps-done-then-retries-mark#1",
-    "run--in01-mark-failure-throw-keeps-done-then-retries-mark#1",
+/// The steps 95.1-13 still has to port (`<case id>#<step>`): each is in the replay's DEFERRED list as `Arms`.
+const ARMS: [&str; 3] = [
     "run--nd3-no-switch-backed-off-only-run#0",
     "run--nd3-no-switch-rejected-only-run#0",
     "run--nd3-no-switch-shared-bottle#0",
-    "run--nd3-restores-after-an-installer-non-success-exit#0",
-    "run--nd3-restores-after-an-installer-throw#0",
-    "run--nd3-restores-after-an-installer-timeout#0",
-    "run--resolves-void-when-runwinecommand-throws-without-settling#0",
-    "run--timeout-records-timedout-stops-further-entries-and-statuses#0",
-    "run--timeout-waits-for-first-installer-call-when-pre-installer-phase-is-slow#0",
-    "run--wr04-backs-off-sooner-when-last-failure-was-a-timeout#0",
-    "run--wr04-counts-a-throw-as-a-failure#0",
-    "run--wr04-counts-consecutive-failures-backs-off-and-retries-after-window#0",
-    "run--wr04-counts-consecutive-failures-backs-off-and-retries-after-window#1",
-    "run--wr04-counts-consecutive-failures-backs-off-and-retries-after-window#2",
-    "run--wr04-counts-consecutive-failures-backs-off-and-retries-after-window#3",
-    "run--wr04-records-a-containment-rejection-per-gid-and-settles-without-marking-it-done#0",
-    "run--wr04-records-a-containment-rejection-per-gid-and-settles-without-marking-it-done#1",
 ];
 
 fn app_id(step: &Step) -> String {

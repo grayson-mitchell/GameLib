@@ -39,7 +39,9 @@ use gamelib_steaminstall::redist::InstallScriptEntry;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
-use super::ledger::{read_ledger_noted, write_ledger, DisplayDriver, Ledger, ReadNote, Settled};
+use super::ledger::{
+    read_ledger_noted, write_ledger, DisplayDriver, FailureRecord, Ledger, ReadNote, Settled,
+};
 use super::pure::{
     build_has_run_key_add_parts, build_has_run_key_query_parts, build_mono_support_msi_parts,
     build_redist_process_command_parts, build_wine_graphics_delete_parts,
@@ -58,6 +60,14 @@ pub const REDIST_PROCESS_TIMEOUT: Duration = Duration::from_millis(300_000);
 const REG_TIMEOUT: Duration = Duration::from_secs(15);
 /// The bound on the session end's `wineserver -k` (`SESSION_END_TIMEOUT_MS`).
 const SESSION_END_TIMEOUT_MS: u64 = 20_000;
+/// Consecutive failures of one entry at one GID before it is backed off (`REDIST_FAILURE_BACKOFF_AFTER`, WR-04).
+pub const REDIST_FAILURE_BACKOFF_AFTER: u64 = 3;
+/// The same, when the last failure was a timeout: each one cost the launch five minutes
+/// (`REDIST_TIMEOUT_BACKOFF_AFTER`).
+pub const REDIST_TIMEOUT_BACKOFF_AFTER: u64 = 2;
+/// How long a backed-off entry is skipped after its last failure before one more attempt
+/// (`REDIST_FAILURE_BACKOFF_MS`, 72 h).
+pub const REDIST_FAILURE_BACKOFF: Duration = Duration::from_secs(72 * 60 * 60);
 
 /// How a pass ended: the `status` of the op's answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -112,6 +122,63 @@ impl PassOutcome {
             "failed": self.failed,
         })
     }
+}
+
+/// The epoch milliseconds of an ISO-8601 instant in the form the ledger writes (`YYYY-MM-DDTHH:MM:SS[.fff]Z`,
+/// UTC), the twin of `Date.parse` on the ledger's own `at` strings. `None` for anything else: the TypeScript's
+/// `Number.isFinite` check then left the entry un-backed-off, and so does the caller.
+fn millis_from_iso(text: &str) -> Option<i64> {
+    if !text.is_ascii() {
+        return None;
+    }
+    let b = text.as_bytes();
+    let num = |from: usize, to: usize| -> Option<i64> {
+        let part = text.get(from..to)?;
+        if part.is_empty() || !part.bytes().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        part.parse().ok()
+    };
+    if b.len() < 20
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || b[10] != b'T'
+        || b[13] != b':'
+        || b[16] != b':'
+        || b[b.len() - 1] != b'Z'
+    {
+        return None;
+    }
+    let (year, month, day) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
+    let (hour, minute, second) = (num(11, 13)?, num(14, 16)?, num(17, 19)?);
+    let mut millis = 0;
+    if b.len() > 20 {
+        if b[19] != b'.' || b.len() < 22 {
+            return None;
+        }
+        let digits = text.get(20..b.len() - 1)?;
+        if !digits.bytes().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        let first: String = digits.chars().chain("00".chars()).take(3).collect();
+        millis = first.parse().ok()?;
+    }
+    if !(1..=12).contains(&month)
+        || !(1..=31).contains(&day)
+        || hour > 23
+        || minute > 59
+        || second > 59
+    {
+        return None;
+    }
+    // Howard Hinnant's days-from-civil, the inverse of `iso_from_millis`.
+    let y = year - i64::from(month <= 2);
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    Some(days * 86_400_000 + hour * 3_600_000 + minute * 60_000 + second * 1_000 + millis)
 }
 
 /// The reader's app-scoped warning for what it found beside the ledger (the TypeScript's `logWarning`s).
@@ -819,15 +886,51 @@ impl Pass<'_> {
         let key =
             shared_redist_ledger_key(entry.has_run_key.as_deref(), &entry.name, &depot.depot_id);
         if self.ledger.done.contains_key(&key) {
-            // 95.1-13: an owed HasRunKey mark is retried here.
+            // The installer already ran; only an owed HasRunKey mark is retried (IN-01). The pass stays
+            // unsettled while the mark is owed ([`may_settle`]).
+            if let (true, Some(has_run_key)) = (
+                self.ledger.mark_pending.contains_key(&key),
+                entry.has_run_key.as_deref(),
+            ) {
+                if self.write_mark(has_run_key, &entry.name) {
+                    self.ledger.mark_pending.remove(&key);
+                    if !self.write() {
+                        self.any_failed = true;
+                    }
+                } else {
+                    log::warn!(
+                        "Steam {app_id}: still could not write the HasRunKey mark for {}",
+                        depot.label
+                    );
+                }
+            }
             return;
         }
-        // 95.1-13: an entry rejected at this manifest and one backed off after repeated failures are skipped here.
+        if self.ledger.rejected.get(&key) == Some(&depot.gid) {
+            log::info!(
+                "Steam {app_id}: {} was rejected by the containment rules at manifest {}, skipping",
+                depot.label,
+                depot.gid
+            );
+            return;
+        }
+        if let Some(until) = self.backoff_until(&key, &depot.gid) {
+            let count = self.ledger.failures.get(&key).map_or(0, |f| f.count);
+            log::warn!(
+                "Steam {app_id}: {} failed {count} times in a row at manifest {}, skipping until {}",
+                depot.label,
+                depot.gid,
+                iso_from_millis(until)
+            );
+            // Skipped, not installed: the pass must not settle over it.
+            self.any_failed = true;
+            return;
+        }
 
         if let Some(has_run_key) = entry.has_run_key.as_deref() {
             let Ok(parts) = build_has_run_key_query_parts(has_run_key, &entry.name) else {
-                // The TypeScript's builder threw: the entry failed (95.1-13 records it).
-                self.fail_entry(&key);
+                // The TypeScript's builder threw: the entry failed.
+                self.fail_entry(&key, &depot.gid, false);
                 return;
             };
             let q = self.wine(parts, REG_TIMEOUT);
@@ -836,8 +939,8 @@ impl Pass<'_> {
                 return;
             }
             if nothing_ran(&q) {
-                // The TypeScript saw the step throw: the entry failed (95.1-13 records it).
-                self.fail_entry(&key);
+                // The TypeScript saw the step throw: the entry failed.
+                self.fail_entry(&key, &depot.gid, false);
                 return;
             }
             if !q.timed_out {
@@ -881,8 +984,12 @@ impl Pass<'_> {
                 depot.label,
                 depot.depot_id
             );
-            // 95.1-13: record the rejection at this manifest GID. Until then the pass never settles.
-            self.any_failed = true;
+            // Rejected at this manifest GID: skipped from now until the depot's GID changes. It is not a
+            // failure, so the pass still settles over it (WR-04).
+            self.ledger.rejected.insert(key, depot.gid.clone());
+            if !self.write() {
+                self.any_failed = true;
+            }
             return;
         }
 
@@ -905,9 +1012,11 @@ impl Pass<'_> {
                     "Steam {app_id}: {} installer timed out; it may keep running in the bottle, no further redists this launch",
                     depot.label
                 );
-                // 95.1-13: record the timeout and back off.
+                // The bound killed the installer with its whole tree (the port's contract), so nothing keeps
+                // running in the bottle: T-rkj-09 is closed here, where the TypeScript could only log it.
+                // Recorded as a timeout, which backs off after two failures instead of three.
                 self.stop = true;
-                self.fail_entry(&key);
+                self.fail_entry(&key, &depot.gid, true);
                 return;
             }
             if nothing_ran(&r) || !is_redist_success_exit(depot.kind, r.code.map(i64::from)) {
@@ -915,8 +1024,7 @@ impl Pass<'_> {
                     "Steam {app_id}: {} installer did not succeed, will retry",
                     depot.label
                 );
-                // 95.1-13: count the failure and back off.
-                self.fail_entry(&key);
+                self.fail_entry(&key, &depot.gid, false);
                 return;
             }
         }
@@ -956,12 +1064,60 @@ impl Pass<'_> {
         }
     }
 
-    /// An entry that did not install: the pass stays unsettled and the ledger key is answered as failed.
-    fn fail_entry(&mut self, key: &str) {
+    /// When a failing entry may next be attempted (epoch ms), or `None` when it may run now (`backoffUntil`):
+    /// the entry's failures were counted at this GID, reached the threshold (two when the last was a timeout,
+    /// else three), and the pinned clock is still inside the window after the last failure.
+    fn backoff_until(&self, key: &str, gid: &str) -> Option<i64> {
+        let failure = self.ledger.failures.get(key)?;
+        if failure.gid != gid {
+            return None;
+        }
+        let threshold = if self.ledger.timed_out.contains_key(key) {
+            REDIST_TIMEOUT_BACKOFF_AFTER
+        } else {
+            REDIST_FAILURE_BACKOFF_AFTER
+        };
+        if failure.count < threshold {
+            return None;
+        }
+        let window = i64::try_from(REDIST_FAILURE_BACKOFF.as_millis()).ok()?;
+        let until = millis_from_iso(&failure.at)?.checked_add(window)?;
+        ((self.ctx.clock.now_ms() as i64) < until).then_some(until)
+    }
+
+    /// Counts one failure of `key` at `gid` (`recordFailure`): a new GID starts from one, `at` is the pinned
+    /// clock's ISO time, and the `timedOut` marker is set for a timeout and cleared otherwise.
+    fn record_failure(&mut self, key: &str, gid: &str, timed_out: bool) {
+        let count = match self.ledger.failures.get(key) {
+            Some(prev) if prev.gid == gid => prev.count + 1,
+            _ => 1,
+        };
+        let at = self.iso_now();
+        self.ledger.failures.insert(
+            key,
+            FailureRecord {
+                gid: gid.to_string(),
+                count,
+                at: at.clone(),
+            },
+        );
+        if timed_out {
+            self.ledger.timed_out.insert(key, at);
+        } else {
+            self.ledger.timed_out.remove(key);
+        }
+    }
+
+    /// An entry that did not install: the failure is counted and written, the pass stays unsettled and the
+    /// ledger key is answered as failed.
+    fn fail_entry(&mut self, key: &str, gid: &str, timed_out: bool) {
         self.any_failed = true;
         if !self.failed.iter().any(|k| k == key) {
             self.failed.push(key.to_string());
         }
+        self.record_failure(key, gid, timed_out);
+        // Best effort, as the TypeScript's: the entry already stays not-done and unsettled.
+        self.write();
     }
 
     /// Settles when every declared depot downloaded, nothing stopped or failed and no mark is owed: writes
@@ -1033,4 +1189,45 @@ fn bundled_mono_msi(mono_root: &Path) -> Option<std::path::PathBuf> {
         .find(|candidate| {
             fs::metadata(candidate).is_ok_and(|m| m.is_file()) && fs::File::open(candidate).is_ok()
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_ledger_instant_parses_back_to_the_millis_it_was_written_from() {
+        for ms in [0_i64, 951_782_400_000, 1_700_000_000_123, 1_767_225_599_999] {
+            assert_eq!(millis_from_iso(&iso_from_millis(ms)), Some(ms), "{ms}");
+        }
+        assert_eq!(
+            millis_from_iso("2026-11-29T12:00:00Z"),
+            millis_from_iso("2026-11-29T12:00:00.000Z")
+        );
+    }
+
+    #[test]
+    fn an_instant_the_ledger_never_writes_is_not_a_time() {
+        for bad in [
+            "",
+            "yesterday",
+            "2026-11-29",
+            "2026-13-29T12:00:00.000Z",
+            "2026-11-29T24:00:00.000Z",
+            "2026-11-29T12:00:00.000",
+            "2026-11-29 12:00:00.000Z",
+            "2026-11-29T12:00:00.Z",
+        ] {
+            assert_eq!(millis_from_iso(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_backoff_window_is_seventy_two_hours() {
+        assert_eq!(REDIST_FAILURE_BACKOFF.as_secs(), 72 * 3600);
+        assert_eq!(
+            (REDIST_FAILURE_BACKOFF_AFTER, REDIST_TIMEOUT_BACKOFF_AFTER),
+            (3, 2)
+        );
+    }
 }
