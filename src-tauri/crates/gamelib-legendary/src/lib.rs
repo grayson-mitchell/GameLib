@@ -45,7 +45,9 @@ use tokio::runtime::{Builder, Handle, Runtime};
 /// adds (the TS download manager reaches them through the D-12 shims); an op moves from [`CLI_ONLY_OPS`] to here in
 /// the commit that gives it an app channel.
 pub const OPS: &[&str] = &[
+    "legendary_apply_mac_arch",
     "legendary_extra_info",
+    "legendary_force_uninstall",
     "legendary_game_info",
     "legendary_games_list",
     "legendary_get_install_info",
@@ -66,7 +68,6 @@ pub const OPS: &[&str] = &[
 /// Ops reachable only from the CLI and tests until their channel lands (91.1 moves the rest into [`OPS`]).
 /// Keep sorted, and disjoint from [`OPS`].
 pub const CLI_ONLY_OPS: &[&str] = &[
-    "legendary_apply_mac_arch",
     "legendary_change_install_path",
     "legendary_egl_sync",
     "legendary_eos_disable",
@@ -77,7 +78,6 @@ pub const CLI_ONLY_OPS: &[&str] = &[
     "legendary_eos_remove",
     "legendary_eos_status",
     "legendary_eos_update_info",
-    "legendary_force_uninstall",
     "legendary_game_override",
     "legendary_game_sdl",
     "legendary_import",

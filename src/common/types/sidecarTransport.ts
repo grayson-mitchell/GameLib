@@ -1902,6 +1902,15 @@ export const RUST_LEGENDARY_LAUNCH_OPTIONS = 'legendary_launch_options' as const
  */
 export const RUST_LEGENDARY_EXTRA_INFO = 'legendary_extra_info' as const
 /**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_apply_mac_arch` op. It takes `[{ appName, verdict }]` (`verdict` is `"32"` or `"64"`) and answers `null`: a native Mac build's arch verdict into the in-memory entry and the stored library list, pushed to the renderer. A title in neither the library nor the store changes nothing. No runner and no host. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_APPLY_MAC_ARCH = 'legendary_apply_mac_arch' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_force_uninstall` op. It takes `[{ appName }]` and answers `null`: `legendary uninstall <app> -y --keep-files`, then the renderer refresh. The shell appends the runner host. Short: it keeps the files. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_FORCE_UNINSTALL =
+  'legendary_force_uninstall' as const
+/**
  * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic library list. `legendary_games_list` takes `[]` and answers an array of
  * `LegendaryGameInfo`: `Array.from(library.values())`, the list `refresh` persists and `getListOfGames` answers. A read of the Rust
  * library state in memory (no runner, no network), so the channel is bounded. It has no TS shim function in 91.1: its caller is the
@@ -2465,6 +2474,8 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_LAUNCH_OPTIONS,
   RUST_LEGENDARY_EXTRA_INFO,
+  RUST_LEGENDARY_APPLY_MAC_ARCH,
+  RUST_LEGENDARY_FORCE_UNINSTALL,
   RUST_LEGENDARY_GAMES_LIST,
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,

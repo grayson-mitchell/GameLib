@@ -181,7 +181,8 @@ describe('rustInvokeArgs', () => {
     // Phase 91.1 plan 23 (2026-12-09): 261 -> 262, legendary_games_list (the tracer of the generic legendary ops).
     // Phase 91.1 plan 23, read ops: 262 -> 270, library_init, refresh, refresh_installed, game_info, get_install_info, list_updateable,
     // launch_options and extra_info.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(270)
+    // Phase 91.1 plan 23, write ops: 270 -> 272, apply_mac_arch and force_uninstall.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(272)
   })
 
   it('parses the store-embed wire fixtures', () => {

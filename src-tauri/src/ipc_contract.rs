@@ -278,6 +278,8 @@ pub(crate) enum RustInvokeChannel {
     LegendaryListUpdateable,
     LegendaryLaunchOptions,
     LegendaryExtraInfo,
+    LegendaryApplyMacArch,
+    LegendaryForceUninstall,
     LegendaryGamesList,
     LegendaryInstall,
     LegendaryIsLoggedIn,
@@ -552,6 +554,8 @@ impl RustInvokeChannel {
         RustInvokeChannel::LegendaryListUpdateable,
         RustInvokeChannel::LegendaryLaunchOptions,
         RustInvokeChannel::LegendaryExtraInfo,
+        RustInvokeChannel::LegendaryApplyMacArch,
+        RustInvokeChannel::LegendaryForceUninstall,
         RustInvokeChannel::LegendaryGamesList,
         RustInvokeChannel::LegendaryInstall,
         RustInvokeChannel::LegendaryIsLoggedIn,
@@ -826,6 +830,8 @@ impl RustInvokeChannel {
             "legendary_list_updateable" => Some(RustInvokeChannel::LegendaryListUpdateable),
             "legendary_launch_options" => Some(RustInvokeChannel::LegendaryLaunchOptions),
             "legendary_extra_info" => Some(RustInvokeChannel::LegendaryExtraInfo),
+            "legendary_apply_mac_arch" => Some(RustInvokeChannel::LegendaryApplyMacArch),
+            "legendary_force_uninstall" => Some(RustInvokeChannel::LegendaryForceUninstall),
             "legendary_games_list" => Some(RustInvokeChannel::LegendaryGamesList),
             "legendary_install" => Some(RustInvokeChannel::LegendaryInstall),
             "legendary_is_logged_in" => Some(RustInvokeChannel::LegendaryIsLoggedIn),
@@ -1102,6 +1108,8 @@ impl RustInvokeChannel {
             RustInvokeChannel::LegendaryListUpdateable => "legendary_list_updateable",
             RustInvokeChannel::LegendaryLaunchOptions => "legendary_launch_options",
             RustInvokeChannel::LegendaryExtraInfo => "legendary_extra_info",
+            RustInvokeChannel::LegendaryApplyMacArch => "legendary_apply_mac_arch",
+            RustInvokeChannel::LegendaryForceUninstall => "legendary_force_uninstall",
             RustInvokeChannel::LegendaryGamesList => "legendary_games_list",
             RustInvokeChannel::LegendaryInstall => "legendary_install",
             RustInvokeChannel::LegendaryIsLoggedIn => "legendary_is_logged_in",
@@ -6528,6 +6536,41 @@ impl LegendaryExtraInfoArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "legendary_extra_info:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "legendary_extra_info:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct LegendaryApplyMacArchArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    pub(crate) verdict: LegendaryApplyMacArchArgsVerdict,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum LegendaryApplyMacArchArgsVerdict {
+    #[serde(rename = "32")]
+    V32,
+    #[serde(rename = "64")]
+    V64,
+}
+
+impl LegendaryApplyMacArchArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "legendary_apply_mac_arch:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "legendary_apply_mac_arch:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct LegendaryForceUninstallArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+}
+
+impl LegendaryForceUninstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "legendary_force_uninstall:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "legendary_force_uninstall:bad-args".to_string())
     }
 }
 

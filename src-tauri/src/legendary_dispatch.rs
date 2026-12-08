@@ -43,11 +43,12 @@ use gamelib_legendary::runner::SeamFuture;
 use gamelib_legendary::watch as legendary_watch;
 
 use crate::ipc_contract::{
-    LegendaryExtraInfoArgs, LegendaryGameInfoArgs, LegendaryGamesListArgs,
-    LegendaryGetInstallInfoArgs, LegendaryInstallArgs, LegendaryIsLoggedInArgs,
-    LegendaryLaunchOptionsArgs, LegendaryLibraryInitArgs, LegendaryLibrarySnapshotArgs,
-    LegendaryListUpdateableArgs, LegendaryLoginArgs, LegendaryLogoutArgs, LegendaryProbeArgs,
-    LegendaryRefreshArgs, LegendaryRefreshInstalledArgs, LegendaryUpdateArgs,
+    LegendaryApplyMacArchArgs, LegendaryExtraInfoArgs, LegendaryForceUninstallArgs,
+    LegendaryGameInfoArgs, LegendaryGamesListArgs, LegendaryGetInstallInfoArgs,
+    LegendaryInstallArgs, LegendaryIsLoggedInArgs, LegendaryLaunchOptionsArgs,
+    LegendaryLibraryInitArgs, LegendaryLibrarySnapshotArgs, LegendaryListUpdateableArgs,
+    LegendaryLoginArgs, LegendaryLogoutArgs, LegendaryProbeArgs, LegendaryRefreshArgs,
+    LegendaryRefreshInstalledArgs, LegendaryUpdateArgs,
 };
 
 /// The one context, set once by [`install`].
@@ -538,6 +539,8 @@ pub(crate) fn rpc_legendary_library_snapshot(args: &[Value]) -> Result<Value, St
 fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
     match op {
         "legendary_games_list" => LegendaryGamesListArgs::from_args(args).map(|_| ()),
+        "legendary_apply_mac_arch" => LegendaryApplyMacArchArgs::from_args(args).map(|_| ()),
+        "legendary_force_uninstall" => LegendaryForceUninstallArgs::from_args(args).map(|_| ()),
         "legendary_library_init" => LegendaryLibraryInitArgs::from_args(args).map(|_| ()),
         "legendary_refresh" => LegendaryRefreshArgs::from_args(args).map(|_| ()),
         "legendary_refresh_installed" => LegendaryRefreshInstalledArgs::from_args(args).map(|_| ()),
@@ -1281,6 +1284,14 @@ pub(crate) mod tests {
                 vec![json!({ "appName": "abc" })],
             ),
             ("legendary_extra_info", vec![json!({ "appName": "abc" })]),
+            (
+                "legendary_apply_mac_arch",
+                vec![json!({ "appName": "abc", "verdict": "64" })],
+            ),
+            (
+                "legendary_force_uninstall",
+                vec![json!({ "appName": "abc" })],
+            ),
         ]
     }
 

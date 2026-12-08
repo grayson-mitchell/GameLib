@@ -218,6 +218,8 @@ import {
   RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_LAUNCH_OPTIONS,
   RUST_LEGENDARY_EXTRA_INFO,
+  RUST_LEGENDARY_APPLY_MAC_ARCH,
+  RUST_LEGENDARY_FORCE_UNINSTALL,
   RUST_LEGENDARY_GAMES_LIST,
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,
@@ -2022,6 +2024,14 @@ export const rustInvokeArgs = {
     z.object({ appName: z.string() }).strict()
   ]),
   [RUST_LEGENDARY_EXTRA_INFO]: z.tuple([
+    z.object({ appName: z.string() }).strict()
+  ]),
+  // Phase 91.1 (STO-01, 91.1-23, write ops): the crate re-validates every value (deny_unknown_fields, the app name, platform and path rules)
+  // and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one.
+  [RUST_LEGENDARY_APPLY_MAC_ARCH]: z.tuple([
+    z.object({ appName: z.string(), verdict: z.enum(['32', '64']) }).strict()
+  ]),
+  [RUST_LEGENDARY_FORCE_UNINSTALL]: z.tuple([
     z.object({ appName: z.string() }).strict()
   ])
 } satisfies Record<RustInvokeChannel, z.ZodTuple>

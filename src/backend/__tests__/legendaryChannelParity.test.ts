@@ -122,6 +122,8 @@ function extractUnbounded(source: string): string[] {
  *   - is_logged_in is one file existence check.
  *   - library_snapshot reads the Rust library state in memory (91.1-17); the sidecar's boot pull also races it against its own 5 s bound.
  *   - games_list reads the Rust library state in memory (91.1-23).
+ *   - force_uninstall (91.1-23): `--keep-files` removes the record only.
+ *   - apply_mac_arch (91.1-23): an in-memory write and a store write.
  *   - extra_info (91.1-23): a few HTTP fetches each with its own bound.
  *   - launch_options (91.1-23): the cached install info, else one `legendary info` run.
  *   - list_updateable (91.1-23): one `legendary list-installed` run.
@@ -132,6 +134,8 @@ function extractUnbounded(source: string): string[] {
  *   - library_init (91.1-23): reads the library files and runs the Mac arch sweep (each probe is bounded).
  */
 const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
+  RUST_LEGENDARY_FORCE_UNINSTALL: 'bounded',
+  RUST_LEGENDARY_APPLY_MAC_ARCH: 'bounded',
   RUST_LEGENDARY_EXTRA_INFO: 'bounded',
   RUST_LEGENDARY_LAUNCH_OPTIONS: 'bounded',
   RUST_LEGENDARY_LIST_UPDATEABLE: 'bounded',
