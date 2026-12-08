@@ -450,6 +450,22 @@ fn unique(items: impl IntoIterator<Item = String>) -> Vec<String> {
     out
 }
 
+/// True when `path` itself is a symbolic link (a dangling one included). A write through a link lands on
+/// whatever it points at, which can be outside the bridge bottle: the shim is never written over one
+/// (T-95-27). The TypeScript copied through it; no recorded case seeds one.
+fn is_symlink(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
+}
+
+/// The refusal a write over a symbolic link answers.
+fn symlink_refusal(path: &Path) -> PlaceResult {
+    log::warn!("steambridge: refused to write over a symbolic link (T-95-27)");
+    PlaceResult::error(format!(
+        "Refused to place over a symbolic link: \"{}\"",
+        file_name_of(path)
+    ))
+}
+
 fn file_name_of(path: &Path) -> String {
     path.file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -503,6 +519,9 @@ fn withhold(input: WithholdInput<'_>) -> PlaceResult {
     let mut restored: Vec<PathBuf> = Vec::new();
     for target in &input.shim_targets {
         let resolved = lexical_resolve(target);
+        if is_symlink(&resolved) {
+            return symlink_refusal(&resolved);
+        }
         if restore_original_if_backed_up(input.bottle_dir, &resolved) != RestoreOutcome::Restored {
             return PlaceResult::error(format!(
                 "Failed to restore the original {} from {ORIGINAL_BACKUP_SUFFIX}",
@@ -1029,6 +1048,9 @@ fn place_runtime_loaded(
                 dll.path.to_string_lossy()
             ));
         }
+        if is_symlink(&target) {
+            return symlink_refusal(&target);
+        }
         if !dll.is_gamelib_shim {
             if let Err(refusal) = backup_original_before_overwrite(bottle_dir, &target) {
                 return PlaceResult::error(format!(
@@ -1158,6 +1180,12 @@ fn place_imported(
             shim_path: Some(shim_path),
             ..PlaceResult::bare(PlaceStatus::AlreadyPlaced)
         };
+    }
+
+    // A link at the target is refused before anything is read or written: the copy would land on whatever it
+    // points at (T-95-27). A link to a byte-identical file was the no-op above.
+    if is_symlink(&shim_path) {
+        return symlink_refusal(&shim_path);
     }
 
     // quick 261024-i94: other same-arch PEs in the install tree (Grim Dawn's Engine.dll) import steam_api
@@ -1413,6 +1441,164 @@ mod tests {
             ..PlaceResult::bare(PlaceStatus::Placed)
         };
         assert_eq!(result.to_json()["status"], "error");
+    }
+
+    /// A scan port answering one x86 importer with a covered symbol, for the placement tests below.
+    struct X86Importer;
+
+    impl crate::ports::PeScans for X86Importer {
+        fn steam_api_imports(&self, _: &Path, _: &str) -> Result<Value, String> {
+            Ok(json!({
+                "status": "ok", "arch": "x86", "dll": "steam_api.dll", "symbols": ["SteamAPI_Init"]
+            }))
+        }
+        fn pe_imported_dlls(&self, _: &Path) -> Result<Value, String> {
+            Err("unscripted".to_string())
+        }
+        fn contained_real(&self, path: &Path, _: &Path) -> Result<Value, String> {
+            Ok(json!({ "real": path, "reason": null }))
+        }
+        fn steam_drm(&self, _: &Path) -> Result<Value, String> {
+            Ok(
+                json!({ "parsed": true, "cegMarkers": [], "hasBindSection": false, "readError": null }),
+            )
+        }
+        fn steamstub_section(&self, _: &Path) -> Result<Value, String> {
+            Ok(json!({ "drmWrapper": "none", "readError": null }))
+        }
+    }
+
+    struct NoStore;
+
+    impl crate::ports::BridgeStore for NoStore {
+        fn bridge_record(&self, _: &str) -> Option<Value> {
+            None
+        }
+        fn replace_bridge_record(&self, _: &str, _: Option<Value>) -> Result<bool, String> {
+            Err("read-only".to_string())
+        }
+    }
+
+    /// A home with the bridge bottle of app 1000000, its game folder, an exe and the two built shims.
+    #[cfg(unix)]
+    fn placement_fixture() -> (tempfile::TempDir, BridgeCtx, PathBuf, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let home = fs::canonicalize(dir.path()).unwrap();
+        let game = bottle_dir(&home, "GameLibSteamBridge-1000000")
+            .join("drive_c")
+            .join("Game");
+        fs::create_dir_all(&game).unwrap();
+        let exe = game.join("Game.exe");
+        fs::write(&exe, b"MZ").unwrap();
+        let built = home.join("built");
+        fs::create_dir_all(&built).unwrap();
+        fs::write(
+            built.join("steam_api.dll"),
+            b"MZ GameLibSteamBridgeShim/2 x86",
+        )
+        .unwrap();
+        fs::write(
+            built.join("steam_api64.dll"),
+            b"MZ GameLibSteamBridgeShim/2 x64",
+        )
+        .unwrap();
+        let ctx = BridgeCtx {
+            store: std::sync::Arc::new(NoStore),
+            paths: crate::ports::BridgePaths {
+                user_home: home.clone(),
+                built_shim86: built.join("steam_api.dll"),
+                built_shim64: built.join("steam_api64.dll"),
+            },
+            scans: std::sync::Arc::new(X86Importer),
+            cm: std::sync::Arc::new(crate::ports::test_support::NoCm),
+        };
+        (dir, ctx, game, exe)
+    }
+
+    fn args_for(exe: &Path) -> PlaceArgs {
+        PlaceArgs {
+            app_id: "1000000".to_string(),
+            game_exe_path: exe.to_string_lossy().into_owned(),
+            bottle_name: None,
+            persisted_interface_versions: None,
+            persisted_original_fingerprints: None,
+            game_install_root: None,
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_at_the_target_is_refused_and_nothing_outside_the_bottle_is_written() {
+        let (dir, ctx, game, exe) = placement_fixture();
+        let outside = dir.path().join("outside.dll");
+        fs::write(&outside, b"someone else's file").unwrap();
+        std::os::unix::fs::symlink(&outside, game.join("steam_api.dll")).unwrap();
+        let result = place_shim(&ctx, &args_for(&exe));
+        assert_eq!(result.status, PlaceStatus::Error, "{result:?}");
+        assert_eq!(
+            result.error.as_deref(),
+            Some("Refused to place over a symbolic link: \"steam_api.dll\"")
+        );
+        assert_eq!(fs::read(&outside).unwrap(), b"someone else's file");
+        assert!(!game.join("steam_api.dll.gamelib-orig").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_symlink_at_the_target_is_refused_too() {
+        let (dir, ctx, game, exe) = placement_fixture();
+        let outside = dir.path().join("not-yet.dll");
+        std::os::unix::fs::symlink(&outside, game.join("steam_api.dll")).unwrap();
+        let result = place_shim(&ctx, &args_for(&exe));
+        assert_eq!(result.status, PlaceStatus::Error, "{result:?}");
+        assert!(
+            !outside.exists(),
+            "the copy must not create the link's target"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_withheld_restore_is_refused_over_a_symlink() {
+        let (dir, _ctx, game, _exe) = placement_fixture();
+        let outside = dir.path().join("outside.dll");
+        fs::write(&outside, b"someone else's file").unwrap();
+        let target = game.join("steam_api.dll");
+        std::os::unix::fs::symlink(&outside, &target).unwrap();
+        fs::write(game.join("steam_api.dll.gamelib-orig"), b"game original").unwrap();
+        let result = withhold(WithholdInput {
+            bottle_dir: &game,
+            shim_targets: vec![target],
+            arch: ScanArch::X86,
+            required: Vec::new(),
+            stubbed_interfaces: Vec::new(),
+            all_missing: Vec::new(),
+            unservable: Vec::new(),
+            scanned_at: "t",
+            original_fingerprints: None,
+        });
+        assert_eq!(result.status, PlaceStatus::Error);
+        assert_eq!(fs::read(&outside).unwrap(), b"someone else's file");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_plain_placement_still_places_and_keeps_the_original() {
+        let (_dir, ctx, game, exe) = placement_fixture();
+        fs::write(game.join("steam_api.dll"), b"game original SteamUser023").unwrap();
+        let result = place_shim(&ctx, &args_for(&exe));
+        assert_eq!(result.status, PlaceStatus::Placed, "{result:?}");
+        assert_eq!(
+            fs::read(game.join("steam_api.dll")).unwrap(),
+            b"MZ GameLibSteamBridgeShim/2 x86"
+        );
+        assert_eq!(
+            fs::read(game.join("steam_api.dll.gamelib-orig")).unwrap(),
+            b"game original SteamUser023"
+        );
+        // A second call with no persisted fingerprint rescans: the backup is one the persisted verdict never saw.
+        let again = place_shim(&ctx, &args_for(&exe));
+        assert_eq!(again.status, PlaceStatus::Placed);
     }
 
     #[test]
