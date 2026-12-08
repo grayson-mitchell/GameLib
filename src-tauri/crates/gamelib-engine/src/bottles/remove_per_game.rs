@@ -23,30 +23,18 @@
 //! - **The list is the guard's input** (`knownInstalls`): an absent list reads as "could not be read"
 //!   and refuses, it is never read as "no installs".
 
-use std::path::Path;
-use std::time::Duration;
-
-use gamelib_core::process::ProcSpec;
-use gamelib_safety::remove::{check_removal, remove_tree};
-use gamelib_safety::safe_path::CaseMode;
-use gamelib_safety::wire::{Known, Outcome, Reason, Request, Target, TargetKind};
+use gamelib_safety::wire::{Known, Request, Target, TargetKind};
 use serde_json::{json, Map, Value};
 
-use crate::bottles::lifecycle::{
-    direct_child_dir, dirname, kill_bottle_wineserver, CX_CREATE_CAP_MS, KILL_TIMEOUT_MS,
+use crate::bottles::lifecycle::direct_child_dir;
+use crate::bottles::remove_core::{
+    remove_bottle_dir, CoreOutcome, CxbottlePolicy, RemovalGuard, RemovalPlan, SafetyGuard,
 };
-use crate::bottles::marker::{self, EngineKind};
-use crate::bottles::paths::{basename, is_inside};
 use crate::ctx::{EngineCtx, Platform};
-use crate::engines::read_bottle_engine_marker_kind;
 use crate::game_engine::per_game_bottle_name;
-use crate::jsutil::path_join;
 use crate::key::{engine_key_for, uses_bottle_runtime};
-use crate::offline::MarkerKind;
 
-/// The cap on `cxbottle --delete --force`: half of the create cap (the delete has no template to
-/// unpack), and never above it.
-pub const CXBOTTLE_DELETE_CAP: Duration = Duration::from_millis(CX_CREATE_CAP_MS / 2);
+pub use crate::bottles::remove_core::CXBOTTLE_DELETE_CAP;
 
 /// The argument of op `engine_bottle_remove_per_game`. Strict (D-14): an unknown key is a decode error.
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -102,27 +90,6 @@ impl RemovePerGameOutcome {
     }
 }
 
-/// The closed word of a guard reason (the same spelling the wire carries).
-pub(crate) fn reason_word(reason: Reason) -> &'static str {
-    match reason {
-        Reason::Ok => "ok",
-        Reason::NotAbsolute => "not-absolute",
-        Reason::DotSegment => "dot-segment",
-        Reason::NulByte => "nul-byte",
-        Reason::IsProtectedRoot => "is-protected-root",
-        Reason::IsTrustRoot => "is-trust-root",
-        Reason::OutsideTrustRoot => "outside-trust-root",
-        Reason::NoTrustRoot => "no-trust-root",
-        Reason::NestedKnownInstall => "nested-known-install",
-        Reason::InsideKnownInstall => "inside-known-install",
-        Reason::KnownInstallsUnreadable => "known-installs-unreadable",
-        Reason::CanonicalizeFailed => "canonicalize-failed",
-        Reason::NotAPrefix => "not-a-prefix",
-        Reason::FolderLooksShared => "folder-looks-shared",
-        Reason::DeleteFailed => "delete-failed",
-    }
-}
-
 /// The Bottles directory under the profile's home: the trust root of the removal.
 fn bottles_root(ctx: &EngineCtx) -> String {
     crate::jsutil::path_join(&[
@@ -166,61 +133,21 @@ fn warn(ctx: &EngineCtx, line: &str) {
     }
 }
 
-/// The wineserver the bottle's engine marker names and may be trusted to run, with the extra
-/// environment it needs; `bin_dir` is CrossOver's `bin` directory when CrossOver is found. `None` for a
-/// bottle with no marker, a CrossOver bottle with no CrossOver present, and a marker naming a wineserver
-/// outside the engine's own root (a hand-edited marker is never obeyed, T-59-60).
-fn wineserver_for(
-    ctx: &EngineCtx,
-    name: &str,
-    dir: &str,
-    bin_dir: Option<&str>,
-) -> Option<(String, Vec<(String, String)>)> {
-    match read_bottle_engine_marker_kind(ctx, name)? {
-        MarkerKind::Crossover => {
-            let bin_dir = bin_dir?;
-            Some((
-                path_join(&[bin_dir, "wineserver"]),
-                vec![("CX_ROOT".to_string(), dirname(bin_dir))],
-            ))
-        }
-        MarkerKind::NonCrossover => {
-            if let Some(pinned) = marker::read_marker_summary(ctx, name)?.pin_wineserver_bin {
-                return Some((pinned, Vec::new()));
-            }
-            let marker = marker::read(ctx, dir)?;
-            let tools = ctx.paths.tools_path.to_string_lossy();
-            (marker.kind == EngineKind::WineManager
-                && is_inside(&tools, &marker.wineserver_bin)
-                && basename(&marker.wineserver_bin) == "wineserver")
-                .then(|| (marker.wineserver_bin, Vec::new()))
-        }
-    }
-}
-
-/// `cxbottle --bottle <name> --delete --force` as a capped helper spawn. Best effort: a run that
-/// failed or hit its cap is logged and the guarded delete follows.
-async fn cxbottle_delete(ctx: &EngineCtx, name: &str, bin_dir: &str) {
-    let mut spec = ProcSpec::new("engine-cxbottle-delete", path_join(&[bin_dir, "cxbottle"]));
-    spec.argv = ["--bottle", name, "--delete", "--force"]
-        .map(str::to_string)
-        .to_vec();
-    spec.timeout = Some(CXBOTTLE_DELETE_CAP);
-    let out = ctx.proc.run(spec, None).await;
-    if out.code != Some(0) {
-        warn(
-            ctx,
-            &format!(
-                "removePerGameBottle: cxbottle --delete did not finish cleanly for \"{name}\" (guarded delete follows)"
-            ),
-        );
-    }
-}
-
 /// Removes the game's own per-game bottle, or says why it did not.
 pub async fn remove_per_game_bottle(
     ctx: &EngineCtx,
     req: &RemovePerGameRequest,
+) -> RemovePerGameOutcome {
+    remove_per_game_bottle_with(ctx, req, &SafetyGuard).await
+}
+
+/// [`remove_per_game_bottle`] with the removal guard handed in, so a test can script the guard's
+/// answers. The target rule and the `in-use` refusal are this caller's; every step after them is the
+/// shared core's ([`remove_bottle_dir`]).
+pub async fn remove_per_game_bottle_with(
+    ctx: &EngineCtx,
+    req: &RemovePerGameRequest,
+    guard: &dyn RemovalGuard,
 ) -> RemovePerGameOutcome {
     let Some(name) = target_name(ctx, req) else {
         return RemovePerGameOutcome::NotBottleBacked;
@@ -252,80 +179,17 @@ pub async fn remove_per_game_bottle(
         };
     }
 
-    // The guard is asked before anything is spawned, so a refusal touches nothing (D-11).
-    let request = guard_request(ctx, req, &name, dir.clone());
-    let check = check_removal(&request, CaseMode::Auto);
-    if !check.overall.allows() {
-        let blocking = check.items.iter().find(|i| !i.verdict.allows());
-        let reason = blocking.map_or("bad-reply", |i| reason_word(i.reason));
-        warn(
-            ctx,
-            &format!("removePerGameBottle: the removal guard declined \"{name}\" ({reason})"),
-        );
-        return RemovePerGameOutcome::Refused {
-            reason,
-            other_key: blocking.and_then(|i| i.other_key.clone()),
-        };
-    }
-    let item = check.items.first();
-    if item.is_some_and(|i| i.absent) {
-        return RemovePerGameOutcome::Removed;
-    }
-
-    // A link is only unlinked (D-15): a wineserver stop or a cxbottle run follows it into its referent.
-    if !item.is_some_and(|i| i.is_link) {
-        // In-flight work holds a registrant for exactly as long as it runs (D-17).
-        let _held = ctx.shutdown.register("engine-bottle-remove");
-        let bin_dir = (ctx.crossover_bin_dir)().await.filter(|d| !d.is_empty());
-        if let Some((wineserver, extra_env)) = wineserver_for(ctx, &name, &dir, bin_dir.as_deref())
-        {
-            kill_bottle_wineserver(
-                ctx,
-                &name,
-                &wineserver,
-                &extra_env,
-                Duration::from_millis(KILL_TIMEOUT_MS),
-            )
-            .await;
+    let plan = RemovalPlan {
+        request: guard_request(ctx, req, &name, dir.clone()),
+        name,
+        dir,
+        cxbottle: CxbottlePolicy::MarkerCrossover,
+    };
+    match remove_bottle_dir(ctx, &plan, guard).await {
+        CoreOutcome::Removed => RemovePerGameOutcome::Removed,
+        CoreOutcome::Refused { reason, other_key } => {
+            RemovePerGameOutcome::Refused { reason, other_key }
         }
-        if read_bottle_engine_marker_kind(ctx, &name) == Some(MarkerKind::Crossover) {
-            match bin_dir.as_deref() {
-                Some(bin_dir) => cxbottle_delete(ctx, &name, bin_dir).await,
-                None => warn(
-                    ctx,
-                    &format!(
-                        "removePerGameBottle: no CrossOver install found, skipping cxbottle --delete for \"{name}\" (guarded delete follows)"
-                    ),
-                ),
-            }
-        }
-    }
-
-    if std::fs::symlink_metadata(Path::new(&dir)).is_err() {
-        return RemovePerGameOutcome::Removed;
-    }
-    let reply = remove_tree(&request, CaseMode::Auto);
-    match reply.outcome {
-        Outcome::Removed => RemovePerGameOutcome::Removed,
-        Outcome::Refused => {
-            let blocking = reply.items.iter().find(|i| !i.verdict.allows());
-            warn(
-                ctx,
-                &format!("removePerGameBottle: the removal guard now declines \"{name}\""),
-            );
-            RemovePerGameOutcome::Refused {
-                reason: blocking.map_or("bad-reply", |i| reason_word(i.reason)),
-                other_key: blocking.and_then(|i| i.other_key.clone()),
-            }
-        }
-        Outcome::Failed => {
-            warn(
-                ctx,
-                &format!("removePerGameBottle: could not remove \"{name}\""),
-            );
-            RemovePerGameOutcome::Failed {
-                reason: "delete-failed",
-            }
-        }
+        CoreOutcome::Failed { reason } => RemovePerGameOutcome::Failed { reason },
     }
 }

@@ -15,9 +15,15 @@ use std::sync::Arc;
 use gamelib_core::process::{BoxFuture, LineSink, ProcSpec, SpecOutput, SpecRunner};
 use gamelib_engine::bottles::lifecycle::CX_CREATE_CAP_MS;
 use gamelib_engine::bottles::registry::EngineSelection;
+use gamelib_engine::bottles::remove_core::{CheckReply, RemovalGuard, RemoveAnswer, SafetyGuard};
+use gamelib_engine::bottles::remove_per_game::{
+    remove_per_game_bottle_with, RemovePerGameOutcome, RemovePerGameRequest,
+};
 use gamelib_engine::ctx::{EngineCtx, Platform};
 use gamelib_engine::testing::{RecordedSpawn, RecordingLog, ScriptedSpecRunner};
 use gamelib_engine::{dispatch, OPS};
+use gamelib_safety::tri::Tri;
+use gamelib_safety::wire::{Item, Reason, Request};
 use serde_json::{json, Value};
 
 use common::{sha256_hex, Profile};
@@ -734,4 +740,92 @@ async fn a_host_that_is_not_macos_answers_not_bottle_backed() {
         assert!(runner.spawns().is_empty());
         assert_eq!((tree(&world.bottle(GAME_BOTTLE)), world.siblings()), before);
     }
+}
+
+/// A guard whose check answers are scripted in order (`Yes` once they run out), counting what the core
+/// asks of it. Its delete is the production guard's, so what it removes is really removed.
+struct ScriptedGuard {
+    checks: std::sync::Mutex<std::collections::VecDeque<(Tri, Reason)>>,
+    asked: std::sync::atomic::AtomicUsize,
+    removed: std::sync::atomic::AtomicUsize,
+}
+
+impl ScriptedGuard {
+    fn new(answers: &[(Tri, Reason)]) -> ScriptedGuard {
+        ScriptedGuard {
+            checks: std::sync::Mutex::new(answers.iter().copied().collect()),
+            asked: std::sync::atomic::AtomicUsize::new(0),
+            removed: std::sync::atomic::AtomicUsize::new(0),
+        }
+    }
+
+    fn checks_asked(&self) -> usize {
+        self.asked.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn removes_asked(&self) -> usize {
+        self.removed.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl RemovalGuard for ScriptedGuard {
+    fn check(&self, req: &Request) -> CheckReply {
+        self.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let (verdict, reason) = self
+            .checks
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or((Tri::Yes, Reason::Ok));
+        // The production answer carries `absent` and `is_link`; only the verdict is scripted.
+        let mut reply = SafetyGuard.check(req);
+        reply.items = vec![Item {
+            verdict,
+            reason,
+            ..reply.items[0].clone()
+        }];
+        reply.overall = verdict;
+        reply
+    }
+
+    fn remove(&self, req: &Request) -> RemoveAnswer {
+        self.removed
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        SafetyGuard.remove(req)
+    }
+}
+
+fn request_of(arg: Value) -> RemovePerGameRequest {
+    serde_json::from_value(arg).unwrap()
+}
+
+#[tokio::test]
+async fn a_scripted_guard_that_refuses_is_reached_only_through_the_seam_and_nothing_is_spawned() {
+    let world = World::new();
+    world.set_marker(GAME_BOTTLE, &crossover_marker());
+    let runner = crossover_runner(GAME_BOTTLE);
+    let ctx = world.ctx_over(runner.clone(), true);
+    let game = tree(&world.bottle(GAME_BOTTLE));
+    let siblings = world.siblings();
+    let guard = ScriptedGuard::new(&[(Tri::No, Reason::InsideKnownInstall)]);
+
+    let outcome =
+        remove_per_game_bottle_with(&ctx, &request_of(args(Some(GAME_BOTTLE))), &guard).await;
+
+    assert_eq!(
+        outcome,
+        RemovePerGameOutcome::Refused {
+            reason: "inside-known-install",
+            other_key: None,
+        }
+    );
+    assert_eq!(guard.checks_asked(), 1);
+    assert_eq!(guard.removes_asked(), 0);
+    assert!(
+        runner.spawns().is_empty(),
+        "{:?}",
+        programs(&runner.spawns())
+    );
+    assert_eq!(tree(&world.bottle(GAME_BOTTLE)), game);
+    assert_eq!(world.siblings(), siblings);
 }
