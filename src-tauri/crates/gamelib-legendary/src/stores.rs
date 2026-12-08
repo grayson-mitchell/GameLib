@@ -86,6 +86,15 @@ pub fn set_install_info(
         .map_err(|_| StoreUnavailable)
 }
 
+/// `libraryStore.get('library', [])`: the game list a refresh persisted, empty when there is none or the store cannot
+/// be opened. A stored value that is not a list reads as empty too (the TS would throw on it; nothing writes one).
+pub fn get_library(ctx: &LegendaryCtx) -> Vec<Json> {
+    match open(ctx, LIBRARY).ok().and_then(|v| v.get_opt("library")) {
+        Some(Json::Arr(games)) => games,
+        _ => Vec::new(),
+    }
+}
+
 /// `libraryStore.set('library', games)`.
 pub fn set_library(ctx: &LegendaryCtx, games: Vec<Json>) -> Result<(), StoreUnavailable> {
     open(ctx, LIBRARY)?

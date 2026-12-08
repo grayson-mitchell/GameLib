@@ -25,15 +25,18 @@ use std::sync::{Arc, Mutex};
 use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
+use gamelib_engine::testing::RecordingEmitter;
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::runner::stream::LaunchLogSink;
-use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
+use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, MacArchVerdict, Platform};
 use gamelib_legendary::disk::{third_party, Thrown};
+use gamelib_legendary::stores;
 use gamelib_legendary::testing::{
-    golden_dir, manifest_of, RunnerScriptStep, ScriptedEpicStatus, ScriptedRunner,
+    golden_dir, manifest_of, RunnerScriptStep, ScriptedEpicStatus, ScriptedMacArchProbe,
+    ScriptedRunner,
 };
 use gamelib_legendary::{dispatch_sync, library};
 use gamelib_log::{Level, Prefix, TargetBatch};
@@ -47,7 +50,7 @@ use gamelib_wine::ctx::WineCtx;
 use serde_json::{json, Value};
 
 /// The count of cases this file replays; the committed `MANIFEST.json` must equal it.
-const LIBRARY_FLOOR: usize = 93;
+const LIBRARY_FLOOR: usize = 97;
 const SLICE: &str = "library";
 
 // ---------------------------------------------------------------------------------------------------------
@@ -72,7 +75,11 @@ impl LaunchLogSink for Recorder {
     }
 }
 
-fn launch_ctx(root: &Path, recorder: Arc<Recorder>) -> Arc<LaunchCtx> {
+fn launch_ctx(
+    root: &Path,
+    recorder: Arc<Recorder>,
+    emitter: Arc<RecordingEmitter>,
+) -> Arc<LaunchCtx> {
     let engine = Arc::new(
         EngineCtx::new(
             Arc::new(StoreHost::new()),
@@ -87,7 +94,8 @@ fn launch_ctx(root: &Path, recorder: Arc<Recorder>) -> Arc<LaunchCtx> {
             },
             Shutdown::new(),
         )
-        .with_proc(Arc::new(SpecProcRunner)),
+        .with_proc(Arc::new(SpecProcRunner))
+        .with_emitter(emitter),
     );
     let knownfix = Arc::new(KnownFixCtx::new(
         engine.clone(),
@@ -117,6 +125,8 @@ struct Rig {
     _home: FakeHome,
     ctx: LegendaryCtx,
     recorder: Arc<Recorder>,
+    /// What the renderer was pushed (`pushGameToLibrary`).
+    emitter: Arc<RecordingEmitter>,
 }
 
 fn copy_tree(from: &Path, to: &Path) {
@@ -136,8 +146,9 @@ fn rig(seed: &str) -> Rig {
     let home = FakeHome::new("legendary-library-");
     let root = home.root().to_path_buf();
     let recorder = Arc::new(Recorder::default());
+    let emitter = Arc::new(RecordingEmitter::new());
     let ctx = LegendaryCtx::new(
-        launch_ctx(&root, recorder.clone()),
+        launch_ctx(&root, recorder.clone(), emitter.clone()),
         LegendaryPaths::derive(&root, &root.join("tools"), None),
         Platform::Mac,
         false,
@@ -149,6 +160,7 @@ fn rig(seed: &str) -> Rig {
         _home: home,
         ctx,
         recorder,
+        emitter,
     }
 }
 
@@ -434,6 +446,7 @@ enum Action {
     AddThirdParty { app: String, platform: String },
     RemoveThirdParty { app: String },
     GetInstalledGames,
+    ApplyMacArch { app: String, verdict: String },
 }
 
 /// The call a label names: `getGameInfo("X")`, `getGameInfo("X", true)`, `addInstalledGame(A, Windows)` and the
@@ -452,6 +465,18 @@ fn parse_label(label: &str) -> Result<Action, String> {
             .and_then(|r| r.strip_suffix("\")"))
             .map(str::to_string)
     };
+    if let Some(args) = call
+        .strip_prefix("applyLegendaryMacArch(\"")
+        .and_then(|r| r.strip_suffix("\")"))
+    {
+        let (app, verdict) = args
+            .split_once("\", \"")
+            .ok_or_else(|| format!("{label}: no verdict"))?;
+        return Ok(Action::ApplyMacArch {
+            app: app.to_string(),
+            verdict: verdict.to_string(),
+        });
+    }
     if let Some(app) = quoted("getLaunchOptions(\"") {
         return Ok(Action::LaunchOptions { app });
     }
@@ -567,6 +592,15 @@ fn run_action(rig: &Rig, action: &Action) -> Outcome {
             Ok(()) => Outcome::Result(None),
             Err(Thrown) => Outcome::Threw("remove_installed_game:failed".to_string()),
         },
+        Action::ApplyMacArch { app, verdict } => {
+            dispatch_sync(
+                "legendary_apply_mac_arch",
+                &[json!({ "appName": app, "verdict": verdict })],
+                ctx,
+            )
+            .expect("apply_mac_arch answers");
+            Outcome::Result(None)
+        }
         Action::GetInstalledGames => Outcome::Result(Some(Value::Array(
             third_party::get_installed_games(ctx)
                 .iter()
@@ -668,6 +702,9 @@ fn text_of<'a>(value: Option<&'a Json>, what: &str) -> Result<&'a str, String> {
 
 /// One golden case against the Rust library.
 fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
+    if is_mac_arch_case(id) {
+        return replay_mac_arch_case(id, golden);
+    }
     let top = golden.as_object().ok_or("the case is not an object")?;
     let seed = text_of(top.get("seed"), "seed")?;
     check(text_of(top.get("case"), "case")? == id, || {
@@ -847,6 +884,266 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     ] {
         check(setup_present || !user_data.join(rel).exists(), || {
             format!("{rel} was created")
+        })?;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The Mac arch cases (91.1-14): they write the library store and push the renderer, so they have their own replay
+// ---------------------------------------------------------------------------------------------------------
+
+const SWEEP_CASE: &str = "library--init--mac-arch-sweep-applies-verdicts";
+
+fn is_mac_arch_case(id: &str) -> bool {
+    id.starts_with("library--applymacarch--") || id == SWEEP_CASE
+}
+
+/// `seedLibraryStore` of the TS cases: the stored list before an `applyLegendaryMacArch`, in this key order.
+const ARCH_STORED: &str = r#"[
+  {"app_name":"OracleOther","runner":"legendary","title":"Oracle Other","is_installed":false},
+  {"app_name":"OracleArch","runner":"legendary","title":"Oracle Arch Stored","is_installed":true}
+]"#;
+
+/// `seedSweepStores`: the stored list before the sweep.
+const SWEEP_STORED: &str = r#"[
+  {"app_name":"SweepA","runner":"legendary","title":"Sweep A"},
+  {"app_name":"SweepB","runner":"legendary","title":"Sweep B"}
+]"#;
+
+/// The stored `legendary_library` list in the order the TS rig records it (sorted by app name).
+fn stored_library_sorted(ctx: &LegendaryCtx) -> Json {
+    let mut games = stores::get_library(ctx);
+    games.sort_by_key(|game| {
+        game.get("app_name")
+            .and_then(Json::as_str)
+            .unwrap_or_default()
+            .to_string()
+    });
+    Json::Arr(games)
+}
+
+/// One Mac arch golden against the Rust port: each call's result, the library store's writes, what the renderer was
+/// pushed, the log lines, the in-memory state, the verdicts the Mac arch store holds, and (the sweep) what the probe
+/// was asked.
+fn replay_mac_arch_case(id: &str, golden: &Json) -> Result<(), String> {
+    let top = golden.as_object().ok_or("the case is not an object")?;
+    let seed = text_of(top.get("seed"), "seed")?;
+    check(text_of(top.get("case"), "case")? == id, || {
+        "the case field is not its id".to_string()
+    })?;
+    const KNOWN_KEYS: [&str; 9] = [
+        "case",
+        "fn",
+        "seed",
+        "calls",
+        "processCalls",
+        "storeWrites",
+        "frontend",
+        "logs",
+        "state",
+    ];
+    for (key, _) in top.iter() {
+        check(
+            KNOWN_KEYS.contains(&key.as_str()) || key == "verdicts",
+            || format!("the golden has a facet this replay does not compare: {key}"),
+        )?;
+    }
+
+    let sweep = id == SWEEP_CASE;
+    let mut rig = rig(seed);
+    let probe = Arc::new(
+        ScriptedMacArchProbe::new()
+            .with("SweepA", MacArchVerdict::Bits64)
+            .with("SweepB", MacArchVerdict::Bits64),
+    );
+    if sweep {
+        rig.ctx = rig.ctx.clone().with_mac_arch_probe(probe.clone());
+        apply_setup(
+            &rig,
+            &[Setup::MacArch {
+                app: "SweepRecorded",
+                verdict: "64",
+            }],
+        );
+    }
+    let library_store = rig
+        .ctx
+        .launch
+        .engine
+        .host
+        .open_cache(
+            &rig.ctx.launch.engine.paths.user_data.join("store_cache"),
+            "legendary_library",
+        )
+        .map_err(|e| format!("legendary_library store: {e}"))?;
+    let before_seed = library_store.rev();
+    let seeded = json::parse((if sweep { SWEEP_STORED } else { ARCH_STORED }).as_bytes())
+        .map_err(|e| format!("seed: {e:?}"))?;
+    let Json::Arr(seeded) = seeded else {
+        return Err("seed is not a list".to_string());
+    };
+    stores::set_library(&rig.ctx, seeded).map_err(|_| "seeding the library store".to_string())?;
+    check(library_store.rev() > before_seed, || {
+        "seeding did not write the library store".to_string()
+    })?;
+    // A write of the key now it exists moves the store's revision by one (the seeding one made the key).
+    let per_write = 1;
+    let after_seed = library_store.rev();
+    let boot = matches!(
+        id,
+        "library--applymacarch--cached-and-stored" | "library--applymacarch--not-in-library"
+    );
+    if boot {
+        run_action(&rig, &Action::Init);
+    }
+
+    let calls = top
+        .get("calls")
+        .and_then(Json::as_array)
+        .ok_or("no calls")?;
+    for expected in calls {
+        let label = text_of(expected.get("call"), "call")?;
+        let action = parse_label(label)?;
+        let Outcome::Result(got) = run_action(&rig, &action) else {
+            return Err(format!("{label}: Rust threw"));
+        };
+        let want = expected.get("result").map(Json::to_value);
+        // A result that is an entry is compared whole: it carries the verdict the sweep recorded.
+        check(got == want, || {
+            format!("{label}: result {got:?}, golden {want:?}")
+        })?;
+    }
+
+    // The library store: as many writes as the TS made, ending on the list the last of them wrote.
+    let writes = top
+        .get("storeWrites")
+        .and_then(Json::as_array)
+        .ok_or("no storeWrites")?;
+    check(
+        library_store.rev() - after_seed == per_write * writes.len() as u64,
+        || {
+            format!(
+                "the library store moved by {} revisions, the golden has {} writes of {per_write}",
+                library_store.rev() - after_seed,
+                writes.len()
+            )
+        },
+    )?;
+    if let Some(last) = writes.last() {
+        let want = last.get("value").ok_or("a write without a value")?;
+        let got = stored_library_sorted(&rig.ctx);
+        check(&got == want, || {
+            format!(
+                "the stored list differs.\nRust:   {}\ngolden: {}",
+                String::from_utf8_lossy(&json::to_compact_bytes(&got)),
+                String::from_utf8_lossy(&json::to_compact_bytes(want))
+            )
+        })?;
+    }
+
+    // What the renderer was pushed, in order.
+    let want_frontend = top
+        .get("frontend")
+        .and_then(Json::as_array)
+        .ok_or("no frontend")?;
+    let got_frontend = rig.emitter.pushed();
+    check(want_frontend.len() == got_frontend.len(), || {
+        format!(
+            "{} pushes, golden has {}: {got_frontend:?}",
+            got_frontend.len(),
+            want_frontend.len()
+        )
+    })?;
+    for (want, (channel, args)) in want_frontend.iter().zip(&got_frontend) {
+        let want_channel = text_of(want.get("channel"), "frontend channel")?;
+        let want_payload = want.get("payload").ok_or("a push without a payload")?;
+        check(
+            want_channel == channel && args.len() == 1 && args[0] == want_payload.to_value(),
+            || format!("push {channel} {args:?}, golden {want_channel} {want_payload:?}"),
+        )?;
+    }
+
+    // The log lines, in order.
+    let want_logs = top.get("logs").and_then(Json::as_array).ok_or("no logs")?;
+    let got_logs = rig.recorder.lines.lock().unwrap().clone();
+    check(want_logs.len() == got_logs.len(), || {
+        format!(
+            "{} log lines, golden has {}: {got_logs:?}",
+            got_logs.len(),
+            want_logs.len()
+        )
+    })?;
+    for (want, (level, prefix, text)) in want_logs.iter().zip(&got_logs) {
+        let want_text = text_of(want.get("text"), "log text")?;
+        check(
+            text_of(want.get("level"), "log level")? == level_name(*level)
+                && text_of(want.get("prefix"), "log prefix")? == prefix.as_str()
+                && want_text == text,
+            || format!("log {text:?} at {level:?}, golden {want_text:?}"),
+        )?;
+    }
+
+    // The in-memory state, ordered: the patched entry keeps the key order of the TS object.
+    let want_state = top.get("state").ok_or("no state")?;
+    let got_state = state_snapshot(&rig.ctx);
+    check(&got_state == want_state, || {
+        format!(
+            "state differs.\nRust:   {}\ngolden: {}",
+            String::from_utf8_lossy(&json::to_compact_bytes(&got_state)),
+            String::from_utf8_lossy(&json::to_compact_bytes(want_state))
+        )
+    })?;
+
+    if sweep {
+        // The verdicts the Mac arch store holds after the sweep, by key.
+        let store = open_store(&rig, "store/mac-arch");
+        let Some(Json::Obj(verdicts)) = store.get("verdicts") else {
+            return Err("the Mac arch store has no verdicts".to_string());
+        };
+        let got: BTreeMap<String, String> = verdicts
+            .iter()
+            .map(|(key, entry)| {
+                (
+                    key.clone(),
+                    entry
+                        .get("mac_arch")
+                        .and_then(Json::as_str)
+                        .unwrap_or_default()
+                        .to_string(),
+                )
+            })
+            .collect();
+        let Some(Json::Obj(want)) = top.get("verdicts") else {
+            return Err("the golden has no verdicts".to_string());
+        };
+        let want: BTreeMap<String, String> = want
+            .iter()
+            .map(|(key, v)| (key.clone(), v.as_str().unwrap_or_default().to_string()))
+            .collect();
+        check(got == want, || format!("verdicts {got:?}, golden {want:?}"))?;
+        // What the probe was asked: the binary the TS ran `lipo -archs` on, once per probed title, in order.
+        let want_asked: Vec<String> = top
+            .get("processCalls")
+            .and_then(Json::as_array)
+            .ok_or("no processCalls")?
+            .iter()
+            .filter(|c| c.get("command").and_then(Json::as_str) == Some("lipo"))
+            .filter_map(|c| {
+                c.get("args")
+                    .and_then(Json::as_array)
+                    .and_then(|a| a.get(1))
+                    .and_then(Json::as_str)
+                    .map(str::to_string)
+            })
+            .collect();
+        let got_asked: Vec<String> = probe
+            .asked()
+            .into_iter()
+            .map(|(_, path, exe)| format!("{path}/Contents/MacOS/{}", exe.unwrap_or_default()))
+            .collect();
+        check(got_asked == want_asked, || {
+            format!("the probe was asked {got_asked:?}, the TS probed {want_asked:?}")
         })?;
     }
     Ok(())
@@ -1142,6 +1439,63 @@ fn a_planted_mismatch_in_any_part_of_a_case_fails_the_replay() {
         replay_case(TRACER, &reordered).is_err(),
         "a reordered entry was not caught"
     );
+}
+
+/// The Mac arch replay compares its own facets, and each can fail: a changed store write, push, log line, verdict, probe
+/// ask or state is refused.
+#[test]
+fn a_planted_mismatch_in_the_mac_arch_cases_fails_the_replay() {
+    let text = |s: &str| Json::Str(s.to_string());
+    let both = "library--applymacarch--cached-and-stored";
+    let sweep = SWEEP_CASE;
+    for id in [both, sweep] {
+        replay_case(id, &golden_of(id)).unwrap_or_else(|e| panic!("{id}: {e}"));
+    }
+    let cases: Vec<(&str, &str, Vec<&str>, Json)> = vec![
+        (
+            "a stored list written with another verdict",
+            both,
+            vec!["storeWrites", "1", "value", "0", "mac_arch"],
+            text("32"),
+        ),
+        (
+            "a push of another title",
+            both,
+            vec!["frontend", "0", "payload", "app_name"],
+            text("Other"),
+        ),
+        (
+            "the in-memory entry's verdict",
+            both,
+            vec!["state", "library", "0", "1", "mac_arch"],
+            text("32"),
+        ),
+        (
+            "a log line",
+            sweep,
+            vec!["logs", "0", "text"],
+            text("macArch: SweepA native build is 32-bit"),
+        ),
+        (
+            "a recorded verdict",
+            sweep,
+            vec!["verdicts", "legendary:SweepA"],
+            text("32"),
+        ),
+        (
+            "a probed binary",
+            sweep,
+            vec!["processCalls", "0", "args", "1"],
+            text("/Applications/Oracle Games/Elsewhere"),
+        ),
+    ];
+    for (what, id, path, with) in cases {
+        let edited = planted(&golden_of(id), &path, with);
+        assert!(
+            replay_case(id, &edited).is_err(),
+            "{what} was not caught in {id}"
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------

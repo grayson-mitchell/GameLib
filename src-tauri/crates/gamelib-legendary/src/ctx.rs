@@ -206,6 +206,66 @@ impl GameSettingsSource for NoGameSettings {
     }
 }
 
+/// A native Mac build's architecture verdict (`'32' | '64'` of `backend/macArch/recovery.ts`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MacArchVerdict {
+    /// An i386-only binary: unrunnable on a current macOS.
+    Bits32,
+    /// A binary with an x86_64 or arm64 slice.
+    Bits64,
+}
+
+impl MacArchVerdict {
+    /// The text the stores and the renderer carry.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MacArchVerdict::Bits32 => "32",
+            MacArchVerdict::Bits64 => "64",
+        }
+    }
+
+    /// The verdict a text names, none for anything but `"32"` and `"64"`.
+    pub fn parse(text: &str) -> Option<MacArchVerdict> {
+        match text {
+            "32" => Some(MacArchVerdict::Bits32),
+            "64" => Some(MacArchVerdict::Bits64),
+            _ => None,
+        }
+    }
+}
+
+/// What the Mac arch sweep asks of the machine: the verdict of one installed native build. The TypeScript did it in
+/// `checkInstalledMacArch` (find the Mach-O binaries under the install path, `lipo -archs` each, `file` as the
+/// fallback, `verdictFromArchs`); the production probe belongs to the shell (it runs the tools through `gamelib-proc`,
+/// each bounded) and is not in this crate. The default, [`NoMacArchProbe`], is never asked: the sweep does nothing
+/// until the shell installs one, as a login window's calls answer `no-window` until it installs its own.
+///
+/// A probe is total: it answers `None` for an inconclusive run (no binary found, a tool that failed or timed out), and
+/// never a `32` verdict on a failure (T-18-03-03, the false-flag-safe rule of the TS).
+pub trait MacArchProbe: Send + Sync {
+    /// The verdict of `app_name`'s build installed at `install_path` with launch `executable`.
+    fn verdict<'a>(
+        &'a self,
+        app_name: &'a str,
+        install_path: &'a str,
+        executable: Option<&'a str>,
+    ) -> SeamFuture<'a, Option<MacArchVerdict>>;
+}
+
+/// The default probe seam: no probe is installed.
+pub struct NoMacArchProbe;
+
+impl MacArchProbe for NoMacArchProbe {
+    fn verdict<'a>(
+        &'a self,
+        _app_name: &'a str,
+        _install_path: &'a str,
+        _executable: Option<&'a str>,
+    ) -> SeamFuture<'a, Option<MacArchVerdict>> {
+        Box::pin(async { None })
+    }
+}
+
 /// The parser state of each title's install or update progress, by app name: the TS game instance holds it, so it
 /// outlives a run (the quirks 91-07 filed: a run that stopped part way leaves its pending fields for the next).
 pub type ProgressStates = Arc<Mutex<HashMap<String, ProgressState>>>;
@@ -246,6 +306,10 @@ pub struct LegendaryCtx {
     /// Whether a window was installed (`getLoginWindowSeamOrThrow` throws when none is): a wipe step fails at its start
     /// when it was not, before any window call.
     login_window_installed: bool,
+    /// The Mac arch sweep's probe: [`NoMacArchProbe`] until the shell installs its own (91.1-14).
+    mac_arch_probe: Arc<dyn MacArchProbe>,
+    /// Whether a probe was installed: the sweep does not even list candidates when none was.
+    mac_arch_probe_installed: bool,
     /// The runtime's own user agent string (`appInfo.userAgentFallback`), from which the plain Chrome user agent a
     /// login window is given is derived.
     user_agent_fallback: String,
@@ -291,6 +355,8 @@ impl LegendaryCtx {
             game_settings: Arc::new(NoGameSettings),
             login_window: Arc::new(NoLoginWindow),
             login_window_installed: false,
+            mac_arch_probe: Arc::new(NoMacArchProbe),
+            mac_arch_probe_installed: false,
             user_agent_fallback: default_user_agent_fallback(platform),
         }
     }
@@ -340,6 +406,23 @@ impl LegendaryCtx {
     pub fn with_login_window(mut self, window: Arc<dyn LoginWindow>) -> LegendaryCtx {
         self.login_window = window;
         self.login_window_installed = true;
+        self
+    }
+
+    /// The Mac arch sweep's probe.
+    pub fn mac_arch_probe(&self) -> &dyn MacArchProbe {
+        self.mac_arch_probe.as_ref()
+    }
+
+    /// Whether the shell (or a test) installed a probe.
+    pub fn has_mac_arch_probe(&self) -> bool {
+        self.mac_arch_probe_installed
+    }
+
+    /// Fills the Mac arch probe seam (the shell, over `gamelib-proc`; a scripted probe in a test).
+    pub fn with_mac_arch_probe(mut self, probe: Arc<dyn MacArchProbe>) -> LegendaryCtx {
+        self.mac_arch_probe = probe;
+        self.mac_arch_probe_installed = true;
         self
     }
 

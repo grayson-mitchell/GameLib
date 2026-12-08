@@ -20,11 +20,13 @@ use std::sync::Arc;
 use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_launch::runner::stream::NullSink;
 use gamelib_log::{Level, Prefix};
-use gamelib_store::json::{Json, Obj};
+use gamelib_store::host::Origin;
+use gamelib_store::json::{Json, Num, Obj};
+use gamelib_store::ops::Op;
 use gamelib_store::table::row_for_key;
 
 use crate::command::LegendaryCommand;
-use crate::ctx::{LegendaryCtx, LibraryState, Platform};
+use crate::ctx::{LegendaryCtx, LibraryState, MacArchVerdict, Platform};
 use crate::disk::{self, is_truthy, member, non_nullish, opt_member, Thrown};
 use crate::mirror::{self, Change};
 use crate::runner::{run_legendary, RunError, RunOptions, SeamFuture};
@@ -90,6 +92,196 @@ pub fn refresh_installed(ctx: &LegendaryCtx) {
 pub fn init(ctx: &LegendaryCtx) {
     load_games_in_account(ctx);
     refresh_installed(ctx);
+}
+
+/// The whole `init()`: [`init`], then the Mac arch sweep ([`mac_arch_sweep`]). The TS scheduled the sweep 20 s later on
+/// an unref'd timer so it stayed off the boot's critical path; here the boot task the shell runs this on is already
+/// off it, and the sweep is bounded (at most [`MAC_ARCH_MAX_SWEEP_PROBES`] probes, one at a time, each bounded by
+/// the probe seam), so there is no delay of its own: a caller that wants one sleeps first.
+pub async fn init_and_sweep(ctx: &LegendaryCtx) -> Vec<(String, MacArchVerdict)> {
+    init(ctx);
+    mac_arch_sweep(ctx).await
+}
+
+/// The most titles one sweep probes (`MAX_SWEEP_PROBES` of `macArch/recovery.ts`).
+pub const MAC_ARCH_MAX_SWEEP_PROBES: usize = 20;
+
+/// The key the Mac arch store holds a title's verdict under (`keyOf('legendary', appName)`).
+fn mac_arch_key(app_name: &str) -> String {
+    format!("legendary:{app_name}")
+}
+
+/// `record(deps, 'legendary', appName, verdict)`: the verdict into the `verdicts` object of the Mac arch store, with
+/// the time it was found (always overwritten: a fresh native install may be a newer build). A store that cannot be
+/// opened or written is not worded, as everywhere in the crate.
+fn record_mac_arch(ctx: &LegendaryCtx, app_name: &str, verdict: MacArchVerdict) {
+    let Some(row) = row_for_key("store/mac-arch") else {
+        return;
+    };
+    let Some(name) = row.name.as_deref() else {
+        return;
+    };
+    let path = ctx
+        .launch
+        .engine
+        .paths
+        .user_data
+        .join(&row.dir)
+        .join(format!("{name}.json"));
+    let Ok(store) = ctx.launch.engine.host.open_row(row, path) else {
+        return;
+    };
+    let mut verdicts = match store.get("verdicts") {
+        Some(Json::Obj(verdicts)) => verdicts,
+        _ => Obj::new(),
+    };
+    let mut entry = Obj::new();
+    entry.insert_js("mac_arch", Json::Str(verdict.as_str().to_string()));
+    entry.insert_js(
+        "checkedAt",
+        Json::Num(Num::U(ctx.launch.engine.clock.now_ms())),
+    );
+    verdicts.insert_js(mac_arch_key(app_name), Json::Obj(entry));
+    let _ = store.apply(
+        Op::Set {
+            key: "verdicts".to_string(),
+            value: Json::Obj(verdicts),
+        },
+        Origin::Rust,
+    );
+}
+
+/// `{ ...entry, mac_arch: verdict }` on the in-memory entry: `loadFile` builds the key in its place (between
+/// `thirdPartyManagedApp` and `isEAManaged`, an `undefined` value when no verdict is recorded), so a patch keeps that
+/// place. The Rust entry has no such key when no verdict was recorded, so it is put where the TS object has it.
+fn set_mac_arch_in_place(entry: &mut Json, verdict: MacArchVerdict) {
+    let Json::Obj(fields) = entry else {
+        return;
+    };
+    let value = Json::Str(verdict.as_str().to_string());
+    if fields.get("mac_arch").is_some() {
+        fields.insert_js("mac_arch", value);
+        return;
+    }
+    let mut rebuilt = Obj::new();
+    let mut put = false;
+    for (key, existing) in fields.iter() {
+        if !put && key == "isEAManaged" {
+            rebuilt.insert_js("mac_arch", value.clone());
+            put = true;
+        }
+        rebuilt.insert_js(key.clone(), existing.clone());
+    }
+    if !put {
+        rebuilt.insert_js("mac_arch", value);
+    }
+    *fields = rebuilt;
+}
+
+/// `applyLegendaryMacArch(deps, appName, verdict)` (quick 261029-t39): patches the in-memory entry and the persisted
+/// `legendary_library` list IN PLACE by app name (never rebuilt from the map: at boot the map may be only partly
+/// loaded), then pushes the updated entry to the renderer live (`pushGameToLibrary`). Each of the two patches happens
+/// only when the title is there; a title in neither is a no-op with no push.
+///
+/// A quirk copied as recorded (`library--applymacarch--stored-only-pushes-the-old-entry`): the push is the in-memory
+/// entry, else the stored entry the TS read BEFORE it patched it, so for a title that is stored but not loaded the
+/// renderer is handed an entry without the verdict.
+///
+/// The in-memory patch is one library write: it bumps `rev` and sends a mirror frame ([`mirror::commit`]).
+pub fn apply_mac_arch(ctx: &LegendaryCtx, app_name: &str, verdict: MacArchVerdict) {
+    let memory = {
+        let mut state = ctx.library();
+        let mut change = Change::default();
+        if let Some(entry) = state.library.get_mut(app_name) {
+            let before = entry.clone();
+            set_mac_arch_in_place(entry, verdict);
+            if *entry != before {
+                change.games.push(app_name.to_string());
+            }
+        }
+        mirror::commit(ctx, &mut state, change);
+        state.library.get(app_name).cloned()
+    };
+
+    let mut stored = stores::get_library(ctx);
+    let index = stored.iter().position(|game| {
+        matches!(game, Json::Obj(fields)
+            if matches!(fields.get("app_name"), Some(Json::Str(name)) if name == app_name))
+    });
+    let entry = index.map(|i| stored[i].clone());
+    if let (Some(i), Some(Json::Obj(fields))) = (index, entry.as_ref()) {
+        let mut patched = fields.clone();
+        patched.insert_js("mac_arch", Json::Str(verdict.as_str().to_string()));
+        stored[i] = Json::Obj(patched);
+        if stores::set_library(ctx, stored).is_err() {
+            ctx.log(Level::Warning, "Failed to store the game list");
+        }
+    }
+
+    if let Some(updated) = memory.or(entry) {
+        ctx.launch
+            .engine
+            .emitter
+            .emit("pushGameToLibrary", vec![updated.to_value()]);
+    }
+}
+
+/// The Mac arch sweep `init()` schedules (`scheduleMacArchSweep`): the installed titles of the Mac platform without a
+/// recorded verdict, at most [`MAC_ARCH_MAX_SWEEP_PROBES`] of them, probed one at a time through the context's probe
+/// seam. A verdict is recorded in the Mac arch store, applied ([`apply_mac_arch`]) and logged
+/// (`macArch: <app> native build is <32|64>-bit`); an inconclusive probe changes nothing. A host that is not a Mac, a
+/// context with no probe installed and an exit that began all end it at once.
+///
+/// Answers the verdicts it applied, in order. The TS then queued the "install the Windows version" offer for every
+/// `32` (`offerWindowsReinstall`: a dialog, an uninstall and a queued install); that flow is the shell's, so a caller
+/// that offers it takes the `Bits32` titles from this answer. A title with no install path is skipped (the TS threw
+/// inside the probe and logged `macArch: check failed`).
+pub async fn mac_arch_sweep(ctx: &LegendaryCtx) -> Vec<(String, MacArchVerdict)> {
+    let mut applied = Vec::new();
+    if ctx.platform != Platform::Mac || !ctx.has_mac_arch_probe() {
+        return applied;
+    }
+    let candidates: Vec<(String, String, Option<String>)> = ctx
+        .library()
+        .installed_games
+        .iter()
+        .filter_map(|(app, info)| {
+            if !matches!(opt_member(Some(info), "platform"), Some(Json::Str(p)) if p == "Mac") {
+                return None;
+            }
+            let install_path = opt_member(Some(info), "install_path")?
+                .as_str()?
+                .to_string();
+            let executable = opt_member(Some(info), "executable")
+                .and_then(Json::as_str)
+                .map(str::to_string);
+            Some((app.clone(), install_path, executable))
+        })
+        .filter(|(app, _, _)| recorded_mac_arch(ctx, app).is_none())
+        .take(MAC_ARCH_MAX_SWEEP_PROBES)
+        .collect();
+    let token = ctx.launch.engine.shutdown.token();
+    for (app, install_path, executable) in candidates {
+        if token.is_cancelled() {
+            break;
+        }
+        let Some(verdict) = ctx
+            .mac_arch_probe()
+            .verdict(&app, &install_path, executable.as_deref())
+            .await
+        else {
+            continue;
+        };
+        // Always overwrite: a fresh native install may be a newer build.
+        record_mac_arch(ctx, &app, verdict);
+        apply_mac_arch(ctx, &app, verdict);
+        ctx.log(
+            Level::Info,
+            &format!("macArch: {app} native build is {}-bit", verdict.as_str()),
+        );
+        applied.push((app, verdict));
+    }
+    applied
 }
 
 /// `recordedMacArch(deps, 'legendary', appName)`: the verdict the Mac arch store holds for this title, if any.

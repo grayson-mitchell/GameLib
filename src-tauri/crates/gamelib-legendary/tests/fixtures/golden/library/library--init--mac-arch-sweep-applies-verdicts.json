@@ -1,0 +1,322 @@
+{
+  "case": "library--init--mac-arch-sweep-applies-verdicts",
+  "fn": "init (Mac arch sweep)",
+  "seed": "mac-arch-sweep",
+  "calls": [
+    {
+      "call": "init()"
+    },
+    {
+      "call": "getGameInfo(\"SweepA\")",
+      "result": {
+        "app_name": "SweepA",
+        "art_cover": "fallback",
+        "art_square": "fallback",
+        "cloud_save_enabled": false,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Sweep A is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/sweep-a"
+        },
+        "folder_name": "SweepA",
+        "install": {
+          "executable": "SweepA.app",
+          "install_path": "/Applications/Oracle Games/Sweep A",
+          "install_size": "117.74 MiB",
+          "is_dlc": false,
+          "version": "1.0.0",
+          "platform": "Mac"
+        },
+        "is_installed": true,
+        "namespace": "oracle-namespace",
+        "is_mac_native": true,
+        "save_folder": "",
+        "save_path": null,
+        "title": "Sweep A",
+        "canRunOffline": false,
+        "mac_arch": "64",
+        "isEAManaged": false,
+        "isUbisoftManaged": false,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/sweep-a"
+      }
+    }
+  ],
+  "processCalls": [
+    {
+      "command": "lipo",
+      "args": [
+        "-archs",
+        "/Applications/Oracle Games/Sweep A/Contents/MacOS/SweepA.app"
+      ],
+      "timeoutMs": 5000,
+      "stdin": ""
+    },
+    {
+      "command": "lipo",
+      "args": [
+        "-archs",
+        "/Applications/Oracle Games/Sweep None/Contents/MacOS/SweepNone.app"
+      ],
+      "timeoutMs": 5000,
+      "stdin": ""
+    },
+    {
+      "command": "file",
+      "args": [
+        "/Applications/Oracle Games/Sweep None/Contents/MacOS/SweepNone.app"
+      ],
+      "timeoutMs": 5000,
+      "stdin": ""
+    },
+    {
+      "command": "lipo",
+      "args": [
+        "-archs",
+        "/Applications/Oracle Games/Sweep B/Contents/MacOS/SweepB.app"
+      ],
+      "timeoutMs": 5000,
+      "stdin": ""
+    }
+  ],
+  "storeWrites": [
+    {
+      "store": "library",
+      "key": "library",
+      "value": [
+        {
+          "app_name": "SweepA",
+          "runner": "legendary",
+          "title": "Sweep A",
+          "mac_arch": "64"
+        },
+        {
+          "app_name": "SweepB",
+          "runner": "legendary",
+          "title": "Sweep B"
+        }
+      ]
+    },
+    {
+      "store": "library",
+      "key": "library",
+      "value": [
+        {
+          "app_name": "SweepA",
+          "runner": "legendary",
+          "title": "Sweep A",
+          "mac_arch": "64"
+        },
+        {
+          "app_name": "SweepB",
+          "runner": "legendary",
+          "title": "Sweep B",
+          "mac_arch": "64"
+        }
+      ]
+    }
+  ],
+  "frontend": [
+    {
+      "channel": "pushGameToLibrary",
+      "payload": {
+        "app_name": "SweepA",
+        "runner": "legendary",
+        "title": "Sweep A"
+      }
+    },
+    {
+      "channel": "pushGameToLibrary",
+      "payload": {
+        "app_name": "SweepB",
+        "runner": "legendary",
+        "title": "Sweep B"
+      }
+    }
+  ],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "macArch: SweepA native build is 64-bit"
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "macArch: SweepB native build is 64-bit"
+    }
+  ],
+  "state": {
+    "library": [
+      [
+        "SweepA",
+        {
+          "app_name": "SweepA",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Sweep A is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/sweep-a"
+          },
+          "folder_name": "SweepA",
+          "install": {
+            "executable": "SweepA.app",
+            "install_path": "/Applications/Oracle Games/Sweep A",
+            "install_size": "117.74 MiB",
+            "is_dlc": false,
+            "version": "1.0.0",
+            "platform": "Mac"
+          },
+          "is_installed": true,
+          "namespace": "oracle-namespace",
+          "is_mac_native": true,
+          "save_folder": "",
+          "save_path": null,
+          "title": "Sweep A",
+          "canRunOffline": false,
+          "mac_arch": "64",
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/sweep-a"
+        }
+      ]
+    ],
+    "installedGames": [
+      [
+        "SweepA",
+        {
+          "app_name": "SweepA",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "SweepA-egl-guid",
+          "executable": "SweepA.app",
+          "install_path": "/Applications/Oracle Games/Sweep A",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Mac",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Sweep A",
+          "version": "1.0.0"
+        }
+      ],
+      [
+        "SweepWin",
+        {
+          "app_name": "SweepWin",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "SweepWin-egl-guid",
+          "executable": "SweepWin.app",
+          "install_path": "/Applications/Oracle Games/Sweep Win",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Windows",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Sweep Win",
+          "version": "1.0.0"
+        }
+      ],
+      [
+        "SweepNone",
+        {
+          "app_name": "SweepNone",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "SweepNone-egl-guid",
+          "executable": "SweepNone.app",
+          "install_path": "/Applications/Oracle Games/Sweep None",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Mac",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Sweep None",
+          "version": "1.0.0"
+        }
+      ],
+      [
+        "SweepRecorded",
+        {
+          "app_name": "SweepRecorded",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "SweepRecorded-egl-guid",
+          "executable": "SweepRecorded.app",
+          "install_path": "/Applications/Oracle Games/Sweep Recorded",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Mac",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Sweep Recorded",
+          "version": "1.0.0"
+        }
+      ],
+      [
+        "SweepB",
+        {
+          "app_name": "SweepB",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "SweepB-egl-guid",
+          "executable": "SweepB.app",
+          "install_path": "/Applications/Oracle Games/Sweep B",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Mac",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Sweep B",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    "allGames": [
+      "SweepA",
+      "SweepB",
+      "SweepNone",
+      "SweepRecorded",
+      "SweepWin"
+    ]
+  },
+  "verdicts": {
+    "legendary:SweepRecorded": "64",
+    "legendary:SweepA": "64",
+    "legendary:SweepB": "64"
+  }
+}

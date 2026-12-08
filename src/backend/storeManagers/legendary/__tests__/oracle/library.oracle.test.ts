@@ -47,11 +47,15 @@ import {
   type LibraryRig,
   type LibraryRigOptions
 } from 'backend/testUtils/legendaryOracle/libraryRig'
+import type { ProcessRunStep } from 'backend/testUtils/legendaryOracle/scriptedRunner'
+import * as environment from 'backend/constants/environment'
+import * as macArchUtils from 'backend/utils/macArch'
 import thirdParty from '../../thirdParty'
+import { applyLegendaryMacArch } from '../../library'
 
 const SLICE = 'library'
 /** The count of cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */
-const LIBRARY_FLOOR = 93
+const LIBRARY_FLOOR = 97
 
 const STALENESS_TEST_FILE = join(
   __dirname,
@@ -68,7 +72,10 @@ interface LibraryCase {
   /** The function under test, for a reader of the golden. */
   fn: string
   seed: string
-  options?: Pick<LibraryRigOptions, 'setup' | 'online' | 'epicOffline'>
+  options?: Pick<
+    LibraryRigOptions,
+    'setup' | 'online' | 'epicOffline' | 'processRunner'
+  >
   run: (rig: LibraryRig) => Promise<Record<string, unknown> | void>
 }
 
@@ -105,6 +112,49 @@ const mac = (app: string, title: string, override: Json = {}): Json =>
     install_path: `/Applications/Oracle Games/${title}`,
     ...override
   })
+
+// ---------------------------------------------------------------------------------------------
+// The Mac arch cases (91.1-14)
+// ---------------------------------------------------------------------------------------------
+
+/** What the stored `library` list holds before an `applyLegendaryMacArch` case: two entries, as a refresh wrote them. */
+function seedLibraryStore(rig: LibraryRig): void {
+  rig.deps.stores.legendary.libraryStore.set('library', [
+    {
+      app_name: 'OracleOther',
+      runner: 'legendary',
+      title: 'Oracle Other',
+      is_installed: false
+    },
+    {
+      app_name: 'OracleArch',
+      runner: 'legendary',
+      title: 'Oracle Arch Stored',
+      is_installed: true
+    }
+  ] as never)
+}
+
+/** The stores before the sweep case: a stored library list with the two titles that get a verdict, and one recorded verdict. */
+function seedSweepStores(rig: LibraryRig): void {
+  rig.deps.stores.legendary.libraryStore.set('library', [
+    { app_name: 'SweepA', runner: 'legendary', title: 'Sweep A' },
+    { app_name: 'SweepB', runner: 'legendary', title: 'Sweep B' }
+  ] as never)
+  rig.deps.stores.macArch.macArchStore.set('verdicts', {
+    'legendary:SweepRecorded': { mac_arch: '64', checkedAt: 1 }
+  })
+}
+
+/** `lipo -archs` on the made-up binary of `app` answers `archs` (an empty answer is an inconclusive probe, and so is the `file` fallback). */
+function probeStep(app: string, archs: string): ProcessRunStep {
+  const binary = `/Applications/Oracle Games/${app.replace(/^Sweep/, 'Sweep ')}/Contents/MacOS/${app}.app`
+  return {
+    command: 'lipo',
+    argv: ['-archs', binary],
+    result: { stdout: archs }
+  }
+}
 
 // ---------------------------------------------------------------------------------------------
 // Seeds
@@ -370,6 +420,24 @@ const SEEDS: Record<string, Seed> = {
   'mac-arch': files(
     md('OracleArch', 'Oracle Arch', release('OracleArch', 'Mac', 'Windows')),
     installed(mac('OracleArch', 'Oracle Arch'))
+  ),
+  'mac-arch-sweep': files(
+    md('SweepA', 'Sweep A', release('SweepA', 'Mac', 'Windows')),
+    md('SweepB', 'Sweep B', release('SweepB', 'Mac', 'Windows')),
+    md('SweepNone', 'Sweep None', release('SweepNone', 'Mac', 'Windows')),
+    md(
+      'SweepRecorded',
+      'Sweep Recorded',
+      release('SweepRecorded', 'Mac', 'Windows')
+    ),
+    md('SweepWin', 'Sweep Win', release('SweepWin', 'Mac', 'Windows')),
+    installed(
+      mac('SweepA', 'Sweep A'),
+      mac('SweepWin', 'Sweep Win', { platform: 'Windows' }),
+      mac('SweepNone', 'Sweep None'),
+      mac('SweepRecorded', 'Sweep Recorded'),
+      mac('SweepB', 'Sweep B')
+    )
   ),
   'metadata-unusable': {
     'metadata/OracleBroken.json': '{ "app_name": "OracleBroken", ',
@@ -905,6 +973,99 @@ const CASES: readonly LibraryCase[] = [
       await rig.call('init()', () => rig.boot())
     }
   },
+  // --- applyLegendaryMacArch and the Mac arch sweep (91.1-14) ------------------------------------
+  {
+    id: 'library--applymacarch--cached-and-stored',
+    fn: 'applyLegendaryMacArch',
+    seed: 'mac-arch',
+    options: { setup: seedLibraryStore },
+    run: async (rig) => {
+      await rig.boot()
+      // Loaded into memory, so both the in-memory entry and the stored list are patched, and the push is the
+      // in-memory entry. The second verdict replaces the first in place.
+      await rig.call('getGameInfo("OracleArch")', () =>
+        rig.manager.getGameInfo('OracleArch')
+      )
+      await rig.call('applyLegendaryMacArch("OracleArch", "32")', () =>
+        applyLegendaryMacArch(rig.deps, 'OracleArch', '32')
+      )
+      await rig.call('applyLegendaryMacArch("OracleArch", "64")', () =>
+        applyLegendaryMacArch(rig.deps, 'OracleArch', '64')
+      )
+    }
+  },
+  {
+    id: 'library--applymacarch--stored-only-pushes-the-old-entry',
+    fn: 'applyLegendaryMacArch',
+    seed: 'mac-arch',
+    options: { setup: seedLibraryStore },
+    run: async (rig) => {
+      // Not loaded into memory: the stored list is patched and the TS pushes the entry it read BEFORE the
+      // patch, so the renderer's copy has no verdict (kept as recorded, D-15).
+      await rig.call('applyLegendaryMacArch("OracleArch", "32")', () =>
+        applyLegendaryMacArch(rig.deps, 'OracleArch', '32')
+      )
+    }
+  },
+  {
+    id: 'library--applymacarch--not-in-library',
+    fn: 'applyLegendaryMacArch',
+    seed: 'mac-arch',
+    options: { setup: seedLibraryStore },
+    run: async (rig) => {
+      await rig.boot()
+      // Neither in memory nor stored: nothing is written and nothing is pushed.
+      await rig.call('applyLegendaryMacArch("NotThere", "64")', () =>
+        applyLegendaryMacArch(rig.deps, 'NotThere', '64')
+      )
+    }
+  },
+  {
+    id: 'library--init--mac-arch-sweep-applies-verdicts',
+    fn: 'init (Mac arch sweep)',
+    seed: 'mac-arch-sweep',
+    options: {
+      setup: (rig) => {
+        seedSweepStores(rig)
+      },
+      processRunner: [
+        probeStep('SweepA', 'x86_64 arm64'),
+        probeStep('SweepNone', ''),
+        probeStep('SweepB', 'x86_64')
+      ]
+    },
+    run: async (rig) => {
+      // `init()` schedules the sweep 20 s later on an unref'd timer; run it on a Mac and let it finish. Only
+      // the located binary is made up: the probes themselves go through the scripted process runner.
+      const mac = jest.replaceProperty(environment, 'isMac', true)
+      const locate = jest
+        .spyOn(macArchUtils, 'locateMachOCandidates')
+        .mockImplementation((installPath, executable) => [
+          `${installPath}/Contents/MacOS/${executable ?? 'none'}`
+        ])
+      jest.useFakeTimers()
+      try {
+        await rig.call('init()', () => rig.manager.init())
+        await jest.advanceTimersByTimeAsync(60_000)
+      } finally {
+        jest.clearAllTimers()
+        jest.useRealTimers()
+        locate.mockRestore()
+        mac.restore()
+      }
+      // The verdict the sweep recorded is what a load reads back.
+      await rig.call('getGameInfo("SweepA")', () =>
+        rig.manager.getGameInfo('SweepA')
+      )
+      const verdicts = rig.deps.stores.macArch.macArchStore.get('verdicts', {})
+      return {
+        verdicts: Object.fromEntries(
+          Object.entries(verdicts).map(([key, v]) => [key, v.mac_arch])
+        )
+      }
+    }
+  },
+
   {
     id: 'library--loadgamesinaccount--filenames',
     fn: 'loadGamesInAccount',

@@ -55,6 +55,7 @@ pub const OPS: &[&str] = &[
 /// Ops reachable only from the CLI and tests until their channel lands (91.1 moves the rest into [`OPS`]).
 /// Keep sorted, and disjoint from [`OPS`].
 pub const CLI_ONLY_OPS: &[&str] = &[
+    "legendary_apply_mac_arch",
     "legendary_change_install_path",
     "legendary_egl_sync",
     "legendary_eos_disable",
@@ -158,11 +159,26 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
             Ok(auth::user_info::get_user_info(ctx, &a.os_user)
                 .map_or(Value::Null, |info| info.to_value()))
         }
-        // `LegendaryLibraryManager.init` without its Mac arch sweep: `loadGamesInAccount`, then
-        // `refreshInstalled`. Arguments `[]`. Answers `null`. No file is loaded until a game is asked for.
+        // `LegendaryLibraryManager.init`: `loadGamesInAccount`, then `refreshInstalled`, then the Mac arch sweep
+        // (`library::mac_arch_sweep`, a no-op until the shell installs a probe, and on any host but a Mac). Arguments
+        // `[]`. Answers `null`. No file is loaded until a game is asked for.
         "legendary_library_init" => {
             decode::<NoArgs>(op, args)?;
-            library::init(ctx);
+            library::init_and_sweep(ctx).await;
+            Ok(Value::Null)
+        }
+        // `applyLegendaryMacArch(appName, verdict)`: a native Mac build's arch verdict into the in-memory entry and the
+        // stored library list, pushed to the renderer. Arguments `[{ appName, verdict }]`, `verdict` `"32"` or `"64"`
+        // (anything else is `<op>:bad-args`). Answers `null`; a title in neither the library nor the store changes nothing.
+        "legendary_apply_mac_arch" => {
+            let (a,) = decode::<(ApplyMacArchArgs,)>(op, args)?;
+            let Some(verdict) = ctx::MacArchVerdict::parse(&a.verdict) else {
+                return Err(format!("{op}:bad-args"));
+            };
+            if !disk::is_safe_app_name(&a.app_name) {
+                return Err(format!("{op}:bad-args"));
+            }
+            library::apply_mac_arch(ctx, &a.app_name, verdict);
             Ok(Value::Null)
         }
         // The whole library state at its current `rev` (91.1-14): `{ rev, allGames, games, installed }` in the state's
@@ -687,6 +703,14 @@ struct UserInfoArgs {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct AppArgs {
     app_name: String,
+}
+
+/// The argument of `legendary_apply_mac_arch`. The verdict stays text here so a wrong one is `<op>:bad-args`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ApplyMacArchArgs {
+    app_name: String,
+    verdict: String,
 }
 
 /// The argument of `legendary_game_info`. An app name with a path separator or a NUL is `<op>:bad-args`, so it

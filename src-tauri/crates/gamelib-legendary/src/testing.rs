@@ -19,7 +19,10 @@ use gamelib_launch::runner::stream::OutputSink;
 use gamelib_store::json::{Json, Obj};
 use serde_json::{json, Value};
 
-use crate::ctx::{GameSettingsSource, GameWineSettings, LegendaryCtx, ThirdPartyInstaller};
+use crate::ctx::{
+    GameSettingsSource, GameWineSettings, LegendaryCtx, MacArchProbe, MacArchVerdict,
+    ThirdPartyInstaller,
+};
 use crate::runner::{EpicStatus, LegendaryRunner, SeamFuture};
 
 /// The committed fixtures: `tests/fixtures` of this crate.
@@ -856,6 +859,48 @@ impl ScriptedGameSettings {
 impl GameSettingsSource for ScriptedGameSettings {
     fn wine_settings(&self, app_name: &str) -> Option<GameWineSettings> {
         locked(&self.entries).get(app_name).cloned()
+    }
+}
+
+/// The Mac arch probe seam answered by a script: `app name -> verdict`. An app with no entry is inconclusive (`None`).
+/// Every ask is recorded `(app, install path, executable)`, in order.
+#[derive(Default)]
+pub struct ScriptedMacArchProbe {
+    verdicts: Mutex<HashMap<String, MacArchVerdict>>,
+    asked: Mutex<Vec<(String, String, Option<String>)>>,
+}
+
+impl ScriptedMacArchProbe {
+    pub fn new() -> ScriptedMacArchProbe {
+        ScriptedMacArchProbe::default()
+    }
+
+    /// Answers `verdict` for `app_name`.
+    pub fn with(self, app_name: &str, verdict: MacArchVerdict) -> ScriptedMacArchProbe {
+        locked(&self.verdicts).insert(app_name.to_string(), verdict);
+        self
+    }
+
+    /// What the sweep asked, in order.
+    pub fn asked(&self) -> Vec<(String, String, Option<String>)> {
+        locked(&self.asked).clone()
+    }
+}
+
+impl MacArchProbe for ScriptedMacArchProbe {
+    fn verdict<'a>(
+        &'a self,
+        app_name: &'a str,
+        install_path: &'a str,
+        executable: Option<&'a str>,
+    ) -> SeamFuture<'a, Option<MacArchVerdict>> {
+        locked(&self.asked).push((
+            app_name.to_string(),
+            install_path.to_string(),
+            executable.map(str::to_string),
+        ));
+        let verdict = locked(&self.verdicts).get(app_name).copied();
+        Box::pin(async move { verdict })
     }
 }
 

@@ -629,3 +629,110 @@ fn an_installed_entry_that_is_not_an_object_is_left_out_of_frames_and_the_snapsh
     assert_eq!(rig.ctx.library().installed_games.len(), 2);
     assert_eq!(mirror::snapshot(&rig.ctx).installed.len(), 1);
 }
+
+#[test]
+fn applying_a_mac_arch_verdict_to_a_loaded_title_is_one_frame_and_to_nothing_is_none() {
+    use gamelib_legendary::ctx::MacArchVerdict;
+    let rig = rig();
+    write_metadata(&rig, "Alpha");
+    library::load_games_in_account(&rig.ctx);
+    library::game_info(&rig.ctx, "Alpha", false)
+        .unwrap()
+        .unwrap();
+    settle(&rig);
+    let before = rig.ui.frames().len();
+
+    library::apply_mac_arch(&rig.ctx, "Alpha", MacArchVerdict::Bits32);
+    settle(&rig);
+    let all = rig.ui.frames();
+    assert_eq!(all.len(), before + 1, "{all:?}");
+    assert_eq!(all[before]["games"][0]["mac_arch"], "32");
+    // The same verdict again changes nothing; a title that is not loaded is not a library write.
+    library::apply_mac_arch(&rig.ctx, "Alpha", MacArchVerdict::Bits32);
+    library::apply_mac_arch(&rig.ctx, "Nowhere", MacArchVerdict::Bits64);
+    settle(&rig);
+    assert_eq!(rig.ui.frames().len(), before + 1);
+
+    // The op refuses a verdict that is neither 32 nor 64.
+    for verdict in ["", "16", "64-bit", "x86_64"] {
+        let answer = dispatch_sync(
+            "legendary_apply_mac_arch",
+            &[json!({ "appName": "Alpha", "verdict": verdict })],
+            &rig.ctx,
+        );
+        assert_eq!(
+            answer,
+            Err("legendary_apply_mac_arch:bad-args".to_string()),
+            "{verdict:?}"
+        );
+    }
+}
+
+#[test]
+fn the_sweep_probes_at_most_twenty_mac_installs_one_at_a_time_and_only_on_a_mac_with_a_probe() {
+    use gamelib_legendary::ctx::MacArchVerdict;
+    use gamelib_legendary::testing::ScriptedMacArchProbe;
+
+    let installs: Vec<(String, String)> = (0..25)
+        .map(|i| (format!("App{i:02}"), format!("/G/App{i:02}")))
+        .collect();
+    let refs: Vec<(&str, &str)> = installs
+        .iter()
+        .map(|(a, p)| (a.as_str(), p.as_str()))
+        .collect();
+    let block_on = |ctx: &LegendaryCtx| {
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(library::mac_arch_sweep(ctx))
+    };
+
+    // No probe installed: nothing is asked and nothing is applied.
+    let rig = rig();
+    write_installed(&rig, &refs);
+    library::refresh_installed(&rig.ctx);
+    assert!(block_on(&rig.ctx).is_empty());
+
+    // A probe on a Mac: the first twenty, in installed order, each applied.
+    let probe = Arc::new(ScriptedMacArchProbe::new());
+    let mut probe_builder = ScriptedMacArchProbe::new();
+    for (app, _) in &installs {
+        probe_builder = probe_builder.with(app, MacArchVerdict::Bits64);
+    }
+    let probe_with_verdicts = Arc::new(probe_builder);
+    let ctx = rig
+        .ctx
+        .clone()
+        .with_mac_arch_probe(probe_with_verdicts.clone());
+    let applied = block_on(&ctx);
+    assert_eq!(applied.len(), 20);
+    let asked: Vec<String> = probe_with_verdicts
+        .asked()
+        .into_iter()
+        .map(|(app, _, _)| app)
+        .collect();
+    let want: Vec<String> = installs.iter().take(20).map(|(a, _)| a.clone()).collect();
+    assert_eq!(asked, want);
+    // The verdicts are recorded, so a second sweep probes the five that were left.
+    let second = block_on(&ctx);
+    assert_eq!(second.len(), 5);
+
+    // The same installs on a host that is not a Mac are never probed.
+    let home = FakeHome::new("legendary-mirror-sweep-linux-");
+    let linux = LegendaryCtx::new(
+        launch_ctx(home.root(), Shutdown::new(), None),
+        LegendaryPaths::derive(home.root(), &home.root().join("tools"), None),
+        Platform::Linux,
+        false,
+    )
+    .with_mac_arch_probe(probe.clone());
+    std::fs::create_dir_all(&linux.paths.config_dir).unwrap();
+    std::fs::write(
+        &linux.paths.installed_json,
+        r#"{"A": {"app_name": "A", "platform": "Mac", "install_path": "/G/A"}}"#,
+    )
+    .unwrap();
+    library::refresh_installed(&linux);
+    assert!(block_on(&linux).is_empty());
+    assert!(probe.asked().is_empty());
+}
