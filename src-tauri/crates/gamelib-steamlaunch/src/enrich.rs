@@ -187,7 +187,8 @@ pub enum Fetch {
     /// The appId is not numeric (T-06-01): nothing was fetched.
     Refused,
     /// The entry was already complete (delisted, or cover art and the depot signal both captured): no
-    /// store call and no syncing frame.
+    /// store call and no syncing frame. Only the gated path ([`Enricher::fetch_metadata_if_needed`])
+    /// answers this; the macOS capture path always fetches.
     Fresh,
     /// This call ran the fetch to its end (written, stale past the merge bound, no data or a failure, each
     /// logged).
@@ -378,8 +379,13 @@ pub fn depot_signal_captured(entry: Option<&Value>) -> bool {
 
 /// Whether the entry is already complete, so a fetch would only repeat a store call: it is delisted (the
 /// terminal branch), or it has cover art AND the depot signal is captured. This is the TypeScript need
-/// test in `memberReads.ts` (`artNeverFetched`, `platformsNeverCaptured`) inverted, so the Rust op is safe
-/// for any caller, not only the one that already gates on it.
+/// test in `memberReads.ts` (`artNeverFetched`, `platformsNeverCaptured`) inverted.
+///
+/// Delisted is terminal for the refresh stage (`needs_enrichment` in gamelib-steamcm), the TS gate
+/// (`memberReads.ts`) and the `steamlaunch_enrich` op ([`Freshness::Gated`]). The macOS capture path
+/// (`ensure_platforms_captured`, [`Freshness::Exempt`]) is the one exemption: a delisted entry never gets
+/// `platformsCaptured`, and that fetch is the only thing that can write `is_delisted: false` once a game
+/// is relisted (UAT 90.4 test 1, WR-01).
 fn entry_is_fresh(current: &Value, metadata: Option<&Value>) -> bool {
     if current.get("is_delisted") == Some(&Value::Bool(true)) {
         return true;
@@ -389,6 +395,16 @@ fn entry_is_fresh(current: &Value, metadata: Option<&Value>) -> bool {
         .and_then(Value::as_str)
         .is_some_and(|art| !art.is_empty());
     has_art && depot_signal_captured(metadata)
+}
+
+/// Whether a fetch asks [`entry_is_fresh`] first.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Freshness {
+    /// The `steamlaunch_enrich` op path: an entry [`entry_is_fresh`] calls complete (delisted included)
+    /// answers [`Fetch::Fresh`].
+    Gated,
+    /// The macOS capture path only, which always fetches.
+    Exempt,
 }
 
 impl Enricher {
@@ -480,23 +496,39 @@ impl Enricher {
         }
     }
 
-    /// `fetchMetadataIfNeeded`: one store-enrich fetch and merge for `app_id`, with `current` (the library
-    /// entry) as the game to merge onto. A second caller while one is in flight joins it and returns. The
-    /// first fetch flips the sync indicator on and the last one to drain flips it off. An entry that is
-    /// already complete ([`entry_is_fresh`]) answers [`Fetch::Fresh`] before any of that: no store call and
-    /// no syncing frame. Waits for one of the five slots; every failure is logged and proceeds uncaptured.
-    ///
-    /// D-19: the fetch holds a `steamlaunch-enrich` registrant from the moment it is pending until it
-    /// drains, and every wait in it (the slot, the store call, the capture lock) races the shutdown
-    /// token, so exit is never held past its budget by a hung store.
+    /// `fetchMetadataIfNeeded`: the gated path the `steamlaunch_enrich` op calls (`Freshness::Gated`),
+    /// and the only one that answers [`Fetch::Fresh`]: an entry `entry_is_fresh` calls complete
+    /// (delisted included) gets no store call and no syncing frame. Otherwise it is the private
+    /// `fetch_metadata`; see there for the single flight, the slots and the D-19 registrant.
     pub fn fetch_metadata_if_needed(
         &self,
         ctx: &LaunchCtx,
         app_id: &str,
         current: &Value,
     ) -> Fetch {
-        // An in-memory read, kept out of the `pending` lock.
-        let metadata = ctx.owner.metadata(app_id);
+        self.fetch_metadata(ctx, app_id, current, Freshness::Gated)
+    }
+
+    /// One store-enrich fetch and merge for `app_id`, with `current` (the library entry) as the game to
+    /// merge onto. A second caller while one is in flight joins it and returns. The first fetch flips the
+    /// sync indicator on and the last one to drain flips it off. Under [`Freshness::Gated`] an entry that
+    /// is already complete ([`entry_is_fresh`]) answers [`Fetch::Fresh`] before any of that. Waits for one
+    /// of the five slots; every failure is logged and proceeds uncaptured.
+    ///
+    /// D-19: the fetch holds a `steamlaunch-enrich` registrant from the moment it is pending until it
+    /// drains, and every wait in it (the slot, the store call, the capture lock) races the shutdown
+    /// token, so exit is never held past its budget by a hung store.
+    fn fetch_metadata(
+        &self,
+        ctx: &LaunchCtx,
+        app_id: &str,
+        current: &Value,
+        freshness: Freshness,
+    ) -> Fetch {
+        // An in-memory read for the freshness gate alone, kept out of the `pending` lock.
+        let metadata = (freshness == Freshness::Gated)
+            .then(|| ctx.owner.metadata(app_id))
+            .flatten();
         {
             let mut pending = locked(&self.pending);
             if pending.contains(app_id) {
@@ -508,7 +540,7 @@ impl Enricher {
                 );
                 return Fetch::Refused;
             }
-            if entry_is_fresh(current, metadata.as_ref()) {
+            if freshness == Freshness::Gated && entry_is_fresh(current, metadata.as_ref()) {
                 log::debug!(
                     "SteamGame: fetchMetadataIfNeeded found appId {app_id} already complete"
                 );
@@ -736,7 +768,9 @@ impl Enricher {
     /// platforms are captured, and otherwise fetches (when the library holds the app) and waits for a
     /// fetch already in flight to capture them: every [`CAPTURE_POLL_TICK`] on [`Clock`], until captured,
     /// drained or [`METADATA_FETCH_TIMEOUT`] passes. The wait holds a `steamlaunch-enrich` registrant and
-    /// ends as soon as the shutdown token fires (D-19).
+    /// ends as soon as the shutdown token fires (D-19). It fetches even a delisted entry
+    /// (`Freshness::Exempt`) so a relisted game can clear `is_delisted` (G-90.4-1); for a game still
+    /// delisted, that costs one bounded store call per Play/install.
     ///
     /// [`Clock`]: crate::ports::Clock
     pub fn ensure_platforms_captured(&self, ctx: &LaunchCtx, app_id: &str) -> Capture {
@@ -749,7 +783,7 @@ impl Enricher {
         }
         // A double cache miss has nothing to fetch metadata for (WR-07).
         if let Some(info) = ctx.owner.entry(app_id) {
-            self.fetch_metadata_if_needed(ctx, app_id, &info);
+            self.fetch_metadata(ctx, app_id, &info, Freshness::Exempt);
         }
         let in_flight = |enricher: &Enricher| locked(&enricher.pending).contains(app_id);
         if !platforms_captured(ctx, app_id) && in_flight(self) {
