@@ -6,13 +6,14 @@
 //! logged (`Failed to sync saves for <app>: <error>`) and still answers what it printed.
 //!
 //! The ops are the ones the 91.1 `ManagerHooks` implementation (the launch funnel's cloud-save sync) and the renderer's
-//! `syncSaves` channel will call; nothing routes to this in 91.
+//! `syncSaves` channel call.
 //!
-//! `arg` is a parameter of the command, placed right after the app name exactly as the TS object literal did: a word
-//! that starts with `-` is a flag, anything else is dropped by the argument builder. A repeated key keeps its first
-//! place and takes the last value (a JavaScript object), so an `arg` of `--save-path` is the path option and `-y` is
-//! still one `-y`. Quirk copied as the TypeScript has it (todo in `.planning/todos/pending`): the renderer's schema
-//! bounds `arg` to 64 characters but lets it name any legendary flag.
+//! `arg` is a parameter of the command, placed right after the app name exactly as the TS object literal did, and it is
+//! one of legendary's five sync options ([`SYNC_FLAGS`]). The TypeScript let the renderer's 64-character string name any
+//! legendary flag (a word that starts with `-` is a flag, anything else is dropped by the argument builder, `--save-path`
+//! replaced the path option's place); 91.1-16 closes that (`golden/flows/deltas.json`,
+//! `legendary-sync-saves-arg-can-name-any-legendary-flag`), and the renderer channel's schema is the same closed set
+//! (`runnerMisc.ts`).
 
 use std::sync::{Arc, Mutex};
 
@@ -29,8 +30,15 @@ use crate::runner::{run_legendary, RunOptions};
 /// The answer of a sync with no path.
 pub const NO_PATH: &str = "No path provided.";
 
-/// The renderer's bound on `arg`.
-pub const MAX_ARG: usize = 64;
+/// The options legendary's `sync-saves` takes for the direction of a sync. The launch funnel sends the first two, the
+/// renderer the first four, and `--accept-path` is the fifth legendary has.
+pub const SYNC_FLAGS: [&str; 5] = [
+    "--skip-upload",
+    "--skip-download",
+    "--force-upload",
+    "--force-download",
+    "--accept-path",
+];
 
 /// What the run printed (`onOutput: (output) => (fullOutput += output)`).
 #[derive(Default)]
@@ -47,10 +55,10 @@ impl OutputSink for Collect {
     }
 }
 
-/// An `arg` that would replace one of the command object's own keys: the TS then built a command legendary was never
-/// given (a non-string word in the argument list, which the spawn rejects).
-pub fn is_command_key(arg: &str) -> bool {
-    matches!(arg, "subcommand" | "appName")
+/// Whether `arg` is one of the sync options ([`SYNC_FLAGS`]) and nothing else: no other flag, no word with a space, no
+/// word that would replace one of the command's own keys.
+pub fn is_sync_flag(arg: &str) -> bool {
+    SYNC_FLAGS.contains(&arg)
 }
 
 /// The command object's parameters in the order the TS object literal set them: `[arg]: true`, `--save-path`, `-y`.
@@ -68,8 +76,8 @@ fn params(arg: &str, path: &str) -> Vec<(String, ParamValue)> {
     out
 }
 
-/// `LegendaryGame.syncSaves`. `path` is empty or an absolute path, and `arg` is at most [`MAX_ARG`] characters and not
-/// a command key (the op checked them). `Err` is where the TS rejected: a metadata file it could not read, or a run
+/// `LegendaryGame.syncSaves`. `path` is empty or an absolute path, and `arg` is one of [`SYNC_FLAGS`] (the op checked
+/// them). `Err` is where the TS rejected: a metadata file it could not read, or a run
 /// that could not start (a fixed text).
 pub async fn sync_saves(
     ctx: &LegendaryCtx,
@@ -137,6 +145,25 @@ mod tests {
 
     fn words(list: &[&str]) -> Vec<String> {
         list.iter().map(|w| (*w).to_string()).collect()
+    }
+
+    #[test]
+    fn only_the_five_sync_options_are_sync_flags() {
+        for flag in SYNC_FLAGS {
+            assert!(is_sync_flag(flag), "{flag}");
+        }
+        for other in [
+            "--force",
+            "--save-path",
+            "-y",
+            "--skip-upload --skip-download",
+            "skip-upload",
+            "subcommand",
+            "appName",
+            "",
+        ] {
+            assert!(!is_sync_flag(other), "{other:?}");
+        }
     }
 
     #[test]

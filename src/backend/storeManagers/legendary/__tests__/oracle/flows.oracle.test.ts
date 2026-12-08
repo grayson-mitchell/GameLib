@@ -1210,6 +1210,18 @@ const DELTAS: Record<string, string> = {
     'arguments cannot be built) keeps its own line, `Error reading installed.json, could not complete operation: <the ' +
     "start failure's fixed text>` (the file's name, never its path, and never a JS error, Prohibition 1); a Rust test " +
     'pins it.',
+  'legendary-sync-saves-arg-can-name-any-legendary-flag':
+    "The TS `syncSaves(arg, path)` put `arg` in the command object as a key set to `true`, so the renderer's " +
+    '64-character string became any legendary option placed right after the app name: `--save-path` replaced the path ' +
+    "option's place, a word with a space was one argument legendary would not recognise, and a word with no dash was " +
+    "dropped so the sync ran with no direction. The Rust `legendary_sync_saves` op accepts only legendary's five sync " +
+    'options (`--skip-upload`, `--skip-download`, `--force-upload`, `--force-download`, `--accept-path`) and answers its ' +
+    "fixed `<op>:bad-args` for anything else before anything runs; the renderer channel's schema is the closed set of the " +
+    'four directions the renderer sends. The three recorded cases that sent a word outside the set ' +
+    '(`an-arg-can-name-the-save-path-option`, `an-arg-with-a-space-is-one-argument`, `an-arg-without-a-dash-is-dropped`) ' +
+    "replay as that refusal: the golden's runner call is not compared (nothing ran) and neither is its answer; its " +
+    'frontend messages and logs are, as recorded (both empty), and its state is compared with the state before the call, ' +
+    "because the TS loaded the game's entry into the library while it ran and a refused sync loads nothing.",
   'legendary-thrown-validation-is-bad-args':
     "Where the TS threw a zod validation error (`Path.parse` of a `syncSaves` path that is not absolute; the golden's " +
     '`threw` is the issue list as JSON) the Rust op answers its fixed `<op>:bad-args` before anything runs, and the ' +

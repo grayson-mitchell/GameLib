@@ -7189,7 +7189,12 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "maxLength": 64
+                    "enum": [
+                      "--skip-upload",
+                      "--skip-download",
+                      "--force-download",
+                      "--force-upload"
+                    ]
                   },
                   {
                     "type": "null"

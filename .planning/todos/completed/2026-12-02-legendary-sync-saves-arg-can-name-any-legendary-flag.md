@@ -10,6 +10,8 @@ files:
 severity: minor
 platform: any
 ready: code
+status: "RESOLVED 2026-12-08 by 91.1-16: the renderer channel's `syncSaves.arg` is a closed enum of the four directions the renderer sends, and the Rust legendary_sync_saves op accepts only legendary's five sync options and refuses anything else as `<op>:bad-args`. Named delta: `legendary-sync-saves-arg-can-name-any-legendary-flag` in golden/flows/deltas.json."
+resolves_phase: "91.1"
 ---
 
 ## Problem

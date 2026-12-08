@@ -20,6 +20,8 @@
 //!   after it ran, so the one case the TS rejected after the run (`forceUninstall`) is replayed as a run that exited 1,
 //!   whose line is `Failed to remove <app> from installed.json: Process exited with code 1` (and no refresh, as
 //!   recorded); a run that cannot start keeps its own line, pinned by a test of its own;
+//! - `legendary-sync-saves-arg-can-name-any-legendary-flag`: the op accepts only legendary's five sync options, so the
+//!   three cases that sent another word replay as the op's fixed `<op>:bad-args`, with nothing run;
 //! - `legendary-thrown-validation-is-bad-args`: where the TS threw a zod error for a path that is not absolute, the op
 //!   answers its fixed `<op>:bad-args`, before anything runs.
 //!
@@ -70,6 +72,13 @@ const APP: &str = "a65a0afe57db4cd1ae1d3f38e5c536a2";
 /// The one case the TS rejected after the run ended (a runner that failed after it ran).
 const FAILING_RUN_CASE: &str =
     "flows--forceuninstall--a-failing-run-is-logged-and-sends-no-refresh";
+/// The cases whose `arg` is not one of legendary's five sync options: the TS ran them, the op refuses them
+/// (`legendary-sync-saves-arg-can-name-any-legendary-flag`).
+const REFUSED_ARG_CASES: [&str; 3] = [
+    "flows--syncsaves--an-arg-can-name-the-save-path-option",
+    "flows--syncsaves--an-arg-with-a-space-is-one-argument",
+    "flows--syncsaves--an-arg-without-a-dash-is-dropped",
+];
 const TRACER: &str = "flows--repair--capture-title";
 
 // ---------------------------------------------------------------------------------------------------------
@@ -589,11 +598,25 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
 
     // The result. Where the TS threw a validation error the op answers its fixed `<op>:bad-args`
     // (`legendary-thrown-validation-is-bad-args`); `forceUninstall` answers nothing, which is `null`.
+    let refused_arg = REFUSED_ARG_CASES.contains(&id);
+    // The state before the call: a refused sync leaves it as it was (the TS loaded the game's entry while it ran).
+    let state_before = state_snapshot(&rig.ctx);
     match (
         run_call(&rig, &call),
         calls[0].get("threw"),
         calls[0].get("result"),
     ) {
+        // `legendary-sync-saves-arg-can-name-any-legendary-flag`: the TS ran, the op refuses.
+        (Outcome::Threw(error), None, Some(_)) if refused_arg => {
+            check(error == format!("{}:bad-args", call.op()), || {
+                format!("{label}: the op answered {error:?}, not its refusal")
+            })?
+        }
+        (Outcome::Result(got), _, _) if refused_arg => {
+            return Err(format!(
+                "{label}: the op ran with a word outside the sync options: {got}"
+            ))
+        }
         (Outcome::Threw(error), Some(_), _) => {
             check(error == format!("{}:bad-args", call.op()), || {
                 format!("{label}: the TS threw, Rust answered {error:?}")
@@ -618,11 +641,19 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     }
 
     // Every call the runner saw, in order, in the shape the TS recorded; and every scripted step used. The run the TS
-    // rejected after it ran never starts here (`legendary-run-failure-is-a-start-failure`).
+    // rejected after it ran is a run that exited 1 here.
     check(rig.runner.misses().is_empty(), || {
         format!("unscripted runner calls: {:?}", rig.runner.misses())
     })?;
-    {
+    if refused_arg {
+        // Nothing ran: the op refused the word before it built a command.
+        check(rig.runner.calls().is_empty(), || {
+            format!(
+                "a refused sync reached the runner: {:?}",
+                rig.runner.calls()
+            )
+        })?;
+    } else {
         check(rig.runner.unconsumed().is_empty(), || {
             format!("unconsumed script steps: {:?}", rig.runner.unconsumed())
         })?;
@@ -721,7 +752,11 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     }
 
     // The state, ordered: keys and number text count.
-    let want_state = expand_json(&rig, golden.get("state").ok_or("no state")?);
+    let want_state = if refused_arg {
+        state_before
+    } else {
+        expand_json(&rig, golden.get("state").ok_or("no state")?)
+    };
     let got_state = state_snapshot(&rig.ctx);
     check(got_state == want_state, || {
         format!(
@@ -1339,40 +1374,56 @@ fn a_planted_mismatch_in_the_force_uninstall_and_import_cases_fails_the_replay()
 fn a_planted_mismatch_in_the_sync_saves_cases_fails_the_replay() {
     // The `arg` is a parameter right after the app name; a word with a space is one argument, a word with no dash is
     // dropped, and a repeated key keeps its first place and takes the path.
-    for id in [
-        "flows--syncsaves--accept-path-collects-the-output",
-        "flows--syncsaves--an-arg-with-a-space-is-one-argument",
-        "flows--syncsaves--an-arg-without-a-dash-is-dropped",
-        "flows--syncsaves--an-arg-can-name-the-save-path-option",
-    ] {
+    let accept = "flows--syncsaves--accept-path-collects-the-output";
+    let golden = replay_ok(accept);
+    refused(
+        accept,
+        &golden,
+        &["runnerCalls", "0", "commandParts", "2"],
+        text("--other"),
+        "the argv",
+    );
+    refused(
+        accept,
+        &golden,
+        &["runnerCalls", "0", "observes"],
+        Json::Bool(false),
+        "whether the run is observed",
+    );
+    refused(
+        accept,
+        &golden,
+        &["calls", "0", "result"],
+        text("x"),
+        "the collected output",
+    );
+    refused(
+        accept,
+        &golden,
+        &["runnerCalls", "0", "logMessagePrefix"],
+        text("Syncing saves for x"),
+        "the message prefix",
+    );
+    // A word outside the sync options is refused and runs nothing (`legendary-sync-saves-arg-can-name-any-legendary-
+    // flag`): the replay compares what the case still holds, the renderer messages and the log lines, and a run that
+    // reached the runner fails it.
+    for id in REFUSED_ARG_CASES {
         let golden = replay_ok(id);
         refused(
             id,
             &golden,
-            &["runnerCalls", "0", "commandParts", "2"],
-            text("--other"),
-            "the argv",
+            &["logs"],
+            Json::from(
+                json!([{ "level": "error", "prefix": "Legendary", "text": "Failed to sync saves for x: y" }]),
+            ),
+            "a log line a refused sync never writes",
         );
         refused(
             id,
             &golden,
-            &["runnerCalls", "0", "observes"],
-            Json::Bool(false),
-            "whether the run is observed",
-        );
-        refused(
-            id,
-            &golden,
-            &["calls", "0", "result"],
-            text("x"),
-            "the collected output",
-        );
-        refused(
-            id,
-            &golden,
-            &["runnerCalls", "0", "logMessagePrefix"],
-            text("Syncing saves for x"),
-            "the message prefix",
+            &["frontend"],
+            Json::from(json!([{ "channel": "refreshLibrary", "payload": "legendary" }])),
+            "a renderer message a refused sync never sends",
         );
     }
     // No path answers its text and a log line, and runs nothing.
@@ -1661,6 +1712,23 @@ fn the_ops_refuse_arguments_legendary_would_misread() {
             "legendary_sync_saves",
             json!({ "appName": APP, "arg": "subcommand", "path": saves }),
         ),
+        // T-91.1-39: only legendary's five sync options are an `arg`.
+        (
+            "legendary_sync_saves",
+            json!({ "appName": APP, "arg": "--force", "path": saves }),
+        ),
+        (
+            "legendary_sync_saves",
+            json!({ "appName": APP, "arg": "--save-path", "path": saves }),
+        ),
+        (
+            "legendary_sync_saves",
+            json!({ "appName": APP, "arg": "-y", "path": saves }),
+        ),
+        (
+            "legendary_sync_saves",
+            json!({ "appName": APP, "arg": "", "path": saves }),
+        ),
         (
             "legendary_sync_saves",
             json!({ "appName": APP, "arg": "appName", "path": saves }),
@@ -1758,6 +1826,7 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
             "legendary-bus-events-are-sidecar-frames",
             "legendary-error-fixed-text",
             "legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error",
+            "legendary-sync-saves-arg-can-name-any-legendary-flag",
             "legendary-thrown-validation-is-bad-args",
             "uninstall-post-steps-run-in-ts"
         ]
@@ -1776,10 +1845,21 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
         ),
         format!("Failed to remove {APP} from installed.json: Process exited with code 1")
     );
-    assert!(deltas
-        .get("legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error")
+    // The fixed line names the todo, and the two cases the rules reach are named exactly.
+    for key in [
+        "legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error",
+        "legendary-sync-saves-arg-can-name-any-legendary-flag",
+    ] {
+        assert!(deltas.get(key).and_then(Json::as_str).is_some(), "{key}");
+    }
+    let sync = deltas
+        .get("legendary-sync-saves-arg-can-name-any-legendary-flag")
         .and_then(Json::as_str)
-        .is_some());
+        .unwrap();
+    for case in REFUSED_ARG_CASES {
+        let name = case.strip_prefix("flows--syncsaves--").unwrap();
+        assert!(sync.contains(name), "the delta does not name {name}");
+    }
     assert_eq!(expected_log("Importing x."), "Importing x.");
 }
 

@@ -66,9 +66,24 @@ const runnerMiscTable: FixtureTable<typeof runnerMiscAsyncArgs> = {
         }
       ],
       [{ path: '/s', appName: 'abc', runner: 'gog' }],
-      [{ arg: undefined, path: '/s', appName: 'abc', runner: 'gog' }]
+      [{ arg: undefined, path: '/s', appName: 'abc', runner: 'gog' }],
+      ...['--skip-download', '--force-download', '--force-upload'].map(
+        (arg) => [{ arg, path: '/s', appName: 'abc', runner: 'legendary' }]
+      )
     ],
     invalid: [
+      // T-91.1-39: `arg` becomes a legendary option, so only the four directions the renderer sends pass.
+      ...[
+        '--force',
+        '--save-path',
+        '-y',
+        '--skip-upload --skip-download',
+        'skip-upload',
+        '--accept-path',
+        ''
+      ].map((arg) => [
+        { arg, path: '/s', appName: 'abc', runner: 'legendary' }
+      ]),
       [{ path: '/s', appName: 'abc', runner: 'epic' }],
       [{ appName: 'abc', runner: 'gog' }],
       [{ path: '/s', appName: 'abc', runner: 'gog', extra: 1 }],

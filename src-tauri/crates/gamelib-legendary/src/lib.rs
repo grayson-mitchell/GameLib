@@ -407,15 +407,13 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
                 .map(|res| game::exec_value(&res))
         }
         // `LegendaryGame.syncSaves(arg, path)`: `legendary sync-saves <app> <arg> --save-path <path> -y`. Arguments
-        // `[{ appName, arg, path }, host]`; `arg` is at most 64 characters, `path` is empty or absolute. Answers
+        // `[{ appName, arg, path }, host]`; `arg` is one of the five sync options, `path` is empty or absolute. Answers
         // everything legendary printed, or `No path provided.` for an empty path. The renderer's `syncSaves` channel and
         // the launch funnel's hook reach it in 91.1 (`ManagerHooks`).
         "legendary_sync_saves" => {
             let (a, host) = decode::<(SyncSavesWire, RunnerHost)>(op, args)?;
             if !is_run_safe_app_name(&a.app_name)
-                || a.arg.chars().count() > game::sync_saves::MAX_ARG
-                || a.arg.contains('\0')
-                || game::sync_saves::is_command_key(&a.arg)
+                || !game::sync_saves::is_sync_flag(&a.arg)
                 || !is_bounded_path(&a.path)
                 || !(a.path.is_empty() || game::is_rooted(&a.path))
             {
