@@ -21,3 +21,7 @@ builder's `switch` lists `install`, `update`, `info`, `sync-saves`, `uninstall`,
 ## Solution
 
 Not part of the port. Remove `'download'` from the command type, or give it a `case` that pushes the app name.
+
+## Resolution
+
+Fixed in Rust by 91.1-13, commit dd945ef14. `LegendaryCommand::download(app)` pushes the app name like `install`. Delta `legendary-argv-download-subcommand-has-no-positional`. The TS is not fixed (it is deleted in 91.2), so the fix is live when 91.2 cuts the channel over.

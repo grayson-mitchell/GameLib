@@ -22,3 +22,7 @@ Today the op is in `CLI_ONLY_OPS`, so the app does not reach it and nothing live
 ## Solution
 
 In the 91.1 plan that ports the launch flow, call 91-13's `get_install_info` on a cache miss, as the TS does. Re-record or amend the golden_library case in the same step, adding a named `deltas.json` entry only if the behaviour differs from the TS. Then close this todo.
+
+## Resolution
+
+Fixed in Rust by 91.1-13, commit bc7e3f95b. `legendary_launch_options` is async and takes the runner host; a cache miss runs `getInstallInfo` (`legendary info`) as the TS does, and the fixed `install-info-not-cached` answer is gone. Pinned by `library_runner--getlaunchoptions--uncached-runs-info` in `golden_library_runner.rs` (no delta needed: the answer equals the TS's). The op now takes `[{ appName }, host]`, so the shell's host-append list must include `legendary_launch_options` when 91.1-16 routes it (the CLI's list already does). The TS is not fixed (it is deleted in 91.2), so the fix is live when 91.2 cuts the channel over.

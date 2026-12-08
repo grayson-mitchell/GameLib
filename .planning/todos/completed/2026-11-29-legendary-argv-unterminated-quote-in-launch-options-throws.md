@@ -23,3 +23,7 @@ failure, with nothing pointing at the launch options as the cause.
 
 Not part of the port: `to_argv` answers the lexer's error and the launch flow decides what to show. Validate the
 launch options where they are edited (the game settings dialog) and show the launch dialog's own message for this error.
+
+## Resolution
+
+Fixed in Rust by 91.1-13, commit 8053ce3bf. The argv builder answers a fixed refusal (`ArgvRefusal`: `The launch options have an unterminated quote` / `end in a lone backslash`) which `call_args` logs and answers as `RunError::Argv` before any run, echoing nothing the user typed. Delta `legendary-argv-unterminated-quote-in-launch-options-throws` in `golden/argv/deltas.json`. Validating the options where they are edited stays open for the settings dialog (not this plan). The TS is not fixed (it is deleted in 91.2), so the fix is live when 91.2 cuts the channel over.
