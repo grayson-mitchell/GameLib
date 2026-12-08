@@ -1609,6 +1609,7 @@ mod tests {
             },
             scans,
             cm: std::sync::Arc::new(crate::ports::test_support::NoCm),
+            shutdown: gamelib_core::shutdown::Shutdown::new(),
         };
         (dir, ctx, game, exe)
     }

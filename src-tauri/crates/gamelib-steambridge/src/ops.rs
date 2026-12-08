@@ -9,6 +9,11 @@
 //!
 //! Every op is synchronous and runs on the shell's rustInvoke worker thread (the crate's sync-entry rule,
 //! `lib.rs`).
+//!
+//! Shutdown (G-95-2, the Rust shutdown contract): an op holds a `steambridge` registrant on the app-wide
+//! `BridgeCtx.shutdown` for exactly its duration (a panic included), so an exit drain waits for it within the
+//! 3.5 s drain budget, and an overrun is abandoned and named by `run_exit`. This adds no wait of its own. An
+//! op that arrives once shutdown has begun answers [`SHUTTING_DOWN`] and does nothing.
 
 use std::panic::AssertUnwindSafe;
 
@@ -25,6 +30,9 @@ pub const OPS: &[&str] = &["steambridge_place_shim", "steambridge_resolve_launch
 
 /// What an op answers before the shell installed the context.
 pub const NOT_READY: &str = "steambridge:not-ready";
+
+/// What an op answers once shutdown has begun: it did nothing.
+pub const SHUTTING_DOWN: &str = "steambridge:shutting-down";
 
 /// The longest app id text, in UTF-16 code units. The crate still checks the digits itself, so a
 /// non-numeric id answers the op's own refusal rather than a decode failure.
@@ -63,6 +71,11 @@ pub fn dispatch(op: &str, ctx: Option<&BridgeCtx>, args: &[Value]) -> Result<Val
     let Some(ctx) = ctx else {
         return Err(NOT_READY.to_string());
     };
+    if ctx.shutdown.token().is_cancelled() {
+        return Err(SHUTTING_DOWN.to_string());
+    }
+    // Held across the op and released on return or unwind: a drain started mid-op names `steambridge`.
+    let _registrant = ctx.shutdown.register("steambridge");
     std::panic::catch_unwind(AssertUnwindSafe(|| route(op, ctx, args)))
         .unwrap_or_else(|_| Err(format!("{op}:panic")))
 }
@@ -131,6 +144,7 @@ mod tests {
             },
             scans: Arc::new(crate::prod::InProcessScans),
             cm: Arc::new(crate::ports::test_support::NoCm),
+            shutdown: gamelib_core::shutdown::Shutdown::new(),
         }
     }
 
@@ -340,6 +354,125 @@ mod tests {
                 "{member}"
             );
         }
+    }
+
+    /// A scans port that signals the first `steam_api_imports` call, then blocks until released, and
+    /// counts every call of any kind.
+    struct GatedScans {
+        entered: std::sync::mpsc::Sender<()>,
+        release: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+        calls: std::sync::atomic::AtomicUsize,
+    }
+
+    impl crate::ports::PeScans for GatedScans {
+        fn steam_api_imports(&self, _: &Path, _: &str) -> Result<Value, String> {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let _ = self.entered.send(());
+            let _ = self.release.lock().unwrap().recv();
+            Err("gated".to_string())
+        }
+        fn pe_imported_dlls(&self, _: &Path) -> Result<Value, String> {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Err("gated".to_string())
+        }
+        fn contained_real(&self, path: &Path, _: &Path) -> Result<Value, String> {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(json!({ "real": path, "reason": null }))
+        }
+        fn steam_drm(&self, _: &Path) -> Result<Value, String> {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Err("gated".to_string())
+        }
+        fn steamstub_section(&self, _: &Path) -> Result<Value, String> {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Err("gated".to_string())
+        }
+    }
+
+    /// A store that counts every call.
+    struct CountingStore(std::sync::atomic::AtomicUsize);
+
+    impl BridgeStore for CountingStore {
+        fn bridge_record(&self, _app_id: &str) -> Option<Value> {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            None
+        }
+        fn replace_bridge_record(&self, _a: &str, _r: Option<Value>) -> Result<bool, String> {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Err("read-only".to_string())
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_op_holds_the_steambridge_registrant_for_its_duration() {
+        use gamelib_core::shutdown::Shutdown;
+        use std::time::Duration;
+
+        let dir = tempfile::tempdir().unwrap();
+        let home = std::fs::canonicalize(dir.path()).unwrap();
+        let game = gamelib_steaminstall::bridge_facts::bottle_dir(&home, "GameLibSteamBridge-70")
+            .join("drive_c")
+            .join("Game");
+        std::fs::create_dir_all(&game).unwrap();
+        let exe = game.join("Game.exe");
+        std::fs::write(&exe, b"MZ").unwrap();
+
+        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let scans = Arc::new(GatedScans {
+            entered: entered_tx,
+            release: std::sync::Mutex::new(release_rx),
+            calls: std::sync::atomic::AtomicUsize::new(0),
+        });
+        let shutdown = Shutdown::new();
+        let mut c = ctx(&home, Arc::new(One(None)));
+        c.scans = scans;
+        c.shutdown = shutdown.clone();
+
+        let call = place_call("70", &exe.to_string_lossy());
+        let worker = std::thread::spawn(move || dispatch(PLACE_OP, Some(&c), &[call]));
+        entered_rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the scan was entered");
+        assert_eq!(shutdown.drain(Duration::from_millis(50)), ["steambridge"]);
+        release_tx.send(()).unwrap();
+        let _ = worker.join().expect("the op returned");
+        assert_eq!(
+            shutdown.drain(Duration::from_millis(50)),
+            Vec::<&str>::new()
+        );
+    }
+
+    #[test]
+    fn an_op_after_shutdown_began_is_refused() {
+        use gamelib_core::shutdown::Shutdown;
+        use std::sync::atomic::Ordering;
+        use std::time::Duration;
+
+        let home = tempfile::tempdir().unwrap();
+        let (entered_tx, _entered_rx) = std::sync::mpsc::channel();
+        let (_release_tx, release_rx) = std::sync::mpsc::channel();
+        let scans = Arc::new(GatedScans {
+            entered: entered_tx,
+            release: std::sync::Mutex::new(release_rx),
+            calls: std::sync::atomic::AtomicUsize::new(0),
+        });
+        let store = Arc::new(CountingStore(std::sync::atomic::AtomicUsize::new(0)));
+        let shutdown = Shutdown::new();
+        let mut c = ctx(home.path(), store.clone());
+        c.scans = scans.clone();
+        c.shutdown = shutdown.clone();
+        assert!(shutdown.drain(Duration::ZERO).is_empty());
+
+        let out = dispatch(OP, Some(&c), &[json!({ "appId": "70", "offline": false })]);
+        assert_eq!(out, Err(SHUTTING_DOWN.to_string()));
+        let out = dispatch(PLACE_OP, Some(&c), &[place_call("70", "/b/g.exe")]);
+        assert_eq!(out, Err(SHUTTING_DOWN.to_string()));
+        assert_eq!(store.0.load(Ordering::SeqCst), 0);
+        assert_eq!(scans.calls.load(Ordering::SeqCst), 0);
+        assert_eq!(SHUTTING_DOWN, "steambridge:shutting-down");
+        assert!(shutdown.drain(Duration::ZERO).is_empty());
     }
 
     #[test]

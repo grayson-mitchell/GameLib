@@ -546,6 +546,7 @@ mod tests {
             },
             scans: Arc::new(crate::prod::InProcessScans),
             cm: Arc::new(crate::ports::test_support::NoCm),
+            shutdown: gamelib_core::shutdown::Shutdown::new(),
         }
     }
 

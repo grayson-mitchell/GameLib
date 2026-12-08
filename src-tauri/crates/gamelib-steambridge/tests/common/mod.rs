@@ -689,6 +689,7 @@ pub fn build_ctx(scripted: &Arc<Scripted>, home: &FakeHome) -> BridgeCtx {
         },
         scans: scripted.clone(),
         cm: scripted.clone(),
+        shutdown: gamelib_core::shutdown::Shutdown::new(),
     }
 }
 

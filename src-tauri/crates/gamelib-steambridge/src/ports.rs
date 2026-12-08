@@ -66,6 +66,10 @@ pub struct BridgeCtx {
     /// (`acquire_open`) are used: no op in this crate starts a new logon, so Mac Steam's Friends session is
     /// never signed out.
     pub cm: Arc<dyn InstallCm>,
+    /// The app-wide shutdown every op registers with (G-95-2, the Rust shutdown contract): an op holds a
+    /// `steambridge` registrant for its duration, and a write or PICS read not yet started is refused once
+    /// the token is cancelled. Tests pass a fresh `Shutdown::new()`; the shell passes `global().clone()`.
+    pub shutdown: gamelib_core::shutdown::Shutdown,
 }
 
 /// A CM that answers every read as down and holds no session: the unit tests of this crate never reach a

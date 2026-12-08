@@ -3064,6 +3064,7 @@ mod tests {
             },
             scans: Arc::new(gamelib_steambridge::prod::InProcessScans),
             cm,
+            shutdown: gamelib_core::shutdown::Shutdown::new(),
         }
     }
 

@@ -15,6 +15,7 @@
 //! only.
 
 use super::*;
+use gamelib_core::shutdown::global;
 use gamelib_steambridge::ports::{BridgeCtx, BridgePaths};
 use gamelib_steambridge::prod::{InProcessScans, OwnerBridgeStore};
 use gamelib_steaminstall::prod::ServicesInstallCm;
@@ -56,6 +57,8 @@ fn bridge_ctx(home: &Path, built_shim86: PathBuf, built_shim64: PathBuf) -> Brid
         // plain handles, nothing is opened or read until an op uses them, and no op opens a new logon.
         scans: Arc::new(InProcessScans),
         cm: Arc::new(ServicesInstallCm),
+        // G-95-2: every op registers `steambridge` with the app-wide shutdown, so an exit drain waits for it.
+        shutdown: global().clone(),
     }
 }
 
@@ -88,7 +91,8 @@ pub(crate) fn install_steambridge(app: &AppHandle) -> bool {
     installed
 }
 
-/// Runs `channel`'s crate op over the installed context. Logs the channel and one outcome word.
+/// Runs `channel`'s crate op over the installed context. Logs the channel and one outcome word. The crate op
+/// holds the `steambridge` shutdown registrant for its duration (G-95-2); `run_op` adds none of its own.
 fn run_op(channel: &str, args: &[Value]) -> Result<Value, String> {
     let ctx = gamelib_steambridge::current();
     let out = gamelib_steambridge::ops::dispatch(channel, ctx.as_deref(), args);
@@ -121,6 +125,16 @@ mod tests {
     use gamelib_steambridge::ports::BridgeStore;
     use serde_json::json;
     use std::sync::Mutex;
+
+    /// G-95-2: the boot context carries the app-wide shutdown, so an exit drain sees every bridge op.
+    #[test]
+    fn the_boot_context_uses_the_app_wide_shutdown() {
+        let src = include_str!("steambridge_dispatch.rs");
+        let from = src.find("fn bridge_ctx(").expect("bridge_ctx");
+        let body = &src[from..];
+        let body = &body[..body.find("\n}\n").expect("its closing brace")];
+        assert!(body.contains("shutdown: global().clone()"), "{body}");
+    }
 
     /// The bridge context is process-wide: tests that touch it take turns, and each starts with none.
     static SLOT: Mutex<()> = Mutex::new(());
@@ -214,6 +228,7 @@ mod tests {
             },
             scans: Arc::new(InProcessScans),
             cm: Arc::new(DownCm),
+            shutdown: gamelib_core::shutdown::Shutdown::new(),
         }
     }
 
@@ -435,6 +450,7 @@ mod tests {
             },
             scans: Arc::new(X86Importer),
             cm: Arc::new(DownCm),
+            shutdown: gamelib_core::shutdown::Shutdown::new(),
         };
         gamelib_steambridge::install_for_test(Arc::new(ctx));
         let out = rpc_steambridge_place_shim(&place_call(&exe)).expect("answered");

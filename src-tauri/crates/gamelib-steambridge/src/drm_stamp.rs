@@ -278,6 +278,7 @@ mod tests {
             },
             scans,
             cm: Arc::new(NoCm),
+            shutdown: gamelib_core::shutdown::Shutdown::new(),
         }
     }
 
@@ -448,6 +449,7 @@ mod tests {
             },
             scans,
             cm: Arc::new(NoCm),
+            shutdown: gamelib_core::shutdown::Shutdown::new(),
         }
     }
 
