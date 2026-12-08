@@ -280,6 +280,12 @@ pub(crate) enum RustInvokeChannel {
     LegendaryExtraInfo,
     LegendaryApplyMacArch,
     LegendaryForceUninstall,
+    LegendaryRepair,
+    LegendaryUninstall,
+    LegendaryMoveInstall,
+    LegendaryImport,
+    LegendarySyncSaves,
+    LegendaryChangeInstallPath,
     LegendaryGamesList,
     LegendaryInstall,
     LegendaryIsLoggedIn,
@@ -556,6 +562,12 @@ impl RustInvokeChannel {
         RustInvokeChannel::LegendaryExtraInfo,
         RustInvokeChannel::LegendaryApplyMacArch,
         RustInvokeChannel::LegendaryForceUninstall,
+        RustInvokeChannel::LegendaryRepair,
+        RustInvokeChannel::LegendaryUninstall,
+        RustInvokeChannel::LegendaryMoveInstall,
+        RustInvokeChannel::LegendaryImport,
+        RustInvokeChannel::LegendarySyncSaves,
+        RustInvokeChannel::LegendaryChangeInstallPath,
         RustInvokeChannel::LegendaryGamesList,
         RustInvokeChannel::LegendaryInstall,
         RustInvokeChannel::LegendaryIsLoggedIn,
@@ -832,6 +844,12 @@ impl RustInvokeChannel {
             "legendary_extra_info" => Some(RustInvokeChannel::LegendaryExtraInfo),
             "legendary_apply_mac_arch" => Some(RustInvokeChannel::LegendaryApplyMacArch),
             "legendary_force_uninstall" => Some(RustInvokeChannel::LegendaryForceUninstall),
+            "legendary_repair" => Some(RustInvokeChannel::LegendaryRepair),
+            "legendary_uninstall" => Some(RustInvokeChannel::LegendaryUninstall),
+            "legendary_move_install" => Some(RustInvokeChannel::LegendaryMoveInstall),
+            "legendary_import" => Some(RustInvokeChannel::LegendaryImport),
+            "legendary_sync_saves" => Some(RustInvokeChannel::LegendarySyncSaves),
+            "legendary_change_install_path" => Some(RustInvokeChannel::LegendaryChangeInstallPath),
             "legendary_games_list" => Some(RustInvokeChannel::LegendaryGamesList),
             "legendary_install" => Some(RustInvokeChannel::LegendaryInstall),
             "legendary_is_logged_in" => Some(RustInvokeChannel::LegendaryIsLoggedIn),
@@ -1110,6 +1128,12 @@ impl RustInvokeChannel {
             RustInvokeChannel::LegendaryExtraInfo => "legendary_extra_info",
             RustInvokeChannel::LegendaryApplyMacArch => "legendary_apply_mac_arch",
             RustInvokeChannel::LegendaryForceUninstall => "legendary_force_uninstall",
+            RustInvokeChannel::LegendaryRepair => "legendary_repair",
+            RustInvokeChannel::LegendaryUninstall => "legendary_uninstall",
+            RustInvokeChannel::LegendaryMoveInstall => "legendary_move_install",
+            RustInvokeChannel::LegendaryImport => "legendary_import",
+            RustInvokeChannel::LegendarySyncSaves => "legendary_sync_saves",
+            RustInvokeChannel::LegendaryChangeInstallPath => "legendary_change_install_path",
             RustInvokeChannel::LegendaryGamesList => "legendary_games_list",
             RustInvokeChannel::LegendaryInstall => "legendary_install",
             RustInvokeChannel::LegendaryIsLoggedIn => "legendary_is_logged_in",
@@ -6571,6 +6595,117 @@ impl LegendaryForceUninstallArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "legendary_force_uninstall:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "legendary_force_uninstall:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct LegendaryRepairArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+}
+
+impl LegendaryRepairArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "legendary_repair:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "legendary_repair:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct LegendaryUninstallArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+}
+
+impl LegendaryUninstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "legendary_uninstall:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "legendary_uninstall:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct LegendaryMoveInstallArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    #[serde(rename = "newInstallPath")]
+    pub(crate) new_install_path: String,
+}
+
+impl LegendaryMoveInstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "legendary_move_install:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "legendary_move_install:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct LegendaryImportArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    #[serde(rename = "folderPath")]
+    pub(crate) folder_path: String,
+    pub(crate) platform: LegendaryImportArgsPlatform,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum LegendaryImportArgsPlatform {
+    #[serde(rename = "Win32")]
+    Win32,
+    #[serde(rename = "Windows")]
+    Windows,
+    #[serde(rename = "Mac")]
+    Mac,
+}
+
+impl LegendaryImportArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "legendary_import:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "legendary_import:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct LegendarySyncSavesArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    pub(crate) arg: LegendarySyncSavesArgsArg,
+    pub(crate) path: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum LegendarySyncSavesArgsArg {
+    #[serde(rename = "--skip-upload")]
+    SkipUpload,
+    #[serde(rename = "--skip-download")]
+    SkipDownload,
+    #[serde(rename = "--force-upload")]
+    ForceUpload,
+    #[serde(rename = "--force-download")]
+    ForceDownload,
+    #[serde(rename = "--accept-path")]
+    AcceptPath,
+}
+
+impl LegendarySyncSavesArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "legendary_sync_saves:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "legendary_sync_saves:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct LegendaryChangeInstallPathArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    #[serde(rename = "newPath")]
+    pub(crate) new_path: String,
+}
+
+impl LegendaryChangeInstallPathArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "legendary_change_install_path:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "legendary_change_install_path:bad-args".to_string())
     }
 }
 

@@ -90,11 +90,13 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
         OPS,
         [
             "legendary_apply_mac_arch",
+            "legendary_change_install_path",
             "legendary_extra_info",
             "legendary_force_uninstall",
             "legendary_game_info",
             "legendary_games_list",
             "legendary_get_install_info",
+            "legendary_import",
             "legendary_install",
             "legendary_is_logged_in",
             "legendary_launch_options",
@@ -103,16 +105,19 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
             "legendary_list_updateable",
             "legendary_login",
             "legendary_logout",
+            "legendary_move_install",
             "legendary_probe",
             "legendary_refresh",
             "legendary_refresh_installed",
+            "legendary_repair",
+            "legendary_sync_saves",
+            "legendary_uninstall",
             "legendary_update"
         ]
     );
     assert_eq!(
         CLI_ONLY_OPS,
         [
-            "legendary_change_install_path",
             "legendary_egl_sync",
             "legendary_eos_disable",
             "legendary_eos_enable",
@@ -124,11 +129,6 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
             "legendary_eos_update_info",
             "legendary_game_override",
             "legendary_game_sdl",
-            "legendary_import",
-            "legendary_move_install",
-            "legendary_repair",
-            "legendary_sync_saves",
-            "legendary_uninstall",
             "legendary_user_info"
         ]
     );

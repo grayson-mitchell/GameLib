@@ -408,6 +408,24 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::LegendaryGamesList => {
             legendary_dispatch::rpc_legendary_op("legendary_games_list", args)
         }
+        RustInvokeChannel::LegendaryRepair => {
+            legendary_dispatch::rpc_legendary_op("legendary_repair", args)
+        }
+        RustInvokeChannel::LegendaryUninstall => {
+            legendary_dispatch::rpc_legendary_op("legendary_uninstall", args)
+        }
+        RustInvokeChannel::LegendaryMoveInstall => {
+            legendary_dispatch::rpc_legendary_op("legendary_move_install", args)
+        }
+        RustInvokeChannel::LegendaryImport => {
+            legendary_dispatch::rpc_legendary_op("legendary_import", args)
+        }
+        RustInvokeChannel::LegendarySyncSaves => {
+            legendary_dispatch::rpc_legendary_op("legendary_sync_saves", args)
+        }
+        RustInvokeChannel::LegendaryChangeInstallPath => {
+            legendary_dispatch::rpc_legendary_op("legendary_change_install_path", args)
+        }
         RustInvokeChannel::LegendaryApplyMacArch => {
             legendary_dispatch::rpc_legendary_op("legendary_apply_mac_arch", args)
         }

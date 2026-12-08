@@ -73,9 +73,15 @@ import {
   RUST_LAUNCH_ASK_FORCE_UNINSTALL,
   RUST_LAUNCH_RUN,
   RUST_LAUNCH_FLIGHT_WAIT,
+  RUST_LEGENDARY_CHANGE_INSTALL_PATH,
+  RUST_LEGENDARY_IMPORT,
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_LOGIN,
   RUST_LEGENDARY_LOGOUT,
+  RUST_LEGENDARY_MOVE_INSTALL,
+  RUST_LEGENDARY_REPAIR,
+  RUST_LEGENDARY_SYNC_SAVES,
+  RUST_LEGENDARY_UNINSTALL,
   RUST_LEGENDARY_UPDATE,
   RUST_LAUNCH_WINDOW_RAISE,
   RUST_LAUNCH_VERIFY_WINE_PREFIX,
@@ -332,6 +338,14 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * runs `legendary auth --code` and the account read; the TS `login` it replaces had no timeout either, and a 60 s cut-off would report
  * a failed sign-in for an account that then signs in. The abort id `legendary-login` and the shutdown end it. `legendary_probe` (ended by
  * the probe's 45 s bound-abort by its id) and `legendary_is_logged_in` (one file existence check) stay bounded.
+ *
+ * Thirty-fifth (Phase 91.1, 91.1-23): the six long generic legendary ops each run a legendary command (or a file copy) to its end, and the
+ * TS they replace had no timeout. `legendary_repair` verifies and re-downloads the files of an install; `legendary_uninstall` has legendary
+ * delete an install's files; `legendary_move_install` copies the whole install to its new folder; `legendary_import` verifies the files of
+ * the folder it is given; `legendary_sync_saves` uploads or downloads the save files of a cloud sync; `legendary_change_install_path` runs
+ * `legendary move --skip-move`, one legendary command to its end. A 60 s cut-off would reject the call while Rust carried on. Each holds
+ * the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar (a legendary run is also observed
+ * under the app name's abort id, which the TS abort registry forwards to `launch_runner_abort`). The other generic ops (reads, `force_uninstall`, `apply_mac_arch`) stay bounded.
  */
 const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_DIALOG_OPEN,
@@ -391,7 +405,13 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_UPDATE,
   RUST_LEGENDARY_LOGOUT,
-  RUST_LEGENDARY_LOGIN
+  RUST_LEGENDARY_LOGIN,
+  RUST_LEGENDARY_REPAIR,
+  RUST_LEGENDARY_UNINSTALL,
+  RUST_LEGENDARY_MOVE_INSTALL,
+  RUST_LEGENDARY_IMPORT,
+  RUST_LEGENDARY_SYNC_SAVES,
+  RUST_LEGENDARY_CHANGE_INSTALL_PATH
 ]
 
 /**

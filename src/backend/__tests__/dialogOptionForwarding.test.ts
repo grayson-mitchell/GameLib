@@ -324,7 +324,15 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // Phase 91.1 plan 12: legendary_login runs `legendary auth --code` and the account read to their end (the TS sign-in it replaces had no
     // timeout); ended by the abort id `legendary-login` or the app shutdown. Not a dialog channel. `legendary_probe` and `legendary_is_logged_in`
     // stay bounded.
-    'RUST_LEGENDARY_LOGIN'
+    'RUST_LEGENDARY_LOGIN',
+    // Phase 91.1 plan 23: the six long generic legendary ops (repair, uninstall, move_install, import, sync_saves, change_install_path) each
+    // run a legendary command or a file copy to its end (the TS they replace had no timeout); ended by the app shutdown. Not dialog channels.
+    'RUST_LEGENDARY_REPAIR',
+    'RUST_LEGENDARY_UNINSTALL',
+    'RUST_LEGENDARY_MOVE_INSTALL',
+    'RUST_LEGENDARY_IMPORT',
+    'RUST_LEGENDARY_SYNC_SAVES',
+    'RUST_LEGENDARY_CHANGE_INSTALL_PATH'
   ]
 
   test('contains exactly the dialog, depot, Rust CM, safety remove, wine runtime download and wine manager channels', () => {

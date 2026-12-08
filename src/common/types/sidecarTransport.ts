@@ -1911,6 +1911,31 @@ export const RUST_LEGENDARY_APPLY_MAC_ARCH = 'legendary_apply_mac_arch' as const
 export const RUST_LEGENDARY_FORCE_UNINSTALL =
   'legendary_force_uninstall' as const
 /**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_repair` op. It takes `[{ appName }]` and answers the run's `{ stdout, stderr, error?, abort? }`: `legendary repair <app> -y --skip-sdl` under the app name's abort id. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it verifies and re-downloads files for as long as the install is large. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_REPAIR = 'legendary_repair' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_uninstall` op. It takes `[{ appName }]` and answers the run's `{ stdout, stderr, error?, abort? }`: `legendary uninstall <app> -y` under the app name's abort id, the title marked not installed and the renderer told to refresh. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): legendary deletes the install's files. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_UNINSTALL = 'legendary_uninstall' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_move_install` op. It takes `[{ appName, newInstallPath }]` (an absolute parent folder) and answers `{ status: "done" | "error", error? }`: the install moves (rsync, `mv -f`, or robocopy on Windows) and the new path is recorded; `progressUpdate` messages report the move. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it copies the whole install. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_MOVE_INSTALL = 'legendary_move_install' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_import` op. It takes `[{ appName, folderPath, platform }]` (`platform` one of `Win32`, `Windows` or `Mac`) and answers the run's `{ stdout, stderr, error, abort? }` with the `ERROR:` lines of stderr appended to `error`. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): `legendary import` verifies the files of the folder it is given. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_IMPORT = 'legendary_import' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_sync_saves` op. It takes `[{ appName, arg, path }]` (`arg` one of legendary's five sync options, `path` empty or absolute) and answers everything legendary printed, or `No path provided.` for an empty path. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a cloud-save sync uploads or downloads the save files. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_SYNC_SAVES = 'legendary_sync_saves' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_change_install_path` op. It takes `[{ appName, newPath }]` (`newPath` absolute) and answers `null`: the in-memory library takes the new path and `legendary move <app> <dirname(newPath)> --skip-move` tells legendary (nothing is moved). The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it runs a legendary command to its end. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_CHANGE_INSTALL_PATH =
+  'legendary_change_install_path' as const
+/**
  * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic library list. `legendary_games_list` takes `[]` and answers an array of
  * `LegendaryGameInfo`: `Array.from(library.values())`, the list `refresh` persists and `getListOfGames` answers. A read of the Rust
  * library state in memory (no runner, no network), so the channel is bounded. It has no TS shim function in 91.1: its caller is the
@@ -2476,6 +2501,12 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LEGENDARY_EXTRA_INFO,
   RUST_LEGENDARY_APPLY_MAC_ARCH,
   RUST_LEGENDARY_FORCE_UNINSTALL,
+  RUST_LEGENDARY_REPAIR,
+  RUST_LEGENDARY_UNINSTALL,
+  RUST_LEGENDARY_MOVE_INSTALL,
+  RUST_LEGENDARY_IMPORT,
+  RUST_LEGENDARY_SYNC_SAVES,
+  RUST_LEGENDARY_CHANGE_INSTALL_PATH,
   RUST_LEGENDARY_GAMES_LIST,
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,

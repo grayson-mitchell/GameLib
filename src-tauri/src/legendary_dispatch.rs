@@ -43,12 +43,14 @@ use gamelib_legendary::runner::SeamFuture;
 use gamelib_legendary::watch as legendary_watch;
 
 use crate::ipc_contract::{
-    LegendaryApplyMacArchArgs, LegendaryExtraInfoArgs, LegendaryForceUninstallArgs,
-    LegendaryGameInfoArgs, LegendaryGamesListArgs, LegendaryGetInstallInfoArgs,
-    LegendaryInstallArgs, LegendaryIsLoggedInArgs, LegendaryLaunchOptionsArgs,
-    LegendaryLibraryInitArgs, LegendaryLibrarySnapshotArgs, LegendaryListUpdateableArgs,
-    LegendaryLoginArgs, LegendaryLogoutArgs, LegendaryProbeArgs, LegendaryRefreshArgs,
-    LegendaryRefreshInstalledArgs, LegendaryUpdateArgs,
+    LegendaryApplyMacArchArgs, LegendaryChangeInstallPathArgs, LegendaryExtraInfoArgs,
+    LegendaryForceUninstallArgs, LegendaryGameInfoArgs, LegendaryGamesListArgs,
+    LegendaryGetInstallInfoArgs, LegendaryImportArgs, LegendaryInstallArgs,
+    LegendaryIsLoggedInArgs, LegendaryLaunchOptionsArgs, LegendaryLibraryInitArgs,
+    LegendaryLibrarySnapshotArgs, LegendaryListUpdateableArgs, LegendaryLoginArgs,
+    LegendaryLogoutArgs, LegendaryMoveInstallArgs, LegendaryProbeArgs, LegendaryRefreshArgs,
+    LegendaryRefreshInstalledArgs, LegendaryRepairArgs, LegendarySyncSavesArgs,
+    LegendaryUninstallArgs, LegendaryUpdateArgs,
 };
 
 /// The one context, set once by [`install`].
@@ -539,6 +541,14 @@ pub(crate) fn rpc_legendary_library_snapshot(args: &[Value]) -> Result<Value, St
 fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
     match op {
         "legendary_games_list" => LegendaryGamesListArgs::from_args(args).map(|_| ()),
+        "legendary_repair" => LegendaryRepairArgs::from_args(args).map(|_| ()),
+        "legendary_uninstall" => LegendaryUninstallArgs::from_args(args).map(|_| ()),
+        "legendary_move_install" => LegendaryMoveInstallArgs::from_args(args).map(|_| ()),
+        "legendary_import" => LegendaryImportArgs::from_args(args).map(|_| ()),
+        "legendary_sync_saves" => LegendarySyncSavesArgs::from_args(args).map(|_| ()),
+        "legendary_change_install_path" => {
+            LegendaryChangeInstallPathArgs::from_args(args).map(|_| ())
+        }
         "legendary_apply_mac_arch" => LegendaryApplyMacArchArgs::from_args(args).map(|_| ()),
         "legendary_force_uninstall" => LegendaryForceUninstallArgs::from_args(args).map(|_| ()),
         "legendary_library_init" => LegendaryLibraryInitArgs::from_args(args).map(|_| ()),
@@ -1291,6 +1301,26 @@ pub(crate) mod tests {
             (
                 "legendary_force_uninstall",
                 vec![json!({ "appName": "abc" })],
+            ),
+            ("legendary_repair", vec![json!({ "appName": "abc" })]),
+            ("legendary_uninstall", vec![json!({ "appName": "abc" })]),
+            (
+                "legendary_move_install",
+                vec![json!({ "appName": "abc", "newInstallPath": "/srv/games" })],
+            ),
+            (
+                "legendary_import",
+                vec![
+                    json!({ "appName": "abc", "folderPath": "/srv/games/abc", "platform": "Windows" }),
+                ],
+            ),
+            (
+                "legendary_sync_saves",
+                vec![json!({ "appName": "abc", "arg": "--skip-upload", "path": "" })],
+            ),
+            (
+                "legendary_change_install_path",
+                vec![json!({ "appName": "abc", "newPath": "/srv/games/abc" })],
             ),
         ]
     }

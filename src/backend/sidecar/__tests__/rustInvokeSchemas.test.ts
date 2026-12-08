@@ -182,7 +182,8 @@ describe('rustInvokeArgs', () => {
     // Phase 91.1 plan 23, read ops: 262 -> 270, library_init, refresh, refresh_installed, game_info, get_install_info, list_updateable,
     // launch_options and extra_info.
     // Phase 91.1 plan 23, write ops: 270 -> 272, apply_mac_arch and force_uninstall.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(272)
+    // Phase 91.1 plan 23, long ops: 272 -> 278, repair, uninstall, move_install, import, sync_saves and change_install_path.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(278)
   })
 
   it('parses the store-embed wire fixtures', () => {

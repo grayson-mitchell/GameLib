@@ -220,6 +220,12 @@ import {
   RUST_LEGENDARY_EXTRA_INFO,
   RUST_LEGENDARY_APPLY_MAC_ARCH,
   RUST_LEGENDARY_FORCE_UNINSTALL,
+  RUST_LEGENDARY_REPAIR,
+  RUST_LEGENDARY_UNINSTALL,
+  RUST_LEGENDARY_MOVE_INSTALL,
+  RUST_LEGENDARY_IMPORT,
+  RUST_LEGENDARY_SYNC_SAVES,
+  RUST_LEGENDARY_CHANGE_INSTALL_PATH,
   RUST_LEGENDARY_GAMES_LIST,
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,
@@ -2033,6 +2039,44 @@ export const rustInvokeArgs = {
   ]),
   [RUST_LEGENDARY_FORCE_UNINSTALL]: z.tuple([
     z.object({ appName: z.string() }).strict()
+  ]),
+  // Phase 91.1 (STO-01, 91.1-23, long ops): the crate re-validates every value (deny_unknown_fields, the app name, platform and path rules)
+  // and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one.
+  [RUST_LEGENDARY_REPAIR]: z.tuple([
+    z.object({ appName: z.string() }).strict()
+  ]),
+  [RUST_LEGENDARY_UNINSTALL]: z.tuple([
+    z.object({ appName: z.string() }).strict()
+  ]),
+  [RUST_LEGENDARY_MOVE_INSTALL]: z.tuple([
+    z.object({ appName: z.string(), newInstallPath: z.string() }).strict()
+  ]),
+  [RUST_LEGENDARY_IMPORT]: z.tuple([
+    z
+      .object({
+        appName: z.string(),
+        folderPath: z.string(),
+        platform: z.enum(['Win32', 'Windows', 'Mac'])
+      })
+      .strict()
+  ]),
+  [RUST_LEGENDARY_SYNC_SAVES]: z.tuple([
+    z
+      .object({
+        appName: z.string(),
+        arg: z.enum([
+          '--skip-upload',
+          '--skip-download',
+          '--force-upload',
+          '--force-download',
+          '--accept-path'
+        ]),
+        path: z.string()
+      })
+      .strict()
+  ]),
+  [RUST_LEGENDARY_CHANGE_INSTALL_PATH]: z.tuple([
+    z.object({ appName: z.string(), newPath: z.string() }).strict()
   ])
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 
