@@ -226,25 +226,6 @@ const CASES: ReadonlyArray<{
     ]
   },
   {
-    name: 'steaminstallSharedRedist',
-    call: (rust) =>
-      shims.steaminstallSharedRedist(rust, {
-        gameAppId: '440',
-        cacheSteamappsDir: '/cache/steamapps',
-        optInDepotIds: ['229004'],
-        allowLogon: false
-      }),
-    channel: 'steaminstall_shared_redist',
-    args: [
-      {
-        gameAppId: '440',
-        cacheSteamappsDir: '/cache/steamapps',
-        optInDepotIds: ['229004'],
-        allowLogon: false
-      }
-    ]
-  },
-  {
     name: 'steaminstallEstimateUpdate',
     call: (rust) =>
       shims.steaminstallEstimateUpdate(rust, {
@@ -271,8 +252,9 @@ describe('steaminstall shims', () => {
         .sort()
     )
     // 90.2-25: 23 -> 17, the prescreen and the five route-shell shims (handoff, resume, update-native, uninstall-native,
-    // read-acf-installdir) lost their callers with the route shells, games.ts and the launch watch.
-    expect(CASES).toHaveLength(17)
+    // read-acf-installdir) lost their callers with the route shells, games.ts and the launch watch. 95.1-18: 17 -> 16,
+    // the shared-redist download left with the TS runner (the Rust runner is `steambridge_redist_install`).
+    expect(CASES).toHaveLength(16)
   })
 
   for (const c of CASES) {

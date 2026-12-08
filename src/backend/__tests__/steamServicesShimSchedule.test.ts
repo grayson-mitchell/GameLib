@@ -169,13 +169,12 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steaminstallCancel',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_CANCEL',
-    why: "cancels the app's install run and its tracked ops. installFlight.ts's abort listener sends it fire-and-forget (90.1-22) for the queue and the bridge install (gameInstallBridge.ts, 95), which is last; the bridge's abort listeners (updateBridge.ts, verifyBridge.ts, bridge/sharedRedistInstall.ts, 95; bridge/originalRestore.ts, 97) send it for the update's estimate and delta job, the verify, the redist download and the select-files restore (90.1-23). originalRestore.ts (imported only by the DRM files, 97) is now the last caller, so it is deleted in 97, not the census's 95 (D-07)",
+    why: "cancels the app's install run and its tracked ops. installFlight.ts's abort listener sends it fire-and-forget (90.1-22) for the queue and the bridge install (gameInstallBridge.ts, 95), which is last; the bridge's abort listeners (updateBridge.ts, verifyBridge.ts, 95; bridge/originalRestore.ts, 97) send it for the update's estimate and delta job, the verify and the select-files restore (90.1-23). The shared-redist download's abort listener left with the TS runner (95.1-18): the Rust runner reaches this registry through track_op. originalRestore.ts (imported only by the DRM files, 97) is now the last caller, so it is deleted in 97, not the census's 95 (D-07)",
     usedBy: [
       `${STEAM_DIR}/installFlight.ts`,
       `${STEAM_DIR}/gameInstallBridge.ts`,
       `${STEAM_DIR}/updateBridge.ts`,
       `${STEAM_DIR}/verifyBridge.ts`,
-      `${STEAM_DIR}/bridge/sharedRedistInstall.ts`,
       `${STEAM_DIR}/bridge/originalRestore.ts`,
       // 90.1-25: moveNative.ts's abort listener ends a MoveApp helper wait (90.2, before 97).
       `${STEAM_DIR}/moveNative.ts`
@@ -328,16 +327,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
   },
   {
     shape: 'shim',
-    name: 'steaminstallSharedRedist',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_SHARED_REDIST',
-    why: 'the shared redist download (S11); bridge/sharedRedistInstall.ts is the one caller, inside the TS shared-redist lock that flips to Rust in 95',
-    usedBy: [`${STEAM_DIR}/bridge/sharedRedistInstall.ts`],
-    // 95-04 (D-05): 95 -> 95.1. The one importer is bridge/sharedRedistInstall.ts, the TS shared-redist runner 95.1 ports and deletes; bridgeRuntime.ts's launch-time call goes through the bridge shim then.
-    deletedBy: 95.1
-  },
-  {
-    shape: 'shim',
     name: 'steaminstallEstimateUpdate',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_ESTIMATE_UPDATE',
@@ -461,15 +450,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'narrows steaminstall_select_files, failing to an error with no files; bridge/originalRestore.ts (97) reads it',
     usedBy: [`${STEAM_DIR}/bridge/originalRestore.ts`],
     deletedBy: 97
-  },
-  {
-    shape: 'survivor',
-    name: 'parseSharedRedistReply',
-    file: `${SESSION_DIR}/installReplies.ts`,
-    why: 'narrows steaminstall_shared_redist, failing to offline (deferred, ledger unsettled); bridge/sharedRedistInstall.ts (95) reads it',
-    usedBy: [`${STEAM_DIR}/bridge/sharedRedistInstall.ts`],
-    // 95-04 (D-05): 95 -> 95.1. The one importer is bridge/sharedRedistInstall.ts, which 95.1 ports and deletes; no 96 file imports the reply narrower (the pass found none, assumption A4 holds).
-    deletedBy: 95.1
   },
   {
     shape: 'survivor',
@@ -1530,7 +1510,6 @@ describe('steamServicesShimSchedule', () => {
       steaminstallDownloadDepots: 95.3,
       steaminstallVerify: 95.3,
       steaminstallSelectFiles: 97,
-      steaminstallSharedRedist: 95.1,
       steaminstallEstimateUpdate: 95.3,
       steaminstallBridgeUpdateContext: 95.3
     })

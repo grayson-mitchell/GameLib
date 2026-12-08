@@ -20,7 +20,6 @@ import {
   parseLibraryTargets,
   parseMoveAppOutcome,
   parseSelectFilesReply,
-  parseSharedRedistReply,
   parseUpdatePromptAnswer,
   parseUpdatePromptPlan,
   parseUpdateStates
@@ -94,7 +93,6 @@ describe('the narrower tests', () => {
       'parseLibraryTargets',
       'parseMoveAppOutcome',
       'parseSelectFilesReply',
-      'parseSharedRedistReply',
       'parseUpdatePromptAnswer',
       'parseUpdatePromptPlan',
       'parseUpdateStates'
@@ -525,59 +523,6 @@ describe('parseSelectFilesReply', () => {
         { status: 'later', files: [] }
       ]
     ))
-})
-
-describe('parseSharedRedistReply', () => {
-  it('reads recorded shared redist results, entries and an opted-in other included', () => {
-    for (const kase of [
-      'ok-declared-directx-vcredist',
-      'opt-in-other-downloaded',
-      'none-declared',
-      'skip-two-installscripts'
-    ]) {
-      const reply = goldenMember(
-        'redist',
-        kase,
-        'downloadSharedRedistDepots',
-        'result'
-      )
-      expect({ kase, parsed: parseSharedRedistReply(reply) }).toEqual({
-        kase,
-        parsed: reply
-      })
-    }
-  })
-
-  it('fails closed to offline with no depots (deferred, ledger unsettled)', () => {
-    const depot = {
-      depotId: '228990',
-      gid: '9',
-      kind: 'directx',
-      label: 'DirectX',
-      installDirHost: '/cache',
-      entries: []
-    }
-    return expectFailsClosed(
-      parseSharedRedistReply,
-      { status: 'offline', depots: [], failed: [], skipped: [] },
-      [
-        { status: 'ok', depots: [], failed: [] },
-        {
-          status: 'ok',
-          depots: [{ ...depot, kind: 'dotnet' }],
-          failed: [],
-          skipped: []
-        },
-        {
-          status: 'ok',
-          depots: [{ ...depot, entries: [{ name: 'x', processes: [] }] }],
-          failed: [],
-          skipped: []
-        },
-        { status: 'done', depots: [], failed: [], skipped: [] }
-      ]
-    )
-  })
 })
 
 describe('parseEstimateReply', () => {

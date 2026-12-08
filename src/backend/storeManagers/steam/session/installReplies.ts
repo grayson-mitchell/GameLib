@@ -5,10 +5,6 @@ import type {
   InstallResult
 } from 'common/types/game_manager'
 import type {
-  InstallScriptEntry,
-  SharedRedistKind
-} from '../bridge/sharedRedists'
-import type {
   SteamUpdateEstimate,
   SteamUpdateKind,
   SteamUpdateState
@@ -722,128 +718,6 @@ export function parseSelectFilesReply(reply: unknown): SelectFilesReply {
     status,
     files,
     ...(reply.error !== undefined ? { error: reply.error as string } : {})
-  }
-}
-
-/** One downloaded shared redist depot, ready for the bottle runner. */
-interface SharedRedistDepot {
-  depotId: string
-  gid: string
-  kind: SharedRedistKind
-  label: string
-  installDirHost: string
-  entries: InstallScriptEntry[]
-}
-
-/** What `steaminstall_shared_redist` answers once narrowed. */
-interface SharedRedistReply {
-  status: 'offline' | 'none' | 'ok'
-  depots: SharedRedistDepot[]
-  failed: string[]
-  skipped: string[]
-}
-
-function narrowScriptEntry(raw: unknown): InstallScriptEntry | null {
-  if (
-    !isRecord(raw) ||
-    !isString(raw.name) ||
-    !optional(raw.hasRunKey, isString) ||
-    !isNumber(raw.minimumHasRunValue)
-  ) {
-    return null
-  }
-  const processes = narrowList(raw.processes, (p) =>
-    isRecord(p) && isString(p.process) && optional(p.command, isString)
-      ? {
-          process: p.process,
-          ...(p.command !== undefined ? { command: p.command as string } : {})
-        }
-      : null
-  )
-  if (!processes) return null
-  let requirementOs: InstallScriptEntry['requirementOs'] = null
-  if (raw.requirementOs !== null && raw.requirementOs !== undefined) {
-    const os = raw.requirementOs
-    if (
-      !isRecord(os) ||
-      !optional(os.is64BitWindows, isString) ||
-      !optional(os.osType, isString)
-    ) {
-      return null
-    }
-    requirementOs = {
-      ...(os.is64BitWindows !== undefined
-        ? { is64BitWindows: os.is64BitWindows as string }
-        : {}),
-      ...(os.osType !== undefined ? { osType: os.osType as string } : {})
-    }
-  }
-  return {
-    name: raw.name,
-    ...(raw.hasRunKey !== undefined
-      ? { hasRunKey: raw.hasRunKey as string }
-      : {}),
-    minimumHasRunValue: raw.minimumHasRunValue,
-    processes,
-    requirementOs
-  }
-}
-
-function narrowRedistDepot(raw: unknown): SharedRedistDepot | null {
-  if (!isRecord(raw)) return null
-  const { kind } = raw
-  if (kind !== 'vcredist' && kind !== 'directx' && kind !== 'other') {
-    return null
-  }
-  if (
-    !isString(raw.depotId) ||
-    !isString(raw.gid) ||
-    !isString(raw.label) ||
-    !isString(raw.installDirHost)
-  ) {
-    return null
-  }
-  const entries = narrowList(raw.entries, narrowScriptEntry)
-  if (!entries) return null
-  return {
-    depotId: raw.depotId,
-    gid: raw.gid,
-    kind,
-    label: raw.label,
-    installDirHost: raw.installDirHost,
-    entries
-  }
-}
-
-/**
- * Narrows `steaminstall_shared_redist`. A malformed reply or a rejection is `{ status: 'offline' }` with no depots:
- * the redists are deferred to the next launch and the ledger is not settled, so nothing runs over a guessed list.
- */
-export function parseSharedRedistReply(reply: unknown): SharedRedistReply {
-  const offline: SharedRedistReply = {
-    status: 'offline',
-    depots: [],
-    failed: [],
-    skipped: []
-  }
-  if (!isRecord(reply)) return offline
-  const { status } = reply
-  if (status !== 'offline' && status !== 'none' && status !== 'ok') {
-    return offline
-  }
-  const depots = narrowList(reply.depots, narrowRedistDepot)
-  if (
-    !depots ||
-    !isStringArray(reply.failed) ||
-    !isStringArray(reply.skipped)
-  ) {
-    return offline
-  }
-  return {
-    status,
-    depots,
-    failed: [...reply.failed],
-    skipped: [...reply.skipped]
   }
 }
 

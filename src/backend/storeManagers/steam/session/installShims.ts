@@ -12,7 +12,6 @@ import {
   RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
   RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS,
   RUST_STEAMINSTALL_SELECT_FILES,
-  RUST_STEAMINSTALL_SHARED_REDIST,
   RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
   RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
   RUST_STEAMINSTALL_VALIDATE,
@@ -176,17 +175,6 @@ export async function steaminstallSelectFiles(
   args: OpArgs<typeof RUST_STEAMINSTALL_SELECT_FILES>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMINSTALL_SELECT_FILES, [args])
-}
-
-/**
- * Downloads the Steamworks shared redistributables a game declares into the shared cache. Answers
- * `{ status: 'offline' | 'none' | 'ok', depots, failed, skipped }`, or rejects with what the TS threw.
- */
-export async function steaminstallSharedRedist(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMINSTALL_SHARED_REDIST>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMINSTALL_SHARED_REDIST, [args])
 }
 
 /** A bridge update's download estimate, recorded through the owner. Answers the `SteamUpdateEstimate` or `{ error }`. */
