@@ -15,6 +15,7 @@ use gamelib_launch::runner::stream::OutputSink;
 use gamelib_log::Level;
 
 use crate::ctx::LegendaryCtx;
+use crate::eos::EOS_OVERLAY_APP_NAME;
 use crate::game::game_view;
 use crate::parse::progress::Action;
 
@@ -22,6 +23,8 @@ use crate::parse::progress::Action;
 pub const PROGRESS_UPDATE: &str = "progressUpdate";
 /// The frame the sidecar's watchdog listener turns back into the backend bus event.
 pub const PROGRESS_FRAME: &str = "legendaryProgress";
+/// The title of the EOS overlay's progress lines. The overlay is not a library title, so it has no game info to read one from.
+pub const EOS_OVERLAY_TITLE: &str = "EOS Overlay";
 
 /// Feeds one run's chunks to the parser and sends what it emits.
 pub struct ProgressSink {
@@ -65,10 +68,17 @@ impl OutputSink for ProgressSink {
         let Some(payload) = outcome.payload(&self.app_name) else {
             return;
         };
-        // The title is read when the line is written, as the TS reads `getGameInfo()` there.
-        let title = game_view(&self.ctx, &self.app_name)
-            .map(|game| game.title)
-            .unwrap_or_default();
+        // The title is read when the line is written, as the TS reads `getGameInfo()` there. The EOS overlay is not a library title: it has
+        // a fixed title and no lookup, where the TS looked it up for every progress line, logged two false alarms (a warning and an error)
+        // and wrote `Progress for : ...` with an empty title (todo 2026-12-02-legendary-eos-overlay-has-no-game-info-so-every-progress-line-logs-an-error,
+        // delta `eos-overlay-progress-has-a-fixed-title`).
+        let title = if self.app_name == EOS_OVERLAY_APP_NAME {
+            EOS_OVERLAY_TITLE.to_string()
+        } else {
+            game_view(&self.ctx, &self.app_name)
+                .map(|game| game.title)
+                .unwrap_or_default()
+        };
         if let Some(line) = outcome.log_line(&title) {
             self.ctx.log(Level::Info, &line);
         }

@@ -21,6 +21,8 @@
 //!   set bytes (`with_deltas` applies it to the cases it affects);
 //! - `eos-latest-version-is-empty-when-not-installed` (91.1-22): a stale `overlay_version.json` is not answered for an overlay that
 //!   is not installed;
+//! - `eos-overlay-progress-has-a-fixed-title` (91.1-22): the overlay's progress lines are titled `EOS Overlay` and the library lookup
+//!   that logged two false alarms before each is not made;
 //! - `eos-install-ends-with-the-status-it-had` (91.1-22): a cancelled install ends `canceled`, a failed one `error`, and a probe
 //!   that printed no size line stops the install, where the TS ended every one of them `done`.
 //!
@@ -44,6 +46,7 @@ use gamelib_legendary::ctx::{
 };
 use gamelib_legendary::dispatch_sync;
 use gamelib_legendary::eos::NO_INSTALL_SIZE_TEXT;
+use gamelib_legendary::progress_sink::EOS_OVERLAY_TITLE;
 use gamelib_legendary::runner::{LegendaryRunner, SeamFuture};
 use gamelib_legendary::testing::{
     golden_cases, golden_dir, manifest_of, state_snapshot, Chunk, Fragmentation,
@@ -544,6 +547,14 @@ const PROBE_WITHOUT_A_SIZE: &str = "eos--install--macos-probe-without-a-size-lin
 /// The case whose overlay is not installed but whose `overlay_version.json` is still there: the TS answered the file's version.
 const STALE_VERSION_FILE: &str = "eos--getLatestVersion--macos-version-file-present-not-installed";
 
+/// The install cases that send progress: their log lines hold the title lookup's two false alarms and an empty title.
+const INSTALL_WITH_PROGRESS: [&str; 4] = [
+    "eos--install--linux-fresh",
+    "eos--install--macos-fresh",
+    "eos--install--macos-update-when-installed",
+    "eos--install--windows-fresh",
+];
+
 /// Sets the status of the last `gameStatusUpdate` the renderer was sent, in the golden's `frontend` and in its `bus` (which repeats it).
 fn end_status(golden: &mut Value, status: &str) {
     for facet in ["frontend", "bus"] {
@@ -570,8 +581,32 @@ fn end_status(golden: &mut Value, status: &str) {
 ///   made, no size is set, the answer is the fixed text and the status `error`).
 /// - `eos-latest-version-is-empty-when-not-installed`: an overlay that is not installed answers an empty version, where the TS answered the
 ///   version a stale `overlay_version.json` still held.
+/// - `eos-overlay-progress-has-a-fixed-title`: the overlay's progress lines are titled `EOS Overlay` and the title lookup that logged a
+///   warning and an error before every one of them is not made, where the TS wrote `Progress for : ...` after both.
 fn with_deltas(id: &str, golden: &Value) -> Value {
     let mut out = golden.clone();
+    if INSTALL_WITH_PROGRESS.contains(&id) {
+        let lookup = [
+            format!("Requested game {OVERLAY} was not found in library"),
+            format!(
+                "Could not get game info for {OVERLAY}, returning empty object. Something is probably gonna go wrong soon"
+            ),
+        ];
+        let logs = out["logs"].as_array_mut().expect("logs");
+        logs.retain(|line| {
+            !line["text"]
+                .as_str()
+                .is_some_and(|text| lookup.iter().any(|l| l == text))
+        });
+        for line in logs.iter_mut() {
+            if let Some(rest) = line["text"]
+                .as_str()
+                .and_then(|text| text.strip_prefix("Progress for : "))
+            {
+                line["text"] = json!(format!("Progress for {EOS_OVERLAY_TITLE}: {rest}"));
+            }
+        }
+    }
     if id == STALE_VERSION_FILE {
         out["calls"][0]["result"] = json!("");
     }
@@ -1039,6 +1074,38 @@ fn the_latest_version_of_an_overlay_that_is_not_installed_is_empty_whatever_the_
     );
 }
 
+/// The overlay's progress lines are titled `EOS Overlay` and make no library lookup (91.1-22): the install writes no warning and no error, and
+/// every `Progress for` line names the overlay. The four cases that send progress are the ones the delta rewrites, and no other install case
+/// logs anything.
+#[test]
+fn the_overlays_progress_lines_have_a_fixed_title_and_log_no_false_alarm() {
+    let cases = install_cases();
+    let with_progress: Vec<&str> = cases
+        .iter()
+        .filter(|(_, golden)| {
+            golden["logs"]
+                .as_array()
+                .is_some_and(|logs| !logs.is_empty())
+        })
+        .map(|(id, _)| id.as_str())
+        .collect();
+    assert_eq!(
+        with_progress.iter().copied().collect::<Vec<_>>(),
+        INSTALL_WITH_PROGRESS,
+        "the delta is applied to exactly the cases that log progress"
+    );
+    let golden = golden_named(TRACER);
+    let rig = build_rig(&with_deltas(TRACER, &golden), false);
+    let (op, args) = parse_label("install()").unwrap();
+    dispatch_sync(op, &args, &rig.ctx).unwrap();
+    let lines = rig.recorder.lines.lock().unwrap().clone();
+    assert!(!lines.is_empty(), "the install logged its progress");
+    for (level, _, text) in &lines {
+        assert_eq!(*level, Level::Info, "{text}");
+        assert!(text.starts_with("Progress for EOS Overlay: "), "{text}");
+    }
+}
+
 #[test]
 fn every_install_case_replays() {
     let cases = install_cases();
@@ -1345,6 +1412,7 @@ fn deltas_names_the_differences() {
             "eos-install-ends-with-the-status-it-had",
             "eos-install-keeps-the-size-in-mib",
             "eos-latest-version-is-empty-when-not-installed",
+            "eos-overlay-progress-has-a-fixed-title",
             "eos-prefix-from-the-settings-seam",
             "eos-thrown-is-failed"
         ]

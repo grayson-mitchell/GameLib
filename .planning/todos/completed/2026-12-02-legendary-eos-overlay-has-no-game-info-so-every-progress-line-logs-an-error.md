@@ -10,6 +10,8 @@ files:
 severity: minor
 platform: any
 ready: code
+status: "RESOLVED 2026-12-09 by 91.1-22: the progress sink titles the EOS overlay's progress lines `EOS Overlay` (`EOS_OVERLAY_TITLE`) and makes no library lookup for its app name, so an overlay install logs no `Requested game ... was not found in library` warning and no `Could not get game info` error, and its info lines read `Progress for EOS Overlay: ...`. The four install cases that send progress replay under the named delta `eos-overlay-progress-has-a-fixed-title` in golden/eos/deltas.json."
+resolves_phase: "91.1"
 ---
 
 ## Problem
