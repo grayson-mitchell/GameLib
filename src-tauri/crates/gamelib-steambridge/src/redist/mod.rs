@@ -19,7 +19,15 @@
 //! `bridge_bottle_name_for(appId)` names and `bottleSettings.wineCrossoverBottle` must say the same, so the bare
 //! shared bottle can never be addressed, T-95.1-12), the platform gate (off macOS the op answers `skipped` and
 //! touches nothing, A6), `track_op` for the whole run (so `steaminstall_cancel` by app id and a quit reach it,
-//! before any read or spawn, T-95.1-14), and the per-bottle lock for the pass ([`run::run_pass`]).
+//! before any read or spawn, T-95.1-14), and the single-flight for the app's bottle ([`single_flight`]) around the
+//! pass ([`run::run_pass`]).
+//!
+//! The single-flight (95.1-08). One pass per app id is in flight at a time, as the TypeScript's in-flight map
+//! was, and it is also the bottle's write lock: a pass writes the ledger through a fixed-name temp file, so two
+//! passes on one bottle never overlap. A caller whose needs the in-flight pass covers waits and gets that
+//! pass's answer. A caller that needs `allowLogon` when the in-flight pass lacks it waits for that pass, then
+//! runs its own (Q6: the TypeScript handed such a caller the first pass's answer, so a logon-allowed
+//! install-time call silently got a play-time pass that could not open Steam).
 //!
 //! Secret hygiene (T-28-04): no port derives `Debug`, and nothing here formats an argument, a path or a record.
 
@@ -29,7 +37,8 @@ pub mod run;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, RwLock};
 
 use gamelib_core::clock::Clock;
 use gamelib_core::shutdown::Shutdown;
@@ -149,14 +158,103 @@ fn bad_args() -> String {
     format!("{OP}:bad-args")
 }
 
-/// One lock per app id (one bottle per app id): a pass holds it for its whole run, so two passes on one bottle
-/// never write the ledger's fixed-name temp file at once. Entries are never removed: one per game the user
-/// runs a pass for.
-static BOTTLE_LOCKS: Mutex<BTreeMap<String, Arc<Mutex<()>>>> = Mutex::new(BTreeMap::new());
+/// What a pass answers to its caller: the op's wire answer, or the op's own error word.
+type Answer = Result<Value, String>;
 
-fn bottle_lock(app_id: &str) -> Arc<Mutex<()>> {
-    let mut table = BOTTLE_LOCKS.lock().unwrap_or_else(|e| e.into_inner());
-    table.entry(app_id.to_string()).or_default().clone()
+/// One pass in flight for one app id (one bottle per app id).
+struct Flight {
+    /// The leader's `allowLogon`: whether a joiner that needs logon is covered.
+    allow_logon: bool,
+    /// The leader's answer, set once when it ends (a panic included).
+    answer: Mutex<Option<Answer>>,
+    done: Condvar,
+    /// How many callers joined this pass (a test waits on it).
+    joined: AtomicUsize,
+}
+
+impl Flight {
+    /// Blocks until the leader answered.
+    fn wait(&self) -> Answer {
+        let mut slot = self.answer.lock().unwrap_or_else(|e| e.into_inner());
+        loop {
+            if let Some(answer) = slot.as_ref() {
+                return answer.clone();
+            }
+            slot = self.done.wait(slot).unwrap_or_else(|e| e.into_inner());
+        }
+    }
+}
+
+/// The passes in flight, by app id. An entry lives exactly as long as its leader's [`Lead`] guard.
+static FLIGHTS: Mutex<BTreeMap<String, Arc<Flight>>> = Mutex::new(BTreeMap::new());
+
+/// The leader's guard. On drop (a return or an unwind) it removes the flight, so nobody arriving later joins a
+/// finished pass, then publishes the answer and wakes every joiner. A pass that panicked publishes an error
+/// word, so no joiner waits forever.
+struct Lead<'a> {
+    app_id: &'a str,
+    flight: Arc<Flight>,
+    answer: Option<Answer>,
+}
+
+impl Drop for Lead<'_> {
+    fn drop(&mut self) {
+        {
+            let mut table = FLIGHTS.lock().unwrap_or_else(|e| e.into_inner());
+            if table
+                .get(self.app_id)
+                .is_some_and(|f| Arc::ptr_eq(f, &self.flight))
+            {
+                table.remove(self.app_id);
+            }
+        }
+        let answer = self
+            .answer
+            .take()
+            .unwrap_or_else(|| Err(format!("{OP}:panic")));
+        *self.flight.answer.lock().unwrap_or_else(|e| e.into_inner()) = Some(answer);
+        self.flight.done.notify_all();
+    }
+}
+
+/// Runs `pass` as the one pass in flight for `app_id`, or joins the one that is (Q6, see the module docs).
+/// `allow_logon` is this caller's need. `pass` runs at most once, and only on the caller that leads.
+fn single_flight(app_id: &str, allow_logon: bool, pass: impl FnOnce() -> Answer) -> Answer {
+    let mut pass = Some(pass);
+    loop {
+        let flight = {
+            let mut table = FLIGHTS.lock().unwrap_or_else(|e| e.into_inner());
+            match table.get(app_id).cloned() {
+                Some(flight) => {
+                    flight.joined.fetch_add(1, Ordering::SeqCst);
+                    flight
+                }
+                None => {
+                    let flight = Arc::new(Flight {
+                        allow_logon,
+                        answer: Mutex::new(None),
+                        done: Condvar::new(),
+                        joined: AtomicUsize::new(0),
+                    });
+                    table.insert(app_id.to_string(), flight.clone());
+                    drop(table);
+                    let mut lead = Lead {
+                        app_id,
+                        flight,
+                        answer: None,
+                    };
+                    let answer = pass.take().map_or_else(|| Err(bad_args()), |run| run());
+                    lead.answer = Some(answer.clone());
+                    return answer;
+                }
+            }
+        };
+        let answer = flight.wait();
+        if flight.allow_logon || !allow_logon {
+            return answer;
+        }
+        // The pass that ended could not open Steam and this caller may: lead, or join, the next one.
+    }
 }
 
 /// Tests that install or empty the process-wide slot take turns on this.
@@ -186,14 +284,14 @@ pub fn install_op_with(ctx: &RedistCtx, args: &RedistInstallArgs) -> Result<Valu
     }
     // Registered before any read or spawn: a cancel by app id and a quit both reach the run from here.
     let tracked = track_op(&ctx.shutdown, "shared redist run", &args.app_id);
-    let lock = bottle_lock(&args.app_id);
-    let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
-    // Cancelled while waiting for another pass on the bottle: nothing is read or written.
-    if tracked.token().is_cancelled() {
-        return Ok(PassOutcome::bare(PassStatus::Cancelled).to_json());
-    }
-    let dir = bottle_dir(&ctx.user_home, &bottle_name);
-    Ok(run::run_pass(ctx, args, &dir, tracked.token()).to_json())
+    single_flight(&args.app_id, args.allow_logon == Some(true), || {
+        // Cancelled while waiting for another pass on the bottle: nothing is read or written.
+        if tracked.token().is_cancelled() {
+            return Ok(PassOutcome::bare(PassStatus::Cancelled).to_json());
+        }
+        let dir = bottle_dir(&ctx.user_home, &bottle_name);
+        Ok(run::run_pass(ctx, args, &dir, tracked.token()).to_json())
+    })
 }
 
 #[cfg(test)]
@@ -443,25 +541,364 @@ mod tests {
         assert_eq!(counts.download.load(Ordering::SeqCst), 0);
     }
 
-    #[test]
-    fn a_leftover_display_marker_stops_the_pass_before_the_fast_path_and_keeps_the_ledger() {
-        let home = tempfile::tempdir().unwrap();
+    // ---- 95.1-08: the display-driver marker repair and the session end ----
+
+    use super::ledger::DisplayDriver;
+
+    /// A wine step and an engine that behave like a bottle: `reg add` / `reg delete` change a simulated Graphics
+    /// value (unless `ignore_writes`), `reg query` reads it, and every call is recorded in order.
+    struct Rig {
+        calls: Mutex<Vec<String>>,
+        kill_args: Mutex<Vec<Value>>,
+        graphics: Mutex<Option<String>>,
+        ignore_writes: bool,
+        kill_answer: bool,
+        bin_dir: Option<String>,
+    }
+
+    impl Rig {
+        fn new(graphics: Option<&str>) -> Rig {
+            Rig {
+                calls: Mutex::new(Vec::new()),
+                kill_args: Mutex::new(Vec::new()),
+                graphics: Mutex::new(graphics.map(str::to_string)),
+                ignore_writes: false,
+                kill_answer: true,
+                bin_dir: Some(
+                    "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin".to_string(),
+                ),
+            }
+        }
+
+        fn calls(&self) -> Vec<String> {
+            self.calls.lock().unwrap().clone()
+        }
+    }
+
+    impl WineRunner for Rig {
+        fn run(&self, command: &Value, bound: Duration, _: &CancelToken) -> WineOutcome {
+            assert_eq!(
+                bound,
+                Duration::from_secs(15),
+                "a reg step is bounded at 15 s"
+            );
+            assert_eq!(command["wait"], json!(false));
+            let parts: Vec<&str> = command["commandParts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|p| p.as_str().unwrap())
+                .collect();
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("wine:{}", parts[..2].join(" ")));
+            let mut graphics = self.graphics.lock().unwrap();
+            let mut stdout = String::new();
+            match parts[1] {
+                "add" if !self.ignore_writes => *graphics = Some(parts[8].to_string()),
+                "delete" if !self.ignore_writes => *graphics = None,
+                "query" => {
+                    if let Some(value) = graphics.as_ref() {
+                        stdout = format!(
+                            "HKEY_CURRENT_USER\\Software\\Wine\\Drivers\r\n    Graphics    REG_SZ    {value}\r\n"
+                        );
+                    }
+                }
+                _ => {}
+            }
+            WineOutcome {
+                code: Some(0),
+                stdout,
+                ..WineOutcome::default()
+            }
+        }
+    }
+
+    impl BridgeEngine for Rig {
+        fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+            self.calls.lock().unwrap().push(format!("engine:{op}"));
+            match op {
+                "engine_cx_resolve_bin_dir" => {
+                    Ok(self.bin_dir.clone().map_or(Value::Null, Value::String))
+                }
+                "engine_bottle_kill_wineserver" => {
+                    self.kill_args.lock().unwrap().push(args);
+                    Ok(Value::Bool(self.kill_answer))
+                }
+                "engine_bottle_reap_survivors" => {
+                    assert_eq!(args["scope"], json!("all"));
+                    Ok(json!({ "found": [], "terminated": 0, "killed": 0, "kept": [] }))
+                }
+                _ => Err("unknown".to_string()),
+            }
+        }
+    }
+
+    fn ctx_with_rig(home: &Path, rig: &Arc<Rig>) -> RedistCtx {
         let counts = Counting::new(None);
-        let ctx = ctx_over(home.path(), "darwin", counts.clone(), &counts);
-        let bottle = bottle_of(home.path(), "9510705");
+        RedistCtx {
+            wine: rig.clone(),
+            engine: rig.clone(),
+            ..ctx_over(home, "darwin", counts.clone(), &counts)
+        }
+    }
+
+    fn seed_marker(bottle: &Path, prior: Option<&str>, settled: Option<Settled>) {
         let mut ledger = Ledger::empty();
-        ledger.settled = Some(settled_at(&[]));
-        ledger.display_driver = Some(super::ledger::DisplayDriver {
-            prior: None,
+        ledger.done.insert("key|dxsetup", "gid-228990".to_string());
+        ledger.settled = settled;
+        ledger.display_driver = Some(DisplayDriver {
+            prior: prior.map(str::to_string),
             at: "2026-11-29T12:00:00.000Z".to_string(),
         });
-        write_ledger(&bottle, &ledger).unwrap();
-        let before = std::fs::read(bottle.join(LEDGER_FILE)).unwrap();
+        write_ledger(bottle, &ledger).unwrap();
+    }
+
+    const CX_BIN: &str = "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin";
+
+    #[test]
+    fn a_leftover_display_marker_is_restored_before_the_fast_path_then_cleared() {
+        let home = tempfile::tempdir().unwrap();
+        let rig = Arc::new(Rig::new(Some("null")));
+        let ctx = ctx_with_rig(home.path(), &rig);
+        let bottle = bottle_of(home.path(), "9510705");
+        seed_marker(&bottle, Some("mac"), Some(settled_at(&[])));
         assert_eq!(
             status_of(&install_op_with(&ctx, &args_for("9510705"))),
+            "settled"
+        );
+        assert_eq!(
+            rig.calls(),
+            [
+                "wine:reg add",
+                "wine:reg query",
+                "engine:engine_cx_resolve_bin_dir",
+                "engine:engine_bottle_kill_wineserver",
+                "engine:engine_bottle_reap_survivors",
+            ]
+        );
+        assert_eq!(rig.graphics.lock().unwrap().as_deref(), Some("mac"));
+        let kill = rig.kill_args.lock().unwrap()[0].clone();
+        assert_eq!(
+            kill,
+            json!({
+                "bottleName": "GameLibSteamBridge-9510705",
+                "wineserverBin": format!("{CX_BIN}/wineserver"),
+                "extraEnv": { "CX_ROOT": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver" },
+                "timeoutMs": 20000,
+            })
+        );
+        let ledger = read_ledger(&bottle).expect("readable");
+        assert!(ledger.display_driver.is_none(), "the marker is cleared");
+        assert!(ledger.settled.is_some() && ledger.done.contains_key("key|dxsetup"));
+    }
+
+    #[test]
+    fn a_marker_with_no_prior_value_deletes_the_graphics_value() {
+        let home = tempfile::tempdir().unwrap();
+        let rig = Arc::new(Rig::new(Some("null")));
+        let ctx = ctx_with_rig(home.path(), &rig);
+        let bottle = bottle_of(home.path(), "9510713");
+        seed_marker(&bottle, None, Some(settled_at(&[])));
+        assert_eq!(
+            status_of(&install_op_with(&ctx, &args_for("9510713"))),
+            "settled"
+        );
+        assert_eq!(rig.calls()[..2], ["wine:reg delete", "wine:reg query"]);
+        assert!(rig.graphics.lock().unwrap().is_none());
+        assert!(read_ledger(&bottle).unwrap().display_driver.is_none());
+    }
+
+    #[test]
+    fn a_restore_that_never_verifies_tries_twice_ends_the_session_and_keeps_the_marker() {
+        let home = tempfile::tempdir().unwrap();
+        let mut rig = Rig::new(Some("null"));
+        rig.ignore_writes = true;
+        let rig = Arc::new(rig);
+        let ctx = ctx_with_rig(home.path(), &rig);
+        let bottle = bottle_of(home.path(), "9510714");
+        seed_marker(&bottle, Some("mac"), Some(settled_at(&[])));
+        let before = std::fs::read(bottle.join(LEDGER_FILE)).unwrap();
+        assert_eq!(
+            status_of(&install_op_with(&ctx, &args_for("9510714"))),
+            "settled"
+        );
+        let calls = rig.calls();
+        assert_eq!(
+            calls.iter().filter(|c| c.starts_with("wine:")).count(),
+            4,
+            "two attempts of a write and a read-back"
+        );
+        assert!(calls.contains(&"engine:engine_bottle_kill_wineserver".to_string()));
+        assert_eq!(
+            std::fs::read(bottle.join(LEDGER_FILE)).unwrap(),
+            before,
+            "the marker stays for the next launch"
+        );
+    }
+
+    #[test]
+    fn a_session_end_that_did_not_complete_keeps_the_marker_though_the_restore_verified() {
+        let home = tempfile::tempdir().unwrap();
+        let mut rig = Rig::new(Some("null"));
+        rig.kill_answer = false;
+        let rig = Arc::new(rig);
+        let ctx = ctx_with_rig(home.path(), &rig);
+        let bottle = bottle_of(home.path(), "9510715");
+        seed_marker(&bottle, Some("mac"), Some(settled_at(&[])));
+        install_op_with(&ctx, &args_for("9510715")).unwrap();
+        assert_eq!(rig.graphics.lock().unwrap().as_deref(), Some("mac"));
+        assert!(rig
+            .calls()
+            .contains(&"engine:engine_bottle_reap_survivors".to_string()));
+        assert!(read_ledger(&bottle).unwrap().display_driver.is_some());
+    }
+
+    #[test]
+    fn the_repair_runs_before_the_stale_settled_clear_and_the_clear_keeps_no_marker() {
+        let home = tempfile::tempdir().unwrap();
+        let rig = Arc::new(Rig::new(Some("null")));
+        let counts = Counting::new(Some(json!(["228991"])));
+        let ctx = RedistCtx {
+            wine: rig.clone(),
+            engine: rig.clone(),
+            ..ctx_over(home.path(), "darwin", counts.clone(), &counts)
+        };
+        let bottle = bottle_of(home.path(), "9510716");
+        seed_marker(&bottle, Some("mac"), Some(settled_at(&[])));
+        assert_eq!(
+            status_of(&install_op_with(&ctx, &args_for("9510716"))),
             "unsettled"
         );
-        assert_eq!(std::fs::read(bottle.join(LEDGER_FILE)).unwrap(), before);
+        let ledger = read_ledger(&bottle).unwrap();
+        assert!(ledger.display_driver.is_none() && ledger.settled.is_none());
+        assert_eq!(counts.download.load(Ordering::SeqCst), 0);
+    }
+
+    fn args_with(app_id: &str, extra: Value) -> RedistInstallArgs {
+        let mut v = json!({
+            "appId": app_id,
+            "bottleSettings": { "wineCrossoverBottle": format!("GameLibSteamBridge-{app_id}") }
+        });
+        v.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        serde_json::from_value(v).expect("decodes")
+    }
+
+    fn kill_of(rig: &Rig) -> Value {
+        rig.kill_args.lock().unwrap()[0].clone()
+    }
+
+    #[test]
+    fn the_session_end_picks_the_bin_dir_hint_first_and_asks_crossover_for_nothing() {
+        let home = tempfile::tempdir().unwrap();
+        let rig = Arc::new(Rig::new(Some("null")));
+        let ctx = ctx_with_rig(home.path(), &rig);
+        let bottle = bottle_of(home.path(), "9510717");
+        seed_marker(&bottle, Some("mac"), Some(settled_at(&[])));
+        let args = args_with(
+            "9510717",
+            json!({ "wineserverBinDir": "/opt/drm/runner/bin" }),
+        );
+        install_op_with(&ctx, &args).unwrap();
+        assert!(!rig
+            .calls()
+            .contains(&"engine:engine_cx_resolve_bin_dir".to_string()));
+        let kill = kill_of(&rig);
+        assert_eq!(
+            kill["wineserverBin"],
+            json!("/opt/drm/runner/bin/wineserver")
+        );
+        assert_eq!(kill["extraEnv"], json!({ "CX_ROOT": "/opt/drm/runner" }));
+    }
+
+    #[test]
+    fn the_session_end_uses_a_non_crossover_engine_wineserver_with_user_crossover() {
+        let home = tempfile::tempdir().unwrap();
+        let engine_bin = home.path().join("engine-wineserver");
+        std::fs::write(&engine_bin, b"").unwrap();
+        let rig = Arc::new(Rig::new(Some("null")));
+        let ctx = ctx_with_rig(home.path(), &rig);
+        let bottle = bottle_of(home.path(), "9510718");
+        seed_marker(&bottle, Some("mac"), Some(settled_at(&[])));
+        let args = args_with(
+            "9510718",
+            json!({ "bottleSettings": {
+                "wineCrossoverBottle": "GameLibSteamBridge-9510718",
+                "wineVersion": { "type": "wine", "wineserver": engine_bin.to_string_lossy() }
+            } }),
+        );
+        install_op_with(&ctx, &args).unwrap();
+        assert!(!rig
+            .calls()
+            .contains(&"engine:engine_cx_resolve_bin_dir".to_string()));
+        let kill = kill_of(&rig);
+        assert_eq!(kill["wineserverBin"], json!(engine_bin.to_string_lossy()));
+        assert_eq!(kill["extraEnv"], json!({ "USER": "crossover" }));
+    }
+
+    #[test]
+    fn an_unusable_engine_wineserver_falls_back_to_crossovers_own() {
+        let home = tempfile::tempdir().unwrap();
+        let rig = Arc::new(Rig::new(Some("null")));
+        let ctx = ctx_with_rig(home.path(), &rig);
+        for (id, wineserver) in [
+            ("9510719", "/no/such/wineserver"),
+            ("9510720", "relative/wineserver"),
+        ] {
+            seed_marker(
+                &bottle_of(home.path(), id),
+                Some("mac"),
+                Some(settled_at(&[])),
+            );
+            let args = args_with(
+                id,
+                json!({ "bottleSettings": {
+                    "wineCrossoverBottle": format!("GameLibSteamBridge-{id}"),
+                    "wineVersion": { "type": "wine", "wineserver": wineserver }
+                } }),
+            );
+            install_op_with(&ctx, &args).unwrap();
+        }
+        let kills = rig.kill_args.lock().unwrap().clone();
+        assert_eq!(kills.len(), 2);
+        for kill in kills {
+            assert_eq!(kill["wineserverBin"], json!(format!("{CX_BIN}/wineserver")));
+        }
+    }
+
+    #[test]
+    fn no_crossover_install_skips_the_kill_but_still_reaps() {
+        let home = tempfile::tempdir().unwrap();
+        let mut rig = Rig::new(Some("null"));
+        rig.bin_dir = None;
+        let rig = Arc::new(rig);
+        let ctx = ctx_with_rig(home.path(), &rig);
+        let bottle = bottle_of(home.path(), "9510721");
+        seed_marker(&bottle, Some("mac"), Some(settled_at(&[])));
+        install_op_with(&ctx, &args_for("9510721")).unwrap();
+        let calls = rig.calls();
+        assert!(!calls.contains(&"engine:engine_bottle_kill_wineserver".to_string()));
+        assert!(calls.contains(&"engine:engine_bottle_reap_survivors".to_string()));
+        assert!(read_ledger(&bottle).unwrap().display_driver.is_some());
+    }
+
+    #[test]
+    fn a_session_end_over_a_missing_bottle_folder_ends_nothing() {
+        let home = tempfile::tempdir().unwrap();
+        let rig = Arc::new(Rig::new(None));
+        let ctx = ctx_with_rig(home.path(), &rig);
+        let args = args_for("9510722");
+        let missing = bottle_of(home.path(), "9510722");
+        assert!(!run::end_session(
+            &ctx,
+            &args,
+            "GameLibSteamBridge-9510722",
+            &missing
+        ));
+        assert!(rig.calls().is_empty());
     }
 
     #[test]
@@ -643,6 +1080,8 @@ mod tests {
 
     #[test]
     fn two_passes_on_one_bottle_serialise_their_ledger_writes() {
+        // A play-time pass (no logon) is in flight; an install-time call that needs logon arrives, so it runs
+        // its own pass after it (Q6). The two never overlap on the bottle.
         let home = tempfile::tempdir().unwrap();
         let counts = Counting::new(None);
         let slow = Arc::new(Slow {
@@ -653,17 +1092,18 @@ mod tests {
         let ctx = Arc::new(ctx_over(home.path(), "darwin", slow.clone(), &counts));
         let bottle = bottle_of(home.path(), "9510711");
         seed_ledger(&bottle, Some(settled_at(&[])));
-        let start = Arc::new(std::sync::Barrier::new(2));
-        let workers: Vec<_> = (0..2)
-            .map(|_| {
-                let (ctx, start) = (ctx.clone(), start.clone());
-                std::thread::spawn(move || {
-                    start.wait();
-                    install_op_with(&ctx, &args_for("9510711"))
-                })
+        let first = {
+            let ctx = ctx.clone();
+            std::thread::spawn(move || install_op_with(&ctx, &args_for("9510711")))
+        };
+        wait_until(|| slow.inside.load(Ordering::SeqCst) == 1);
+        let second = {
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                install_op_with(&ctx, &args_with("9510711", json!({ "allowLogon": true })))
             })
-            .collect();
-        for w in workers {
+        };
+        for w in [first, second] {
             assert_eq!(status_of(&w.join().expect("returned")), "unsettled");
         }
         assert_eq!(slow.reads.load(Ordering::SeqCst), 2, "both passes ran");
@@ -684,7 +1124,190 @@ mod tests {
     }
 
     #[test]
-    fn a_cancel_by_app_id_reaches_a_pass_that_is_waiting_for_its_bottle() {
+    fn two_calls_with_the_same_needs_share_one_pass_and_one_answer() {
+        let home = tempfile::tempdir().unwrap();
+        let counts = Counting::new(None);
+        let slow = Arc::new(Slow {
+            inside: AtomicUsize::new(0),
+            most: AtomicUsize::new(0),
+            reads: AtomicUsize::new(0),
+        });
+        let ctx = Arc::new(ctx_over(home.path(), "darwin", slow.clone(), &counts));
+        seed_ledger(&bottle_of(home.path(), "9510723"), Some(settled_at(&[])));
+        let first = {
+            let ctx = ctx.clone();
+            std::thread::spawn(move || install_op_with(&ctx, &args_for("9510723")))
+        };
+        wait_until(|| slow.inside.load(Ordering::SeqCst) == 1);
+        let second = {
+            let ctx = ctx.clone();
+            std::thread::spawn(move || install_op_with(&ctx, &args_for("9510723")))
+        };
+        let (a, b) = (first.join().unwrap(), second.join().unwrap());
+        assert_eq!(a, b);
+        assert_eq!(slow.reads.load(Ordering::SeqCst), 1, "one pass for both");
+    }
+
+    // ---- the single-flight itself, over a pass that blocks until released ----
+
+    use std::sync::mpsc;
+
+    /// The joiners the flight of `app_id` has counted, `None` when nothing is in flight.
+    fn joined(app_id: &str) -> Option<usize> {
+        FLIGHTS
+            .lock()
+            .unwrap()
+            .get(app_id)
+            .map(|f| f.joined.load(Ordering::SeqCst))
+    }
+
+    fn wait_until(mut done: impl FnMut() -> bool) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while !done() {
+            assert!(std::time::Instant::now() < deadline, "timed out waiting");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// A leader that reports it started, then blocks until released, then answers `answer`.
+    fn blocked_leader(
+        app_id: &'static str,
+        allow_logon: bool,
+        answer: &'static str,
+    ) -> (
+        std::thread::JoinHandle<Answer>,
+        mpsc::Sender<()>,
+        Arc<AtomicUsize>,
+    ) {
+        let (started_tx, started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel::<()>();
+        let runs = Arc::new(AtomicUsize::new(0));
+        let counted = runs.clone();
+        let handle = std::thread::spawn(move || {
+            single_flight(app_id, allow_logon, || {
+                counted.fetch_add(1, Ordering::SeqCst);
+                started_tx.send(()).unwrap();
+                let _ = release_rx.recv();
+                Ok(json!(answer))
+            })
+        });
+        started_rx.recv().unwrap();
+        (handle, release_tx, runs)
+    }
+
+    #[test]
+    fn a_joiner_the_leader_covers_gets_the_leaders_answer_and_runs_nothing() {
+        for (leader_logon, joiner_logon) in [(false, false), (true, true), (true, false)] {
+            let app = "single-flight-covered";
+            let (leader, release, runs) = blocked_leader(app, leader_logon, "leader");
+            let joiner_runs = Arc::new(AtomicUsize::new(0));
+            let joiner = {
+                let counted = joiner_runs.clone();
+                std::thread::spawn(move || {
+                    single_flight(app, joiner_logon, || {
+                        counted.fetch_add(1, Ordering::SeqCst);
+                        Ok(json!("joiner"))
+                    })
+                })
+            };
+            wait_until(|| joined(app).is_some_and(|n| n >= 1));
+            release.send(()).unwrap();
+            assert_eq!(leader.join().unwrap(), Ok(json!("leader")));
+            assert_eq!(joiner.join().unwrap(), Ok(json!("leader")));
+            assert_eq!(runs.load(Ordering::SeqCst), 1);
+            assert_eq!(joiner_runs.load(Ordering::SeqCst), 0);
+        }
+    }
+
+    #[test]
+    fn a_joiner_that_needs_allow_logon_waits_for_a_leader_without_it_then_runs_its_own_pass() {
+        let app = "single-flight-q6";
+        let (leader, release, _) = blocked_leader(app, false, "leader");
+        let own_runs = Arc::new(AtomicUsize::new(0));
+        let joiner = {
+            let counted = own_runs.clone();
+            std::thread::spawn(move || {
+                single_flight(app, true, || {
+                    counted.fetch_add(1, Ordering::SeqCst);
+                    Ok(json!("own"))
+                })
+            })
+        };
+        wait_until(|| joined(app).is_some_and(|n| n >= 1));
+        assert_eq!(
+            own_runs.load(Ordering::SeqCst),
+            0,
+            "it waits for the leader"
+        );
+        release.send(()).unwrap();
+        assert_eq!(leader.join().unwrap(), Ok(json!("leader")));
+        assert_eq!(joiner.join().unwrap(), Ok(json!("own")));
+        assert_eq!(own_runs.load(Ordering::SeqCst), 1);
+        assert!(joined(app).is_none(), "nothing is left in flight");
+    }
+
+    #[test]
+    fn two_joiners_that_need_allow_logon_share_the_one_own_pass() {
+        let app = "single-flight-q6-two";
+        let (leader, release, _) = blocked_leader(app, false, "leader");
+        let own_runs = Arc::new(AtomicUsize::new(0));
+        let spawn_joiner = |id: &'static str| {
+            let counted = own_runs.clone();
+            std::thread::spawn(move || {
+                single_flight(app, true, || {
+                    counted.fetch_add(1, Ordering::SeqCst);
+                    std::thread::sleep(Duration::from_millis(100));
+                    Ok(json!(id))
+                })
+            })
+        };
+        let first = spawn_joiner("own");
+        let second = spawn_joiner("own");
+        wait_until(|| joined(app).is_some_and(|n| n >= 2));
+        release.send(()).unwrap();
+        leader.join().unwrap().unwrap();
+        assert_eq!(first.join().unwrap(), Ok(json!("own")));
+        assert_eq!(second.join().unwrap(), Ok(json!("own")));
+        assert_eq!(
+            own_runs.load(Ordering::SeqCst),
+            1,
+            "the second joined the first's pass"
+        );
+    }
+
+    #[test]
+    fn a_leader_that_panics_releases_its_joiners_and_leaves_nothing_in_flight() {
+        let app = "single-flight-panic";
+        let (started_tx, started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel::<()>();
+        let leader = std::thread::spawn(move || {
+            single_flight(app, false, || -> Answer {
+                started_tx.send(()).unwrap();
+                let _ = release_rx.recv();
+                panic!("the pass failed");
+            })
+        });
+        started_rx.recv().unwrap();
+        let joiner = std::thread::spawn(move || single_flight(app, false, || Ok(json!("never"))));
+        wait_until(|| joined(app).is_some_and(|n| n >= 1));
+        release_tx.send(()).unwrap();
+        assert!(
+            leader.join().is_err(),
+            "the leader's panic propagates to its own caller"
+        );
+        assert_eq!(
+            joiner.join().unwrap(),
+            Err("steambridge_redist_install:panic".to_string())
+        );
+        assert!(joined(app).is_none());
+        assert_eq!(
+            single_flight(app, false, || Ok(json!("next"))),
+            Ok(json!("next"))
+        );
+    }
+
+    #[test]
+    fn a_cancel_by_app_id_reaches_a_pass_that_is_waiting_for_the_flight() {
         use gamelib_steaminstall::ops::cancel_tracked_app;
         let home = tempfile::tempdir().unwrap();
         let counts = Counting::new(None);
@@ -692,19 +1315,18 @@ mod tests {
         let bottle = bottle_of(home.path(), "9510712");
         seed_ledger(&bottle, Some(settled_at(&["1"])));
         let before = std::fs::read(bottle.join(LEDGER_FILE)).unwrap();
-        let lock = bottle_lock("9510712");
-        let held = lock.lock().unwrap();
+        // A pass without logon is in flight; the call under test needs logon, so it waits for it.
+        let (leader, release, _) = blocked_leader("9510712", false, "leader");
         let worker = {
             let ctx = ctx.clone();
-            std::thread::spawn(move || install_op_with(&ctx, &args_for("9510712")))
+            std::thread::spawn(move || {
+                install_op_with(&ctx, &args_with("9510712", json!({ "allowLogon": true })))
+            })
         };
-        // The run registers before it waits for the lock: poll until a cancel finds it.
-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
-        while cancel_tracked_app("9510712") == 0 {
-            assert!(std::time::Instant::now() < deadline, "never registered");
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        drop(held);
+        // The run registers before it waits for the flight: poll until a cancel finds it.
+        wait_until(|| cancel_tracked_app("9510712") > 0);
+        release.send(()).unwrap();
+        leader.join().unwrap().unwrap();
         let out = worker.join().expect("returned");
         assert_eq!(
             out,

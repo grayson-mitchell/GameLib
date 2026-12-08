@@ -63,20 +63,15 @@ enum Deferral {
     OtherOp,
 }
 
-/// The steps that carry a leftover display-driver marker into the pass and that the pass answers only once the
-/// marker repair exists.
-const MARKER_REPAIR_PENDING: [&str; 1] =
-    ["run--nd3-restore-failure-two-attempts-loud-warning-marker-kept-next-launch-recovers#1"];
-
 /// Every recorded step of the family: 93 at the time of writing.
 const STEPS_TOTAL: usize = 93;
-/// The steps replayed through the op.
-const STEPS_REPLAYED: usize = 7;
+/// The steps replayed through the op: the four settled fast paths, the newer ledger, the unwritable backup,
+/// the aborted call, and (95.1-08) the display-driver marker repair.
+const STEPS_REPLAYED: usize = 8;
 /// The DEFERRED list's exact length, and its length by reason.
-const DEFERRED_LEN: usize = 86;
+const DEFERRED_LEN: usize = 85;
 const DEFERRED_BY_REASON: [(Deferral, usize); 4] = [
-    // Includes the steps in MARKER_REPAIR_PENDING, which wait for the marker repair, not for the download.
-    (Deferral::Download, 80),
+    (Deferral::Download, 79),
     (Deferral::Join, 3),
     (Deferral::InjectedGate, 2),
     (Deferral::OtherOp, 1),
@@ -114,7 +109,7 @@ fn rejects_backup(case: &Case) -> bool {
 }
 
 /// Why `step` waits, `None` when the op answers it today.
-fn deferral(case: &Case, index: usize, step: &Step) -> Option<Deferral> {
+fn deferral(case: &Case, step: &Step) -> Option<Deferral> {
     if step.op() != "installSteamBridgeSharedRedists" {
         return Some(Deferral::OtherOp);
     }
@@ -124,7 +119,7 @@ fn deferral(case: &Case, index: usize, step: &Step) -> Option<Deferral> {
     if injected_gate(case) {
         return Some(Deferral::InjectedGate);
     }
-    if downloads(step) || MARKER_REPAIR_PENDING.contains(&format!("{}#{index}", case.id).as_str()) {
+    if downloads(step) {
         return Some(Deferral::Download);
     }
     None
@@ -258,6 +253,10 @@ fn replay_step(
     if step.input()["abort"] == json!("before the call") {
         assert_eq!(answer["status"], json!("cancelled"), "{id}");
     }
+    if case.id.contains("nd3-restore-failure") {
+        // The repair verified and the ledger is settled at this opt-in: the pass ends on the fast path.
+        assert_eq!(answer["status"], json!("settled"), "{id}");
+    }
     if rejects_backup(case) || case.id.contains("leaves-newer") {
         assert_eq!(answer["status"], json!("skipped"), "{id}");
     }
@@ -311,7 +310,7 @@ fn every_step_the_pass_answers_replays_and_every_other_step_is_counted() {
         redist::install_for_test(Arc::new(build_redist_ctx(&scripted, &home)));
         for (index, step) in case.steps().iter().enumerate() {
             total += 1;
-            match deferral(case, index, step) {
+            match deferral(case, step) {
                 Some(reason) => {
                     deferred.push((format!("{}#{index}", case.id), reason));
                     carry_over(&home, step);
