@@ -103,6 +103,18 @@ pub async fn init_and_sweep(ctx: &LegendaryCtx) -> Vec<(String, MacArchVerdict)>
     mac_arch_sweep(ctx).await
 }
 
+/// [`init_and_sweep`] under a bound and the exit signal (shutdown contract rule 4: boot work is bounded): ends when
+/// the init and the sweep end, when `bound` passes (the future is dropped, so a probe's child in flight is killed) or
+/// when the context's shutdown token is cancelled. True when it ran to its end, false when the bound or the exit cut
+/// it short. A cut sweep loses nothing: a title with no recorded verdict is probed again at the next boot.
+pub async fn init_and_sweep_bounded(ctx: &LegendaryCtx, bound: std::time::Duration) -> bool {
+    let token = ctx.launch.engine.shutdown.token();
+    tokio::select! {
+        _ = token.cancelled() => false,
+        outcome = tokio::time::timeout(bound, init_and_sweep(ctx)) => outcome.is_ok(),
+    }
+}
+
 /// The most titles one sweep probes (`MAX_SWEEP_PROBES` of `macArch/recovery.ts`).
 pub const MAC_ARCH_MAX_SWEEP_PROBES: usize = 20;
 

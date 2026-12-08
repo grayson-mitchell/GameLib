@@ -15,7 +15,8 @@
 //! One `Arc<LegendaryCtx>` is built in `run_setup` right after the launch context is installed, over that same
 //! `Arc<LaunchCtx>`: a runner call shares the launch context's abort table and shutdown token, so the TS abort
 //! registry's forward to `launch_runner_abort` ends a Rust legendary run. Building it spawns nothing and waits on
-//! nothing; an op before [`install`] answers `<op>:not-ready`.
+//! nothing; [`install`] then starts one bounded boot task (91.1-15, [`boot`]: the `installed.json` watcher, the library
+//! init and the Mac arch sweep) and returns at once. An op before [`install`] answers `<op>:not-ready`.
 //!
 //! What the shell supplies and the crate never reads: the platform (`cfg!(target_os)`), the app folder and tools path
 //! (the launch context's engine paths, which are the ones `appPaths.ts` derives), the snap fact (`SNAP`, and under snap
@@ -28,14 +29,18 @@
 use super::*;
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use gamelib_engine::config::{self as engine_config, SettingsFacts};
 use gamelib_engine::ctx::EngineCtx;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_legendary::ctx::{
-    GameSettingsSource, GameWineSettings, LegendaryCtx, LegendaryPaths, Platform,
+    GameSettingsSource, GameWineSettings, LegendaryCtx, LegendaryPaths, MacArchProbe,
+    MacArchVerdict, Platform,
 };
+use gamelib_legendary::library as legendary_library;
+use gamelib_legendary::runner::SeamFuture;
+use gamelib_legendary::watch as legendary_watch;
 
 use crate::ipc_contract::{
     LegendaryInstallArgs, LegendaryIsLoggedInArgs, LegendaryLoginArgs, LegendaryLogoutArgs,
@@ -111,6 +116,53 @@ fn settings_facts(env: &dyn Fn(&str) -> Option<String>) -> SettingsFacts {
     }
 }
 
+/// The Mac arch sweep's probe (91.1-15, carried from 91.1-14): the verdict of one installed native build, over
+/// `lipo -archs` and then `file` on the build's Mach-O files, each tool spawned through `gamelib-proc` as a
+/// `SpawnClass::Helper` and bounded by `gamelib_steampoll::mac_arch::PROBE_TIMEOUT` (5 s, the TS `PROBE_TIMEOUT_MS`).
+/// The locator, the tools and the verdict table are the Steam path's (`gamelib_steampoll::mac_arch`), which is the same
+/// code the TS `utils/macArch.ts` ran for both stores, so the two stores cannot disagree about a binary.
+///
+/// Total: a build with no Mach-O file, a tool that failed or timed out and a verdict table that cannot tell are all
+/// `None`, and a failure is never a `32` (T-18-03-03). At most eight files are probed per title (the locator's cap), so a
+/// title costs at most sixteen bounded spawns; the boot task wraps the whole sweep in [`BOOT_INIT_TIMEOUT`], and a
+/// timed-out sweep drops the future, which kills the child in flight (`kill_on_drop`).
+struct ShellMacArchProbe {
+    runner: gamelib_proc::runner::ProcRunner,
+}
+
+impl ShellMacArchProbe {
+    fn new() -> ShellMacArchProbe {
+        ShellMacArchProbe {
+            runner: gamelib_proc::runner::ProcRunner::helper("legendary-mac-arch"),
+        }
+    }
+}
+
+impl MacArchProbe for ShellMacArchProbe {
+    fn verdict<'a>(
+        &'a self,
+        _app_name: &'a str,
+        install_path: &'a str,
+        executable: Option<&'a str>,
+    ) -> SeamFuture<'a, Option<MacArchVerdict>> {
+        Box::pin(async move {
+            let candidates = gamelib_steampoll::mac_arch::locate_macho_candidates(
+                Path::new(install_path),
+                executable,
+            );
+            // The union over the candidates, as `checkInstalledMacArch` takes it: any 64-bit slice wins.
+            let mut archs: Vec<String> = Vec::new();
+            for candidate in &candidates {
+                archs.extend(
+                    gamelib_steampoll::mac_arch::macho_archs(&self.runner, candidate).await,
+                );
+            }
+            gamelib_steampoll::mac_arch::verdict_from_archs(&archs)
+                .and_then(|verdict| MacArchVerdict::parse(verdict.as_str()))
+        })
+    }
+}
+
 /// Builds the context from its parts. Split from [`install`] so a unit test can build one over a fake home. Nothing
 /// here spawns, connects or waits. The paths are the launch context's engine paths: `app_folder` and
 /// `<app_folder>/tools`, as `deriveLegendaryPaths` takes them.
@@ -129,7 +181,51 @@ pub(crate) fn build_ctx(
         engine: Arc::clone(&launch.engine),
         facts: settings_facts(&|key| std::env::var(key).ok()),
     };
-    LegendaryCtx::new(launch, paths, platform, snap).with_game_settings(Arc::new(settings))
+    let ctx =
+        LegendaryCtx::new(launch, paths, platform, snap).with_game_settings(Arc::new(settings));
+    // Only a Mac has a native build to measure; elsewhere the sweep returns before it asks.
+    if platform == Platform::Mac {
+        ctx.with_mac_arch_probe(Arc::new(ShellMacArchProbe::new()))
+    } else {
+        ctx
+    }
+}
+
+/// The whole boot init and Mac arch sweep must end inside this (shutdown contract rule 4: boot work is bounded). Both
+/// halves read files; the sweep spawns `lipo` and `file` one at a time. Sixty seconds covers a library of twenty
+/// titles probed at their usual few milliseconds with room to spare, and a slower disk or a hung tool loses only the
+/// sweep, which starts over next boot (a title without a recorded verdict is probed again).
+const BOOT_INIT_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// The registrant the boot task holds while it runs.
+const BOOT_REGISTRANT: &str = "legendary-boot-init";
+
+/// The boot work: arm the `installed.json` watcher, then run `library::init_and_sweep` under [`BOOT_INIT_TIMEOUT`] and
+/// the shutdown token. The watcher is armed first so that a change legendary makes while the init runs is still seen
+/// (it costs one idempotent refresh at worst); it holds its own registrant and ends on the token. A signed-out user
+/// costs two directory reads: the init spawns no legendary process (the runner is never asked), and the sweep only
+/// asks the probe, which spawns only for an installed native Mac title.
+///
+/// The TS watcher keeps running until 91.2 deletes it, so a change in 91.1 may refresh twice; a refresh of an
+/// unchanged state sends no frame.
+async fn boot(ctx: Arc<LegendaryCtx>, shutdown: gamelib_core::shutdown::Shutdown) {
+    let _registrant = shutdown.register(BOOT_REGISTRANT);
+    let _watcher = legendary_watch::start(Arc::clone(&ctx), shutdown.clone());
+    if !legendary_library::init_and_sweep_bounded(&ctx, BOOT_INIT_TIMEOUT).await {
+        shell_eprintln!(
+            "[shell] legendary: the boot library init and Mac arch sweep did not finish in {}s; the rest waits for the next boot",
+            BOOT_INIT_TIMEOUT.as_secs()
+        );
+    }
+}
+
+/// Starts [`boot`] on the shell's async runtime and returns at once. The handle ends when the init does (the watcher
+/// it armed keeps running until the token is cancelled).
+fn start_boot(
+    ctx: Arc<LegendaryCtx>,
+    shutdown: gamelib_core::shutdown::Shutdown,
+) -> tauri::async_runtime::JoinHandle<()> {
+    tauri::async_runtime::spawn(boot(ctx, shutdown))
 }
 
 /// Builds the one context and stores it. Called from `run_setup` after the launch context is installed; without one
@@ -149,7 +245,13 @@ pub(crate) fn install(app: &AppHandle) {
         ),
     )
     .with_login_window(Arc::new(humble_login::ShellLoginWindow::new(app.clone())));
-    let _ = LEGENDARY_CTX.set(Arc::new(ctx));
+    let ctx = Arc::new(ctx);
+    if LEGENDARY_CTX.set(Arc::clone(&ctx)).is_err() {
+        // A second call keeps the first context, and its boot task.
+        return;
+    }
+    // 91.1-15 (D-17): the Rust library follows legendary's files from boot on. Returns at once; the work is bounded.
+    drop(start_boot(ctx, gamelib_core::shutdown::global().clone()));
 }
 
 /// Runs one op over `[...leading, host]`: `leading` is the call object the sidecar sent (and the shell completed), none for
@@ -409,7 +511,6 @@ pub(crate) fn rpc_legendary_is_logged_in(args: &[Value]) -> Result<Value, String
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::Path;
     use std::sync::Mutex;
 
     use gamelib_core::clock::SystemClock;
@@ -1152,5 +1253,97 @@ mod tests {
         let hosts = recording.hosts.lock().unwrap();
         assert!(!hosts.is_empty(), "the sign-out ran no legendary command");
         assert!(hosts.iter().all(|seen| seen.path == "/host/bin"));
+    }
+
+    /// Boot over a fake home with no legendary files (a signed-out user): the call returns at once, the init reads two
+    /// missing directories and asks the runner for nothing, and the watcher the boot armed gives up its registrant
+    /// within the exit budget.
+    #[test]
+    fn legendary_dispatch_boot_with_no_files_starts_no_runner_and_leaves_within_the_exit_budget() {
+        let home = FakeHome::new("legendary-shell-boot-");
+        let scripted = ScriptedRunner::new(Vec::new(), Vec::new());
+        let ctx = Arc::new(
+            build_ctx(launch_over(home.root()), Platform::Mac, None).with_runner(scripted.clone()),
+        );
+        let shutdown = Shutdown::new();
+
+        let started = std::time::Instant::now();
+        let handle = start_boot(Arc::clone(&ctx), shutdown.clone());
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "start_boot blocked"
+        );
+        tauri::async_runtime::block_on(handle).expect("the boot task ended");
+
+        assert!(
+            scripted.calls().is_empty(),
+            "the boot ran a legendary command"
+        );
+        assert!(scripted.misses().is_empty(), "the boot asked the runner");
+        let budget = gamelib_core::shutdown::ExitBudget::DEFAULT.drain_budget();
+        let drained = std::time::Instant::now();
+        assert_eq!(shutdown.drain(budget), Vec::<&'static str>::new());
+        assert!(drained.elapsed() < budget, "the boot held the exit");
+    }
+
+    /// A Mac context carries the real probe (91.1-15, from 91.1-14: until the shell installs one the sweep is a
+    /// no-op); another host has no native build to measure and keeps the default.
+    #[test]
+    fn legendary_dispatch_a_mac_context_carries_the_real_mac_arch_probe() {
+        let home = FakeHome::new("legendary-shell-probe-installed-");
+        let mac = build_ctx(launch_over(home.root()), Platform::Mac, None);
+        assert!(mac.has_mac_arch_probe());
+        let linux = build_ctx(launch_over(home.root()), Platform::Linux, None);
+        assert!(!linux.has_mac_arch_probe());
+        // The context the shell builds for this host follows the host.
+        let own = build_ctx(launch_over(home.root()), platform(), None);
+        assert_eq!(own.has_mac_arch_probe(), cfg!(target_os = "macos"));
+    }
+
+    /// The real probe over real `lipo` and `file` (macOS only): a bundle holding a universal binary is `64`, one
+    /// holding only an i386 slice is `32`, and a bundle with nothing to measure is no verdict, never a `32`.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn legendary_dispatch_the_mac_arch_probe_measures_real_mach_o_files() {
+        fn bundle(root: &Path, name: &str, bytes: &[u8]) -> String {
+            let macos = root
+                .join(format!("{name}.app"))
+                .join("Contents")
+                .join("MacOS");
+            std::fs::create_dir_all(&macos).unwrap();
+            std::fs::write(macos.join("game"), bytes).unwrap();
+            root.to_string_lossy().into_owned()
+        }
+        let home = FakeHome::new("legendary-shell-probe-real-");
+        let probe = ShellMacArchProbe::new();
+        let universal = std::fs::read("/bin/ls").unwrap();
+        // A thin 32-bit Mach-O header: magic, CPU_TYPE_I386, subtype, MH_EXECUTE and empty load commands.
+        let mut i386 = Vec::new();
+        for word in [0xfeed_faceu32, 7, 3, 2, 0, 0, 0] {
+            i386.extend_from_slice(&word.to_le_bytes());
+        }
+        i386.extend_from_slice(&[0u8; 64]);
+
+        let sixty_four = bundle(&home.root().join("a"), "Game", &universal);
+        let thirty_two = bundle(&home.root().join("b"), "Game", &i386);
+        let junk = bundle(&home.root().join("c"), "Game", b"not a Mach-O file");
+        let empty = home.root().join("d");
+        std::fs::create_dir_all(&empty).unwrap();
+
+        tauri::async_runtime::block_on(async {
+            assert_eq!(
+                probe.verdict("A", &sixty_four, None).await,
+                Some(MacArchVerdict::Bits64)
+            );
+            assert_eq!(
+                probe.verdict("B", &thirty_two, Some("Game.app")).await,
+                Some(MacArchVerdict::Bits32)
+            );
+            assert_eq!(probe.verdict("C", &junk, None).await, None);
+            assert_eq!(
+                probe.verdict("D", &empty.to_string_lossy(), None).await,
+                None
+            );
+        });
     }
 }

@@ -4,6 +4,7 @@
 //! The timings are real and short (a 20 ms poll, a 60 ms debounce): the watcher stats a real file, so a paused clock
 //! would prove nothing about the file side, and these durations keep the whole file under a second.
 
+#[allow(dead_code)]
 mod common;
 
 use std::sync::Arc;
@@ -248,4 +249,24 @@ async fn cancelling_the_token_stops_the_task_and_drops_the_registrant_within_the
         .await
         .expect("the task ended")
         .unwrap();
+}
+
+/// The boot's bounded init (91.1-15, shutdown contract rule 4): it runs to its end over a quiet profile, and an exit
+/// that has begun cuts it short instead of running the sweep.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_bounded_boot_init_runs_to_its_end_and_gives_way_to_the_exit() {
+    let w = wired();
+    write_installed(&w, "Alpha", "/Games/Alpha");
+    let ctx = Arc::new(w.rig.ctx.clone());
+    assert!(
+        gamelib_legendary::library::init_and_sweep_bounded(&ctx, Duration::from_secs(5)).await,
+        "a quiet profile finishes"
+    );
+    assert!(ctx.library().installed_games.contains_key("Alpha"));
+
+    w.shutdown.token().cancel();
+    assert!(
+        !gamelib_legendary::library::init_and_sweep_bounded(&ctx, Duration::from_secs(5)).await,
+        "an exit that began ends the boot init"
+    );
 }
