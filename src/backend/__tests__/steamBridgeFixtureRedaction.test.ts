@@ -1,0 +1,183 @@
+/**
+ * The permanent identity scan over every committed `gamelib-steambridge` golden (95-02, T-95-05).
+ *
+ * The bridge oracle harness (`testUtils/steamBridgeOracle/harness.ts`) normalises profile paths to
+ * `<HOME>` before anything is written. This test is the check that nothing slipped past it, and the
+ * check on any golden written some other way. It walks the crate's `tests/fixtures/golden` tree and
+ * fails on a macOS, Linux or Windows home path naming an account (`/Users/<name>`, `/home/<name>`,
+ * `C:\Users\<name>`, whatever the JSON escaping) and on a SteamID64 that is not a synthetic one
+ * (`7656119000...`; a real individual account starts `76561197` or `76561198`). A failure names the
+ * file and the rule, never the value.
+ *
+ * It imports no bridge module, so it outlives every TypeScript deletion in Phase 95. An absent root
+ * walks zero files and passes, so this lands before the first family; there is no file floor yet, and
+ * the golden plans that commit a family raise one then.
+ */
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs'
+import { dirname, join, relative } from 'path'
+import { createFakeHomeProfile } from 'backend/testUtils/fakeHomeProfile'
+import { GOLDEN_ROOT } from 'backend/testUtils/steamBridgeOracle/harness'
+
+/** Account names that name a role, never a person. */
+const SYNTHETIC_ACCOUNTS: readonly string[] = ['shared', 'public', 'default']
+
+interface Rule {
+  name: string
+  /** Matches the text; capture group 1 is the value the rule judges. */
+  pattern: RegExp
+  /** Whether a captured value is acceptable. */
+  ok: (value: string) => boolean
+}
+
+const isSyntheticAccount = (value: string): boolean =>
+  SYNTHETIC_ACCOUNTS.includes(value.toLowerCase())
+
+/** A synthetic SteamID64 sits in the `76561190...` block, which no real account is issued from. */
+const isSyntheticSteamId = (value: string): boolean =>
+  value.startsWith('76561190')
+
+// A path segment that follows `/Users/` or `/home/`. A `<` starts a placeholder (`<HOME>`).
+const ACCOUNT = `([^/\\\\"'\\s<]+)`
+// Not preceded by a word, dot or dash, so a URL path such as `github.com/home/x` is not a home dir.
+const NOT_URL = `(?<![\\w.\\-])`
+
+const RULES: Rule[] = [
+  {
+    name: 'macOS home path',
+    pattern: new RegExp(`${NOT_URL}/Users/${ACCOUNT}`, 'g'),
+    ok: isSyntheticAccount
+  },
+  {
+    name: 'Linux home path',
+    pattern: new RegExp(`${NOT_URL}/home/${ACCOUNT}`, 'g'),
+    ok: isSyntheticAccount
+  },
+  {
+    name: 'Windows home path',
+    // `C:\Users\x` as raw text, or `C:\\Users\\x` as JSON-escaped text, or with forward slashes.
+    pattern: new RegExp(
+      `[A-Za-z]:(?:\\\\\\\\|\\\\|/)Users(?:\\\\\\\\|\\\\|/)${ACCOUNT}`,
+      'gi'
+    ),
+    ok: isSyntheticAccount
+  },
+  {
+    name: 'SteamID64',
+    // 17 digits in the individual-account block, as a whole token (not inside a longer digit run).
+    pattern: /(?<!\d)(7656119\d{10})(?!\d)/g,
+    ok: isSyntheticSteamId
+  }
+]
+
+/** The names of the rules `text` breaks. Never returns a value. */
+function findViolations(text: string): string[] {
+  const broken: string[] = []
+  for (const rule of RULES) {
+    for (const match of text.matchAll(rule.pattern)) {
+      if (!rule.ok(match[1] ?? '')) {
+        broken.push(rule.name)
+        break
+      }
+    }
+  }
+  return broken
+}
+
+function walk(dir: string): string[] {
+  const out: string[] = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) out.push(...walk(full))
+    else out.push(full)
+  }
+  return out
+}
+
+/** Every `rel/path: rule` under `root` over its `*.json` files; a root that does not exist yields no files. */
+function scanTree(root: string): { files: number; offenders: string[] } {
+  let all: string[]
+  try {
+    all = walk(root)
+  } catch {
+    return { files: 0, offenders: [] }
+  }
+  const files = all.filter((file) => file.endsWith('.json'))
+  const offenders: string[] = []
+  for (const file of files) {
+    const rel = relative(root, file).split('\\').join('/')
+    for (const rule of findViolations(readFileSync(file, 'utf8'))) {
+      offenders.push(`${rel}: ${rule}`)
+    }
+  }
+  return { files: files.length, offenders }
+}
+
+describe('Phase 95 steambridge golden redaction scan', () => {
+  it('no committed steambridge golden names the operator or carries a real SteamID64', () => {
+    const { offenders } = scanTree(GOLDEN_ROOT)
+    expect(offenders).toEqual([])
+  })
+
+  describe('planted negatives: each rule fails on a planted value and passes on its safe form', () => {
+    it('a planted /Users/<name> path fails, a placeholder does not', () => {
+      expect(findViolations('"/Users/alice/Library/x"')).toEqual([
+        'macOS home path'
+      ])
+      expect(findViolations('"<HOME>/Library/x"')).toEqual([])
+      expect(findViolations('"/Users/Shared/x"')).toEqual([])
+    })
+
+    it('a planted /home/<name> path fails, a URL path does not', () => {
+      expect(findViolations('"/home/bob/.local/share"')).toEqual([
+        'Linux home path'
+      ])
+      expect(findViolations('"https://example.invalid/home/page"')).toEqual([])
+    })
+
+    it('a planted C:\\Users\\<name> path fails raw and JSON-escaped, a placeholder does not', () => {
+      expect(findViolations('C:\\Users\\carol\\AppData')).toEqual([
+        'Windows home path'
+      ])
+      expect(findViolations('"C:\\\\Users\\\\carol\\\\AppData"')).toEqual([
+        'Windows home path'
+      ])
+      expect(findViolations('"<HOME>\\\\AppData"')).toEqual([])
+    })
+
+    it('a planted real-looking SteamID64 fails, a synthetic one and a longer digit run do not', () => {
+      expect(findViolations('{"steamId": "76561198012345678"}')).toEqual([
+        'SteamID64'
+      ])
+      expect(findViolations('{"steamId": "76561197960265729"}')).toEqual([
+        'SteamID64'
+      ])
+      expect(findViolations('{"steamId": "76561190000000001"}')).toEqual([])
+      expect(findViolations('{"size": 765611980123456789}')).toEqual([])
+    })
+
+    it('a planted golden in a walked tree is found and named without its value', () => {
+      const profile = createFakeHomeProfile({ prefix: 'gamelib-redaction-' })
+      try {
+        const root = join(profile.root, 'golden')
+        const bad = join(root, 'place', 'c.json')
+        mkdirSync(dirname(bad), { recursive: true })
+        writeFileSync(bad, '{"path": "/Users/alice/x"}')
+        writeFileSync(join(root, 'place', 'd.json'), '{"path": "<HOME>/x"}')
+        writeFileSync(join(root, 'place', 'notes.txt'), '/Users/alice/x')
+        const { files, offenders } = scanTree(root)
+        expect(files).toBe(2)
+        expect(offenders).toEqual(['place/c.json: macOS home path'])
+        expect(offenders.join()).not.toContain('alice')
+      } finally {
+        profile.dispose()
+      }
+    })
+
+    it('a missing golden root scans nothing instead of throwing', () => {
+      expect(scanTree(join(GOLDEN_ROOT, 'no-such-dir'))).toEqual({
+        files: 0,
+        offenders: []
+      })
+    })
+  })
+})
