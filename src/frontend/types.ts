@@ -127,8 +127,6 @@ export interface InstallProgress {
   percent: number
 }
 
-export type SyncType = 'Download' | 'Upload' | 'Force download' | 'Force upload'
-
 declare global {
   interface Window {
     imageData: (

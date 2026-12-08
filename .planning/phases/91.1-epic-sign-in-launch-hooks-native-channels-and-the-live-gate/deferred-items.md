@@ -37,9 +37,9 @@ Nothing outstanding. The entries 91.1-05, 91.1-09 and 91.1-12 recorded (the two 
   and `library--applymacarch--stored-only-pushes-the-old-entry`). The Mac arch replay now runs on a clock that stands still;
   the revision assertion is unchanged. 25 of 25 solo runs passed (2 of 14 failed before).
 
-## 91.1-20 (found 2026-12-09, not caused by it)
+## 91.1-21 (found 2026-12-09, not caused by it)
 
-- `pnpm find-deadcode` fails with `new knip finding: types | src/frontend/types.ts | SyncType`. `SyncType` (`src/frontend/types.ts:130`)
-  lost its last importer when 91.1-18's `c5f843877` typed `syncSaves` with the closed `SyncDirection` union (`gog.tsx` imports its
-  own `SyncType` from `common/types`). 91.1-20 touches no file under `src/frontend`. Fix: delete the export (or tag it `@public`).
-  Owner: whoever next touches `src/frontend/types.ts`, or 91.1-23.
+- `cargo clippy --bin gamelib-shell --tests -- -D warnings` (the test target, not the one the plan's carry-forward named) has
+  8 errors in test code: a complex type at `legendary_dispatch.rs:1237`, identical `if` blocks at `login_window/devtools.rs:482`,
+  `single_instance.rs:506,523` (`to_string`), `:634,818` (`clone` to a slice), and two non-snake-case test names
+  (`wake_lock.rs:375`, `main.rs:3927`). The non-test target (`--bin gamelib-shell -- -D warnings`) is clean as of 91.1-21.
