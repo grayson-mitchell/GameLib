@@ -1613,10 +1613,80 @@ Plans:
 **Split 2026-12-08** (D-09, operator-approved at plan time; `91.1-RESEARCH.md` § Scope and Split): research found 91 wired 2 of the crate's 30 ops into the app, about 30 plans in all. 91.1 takes the Rust side (oracles, foundations, sign-in/out, launch, library state, channels); 91.2 takes the stub cut-over, the deletions, the signed build and the live gate.
 **Success Criteria**: 91's SC1 sign-in half and SC2 launch half are proven by goldens here; SC4 (deletions) and the live gate (`91-HUMAN-UAT.md`) are proven in 91.2 (D-09).
 **Carried from 91** (91-VERIFICATION.md, 91-22): the `getLaunchOptions` cut-over must first wire the uncached-title runner path (`legendary_launch_options` answers `install-info-not-cached` where the TS runs `legendary info`; todo `2026-12-03-legendary-launch-options-uncached-title-answers-install-info-not-cached`); the `(91.1)` rows of `91-VALIDATION.md` belong to 91.1; STO-01's traceability row stays `Phase 91 | Pending` until 91.2's live gate passes, so completing Phase 91 or 91.1 does not complete STO-01.
-**Plans:** 0 plans
+**Plans:** 23 plans
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 91.1 to break down)
+
+**Wave 1**
+
+- [ ] 91.1-01-PLAN.md — CI re-baseline: host-independent oracle profile (runner bin placeholder), CI baseline record, COVERAGE.md
+- [ ] 91.1-03-PLAN.md — LoginWindow seam hoisted to gamelib-core; Humble re-exports it
+
+**Wave 2**
+
+- [ ] 91.1-02-PLAN.md — TS oracle: per-game settings merge (golden/game_settings in gamelib-engine)
+- [ ] 91.1-04-PLAN.md — TS oracle: Epic sign-in, user info, probe and the sign-out wipe (golden/user, golden/logout)
+- [ ] 91.1-05-PLAN.md — TS oracle: legendary launch, launch facts, title and legendarySetup (golden/launch)
+- [ ] 91.1-06-PLAN.md — TS oracle: getWineFlags and umu (golden/wine_flags) plus the uncached getLaunchOptions case
+
+**Wave 3**
+
+- [ ] 91.1-07-PLAN.md — Rust game_settings merge in gamelib-engine::config; legendary GameSettingsSource filled
+- [ ] 91.1-08-PLAN.md — Rust get_wine_flags in gamelib-launch, reusing gamelib-wine's umu helpers
+- [ ] 91.1-09-PLAN.md — Rust Epic sign-out (auth::logout, wipe) golden-equal, cancellable; one Epic cookie host list
+
+**Wave 4**
+
+- [ ] 91.1-10-PLAN.md — Rust Epic sign-in, user info and session probe (auth::login, user_info, probe)
+
+**Wave 5**
+
+- [ ] 91.1-11-PLAN.md — Rust legendary launch composition, failure classification and legendary_setup
+
+**Wave 6**
+
+- [ ] 91.1-12-PLAN.md — Sign-in, sign-out, probe and boot reconcile wired to Rust (channels, shims, thin TS handlers, real login window)
+
+**Wave 7**
+
+- [ ] 91.1-13-PLAN.md — launch_options asks the runner on a cache miss; four argv quirk fixes
+
+**Wave 8**
+
+- [ ] 91.1-14-PLAN.md — Rust library mirror frames and snapshot; apply_mac_arch and the Mac arch sweep
+
+**Wave 9**
+
+- [ ] 91.1-15-PLAN.md — Rust installed.json watcher (bounded poll) and boot library init; absent-at-boot fix
+
+**Wave 10**
+
+- [ ] 91.1-17-PLAN.md — LegendaryHooks and the RoutedHooks router; force-uninstall and sync-saves hooks and fixes (checkpoint: wine_settings_write)
+
+**Wave 11**
+
+- [ ] 91.1-16-PLAN.md — TS LegendaryLibraryMirror (read-only), frame listener and bounded boot snapshot pull
+
+**Wave 12**
+
+- [ ] 91.1-18-PLAN.md — Library-reader and third-party-list quirk fixes (eight todos)
+- [ ] 91.1-19-PLAN.md — Native legendary slice: isLoggedIn, getUserInfo, getEpicGamesStatus
+
+**Wave 13**
+
+- [ ] 91.1-20-PLAN.md — Native getGameOverride, getGameSdl, egsSync; egl-sync and SDL fixes (readConfig held for 91.2)
+
+**Wave 14**
+
+- [ ] 91.1-21-PLAN.md — Native EOS overlay channels (eight); four EOS code fixes
+
+**Wave 15**
+
+- [ ] 91.1-22-PLAN.md — Remaining generic ops wired as rustInvoke channels for 91.2's stub; parity test; GraphQL fix
+
+**Wave 16**
+
+- [ ] 91.1-23-PLAN.md — Full local suite, operator-authorised push, three-OS CI proof recorded
 
 ### Phase 91.2: Epic stub cut-over, TS deletion and the live gate (INSERTED)
 
