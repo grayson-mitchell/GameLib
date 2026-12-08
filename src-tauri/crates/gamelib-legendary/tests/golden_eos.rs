@@ -1090,7 +1090,7 @@ fn the_overlays_progress_lines_have_a_fixed_title_and_log_no_false_alarm() {
         .map(|(id, _)| id.as_str())
         .collect();
     assert_eq!(
-        with_progress.iter().copied().collect::<Vec<_>>(),
+        with_progress.to_vec(),
         INSTALL_WITH_PROGRESS,
         "the delta is applied to exactly the cases that log progress"
     );
