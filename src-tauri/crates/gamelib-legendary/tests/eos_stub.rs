@@ -62,9 +62,10 @@ fn held_probe_case(dir: &Path) -> PathBuf {
 }
 
 /// (a) The install's size probe prints a `Download size:` line and then waits: the op ends it from inside the output
-/// handler (the stub pid is gone), reads 247 MiB as bytes onto the overlay's progress state, and goes on to the `-y`
+/// handler (the stub pid is gone), sets 247 MiB onto the overlay's progress state, and goes on to the `-y`
 /// install, which replays the same held case and is ended here by the abort id, as a cancel from the renderer is. The
-/// renderer is told `installing` and then `done`; the answer carries no error.
+/// renderer is told `installing` and then `canceled` (91.1-22: the TS said `done` for a cancel too); the answer carries no
+/// error.
 #[tokio::test]
 async fn the_size_probe_is_ended_from_its_sink_and_the_install_follows() {
     let (rig, emitter, _ui) = Rig::wired(Shutdown::new());
@@ -89,8 +90,8 @@ async fn the_size_probe_is_ended_from_its_sink_and_the_install_follows() {
         .await;
         let install_pid = rig.spawned_pids()[1];
         assert!(pid_alive(install_pid), "the install stub is not running");
-        // The probe's size in bytes is on the overlay's state before the `-y` run prints anything, and that run's own
-        // `Download size:` line then overwrites it with the MiB figure (D-20 candidate 3 of 91-10, kept).
+        // The probe's size is on the overlay's state in MiB before the `-y` run prints anything (91.1-22: one unit in the one
+        // field), and that run's own `Download size:` line then sets the same figure.
         wait_for(
             "the install run's own size line",
             Duration::from_secs(30),
@@ -132,7 +133,7 @@ async fn the_size_probe_is_ended_from_its_sink_and_the_install_follows() {
         .filter(|(channel, _)| channel == "gameStatusUpdate")
         .map(|(_, args)| args[0]["status"].clone())
         .collect();
-    assert_eq!(statuses, vec![json!("installing"), json!("done")]);
+    assert_eq!(statuses, vec![json!("installing"), json!("canceled")]);
     assert_eq!(overlay_size(&rig.ctx), Some(247.0));
 }
 
