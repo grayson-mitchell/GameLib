@@ -83,6 +83,8 @@ pub mod progress;
 pub mod queue_head;
 // Redistributables (90.1-18).
 pub mod redist;
+// The shared redistributable cache's FIFO lock table (95.1-04).
+pub mod redist_locks;
 // Resume (90.1-16).
 pub mod resume;
 // Depot retirement (90.1-09).

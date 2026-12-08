@@ -21,6 +21,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use gamelib_depot::JobHost;
 use gamelib_steaminstall::plan::CancelToken;
@@ -29,6 +30,7 @@ use gamelib_steaminstall::redist::{
     classify_shared_redist, download_shared_redist_with, read_installscript, InstallScriptEntry,
     RedistArgs, SHARED_REDIST_INDEX_FILE,
 };
+use gamelib_steaminstall::redist_locks::depot_waiters;
 use serde_json::{json, Value};
 
 /// The oracle's installscript fixtures, relative to this crate.
@@ -113,21 +115,61 @@ fn uuid_namer() -> impl Fn() -> String {
 struct RedistJobs {
     inner: Arc<Scripted>,
     run: Mutex<u64>,
-    jobs: Mutex<Vec<Value>>,
+    jobs: Arc<Mutex<Vec<Value>>>,
+    /// Every job's start and end as `<run>:<channel>[:<mode>]:start|end`, in the order they happened
+    /// (shared between the calls of a threaded replay).
+    timeline: Arc<Mutex<Vec<String>>>,
+    /// Called as a job is about to run, with its run, channel and mode: a threaded replay parks a call
+    /// here to force the interleaving it wants to observe.
+    gate: Option<Gate>,
 }
+
+type Gate = Box<dyn Fn(u64, &str, &str) + Send + Sync>;
 
 impl RedistJobs {
     fn new(inner: Arc<Scripted>) -> Arc<RedistJobs> {
+        RedistJobs::threaded(
+            inner,
+            1,
+            Arc::new(Mutex::new(Vec::new())),
+            Arc::new(Mutex::new(Vec::new())),
+            None,
+        )
+    }
+
+    /// One call of a threaded replay: its run number, and the job record and timeline both calls share.
+    fn threaded(
+        inner: Arc<Scripted>,
+        run: u64,
+        jobs: Arc<Mutex<Vec<Value>>>,
+        timeline: Arc<Mutex<Vec<String>>>,
+        gate: Option<Gate>,
+    ) -> Arc<RedistJobs> {
         Arc::new(RedistJobs {
             inner,
-            run: Mutex::new(1),
-            jobs: Mutex::new(Vec::new()),
+            run: Mutex::new(run),
+            jobs,
+            timeline,
+            gate,
         })
     }
 
     fn take_jobs(&self) -> Vec<Value> {
         std::mem::take(&mut *self.jobs.lock().unwrap())
     }
+}
+
+/// Polls `cond` until it holds. False when it did not within ten seconds (a hung replay is a problem,
+/// not a hang).
+fn wait_until(cond: impl Fn() -> bool) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !cond() {
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    true
 }
 
 impl JobRunner for RedistJobs {
@@ -141,8 +183,24 @@ impl JobRunner for RedistJobs {
                 record["selectPaths"] = request["selectPaths"].clone();
             }
         }
+        let run = *self.run.lock().unwrap();
+        let mode = request["mode"].as_str().unwrap_or_default().to_string();
+        let mark = format!(
+            "{run}:{op}{}",
+            if mode.is_empty() {
+                String::new()
+            } else {
+                format!(":{mode}")
+            }
+        );
         self.jobs.lock().unwrap().push(record);
-        let reply = JobRunner::run(&*self.inner, op, request, host)?;
+        if let Some(gate) = &self.gate {
+            gate(run, op, &mode);
+        }
+        self.timeline.lock().unwrap().push(format!("{mark}:start"));
+        let reply = JobRunner::run(&*self.inner, op, request, host);
+        self.timeline.lock().unwrap().push(format!("{mark}:end"));
+        let reply = reply?;
         let completed = reply["status"] == "completed";
         if op == "depot_job_run" && completed && request["mode"] != "verify_only" {
             let root = PathBuf::from(request["installRoot"].as_str().unwrap_or_default());
@@ -306,14 +364,13 @@ fn replay_download(case: &Case, step: &Step) -> Vec<String> {
 /// The recorded calls of a `downloadConcurrent` step split into its two calls, each call's CM reads
 /// on its own lease, and each call's job ids in the order it asked for them.
 ///
-/// D-09 (a recorded delta, filed as a todo): the TS ran the two calls concurrently and serialised
-/// them per depot with its in-process FIFO lock; the second call's jobs waited for the first's. The
-/// Rust op takes no cross-call lock (the TS lock around the whole call keeps the serialisation until
-/// Phase 95), so the replay runs the two calls one after the other, which is the order the lock
-/// produced for every `depot_job_run`. The recording interleaves the calls' CM reads and sends them
-/// all on the latest lease (a session-shim artefact), so each read is given back to its call: the
-/// n-th identical read belongs to call n, a depot call to the run its `jobs` record names, a release
-/// to the call whose lease it names, and each call's reads go out on that call's own lease.
+/// 95.1-04 (SC1): the TS ran the two calls concurrently and serialised the locked section of a depot
+/// with its in-process FIFO lock; the second call's jobs waited for the first's. The Rust op now takes
+/// the same lock (`redist_locks`, depot then index), and [`replay_concurrent`] runs the two calls on
+/// two threads. The recording interleaves the calls' CM reads and sends them all on the latest lease
+/// (a session-shim artefact), so each read is given back to its call: the n-th identical read belongs
+/// to call n, a depot call to the run its `jobs` record names, a release to the call whose lease it
+/// names, and each call's reads go out on that call's own lease.
 fn split_concurrent(step: &Step) -> Vec<(Vec<Value>, Vec<String>)> {
     let jobs = step.result()["jobs"]
         .as_array()
@@ -372,61 +429,170 @@ fn split_concurrent(step: &Step) -> Vec<(Vec<Value>, Vec<String>)> {
         .collect()
 }
 
+/// What one thread of [`replay_concurrent`] answers.
+struct CallOutcome {
+    result: Value,
+    components: Vec<String>,
+    problems: Vec<String>,
+}
+
+/// The two recorded calls on two threads (SC1), each over its own scripted ports and job runner, the
+/// calls sharing the profile, the cache and the process-wide lock table. Two parks force the contention
+/// the recording holds: call 2 does not ask for its manifest summary until call 1 is inside the depot
+/// lock (its first locked job has started), and call 1's full download does not start until call 2 is
+/// queued on that lock. What is asserted is the recording: each call's jobs in its own order, the
+/// global `depot_job_run` order (call 1's `select_files` and `install`, then call 2's `verify_only`),
+/// and that call 2's first locked job started only after call 1's last one had ended. Without the lock
+/// call 2 would read the index before call 1 wrote it and run other jobs, so the replay reports it.
 fn replay_concurrent(case: &Case, step: &Step) -> Vec<String> {
     let home = FakeHome::for_case(case);
-    let scripted = Scripted::new(case, &home);
-    let jobs = RedistJobs::new(scripted.clone());
     let cache = cache_dir(case, &home);
     let before = files_under(&home);
     let recorded = step.result();
     let mut problems = Vec::new();
 
-    for (k, (rust, ids)) in split_concurrent(step).into_iter().enumerate() {
-        let run_step = Step {
-            value: json!({
-                "op": "downloadSharedRedistDepots",
-                "input": step.input(),
-                "result": recorded["results"][k],
-                "rust": rust,
-                "emits": [], "bus": [], "opens": [], "spawns": [],
-                "atMs": step.at_ms(),
-            }),
-        };
-        *jobs.run.lock().unwrap() = k as u64 + 1;
-        let queue = Mutex::new(std::collections::VecDeque::from(ids));
-        let new_id = || queue.lock().unwrap().pop_front().unwrap_or_default();
-        scripted.begin(&run_step);
-        let (result, components) = call(case, &home, &scripted, &jobs, step.input(), &new_id);
+    let depot = recorded["jobs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|j| j["channel"] == "depot_job_run")
+        .and_then(|j| j["depotId"].as_str())
+        .unwrap_or_default()
+        .to_string();
+    let jobs_log = Arc::new(Mutex::new(Vec::new()));
+    let timeline = Arc::new(Mutex::new(Vec::<String>::new()));
+    let calls = split_concurrent(step);
+
+    let outcomes: Vec<CallOutcome> = std::thread::scope(|scope| {
+        let handles: Vec<_> = calls
+            .into_iter()
+            .enumerate()
+            .map(|(k, (rust, ids))| {
+                let (home, cache, depot) = (&home, &cache, depot.clone());
+                let (jobs_log, timeline) = (jobs_log.clone(), timeline.clone());
+                scope.spawn(move || {
+                    let run = k as u64 + 1;
+                    let mut problems = Vec::new();
+                    let gate_timeline = timeline.clone();
+                    let gate_cache = cache.clone();
+                    let gate: Gate = Box::new(move |run, op, mode| {
+                        let parked = match (run, op, mode) {
+                            // Call 2 asks for its summary once call 1 is in the lock.
+                            (2, "depot_manifest_summary", _) => wait_until(|| {
+                                gate_timeline
+                                    .lock()
+                                    .unwrap()
+                                    .iter()
+                                    .any(|e| e == "1:depot_job_run:select_files:start")
+                            }),
+                            // Call 1 downloads once call 2 is queued behind it.
+                            (1, "depot_job_run", "install") => {
+                                wait_until(|| depot_waiters(&gate_cache, &depot) >= 1)
+                            }
+                            _ => true,
+                        };
+                        assert!(
+                            parked,
+                            "run {run} {op} {mode}: the other call never arrived"
+                        );
+                    });
+                    let scripted = Scripted::new(case, home);
+                    let jobs =
+                        RedistJobs::threaded(scripted.clone(), run, jobs_log, timeline, Some(gate));
+                    let run_step = Step {
+                        value: json!({
+                            "op": "downloadSharedRedistDepots",
+                            "input": step.input(),
+                            "result": recorded["results"][k],
+                            "rust": rust,
+                            "emits": [], "bus": [], "opens": [], "spawns": [],
+                            "atMs": step.at_ms(),
+                        }),
+                    };
+                    let queue = Mutex::new(std::collections::VecDeque::from(ids));
+                    let new_id = || queue.lock().unwrap().pop_front().unwrap_or_default();
+                    scripted.begin(&run_step);
+                    let (result, components) =
+                        call(case, home, &scripted, &jobs, step.input(), &new_id);
+                    if let Err(p) = scripted.finish() {
+                        problems.extend(p.into_iter().map(|p| format!("call {run}: {p}")));
+                    }
+                    CallOutcome {
+                        result,
+                        components,
+                        problems,
+                    }
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().expect("a replay thread panicked"))
+            .collect()
+    });
+
+    for (k, outcome) in outcomes.into_iter().enumerate() {
         let at = format!("call {}", k + 1);
         compare(
             &mut problems,
             &format!("{at} result"),
             &recorded["results"][k],
-            &result,
+            &outcome.result,
         );
         compare(
             &mut problems,
             &format!("{at} components"),
             &recorded["components"][k],
-            &json!(components),
+            &json!(outcome.components),
         );
-        let want_jobs: Vec<Value> = recorded["jobs"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|j| j["run"] == json!(k as u64 + 1))
+        problems.extend(outcome.problems);
+    }
+
+    // Each call's jobs, in that call's own order.
+    let ran = jobs_log.lock().unwrap().clone();
+    let of_run = |jobs: &[Value], run: u64| -> Vec<Value> {
+        jobs.iter()
+            .filter(|j| j["run"] == json!(run))
             .cloned()
-            .collect();
+            .collect()
+    };
+    let want: Vec<Value> = recorded["jobs"].as_array().cloned().unwrap_or_default();
+    for run in [1, 2] {
         compare(
             &mut problems,
-            &format!("{at} jobs"),
-            &json!(want_jobs),
-            &json!(jobs.take_jobs()),
+            &format!("call {run} jobs"),
+            &json!(of_run(&want, run)),
+            &json!(of_run(&ran, run)),
         );
-        if let Err(p) = scripted.finish() {
-            problems.extend(p.into_iter().map(|p| format!("{at}: {p}")));
-        }
     }
+    // The locked section's global order: the recorded `depot_job_run` order.
+    let locked = |jobs: &[Value]| -> Vec<Value> {
+        jobs.iter()
+            .filter(|j| j["channel"] == "depot_job_run")
+            .cloned()
+            .collect()
+    };
+    compare(
+        &mut problems,
+        "depot_job_run order",
+        &json!(locked(&want)),
+        &json!(locked(&ran)),
+    );
+    // Call 2's first locked job starts only after call 1's last one has ended.
+    let timeline = timeline.lock().unwrap().clone();
+    let last_end_1 = timeline
+        .iter()
+        .rposition(|e| e.starts_with("1:depot_job_run:") && e.ends_with(":end"));
+    let first_start_2 = timeline
+        .iter()
+        .position(|e| e.starts_with("2:depot_job_run:") && e.ends_with(":start"));
+    match (last_end_1, first_start_2) {
+        (Some(end), Some(start)) if end < start => {}
+        other => problems.push(format!(
+            "call 2's first locked job did not wait for call 1's last ({other:?} in {timeline:?})"
+        )),
+    }
+
     compare(
         &mut problems,
         "index",
