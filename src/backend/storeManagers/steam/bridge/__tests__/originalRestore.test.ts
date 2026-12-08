@@ -45,9 +45,7 @@ jest.mock('backend/enginewine/twin', () => ({
 jest.mock('../../bottle', () => ({
   DEFAULT_BRIDGE_BOTTLE_NAME: 'GameLibSteamBridge'
 }))
-jest.mock('../../bridgeBottle', () => ({
-  resolveBridgeBottleName: (a: string) => `GameLibSteamBridge-${a}`
-}))
+jest.mock('../../bridgeBottle', () => ({}))
 
 const SHIM = Buffer.from('MZ....GameLibSteamBridgeShim....')
 const ORIG = Buffer.from('MZ-original-steam-api-bytes')

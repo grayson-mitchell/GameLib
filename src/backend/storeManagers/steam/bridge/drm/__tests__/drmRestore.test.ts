@@ -37,9 +37,7 @@ jest.mock('../../importScan', () => ({ scanSteamApiImports: jest.fn() }))
 jest.mock('../../../bottle', () => ({
   DEFAULT_BRIDGE_BOTTLE_NAME: 'GameLibSteamBridge'
 }))
-jest.mock('../../../bridgeBottle', () => ({
-  resolveBridgeBottleName: (a: string) => `GameLibSteamBridge-${a}`
-}))
+jest.mock('../../../bridgeBottle', () => ({}))
 
 import { removeTcpBridgeArtifacts, restoreDrmOriginals } from '../drmRestore'
 
