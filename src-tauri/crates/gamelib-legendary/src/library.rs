@@ -47,9 +47,11 @@ pub fn load_games_in_account(ctx: &LegendaryCtx) {
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .collect();
     let mut state = ctx.library();
+    let mut change = Change::default();
     for name in app_names_of(names) {
-        state.all_games.insert(name);
+        change.all_games |= state.all_games.insert(name);
     }
+    mirror::commit(ctx, &mut state, change);
 }
 
 /// The app names the file names of the metadata folder give, in the order `readdirSync` lists them (byte
@@ -109,15 +111,23 @@ pub fn recorded_mac_arch(ctx: &LegendaryCtx, app_name: &str) -> Option<Json> {
 
 /// `loadFile` into the state: the entry the metadata makes replaces (or adds) the library's. `Ok(false)` is the
 /// TS's `false` (a title it skips, or a file it could not parse and logged), and leaves the library as it was.
+///
+/// The write is recorded in `change`; the caller commits it ([`mirror::commit`]) once its own loop is done, so a
+/// sweep over a whole account is one frame, not one per title.
 fn load_file_into(
     ctx: &LegendaryCtx,
     state: &mut LibraryState,
+    change: &mut Change,
     app_name: &str,
 ) -> Result<bool, Thrown> {
     let mac_arch = recorded_mac_arch(ctx, app_name);
     match disk::metadata::load_file(ctx, &state.installed_games, mac_arch.as_ref(), app_name)? {
         Some(entry) => {
+            let same = state.library.get(app_name) == Some(&entry);
             state.library.insert(app_name.to_string(), entry);
+            if !same {
+                change.games.push(app_name.to_string());
+            }
             Ok(true)
         }
         None => Ok(false),
@@ -141,7 +151,10 @@ pub fn game_info(
     }
     // We have the game, but info wasn't loaded yet.
     if !state.library.contains_key(app_name) || force_reload {
-        load_file_into(ctx, &mut state, app_name)?;
+        let mut change = Change::default();
+        let loaded = load_file_into(ctx, &mut state, &mut change, app_name);
+        mirror::commit(ctx, &mut state, change);
+        loaded?;
     }
     Ok(state.library.get(app_name).cloned())
 }
@@ -151,17 +164,27 @@ pub fn game_info(
 /// that was never loaded is an exception in the TS (it sets a property of `undefined`) and changes nothing.
 pub fn install_state(ctx: &LegendaryCtx, app_name: &str, installed: bool) -> Result<(), Thrown> {
     let mut state = ctx.library();
+    let mut change = Change::default();
     if installed {
         // This assumes that fileName and appName are same. If that changes, this will break.
-        load_file_into(ctx, &mut state, app_name)?;
+        let loaded = load_file_into(ctx, &mut state, &mut change, app_name);
+        mirror::commit(ctx, &mut state, change);
+        loaded?;
         return Ok(());
     }
     let Some(Json::Obj(entry)) = state.library.get_mut(app_name) else {
         return Err(Thrown);
     };
+    let before = entry.clone();
     entry.insert_js("is_installed", Json::Bool(false));
     entry.insert_js("install", Json::Obj(Obj::new()));
-    state.installed_games.shift_remove(app_name);
+    if *entry != before {
+        change.games.push(app_name.to_string());
+    }
+    if state.installed_games.shift_remove(app_name).is_some() {
+        change.removed_installed.push(app_name.to_string());
+    }
+    mirror::commit(ctx, &mut state, change);
     Ok(())
 }
 
@@ -269,8 +292,15 @@ pub async fn change_install_path(
 ) -> Result<(), RunError> {
     {
         let mut state = ctx.library();
+        let mut change = Change::default();
         match state.library.get_mut(app_name) {
-            Some(entry) => set_install_path(entry, new_path),
+            Some(entry) => {
+                let before = entry.clone();
+                set_install_path(entry, new_path);
+                if *entry != before {
+                    change.games.push(app_name.to_string());
+                }
+            }
             None => ctx.log(
                 Level::Warning,
                 &format!("library game info not found in changeGameInstallPath for {app_name}"),
@@ -278,7 +308,11 @@ pub async fn change_install_path(
         }
         match state.installed_games.get_mut(app_name) {
             Some(Json::Obj(installed)) => {
+                let before = installed.clone();
                 installed.insert_js("install_path", Json::Str(new_path.to_string()));
+                if *installed != before {
+                    change.installed.push(app_name.to_string());
+                }
             }
             Some(_) => {}
             None => ctx.log(
@@ -286,6 +320,7 @@ pub async fn change_install_path(
                 &format!("installed game info not found in changeGameInstallPath for {app_name}"),
             ),
         }
+        mirror::commit(ctx, &mut state, change);
     }
 
     let command = LegendaryCommand::move_game(
@@ -682,10 +717,17 @@ fn load_all(ctx: &LegendaryCtx) -> Result<(), Thrown> {
     }
     let mut state = ctx.library();
     let names: Vec<String> = state.all_games.iter().cloned().collect();
+    let mut change = Change::default();
+    let mut result = Ok(());
     for name in names {
-        load_file_into(ctx, &mut state, &name)?;
+        if let Err(thrown) = load_file_into(ctx, &mut state, &mut change, &name) {
+            // The entries loaded before it stay, and are framed.
+            result = Err(thrown);
+            break;
+        }
     }
-    Ok(())
+    mirror::commit(ctx, &mut state, change);
+    result
 }
 
 /// `refresh()`: the game list of the account. Not signed in (no `user.json`) answers without running anything, so

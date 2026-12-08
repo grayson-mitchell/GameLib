@@ -120,6 +120,7 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
             "legendary_import",
             "legendary_launch_options",
             "legendary_library_init",
+            "legendary_library_snapshot",
             "legendary_list_updateable",
             "legendary_move_install",
             "legendary_refresh",

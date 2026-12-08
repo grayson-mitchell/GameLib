@@ -2,9 +2,6 @@
 //! `legendaryLibraryChanged` frame, the snapshot answers the whole state in `LibraryState` order, the writer queue is
 //! bounded and gives way to exit.
 
-// The tracer: the helpers the next commit's tests use are already here.
-#![allow(dead_code, unused_imports)]
-
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex};
@@ -321,4 +318,314 @@ fn the_frame_keys_the_schema_lists_are_the_installed_info_keys_of_the_crate() {
     sorted_keys.sort_unstable();
     sorted_keys.dedup();
     assert_eq!(sorted_keys.len(), 18);
+}
+
+#[test]
+fn a_context_with_no_ui_moves_rev_and_queues_nothing() {
+    let home = FakeHome::new("legendary-mirror-noui-");
+    let ctx = LegendaryCtx::new(
+        launch_ctx(home.root(), Shutdown::new(), None),
+        LegendaryPaths::derive(home.root(), &home.root().join("tools"), None),
+        Platform::Mac,
+        false,
+    );
+    std::fs::create_dir_all(&ctx.paths.config_dir).unwrap();
+    std::fs::write(&ctx.paths.installed_json, "{\"A\": {\"app_name\": \"A\"}}").unwrap();
+    library::refresh_installed(&ctx);
+    assert_eq!(mirror::snapshot(&ctx).rev, 1);
+    assert_eq!(mirror::queued(&ctx), 0);
+    assert!(mirror::wait_idle(&ctx, Duration::from_secs(1)));
+}
+
+#[test]
+fn every_writer_sends_one_frame_per_call_that_changed_state_and_none_otherwise() {
+    let rig = rig();
+    let frames = |n: usize| {
+        settle(&rig);
+        let all = rig.ui.frames();
+        assert_eq!(all.len(), n, "{all:?}");
+        all
+    };
+    write_metadata(&rig, "Alpha");
+    write_metadata(&rig, "Beta");
+    write_installed(&rig, &[("Alpha", "/Games/Alpha")]);
+
+    // load_games_in_account: the account set moved, so the frame carries it; a second call changes nothing.
+    library::load_games_in_account(&rig.ctx);
+    let all = frames(1);
+    assert_eq!(all[0]["allGames"], json!(["Alpha", "Beta"]));
+    assert_eq!(all[0]["games"], json!([]));
+    library::load_games_in_account(&rig.ctx);
+    frames(1);
+
+    // refresh_installed: one entry added; the same files again change nothing.
+    library::refresh_installed(&rig.ctx);
+    let all = frames(2);
+    assert_eq!(all[1]["installed"][0]["appName"], "Alpha");
+    assert!(all[1].get("allGames").is_none());
+    library::refresh_installed(&rig.ctx);
+    frames(2);
+
+    // game_info loads a title the first time (one frame with the whole entry) and not again.
+    let info = library::game_info(&rig.ctx, "Beta", false)
+        .unwrap()
+        .unwrap();
+    let all = frames(3);
+    assert_eq!(all[2]["games"], json!([info.to_value()]));
+    assert_eq!(all[2]["installed"], json!([]));
+    library::game_info(&rig.ctx, "Beta", false).unwrap();
+    frames(3);
+    // A forced reload of an unchanged file changes nothing either.
+    library::game_info(&rig.ctx, "Beta", true).unwrap();
+    frames(3);
+
+    // install_state(true) reloads Alpha, now with its installed record; install_state(false) clears it.
+    library::install_state(&rig.ctx, "Alpha", true).unwrap();
+    let all = frames(4);
+    assert_eq!(all[3]["games"][0]["app_name"], "Alpha");
+    assert_eq!(all[3]["games"][0]["is_installed"], true);
+    library::install_state(&rig.ctx, "Alpha", false).unwrap();
+    let all = frames(5);
+    assert_eq!(all[4]["games"][0]["is_installed"], false);
+    assert_eq!(all[4]["removedInstalled"], json!(["Alpha"]));
+    // Marking an already-uninstalled, loaded title uninstalled again changes nothing.
+    library::install_state(&rig.ctx, "Alpha", false).unwrap();
+    frames(5);
+
+    // The revs of consecutive frames are gapless.
+    let revs: Vec<u64> = rig
+        .ui
+        .frames()
+        .iter()
+        .map(|f| f["rev"].as_u64().unwrap())
+        .collect();
+    assert_eq!(revs, vec![1, 2, 3, 4, 5]);
+}
+
+#[test]
+fn a_changed_install_path_is_one_frame_and_the_same_path_is_none() {
+    let rig = rig();
+    write_metadata(&rig, "Alpha");
+    write_installed(&rig, &[("Alpha", "/Games/Alpha")]);
+    library::load_games_in_account(&rig.ctx);
+    library::refresh_installed(&rig.ctx);
+    library::game_info(&rig.ctx, "Alpha", false).unwrap();
+    settle(&rig);
+    let before = rig.ui.frames().len();
+
+    // The runner call that follows the in-memory change is scripted to nothing: its answer is not under test.
+    std::fs::write(
+        rig._home.root().join("config.json"),
+        json!({ "version": "v0", "defaultSettings": { "altLegendaryBin": "/opt/legendary/legendary" } })
+            .to_string(),
+    )
+    .unwrap();
+    let runner = ScriptedRunner::new(vec![], vec![]);
+    let ctx = rig
+        .ctx
+        .clone()
+        .with_runner(runner)
+        .with_epic_status(ScriptedEpicStatus::new(false));
+    let host = json!({ "env": {}, "path": "" });
+    let moved = |path: &str| {
+        let _ = dispatch_sync(
+            "legendary_change_install_path",
+            &[json!({ "appName": "Alpha", "newPath": path }), host.clone()],
+            &ctx,
+        );
+    };
+    moved("/Games/Moved/Alpha");
+    settle(&rig);
+    let all = rig.ui.frames();
+    assert_eq!(all.len(), before + 1, "{all:?}");
+    let frame = &all[before];
+    assert_eq!(
+        frame["installed"][0]["info"]["install_path"],
+        "/Games/Moved/Alpha"
+    );
+    assert_eq!(
+        frame["games"][0]["install"]["install_path"],
+        "/Games/Moved/Alpha"
+    );
+    moved("/Games/Moved/Alpha");
+    settle(&rig);
+    assert_eq!(rig.ui.frames().len(), before + 1);
+}
+
+#[test]
+fn the_snapshot_lists_games_and_installed_entries_in_library_state_order_at_the_current_rev() {
+    let rig = rig();
+    // Names chosen so that neither byte order nor reverse byte order is the state order.
+    for app in ["Zed", "Alpha", "Mid"] {
+        write_metadata(&rig, app);
+    }
+    write_installed(
+        &rig,
+        &[("Mid", "/G/Mid"), ("Zed", "/G/Zed"), ("Alpha", "/G/Alpha")],
+    );
+    library::load_games_in_account(&rig.ctx);
+    library::refresh_installed(&rig.ctx);
+    // Load in a third order: the library map is in load order, not account order.
+    for app in ["Mid", "Alpha", "Zed"] {
+        library::game_info(&rig.ctx, app, false).unwrap().unwrap();
+    }
+    let snap = mirror::snapshot(&rig.ctx);
+    assert_eq!(snap.rev, 5);
+    assert_eq!(snap.all_games, vec!["Alpha", "Mid", "Zed"]);
+    let titles: Vec<&str> = snap
+        .games
+        .iter()
+        .map(|g| g.get("app_name").and_then(|v| v.as_str()).unwrap())
+        .collect();
+    assert_eq!(titles, vec!["Mid", "Alpha", "Zed"]);
+    let installed: Vec<&str> = snap.installed.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(installed, vec!["Mid", "Zed", "Alpha"]);
+
+    // The state's own order is the snapshot's.
+    let state = rig.ctx.library();
+    assert_eq!(
+        state.library.keys().map(String::as_str).collect::<Vec<_>>(),
+        titles
+    );
+    assert_eq!(
+        state
+            .installed_games
+            .keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        installed
+    );
+    drop(state);
+
+    // The op answers the same thing.
+    let value = dispatch_sync("legendary_library_snapshot", &[], &rig.ctx).unwrap();
+    assert_eq!(value, snap.to_value());
+    assert_eq!(value["rev"], 5);
+
+    // A reordered installed.json cannot be said by an incremental frame: it is sent whole.
+    write_installed(
+        &rig,
+        &[("Alpha", "/G/Alpha"), ("Zed", "/G/Zed"), ("Mid", "/G/Mid")],
+    );
+    library::refresh_installed(&rig.ctx);
+    settle(&rig);
+    let frames = rig.ui.frames();
+    let last = frames.last().unwrap();
+    assert_eq!(last["full"], true);
+    assert_eq!(last["rev"], 6);
+    let order: Vec<&str> = last["installed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["appName"].as_str().unwrap())
+        .collect();
+    assert_eq!(order, vec!["Alpha", "Zed", "Mid"]);
+}
+
+#[test]
+fn queued_frames_past_the_cap_collapse_to_one_resend_full_flag_and_the_next_send_is_full() {
+    let rig = rig_with(false);
+    write_metadata(&rig, "Alpha");
+    write_installed(&rig, &[("Alpha", "/G/v0")]);
+    library::refresh_installed(&rig.ctx);
+    // The writer took the first frame and is stuck inside the UI.
+    rig.entered
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the writer never reached the UI");
+
+    // 65 more writes against the stalled UI. None of them blocks (this loop is the proof), and the queue never
+    // holds more than the cap.
+    let started = Instant::now();
+    for i in 1..=(LEGENDARY_MIRROR_QUEUE_CAP + 1) {
+        write_installed(&rig, &[("Alpha", &format!("/G/v{i}"))]);
+        library::refresh_installed(&rig.ctx);
+        assert!(mirror::queued(&rig.ctx) <= LEGENDARY_MIRROR_QUEUE_CAP);
+    }
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert_eq!(mirror::overflows(&rig.ctx), 1);
+    assert!(mirror::full_pending(&rig.ctx));
+    assert_eq!(mirror::queued(&rig.ctx), 0);
+
+    // A write while the flag is set queues nothing: the full frame will say it.
+    write_installed(&rig, &[("Alpha", "/G/last")]);
+    library::refresh_installed(&rig.ctx);
+    assert_eq!(mirror::queued(&rig.ctx), 0);
+
+    rig.ui.open();
+    settle(&rig);
+    let frames = rig.ui.frames();
+    assert_eq!(frames.len(), 2, "the stuck frame, then one full one");
+    assert_eq!(frames[0]["full"], false);
+    assert_eq!(frames[1]["full"], true);
+    assert_eq!(
+        frames[1]["rev"],
+        (LEGENDARY_MIRROR_QUEUE_CAP + 3) as u64,
+        "the full frame is the state as it was when it was built"
+    );
+    assert_eq!(
+        frames[1]["installed"][0]["info"]["install_path"], "/G/last",
+        "latest wins"
+    );
+    assert!(!mirror::full_pending(&rig.ctx));
+}
+
+#[test]
+fn the_writer_releases_its_registrant_within_the_exit_budget_when_the_token_is_cancelled() {
+    let rig = rig_with(false);
+    write_installed(&rig, &[("Alpha", "/G/v0")]);
+    library::refresh_installed(&rig.ctx);
+    rig.entered
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the writer never reached the UI");
+    // Frames behind the stuck one: the exit must drop them, not send them.
+    for i in 1..=5 {
+        write_installed(&rig, &[("Alpha", &format!("/G/v{i}"))]);
+        library::refresh_installed(&rig.ctx);
+    }
+    assert_eq!(mirror::queued(&rig.ctx), 5);
+
+    // The stalled pipe frees up a little after the exit began.
+    let ui = rig.ui.clone();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(150));
+        ui.open();
+    });
+    let budget = ExitBudget::DEFAULT;
+    let started = Instant::now();
+    let held = rig.shutdown.drain(budget.drain_budget());
+    release.join().unwrap();
+    assert!(held.is_empty(), "still held at the deadline: {held:?}");
+    assert!(started.elapsed() < budget.drain_budget());
+    // Only the frame already inside the UI was sent.
+    assert_eq!(rig.ui.frames().len(), 1);
+    // A write after the exit began queues nothing and registers nothing.
+    write_installed(&rig, &[("Alpha", "/G/after")]);
+    library::refresh_installed(&rig.ctx);
+    assert_eq!(mirror::queued(&rig.ctx), 0);
+    assert!(rig.shutdown.drain(Duration::from_millis(50)).is_empty());
+    assert_eq!(rig.ui.frames().len(), 1);
+}
+
+#[test]
+fn an_installed_entry_that_is_not_an_object_is_left_out_of_frames_and_the_snapshot() {
+    let rig = rig();
+    // `installed.json` as an array: legendary never writes it, and the reader keys it by index (a copied quirk).
+    std::fs::write(
+        &rig.ctx.paths.installed_json,
+        "[\"x\", {\"app_name\": \"B\"}]",
+    )
+    .unwrap();
+    library::refresh_installed(&rig.ctx);
+    settle(&rig);
+    let frames = rig.ui.frames();
+    assert_eq!(frames.len(), 1);
+    let names: Vec<&str> = frames[0]["installed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["appName"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, vec!["1"]);
+    assert_eq!(rig.ctx.library().installed_games.len(), 2);
+    assert_eq!(mirror::snapshot(&rig.ctx).installed.len(), 1);
 }
