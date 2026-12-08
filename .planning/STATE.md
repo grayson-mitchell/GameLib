@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 95
 current_phase_name: Steam bridge install
 status: executing
-stopped_at: Completed 95-13-PLAN.md
-last_updated: "2026-12-08T07:27:58.525Z"
+stopped_at: Completed 95-14-PLAN.md
+last_updated: "2026-12-08T07:49:11.862Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 95 execution started
-state_head: d3ac2170570bdbec127c86e255f5eeebc00c70d7
+state_head: 8bf821252c6cb835f4946da494b21d0eed5e86a2
 progress:
   total_phases: 33
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 95 (Steam bridge install) — EXECUTING
-Plan: 14 of 15
+Plan: 15 of 15
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 95 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
@@ -747,6 +747,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95 P11 | 55 min | 2 tasks | 21 files |
 | Phase 95 P12 | 85 min | 3 tasks | 15 files |
 | Phase 95 P13 | 60 min | 3 tasks | 25 files |
+| Phase 95 P14 | 100 min | 3 tasks | 24 files |
 
 ## Accumulated Context
 
@@ -1802,6 +1803,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95]: 95-12: persisted .bridge verdicts are read through Rust's strict verdict_parse in the census; a partial scan record reads as never scanned
 - [Phase 95]: 95-13: callers that never threw read the Rust shims as shim(...).then(parseX, parseX) so a rejected rustInvoke narrows to no exe or an error status; bridgeUpdateFollowUps keeps the plain form under its own try/catch
 - [Phase 95]: 95-13: the placeShimForGame FORBIDDEN pattern skips a following colon because the walk goldens and walk.rs pin the 'placeShimForGame: importer-PE scan hit...' log prefix
+- [Phase 95]: 95-14: the walk, originals and coverage oracles keep the TS run of the surviving exports' cases and pass the deleted ones to retiredCases; the manifest counts the union so no golden or floor moved
+- [Phase 95]: 95-14: the port-complete gate's Forbidden type gained an optional except file list (partitionManagedImports and readVersionsOrEmpty in meta/bridgeCensus.ts, CLI-backed locals)
 
 ### Pending Todos
 
@@ -2253,8 +2256,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T07:27:39.156Z
-Stopped at: Completed 95-13-PLAN.md
+Last session: 2026-12-08T07:48:58.816Z
+Stopped at: Completed 95-14-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
