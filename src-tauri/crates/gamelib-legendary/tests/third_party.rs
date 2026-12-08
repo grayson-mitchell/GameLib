@@ -52,3 +52,64 @@ fn removing_from_a_file_that_cannot_be_read_does_not_rewrite_it() {
     third_party::remove_installed_game(&rig.ctx, "ThirdA").unwrap();
     assert_eq!(file(&rig), None);
 }
+
+fn aside(rig: &Rig) -> Option<Vec<u8>> {
+    std::fs::read(
+        rig.ctx
+            .paths
+            .third_party_installed_json
+            .with_file_name("third-party-installed.json.corrupt"),
+    )
+    .ok()
+}
+
+#[test]
+fn adding_an_entry_the_list_already_holds_writes_nothing() {
+    let rig = rig_with(Some(TWO));
+    third_party::add_installed_game(&rig.ctx, "ThirdA", "Windows");
+    third_party::add_installed_game(&rig.ctx, "ThirdB", "Mac");
+    assert_eq!(file(&rig).as_deref(), Some(TWO));
+}
+
+#[test]
+fn adding_a_new_entry_or_the_same_app_on_another_platform_appends_it() {
+    let rig = rig_with(Some(TWO));
+    third_party::add_installed_game(&rig.ctx, "ThirdC", "Windows");
+    third_party::add_installed_game(&rig.ctx, "ThirdA", "Mac");
+    assert_eq!(
+        file(&rig).as_deref(),
+        Some(
+            &br#"[["ThirdA","Windows"],["ThirdB","Mac"],["ThirdC","Windows"],["ThirdA","Mac"]]"#[..]
+        )
+    );
+}
+
+#[test]
+fn adding_to_an_absent_list_starts_one() {
+    let rig = rig_with(None);
+    third_party::add_installed_game(&rig.ctx, "ThirdA", "Windows");
+    assert_eq!(
+        file(&rig).as_deref(),
+        Some(&br#"[["ThirdA","Windows"]]"#[..])
+    );
+    assert_eq!(aside(&rig), None);
+}
+
+#[test]
+fn adding_to_a_list_that_cannot_be_read_keeps_the_unreadable_file_aside() {
+    for bad in [&b"{not json"[..], &br#"{"ThirdA":1}"#[..]] {
+        let rig = rig_with(Some(bad));
+        third_party::add_installed_game(&rig.ctx, "ThirdNew", "Mac");
+        assert_eq!(file(&rig).as_deref(), Some(&br#"[["ThirdNew","Mac"]]"#[..]));
+        assert_eq!(aside(&rig).as_deref(), Some(bad));
+    }
+}
+
+#[test]
+fn a_second_unreadable_list_replaces_the_first_aside_file() {
+    let rig = rig_with(Some(b"first"));
+    third_party::add_installed_game(&rig.ctx, "ThirdA", "Windows");
+    std::fs::write(&rig.ctx.paths.third_party_installed_json, b"second").unwrap();
+    third_party::add_installed_game(&rig.ctx, "ThirdB", "Mac");
+    assert_eq!(aside(&rig).as_deref(), Some(&b"second"[..]));
+}

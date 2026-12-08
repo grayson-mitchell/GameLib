@@ -56,6 +56,14 @@ use serde_json::{json, Value};
 const LIBRARY_FLOOR: usize = 97;
 const SLICE: &str = "library";
 
+/// The case that added an entry the list already holds: the TS wrote it again (three entries after two adds), the Rust
+/// does not, so the file stays as the seed had it (`third-party-add-duplicates-and-overwrites-a-corrupt-list`).
+const DUPLICATE_ADD_CASE: &str = "library--thirdparty--add-twice-duplicates-the-entry";
+/// The case that added to a list that cannot be read: the new list is what the TS recorded, and the unreadable file is
+/// kept beside it instead of lost (`third-party-add-duplicates-and-overwrites-a-corrupt-list`).
+const CORRUPT_ADD_CASE: &str = "library--thirdparty--add-to-a-corrupt-file-overwrites-it";
+const ASIDE_FILE: &str = "third-party-installed.json.corrupt";
+
 /// The cases that removed an app the third-party list does not hold, or removed from a list that cannot be read: the TS
 /// rewrote the file (dropped the last entry, wrote `[]`), the Rust leaves it as the seed had it
 /// (`third-party-remove-of-an-absent-app-drops-the-last-entry`).
@@ -845,7 +853,8 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
             let got = std::fs::read_to_string(rig.ctx.paths.config_dir.join(name))
                 .map_or(Json::Null, Json::Str);
             // A fixed removal leaves the list as the seed had it (an absent file stays absent).
-            let want = if UNCHANGED_LIST_CASES.contains(&id) && name == "third-party-installed.json"
+            let want = if (UNCHANGED_LIST_CASES.contains(&id) || id == DUPLICATE_ADD_CASE)
+                && name == "third-party-installed.json"
             {
                 seeded_files.get(name).map_or(Json::Null, |bytes| {
                     Json::Str(String::from_utf8_lossy(bytes).into_owned())
@@ -862,6 +871,18 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         let mut seeded = seeded_files.clone();
         others.remove("third-party-installed.json");
         seeded.remove("third-party-installed.json");
+        // An add to a list that cannot be read keeps the unreadable file beside the new list, as the seed had it.
+        if id == CORRUPT_ADD_CASE {
+            check(
+                others.remove(ASIDE_FILE)
+                    == seeded_files.get("third-party-installed.json").cloned(),
+                || format!("{ASIDE_FILE} is not the unreadable list the seed had"),
+            )?;
+        } else {
+            check(!others.contains_key(ASIDE_FILE), || {
+                format!("{ASIDE_FILE} appeared in a case that reads its list")
+            })?;
+        }
         check(others == seeded, || {
             "a file other than third-party-installed.json changed".to_string()
         })?;
@@ -1679,6 +1700,32 @@ fn a_planted_mismatch_in_the_other_facets_fails_the_replay() {
     }
 }
 
+/// `third-party-add-duplicates-and-overwrites-a-corrupt-list` is a real difference only while the TS golden recorded a
+/// duplicate entry, and the unreadable list is kept beside the new one.
+#[test]
+fn the_add_cases_differ_from_what_the_ts_recorded() {
+    let duplicate = golden_of(DUPLICATE_ADD_CASE);
+    let recorded_list = |golden: &Json| {
+        golden
+            .get("files")
+            .and_then(|files| files.get("third-party-installed.json"))
+            .and_then(Json::as_str)
+            .unwrap()
+            .to_string()
+    };
+    let recorded = recorded_list(&duplicate);
+    assert_eq!(
+        recorded.matches("ThirdA").count(),
+        3,
+        "the TS recorded the entry three times"
+    );
+    replay_case(DUPLICATE_ADD_CASE, &duplicate).unwrap_or_else(|e| panic!("{e}"));
+    // The unreadable list is moved aside, not lost: a replay that expected no aside file would fail.
+    let corrupt = golden_of(CORRUPT_ADD_CASE);
+    replay_case(CORRUPT_ADD_CASE, &corrupt).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(recorded_list(&corrupt), r#"[["ThirdNew","Mac"]]"#);
+}
+
 /// `third-party-remove-of-an-absent-app-drops-the-last-entry` is a real difference only while the TS golden holds
 /// bytes other than the seed's: each case recorded the file rewritten, and the replay expects it untouched.
 #[test]
@@ -1720,22 +1767,31 @@ fn deltas_names_exactly_the_known_differences() {
         keys,
         [
             "legendary-log-fixed-text",
+            "third-party-add-duplicates-and-overwrites-a-corrupt-list",
             "third-party-remove-of-an-absent-app-drops-the-last-entry",
             "watcher-absent-at-boot",
             "watcher-keeps-installed-on-corrupt"
         ]
     );
-    let removal = deltas.get(keys[1]).and_then(Json::as_str).unwrap();
+    let adding = deltas.get(keys[1]).and_then(Json::as_str).unwrap();
+    for case in [DUPLICATE_ADD_CASE, CORRUPT_ADD_CASE] {
+        assert!(adding.contains(case), "the delta does not name {case}");
+    }
+    assert!(
+        adding.contains(ASIDE_FILE),
+        "the delta does not name the aside file"
+    );
+    let removal = deltas.get(keys[2]).and_then(Json::as_str).unwrap();
     for case in UNCHANGED_LIST_CASES {
         let name = case.strip_prefix("library--thirdparty--").unwrap();
         assert!(removal.contains(name), "the delta does not name {name}");
     }
-    let watcher = deltas.get(keys[2]).and_then(Json::as_str).unwrap();
+    let watcher = deltas.get(keys[3]).and_then(Json::as_str).unwrap();
     assert!(
         watcher.contains("tests/watcher.rs"),
         "the watcher delta names the test that pins it"
     );
-    let corrupt = deltas.get(keys[3]).and_then(Json::as_str).unwrap();
+    let corrupt = deltas.get(keys[4]).and_then(Json::as_str).unwrap();
     assert!(
         corrupt.contains("tests/watcher.rs"),
         "the corrupt-file delta names the test that pins it"

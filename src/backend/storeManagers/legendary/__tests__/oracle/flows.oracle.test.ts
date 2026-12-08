@@ -1229,6 +1229,19 @@ const DELTAS: Record<string, string> = {
     'the TS schema: an app name or `arg` that legendary would read as an option, a path that is not absolute, a text ' +
     "over 4096 characters or with a NUL, and an `arg` that would replace the command's own `subcommand` or `appName` " +
     'key (the TS built a command legendary was never given).',
+  'third-party-add-duplicates-and-overwrites-a-corrupt-list':
+    'The TS `addInstalledGame` read the list (starting an empty one when the file was absent or could not be ' +
+    'parsed, and logging the warning), pushed `[appName, platform]` and wrote it, so adding an entry the list ' +
+    'already held recorded it again, and an add to a list that could not be read overwrote everything it held ' +
+    'with a list of one. The Rust `third_party::add_installed_game` adds an entry only when that exact ' +
+    '`[appName, platform]` is not listed (nothing is written otherwise: the file stays as it was), and moves ' +
+    'a list that cannot be read aside to `third-party-installed.json.corrupt` (replacing an earlier one) ' +
+    'before it starts the new list, logging the same warning; when the move fails it logs an error and writes ' +
+    'nothing. `library--thirdparty--add-twice-duplicates-the-entry` therefore replays with the file expected ' +
+    'as the seed had it, and `library--thirdparty--add-to-a-corrupt-file-overwrites-it` with the list of one ' +
+    'the TS recorded plus `third-party-installed.json.corrupt` holding the unreadable bytes the seed had; ' +
+    'everything else in each case is compared as recorded. Todo: ' +
+    'legendary-third-party-add-duplicates-and-overwrites-a-corrupt-list (91.1-18).',
   'third-party-remove-of-an-absent-app-drops-the-last-entry':
     'The TS `removeInstalledGame` looked the app up with `findIndex` and spliced at the result, so an app ' +
     'that was not in `third-party-installed.json` (index -1) removed the LAST entry instead, and a file that ' +

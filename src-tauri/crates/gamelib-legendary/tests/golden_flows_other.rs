@@ -1855,6 +1855,7 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
             "legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error",
             "legendary-sync-saves-arg-can-name-any-legendary-flag",
             "legendary-thrown-validation-is-bad-args",
+            "third-party-add-duplicates-and-overwrites-a-corrupt-list",
             "third-party-remove-of-an-absent-app-drops-the-last-entry",
             "uninstall-post-steps-run-in-ts"
         ]

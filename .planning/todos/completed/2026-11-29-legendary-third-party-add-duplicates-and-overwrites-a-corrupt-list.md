@@ -10,6 +10,8 @@ files:
 severity: minor
 platform: any
 ready: code
+status: "RESOLVED 2026-12-09 by 91.1-18: `third_party::add_installed_game` skips an exact [appName, platform] entry already listed, and moves a list that cannot be read aside to `third-party-installed.json.corrupt` before it starts a new one. Named delta: `third-party-add-duplicates-and-overwrites-a-corrupt-list` in golden/flows/deltas.json and golden/library/deltas.json."
+resolves_phase: "91.1"
 ---
 
 ## Problem

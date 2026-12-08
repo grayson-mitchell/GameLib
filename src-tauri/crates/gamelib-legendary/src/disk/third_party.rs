@@ -5,16 +5,20 @@
 //! This is the one file this crate writes under legendary's config directory: `installed.json` and every other
 //! file there belong to the binary (the `legendary-installed-json` ownership row).
 //!
-//! Quirks copied as recorded (D-15, filed as todos; case ids of golden/library in brackets):
-//! - removing an app that is not in the list removes the LAST entry, because `findIndex` answers -1 and
-//!   `splice(-1, 1)` drops the final element (`library--thirdparty--remove-an-absent-app-drops-the-last-entry`);
-//! - adding an app twice records it twice, there is no de-duplication
-//!   (`library--thirdparty--add-twice-duplicates-the-entry`);
-//! - an add to a file that cannot be read starts a list of one entry and overwrites the rest, and a removal
-//!   from one writes `[]` (`...add-to-a-corrupt-file-overwrites-it`, `...remove-from-a-corrupt-file-empties-it`,
-//!   `...remove-from-an-absent-file-writes-an-empty-list`);
-//! - the write is not atomic: `writeFile` truncates and then writes, so a crash between the two leaves an
-//!   empty file, which the next read logs as corrupt.
+//! Quirks the TS had and this port fixed (91.1-18, each a named delta in `golden/*/deltas.json` and a closed todo;
+//! case ids of golden/library in brackets):
+//! - removing an app that is not in the list removed the LAST entry, because `findIndex` answers -1 and
+//!   `splice(-1, 1)` drops the final element; now the list is left alone
+//!   (`library--thirdparty--remove-an-absent-app-drops-the-last-entry`, `third-party-remove-of-an-absent-app-drops-the-last-entry`);
+//! - a removal from a file that cannot be read wrote `[]`; now the file is not rewritten
+//!   (`...remove-from-a-corrupt-file-empties-it`, `...remove-from-an-absent-file-writes-an-empty-list`);
+//! - adding an app twice recorded it twice; now an entry already listed is not added again
+//!   (`library--thirdparty--add-twice-duplicates-the-entry`, `third-party-add-duplicates-and-overwrites-a-corrupt-list`);
+//! - an add to a file that could not be read started a list of one entry and overwrote the rest; now the unreadable
+//!   file is moved aside to `third-party-installed.json.corrupt` first (`...add-to-a-corrupt-file-overwrites-it`).
+//!
+//! Still as recorded (D-15): the write is not atomic, `writeFile` truncates and then writes, so a crash between the
+//! two leaves an empty file, which the next read logs as corrupt (`third-party-write-is-not-atomic`).
 //!
 //! A log line where the TS ended it with the JavaScript error object keeps its prefix (with or without the
 //! colon, as each TS call spells it) and ends with a fixed failure category (Prohibition 1,
@@ -110,21 +114,50 @@ fn write_list(ctx: &LegendaryCtx, list: Vec<Json>, colon: &str) {
     }
 }
 
-/// `addInstalledGame(paths, appName, platform)`: appends `[appName, platform]` to the recorded list (starting a
-/// new list when the file is absent or cannot be read) and writes it.
+/// The file a list that cannot be read is moved to, beside the list, before an add starts a new one.
+const ASIDE_NAME: &str = "third-party-installed.json.corrupt";
+
+/// Whether `entry` is exactly `[appName, platform]`.
+fn is_pair(entry: &Json, app_name: &str, platform: &str) -> bool {
+    matches!(
+        entry,
+        Json::Arr(items)
+            if matches!(items.first(), Some(Json::Str(name)) if name == app_name)
+                && matches!(items.get(1), Some(Json::Str(p)) if p == platform)
+    )
+}
+
+/// `addInstalledGame(paths, appName, platform)`: appends `[appName, platform]` to the recorded list and writes it,
+/// unless that exact entry is already listed (nothing is written then). A list that cannot be read is not
+/// overwritten: the file is moved aside to `third-party-installed.json.corrupt` (an earlier one is replaced), the
+/// warning is logged as recorded and a new list of one entry is started; when the file cannot be moved, nothing is
+/// written.
 pub fn add_installed_game(ctx: &LegendaryCtx, app_name: &str, platform: &str) {
     let mut list = Vec::new();
-    if ctx.paths.third_party_installed_json.exists() {
+    let path = &ctx.paths.third_party_installed_json;
+    if path.exists() {
         match read_list(&ctx.paths) {
             Ok(items) => list = items,
-            Err(failure) => ctx.log(
-                Level::Warning,
-                &format!(
-                    "Failed to read third-party-installed.json {}",
-                    failure.as_str()
-                ),
-            ),
+            Err(failure) => {
+                ctx.log(
+                    Level::Warning,
+                    &format!(
+                        "Failed to read third-party-installed.json {}",
+                        failure.as_str()
+                    ),
+                );
+                if std::fs::rename(path, path.with_file_name(ASIDE_NAME)).is_err() {
+                    ctx.log(
+                        Level::Error,
+                        "Failed to move the unreadable third-party-installed.json aside, so it was not changed",
+                    );
+                    return;
+                }
+            }
         }
+    }
+    if list.iter().any(|entry| is_pair(entry, app_name, platform)) {
+        return;
     }
     list.push(Json::Arr(vec![
         Json::Str(app_name.to_string()),
