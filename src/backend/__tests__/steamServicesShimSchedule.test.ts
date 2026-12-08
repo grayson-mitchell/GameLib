@@ -641,7 +641,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steamsvcSessionAcquireOpen',
     file: `${SESSION_DIR}/steamsvcShims.ts`,
     channel: 'RUST_STEAMSVC_SESSION_ACQUIRE_OPEN',
-    why: 'a lease on an already-open session, never opening one. Callers are launchTarget.ts, installLocation.ts, optInDlc.ts, depot/sharedRedist.ts (90.1, 90.2) and the bridge DRM files and originalRestore.ts through the steamUser option (95 to 97); the bridge is last',
+    why: "a lease on an already-open session, never opening one. Its only TS caller is the SteamSessionShim's acquireOpenAuthenticated, which no file calls since launchTarget.ts's resolver went to Rust (95-13); it goes with the session shim (97)",
     usedBy: [`${SESSION_DIR}/sessionShim.ts`],
     deletedBy: 97
   },
@@ -726,7 +726,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'refreshThroughRust',
     file: `${SESSION_DIR}/refreshShim.ts`,
-    why: 'the cross-store refreshLibrary fan-out is TS until the shell cutover (98); P-02. SteamLibraryManager.refresh() is the one caller: the roots and in-flight set only TS can compute, one steamsvc_refresh call, then the bridge launch-target backfill over an open-session lease',
+    why: 'the cross-store refreshLibrary fan-out is TS until the shell cutover (98); P-02. SteamLibraryManager.refresh() is the one caller: the roots and in-flight set only TS can compute, one steamsvc_refresh call (the Rust Refresh runs the bridge launch-target backfill itself, 95-11)',
     usedBy: [`${STEAM_DIR}/library/index.ts`],
     deletedBy: 98
   },
@@ -735,11 +735,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'acquireOpenAuthenticated',
     file: `${SESSION_DIR}/sessionShim.ts`,
     member: true,
-    why: 'one steamsvc_session_acquire_open; the launch-path and DLC files reuse an install session and never open one. The bridge DRM files and originalRestore.ts reach it through DownloadSteamDepotsOpts[steamUser] (95 to 97), which is last',
-    usedBy: [
-      // 90.1-26 (2026-12-04): depot/sharedRedist.ts, installLocation.ts and optInDlc.ts are deleted.
-      `${STEAM_DIR}/bridge/launchTarget.ts`
-    ],
+    why: 'one steamsvc_session_acquire_open on the SteamSessionShim; the bridge launch-exe resolver (launchTarget.ts) was its last caller and it left for Rust in 95-13, so no TS file calls it and it goes with the shim at 97',
+    usedBy: [],
+    // 90.1-26 (2026-12-04): depot/sharedRedist.ts, installLocation.ts and optInDlc.ts are deleted.
+    lastCallerDeletedIn: '95-13',
     deletedBy: 97
   },
   // 90.1-26 (2026-12-04): the getPersistedSteamId64 member is deleted with its last callers (depot/plan.ts and
@@ -795,12 +794,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'isPublicOnlyEntry',
     file: `${SESSION_DIR}/anonPics.ts`,
-    why: 'a PICS entry carrying only public data; moved here from anonymousClient.ts, deleted in 90-17 (its callers import it from anonPics.ts). The bridge launch target is the last reader (97)',
+    why: 'a PICS entry carrying only public data; moved here from anonymousClient.ts, deleted in 90-17 (its callers import it from anonPics.ts). The bridge direct-launch PICS read is the last reader (97)',
     usedBy: [
-      `${STEAM_DIR}/bridge/launchTarget.ts`,
       // 90.2-25: the PICS launch-entry read moved out of directLaunch/directLaunchProbes.ts.
       `${STEAM_DIR}/bridge/directLaunchBridge.ts`
-      // 90.1-26 (2026-12-04): installLocation.ts and optInDlc.ts are deleted.
+      // 90.1-26 (2026-12-04): installLocation.ts and optInDlc.ts are deleted. 95-13: launchTarget.ts's resolver went to Rust.
     ],
     deletedBy: 97
   },
@@ -937,23 +935,40 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'the one helper over a store with or without readToken; the keyring slot store tests drive it, and it goes with the Humble stores (94)',
     deletedBy: 94
   },
-  // 95-01: the bridge install tracer. The shim has no TS caller yet (95-13 wires bridge/launchTarget.ts's stored arm and
-  // 95-09 the PICS arms in Rust); its last caller is bridge/directLaunchBridge.ts, which the 97 port removes.
+  // 95-01: the bridge install tracer. 95-13 wired the five launch-exe callers (gameBridgeLaunch.ts 96,
+  // bridge/directLaunchBridge.ts 97, gameInstallBridge.ts 95.2, uninstallBridge.ts and bridge/bridgeUpdateFollowUps.ts
+  // 95.3); the last of them is bridge/directLaunchBridge.ts, which the 97 port removes.
   {
     shape: 'shim',
     name: 'steambridgeResolveLaunchExe',
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE',
-    why: "a bridge title's launch executable from the stored .bridge.launchTarget (the stored arm of resolveBridgeLaunchExe); bridge/directLaunchBridge.ts is its last caller until 97",
+    why: "a bridge title's Windows launch executable, resolved in Rust (the offline stored target, anonymous PICS, an open session, then the stored target); bridge/directLaunchBridge.ts is its last caller until 97",
     deletedBy: 97
   },
   {
     shape: 'survivor',
     name: 'parseResolveLaunchExeReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_resolve_launch_exe to the executable path, or undefined (no exe) on { exe: null } or any other shape; the bridge launch branch reads it until 97',
-    wiredIn: '95-13',
+    why: 'narrows steambridge_resolve_launch_exe to the executable path, or undefined (no exe) on { exe: null } or any other shape; the bridge launch, install, uninstall and update callers read it until 97',
+    usedBy: [
+      `${STEAM_DIR}/bridge/bridgeUpdateFollowUps.ts`,
+      `${STEAM_DIR}/bridge/directLaunchBridge.ts`,
+      `${STEAM_DIR}/gameBridgeLaunch.ts`,
+      `${STEAM_DIR}/gameInstallBridge.ts`,
+      `${STEAM_DIR}/uninstallBridge.ts`
+    ],
     deletedBy: 97
+  },
+  // 95-13 (SC4): the launch-exe resolver left launchTarget.ts for Rust. The working-dir read below is all that file
+  // holds, and its one caller is the bridge Wine launch that 96 moves into Rust.
+  {
+    shape: 'survivor',
+    name: 'resolveBridgeLaunchWorkingDir',
+    file: `${STEAM_DIR}/bridge/launchTarget.ts`,
+    why: "the directory a bridge game's process starts in, read from the stored .bridge.launchTarget the Rust resolver recorded; gameBridgeWineLaunch.ts passes it to the Wine launch until 96 ports that branch",
+    usedBy: [`${STEAM_DIR}/gameBridgeWineLaunch.ts`],
+    deletedBy: 96
   },
   // 95-10: shim placement. The last caller, gameBridgeLaunch.ts (the bridge launch re-places the shim), is 96's, which
   // moves the launch into Rust where the placement is an in-process call.

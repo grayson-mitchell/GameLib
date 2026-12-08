@@ -24,7 +24,8 @@ import {
   resolveBridgeMode,
   drmStepError
 } from './bridge/drm/steamclientLayerMode'
-import { resolveBridgeLaunchExe } from './bridge/launchTarget'
+import { steambridgeResolveLaunchExe } from './session/bridgeShims'
+import { parseResolveLaunchExeReply } from './session/bridgeReplies'
 import { ensureBridgeHelperReady } from './bridge/helperProcess'
 import {
   createOtherSessionGuard,
@@ -110,13 +111,11 @@ export async function launchBridgeGameBody(
     `launch ${steamGame.appId}`,
     steamGame.deps.onlineMonitor
   )
-  const exePath = await resolveBridgeLaunchExe(
-    steamGame.deps,
-    steamGame.appId,
-    {
-      offline: connectivity.offline
-    }
-  )
+  // A rejection narrows like any other bad reply (no exe), so the resolve never throws into the launch.
+  const exePath = await steambridgeResolveLaunchExe(steamGame.deps, {
+    appId: steamGame.appId,
+    offline: connectivity.offline
+  }).then(parseResolveLaunchExeReply, parseResolveLaunchExeReply)
   if (!exePath) {
     logWarning(
       `SteamGame: could not resolve a Windows launch executable for appId ${steamGame.appId} — not launching a bare/undefined path`,

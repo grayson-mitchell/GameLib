@@ -21,6 +21,7 @@ import { basename, join } from 'node:path'
 import type { RequestRustInvoke } from 'backend/host'
 import {
   RUST_ENGINE_CX_RESOLVE_BIN_DIR,
+  RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_SAFETY_CHECK_REMOVAL,
   RUST_SAFETY_REMOVE_TREE
 } from 'common/types/sidecarTransport'
@@ -41,7 +42,6 @@ import type { RemovalRefusalPayload } from 'common/types/removalRefusal'
 import type { SafetyRequest } from 'common/types/safety'
 import { createTestEngineTransport } from 'backend/testUtils/testEngineTransport'
 import { getBottleDir } from 'backend/enginewine/twin'
-import { setBridgeLaunchTarget } from '../bridge/bridgeVerdict'
 import { DEFAULT_BRIDGE_BOTTLE_NAME, getBottleSteamappsDir } from '../bottle'
 import { uninstallBridgeGame } from '../uninstallBridge'
 import { removePerGameBridgeBottle } from '../bridgeBottleLifecycle'
@@ -74,6 +74,8 @@ interface Harness {
   spawned: { bin: string; args: string[] }[]
   /** Safety calls and spawns in the order they happened, so a test can pin check-before-spawn. */
   events: string[]
+  /** What Rust's launch-exe resolve answers (95-13: the resolver left TS), as `{ exe }`; null until a test seeds an install. */
+  launchExe: { value: string | null }
   /** The tmp bottle dir for a bottle name (what getBottleDir resolves). */
   bottleDir: (name: string) => string
   steamapps: (name: string) => string
@@ -105,7 +107,11 @@ function makeHarness(
           )(channel, args)) as RequestRustInvoke
   })
   const events: string[] = []
+  const launchExe: Harness['launchExe'] = { value: null }
   const requestRustInvoke: RequestRustInvoke = async (channel, args) => {
+    if (channel === RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE) {
+      return { exe: launchExe.value }
+    }
     const isSafety =
       channel === RUST_SAFETY_CHECK_REMOVAL ||
       channel === RUST_SAFETY_REMOVE_TREE
@@ -197,6 +203,7 @@ function makeHarness(
     safetyCalls: safety.calls,
     spawned,
     events,
+    launchExe,
     bottleDir: (name) => getBottleDir(paths, name),
     steamapps: (name) => getBottleSteamappsDir(paths, name)
   }
@@ -252,10 +259,8 @@ describe('bridge shared-bottle uninstall (D-10, D-12, D-13, D-16)', () => {
     )
     mkdirSync(installDir, { recursive: true })
     writeFileSync(join(installDir, 'Avernum4.exe'), 'binary-stub')
-    setBridgeLaunchTarget(h.deps, APP_ID, {
-      executable: 'Avernum4.exe',
-      installdir: TITLE
-    })
+    // The stored launch target Rust resolves to: the exe inside the install root.
+    h.launchExe.value = join(installDir, 'Avernum4.exe')
   }
 
   it('removes the install root and the manifest when the guard says yes, and completes through the poll', async () => {

@@ -14,7 +14,8 @@
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { SteamGameHandle } from '../router/steamGameHandle'
 import { placeShimForGame } from './shimGenerate'
-import { resolveBridgeLaunchExe } from './launchTarget'
+import { steambridgeResolveLaunchExe } from '../session/bridgeShims'
+import { parseResolveLaunchExeReply } from '../session/bridgeReplies'
 import { writeBridgeScanVerdict } from './bridgeVerdict'
 import {
   persistBridgeDrmSignal,
@@ -79,7 +80,12 @@ export async function runBridgeUpdateFollowUps(
 
   try {
     report.exePath =
-      (await resolveBridgeLaunchExe(steamGame.deps, appId)) ?? null
+      parseResolveLaunchExeReply(
+        await steambridgeResolveLaunchExe(steamGame.deps, {
+          appId,
+          offline: false
+        })
+      ) ?? null
   } catch (error) {
     fail('resolve-launch-exe', error)
   }

@@ -19,7 +19,7 @@ import {
 } from '../bridgeUpdateFollowUps'
 import { backupOriginalBeforeOverwrite } from '../shimOriginals'
 import { placeShimForGame } from '../shimGenerate'
-import { resolveBridgeLaunchExe } from '../launchTarget'
+import { steambridgeResolveLaunchExe } from '../../session/bridgeShims'
 import { prefetchBridgeDrmDownloads } from '../drm/drmModeLaunch'
 import { resolveInstallEngineSettings } from '../../gameInstallBridge'
 import { removePerGameBridgeBottle } from '../../bridgeBottleLifecycle'
@@ -32,7 +32,9 @@ jest.mock('backend/logger', () => ({
   LogPrefix: { Steam: 'Steam' }
 }))
 jest.mock('../shimGenerate', () => ({ placeShimForGame: jest.fn() }))
-jest.mock('../launchTarget', () => ({ resolveBridgeLaunchExe: jest.fn() }))
+jest.mock('../../session/bridgeShims', () => ({
+  steambridgeResolveLaunchExe: jest.fn()
+}))
 jest.mock('../bridgeVerdict', () => ({
   writeBridgeScanVerdict: jest.fn(),
   setBridgeSteamApiPrescreen: jest.fn()
@@ -102,7 +104,7 @@ describe('runBridgeUpdateFollowUps', () => {
     dll = join(root, 'game', 'steam_api64.dll')
     exe = join(root, 'game', 'game.exe')
     writeFileSync(exe, 'exe')
-    ;(resolveBridgeLaunchExe as jest.Mock).mockResolvedValue(exe)
+    ;(steambridgeResolveLaunchExe as jest.Mock).mockResolvedValue({ exe })
     ;(placeShimForGame as jest.Mock).mockImplementation(() => {
       const r = backupOriginalBeforeOverwrite(root, dll, '123')
       if (!r.ok) return Promise.resolve({ status: 'error', error: r.error })
@@ -175,7 +177,7 @@ describe('runBridgeUpdateFollowUps', () => {
   })
 
   it('records an error and skips the shim when no launch exe resolves', async () => {
-    ;(resolveBridgeLaunchExe as jest.Mock).mockResolvedValue(null)
+    ;(steambridgeResolveLaunchExe as jest.Mock).mockResolvedValue({ exe: null })
     const report = await runBridgeUpdateFollowUps(makeGame(), {
       changedPaths: [],
       fullReconcile: false,

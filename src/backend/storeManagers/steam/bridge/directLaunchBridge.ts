@@ -19,7 +19,8 @@ import {
   STEAM_PICS_TIMEOUT_MS,
   withTimeout
 } from '../withTimeout'
-import { resolveBridgeLaunchExe } from './launchTarget'
+import { steambridgeResolveLaunchExe } from '../session/bridgeShims'
+import { parseResolveLaunchExeReply } from '../session/bridgeReplies'
 import { scanSteamApiImports } from './importScan'
 import { detectLaunchDrmWrapper } from './drm/drmScanExe'
 import { detectExeSteamDrm } from './shimDrmWrapper'
@@ -127,9 +128,10 @@ function buildDirectLaunchBridgeProbes(
     getBridgeBottleSettings(deps, appId).wineCrossoverBottle
   let bridgeExe: Promise<string | undefined> | undefined
   const resolveExe = () =>
-    (bridgeExe ??= resolveBridgeLaunchExe(deps, appId, {
+    (bridgeExe ??= steambridgeResolveLaunchExe(deps, {
+      appId,
       offline: isSteamGameOffline(steamGame)
-    }))
+    }).then(parseResolveLaunchExeReply, parseResolveLaunchExeReply))
   return {
     knownFixCeg: () => knownFixSaysCeg(deps, appId),
     readLaunchEntry: (os) => readPicsLaunchEntry(steamGame, os),

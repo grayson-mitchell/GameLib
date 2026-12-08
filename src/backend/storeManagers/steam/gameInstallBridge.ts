@@ -26,7 +26,8 @@ import { buildFallbackGameSettings } from 'backend/enginewine/twin'
 import type { EnginePin, NonCrossoverEngine } from 'common/types/engine'
 import { ensurePinnedEngineThroughRust } from './engine/pinnedEngine'
 import { placeShimForGame } from './bridge/shimGenerate'
-import { resolveBridgeLaunchExe } from './bridge/launchTarget'
+import { steambridgeResolveLaunchExe } from './session/bridgeShims'
+import { parseResolveLaunchExeReply } from './session/bridgeReplies'
 import {
   writeBridgeScanVerdict,
   setBridgeSteamApiPrescreen,
@@ -530,9 +531,13 @@ async function installBridgeGameLeased(
   }
 
   // R3: place the shim automatically — no manual copy step. Resolves the
-  // real installed exe path via resolveBridgeLaunchExe (finding #2)
-  // rather than guessing/joining an unverified name.
-  const exePath = await resolveBridgeLaunchExe(steamGame.deps, steamGame.appId)
+  // real installed exe path via the Rust launch-exe resolver (finding #2)
+  // rather than guessing/joining an unverified name. A rejection narrows to
+  // no exe, so the resolve never throws into the install.
+  const exePath = await steambridgeResolveLaunchExe(steamGame.deps, {
+    appId: steamGame.appId,
+    offline: false
+  }).then(parseResolveLaunchExeReply, parseResolveLaunchExeReply)
   if (!exePath) {
     logWarning(
       `SteamGame: installBridgeGame could not resolve a Windows launch executable for appId ${steamGame.appId} — shim not placed`,

@@ -17,7 +17,8 @@ import { removePerGameBridgeBottle } from './bridgeBottleLifecycle'
 import { guardedRemoveTree } from 'backend/safety/rustSafety'
 import { refuseWithRemovalNotice, steamSafetyRequest } from './safeSteamRemove'
 import { getBridgeBottleSettings, bridgeBottleNameFor } from './bridgeBottle'
-import { resolveBridgeLaunchExe } from './bridge/launchTarget'
+import { steambridgeResolveLaunchExe } from './session/bridgeShims'
+import { parseResolveLaunchExeReply } from './session/bridgeReplies'
 import type { SteamGameHandle } from './router/steamGameHandle'
 import {
   markBridgeGameUninstalled,
@@ -79,10 +80,14 @@ export async function uninstallBridgeGame(
     return { stdout: '', stderr: '' }
   }
 
-  const exePath = await resolveBridgeLaunchExe(steamGame.deps, steamGame.appId)
+  // A rejection narrows to no exe, the branch below that leaves the manifest alone.
+  const exePath = await steambridgeResolveLaunchExe(steamGame.deps, {
+    appId: steamGame.appId,
+    offline: false
+  }).then(parseResolveLaunchExeReply, parseResolveLaunchExeReply)
   if (!exePath) {
     // 261017-bqw: this branch deliberately does NOT touch the manifest.
-    // resolveBridgeLaunchExe returns undefined on no CM client, a PICS
+    // The launch-exe resolve answers no exe on no CM client, a PICS
     // failure or no Windows launch entry — in all three, the game's
     // files are usually still on disk. Deleting only the manifest here
     // would orphan an install GameLib could no longer see. A surviving
