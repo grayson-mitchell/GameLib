@@ -131,7 +131,6 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/bridge/drm/drmModeLaunch.ts',
   'src/backend/storeManagers/steam/bridge/drm/stageDrmBottle.ts',
   'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
-  'src/backend/storeManagers/steam/bridge/sharedRedistInstall.ts',
   'src/backend/storeManagers/steam/bridgeBottle.ts',
   'src/backend/storeManagers/steam/bridgeBottleLifecycle.ts',
   'src/backend/storeManagers/steam/bridgeKnownFixes.ts',
@@ -200,8 +199,8 @@ const KNOWN_FIX_SHIM_IMPORTERS: readonly string[] = [
  * Every non-test importer of `launchrust/knownFixTwins.ts` (the check is per file, so every row of that file lists them
  * all): storeManagerCommon's `withKnownFixEnv` (88-13; the launcher's own reads left with its builders in 88.1-17), and the Steam bridge's known-fix application (the profile and launch-override reads, the
  * env lookup) and the steamclient layer install (the overlay archive reader) (88-14), and the Steam library's
- * synchronous readers (the DRM and macArch known-fix hints, the overlay launch gate, the shared-redist install)
- * (88-15), and the two build scripts that write and verify overlay archives (`readOverlayTarGz`, `buildOverlayTarGz`),
+ * synchronous readers (the DRM and macArch known-fix hints, the overlay launch gate; the shared-redist install read
+ * them too until 95.1-18 deleted its TS runner) (88-15), and the two build scripts that write and verify overlay archives (`readOverlayTarGz`, `buildOverlayTarGz`),
  * which imported the deleted TS `knownFixOverlayArchive` module until 88-16.
  */
 const KNOWN_FIX_TWIN_IMPORTERS: readonly string[] = [
@@ -209,7 +208,6 @@ const KNOWN_FIX_TWIN_IMPORTERS: readonly string[] = [
   'meta/buildSteamClientLayerArchive.ts',
   'src/backend/storeManagers/steam/bridge/drm/steamclientLayerInstall.ts',
   'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
-  'src/backend/storeManagers/steam/bridge/sharedRedistInstall.ts',
   'src/backend/storeManagers/steam/bridgeKnownFixes.ts',
   'src/backend/storeManagers/steam/drmKnownFix.ts',
   'src/backend/storeManagers/steam/macArchKnownFix.ts',

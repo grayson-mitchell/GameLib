@@ -46,7 +46,10 @@ const DELETED_MODULES: readonly string[] = [
   // are Rust's (`gamelib-scan` readers, `gamelib-steambridge` coverage and originals).
   `${STEAM}/bridge/importParse.ts`,
   `${STEAM}/bridge/interfaceVersions.ts`,
-  `${STEAM}/bridge/managedImports.ts`
+  `${STEAM}/bridge/managedImports.ts`,
+  // 95.1-18 (SC4): the shared-redist runner is Rust's `steambridge_redist_install` op; every caller reaches it through the
+  // `installBridgeSharedRedists` adapter (95.1-17), and the TS runner and its session shim are gone.
+  `${STEAM}/bridge/sharedRedistInstall.ts`
 ]
 
 /** The unit tests that went with a deleted module: its behaviour lives in the goldens Rust replays. */
@@ -57,7 +60,9 @@ const DELETED_TESTS: readonly string[] = [
   // 95-15: the tests of the three modules above, and the objdump text fixture only they and the parser cases used.
   `${STEAM}/bridge/__tests__/interfaceVersions.test.ts`,
   `${STEAM}/bridge/__tests__/managedImports.test.ts`,
-  `${STEAM}/bridge/__tests__/fixtures/objdumpImports.ts`
+  `${STEAM}/bridge/__tests__/fixtures/objdumpImports.ts`,
+  // 95.1-18: the runner's unit test; its cases live in the `redist_run` goldens Rust replays.
+  `${STEAM}/bridge/__tests__/sharedRedistInstall.test.ts`
 ]
 
 /**
@@ -74,7 +79,14 @@ const DELETED_ORACLE_RUNNERS: readonly string[] = [
   // 95.1-15: the TS removal body `steamBridgeBottleRemove.oracle.test.ts` drove is gone (`removePerGameBridgeBottle` is
   // an adapter over `engine_bottle_remove_bridge`); its `bottle_remove` goldens stay counted and KEPT, and replay in
   // `gamelib-engine/tests/golden_bridge_bottle_remove.rs`.
-  'src/backend/__tests__/oracle/steamBridgeBottleRemove.oracle.test.ts'
+  'src/backend/__tests__/oracle/steamBridgeBottleRemove.oracle.test.ts',
+  // 95.1-18: the two redist recorders and the rig that drove the deleted TS runner. The `redist_run` and `redist_pure`
+  // goldens stay counted and KEPT; `golden_redist_run`, `golden_redist_pure` and `redist_ledger` replay them in
+  // `gamelib-steambridge`.
+  'src/backend/__tests__/oracle/steamBridgeRedistRun.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgeRedistPure.oracle.test.ts',
+  'src/backend/testUtils/steamBridgeOracle/redistRig.ts',
+  'src/backend/testUtils/steamBridgeOracle/__tests__/redistRig.test.ts'
 ]
 
 const DELETED: readonly string[] = [
@@ -171,7 +183,14 @@ const FORBIDDEN: readonly Forbidden[] = [
     re: /\breadManagedSteamApiImports\b/
   },
   { name: 'readPeEffectiveArch', re: /\breadPeEffectiveArch\b/ },
-  { name: 'readPeClrHeader', re: /\breadPeClrHeader\b/ }
+  { name: 'readPeClrHeader', re: /\breadPeClrHeader\b/ },
+  // 95.1-18: the TS shared-redist runner (the Rust `steambridge_redist_install` op owns it). A re-import of its path or
+  // its factory would revive an unbounded installer spawn outside the Rust shutdown budget.
+  { name: 'sharedRedistInstall', re: /\bsharedRedistInstall\b/ },
+  {
+    name: 'createSharedRedistInstaller',
+    re: /\bcreateSharedRedistInstaller\b/
+  }
 ]
 
 const KEPT = [
