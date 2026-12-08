@@ -212,6 +212,196 @@ pub(crate) fn eos_status(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture
     Box::pin(eos_status_over(legendary_ctx().cloned(), args))
 }
 
+/// The one optional string argument of a channel, as `optionalArg(nonEmptyString())` checked it: no argument, `null` (what an omitted
+/// trailing argument becomes on the wire) or one non-empty string of at most [`TEXT_MAX_UTF16`] UTF-16 units. Anything else is the fixed
+/// invalid-args marker, never the value (T-91.1-44).
+fn parse_optional_text<'a>(
+    channel: &'static str,
+    args: &'a [Value],
+) -> Result<Option<&'a str>, String> {
+    match args {
+        [] | [Value::Null] => Ok(None),
+        [_] => parse_one_text(channel, args, 1, false).map(Some),
+        _ => Err(invalid_args(channel, &["(args)"], &["too_big"])),
+    }
+}
+
+/// The native `getLatestEosOverlayVersion` handler body: `eos_overlay.getLatestVersion()`, through the crate's `legendary_eos_latest_version`
+/// op (`buildVersion` of `overlay_version.json`, refreshed once with legendary's `status` when the overlay is installed and the file is
+/// missing). Takes no argument. The run is the crate's runner under the `Helper` spawn class on the async runtime, never `block_on`.
+async fn eos_latest_version_over(
+    ctx: Option<Arc<LegendaryCtx>>,
+    host: impl FnOnce() -> Value,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    parse_no_args("getLatestEosOverlayVersion", &args)?;
+    let ctx = ctx.ok_or_else(|| "legendary_eos_latest_version:not-ready".to_string())?;
+    gamelib_legendary::dispatch("legendary_eos_latest_version", &[host()], &ctx).await
+}
+
+/// The native `getLatestEosOverlayVersion` handler (slice `legendary`, D-22): the latest EOS overlay version, or an empty text.
+pub(crate) fn eos_latest_version(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(eos_latest_version_over(
+        legendary_ctx().cloned(),
+        runner_host,
+        args,
+    ))
+}
+
+/// The native `updateEosOverlayInfo` handler body: `eos_overlay.updateInfo()`, through the crate's `legendary_eos_update_info` op (legendary's
+/// `status`, run only when the overlay is installed). Takes no argument; answers `null`.
+async fn eos_update_info_over(
+    ctx: Option<Arc<LegendaryCtx>>,
+    host: impl FnOnce() -> Value,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    parse_no_args("updateEosOverlayInfo", &args)?;
+    let ctx = ctx.ok_or_else(|| "legendary_eos_update_info:not-ready".to_string())?;
+    gamelib_legendary::dispatch("legendary_eos_update_info", &[host()], &ctx).await
+}
+
+/// The native `updateEosOverlayInfo` handler (slice `legendary`, D-22): refreshes the overlay's version record.
+pub(crate) fn eos_update_info(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(eos_update_info_over(
+        legendary_ctx().cloned(),
+        runner_host,
+        args,
+    ))
+}
+
+/// The native `installEosOverlay` handler body: `eos_overlay.install()`, through the crate's `legendary_eos_install` op (the size probe, then the
+/// `-y` install through the install progress sink, with the renderer told `installing` or `updating` and then `done`). Takes no argument;
+/// answers the install run's error text, or `null`. The runs are the crate's runner under the `Helper` spawn class on the async runtime.
+/// Like the TypeScript, one install is user-initiated at a time and the router gives invokes no ordering.
+async fn eos_install_over(
+    ctx: Option<Arc<LegendaryCtx>>,
+    host: impl FnOnce() -> Value,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    parse_no_args("installEosOverlay", &args)?;
+    let ctx = ctx.ok_or_else(|| "legendary_eos_install:not-ready".to_string())?;
+    gamelib_legendary::dispatch("legendary_eos_install", &[host()], &ctx).await
+}
+
+/// The native `installEosOverlay` handler (slice `legendary`, D-22): installs or updates the EOS overlay.
+pub(crate) fn eos_install(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(eos_install_over(
+        legendary_ctx().cloned(),
+        runner_host,
+        args,
+    ))
+}
+
+/// The native `removeEosOverlay` handler body: `eos_overlay.remove(confirmed)`, through the crate's `legendary_eos_remove` op. The renderer's
+/// schema took exactly one boolean, so that is checked here; the crate then runs `eos-overlay remove -y` only for the literal `true`
+/// (T-35-122, T-91-39) and refuses, with a warning, for `false`. Answers whether the overlay was removed.
+async fn eos_remove_over(
+    ctx: Option<Arc<LegendaryCtx>>,
+    host: impl FnOnce() -> Value,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    let confirmed = match args.as_slice() {
+        [Value::Bool(confirmed)] => *confirmed,
+        [_] => return Err(invalid_args("removeEosOverlay", &["0"], &["invalid_type"])),
+        _ => {
+            return Err(invalid_args(
+                "removeEosOverlay",
+                &["(args)"],
+                &["invalid_type"],
+            ))
+        }
+    };
+    let ctx = ctx.ok_or_else(|| "legendary_eos_remove:not-ready".to_string())?;
+    gamelib_legendary::dispatch(
+        "legendary_eos_remove",
+        &[serde_json::json!({ "confirmed": confirmed }), host()],
+        &ctx,
+    )
+    .await
+}
+
+/// The native `removeEosOverlay` handler (slice `legendary`, D-22): removes the EOS overlay once the renderer has confirmed.
+pub(crate) fn eos_remove(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(eos_remove_over(legendary_ctx().cloned(), runner_host, args))
+}
+
+/// The native `enableEosOverlay` handler body: `eos_overlay.enable(appName)`, through the crate's `legendary_eos_enable` op. The app name is a
+/// non-empty string as the renderer's schema had it; one that could go on a command line as an option, or that is not a plain app name, is
+/// the op's fixed `legendary_eos_enable:bad-args` (T-91.1-50). On Linux the Wine prefix comes from the game's own settings through the shell's
+/// settings merge, never `settings-unavailable`. Answers `{ wasEnabled, installNow? }`.
+async fn eos_enable_over(
+    ctx: Option<Arc<LegendaryCtx>>,
+    host: impl FnOnce() -> Value,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    let app_name = parse_one_text("enableEosOverlay", &args, 1, false)?.to_string();
+    let ctx = ctx.ok_or_else(|| "legendary_eos_enable:not-ready".to_string())?;
+    gamelib_legendary::dispatch(
+        "legendary_eos_enable",
+        &[serde_json::json!({ "appName": app_name }), host()],
+        &ctx,
+    )
+    .await
+}
+
+/// The native `enableEosOverlay` handler (slice `legendary`, D-22): turns the EOS overlay on for a game (its prefix on Linux).
+pub(crate) fn eos_enable(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(eos_enable_over(legendary_ctx().cloned(), runner_host, args))
+}
+
+/// The native `disableEosOverlay` handler body: `eos_overlay.disable(appName)`, through the crate's `legendary_eos_disable` op; the app name is
+/// checked as [`eos_enable_over`] checks it. Answers `null`.
+async fn eos_disable_over(
+    ctx: Option<Arc<LegendaryCtx>>,
+    host: impl FnOnce() -> Value,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    let app_name = parse_one_text("disableEosOverlay", &args, 1, false)?.to_string();
+    let ctx = ctx.ok_or_else(|| "legendary_eos_disable:not-ready".to_string())?;
+    gamelib_legendary::dispatch(
+        "legendary_eos_disable",
+        &[serde_json::json!({ "appName": app_name }), host()],
+        &ctx,
+    )
+    .await
+}
+
+/// The native `disableEosOverlay` handler (slice `legendary`, D-22): turns the EOS overlay off for a game (its prefix on Linux).
+pub(crate) fn eos_disable(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(eos_disable_over(
+        legendary_ctx().cloned(),
+        runner_host,
+        args,
+    ))
+}
+
+/// The native `isEosOverlayEnabled` handler body: `eos_overlay.isEnabled(appName?)`, through the crate's `legendary_eos_is_enabled` op (`eos-overlay
+/// info`, read until its `Overlay enabled` line and then ended from the output handler). The app name is optional (no argument, or `null`) and
+/// only matters on Linux. Answers a boolean.
+async fn eos_is_enabled_over(
+    ctx: Option<Arc<LegendaryCtx>>,
+    host: impl FnOnce() -> Value,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    let app_name = parse_optional_text("isEosOverlayEnabled", &args)?.map(str::to_string);
+    let ctx = ctx.ok_or_else(|| "legendary_eos_is_enabled:not-ready".to_string())?;
+    gamelib_legendary::dispatch(
+        "legendary_eos_is_enabled",
+        &[serde_json::json!({ "appName": app_name }), host()],
+        &ctx,
+    )
+    .await
+}
+
+/// The native `isEosOverlayEnabled` handler (slice `legendary`, D-22): whether the EOS overlay is enabled.
+pub(crate) fn eos_is_enabled(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(eos_is_enabled_over(
+        legendary_ctx().cloned(),
+        runner_host,
+        args,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -590,5 +780,394 @@ mod tests {
             block_on(egs_sync_over(None, never, vec![json!("unlink")])),
             Err("legendary_egl_sync:not-ready".to_string())
         );
+    }
+
+    /// A context over the scripted runner (nothing is spawned, D-28) on a given platform, with an alternative legendary binary set so the
+    /// runner has a program to name.
+    fn eos_ctx(
+        home: &FakeHome,
+        platform: Platform,
+        steps: Vec<RunnerScriptStep>,
+    ) -> (Arc<LegendaryCtx>, Arc<ScriptedRunner>) {
+        std::fs::write(
+            home.root().join("config.json"),
+            json!({ "version": "v0", "defaultSettings": { "altLegendaryBin": "/opt/legendary/legendary" } })
+                .to_string(),
+        )
+        .unwrap();
+        let runner = ScriptedRunner::new(steps, Vec::new());
+        let ctx = build_ctx(launch_over(home.root()), platform, None).with_runner(runner.clone());
+        (Arc::new(ctx), runner)
+    }
+
+    fn eos_ok(case_id: &str, text: &str) -> RunnerScriptStep {
+        RunnerScriptStep::for_subcommand("eos-overlay", case_id).with_inline(Transcript {
+            case_id: case_id.to_string(),
+            chunks: vec![Chunk {
+                pipe: Pipe::Stdout,
+                text: text.to_string(),
+            }],
+            meta: json!({ "exit": { "code": 0 } }),
+        })
+    }
+
+    /// `overlay_install.json` is there, so the overlay counts as installed.
+    fn overlay_installed(ctx: &LegendaryCtx) {
+        std::fs::create_dir_all(ctx.paths.overlay_install_json.parent().unwrap()).unwrap();
+        std::fs::write(
+            &ctx.paths.overlay_install_json,
+            json!({ "version": "1.0.0", "install_path": ctx.paths.default_eos_overlay_dir })
+                .to_string(),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn the_eos_channels_validate_as_their_schemas_did_before_the_context_and_never_echo_the_value()
+    {
+        let secret = "SECRET-eos-argument-31";
+        let never = || -> Value { panic!("the host is read only once the context is there") };
+        // The four no-argument channels.
+        for args in [
+            vec![json!(secret)],
+            vec![json!(null)],
+            vec![json!(1), json!(2)],
+        ] {
+            for result in [
+                block_on(eos_latest_version_over(None, never, args.clone())),
+                block_on(eos_update_info_over(None, never, args.clone())),
+                block_on(eos_install_over(None, never, args)),
+            ] {
+                let err = result.unwrap_err();
+                assert!(err.contains("too_big"), "{err}");
+                assert!(!err.contains(secret), "{err}");
+            }
+        }
+        // `removeEosOverlay` takes exactly one boolean.
+        for args in [
+            vec![],
+            vec![json!(secret)],
+            vec![json!(1)],
+            vec![json!(null)],
+            vec![json!(true), json!(false)],
+        ] {
+            let err = block_on(eos_remove_over(None, never, args)).unwrap_err();
+            assert!(err.contains("removeEosOverlay"), "{err}");
+            assert!(err.contains("invalid_type"), "{err}");
+            assert!(!err.contains(secret), "{err}");
+        }
+        // `enableEosOverlay` and `disableEosOverlay` take one non-empty string.
+        for args in [
+            vec![],
+            vec![json!("")],
+            vec![json!(5)],
+            vec![json!(null)],
+            vec![json!(secret), json!("x")],
+            vec![long_text(4097)],
+        ] {
+            for result in [
+                block_on(eos_enable_over(None, never, args.clone())),
+                block_on(eos_disable_over(None, never, args)),
+            ] {
+                let err = result.unwrap_err();
+                assert!(!err.contains(secret), "{err}");
+                assert!(err.contains("EosOverlay"), "{err}");
+            }
+        }
+        // `isEosOverlayEnabled` takes an optional non-empty string.
+        for args in [
+            vec![json!("")],
+            vec![json!(5)],
+            vec![json!({ "x": secret })],
+            vec![json!("a"), json!("b")],
+            vec![json!(null), json!(null)],
+        ] {
+            let err = block_on(eos_is_enabled_over(None, never, args)).unwrap_err();
+            assert!(err.contains("isEosOverlayEnabled"), "{err}");
+            assert!(!err.contains(secret), "{err}");
+        }
+        // Valid calls pass validation and wait for the context.
+        for (result, op) in [
+            (
+                block_on(eos_latest_version_over(None, never, vec![])),
+                "latest_version",
+            ),
+            (
+                block_on(eos_update_info_over(None, never, vec![])),
+                "update_info",
+            ),
+            (block_on(eos_install_over(None, never, vec![])), "install"),
+            (
+                block_on(eos_remove_over(None, never, vec![json!(false)])),
+                "remove",
+            ),
+            (
+                block_on(eos_enable_over(None, never, vec![json!("Fortnite")])),
+                "enable",
+            ),
+            (
+                block_on(eos_disable_over(None, never, vec![json!("Fortnite")])),
+                "disable",
+            ),
+            (
+                block_on(eos_is_enabled_over(None, never, vec![])),
+                "is_enabled",
+            ),
+            (
+                block_on(eos_is_enabled_over(None, never, vec![json!(null)])),
+                "is_enabled",
+            ),
+            (
+                block_on(eos_is_enabled_over(None, never, vec![json!("Fortnite")])),
+                "is_enabled",
+            ),
+        ] {
+            assert_eq!(result, Err(format!("legendary_eos_{op}:not-ready")));
+        }
+    }
+
+    #[test]
+    fn remove_eos_overlay_runs_only_for_true_and_refuses_false_without_a_run() {
+        let home = FakeHome::new("legendary-native-eos-remove-");
+        let (ctx, runner) = eos_ctx(&home, Platform::Mac, vec![eos_ok("eos-remove-native", "")]);
+        assert_eq!(
+            block_on(eos_remove_over(
+                Some(Arc::clone(&ctx)),
+                host,
+                vec![json!(false)]
+            )),
+            Ok(json!(false))
+        );
+        assert!(runner.calls().is_empty(), "a refused removal runs nothing");
+        assert_eq!(
+            block_on(eos_remove_over(Some(ctx), host, vec![json!(true)])),
+            Ok(json!(true))
+        );
+        let calls = runner.calls();
+        assert_eq!(calls.len(), 1, "{calls:?}");
+        assert_eq!(
+            calls[0]["commandParts"],
+            json!(["eos-overlay", "remove", "-y"])
+        );
+        assert!(runner.misses().is_empty());
+    }
+
+    #[test]
+    fn enable_and_disable_eos_overlay_run_the_overlay_command_for_the_game_without_a_prefix_off_linux(
+    ) {
+        let home = FakeHome::new("legendary-native-eos-toggle-");
+        let (ctx, runner) = eos_ctx(
+            &home,
+            Platform::Mac,
+            vec![
+                eos_ok("eos-enable-native", ""),
+                eos_ok("eos-disable-native", ""),
+            ],
+        );
+        // Not installed: the renderer is asked to install first, and nothing runs.
+        assert_eq!(
+            block_on(eos_enable_over(
+                Some(Arc::clone(&ctx)),
+                host,
+                vec![json!("Fortnite")]
+            )),
+            Ok(json!({ "wasEnabled": false, "installNow": true }))
+        );
+        assert!(runner.calls().is_empty());
+        overlay_installed(&ctx);
+        assert_eq!(
+            block_on(eos_enable_over(
+                Some(Arc::clone(&ctx)),
+                host,
+                vec![json!("Fortnite")]
+            )),
+            Ok(json!({ "wasEnabled": true }))
+        );
+        assert_eq!(
+            block_on(eos_disable_over(
+                Some(Arc::clone(&ctx)),
+                host,
+                vec![json!("Fortnite")]
+            )),
+            Ok(Value::Null)
+        );
+        // A name that legendary would read as an option is refused before any run (T-91.1-50).
+        assert_eq!(
+            block_on(eos_enable_over(Some(ctx), host, vec![json!("--evil")])),
+            Err("legendary_eos_enable:bad-args".to_string())
+        );
+        let calls = runner.calls();
+        assert_eq!(calls.len(), 2, "{calls:?}");
+        assert_eq!(calls[0]["commandParts"], json!(["eos-overlay", "enable"]));
+        assert_eq!(calls[1]["commandParts"], json!(["eos-overlay", "disable"]));
+        assert!(runner.misses().is_empty());
+    }
+
+    #[test]
+    fn enable_eos_overlay_on_linux_resolves_the_prefix_from_the_games_own_settings() {
+        let home = FakeHome::new("legendary-native-eos-linux-");
+        let root = home.root().to_path_buf();
+        let (ctx, runner) = eos_ctx(&home, Platform::Linux, vec![eos_ok("eos-enable-linux", "")]);
+        overlay_installed(&ctx);
+        // A game document with a Wine (not proton) version and a prefix that holds `user.reg`.
+        let prefix = root.join("prefixes").join("fortnite");
+        std::fs::create_dir_all(&prefix).unwrap();
+        std::fs::write(prefix.join("user.reg"), "").unwrap();
+        let games = root.join("GamesConfig");
+        std::fs::create_dir_all(&games).unwrap();
+        std::fs::write(
+            games.join("Fortnite.json"),
+            json!({
+                "Fortnite": {
+                    "wineVersion": { "bin": "/opt/w/wine", "name": "Wine", "type": "wine" },
+                    "winePrefix": prefix.to_string_lossy()
+                },
+                "version": "v2"
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let answer = block_on(eos_enable_over(Some(ctx), host, vec![json!("Fortnite")]));
+        assert_eq!(
+            answer,
+            Ok(json!({ "wasEnabled": true })),
+            "not `settings-unavailable`"
+        );
+        let calls = runner.calls();
+        assert_eq!(calls.len(), 1, "{calls:?}");
+        assert_eq!(
+            calls[0]["commandParts"],
+            json!([
+                "eos-overlay",
+                "enable",
+                "--prefix",
+                prefix.to_string_lossy()
+            ])
+        );
+    }
+
+    #[test]
+    fn is_eos_overlay_enabled_reads_the_info_probe_with_and_without_an_app_name() {
+        let home = FakeHome::new("legendary-native-eos-enabled-");
+        let (ctx, runner) = eos_ctx(
+            &home,
+            Platform::Mac,
+            vec![
+                eos_ok("eos-enabled-yes", "Overlay enabled: Yes\n"),
+                eos_ok("eos-enabled-no", "Overlay enabled: No\n"),
+                eos_ok("eos-enabled-yes-again", "Overlay enabled: Yes\n"),
+            ],
+        );
+        assert_eq!(
+            block_on(eos_is_enabled_over(Some(Arc::clone(&ctx)), host, vec![])),
+            Ok(json!(true))
+        );
+        assert_eq!(
+            block_on(eos_is_enabled_over(
+                Some(Arc::clone(&ctx)),
+                host,
+                vec![json!(null)]
+            )),
+            Ok(json!(false))
+        );
+        assert_eq!(
+            block_on(eos_is_enabled_over(
+                Some(Arc::clone(&ctx)),
+                host,
+                vec![json!("Fortnite")]
+            )),
+            Ok(json!(true))
+        );
+        assert_eq!(
+            block_on(eos_is_enabled_over(Some(ctx), host, vec![json!("a/b")])),
+            Err("legendary_eos_is_enabled:bad-args".to_string())
+        );
+        let calls = runner.calls();
+        assert_eq!(calls.len(), 3, "{calls:?}");
+        for call in &calls {
+            assert_eq!(call["commandParts"], json!(["eos-overlay", "info"]));
+        }
+        assert!(runner.misses().is_empty());
+    }
+
+    #[test]
+    fn eos_update_info_and_latest_version_follow_the_install_record_and_the_version_file() {
+        let home = FakeHome::new("legendary-native-eos-version-");
+        let (ctx, runner) = eos_ctx(
+            &home,
+            Platform::Mac,
+            vec![
+                RunnerScriptStep::for_subcommand("status", "eos-status-native").with_inline(
+                    Transcript {
+                        case_id: "eos-status-native".to_string(),
+                        chunks: vec![],
+                        meta: json!({ "exit": { "code": 0 } }),
+                    },
+                ),
+            ],
+        );
+        // Not installed: nothing is run and the version is empty.
+        assert_eq!(
+            block_on(eos_update_info_over(Some(Arc::clone(&ctx)), host, vec![])),
+            Ok(Value::Null)
+        );
+        assert_eq!(
+            block_on(eos_latest_version_over(
+                Some(Arc::clone(&ctx)),
+                host,
+                vec![]
+            )),
+            Ok(json!(""))
+        );
+        assert!(runner.calls().is_empty());
+        overlay_installed(&ctx);
+        std::fs::write(
+            &ctx.paths.overlay_version_json,
+            json!({ "data": { "buildVersion": "2.0.1" } }).to_string(),
+        )
+        .unwrap();
+        assert_eq!(
+            block_on(eos_latest_version_over(
+                Some(Arc::clone(&ctx)),
+                host,
+                vec![]
+            )),
+            Ok(json!("2.0.1"))
+        );
+        assert_eq!(
+            block_on(eos_update_info_over(Some(ctx), host, vec![])),
+            Ok(Value::Null)
+        );
+        let calls = runner.calls();
+        assert_eq!(calls.len(), 1, "{calls:?}");
+        assert_eq!(calls[0]["commandParts"], json!(["status"]));
+    }
+
+    #[test]
+    fn install_eos_overlay_runs_the_size_probe_then_the_install_and_never_a_real_overlay() {
+        let home = FakeHome::new("legendary-native-eos-install-");
+        let (ctx, runner) = eos_ctx(
+            &home,
+            Platform::Mac,
+            vec![
+                eos_ok("eos-install-probe-native", "Download size: 2.00 MiB\n"),
+                eos_ok("eos-install-run-native", "done\n"),
+            ],
+        );
+        assert_eq!(
+            block_on(eos_install_over(Some(ctx), host, vec![])),
+            Ok(Value::Null)
+        );
+        let calls = runner.calls();
+        assert_eq!(calls.len(), 2, "{calls:?}");
+        let probe = calls[0]["commandParts"].as_array().unwrap();
+        assert_eq!(probe[..2], [json!("eos-overlay"), json!("install")]);
+        assert!(!probe.contains(&json!("-y")), "the probe is run without -y");
+        let install = calls[1]["commandParts"].as_array().unwrap();
+        assert_eq!(
+            install[..3],
+            [json!("eos-overlay"), json!("install"), json!("-y")]
+        );
+        assert!(runner.misses().is_empty());
     }
 }

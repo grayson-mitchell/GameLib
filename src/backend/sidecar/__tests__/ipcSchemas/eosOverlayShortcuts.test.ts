@@ -1,23 +1,9 @@
-import { eosOverlayAsyncArgs } from 'common/types/ipc/eosOverlay'
 import { shortcutsAsyncArgs } from 'common/types/ipc/shortcuts'
 import {
   expectFixtureCoverage,
   runFixtureTable,
   type FixtureTable
 } from 'backend/testUtils/ipcSchemaFixtures'
-
-const eosTable: FixtureTable<typeof eosOverlayAsyncArgs> = {
-  getLatestEosOverlayVersion: { valid: [[]], invalid: [[1]] },
-  updateEosOverlayInfo: { valid: [[]], invalid: [['x']] },
-  installEosOverlay: { valid: [[]], invalid: [[true]] },
-  removeEosOverlay: { valid: [[true], [false]], invalid: [[], ['yes'], [1]] },
-  enableEosOverlay: { valid: [['Fortnite']], invalid: [[''], [], [5]] },
-  disableEosOverlay: { valid: [['Fortnite']], invalid: [[''], [{}]] },
-  isEosOverlayEnabled: {
-    valid: [[], ['Fortnite'], [undefined], [null]],
-    invalid: [[''], [5], ['a', 'b']]
-  }
-}
 
 const pair = {
   valid: [
@@ -48,11 +34,9 @@ const shortcutsAsyncTable: FixtureTable<typeof shortcutsAsyncArgs> = {
   isAddedToSteam: pair
 }
 
-describe('eosOverlay and shortcuts IPC schemas', () => {
+describe('shortcuts IPC schemas', () => {
   it('has a fixture for every channel', () => {
-    expectFixtureCoverage(eosOverlayAsyncArgs, eosTable)
     expectFixtureCoverage(shortcutsAsyncArgs, shortcutsAsyncTable)
   })
-  runFixtureTable(eosOverlayAsyncArgs, eosTable)
   runFixtureTable(shortcutsAsyncArgs, shortcutsAsyncTable)
 })

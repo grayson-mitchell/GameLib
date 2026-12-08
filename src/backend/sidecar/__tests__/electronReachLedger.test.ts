@@ -130,18 +130,8 @@ const ENTRY_POINTS = [
   // previously an entry point. See the BASELINE_ELECTRON_REACHING_MODULES
   // header comment below for the measured before/after.
   join(REPO_ROOT, 'src/backend/sidecar/installFlowRegistration.ts'),
-  // Phase 34.6 Plan 08 (REQ-34.6-13, 2026-08-24): the 8 EOS overlay channels'
-  // registration module. Never previously an entry point. `eos_overlay.ts`
-  // reaches `electron` directly at its own line 1 (`import { dialog } from
-  // 'electron'`) — this entry point is what makes the walk discover that
-  // edge. Measured (not predicted): visitedFiles.size 246 -> 247 (+1, the
-  // entry-point file itself); electronImportingFiles.size UNCHANGED at 35
-  // -- eos_overlay.ts (and everything it transitively pulls in) was already
-  // in the baseline below, reached via runnerAuthFlowRegistration.ts's own
-  // storeManagers/legendary/user.ts -> storeManagers/index.ts eager
-  // cross-runner construction. See 34.6-08-SUMMARY.md for the full
-  // before/after captured output.
-  join(REPO_ROOT, 'src/backend/sidecar/eosOverlayFlowRegistration.ts'),
+  // Phase 91.1 Plan 22 (D-22): the EOS overlay registration module (a 34.6-08 entry point) is deleted, the eight channels being native
+  // `legendary` channels. `eos_overlay.ts` stays in the walk through the other entry points (it was already in the baseline below).
   // Phase 94 Plan 04 (D-03): the login-window seam install moved out of humbleLoginFlowRegistration.ts
   // into its own registration module (a new registration module joins the walk, the 34.x convention).
   // It outlives humbleLoginFlowRegistration.ts, which 94-29 deletes, so the seam install and the

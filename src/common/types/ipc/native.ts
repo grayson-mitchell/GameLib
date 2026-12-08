@@ -339,6 +339,20 @@ export interface NativeAsync {
     version?: string
     install_path?: string
   }>
+  // Phase 91.1 (91.1-22, D-22): the other seven EOS overlay channels. `getLatestEosOverlayVersion` is the overlay's latest build version (empty when
+  // it is not installed); `updateEosOverlayInfo` refreshes that record; `installEosOverlay` installs or updates the overlay (progress arrives as
+  // `gameStatusUpdate` and `progressUpdate` messages) and answers the install run's error text, or `null`; `removeEosOverlay` runs the removal only for
+  // the literal `true` and answers whether it ran; `enableEosOverlay` answers `{ wasEnabled, installNow? }` (`installNow` when the overlay is not
+  // installed yet); `disableEosOverlay` and `isEosOverlayEnabled` act on a game's prefix on Linux (the app name is optional for the read).
+  getLatestEosOverlayVersion: () => Promise<string>
+  updateEosOverlayInfo: () => Promise<void>
+  installEosOverlay: () => Promise<string | null>
+  removeEosOverlay: (confirmed: boolean) => Promise<boolean>
+  enableEosOverlay: (
+    appName: string
+  ) => Promise<{ wasEnabled: boolean; installNow?: boolean }>
+  disableEosOverlay: (appName: string) => Promise<void>
+  isEosOverlayEnabled: (appName?: string | null) => Promise<boolean>
   // Phase 90 (90-15, SC1, D-06): the Steam QR sign-in the login window drives, answered by the Rust `steamsvc`
   // slice over the installed `gamelib-steamsvc` services (`SignIn::start_qr` and `poll_qr`). Neither takes an
   // argument. A start is `done` with the challenge to draw, or `error`; a poll is `waiting` (with `challengeUrl`

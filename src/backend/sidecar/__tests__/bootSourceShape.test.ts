@@ -209,7 +209,8 @@ describe('66.1 MH-3: registrations take slices', () => {
     // 22 -> 21 (2026-12-04, Phase 90.1 Plan 26): `depotHostRegistration.ts` is deleted.
     // 21 -> 19 (2026-12-07, Phase 94 Plan 29): `humbleFlowRegistration.ts` and `humbleLoginFlowRegistration.ts` are deleted
     // (every Humble renderer channel is native); the scan reads 19.
-    expect(allFiles.length).toBeGreaterThanOrEqual(19)
+    // 19 -> 18 (2026-12-09, Phase 91.1 Plan 22): `eosOverlayFlowRegistration.ts` is deleted (all eight EOS overlay channels are native).
+    expect(allFiles.length).toBeGreaterThanOrEqual(18)
     const offenders: string[] = []
     for (const { name, source } of sources) {
       for (const { clause, path } of valueImports(source)) {

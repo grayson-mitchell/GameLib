@@ -3179,6 +3179,94 @@
       "returns": "{ isInstalled: boolean, version?: string, install_path?: string }",
       "valid": [[]],
       "invalid": [[1], ["x"], [null]]
+    },
+    "getLatestEosOverlayVersion": {
+      "kind": "invoke",
+      "slice": "legendary",
+      "args": [],
+      "returns": "string",
+      "valid": [[]],
+      "invalid": [[1], ["x"], [null]]
+    },
+    "updateEosOverlayInfo": {
+      "kind": "invoke",
+      "slice": "legendary",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [[1], ["x"], [null]]
+    },
+    "installEosOverlay": {
+      "kind": "invoke",
+      "slice": "legendary",
+      "args": [],
+      "returns": "string | null",
+      "valid": [[]],
+      "invalid": [[1], ["x"], [null]]
+    },
+    "removeEosOverlay": {
+      "kind": "invoke",
+      "slice": "legendary",
+      "args": [
+        {
+          "name": "confirmed",
+          "type": "boolean",
+          "note": "the renderer's own confirmation; only the literal true runs the removal"
+        }
+      ],
+      "returns": "boolean",
+      "valid": [[true], [false]],
+      "invalid": [[], ["yes"], [1], [null], [true, false]]
+    },
+    "enableEosOverlay": {
+      "kind": "invoke",
+      "slice": "legendary",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "{ wasEnabled: boolean, installNow?: boolean }",
+      "valid": [["Fortnite"]],
+      "invalid": [[], [""], [5], [null], ["a", "b"]]
+    },
+    "disableEosOverlay": {
+      "kind": "invoke",
+      "slice": "legendary",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void",
+      "valid": [["Fortnite"]],
+      "invalid": [[], [""], [5], [null], ["a", "b"]]
+    },
+    "isEosOverlayEnabled": {
+      "kind": "invoke",
+      "slice": "legendary",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "nullable": true
+        }
+      ],
+      "returns": "boolean",
+      "valid": [[], ["Fortnite"], [null]],
+      "invalid": [[""], [5], ["a", "b"], [{}]]
     }
   }
 }

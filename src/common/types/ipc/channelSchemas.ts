@@ -13,7 +13,6 @@ import { wineToolsAsyncArgs, wineToolsFrontendMessagesArgs } from './wineTools'
 import { defineChannelEntries, type ChannelEntry } from './schemaTypes'
 import { gameDetailsAsyncArgs, gameDetailsSyncArgs } from './gameDetails'
 import { settingsAsyncArgs, settingsSyncArgs } from './settings'
-import { eosOverlayAsyncArgs } from './eosOverlay'
 import { shortcutsAsyncArgs } from './shortcuts'
 import { runnerMiscAsyncArgs } from './runnerMisc'
 import { engineAsyncArgs, engineFrontendMessagesArgs } from './engine'
@@ -76,7 +75,6 @@ const inboundEntries = mergeChannelEntries(
   defineChannelEntries('invoke', settingsAsyncArgs),
   defineChannelEntries('send', gameDetailsSyncArgs),
   defineChannelEntries('invoke', gameDetailsAsyncArgs),
-  defineChannelEntries('invoke', eosOverlayAsyncArgs),
   defineChannelEntries('invoke', shortcutsAsyncArgs),
   defineChannelEntries('invoke', runnerMiscAsyncArgs),
   defineChannelEntries('invoke', engineAsyncArgs),

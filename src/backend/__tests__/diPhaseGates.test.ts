@@ -277,7 +277,8 @@ describe('66.1 end state: no direct child_process', () => {
     // 21 -> 20 (2026-12-04, Phase 90.1 Plan 26): `depotHostRegistration.ts` is deleted.
     // 20 -> 18 (2026-12-07, Phase 94 Plan 29): `humbleFlowRegistration.ts` and `humbleLoginFlowRegistration.ts` are
     // deleted (every Humble renderer channel is native); the measured count is 18.
-    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 18)
+    // 18 -> 17 (2026-12-09, Phase 91.1 Plan 22): `eosOverlayFlowRegistration.ts` is deleted (all eight EOS overlay channels are native).
+    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 17)
   })
 
   it('launcher, runner front doors and every registration import no child_process', () => {

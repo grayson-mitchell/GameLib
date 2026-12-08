@@ -100,7 +100,6 @@ import { registerLegendaryLibraryMirror } from 'backend/storeManagers/legendary/
 import { registerLegendaryProgressListener } from 'backend/legendaryrust/progressFrames'
 import { registerShortcutsResolvers } from './shortcutsResolvers'
 import { registerRunnerMiscFlows } from './runnerMiscFlowRegistration'
-import { registerEosOverlayFlows } from './eosOverlayFlowRegistration'
 import { registerStoreEmbedFlows } from './storeEmbedFlowRegistration'
 import { managerDepsFromServices } from '../services/managerDeps'
 import { isCLINoGui } from '../constants/environment'
@@ -470,16 +469,6 @@ export function registerHandlers(deps: {
     ...toolSlices(deps.services),
     paths: deps.services.paths,
     requestRustInvoke: deps.services.host.requestRustInvoke
-  })
-  // Phase 34.6 Plan 08 (REQ-34.6-01): the EOS overlay channel cluster — no ordering constraint
-  // relative to the other calls above.
-  registerEosOverlayFlows({
-    ipc,
-    appRuntime: deps.services.appRuntime,
-    managers: deps.services.managers,
-    aborts: deps.services.aborts,
-    paths: deps.services.paths,
-    sendFrontendMessage: deps.services.host.sendFrontendMessage
   })
   // Phase 40 Plan 05 (REQ-40-02/REQ-40-05): the in-app store-embed channels, plus installing the
   // rustInvoke-backed store-embed seam (storeEmbed.set) — no ordering constraint relative to

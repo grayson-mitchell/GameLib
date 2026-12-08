@@ -111,8 +111,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   'enrichmentFlowRegistration.ts': { invoke: 4, send: 0 },
   // Phase 34.6 Plan 08 (2026-08-24): new module — the 8 EOS overlay channels ported
   // byte-equivalently from eos_overlay/ipc_handler.ts (all invoke-kind, D-09).
-  // Phase 91.1 Plan 22 (D-22): invoke 8 -> 7 -- `getEosOverlayStatus` is a native `legendary` channel.
-  'eosOverlayFlowRegistration.ts': { invoke: 7, send: 0 },
+  // Phase 91.1 Plan 22 (D-22): `eosOverlayFlowRegistration.ts` (invoke 8) is deleted -- all eight EOS overlay channels are native
+  // `legendary` channels.
   // Phase 86 Plan 10 (D-17): invoke 16 -> 14 -- `getAllGameOverrides` and
   // `getGameMetadataOverride` are native `info` channels.
   // Phase 91.1 Plan 21 (D-22): invoke 14 -> 12 -- `getGameOverride` and `getGameSdl` are native `legendary` channels.
@@ -361,8 +361,11 @@ function callSiteComments(): { call: string; comment: string }[] {
  *
  * Lowered 140 -> 122 by 94-29 (2026-12-07): the two Humble registrations (13 + 1 and 3 + 1 registrations, 18) are deleted
  * with every Humble renderer channel native, so the family counts 132 and the floor keeps the same 10-wide margin.
+ *
+ * Lowered 122 -> 108 by 91.1-22 (2026-12-09): the family counts 118 after 91.1-20 to 91.1-22 made the Epic sign-in reads, the game
+ * overrides, SDL and sync toggle, and all eight EOS overlay channels native `legendary` channels; the floor keeps the 10-wide margin.
  */
-const REGISTRATIONS_FLOOR = 122
+const REGISTRATIONS_FLOOR = 108
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -434,7 +437,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=122 registrations, >=15 modules with at least one)', () => {
+    it('the registration counter finds the family (>=108 registrations, >=15 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send

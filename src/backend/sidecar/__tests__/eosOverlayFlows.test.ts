@@ -1,45 +1,19 @@
 /**
- * Bidirectional registration-kind proof for the sidecar's EOS (Epic Online Services) overlay
- * channel cluster (Phase 34.6 Plan 08, REQ-34.6-01/08/13).
+ * The sidecar no longer registers any EOS (Epic Online Services) overlay channel (Phase 91.1 Plan 22, D-22): all eight are native `legendary`
+ * channels answered by the Rust shell, and `eosOverlayFlowRegistration.ts` is deleted (with it the sidecar's one place that wired them). Two
+ * describe blocks:
  *
- * Five describe blocks:
- *   1. Registration kind — all 8 channels are `ipcMain.handle`, never `ipcMain.on`, asserted in
- *      both directions (mirrors `wineToolsFlows.test.ts`'s Describe 1 template), plus an explicit
- *      assertion, read from `listenerRegistry`, that it registers no send channel (8-of-8 invoke).
- *   2. Curated-import guard (T-34.5-15/T-34.5-12 lineage) — `eosOverlayFlowRegistration.ts` never
- *      imports `eos_overlay/ipc_handler.ts` (comment-stripped, mirrors `wineToolsFlows.test.ts`'s
- *      own Describe 2 approach).
- *   3. Argument-forwarding proof — `enableEosOverlay`/`disableEosOverlay` forward their first
- *      argument to `enable`/`disable` unchanged; `isEosOverlayEnabled` does not throw when called
- *      with NO argument (the Electron signature's `appName?` is optional).
- *   4. Idempotence — calling `registerEosOverlayFlows()` twice does not throw and does not
- *      double-register (mirrors `runnerSliceRegistration.test.ts`'s Describe 3 template; all 8
- *      channels here are invoke-kind, so `Map.set`'s natural idempotence is what's under test,
- *      not a manual guard).
- *   5. Fail-closed gate proof (Phase 35 plan 26, REQ-35-17, T-35-122) — exercises the REAL
- *      `remove()`/`enable()` from `eos_overlay.ts` (via `jest.requireActual`, bypassing this
- *      file's top-level module mock for just this block) to prove the `confirmed !== true` gate
- *      refuses on every non-`true` shape and proceeds ONLY on the literal `true`, and that
- *      `enable()`'s not-installed branch now unconditionally reports `installNow: true` with no
- *      dialog involved.
+ *   1. Absence -- the registration module is gone, `handlers.ts` does not name it, and no sidecar source names an EOS channel in code (one owner
+ *      per channel, D-12). The native router's manifest tests (`native_manifest_legendary_*`, Rust) prove the other side: each channel has a
+ *      handler there.
+ *   2. Fail-closed gate proof (Phase 35 plan 26, REQ-35-17, T-35-122) -- exercises the REAL `remove()`/`enable()` of the TypeScript original
+ *      `eos_overlay.ts` (which the oracle tests still read until 91.2 deletes it) to prove the `confirmed !== true` gate refuses on every
+ *      non-`true` shape and proceeds ONLY on the literal `true`, and that `enable()`'s not-installed branch reports `installNow: true`. The Rust
+ *      twins of these gates are the crate's `golden_eos` replays and the shell's `legendary_native` tests; no real `eos-overlay` runs in either.
  */
 
-// `../../storeManagers/legendary/eos_overlay/eos_overlay` is the curated import target — factory-
-// mocked so this suite can prove exact argument forwarding without touching legendary's real
-// shell-out, dialog, or filesystem logic.
-jest.mock('../../storeManagers/legendary/eos_overlay/eos_overlay', () => ({
-  getStatus: jest.fn(),
-  getLatestVersion: jest.fn(),
-  updateInfo: jest.fn(),
-  install: jest.fn(),
-  remove: jest.fn(),
-  enable: jest.fn(),
-  disable: jest.fn(),
-  isEnabled: jest.fn()
-}))
-
 // `backend/logger`'s real module requires an `initLogger()` call this suite never makes
-// (`heroicLogWriter` is otherwise undefined) — Describe 5's real `remove()` calls `logWarning`
+// (`heroicLogWriter` is otherwise undefined) -- Describe 2's real `remove()` calls `logWarning`
 // on refusal, so this must be mocked for that path to run at all. Mirrors
 // `downloadmanager/__tests__/utils.test.ts`'s convention.
 jest.mock('backend/logger', () => ({
@@ -49,189 +23,74 @@ jest.mock('backend/logger', () => ({
   LogPrefix: { Legendary: 'Legendary' }
 }))
 
-import { readFileSync } from 'fs'
+import { existsSync, readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
 
-import { registerEosOverlayFlows } from '../eosOverlayFlowRegistration'
-import { createIpcRegistry } from '../ipcRegistry'
-import {
-  enable,
-  disable,
-  isEnabled
-} from '../../storeManagers/legendary/eos_overlay/eos_overlay'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
-import type { IpcHandler } from '../ipcRegistry'
 
-// This file's own registry: the registration writes into it, nothing else does.
-const ipc = createIpcRegistry()
-const handlerRegistry = ipc.handlerMap()
-const listenerRegistry = ipc.listenerMap()
-
-// ── Registered ONCE for this whole file (not per-test) — mirrors
-// `wineToolsFlows.test.ts`'s own file-scope-once convention. All 8 registrations here are
-// `ipcMain.handle`, which is naturally idempotent, so a second call anywhere else in this file
-// (e.g. Describe 4's own explicit re-call) cannot corrupt this initial registration. ────────────
-// Listener counts captured either side of the call, so Describe 1 asserts what THIS module
-// registered rather than a hand-written list.
-const listenerCountsBefore = new Map(
-  [...listenerRegistry].map(([channel, listeners]) => [
-    channel,
-    listeners.length
-  ])
-)
 // The injected library managers: only `legendary` is reached by the EOS overlay functions.
 const mockRunRunnerCommand = jest.fn()
 const mockLibrary = {
   legendary: { runRunnerCommand: mockRunRunnerCommand }
 }
-const flowDeps = {
-  ipc,
-  managers: { library: mockLibrary }
-} as unknown as Parameters<typeof registerEosOverlayFlows>[0]
-registerEosOverlayFlows(flowDeps)
-const registeredSendChannels = [...listenerRegistry]
-  .filter(
-    ([channel, listeners]) =>
-      listeners.length > (listenerCountsBefore.get(channel) ?? 0)
-  )
-  .map(([channel]) => channel)
 
-// ── Describe 1: Registration kind ──────────────────────────────────────────────────────────────
-describe('registration kind — the 7 remaining EOS overlay channels are registered with the correct kind, both directions', () => {
-  const HANDLE_CHANNELS = [
-    'getLatestEosOverlayVersion',
-    'updateEosOverlayInfo',
-    'installEosOverlay',
-    'removeEosOverlay',
-    'enableEosOverlay',
-    'disableEosOverlay',
-    'isEosOverlayEnabled'
-  ]
+const EOS_CHANNELS = [
+  'getEosOverlayStatus',
+  'getLatestEosOverlayVersion',
+  'updateEosOverlayInfo',
+  'installEosOverlay',
+  'removeEosOverlay',
+  'enableEosOverlay',
+  'disableEosOverlay',
+  'isEosOverlayEnabled'
+]
 
-  it.each(HANDLE_CHANNELS)(
-    'REQ-34.6-01 %s is registered as ipcMain.handle, and NOT as ipcMain.on',
-    (channel) => {
-      expect(handlerRegistry.has(channel)).toBe(true)
-      expect((listenerRegistry.get(channel) ?? []).length).toBe(0)
-    }
-  )
+const SIDECAR_DIR = join(__dirname, '..')
 
-  // Read from `listenerRegistry`, not a local literal: the empty-array-is-empty assertion this
-  // replaced could not fail. 8 of 8 invoke, zero send is a deliberate property of this cluster.
-  it('REQ-34.6-01 this module registers no ipcMain.on channel — 8-of-8 invoke, zero send', () => {
-    expect(registeredSendChannels).toEqual([])
-  })
-
-  it('REQ-34.6-01 exactly 7 ipcMain.handle registrations and 0 ipcMain.on registrations appear in the source', () => {
-    const source = readFileSync(
-      join(__dirname, '..', 'eosOverlayFlowRegistration.ts'),
-      'utf-8'
+// ── Describe 1: absence ────────────────────────────────────────────────────────────────────────
+describe('the sidecar registers no EOS overlay channel -- all eight are native `legendary` channels', () => {
+  it('the registration module is deleted and handlers.ts does not name it', () => {
+    expect(existsSync(join(SIDECAR_DIR, 'eosOverlayFlowRegistration.ts'))).toBe(
+      false
     )
-    const handleMatches = source.match(/deps\.ipc\.handle\(/g) ?? []
-    const onMatches = source.match(/deps\.ipc\.on\(/g) ?? []
-    expect(handleMatches.length).toBe(7)
-    expect(onMatches.length).toBe(0)
-  })
-})
-
-// ── Describe 2: Curated-import guard ───────────────────────────────────────────────────────────
-describe('curated-import guard — eosOverlayFlowRegistration.ts never imports eos_overlay/ipc_handler', () => {
-  it('T-34.6-08 eosOverlayFlowRegistration.ts contains no import referencing eos_overlay/ipc_handler (comment-stripped)', () => {
-    const source = readFileSync(
-      join(__dirname, '..', 'eosOverlayFlowRegistration.ts'),
-      'utf-8'
-    )
-    const stripped = stripSourceComments(source)
-    expect(/ipc_handler/.test(stripped)).toBe(false)
+    const handlers = readFileSync(join(SIDECAR_DIR, 'handlers.ts'), 'utf-8')
+    expect(handlers).not.toContain('registerEosOverlayFlows')
+    expect(handlers).not.toContain('eosOverlayFlowRegistration')
   })
 
-  it('gate self-test (anti-vacuity): a docblock-only mention of ipc_handler.ts is NOT detected as an import', () => {
-    const synthetic = [
-      '/**',
-      ' * Never side-effect-import eos_overlay/ipc_handler.ts — it registers',
-      ' * these same channels a second time onto the real ipcMain.',
-      ' */',
-      'export function registerEosOverlayFlows(deps: EosOverlayFlowDeps): void {}'
-    ].join('\n')
-    const stripped = stripSourceComments(synthetic)
-    expect(/ipc_handler/.test(stripped)).toBe(false)
-  })
-})
-
-// ── Describe 3: Argument-forwarding proof ──────────────────────────────────────────────────────
-describe('argument-forwarding proof — enable/disable forward appName unchanged; isEosOverlayEnabled tolerates no argument', () => {
-  const mockEnable = enable as jest.MockedFunction<typeof enable>
-  const mockDisable = disable as jest.MockedFunction<typeof disable>
-  const mockIsEnabled = isEnabled as jest.MockedFunction<typeof isEnabled>
-
-  beforeEach(() => {
-    mockEnable.mockClear()
-    mockDisable.mockClear()
-    mockIsEnabled.mockClear()
-  })
-
-  it("enableEosOverlay forwards its first argument to eos_overlay.ts's enable(appName) unchanged", async () => {
-    mockEnable.mockResolvedValue({ wasEnabled: true })
-    const handler = handlerRegistry.get('enableEosOverlay') as IpcHandler
-    expect(handler).toBeDefined()
-
-    await handler({} as never, 'my-app-name')
-
-    expect(mockEnable).toHaveBeenCalledTimes(1)
-    expect(mockEnable).toHaveBeenCalledWith(expect.anything(), 'my-app-name')
-    // The handler hands the injected library managers to the eos function.
-    expect(mockEnable).toHaveBeenCalledWith(
-      { libraryManagers: mockLibrary },
-      'my-app-name'
-    )
-  })
-
-  it("disableEosOverlay forwards its first argument to eos_overlay.ts's disable(appName) unchanged", async () => {
-    mockDisable.mockResolvedValue(undefined)
-    const handler = handlerRegistry.get('disableEosOverlay') as IpcHandler
-    expect(handler).toBeDefined()
-
-    await handler({} as never, 'my-app-name')
-
-    expect(mockDisable).toHaveBeenCalledTimes(1)
-    expect(mockDisable).toHaveBeenCalledWith(expect.anything(), 'my-app-name')
-  })
-
-  it('isEosOverlayEnabled works when called with NO argument (the Electron signature has appName? optional) and does not throw', async () => {
-    mockIsEnabled.mockResolvedValue(false)
-    const handler = handlerRegistry.get('isEosOverlayEnabled') as IpcHandler
-    expect(handler).toBeDefined()
-
-    await expect(handler({} as never)).resolves.toBe(false)
-    expect(mockIsEnabled).toHaveBeenCalledTimes(1)
-    expect(mockIsEnabled).toHaveBeenCalledWith(expect.anything(), undefined)
-  })
-})
-
-// ── Describe 4: Idempotence ─────────────────────────────────────────────────────────────────────
-describe('idempotence — calling registerEosOverlayFlows() twice does not throw or double-register', () => {
-  const HANDLE_CHANNELS = [
-    'getLatestEosOverlayVersion',
-    'updateEosOverlayInfo',
-    'installEosOverlay',
-    'removeEosOverlay',
-    'enableEosOverlay',
-    'disableEosOverlay',
-    'isEosOverlayEnabled'
-  ]
-
-  it('can be called twice without throwing, and every channel stays invoke-kind with no listener stacked', () => {
-    expect(() => registerEosOverlayFlows(flowDeps)).not.toThrow()
-    expect(() => registerEosOverlayFlows(flowDeps)).not.toThrow()
-
-    for (const channel of HANDLE_CHANNELS) {
-      expect(handlerRegistry.has(channel)).toBe(true)
-      expect((listenerRegistry.get(channel) ?? []).length).toBe(0)
+  it('no sidecar source file names an EOS overlay channel in code (comment-stripped)', () => {
+    const sources = readdirSync(SIDECAR_DIR).filter((f) => f.endsWith('.ts'))
+    // Anti-vacuity: the scan reads the family, not an empty directory.
+    expect(sources.length).toBeGreaterThan(10)
+    for (const file of sources) {
+      const stripped = stripSourceComments(
+        readFileSync(join(SIDECAR_DIR, file), 'utf-8')
+      )
+      for (const channel of EOS_CHANNELS) {
+        expect({ file, channel, named: stripped.includes(channel) }).toEqual({
+          file,
+          channel,
+          named: false
+        })
+      }
     }
   })
+
+  it('gate self-test (anti-vacuity): a comment-only mention of a channel is not detected, a registration is', () => {
+    expect(
+      stripSourceComments(
+        '// enableEosOverlay is native\nconst a = 1'
+      ).includes('enableEosOverlay')
+    ).toBe(false)
+    expect(
+      stripSourceComments(
+        "ipc.handle('enableEosOverlay', async () => 1)"
+      ).includes('enableEosOverlay')
+    ).toBe(true)
+  })
 })
 
-// ── Describe 5: Fail-closed gate proof (Phase 35 plan 26, REQ-35-17, T-35-122) ─────────────────
+// ── Describe 2: Fail-closed gate proof (Phase 35 plan 26, REQ-35-17, T-35-122) ─────────────────
 describe("fail-closed gate — real remove()/enable() from eos_overlay.ts (bypasses this file's top-level mock)", () => {
   const { remove: realRemove, enable: realEnable } = jest.requireActual<
     typeof import('../../storeManagers/legendary/eos_overlay/eos_overlay')

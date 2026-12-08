@@ -759,6 +759,20 @@ impl NativeRouter {
         // Phase 91.1 (91.1-22, D-22): the EOS overlay's install record (the crate's `legendary_eos_status`), the same slice. The sidecar
         // no longer registers it (one owner, D-12); the other seven EOS channels follow in this plan.
         invoke.insert("getEosOverlayStatus", legendary_native::eos_status);
+        // Phase 91.1 (91.1-22, D-22): the other seven EOS overlay channels, the same slice, over the crate's `legendary_eos_*` ops. The runs
+        // (`eos-overlay install`, `enable`, `disable`, `info`, `remove` and legendary's `status`) are the crate's runner under the `Helper`
+        // spawn class on the async runtime, never `block_on`. The slice has no worker, so like the TS these invokes are not ordered: an
+        // install is user-initiated one at a time and an enable or disable is one game's own toggle. The sidecar registers none of them.
+        invoke.insert(
+            "getLatestEosOverlayVersion",
+            legendary_native::eos_latest_version,
+        );
+        invoke.insert("updateEosOverlayInfo", legendary_native::eos_update_info);
+        invoke.insert("installEosOverlay", legendary_native::eos_install);
+        invoke.insert("removeEosOverlay", legendary_native::eos_remove);
+        invoke.insert("enableEosOverlay", legendary_native::eos_enable);
+        invoke.insert("disableEosOverlay", legendary_native::eos_disable);
+        invoke.insert("isEosOverlayEnabled", legendary_native::eos_is_enabled);
         // Phase 90 (90-15, SC1, D-06): the QR sign-in the renderer's login window drives, run by the `steamsvc`
         // slice over the installed services. The sidecar no longer registers either (one owner, D-06).
         invoke.insert("steamStartQR", steamsvc_dispatch::steam_start_qr);
@@ -1461,8 +1475,8 @@ mod tests {
             .filter(|(_, spec)| spec["slice"] == LEGENDARY_SLICE)
             .map(|(name, _)| name.as_str())
             .collect();
-        // 91.1-20's three Epic sign-in state reads, 91.1-21's `getGameOverride`, `getGameSdl` and `egsSync`, and 91.1-22's EOS overlay.
-        assert_eq!(legendary.len(), 7, "{legendary:?}");
+        // 91.1-20's three Epic sign-in state reads, 91.1-21's `getGameOverride`, `getGameSdl` and `egsSync`, and 91.1-22's eight EOS overlay channels.
+        assert_eq!(legendary.len(), 14, "{legendary:?}");
         for name in [
             "isLoggedIn",
             "getUserInfo",
@@ -1471,6 +1485,13 @@ mod tests {
             "getGameSdl",
             "egsSync",
             "getEosOverlayStatus",
+            "getLatestEosOverlayVersion",
+            "updateEosOverlayInfo",
+            "installEosOverlay",
+            "removeEosOverlay",
+            "enableEosOverlay",
+            "disableEosOverlay",
+            "isEosOverlayEnabled",
         ] {
             assert!(legendary.contains(&name), "{legendary:?}");
         }
