@@ -1,8 +1,8 @@
 ---
-status: diagnosed
+status: resolved
 trigger: "UAT 90.1 test 2 (gap G-90.1-2): a Rust Steam install longer than 8 min must not be stall-aborted; the steamInstallProgress frame must cross the live shell-to-sidecar pipe and re-arm the TS stall watchdog. User: 'um, shouldn't we run a test for this?' (no automated test crosses the pipe). goal: find_root_cause_only."
 created: 2026-12-08T00:30:00Z
-updated: 2026-12-08T01:10:00Z
+updated: 2026-12-08T04:07:53Z
 ---
 
 ## Current Focus
