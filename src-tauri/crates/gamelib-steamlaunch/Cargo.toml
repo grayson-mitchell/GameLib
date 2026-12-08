@@ -20,6 +20,10 @@ path = "src/lib.rs"
 # (`gamelib-launch`), the poll crate (`gamelib-steampoll`) and the CM client (`gamelib-steamcm`, through
 # `asyncapi::call_blocking`), and never the reverse (D-17).
 gamelib-steaminstall = { path = "../gamelib-steaminstall" }
+# The `.bridge` verdict schema (Phase 95-01): `route.rs` imports it from `gamelib_steambridge::verdict`. The
+# bridge crate sits below this one (it depends on steaminstall, steamlib, store and core, never on this
+# crate), so this edge is the one allowed.
+gamelib-steambridge = { path = "../gamelib-steambridge" }
 gamelib-launch = { path = "../gamelib-launch" }
 gamelib-steamlib = { path = "../gamelib-steamlib" }
 gamelib-steampoll = { path = "../gamelib-steampoll" }

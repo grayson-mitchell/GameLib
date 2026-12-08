@@ -14,6 +14,10 @@
  * `steamLaunchShimSchedule.test.ts` instead, on the `RUST_STEAMLAUNCH_*` prefix; discovery here skips exactly those two
  * files, so the directory is partitioned by file and still no export answers to two schedules.
  *
+ * Amended 95-01: the bridge install shims (`bridgeShims.ts`) and their narrowers (`bridgeReplies.ts`) live in the
+ * session directory too, on the `RUST_STEAMBRIDGE_` channel prefix (the `gamelib-steambridge` crate, Phase 95 to 97), so
+ * this one schedule gates that prefix as well and stays the single both-direction gate over the directory.
+ *
  * It starts with ZERO rows. Rows are added by the plan that creates the survivor, in the same commit (90-15 to 90-19);
  * until then the directory does not exist and no `RUST_STEAMSVC_*` call exists, so the discovery test passes because
  * there is nothing to discover. The planted fixtures below keep each detector proven rather than vacuous (82 D-05), so an
@@ -76,7 +80,11 @@ const SESSION_DIR = `${STEAM_DIR}/session`
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
 const SHIM_DIRS = [SESSION_DIR] as const
 /** 90.1-03 (D-23): the steaminstall shims live in the session directory too, so this schedule gates both prefixes. */
-const CHANNEL_PREFIXES = ['RUST_STEAMSVC_', 'RUST_STEAMINSTALL_'] as const
+const CHANNEL_PREFIXES = [
+  'RUST_STEAMSVC_',
+  'RUST_STEAMINSTALL_',
+  'RUST_STEAMBRIDGE_'
+] as const
 /**
  * 90.2-23 (D-23): the steamlaunch shims and their parsers live in the session directory too, but on their own channel
  * prefix (`RUST_STEAMLAUNCH_`) and with their own shape (one call and one strict parse), so their rows are in
@@ -96,7 +104,7 @@ interface ScheduleRow {
   name: string
   /** Repo-relative file holding it. */
   file: string
-  /** Shims: the `RUST_STEAMSVC_*` or `RUST_STEAMINSTALL_*` constant its one typed call sends. */
+  /** Shims: the `RUST_STEAMSVC_*`, `RUST_STEAMINSTALL_*` or `RUST_STEAMBRIDGE_*` constant its one typed call sends. */
   channel?: string
   /** `register*` helpers in `file` that only install this row's listeners; covered by being named here. */
   wiring?: readonly string[]
@@ -909,6 +917,24 @@ const SCHEDULE: readonly ScheduleRow[] = [
     member: true,
     why: 'the one helper over a store with or without readToken; the keyring slot store tests drive it, and it goes with the Humble stores (94)',
     deletedBy: 94
+  },
+  // 95-01: the bridge install tracer. The shim has no TS caller yet (95-13 wires bridge/launchTarget.ts's stored arm and
+  // 95-09 the PICS arms in Rust); its last caller is bridge/directLaunchBridge.ts, which the 97 port removes.
+  {
+    shape: 'shim',
+    name: 'steambridgeResolveLaunchExe',
+    file: `${SESSION_DIR}/bridgeShims.ts`,
+    channel: 'RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE',
+    why: "a bridge title's launch executable from the stored .bridge.launchTarget (the stored arm of resolveBridgeLaunchExe); bridge/directLaunchBridge.ts is its last caller until 97",
+    deletedBy: 97
+  },
+  {
+    shape: 'survivor',
+    name: 'parseResolveLaunchExeReply',
+    file: `${SESSION_DIR}/bridgeReplies.ts`,
+    why: 'narrows steambridge_resolve_launch_exe to the executable path, or undefined (no exe) on { exe: null } or any other shape; the bridge launch branch reads it until 97',
+    wiredIn: '95-13',
+    deletedBy: 97
   }
 ]
 

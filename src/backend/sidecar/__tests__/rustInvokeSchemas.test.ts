@@ -29,6 +29,8 @@ import {
   RUST_SHORTCUTS_STEAM_ADD,
   RUST_SHORTCUTS_STEAM_IS_ADDED,
   RUST_SHORTCUTS_STEAM_REMOVE,
+  RUST_STEAMBRIDGE_CHANNELS,
+  RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMLIB_APPLY_ENRICHMENT,
   RUST_STEAMLIB_BRIDGE_FAILED,
   RUST_STEAMLIB_BRIDGE_INSTALLED,
@@ -176,7 +178,8 @@ describe('rustInvokeArgs', () => {
     // sidecar's three remaining Humble calls, D-24).
     // Phase 94 plan 32 (D-26, 2026-12-07): 255 -> 254, humble_reveal_post, deleted after the live gate reveal-posted through humble_action_post.
     // Phase 91 plan 19 (merged 2026-12-08): 254 -> 256, legendary_install and legendary_update.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(256)
+    // Phase 95 plan 01 (2026-12-08): 256 -> 257, steambridge_resolve_launch_exe.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(257)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -1258,6 +1261,62 @@ describe('rustInvokeArgs', () => {
     it('has a case for every channel', () => {
       expect(CASES.map(([channel]) => channel).sort()).toEqual([
         ...RUST_STEAMLAUNCH_CHANNELS
+      ])
+    })
+  })
+
+  describe('steam bridge ops (Phase 95, 95-01)', () => {
+    const CASES: [
+      (typeof RUST_STEAMBRIDGE_CHANNELS)[number],
+      unknown[][],
+      unknown[][]
+    ][] = [
+      [
+        RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
+        [
+          [{ appId: '70', offline: true }],
+          [{ appId: '4294967295', offline: false }]
+        ],
+        [
+          [],
+          [{}],
+          [{ appId: '70' }],
+          [{ offline: true }],
+          [{ appId: 70, offline: true }],
+          [{ appId: '7x', offline: true }],
+          [{ appId: '4294967296', offline: true }],
+          [{ appId: '70', offline: 'yes' }],
+          [{ appId: '70', offline: true, extra: 1 }],
+          [{ appId: '70', offline: true }, {}]
+        ]
+      ]
+    ]
+
+    it('lists its channels in RUST_INVOKE_CHANNELS, sorted', () => {
+      for (const channel of RUST_STEAMBRIDGE_CHANNELS) {
+        expect(RUST_INVOKE_CHANNELS).toContain(channel)
+      }
+      expect([...RUST_STEAMBRIDGE_CHANNELS]).toEqual(
+        [...RUST_STEAMBRIDGE_CHANNELS].sort()
+      )
+    })
+
+    it.each(CASES)(
+      '%s accepts its payload and refuses drift',
+      (channel, good, bad) => {
+        const schema = rustInvokeArgs[channel]
+        for (const args of good) {
+          expect(schema.safeParse(args).success).toBe(true)
+        }
+        for (const args of bad) {
+          expect(schema.safeParse(args).success).toBe(false)
+        }
+      }
+    )
+
+    it('has a case for every channel', () => {
+      expect(CASES.map(([channel]) => channel).sort()).toEqual([
+        ...RUST_STEAMBRIDGE_CHANNELS
       ])
     })
   })

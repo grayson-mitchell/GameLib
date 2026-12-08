@@ -78,6 +78,7 @@ import {
   RUST_STEAMSVC_REFRESH,
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMSVC_SESSION_ACQUIRE_OPEN,
+  RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
@@ -1255,6 +1256,12 @@ export const rustInvokeArgs = {
   ]),
   [RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT]: steamlaunchAppArg,
   [RUST_STEAMLAUNCH_ENRICH]: steamlaunchAppArg,
+  // Phase 95 (95-01): the bridge install ops. `appId` is the u32-in-digits string the steamlaunch ops take; the crate
+  // re-decodes it strictly (`gamelib_steambridge::ops`) and answers `{ exe: null }` for anything it will not resolve.
+  // `offline` is the caller's no-network-at-launch flag, always sent.
+  [RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE]: z.tuple([
+    z.object({ appId: steamlaunchAppId, offline: z.boolean() }).strict()
+  ]),
   // ---- Rust CM client (Phase 79). Mirrors the gamelib-steamcm arg structs field for field.
   [RUST_STEAMCM_ANON_PRODUCT_INFO]: z.tuple([
     z

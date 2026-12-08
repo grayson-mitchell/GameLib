@@ -1,0 +1,253 @@
+//! The op dispatcher (95-01): one entry per `steambridge_*` rustInvoke channel.
+//!
+//! The shell's handler decodes the generated Args first (the shape zod sent), then hands the raw argument
+//! list here, where it is decoded again, strictly: one object, every member known (`deny_unknown_fields`) and
+//! every string bounded in UTF-16 code units (zod's `.length`, so the two sides count alike). A payload that
+//! fails answers `<op>:bad-args`; an op the crate does not know answers `<op>:unknown-op`, one before the
+//! shell installed the context `steambridge:not-ready`, and a panic inside an op `<op>:panic`. Nothing here
+//! logs an argument, a path or a record (T-28-04).
+//!
+//! Every op is synchronous and runs on the shell's rustInvoke worker thread (the crate's sync-entry rule,
+//! `lib.rs`).
+
+use std::panic::AssertUnwindSafe;
+
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+use crate::launch_exe;
+use crate::ports::BridgeCtx;
+
+/// Every op, sorted: the `steambridge_*` rustInvoke channels (`RUST_STEAMBRIDGE_*` in
+/// `sidecarTransport.ts`), one for one.
+pub const OPS: &[&str] = &["steambridge_resolve_launch_exe"];
+
+/// What an op answers before the shell installed the context.
+pub const NOT_READY: &str = "steambridge:not-ready";
+
+/// The longest app id text, in UTF-16 code units. The crate still checks the digits itself, so a
+/// non-numeric id answers the op's own refusal rather than a decode failure.
+pub const ID_MAX: usize = 64;
+
+/// The length zod's `.length` reports: UTF-16 code units, not bytes or chars.
+fn utf16_len(s: &str) -> usize {
+    s.encode_utf16().count()
+}
+
+fn bad_args(op: &str) -> String {
+    format!("{op}:bad-args")
+}
+
+/// `steambridge_resolve_launch_exe`'s one argument object.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ResolveLaunchExeArgs {
+    app_id: String,
+    offline: bool,
+}
+
+/// The op's one argument object, decoded strictly as `T`.
+fn decode<T: for<'de> Deserialize<'de>>(op: &str, args: &[Value]) -> Result<T, String> {
+    let [first @ Value::Object(_)] = args else {
+        return Err(bad_args(op));
+    };
+    serde_json::from_value(first.clone()).map_err(|_| bad_args(op))
+}
+
+/// Runs `op` against `ctx`. `ctx` is `None` before the shell installed it ([`crate::current`]).
+pub fn dispatch(op: &str, ctx: Option<&BridgeCtx>, args: &[Value]) -> Result<Value, String> {
+    if !OPS.contains(&op) {
+        return Err(format!("{op}:unknown-op"));
+    }
+    let Some(ctx) = ctx else {
+        return Err(NOT_READY.to_string());
+    };
+    std::panic::catch_unwind(AssertUnwindSafe(|| route(op, ctx, args)))
+        .unwrap_or_else(|_| Err(format!("{op}:panic")))
+}
+
+fn route(op: &str, ctx: &BridgeCtx, args: &[Value]) -> Result<Value, String> {
+    match op {
+        "steambridge_resolve_launch_exe" => {
+            let a: ResolveLaunchExeArgs = decode(op, args)?;
+            if utf16_len(&a.app_id) > ID_MAX {
+                return Err(bad_args(op));
+            }
+            // A path that is not UTF-8 cannot cross the wire: answer no exe, never a lossy wrong one.
+            let exe = launch_exe::resolve_launch_exe(ctx, &a.app_id, a.offline)
+                .and_then(|path| path.to_str().map(str::to_string));
+            Ok(json!({ "exe": exe }))
+        }
+        _ => Err(format!("{op}:unknown-op")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ports::{BridgePaths, BridgeStore};
+    use std::path::{Path, PathBuf};
+    use std::sync::Arc;
+
+    /// A store answering one record for every app.
+    struct One(Option<Value>);
+
+    impl BridgeStore for One {
+        fn bridge_record(&self, _app_id: &str) -> Option<Value> {
+            self.0.clone()
+        }
+        fn replace_bridge_record(&self, _a: &str, _r: Option<Value>) -> Result<bool, String> {
+            Err("read-only".to_string())
+        }
+    }
+
+    /// A store that panics on read, to prove the dispatcher turns a panic into `<op>:panic`.
+    struct Panics;
+
+    impl BridgeStore for Panics {
+        fn bridge_record(&self, _app_id: &str) -> Option<Value> {
+            panic!("scripted panic");
+        }
+        fn replace_bridge_record(&self, _a: &str, _r: Option<Value>) -> Result<bool, String> {
+            Err("read-only".to_string())
+        }
+    }
+
+    fn ctx(home: &Path, store: Arc<dyn BridgeStore>) -> BridgeCtx {
+        BridgeCtx {
+            store,
+            paths: BridgePaths {
+                user_home: home.to_path_buf(),
+                built_shim86: PathBuf::from("steam_api.dll"),
+                built_shim64: PathBuf::from("steam_api64.dll"),
+            },
+        }
+    }
+
+    const OP: &str = "steambridge_resolve_launch_exe";
+
+    fn record() -> Value {
+        json!({ "launchTarget": { "executable": "Bin\\g.exe", "installdir": "Game" } })
+    }
+
+    #[test]
+    fn the_op_list_is_sorted_and_names_the_one_op() {
+        assert_eq!(OPS, &[OP]);
+        let mut sorted = OPS.to_vec();
+        sorted.sort_unstable();
+        assert_eq!(sorted, OPS);
+    }
+
+    #[test]
+    fn the_stored_target_answers_its_path() {
+        let home = tempfile::tempdir().unwrap();
+        let c = ctx(home.path(), Arc::new(One(Some(record()))));
+        let out = dispatch(OP, Some(&c), &[json!({ "appId": "70", "offline": true })]).unwrap();
+        let exe = out["exe"].as_str().expect("a string exe").to_string();
+        let expected = home
+            .path()
+            .join("Library")
+            .join("Application Support")
+            .join("CrossOver")
+            .join("Bottles")
+            .join("GameLibSteamBridge-70")
+            .join("drive_c")
+            .join("Program Files (x86)")
+            .join("Steam")
+            .join("steamapps")
+            .join("common")
+            .join("Game")
+            .join("Bin")
+            .join("g.exe");
+        assert_eq!(PathBuf::from(exe), expected);
+        assert_eq!(out.as_object().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn an_absent_record_answers_a_null_exe() {
+        let home = tempfile::tempdir().unwrap();
+        let c = ctx(home.path(), Arc::new(One(None)));
+        let out = dispatch(OP, Some(&c), &[json!({ "appId": "70", "offline": false })]).unwrap();
+        assert_eq!(out, json!({ "exe": null }));
+    }
+
+    #[test]
+    fn a_non_numeric_app_id_answers_a_null_exe() {
+        let home = tempfile::tempdir().unwrap();
+        let c = ctx(home.path(), Arc::new(One(Some(record()))));
+        let out = dispatch(OP, Some(&c), &[json!({ "appId": "7x", "offline": true })]).unwrap();
+        assert_eq!(out, json!({ "exe": null }));
+    }
+
+    #[test]
+    fn an_unsafe_installdir_answers_a_null_exe() {
+        let home = tempfile::tempdir().unwrap();
+        let bad = json!({ "launchTarget": { "executable": "g.exe", "installdir": "../x" } });
+        let c = ctx(home.path(), Arc::new(One(Some(bad))));
+        let out = dispatch(OP, Some(&c), &[json!({ "appId": "70", "offline": true })]).unwrap();
+        assert_eq!(out, json!({ "exe": null }));
+    }
+
+    #[test]
+    fn a_malformed_payload_answers_bad_args() {
+        let home = tempfile::tempdir().unwrap();
+        let c = ctx(home.path(), Arc::new(One(Some(record()))));
+        let long = "9".repeat(ID_MAX + 1);
+        let bad: Vec<Vec<Value>> = vec![
+            vec![],
+            vec![json!(null)],
+            vec![json!([])],
+            vec![json!({})],
+            vec![json!({ "appId": "70" })],
+            vec![json!({ "offline": true })],
+            vec![json!({ "appId": 70, "offline": true })],
+            vec![json!({ "appId": "70", "offline": "yes" })],
+            vec![json!({ "appId": long, "offline": true })],
+            vec![
+                json!({ "appId": "70", "offline": true }),
+                json!({ "appId": "70", "offline": true }),
+            ],
+        ];
+        for args in bad {
+            assert_eq!(
+                dispatch(OP, Some(&c), &args),
+                Err(format!("{OP}:bad-args")),
+                "{args:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_planted_unknown_member_is_refused() {
+        let home = tempfile::tempdir().unwrap();
+        let c = ctx(home.path(), Arc::new(One(Some(record()))));
+        let args = [json!({ "appId": "70", "offline": true, "bottle": "../../x" })];
+        assert_eq!(dispatch(OP, Some(&c), &args), Err(format!("{OP}:bad-args")));
+    }
+
+    #[test]
+    fn an_unknown_op_and_a_missing_context_answer_their_words() {
+        let home = tempfile::tempdir().unwrap();
+        let c = ctx(home.path(), Arc::new(One(None)));
+        assert_eq!(
+            dispatch("steambridge_nope", Some(&c), &[]),
+            Err("steambridge_nope:unknown-op".to_string())
+        );
+        assert_eq!(
+            dispatch("steambridge_nope", None, &[]),
+            Err("steambridge_nope:unknown-op".to_string())
+        );
+        assert_eq!(
+            dispatch(OP, None, &[json!({ "appId": "70", "offline": true })]),
+            Err(NOT_READY.to_string())
+        );
+    }
+
+    #[test]
+    fn a_panic_inside_an_op_answers_the_panic_word() {
+        let home = tempfile::tempdir().unwrap();
+        let c = ctx(home.path(), Arc::new(Panics));
+        let out = dispatch(OP, Some(&c), &[json!({ "appId": "70", "offline": true })]);
+        assert_eq!(out, Err(format!("{OP}:panic")));
+    }
+}

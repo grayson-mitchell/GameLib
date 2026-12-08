@@ -1,0 +1,36 @@
+import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
+import {
+  RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
+  type RustInvokeChannel
+} from 'common/types/sidecarTransport'
+import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
+
+/**
+ * The typed async shims over Rust's Steam bridge install ops (`gamelib-steambridge`, Phase 95). The bridge install
+ * path moves into Rust across Phases 95 to 97; the TypeScript that survives until its own slice ports (the bridge launch
+ * branch, the bridge queue hooks) reaches it only through these.
+ *
+ * Each shim is exactly one returned typed `requestRustInvoke(RUST_STEAMBRIDGE_*)` call (the 86 shape rule, enforced by
+ * `steamServicesShimSchedule.test.ts`): no second call, no statement before it, arguments built only from the shim's
+ * parameters. A rejection from Rust propagates; whether to fail soft is the caller's. Before the shell's boot every
+ * channel answers `steambridge:not-ready`.
+ *
+ * A shim answers `Promise<unknown>`, the type of the transport; `bridgeReplies.ts` holds the narrower each caller reads
+ * the reply through, which fails closed. No timer, no handle and nothing at load (the sidecar exit contract). The crate
+ * never calls TS (D-03): nothing here is a listener.
+ */
+
+/** The one object a channel takes, as its zod tuple types it. */
+type OpArgs<C extends RustInvokeChannel> = RustInvokeArgsOf<C>[0]
+
+/**
+ * A bridge title's Windows launch executable, from the stored `.bridge.launchTarget` under the title's bridge bottle
+ * (`resolveBridgeLaunchExe`'s stored arm: the offline arm and its last fallback). Answers `{ exe: string | null }`;
+ * `parseResolveLaunchExeReply` narrows it.
+ */
+export async function steambridgeResolveLaunchExe(
+  rust: RustInvokeDeps,
+  args: OpArgs<typeof RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE>
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE, [args])
+}

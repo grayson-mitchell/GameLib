@@ -177,6 +177,7 @@ pub(crate) enum RustInvokeChannel {
     SteamlaunchRoute,
     SteamlaunchDirectLaunchVerdict,
     SteamlaunchEnrich,
+    SteambridgeResolveLaunchExe,
     InfoRecentAdd,
     InfoRecentRemove,
     InfoOverridesGet,
@@ -437,6 +438,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamlaunchRoute,
         RustInvokeChannel::SteamlaunchDirectLaunchVerdict,
         RustInvokeChannel::SteamlaunchEnrich,
+        RustInvokeChannel::SteambridgeResolveLaunchExe,
         RustInvokeChannel::InfoRecentAdd,
         RustInvokeChannel::InfoRecentRemove,
         RustInvokeChannel::InfoOverridesGet,
@@ -697,6 +699,7 @@ impl RustInvokeChannel {
             "steamlaunch_route" => Some(RustInvokeChannel::SteamlaunchRoute),
             "steamlaunch_direct_launch_verdict" => Some(RustInvokeChannel::SteamlaunchDirectLaunchVerdict),
             "steamlaunch_enrich" => Some(RustInvokeChannel::SteamlaunchEnrich),
+            "steambridge_resolve_launch_exe" => Some(RustInvokeChannel::SteambridgeResolveLaunchExe),
             "info_recent_add" => Some(RustInvokeChannel::InfoRecentAdd),
             "info_recent_remove" => Some(RustInvokeChannel::InfoRecentRemove),
             "info_overrides_get" => Some(RustInvokeChannel::InfoOverridesGet),
@@ -959,6 +962,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamlaunchRoute => "steamlaunch_route",
             RustInvokeChannel::SteamlaunchDirectLaunchVerdict => "steamlaunch_direct_launch_verdict",
             RustInvokeChannel::SteamlaunchEnrich => "steamlaunch_enrich",
+            RustInvokeChannel::SteambridgeResolveLaunchExe => "steambridge_resolve_launch_exe",
             RustInvokeChannel::InfoRecentAdd => "info_recent_add",
             RustInvokeChannel::InfoRecentRemove => "info_recent_remove",
             RustInvokeChannel::InfoOverridesGet => "info_overrides_get",
@@ -4614,6 +4618,20 @@ impl SteamlaunchEnrichArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamlaunch_enrich:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamlaunch_enrich:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeResolveLaunchExeArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    pub(crate) offline: bool,
+}
+
+impl SteambridgeResolveLaunchExeArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_resolve_launch_exe:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_resolve_launch_exe:bad-args".to_string())
     }
 }
 

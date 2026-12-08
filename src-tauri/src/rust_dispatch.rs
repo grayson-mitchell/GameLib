@@ -212,6 +212,7 @@ pub(crate) fn dispatch_rust_channel(
             rpc_steamlaunch_direct_launch_verdict(args)
         }
         RustInvokeChannel::SteamlaunchEnrich => rpc_steamlaunch_enrich(args),
+        RustInvokeChannel::SteambridgeResolveLaunchExe => rpc_steambridge_resolve_launch_exe(args),
         RustInvokeChannel::SteamcmAnonProductInfo => rpc_steamcm_anon_product_info(args),
         RustInvokeChannel::SteamcmContentServers => rpc_steamcm_content_servers(args),
         RustInvokeChannel::SteamcmDepotKey => rpc_steamcm_depot_key(args),

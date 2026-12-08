@@ -1,0 +1,60 @@
+//! Tauri-free Steam bridge install (Phase 95, STM-03).
+//!
+//! The bridge runs a Windows Steam game in a per-game CrossOver bottle with GameLib's own `steam_api`
+//! shim. Phases 95 to 97 move that path from TypeScript into this crate. 95-01 is the tracer: the `.bridge`
+//! verdict schema ([`verdict`]) moved here out of `gamelib-steamlaunch`, and one op,
+//! `steambridge_resolve_launch_exe` ([`launch_exe`]), runs end to end from a TS shim through the shell's
+//! `steambridge_dispatch` into [`ops::dispatch`].
+//!
+//! Layering. This crate sits above `gamelib-steaminstall`, `gamelib-steamlib` and `gamelib-store`.
+//! `gamelib-steamlaunch` depends on it (it reads the verdict schema from here); this crate depends on
+//! nothing that depends on `gamelib-steamlaunch`, and never on the launch crate itself. It never calls TS
+//! (D-03).
+//!
+//! The sync-entry rule, as in `gamelib-steaminstall`: every op is synchronous and runs on the shell's
+//! rustInvoke worker thread.
+//!
+//! Secret hygiene (T-28-04): no op logs an argument, a path or a record. Errors carry fixed codes.
+
+/// Resolves a bridge title's Windows launch executable (95-01: the stored-target arm).
+pub mod launch_exe;
+/// The op dispatcher: one entry per `steambridge_*` rustInvoke channel.
+pub mod ops;
+/// The seams the crate fills against and the context that bundles them.
+pub mod ports;
+/// The production port implementations (no Tauri).
+pub mod prod;
+/// The `.bridge` verdict record's shape and zod rules.
+pub mod verdict;
+
+use std::sync::{Arc, RwLock};
+
+use crate::ports::BridgeCtx;
+
+static SLOT: RwLock<Option<Arc<BridgeCtx>>> = RwLock::new(None);
+
+/// Installs the process's one context. Installing does no I/O. `false` when one is already installed
+/// (the first stays). Before this ran, every op answers [`ops::NOT_READY`].
+pub fn install(ctx: Arc<BridgeCtx>) -> bool {
+    let mut slot = SLOT.write().unwrap_or_else(|e| e.into_inner());
+    if slot.is_some() {
+        return false;
+    }
+    *slot = Some(ctx);
+    true
+}
+
+/// The installed context, `None` before the shell's boot installed it.
+pub fn current() -> Option<Arc<BridgeCtx>> {
+    SLOT.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// Replaces the installed context (a test's own).
+pub fn install_for_test(ctx: Arc<BridgeCtx>) {
+    *SLOT.write().unwrap_or_else(|e| e.into_inner()) = Some(ctx);
+}
+
+/// Empties the slot.
+pub fn reset_for_test() {
+    *SLOT.write().unwrap_or_else(|e| e.into_inner()) = None;
+}

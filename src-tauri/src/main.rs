@@ -154,6 +154,7 @@ mod single_instance;
 #[allow(dead_code)]
 mod steam_secrets;
 mod steam_window;
+mod steambridge_dispatch;
 mod steamcm_dispatch;
 mod steamfiles_dispatch;
 mod steaminstall_dispatch;
@@ -189,6 +190,7 @@ use shell_state::*;
 use sidecar::*;
 use single_instance::*;
 use steam_window::*;
+use steambridge_dispatch::*;
 use steamcm_dispatch::*;
 use steamfiles_dispatch::*;
 use steaminstall_dispatch::*;
@@ -2028,6 +2030,9 @@ fn run_setup(
             // waiting on Steam; setup does not wait for it.
             steamlaunch_dispatch::start_steamlaunch_boot_pass();
         }
+        // Phase 95 (95-01): the one Steam bridge context. Two paths and the user home, no file, no process, no wait; a
+        // `steambridge_*` channel before this answers `steambridge:not-ready`.
+        steambridge_dispatch::install_steambridge(app.handle());
     }
     // Phase 94 (SVC-05, D-20): the one shortcuts context, built right after the host opened. Nothing here
     // spawns a process or waits; an op before this answers not-ready.
@@ -2561,6 +2566,7 @@ mod tests {
         "safety_dispatch.rs",
         "depot_dispatch.rs",
         "scan_dispatch.rs",
+        "steambridge_dispatch.rs",
         "steamfiles_dispatch.rs",
         "steaminstall_dispatch.rs",
         "steamlaunch_dispatch.rs",
@@ -2641,6 +2647,7 @@ mod tests {
         include_str!("safety_dispatch.rs"),
         include_str!("depot_dispatch.rs"),
         include_str!("scan_dispatch.rs"),
+        include_str!("steambridge_dispatch.rs"),
         include_str!("steamfiles_dispatch.rs"),
         include_str!("steaminstall_dispatch.rs"),
         include_str!("steamlaunch_dispatch.rs"),

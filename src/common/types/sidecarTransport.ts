@@ -1062,6 +1062,15 @@ export const RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT = 'steamlaunch_direct_launch
 export const RUST_STEAMLAUNCH_ENRICH = 'steamlaunch_enrich' as const
 
 /**
+ * Phase 95: the Steam bridge install channels, pass-throughs to the Tauri-free `gamelib-steambridge` crate
+ * (`gamelib_steambridge::ops::dispatch`). Each takes one strict object; the crate re-decodes it strictly and answers its
+ * own fixed refusal codes. The crate never calls TS (D-03).
+ */
+/** Rust-side channel name: `steambridge_resolve_launch_exe`. A bridge title's Windows launch executable from the stored `.bridge.launchTarget` under its bridge bottle. Args `{ appId, offline }`; answers `{ exe: string | null }`. Bounded (a file-system read). */
+export const RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE =
+  'steambridge_resolve_launch_exe' as const
+
+/**
  * Phase 79: Rust CM channels, pass-throughs to the Tauri-free `gamelib-steamcm` crate (the same
  * dispatch `gamelib-steamcm-cli` uses). Phase 90 (P-11) retired every channel that carried session policy or a
  * token (acquire, ensure-connected, status, logout, shutdown, the licences, personas, redeem, owned-apps,
@@ -2282,6 +2291,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
+  RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_INFO_RECENT_ADD,
   RUST_INFO_RECENT_REMOVE,
   RUST_INFO_OVERRIDES_GET,
@@ -2530,6 +2540,14 @@ export const RUST_STEAMLAUNCH_CHANNELS = [
   RUST_STEAMLAUNCH_STOP,
   RUST_STEAMLAUNCH_UNINSTALL,
   RUST_STEAMLAUNCH_UPDATE
+] as const
+
+/**
+ * Phase 95: the Steam bridge install channels, a subset of {@link RUST_INVOKE_CHANNELS}, sorted. Equal to the crate's
+ * `gamelib_steambridge::ops::OPS` (a shell test holds the two equal).
+ */
+export const RUST_STEAMBRIDGE_CHANNELS = [
+  RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE
 ] as const
 
 /** Phase 79: the Rust CM channels, a subset of {@link RUST_INVOKE_CHANNELS}. */

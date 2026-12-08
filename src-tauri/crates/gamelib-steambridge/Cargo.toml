@@ -1,0 +1,37 @@
+[package]
+name = "gamelib-steambridge"
+version = "0.1.0"
+edition = "2021"
+# Exception to the README rule (1.77.2), same as gamelib-steaminstall and gamelib-steamlaunch: it depends on
+# gamelib-steaminstall, which depends on gamelib-steamcm (steam-vent needs 1.88 and edition-2024 deps, Phase
+# 79-01) and gamelib-depot (aes 0.9 needs 1.89).
+rust-version = "1.89"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# Tauri-free Steam bridge install (Phase 95-97, STM-03): the `.bridge` verdict schema, the bridge ports and
+# ops, and from 95-07 the generated shim tables. It sits above `gamelib-steaminstall` (bottle facts and the
+# installdir rules), `gamelib-steamlib` (the owner that holds the `steam_metadata` entry), `gamelib-store` and
+# `gamelib-core`. The one crate allowed to depend on it is `gamelib-steamlaunch` (plus the shell); nothing it
+# calls calls it. It never calls TS (D-03): no reverse channel from here into the sidecar. No shell
+# framework, no OS secret-store crate, no environment reads: the user home and the built shims are ports the
+# shell fills.
+gamelib-steaminstall = { path = "../gamelib-steaminstall" }
+gamelib-steamlib = { path = "../gamelib-steamlib" }
+gamelib-store = { path = "../gamelib-store" }
+gamelib-core = { path = "../gamelib-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Diagnostics through the `log` facade, which the shell bridges into gamelib.log. Names a reason or a
+# refusal only, never an argument or a path (T-28-04).
+log = "0.4"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.clippy]
+dbg_macro = "deny"
+todo = "deny"

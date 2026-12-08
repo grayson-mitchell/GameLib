@@ -2017,6 +2017,7 @@ dependencies = [
  "gamelib-safety",
  "gamelib-scan",
  "gamelib-shortcuts",
+ "gamelib-steambridge",
  "gamelib-steamcm",
  "gamelib-steamfiles",
  "gamelib-steaminstall",
@@ -2081,6 +2082,20 @@ dependencies = [
  "tokio",
  "url",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "gamelib-steambridge"
+version = "0.1.0"
+dependencies = [
+ "gamelib-core",
+ "gamelib-steaminstall",
+ "gamelib-steamlib",
+ "gamelib-store",
+ "log",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -2169,6 +2184,7 @@ dependencies = [
  "gamelib-launch",
  "gamelib-proc",
  "gamelib-safety",
+ "gamelib-steambridge",
  "gamelib-steamcm",
  "gamelib-steamfiles",
  "gamelib-steaminstall",

@@ -66,6 +66,10 @@ gamelib-steaminstall = { path = "crates/gamelib-steaminstall" }
 # verdict. Sits above gamelib-steaminstall, gamelib-launch, gamelib-steamlib, gamelib-steampoll and
 # gamelib-steamcm; the shell is the only crate that depends on it.
 gamelib-steamlaunch = { path = "crates/gamelib-steamlaunch" }
+# Phase 95: Tauri-free Steam bridge install (the `.bridge` verdict schema, the generated shim tables and the
+# bridge install ports from 95-07). Sits above gamelib-steaminstall, gamelib-steamlib and gamelib-store;
+# gamelib-steamlaunch is the one crate that depends on it, and the shell.
+gamelib-steambridge = { path = "crates/gamelib-steambridge" }
 gamelib-i18n = { path = "crates/gamelib-i18n" }
 # Phase 79: Tauri-free Rust Steam CM client (replaces steam-user / steam-session).
 gamelib-steamcm = { path = "crates/gamelib-steamcm" }
@@ -532,6 +536,7 @@ members = [
   "crates/gamelib-steamlib",
   "crates/gamelib-steamsvc",
   "crates/gamelib-steaminstall",
+  "crates/gamelib-steambridge",
   "crates/gamelib-steamlaunch",
   "crates/gamelib-i18n",
   "crates/gamelib-safety",
