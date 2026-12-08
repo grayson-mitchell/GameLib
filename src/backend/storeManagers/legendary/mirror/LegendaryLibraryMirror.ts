@@ -3,6 +3,9 @@ import {
   legendaryLibraryChanged,
   sidecarInternalSendArgs
 } from 'common/types/ipc/sidecarInternal'
+import { RUST_LEGENDARY_LIBRARY_SNAPSHOT } from 'common/types/sidecarTransport'
+import { logInfo, LogPrefix } from 'backend/logger'
+import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { IpcRegistry } from 'backend/sidecar/ipcRegistry'
 
 /**
@@ -236,4 +239,51 @@ export function registerLegendaryLibraryMirror(
     if (!parsed.success) return
     mirror().applyFrame(parsed.data[0])
   })
+}
+
+/** The most the boot pull may wait for Rust's answer. */
+export const LEGENDARY_LIBRARY_PULL_BOUND_MS = 5000
+
+/**
+ * The boot pull (D-23): one `legendary_library_snapshot` call raced against a bound. On a timeout, an error or an answer that is not
+ * a snapshot the mirror stays empty (the next frame fills it) and one line is logged, the kind only. The timer is cleared when the
+ * race settles and is unref'd, so it never holds the sidecar's exit. Never rejects.
+ */
+export async function hydrateLegendaryLibraryMirror(
+  host: Pick<RustInvokeDeps, 'requestRustInvoke'>,
+  mirror: LegendaryLibraryMirror,
+  { timeoutMs = LEGENDARY_LIBRARY_PULL_BOUND_MS }: { timeoutMs?: number } = {}
+): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const bound = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), timeoutMs)
+    timer.unref?.()
+  })
+  try {
+    const pull = Promise.resolve()
+      .then(() => host.requestRustInvoke(RUST_LEGENDARY_LIBRARY_SNAPSHOT, []))
+      .then(
+        (value): { value: unknown } => ({ value }),
+        (): 'error' => 'error'
+      )
+    const answer = await Promise.race([pull, bound])
+    if (answer === 'timeout' || answer === 'error') {
+      logInfo(
+        `legendary library mirror: snapshot ${answer}`,
+        LogPrefix.Legendary
+      )
+      return
+    }
+    const parsed = legendaryLibrarySnapshotReply.safeParse(answer.value)
+    if (!parsed.success) {
+      logInfo(
+        'legendary library mirror: snapshot malformed',
+        LogPrefix.Legendary
+      )
+      return
+    }
+    mirror.applySnapshot(parsed.data)
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
 }

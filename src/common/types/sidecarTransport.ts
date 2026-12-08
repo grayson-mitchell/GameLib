@@ -1914,6 +1914,14 @@ export const RUST_LEGENDARY_PROBE = 'legendary_probe' as const
  * reconcile asks it instead of reading the file itself.
  */
 export const RUST_LEGENDARY_IS_LOGGED_IN = 'legendary_is_logged_in' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-17, D-23): the boot pull of the Epic library mirror. `legendary_library_snapshot` takes `[]` and answers
+ * `{ rev, allGames, games, installed }`: the whole Rust library state at one `rev`, in the state's order, `installed` as
+ * `{ appName, info }` pairs. A read of memory (no runner, no network), so the channel is bounded; the sidecar's boot pull also races it
+ * against its own 5 s bound (`LEGENDARY_LIBRARY_PULL_BOUND_MS`) and never awaits it past that.
+ */
+export const RUST_LEGENDARY_LIBRARY_SNAPSHOT =
+  'legendary_library_snapshot' as const
 export const RUST_ENGINE_STATE_RECORD_DECISION =
   'engine_state_record_decision' as const
 export const RUST_ENGINE_STATE_PUBLISH_OVERLAY_NOTICE =
@@ -2409,6 +2417,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LAUNCH_WINDOW_RAISE,
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,
+  RUST_LEGENDARY_LIBRARY_SNAPSHOT,
   RUST_LEGENDARY_LOGIN,
   RUST_LEGENDARY_LOGOUT,
   RUST_LEGENDARY_PROBE,

@@ -2,12 +2,24 @@
  * The sidecar's Epic library mirror (Phase 91.1-17, D-23): a frame Rust sends reaches it through the registered listener, validated
  * by the real schema.
  */
+import { readFileSync } from 'fs'
+import { join } from 'path'
+import { RUST_LEGENDARY_LIBRARY_SNAPSHOT } from 'common/types/sidecarTransport'
 import { legendaryGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
+import * as logger from 'backend/logger'
 import { createLegendaryRuntime } from '../../legendaryRuntime'
 import {
+  hydrateLegendaryLibraryMirror,
+  LEGENDARY_LIBRARY_PULL_BOUND_MS,
   LegendaryLibraryMirror,
   registerLegendaryLibraryMirror
 } from '../LegendaryLibraryMirror'
+
+let logInfoSpy: jest.SpyInstance
+
+beforeEach(() => {
+  logInfoSpy = jest.spyOn(logger, 'logInfo').mockImplementation(() => undefined)
+})
 
 type Listener = (event: unknown, ...args: unknown[]) => void
 
@@ -256,5 +268,168 @@ describe('LegendaryLibraryMirror is read-only', () => {
         'setAllGames'
       ].sort()
     )
+  })
+})
+
+describe('hydrateLegendaryLibraryMirror (the boot pull, D-23)', () => {
+  /** The wire form `LegendarySnapshot::to_value` writes. */
+  const snapshot = (over: Record<string, unknown> = {}) => ({
+    rev: 4,
+    allGames: ['A', 'B'],
+    games: [game('A', 'pulled'), game('B')],
+    installed: [{ appName: 'A', info: { version: '3' } }],
+    ...over
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  test('fills the mirror from the snapshot the host answers, asking for it once on the snapshot channel', async () => {
+    const mirror = new LegendaryLibraryMirror()
+    const requestRustInvoke = jest.fn().mockResolvedValue(snapshot())
+    await hydrateLegendaryLibraryMirror({ requestRustInvoke }, mirror)
+    expect(requestRustInvoke).toHaveBeenCalledTimes(1)
+    expect(requestRustInvoke).toHaveBeenCalledWith(
+      RUST_LEGENDARY_LIBRARY_SNAPSHOT,
+      []
+    )
+    expect(mirror.getGame('A')?.title).toBe('pulled')
+    expect(mirror.getInstalled('A')?.version).toBe('3')
+    expect([...mirror.allGames()]).toEqual(['A', 'B'])
+    expect(mirror.rev).toBe(4)
+  })
+
+  test('settles within the 5 s bound against a host that never answers, starts empty, logs once and leaves no timer', async () => {
+    jest.useFakeTimers()
+    const mirror = new LegendaryLibraryMirror()
+    const requestRustInvoke = jest.fn(() => new Promise<never>(() => undefined))
+    let settled = false
+    const pulled = hydrateLegendaryLibraryMirror(
+      { requestRustInvoke },
+      mirror
+    ).then(() => {
+      settled = true
+    })
+    await jest.advanceTimersByTimeAsync(LEGENDARY_LIBRARY_PULL_BOUND_MS - 1)
+    expect(settled).toBe(false)
+    await jest.advanceTimersByTimeAsync(1)
+    await pulled
+    expect(settled).toBe(true)
+    expect(LEGENDARY_LIBRARY_PULL_BOUND_MS).toBe(5000)
+    expect(mirror.games()).toEqual([])
+    expect(mirror.rev).toBe(-1)
+    expect(logInfoSpy).toHaveBeenCalledTimes(1)
+    expect(String(logInfoSpy.mock.calls[0]?.[0])).toBe(
+      'legendary library mirror: snapshot timeout'
+    )
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
+  test('the bound timer is unref d, so a pending pull cannot hold the sidecar open (exit contract)', async () => {
+    const unref = jest.fn()
+    const realSetTimeout = global.setTimeout
+    const spy = jest.spyOn(global, 'setTimeout').mockImplementation(((
+      fn: () => void,
+      ms?: number
+    ) => {
+      const handle = realSetTimeout(fn, ms)
+      return Object.assign(handle, { unref })
+    }) as unknown as typeof setTimeout)
+    try {
+      await hydrateLegendaryLibraryMirror(
+        { requestRustInvoke: jest.fn().mockResolvedValue(snapshot()) },
+        new LegendaryLibraryMirror()
+      )
+    } finally {
+      spy.mockRestore()
+    }
+    expect(unref).toHaveBeenCalledTimes(1)
+  })
+
+  test('clears its timer when the answer comes first', async () => {
+    jest.useFakeTimers()
+    await hydrateLegendaryLibraryMirror(
+      { requestRustInvoke: jest.fn().mockResolvedValue(snapshot()) },
+      new LegendaryLibraryMirror()
+    )
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
+  test('starts empty on an error, logging the kind only', async () => {
+    const mirror = new LegendaryLibraryMirror()
+    await hydrateLegendaryLibraryMirror(
+      {
+        requestRustInvoke: jest
+          .fn()
+          .mockRejectedValue(
+            new Error('legendary_library_snapshot:not-ready /secret')
+          )
+      },
+      mirror
+    )
+    expect(mirror.games()).toEqual([])
+    expect(logInfoSpy).toHaveBeenCalledTimes(1)
+    expect(String(logInfoSpy.mock.calls[0]?.[0])).toBe(
+      'legendary library mirror: snapshot error'
+    )
+  })
+
+  test('starts empty and logs once when the answer is not a snapshot (strict: a stray key, a missing allGames, nothing)', async () => {
+    for (const answer of [
+      snapshot({ extra: 1 }),
+      snapshot({ allGames: undefined }),
+      snapshot({ games: [{ app_name: 'A' }] }),
+      undefined
+    ]) {
+      logInfoSpy.mockClear()
+      const mirror = new LegendaryLibraryMirror()
+      await hydrateLegendaryLibraryMirror(
+        { requestRustInvoke: jest.fn().mockResolvedValue(answer) },
+        mirror
+      )
+      expect(mirror.games()).toEqual([])
+      expect(mirror.rev).toBe(-1)
+      expect(String(logInfoSpy.mock.calls[0]?.[0])).toBe(
+        'legendary library mirror: snapshot malformed'
+      )
+    }
+  })
+
+  test('a frame that arrived before the answer wins over an older snapshot', async () => {
+    const mirror = new LegendaryLibraryMirror()
+    mirror.applyFrame(frame({ rev: 9, games: [game('A', 'frame')] }))
+    await hydrateLegendaryLibraryMirror(
+      { requestRustInvoke: jest.fn().mockResolvedValue(snapshot()) },
+      mirror
+    )
+    expect(mirror.getGame('A')?.title).toBe('frame')
+  })
+})
+
+describe('the legendary-library-mirror boot step', () => {
+  test('runs after rpc-server, register-handlers and legendary-runtime, before the ready sentinel, and is not awaited', () => {
+    const src = readFileSync(
+      join(__dirname, '..', '..', '..', '..', 'sidecar', 'bootstrap.ts'),
+      'utf8'
+    )
+    const match = /export const BOOT_STEP_NAMES = \[([\s\S]*?)\] as const/.exec(
+      src
+    )
+    const names = [...(match?.[1] ?? '').matchAll(/'([a-z0-9-]+)'/g)].map(
+      (m) => m[1]
+    )
+    const at = (n: string) => names.indexOf(n)
+    const step = 'legendary-library-mirror'
+    expect(at(step)).toBeGreaterThan(-1)
+    expect(at(step)).toBeGreaterThan(at('legendary-runtime'))
+    expect(at(step)).toBeGreaterThan(at('register-handlers'))
+    expect(at(step)).toBeGreaterThan(at('rpc-server'))
+    expect(at(step)).toBeLessThan(at('ready-sentinel'))
+    // Started, never awaited on the boot critical path (the Steam pull is the same).
+    expect(src).toMatch(
+      /state\.legendaryLibraryPulled = hydrateLegendaryLibraryMirror\(/
+    )
+    expect(src).not.toMatch(/await hydrateLegendaryLibraryMirror/)
   })
 })

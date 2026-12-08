@@ -110,10 +110,12 @@ function extractUnbounded(source: string): string[] {
  *     sign-in for an account that then signs in.
  *   - probe is ended by the pass's 45 s bound-abort by its abort id, inside the cap.
  *   - is_logged_in is one file existence check.
+ *   - library_snapshot reads the Rust library state in memory (91.1-17); the sidecar's boot pull also races it against its own 5 s bound.
  */
 const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_LEGENDARY_INSTALL: 'unbounded',
   RUST_LEGENDARY_IS_LOGGED_IN: 'bounded',
+  RUST_LEGENDARY_LIBRARY_SNAPSHOT: 'bounded',
   RUST_LEGENDARY_LOGIN: 'unbounded',
   RUST_LEGENDARY_LOGOUT: 'unbounded',
   RUST_LEGENDARY_PROBE: 'bounded',

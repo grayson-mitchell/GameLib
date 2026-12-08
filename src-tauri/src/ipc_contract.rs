@@ -272,6 +272,7 @@ pub(crate) enum RustInvokeChannel {
     LaunchWindowRaise,
     LegendaryInstall,
     LegendaryIsLoggedIn,
+    LegendaryLibrarySnapshot,
     LegendaryLogin,
     LegendaryLogout,
     LegendaryProbe,
@@ -536,6 +537,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::LaunchWindowRaise,
         RustInvokeChannel::LegendaryInstall,
         RustInvokeChannel::LegendaryIsLoggedIn,
+        RustInvokeChannel::LegendaryLibrarySnapshot,
         RustInvokeChannel::LegendaryLogin,
         RustInvokeChannel::LegendaryLogout,
         RustInvokeChannel::LegendaryProbe,
@@ -800,6 +802,7 @@ impl RustInvokeChannel {
             "launch_window_raise" => Some(RustInvokeChannel::LaunchWindowRaise),
             "legendary_install" => Some(RustInvokeChannel::LegendaryInstall),
             "legendary_is_logged_in" => Some(RustInvokeChannel::LegendaryIsLoggedIn),
+            "legendary_library_snapshot" => Some(RustInvokeChannel::LegendaryLibrarySnapshot),
             "legendary_login" => Some(RustInvokeChannel::LegendaryLogin),
             "legendary_logout" => Some(RustInvokeChannel::LegendaryLogout),
             "legendary_probe" => Some(RustInvokeChannel::LegendaryProbe),
@@ -1066,6 +1069,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::LaunchWindowRaise => "launch_window_raise",
             RustInvokeChannel::LegendaryInstall => "legendary_install",
             RustInvokeChannel::LegendaryIsLoggedIn => "legendary_is_logged_in",
+            RustInvokeChannel::LegendaryLibrarySnapshot => "legendary_library_snapshot",
             RustInvokeChannel::LegendaryLogin => "legendary_login",
             RustInvokeChannel::LegendaryLogout => "legendary_logout",
             RustInvokeChannel::LegendaryProbe => "legendary_probe",
@@ -6397,6 +6401,15 @@ impl LegendaryInstallArgs {
 pub(crate) struct LegendaryIsLoggedInArgs;
 
 impl LegendaryIsLoggedInArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LegendaryLibrarySnapshotArgs;
+
+impl LegendaryLibrarySnapshotArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
     }

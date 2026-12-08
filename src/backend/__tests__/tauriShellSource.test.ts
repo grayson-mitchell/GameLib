@@ -556,7 +556,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 94 plan 32 (D-26, 2026-12-07): 255 -> 254, humble_reveal_post, deleted once item 2 of the live gate reveal-posted through humble_action_post.
     // Phase 91 plan 19 (merged 2026-12-08): 254 -> 256, legendary_install and legendary_update.
     // Phase 91.1 plan 12 (2026-12-08): 256 -> 260, legendary_logout, legendary_login, legendary_probe and legendary_is_logged_in.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(260)
+    // Phase 91.1 plan 17 (2026-12-09): 260 -> 261, legendary_library_snapshot (the Epic mirror's boot pull).
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(261)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1228,6 +1229,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'legendary_login',
       'legendary_probe',
       'legendary_is_logged_in',
+      // Phase 91.1 plan 17: the Epic mirror's boot pull. PROVEN: `legendary_dispatch::tests` drives the arm's decode, not-ready and fixed bad-args (no echo), and the snapshot over a seeded context equals the crate's own `mirror::snapshot`.
+      'legendary_library_snapshot',
       // Phase 94 plan 11: the shortcut exists check (`shortcutsResolvers.ts` resolver). PROVEN: `shortcuts_dispatch::tests`
       // drives the arm's decode, not-ready and a real exists answer on a FakeHome; `golden_paths.rs` replays the TS goldens.
       'shortcuts_exist',

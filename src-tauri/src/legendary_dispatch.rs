@@ -43,8 +43,8 @@ use gamelib_legendary::runner::SeamFuture;
 use gamelib_legendary::watch as legendary_watch;
 
 use crate::ipc_contract::{
-    LegendaryInstallArgs, LegendaryIsLoggedInArgs, LegendaryLoginArgs, LegendaryLogoutArgs,
-    LegendaryProbeArgs, LegendaryUpdateArgs,
+    LegendaryInstallArgs, LegendaryIsLoggedInArgs, LegendaryLibrarySnapshotArgs,
+    LegendaryLoginArgs, LegendaryLogoutArgs, LegendaryProbeArgs, LegendaryUpdateArgs,
 };
 
 /// The one context, set once by [`install`].
@@ -508,6 +508,41 @@ pub(crate) fn rpc_legendary_is_logged_in(args: &[Value]) -> Result<Value, String
     rpc_legendary_is_logged_in_over(legendary_ctx(), args)
 }
 
+/// The body of the `legendary_library_snapshot` arm: no argument (the generated decode and an arity check, so a stray argument is
+/// the fixed `legendary_library_snapshot:bad-args`, never echoed), then the crate. Answers `{ rev, allGames, games, installed }`, the
+/// whole Rust library state at one `rev`. A read of memory under the library lock: no runner, no network, no host.
+pub(crate) fn rpc_legendary_library_snapshot_over(
+    ctx: Option<&Arc<LegendaryCtx>>,
+    args: &[Value],
+) -> Result<Value, String> {
+    LegendaryLibrarySnapshotArgs::from_args(args)?;
+    if !args.is_empty() {
+        return Err("legendary_library_snapshot:bad-args".to_string());
+    }
+    let ctx = ctx.ok_or_else(|| "legendary_library_snapshot:not-ready".to_string())?;
+    gamelib_legendary::dispatch_sync("legendary_library_snapshot", &[], ctx)
+}
+
+/// The `legendary_library_snapshot` `rustInvoke` arm (91.1-17, D-23): the sidecar's boot pull of its read-only Epic library mirror.
+/// Bounded (it reads memory), and the sidecar races it against its own 5 s bound besides.
+pub(crate) fn rpc_legendary_library_snapshot(args: &[Value]) -> Result<Value, String> {
+    rpc_legendary_library_snapshot_over(legendary_ctx(), args)
+}
+
+/// Sidecar READY (91.1-17, carry-forward from 91.1-14): queues one full mirror frame at the library's current `rev`, because every
+/// frame sent before the sidecar existed was dropped. Does nothing without a context. Never blocks: the mirror's writer thread sends
+/// it, through the context's `EngineUi` (the shell's `ShellEngineUi`, whose `send_to_sidecar` writes the sidecar's stdin).
+pub(crate) fn on_sidecar_ready_legendary() {
+    on_sidecar_ready_legendary_over(legendary_ctx());
+}
+
+/// [`on_sidecar_ready_legendary`] over a given context.
+pub(crate) fn on_sidecar_ready_legendary_over(ctx: Option<&Arc<LegendaryCtx>>) {
+    if let Some(ctx) = ctx {
+        gamelib_legendary::mirror::resend_full(ctx);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -516,6 +551,7 @@ mod tests {
     use gamelib_core::clock::SystemClock;
     use gamelib_core::shutdown::Shutdown;
     use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
+    use gamelib_engine::sinks::EngineUi;
     use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
     use gamelib_info::http::ReqwestHttp;
     use gamelib_knownfix::ctx::KnownFixCtx;
@@ -538,22 +574,29 @@ mod tests {
 
     /// A launch context over a fake home, built as the 91-14 replay builds its own (a Mac host, online).
     fn launch_over(root: &Path) -> Arc<LaunchCtx> {
-        let engine = Arc::new(
-            EngineCtx::new(
-                Arc::new(StoreHost::new()),
-                Arc::new(SystemClock),
-                EnginePlatform::Mac,
-                EnginePaths {
-                    app_folder: root.to_path_buf(),
-                    user_data: root.join("userData"),
-                    tools_path: root.join("tools"),
-                    user_home: root.join("home"),
-                    temp: root.join("temp"),
-                },
-                Shutdown::new(),
-            )
-            .with_online(true),
-        );
+        launch_over_with(root, None)
+    }
+
+    /// [`launch_over`] with the engine context's UI, when given.
+    fn launch_over_with(root: &Path, ui: Option<Arc<dyn EngineUi>>) -> Arc<LaunchCtx> {
+        let mut engine = EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            EnginePlatform::Mac,
+            EnginePaths {
+                app_folder: root.to_path_buf(),
+                user_data: root.join("userData"),
+                tools_path: root.join("tools"),
+                user_home: root.join("home"),
+                temp: root.join("temp"),
+            },
+            Shutdown::new(),
+        )
+        .with_online(true);
+        if let Some(ui) = ui {
+            engine = engine.with_ui(ui);
+        }
+        let engine = Arc::new(engine);
         let knownfix = Arc::new(KnownFixCtx::new(
             Arc::clone(&engine),
             None,
@@ -1144,6 +1187,122 @@ mod tests {
             rpc_legendary_is_logged_in(&[]).unwrap_err(),
             "legendary_is_logged_in:not-ready"
         );
+    }
+
+    #[test]
+    fn legendary_dispatch_library_snapshot_bad_args_and_not_ready_answer_the_fixed_text() {
+        let home = FakeHome::new("legendary-shell-snapshot-badargs-");
+        let installed = bare_ctx(&home);
+        let secret = "SECRET-snapshot-argument-31";
+        for ctx in [None, Some(&installed)] {
+            for args in [vec![json!(secret)], vec![json!({ "x": secret })]] {
+                let err = rpc_legendary_library_snapshot_over(ctx, &args).unwrap_err();
+                assert_eq!(err, "legendary_library_snapshot:bad-args");
+                assert!(!err.contains(secret));
+            }
+        }
+        assert_eq!(
+            rpc_legendary_library_snapshot_over(None, &[]).unwrap_err(),
+            "legendary_library_snapshot:not-ready"
+        );
+        assert_eq!(
+            rpc_legendary_library_snapshot(&[]).unwrap_err(),
+            "legendary_library_snapshot:not-ready"
+        );
+    }
+
+    #[test]
+    fn legendary_dispatch_library_snapshot_answers_the_whole_state_at_its_rev() {
+        let home = FakeHome::new("legendary-shell-snapshot-");
+        let (ctx, _runner) = scripted_ctx(&home);
+        let answer = rpc_legendary_library_snapshot_over(Some(&ctx), &[]).unwrap();
+        let mut keys: Vec<&str> = answer
+            .as_object()
+            .expect("the snapshot is an object")
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+        assert_eq!(keys, ["allGames", "games", "installed", "rev"]);
+        assert!(answer["allGames"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n == APP));
+        assert_eq!(answer, gamelib_legendary::mirror::snapshot(&ctx).to_value());
+    }
+
+    /// A UI whose sidecar sink keeps every frame, so the real `ShellEngineUi::send_to_sidecar` path (not a headless context) is
+    /// what a library write and the READY resend go through.
+    fn sidecar_recording_ui(seen: &Arc<Mutex<Vec<(String, Vec<Value>)>>>) -> Arc<dyn EngineUi> {
+        struct NoEmit;
+        impl gamelib_core::emitter::FrontendEmitter for NoEmit {
+            fn emit(&self, _channel: &str, _args: Vec<Value>) {}
+        }
+        let sent = Arc::clone(seen);
+        Arc::new(crate::engine_dispatch::ShellEngineUi::with_sinks(
+            Arc::new(NoEmit),
+            Box::new(|_, _| {}),
+            Box::new(|| {}),
+            Box::new(move |channel, args| {
+                sent.lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push((channel.to_string(), args));
+            }),
+        ))
+    }
+
+    #[test]
+    fn legendary_dispatch_sidecar_ready_resends_one_full_mirror_frame_through_the_contexts_ui() {
+        let home = FakeHome::new("legendary-shell-ready-");
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let ctx = Arc::new(build_ctx(
+            launch_over_with(home.root(), Some(sidecar_recording_ui(&seen))),
+            Platform::Linux,
+            None,
+        ));
+        // Before the sidecar existed a library write sent a frame that went nowhere; READY asks for the whole picture again.
+        library::init(&ctx);
+        assert!(gamelib_legendary::mirror::wait_idle(
+            &ctx,
+            std::time::Duration::from_secs(5)
+        ));
+        let before = seen.lock().unwrap().len();
+
+        on_sidecar_ready_legendary_over(Some(&ctx));
+        assert!(gamelib_legendary::mirror::wait_idle(
+            &ctx,
+            std::time::Duration::from_secs(5)
+        ));
+        let sent = seen.lock().unwrap();
+        assert_eq!(sent.len(), before + 1, "one frame, not one per entry");
+        let (channel, args) = sent.last().unwrap();
+        assert_eq!(channel, "legendaryLibraryChanged");
+        assert_eq!(args.len(), 1);
+        assert_eq!(args[0]["full"], json!(true));
+        assert!(args[0]["allGames"].is_array());
+        assert_eq!(
+            args[0]["rev"],
+            gamelib_legendary::mirror::snapshot(&ctx).to_value()["rev"],
+            "a full frame at the library's current rev"
+        );
+        // No context yet (a READY before `install`): nothing to resend and nothing to panic over.
+        on_sidecar_ready_legendary_over(None);
+    }
+
+    /// 91.1-17 (carry-forward from 91.1-14): the UI behind the mirror must be a real `send_to_sidecar`, because a headless context
+    /// only bumps `rev`. The shell's UI writes the sidecar's stdin, and the reader thread calls the READY resend. A test cannot spawn
+    /// the sidecar, so both facts are pinned in the source.
+    #[test]
+    fn legendary_dispatch_the_mirror_is_fed_by_the_shells_real_sidecar_sink_and_the_ready_line_resends(
+    ) {
+        let engine = include_str!("engine_dispatch.rs");
+        assert!(engine.contains("sidecar: Box::new(send_frame_to_sidecar),"));
+        assert!(engine.contains(".with_ui(Arc::clone(&ui))"));
+        let sidecar = include_str!("sidecar.rs");
+        assert!(sidecar.contains("crate::legendary_dispatch::on_sidecar_ready_legendary();"));
+        let production = production_source();
+        assert!(production.contains("LegendaryLibrarySnapshotArgs::from_args(args)?;"));
     }
 
     #[test]

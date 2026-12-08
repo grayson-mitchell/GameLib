@@ -53,6 +53,8 @@ const CHANNEL_PREFIXES = ['RUST_LEGENDARY_'] as const
 const FLOWS_FILE = `${LEGENDARYRUST_DIR}/flows.ts`
 const PROGRESS_FILE = `${LEGENDARYRUST_DIR}/progressFrames.ts`
 const AUTH_FILE = `${LEGENDARYRUST_DIR}/auth.ts`
+const MIRROR_FILE =
+  'src/backend/storeManagers/legendary/mirror/LegendaryLibraryMirror.ts'
 /** The files that import `auth.ts` (the check is per file, so every row of it lists all three): each calls its own shim. */
 const AUTH_CALLERS = [
   'src/backend/signInProbe/runnerProbes.ts',
@@ -149,6 +151,21 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_LEGENDARY_IS_LOGGED_IN',
     callers: AUTH_CALLERS,
+    deletedBy: 99
+  },
+  // 91.1-17, D-23: the sidecar mirror's boot pull of Rust's Epic library (the Rust `mirror::snapshot`), raced against a 5 s bound
+  // and never awaited at boot. Not a shim shape (the call sits in a `.then` of the race, not a returned typed call), so the row is
+  // `relocated`: scheduled by file, export and callers. 91.2 points the readers at the mirror; Phase 99 deletes it with the sidecar.
+  {
+    name: 'hydrateLegendaryLibraryMirror',
+    file: MIRROR_FILE,
+    shape: 'relocated',
+    channel: 'RUST_LEGENDARY_LIBRARY_SNAPSHOT',
+    callers: [
+      'src/backend/sidecar/bootstrap.ts',
+      'src/backend/sidecar/handlers.ts',
+      'src/backend/storeManagers/legendary/legendaryRuntime.ts'
+    ],
     deletedBy: 99
   }
 ]

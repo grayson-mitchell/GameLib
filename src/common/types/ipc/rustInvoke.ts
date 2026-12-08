@@ -212,6 +212,7 @@ import {
   RUST_LAUNCH_WINDOW_RAISE,
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,
+  RUST_LEGENDARY_LIBRARY_SNAPSHOT,
   RUST_LEGENDARY_LOGIN,
   RUST_LEGENDARY_LOGOUT,
   RUST_LEGENDARY_PROBE,
@@ -1984,7 +1985,9 @@ export const rustInvokeArgs = {
   // Phase 91.1 (STO-01, 91.1-12): the session probe and the signed-in check take no argument; the shell appends the runner host to the
   // probe only.
   [RUST_LEGENDARY_PROBE]: empty,
-  [RUST_LEGENDARY_IS_LOGGED_IN]: empty
+  [RUST_LEGENDARY_IS_LOGGED_IN]: empty,
+  // Phase 91.1 (STO-01, 91.1-17): the Epic library mirror's boot pull takes no argument.
+  [RUST_LEGENDARY_LIBRARY_SNAPSHOT]: empty
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 
 /** The positional args a `rustInvoke` call for channel `C` sends (input side of the schema). */

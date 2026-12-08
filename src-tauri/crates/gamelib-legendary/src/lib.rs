@@ -47,6 +47,7 @@ use tokio::runtime::{Builder, Handle, Runtime};
 pub const OPS: &[&str] = &[
     "legendary_install",
     "legendary_is_logged_in",
+    "legendary_library_snapshot",
     "legendary_login",
     "legendary_logout",
     "legendary_probe",
@@ -77,7 +78,6 @@ pub const CLI_ONLY_OPS: &[&str] = &[
     "legendary_import",
     "legendary_launch_options",
     "legendary_library_init",
-    "legendary_library_snapshot",
     "legendary_list_updateable",
     "legendary_move_install",
     "legendary_refresh",

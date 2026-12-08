@@ -149,6 +149,7 @@ import { createAnonymousPicsSource } from '../storeManagers/steam/session/anonPi
 import { createAuthTriggerShim } from '../storeManagers/steam/session/authTriggerShim'
 import { createSteamLibraryState } from '../storeManagers/steam/state'
 import { hydrateSteamLibraryMirror } from '../storeManagers/steam/mirror/SteamLibraryMirror'
+import { hydrateLegendaryLibraryMirror } from '../storeManagers/legendary/mirror/LegendaryLibraryMirror'
 import { createSteamGameSessionState } from '../storeManagers/steam/gameSessionState'
 // Deviation (Rule 3 — blocking, Phase 27 Plan 04): `backend/logger`'s
 // `logInfo`/`logWarning`/`logError` (called throughout the REAL Steam
@@ -306,6 +307,7 @@ export const BOOT_STEP_NAMES = [
   'rpc-server',
   'protocol-url-handler',
   'steam-library-mirror',
+  'legendary-library-mirror',
   'secret-stores',
   'online-monitor',
   'anticheat-listener',
@@ -357,6 +359,11 @@ interface BootState {
    * synchronous and the next `steamLibraryChanged` frame fills an empty mirror), so a test can.
    */
   steamLibraryPulled: Promise<void>
+  /**
+   * Settles (never rejects) once the boot pull of Rust's Epic library (`legendary_library_snapshot`, 91.1-17, D-23) has applied, or
+   * has been given up on at its 5 s bound with the mirror left empty. Nothing awaits it at boot, so a test can.
+   */
+  legendaryLibraryPulled: Promise<void>
   /** The per-boot services, filled by the 'stores', 'command-runner' and 'store-managers' steps. */
   services: Partial<BootServices>
   /**
@@ -1238,6 +1245,7 @@ export function bootSidecar(
   const state: BootState = {
     i18nReady: Promise.resolve(),
     steamLibraryPulled: Promise.resolve(),
+    legendaryLibraryPulled: Promise.resolve(),
     services: {},
     secretVault: null,
     outboundHttp: null,
@@ -2427,6 +2435,22 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
         state.steamLibraryPulled = hydrateSteamLibraryMirror(
           services.host,
           services.steamSession.libraryState.library
+        )
+      }
+    },
+    {
+      name: 'legendary-library-mirror',
+      // Phase 91.1 (91.1-17, D-23): the sidecar's Epic library is a read-only mirror of Rust's owner. Frames fill it as the owner
+      // changes; this one pull catches it up on what changed before the listener existed. After 'rpc-server' (the answer comes back
+      // over the stream that step starts) and 'legendary-runtime', which builds the mirror. One rustInvoke raced against a 5 s
+      // bound (timer cleared and unref'd); on a timeout or an error the mirror starts empty and one line is logged. Started, not
+      // awaited, as the Steam pull is: a boot step is synchronous and the shell sends a full frame when the sidecar says READY, so
+      // a late or lost pull costs nothing (sidecar exit contract half 2: no unbounded in-flight work at boot).
+      run: (_ctx, _io, state) => {
+        const services = requireServices(state)
+        state.legendaryLibraryPulled = hydrateLegendaryLibraryMirror(
+          services.host,
+          services.legendaryRuntime.mirror
         )
       }
     },

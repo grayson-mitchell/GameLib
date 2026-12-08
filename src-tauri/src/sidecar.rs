@@ -446,6 +446,8 @@ pub(crate) fn start_reader(
                 shell_eprintln!("[shell] sidecar signalled READY ({READY_SENTINEL})");
                 // Phase 89 (89-13): one full mirror frame, since any sent before this was dropped.
                 on_sidecar_ready_steamlib();
+                // Phase 91.1 (91.1-17): the same for the Epic library mirror.
+                crate::legendary_dispatch::on_sidecar_ready_legendary();
                 continue;
             }
             let value: Value = match serde_json::from_str(trimmed) {
