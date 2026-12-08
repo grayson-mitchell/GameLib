@@ -602,17 +602,16 @@ mod tests {
     }
 
     #[test]
-    fn the_legacy_shared_bottle_is_used_when_it_holds_the_manifest() {
+    fn a_manifest_only_in_the_shared_bottle_resolves_no_exe() {
         let home = tempfile::tempdir().unwrap();
-        let legacy = bottles(home.path()).join("GameLibSteamBridge");
-        fs::create_dir_all(&legacy).unwrap();
-        fs::write(legacy.join("cxbottle.conf"), "").unwrap();
+        let shared = bottles(home.path()).join("GameLibSteamBridge");
+        fs::create_dir_all(&shared).unwrap();
+        fs::write(shared.join("cxbottle.conf"), "").unwrap();
         let steamapps = default_steamapps(home.path(), "GameLibSteamBridge");
         fs::create_dir_all(&steamapps).unwrap();
         fs::write(steamapps.join("appmanifest_70.acf"), "").unwrap();
         let ctx = ctx_with(home.path(), &[("70", target("g.exe", "G"))]);
-        let exe = resolve_launch_exe(&ctx, "70", true).expect("a path");
-        assert_eq!(exe, steamapps.join("common").join("G").join("g.exe"));
+        assert!(resolve_launch_exe(&ctx, "70", true).is_none());
     }
 
     #[test]

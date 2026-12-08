@@ -1,6 +1,6 @@
 {
   "family": "install_location",
-  "case": "install_location--bridge-find-legacy-shared",
+  "case": "install_location--bridge-find-shared-bottle-manifest-is-never-found",
   "tag": "none",
   "platform": "darwin",
   "seed": {
@@ -20,7 +20,7 @@
         "userHome": "<HOME>",
         "appId": "440"
       },
-      "result": "GameLibSteamBridge",
+      "result": null,
       "rust": [],
       "emits": [],
       "bus": [],

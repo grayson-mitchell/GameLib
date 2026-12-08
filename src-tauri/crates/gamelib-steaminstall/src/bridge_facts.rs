@@ -103,3 +103,39 @@ pub fn find_bridge_install_bottle(home: &Path, app_id: &str) -> Option<String> {
     }
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    /// Creates a ready bottle, with the app's manifest in its `steamapps` when `manifest_for` is set.
+    fn seed_bottle(home: &Path, bottle: &str, manifest_for: Option<&str>) {
+        fs::create_dir_all(bottle_dir(home, bottle)).unwrap();
+        fs::write(bottle_dir(home, bottle).join("cxbottle.conf"), "").unwrap();
+        if let Some(app_id) = manifest_for {
+            let steamapps = bottle_steamapps_dir(home, bottle);
+            fs::create_dir_all(&steamapps).unwrap();
+            fs::write(steamapps.join(format!("appmanifest_{app_id}.acf")), "").unwrap();
+        }
+    }
+
+    #[test]
+    fn the_shared_bottle_is_never_an_install_bottle() {
+        let home = tempfile::tempdir().unwrap();
+        seed_bottle(home.path(), "GameLibSteamBridge-440", None);
+        seed_bottle(home.path(), "GameLibSteamBridge", Some("440"));
+        assert_eq!(find_bridge_install_bottle(home.path(), "440"), None);
+    }
+
+    #[test]
+    fn the_per_game_bottle_holding_the_manifest_is_found() {
+        let home = tempfile::tempdir().unwrap();
+        seed_bottle(home.path(), "GameLibSteamBridge-440", Some("440"));
+        seed_bottle(home.path(), "GameLibSteamBridge", Some("440"));
+        assert_eq!(
+            find_bridge_install_bottle(home.path(), "440").as_deref(),
+            Some("GameLibSteamBridge-440")
+        );
+    }
+}
