@@ -54,7 +54,7 @@ use tokio_util::sync::CancellationToken;
 const SLICE: &str = "flows";
 /// The cases the committed `MANIFEST.json` counts: the install and update ones replayed here, and the ones 91-15 and
 /// 91-16 replay.
-const MANIFEST_COUNT: usize = 69;
+const MANIFEST_COUNT: usize = 70;
 /// The install and update cases of the slice, all replayed here.
 const REPLAYED_FLOOR: usize = 33;
 const INSTALL_COUNT: usize = 27;

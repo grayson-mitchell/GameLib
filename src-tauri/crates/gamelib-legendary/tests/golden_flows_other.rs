@@ -63,11 +63,11 @@ use serde_json::{json, Value};
 const SLICE: &str = "flows";
 /// The cases the committed `MANIFEST.json` counts: the install and update ones `golden_flows_install.rs` replays, and
 /// the ones replayed here.
-const MANIFEST_COUNT: usize = 69;
+const MANIFEST_COUNT: usize = 70;
 /// The install and update cases `golden_flows_install.rs` replays (its own `REPLAYED_FLOOR`, which a test below reads).
 const INSTALL_FILE_FLOOR: usize = 33;
 /// The cases this file replays: every other flow.
-const REPLAYED_FLOOR: usize = 36;
+const REPLAYED_FLOOR: usize = 37;
 /// The `changeGameInstallPath` cases of `golden/library_runner`, which replay with the flows (91-13 left them here).
 const CHANGE_PATH_PREFIX: &str = "library_runner--changegameinstallpath--";
 const CHANGE_PATH_FLOOR: usize = 4;
@@ -86,6 +86,9 @@ const REFUSED_ARG_CASES: [&str; 3] = [
 /// list is left as it was (`third-party-remove-of-an-absent-app-drops-the-last-entry`).
 const UNLISTED_REMOVAL_CASE: &str =
     "flows--uninstall--third-party-app-not-listed-drops-the-last-entry";
+/// The uninstall of a title the library never loaded (its metadata file is not there): the TS ran legendary, which
+/// removed the install, and then rejected before it sent the refresh (recorded by 91.1-18 before the fix).
+const NEVER_LOADED_CASE: &str = "flows--uninstall--title-never-loaded";
 const TRACER: &str = "flows--repair--capture-title";
 
 // ---------------------------------------------------------------------------------------------------------
@@ -624,6 +627,12 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
             return Err(format!(
                 "{label}: the op ran with a word outside the sync options: {got}"
             ))
+        }
+        // The TS rejected after the run (`installState` of a title that was never loaded); Rust copies it as `failed`.
+        (Outcome::Threw(error), Some(_), _) if id == NEVER_LOADED_CASE => {
+            check(error == format!("{}:failed", call.op()), || {
+                format!("{label}: the TS threw after the run, Rust answered {error:?}")
+            })?
         }
         (Outcome::Threw(error), Some(_), _) => {
             check(error == format!("{}:bad-args", call.op()), || {

@@ -69,7 +69,7 @@ import {
 
 const SLICE = 'flows'
 /** The count of cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */
-const FLOWS_FLOOR = 69
+const FLOWS_FLOOR = 70
 
 /** The capture title of 91-03 and 91-04: the demo the real transcripts were recorded over. */
 const APP = 'a65a0afe57db4cd1ae1d3f38e5c536a2'
@@ -107,6 +107,8 @@ const thirdPartyFile = (...entries: Array<[string, string]>): Seed => ({
 const SEEDS: Record<string, Seed> = {
   game: metadata(),
   'game-installed': files(metadata(), installedWindows),
+  /** An installed title whose metadata file is not there, so the library never loads its entry. */
+  'game-installed-no-metadata': files(installedWindows),
   'game-ea': metadata(managedBy('Origin')),
   'game-ea-installed': files(
     metadata(managedBy('Origin')),
@@ -902,6 +904,18 @@ const CASES: readonly FlowCase[] = [
         abortWhileRunning(rig, APP, () => game(rig).uninstall())
       )
       return abortCalls(rig)
+    }
+  },
+  {
+    // The title is in installed.json and has no metadata file, so `getGameInfo()` finds no entry and answers its
+    // empty fallback: legendary removes the install, then `installState(app, false)` sets a property of `undefined`
+    // and the call rejects before the refresh message (todo `legendary-uninstall-of-a-title-never-loaded-rejects-...`).
+    id: 'flows--uninstall--title-never-loaded',
+    flow: 'uninstall',
+    seed: 'game-installed-no-metadata',
+    script: [step('uninstall', 'uninstall-capture-title')],
+    run: async (rig) => {
+      await rig.call('uninstall()', () => game(rig).uninstall())
     }
   },
   {
