@@ -266,6 +266,7 @@ Not yet defined — run `/gsd-new-milestone`. Candidates carried out of v0.8, in
 | **Restart-on-Play replaces the restart hold** (v0.10, Phase 81) | The hold released only when the recorded Steam pid exited, so a sign-in rescan left games stuck | — Pending: the 1026 waiting-edge button is unverified live |
 | **IsThereAnyDeal replaces CheapShark** (v0.10, Phase 47) | Prices in the user's currency; embedded key with hard caching, no proxy | ✓ Good. Deals browser stays gated on ITAD's written confirmation |
 | **Port known-fixes to Rust behind TS-recorded goldens** (v0.11, Phase 88; SVC-03 split into 88–88.3, D-30) | Record golden traces from the TypeScript first, replay them in Rust, shim the sidecar onto rustInvoke channels with settle helpers so a rejected call never fails a launch, then delete the TS behind a gate that went red first; sub-phases close on goldens plus three-OS CI, live gate deferred to 88.3 | ✓ Good. 353 golden cases replay on three OSes; 32 review findings open (gzip bytes not independently compared, Windows release checkout needs `core.longpaths`). 88.1: the goldens missed a Windows-only regression (CR-01, setupEnvVars rejected settings with no wine) because no case ran on that platform axis; the real escapes are missing platform axes, not cross-suite pairs, so every builder now has a per-platform case. 88.3 (live gate): the two code-review fix rounds were the real test of the funnel's concurrency; round 1's fixes reopened three findings (a re-adoption race, unbound parked joins, a double log rotation) that only a round-2 review caught, and the operator's live re-runs on the round-2 build closed the phase |
+| **Retire the shared `GameLibSteamBridge` bottle; bridge installs live only in per-game bottles** (v0.11, Phase 95 UAT, G-95-3) | No users yet, so no back-compat. A fallback lookup of the retired shared bottle survived the port in Rust and TS; it is deleted everywhere and a cross-language gate (`sharedBridgeBottleRetired.test.ts`) keeps it out | ✓ Good. Gate scans TS and Rust production code with planted proofs and line floors |
 
 ### Deferred / Follow-up
 
@@ -289,4 +290,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-08 after Phase 94 (Humble Bundle and shortcuts): 37/37 plans incl. gap closure 94-33..37 (CR-01, WR-04/05), re-verified passed 6/6, UAT item 6 passed live on signed v0.15.3*
+*Last updated: 2026-12-09 after Phase 95 (Steam bridge install): 22/22 plans incl. UAT gap closure 95-16..22 (CR-01, CR-02, WR-01, WR-03, WR-05, shared bottle retired) and round-2 review fixes (WR-02, WR-04, WR-06..08), re-verified passed 7/7*

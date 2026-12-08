@@ -22,7 +22,7 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-11-29)
+See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
 **Current focus:** Phase 95.1 — Shared-redistributable runner and per-game bridge bottle removal in Rust
@@ -1816,7 +1816,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95]: 95-15: the coverage and scan-readers oracle runners are deleted whole, not narrowed; their goldens (coverage floor 25) and the gamelib-scan reader vectors stay committed, named in KEPT and replayed in Rust
 - [Phase 95]: 95-15: FORBIDDEN runtimeLoadedSteamApiMarker exempts meta/bridgeCensus.ts, which defines its own local helper of that name
 - [Phase 95]: 95-16: parent_is_within_bottle calls contained_real in process, not through the PeScans port (the recorded place replays hold every port call to the TS recording)
-- [Phase 95]: 95-16: an existing non-shim .gamelib-orig is kept when the target is identical, smaller or not a complete PE; a genuine smaller Steam update keeps the older original (chosen over losing the only original)
+- [Phase 95]: 95-16 (amended by review WR-06, commit b2d13d026): an existing non-shim .gamelib-orig is kept only when the target is identical or not a complete PE; a smaller complete PE (a genuine Steam update) now replaces it, since atomic writes mean a truncated shim target can no longer occur
 - [Phase 95]: 95-17: find_bridge_install_bottle is per-game only; the retired shared GameLibSteamBridge bottle is never an install bottle
 - [Phase 95]: 95-19: resolveBridgeBottleName deleted with no alias; TS resolvers, listing and attribution answer only the per-game bridge bottle; crossoverBottlesRoot is the one Bottles-directory helper
 - [Phase 95]: 95-18: the steambridge Registrant and quit checks live in the crate op bodies; the shell run_op adds none, so one place owns the shutdown contract
@@ -1861,6 +1861,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - 51-16 desk finding (not fixed, out of scope): meta/__tests__/hardcodedStringGate.test.ts has 6 pre-existing violations in GameStatus.tsx (Phase 51 Plan 08's file), unrelated to this plan's changes
 - 58-09 launch 1: preconditions PC1/PC2/PC6/PC7/PC10/PC11 all recorded met (2026-10-31); awaiting operator to run launch 1 (no blocker)
 - Phase 90.2 live gate failed 3/6 (D-12 not passed): gap closure for todos 2026-12-06-steam-* (helper-spawn false failure blocks uninstall and Restart Steam now; update hand-off; stale update state; launch watch hand-off; Refresh not refreshing UI; pending-adoption record dropped), then a signed re-run of items 1, 2, 4.
+- [Phase 95] Open after re-verification: 7 Info review findings (95-REVIEW IN-01..IN-07, ledger in 95-REVIEW-DISPOSITION.md); TS bottle writers (originalRestore.ts, bridgeConfig.ts) are atomic and contained but cannot take the Rust per-bottle PlacementLock (WR-07 residue; moving the `.gamelib-orig` write behind a Rust channel is the full fix); a PICS read already in flight at quit can outlive the 1.5 s backfill grace (WR-02 residue, bounded by the bulk timeout).
 
 ### Quick Tasks Completed
 
@@ -2273,8 +2274,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T10:31:08.436Z
-Stopped at: Completed 95-21-PLAN.md
+Last session: 2026-12-09
+Stopped at: Phase 95 complete, ready to plan Phase 95.1
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
