@@ -17,8 +17,7 @@ import { logInfo, logWarning } from 'backend/logger'
 import {
   resolveBridgeLaunchExe,
   resolveBridgeLaunchWorkingDir,
-  containWorkingDir,
-  backfillBridgeLaunchTargets
+  containWorkingDir
 } from '../launchTarget'
 import { createMockSteamUser } from 'backend/testUtils/testSteamUser'
 const steamUser = createMockSteamUser()
@@ -599,70 +598,6 @@ describe('resolveBridgeLaunchExe — anonymous PICS, open session, stored record
     await expect(
       resolveBridgeLaunchExe(DEPS, String(GATED_ID))
     ).resolves.toBeUndefined()
-  })
-})
-
-describe('backfillBridgeLaunchTargets', () => {
-  const entry = (installdir: string, executable: string) => ({
-    appinfo: {
-      config: {
-        installdir,
-        launch: { '0': { executable, config: { oslist: 'windows' } } }
-      }
-    }
-  })
-
-  beforeEach(() => {
-    jest.mocked(readBridgeVerdict).mockReset()
-    jest.mocked(setBridgeLaunchTarget).mockReset()
-    jest.mocked(logWarning).mockClear()
-  })
-
-  it('records one target per app from ONE bulk call', async () => {
-    jest.mocked(readBridgeVerdict).mockReturnValue(undefined)
-    const client = {
-      getProductInfo: jest.fn().mockResolvedValue({
-        apps: { 230070: entry('A', 'a.exe'), 63000: entry('B', 'b\\b.exe') }
-      })
-    }
-
-    const n = await backfillBridgeLaunchTargets(DEPS, client, [
-      '230070',
-      '63000',
-      'bad'
-    ])
-
-    expect(n).toBe(2)
-    expect(client.getProductInfo).toHaveBeenCalledTimes(1)
-    expect(client.getProductInfo).toHaveBeenCalledWith(
-      [230070, 63000],
-      [],
-      true
-    )
-    expect(setBridgeLaunchTarget).toHaveBeenCalledWith(DEPS, '63000', {
-      executable: 'b\\b.exe',
-      installdir: 'B'
-    })
-  })
-
-  it('skips apps that already have a record and makes no call when all do', async () => {
-    jest.mocked(readBridgeVerdict).mockReturnValue({
-      launchTarget: { executable: 'a.exe', installdir: 'A' }
-    })
-    const client = { getProductInfo: jest.fn() }
-
-    expect(await backfillBridgeLaunchTargets(DEPS, client, ['230070'])).toBe(0)
-    expect(client.getProductInfo).not.toHaveBeenCalled()
-  })
-
-  it('never throws when the bulk call rejects', async () => {
-    jest.mocked(readBridgeVerdict).mockReturnValue(undefined)
-    const client = {
-      getProductInfo: jest.fn().mockRejectedValue(new Error('down'))
-    }
-
-    expect(await backfillBridgeLaunchTargets(DEPS, client, ['230070'])).toBe(0)
-    expect(logWarning).toHaveBeenCalled()
   })
 })
 

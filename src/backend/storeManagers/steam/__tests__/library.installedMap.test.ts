@@ -21,7 +21,6 @@ import {
 } from '../localFiles/__tests__/fixtures/mockedFsSteamFiles'
 import { getSteamLibraries } from 'backend/utils'
 import { t as i18nextT } from 'i18next'
-import { backfillBridgeLaunchTargets } from '../bridge/launchTarget'
 import { getBottleSteamappsDir } from '../bottle'
 import {
   listReadyBridgeBottleNames,
@@ -146,9 +145,6 @@ jest.mock('../bridge/allowlist', () => ({
 }))
 
 // ── platformCapture mock — only the queue factory survives (79-41) ─────────
-jest.mock('../bridge/launchTarget', () => ({
-  backfillBridgeLaunchTargets: jest.fn()
-}))
 jest.mock('../platformCapture', () => ({
   createPlatformCaptureQueue: () => ({})
 }))
@@ -203,7 +199,6 @@ beforeEach(() => {
   // isBridgeBottleReady()-returns-undefined default gave it, rather than a
   // TypeError from calling .length on an un-mocked return value.
   jest.mocked(listReadyBridgeBottleNames).mockReturnValue([])
-  jest.mocked(backfillBridgeLaunchTargets).mockResolvedValue(0)
 })
 
 // ── D-UAT-09 (21-17): isFullyInstalledStateFlags() + detector regression lock ─

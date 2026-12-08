@@ -1,11 +1,9 @@
 import { readdirSync } from 'fs'
 import type { ExecResult } from 'common/types'
-import { logWarning, LogPrefix } from 'backend/logger'
 import { isMac } from 'backend/constants/environment'
 import type { ManagerDeps } from 'backend/services/types'
 import { getBottleSteamappsDir } from '../bottle'
 import { listReadyBridgeBottleNames } from '../bridgeBottle'
-import { backfillBridgeLaunchTargets } from '../bridge/launchTarget'
 import {
   getBottleSteamappsRoot,
   getBridgeBottleSteamappsRoot
@@ -15,12 +13,11 @@ import { nativeSteamRoot } from '../pollRust/rustSteamPoll'
 import { steamsvcRefresh, type SteamsvcRefreshCall } from './steamsvcShims'
 
 /**
- * The manager side of a Steam Refresh (Phase 90, 90-18, SC1, P-02, P-03, P-04). The Refresh itself runs in Rust
- * (`gamelib-steamsvc`): the trigger grant, the session lease, the status frames, the owned-library read, the metadata
- * and library apply and the install-state reconcile. What Rust cannot reach is passed in the one call: the roots
- * (the profile paths and the bottle resolvers are TS) and the native installs in flight. What Rust cannot do is run
- * after it: the bridge launch-target backfill reads PICS over a signed-in lease, and that lease logic is TS until the
- * bridge ports (95 to 97).
+ * The manager side of a Steam Refresh (Phase 90, 90-18, SC1, P-02, P-04; Phase 95, 95-11). The Refresh itself runs in
+ * Rust (`gamelib-steamsvc`): the trigger grant, the session lease, the status frames, the owned-library read, the
+ * metadata and library apply, the bridge launch-target backfill (on the lease the Refresh holds, after the apply) and
+ * the install-state reconcile. What Rust cannot reach is passed in the one call: the roots (the profile paths and the
+ * bottle resolvers are TS) and the native installs in flight. Nothing runs after the call.
  *
  * Exit contract: no timer, no handle, nothing at load. Logging: counts and fixed words only.
  */
@@ -104,38 +101,30 @@ function buildRefreshRoots(deps: ManagerDeps): Roots {
   return { steamRoot, bottleSteamappsRoot, bridgeBottles, bridgeRootByApp }
 }
 
-type RefreshReply = { exec: ExecResult; bridgeAppIds: string[] }
-
 /**
- * Narrows what Rust answered. A reply that is not `{ exec: { stdout, stderr }, bridgeAppIds }` is a contract break,
- * so it throws: a null or partial `exec` included (quick 261205-402).
+ * Narrows what Rust answered. A reply that is not `{ exec: { stdout, stderr } }` is a contract break, so it throws: a
+ * null or partial `exec` included (quick 261205-402).
  */
-function parseRefreshReply(raw: unknown): RefreshReply {
+function parseRefreshReply(raw: unknown): ExecResult {
   const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<
     string,
     unknown
   >
   const exec = r.exec as Partial<ExecResult> | null | undefined
-  const ids = r.bridgeAppIds
   if (
     typeof exec !== 'object' ||
     exec === null ||
     typeof exec.stdout !== 'string' ||
-    typeof exec.stderr !== 'string' ||
-    !Array.isArray(ids) ||
-    ids.some((i) => typeof i !== 'string')
+    typeof exec.stderr !== 'string'
   ) {
     throw new Error('steamsvc_refresh answered a malformed reply')
   }
-  return {
-    exec: { stdout: exec.stdout, stderr: exec.stderr },
-    bridgeAppIds: ids as string[]
-  }
+  return { stdout: exec.stdout, stderr: exec.stderr }
 }
 
 /**
  * One Steam Refresh: the roots and the in-flight native installs go to Rust in one `steamsvc_refresh` call, which
- * does the rest and answers the `ExecResult` and the bridge app ids.
+ * does the rest and answers the `ExecResult`.
  *
  * The `ExecResult` is always an object (quick 261205-402): `N games synced` in `stdout` when it synced; otherwise an
  * empty `stdout` and a `stderr` that opens with the reason word (`deferred`, `client-not-ready`, `logon-rejected`,
@@ -143,38 +132,16 @@ function parseRefreshReply(raw: unknown): RefreshReply {
  * resolves: the renderer reads its reason from `steamSyncStatus`. A rejection means the call itself did not run (bad
  * args, the services not installed, a malformed reply), and it propagates.
  *
- * When bridge apps are held, the launch-target backfill then reads PICS over the session the Refresh left open:
- * fail-soft (P-03), the lease released in `finally`. It runs after the apply, not before as the TypeScript Refresh
- * ran it. Rust answers no bridge app ids on an ending that did not sync, so the backfill runs only after a synced
- * Refresh.
+ * The bridge launch-target backfill is Rust's and runs inside that one call (95-11), so this makes no other call and
+ * holds no session.
  */
 export async function refreshThroughRust(
   deps: ManagerDeps
 ): Promise<ExecResult> {
-  const reply = parseRefreshReply(
+  return parseRefreshReply(
     await steamsvcRefresh(deps, {
       roots: buildRefreshRoots(deps),
       inFlight: [...deps.steamSession.gameSession.nativeInstallsInFlight.keys()]
     })
   )
-  if (reply.bridgeAppIds.length > 0) {
-    const lease = await deps.steamUser.acquireOpenAuthenticated('user-refresh')
-    if (lease) {
-      try {
-        await backfillBridgeLaunchTargets(
-          deps,
-          lease.client,
-          reply.bridgeAppIds
-        ).catch((err: unknown) => {
-          logWarning(
-            ['Steam bridge launch-target backfill failed:', err],
-            LogPrefix.Steam
-          )
-        })
-      } finally {
-        lease.release()
-      }
-    }
-  }
-  return reply.exec
 }

@@ -3,7 +3,7 @@
  * `gamelib-steambridge` launch-target resolution is held to, for every caller (install, update, uninstall,
  * launch, direct launch, the Refresh backfill).
  *
- * Drives the real `launchTarget.ts` (`resolveBridgeLaunchExe`, `backfillBridgeLaunchTargets`,
+ * Drives the real `launchTarget.ts` (`resolveBridgeLaunchExe`,
  * `resolveBridgeLaunchWorkingDir`, `containWorkingDir`) over the real anonymous PICS source and the real
  * session shim, a real Steam metadata store (a real StoreRoot over the fake HOME, with the disk sink) and
  * a seeded bridge bottle, so the installdir sanitiser and the path join run against real directories. The
@@ -25,8 +25,9 @@
  *  - the installdir denylist (no path is ever returned for a denylisted or escaping installdir), a blank
  *    installdir's fallback folder, the backslash executable split, and a non-numeric app id;
  *  - `containWorkingDir` and `resolveBridgeLaunchWorkingDir`;
- *  - `backfillBridgeLaunchTargets`: only ids missing a target, one bulk read, the recorded count, a failed
- *    bulk read answering 0.
+ *  - the Refresh backfill (`backfillBridgeLaunchTargets`: only ids missing a target, one bulk read, the
+ *    recorded count, a failed bulk read answering 0): RETIRED in 95-11, the TS is deleted and the six cases
+ *    are replayed by the Rust alone (`RETIRED_BACKFILL_IDS`).
  * Every scripted reply sits in the step's `input.scripted` and the starting entry in `seed.stores`, so the
  * Rust replay rebuilds the same case from the golden alone. `GAMELIB_WRITE_STEAMBRIDGE_GOLDEN=1` records
  * from the TS (write mode exists here, never from Rust); the default run recomputes and compares byte for
@@ -35,13 +36,11 @@
 import { mkdirSync, readFileSync } from 'fs'
 import { join } from 'path'
 import {
-  backfillBridgeLaunchTargets,
   containWorkingDir,
   resolveBridgeLaunchExe,
   resolveBridgeLaunchWorkingDir
 } from 'backend/storeManagers/steam/bridge/launchTarget'
 import { createAnonymousPicsSource } from 'backend/storeManagers/steam/session/anonPics'
-import { createRustCmClient } from 'backend/storeManagers/steam/session/leaseClient'
 import { createSteamSessionShim } from 'backend/storeManagers/steam/session/sessionShim'
 import { createSteamStores } from 'backend/storeManagers/steam/stores'
 import { createStoreRegistry } from 'backend/stores/storeRegistry'
@@ -56,6 +55,7 @@ import {
   seedFiles,
   steamBridgeGoldenMode,
   syncManifest,
+  retiredCases,
   withSteamBridgeOracleProfile,
   writeOrCompareGolden,
   type GateTag,
@@ -188,11 +188,6 @@ interface Ctx {
     scripted: Scripted,
     over?: { appId?: string; offline?: boolean }
   ): Promise<string | undefined>
-  backfill(
-    appIds: string[],
-    scripted: Scripted,
-    reader?: boolean
-  ): Promise<number>
   workingDir(appId?: string): string | undefined
   contain(workingdir: string | undefined): string | undefined
 }
@@ -791,126 +786,25 @@ const CASES: LaunchCase[] = [
     run: (c) => {
       c.step('resolveBridgeLaunchWorkingDir', { appId: APP }, c.workingDir())
     }
-  },
-
-  // ----- the Refresh backfill ----------------------------------------------------------------
-  {
-    id: 'launch_exe--backfill-only-ids-missing-a-target-one-bulk-read',
-    seed: withStored({ executable: 'Kept.exe', installdir: 'Kept' }),
-    run: async (c) => {
-      // APP already has a target and is left out of the read; the non-numeric id never reaches it.
-      const ids = [APP, '2000001', '2000002', 'not-numeric', '2000003']
-      await c.backfill(ids, {
-        product: {
-          ok: true,
-          result: {
-            apps: {
-              '2000001': { appinfo: appinfo({ '0': win('One.exe') }, 'One') },
-              '2000002': {
-                appinfo: appinfo(
-                  { '0': win('Two.exe', { workingdir: 'Bin' }) },
-                  'Two'
-                )
-              },
-              '2000003': { appinfo: { config: {} } }
-            },
-            packages: {},
-            unknownApps: [],
-            unknownPackages: []
-          }
-        }
-      })
-    }
-  },
-  {
-    id: 'launch_exe--backfill-nothing-missing-makes-no-call',
-    seed: withStored(),
-    run: async (c) => {
-      await c.backfill([APP], {})
-      await c.backfill([], {})
-      await c.backfill(['not-numeric'], {})
-    }
-  },
-  {
-    id: 'launch_exe--backfill-a-failed-bulk-read-answers-zero',
-    run: async (c) => {
-      await c.backfill([APP, '2000001'], {
-        product: { reject: 'bulk read failed' }
-      })
-    }
-  },
-  {
-    id: 'launch_exe--backfill-a-failure-envelope-answers-zero',
-    run: async (c) => {
-      await c.backfill([APP], { product: { ok: false, kind: 'timeout' } })
-    }
-  },
-  {
-    id: 'launch_exe--backfill-an-answer-without-an-installdir-is-not-recorded',
-    run: async (c) => {
-      await c.backfill([APP, '2000001'], {
-        product: {
-          ok: true,
-          result: {
-            apps: {
-              [APP]: { appinfo: appinfo({ '0': win('NoDir.exe') }, null) },
-              '2000001': {
-                appinfo: appinfo({ '0': untagged('Dir.exe') }, 'Dir')
-              }
-            },
-            packages: {},
-            unknownApps: [],
-            unknownPackages: []
-          }
-        }
-      })
-    }
-  },
-  {
-    id: 'launch_exe--backfill-entry-choice-matches-the-resolver',
-    run: async (c) => {
-      await c.backfill([APP, '2000001', '2000002'], {
-        product: {
-          ok: true,
-          result: {
-            apps: {
-              [APP]: {
-                appinfo: appinfo(
-                  { '0': untagged('untagged.exe'), '1': win('windows.exe') },
-                  'A'
-                )
-              },
-              '2000001': {
-                appinfo: appinfo(
-                  {
-                    '0': win('dev.exe', {
-                      config: { oslist: 'windows', betakey: 'internal' }
-                    }),
-                    '1': win('game.exe', { type: 'default' })
-                  },
-                  'B'
-                )
-              },
-              '2000002': {
-                appinfo: appinfo(
-                  {
-                    '0': { executable: 'mac.app', config: { oslist: 'macos' } }
-                  },
-                  'C'
-                )
-              }
-            },
-            packages: {},
-            unknownApps: [],
-            unknownPackages: []
-          }
-        }
-      })
-    }
   }
 ]
 
-const CASE_IDS = CASES.map((c) => c.id)
+/**
+ * The Refresh backfill's cases (95-11): the TypeScript `backfillBridgeLaunchTargets` is deleted (the Rust Refresh runs
+ * the backfill itself, on the CM path, after its apply), so there is no TS left to drive and each case is retired
+ * through `retiredCases`. The committed goldens and the MANIFEST count stay: `gamelib-steambridge`'s
+ * `golden_launch_exe` replays every one of them against `backfill_launch_targets`.
+ */
+const RETIRED_BACKFILL_IDS = [
+  'launch_exe--backfill-only-ids-missing-a-target-one-bulk-read',
+  'launch_exe--backfill-nothing-missing-makes-no-call',
+  'launch_exe--backfill-a-failed-bulk-read-answers-zero',
+  'launch_exe--backfill-a-failure-envelope-answers-zero',
+  'launch_exe--backfill-an-answer-without-an-installdir-is-not-recorded',
+  'launch_exe--backfill-entry-choice-matches-the-resolver'
+]
+
+const CASE_IDS = [...CASES.map((c) => c.id), ...RETIRED_BACKFILL_IDS]
 
 // ---------------------------------------------------------------------------------------------
 // The runner
@@ -1020,20 +914,6 @@ async function runCase(def: LaunchCase): Promise<void> {
         current = {}
         return returned
       },
-      backfill: async (appIds, scripted) => {
-        current = scripted
-        const lease = { leaseId: 7, steamId: '76561190000000001', licenses: [] }
-        const client = createRustCmClient(p.rustDeps, lease)
-        const returned = await backfillBridgeLaunchTargets(deps, client, appIds)
-        await settle()
-        ctx.step(
-          'backfillBridgeLaunchTargets',
-          { appIds, lease, scripted },
-          returned
-        )
-        current = {}
-        return returned
-      },
       workingDir: (callAppId = appId) =>
         resolveBridgeLaunchWorkingDir(deps, callAppId),
       contain: (workingdir) =>
@@ -1064,6 +944,14 @@ async function runCase(def: LaunchCase): Promise<void> {
 }
 
 describe('steam bridge oracle: launch_exe', () => {
+  const retired = retiredCases(FAMILY, RETIRED_BACKFILL_IDS, MODE)
+
+  it('retires the six Refresh backfill cases: their goldens stay committed for the Rust replay', () => {
+    expect(retired.size).toBe(6)
+    for (const id of retired) expect(CASE_IDS).toContain(id)
+    expect(CASES.map((c) => c.id).some((id) => retired.has(id))).toBe(false)
+  })
+
   it.each(CASES.map((c) => [c.id, c] as const))('%s', async (_id, def) => {
     await runCase(def)
   })

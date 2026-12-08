@@ -933,7 +933,7 @@ export const RUST_STEAMSVC_NOTE_AUTH_TRIGGER =
 export const RUST_STEAMSVC_NOTE_REFRESH_TRIGGER =
   'steamsvc_note_refresh_trigger' as const
 
-/** Rust-side channel name: `steamsvc_refresh`. One whole Steam Refresh in Rust. Args `{ roots, inFlight }`; answers `{ exec, bridgeAppIds }`. */
+/** Rust-side channel name: `steamsvc_refresh`. One whole Steam Refresh in Rust. Args `{ roots, inFlight }`; answers `{ exec }`. */
 export const RUST_STEAMSVC_REFRESH = 'steamsvc_refresh' as const
 
 /**

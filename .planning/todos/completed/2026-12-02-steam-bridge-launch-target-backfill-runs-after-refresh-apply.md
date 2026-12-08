@@ -36,3 +36,7 @@ observe the changed timing.
 
 Run the backfill inside the Rust Refresh on the lease it holds, between the CM call and the apply, once the Rust side
 has a PICS port for it (the TS one reads `steamcm_product_info`).
+
+## RESOLVED 2026-12-08 (95-11)
+
+Folded into the port: the Rust Refresh now runs the bridge launch-target backfill itself, on the CM path, on the lease it already holds, AFTER the library and `steam_metadata` apply and BEFORE the terminal `idle` frame, through the `gamelib_steamsvc::ports::BridgeBackfill` port that the shell implements over `gamelib_steambridge::launch_exe::backfill_launch_targets`. The target lands in the same Refresh, the Refresh's own metadata update for that app is applied (not stale-skipped), and the backfilled `.bridge.launchTarget` survives beside it. `golden_refresh` asserts both, and `refresh/deltas.json` records the delta from the TypeScript recording. The TS Refresh shim is one `steamsvc_refresh` call and `bridgeAppIds` is gone from both sides; `backfillBridgeLaunchTargets` is deleted from `launchTarget.ts`. The Mac Steam path (no lease) still runs no backfill; a missing target there is resolved at launch.

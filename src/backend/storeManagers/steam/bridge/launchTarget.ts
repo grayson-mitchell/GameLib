@@ -48,7 +48,6 @@ import { getBridgeBottleSettings, type BridgeBottleDeps } from '../bridgeBottle'
 import {
   withTimeout,
   STEAM_PICS_TIMEOUT_MS,
-  STEAM_PICS_BULK_TIMEOUT_MS,
   STEAM_INSTALLDIR_CONNECT_TIMEOUT_MS
 } from '../withTimeout'
 import { NUMERIC_APP_ID } from '../gameConstants'
@@ -430,55 +429,5 @@ export function resolveBridgeLaunchWorkingDir(
       LogPrefix.Steam
     )
     return undefined
-  }
-}
-
-/**
- * Phase 54: records a launch target for every installed bridge appId that
- * lacks one, from ONE bulk PICS call on a client the caller already holds
- * (an authenticated lease held by Refresh or sign-in). Never opens or
- * acquires a session itself and never throws. Returns the recorded count.
- */
-export async function backfillBridgeLaunchTargets(
-  deps: SteamStoresDeps,
-  client: PicsReader,
-  appIds: string[]
-): Promise<number> {
-  const missing = appIds.filter(
-    (id) =>
-      NUMERIC_APP_ID.test(id) && !readBridgeVerdict(deps, id)?.launchTarget
-  )
-  if (missing.length === 0) return 0
-
-  try {
-    const { apps } = await withTimeout(
-      client.getProductInfo(missing.map(Number), [], true),
-      STEAM_PICS_BULK_TIMEOUT_MS,
-      'backfillBridgeLaunchTargets getProductInfo'
-    )
-    let recorded = 0
-    for (const id of missing) {
-      const entry = apps?.[Number(id)] as { appinfo?: unknown } | undefined
-      const launch = pickWindowsLaunch(entry?.appinfo)
-      if (launch?.installdir) {
-        setBridgeLaunchTarget(deps, id, {
-          executable: launch.executable,
-          installdir: launch.installdir,
-          ...(launch.workingdir ? { workingdir: launch.workingdir } : {})
-        })
-        recorded++
-      }
-    }
-    logInfo(
-      `resolveBridgeLaunchExe: backfilled ${recorded} launch targets from the held Steam session`,
-      LogPrefix.Steam
-    )
-    return recorded
-  } catch (error) {
-    logWarning(
-      ['backfillBridgeLaunchTargets: bulk PICS read failed', error],
-      LogPrefix.Steam
-    )
-    return 0
   }
 }

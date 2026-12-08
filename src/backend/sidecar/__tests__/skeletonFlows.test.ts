@@ -256,8 +256,7 @@ describe('sidecar Steam skeleton flows (read + action, end to end)', () => {
       }
     ])
     answer(refreshCall?.id, {
-      exec: { stdout: '1 games synced', stderr: '' },
-      bridgeAppIds: []
+      exec: { stdout: '1 games synced', stderr: '' }
     })
     await flush()
 
