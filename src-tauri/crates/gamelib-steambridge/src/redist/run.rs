@@ -24,6 +24,14 @@
 //! through the [`crate::ports::WineRunner`] port with its bound; every engine call through
 //! [`crate::ports::BridgeEngine`].
 //!
+//! Cancel and quit (95.1-16). The run's own cancel (`steaminstall_cancel` by app id, the run's `TrackedOp`
+//! token) stops the pass before its next entry or ends the running installer, still restores the display (two
+//! verified attempts, on a fresh token) and ends the session within their bounds, answers `cancelled` and never
+//! settles. The app's quit (`ctx.shutdown`'s token) is different: the exit drain has 3.5 s and a restore plus a
+//! session end cannot be promised inside it, so once the app is quitting the pass skips both, writes nothing
+//! more to the ledger (its `displayDriver` marker stays, and the next run repairs the bottle first, Pitfall 4)
+//! and answers `cancelled`; the running installer and its tree are reclaimed by the wine seam on the same token.
+//!
 //! Locking. A pass writes the ledger (the marker clear, the stale-settled clear, the entry marks later) through
 //! [`write_ledger`], whose temp file has a fixed name, so two passes on one bottle must never write at once.
 //! The caller ([`super::install_op`]) runs the whole pass as the one flight for the app id
@@ -412,6 +420,14 @@ fn restore_display(
     let Some(prior) = ledger.display_driver.as_ref().map(|m| m.prior.clone()) else {
         return;
     };
+    // The exit path (95.1-16): no restore and no session end while the app quits. The marker stays in the
+    // ledger, so the next run repairs the bottle before anything else.
+    if ctx.shutdown.token().is_cancelled() {
+        log::warn!(
+            "Steam {app_id}: shutting-down, the display driver restore and the session end are left to the next launch"
+        );
+        return;
+    }
     let verified = match put_graphics_back(ctx, args, prior.as_deref(), cancel) {
         Restore::Cancelled => {
             log::warn!("Steam {app_id}: the display driver restore was cancelled; it will be retried next launch");
@@ -435,6 +451,24 @@ fn restore_display(
     log::warn!(
         "Steam {app_id}: could not restore the Wine display driver in this bottle; the bottle may still be on Wine's null display driver, so the game may start with no display. The restore will be retried next launch"
     );
+}
+
+/// Whether a run was cancelled: by its own token (the user's cancel) or by the app quitting.
+fn run_cancelled(ctx: &RedistCtx, cancel: &CancelToken) -> bool {
+    cancel.is_cancelled() || ctx.shutdown.token().is_cancelled()
+}
+
+/// The `gameStatusUpdate` `redist` frame for `label`, to the renderer and to the app-runtime bus: the one shape
+/// the download's components and every installer entry share.
+fn send_redist_status(ctx: &RedistCtx, app_id: &str, label: &str) {
+    let status = json!({
+        "appName": app_id,
+        "runner": "steam",
+        "status": "redist",
+        "context": label,
+    });
+    ctx.frontend.emit("gameStatusUpdate", status.clone());
+    ctx.frontend.bus("gameStatusUpdate", status);
 }
 
 /// Runs one pass over `bottle_dir`, the per-game bottle `args.app_id` names, up to the download boundary. The
@@ -488,7 +522,7 @@ pub fn run_pass(
         }
     }
 
-    if cancel.is_cancelled() {
+    if run_cancelled(ctx, cancel) {
         return PassOutcome::bare(PassStatus::Cancelled);
     }
 
@@ -503,14 +537,15 @@ pub fn run_pass(
     if let Some(allow) = args.allow_logon {
         download_args["allowLogon"] = json!(allow);
     }
-    // The per-component labels are wired by 95.1-16 (the port's `on_component`); nothing here reads them.
-    let reply = match ctx.download.download(&download_args, cancel, &|_| {}) {
+    // The component the download is working on reaches the UI as a `redist` status frame carrying its label.
+    let on_component = |label: &str| send_redist_status(ctx, app_id, label);
+    let reply = match ctx.download.download(&download_args, cancel, &on_component) {
         Ok(reply) => narrow_reply(&reply),
         Err(word) => {
             log::warn!(
                 "Steam {app_id}: the shared redist download failed ({word}), will retry next launch"
             );
-            return PassOutcome::bare(if cancel.is_cancelled() {
+            return PassOutcome::bare(if run_cancelled(ctx, cancel) {
                 PassStatus::Cancelled
             } else {
                 PassStatus::Unsettled
@@ -526,7 +561,7 @@ pub fn run_pass(
         }
         // A cancel that landed during the plan-build reads (95.1-04): nothing was evaluated, nothing settles.
         Reply::Aborted => {
-            return PassOutcome::bare(if cancel.is_cancelled() {
+            return PassOutcome::bare(if run_cancelled(ctx, cancel) {
                 PassStatus::Cancelled
             } else {
                 PassStatus::Unsettled
@@ -649,6 +684,11 @@ struct Pass<'a> {
 impl Pass<'_> {
     fn app_id(&self) -> &str {
         self.args.app_id.as_str()
+    }
+
+    /// Whether the run was cancelled: by its own token (the user's cancel) or by the app quitting.
+    fn cancelled(&self) -> bool {
+        run_cancelled(self.ctx, self.cancel)
     }
 
     /// One bounded wine step in the game's bottle.
@@ -870,7 +910,7 @@ impl Pass<'_> {
                 if self.stop {
                     break;
                 }
-                if self.cancel.is_cancelled() {
+                if self.cancelled() {
                     log::info!(
                         "Steam {}: shared redist step aborted, no further redists this launch",
                         self.app_id()
@@ -969,14 +1009,7 @@ impl Pass<'_> {
             return;
         }
 
-        let status = json!({
-            "appName": app_id,
-            "runner": "steam",
-            "status": "redist",
-            "context": depot.label,
-        });
-        self.ctx.frontend.emit("gameStatusUpdate", status.clone());
-        self.ctx.frontend.bus("gameStatusUpdate", status);
+        send_redist_status(self.ctx, &app_id, &depot.label);
 
         // Every process is built first, so a rejected entry runs none of its processes.
         let all_parts: Vec<Option<Vec<String>>> = entry
@@ -1131,7 +1164,7 @@ impl Pass<'_> {
     /// answers `unsettled`, or `cancelled` after a cancel.
     fn settle(mut self, opt_in: &[String], reply: &RedistReply) -> PassOutcome {
         let marks_pending = !self.ledger.mark_pending.is_empty();
-        let cancelled = self.cancel.is_cancelled();
+        let cancelled = self.cancelled();
         let mut status = if cancelled {
             PassStatus::Cancelled
         } else {
