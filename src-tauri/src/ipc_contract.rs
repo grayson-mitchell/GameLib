@@ -271,6 +271,7 @@ pub(crate) enum RustInvokeChannel {
     LaunchReadoptedAnnounce,
     LaunchWindowRaise,
     LegendaryInstall,
+    LegendaryLogout,
     LegendaryUpdate,
     ShortcutsExist,
     ShortcutsAdd,
@@ -531,6 +532,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::LaunchReadoptedAnnounce,
         RustInvokeChannel::LaunchWindowRaise,
         RustInvokeChannel::LegendaryInstall,
+        RustInvokeChannel::LegendaryLogout,
         RustInvokeChannel::LegendaryUpdate,
         RustInvokeChannel::ShortcutsExist,
         RustInvokeChannel::ShortcutsAdd,
@@ -791,6 +793,7 @@ impl RustInvokeChannel {
             "launch_readopted_announce" => Some(RustInvokeChannel::LaunchReadoptedAnnounce),
             "launch_window_raise" => Some(RustInvokeChannel::LaunchWindowRaise),
             "legendary_install" => Some(RustInvokeChannel::LegendaryInstall),
+            "legendary_logout" => Some(RustInvokeChannel::LegendaryLogout),
             "legendary_update" => Some(RustInvokeChannel::LegendaryUpdate),
             "shortcuts_exist" => Some(RustInvokeChannel::ShortcutsExist),
             "shortcuts_add" => Some(RustInvokeChannel::ShortcutsAdd),
@@ -1053,6 +1056,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::LaunchReadoptedAnnounce => "launch_readopted_announce",
             RustInvokeChannel::LaunchWindowRaise => "launch_window_raise",
             RustInvokeChannel::LegendaryInstall => "legendary_install",
+            RustInvokeChannel::LegendaryLogout => "legendary_logout",
             RustInvokeChannel::LegendaryUpdate => "legendary_update",
             RustInvokeChannel::ShortcutsExist => "shortcuts_exist",
             RustInvokeChannel::ShortcutsAdd => "shortcuts_add",
@@ -6374,6 +6378,15 @@ impl LegendaryInstallArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "legendary_install:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "legendary_install:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LegendaryLogoutArgs;
+
+impl LegendaryLogoutArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
     }
 }
 

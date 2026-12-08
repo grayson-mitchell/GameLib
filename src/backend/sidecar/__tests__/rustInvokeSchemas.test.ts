@@ -176,7 +176,8 @@ describe('rustInvokeArgs', () => {
     // sidecar's three remaining Humble calls, D-24).
     // Phase 94 plan 32 (D-26, 2026-12-07): 255 -> 254, humble_reveal_post, deleted after the live gate reveal-posted through humble_action_post.
     // Phase 91 plan 19 (merged 2026-12-08): 254 -> 256, legendary_install and legendary_update.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(256)
+    // Phase 91.1 plan 12 (2026-12-08): 256 -> 257, legendary_logout.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(257)
   })
 
   it('parses the store-embed wire fixtures', () => {

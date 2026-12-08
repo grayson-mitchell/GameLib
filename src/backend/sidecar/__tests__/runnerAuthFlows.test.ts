@@ -127,7 +127,10 @@ import { registerRunnerAuthFlows } from '../runnerAuthFlowRegistration'
 import { createIpcRegistry } from '../ipcRegistry'
 import { ipcViews } from 'backend/testUtils/ipcViews'
 import { logWarning } from 'backend/logger'
-import { RUST_LAUNCH_EPIC_SERVICE_OFFLINE } from 'common/types/sidecarTransport'
+import {
+  RUST_LAUNCH_EPIC_SERVICE_OFFLINE,
+  RUST_LEGENDARY_LOGOUT
+} from 'common/types/sidecarTransport'
 // REAL module — pure, no seam/logger side effects requiring a mock (T-34.5-34 integration proof).
 import { matchOAuthRedirect } from '../oauthLoginCapture'
 
@@ -138,10 +141,18 @@ import { matchOAuthRedirect } from '../oauthLoginCapture'
 // against independently) ─────────────────────────────────────────────────────────────────────────
 const ipc = createIpcRegistry()
 const { handlerRegistry, listenerRegistry } = ipcViews(ipc)
+const mockNoteSignedOut = jest.fn()
+const mockNoteSignInSucceeded = jest.fn()
 const flowDeps = {
   ipc,
   managers: { library: { marker: 'library' } },
   stores: { marker: 'stores' },
+  signIn: {
+    outcomes: {
+      noteSignedOut: mockNoteSignedOut,
+      noteSignInSucceeded: mockNoteSignInSucceeded
+    }
+  },
   requestRustInvoke: jest.fn()
 } as unknown as Parameters<typeof registerRunnerAuthFlows>[0]
 registerRunnerAuthFlows(flowDeps)
@@ -410,17 +421,12 @@ describe('88.1-16: getEpicGamesStatus is answered by Rust', () => {
 })
 
 describe('injected slices reach the user modules', () => {
-  it('logoutLegendary and authGOG pass the registered deps object contents through', async () => {
-    const expected = {
+  it('authGOG passes the registered deps object contents through', async () => {
+    const expected = expect.objectContaining({
       stores: flowDeps.stores,
       libraryManagers: flowDeps.managers.library,
       requestRustInvoke: flowDeps.requestRustInvoke
-    }
-    await defined(
-      handlerRegistry.get('logoutLegendary'),
-      'logoutLegendary handler'
-    )({})
-    expect(mockLegendaryLogout).toHaveBeenCalledWith(expected)
+    })
     await defined(handlerRegistry.get('authGOG'), 'authGOG handler')(
       {},
       'a-code'
@@ -430,16 +436,10 @@ describe('injected slices reach the user modules', () => {
 })
 
 describe('86-27: the sign-outs carry the Rust transport so clearCache empties the wiki cache', () => {
-  it('86-27 logoutLegendary, logoutAmazon and logoutGOG pass the registered requestRustInvoke to the user modules', async () => {
+  it('86-27 logoutAmazon and logoutGOG pass the registered requestRustInvoke to the user modules', async () => {
     const carries = expect.objectContaining({
       requestRustInvoke: flowDeps.requestRustInvoke
     })
-    await defined(
-      handlerRegistry.get('logoutLegendary'),
-      'logoutLegendary handler'
-    )({})
-    expect(mockLegendaryLogout).toHaveBeenLastCalledWith(carries)
-
     await defined(
       handlerRegistry.get('logoutAmazon'),
       'logoutAmazon handler'
@@ -452,5 +452,37 @@ describe('86-27: the sign-outs carry the Rust transport so clearCache empties th
       'logoutGOG listener'
     )(undefined)
     expect(mockGOGLogout).toHaveBeenLastCalledWith(carries)
+  })
+})
+
+describe('91.1-12: logoutLegendary runs the Rust sign-out and notes the outcome either way (D-10, D-25, T-91.1-26)', () => {
+  const logoutHandler = () =>
+    defined(handlerRegistry.get('logoutLegendary'), 'logoutLegendary handler')
+
+  it('sends legendary_logout with no arguments over the registered transport, notes the sign-out and never runs the TS LegendaryUser.logout', async () => {
+    const request = flowDeps.requestRustInvoke as jest.Mock
+    request.mockResolvedValueOnce(null)
+
+    await expect(logoutHandler()({})).resolves.toBeUndefined()
+
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(request).toHaveBeenCalledWith(RUST_LEGENDARY_LOGOUT, [])
+    expect(mockNoteSignedOut).toHaveBeenCalledTimes(1)
+    expect(mockNoteSignedOut).toHaveBeenCalledWith('legendary')
+    expect(mockLegendaryLogout).not.toHaveBeenCalled()
+  })
+
+  it('notes the sign-out and rethrows when the Rust call fails, so sign-out never reports success with Epic data left', async () => {
+    const request = flowDeps.requestRustInvoke as jest.Mock
+    request.mockRejectedValueOnce(
+      new Error('legendary_logout:credentials-remain')
+    )
+
+    await expect(logoutHandler()({})).rejects.toThrow(
+      'legendary_logout:credentials-remain'
+    )
+
+    expect(mockNoteSignedOut).toHaveBeenCalledTimes(1)
+    expect(mockNoteSignedOut).toHaveBeenCalledWith('legendary')
   })
 })

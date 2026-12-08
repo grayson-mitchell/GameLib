@@ -1882,6 +1882,15 @@ export const RUST_LEGENDARY_INSTALL = 'legendary_install' as const
  * (`UNBOUNDED_RUST_CHANNELS`); the abort id and the app shutdown end it.
  */
 export const RUST_LEGENDARY_UPDATE = 'legendary_update' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-12, D-10): the Rust Epic sign-out. `legendary_logout` takes `[]` and answers `null`: `legendary auth
+ * --delete`, the storage and cookie wipe through the shell's login window, then the stored account, the caches and the expiry flag
+ * cleared (`LegendaryUser.logout()` in Rust). A failure that may leave credentials or session cookies behind rejects with the
+ * crate's fixed text (`legendary_logout:credentials-remain`, a cookie step's word, `legendary_logout:cancelled`), never a path or
+ * a cookie value; the shell appends the runner host. The wipe waits on the login window and the network, so the channel is
+ * unbounded (`UNBOUNDED_RUST_CHANNELS`); the app shutdown ends it. `noteSignedOut('legendary')` stays with the TS handler (D-25).
+ */
+export const RUST_LEGENDARY_LOGOUT = 'legendary_logout' as const
 export const RUST_ENGINE_STATE_RECORD_DECISION =
   'engine_state_record_decision' as const
 export const RUST_ENGINE_STATE_PUBLISH_OVERLAY_NOTICE =
@@ -2376,6 +2385,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_WINDOW_RAISE,
   RUST_LEGENDARY_INSTALL,
+  RUST_LEGENDARY_LOGOUT,
   RUST_LEGENDARY_UPDATE,
   RUST_SHORTCUTS_EXIST,
   RUST_SHORTCUTS_ADD,

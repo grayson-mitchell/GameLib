@@ -211,6 +211,7 @@ import {
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_WINDOW_RAISE,
   RUST_LEGENDARY_INSTALL,
+  RUST_LEGENDARY_LOGOUT,
   RUST_LEGENDARY_UPDATE,
   RUST_LAUNCH_SETUP_ENV_VARS,
   RUST_LAUNCH_SETUP_WINE_ENV_VARS,
@@ -1967,7 +1968,11 @@ export const rustInvokeArgs = {
       .strict()
   ]),
   // Phase 91 (STO-01, 91-19, D-12): the Rust Epic update, `[{ appName }]`; the crate re-validates the app name.
-  [RUST_LEGENDARY_UPDATE]: z.tuple([z.object({ appName: z.string() }).strict()])
+  [RUST_LEGENDARY_UPDATE]: z.tuple([
+    z.object({ appName: z.string() }).strict()
+  ]),
+  // Phase 91.1 (STO-01, 91.1-12, D-10): the Rust Epic sign-out takes no argument; the shell appends the runner host.
+  [RUST_LEGENDARY_LOGOUT]: empty
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 
 /** The positional args a `rustInvoke` call for channel `C` sends (input side of the schema). */

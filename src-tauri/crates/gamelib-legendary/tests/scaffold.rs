@@ -86,7 +86,10 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
     for op in CLI_ONLY_OPS {
         assert!(!OPS.contains(op), "{op} is in both lists");
     }
-    assert_eq!(OPS, ["legendary_install", "legendary_update"]);
+    assert_eq!(
+        OPS,
+        ["legendary_install", "legendary_logout", "legendary_update"]
+    );
     assert_eq!(
         CLI_ONLY_OPS,
         [
@@ -113,7 +116,6 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
             "legendary_library_init",
             "legendary_list_updateable",
             "legendary_login",
-            "legendary_logout",
             "legendary_move_install",
             "legendary_probe",
             "legendary_refresh",

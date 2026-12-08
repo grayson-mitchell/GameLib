@@ -42,7 +42,7 @@ use tokio::runtime::{Builder, Handle, Runtime};
 /// Ops that have an app channel (README section 2). Keep sorted. Install and update are here for the channels 91-19
 /// adds (the TS download manager reaches them through the D-12 shims); an op moves from [`CLI_ONLY_OPS`] to here in
 /// the commit that gives it an app channel.
-pub const OPS: &[&str] = &["legendary_install", "legendary_update"];
+pub const OPS: &[&str] = &["legendary_install", "legendary_logout", "legendary_update"];
 
 /// Ops reachable only from the CLI and tests until their channel lands (91.1 moves the rest into [`OPS`]).
 /// Keep sorted, and disjoint from [`OPS`].
@@ -70,7 +70,6 @@ pub const CLI_ONLY_OPS: &[&str] = &[
     "legendary_library_init",
     "legendary_list_updateable",
     "legendary_login",
-    "legendary_logout",
     "legendary_move_install",
     "legendary_probe",
     "legendary_refresh",

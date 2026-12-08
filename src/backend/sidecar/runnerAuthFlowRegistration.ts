@@ -75,6 +75,7 @@ import { LegendaryUser } from '../storeManagers/legendary/user'
 import { GOGUser } from '../storeManagers/gog/user'
 import { NileUser } from '../storeManagers/nile/user'
 import { isEpicServiceOffline } from '../launchrust/launchUtils'
+import { legendaryLogout } from '../legendaryrust/auth'
 import { logWarning, LogPrefix } from '../logger'
 import type { NileRegisterData } from '../../common/types/nile'
 import type { ManagerDeps, StoreManagers, Stores } from '../services/types'
@@ -171,9 +172,16 @@ export function registerRunnerAuthFlows(deps: RunnerAuthFlowDeps): void {
     return LegendaryUser.login(userDeps(), sid)
   })
 
-  // Source: main.ts:879 -> `LegendaryUser.logout()`.
-  deps.ipc.handle('logoutLegendary', () => {
-    return LegendaryUser.logout(userDeps())
+  // Source: main.ts:879 -> `LegendaryUser.logout()`, which runs in Rust now (91.1-12, D-10): `legendary auth --delete`, the
+  // storage and cookie wipe through the shell's login window and the credential cleanup. `noteSignedOut` runs whether or not
+  // the Rust call failed (the TS ran it before its rethrow, D-25), and a failure rejects the handler: sign-out never reports
+  // success while Epic credentials or session cookies are known to remain (T-91.1-26).
+  deps.ipc.handle('logoutLegendary', async () => {
+    try {
+      await legendaryLogout(deps)
+    } finally {
+      deps.signIn.outcomes.noteSignedOut('legendary')
+    }
   })
 
   // Source: main.ts:878 -> `GOGUser.login(code)`. `code` is a GOG authorization code — same

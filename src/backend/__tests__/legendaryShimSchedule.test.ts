@@ -52,6 +52,7 @@ const LEGENDARYRUST_DIR = 'src/backend/legendaryrust'
 const CHANNEL_PREFIXES = ['RUST_LEGENDARY_'] as const
 const FLOWS_FILE = `${LEGENDARYRUST_DIR}/flows.ts`
 const PROGRESS_FILE = `${LEGENDARYRUST_DIR}/progressFrames.ts`
+const AUTH_FILE = `${LEGENDARYRUST_DIR}/auth.ts`
 
 /** The phases a row may be deleted by: 88 to 99, with the inserted 90.x and 91.1 phases. */
 export const ALLOWED_DELETED_BY: readonly number[] = [
@@ -103,6 +104,16 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_LEGENDARY_UPDATE',
     callers: ['src/backend/storeManagers/legendary/games.ts'],
     deletedBy: 93
+  },
+  // 91.1-12, D-10, D-25: the `logoutLegendary` handler's one call (the Rust `auth::logout`); the handler notes the sign-out.
+  // Phase 99 deletes it with the sidecar (the native sign-out channel of 91.1 replaces the handler).
+  {
+    name: 'legendaryLogout',
+    file: AUTH_FILE,
+    shape: 'shim',
+    channel: 'RUST_LEGENDARY_LOGOUT',
+    callers: ['src/backend/sidecar/runnerAuthFlowRegistration.ts'],
+    deletedBy: 99
   }
 ]
 
@@ -258,7 +269,7 @@ describe('legendaryShimSchedule', () => {
     })
   })
 
-  it('the two shims and the progress listener are scheduled, deletedBy 93', () => {
+  it('the install and update shims and the progress listener are scheduled for 93, the sign-in shims for 99', () => {
     expect(
       SCHEDULE.filter((r) => r.shape === 'shim').map((r) => [
         r.name,
@@ -266,7 +277,8 @@ describe('legendaryShimSchedule', () => {
       ])
     ).toEqual([
       ['legendaryInstall', 93],
-      ['legendaryUpdate', 93]
+      ['legendaryUpdate', 93],
+      ['legendaryLogout', 99]
     ])
     expect(scheduledKeys(SCHEDULE)).toContain(
       key(PROGRESS_FILE, 'registerLegendaryProgressListener')

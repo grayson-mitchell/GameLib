@@ -2000,7 +2000,7 @@ fn run_setup(
         // Phase 91 (91-19, D-12): the legendary context, over the launch context just installed (the TS abort registry's
         // forward to `launch_runner_abort` ends a Rust legendary run through that shared context). Nothing here reads a
         // file or spawns; a legendary channel before this answers not ready.
-        legendary_dispatch::install();
+        legendary_dispatch::install(app.handle());
         // Phase 90 (90-14, SC2, D-10): the Steam services, over the store host and the known-fix context just built.
         // Two store opens and nothing else; a `steamsvc_*` channel before this answers not ready.
         if steamsvc_dispatch::install_steamsvc(

@@ -1,9 +1,16 @@
-//! The shell's side of the Epic Games services (Phase 91, STO-01, D-12): the one [`LegendaryCtx`] and the two
-//! `rustInvoke` arms, `legendary_install` and `legendary_update`, over the Tauri-free `gamelib-legendary` crate.
+//! The shell's side of the Epic Games services (Phase 91, STO-01, D-12): the one [`LegendaryCtx`] and the
+//! `rustInvoke` arms, `legendary_install` and `legendary_update` (91-19) and, from 91.1-12, the sign-in ones
+//! (`legendary_login`, `legendary_logout`, `legendary_probe`, `legendary_is_logged_in`), over the Tauri-free
+//! `gamelib-legendary` crate.
 //!
 //! D-12 (shell half): the TS download manager reaches the Rust install and update through two sidecar-only
-//! `rustInvoke` channels (the D-12 shims, 91-20, are one typed `requestRustInvoke` call each). The renderer never
-//! reaches them, and no native channel is registered in 91 (the Epic native channels are 91.1, D-22).
+//! `rustInvoke` channels (the D-12 shims, 91-20, are one typed `requestRustInvoke` call each), and the sign-in
+//! handlers reach theirs the same way (91.1-12, D-10, D-11, D-25). The renderer never reaches them, and no native
+//! channel is registered here (the Epic native channels are 91.1, D-22).
+//!
+//! The context holds the shell's real login window ([`humble_login::ShellLoginWindow`], installed by [`install`]), so the
+//! Rust sign-out wipes the same cookies and storage the TS did. A unit test builds a context without one
+//! ([`build_ctx`]), because a window needs an `AppHandle`.
 //!
 //! One `Arc<LegendaryCtx>` is built in `run_setup` right after the launch context is installed, over that same
 //! `Arc<LaunchCtx>`: a runner call shares the launch context's abort table and shutdown token, so the TS abort
@@ -30,7 +37,7 @@ use gamelib_legendary::ctx::{
     GameSettingsSource, GameWineSettings, LegendaryCtx, LegendaryPaths, Platform,
 };
 
-use crate::ipc_contract::{LegendaryInstallArgs, LegendaryUpdateArgs};
+use crate::ipc_contract::{LegendaryInstallArgs, LegendaryLogoutArgs, LegendaryUpdateArgs};
 
 /// The one context, set once by [`install`].
 static LEGENDARY_CTX: OnceLock<Arc<LegendaryCtx>> = OnceLock::new();
@@ -124,8 +131,9 @@ pub(crate) fn build_ctx(
 
 /// Builds the one context and stores it. Called from `run_setup` after the launch context is installed; without one
 /// there is nothing to build over and every legendary channel keeps answering not-ready. A second call is ignored (the
-/// first context stays).
-pub(crate) fn install() {
+/// first context stays). The context carries the shell's login window (91.1-12, D-10): the sign-out's storage and cookie
+/// steps drive it, and without one a wipe step fails at its start.
+pub(crate) fn install(app: &AppHandle) {
     let Some(launch) = launch_dispatch::launch_ctx() else {
         return;
     };
@@ -136,23 +144,27 @@ pub(crate) fn install() {
             std::env::var_os("SNAP"),
             std::env::var_os("XDG_CONFIG_HOME"),
         ),
-    );
+    )
+    .with_login_window(Arc::new(humble_login::ShellLoginWindow::new(app.clone())));
     let _ = LEGENDARY_CTX.set(Arc::new(ctx));
 }
 
-/// Runs one op over `[call, host]`. These arms run on the dispatcher's worker thread for this one request, never inside
-/// a runtime (every `rustInvoke` runs on its own spawned thread, so a long install never holds the reader or another
-/// call), so the crate's own `dispatch_sync` drives the op there. `host` is the shell's own facts, taken only once the
-/// context is there.
+/// Runs one op over `[...leading, host]`: `leading` is the call object the sidecar sent (and the shell completed), none for
+/// an op that takes only the host. These arms run on the dispatcher's worker thread for this one request, never inside a
+/// runtime (every `rustInvoke` runs on its own spawned thread, so a long install never holds the reader or another call),
+/// so the crate's own `dispatch_sync` drives the op there. `host` is the shell's own facts, taken only once the context
+/// is there.
 fn dispatch_over(
     ctx: Option<&Arc<LegendaryCtx>>,
     op: &'static str,
     not_ready: &'static str,
-    call: &Value,
+    leading: &[Value],
     host: impl FnOnce() -> Value,
 ) -> Result<Value, String> {
     let ctx = ctx.ok_or_else(|| not_ready.to_string())?;
-    gamelib_legendary::dispatch_sync(op, &[call.clone(), host()], ctx)
+    let mut args = leading.to_vec();
+    args.push(host());
+    gamelib_legendary::dispatch_sync(op, &args, ctx)
 }
 
 /// The body of the `legendary_install` arm over a given context and host: the generated decode (one object with the
@@ -172,7 +184,7 @@ pub(crate) fn rpc_legendary_install_over(
         ctx,
         "legendary_install",
         "legendary_install:not-ready",
-        &args[0],
+        &args[..1],
         host,
     )
 }
@@ -191,7 +203,7 @@ pub(crate) fn rpc_legendary_update_over(
         ctx,
         "legendary_update",
         "legendary_update:not-ready",
-        &args[0],
+        &args[..1],
         host,
     )
 }
@@ -210,6 +222,36 @@ pub(crate) fn rpc_legendary_install(args: &[Value]) -> Result<Value, String> {
 /// `{ status: 'done' | 'error' }`. Unbounded, ended and appended to as [`rpc_legendary_install`].
 pub(crate) fn rpc_legendary_update(args: &[Value]) -> Result<Value, String> {
     rpc_legendary_update_over(legendary_ctx(), args, launch_dispatch::runner_host)
+}
+
+/// The body of the `legendary_logout` arm over a given context and host: no argument (the generated decode and an arity check,
+/// so a stray argument is the fixed `legendary_logout:bad-args`), then the crate over `[host]`. Answers `null` on a clean
+/// sign-out, and the crate's fixed text when credentials or session cookies may remain (`credentials-remain`, a cookie step's
+/// word, `cancelled`): the sidecar's handler rethrows it, so sign-out never reports success with Epic data left (T-91.1-26).
+pub(crate) fn rpc_legendary_logout_over(
+    ctx: Option<&Arc<LegendaryCtx>>,
+    args: &[Value],
+    host: impl FnOnce() -> Value,
+) -> Result<Value, String> {
+    LegendaryLogoutArgs::from_args(args)?;
+    if !args.is_empty() {
+        return Err("legendary_logout:bad-args".to_string());
+    }
+    dispatch_over(
+        ctx,
+        "legendary_logout",
+        "legendary_logout:not-ready",
+        &[],
+        host,
+    )
+}
+
+/// The `legendary_logout` `rustInvoke` arm (91.1-12, D-10): `legendary auth --delete`, the storage and cookie wipe through the
+/// shell's login window, and the credential cleanup, answered as `null` or an error text. The wipe waits on the login window
+/// and the network, so the sidecar lists the channel as unbounded (`UNBOUNDED_RUST_CHANNELS`); the app shutdown ends it (the
+/// crate holds its own `legendary-logout` registrant). The shell appends the runner host.
+pub(crate) fn rpc_legendary_logout(args: &[Value]) -> Result<Value, String> {
+    rpc_legendary_logout_over(legendary_ctx(), args, launch_dispatch::runner_host)
 }
 
 #[cfg(test)]
@@ -658,7 +700,7 @@ mod tests {
         assert!(!source.contains("format!("));
         assert!(!source.contains("shell_log"));
         // The arms append the shell's runner host, never one the sidecar sent.
-        assert_eq!(source.matches("launch_dispatch::runner_host)").count(), 2);
+        assert_eq!(source.matches("launch_dispatch::runner_host)").count(), 3);
     }
 
     #[test]
@@ -666,5 +708,55 @@ mod tests {
         let source = production_source();
         assert!(source.contains("LegendaryInstallArgs::from_args(args)?;"));
         assert!(source.contains("LegendaryUpdateArgs::from_args(args)?;"));
+        assert!(source.contains("LegendaryLogoutArgs::from_args(args)?;"));
+    }
+
+    /// 91.1-12 (D-10): the context the app installs carries the shell's real login window, so the Rust wipe clears the same
+    /// cookies and storage the TS did. A test cannot build one (it needs an `AppHandle`), so the source is pinned.
+    #[test]
+    fn legendary_dispatch_install_gives_the_context_the_shells_login_window() {
+        let source = production_source();
+        assert!(source.contains("pub(crate) fn install(app: &AppHandle)"));
+        assert!(source.contains(
+            ".with_login_window(Arc::new(humble_login::ShellLoginWindow::new(app.clone())))"
+        ));
+    }
+
+    #[test]
+    fn legendary_dispatch_logout_bad_args_and_not_ready_answer_the_fixed_text() {
+        let home = FakeHome::new("legendary-shell-logout-badargs-");
+        let installed = bare_ctx(&home);
+        let secret = "SECRET-logout-argument-77";
+        for args in [vec![json!(secret)], vec![json!({ "appName": secret })]] {
+            for ctx in [None, Some(&installed)] {
+                let err = rpc_legendary_logout_over(ctx, &args, host).unwrap_err();
+                assert_eq!(err, "legendary_logout:bad-args");
+                assert!(!err.contains(secret), "the answer echoed the input");
+            }
+        }
+        assert_eq!(
+            rpc_legendary_logout_over(None, &[], host).unwrap_err(),
+            "legendary_logout:not-ready"
+        );
+        // The real arm reads the process-wide context, which no unit test installs.
+        assert_eq!(
+            rpc_legendary_logout(&[]).unwrap_err(),
+            "legendary_logout:not-ready"
+        );
+    }
+
+    /// T-91.1-26: a context with no login window cannot wipe Epic's cookies, so the sign-out reports it instead of resolving.
+    /// The run still got the shell's host (`auth --delete` goes first), and the answer is a fixed word with no path in it.
+    #[test]
+    fn legendary_dispatch_logout_without_a_login_window_reports_the_failure_and_the_run_saw_the_host(
+    ) {
+        let home = FakeHome::new("legendary-shell-logout-nowindow-");
+        let (ctx, recording) = scripted_ctx(&home);
+        let err = rpc_legendary_logout_over(Some(&ctx), &[], host).unwrap_err();
+        // The window's fixed word (`no-window`), as the TS threw for a missing seam: no path, no cookie data.
+        assert_eq!(err, "no-window");
+        let hosts = recording.hosts.lock().unwrap();
+        assert!(!hosts.is_empty(), "the sign-out ran no legendary command");
+        assert!(hosts.iter().all(|seen| seen.path == "/host/bin"));
     }
 }

@@ -317,7 +317,10 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // Phase 91 plan 19: legendary_install and legendary_update run one legendary install or update to its end, as long as the download
     // takes (the TS install and update they replace had no timeout); ended by the app name's abort id or the shutdown. Not dialog channels.
     'RUST_LEGENDARY_INSTALL',
-    'RUST_LEGENDARY_UPDATE'
+    'RUST_LEGENDARY_UPDATE',
+    // Phase 91.1 plan 12: legendary_logout runs `auth --delete`, the login-window wipe and the credential cleanup to their end (the TS
+    // sign-out it replaces had no timeout); ended by the app shutdown. Not a dialog channel.
+    'RUST_LEGENDARY_LOGOUT'
   ]
 
   test('contains exactly the dialog, depot, Rust CM, safety remove, wine runtime download and wine manager channels', () => {
