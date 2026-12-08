@@ -438,6 +438,16 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: BOTTLES_SHIM_IMPORTERS,
     deletedBy: 98
   },
+  // 95.1-15 (D-06): the Steam bridge's per-game bottle removal. `library/acfState.ts` (96) is its last live caller, so
+  // it goes with that phase.
+  {
+    name: 'removeBridgeBottle',
+    file: 'src/backend/enginewine/bottles.ts',
+    shape: 'shim',
+    channel: 'RUST_ENGINE_BOTTLE_REMOVE_BRIDGE',
+    callers: BOTTLES_SHIM_IMPORTERS,
+    deletedBy: 96
+  },
   {
     name: 'createFallbackBottle',
     file: 'src/backend/enginewine/bottles.ts',

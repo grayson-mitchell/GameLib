@@ -42,14 +42,10 @@ import {
   killBottleWineServerWith,
   recordCrossoverBottleEngine,
   recordPinnedBottleEngine,
+  removeBridgeBottle,
   removeCreatedBottleDir
 } from 'backend/enginewine/bottles'
 import { engineSelectionView } from 'backend/enginewine/selectionView'
-import {
-  checkRemoval,
-  firstBlockingItem,
-  guardedRemoveTree
-} from 'backend/safety/rustSafety'
 import type { RemovalReason } from 'common/types/safety'
 import { steamSafetyRequest, type SteamSafetyDeps } from './safeSteamRemove'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
@@ -150,34 +146,14 @@ function guardPerGameBridgeBottleName(
 }
 
 /**
- * quick/261016-u1w (D-D): deletes a game's own per-game bridge bottle
- * (`GameLibSteamBridge-<appId>`) on uninstall. This function can NEVER name
- * any other bottle — the guard chain below rejects anything that is not
- * exactly `bridgeBottleNameFor(appId)` (`<prefix>-<digits>`), so the Phase 17
- * Steam bottle (DEFAULT_STEAM_BOTTLE_NAME), the user's own stored bottle name,
- * and the shared GOG/Epic bottle (CR-01 mirror) are all unreachable targets
- * (LD-1). The retired shared bridge bottle is not listed: its bare-prefix name
- * can never equal a per-game name, so the shape check already excludes it.
- *
- * Guard order, ALL before any spawn/delete side effect:
- * 1. `bridgeBottleNameFor(appId)` must be non-null (numeric appId only).
- * 2. `sanitizeBottleName(name) === name` (T-17-01 chokepoint).
- * 3. `name` must not equal DEFAULT_STEAM_BOTTLE_NAME, the trimmed stored Phase 17 bottle name
- *    (steamBottleConfigStore), or the trimmed shared GOG/Epic bottle
- *    (GlobalConfig.wineCrossoverBottle) — mirrors provisionBottle's CR-01.
- * 4. Containment: `relative(resolve(bottlesRoot), resolve(getBottleDir(paths, name)))`
- *    must equal `name` exactly, where `bottlesRoot` is the CrossOver
- *    Bottles directory every bottle lives in.
- *
- * Then: absent dir -> 'absent'. Otherwise stop the bottle's own wineserver
- * (killBottleWineServer, WINEPREFIX-scoped — T-17-DoS), run
- * `cxbottle --bottle <name> --delete --force` (also cleans CrossOver's own
- * menu/association entries, which a bare rmSync would not), then rmSync the
- * dir if it still survives. Returns 'removed' once the dir is confirmed
- * gone, or 'error' with a message, and never throws.
- *
- * Contains no reference to the Windows Steam installer (SteamSetup.exe /
- * STEAM_SETUP_EXE_URL) — a per-game bridge bottle never has one to clean up.
+ * Deletes a game's own per-game bridge bottle (`GameLibSteamBridge-<appId>`) on uninstall (quick/261016-u1w D-D,
+ * Phase 95.1 STM-03). The removal itself runs in Rust (`engine_bottle_remove_bridge`, the second caller of the one
+ * shared removal core): the name rule, the protected set, the Bottles-root containment, the guard before any
+ * spawn, the wineserver stop, `cxbottle`, the guard again and the guarded delete are all there. This function only
+ * gathers the facts TS holds (the cross-store known installs, this game's key, the protected roots, and the two
+ * protected bottle names: the stored Phase 17 bottle name and the shared GOG/Epic bottle) and maps the outcome
+ * back to the reply its callers have always read. The request never carries a bottle name or path; Rust computes
+ * the name from the appId. It never deletes, spawns or guards by itself, and never throws.
  */
 export async function removePerGameBridgeBottle(
   deps: BottleRemovalDeps,
@@ -188,145 +164,98 @@ export async function removePerGameBridgeBottle(
   | { status: 'refused'; reason: RemovalReason; otherKey?: string }
   | { status: 'error'; error: string }
 > {
-  const guard = guardPerGameBridgeBottleName(
-    deps,
-    appId,
-    'removePerGameBridgeBottle'
-  )
-  if (!guard.ok) {
-    return { status: 'error', error: guard.error }
-  }
-  const { name } = guard
-
-  // (5) Nothing on disk — nothing to do.
-  const bottleDir = getBottleDir(deps.paths, name)
-  if (!existsSync(bottleDir)) {
-    return { status: 'absent' }
-  }
-
-  // (6) Phase 82 (D-11): ask the Rust guard BEFORE the wineserver is stopped or cxbottle is run, so
-  // a refusal touches nothing. The trust root is the Bottles directory the name guard already
-  // used, derived from paths, never from the bottle itself.
-  const request = steamSafetyRequest({ deps, appId }, [
-    {
-      id: 'bottle',
-      path: bottleDir,
-      kind: 'bottle',
-      trustRoot: crossoverBottlesRoot(deps.paths)
+  try {
+    const facts = steamSafetyRequest({ deps, appId }, [])
+    const protectedNames: string[] = []
+    for (const candidate of [
+      deps.steamBottle.configStore().get_nodefault('bottleName'),
+      deps.config.getSettings().wineCrossoverBottle
+    ]) {
+      if (typeof candidate === 'string' && candidate.trim()) {
+        protectedNames.push(candidate.trim())
+      }
     }
-  ])
-  const check = await checkRemoval(deps, request)
-  if (check.overall !== 'yes') {
-    const blocking = firstBlockingItem(check)
-    logWarning(
-      `removePerGameBridgeBottle: the removal guard declined "${name}" for appId "${appId}" (${blocking?.reason ?? 'bad-reply'})`,
-      LogPrefix.Steam
-    )
-    return {
-      status: 'refused',
-      reason: blocking?.reason ?? 'bad-reply',
-      ...(blocking?.otherKey !== undefined
-        ? { otherKey: blocking.otherKey }
-        : {})
-    }
-  }
-
-  // (7) A symlinked bottle is only unlinked (D-15): cxbottle --delete follows a link into its
-  // referent, so it is never run on one, and the guard removes the link itself.
-  const isLink = check.items.some((item) => item.id === 'bottle' && item.isLink)
-  if (isLink) {
-    const unlinked = await guardedRemoveTree(deps, request)
-    if (unlinked.outcome !== 'removed') {
-      return refusedOrError(name, unlinked)
-    }
-  } else {
-    // Stop the bottle's own wineserver first (best-effort), then delete via the same locked
-    // cxbottle mechanism provisionBottle uses, with a guarded delete if the dir survives.
-    await killBottleWineServer(deps, name)
-
-    const removeBinDir = await crossoverBinDir(deps, {
-      hintWineBins: deps.steamBottle.persistedWineBins()
+    const reply = await removeBridgeBottle(deps, {
+      appId,
+      knownInstalls: facts.knownInstalls ?? null,
+      selfKey: facts.selfKey,
+      protectedRoots: facts.protectedRoots,
+      protectedNames
     })
-    if (!removeBinDir) {
-      logWarning(
-        `removePerGameBridgeBottle: no CrossOver install found, skipping cxbottle --delete for "${name}" (guarded delete follows)`,
+    const mapped = mapRemoveBridgeReply(appId, reply)
+    if (mapped.status === 'removed') {
+      logInfo(
+        `removePerGameBridgeBottle: removed per-game bridge bottle for appId "${appId}"`,
         LogPrefix.Steam
       )
-    } else {
-      try {
-        await deps.spawnAsync(cxbottleIn(removeBinDir), [
-          '--bottle',
-          name,
-          '--delete',
-          '--force'
-        ])
-      } catch (error) {
-        logWarning(
-          ['removePerGameBridgeBottle: cxbottle --delete threw', error],
-          LogPrefix.Steam
-        )
-      }
     }
-
-    // WR-09: cxbottle --delete removes the bottle by name, outside the guard, so the guard is asked
-    // again now that it has returned. A delete has already run; if the guard now objects (another
-    // store's game turned up inside the bottle, say) success must not be claimed.
-    if (removeBinDir) {
-      const after = await checkRemoval(deps, request)
-      if (after.overall !== 'yes') {
-        const blocking = firstBlockingItem(after)
-        const error = `Bottle "${name}" was deleted by cxbottle but the removal guard now objects (${after.overall}: ${blocking?.reason ?? 'bad-reply'})`
-        logError(
-          `removePerGameBridgeBottle: appId "${appId}": ${error}`,
-          LogPrefix.Steam
-        )
-        return { status: 'error', error }
-      }
-    }
-
-    if (existsSync(bottleDir)) {
-      const leftover = await guardedRemoveTree(deps, request)
-      if (leftover.outcome !== 'removed') {
-        return refusedOrError(name, leftover)
-      }
-    }
+    return mapped
+  } catch (error) {
+    logWarning(
+      `removePerGameBridgeBottle: the removal call rejected for appId "${appId}" (${rejectionWord(error)})`,
+      LogPrefix.Steam
+    )
+    return { status: 'error', error: UNEXPECTED_REMOVE_REPLY }
   }
-
-  // (8) Final confirmation (after the post-cxbottle guard re-check of step 7).
-  if (existsSync(bottleDir)) {
-    const error = `Bottle directory "${bottleDir}" still exists after removal attempt`
-    logError(`removePerGameBridgeBottle: ${error}`, LogPrefix.Steam)
-    return { status: 'error', error }
-  }
-
-  logInfo(
-    `removePerGameBridgeBottle: removed per-game bridge bottle "${name}" for appId "${appId}"`,
-    LogPrefix.Steam
-  )
-  return { status: 'removed' }
 }
 
-/**
- * A guarded delete that did not remove the bottle: `refused` when the guard stopped it before a
- * delete ran (the verdict changed since the first check), `error` when a delete ran and is not
- * confirmed clean.
- */
-function refusedOrError(
-  name: string,
-  result: { outcome: string; reason?: RemovalReason; otherKey?: string }
+const UNEXPECTED_REMOVE_REPLY = 'Bottle removal answered unexpectedly'
+
+/** The category word of a rejection, or `unknown`; never a path. */
+function rejectionWord(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error)
+  return /^[a-z0-9_:-]{1,64}$/i.test(text) ? text : 'unknown'
+}
+
+/** Narrows Rust's `engine_bottle_remove_bridge` reply to the reply union the callers read. */
+function mapRemoveBridgeReply(
+  appId: string,
+  reply: unknown
 ):
+  | { status: 'removed' }
+  | { status: 'absent' }
   | { status: 'refused'; reason: RemovalReason; otherKey?: string }
   | { status: 'error'; error: string } {
-  if (result.outcome === 'refused') {
-    return {
-      status: 'refused',
-      reason: result.reason ?? 'bad-reply',
-      ...(result.otherKey !== undefined ? { otherKey: result.otherKey } : {})
-    }
+  const unexpected = (why: string) => {
+    logWarning(
+      `removePerGameBridgeBottle: unexpected reply for appId "${appId}" (${why})`,
+      LogPrefix.Steam
+    )
+    return { status: 'error' as const, error: UNEXPECTED_REMOVE_REPLY }
   }
-  const error = `Bottle "${name}" could not be removed (${result.reason ?? 'delete-failed'})`
-  logError(`removePerGameBridgeBottle: ${error}`, LogPrefix.Steam)
-  return { status: 'error', error }
+  if (typeof reply !== 'object' || reply === null) return unexpected('shape')
+  const { outcome, reason, otherKey } = reply as {
+    outcome?: unknown
+    reason?: unknown
+    otherKey?: unknown
+  }
+  switch (outcome) {
+    case 'removed':
+      return { status: 'removed' }
+    case 'absent':
+      return { status: 'absent' }
+    case 'refused':
+      if (typeof reason !== 'string') return unexpected('refused-no-reason')
+      return {
+        status: 'refused',
+        reason: reason as RemovalReason,
+        ...(typeof otherKey === 'string' ? { otherKey } : {})
+      }
+    case 'invalid':
+    case 'failed': {
+      const word = typeof reason === 'string' ? reason : String(outcome)
+      logError(
+        `removePerGameBridgeBottle: appId "${appId}" ${outcome} (${word})`,
+        LogPrefix.Steam
+      )
+      return {
+        status: 'error',
+        error: `Bottle removal for app ${appId} did not complete (${word})`
+      }
+    }
+    default:
+      return unexpected(typeof outcome === 'string' ? 'outcome' : 'shape')
+  }
 }
 
 /**

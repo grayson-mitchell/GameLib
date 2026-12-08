@@ -10,6 +10,7 @@ import {
   RUST_ENGINE_BOTTLE_RECONCILE_MARKER,
   RUST_ENGINE_BOTTLE_RECORD_CROSSOVER,
   RUST_ENGINE_BOTTLE_RECORD_PINNED,
+  RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_ENGINE_BOTTLE_REMOVE_CREATED,
   RUST_ENGINE_BOTTLE_REMOVE_PER_GAME,
   RUST_ENGINE_LEDGER_MARK_RUNNING,
@@ -158,6 +159,34 @@ export async function removeGameBottle(
   request: RemoveGameBottleRequest
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_ENGINE_BOTTLE_REMOVE_PER_GAME, [request])
+}
+
+/**
+ * What `engine_bottle_remove_bridge` is asked (95.1-14, 95.1-15): the Steam appId and the facts the removal guard
+ * decides from. The bottle's name and path are never members; Rust computes `GameLibSteamBridge-<appId>` itself
+ * and answers `bad-args` to a planted one.
+ */
+export interface RemoveBridgeRequest {
+  appId: string
+  /** Every library entry with an install location; `null` when the list could not be read (the guard then refuses). */
+  knownInstalls: SafetyKnownInstall[] | null
+  /** The key of the game being removed; its own entry is not a sibling. */
+  selfKey?: string | null
+  protectedRoots: string[]
+  /** The stored Phase 17 bottle name and the shared CrossOver bottle, trimmed and non-empty. */
+  protectedNames: string[]
+}
+
+/**
+ * Removes a Steam game's own per-game bridge bottle, and only that one, behind the safety guard. Resolves
+ * `{outcome: 'removed' | 'absent' | 'refused' | 'invalid' | 'failed', reason?, otherKey?}`. Rejects with Rust's
+ * category word when the call could not be made.
+ */
+export async function removeBridgeBottle(
+  deps: RustInvokeDeps,
+  request: RemoveBridgeRequest
+): Promise<unknown> {
+  return deps.requestRustInvoke(RUST_ENGINE_BOTTLE_REMOVE_BRIDGE, [request])
 }
 
 /** A fallback bottle creation: the built-in engine, the global settings its DXVK step builds over, and a cancel id. */
