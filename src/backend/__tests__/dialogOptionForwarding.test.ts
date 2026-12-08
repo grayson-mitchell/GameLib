@@ -301,7 +301,7 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_STEAMINSTALL_DOWNLOAD_DEPOTS',
     'RUST_STEAMINSTALL_VERIFY',
     'RUST_STEAMINSTALL_SELECT_FILES',
-    'RUST_STEAMINSTALL_SHARED_REDIST',
+    // 95.1-20: RUST_STEAMINSTALL_SHARED_REDIST is retired; the bridge runner downloads in process.
     // 95.1-07 (A4): steambridge_redist_install downloads the shared depots and then runs several installers of up to 300 s each,
     // so the whole pass outlasts the 10-minute long ceiling. It registers with the cancel table and holds a shutdown registrant.
     // Not a dialog channel.

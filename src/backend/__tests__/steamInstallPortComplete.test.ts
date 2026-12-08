@@ -92,12 +92,17 @@ const DELETED_ORACLE_HELPERS = [
 
 const DELETED = [...DELETED_DIRS, ...DELETED_MODULES, ...DELETED_ORACLE_HELPERS]
 
-/** The four rustInvoke channels 90.1-27 retired with the shell's depot job host. */
+/**
+ * The four rustInvoke channels 90.1-27 retired with the shell's depot job host, and `steaminstall_shared_redist`
+ * (95.1-20; the bridge runner downloads in process under the FIFO lock, so no sidecar-reachable channel can start
+ * the download outside the Rust runner's lock and cancel registration).
+ */
 const RETIRED_CHANNELS = [
   'depot_finalize',
   'depot_job_cancel',
   'depot_job_run',
-  'depot_manifest_summary'
+  'depot_manifest_summary',
+  'steaminstall_shared_redist'
 ]
 const RETIRED_CHANNEL_CONSTANTS = RETIRED_CHANNELS.map(
   (c) => `RUST_${c.toUpperCase()}`
