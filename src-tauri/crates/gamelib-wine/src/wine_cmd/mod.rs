@@ -75,6 +75,12 @@ pub struct WineHost {
     /// A cancel the caller owns: it ends the running wine child and the wineserver wait.
     #[serde(skip)]
     pub cancel: Option<tokio_util::sync::CancellationToken>,
+    /// How long the command may run (OD-2, Phase 95.1). `None` is the old unbounded run: a wine command
+    /// lasts as long as the game or installer it hosts. `Some` hands the spawn that timeout, so the
+    /// child and its tree are ended through gamelib-proc when it passes, and the `wineserver --wait`
+    /// that follows gets no longer than it either.
+    #[serde(skip)]
+    pub bound: Option<std::time::Duration>,
 }
 
 /// `path.join` as Node does on POSIX: the parts joined, then normalised (duplicate separators and

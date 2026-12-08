@@ -14,7 +14,9 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
+use gamelib_steaminstall::plan::CancelToken;
 use gamelib_steaminstall::ports::InstallCm;
 use serde_json::Value;
 
@@ -70,6 +72,29 @@ pub struct BridgeCtx {
     /// `steambridge` registrant for its duration, and a write or PICS read not yet started is refused once
     /// the token is cancelled. Tests pass a fresh `Shutdown::new()`; the shell passes `global().clone()`.
     pub shutdown: gamelib_core::shutdown::Shutdown,
+}
+
+/// What one wine step answered (the shared-redist runner's seam, 95.1-03).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WineOutcome {
+    /// The wine child's exit code. `None` when nothing ran, the child was killed or a signal ended it.
+    pub code: Option<i32>,
+    /// What the child wrote to stdout (capped by the wine crate).
+    pub stdout: String,
+    /// The bound passed: the child and its tree were killed.
+    pub timed_out: bool,
+    /// The run's cancel, or the app's shutdown, ended the step.
+    pub cancelled: bool,
+}
+
+/// Runs one wine step (the `WineCommandArgs` JSON object the wine crate decodes) in a bottle, bounded and
+/// cancellable. The production impl ([`crate::prod::ProcWineRunner`]) spawns only through gamelib-proc's helper
+/// class, so the child and its tree are reclaimed on the bound, on `cancel` and on app exit; a test's scripted
+/// impl answers without spawning. Synchronous: ops run on the shell's rustInvoke worker thread.
+///
+/// The `Debug` derive is deliberately absent (T-28-04): a command carries a bottle path and an installer path.
+pub trait WineRunner: Send + Sync + 'static {
+    fn run(&self, command: &Value, bound: Duration, cancel: &CancelToken) -> WineOutcome;
 }
 
 /// A CM that answers every read as down and holds no session: the unit tests of this crate never reach a

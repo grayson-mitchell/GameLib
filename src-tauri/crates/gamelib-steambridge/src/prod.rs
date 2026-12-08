@@ -5,6 +5,7 @@
 //! | [`BridgeStore`] | [`OwnerBridgeStore`]: the installed `gamelib_steamlib` owner's `steam_metadata` entry |
 //! | [`PeScans`] | [`InProcessScans`]: `gamelib_scan::dispatch`, in process (D-17) |
 //! | `InstallCm` | `gamelib_steaminstall::prod::ServicesInstallCm`, wired by the shell (nothing opened at build) |
+//! | [`WineRunner`] | [`ProcWineRunner`]: `gamelib_wine`'s `run_wine_command`, through gamelib-proc's helper class |
 //!
 //! A Rust write touches only the `.bridge` sub-record of the entry (`set_metadata_subkey(app, "bridge",
 //! ..)` and `remove_metadata_subkey`), never the whole `steam_metadata` entry (Pitfall 5): the entry's other
@@ -13,12 +14,18 @@
 //! Secret hygiene (T-28-04): failures carry fixed codes; nothing is logged.
 
 use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
 
+use gamelib_steaminstall::plan::CancelToken;
 use gamelib_steamlib::owner::Owner;
 use gamelib_store::json::Json;
+use gamelib_wine::ctx::WineCtx;
+use gamelib_wine::wine_cmd::command::{run_wine_command, WineCommandArgs};
+use gamelib_wine::wine_cmd::WineHost;
 use serde_json::{json, Value};
 
-use crate::ports::{BridgeStore, PeScans};
+use crate::ports::{BridgeStore, PeScans, WineOutcome, WineRunner};
 
 /// What a write answers when the owner is not installed yet.
 pub const NOT_READY: &str = "steambridge:not-ready";
@@ -99,6 +106,98 @@ impl PeScans for InProcessScans {
             "scan_steamstub_section",
             &[json!({ "exePath": utf8(exe)? })],
         )
+    }
+}
+
+/// What a wine step answers when the runtime cannot be started (a thread that would not start, a panic).
+pub const WINE_RUNTIME: &str = "steambridge:wine-runtime";
+
+/// Runs `fut` to completion on a current-thread runtime built for this one call. Called from a plain thread
+/// it runs there; called from inside a tokio runtime (where `block_on` would panic) it runs on one fresh
+/// thread that builds the runtime and is joined before this returns. The caller holds its own shutdown
+/// registrant and the future carries its own bound, so no wait without a limit is added (the
+/// `gamelib-steamlaunch` `block_on_local` shape).
+fn block_on_local<F>(fut: F) -> Result<F::Output, &'static str>
+where
+    F: std::future::Future + Send,
+    F::Output: Send,
+{
+    fn run<F: std::future::Future>(fut: F) -> Result<F::Output, &'static str> {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|_| WINE_RUNTIME)?;
+        Ok(runtime.block_on(fut))
+    }
+    if tokio::runtime::Handle::try_current().is_err() {
+        return run(fut);
+    }
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .name("steambridge-block-on".into())
+            .spawn_scoped(scope, move || run(fut))
+            .map_err(|_| WINE_RUNTIME)?
+            .join()
+            .map_err(|_| WINE_RUNTIME)?
+    })
+}
+
+/// [`WineRunner`] over `gamelib_wine::wine_cmd::command::run_wine_command`. Every spawn goes through the
+/// wine context's `proc` seam (gamelib-proc's `SpecProcRunner`, helper class), so the child and its tree are
+/// ended when the bound passes, when the run's token is cancelled, and when the app's shutdown token fires
+/// (T-95.1-03). Nothing here spawns or kills by hand.
+///
+/// The two providers are filled by the shell: the installed [`WineCtx`] (`None` before the shell's wine
+/// context exists) and the [`WineHost`] facts (process environment, Darwin release). Building the runner
+/// does no I/O.
+pub struct ProcWineRunner {
+    ctx: Box<dyn Fn() -> Option<Arc<WineCtx>> + Send + Sync>,
+    host: Box<dyn Fn() -> WineHost + Send + Sync>,
+}
+
+impl ProcWineRunner {
+    pub fn new(
+        ctx: impl Fn() -> Option<Arc<WineCtx>> + Send + Sync + 'static,
+        host: impl Fn() -> WineHost + Send + Sync + 'static,
+    ) -> ProcWineRunner {
+        ProcWineRunner {
+            ctx: Box::new(ctx),
+            host: Box::new(host),
+        }
+    }
+}
+
+impl WineRunner for ProcWineRunner {
+    fn run(&self, command: &Value, bound: Duration, cancel: &CancelToken) -> WineOutcome {
+        // A command that does not decode, or a wine context that does not exist yet, spawns nothing.
+        let Ok(args) = serde_json::from_value::<WineCommandArgs>(command.clone()) else {
+            return WineOutcome::default();
+        };
+        let Some(ctx) = (self.ctx)() else {
+            return WineOutcome::default();
+        };
+        // One child token ends the child: the run's own cancel and the app's shutdown both reach it.
+        let child = ctx.engine.shutdown.token().child_token();
+        if cancel.is_cancelled() {
+            child.cancel();
+        }
+        let _listener = {
+            let child = child.clone();
+            cancel.on_cancel(move || child.cancel())
+        };
+        let mut host = (self.host)();
+        host.bound = Some(bound);
+        host.cancel = Some(child);
+
+        match block_on_local(async { run_wine_command(&ctx, args, &host).await }) {
+            Ok(result) => WineOutcome {
+                code: result.code,
+                stdout: result.stdout,
+                timed_out: result.timed_out,
+                cancelled: result.cancelled,
+            },
+            Err(_) => WineOutcome::default(),
+        }
     }
 }
 

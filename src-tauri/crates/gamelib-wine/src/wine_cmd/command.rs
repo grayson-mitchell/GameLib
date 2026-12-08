@@ -80,6 +80,10 @@ pub struct WineCommandResult {
     pub ran: bool,
     /// Either stream went past [`MAX_BUFFER`] and was cut.
     pub truncated: bool,
+    /// The host's [`WineHost::bound`] ended the command (it was killed with its tree).
+    pub timed_out: bool,
+    /// The caller's cancel or the app's shutdown ended the command.
+    pub cancelled: bool,
 }
 
 impl WineCommandResult {
@@ -332,9 +336,9 @@ async fn run_prepared(ctx: &WineCtx, prepared: PreparedWine, host: &WineHost) ->
     spec.env = prepared.env.clone();
     spec.replace_env = true;
     spec.cwd = prepared.cwd.clone();
-    // A wine command runs as long as the game or installer it hosts: no time limit, ended by the
-    // caller's cancel, the app's shutdown or the exit path.
-    spec.timeout = None;
+    // A wine command runs as long as the game or installer it hosts: unbounded unless the caller passes
+    // `host.bound` (OD-2), and ended by the caller's cancel, the app's shutdown or the exit path.
+    spec.timeout = host.bound;
     spec.max_buffer = MAX_BUFFER;
     let output = spawn(ctx, host, spec).await;
 
@@ -344,6 +348,8 @@ async fn run_prepared(ctx: &WineCtx, prepared: PreparedWine, host: &WineHost) ->
         code: output.code,
         ran: true,
         truncated: output.truncated,
+        timed_out: output.timed_out,
+        cancelled: output.cancelled,
     };
 
     if prepared.wait && !output.cancelled {
@@ -353,7 +359,10 @@ async fn run_prepared(ctx: &WineCtx, prepared: PreparedWine, host: &WineHost) ->
             wait.env = prepared.env;
             wait.replace_env = true;
             wait.cwd = prepared.cwd;
-            wait.timeout = Some(WINESERVER_WAIT);
+            wait.timeout = Some(
+                host.bound
+                    .map_or(WINESERVER_WAIT, |b| b.min(WINESERVER_WAIT)),
+            );
             wait.max_buffer = MAX_BUFFER;
             if spawn(ctx, host, wait).await.timed_out {
                 log_warn(
@@ -597,6 +606,8 @@ pub async fn run_wine_command_for_game(
             code: output.code,
             ran: true,
             truncated: output.truncated,
+            timed_out: output.timed_out,
+            cancelled: output.cancelled,
         });
     }
 
@@ -684,4 +695,78 @@ pub async fn run_wine_command_for_game(
         ..WineCommandArgs::default()
     };
     Ok(run_wine_command(ctx, command, host).await)
+}
+
+#[cfg(all(test, feature = "testing"))]
+mod bound_tests {
+    use super::*;
+    use gamelib_core::clock::SystemClock;
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_engine::ctx::{EngineCtx, EnginePaths};
+    use gamelib_engine::testing::ScriptedSpecRunner;
+    use gamelib_store::host::StoreHost;
+    use gamelib_testutil::FakeHome;
+    use std::sync::Arc;
+
+    fn settings(bin: &Path, prefix: &Path) -> GameSettingsView {
+        serde_json::from_value(json!({
+            "winePrefix": prefix.to_string_lossy(),
+            "wineVersion": {
+                "bin": bin.to_string_lossy(),
+                "name": "stand-in",
+                "type": "crossover",
+            },
+        }))
+        .expect("settings decode")
+    }
+
+    /// The spec timeout the one wine spawn of a run was handed.
+    async fn spawned_timeout(host: WineHost) -> Option<Duration> {
+        let home = FakeHome::new("wine-bound-");
+        let root = home.root().to_path_buf();
+        let bin = root.join("wine");
+        std::fs::write(&bin, b"").expect("stand-in wine");
+        let proc = Arc::new(ScriptedSpecRunner::new(Vec::new()));
+        let engine = EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            Platform::Linux,
+            EnginePaths {
+                app_folder: root.clone(),
+                user_data: root.clone(),
+                tools_path: root.join("tools"),
+                user_home: root.join("home"),
+                temp: root.join("temp"),
+            },
+            Shutdown::new(),
+        )
+        .with_proc(proc.clone());
+        let ctx = WineCtx::new(Arc::new(engine), root.join("runtime"));
+        let args = WineCommandArgs {
+            game_settings: Some(settings(&bin, &root.join("prefix"))),
+            command_parts: vec!["setup.exe".to_string()],
+            skip_prefix_check: true,
+            ..WineCommandArgs::default()
+        };
+        let result = run_wine_command(&ctx, args, &host).await;
+        assert!(result.ran, "{result:?}");
+        let spawns = proc.spawns();
+        assert_eq!(spawns.len(), 1, "one spawn, no wineserver wait");
+        spawns[0].timeout
+    }
+
+    #[tokio::test]
+    async fn a_host_bound_becomes_the_spawns_timeout() {
+        let bound = Duration::from_secs(300);
+        let host = WineHost {
+            bound: Some(bound),
+            ..WineHost::default()
+        };
+        assert_eq!(spawned_timeout(host).await, Some(bound));
+    }
+
+    #[tokio::test]
+    async fn the_default_host_leaves_the_spawn_unbounded() {
+        assert_eq!(spawned_timeout(WineHost::default()).await, None);
+    }
 }

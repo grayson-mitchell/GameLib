@@ -2089,16 +2089,21 @@ name = "gamelib-steambridge"
 version = "0.1.0"
 dependencies = [
  "gamelib-core",
+ "gamelib-engine",
+ "gamelib-proc",
  "gamelib-scan",
  "gamelib-steaminstall",
  "gamelib-steamlib",
  "gamelib-store",
+ "gamelib-wine",
  "log",
  "serde",
  "serde_json",
  "sha1 0.11.0",
  "sha2",
  "tempfile",
+ "tokio",
+ "tokio-util",
 ]
 
 [[package]]
