@@ -161,7 +161,7 @@ describe('steamlibReconcile', () => {
 
   test('one bridge bottle for every title is one unscoped call', async () => {
     isMac.replaceValue(true)
-    listReadyBridgeBottleNames.mockReturnValue(['GameLibSteamBridge'])
+    listReadyBridgeBottleNames.mockReturnValue(['GameLibSteamBridge-10'])
     getBridgeBottleSteamappsRoot.mockReturnValue('/bottles/shared/steamapps')
     const { fake, deps } = setup(['10', '20'])
     deps.steamBottle.isSteamBottleProvisioned = () => false

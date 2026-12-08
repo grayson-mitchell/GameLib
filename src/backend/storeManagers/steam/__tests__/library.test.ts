@@ -172,7 +172,7 @@ jest.mock('../bridgeBottle', () => ({
   createDrmBridgeRunners: () => ({}),
   getBridgeBottleSettings: jest.fn(),
   listReadyBridgeBottleNames: jest.fn(),
-  resolveBridgeBottleName: jest.fn()
+  bridgeBottleNameFor: (appId: string) => `GameLibSteamBridge-${appId}`
 }))
 
 // ── bridge/allowlist mock — bridgeAllowlist.has (D-UAT-24-02, 24-17) ────────

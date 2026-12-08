@@ -8,7 +8,7 @@ import type { ScannedAcf } from '../localFiles/steamFilesTypes'
 import { getBottleSteamappsDir, type BottleSettingsDeps } from '../bottle'
 import {
   listReadyBridgeBottleNames,
-  resolveBridgeBottleName
+  bridgeBottleNameFor
 } from '../bridgeBottle'
 import { getBottleSteamappsRoot } from './installRoot'
 
@@ -163,9 +163,9 @@ export async function buildBottleInstalledMap(
 /**
  * Bridge-bottle-scoped sibling of buildBottleInstalledMap() — same StateFlags
  * bitmask + corrupt-file discipline (T-2-01/T-17-05), but rooted at EVERY
- * currently-ready bridge bottle (quick/261016-u1w D-C) — the legacy shared
- * bottle plus every per-game bottle (GameLibSteamBridge-<appId>) —
- * via listReadyBridgeBottleNames(), never conflated with the native or
+ * currently-ready per-game bridge bottle (quick/261016-u1w D-C,
+ * GameLibSteamBridge-<appId>) via listReadyBridgeBottleNames(), never
+ * conflated with the native or
  * Phase 17 bottle roots (RESEARCH.md Pitfall 2). D-UAT-24-07: the periodic
  * library sync (refresh()) and the focus-triggered reconciliation
  * (refreshInstallState()) previously derived install-state from ONLY the
@@ -175,13 +175,12 @@ export async function buildBottleInstalledMap(
  * every ready bridge bottle too, so the badge stays durable across syncs.
  *
  * Attribution (D-C/D-B): a manifest found in bottle `name` counts for its
- * appId ONLY when `resolveBridgeBottleName(String(appid)) === name` — i.e.
- * only the resolver's own answer for that appId may claim it. This is what
- * keeps a stray/foreign manifest in a per-game bottle, or a stale legacy
- * manifest for a game that has since migrated to its own per-game bottle,
- * from being double-counted or attributed to the wrong bottle; each appId
- * has exactly one owner, decided the same way every other bridge reader
- * decides it. Returns an empty Map when no bridge bottle is ready at all.
+ * appId ONLY when `bridgeBottleNameFor(String(appid)) === name` — i.e. only
+ * that appId's own per-game bottle (GameLibSteamBridge-<appId>) may claim it.
+ * There is no shared bridge bottle. This is what keeps a stray/foreign
+ * manifest in another game's bottle from being double-counted or attributed
+ * to the wrong bottle; each appId has exactly one owner. Returns an empty Map
+ * when no bridge bottle is ready at all.
  *
  * Exported for unit testing.
  */
@@ -203,8 +202,7 @@ export async function buildBridgeInstalledMap(
     const appid = fullyInstalledAppId(rec)
     if (
       appid !== undefined &&
-      resolveBridgeBottleName(paths, String(appid)) ===
-        nameByDir.get(rec.steamappsDir)
+      bridgeBottleNameFor(String(appid)) === nameByDir.get(rec.steamappsDir)
     ) {
       installed.set(appid, installedEntry(rec))
     }

@@ -22,10 +22,7 @@ import {
 import { getSteamLibraries } from 'backend/utils'
 import { t as i18nextT } from 'i18next'
 import { getBottleSteamappsDir } from '../bottle'
-import {
-  listReadyBridgeBottleNames,
-  resolveBridgeBottleName
-} from '../bridgeBottle'
+import { listReadyBridgeBottleNames } from '../bridgeBottle'
 import { join } from 'path'
 
 import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
@@ -130,7 +127,8 @@ jest.mock('../bridgeBottle', () => ({
   createDrmBridgeRunners: () => ({}),
   getBridgeBottleSettings: jest.fn(),
   listReadyBridgeBottleNames: jest.fn(),
-  resolveBridgeBottleName: jest.fn()
+  // The real per-game naming, as a plain function so resetMocks cannot clear it.
+  bridgeBottleNameFor: (appId: string) => `GameLibSteamBridge-${appId}`
 }))
 
 // ── backend/launcher mock — runWineCommand (D-05 no-auto-drive regression) ────
@@ -162,6 +160,13 @@ const BOTTLE_STEAMAPPS_ROOT = join(
  * bottle (GameLibSteam) — proves the two bottle roots are never conflated.
  */
 const BRIDGE_BOTTLE_STEAMAPPS_ROOT = join(
+  '/Users/tester/Library/Application Support/CrossOver/Bottles',
+  'GameLibSteamBridge-206040',
+  'drive_c/Program Files (x86)/Steam/steamapps'
+)
+
+// A bottle that is NOT any title's per-game bottle: attribution must never claim it.
+const SHARED_BRIDGE_BOTTLE_STEAMAPPS_ROOT = join(
   '/Users/tester/Library/Application Support/CrossOver/Bottles',
   'GameLibSteamBridge',
   'drive_c/Program Files (x86)/Steam/steamapps'
@@ -305,11 +310,10 @@ describe('buildBottleInstalledMap()', () => {
 
 // ── D-UAT-24-07 (24-16), quick/261016-u1w (D-C) ───────────────────────────────
 // Bridge-bottle-scoped sibling of buildBottleInstalledMap() — scans EVERY
-// ready bridge bottle (the legacy shared GameLibSteamBridge, plus any
-// per-game GameLibSteamBridge-<appId> bottle) via listReadyBridgeBottleNames(),
-// attributing each manifest to its resolveBridgeBottleName() owner, so a
-// bridge-installed game's badge survives the periodic library sync and focus
-// reconciliation regardless of which bottle it actually lives in.
+// ready per-game GameLibSteamBridge-<appId> bottle via
+// listReadyBridgeBottleNames(), attributing each manifest to its
+// bridgeBottleNameFor() owner, so a bridge-installed game's badge survives
+// the periodic library sync and focus reconciliation.
 
 describe('buildBridgeInstalledMap(testPaths, libDeps)', () => {
   beforeEach(() => {
@@ -318,11 +322,10 @@ describe('buildBridgeInstalledMap(testPaths, libDeps)', () => {
     // resolves each name's steamapps dir directly via getBottleSteamappsDir.
     jest
       .mocked(listReadyBridgeBottleNames)
-      .mockReturnValue(['GameLibSteamBridge'])
+      .mockReturnValue(['GameLibSteamBridge-206040'])
     jest
       .mocked(getBottleSteamappsDir)
       .mockReturnValue(BRIDGE_BOTTLE_STEAMAPPS_ROOT)
-    jest.mocked(resolveBridgeBottleName).mockReturnValue('GameLibSteamBridge')
   })
 
   it('(i) returns an empty Map when there are no ready bottles, and never calls readdirSync', async () => {
@@ -365,21 +368,19 @@ describe('buildBridgeInstalledMap(testPaths, libDeps)', () => {
     expect(getSteamLibraries).not.toHaveBeenCalled()
   })
 
-  it('(ii) scans every ready bottle — legacy holding 206040 (resolver -> legacy) and a per-game bottle holding 206060 (resolver -> per-game) both appear, each rooted at its own steamapps/common', async () => {
+  it('(ii) scans every ready per-game bottle — 206040 in its own bottle and 206060 in its own both appear, each rooted at its own steamapps/common', async () => {
     jest
       .mocked(listReadyBridgeBottleNames)
-      .mockReturnValue(['GameLibSteamBridge', 'GameLibSteamBridge-206060'])
+      .mockReturnValue([
+        'GameLibSteamBridge-206040',
+        'GameLibSteamBridge-206060'
+      ])
     jest
       .mocked(getBottleSteamappsDir)
       .mockImplementation((_paths: unknown, name: string) =>
         name === 'GameLibSteamBridge-206060'
           ? PER_GAME_BRIDGE_BOTTLE_STEAMAPPS_ROOT
           : BRIDGE_BOTTLE_STEAMAPPS_ROOT
-      )
-    jest
-      .mocked(resolveBridgeBottleName)
-      .mockImplementation((_paths: unknown, appId: string) =>
-        appId === '206060' ? 'GameLibSteamBridge-206060' : 'GameLibSteamBridge'
       )
     ;(existsSync as jest.Mock).mockReturnValue(true)
     ;(readdirSync as jest.Mock).mockImplementation((dir: string) =>
@@ -390,10 +391,10 @@ describe('buildBridgeInstalledMap(testPaths, libDeps)', () => {
           : []
     )
     ;(readFileSync as jest.Mock).mockImplementation((file: string) =>
-      file.includes('206040') ? 'legacy-manifest' : 'per-game-manifest'
+      file.includes('206040') ? 'avernum-5-manifest' : 'per-game-manifest'
     )
     vdf.parse.mockImplementation((content: string) =>
-      content === 'legacy-manifest'
+      content === 'avernum-5-manifest'
         ? {
             AppState: {
               appid: '206040',
@@ -431,12 +432,9 @@ describe('buildBridgeInstalledMap(testPaths, libDeps)', () => {
     jest
       .mocked(getBottleSteamappsDir)
       .mockReturnValue(PER_GAME_BRIDGE_BOTTLE_STEAMAPPS_ROOT)
-    // resolveBridgeBottleName(206040) resolves to the OTHER per-game bottle,
-    // not this one -- so even though this bottle's dir happens to hold a
-    // 206040 manifest, it must not be attributed to this bottle.
-    jest
-      .mocked(resolveBridgeBottleName)
-      .mockReturnValue('GameLibSteamBridge-206040')
+    // bridgeBottleNameFor(206040) is the OTHER per-game bottle, not this
+    // one -- so even though this bottle's dir happens to hold a 206040
+    // manifest, it must not be attributed to this bottle.
     ;(existsSync as jest.Mock).mockReturnValue(true)
     ;(readdirSync as jest.Mock).mockReturnValue(['appmanifest_206040.acf'])
     ;(readFileSync as jest.Mock).mockReturnValue('content')
@@ -454,7 +452,7 @@ describe('buildBridgeInstalledMap(testPaths, libDeps)', () => {
     expect(result.size).toBe(0)
   })
 
-  it('(iv) a legacy manifest for an appId whose resolver answer is its per-game bottle is ignored, and the per-game entry wins', async () => {
+  it('(iv) a manifest in a bottle that is not its own per-game bottle is never attributed, and the per-game entry wins', async () => {
     jest
       .mocked(listReadyBridgeBottleNames)
       .mockReturnValue(['GameLibSteamBridge', 'GameLibSteamBridge-206040'])
@@ -463,16 +461,13 @@ describe('buildBridgeInstalledMap(testPaths, libDeps)', () => {
       .mockImplementation((_paths: unknown, name: string) =>
         name === 'GameLibSteamBridge-206040'
           ? PER_GAME_BRIDGE_BOTTLE_STEAMAPPS_ROOT
-          : BRIDGE_BOTTLE_STEAMAPPS_ROOT
+          : SHARED_BRIDGE_BOTTLE_STEAMAPPS_ROOT
       )
-    // The resolver says 206040 belongs to its per-game bottle -- so the
-    // legacy bottle's own manifest for 206040 must be ignored.
-    jest
-      .mocked(resolveBridgeBottleName)
-      .mockReturnValue('GameLibSteamBridge-206040')
+    // 206040 belongs to GameLibSteamBridge-206040 -- so the manifest for it
+    // in the shared-named bottle must be ignored.
     ;(existsSync as jest.Mock).mockReturnValue(true)
     ;(readdirSync as jest.Mock).mockImplementation((dir: string) =>
-      dir === BRIDGE_BOTTLE_STEAMAPPS_ROOT
+      dir === SHARED_BRIDGE_BOTTLE_STEAMAPPS_ROOT
         ? ['appmanifest_206040.acf']
         : dir === PER_GAME_BRIDGE_BOTTLE_STEAMAPPS_ROOT
           ? ['appmanifest_206040.acf']
@@ -481,15 +476,15 @@ describe('buildBridgeInstalledMap(testPaths, libDeps)', () => {
     ;(readFileSync as jest.Mock).mockImplementation((file: string) =>
       file.includes(PER_GAME_BRIDGE_BOTTLE_STEAMAPPS_ROOT)
         ? 'per-game-manifest'
-        : 'legacy-manifest'
+        : 'stray-manifest'
     )
     vdf.parse.mockImplementation((content: string) =>
-      content === 'legacy-manifest'
+      content === 'stray-manifest'
         ? {
             AppState: {
               appid: '206040',
               StateFlags: '4',
-              installdir: 'Legacy Install Dir',
+              installdir: 'Stray Install Dir',
               SizeOnDisk: '1'
             }
           }
@@ -708,23 +703,22 @@ describe('installed-map builders, rust branch', () => {
     expect(getSteamLibraries).not.toHaveBeenCalled()
   })
 
-  it('buildBridgeInstalledMap claims an appId only for the bottle the resolver names', async () => {
-    jest.mocked(listReadyBridgeBottleNames).mockReturnValue(['Mine', 'Other'])
+  it('buildBridgeInstalledMap claims an appId only for its own per-game bottle', async () => {
+    jest
+      .mocked(listReadyBridgeBottleNames)
+      .mockReturnValue(['GameLibSteamBridge-10', 'GameLibSteamBridge-11'])
     jest
       .mocked(getBottleSteamappsDir)
       .mockImplementation((_p, name) => `/bottles/${name}/steamapps`)
-    jest
-      .mocked(resolveBridgeBottleName)
-      .mockImplementation((_p, appId) => (appId === '10' ? 'Mine' : 'Other'))
     const stub = stubRustSteamFiles({
       steamfiles_scan_acfs: () =>
         scanOf([
           {
-            dir: '/bottles/Mine/steamapps',
+            dir: '/bottles/GameLibSteamBridge-10/steamapps',
             rec: { appid: '10', stateFlags: 4, installdir: 'Own' }
           },
           {
-            dir: '/bottles/Other/steamapps',
+            dir: '/bottles/GameLibSteamBridge-11/steamapps',
             rec: { appid: '10', stateFlags: 4, installdir: 'Stray' }
           }
         ])
@@ -733,7 +727,7 @@ describe('installed-map builders, rust branch', () => {
     const result = await buildBridgeInstalledMap(testPaths, stub)
 
     expect(result.get(10)?.installPath).toBe(
-      join('/bottles/Mine/steamapps', 'common', 'Own')
+      join('/bottles/GameLibSteamBridge-10/steamapps', 'common', 'Own')
     )
     expect(stub.calls).toHaveLength(1)
   })

@@ -35,7 +35,6 @@ import {
   isBridgeBottleReady,
   getBridgeBottleSettings,
   bridgeBottleNameFor,
-  resolveBridgeBottleName,
   listReadyBridgeBottleNames,
   findBridgeInstallBottle,
   DRM_LAUNCH_FORM,
@@ -224,71 +223,6 @@ describe('bottle.ts', () => {
       })
     })
 
-    describe('resolveBridgeBottleName (D-B)', () => {
-      test('returns null for a non-numeric appId', () => {
-        expect(resolveBridgeBottleName(paths, 'not-numeric')).toBeNull()
-      })
-
-      test('resolves to the per-game bottle name when it is ready', () => {
-        mockedExistsSync.mockImplementation(
-          (path: string) =>
-            path.includes('GameLibSteamBridge-206040') &&
-            path.includes('cxbottle.conf')
-        )
-
-        expect(resolveBridgeBottleName(paths, '206040')).toBe(
-          'GameLibSteamBridge-206040'
-        )
-      })
-
-      test('resolves to the per-game bottle name when the legacy bottle is ready but does NOT hold this appId manifest', () => {
-        mockedExistsSync.mockImplementation((path: string) => {
-          if (path.includes('GameLibSteamBridge-206040')) return false
-          if (
-            path.includes('GameLibSteamBridge') &&
-            path.includes('cxbottle.conf')
-          ) {
-            return true
-          }
-          return false
-        })
-
-        expect(resolveBridgeBottleName(paths, '206040')).toBe(
-          'GameLibSteamBridge-206040'
-        )
-      })
-
-      test('resolves to the per-game bottle name (even though not yet provisioned) when neither bottle is ready', () => {
-        mockedExistsSync.mockReturnValue(false)
-
-        expect(resolveBridgeBottleName(paths, '206040')).toBe(
-          'GameLibSteamBridge-206040'
-        )
-      })
-
-      test('the per-game bottle wins even when the legacy bottle is ready and holds this appId manifest, if the per-game bottle is ALSO ready', () => {
-        mockedExistsSync.mockImplementation(
-          (path: string) =>
-            path.includes('cxbottle.conf') ||
-            path.includes('appmanifest_206040.acf')
-        )
-
-        expect(resolveBridgeBottleName(paths, '206040')).toBe(
-          'GameLibSteamBridge-206040'
-        )
-      })
-
-      test('WR-09: a ready but manifest-less per-game bottle still resolves to itself when no legacy bottle holds this appId (fresh install target)', () => {
-        mockedExistsSync.mockImplementation((path: string) =>
-          path.includes('cxbottle.conf')
-        )
-
-        expect(resolveBridgeBottleName(paths, '206040')).toBe(
-          'GameLibSteamBridge-206040'
-        )
-      })
-    })
-
     describe('isBridgeBottleReady', () => {
       test('is true when cxbottle.conf exists for the bridge bottle — even with NO steam.exe present (R6: never requires a bottled Steam client)', () => {
         mockedExistsSync.mockImplementation((path: string) => {
@@ -344,11 +278,9 @@ describe('bottle.ts', () => {
 
     // Phase 51 Plan 09 (D-51-09): LOCATION, not eligibility -- answers "where
     // does an EXISTING install's bits already live", for launch()/uninstall()
-    // to dispatch on. Deliberately NOT the same question resolveBridgeBottleName
-    // answers (D-B, "where should THIS be probed/provisioned next") -- a
-    // never-scanned title can resolve a per-game bottle NAME via D-B while
-    // findBridgeInstallBottle correctly returns null for it, because nothing
-    // has actually been placed there yet.
+    // to dispatch on. A never-scanned title has a per-game bottle NAME
+    // (bridgeBottleNameFor) while findBridgeInstallBottle correctly returns
+    // null for it, because nothing has actually been placed there yet.
     describe('findBridgeInstallBottle (D-51-09)', () => {
       test('returns null for a non-numeric appId (never calls bridgeBottleNameFor past the guard)', () => {
         expect(findBridgeInstallBottle(paths, 'not-numeric')).toBeNull()
@@ -440,8 +372,8 @@ describe('bottle.ts', () => {
 
     describe('getBridgeBottleSettings', () => {
       // quick/261016-u1w (D-E): appId is now REQUIRED. With no bridge bottle
-      // ready (mockedExistsSync default-false), resolveBridgeBottleName
-      // falls through to the per-game name — never the Phase 17 bottle.
+      // ready (mockedExistsSync default-false), the settings still name the
+      // per-game bottle — never the Phase 17 bottle.
       test('resolves the per-game bridge bottle name, not GameLibSteam', () => {
         mockedGlobalConfigGet.mockReturnValue({
           getSettings: () => ({ wineVersion: defaultWine }) as GameSettings
@@ -451,6 +383,45 @@ describe('bottle.ts', () => {
 
         expect(settings.wineCrossoverBottle).toBe('GameLibSteamBridge-206040')
         expect(settings.wineCrossoverBottle).not.toBe(DEFAULT_STEAM_BOTTLE_NAME)
+      })
+
+      test('resolves the per-game bottle name whether or not any bottle is ready', () => {
+        mockedGlobalConfigGet.mockReturnValue({
+          getSettings: () => ({ wineVersion: defaultWine }) as GameSettings
+        })
+        mockedExistsSync.mockImplementation((path: string) =>
+          path.includes('cxbottle.conf')
+        )
+
+        expect(
+          getBridgeBottleSettings(bridgeDeps, '206040').wineCrossoverBottle
+        ).toBe('GameLibSteamBridge-206040')
+      })
+
+      test('throws for a non-numeric appId', () => {
+        mockedGlobalConfigGet.mockReturnValue({
+          getSettings: () => ({ wineVersion: defaultWine }) as GameSettings
+        })
+
+        expect(() =>
+          getBridgeBottleSettings(bridgeDeps, 'not-numeric')
+        ).toThrow(/invalid appId/)
+      })
+
+      test('the shared GameLibSteamBridge bottle holding this appId manifest does not change the answer', () => {
+        mockedGlobalConfigGet.mockReturnValue({
+          getSettings: () => ({ wineVersion: defaultWine }) as GameSettings
+        })
+        mockedExistsSync.mockImplementation(
+          (path: string) =>
+            !path.includes('GameLibSteamBridge-206040') &&
+            (path.includes('cxbottle.conf') ||
+              path.includes('appmanifest_206040.acf'))
+        )
+
+        expect(
+          getBridgeBottleSettings(bridgeDeps, '206040').wineCrossoverBottle
+        ).toBe('GameLibSteamBridge-206040')
       })
 
       test('never reads the stored steamBottleConfigStore bottle-name override', () => {
@@ -869,7 +840,7 @@ describe('bottle.ts', () => {
         expect(mockedReaddirSync).not.toHaveBeenCalled()
       })
 
-      test('lists the legacy bottle first, then per-game bottles sorted by ascending numeric appId', () => {
+      test('lists only per-game bottles, sorted by ascending appId, and never the shared GameLibSteamBridge bottle even when it is ready', () => {
         mockedExistsSync.mockImplementation((path: string) => {
           if (path === bottlesRoot) return true
           // every candidate bottle's cxbottle.conf is "ready"
@@ -899,7 +870,6 @@ describe('bottle.ts', () => {
         const result = listReadyBridgeBottleNames(paths)
 
         expect(result).toEqual([
-          'GameLibSteamBridge',
           'GameLibSteamBridge-206040',
           'GameLibSteamBridge-206060'
         ])
@@ -913,26 +883,6 @@ describe('bottle.ts', () => {
 
         expect(() => listReadyBridgeBottleNames(paths)).not.toThrow()
         expect(listReadyBridgeBottleNames(paths)).toEqual([])
-      })
-
-      test('when the legacy bottle is not ready, only the ready per-game names are returned', () => {
-        mockedExistsSync.mockImplementation((path: string) => {
-          if (path === bottlesRoot) return true
-          if (path.includes('cxbottle.conf')) {
-            return path.includes('GameLibSteamBridge-206040')
-          }
-          return false
-        })
-        mockedReaddirSync.mockImplementation((path: string) => {
-          if (path === bottlesRoot) {
-            return ['GameLibSteamBridge', 'GameLibSteamBridge-206040']
-          }
-          return []
-        })
-
-        const result = listReadyBridgeBottleNames(paths)
-
-        expect(result).toEqual(['GameLibSteamBridge-206040'])
       })
     })
   })

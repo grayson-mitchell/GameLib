@@ -137,15 +137,20 @@ describe('the roots a Refresh sends (buildRefreshRoots)', () => {
 
   test('ready bridge bottles: each with its steamapps, and a root per library app, per per-game bottle and per manifest a bottle holds', async () => {
     isMac.replaceValue(true)
-    const legacyDir = join(tmpRoot, 'legacy-steamapps')
-    mkdirSync(legacyDir)
-    writeFileSync(join(legacyDir, 'appmanifest_77.acf'), '')
-    writeFileSync(join(legacyDir, 'appmanifest_notes.txt'), '')
-    listReady.mockReturnValue(['GameLibSteamBridge', 'GameLibSteamBridge-30'])
+    const bottle77Dir = join(tmpRoot, 'bottle-77-steamapps')
+    mkdirSync(bottle77Dir)
+    writeFileSync(join(bottle77Dir, 'appmanifest_77.acf'), '')
+    writeFileSync(join(bottle77Dir, 'appmanifest_notes.txt'), '')
+    listReady.mockReturnValue([
+      'GameLibSteamBridge-77',
+      'GameLibSteamBridge-30'
+    ])
     jest
       .spyOn(bottle, 'getBottleSteamappsDir')
       .mockImplementation((_p, name) =>
-        name === 'GameLibSteamBridge' ? legacyDir : join(tmpRoot, 'missing')
+        name === 'GameLibSteamBridge-77'
+          ? bottle77Dir
+          : join(tmpRoot, 'missing')
       )
     jest
       .spyOn(installRoot, 'getBridgeBottleSteamappsRoot')
@@ -159,7 +164,7 @@ describe('the roots a Refresh sends (buildRefreshRoots)', () => {
     const roots = await sentRoots(deps, calls)
 
     expect(roots.bridgeBottles).toEqual([
-      { name: 'GameLibSteamBridge', steamappsDir: legacyDir },
+      { name: 'GameLibSteamBridge-77', steamappsDir: bottle77Dir },
       { name: 'GameLibSteamBridge-30', steamappsDir: join(tmpRoot, 'missing') }
     ])
     expect(roots.bridgeRootByApp).toEqual({
