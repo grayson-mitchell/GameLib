@@ -44,8 +44,9 @@ use crate::coverage::{
 use crate::drm_stamp::{stamp_for, DrmSignal, Stamp, Wrapper};
 use crate::originals::{
     backup_fingerprint_changed, backup_original_before_overwrite, backup_path_for,
-    collect_original_fingerprints, is_byte_identical, is_gamelib_shim_file, probe_original_backup,
-    read_versions_or_empty, restore_original_if_backed_up, BackupRefusal, OriginalProbe,
+    collect_original_fingerprints, is_byte_identical, is_gamelib_shim_file,
+    parent_is_within_bottle, probe_original_backup, read_versions_or_empty,
+    restore_original_if_backed_up, write_file_atomically, BackupRefusal, OriginalProbe,
     RestoreOutcome, BRIDGE_SHIM64_FILENAME, BRIDGE_SHIM_FILENAME, ORIGINAL_BACKUP_SUFFIX,
 };
 use crate::ports::BridgeCtx;
@@ -427,6 +428,7 @@ fn errno_word(kind: io::ErrorKind) -> &'static str {
 fn refusal_text(refusal: BackupRefusal) -> String {
     match refusal {
         BackupRefusal::OutsideBottle => "Error: backup path is outside the bridge bottle".into(),
+        BackupRefusal::TargetIsSymlink => "Error: target is a symbolic link".into(),
         BackupRefusal::BackupNotRegular => {
             "Error: backup path exists and is not a regular file".into()
         }
@@ -1182,6 +1184,15 @@ fn place_imported(
         };
     }
 
+    // CR-02: a directory link inside the bottle can carry the exe's folder outside it, and the lexical guard
+    // cannot see that. The folder is resolved through links before anything is read or written. The text names
+    // no path (IN-03); only the reason word is logged (T-28-04).
+    if !parent_is_within_bottle(bottle_dir, &shim_path) {
+        log::warn!("steambridge: refused to place: the game folder resolves outside the bridge bottle (CR-02)");
+        return PlaceResult::error(
+            "Refused to place: the game folder resolves outside the bridge bottle",
+        );
+    }
     // A link at the target is refused before anything is read or written: the copy would land on whatever it
     // points at (T-95-27). A link to a byte-identical file was the no-op above.
     if is_symlink(&shim_path) {
@@ -1338,7 +1349,7 @@ fn place_imported(
             ));
         }
     }
-    if let Err(error) = fs::copy(&shim_source, &shim_path) {
+    if let Err(error) = write_file_atomically(&shim_source, &shim_path) {
         log::error!("steambridge: copying the shim failed");
         return PlaceResult::error(format!(
             "Failed to place shim: Error: <{}>",

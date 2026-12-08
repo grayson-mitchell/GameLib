@@ -6,7 +6,19 @@
 //! written. Only a game's `steam_api(64).dll` and its `<dll>.gamelib-orig` are ever written; a backup that
 //! carries shim bytes is never restored from or fingerprinted (the DRM boundary: a tampered backup would
 //! put our own shim back as the "original"), and a backup that is a symlink or not a regular file is no
-//! backup. Nothing here spawns, removes a tree or follows a link out of the bottle.
+//! backup. Nothing here spawns or removes a tree.
+//!
+//! Nothing here follows a link out of the bottle (95-16, CR-02), and says how: a target that is itself a
+//! symlink is refused by [`backup_original_before_overwrite`] and [`restore_original_if_backed_up`]
+//! themselves; the target's parent directory is resolved through links with
+//! `gamelib_scan::contain::contained_real` ([`parent_is_within_bottle`]) and must sit strictly inside the
+//! bottle's real path before any write; and every write goes through [`write_file_atomically`], whose
+//! temp file is created exclusively and so never opens through a link.
+//!
+//! Nothing here truncates a file in place (95-16, CR-01): a write is a same-directory temp, filled, synced
+//! and renamed over the target, so an interrupted write leaves the old file, not a prefix of the new one.
+//! An existing regular, non-shim `.gamelib-orig` is the only copy of a game's original and is kept when the
+//! target in hand is smaller than it or is not a complete PE ([`is_plausible_pe_file`]).
 //!
 //! The TypeScript read whole files to hash or compare them; here a file is streamed in chunks, so a file
 //! of any size is never held whole.
@@ -15,7 +27,7 @@
 //! path or an app id.
 
 use std::collections::BTreeMap;
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 
@@ -44,6 +56,12 @@ const GAMELIB_SHIM_LOOPBACK_MARKER: &[u8] = b"127.0.0.1";
 
 /// How many bytes one read of a streamed file takes.
 const STREAM_CHUNK: usize = 64 * 1024;
+
+/// The suffix of the same-directory temp file [`write_file_atomically`] fills before it renames it into place.
+const ATOMIC_TEMP_SUFFIX: &str = ".gamelib-tmp";
+
+/// How much of a PE [`is_plausible_pe_file`] reads: the DOS header, the NT headers and the section table.
+const PE_PREFIX_BYTES: usize = 64 * 1024;
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     haystack
@@ -94,6 +112,8 @@ pub fn backup_path_for(target: &Path) -> PathBuf {
 pub enum BackupRefusal {
     /// The target or its backup path is not inside the bridge bottle.
     OutsideBottle,
+    /// The target itself is a symbolic link (95-16, CR-02): the write would land on whatever it points at.
+    TargetIsSymlink,
     /// Something is already at the backup path and it is a symlink or not a regular file.
     BackupNotRegular,
     /// The target could not be read (it is gone, or not ours to read).
@@ -121,11 +141,130 @@ pub enum RestoreOutcome {
     Refused,
 }
 
-/// `backupOriginalBeforeOverwrite` (quick 261024-j4l, T-j4l-03): keeps the game-original dll as
-/// `<target>.gamelib-orig` before it is overwritten. A target that is already a GameLib shim has nothing
-/// to keep (`Ok`, no backup written). A symlink or non-regular backup path is refused; both the target and
-/// the backup must sit inside the bottle (T-95-22). An existing regular backup is overwritten, whatever it
-/// holds (the original in hand is the one to keep). Never panics.
+/// True when `path` itself is a symbolic link (a dangling one included).
+fn is_symlink_leaf(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
+}
+
+/// CR-02: true iff the directory holding `path`, resolved through every link, sits strictly inside the
+/// bottle's own resolved path. A lexical check cannot see a directory link inside the bottle that points
+/// outside it, and a write follows it there.
+///
+/// This calls `gamelib_scan::contain::contained_real` in process and not through the `PeScans` port's
+/// `contained_real` (the 95-16 plan text suggests the port). Deviation, and why: every `PeScans` call is a
+/// scan call that `golden_place.rs`'s `Recorded` port holds to the TypeScript recording, the recorder's
+/// TypeScript is deleted, and so an extra port call would fail every place replay. `InProcessScans`
+/// answers its `contained_real` with this same function, so the meaning is identical.
+pub fn parent_is_within_bottle(bottle_dir: &Path, path: &Path) -> bool {
+    let Some(parent) = path.parent() else {
+        return false;
+    };
+    gamelib_scan::contain::contained_real(parent, bottle_dir)
+        .real
+        .is_some()
+}
+
+/// CR-01: copies `src` over `dst` so that `dst` is, at every instant, either its old content or the complete
+/// new one. A same-directory temp (`<dst>.gamelib-tmp`) is created exclusively (`O_EXCL` never follows a
+/// link, and a stale entry at that path, a link included, is removed first: `remove_file` removes the link
+/// and never its referent), filled, synced and renamed over `dst`. On any error the temp is removed and `dst`
+/// is untouched. `fs::copy` is not used: it follows a link at its destination and truncates in place.
+///
+/// The caller holds the per-bottle placement lock, so two writers never share a temp path.
+pub fn write_file_atomically(src: &Path, dst: &Path) -> io::Result<()> {
+    let mut from = File::open(src)?;
+    let mut temp_name = dst.as_os_str().to_os_string();
+    temp_name.push(ATOMIC_TEMP_SUFFIX);
+    let temp = PathBuf::from(temp_name);
+    if fs::symlink_metadata(&temp).is_ok() {
+        fs::remove_file(&temp)?;
+    }
+    let mut out = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp)?;
+    let filled = (|| -> io::Result<()> {
+        io::copy(&mut from, &mut out)?;
+        // The copy kept the source's mode; a failure to set it is not a failure to copy.
+        if let Ok(meta) = from.metadata() {
+            let _ = out.set_permissions(meta.permissions());
+        }
+        out.sync_all()
+    })();
+    drop(out);
+    let renamed = filled.and_then(|()| fs::rename(&temp, dst));
+    if renamed.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    renamed
+}
+
+/// `Some(true)` iff `prefix` (the first bytes of a file of `len` bytes) holds a PE whose headers and section
+/// table fit and whose every section's raw data lies inside the file.
+fn pe_prefix_is_complete(prefix: &[u8], len: u64) -> Option<bool> {
+    let u16_at = |at: usize| -> Option<usize> {
+        let bytes: [u8; 2] = prefix.get(at..at.checked_add(2)?)?.try_into().ok()?;
+        Some(usize::from(u16::from_le_bytes(bytes)))
+    };
+    let u32_at = |at: usize| -> Option<u32> {
+        let bytes: [u8; 4] = prefix.get(at..at.checked_add(4)?)?.try_into().ok()?;
+        Some(u32::from_le_bytes(bytes))
+    };
+    if prefix.get(..2)? != b"MZ" {
+        return Some(false);
+    }
+    let nt = usize::try_from(u32_at(0x3C)?).ok()?;
+    if prefix.get(nt..nt.checked_add(4)?)? != b"PE\0\0" {
+        return Some(false);
+    }
+    let sections = u16_at(nt.checked_add(6)?)?;
+    let optional_size = u16_at(nt.checked_add(20)?)?;
+    let table = nt.checked_add(24)?.checked_add(optional_size)?;
+    prefix.get(table..table.checked_add(sections.checked_mul(40)?)?)?;
+    for index in 0..sections {
+        let at = table + index * 40;
+        let raw_size = u64::from(u32_at(at + 16)?);
+        let raw_pointer = u64::from(u32_at(at + 20)?);
+        if raw_pointer + raw_size > len {
+            return Some(false);
+        }
+    }
+    Some(true)
+}
+
+/// CR-01: true iff `path` is a complete PE as far as its own headers say: `MZ`, an `e_lfanew` that leaves room
+/// for the COFF header, `PE\0\0` there, a section table inside the first 64 KiB, and every section's raw data
+/// (`PointerToRawData + SizeOfRawData`) inside the file. The last check is what catches a truncated copy.
+/// Unreadable is not plausible.
+pub fn is_plausible_pe_file(path: &Path) -> bool {
+    let read = || -> io::Result<Option<bool>> {
+        let mut file = File::open(path)?;
+        let len = file.metadata()?.len();
+        let mut prefix = vec![0u8; PE_PREFIX_BYTES];
+        let filled = read_full(&mut file, &mut prefix)?;
+        prefix.truncate(filled);
+        Ok(pe_prefix_is_complete(&prefix, len))
+    };
+    read().ok().flatten().unwrap_or(false)
+}
+
+/// `backupOriginalBeforeOverwrite` (quick 261024-j4l, T-j4l-03), hardened by 95-16 (CR-01, CR-02): keeps the
+/// game-original dll as `<target>.gamelib-orig` before it is overwritten. In order:
+///
+/// - both the target and the backup must sit inside the bottle lexically (T-95-22);
+/// - a target that is itself a symlink is refused (a directory target still reads as `Unreadable`);
+/// - a target that is already a GameLib shim has nothing to keep (`Ok`, nothing written);
+/// - a backup path that is a symlink or not a regular file is refused;
+/// - an existing regular, non-shim backup is the only copy of the original and is NOT replaced when the
+///   target is byte-identical to it (`Ok`, nothing written), or is smaller than it, or is not a complete PE
+///   (a truncated shim prefix from an interrupted placement reads as a game original): the backup is kept
+///   and the caller goes on to overwrite the bad target with the shim. A backup carrying shim bytes, or one
+///   that cannot be read, is replaced;
+/// - the target's parent, resolved through links, must sit inside the bottle ([`parent_is_within_bottle`]);
+/// - the shim check runs again just before the write, then [`write_file_atomically`] writes the backup.
+///
+/// Kept-backup trade-off: a genuine Steam update that ships a smaller `steam_api` leaves the older original
+/// as the backup. That is chosen over losing the only original. Never panics.
 pub fn backup_original_before_overwrite(
     bottle_dir: &Path,
     target: &Path,
@@ -136,6 +275,10 @@ pub fn backup_original_before_overwrite(
     {
         log::warn!("steambridge: refused to back up an original: outside the bridge bottle");
         return Err(BackupRefusal::OutsideBottle);
+    }
+    if is_symlink_leaf(target) {
+        log::warn!("steambridge: refused to back up an original: the target is a symbolic link");
+        return Err(BackupRefusal::TargetIsSymlink);
     }
     match is_gamelib_shim_file(target) {
         Err(e) => {
@@ -152,8 +295,33 @@ pub fn backup_original_before_overwrite(
             );
             return Err(BackupRefusal::BackupNotRegular);
         }
+        if matches!(is_gamelib_shim_file(&backup), Ok(false)) {
+            if is_byte_identical(target, &backup) {
+                return Ok(());
+            }
+            let target_len = fs::metadata(target).map_or(0, |m| m.len());
+            if target_len < meta.len() || !is_plausible_pe_file(target) {
+                log::warn!(
+                    "steambridge: kept the existing .gamelib-orig: the target is smaller or not a complete PE"
+                );
+                return Ok(());
+            }
+        }
     }
-    if let Err(e) = fs::copy(target, &backup) {
+    if !parent_is_within_bottle(bottle_dir, target) {
+        log::warn!(
+            "steambridge: refused to back up an original: the folder resolves outside the bridge bottle"
+        );
+        return Err(BackupRefusal::OutsideBottle);
+    }
+    // The shim check ran before the backup was examined; a placement that ended in between must not have its
+    // shim copied over the original.
+    match is_gamelib_shim_file(target) {
+        Err(e) => return Err(BackupRefusal::Unreadable(e.kind())),
+        Ok(true) => return Ok(()),
+        Ok(false) => {}
+    }
+    if let Err(e) = write_file_atomically(target, &backup) {
         log::warn!("steambridge: refused to back up an original: the copy failed");
         return Err(BackupRefusal::CopyFailed(e.kind()));
     }
@@ -184,24 +352,34 @@ pub fn probe_original_backup(bottle_dir: &Path, target: &Path) -> OriginalProbe 
 
 /// `restoreOriginalIfBackedUp` (quick 261024-j4l, T-j4l-04): puts a game-original dll back from its
 /// `.gamelib-orig` backup. Both paths must sit inside the bottle, the backup must be a regular non-symlink
-/// file and must not carry shim bytes. The backup is kept. Never panics.
+/// file and must not carry shim bytes. A target that is a symlink, or whose parent resolves outside the
+/// bottle, is refused here (95-16, CR-02), before the probe, so the function is safe without a caller's
+/// check. The write is atomic ([`write_file_atomically`]). The backup is kept. Never panics.
 pub fn restore_original_if_backed_up(bottle_dir: &Path, target: &Path) -> RestoreOutcome {
+    if is_symlink_leaf(target) || !parent_is_within_bottle(bottle_dir, target) {
+        log::warn!(
+            "steambridge: not restoring an original: the target is a link or outside the bottle"
+        );
+        return RestoreOutcome::Refused;
+    }
     match probe_original_backup(bottle_dir, target) {
         OriginalProbe::NoBackup => RestoreOutcome::NoBackup,
         OriginalProbe::Refused => {
             log::warn!("steambridge: not restoring an original: the backup is refused");
             RestoreOutcome::Refused
         }
-        OriginalProbe::Restorable => match fs::copy(backup_path_for(target), target) {
-            Ok(_) => {
-                log::info!("steambridge: restored the game original from .gamelib-orig");
-                RestoreOutcome::Restored
+        OriginalProbe::Restorable => {
+            match write_file_atomically(&backup_path_for(target), target) {
+                Ok(()) => {
+                    log::info!("steambridge: restored the game original from .gamelib-orig");
+                    RestoreOutcome::Restored
+                }
+                Err(_) => {
+                    log::warn!("steambridge: could not restore an original from its backup");
+                    RestoreOutcome::Refused
+                }
             }
-            Err(_) => {
-                log::warn!("steambridge: could not restore an original from its backup");
-                RestoreOutcome::Refused
-            }
-        },
+        }
     }
 }
 
@@ -428,6 +606,177 @@ mod tests {
         bytes[last] = 8;
         fs::write(&b, &bytes).expect("write");
         assert!(!is_byte_identical(&a, &b));
+    }
+
+    /// A canonical temp root holding `bottle/game`, for the write tests.
+    fn bottle_fixture() -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = fs::canonicalize(dir.path()).expect("canonical");
+        let bottle = root.join("bottle");
+        let game = bottle.join("game");
+        fs::create_dir_all(&game).expect("mkdir");
+        (dir, bottle, game)
+    }
+
+    #[test]
+    fn write_file_atomically_leaves_the_target_untouched_on_a_failed_copy() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let dst = dir.path().join("steam_api.dll");
+        fs::write(&dst, b"the original").expect("write");
+        let error = write_file_atomically(&dir.path().join("missing.dll"), &dst)
+            .expect_err("a missing source fails");
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+        assert_eq!(fs::read(&dst).expect("read"), b"the original");
+        assert!(!dir.path().join("steam_api.dll.gamelib-tmp").exists());
+        // A source that is a directory fails after the temp exists: the temp is removed too.
+        let dir_source = dir.path().join("a-directory");
+        fs::create_dir(&dir_source).expect("mkdir");
+        assert!(write_file_atomically(&dir_source, &dst).is_err());
+        assert_eq!(fs::read(&dst).expect("read"), b"the original");
+        assert!(!dir.path().join("steam_api.dll.gamelib-tmp").exists());
+    }
+
+    #[test]
+    fn write_file_atomically_replaces_the_target_with_the_source_bytes() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (src, dst) = (dir.path().join("src.dll"), dir.path().join("dst.dll"));
+        fs::write(&src, b"new bytes").expect("write");
+        fs::write(&dst, b"old bytes that are longer").expect("write");
+        write_file_atomically(&src, &dst).expect("write");
+        assert_eq!(fs::read(&dst).expect("read"), b"new bytes");
+        assert!(!dir.path().join("dst.dll.gamelib-tmp").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_file_atomically_never_writes_through_a_stale_temp_symlink() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let outside = dir.path().join("outside.txt");
+        fs::write(&outside, b"someone else's file").expect("write");
+        let (src, dst) = (dir.path().join("src.dll"), dir.path().join("dst.dll"));
+        fs::write(&src, b"shim bytes").expect("write");
+        std::os::unix::fs::symlink(&outside, dir.path().join("dst.dll.gamelib-tmp"))
+            .expect("symlink");
+        write_file_atomically(&src, &dst).expect("write");
+        assert_eq!(fs::read(&outside).expect("read"), b"someone else's file");
+        assert_eq!(fs::read(&dst).expect("read"), b"shim bytes");
+        assert!(!dir.path().join("dst.dll.gamelib-tmp").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_target_is_refused_by_backup_and_restore_themselves() {
+        let (dir, bottle, game) = bottle_fixture();
+        let outside = fs::canonicalize(dir.path())
+            .expect("canonical")
+            .join("outside.dll");
+        fs::write(&outside, b"someone else's file").expect("write");
+        let target = game.join("steam_api.dll");
+        std::os::unix::fs::symlink(&outside, &target).expect("symlink");
+        assert_eq!(
+            backup_original_before_overwrite(&bottle, &target),
+            Err(BackupRefusal::TargetIsSymlink)
+        );
+        assert!(!backup_path_for(&target).exists());
+        fs::write(backup_path_for(&target), b"MZ the game original").expect("write");
+        assert_eq!(
+            restore_original_if_backed_up(&bottle, &target),
+            RestoreOutcome::Refused
+        );
+        assert_eq!(fs::read(&outside).expect("read"), b"someone else's file");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_directory_link_out_of_the_bottle_is_refused_by_backup_and_restore() {
+        let (dir, bottle, game) = bottle_fixture();
+        let outside_dir = fs::canonicalize(dir.path())
+            .expect("canonical")
+            .join("outside");
+        fs::create_dir_all(&outside_dir).expect("mkdir");
+        fs::write(outside_dir.join("steam_api.dll"), b"MZ a game original").expect("write");
+        fs::write(
+            outside_dir.join("steam_api.dll.gamelib-orig"),
+            b"MZ a game original, the backup",
+        )
+        .expect("write");
+        std::os::unix::fs::symlink(&outside_dir, game.join("bin")).expect("symlink");
+        let target = game.join("bin").join("steam_api.dll");
+        assert!(!parent_is_within_bottle(&bottle, &target));
+        assert!(parent_is_within_bottle(
+            &bottle,
+            &game.join("steam_api.dll")
+        ));
+        // With no backup in the way the parent check is what refuses.
+        fs::remove_file(outside_dir.join("steam_api.dll.gamelib-orig")).expect("rm");
+        assert_eq!(
+            backup_original_before_overwrite(&bottle, &target),
+            Err(BackupRefusal::OutsideBottle)
+        );
+        assert!(!outside_dir.join("steam_api.dll.gamelib-orig").exists());
+        fs::write(
+            outside_dir.join("steam_api.dll.gamelib-orig"),
+            b"MZ original",
+        )
+        .expect("write");
+        assert_eq!(
+            restore_original_if_backed_up(&bottle, &target),
+            RestoreOutcome::Refused
+        );
+        assert_eq!(
+            fs::read(outside_dir.join("steam_api.dll")).expect("read"),
+            b"MZ a game original"
+        );
+    }
+
+    #[test]
+    fn is_plausible_pe_file_rejects_a_truncated_pe() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let pe = synthetic_pe();
+        let write = |name: &str, bytes: &[u8]| {
+            let path = dir.path().join(name);
+            fs::write(&path, bytes).expect("write");
+            path
+        };
+        assert!(is_plausible_pe_file(&write("whole.dll", &pe)));
+        // Cut mid-section, and cut inside the section table.
+        assert!(!is_plausible_pe_file(&write(
+            "cut-section.dll",
+            &pe[..0x300]
+        )));
+        assert!(!is_plausible_pe_file(&write("cut-table.dll", &pe[..0x190])));
+        assert!(!is_plausible_pe_file(&write(
+            "text.dll",
+            b"MZ game original"
+        )));
+        assert!(!is_plausible_pe_file(&write("prefix.dll", b"MZ ")));
+        assert!(!is_plausible_pe_file(&write("empty.dll", b"")));
+        assert!(!is_plausible_pe_file(&dir.path().join("missing.dll")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_existing_backup_is_kept_unless_the_target_is_a_complete_pe_at_least_as_large() {
+        let (_dir, bottle, game) = bottle_fixture();
+        let target = game.join("steam_api.dll");
+        let backup = backup_path_for(&target);
+        let pe = synthetic_pe();
+        fs::write(&backup, &pe).expect("write");
+        // A truncated prefix never replaces it.
+        fs::write(&target, &pe[..0x300]).expect("write");
+        assert_eq!(backup_original_before_overwrite(&bottle, &target), Ok(()));
+        assert!(fs::read(&backup).expect("read") == pe);
+        // A different complete PE of the same size is a new original: it replaces the backup.
+        let mut other = pe.clone();
+        other[0x500] = 0x11;
+        fs::write(&target, &other).expect("write");
+        assert_eq!(backup_original_before_overwrite(&bottle, &target), Ok(()));
+        assert!(fs::read(&backup).expect("read") == other);
+        // A backup carrying shim bytes is replaced, never kept.
+        fs::write(&backup, b"MZ GameLibSteamBridgeShim/2 x86").expect("write");
+        fs::write(&target, &pe[..0x300]).expect("write");
+        assert_eq!(backup_original_before_overwrite(&bottle, &target), Ok(()));
+        assert!(fs::read(&backup).expect("read") == pe[..0x300]);
     }
 
     #[test]

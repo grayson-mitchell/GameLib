@@ -32,6 +32,7 @@ use gamelib_steambridge::originals::{
 };
 use gamelib_steambridge::verdict::Fingerprint;
 use serde_json::{json, Value};
+use sha1::{Digest, Sha1};
 
 /// The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it.
 const ORIGINALS_FLOOR: usize = 36;
@@ -43,6 +44,51 @@ const SHIM_BYTES_BACKUP_CASES: [&str; 3] = [
     "originals--restore-shim-bytes-backup-refused",
     "originals--fingerprints-shim-with-shim-bytes-backup-omitted",
 ];
+
+/// The cases replayed as a documented delta from the recording (`originals/deltas.json`, 95-16 CR-01).
+const DELTAS: [&str; 1] = ["originals--backup-existing-differing-backup-overwritten"];
+
+/// The step to hold a delta case's game folder to: the recording, except that a `.gamelib-orig` row keeps the
+/// bytes the SEED gave it. The recorded TypeScript overwrote an existing differing backup with the smaller
+/// target; the Rust keeps the backup (95-16 CR-01). Size and sha1 are computed here from `seed.config.tree`,
+/// never typed.
+fn expected_step(case: &Case, step: &Step) -> Step {
+    if !DELTAS.contains(&case.id.as_str()) {
+        return step.clone();
+    }
+    let seeded: BTreeMap<String, Vec<u8>> = case
+        .seed_config()
+        .and_then(|config| config["tree"].as_array())
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| {
+                    Some((
+                        row["path"].as_str()?.to_string(),
+                        row["text"].as_str()?.as_bytes().to_vec(),
+                    ))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut value = step.value.clone();
+    if let Some(rows) = value["tree"].as_array_mut() {
+        for row in rows {
+            let path = row["path"].as_str().unwrap_or_default().to_string();
+            if !path.ends_with(".gamelib-orig") {
+                continue;
+            }
+            let bytes = seeded
+                .get(&path)
+                .unwrap_or_else(|| panic!("{}: the seed has no {path}", case.id));
+            row["size"] = json!(bytes.len());
+            row["sha1"] = json!(Sha1::digest(bytes)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>());
+        }
+    }
+    Step { value }
+}
 
 fn errno_word(kind: io::ErrorKind) -> &'static str {
     match kind {
@@ -61,6 +107,10 @@ fn backup_json(result: Result<(), BackupRefusal>) -> Value {
         }
         Err(BackupRefusal::BackupNotRegular) => {
             json!({ "ok": false, "error": "Error: backup path exists and is not a regular file" })
+        }
+        // No recorded case uses it: the recorded TypeScript followed a link at the target.
+        Err(BackupRefusal::TargetIsSymlink) => {
+            json!({ "ok": false, "error": "Error: target is a symbolic link" })
         }
         Err(BackupRefusal::Unreadable(kind) | BackupRefusal::CopyFailed(kind)) => {
             json!({ "ok": false, "errorKind": errno_word(kind) })
@@ -211,7 +261,7 @@ fn replay(case: &Case) -> Vec<String> {
         if let Err(more) = scripted.finish() {
             problems.extend(more.into_iter().map(|p| format!("{at}: {p}")));
         }
-        seeded.check_step(&home, step, &at, &mut problems);
+        seeded.check_step(&home, &expected_step(case, step), &at, &mut problems);
     }
     problems
 }
@@ -243,6 +293,61 @@ fn a_backup_carrying_shim_bytes_is_never_restored_probed_or_fingerprinted() {
             .unwrap_or_else(|| panic!("the DRM-boundary case {id} is not recorded"));
         assert!(!case.steps().is_empty(), "{id} has no steps");
         assert_eq!(replay(case), Vec::<String>::new(), "{id}");
+    }
+}
+
+/// `originals/deltas.json` names exactly the cases [`DELTAS`] replays differently, each with a reason.
+#[test]
+fn the_documented_originals_deltas_are_exactly_those_this_replay_treats_differently() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(common::GOLDEN_ROOT)
+        .join("originals")
+        .join("deltas.json");
+    let text = std::fs::read_to_string(&path).expect("originals/deltas.json exists");
+    let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    let mut named: Vec<&str> = deltas.keys().map(String::as_str).collect();
+    named.sort_unstable();
+    let mut table = DELTAS.to_vec();
+    table.sort_unstable();
+    assert_eq!(named, table);
+    for (case, reason) in deltas {
+        assert!(
+            reason.as_str().is_some_and(|r| r.len() > 80),
+            "{case}: a delta carries its reason"
+        );
+    }
+}
+
+/// The delta's expectation is the recording with only the backup row changed, to the seed's bytes: the
+/// recorded target row and every other row are untouched, and the seed's bytes differ from the recorded ones.
+#[test]
+fn the_delta_expectation_is_derived_from_the_seed_and_changes_only_the_backup_row() {
+    let (cases, _) = load_family("originals").expect("the originals family loads");
+    let case = cases
+        .iter()
+        .find(|c| c.id == DELTAS[0])
+        .expect("the delta case is recorded");
+    let step = &case.steps()[0];
+    let derived = expected_step(case, step);
+    let (recorded, derived) = (
+        step.tree().expect("a tree"),
+        derived.tree().expect("a tree"),
+    );
+    assert_ne!(recorded, derived);
+    let rows = |tree: &Value| tree.as_array().expect("rows").clone();
+    let (recorded, derived) = (rows(recorded), rows(derived));
+    assert_eq!(recorded.len(), derived.len());
+    for (was, now) in recorded.iter().zip(&derived) {
+        if was["path"]
+            .as_str()
+            .is_some_and(|p| p.ends_with(".gamelib-orig"))
+        {
+            assert_eq!(now["size"], json!(49));
+            assert_ne!(was["sha1"], now["sha1"]);
+        } else {
+            assert_eq!(was, now);
+        }
     }
 }
 
