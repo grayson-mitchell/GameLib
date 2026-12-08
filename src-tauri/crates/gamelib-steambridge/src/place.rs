@@ -1607,6 +1607,53 @@ mod tests {
         assert_eq!(again.status, PlaceStatus::Placed);
     }
 
+    /// CR-01: an interrupted placement leaves a truncated shim prefix at the target (no marker, so it reads as
+    /// a game original). It must never replace the backup of the real original.
+    #[cfg(unix)]
+    #[test]
+    fn a_truncated_shim_target_never_replaces_the_backup() {
+        let (_dir, ctx, game, exe) = placement_fixture();
+        let pe = crate::originals::synthetic_pe();
+        let backup = game.join("steam_api.dll.gamelib-orig");
+        fs::write(&backup, &pe).unwrap();
+        fs::write(game.join("steam_api.dll"), b"MZ ").unwrap();
+        let result = place_shim(&ctx, &args_for(&exe));
+        assert_eq!(result.status, PlaceStatus::Placed, "{result:?}");
+        assert!(
+            fs::read(&backup).unwrap() == pe,
+            "the backup still holds the original"
+        );
+        assert_eq!(
+            fs::read(game.join("steam_api.dll")).unwrap(),
+            b"MZ GameLibSteamBridgeShim/2 x86"
+        );
+    }
+
+    /// CR-02: a directory link inside the bottle must not carry the shim or its backup out of it.
+    #[cfg(unix)]
+    #[test]
+    fn a_directory_symlink_exe_parent_outside_the_bottle_is_refused() {
+        let (dir, ctx, game, _exe) = placement_fixture();
+        let outside = dir.path().join("outside-dir");
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("Game.exe"), b"MZ").unwrap();
+        fs::write(outside.join("steam_api.dll"), b"someone else's dll").unwrap();
+        std::os::unix::fs::symlink(&outside, game.join("bin")).unwrap();
+        let exe = game.join("bin").join("Game.exe");
+        let result = place_shim(&ctx, &args_for(&exe));
+        assert_eq!(result.status, PlaceStatus::Error, "{result:?}");
+        let text = result.error.as_deref().unwrap_or_default();
+        assert!(
+            !text.contains(&*dir.path().to_string_lossy()),
+            "the refusal names no path: {text}"
+        );
+        assert_eq!(
+            fs::read(outside.join("steam_api.dll")).unwrap(),
+            b"someone else's dll"
+        );
+        assert!(!outside.join("steam_api.dll.gamelib-orig").exists());
+    }
+
     #[test]
     fn the_errno_words_are_nodes() {
         assert_eq!(errno_word(io::ErrorKind::IsADirectory), "EISDIR");

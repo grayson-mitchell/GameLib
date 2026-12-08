@@ -366,6 +366,28 @@ pub fn read_versions_or_empty(path: &Path) -> Vec<String> {
     }
 }
 
+/// A hand-built, complete PE of 1,536 bytes for the tests: one section whose raw data ends at the file's end,
+/// so a copy cut anywhere short of it is a truncated PE. No dependency, no marker bytes.
+#[cfg(test)]
+pub(crate) fn synthetic_pe() -> Vec<u8> {
+    let mut pe = vec![0xABu8; 0x600];
+    pe[..0x80].fill(0);
+    pe[0..2].copy_from_slice(b"MZ");
+    pe[0x3C..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+    pe[0x80..0x84].copy_from_slice(b"PE\0\0");
+    // COFF header: machine x86, one section, a 0xE0-byte optional header.
+    pe[0x84..0x86].copy_from_slice(&0x14cu16.to_le_bytes());
+    pe[0x86..0x88].copy_from_slice(&1u16.to_le_bytes());
+    pe[0x94..0x96].copy_from_slice(&0xE0u16.to_le_bytes());
+    pe[0x98..0x178].fill(0);
+    // The section table starts at 0x80 + 24 + 0xE0 = 0x178: SizeOfRawData at +16, PointerToRawData at +20.
+    pe[0x178..0x1A0].fill(0);
+    pe[0x178..0x17D].copy_from_slice(b".text");
+    pe[0x188..0x18C].copy_from_slice(&0x400u32.to_le_bytes());
+    pe[0x18C..0x190].copy_from_slice(&0x200u32.to_le_bytes());
+    pe
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
