@@ -785,6 +785,7 @@ Entries for phases before 44 live in STATE-HISTORY.md § Roadmap Evolution archi
 - Phase 66.3 inserted after Phase 66: Split from Phase 66 at plan time (2026-11-10): ~50 plans at full depth; see ROADMAP § Phase 66
 - Phase 66.4 inserted after Phase 66.3: Split from Phase 66.3 at plan time (2026-11-11, D-66.3-04): long tail, census-to-test flip, poller revive, live macOS smoke + Windows UAT
 - Phase 91.2 inserted after Phase 91.1: Epic stub cut-over, TS deletion and the live gate — split from 91.1 at plan time (D-09), operator-approved 2026-12-08
+- Phase 95.1, 95.2, 95.3 inserted after Phase 95: split from 95 at plan time (D-05, ~39 plans at full depth), operator-approved 2026-12-08; 95.1 = shared-redist runner and per-game bridge bottle removal, 95.2 = bridge install op, 95.3 = update/verify/uninstall, final deletion and the live gate
 
 ### Decisions
 

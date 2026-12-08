@@ -207,6 +207,9 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 93: Download manager** — not planned
 - [x] **Phase 94: Humble Bundle and shortcuts** — 37/37 plans (32 in 18 waves + 5 gap closure 94-33..37 for CR-01, WR-04/05); completed 2026-12-08, re-verified passed 6/6, UAT item 6 passed live on signed v0.15.3 (SVC-04, SVC-05; D-01, D-02)
 - [ ] **Phase 95: Steam bridge install** — not planned
+- [ ] **Phase 95.1: Shared-redistributable runner and per-game bridge bottle removal in Rust**
+- [ ] **Phase 95.2: Bridge install runs in Rust**
+- [ ] **Phase 95.3: Bridge update, verify and uninstall in Rust, final deletion and live gate**
 - [ ] **Phase 96: Steam bridge launch and bottle lifecycle** — not planned
 - [ ] **Phase 97: Steam bridge DRM mode, overlay and known fixes** — not planned
 - [ ] **Phase 98: Shell cutover** — not planned
@@ -1785,25 +1788,73 @@ Plans:
 
 ### Phase 95: Steam bridge install
 
-**Goal**: Installing a game through the Steam bridge runs in Rust.
+**Goal**: The bridge crate exists and shim placement and launch-exe resolution run in Rust (first of four sub-phases; installing a game through the Steam bridge runs in Rust by the end of 95.3).
 **Requirements**: STM-03
 **Depends on**: Phase 90.2
-**Research flag**: Needs deeper research (run the bridge spike early; runs in Lane A alongside Lane B's 91-93)
+**Research flag**: Needs deeper research (run the bridge spike early; runs in Lane A alongside Lane B's 91-93). The 95 and 95.1 tracers are the early de-risk.
+**Split (D-05)**: Split at plan time into 95 / 95.1 / 95.2 / 95.3, which run in strict sequence and share `95-CONTEXT.md`; the live gate sits at the end of 95.3. Rows whose callers outlive 95 are rescheduled to their last caller's phase (D-06).
 **Success Criteria** (what must be TRUE):
-  1. A bridge install performs the import scan, shim placement and shared redistributable install and produces the same installed layout as before
-  2. An already bridge-verified title installs and still verifies under the strict bridge-verified criterion
-  3. The bridge install TypeScript and its sidecar registrations are deleted in this phase
+  1. `gamelib-steambridge` and `gamelib-steambridge-cli` exist, are in the workspace and in three-OS CI, and one op runs end to end from a TS shim through the shell dispatch
+  2. The import scan and shim placement run in Rust and produce the same placed layout as the TS goldens (place, originals, coverage, walk, verdict, launch_exe)
+  3. `pnpm bridge-census` runs on the new CLI
+  4. The TS shim-generation, placement and import-scan modules are deleted; files that 96/97 still import shrink to those exports behind thin `rustInvoke` shims with `deletedBy` 96 or 97
 
 **Plans:** 0 plans
 
 Plans:
 - [ ] TBD (run /gsd-plan-phase 95 to break down)
 
+### Phase 95.1: Shared-redistributable runner and per-game bridge bottle removal in Rust (INSERTED)
+
+**Goal**: The shared-redistributable runner and per-game bridge bottle removal run in Rust.
+**Requirements**: STM-03
+**Depends on**: Phase 95
+**Success Criteria** (what must be TRUE):
+  1. A shared redistributable install produces the same ledger, cache index and wine steps as the TS goldens, with the per-key FIFO lock (depot before index) replayed on two threads
+  2. A cancelled redist install leaves no child process (gamelib-proc helper plus registrant), checked by `tests/shutdown.rs`
+  3. Per-game bridge bottle removal runs in Rust behind the removal guard (D-02) and never touches a sibling bottle or follows a link
+  4. The TS shared-redist modules and their schedule rows are deleted
+
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 95.1 to break down)
+
+### Phase 95.2: Bridge install runs in Rust (INSERTED)
+
+**Goal**: Installing a game through the Steam bridge runs in Rust.
+**Requirements**: STM-03
+**Depends on**: Phase 95.1
+**Success Criteria** (what must be TRUE):
+  1. A bridge install performs the import scan, shim placement and shared redistributable install and produces the same installed layout as before (tree manifest against the TS goldens)
+  2. Install answers `{ result, drmPrefetch }` and `steambridge_install_finish` sends exactly one `done` and one toast around the TS DRM tail (D-03)
+  3. `gameInstallBridge.ts` and its install schedule rows are deleted; bottle provisioning stays TS with `deletedBy: 96`
+
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 95.2 to break down)
+
+### Phase 95.3: Bridge update, verify and uninstall in Rust, final deletion and live gate (INSERTED)
+
+**Goal**: Bridge update, verify and uninstall run in Rust, the remaining bridge install TypeScript is deleted, and a verified title passes live.
+**Requirements**: STM-03
+**Depends on**: Phase 95.2
+**Success Criteria** (what must be TRUE):
+  1. Bridge update, verify (reporting clean vs repaired) and uninstall run in Rust and match the TS goldens
+  2. An already bridge-verified title installs and still verifies under the strict bridge-verified criterion (live gate, D-04)
+  3. The bridge install TypeScript and its sidecar registrations are deleted, and the port-complete gate's DELETED and FORBIDDEN lists are final
+
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 95.3 to break down)
+
 ### Phase 96: Steam bridge launch and bottle lifecycle
 
 **Goal**: Launching a bridged game and managing its bottle run in Rust.
 **Requirements**: STM-04
-**Depends on**: Phase 95
+**Depends on**: Phase 95.3
 **Research flag**: Needs deeper research
 **Success Criteria** (what must be TRUE):
   1. A bridged game launches, runs and stops cleanly, and its bottle is created, reused and removed without touching a sibling

@@ -29,6 +29,35 @@ the research defaults as the starting point.
   verified, from the Phase 53 list (candidates: Avernum 6 206060, Planet Crafter 1284190, Hell Clock
   1782460, Mining Mechs 1603180). Each must re-verify under the strict bridge-verified criterion:
   HELLO plus a clean game Steam-init log. In-Game never counts.
+- **D-05 (split, operator-approved 2026-12-08):** The first planner pass measured about 39 plans: 8,178
+  TS lines across 22 bridge files, a 17,670-line `games.test.ts` oracle and 12 golden families. Phase 95
+  was therefore split into four sub-phases. They run in strict sequence and all share this CONTEXT.md.
+  - **95:** the `gamelib-steambridge` crate and `-cli`, gates, TS recorder harness, and goldens for
+    place, originals, coverage, walk, verdict and launch_exe. This sub-phase ports the scan, placement
+    and launch-exe resolution, re-points the census, and deletes the shim, placement and import TS.
+  - **95.1:** the shared-redist runner (FIFO lock, ledger, `gamelib-wine` steps and the gamelib-proc
+    installer spawn, with `tests/shutdown.rs`), plus D-02 bottle removal. It deletes the shared-redist TS.
+  - **95.2:** the install op and `install_finish` (D-03). It relocates provisioning (`deletedBy: 96`)
+    and deletes `gameInstallBridge.ts`.
+  - **95.3:** update, verify and uninstall, the final deletion and the port-complete lists, and the
+    D-04 live gate.
+
+  The live gate sits only at the end of 95.3. Retired rows carry the sub-phase that deletes them as
+  their `deletedBy` value, which is legal once the ROADMAP heading exists (91.1 precedent). Re-run the
+  importer pass and the row census before planning each sub-phase. 90.4 is still moving on main, and
+  this research expires 2026-12-22.
+- **D-06 (rows whose callers outlive 95):** D-01 is amended. Six rows are moved to the phase of their
+  last live caller instead of being retired in the 95 family:
+  - `steaminstallInstall` and `parseInstallReply` go to 96 (`installFlight.ts`).
+  - `nativeInstallsInFlight` and `steamlibSessionNative` go to their last caller's phase, 96 or 98 per
+    the importer pass.
+  - `invokeSteamPoll` goes to 101 (`runningPoll.ts`).
+  - `parseBooleanReply` goes to whichever of 93 or the 95 family lands later.
+
+  The other 23 rows are retired within 95 to 95.3. The 95 family never pulls in caller code from
+  96, 98 or 101.
+- **D-01 as amended:** Install, update, verify and uninstall still all move to Rust inside the 95
+  family. The rows are retired as D-06 describes.
 
 ## Standing user constraints (memory)
 
