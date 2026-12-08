@@ -469,6 +469,19 @@ fn symlink_refusal(path: &Path) -> PlaceResult {
     ))
 }
 
+/// G-95-2: the refusal a write batch answers once shutdown has begun. A write already started finishes (each is
+/// one atomic temp-plus-rename, so there is no partial file to leave); this only stops the next one starting.
+/// Logs a reason word only.
+fn quitting(ctx: &BridgeCtx) -> Option<PlaceResult> {
+    if !ctx.shutdown.token().is_cancelled() {
+        return None;
+    }
+    log::warn!("steambridge: shutdown has begun: not starting a write");
+    Some(PlaceResult::error(
+        "GameLib is quitting: the shim was not placed",
+    ))
+}
+
 fn file_name_of(path: &Path) -> String {
     path.file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -502,12 +515,12 @@ struct WithholdInput<'a> {
 /// `withholdIfRestorable` (Phase 52 Plan 15): withhold only when every GameLib shim in scope can be restored
 /// from a valid backup. Otherwise there is no game-original steam_api to fall back to, so `None`: the caller
 /// refreshes the shim and reports placed-miss (a helper-less stale shim is the worse outcome).
-fn withhold_if_restorable(input: WithholdInput<'_>) -> Option<PlaceResult> {
+fn withhold_if_restorable(ctx: &BridgeCtx, input: WithholdInput<'_>) -> Option<PlaceResult> {
     let restorable = input.shim_targets.iter().all(|t| {
         probe_original_backup(input.bottle_dir, &lexical_resolve(t)) == OriginalProbe::Restorable
     });
     if restorable {
-        return Some(withhold(input));
+        return Some(withhold(ctx, input));
     }
     log::warn!(
         "steambridge: cannot withhold the shim: the original steam_api is gone (no backup, or the backup was refused); refreshing the GameLib shim and launching through the bridge despite the gaps"
@@ -522,8 +535,9 @@ fn withhold_if_restorable(input: WithholdInput<'_>) -> Option<PlaceResult> {
 /// resolves outside the bottle, a backup that is not restorable) and answers the first failure before
 /// anything is restored, so a set with one unrestorable target restores nothing. Pass 2 restores each, each
 /// restore atomic ([`restore_original_if_backed_up`]). A mid-batch I/O failure in pass 2 is the one case
-/// that can still leave a partial restore; it answers the same error.
-fn withhold(input: WithholdInput<'_>) -> PlaceResult {
+/// that can still leave a partial restore; it answers the same error. Between the two passes the shutdown
+/// token is checked ([`quitting`]), so a quit refuses the whole batch rather than splitting it.
+fn withhold(ctx: &BridgeCtx, input: WithholdInput<'_>) -> PlaceResult {
     let restore_failed = |resolved: &Path| {
         PlaceResult::error(format!(
             "Failed to restore the original {} from {ORIGINAL_BACKUP_SUFFIX}",
@@ -544,6 +558,10 @@ fn withhold(input: WithholdInput<'_>) -> PlaceResult {
         {
             return restore_failed(resolved);
         }
+    }
+    // G-95-2: after the probes, before any restore, so a cancel never splits the batch.
+    if let Some(refused) = quitting(ctx) {
+        return refused;
     }
     let mut restored: Vec<PathBuf> = Vec::new();
     for resolved in resolved_targets {
@@ -673,8 +691,12 @@ static PLACING: OnceLock<(Mutex<HashSet<PathBuf>>, Condvar)> = OnceLock::new();
 /// The key is the guarded bottle directory, and every bridge title has its own per-game bottle, so per bottle
 /// is per title: two titles never wait on each other. The wait has no timeout. A placement is bounded (the
 /// walks are capped at 512 PEs), so a waiter waits at most one placement. Poison-tolerant, as gamelib-core's
-/// shutdown registry is: a panic in a placement must not wedge every later one. Plan 95-18 adds the
-/// shutdown check that runs after the lock is taken.
+/// shutdown registry is: a panic in a placement must not wedge every later one.
+///
+/// G-95-2 (95-18): the wait still has no timeout of its own. Every [`quitting`] check runs AFTER the lock is
+/// taken, and `place_shim` checks once right after acquiring it, so a placement that waited across a quit
+/// refuses instead of writing. A waiter is bounded by the holder, which itself stops at its next
+/// `quitting()` check.
 struct PlacementLock {
     key: PathBuf,
 }
@@ -714,6 +736,10 @@ pub fn place_shim(ctx: &BridgeCtx, args: &PlaceArgs) -> PlaceResult {
         Err(refused) => return *refused,
     };
     let _placing = PlacementLock::acquire(&guarded.bottle_dir);
+    // G-95-2: a placement that waited on the lock across a quit refuses instead of writing.
+    if let Some(refused) = quitting(ctx) {
+        return refused;
+    }
     let mut result = place_inner(ctx, args, &guarded);
     if result.status != PlaceStatus::Error {
         result.stamp = Some(stamp_for(ctx, &guarded.bottle_dir, &guarded.exe));
@@ -848,24 +874,27 @@ fn place_runtime_loaded(
     if !x86_entries.is_empty() && read_file_effective_arch(exe) == Some(ScanArch::X86) {
         let runner_gaps = find_runtime_runner_gaps(exe, &x86_entries, bottle_dir);
         if !runner_gaps.is_empty() {
-            let withheld = withhold_if_restorable(WithholdInput {
-                bottle_dir,
-                shim_targets: x86_entries
-                    .iter()
-                    .filter(|d| d.is_gamelib_shim)
-                    .map(|d| d.path.clone())
-                    .collect(),
-                arch: ScanArch::X86,
-                required: Vec::new(),
-                stubbed_interfaces: Vec::new(),
-                all_missing: runner_gaps,
-                unservable: Vec::new(),
-                scanned_at,
-                original_fingerprints: collect_original_fingerprints(
+            let withheld = withhold_if_restorable(
+                ctx,
+                WithholdInput {
                     bottle_dir,
-                    &resolved_paths(&all_dlls),
-                ),
-            });
+                    shim_targets: x86_entries
+                        .iter()
+                        .filter(|d| d.is_gamelib_shim)
+                        .map(|d| d.path.clone())
+                        .collect(),
+                    arch: ScanArch::X86,
+                    required: Vec::new(),
+                    stubbed_interfaces: Vec::new(),
+                    all_missing: runner_gaps,
+                    unservable: Vec::new(),
+                    scanned_at,
+                    original_fingerprints: collect_original_fingerprints(
+                        bottle_dir,
+                        &resolved_paths(&all_dlls),
+                    ),
+                },
+            );
             if let Some(withheld) = withheld {
                 return withheld;
             }
@@ -1070,21 +1099,24 @@ fn place_runtime_loaded(
     };
 
     if !delay_missing_all.is_empty() || !blocking_all.is_empty() {
-        let withheld = withhold_if_restorable(WithholdInput {
-            bottle_dir,
-            shim_targets: runtime
-                .iter()
-                .filter(|d| d.is_gamelib_shim)
-                .map(|d| d.path.clone())
-                .collect(),
-            arch: primary_arch,
-            required: primary_required.clone(),
-            stubbed_interfaces: primary_stubbed.clone(),
-            all_missing: combined_missing.clone(),
-            unservable: unique(blocking_all.iter().chain(non_core_all.iter()).cloned()),
-            scanned_at,
-            original_fingerprints: original_fingerprints.clone(),
-        });
+        let withheld = withhold_if_restorable(
+            ctx,
+            WithholdInput {
+                bottle_dir,
+                shim_targets: runtime
+                    .iter()
+                    .filter(|d| d.is_gamelib_shim)
+                    .map(|d| d.path.clone())
+                    .collect(),
+                arch: primary_arch,
+                required: primary_required.clone(),
+                stubbed_interfaces: primary_stubbed.clone(),
+                all_missing: combined_missing.clone(),
+                unservable: unique(blocking_all.iter().chain(non_core_all.iter()).cloned()),
+                scanned_at,
+                original_fingerprints: original_fingerprints.clone(),
+            },
+        );
         if let Some(withheld) = withheld {
             return withheld;
         }
@@ -1104,6 +1136,10 @@ fn place_runtime_loaded(
     }
 
     for dll in &to_copy {
+        // G-95-2: before each dll's backup-and-copy pair.
+        if let Some(refused) = quitting(ctx) {
+            return refused;
+        }
         let target = lexical_resolve(&dll.path);
         // T-oq7-03: every copy target must sit inside the bridge bottle.
         if !is_contained_within(bottle_dir, &target) {
@@ -1370,26 +1406,29 @@ fn place_imported(
         // WR-11: withhold only when a target exists; with no file there is no game steam_api to fall back
         // to, so the gaps join refresh_gaps and the shim is placed (placed-miss).
         let withheld = if target_exists {
-            withhold_if_restorable(WithholdInput {
-                bottle_dir,
-                shim_targets: if target_is_shim {
-                    vec![shim_path.clone()]
-                } else {
-                    Vec::new()
+            withhold_if_restorable(
+                ctx,
+                WithholdInput {
+                    bottle_dir,
+                    shim_targets: if target_is_shim {
+                        vec![shim_path.clone()]
+                    } else {
+                        Vec::new()
+                    },
+                    arch,
+                    required: resolved.required.clone(),
+                    stubbed_interfaces: coverage.stubbed_interfaces.clone(),
+                    all_missing: coverage.missing_symbols.clone(),
+                    unservable: classified
+                        .blocking
+                        .iter()
+                        .chain(classified.non_core.iter())
+                        .cloned()
+                        .collect(),
+                    scanned_at,
+                    original_fingerprints: original_fingerprints.clone(),
                 },
-                arch,
-                required: resolved.required.clone(),
-                stubbed_interfaces: coverage.stubbed_interfaces.clone(),
-                all_missing: coverage.missing_symbols.clone(),
-                unservable: classified
-                    .blocking
-                    .iter()
-                    .chain(classified.non_core.iter())
-                    .cloned()
-                    .collect(),
-                scanned_at,
-                original_fingerprints: original_fingerprints.clone(),
-            })
+            )
         } else {
             None
         };
@@ -1414,6 +1453,10 @@ fn place_imported(
             .chain(refresh_gaps.iter().cloned()),
     );
 
+    // G-95-2: before the backup-and-copy block.
+    if let Some(refused) = quitting(ctx) {
+        return refused;
+    }
     if target_exists && !target_is_shim {
         if let Err(refusal) = backup_original_before_overwrite(bottle_dir, &shim_path) {
             return PlaceResult::error(format!(
@@ -1656,26 +1699,129 @@ mod tests {
         );
     }
 
+    /// An importer scan that begins shutdown (as a quit mid-placement would) before it answers.
+    struct QuitsDuringScan(gamelib_core::shutdown::Shutdown);
+
+    impl crate::ports::PeScans for QuitsDuringScan {
+        fn steam_api_imports(&self, exe: &Path, app_id: &str) -> Result<Value, String> {
+            let _ = self.0.drain(std::time::Duration::ZERO);
+            crate::ports::PeScans::steam_api_imports(&X86Importer, exe, app_id)
+        }
+        fn pe_imported_dlls(&self, exe: &Path) -> Result<Value, String> {
+            crate::ports::PeScans::pe_imported_dlls(&X86Importer, exe)
+        }
+        fn contained_real(&self, path: &Path, root: &Path) -> Result<Value, String> {
+            crate::ports::PeScans::contained_real(&X86Importer, path, root)
+        }
+        fn steam_drm(&self, exe: &Path) -> Result<Value, String> {
+            crate::ports::PeScans::steam_drm(&X86Importer, exe)
+        }
+        fn steamstub_section(&self, exe: &Path) -> Result<Value, String> {
+            crate::ports::PeScans::steamstub_section(&X86Importer, exe)
+        }
+    }
+
+    /// G-95-2: quitting between the scan and the copy refuses the write, and leaves the game's own dll alone.
+    #[cfg(unix)]
+    #[test]
+    fn a_placement_cancelled_before_its_write_writes_nothing() {
+        let shutdown = gamelib_core::shutdown::Shutdown::new();
+        let (_dir, mut ctx, game, exe) =
+            placement_fixture_with(std::sync::Arc::new(QuitsDuringScan(shutdown.clone())));
+        ctx.shutdown = shutdown;
+        fs::write(game.join("steam_api.dll"), b"game original SteamUser023").unwrap();
+        let result = place_shim(&ctx, &args_for(&exe));
+        assert_eq!(result.status, PlaceStatus::Error, "{result:?}");
+        assert_eq!(
+            result.error.as_deref(),
+            Some("GameLib is quitting: the shim was not placed")
+        );
+        assert_eq!(
+            fs::read(game.join("steam_api.dll")).unwrap(),
+            b"game original SteamUser023"
+        );
+        let leftovers: Vec<String> = fs::read_dir(&game)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| n.contains(".gamelib-orig") || n.contains(".gamelib-tmp"))
+            .collect();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
+    }
+
+    /// G-95-2: a placement that began after shutdown did (it waited on the lock across a quit) writes nothing.
+    #[cfg(unix)]
+    #[test]
+    fn a_placement_that_starts_after_the_quit_writes_nothing() {
+        let (_dir, ctx, game, exe) = placement_fixture();
+        fs::write(game.join("steam_api.dll"), b"game original SteamUser023").unwrap();
+        let _ = ctx.shutdown.drain(std::time::Duration::ZERO);
+        let result = place_shim(&ctx, &args_for(&exe));
+        assert_eq!(result.status, PlaceStatus::Error, "{result:?}");
+        assert_eq!(
+            fs::read(game.join("steam_api.dll")).unwrap(),
+            b"game original SteamUser023"
+        );
+        assert!(!game.join("steam_api.dll.gamelib-orig").exists());
+    }
+
+    /// G-95-2: a cancel after the probe pass restores none of the targets.
+    #[cfg(unix)]
+    #[test]
+    fn a_withhold_cancelled_before_its_restores_restores_nothing() {
+        let (_dir, ctx, game, _exe) = placement_fixture();
+        let bottle = bottle_dir(&ctx.paths.user_home, "GameLibSteamBridge-1000000");
+        let (first, other) = (game.join("steam_api.dll"), game.join("steam_api64.dll"));
+        let shim86 = b"MZ GameLibSteamBridgeShim/2 x86";
+        let shim64 = b"MZ GameLibSteamBridgeShim/2 x64";
+        fs::write(&first, shim86).unwrap();
+        fs::write(&other, shim64).unwrap();
+        fs::write(
+            game.join("steam_api.dll.gamelib-orig"),
+            b"MZ first original",
+        )
+        .unwrap();
+        fs::write(
+            game.join("steam_api64.dll.gamelib-orig"),
+            b"MZ second original",
+        )
+        .unwrap();
+        let _ = ctx.shutdown.drain(std::time::Duration::ZERO);
+        let result = withhold(
+            &ctx,
+            withhold_over(&bottle, vec![first.clone(), other.clone()]),
+        );
+        assert_eq!(result.status, PlaceStatus::Error, "{result:?}");
+        assert_eq!(
+            result.error.as_deref(),
+            Some("GameLib is quitting: the shim was not placed")
+        );
+        assert!(fs::read(&first).unwrap() == shim86);
+        assert!(fs::read(&other).unwrap() == shim64);
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_withheld_restore_is_refused_over_a_symlink() {
-        let (dir, _ctx, game, _exe) = placement_fixture();
+        let (dir, ctx, game, _exe) = placement_fixture();
         let outside = dir.path().join("outside.dll");
         fs::write(&outside, b"someone else's file").unwrap();
         let target = game.join("steam_api.dll");
         std::os::unix::fs::symlink(&outside, &target).unwrap();
         fs::write(game.join("steam_api.dll.gamelib-orig"), b"game original").unwrap();
-        let result = withhold(WithholdInput {
-            bottle_dir: &game,
-            shim_targets: vec![target],
-            arch: ScanArch::X86,
-            required: Vec::new(),
-            stubbed_interfaces: Vec::new(),
-            all_missing: Vec::new(),
-            unservable: Vec::new(),
-            scanned_at: "t",
-            original_fingerprints: None,
-        });
+        let result = withhold(
+            &ctx,
+            WithholdInput {
+                bottle_dir: &game,
+                shim_targets: vec![target],
+                arch: ScanArch::X86,
+                required: Vec::new(),
+                stubbed_interfaces: Vec::new(),
+                all_missing: Vec::new(),
+                unservable: Vec::new(),
+                scanned_at: "t",
+                original_fingerprints: None,
+            },
+        );
         assert_eq!(result.status, PlaceStatus::Error);
         assert_eq!(fs::read(&outside).unwrap(), b"someone else's file");
     }
@@ -1926,7 +2072,7 @@ mod tests {
         )
         .unwrap();
         second(dir.path(), &other);
-        let result = withhold(withhold_over(&bottle, vec![first.clone(), other]));
+        let result = withhold(&ctx, withhold_over(&bottle, vec![first.clone(), other]));
         assert_eq!(result.status, PlaceStatus::Error, "{result:?}");
         assert!(
             fs::read(&first).unwrap() == shim,

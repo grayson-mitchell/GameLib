@@ -265,12 +265,19 @@ fn record_launch(ctx: &BridgeCtx, app_id: &str, launch: &WindowsLaunch) -> bool 
 ///
 /// `offline` is the caller's "no network at launch" flag: with a stored target it answers from it alone,
 /// so the launch does not wait for a CM connect to fail (G25). It never opens a logon.
+///
+/// Shutdown (G-95-2, the Rust shutdown contract): once the app-wide token is cancelled, a PICS read not yet
+/// started is skipped (the stored-target fallback still answers: it is a store read) and the `.bridge` write
+/// is never started. These reads are already bounded (`PICS_TIMEOUT`, 25 s each); one in flight at quit keeps
+/// the op's `steambridge` registrant, and `run_exit` abandons and names it at the drain deadline. That is the
+/// contract's overrun path, not a new wait.
 pub fn resolve_launch_exe(ctx: &BridgeCtx, app_id: &str, offline: bool) -> Option<PathBuf> {
     let Some(numeric) = pics_app_id(app_id) else {
         log::warn!("resolveBridgeLaunchExe: rejected a non-numeric appId");
         return None;
     };
     let key = numeric.to_string();
+    let quitting = || ctx.shutdown.token().is_cancelled();
 
     let mut launch: Option<WindowsLaunch> = None;
     let mut from_pics = false;
@@ -284,7 +291,7 @@ pub fn resolve_launch_exe(ctx: &BridgeCtx, app_id: &str, offline: bool) -> Optio
         }
     }
 
-    if launch.is_none() {
+    if launch.is_none() && !quitting() {
         let answer = read_launch(
             ctx.cm
                 .anon_product_info(vec![numeric], Vec::new(), true, Some(PICS_TIMEOUT)),
@@ -297,20 +304,23 @@ pub fn resolve_launch_exe(ctx: &BridgeCtx, app_id: &str, offline: bool) -> Optio
         }
     }
 
-    if launch.is_none() {
+    if launch.is_none() && !quitting() {
         if let Some(lease) = ctx.cm.acquire_open(OPEN_SESSION_REASON) {
             let held = LeaseGuard::new(ctx.cm.clone(), lease);
-            let answer = read_launch(
-                ctx.cm
-                    .product_info(lease, vec![numeric], Vec::new(), true, Some(PICS_TIMEOUT)),
-                &key,
-                app_id,
-            );
-            drop(held);
-            if answer.launch.is_some() {
-                launch = answer.launch;
-                from_pics = true;
+            // A quit that began while the lease was being acquired: release it and read nothing.
+            if !quitting() {
+                let answer = read_launch(
+                    ctx.cm
+                        .product_info(lease, vec![numeric], Vec::new(), true, Some(PICS_TIMEOUT)),
+                    &key,
+                    app_id,
+                );
+                if answer.launch.is_some() {
+                    launch = answer.launch;
+                    from_pics = true;
+                }
             }
+            drop(held);
         }
     }
 
@@ -335,7 +345,8 @@ pub fn resolve_launch_exe(ctx: &BridgeCtx, app_id: &str, offline: bool) -> Optio
         launch.installdir.as_deref(),
         &steamapps,
     )?;
-    if from_pics {
+    // G-95-2: the `.bridge` write is never started once shutdown has begun.
+    if from_pics && !quitting() {
         record_launch(ctx, app_id, &launch);
     }
     let mut path = steamapps.join("common").join(safe.installdir);
@@ -552,6 +563,135 @@ mod tests {
 
     fn target(executable: &str, installdir: &str) -> Value {
         json!({ "launchTarget": { "executable": executable, "installdir": installdir } })
+    }
+
+    /// A CM that counts every PICS read and session acquire it is asked for, and answers all of them as down.
+    #[derive(Default)]
+    struct CountingCm(std::sync::atomic::AtomicUsize);
+
+    impl CountingCm {
+        fn calls(&self) -> usize {
+            self.0.load(std::sync::atomic::Ordering::SeqCst)
+        }
+        fn hit(&self) {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    impl gamelib_steaminstall::ports::InstallCm for CountingCm {
+        fn acquire(&self, _: &str, _: Option<&str>) -> gamelib_steaminstall::ports::Acquired {
+            self.hit();
+            gamelib_steaminstall::ports::Acquired::Refused {
+                refusal: "not-signed-in".to_string(),
+            }
+        }
+        fn acquire_open(&self, _: &str) -> Option<u32> {
+            self.hit();
+            None
+        }
+        fn release(&self, _: u32) {}
+        fn licenses(&self, _: u32) -> Result<Value, String> {
+            self.hit();
+            Err("down".to_string())
+        }
+        fn product_info(
+            &self,
+            _: u32,
+            _: Vec<u32>,
+            _: Vec<u32>,
+            _: bool,
+            _: Option<std::time::Duration>,
+        ) -> Result<Value, String> {
+            self.hit();
+            Err("down".to_string())
+        }
+        fn depot_key(&self, _: u32, _: u32, _: u32) -> Result<Value, String> {
+            self.hit();
+            Err("down".to_string())
+        }
+        fn manifest_request_code(
+            &self,
+            _: u32,
+            _: u32,
+            _: u32,
+            _: String,
+            _: String,
+        ) -> Result<Value, String> {
+            self.hit();
+            Err("down".to_string())
+        }
+        fn content_servers(&self, _: u32, _: Option<u32>) -> Result<Value, String> {
+            self.hit();
+            Err("down".to_string())
+        }
+        fn anon_product_info(
+            &self,
+            _: Vec<u32>,
+            _: Vec<u32>,
+            _: bool,
+            _: Option<std::time::Duration>,
+        ) -> Result<Value, String> {
+            self.hit();
+            Err("down".to_string())
+        }
+        fn ensure_client_ready(&self, _: &str) -> Value {
+            self.hit();
+            json!({ "status": "needs-install", "ready": false })
+        }
+        fn persisted_steam_id64(&self) -> Option<String> {
+            None
+        }
+    }
+
+    /// A store that answers one stored target and counts every write.
+    struct WriteCounting(Value, std::sync::atomic::AtomicUsize);
+
+    impl BridgeStore for WriteCounting {
+        fn bridge_record(&self, _: &str) -> Option<Value> {
+            Some(self.0.clone())
+        }
+        fn replace_bridge_record(&self, _: &str, _: Option<Value>) -> Result<bool, String> {
+            self.1.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(true)
+        }
+    }
+
+    /// G-95-2: once shutdown has begun no PICS read starts and no `.bridge` write starts; the stored target
+    /// still answers.
+    #[test]
+    fn a_cancelled_resolve_makes_no_pics_read_and_no_write() {
+        let home = tempfile::tempdir().unwrap();
+        let cm = Arc::new(CountingCm::default());
+        let store = Arc::new(WriteCounting(
+            target("g.exe", "G"),
+            std::sync::atomic::AtomicUsize::new(0),
+        ));
+        let mut ctx = ctx_with(home.path(), &[]);
+        ctx.store = store.clone();
+        ctx.cm = cm.clone();
+        let _ = ctx.shutdown.drain(std::time::Duration::ZERO);
+        let exe = resolve_launch_exe(&ctx, "70", false).expect("the stored target answers");
+        assert_eq!(
+            exe,
+            default_steamapps(home.path(), "GameLibSteamBridge-70")
+                .join("common")
+                .join("G")
+                .join("g.exe")
+        );
+        assert_eq!(cm.calls(), 0, "no PICS read and no session acquire");
+        assert_eq!(store.1.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
+    /// The same resolve before shutdown reads PICS (the anonymous read, then the open session), so the test
+    /// above proves the skip and not a resolve that never reads.
+    #[test]
+    fn an_uncancelled_resolve_still_reads_pics() {
+        let home = tempfile::tempdir().unwrap();
+        let cm = Arc::new(CountingCm::default());
+        let mut ctx = ctx_with(home.path(), &[("70", target("g.exe", "G"))]);
+        ctx.cm = cm.clone();
+        assert!(resolve_launch_exe(&ctx, "70", false).is_some());
+        assert_eq!(cm.calls(), 2);
     }
 
     fn bottles(home: &Path) -> PathBuf {
