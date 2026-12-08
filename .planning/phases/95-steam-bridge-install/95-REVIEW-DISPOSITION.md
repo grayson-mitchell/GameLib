@@ -3,34 +3,26 @@ phase: 95
 review: 95-REVIEW.md
 titles: json
 findings:
-  - id: CR-01
-    severity: critical
-    disposition: open
-    title: "A partial shim copy makes the next placement overwrite the game's `.gamelib-orig` backup with the broken shim"
-  - id: CR-02
-    severity: critical
-    disposition: open
-    title: "Symlink and containment defence is leaf-only, so a directory symlink inside the bottle redirects writes outside it"
-  - id: WR-01
-    severity: warning
-    disposition: open
-    title: "`steambridge_*` ops skip the Rust shutdown contract and write files with no Registrant"
   - id: WR-02
     severity: warning
     disposition: open
     title: "The bridge backfill's `spawn_blocking` worker outlives the cancelled Refresh and keeps using a released lease"
-  - id: WR-03
-    severity: warning
-    disposition: open
-    title: "`steambridge_resolve_launch_exe` can exceed the generic 60 s rustInvoke ceiling, and the channel is documented as a file read"
   - id: WR-04
     severity: warning
     disposition: open
     title: "`find_runtime_runner_gaps` reads whole executables into memory"
-  - id: WR-05
+  - id: WR-06
     severity: warning
     disposition: open
-    title: "`withhold` restores targets one by one and can leave a mixed state on failure"
+    title: "The backup-keep rule refuses a legitimate smaller Steam update, so the stale original becomes the restore source and the new dll is lost"
+  - id: WR-07
+    severity: warning
+    disposition: open
+    title: "Two TS writers into the bottle still bypass the atomic write, the real-parent check and the placement lock"
+  - id: WR-08
+    severity: warning
+    disposition: open
+    title: "The shared-bottle gate cannot see most Rust production code"
   - id: IN-01
     severity: info
     disposition: open
@@ -43,25 +35,68 @@ findings:
     severity: info
     disposition: open
     title: "Error text returned to TS echoes the raw exe path and bottle name"
-open: 10
-total: 10
-recorded: 2026-12-08T08:19:24.515Z
+  - id: IN-04
+    severity: info
+    disposition: open
+    title: "A quit between two runtime-loaded dlls leaves the batch half placed and reports an error"
+  - id: IN-05
+    severity: info
+    disposition: open
+    title: "Wording and doc comments still describe a shared bridge bottle"
+  - id: IN-06
+    severity: info
+    disposition: open
+    title: "`PlacementLock::acquire` waits with no timeout and does not see a quit"
+  - id: IN-07
+    severity: info
+    disposition: open
+    title: "Generality without instantiation, the `steamlib_bridge_uninstalled` crate op kept for a caller that does not exist"
+  - id: CR-01
+    severity: critical
+    disposition: open
+    title: "A partial shim copy makes the next placement overwrite the game's `.gamelib-orig` backup with the broken shim"
+  - id: CR-02
+    severity: critical
+    disposition: open
+    title: "Symlink and containment defence is leaf-only, so a directory symlink inside the bottle redirects writes outside it"
+  - id: WR-01
+    severity: warning
+    disposition: open
+    title: "`steambridge_*` ops skip the Rust shutdown contract and write files with no Registrant"
+  - id: WR-03
+    severity: warning
+    disposition: open
+    title: "`steambridge_resolve_launch_exe` can exceed the generic 60 s rustInvoke ceiling, and the channel is documented as a file read"
+  - id: WR-05
+    severity: warning
+    disposition: open
+    title: "`withhold` restores targets one by one and can leave a mixed state on failure"
+open: 17
+total: 17
+recorded: 2026-12-08T10:41:08.828Z
 ---
 
 # Phase 95: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-01 | critical | open | - |
-| CR-02 | critical | open | - |
-| WR-01 | warning | open | - |
 | WR-02 | warning | open | - |
-| WR-03 | warning | open | - |
 | WR-04 | warning | open | - |
-| WR-05 | warning | open | - |
+| WR-06 | warning | open | - |
+| WR-07 | warning | open | - |
+| WR-08 | warning | open | - |
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |
 | IN-03 | info | open | - |
+| IN-04 | info | open | - |
+| IN-05 | info | open | - |
+| IN-06 | info | open | - |
+| IN-07 | info | open | - |
+| CR-01 | critical | open | - (not in the current review) |
+| CR-02 | critical | open | - (not in the current review) |
+| WR-01 | warning | open | - (not in the current review) |
+| WR-03 | warning | open | - (not in the current review) |
+| WR-05 | warning | open | - (not in the current review) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
