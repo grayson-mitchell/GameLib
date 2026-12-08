@@ -1018,9 +1018,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'isContainedWithin',
     file: `${STEAM_DIR}/bridge/bridgeScan.ts`,
-    why: "the resolve-and-relative bottle containment check (never a string prefix); the DRM stage and restore, the original restore and the move-install path guard call it, and moveNative.ts, the last of them, is Phase 101's; bridgeConfig.ts defines its own local function of the same name (a word match, not an import)",
+    why: "the resolve-and-relative bottle containment check (never a string prefix); the DRM stage and restore, the original restore, the contained atomic writer (containedWrite.ts, 95 WR-07) and the move-install path guard call it, and moveNative.ts, the last of them, is Phase 101's; bridgeConfig.ts defines its own local function of the same name (a word match, not an import)",
     usedBy: [
       `${STEAM_DIR}/bridge/bridgeConfig.ts`,
+      `${STEAM_DIR}/bridge/containedWrite.ts`,
       `${STEAM_DIR}/bridge/drm/drmRestore.ts`,
       `${STEAM_DIR}/bridge/drm/stageDrmBottle.ts`,
       `${STEAM_DIR}/bridge/originalRestore.ts`,

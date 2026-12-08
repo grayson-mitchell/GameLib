@@ -914,8 +914,9 @@ describe('D-25 census (89-21): no TS state owner is left for a ported module', (
     // anti-vacuity: the reader found the real schedule (26 rows at 89-21; 25 since 90-18 deleted the `steamlibApplyRefresh`
     // row with its one caller). Never lower except by deleting a row with its last caller. 25 -> 21 at 90.1-26
     // (2026-12-04): steamlibResume, steamlibUpdateNeedsPics, steamlibUpdateObserve and steamlibUpdateSetEstimate left with
-    // their last callers (library/resumeBreadcrumbs.ts, updateDetection.ts).
-    expect(facts.length).toBeGreaterThanOrEqual(21)
+    // their last callers (library/resumeBreadcrumbs.ts, updateDetection.ts). 21 -> 20 at 95-20 (2026-12-08):
+    // steamlibBridgeUninstalled left with its last caller (uninstallBridge.ts's retired shared-bottle branch, G-95-3).
+    expect(facts.length).toBeGreaterThanOrEqual(20)
   })
 
   it('the state-owner detector can fail: a module-level Map or Set is caught, a closure one and a type are not', () => {
