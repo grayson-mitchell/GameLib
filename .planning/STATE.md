@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 95.1 (Shared-redistributable runner and per-game bridge bottle removal in Rust) — READY TO PLAN
-Plan: 0 of TBD
+Plan: Not started
 Status: Phase 95 complete (2026-12-09); 95.1 not yet planned
 Last activity: 2026-12-09 — Phase 95 complete: UAT gaps G-95-1..3 closed by 95-16..95-22, re-verified passed
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
