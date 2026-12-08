@@ -993,6 +993,17 @@ const SCHEDULE: readonly ScheduleRow[] = [
     ],
     deletedBy: 96
   },
+  // 95.1-09: the shared-redist op's one shim. Nothing calls it yet; its callers are gameInstallBridge.ts (95.2) and
+  // bridge/bridgeUpdateFollowUps.ts (95.3), and the last is gameBridgeWineLaunch.ts (96, D-06), which moves the launch
+  // into Rust where the pass is an in-process call.
+  {
+    shape: 'shim',
+    name: 'steambridgeRedistInstall',
+    file: `${SESSION_DIR}/bridgeShims.ts`,
+    channel: 'RUST_STEAMBRIDGE_REDIST_INSTALL',
+    why: "runs a game's shared redistributable pass in its own bridge bottle (the settled fast path, the shared depots, the installers); gameInstallBridge.ts (95.2) and bridge/bridgeUpdateFollowUps.ts (95.3) call it, and gameBridgeWineLaunch.ts is its last caller until 96 (D-06)",
+    deletedBy: 96
+  },
   // 95-13 (SC4): shimGenerate.ts and shimPlacement.ts are deleted (Rust's place op replaces them). shimDrmWrapper.ts
   // keeps the two detectors the launch routing still calls, and both go with those callers in 97.
   {

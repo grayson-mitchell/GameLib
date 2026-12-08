@@ -56,6 +56,23 @@ const CASES: ReadonlyArray<{
         gameInstallRoot: '/b/g'
       }
     ]
+  },
+  {
+    name: 'steambridgeRedistInstall',
+    call: (rust) =>
+      shims.steambridgeRedistInstall(rust, {
+        appId: '200510',
+        bottleSettings: { wineCrossoverBottle: 'GameLibSteamBridge-200510' },
+        allowLogon: false
+      }),
+    channel: 'steambridge_redist_install',
+    args: [
+      {
+        appId: '200510',
+        bottleSettings: { wineCrossoverBottle: 'GameLibSteamBridge-200510' },
+        allowLogon: false
+      }
+    ]
   }
 ]
 
