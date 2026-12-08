@@ -2089,6 +2089,7 @@ name = "gamelib-steambridge"
 version = "0.1.0"
 dependencies = [
  "gamelib-core",
+ "gamelib-scan",
  "gamelib-steaminstall",
  "gamelib-steamlib",
  "gamelib-store",

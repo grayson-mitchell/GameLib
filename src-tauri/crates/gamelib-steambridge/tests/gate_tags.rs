@@ -1,0 +1,246 @@
+//! 95-07: every golden family has a manifest, the family list names every family directory, and every case
+//! carries a tag the TypeScript oracle knows. Prints `gate tag <tag>: <n>` per tag, past libtest's capture.
+//!
+//! The per-item floor (how many tagged cases each gate item must have) is deliberately not here: it belongs
+//! to 95.3, whose live gate the tags serve. This test only keeps the tags honest, so a live failure there
+//! can be mapped to a recorded case: a family directory nothing would replay (no `MANIFEST.json`), a family
+//! this file does not name, and a tag outside the shared vocabulary each fail. The vocabulary is read from
+//! the `GATE_TAGS` literal in the oracle's own source (`steamBridgeOracle/harness.ts`), so the two cannot
+//! drift. The 82 D-05 guards prove each check can fail.
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use common::{load_family_in, print_line, GOLDEN_ROOT};
+
+/// The Phase 95 families, as of 95-07. A family added later must be named here too.
+const FAMILIES: [&str; 6] = [
+    "coverage",
+    "launch_exe",
+    "originals",
+    "place",
+    "verdict",
+    "walk",
+];
+
+fn golden_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(GOLDEN_ROOT)
+}
+
+/// Every family directory under `root`, sorted. A directory without a `MANIFEST.json` is an error.
+fn family_dirs(root: &Path) -> Result<Vec<String>, String> {
+    let mut names = Vec::new();
+    for entry in fs::read_dir(root).map_err(|e| format!("cannot list {}: {e}", root.display()))? {
+        let entry = entry.map_err(|e| format!("cannot list {}: {e}", root.display()))?;
+        if !entry.path().is_dir() {
+            continue;
+        }
+        let name = entry
+            .file_name()
+            .into_string()
+            .map_err(|_| "a family directory name is not UTF-8".to_string())?;
+        if !entry.path().join("MANIFEST.json").is_file() {
+            return Err(format!("golden family `{name}` has no MANIFEST.json"));
+        }
+        names.push(name);
+    }
+    names.sort();
+    Ok(names)
+}
+
+/// `Ok` when the directories on disk are exactly the families named; otherwise the ones each side lacks.
+fn check_families(on_disk: &[String], named: &[&str]) -> Result<(), String> {
+    let missing_from_list: Vec<&String> = on_disk
+        .iter()
+        .filter(|dir| !named.contains(&dir.as_str()))
+        .collect();
+    let missing_on_disk: Vec<&&str> = named
+        .iter()
+        .filter(|family| !on_disk.iter().any(|dir| dir == **family))
+        .collect();
+    if missing_from_list.is_empty() && missing_on_disk.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "FAMILIES does not match the golden directories: on disk but not named {missing_from_list:?}, named but not on disk {missing_on_disk:?}"
+        ))
+    }
+}
+
+/// The tags of the `GATE_TAGS` literal in the oracle harness text, in order. An absent or unterminated
+/// literal, or an empty one, is an error: a vocabulary that parsed to nothing would admit nothing and the
+/// check would fail for the wrong reason.
+fn parse_gate_tags(text: &str) -> Result<Vec<String>, String> {
+    let start = text
+        .find("export const GATE_TAGS = [")
+        .ok_or_else(|| "GATE_TAGS is not declared in the harness".to_string())?;
+    let body = &text[start..];
+    let end = body
+        .find("] as const")
+        .ok_or_else(|| "GATE_TAGS does not end with `] as const`".to_string())?;
+    let tags: Vec<String> = body[..end]
+        .split('\'')
+        .skip(1)
+        .step_by(2)
+        .map(str::to_string)
+        .collect();
+    if tags.is_empty() {
+        return Err("GATE_TAGS parsed empty".to_string());
+    }
+    Ok(tags)
+}
+
+/// The `GATE_TAGS` of the TypeScript oracle harness.
+fn vocabulary() -> Vec<String> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../src/backend/testUtils/steamBridgeOracle/harness.ts");
+    let text = fs::read_to_string(&path).expect("the TypeScript oracle harness is readable");
+    parse_gate_tags(&text).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// Per-tag case counts across `families` under `root`. A tag outside `vocabulary` is an error.
+fn count_tags(
+    root: &Path,
+    families: &[String],
+    vocabulary: &[String],
+) -> Result<BTreeMap<String, usize>, String> {
+    let mut counts: BTreeMap<String, usize> = vocabulary.iter().map(|t| (t.clone(), 0)).collect();
+    for family in families {
+        let (cases, _) = load_family_in(root, family)?;
+        for case in &cases {
+            let tag = case.tag();
+            match counts.get_mut(tag) {
+                Some(n) => *n += 1,
+                None => {
+                    return Err(format!(
+                        "golden `{family}/{}`: tag `{tag}` is outside the shared vocabulary",
+                        case.id
+                    ))
+                }
+            }
+        }
+    }
+    Ok(counts)
+}
+
+#[test]
+fn every_family_directory_is_named_has_a_manifest_and_carries_known_tags() {
+    let root = golden_root();
+    let families = family_dirs(&root).unwrap_or_else(|e| panic!("{e}"));
+    check_families(&families, &FAMILIES).unwrap_or_else(|e| panic!("{e}"));
+    let counts = count_tags(&root, &families, &vocabulary()).unwrap_or_else(|e| panic!("{e}"));
+    for (tag, n) in &counts {
+        print_line(&format!("gate tag {tag}: {n}"));
+    }
+    let total: usize = counts.values().sum();
+    assert!(total > 0, "the families hold cases");
+}
+
+#[test]
+fn the_vocabulary_is_the_typescript_oracles_gate_tags() {
+    let tags = vocabulary();
+    assert!(tags.iter().any(|t| t == "none"), "{tags:?}");
+    for tag in [
+        "verified-reinstall",
+        "fresh-install",
+        "verify-clean-repaired",
+        "stop-mid-install",
+        "ceg-dead-end",
+    ] {
+        assert!(tags.iter().any(|t| t == tag), "{tag} is not in {tags:?}");
+    }
+}
+
+// ---- The guards prove each check can fail (82 D-05) ----
+
+fn write_family(root: &Path, family: &str, tags: &[&str]) {
+    let dir = root.join(family);
+    fs::create_dir_all(&dir).expect("family dir");
+    for (i, tag) in tags.iter().enumerate() {
+        let id = format!("{family}--case-{i}");
+        let case = serde_json::json!({
+            "family": family, "case": id, "tag": tag, "platform": "darwin",
+            "seed": { "config": null, "library": null, "stores": {}, "files": {} },
+            "steps": [],
+        });
+        fs::write(dir.join(format!("{id}.json")), case.to_string()).expect("case");
+    }
+    fs::write(
+        dir.join("MANIFEST.json"),
+        serde_json::json!({ "count": tags.len(), "floor": tags.len() }).to_string(),
+    )
+    .expect("manifest");
+}
+
+#[test]
+fn a_family_directory_without_a_manifest_fails() {
+    let root = tempfile::tempdir().expect("temp root");
+    write_family(root.path(), "fam_a", &["none"]);
+    fs::create_dir_all(root.path().join("fam_b")).expect("bare dir");
+    let err = family_dirs(root.path()).expect_err("a bare family directory");
+    assert!(err.contains("`fam_b` has no MANIFEST.json"), "{err}");
+}
+
+#[test]
+fn a_family_list_that_does_not_name_every_directory_fails() {
+    let root = tempfile::tempdir().expect("temp root");
+    write_family(root.path(), "fam_a", &["none"]);
+    write_family(root.path(), "fam_b", &["none"]);
+    let on_disk = family_dirs(root.path()).expect("two families");
+    check_families(&on_disk, &["fam_a", "fam_b"]).expect("exactly the directories");
+    let err = check_families(&on_disk, &["fam_a"]).expect_err("fam_b is not named");
+    assert!(err.contains("on disk but not named [\"fam_b\"]"), "{err}");
+    let err = check_families(&on_disk, &["fam_a", "fam_b", "fam_c"]).expect_err("fam_c is absent");
+    assert!(err.contains("named but not on disk [\"fam_c\"]"), "{err}");
+}
+
+#[test]
+fn a_tag_outside_the_vocabulary_fails() {
+    let root = tempfile::tempdir().expect("temp root");
+    write_family(root.path(), "fam", &["none", "ceg-dead-en"]);
+    let families = family_dirs(root.path()).expect("one family");
+    let err = count_tags(root.path(), &families, &vocabulary()).expect_err("an unknown tag");
+    assert!(err.contains("`ceg-dead-en`"), "{err}");
+}
+
+#[test]
+fn tags_are_counted_per_tag_across_families() {
+    let root = tempfile::tempdir().expect("temp root");
+    write_family(root.path(), "fam_a", &["none", "ceg-dead-end"]);
+    write_family(root.path(), "fam_b", &["ceg-dead-end", "fresh-install"]);
+    let families = family_dirs(root.path()).expect("two families");
+    let counts = count_tags(root.path(), &families, &vocabulary()).expect("known tags");
+    assert_eq!(counts["ceg-dead-end"], 2);
+    assert_eq!(counts["none"], 1);
+    assert_eq!(counts["fresh-install"], 1);
+    assert_eq!(counts["stop-mid-install"], 0);
+}
+
+#[test]
+fn a_vocabulary_that_is_absent_unterminated_or_empty_fails() {
+    assert!(parse_gate_tags("nothing here")
+        .expect_err("absent")
+        .contains("not declared"));
+    assert!(parse_gate_tags("export const GATE_TAGS = ['a', 'b'")
+        .expect_err("unterminated")
+        .contains("does not end"));
+    assert!(parse_gate_tags("export const GATE_TAGS = [\n] as const")
+        .expect_err("empty")
+        .contains("parsed empty"));
+    assert_eq!(
+        parse_gate_tags("export const GATE_TAGS = [\n  'a',\n  'none'\n] as const")
+            .expect("two tags"),
+        vec!["a".to_string(), "none".to_string()]
+    );
+}
+
+#[test]
+fn an_empty_root_has_no_families_and_a_family_list_that_names_some_fails() {
+    let root = tempfile::tempdir().expect("temp root");
+    let families = family_dirs(root.path()).expect("no families");
+    assert!(families.is_empty());
+    assert!(check_families(&families, &FAMILIES).is_err());
+}

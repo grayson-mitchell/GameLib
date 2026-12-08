@@ -147,6 +147,8 @@ mod tests {
                 built_shim86: home.join("steam_api.dll"),
                 built_shim64: home.join("steam_api64.dll"),
             },
+            scans: Arc::new(crate::prod::InProcessScans),
+            cm: Arc::new(gamelib_steaminstall::prod::ServicesInstallCm),
         }
     }
 

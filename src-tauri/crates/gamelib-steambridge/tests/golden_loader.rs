@@ -9,7 +9,8 @@ use std::fs;
 use std::path::Path;
 
 use common::{
-    load_family, load_family_in, validate_case, Case, FakeHome, Scripted, Step, BASE_MS, HOME_TOKEN,
+    build_ctx, load_family, load_family_in, validate_case, Case, FakeHome, Scripted, Step, BASE_MS,
+    HOME_TOKEN,
 };
 use gamelib_steambridge::ports::BridgeStore;
 use gamelib_steaminstall::ports::InstallCm;
@@ -298,6 +299,68 @@ fn a_home_path_round_trips_through_the_seed_the_args_and_the_reply() {
         json!({ "dir": "<HOME>/Steam/steamapps/common/TF2" })
     );
     scripted.finish().expect("the round trip is exact");
+}
+
+#[test]
+fn the_scan_ports_and_the_cm_share_one_ordered_queue_of_recorded_calls() {
+    let case = case_of(case_value(
+        "scans",
+        one_step(json!([
+            { "channel": "scan_steam_drm",
+              "args": [{ "exePath": "<HOME>/g/Game.exe" }],
+              "reply": { "parsed": true, "cegMarkers": [], "hasBindSection": false, "readError": null } },
+            { "channel": "scan_contained_real",
+              "args": [{ "path": "<HOME>/g/Game.exe", "rootDir": "<HOME>/g" }],
+              "reply": { "real": "<HOME>/g/Game.exe", "reason": null } },
+            { "channel": "scan_steamstub_section",
+              "args": [{ "exePath": "<HOME>/g/Game.exe" }], "reply": { "drmWrapper": "none", "readError": null } },
+            { "channel": "scan_steam_api_imports",
+              "args": [{ "exePath": "<HOME>/g/Game.exe", "appId": "1000000" }],
+              "reply": { "status": "ok", "arch": "x64", "dll": "steam_api64.dll", "symbols": [] } },
+            { "channel": "scan_pe_imported_dlls",
+              "args": [{ "exePath": "<HOME>/g/Game.exe" }], "reply": { "names": [] } },
+            { "channel": "steamcm_anon_product_info",
+              "args": [{ "apps": [1000000], "packages": [], "inclTokens": true }],
+              "reply": { "ok": true, "result": {} } },
+        ])),
+    ));
+    let home = FakeHome::for_case(&case);
+    let scripted = Scripted::new(&case, &home);
+    let ctx = build_ctx(&scripted, &home);
+    scripted.begin(&first_step(&case));
+    let exe = home.path().join("g").join("Game.exe");
+    let root = home.path().join("g");
+    assert_eq!(
+        ctx.scans.steam_drm(&exe).expect("drm")["parsed"],
+        json!(true)
+    );
+    let real = ctx.scans.contained_real(&exe, &root).expect("contained");
+    assert_eq!(
+        home.normalise(&real),
+        json!({ "real": "<HOME>/g/Game.exe", "reason": null })
+    );
+    assert!(ctx.scans.steamstub_section(&exe).is_ok());
+    assert!(ctx.scans.steam_api_imports(&exe, "1000000").is_ok());
+    assert!(ctx.scans.pe_imported_dlls(&exe).is_ok());
+    assert!(ctx
+        .cm
+        .anon_product_info(vec![1_000_000], vec![], true, None)
+        .is_ok());
+    scripted.finish().expect("in the recorded order");
+
+    // The same calls out of order are a mismatch naming the channel the Rust made.
+    scripted.begin(&first_step(&case));
+    assert_eq!(
+        ctx.scans.steamstub_section(&exe),
+        Err("scripted:scan_steamstub_section:mismatch".to_string())
+    );
+    let problems = scripted.finish().expect_err("out of order fails");
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.starts_with("scan_steamstub_section:")),
+        "{problems:?}"
+    );
 }
 
 #[test]

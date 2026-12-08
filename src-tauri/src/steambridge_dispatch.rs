@@ -16,7 +16,8 @@
 
 use super::*;
 use gamelib_steambridge::ports::{BridgeCtx, BridgePaths};
-use gamelib_steambridge::prod::OwnerBridgeStore;
+use gamelib_steambridge::prod::{InProcessScans, OwnerBridgeStore};
+use gamelib_steaminstall::prod::ServicesInstallCm;
 use std::path::{Path, PathBuf};
 
 /// The `arch` directory the built shims sit under: the TS `process.arch`.
@@ -51,6 +52,10 @@ fn bridge_ctx(home: &Path, built_shim86: PathBuf, built_shim64: PathBuf) -> Brid
             built_shim86,
             built_shim64,
         },
+        // 95-07: the PE scans run in process (D-17), and the CM is the install crate's services port: both are
+        // plain handles, nothing is opened or read until an op uses them, and no op opens a new logon.
+        scans: Arc::new(InProcessScans),
+        cm: Arc::new(ServicesInstallCm),
     }
 }
 
@@ -137,6 +142,8 @@ mod tests {
                 built_shim86: home.join("steam_api.dll"),
                 built_shim64: home.join("steam_api64.dll"),
             },
+            scans: Arc::new(InProcessScans),
+            cm: Arc::new(ServicesInstallCm),
         }
     }
 
@@ -251,5 +258,21 @@ mod tests {
         assert_eq!(ctx.paths.user_home, PathBuf::from("/home/u"));
         assert!(ctx.paths.built_shim86.ends_with("steam_api.dll"));
         assert!(ctx.paths.built_shim64.ends_with("steam_api64.dll"));
+    }
+
+    #[test]
+    fn the_production_context_scans_in_process_and_opens_nothing_at_build() {
+        // Building the context reads nothing: the home here does not exist, and the scans answer from
+        // `gamelib-scan` in this process (a missing exe is a read error inside the answer, not a hop).
+        let ctx = bridge_ctx(
+            Path::new("/gamelib-steambridge-test-home"),
+            PathBuf::from("/app/bin/arm64/darwin/steam_api.dll"),
+            PathBuf::from("/app/bin/arm64/darwin/steam_api64.dll"),
+        );
+        let answer = ctx
+            .scans
+            .steamstub_section(Path::new("/gamelib-steambridge-test-home/none.exe"))
+            .expect("the scan answers in process");
+        assert!(answer.get("drmWrapper").is_some(), "{answer}");
     }
 }

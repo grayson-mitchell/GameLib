@@ -38,7 +38,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use gamelib_steambridge::ports::BridgeStore;
+use gamelib_steambridge::ports::{BridgeCtx, BridgePaths, BridgeStore, PeScans};
 use gamelib_steaminstall::ports::{Acquired, InstallCm};
 use serde_json::{json, Map, Value};
 
@@ -501,8 +501,8 @@ struct StepState {
 }
 
 /// Every port the bridge crate fills against, answered from a recording. One queue of the current step's
-/// `rust` entries is shared by every port that maps to a channel ([`InstallCm`] here, and the scans from
-/// 95-07's task 3), so the order across ports is checked too. [`BridgeStore`] is an in-memory
+/// `rust` entries is shared by every port that maps to a channel ([`InstallCm`] and [`PeScans`]), so the
+/// order across ports is checked too. [`BridgeStore`] is an in-memory
 /// `steam_metadata` document seeded from `seed.stores.steam_metadata`: it makes no recorded call, and the
 /// family reads it back to compare a write.
 pub struct Scripted {
@@ -671,6 +671,58 @@ impl BridgeStore for Scripted {
             }
         }
         Ok(true)
+    }
+}
+
+/// A [`BridgeCtx`] over `scripted` for `home`: every port the scripted one. The built shims are named
+/// under the fake profile (`<HOME>/built/`); a family that places a shim writes or reads them there.
+pub fn build_ctx(scripted: &Arc<Scripted>, home: &FakeHome) -> BridgeCtx {
+    BridgeCtx {
+        store: scripted.clone(),
+        paths: BridgePaths {
+            user_home: home.path().to_path_buf(),
+            built_shim86: home.path().join("built").join("steam_api.dll"),
+            built_shim64: home.path().join("built").join("steam_api64.dll"),
+        },
+        scans: scripted.clone(),
+        cm: scripted.clone(),
+    }
+}
+
+impl PeScans for Scripted {
+    fn steam_api_imports(&self, exe: &Path, app_id: &str) -> Result<Value, String> {
+        self.take(
+            "scan_steam_api_imports",
+            vec![json!({ "exePath": exe.to_string_lossy(), "appId": app_id })],
+        )
+    }
+
+    fn pe_imported_dlls(&self, exe: &Path) -> Result<Value, String> {
+        self.take(
+            "scan_pe_imported_dlls",
+            vec![json!({ "exePath": exe.to_string_lossy() })],
+        )
+    }
+
+    fn contained_real(&self, path: &Path, root: &Path) -> Result<Value, String> {
+        self.take(
+            "scan_contained_real",
+            vec![json!({ "path": path.to_string_lossy(), "rootDir": root.to_string_lossy() })],
+        )
+    }
+
+    fn steam_drm(&self, exe: &Path) -> Result<Value, String> {
+        self.take(
+            "scan_steam_drm",
+            vec![json!({ "exePath": exe.to_string_lossy() })],
+        )
+    }
+
+    fn steamstub_section(&self, exe: &Path) -> Result<Value, String> {
+        self.take(
+            "scan_steamstub_section",
+            vec![json!({ "exePath": exe.to_string_lossy() })],
+        )
     }
 }
 

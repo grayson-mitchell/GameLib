@@ -5,12 +5,17 @@
 //! `steam_metadata` entry, never the whole entry (Pitfall 5). The user home and the built shims are
 //! plain facts the shell fills ([`BridgePaths`]); nothing here reads the environment.
 //!
+//! 95-07 adds the two ports the walk, launch-exe and place ports reach through: [`PeScans`] (the five PE
+//! scans the bridge uses, answered in process by `gamelib-scan`, D-17) and the install crate's
+//! `InstallCm` (anonymous and open-session PICS reads, never a new logon).
+//!
 //! Secret hygiene (T-28-04): no trait here derives `Debug`, and no argument or reply is ever formatted
 //! into a log line or an error.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use gamelib_steaminstall::ports::InstallCm;
 use serde_json::Value;
 
 /// The persisted `.bridge` record of one title (the scan verdict), read and written through the
@@ -21,6 +26,21 @@ pub trait BridgeStore: Send + Sync + 'static {
     /// Replaces the `.bridge` member of an existing `steam_metadata` entry, or drops it on `None`.
     /// `Ok(false)` when the app has no entry (nothing is written).
     fn replace_bridge_record(&self, app_id: &str, record: Option<Value>) -> Result<bool, String>;
+}
+
+/// The PE scans the bridge uses, each answering the same JSON the `scan_*` channel of `gamelib-scan`
+/// answers. An `Err` is the scan's own refusal word (`scan_steam_drm:bad-args`, `<op>:panic`), never a path.
+pub trait PeScans: Send + Sync + 'static {
+    /// `scan_steam_api_imports`: the Steam API dll a game's closure imports, and the symbols it needs.
+    fn steam_api_imports(&self, exe: &Path, app_id: &str) -> Result<Value, String>;
+    /// `scan_pe_imported_dlls`: the dll names a PE imports.
+    fn pe_imported_dlls(&self, exe: &Path) -> Result<Value, String>;
+    /// `scan_contained_real`: `path` resolved through links, and whether it stays inside `root`.
+    fn contained_real(&self, path: &Path, root: &Path) -> Result<Value, String>;
+    /// `scan_steam_drm`: the CEG markers and bind section of a PE.
+    fn steam_drm(&self, exe: &Path) -> Result<Value, String>;
+    /// `scan_steamstub_section`: the SteamStub wrapper of a PE.
+    fn steamstub_section(&self, exe: &Path) -> Result<Value, String>;
 }
 
 /// The host paths the bridge ops read. Filled by the shell at boot with no I/O.
@@ -40,4 +60,10 @@ pub struct BridgePaths {
 pub struct BridgeCtx {
     pub store: Arc<dyn BridgeStore>,
     pub paths: BridgePaths,
+    /// The PE scans (production: [`crate::prod::InProcessScans`], no rustInvoke hop).
+    pub scans: Arc<dyn PeScans>,
+    /// The CM client, as the install crate uses it. Only anonymous PICS reads and an already-open session
+    /// (`acquire_open`) are used: no op in this crate starts a new logon, so Mac Steam's Friends session is
+    /// never signed out.
+    pub cm: Arc<dyn InstallCm>,
 }

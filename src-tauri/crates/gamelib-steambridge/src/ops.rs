@@ -121,6 +121,8 @@ mod tests {
                 built_shim86: PathBuf::from("steam_api.dll"),
                 built_shim64: PathBuf::from("steam_api64.dll"),
             },
+            scans: Arc::new(crate::prod::InProcessScans),
+            cm: Arc::new(gamelib_steaminstall::prod::ServicesInstallCm),
         }
     }
 
