@@ -1,8 +1,8 @@
 ---
 phase: 95-steam-bridge-install
-verified: 2026-12-08T12:00:00Z
-status: human_needed
-score: 4/4 must-haves verified
+verified: 2026-12-09T00:00:00Z
+status: passed
+score: 7/7 must-haves verified
 covered_files:
   - .planning/phases/95-steam-bridge-install/95-01-PLAN.md
   - .planning/phases/95-steam-bridge-install/95-01-SUMMARY.md
@@ -34,6 +34,20 @@ covered_files:
   - .planning/phases/95-steam-bridge-install/95-14-SUMMARY.md
   - .planning/phases/95-steam-bridge-install/95-15-PLAN.md
   - .planning/phases/95-steam-bridge-install/95-15-SUMMARY.md
+  - .planning/phases/95-steam-bridge-install/95-16-PLAN.md
+  - .planning/phases/95-steam-bridge-install/95-16-SUMMARY.md
+  - .planning/phases/95-steam-bridge-install/95-17-PLAN.md
+  - .planning/phases/95-steam-bridge-install/95-17-SUMMARY.md
+  - .planning/phases/95-steam-bridge-install/95-18-PLAN.md
+  - .planning/phases/95-steam-bridge-install/95-18-SUMMARY.md
+  - .planning/phases/95-steam-bridge-install/95-19-PLAN.md
+  - .planning/phases/95-steam-bridge-install/95-19-SUMMARY.md
+  - .planning/phases/95-steam-bridge-install/95-20-PLAN.md
+  - .planning/phases/95-steam-bridge-install/95-20-SUMMARY.md
+  - .planning/phases/95-steam-bridge-install/95-21-PLAN.md
+  - .planning/phases/95-steam-bridge-install/95-21-SUMMARY.md
+  - .planning/phases/95-steam-bridge-install/95-22-PLAN.md
+  - .planning/phases/95-steam-bridge-install/95-22-SUMMARY.md
   - meta/bridgeCensus.ts
   - src-tauri/crates/gamelib-steambridge-cli/src/main.rs
   - src-tauri/crates/gamelib-steambridge/src/coverage.rs
@@ -41,77 +55,108 @@ covered_files:
   - src-tauri/crates/gamelib-steambridge/src/ops.rs
   - src-tauri/crates/gamelib-steambridge/src/originals.rs
   - src-tauri/crates/gamelib-steambridge/src/place.rs
+  - src-tauri/crates/gamelib-steambridge/src/ports.rs
   - src-tauri/crates/gamelib-steambridge/src/walk.rs
+  - src-tauri/crates/gamelib-steaminstall/src/bridge_facts.rs
+  - src-tauri/crates/gamelib-steamsvc/src/refresh.rs
+  - src-tauri/src/rust_dispatch.rs
   - src-tauri/src/steambridge_dispatch.rs
+  - src-tauri/src/steamlib_dispatch.rs
+  - src-tauri/src/steamsvc_dispatch.rs
+  - src/backend/__tests__/sharedBridgeBottleRetired.test.ts
   - src/backend/__tests__/steamBridgeInstallPortComplete.test.ts
+  - src/backend/sidecar/sidecarRpc.ts
+  - src/backend/storeManagers/steam/bridge/containedWrite.ts
+  - src/backend/storeManagers/steam/bridgeBottle.ts
+  - src/backend/storeManagers/steam/bridgeBottleLifecycle.ts
   - src/backend/storeManagers/steam/session/bridgeShims.ts
-covered_digest: "v4:sha256:d446049e17a03ca71b648c6bdd182f387d43f1d393d368e8c45e65ff01aaded7"
+  - src/backend/storeManagers/steam/uninstallBridge.ts
+  - src/common/types/sidecarTransport.ts
+covered_digest: "v4:sha256:1e544ad14463768f302036b12937beb575797532e04d07066861bcce1d563f97"
 behavior_unverified: 0
 overrides_applied: 0
-human_verification:
-  - test: "Decide the disposition of review findings CR-01 and CR-02 (both open) before 95.1 starts: fix in the port now, or accept as behavior inherited from the TS and schedule them."
-    expected: "Either the shim copy and the original backup/restore are atomic and the write path resolves the exe's parent directory (not only the leaf) inside the bottle, or each finding is recorded 'skipped: accepted' with a scheduled phase."
-    why_human: "Both are real in the code (place.rs:1063/1341 and originals.rs:156/195 use a plain fs::copy; every containment check is lexical and symlink checks look at the leaf only). The deleted TS had the same shape (copyFileSync, lexical isContainedWithin), so they are not regressions and do not fail a Phase 95 truth. They do leave the plan's T-95-27 'mitigate' row only partly mitigated, and the project's own memory says parity quirks should be fixed as you go. Whether to fix now is a scope decision."
-  - test: "Decide WR-01 and WR-03 (shutdown Registrant on steambridge_* ops; resolve_launch_exe / place_shim missing from LONG_RUST_CHANNELS)."
-    expected: "Each op holds a gamelib_core::shutdown::global() Registrant; RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE and RUST_STEAMBRIDGE_PLACE_SHIM are in LONG_RUST_CHANNELS."
-    why_human: "Both confirmed in code: steambridge_dispatch.rs run_op holds no Registrant (steamlaunch_dispatch.rs does), and sidecarRpc.ts LONG_RUST_CHANNELS has no steambridge entry, so the generic 60 s ceiling applies to an op that can make two 25 s PICS reads. WR-03 is a user-visible Play-failure risk on a degraded network that the TS path did not have. Small, mechanical fixes, but a decision on timing."
-  - test: "Judgment-tier prohibitions (8, all 'unresolved, descriptor-less' in every plan): review the 'unverified-prohibition' flags below."
-    expected: "No Rust-to-TS channel (D-03); only the .bridge sub-record is written (Pitfall 5); no compat alias; no bare spawn or hand-rolled kill in the crate; In-Game never counts as bridge-verified; no known-bad reroute to bottled Steam; no back-compat for retired keys; no test touches the real profile."
-    why_human: "Plans carry these as spec-less fallback prohibitions with no enforcement descriptor. My LLM-judge read (non-authoritative): D-03 holds (no channel from the crate to the sidecar); Pitfall 5 holds (ports.rs/prod.rs write only the .bridge member via a sub-key setter; verdict.rs says so); no Command::new/remove_dir_all in the crate source (also enforced by the CRATE_FORBIDDEN walk in steamBridgeInstallPortComplete.test.ts); the oracle recorder runs on createFakeHomeProfile. The In-Game, known-bad and back-compat prohibitions are not exercised by anything in Phase 95's slice (verdict/route parity only). Flagged for human review, not silently passed."
+re_verification:
+  previous_status: human_needed
+  previous_score: 4/4
+  gaps_closed:
+    - "G-95-1: shim copy and original backup/restore atomic; write path resolves the exe's parent directory inside the bottle (CR-01, CR-02, WR-05) - 95-16"
+    - "G-95-2: every steambridge op holds a shutdown Registrant; both channels on LONG_RUST_CHANNELS (WR-01, WR-03) - 95-18"
+    - "G-95-3: the retired shared GameLibSteamBridge bottle is dropped in Rust, TS, consumers, census and docs, with a cross-language gate - 95-17, 95-19, 95-20, 95-21, 95-22"
+  gaps_remaining: []
+  regressions: []
 ---
 
 # Phase 95: Steam bridge install Verification Report
 
 **Phase Goal:** The bridge crate exists and shim placement and launch-exe resolution run in Rust (first of four sub-phases; installing a game through the Steam bridge runs in Rust by the end of 95.3).
-**Verified:** 2026-12-08
-**Status:** human_needed
-**Re-verification:** No, initial verification
+**Verified:** 2026-12-09
+**Status:** passed (with warnings: see Anti-Patterns and Gaps Summary)
+**Re-verification:** Yes, after gap closure (plans 95-16 to 95-22)
 
 ## Goal Achievement
 
-The Phase 95 slice of STM-03 is delivered. The crate pair exists and is wired end to end, the golden families replay green against the TS-recorded answers, the census runs on the new CLI, and the TS modules are gone. Nothing fails a must-have. Status is `human_needed` rather than `passed` because two critical review findings and three warnings are open, and all ten review rows are `open` in 95-REVIEW-DISPOSITION.md. The decision on whether they are fixed now is a human call (see the frontmatter).
+All four roadmap success criteria from round 1 still hold, and the three UAT gaps (G-95-1, G-95-2, G-95-3) are closed in the code, each with executed tests rather than summary claims. Nothing fails a must-have. The round-1 `human_needed` items were the three UAT decisions; the user answered "fix now" to all three and 95-16..95-22 implemented them. Nothing genuinely still needs a human, so none is re-listed.
 
-### Observable Truths (ROADMAP success criteria)
+### Observable Truths
 
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
-| 1 | `gamelib-steambridge` and `-cli` exist, are workspace members and in three-OS CI, and one op runs end to end from a TS shim through the shell dispatch | VERIFIED | `src-tauri/Cargo.toml:539-540` members; `rust-test.yml:143` multi-crate `cargo test` includes both; crate is 8.6k lines across 12 source files (not a stub). Chain: `session/bridgeShims.ts` (`steambridgePlaceShim`, `steambridgeResolveLaunchExe`, one `requestRustInvoke` each) to `rust_dispatch.rs:215-216` to `steambridge_dispatch.rs` `run_op` to `gamelib_steambridge::ops::dispatch` (OPS lists both ops); `install_steambridge` called at `main.rs:2035`. `cargo test --bin gamelib-shell steambridge`: 11 passed. Three-OS execution itself cannot be observed from here; the workflow wiring is verified, the CI run is not. |
-| 2 | Import scan and shim placement run in Rust and produce the same placed layout as the TS goldens (place, originals, coverage, walk, verdict, launch_exe) | VERIFIED | Six golden families on disk with MANIFEST floors equal to counts: coverage 25, launch_exe 59, originals 36, place 83, verdict 27, walk 36. `golden_place.rs` replays each step through `place::place_shim` and holds four things to the recording (answer, game-folder tree manifest with sha1 for shim/orig files, files created/removed, scan-call multiset); an unknown op fails the replay, and the test carries its own floor (`PLACE_FLOOR = 83`). `cargo test -p gamelib-steambridge -p gamelib-steambridge-cli -p gamelib-scan`: every suite ok (103 + 66 + 18 + family suites), 0 failed. Behavior-dependent (state transitions in place/restore/withhold) and exercised by those replayed tests, so not presence-only. |
-| 3 | `pnpm bridge-census` runs on the new CLI | VERIFIED | Ran it: builds `gamelib-steambridge-cli`, exits with the full table and summary ("37 of 38 routed to the bridge; 19 of 38 symbols covered by the shim"). `meta/bridgeCensus.ts` states it spawns no objdump. `package.json:95` chains `steambridge-cli:build`. Jest `bridgeCensus` and `gamelibSteambridgeCli` suites pass. |
-| 4 | TS shim-generation, placement and import-scan modules are deleted; files 96/97 still import shrink to thin `rustInvoke` shims with `deletedBy` 96/97 | VERIFIED | Absent on disk: `shimGenerate.ts`, `shimPlacement.ts`, `shimCoverage.ts`, `shimExports.generated.ts`, `importParse.ts`, `interfaceVersions.ts`, `managedImports.ts`. Shrunk: `bridgeScan.ts` 209 lines, `shimOriginals.ts` 77, `importScan.ts` 77, `launchTarget.ts` 91 (working-dir read only), `shimDrmWrapper.ts` 89. No remaining import of a deleted module. Callers (`gameInstallBridge.ts:542,566`, `bridgeUpdateFollowUps.ts:89,106`, `directLaunchBridge.ts:131`) go through the two shims. `steamBridgeInstallPortComplete.test.ts` (DELETED/FORBIDDEN/KEPT lists, scan floor, crate source rules) and the four schedule tests pass. |
+| 1 | ROADMAP SC1: `gamelib-steambridge` and `-cli` exist, are workspace members, wired end to end through the shell dispatch | VERIFIED (regression check) | `cargo test --bin gamelib-shell steambridge`: 12 passed (11 in round 1; the new one pins `shutdown: global().clone()` in `steambridge_dispatch.rs:136`). Crate is 8,958 source lines across 13 files. |
+| 2 | ROADMAP SC2: import scan and shim placement run in Rust and match the TS goldens | VERIFIED (regression check) | Golden families on disk equal their MANIFEST floors: coverage 25, launch_exe 59, originals 36, place 83, verdict 27, walk 36. `cargo test -p gamelib-steambridge -p gamelib-steaminstall -p gamelib-steamsvc`: 62 suites `ok`, 0 failures. One documented originals delta (`originals/deltas.json`, WR-06-narrowed) is the only golden that moved in the crate. |
+| 3 | ROADMAP SC3: `pnpm bridge-census` runs on the new CLI | VERIFIED (regression check) | Ran it: prints the table and summary ("x86 titles needing modern SteamInternal_* ... : 3", "Scan warnings: 1"). `bridgeCensus` jest suite passes. |
+| 4 | ROADMAP SC4: TS shim-generation, placement and import-scan modules deleted; files 96/97 still import are thin shims | VERIFIED (regression check) | `find src -name` for `shimGenerate`, `shimPlacement`, `shimCoverage`, `shimExports.generated`, `importParse`, `interfaceVersions`, `managedImports`: none exist. `steamBridgeInstallPortComplete.test.ts` passes (it holds the DELETED/FORBIDDEN/KEPT lists and the crate source rules). |
+| 5 | G-95-1: every file the crate writes goes through one atomic write; a backup is not clobbered by a smaller-or-truncated target; writes cannot land outside the bottle through a directory symlink; one placement per bottle at a time; withhold probes every target before restoring any | VERIFIED | `originals.rs:174 write_file_atomically` (exclusive same-dir temp, `io::copy`, `sync_all`, `rename`, temp removed on error; stale temp symlink removed, never written through). `fs::copy` no longer appears in the crate `src` (only a doc comment saying so). `parent_is_within_bottle` (`originals.rs:158`) calls `gamelib_scan::contain::contained_real` in process; it is used before every write in `place.rs` (lines 557, 1180, 1320) and inside `backup_original_before_overwrite`/restore themselves (line 316 and restore). `write_file_atomically` is the write at `place.rs:1195` and `place.rs:1489`. Leaf-symlink refusal moved into backup and restore (`BackupRefusal::TargetIsSymlink`, `originals.rs:283`). `PlacementLock` held from `place.rs:759` for the whole of `place_shim`. `withhold` is two-pass (probe all at 557-558, restore at 569). Behavior-dependent, and exercised by named passing tests: `a_truncated_shim_target_never_replaces_the_backup`, `a_directory_symlink_exe_parent_outside_the_bottle_is_refused`, `a_runtime_loaded_dll_under_a_directory_symlink_out_of_the_bottle_is_refused`, `two_placements_of_one_title_never_interleave`, `a_withhold_that_cannot_restore_every_target_restores_none`, `a_withhold_with_a_symlinked_second_target_restores_none`, `write_file_atomically_leaves_the_target_untouched_on_a_failed_copy`, `a_directory_link_out_of_the_bottle_is_refused_by_backup_and_restore` (all present in `--list` and in a 0-failure run). |
+| 6 | G-95-2: each steambridge op holds a `gamelib_core::shutdown::global()` Registrant for its duration; ops after shutdown refuse; writes and new PICS reads do not start once shutdown begins; both channels are on `LONG_RUST_CHANNELS` | VERIFIED | `ops.rs:74-78`: refuses with `steambridge:shutting-down` when the token is cancelled, then `ctx.shutdown.register("steambridge")` held across `route`. `steambridge_dispatch.rs:61` fills `BridgeCtx.shutdown` with `global().clone()`. `place.rs` `quitting(ctx)` checked after the placement lock and before each write batch (lines 564, 761, 1161, 1478); `launch_exe.rs:280,437` skips unstarted PICS reads and the `.bridge` write. `sidecarRpc.ts:435-436` lists `RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE` and `RUST_STEAMBRIDGE_PLACE_SHIM` in `LONG_RUST_CHANNELS`; `sidecarTransport.ts:1067` now documents resolve_launch_exe as PICS reads with a long ceiling (the "Bounded (a file-system read)" text is gone). Pinned by `dialogOptionForwarding.test.ts:369-394` (passes). Tests: `an_op_after_shutdown_began_is_refused`, `a_placement_that_starts_after_the_quit_writes_nothing`, `a_cancelled_resolve_makes_no_pics_read_and_no_write`. No reverse channel added (D-03). |
+| 7 | G-95-3: nothing looks up the retired shared `GameLibSteamBridge` bottle; resolution is per-game only in Rust and TS; consumers, census and docs follow; a gate keeps it from returning | VERIFIED | Rust: `bridge_facts.rs` `find_bridge_install_bottle` returns only the per-game bottle (`holds_manifest` on `bridge_bottle_name_for`), with `the_shared_bottle_is_never_an_install_bottle`; `launch_exe.rs:779-789` asserts a shared-bottle-only manifest resolves no shared path. install_location goldens re-expected, not dropped: 43 files, floor held, both deltas recorded in `install_location/deltas.json`. TS: `bridgeBottle.ts` `findBridgeInstallBottle` per-game only; `listReadyBridgeBottleNames` matches `perGameBridgeBottlePattern()` only; `getBridgeBottleSettings` resolves via `bridgeBottleNameFor` (no fallback); `resolveBridgeBottleName` has zero mentions outside the gate test. `uninstallBridge.ts` removes only the per-game bottle. `DEFAULT_BRIDGE_BOTTLE_NAME` production uses are the two definitions, the per-game prefix, and the `crossoverBottlesRoot` dirname idiom (`bridgeBottle.ts:445`). A grep for the bare literal `GameLibSteamBridge` in production source finds only the two definitions and the prefix constant in the test-utils fixture. The gate `sharedBridgeBottleRetired.test.ts` (R1/R2/R3, planted cases, scan floor 1800 files, Rust line floor 180000, WR-08 `#[cfg(test)]` item-only cut) passes. `steamlib_bridge_uninstalled` channel retired from TS constants, zod schema, generated contract and shell arm; the crate op stays for 95.3 (`RETIRED_OPS` pins it; `steamLibChannelParity`, `tauriShellSource`, `rustInvokeSchemas` pass). |
 
-**Score:** 4/4 truths verified, 0 present but behavior-unverified.
+**Score:** 7/7 truths verified (4 roadmap success criteria + 3 UAT gap truths), 0 present but behavior-unverified.
 
-PLAN-level truths spot-checked beyond the roadmap contract: A1 (`gamelib-steamlaunch` depends on `gamelib-steambridge`; `route.rs` keeps no copy of the verdict types; golden_route still green via the crate test run), the dual-writer verdict cases (verdict family, 27 recorded), the `.bridge`-only write (Pitfall 5, `prod.rs`/`verdict.rs`), and the crate source rules (no bare spawn, kill or `remove_dir_all`: grep of the crate source finds none, and the gate test enforces it).
+### Deferred Items
+
+None. The remaining slices of STM-03 (shared redistributables 95.1, the install op 95.2, update/verify/uninstall plus the live gate 95.3) are later phases in the ROADMAP, not gaps in 95.
 
 ### Required Artifacts
 
 | Artifact | Status | Details |
 |----------|--------|---------|
-| `gamelib-steambridge/src/{ops,place,launch_exe,walk,originals,coverage,verdict,drm_stamp,shim_tables,ports,prod}.rs` | VERIFIED | Substantive and wired; shim_tables.rs is generated (`meta/gen_vtables.ts`) |
-| `gamelib-steambridge-cli/src/main.rs` | VERIFIED | 488 lines, used by the census |
-| `src-tauri/src/steambridge_dispatch.rs` | VERIFIED | Two `rpc_*` fns plus `install_steambridge`, wired in `main.rs` and `rust_dispatch.rs` |
-| `session/bridgeShims.ts`, `bridgeReplies.ts` | VERIFIED | One-call shims plus fail-closed narrowers |
-| `gamelib-scan` interface-version and managed readers | VERIFIED | Replayed by `tests/readers.rs` (passes) |
-| `steamBridgeOracle` recorder, redaction gate | VERIFIED | Jest `steamBridgeFixtureRedaction` and harness suites pass |
+| `gamelib-steambridge/src/originals.rs` | VERIFIED | `write_file_atomically`, `parent_is_within_bottle`, `is_plausible_pe_file`, `BackupRefusal::TargetIsSymlink`; 804 lines, wired from `place.rs` |
+| `gamelib-steambridge/src/place.rs` | VERIFIED | `PlacementLock`, `quitting`, probe-all `withhold`, atomic writes; 2,184 lines |
+| `gamelib-steambridge/src/ops.rs`, `ports.rs` | VERIFIED | Registrant and `BridgeCtx.shutdown` (`ports.rs` field present, filled by the shell) |
+| `gamelib-steambridge/tests/fixtures/golden/originals/deltas.json` | VERIFIED | One documented delta, derived by the replay |
+| `gamelib-steaminstall/src/bridge_facts.rs` | VERIFIED | Per-game-only choke point |
+| `src/backend/storeManagers/steam/bridgeBottle.ts` | VERIFIED | `crossoverBottlesRoot`, per-game resolvers; `resolveBridgeBottleName` deleted |
+| `src/backend/storeManagers/steam/bridge/containedWrite.ts` | VERIFIED (see warning) | WR-07 helper; used by `originalRestore.ts` and `bridgeConfig.ts` |
+| `src/backend/__tests__/sharedBridgeBottleRetired.test.ts` | VERIFIED | Passes, with planted-failure and anti-vacuity proofs |
+| `src/backend/sidecar/sidecarRpc.ts` | VERIFIED | Both channels on the long ceiling |
+
+### Key Link Verification
+
+| From | To | Via | Status |
+|------|----|-----|--------|
+| `place.rs` | `originals.rs` | `write_file_atomically`, `parent_is_within_bottle` on every write | WIRED |
+| `originals.rs` | `gamelib-scan/src/contain.rs` | `gamelib_scan::contain::contained_real` in process | WIRED |
+| `steambridge_dispatch.rs` | `gamelib-core` shutdown | `shutdown: global().clone()` (pinned by a shell test) | WIRED |
+| `ops.rs` | `place.rs` | Registrant held across `place::place_shim` | WIRED |
+| `launch_exe.rs` | `bridge_facts.rs` | `find_bridge_install_bottle` (single choke point) | WIRED |
+| `bridgeBottleLifecycle.ts` | `bridgeBottle.ts` | `crossoverBottlesRoot` | WIRED |
+| `sharedBridgeBottleRetired.test.ts` | `bridge_facts.rs`, `bridgeBottle.ts` | Rust and TS walks | WIRED |
 
 ### Data-Flow Trace (Level 4)
 
-| Artifact | Data | Source | Real data | Status |
-|----------|------|--------|-----------|--------|
-| `steambridge_resolve_launch_exe` | `{ exe }` | `OwnerBridgeStore` over the real `steam_metadata` `.bridge.launchTarget`, or anonymous PICS | Yes (golden family 59 cases covers every arm) | FLOWING |
-| `steambridge_place_shim` | `PlaceShimResult` | real file reads and writes under the bottle; built shim paths from the shell's `BridgePaths` | Yes | FLOWING |
+Unchanged from round 1 for `steambridge_resolve_launch_exe` (real `.bridge.launchTarget` or PICS) and `steambridge_place_shim` (real file reads and writes). Both FLOWING. The new write helpers operate on real files in the tests (temp dirs with real symlinks).
 
 ### Behavioral Spot-Checks
 
 | Behavior | Command | Result | Status |
 |----------|---------|--------|--------|
-| Crate, CLI, scan readers | `cargo test -p gamelib-steambridge -p gamelib-steambridge-cli -p gamelib-scan` (filtered) | all `test result: ok`, 0 failed | PASS |
-| Shell dispatch | `cargo test --bin gamelib-shell steambridge` | 11 passed | PASS |
-| TS gates and shims | `pnpm exec jest` over 20 named patterns (port-complete, 3 schedule tests, bridgeShims, census, CLI replay, rust workflow, redaction, oracle, bridgeScan, importScan, bridgeRoute, follow-ups, tauriShellSource, cargoFeatures, rustInvokeSchemas) | 28 suites, 1364 tests passed | PASS |
+| Crates | `cargo test -p gamelib-steambridge -p gamelib-steaminstall -p gamelib-steamsvc` (filtered) | 62 `test result: ok`, 0 failed | PASS |
+| Shell dispatch | `cargo test --bin gamelib-shell steambridge` | 12 passed, 0 failed | PASS |
+| Gap-closure and regression-gate jest suites | `pnpm exec jest` over 25 patterns (sharedBridgeBottleRetired, dialogOptionForwarding, both ShimSchedule tests, bridgeBottle, library.installedMap and four sibling library suites, bridgeRemovalSafety, removeCopies, bridgeWineTools, originalRestore, bridgeConfig, steamLibChannelParity, tauriShellSource, rustInvokeSchemas, steamBridgeInstallPortComplete, bridgeCensus, steamInstallLocation oracle, the three drm suites, refreshShim, libraryShims) | 35 suites, 1530 tests passed | PASS |
+| Schedule floor / usedBy fixes (05058cc2b) | included above (`steamServicesShimSchedule`, `steamBridgeInstallPortComplete`) | pass | PASS |
 | Census | `pnpm bridge-census` | table and summary printed | PASS |
+| Dead-code gate | `pnpm find-deadcode` | exit 1, 9 findings (see below) | FAIL (warning) |
 
-The two full-suite jest failures the orchestrator reported (`steamLoginPollLifecycle`, `nativeSeamPortComplete`) were not re-run by me; `nativeSeamPortComplete` is not in my 28-suite selection. Accepted as load flakes on the orchestrator's evidence (both pass alone).
+I did not re-run the full jest suite; I relied on the orchestrator's run plus the two fixed suites re-run above.
 
 ### Probe Execution
 
@@ -119,33 +164,39 @@ No probe scripts declared or found for this phase. SKIPPED.
 
 ### Requirements Coverage
 
+There is no `.planning/REQUIREMENTS.md` in this repo. STM-03 is accounted for against the ROADMAP's Phase 95 entry (and the milestone file `REQUIREMENTS-v0.11.md`).
+
 | Requirement | Source Plans | Description | Status | Evidence |
 |-------------|--------------|-------------|--------|----------|
-| STM-03 | 95-01 to 95-15 (all 15 carry `requirements: [STM-03]`) | Bridge install (import scan, shim placement, shared redistributables) runs in Rust | PARTIAL BY DESIGN (95 slice SATISFIED) | Import scan and shim placement are in Rust and replay the TS goldens. Shared redistributables (95.1), the install op (95.2) and update/verify/uninstall plus live gate (95.3) are the remaining slices, scheduled in ROADMAP. `REQUIREMENTS-v0.11.md` correctly still shows STM-03 `[ ]` / "Pending"; do not mark it complete until 95.3. No orphaned IDs: the only requirement mapped to Phase 95 is STM-03. |
+| STM-03 | 95-01 to 95-22 (all 22 carry `requirements: [STM-03]`) | Bridge install (import scan, shim placement, shared redistributables) runs in Rust | PARTIAL BY DESIGN (95 slice SATISFIED) | Import scan and shim placement run in Rust, replay the TS goldens, and now carry atomic-write, containment, lock and shutdown guarantees. Shared redistributables (95.1), the install op (95.2) and update/verify/uninstall plus the live gate (95.3) remain, scheduled in the ROADMAP. STM-03 must stay `[ ]` until 95.3. No orphaned IDs: STM-03 is the only requirement mapped to Phase 95. |
 
 ### Anti-Patterns Found
 
-| File | Pattern | Severity | Impact |
-|------|---------|----------|--------|
-| crate sources, dispatch | `TBD`/`FIXME`/`XXX` | none | grep found none |
-| `meta/gamelibSteambridgeCli.ts`, `scanTypes.ts`, `anonPics.ts`, `treeSpec.ts` | 7 knip `types` findings, `pnpm find-deadcode` fails | Warning | Logged in deferred-items.md; identical at the 95-14 head. Un-export or tag `@public`. Verify it is not a CI gate before 95.1. |
-| `steamlaunch_dispatch` shell test `..._delete_route_reads_the_root_...` | fails on the operator's Mac | Warning | Logged as pre-existing in deferred-items.md; its own entry admits "pre-existing" was not confirmed with a second build. A real Linux-only/`cfg!` path, untouched by 95. |
+| File | Line | Pattern | Severity | Impact |
+|------|------|---------|----------|--------|
+| `src/backend/storeManagers/steam/bridge/containedWrite.ts` | 39, 48 | Two unused exports (`ATOMIC_TEMP_SUFFIX`, `parentIsWithinBottle`), new knip `exports` findings | Warning | Introduced by the round-2 fix WR-07 (commit 5362bbedc). Not in the orchestrator's list of 7. Un-export both (they are used only inside the file). |
+| `meta/gamelibSteambridgeCli.ts` (x4), `src/backend/scanners/scanTypes.ts`, `src/backend/storeManagers/steam/session/anonPics.ts`, `src/backend/testUtils/steamBridgeOracle/treeSpec.ts` | - | 7 knip `types` findings (pre-existing, from earlier Phase 95 plans) | Warning | Logged in `deferred-items.md`; a quick task is queued. |
+| (gate) | - | `pnpm find-deadcode` exits 1 with **9** findings, not 7 | Warning | It is a CI gate (`.github/workflows/lint.yml:39`) and a pre-push hook step (`.husky/pre-push:6`), so it blocks pushes until cleared. Fold the two `containedWrite.ts` exports into the queued quick task. |
+| `src/backend/storeManagers/steam/bridgeBottleLifecycle.ts` | 573-575 | Doc comment on `provisionBridgeBottle` still says "Creates the dedicated, SHARED bridge bottle (D-03)" | Info | Wording only; the same comment's last paragraph says no caller provisions a shared bottle, and `bottleName` is required with no default. Review IN-05 (still open) covers this class. |
+| crate sources, dispatch | - | `TBD`/`FIXME`/`XXX` | none | None found in files this phase touched (round 1 grep; gap-closure files are covered by the same crate rule test). |
 
-### Code Review Findings Weighed Against Must-Haves
+### Human Verification Required
 
-| Finding | Confirmed in code | Defeats a must-have? |
-|---------|-------------------|----------------------|
-| CR-01 non-atomic shim copy can destroy `.gamelib-orig` | Yes: `place.rs:1063,1341`, `originals.rs:156,195` plain `fs::copy`; backup overwrite is unconditional on a regular file | No. The deleted TS used `copyFileSync` the same way; SC2 asks for parity with TS goldens, which holds. Real data-loss path under ENOSPC or quit mid-copy, made reachable by WR-01. |
-| CR-02 leaf-only symlink containment | Yes: `place.rs:456` checks the leaf; containment is lexical (`is_contained_within(lexical_resolve(..))`); the exe's parent directory is never resolved | No must-have fails. 95-08's "does not follow a symlink out of the bottle" truth is about the walk (symlinks skipped by entry type and lstat), which holds. T-95-27 'mitigate' is only partly met for the write path; inherited from the TS. |
-| WR-01 no shutdown Registrant | Yes: `steambridge_dispatch.rs` has none, `steamlaunch_dispatch.rs` does | Violates the Rust spawn/exit convention in CLAUDE.md, not a phase must-have. |
-| WR-03 60 s generic ceiling | Yes: no `STEAMBRIDGE` entry in `LONG_RUST_CHANNELS` | A user-visible risk, not a failed truth; goldens do not model the transport timeout. |
-| WR-02, WR-04, WR-05, IN-01..03 | Not individually re-verified | Read as hardening items; none contradicts a success criterion. |
+None new. The three round-1 human items were the UAT decisions and are closed by 95-16..95-22. For the judgment-tier prohibitions, the user reviewed the list in UAT and reported only one actionable defect (the legacy bottle), which G-95-3 now enforces mechanically with `sharedBridgeBottleRetired.test.ts` (the "no back-compat for retired keys" prohibition is no longer judgment-only). The other seven stay judgment-tier and carry my round-1 non-authoritative read; nothing in 95-16..95-22 contradicts them (no Rust-to-TS channel was added; `steamlib_bridge_uninstalled` was retired, not widened; spawn and kill rules are unchanged and still enforced by the crate source gate).
+
+### Round-2 Review Findings Weighed Against Must-Haves
+
+10 fixed, 7 Info open (IN-01..IN-07). I confirmed in code the ones that overlap the gap-closure truths: CR-01, CR-02, WR-05 (originals.rs / place.rs as above), WR-01, WR-03 (ops.rs, sidecarRpc.ts), WR-06 (the `target_len < meta.len()` clause is gone; `is_plausible_pe_file` is the only test, with the delta documented), WR-07 (`containedWrite.ts` exists and its tests pass; the placement-lock half was knowingly not done in TS, per REVIEW-FIX), WR-08 (gate now cuts only the `#[cfg(test)]` item; the Rust line floor of 180,000 proves the walk reads real code), WR-02 and WR-04 (their named tests pass in the crate and `gamelib-steamsvc` runs). None of the 7 open Info items contradicts a success criterion: IN-04 (a quit between two runtime-loaded dlls leaves the batch half placed and reports an error) and IN-06 (`PlacementLock::acquire` has no timeout and does not see a quit) are the two with runtime weight, and both are bounded: each write is atomic, so a half-placed batch is a set of complete files and the next placement finishes it.
 
 ### Gaps Summary
 
-No gaps against the Phase 95 must-haves. Four of four roadmap success criteria hold with executed evidence, not summary claims. The remaining decision is the disposition of the open review findings, chiefly CR-01 and CR-02, which are faithful ports of weak TS behavior on a write path that can lose a game's original `steam_api.dll`. Recommend fixing CR-01, WR-01 and WR-03 (small and mechanical) before 95.2 builds the install op on the same placement path, and deciding CR-02 deliberately. The live bottle placement is not claimed verified: D-05 puts the live gate at the end of 95.3.
+No gaps against the Phase 95 must-haves. G-95-1, G-95-2 and G-95-3 are each closed with passing tests that exercise the behavior (atomicity, symlink refusal, lock, shutdown, per-game-only resolution), not just symbol presence. The phase is `passed` with these warnings to act on, none of which fails a truth:
+
+1. `pnpm find-deadcode` is red with 9 findings, not the 7 recorded: two come from this phase's own round-2 fix (`containedWrite.ts` exports). It is a CI and pre-push gate, so clear it (un-export or tag `@public`) before opening the PR.
+2. The stale "SHARED bridge bottle" doc comment at `bridgeBottleLifecycle.ts:573` (IN-05 family).
+3. Live bottle placement is still not claimed verified: D-05 puts the live gate at the end of 95.3. Three-OS CI execution of the new tests cannot be observed from here; the workflow wiring is verified, the CI run is not.
 
 ---
 
-_Verified: 2026-12-08_
+_Verified: 2026-12-09_
 _Verifier: Claude (gsd-verifier)_
