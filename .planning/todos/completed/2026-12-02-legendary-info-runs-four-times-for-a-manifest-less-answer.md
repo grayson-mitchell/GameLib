@@ -8,6 +8,8 @@ files:
 severity: minor
 platform: any
 ready: code
+status: "RESOLVED 2026-12-09 by 91.1-19: `library::get_install_info` runs `legendary info` once for an answer with no manifest and answers `Failed to parse install info for <app> with: Error: Install info for <app> does not include manifest data.`, with no retry and no per-level wrapping; the `retries` option is gone (5 callers). The todo Solution said to keep the count; the 91.1-19 plan and its threat T-91.1-60 said once, and the plan was followed. Named delta: `info-runs-four-times-for-a-manifest-less-answer` in golden/library_runner/deltas.json (it covers the retries-then-throws case and the retry-then-a-manifest-succeeds case)."
+resolves_phase: "91.1"
 ---
 
 ## Problem

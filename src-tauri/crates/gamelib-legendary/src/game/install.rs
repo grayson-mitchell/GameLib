@@ -100,8 +100,7 @@ pub async fn install(
     }
 
     let settings = run_settings(ctx).map_err(|_| FAILED.to_string())?;
-    let info =
-        library::get_install_info(ctx, host, app_name, &args.platform_to_install, None).await?;
+    let info = library::get_install_info(ctx, host, app_name, &args.platform_to_install).await?;
     let sink: Arc<dyn OutputSink> = Arc::new(ProgressSink::new(
         ctx,
         app_name,

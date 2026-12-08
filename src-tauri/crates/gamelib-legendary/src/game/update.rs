@@ -40,7 +40,7 @@ pub async fn update(
     // `install.platform!`: absent for a title that is not installed, which the argv builder leaves out (an empty
     // text is skipped like the TS `undefined`).
     let platform = game.install_platform.unwrap_or_default();
-    let info = library::get_install_info(ctx, host, app_name, &platform, None).await?;
+    let info = library::get_install_info(ctx, host, app_name, &platform).await?;
 
     let mut command = LegendaryCommand::update(app_name)
         .flag("-y")

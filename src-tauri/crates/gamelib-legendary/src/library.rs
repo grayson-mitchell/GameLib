@@ -756,7 +756,7 @@ pub async fn launch_options(
     let Some(Json::Str(platform_text)) = install_platform else {
         return Err(LaunchOptionsError::Thrown);
     };
-    let install_info = get_install_info(ctx, host, app_name, &platform_text, None)
+    let install_info = get_install_info(ctx, host, app_name, &platform_text)
         .await
         .map_err(LaunchOptionsError::InstallInfo)?;
 
@@ -855,19 +855,19 @@ fn install_info_failure(app_name: &str, inner: &str) -> String {
     format!("Failed to parse install info for {app_name} with: {inner}")
 }
 
-/// `getInstallInfo(appName, installPlatform, { retries })`: the cached install info when it has a manifest, else the
-/// answer of `legendary info <app> --json --platform <platform>` (with `--offline` when Epic is offline), cached
-/// when it has a manifest and asked again, up to three more times, when it has none.
+/// `getInstallInfo(appName, installPlatform)`: the cached install info when it has a manifest, else the answer of
+/// `legendary info <app> --json --platform <platform>` (with `--offline` when Epic is offline), cached when it has a
+/// manifest. An answer with no manifest is an error after that one run (91.1-19, `golden/library_runner/deltas.json`
+/// `info-runs-four-times-for-a-manifest-less-answer`): the TS asked up to three more times, four runs in all, and wrapped
+/// the error of the level below at every level.
 ///
-/// `Err` is the TS thrown message: `Failed to parse install info for <app> with: ...`, wrapped once more by every
-/// retry level. A run that could not even start (an argument or binary the TS threw on, outside its `try`) is the
-/// run error's fixed text.
+/// `Err` is `Failed to parse install info for <app> with: ...`. A run that could not even start (an argument or binary
+/// the TS threw on, outside its `try`) is the run error's fixed text.
 pub fn get_install_info<'a>(
     ctx: &'a LegendaryCtx,
     host: &'a RunnerHost,
     app_name: &'a str,
     install_platform: &'a str,
-    retries: Option<i64>,
 ) -> SeamFuture<'a, Result<Json, String>> {
     Box::pin(async move {
         // `cache && cache.manifest`
@@ -913,25 +913,9 @@ pub fn get_install_info<'a>(
                 Err(_) => Err(install_info_failure(app_name, LEAF_STORE_UNAVAILABLE)),
             };
         }
-        let next_retry = retries.map_or(3, |r| r - 1);
-        if next_retry > 0 {
-            ctx.log_as(
-                Prefix::General,
-                Level::Warning,
-                &format!("Install info for {app_name} does not include manifest data. Retrying."),
-            );
-            return match get_install_info(ctx, host, app_name, install_platform, Some(next_retry))
-                .await
-            {
-                Ok(retried) => Ok(retried),
-                Err(inner) => Err(install_info_failure(app_name, &format!("Error: {inner}"))),
-            };
-        }
         Err(install_info_failure(
             app_name,
-            &format!(
-                "Error: Install info for {app_name} does not include manifest data after 3 retries."
-            ),
+            &format!("Error: Install info for {app_name} does not include manifest data."),
         ))
     })
 }

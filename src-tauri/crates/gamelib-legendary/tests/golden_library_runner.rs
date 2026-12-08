@@ -11,6 +11,9 @@
 //! Epic status was asked, the writes to the two stores, the log lines, the in-memory state (as the store crate's
 //! ordered JSON, so key order and number text count), how many `info` runs one call made and the abort ids.
 //!
+//! 91.1-19 (`info-runs-four-times-for-a-manifest-less-answer`): a manifest-less answer is one `legendary info` run and then the error, where the TS
+//! asked up to three more times. The two cases that recorded the retries (`SINGLE_INFO_RUN_CASES`) replay as that one run.
+//!
 //! The four `changeGameInstallPath` cases of the slice belong to 91-15 (they replay with the flows) and are not
 //! replayed here; the count constants below say so, and the manifest's count is the sum.
 //!
@@ -52,6 +55,68 @@ const MANIFEST_COUNT: usize = 35;
 const REPLAYED_FLOOR: usize = 31;
 /// The title of the `account-broken-metadata` seed whose metadata has no `metadata` key (the one `loadAll` threw at).
 const LOAD_ALL_BROKEN_APP: &str = "OracleNoMetadataKey";
+/// The cases that recorded the TS's retries of a manifest-less answer, with the `info` runs it made (`infoRunnerCalls`): four runs and
+/// the error wrapped at every level, and two runs with a manifest on the second. Rust runs `legendary info` once and answers the error
+/// (`info-runs-four-times-for-a-manifest-less-answer`).
+const RETRIES_CASE: &str =
+    "library_runner--getinstallinfo--manifest-less-answer-retries-then-throws";
+const RETRY_SUCCEEDS_CASE: &str =
+    "library_runner--getinstallinfo--manifest-less-answer-then-a-manifest-succeeds";
+const SINGLE_INFO_RUN_CASES: [(&str, u64); 2] = [(RETRIES_CASE, 4), (RETRY_SUCCEEDS_CASE, 2)];
+
+/// The golden a single-run replay compares against: the recorded one with what the retries added taken away (the later runner calls, Epic asks, log
+/// lines and cache write) and the answer the first run gives. A golden that is not as the TS recorded it (a planted edit) is returned as
+/// it is, so the edit is still seen as a mismatch.
+fn single_info_run(id: &str, golden: &Json) -> Json {
+    let Some((_, runs)) = SINGLE_INFO_RUN_CASES.iter().find(|(case, _)| *case == id) else {
+        return golden.clone();
+    };
+    let call = golden
+        .get("calls")
+        .and_then(Json::as_array)
+        .and_then(|calls| calls.first());
+    let recorded_answer = match call {
+        Some(call) if id == RETRIES_CASE => {
+            call.get("threw")
+                .and_then(Json::as_str)
+                .is_some_and(|threw| {
+                    threw.ends_with("does not include manifest data after 3 retries.")
+                })
+        }
+        Some(call) => call.get("result").is_some(),
+        None => false,
+    };
+    if golden.get("infoRunnerCalls").map(Json::to_value) != Some(json!(runs)) || !recorded_answer {
+        return golden.clone();
+    }
+    let label = call
+        .and_then(|call| call.get("call"))
+        .and_then(Json::as_str)
+        .unwrap_or_default();
+    let app = label.split('"').nth(1).unwrap_or_default();
+    let first = |key: &str| {
+        Json::Arr(
+            golden
+                .get(key)
+                .and_then(Json::as_array)
+                .map(|items| items.iter().take(1).cloned().collect())
+                .unwrap_or_default(),
+        )
+    };
+    let answer = Json::from(json!({
+        "call": label,
+        "threw": format!(
+            "Error: Failed to parse install info for {app} with: Error: Install info for {app} does not include manifest data."
+        ),
+    }));
+    let edited = planted(golden, &["infoRunnerCalls"], Json::from(json!(1)));
+    let edited = planted(&edited, &["runnerCalls"], first("runnerCalls"));
+    let edited = planted(&edited, &["rustInvocations"], first("rustInvocations"));
+    let edited = planted(&edited, &["logs"], first("logs"));
+    let edited = planted(&edited, &["storeWrites"], Json::Arr(Vec::new()));
+    planted(&edited, &["calls", "0"], answer)
+}
+
 /// The cases of `changeGameInstallPath`, replayed with the flows (91-15).
 const DEFERRED_PREFIX: &str = "library_runner--changegameinstallpath--";
 const DEFERRED_COUNT: usize = 4;
@@ -319,12 +384,10 @@ fn plan_of(id: &str) -> Plan {
             vec![info("gamelibunknownapp", "Windows", "info-json-unknown-app").repeating()],
             Some(false),
         ),
+        // The TS asked again and the second answer had a manifest; Rust asks once, so the second step is never reached.
         ("getinstallinfo", "manifest-less-answer-then-a-manifest-succeeds") => plan(
             "account",
-            vec![
-                info(CAPTURE_APP, "Windows", "info-json-unknown-app"),
-                info(CAPTURE_APP, "Windows", CAPTURE_INFO),
-            ],
+            vec![info(CAPTURE_APP, "Windows", "info-json-unknown-app")],
             Some(false),
         ),
         ("getinstallinfo", "unparsable-answer-throws") => plan(
@@ -615,6 +678,7 @@ fn stdout_json(transcript: &str) -> Json {
 
 /// One golden case against the Rust ops.
 fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
+    let golden = &single_info_run(id, golden);
     let top = golden.as_object().ok_or("the case is not an object")?;
     check(text_of(top.get("case"), "case")? == id, || {
         "the case field is not its id".to_string()
@@ -1023,6 +1087,52 @@ fn a_planted_mismatch_in_any_part_of_a_case_fails_the_replay() {
     assert!(replay_case(TRACER, &no_ask).is_err(), "a missing Epic ask");
 }
 
+/// The single-run cases are a real difference only while the TS golden recorded the retries: the golden holds them, the replay expects one
+/// run, and a manifest-less answer is exactly one `legendary info` run (T-91.1-60).
+#[test]
+fn the_single_info_run_cases_differ_from_what_the_ts_recorded() {
+    for (id, runs) in SINGLE_INFO_RUN_CASES {
+        let golden = golden_of(id);
+        assert_eq!(
+            golden.get("infoRunnerCalls").map(Json::to_value),
+            Some(json!(runs)),
+            "{id}: the TS ran `info` {runs} times"
+        );
+        replay_case(id, &golden).unwrap_or_else(|e| panic!("{e}"));
+    }
+    // One run, then the error, whatever the first answer is: the count is the runner's, not the golden's.
+    let plan = plan(
+        "account",
+        vec![info(
+            "gamelibunknownapp",
+            "Windows",
+            "info-json-unknown-app",
+        )],
+        Some(false),
+    );
+    let rig = rig(&plan);
+    let Outcome::Threw(error) = run_action(
+        &rig,
+        &parse_label("getInstallInfo(\"gamelibunknownapp\", Windows)").unwrap(),
+    ) else {
+        panic!("a manifest-less answer did not throw")
+    };
+    assert_eq!(
+        rig.runner.calls().len(),
+        1,
+        "`legendary info` ran more than once"
+    );
+    assert_eq!(
+        error,
+        "Failed to parse install info for gamelibunknownapp with: Error: Install info for gamelibunknownapp does not include manifest data."
+    );
+    assert_eq!(
+        error.matches("Failed to parse install info").count(),
+        1,
+        "the error is wrapped once"
+    );
+}
+
 #[test]
 fn a_planted_mismatch_in_the_other_facets_fails_the_replay() {
     // A thrown chain, with the retry count, and its engine leaf.
@@ -1142,7 +1252,8 @@ fn deltas_names_the_log_and_the_thrown_leaf_differences() {
         [
             "legendary-log-fixed-text",
             "legendary-install-info-thrown-leaf",
-            "load-file-throws-on-metadata-missing-keys"
+            "load-file-throws-on-metadata-missing-keys",
+            "info-runs-four-times-for-a-manifest-less-answer"
         ]
     );
     assert!(deltas

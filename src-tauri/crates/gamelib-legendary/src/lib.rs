@@ -283,7 +283,7 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
         // info <app> --json --platform <platform>` (with `--offline` when Epic is). Arguments `[{ appName,
         // installPlatform }, host]` (`host` is the runner host the shell or the CLI appends). Answers the install
         // info, or the thrown message (`Failed to parse install info for <app> with: ...`) when legendary's answer
-        // is not usable after the three retries.
+        // is not usable (a manifest-less answer is one run, then the error).
         "legendary_get_install_info" => {
             let (a, host) = decode::<(InstallInfoArgs, RunnerHost)>(op, args)?;
             if !is_run_safe_app_name(&a.app_name)
@@ -291,7 +291,7 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
             {
                 return Err(format!("{op}:bad-args"));
             }
-            library::get_install_info(ctx, &host, &a.app_name, &a.install_platform, None)
+            library::get_install_info(ctx, &host, &a.app_name, &a.install_platform)
                 .await
                 .map(|info| info.to_value())
         }

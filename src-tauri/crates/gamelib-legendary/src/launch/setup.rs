@@ -121,7 +121,7 @@ pub async fn legendary_setup(
         .filter(|p| WIN_PLATFORMS.contains(p) && !ea_managed && !ubisoft_managed)
     {
         let outcome: Result<(), String> = async {
-            let info = library::get_install_info(ctx, host, app_name, platform, None).await?;
+            let info = library::get_install_info(ctx, host, app_name, platform).await?;
             let info = info.to_value();
             if let Some(parts) =
                 prerequisites_command(ctx, &info, install_path.as_deref().unwrap_or_default())?
