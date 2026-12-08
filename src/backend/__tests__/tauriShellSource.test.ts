@@ -557,7 +557,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 91 plan 19 (merged 2026-12-08): 254 -> 256, legendary_install and legendary_update.
     // Phase 91.1 plan 12 (2026-12-08): 256 -> 260, legendary_logout, legendary_login, legendary_probe and legendary_is_logged_in.
     // Phase 91.1 plan 17 (2026-12-09): 260 -> 261, legendary_library_snapshot (the Epic mirror's boot pull).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(261)
+    // Phase 91.1 plans 21-23 (2026-12-09): 261 -> 278, the seventeen thin-stub channels (the eight read ops, apply_mac_arch, force_uninstall and the six long ops of the thin stub, plus extra_info).
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(278)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1231,6 +1232,24 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'legendary_is_logged_in',
       // Phase 91.1 plan 17: the Epic mirror's boot pull. PROVEN: `legendary_dispatch::tests` drives the arm's decode, not-ready and fixed bad-args (no echo), and the snapshot over a seeded context equals the crate's own `mirror::snapshot`.
       'legendary_library_snapshot',
+      // Phase 91.1 plans 21-23: the thin legendary stub's rustInvoke channels. PROVEN: `legendary_dispatch::tests` and the crate's own op tests; this gate only pins that no OTHER, undeclared arm has crept in.
+      'legendary_games_list',
+      'legendary_repair',
+      'legendary_uninstall',
+      'legendary_move_install',
+      'legendary_import',
+      'legendary_sync_saves',
+      'legendary_change_install_path',
+      'legendary_apply_mac_arch',
+      'legendary_force_uninstall',
+      'legendary_library_init',
+      'legendary_refresh',
+      'legendary_refresh_installed',
+      'legendary_game_info',
+      'legendary_get_install_info',
+      'legendary_list_updateable',
+      'legendary_launch_options',
+      'legendary_extra_info',
       // Phase 94 plan 11: the shortcut exists check (`shortcutsResolvers.ts` resolver). PROVEN: `shortcuts_dispatch::tests`
       // drives the arm's decode, not-ready and a real exists answer on a FakeHome; `golden_paths.rs` replays the TS goldens.
       'shortcuts_exist',
