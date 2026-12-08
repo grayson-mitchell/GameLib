@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.1"
 current_phase_name: Shared-redistributable runner and per-game bridge bottle removal in Rust
 status: executing
-stopped_at: Phase 95.1 planned, ready to execute
-last_updated: "2026-12-08T18:29:29.909Z"
+stopped_at: Completed 95.1-01-PLAN.md
+last_updated: "2026-12-08T19:59:36.715Z"
 last_activity: 2026-12-09
-last_activity_desc: Phase 95.1 planned — 21 plans in 13 waves
-state_head: ace5769897c754053c7516abc761d03623a7a7ce
+last_activity_desc: Phase 95.1 execution started
+state_head: 0f02dd2f522e52ba84fdd1f8968cd2496562aad8
 progress:
   total_phases: 33
   completed_phases: 24
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 95.1 (Shared-redistributable runner and per-game bridge bottle removal in Rust) — READY TO EXECUTE
-Plan: Not started
+Phase: 95.1 (Shared-redistributable runner and per-game bridge bottle removal in Rust) — EXECUTING
+Plan: 2 of 21
 Status: Ready to execute
-Last activity: 2026-12-09 — Phase 95.1 planned: 21 plans in 13 waves (research, pattern map, 3 checker iterations)
+Last activity: 2026-12-09 — Phase 95.1 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -756,6 +756,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95 P20 | 25min | 2 tasks | 11 files |
 | Phase 95 P22 | 20min | 3 tasks | 13 files |
 | Phase 95 P21 | 35min | 2 tasks | 10 files |
+| Phase 95.1 P01 | 40min | 2 tasks | 14 files |
 
 ## Accumulated Context
 
@@ -1822,6 +1823,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95]: 95-18: the steambridge Registrant and quit checks live in the crate op bodies; the shell run_op adds none, so one place owns the shutdown contract
 - [Phase 95]: 95-20: a non-numeric appId in uninstallBridgeGame is a typed failure (name guard error), not a throw; shared-bottle uninstall branch deleted
 - [Phase 95]: 95-21: steamlib_bridge_uninstalled retired as a rustInvoke channel (crate op kept for the 95.3 Rust uninstall); sharedBridgeBottleRetired.test.ts gates the bare shared bottle across TS and Rust
+- [Phase 95.1]: 95.1-01: redist rig reads each wine call's bound from the TS-armed timer through a passthrough setTimeout spy, never typed
 
 ### Pending Todos
 
@@ -2274,8 +2276,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09
-Stopped at: Phase 95 complete, ready to plan Phase 95.1
+Last session: 2026-12-08T19:59:24.316Z
+Stopped at: Completed 95.1-01-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

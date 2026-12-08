@@ -695,9 +695,9 @@
     }
   ],
   "next": {
-    "command": "/gsd-execute-phase 95.1",
-    "label": "Execute the phase",
-    "reason": "Phase 95.1 planned: 21 plans in 13 waves"
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 50 of 58 · 73% · executing"
   },
-  "updated_at": "2026-12-08T18:29:29.940Z"
+  "updated_at": "2026-12-08T19:58:45.026Z"
 }

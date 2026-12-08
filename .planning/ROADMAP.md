@@ -1836,11 +1836,11 @@ Plans:
   3. Per-game bridge bottle removal runs in Rust behind the removal guard (D-02) and never touches a sibling bottle or follows a link
   4. The TS shared-redist modules and their schedule rows are deleted
 
-**Plans:** 21 plans in 13 waves
+**Plans:** 1/21 plans executed in 13 waves
 
 Plans:
 **Wave 1**
-- [ ] 95.1-01-PLAN.md — TS recorders: the redist rig with the first redist_run case, and the redist_pure goldens from the real runner; FAMILIES and KEPT
+- [x] 95.1-01-PLAN.md — TS recorders: the redist rig with the first redist_run case, and the redist_pure goldens from the real runner; FAMILIES and KEPT
 - [ ] 95.1-03-PLAN.md — Rust seams and the shutdown tracer: `WineHost.bound` (OD-2), the production wine runner, RedistCtx and its ports, one-test `tests/shutdown.rs`
 - [ ] 95.1-04-PLAN.md — gamelib-steaminstall: the depot-then-index FIFO lock (two-thread replay), `track_op`, transient-skip and abort todos as deltas
 - [ ] 95.1-10-PLAN.md — Shared removal core in gamelib-engine (OD-1): the RemovalGuard seam, WR-09 and the survivor reap; the non-Steam removal moved onto it
