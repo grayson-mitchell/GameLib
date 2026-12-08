@@ -36,7 +36,7 @@ use crate::jsutil::path_join;
 /// name is the retired shared bottle and is never spelled here. The shell tests (95.1-14) pin this equal
 /// to `bridge_facts::DEFAULT_BRIDGE_BOTTLE_NAME` plus `-`, because `gamelib-engine` cannot depend on the
 /// steam crates.
-const BRIDGE_BOTTLE_PREFIX: &str = "GameLibSteamBridge-";
+pub const BRIDGE_BOTTLE_PREFIX: &str = "GameLibSteamBridge-";
 
 /// The Phase 17 Steam bottle's default name (`DEFAULT_STEAM_BOTTLE_NAME`): never a target.
 const STEAM_BOTTLE_DEFAULT_NAME: &str = "GameLibSteam";

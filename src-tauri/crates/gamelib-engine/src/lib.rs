@@ -55,6 +55,7 @@ pub const OPS: &[&str] = &[
     "engine_bottle_reconcile_marker",
     "engine_bottle_record_crossover",
     "engine_bottle_record_pinned",
+    "engine_bottle_remove_bridge",
     "engine_bottle_remove_created",
     "engine_bottle_remove_per_game",
     "engine_cancel",
@@ -284,6 +285,14 @@ async fn route(op: &str, args: &[Value], ctx: &EngineCtx) -> Result<Value, Strin
         "engine_bottle_remove_per_game" => {
             let request: bottles::remove_per_game::RemovePerGameRequest = decode(op, args)?;
             let outcome = bottles::remove_per_game::remove_per_game_bottle(ctx, &request).await;
+            Ok(outcome.to_value())
+        }
+        // The guarded removal of a Steam game's own per-game bridge bottle (95.1-11, 95.1-14). The request
+        // carries the numeric appId and no name or path: the engine derives `GameLibSteamBridge-<appId>`
+        // and refuses anything protected. The answer is `{outcome, reason?}`.
+        "engine_bottle_remove_bridge" => {
+            let request: bottles::remove_bridge::RemoveBridgeRequest = decode(op, args)?;
+            let outcome = bottles::remove_bridge::remove_bridge_bottle(ctx, &request).await;
             Ok(outcome.to_value())
         }
         // The running-games ledger the switch reads (D-16): `true` when the game was recorded (an unsafe
@@ -1543,6 +1552,7 @@ mod tests {
             "engine_bottle_reconcile_marker",
             "engine_bottle_record_crossover",
             "engine_bottle_record_pinned",
+            "engine_bottle_remove_bridge",
             "engine_bottle_remove_created",
             "engine_bottle_remove_per_game",
             "engine_cancel",

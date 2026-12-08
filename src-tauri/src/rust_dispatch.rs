@@ -289,6 +289,9 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::EngineBottleReapSurvivors => {
             engine_dispatch::rpc_bottle_reap_survivors(args)
         }
+        RustInvokeChannel::EngineBottleRemoveBridge => {
+            engine_dispatch::rpc_bottle_remove_bridge(args)
+        }
         RustInvokeChannel::EngineBottleRemoveCreated => {
             engine_dispatch::rpc_bottle_remove_created(args)
         }

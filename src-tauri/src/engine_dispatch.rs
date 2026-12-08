@@ -758,6 +758,7 @@ engine_op_arms! {
     rpc_bottle_cancel_create => "engine_bottle_cancel_create",
     rpc_bottle_kill_wineserver => "engine_bottle_kill_wineserver",
     rpc_bottle_reap_survivors => "engine_bottle_reap_survivors",
+    rpc_bottle_remove_bridge => "engine_bottle_remove_bridge",
     rpc_bottle_remove_created => "engine_bottle_remove_created",
     rpc_bottle_remove_per_game => "engine_bottle_remove_per_game",
     rpc_bottle_reconcile_marker => "engine_bottle_reconcile_marker",
@@ -1370,6 +1371,7 @@ mod tests {
             (rpc_bottle_cancel_create, "engine_bottle_cancel_create"),
             (rpc_bottle_kill_wineserver, "engine_bottle_kill_wineserver"),
             (rpc_bottle_reap_survivors, "engine_bottle_reap_survivors"),
+            (rpc_bottle_remove_bridge, "engine_bottle_remove_bridge"),
             (rpc_bottle_remove_created, "engine_bottle_remove_created"),
             (rpc_bottle_remove_per_game, "engine_bottle_remove_per_game"),
             (
@@ -1466,6 +1468,38 @@ mod tests {
             std::fs::read_to_string(bottles.join("GameLib-gog-5678").join("system.reg")).unwrap(),
             "GameLib-gog-5678"
         );
+    }
+
+    /// 95.1-14 (T-95.1-38): the engine cannot depend on the steam crates, so it spells the per-game bridge
+    /// prefix itself. This pins that spelling to the one name in `bridge_facts`, so a rename fails here
+    /// instead of letting the removal miss its bottles or widen its match.
+    #[test]
+    fn the_engines_bridge_prefix_is_the_bridge_facts_name_and_a_dash() {
+        assert_eq!(
+            gamelib_engine::bottles::remove_bridge::BRIDGE_BOTTLE_PREFIX,
+            format!(
+                "{}-",
+                gamelib_steaminstall::bridge_facts::DEFAULT_BRIDGE_BOTTLE_NAME
+            )
+        );
+    }
+
+    /// 95.1-14 (T-95.1-23): the channel resolves, and a request with a member the removal does not know (a
+    /// bottle name, a path) is a decode error answered as the bad-args word, never a removal.
+    #[test]
+    fn the_remove_bridge_channel_resolves_and_refuses_an_unknown_member() {
+        assert!(RustInvokeChannel::from_name("engine_bottle_remove_bridge").is_some());
+        let home = gamelib_testutil::FakeHome::new("engine-remove-bridge-");
+        let engine = engine_over_fake_home(&home);
+        for frame in [
+            serde_json::json!({"appId": "620", "bottleName": "GameLibSteamBridge-620"}),
+            serde_json::json!({"appId": "620", "path": "/tmp/x"}),
+        ] {
+            let err =
+                gamelib_engine::dispatch_sync("engine_bottle_remove_bridge", &[frame], &engine)
+                    .unwrap_err();
+            assert_eq!(err, "engine_bottle_remove_bridge:bad-args");
+        }
     }
 
     #[test]
