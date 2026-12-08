@@ -4,7 +4,7 @@ title: "Validate launch-option quoting in the game settings dialog, so an unterm
 area: ui
 files:
   - src-tauri/crates/gamelib-legendary/src/command.rs (ArgvRefusal: the launch-time refusal 91.1-13 added)
-severity: low
+severity: minor
 platform: any
 ready: code
 ---
