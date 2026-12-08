@@ -72,7 +72,7 @@ import {
 
 const LOGOUT = 'logout'
 /** The count of logout cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */
-const LOGOUT_FLOOR = 1
+const LOGOUT_FLOOR = 17
 
 type Json = Record<string, unknown>
 
@@ -430,18 +430,217 @@ const STORAGE_CLEARED = {
   serviceWorkers: 0
 } as const
 
+/** The window the hidden-window platforms open for the cookie sweep, and the close that follows. */
+const HIDDEN_WINDOW = { open: 'oracle-window-1', close: true } as const
+
+/** `jar` with one read answer replaced (`nth` counts from 1). */
+function withRead(
+  jar: Jar,
+  host: Host,
+  nth: number,
+  answer: CookieAnswer
+): Jar {
+  const list = [...(jar.reads[host] ?? [])]
+  list[nth - 1] = answer
+  return { ...jar, reads: { ...jar.reads, [host]: list } }
+}
+
+/** A jar that is cleared in a first logout and already clean in a second: reads and clears for both. */
+function clearedThenCleanJar(counts: Partial<Record<Host, number>>): {
+  reads: Record<string, CookieAnswer[]>
+  clears: Record<string, number[]>
+} {
+  const first = clearedJar(counts)
+  const second = clearedJar()
+  return {
+    reads: Object.fromEntries(
+      HOSTS.map((host) => [
+        host,
+        [...(first.reads[host] ?? []), ...(second.reads[host] ?? [])]
+      ])
+    ),
+    clears: Object.fromEntries(
+      HOSTS.map((host) => [host, [first.clears[host] ?? 0, 0]])
+    )
+  }
+}
+
+const EPIC_COOKIES = {
+  'epicgames.com': 5,
+  'fortnite.com': 1,
+  'unrealengine.com': 1
+} as const
+
 const LOGOUT_CASES: LogoutCase[] = [
   {
     id: 'logout--mac--cookies-cleared',
     platform: 'mac',
+    seam: { ...clearedJar(EPIC_COOKIES), storage: STORAGE_CLEARED }
+  },
+  // Nothing to clear: every host is proven empty, so a total of zero is not fatal.
+  {
+    id: 'logout--mac--clean-jar',
+    platform: 'mac',
+    seam: { ...clearedJar(), storage: STORAGE_CLEARED }
+  },
+  // The closing sweep still sees two fortnite.com cookies: the clear did not hold, which is fatal.
+  {
+    id: 'logout--mac--residual-after-clear',
+    platform: 'mac',
     seam: {
-      ...clearedJar({
-        'epicgames.com': 5,
-        'fortnite.com': 1,
-        'unrealengine.com': 1
+      ...withRead(clearedJar(EPIC_COOKIES), 'fortnite.com', 3, {
+        total: OTHER_LAUNCHERS_COOKIES + 2,
+        matched: 2
       }),
       storage: STORAGE_CLEARED
     }
+  },
+  // One census read rejects: non-fatal, the evidence for that side is unavailable.
+  {
+    id: 'logout--mac--census-read-fails',
+    platform: 'mac',
+    seam: {
+      ...withRead(clearedJar(EPIC_COOKIES), 'unrealengine.com', 1, {
+        rejects: 'oracle: the cookie read failed'
+      }),
+      storage: STORAGE_CLEARED
+    }
+  },
+  // The closing sweep cannot read one host, so the clear cannot be certified: fatal, never "0 remain".
+  {
+    id: 'logout--mac--verification-cannot-confirm',
+    platform: 'mac',
+    seam: {
+      ...withRead(clearedJar(EPIC_COOKIES), 'metahuman.com', 3, {
+        rejects: 'oracle: the verification read failed'
+      }),
+      storage: STORAGE_CLEARED
+    }
+  },
+  // Linux and Windows have no default-data-store fallback: a hidden window carries the cookie store.
+  {
+    id: 'logout--linux--hidden-window',
+    platform: 'linux',
+    seam: {
+      ...clearedJar(EPIC_COOKIES),
+      ...HIDDEN_WINDOW,
+      storage: STORAGE_CLEARED
+    }
+  },
+  {
+    id: 'logout--windows--hidden-window',
+    platform: 'windows',
+    seam: {
+      ...clearedJar(EPIC_COOKIES),
+      ...HIDDEN_WINDOW,
+      storage: STORAGE_CLEARED
+    }
+  },
+  // The window close rejects: logged and non-fatal.
+  {
+    id: 'logout--linux--close-fails',
+    platform: 'linux',
+    seam: {
+      ...clearedJar(EPIC_COOKIES),
+      open: 'oracle-window-1',
+      close: { rejects: 'oracle: the window could not be closed' },
+      storage: STORAGE_CLEARED
+    }
+  },
+  // The storage step is not fatal: the cookie sweep and the credential side still run.
+  {
+    id: 'logout--mac--storage-step-throws',
+    platform: 'mac',
+    seam: {
+      ...clearedJar(EPIC_COOKIES),
+      storage: { rejects: 'oracle: the storage clear failed' }
+    }
+  },
+  // The cookie step is the one fatal step: rethrown after the credential side and `legendary cleanup`.
+  {
+    id: 'logout--mac--cookie-step-throws',
+    platform: 'mac',
+    seam: {
+      ...clearedJar(EPIC_COOKIES),
+      clears: {
+        ...clearedJar(EPIC_COOKIES).clears,
+        'epicgames.com': { rejects: 'oracle: the cookie clear failed' }
+      },
+      storage: STORAGE_CLEARED
+    }
+  },
+  // The jar proved epicgames.com held cookies and the clear reports it removed none: fatal for that host.
+  {
+    id: 'logout--mac--clear-removes-nothing',
+    platform: 'mac',
+    seam: {
+      ...clearedJar(EPIC_COOKIES),
+      clears: { ...clearedJar(EPIC_COOKIES).clears, 'epicgames.com': 0 },
+      storage: STORAGE_CLEARED
+    }
+  },
+  // No census read answers: an unreadable jar is never taken for an empty one, so removing nothing is fatal.
+  {
+    id: 'logout--mac--jar-unreadable',
+    platform: 'mac',
+    seam: {
+      reads: Object.fromEntries(
+        HOSTS.map((host) => [
+          host,
+          [{ rejects: 'oracle: the jar cannot be read' }]
+        ])
+      ),
+      clears: Object.fromEntries(HOSTS.map((host) => [host, 0])),
+      storage: STORAGE_CLEARED
+    }
+  },
+  // No seam is installed: each step acquires it itself, so the credential side and cleanup still run.
+  {
+    id: 'logout--mac--seam-missing',
+    platform: 'mac',
+    seam: { seamMissing: true }
+  },
+  // `legendary auth --delete` errors: logged, and the wipe continues as if it had run.
+  {
+    id: 'logout--mac--auth-delete-error',
+    platform: 'mac',
+    authDelete: 'error',
+    seam: { ...clearedJar(EPIC_COOKIES), storage: STORAGE_CLEARED }
+  },
+  // The error and a fatal cookie step: the failure is rethrown, after everything else ran.
+  {
+    id: 'logout--mac--auth-delete-error-and-cookie-step-throws',
+    platform: 'mac',
+    authDelete: 'error',
+    seam: {
+      ...clearedJar(EPIC_COOKIES),
+      clears: {
+        ...clearedJar(EPIC_COOKIES).clears,
+        'epicgames.com': { rejects: 'oracle: the cookie clear failed' }
+      },
+      storage: STORAGE_CLEARED
+    }
+  },
+  // The user aborted (the app is exiting): the fatal failure is not rethrown.
+  {
+    id: 'logout--mac--auth-delete-abort-and-cookie-step-throws',
+    platform: 'mac',
+    authDelete: 'abort',
+    seam: {
+      ...clearedJar(EPIC_COOKIES),
+      clears: {
+        ...clearedJar(EPIC_COOKIES).clears,
+        'epicgames.com': { rejects: 'oracle: the cookie clear failed' }
+      },
+      storage: STORAGE_CLEARED
+    }
+  },
+  // Two logouts on one profile: the second runs over what the first left (idempotency).
+  {
+    id: 'logout--mac--twice',
+    platform: 'mac',
+    runs: 2,
+    seam: { ...clearedThenCleanJar(EPIC_COOKIES), storage: STORAGE_CLEARED }
   }
 ]
 
