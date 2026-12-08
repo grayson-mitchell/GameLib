@@ -900,6 +900,12 @@ const IN_SCOPE_SUITES = [
  * `ipcRegistry.test.ts` (Phase 66.3 Plan 03) is structurally contained: it exercises
  * `createIpcRegistry()` instances with in-memory handlers, and reaches no path module, `homedir()`,
  * filesystem or child process.
+ *
+ * `steamInstallProgressWire.test.ts` (Phase 90.1 Plan 29) is structurally contained: it writes the
+ * Rust-serialised golden frame line through the real `createTestSidecarRpc()` transport over in-memory
+ * `PassThrough` streams into an in-memory `createIpcRegistry()`, under fake timers. Its only filesystem
+ * access is reading the golden fixture and production source files as text; it writes nothing,
+ * resolves no `homedir()` and spawns nothing.
  */
 const STRUCTURALLY_CONTAINED_SUITES = [
   'appFolderStep.test.ts',
@@ -979,6 +985,7 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'steamAuthFlows.test.ts',
   'steamFlows.test.ts',
   'steamFocusRefreshWire.test.ts',
+  'steamInstallProgressWire.test.ts',
   'steamNativeInstallDefault.test.ts',
   'stdinEofRelease.test.ts',
   'storeEmbedFlows.test.ts',

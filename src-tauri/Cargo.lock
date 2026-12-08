@@ -1933,6 +1933,7 @@ dependencies = [
  "gamelib-knownfix",
  "gamelib-launch",
  "gamelib-legendary",
+ "gamelib-log",
  "gamelib-store",
  "gamelib-testutil",
  "gamelib-wine",

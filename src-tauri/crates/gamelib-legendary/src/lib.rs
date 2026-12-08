@@ -88,6 +88,37 @@ pub const CLI_ONLY_OPS: &[&str] = &[
     "legendary_user_info",
 ];
 
+/// The ops whose arguments end in the runner host (`RunnerHost`): the shell appends it for its app channels and the
+/// CLI for every op listed here. Keep sorted, and a subset of [`OPS`] plus [`CLI_ONLY_OPS`]. `tests/scaffold.rs`
+/// scans `route` and fails when an arm that decodes a `RunnerHost` is missing here, or when a listed op's arm does
+/// not decode one.
+pub const RUNNER_HOST_OPS: &[&str] = &[
+    "legendary_change_install_path",
+    "legendary_egl_sync",
+    "legendary_eos_disable",
+    "legendary_eos_enable",
+    "legendary_eos_install",
+    "legendary_eos_is_enabled",
+    "legendary_eos_latest_version",
+    "legendary_eos_remove",
+    "legendary_eos_update_info",
+    "legendary_force_uninstall",
+    "legendary_get_install_info",
+    "legendary_import",
+    "legendary_install",
+    "legendary_launch_options",
+    "legendary_list_updateable",
+    "legendary_login",
+    "legendary_logout",
+    "legendary_move_install",
+    "legendary_probe",
+    "legendary_refresh",
+    "legendary_repair",
+    "legendary_sync_saves",
+    "legendary_uninstall",
+    "legendary_update",
+];
+
 /// Ops that exist only for the dispatch-contract tests (`testing` feature). Never part of a release list.
 #[cfg(feature = "testing")]
 pub const TEST_OPS: &[&str] = &["legendary_test_echo", "legendary_test_panic"];
@@ -120,7 +151,8 @@ pub async fn dispatch(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Va
     guarded(name, ctx, route(name, args, ctx)).await
 }
 
-/// Each plan adds its arms here, in step with `OPS` and `CLI_ONLY_OPS`. A bad argument is the fixed
+/// Each plan adds its arms here, in step with `OPS` and `CLI_ONLY_OPS` (and `RUNNER_HOST_OPS` for an arm that
+/// takes a runner host). A bad argument is the fixed
 /// `<op>:bad-args` and never echoes what was sent.
 async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, String> {
     #[cfg(feature = "testing")]

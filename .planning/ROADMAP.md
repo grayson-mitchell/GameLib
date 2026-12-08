@@ -195,7 +195,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 88.3: Launch funnel, re-adoption and the live gate** — 22/22 plans in 16 waves; completed 2026-11-30, UAT 15/16 passed (test 12 deferred), re-verified passed 4/4 after two code-review fix rounds (SVC-03 part 4 of 4; real Windows and Linux titles carried to Phase 99)
 - [x] **Phase 89: Steam library state** — 21/21 plans in 17 waves; completed 2026-11-29, verified passed 4/4 (STM-01); live checks carried to the Phase 90.2 gate (D-14)
 - [x] **Phase 90: Steam services and TypeScript depot path** — complete 2026-12-03, live gate items deferred to 90.2 (D-03) (session, sign-in and redeem; split 2026-11-24, 90-CONTEXT D-01)
-- [ ] **Phase 90.1: Steam install, update, uninstall and the depot path** — not planned
+- [x] **Phase 90.1: Steam install, update, uninstall and the depot path** — 29/29 plans (28 in 12 waves + gap closure 90.1-29 for G-90.1-2); completed 2026-12-08, re-verified passed 12/12 (STM-02 part 2)
 - [x] **Phase 90.2: Steam launch, Mac Steam adoption and the router** — 41/41 plans in 13 waves plus 4 gap waves; completed 2026-12-08, verified passed 4/4 (STM-02 part 3); Gate (90.2): passed 6/6 (first run 3/6 on v0.15.0, gaps re-run 5/5 on v0.15.1 and v0.15.2)
 - [x] **Phase 90.3: Steam install, uninstall and launch defect fixes** — 11/11 plans; UAT, Nyquist validation and security verified (completed 2026-12-07)
 - [ ] **Phase 90.4: Steam redundant-work and consistency tidy-up**
@@ -1328,7 +1328,7 @@ Plans:
   3. The Steamworks Common Redistributables (228980) download is a Rust depot job that the bridge reaches through a shim deleted in 95; `sharedRedistLocks.ts` moves to `bridge/` (D-09)
   4. `depot/`, `depotRust/`, `ShellJobHost` and the install, update and uninstall TypeScript are deleted by name with their sidecar registrations; routing and the Mac Steam adoption tail live in the scheduled interim route shells (`installRouteShell.ts`, `uninstallRouteShell.ts`, deleted in 90.2; user ruling 1), the bridge and bottle halves in scheduled files (95, 96), and the stragglers whose last caller is later (`installFormIpc` 90.2, `setupDownloads` and `safeSteamRemove` 96, `autoUpdateAttempts` 98, the shrunk `steamInstallRuntime`) are schedule rows; it closes on goldens and three-OS CI (D-03)
 
-**Plans:** 28/28 plans executed in 12 waves; planned 2026-12-03 (user rulings 1 and 2, the interim route shells and the update-prompt split, recorded in `90-CONTEXT.md`'s 90.1 execution amendments)
+**Plans:** 29/29 plans complete: 28/28 executed in 12 waves; planned 2026-12-03 (user rulings 1 and 2, the interim route shells and the update-prompt split, recorded in `90-CONTEXT.md`'s 90.1 execution amendments); 1 gap closure (90.1-29, G-90.1-2) planned 2026-12-08
 
 Plans:
 **Wave 1**
@@ -1382,6 +1382,9 @@ Plans:
 
 **Wave 12** *(blocked on Wave 11 completion)*
 - [x] 90.1-28-PLAN.md — full gate, README worked example, gate-item map, ROADMAP SC4 wording and the CONTEXT amendment
+
+**Gap closure** *(G-90.1-2, from 90.1-UAT.md test 2)*
+- [x] 90.1-29-PLAN.md — steamInstallProgress wire contract: a Rust-built golden line through the real sidecar transport into the 8-minute stall watchdog (test-only)
 
 ### Phase 90.2: Steam launch, Mac Steam adoption and the router (INSERTED)
 
@@ -1517,7 +1520,7 @@ Plans (5 waves; planned 2026-12-06 with user decisions D-01..D-07; 90.3-11 added
 **Goal:** Remove redundant work and inconsistencies that the 90.2 and 90.1 ports kept on purpose (decision D-18: match the old TS exactly). Each item is "skip the redundant call, frame or read, or make the code consistent, then re-record the golden case". No user-visible bug is expected; the point is code quality and pinning shut a latent hazard. Source: the 2026-12-06 todo triage ("tidy-up worth doing" group).
 **Requirements**: TBD
 **Depends on:** Phase 90.2 (start after it closes, so the gap plans do not change the same code). Once 90.2 closes, re-check the remaining 12-05 quirk todos: any still real join this phase.
-**Plans:** 8/8 plans executed
+**Plans:** 9/9 plans executed (90.4-09 closes UAT gap G-90.4-1)
 
 Source todos (`.planning/todos/pending/`):
 - Redundant calls and reads: `2026-12-05-steam-adopted-frame-unwatches-a-watch-already-dropped`, `2026-12-05-steam-install-tail-unwatches-and-pushes-with-no-record`, `2026-12-04-steam-update-prompt-reads-the-bridge-acf-twice-per-play`, `2026-12-04-steam-update-info-size-click-resolves-the-bridge-context-twice`, `2026-12-05-steam-enrich-sequential-fetch-calls-the-store-again`, `2026-12-03-steam-depot-job-cancel-is-sent-to-a-job-that-already-finished`, `2026-12-05-steam-direct-launch-acf-read-before-host-check`, `2026-12-05-steam-play-gate-probes-steam-pid-when-the-reading-decides`
@@ -1535,6 +1538,7 @@ Plans (one per wave; Rust plans are chained because the tree is shared and steam
 - [x] 90.4-06-PLAN.md — Wave 6 (decision): metadata syncing indicator (item 9)
 - [x] 90.4-07-PLAN.md — Wave 7 (decision): resume lease reason and policy, Rust and TS (item 14a)
 - [x] 90.4-08-PLAN.md — Wave 8 (decision): plan-build retry lease (item 14b); VALIDATION sign-off
+- [x] 90.4-09-PLAN.md — Gap closure G-90.4-1 (WR-01): the macOS capture path fetches a delisted entry again so a relisted game can clear `is_delisted`; delisted stays terminal for the refresh stage, the TS gate and the enrich op
 
 ### Phase 91: Epic (legendary) runner
 
