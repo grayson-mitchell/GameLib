@@ -56,8 +56,7 @@ function makeManagerDouble() {
     changeVersionPinnedStatus: jest.fn(),
     addNewApp: jest.fn(),
     getCyberpunkMods: jest.fn(),
-    setCyberpunkModConfig: jest.fn(),
-    getGameSdl: jest.fn()
+    setCyberpunkModConfig: jest.fn()
   }
 }
 
@@ -152,7 +151,6 @@ import {
   changeInstallPath,
   getLaunchOptions,
   changeGameVersionPinnedStatus,
-  getGameSdl,
   readConfig,
   addNewApp,
   getAvailableCyberpunkMods,
@@ -161,12 +159,6 @@ import {
 import { createAbortRegistry } from '../../utils/aborthandler/aborthandler'
 import { setGameMetadataOverride, createMetadataOverrides } from '../overrides'
 
-const OTHER_RUNNERS_FOR_LEGENDARY = [
-  'steam',
-  'gog',
-  'nile',
-  'sideload'
-] as const
 const OTHER_RUNNERS_FOR_GOG = [
   'steam',
   'legendary',
@@ -717,20 +709,9 @@ describe('backend/gamedetails/dispatch.ts (REQ-34.2-01/REQ-34.2-09)', () => {
     expect(result).toBe('')
   })
 
-  // ── pinned-manager dispatch: getGameSdl -> legendary (`getGameOverride` is a native `legendary` channel since 91.1-21),
+  // ── pinned-manager dispatch (`getGameOverride` and `getGameSdl` are native `legendary` channels since 91.1-21),
   // getAvailableCyberpunkMods/setCyberpunkModConfig -> gog, addNewApp ->
   // sideload -- and to no other runner. ───────────────────────────────
-  it('REQ-34.2-09 getGameSdl dispatches to legendary and to no other runner', async () => {
-    managerMocks.legendary.getGameSdl.mockResolvedValue([])
-
-    await getGameSdl(dispatchDeps, '440')
-
-    expect(managerMocks.legendary.getGameSdl).toHaveBeenCalledWith('440')
-    for (const runner of OTHER_RUNNERS_FOR_LEGENDARY) {
-      expect(managerMocks[runner].getGameSdl).not.toHaveBeenCalled()
-    }
-  })
-
   it('REQ-34.2-09 getAvailableCyberpunkMods dispatches to gog and to no other runner', async () => {
     managerMocks.gog.getCyberpunkMods.mockResolvedValue([])
 

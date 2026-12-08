@@ -896,19 +896,17 @@
     {
       "channel": "egsSync",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "pathOrAction",
+          "type": "string",
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "no NUL byte; `unlink`, or off Windows the wine prefix to sync with (one argv element)"
+        }
+      ],
+      "returns": "string"
     },
     {
       "channel": "enableEosOverlay",
@@ -1312,20 +1310,18 @@
     {
       "channel": "getGameSdl",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "a name that would change the request URL answers legendary_game_sdl:bad-args and fetches nothing"
+        }
+      ],
+      "returns": "SelectiveDownload[]"
     },
     {
       "channel": "getGameSettings",

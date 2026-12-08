@@ -175,7 +175,6 @@ jest.mock('backend/storeManagers', () => {
     changeGameInstallPath: jest.fn(),
     getLaunchOptions: jest.fn(),
     changeVersionPinnedStatus: jest.fn(),
-    getGameSdl: jest.fn(),
     refresh: jest.fn(),
     getListOfGames: jest.fn(),
     getCyberpunkMods: jest.fn(),
@@ -354,7 +353,6 @@ type ManagerMock = Record<
   | 'changeVersionPinnedStatus'
   | 'getCyberpunkMods'
   | 'getGame'
-  | 'getGameSdl'
   | 'getInstallInfo'
   | 'getLaunchOptions'
   | 'getListOfGames'
@@ -455,7 +453,6 @@ const ALL_13_CHANNELS: [string, unknown[]][] = [
     [{ appName: 'app-1', path: '/x', runner: 'legendary' }]
   ],
   ['readConfig', ['user']],
-  ['getGameSdl', ['app-1']],
   ['getAvailableCyberpunkMods', []],
   ['setCyberpunkModConfig', [{ enabled: true, modsToLoad: [] }]]
 ]
@@ -732,25 +729,15 @@ describe('sidecar game-details/settings flows (Phase 34.2 Plan 04)', () => {
     expect(mockedGetUserInfo).toHaveBeenCalledTimes(1)
   })
 
-  // Phase 91.1 Plan 21 (D-22): `getGameOverride` is a native `legendary` channel, answered by the shell, so the sidecar
-  // registers no handler for it, and an invoke of it here is the unported-channel answer.
-  it('91.1-21 getGameOverride is not registered by the sidecar', () => {
-    boot()
-    expect(handlerRegistry.has('getGameOverride')).toBe(false)
-  })
-
-  it('REQ-34.2-09 getGameSdl dispatches to the pinned legendary manager only, forwarding appName', async () => {
-    legendaryManager.getGameSdl.mockResolvedValue(['selective-download-1'])
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'sdl-1', 'getGameSdl', ['app-sdl'])
-    await flush()
-
-    const response = findResponse(frames, 'sdl-1')
-    expect(response?.ok).toBe(true)
-    expect(response?.result).toEqual(['selective-download-1'])
-    expect(legendaryManager.getGameSdl).toHaveBeenCalledWith('app-sdl')
-  })
+  // Phase 91.1 Plan 21 (D-22): `getGameOverride` and `getGameSdl` are native `legendary` channels, answered by the shell, so
+  // the sidecar registers no handler for either.
+  it.each(['getGameOverride', 'getGameSdl'])(
+    '91.1-21 %s is not registered by the sidecar',
+    (channel) => {
+      boot()
+      expect(handlerRegistry.has(channel)).toBe(false)
+    }
+  )
 
   it('REQ-34.2-09 getAvailableCyberpunkMods dispatches to the pinned gog manager only', async () => {
     gogManager.getCyberpunkMods.mockResolvedValue(['mod-a', 'mod-b'])

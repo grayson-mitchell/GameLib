@@ -751,6 +751,11 @@ impl NativeRouter {
         // Phase 91.1 (91.1-21, D-22): the Legendary game-overrides document the install dialog reads, the same slice, over the
         // crate's `legendary_game_override` (the seven-day cache, else `heroic.legendary.gl`). The sidecar no longer registers it.
         invoke.insert("getGameOverride", legendary_native::get_game_override);
+        // Phase 91.1 (91.1-21, D-22): a title's selective-download list (the crate's `legendary_game_sdl`) and the Epic Games Launcher
+        // sync toggle (`legendary egl-sync` through the crate's runner, a `Helper` spawn, never `block_on`), the same slice. The sidecar
+        // no longer registers either (one owner, D-12).
+        invoke.insert("getGameSdl", legendary_native::get_game_sdl);
+        invoke.insert("egsSync", legendary_native::egs_sync);
         // Phase 90 (90-15, SC1, D-06): the QR sign-in the renderer's login window drives, run by the `steamsvc`
         // slice over the installed services. The sidecar no longer registers either (one owner, D-06).
         invoke.insert("steamStartQR", steamsvc_dispatch::steam_start_qr);
@@ -1453,13 +1458,15 @@ mod tests {
             .filter(|(_, spec)| spec["slice"] == LEGENDARY_SLICE)
             .map(|(name, _)| name.as_str())
             .collect();
-        // 91.1-20's three Epic sign-in state reads and 91.1-21's `getGameOverride`.
-        assert_eq!(legendary.len(), 4, "{legendary:?}");
+        // 91.1-20's three Epic sign-in state reads and 91.1-21's `getGameOverride`, `getGameSdl` and `egsSync`.
+        assert_eq!(legendary.len(), 6, "{legendary:?}");
         for name in [
             "isLoggedIn",
             "getUserInfo",
             "getEpicGamesStatus",
             "getGameOverride",
+            "getGameSdl",
+            "egsSync",
         ] {
             assert!(legendary.contains(&name), "{legendary:?}");
         }

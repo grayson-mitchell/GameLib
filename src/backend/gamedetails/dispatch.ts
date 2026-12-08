@@ -50,7 +50,6 @@ import type {
   MoveGameArgs,
   Runner
 } from 'common/types'
-import type { SelectiveDownload } from 'common/types/legendary'
 import type { SideloadGameInfo } from 'common/types/sideload'
 import { isStore, storeCapabilities } from 'common/storeCapabilities'
 
@@ -364,13 +363,6 @@ export function changeGameVersionPinnedStatus(
   status: boolean
 ): void {
   deps.managers.library[runner].changeVersionPinnedStatus(appName, status)
-}
-
-export async function getGameSdl(
-  deps: GameDetailsDeps,
-  appName: string
-): Promise<SelectiveDownload[]> {
-  return deps.managers.library['legendary'].getGameSdl(appName)
 }
 
 export async function readConfig(

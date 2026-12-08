@@ -38,7 +38,7 @@ import type {
   SteamUpdateInfo,
   SteamUserData
 } from '../steam'
-import type { GameOverride } from '../legendary'
+import type { GameOverride, SelectiveDownload } from '../legendary'
 import type { StoreSearchDeal, StoreSearchResponse } from '../storeSearch'
 import type { GetLogFileArgs } from './logger'
 import type { MetadataOverride } from './gameDetails'
@@ -326,6 +326,12 @@ export interface NativeAsync {
   // Phase 91.1 (91.1-21, D-22): Legendary's game-overrides document, from the seven-day cache else `heroic.legendary.gl`, or `null`
   // (the TypeScript's `undefined`) when the answer carried no `game_overrides`. A failed fetch is a rejection. Takes no argument.
   getGameOverride: () => Promise<GameOverride | null>
+  // Phase 91.1 (91.1-21, D-22): a title's selective-download list from `heroic.legendary.gl`, empty for a title with no document or a
+  // failed fetch; an app name that would change the request URL is rejected without a fetch. `egsSync` turns the Epic Games Launcher
+  // sync on or off: `unlink`, or off Windows the wine prefix to sync with (on Windows any other word turns it on). It answers `Error`
+  // or `<stdout> - <stderr>`.
+  getGameSdl: (appName: string) => Promise<SelectiveDownload[]>
+  egsSync: (pathOrAction: string) => Promise<string>
   // Phase 90 (90-15, SC1, D-06): the Steam QR sign-in the login window drives, answered by the Rust `steamsvc`
   // slice over the installed `gamelib-steamsvc` services (`SignIn::start_qr` and `poll_qr`). Neither takes an
   // argument. A start is `done` with the challenge to draw, or `error`; a poll is `waiting` (with `challengeUrl`

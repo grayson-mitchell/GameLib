@@ -17,6 +17,7 @@ use std::sync::Arc;
 use gamelib_legendary::ctx::LegendaryCtx;
 use serde_json::Value;
 
+use crate::launch_dispatch::runner_host;
 use crate::legendary_dispatch::{legendary_ctx, os_user_name};
 use crate::native_router::{invalid_args, NativeCtx, NativeFuture};
 
@@ -117,13 +118,92 @@ pub(crate) fn get_game_override(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> Nativ
     Box::pin(game_override_over(legendary_ctx().cloned(), args))
 }
 
+/// The longest text the renderer's schema lets through for an app name or a path, in UTF-16 units (`nonEmptyString()` and
+/// `pathString`: `.max(4096)`).
+const TEXT_MAX_UTF16: usize = 4096;
+
+/// The one string argument of a channel, as the zod schema it replaces checked it: exactly one string of at most
+/// [`TEXT_MAX_UTF16`] UTF-16 units, with at least `min` of them, and with no NUL byte when `no_nul`. A rejection is the fixed
+/// invalid-args marker naming the path and the zod code, never the value (T-91.1-44).
+fn parse_one_text<'a>(
+    channel: &'static str,
+    args: &'a [Value],
+    min: usize,
+    no_nul: bool,
+) -> Result<&'a str, String> {
+    let [arg] = args else {
+        return Err(invalid_args(channel, &["(args)"], &["invalid_type"]));
+    };
+    let Value::String(text) = arg else {
+        return Err(invalid_args(channel, &["0"], &["invalid_type"]));
+    };
+    let units = text.encode_utf16().count();
+    if units < min {
+        return Err(invalid_args(channel, &["0"], &["too_small"]));
+    }
+    if units > TEXT_MAX_UTF16 {
+        return Err(invalid_args(channel, &["0"], &["too_big"]));
+    }
+    if no_nul && text.contains('\0') {
+        return Err(invalid_args(channel, &["0"], &["invalid_value"]));
+    }
+    Ok(text)
+}
+
+/// The native `getGameSdl` handler body over a given context: `LegendaryLibraryManager.getGameSdl(appName)`, through the crate's
+/// `legendary_game_sdl` op (`heroic.legendary.gl/v1/sdl/<app>.json`). The app name is a non-empty string as the renderer's schema had
+/// it; one that would change the request's URL is the op's fixed `legendary_game_sdl:bad-args` (T-91.1-48). Answers the selective-download
+/// list, empty for a title with no document or a failed fetch. The fetch waits on the async runtime, never `block_on`.
+async fn game_sdl_over(ctx: Option<Arc<LegendaryCtx>>, args: Vec<Value>) -> Result<Value, String> {
+    let app_name = parse_one_text("getGameSdl", &args, 1, false)?.to_string();
+    let ctx = ctx.ok_or_else(|| "legendary_game_sdl:not-ready".to_string())?;
+    gamelib_legendary::dispatch(
+        "legendary_game_sdl",
+        &[serde_json::json!({ "appName": app_name })],
+        &ctx,
+    )
+    .await
+}
+
+/// The native `getGameSdl` handler (slice `legendary`, D-22): a title's selective-download list.
+pub(crate) fn get_game_sdl(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(game_sdl_over(legendary_ctx().cloned(), args))
+}
+
+/// The native `egsSync` handler body over a given context and runner host: `LegendaryLibraryManager.toggleGamesSync(path)`, through the
+/// crate's `legendary_egl_sync` op. `unlink` (or on Windows any word) turns the Epic Games Launcher sync off or on; off Windows a path is
+/// the wine prefix to sync with, one argv element (T-91.1-47). The `egl-sync` run is the crate's runner under the `Helper` spawn class
+/// on the async runtime, never `block_on`. Answers `Error` or `<stdout> - <stderr>` as `toggleGamesSync` did. `host` is the shell's own
+/// facts (its environment and `PATH`), taken only once the context is there.
+async fn egs_sync_over(
+    ctx: Option<Arc<LegendaryCtx>>,
+    host: impl FnOnce() -> Value,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    let path = parse_one_text("egsSync", &args, 0, true)?.to_string();
+    let ctx = ctx.ok_or_else(|| "legendary_egl_sync:not-ready".to_string())?;
+    gamelib_legendary::dispatch(
+        "legendary_egl_sync",
+        &[serde_json::json!({ "pathOrAction": path }), host()],
+        &ctx,
+    )
+    .await
+}
+
+/// The native `egsSync` handler (slice `legendary`, D-22): turns the Epic Games Launcher sync on or off.
+pub(crate) fn egs_sync(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(egs_sync_over(legendary_ctx().cloned(), runner_host, args))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::legendary_dispatch::build_ctx;
     use crate::legendary_dispatch::tests::{bare_ctx, launch_over};
     use gamelib_legendary::ctx::Platform;
-    use gamelib_legendary::testing::ScriptedEpicStatus;
+    use gamelib_legendary::testing::{
+        Chunk, Pipe, RunnerScriptStep, ScriptedEpicStatus, ScriptedRunner, Transcript,
+    };
     use gamelib_testutil::FakeHome;
     use serde_json::json;
     use tauri::async_runtime::block_on;
@@ -299,6 +379,165 @@ mod tests {
         assert_eq!(
             block_on(game_override_over(None, vec![])),
             Err("legendary_game_override:not-ready".to_string())
+        );
+    }
+
+    fn long_text(units: usize) -> Value {
+        json!("a".repeat(units))
+    }
+
+    #[test]
+    fn the_text_channels_reject_what_their_schemas_rejected_without_echoing_it() {
+        let secret = "SECRET-text-argument-77";
+        // `getGameSdl`: one non-empty string of at most 4096 units.
+        for args in [
+            vec![],
+            vec![json!("")],
+            vec![json!(5)],
+            vec![json!(null)],
+            vec![json!(secret), json!("x")],
+            vec![long_text(4097)],
+        ] {
+            let err = parse_one_text("getGameSdl", &args, 1, false).unwrap_err();
+            assert!(err.contains("getGameSdl"), "{err}");
+            assert!(!err.contains(secret), "{err}");
+        }
+        assert!(parse_one_text("getGameSdl", &[long_text(4096)], 1, false).is_ok());
+        // `egsSync`: one string of at most 4096 units, empty allowed, no NUL.
+        for args in [
+            vec![],
+            vec![json!(5)],
+            vec![json!(format!("{secret}\0x"))],
+            vec![long_text(4097)],
+            vec![json!("a"), json!("b")],
+        ] {
+            let err = parse_one_text("egsSync", &args, 0, true).unwrap_err();
+            assert!(err.contains("egsSync"), "{err}");
+            assert!(!err.contains(secret), "{err}");
+        }
+        assert_eq!(parse_one_text("egsSync", &[json!("")], 0, true), Ok(""));
+        // 4096 astral characters are 8192 UTF-16 units: the bound is in units, as zod counts.
+        assert!(parse_one_text("egsSync", &[json!("\u{1F600}".repeat(2049))], 0, true).is_err());
+    }
+
+    #[test]
+    fn get_game_sdl_validates_first_then_is_not_ready_and_refuses_a_name_that_changes_the_url() {
+        let home = FakeHome::new("legendary-native-sdl-");
+        let ctx = bare_ctx(&home);
+        assert!(block_on(game_sdl_over(None, vec![json!("")]))
+            .unwrap_err()
+            .contains("too_small"));
+        assert_eq!(
+            block_on(game_sdl_over(None, vec![json!("Fortnite")])),
+            Err("legendary_game_sdl:not-ready".to_string())
+        );
+        // A name with a `?`, `#`, `%`, a space or a path separator would change the request; nothing is fetched.
+        for name in ["a?b", "a#b", "a%2fb", "a b", "a/b"] {
+            assert_eq!(
+                block_on(game_sdl_over(Some(Arc::clone(&ctx)), vec![json!(name)])),
+                Err("legendary_game_sdl:bad-args".to_string()),
+                "{name}"
+            );
+        }
+    }
+
+    fn egl_ctx(
+        home: &FakeHome,
+        steps: Vec<RunnerScriptStep>,
+    ) -> (Arc<LegendaryCtx>, Arc<ScriptedRunner>) {
+        std::fs::write(
+            home.root().join("config.json"),
+            json!({ "version": "v0", "defaultSettings": { "altLegendaryBin": "/opt/legendary/legendary" } })
+                .to_string(),
+        )
+        .unwrap();
+        let runner = ScriptedRunner::new(steps, Vec::new());
+        let ctx =
+            build_ctx(launch_over(home.root()), Platform::Mac, None).with_runner(runner.clone());
+        (Arc::new(ctx), runner)
+    }
+
+    fn host() -> Value {
+        json!({ "env": { "GAMELIB_TEST": "1" }, "path": "/host/bin" })
+    }
+
+    fn synced() -> Transcript {
+        Transcript {
+            case_id: "egs-sync-native-ok".to_string(),
+            chunks: vec![Chunk {
+                pipe: Pipe::Stdout,
+                text: "synced".to_string(),
+            }],
+            meta: json!({ "exit": { "code": 0 } }),
+        }
+    }
+
+    #[test]
+    fn egs_sync_runs_egl_sync_with_the_path_as_one_argv_element_and_answers_the_text() {
+        let home = FakeHome::new("legendary-native-egs-sync-");
+        let (ctx, runner) = egl_ctx(
+            &home,
+            vec![
+                RunnerScriptStep::for_subcommand("egl-sync", "egs-sync-native-ok")
+                    .with_inline(synced()),
+                RunnerScriptStep::for_subcommand("egl-sync", "egl-sync-error"),
+            ],
+        );
+        let prefix = "/Users/me/My Prefix; rm -rf x";
+        assert_eq!(
+            block_on(egs_sync_over(
+                Some(Arc::clone(&ctx)),
+                host,
+                vec![json!(prefix)]
+            )),
+            Ok(json!("synced - "))
+        );
+        // A failed run answers the fixed word the renderer shows its error dialog for.
+        assert_eq!(
+            block_on(egs_sync_over(Some(ctx), host, vec![json!("/p")])),
+            Ok(json!("Error"))
+        );
+        let calls = runner.calls();
+        assert_eq!(calls.len(), 2, "{calls:?}");
+        // The prefix is one argv element, whatever it holds.
+        assert_eq!(
+            calls[0]["commandParts"],
+            json!([
+                "egl-sync",
+                "-y",
+                "--enable-sync",
+                "--egl-wine-prefix",
+                prefix
+            ])
+        );
+        assert_eq!(calls[0]["abortId"], json!("toggle-sync"));
+        assert!(runner.misses().is_empty());
+    }
+
+    #[test]
+    fn egs_sync_with_a_path_that_is_not_absolute_answers_error_and_runs_nothing() {
+        let home = FakeHome::new("legendary-native-egs-sync-relative-");
+        let (ctx, runner) = egl_ctx(&home, vec![]);
+        assert_eq!(
+            block_on(egs_sync_over(
+                Some(ctx),
+                host,
+                vec![json!("relative/prefix")]
+            )),
+            Ok(json!("Error"))
+        );
+        assert!(runner.calls().is_empty() && runner.misses().is_empty());
+    }
+
+    #[test]
+    fn egs_sync_validates_first_and_is_not_ready_before_install_and_takes_no_host_then() {
+        let never = || -> Value { panic!("the host is read only once the context is there") };
+        assert!(block_on(egs_sync_over(None, never, vec![json!(1)]))
+            .unwrap_err()
+            .contains("invalid_type"));
+        assert_eq!(
+            block_on(egs_sync_over(None, never, vec![json!("unlink")])),
+            Err("legendary_egl_sync:not-ready".to_string())
         );
     }
 }

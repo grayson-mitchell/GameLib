@@ -3,7 +3,7 @@
  * and 05, D-01/D-03/D-04/D-08, REQ-34.2-01/REQ-34.2-03/REQ-34.2-08/
  * REQ-34.2-09/REQ-34.2-10/REQ-34.2-14).
  *
- * Registers the 16 game-details/settings/override channels (13 invoke + 3
+ * Registers the 15 game-details/settings/override channels (12 invoke + 3
  * send) the game-details page and its settings/override affordances depend
  * on, onto platformApi's `ipcMain` recorder, importing the REAL
  * `backend/gamedetails/dispatch.ts`/`backend/gamedetails/overrides.ts`
@@ -12,7 +12,7 @@
  * objective — prove the real logic runs behind the new transport, not a
  * reimplementation, so the Electron and Tauri builds cannot drift apart):
  *
- *   invoke (13, `ipcMain.handle`):
+ *   invoke (12, `ipcMain.handle`):
  *     - `getInstallInfo` -> `gamedetails/dispatch` (`main.ts:842`) — arrived
  *       LATE (F-34.5-G6-10, plan 34.5-43): it is a real preload channel that
  *       was registered ONLY on the Electron side until this port. Its 4th
@@ -31,7 +31,7 @@
  *       takes a single `{appName, path, runner}` OBJECT argument
  *     - `readConfig` -> `gamedetails/dispatch` (`main.ts:977`)
  *     - (Phase 91.1, 91.1-21) `getGameOverride` is a native `legendary` channel, served by Rust
- *     - `getGameSdl` -> `gamedetails/dispatch` (`main.ts:779`)
+ *     - (Phase 91.1, 91.1-21) `getGameSdl` is a native `legendary` channel, served by Rust
  *     - `getAvailableCyberpunkMods` -> `gamedetails/dispatch` (`main.ts:1517-1519`)
  *     - `setCyberpunkModConfig` -> `gamedetails/dispatch` (`main.ts:1520-1522`) —
  *       INVOKE despite feeling fire-and-forget
@@ -113,7 +113,6 @@ import {
   repair,
   changeInstallPath,
   readConfig,
-  getGameSdl,
   getAvailableCyberpunkMods,
   setCyberpunkModConfig,
   changeGameVersionPinnedStatus,
@@ -139,13 +138,13 @@ export interface GameDetailsFlowDeps
 }
 
 /**
- * Registers the 16 game-details/settings/override channels (13 invoke + 3
+ * Registers the 15 game-details/settings/override channels (12 invoke + 3
  * send). Called once from `handlers.ts` — this module owns no side effects
  * at import time beyond the imports above; the caller decides when
  * registration onto the handler registry happens.
  */
 export function registerGameDetailsFlows(deps: GameDetailsFlowDeps): void {
-  // ── invoke (13) ───────────────────────────────────────────────────────
+  // ── invoke (12) ───────────────────────────────────────────────────────
 
   deps.ipc.handle('getGameInfo', async (_event: unknown, ...args: unknown[]) =>
     getGameInfo(deps, args[0] as string, args[1] as Runner)
@@ -217,12 +216,8 @@ export function registerGameDetailsFlows(deps: GameDetailsFlowDeps): void {
     readConfig(deps, args[0] as 'library' | 'user')
   )
 
-  // Phase 91.1 (91.1-21, D-22): `getGameOverride` is a native `legendary` channel (the Rust `legendary_game_override`); the
-  // sidecar registers no handler for it (one owner, D-12).
-
-  deps.ipc.handle('getGameSdl', async (_event: unknown, ...args: unknown[]) =>
-    getGameSdl(deps, args[0] as string)
-  )
+  // Phase 91.1 (91.1-21, D-22): `getGameOverride` and `getGameSdl` are native `legendary` channels (the Rust
+  // `legendary_game_override` and `legendary_game_sdl`); the sidecar registers no handler for either (one owner, D-12).
 
   deps.ipc.handle('getAvailableCyberpunkMods', async () =>
     getAvailableCyberpunkMods(deps)

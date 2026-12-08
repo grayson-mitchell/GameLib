@@ -3138,6 +3138,39 @@
       "returns": "GameOverride | null",
       "valid": [[]],
       "invalid": [[1], ["x"]]
+    },
+    "getGameSdl": {
+      "kind": "invoke",
+      "slice": "legendary",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "a name that would change the request URL answers legendary_game_sdl:bad-args and fetches nothing"
+        }
+      ],
+      "returns": "SelectiveDownload[]",
+      "valid": [["Fortnite"]],
+      "invalid": [[], [""], [1], [null], ["a", "b"]]
+    },
+    "egsSync": {
+      "kind": "invoke",
+      "slice": "legendary",
+      "args": [
+        {
+          "name": "pathOrAction",
+          "type": "string",
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "no NUL byte; `unlink`, or off Windows the wine prefix to sync with (one argv element)"
+        }
+      ],
+      "returns": "string",
+      "valid": [["/home/u/prefix"], ["unlink"], [""]],
+      "invalid": [[], [1], [null], ["a\u0000b"], ["a", "b"]]
     }
   }
 }

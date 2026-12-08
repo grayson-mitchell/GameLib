@@ -114,8 +114,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   'eosOverlayFlowRegistration.ts': { invoke: 8, send: 0 },
   // Phase 86 Plan 10 (D-17): invoke 16 -> 14 -- `getAllGameOverrides` and
   // `getGameMetadataOverride` are native `info` channels.
-  // Phase 91.1 Plan 21 (D-22): invoke 14 -> 13 -- `getGameOverride` is a native `legendary` channel.
-  'gameDetailsFlowRegistration.ts': { invoke: 13, send: 3 },
+  // Phase 91.1 Plan 21 (D-22): invoke 14 -> 12 -- `getGameOverride` and `getGameSdl` are native `legendary` channels.
+  'gameDetailsFlowRegistration.ts': { invoke: 12, send: 3 },
   // Phase 94 Plan 29 (D-16): the `humbleFlowRegistration.ts` row (invoke 13, send 1, after 94-13 made
   // `humbleGetGiftedAt` and `humbleGetOwnershipOverrides` native) and the `humbleLoginFlowRegistration.ts` row
   // (invoke 3, send 1) are gone -- every Humble renderer channel is a native `humble` channel, so both modules
@@ -142,7 +142,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 87 Plan 17 (D-14): invoke 14 -> 13 -- `isRuntimeInstalled` is a native `wine` channel.
   // Phase 87 Plan 18 (D-14): invoke 13 -> 12 -- `downloadRuntime` is a native `wine` channel too.
   // Phase 87 Plan 36 (D-23): invoke 12 -> 11 -- `callTool` is a scheduled resolver.
-  'runnerMiscFlowRegistration.ts': { invoke: 11, send: 0 },
+  // Phase 91.1 Plan 21 (D-22): invoke 11 -> 10 -- `egsSync` is a native `legendary` channel.
+  'runnerMiscFlowRegistration.ts': { invoke: 10, send: 0 },
   // Phase 84 Plan 05 / 84-05 (2026-11-21): invoke 11 -> 10 -- `getLogContent` is served by the Rust
   // native router (`nativeChannels.json`, slice `logger`); its registration is deleted here.
   // Phase 88.1 Plan 10 (D-19): invoke 10 -> 9 -- `getSystemInfo` is a native `info` channel.

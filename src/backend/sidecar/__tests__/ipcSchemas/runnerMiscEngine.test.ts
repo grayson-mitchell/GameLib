@@ -42,7 +42,6 @@ const runnerMiscTable: FixtureTable<typeof runnerMiscAsyncArgs> = {
     valid: [['abc']],
     invalid: [[''], [], [1]]
   },
-  egsSync: { valid: [['/home/u/prefix'], ['']], invalid: [[1], [], ['a\0b']] },
   syncGOGSaves: {
     valid: [
       [[loc], 'abc', '--skip-upload'],
