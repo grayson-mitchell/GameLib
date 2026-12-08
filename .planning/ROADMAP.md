@@ -195,7 +195,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 88.3: Launch funnel, re-adoption and the live gate** — 22/22 plans in 16 waves; completed 2026-11-30, UAT 15/16 passed (test 12 deferred), re-verified passed 4/4 after two code-review fix rounds (SVC-03 part 4 of 4; real Windows and Linux titles carried to Phase 99)
 - [x] **Phase 89: Steam library state** — 21/21 plans in 17 waves; completed 2026-11-29, verified passed 4/4 (STM-01); live checks carried to the Phase 90.2 gate (D-14)
 - [x] **Phase 90: Steam services and TypeScript depot path** — complete 2026-12-03, live gate items deferred to 90.2 (D-03) (session, sign-in and redeem; split 2026-11-24, 90-CONTEXT D-01)
-- [ ] **Phase 90.1: Steam install, update, uninstall and the depot path** — not planned
+- [x] **Phase 90.1: Steam install, update, uninstall and the depot path** — 29/29 plans (28 in 12 waves + gap closure 90.1-29 for G-90.1-2); completed 2026-12-08, re-verified passed 12/12 (STM-02 part 2)
 - [x] **Phase 90.2: Steam launch, Mac Steam adoption and the router** — 41/41 plans in 13 waves plus 4 gap waves; completed 2026-12-08, verified passed 4/4 (STM-02 part 3); Gate (90.2): passed 6/6 (first run 3/6 on v0.15.0, gaps re-run 5/5 on v0.15.1 and v0.15.2)
 - [x] **Phase 90.3: Steam install, uninstall and launch defect fixes** — 11/11 plans; UAT, Nyquist validation and security verified (completed 2026-12-07)
 - [ ] **Phase 90.4: Steam redundant-work and consistency tidy-up**
@@ -1327,7 +1327,7 @@ Plans:
   3. The Steamworks Common Redistributables (228980) download is a Rust depot job that the bridge reaches through a shim deleted in 95; `sharedRedistLocks.ts` moves to `bridge/` (D-09)
   4. `depot/`, `depotRust/`, `ShellJobHost` and the install, update and uninstall TypeScript are deleted by name with their sidecar registrations; routing and the Mac Steam adoption tail live in the scheduled interim route shells (`installRouteShell.ts`, `uninstallRouteShell.ts`, deleted in 90.2; user ruling 1), the bridge and bottle halves in scheduled files (95, 96), and the stragglers whose last caller is later (`installFormIpc` 90.2, `setupDownloads` and `safeSteamRemove` 96, `autoUpdateAttempts` 98, the shrunk `steamInstallRuntime`) are schedule rows; it closes on goldens and three-OS CI (D-03)
 
-**Plans:** 29/29 plans executed: 28/28 executed in 12 waves; planned 2026-12-03 (user rulings 1 and 2, the interim route shells and the update-prompt split, recorded in `90-CONTEXT.md`'s 90.1 execution amendments); 1 gap closure (90.1-29, G-90.1-2) planned 2026-12-08
+**Plans:** 29/29 plans complete: 28/28 executed in 12 waves; planned 2026-12-03 (user rulings 1 and 2, the interim route shells and the update-prompt split, recorded in `90-CONTEXT.md`'s 90.1 execution amendments); 1 gap closure (90.1-29, G-90.1-2) planned 2026-12-08
 
 Plans:
 **Wave 1**

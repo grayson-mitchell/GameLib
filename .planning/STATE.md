@@ -2,14 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "90.1"
-current_phase_name: Steam install, update, uninstall and the depot path (INSERTED)
-status: executing
-stopped_at: Completed 90.1-29-PLAN.md
-last_updated: "2026-12-08T04:01:57.481Z"
+current_phase: "90.4"
+current_phase_name: Steam redundant-work and consistency tidy-up
+status: verifying
+stopped_at: Phase 90.1 complete (gap closure 90.1-29, re-verified passed 12/12); 90.4 awaiting verification
+last_updated: "2026-12-08T04:15:46.758Z"
 last_activity: 2026-12-08
-last_activity_desc: Phase 90.1 execution started
-state_head: 44c697250aa5a8f76d22497f715cf5f15cb5092c
+last_activity_desc: Phase 90.1 gap closure 90.1-29 executed, re-verified passed, marked complete
+state_head: f87b8e6dc2937ed21ad2b95e5910b9f55f289666
 progress:
   total_phases: 29
   completed_phases: 23
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-29)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 90.1 — Steam install, update, uninstall and the depot path (INSERTED)
+**Current focus:** Phase 90.4 — Steam redundant-work and consistency tidy-up
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 ## Current Position
 
-Phase: 90.1 (Steam install, update, uninstall and the depot path (INSERTED)) — EXECUTING
-Plan: 2 of 29
-Status: Ready to execute
-Last activity: 2026-12-08 — Phase 90.1 execution started
+Phase: 90.4 (Steam redundant-work and consistency tidy-up) — EXECUTING
+Plan: 8 of 8
+Status: Phase complete — ready for verification
+Last activity: 2026-12-08 — Phase 90.1 complete: gap closure 90.1-29 (G-90.1-2) executed, re-verified passed 12/12
 Progress: [███████████████████░] 334/344 plans ([████████░░] 79%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -2216,7 +2216,7 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 ## Session Continuity
 
 Last session: 2026-12-08T04:01:56.787Z
-Stopped at: Completed 90.1-29-PLAN.md
+Stopped at: Phase 90.1 complete (gap closure 90.1-29); 90.4 awaiting verification
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
