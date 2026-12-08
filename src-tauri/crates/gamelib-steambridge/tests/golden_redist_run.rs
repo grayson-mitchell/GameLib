@@ -3,9 +3,10 @@
 //!
 //! The unit is the recorded STEP, not the case. A step is replayed when the Rust pass answers it today: the
 //! settled fast paths and the repair (95.1-08), and (95.1-12) the download, the entry loop, the null display
-//! window, the Mono repair and the engine hint. Every other step is in the DEFERRED list below, each with the
-//! reason it is there, and the list's length is asserted, so no step is skipped silently. 95.1-13 empties the
-//! `Arms` reason; 95.1-16 empties the rest.
+//! window, the Mono repair and the engine hint, and (95.1-13) the failure arms: a failed, thrown or timed-out
+//! installer recorded and backed off, a rejected entry, the retry of an owed HasRunKey mark, and every no-switch
+//! case of the null display window. Every other step is in the DEFERRED list below, each with the reason it is
+//! there, and the list's length is asserted, so no step is skipped silently. 95.1-16 empties the list.
 //!
 //! State. A step's ledger is the bottle's whole persisted state, and a recording holds the ledger after every
 //! step (`result.ledger`). A step is replayed on the ledger its predecessor left in the recording: a replayed
@@ -36,6 +37,10 @@
 //!   the replay makes the bottle folder read-only (a process that can write anyway, root, cannot show the
 //!   refusal and is counted apart).
 //!
+//! - A recorded payload that names the bare shared bottle (`run--nd3-no-switch-shared-bottle`) is a deliberate
+//!   delta (T-95.1-12): the TypeScript ran there without switching the display, the Rust op refuses it. The
+//!   replay holds the refusal (`bad-args`, no call, nothing written) instead of the recorded install.
+//!
 //! Unix only: a recorded path is `/`-separated and one seam is a file mode.
 #![cfg(unix)]
 
@@ -60,10 +65,6 @@ const REDIST_RUN_FLOOR: usize = 72;
 /// Why a step is not replayed yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Deferral {
-    /// An arm 95.1-13 ports: a failed, thrown or timed-out installer recorded in the ledger and backed off, an
-    /// entry rejected by the containment rules, the retry of an owed HasRunKey mark, and the shared-bottle
-    /// no-switch case (the op refuses a bottle that is not the app's own).
-    Arms,
     /// The step joined a run in flight (`joinedFirstCall`): the join needs concurrent callers, which a step-by-step
     /// replay cannot make, and it reaches the download as well. Q6's golden delta is recorded by 95.1-16.
     Join,
@@ -77,23 +78,16 @@ enum Deferral {
 /// Every recorded step of the family: 93 at the time of writing.
 const STEPS_TOTAL: usize = 93;
 /// The steps replayed through the op: the settled fast paths, the newer ledger, the unwritable backup, the
-/// aborted calls, the display-driver marker repair (95.1-08), and (95.1-12) every plain install, offline,
-/// download-error, null-display-window and H1/H2 step.
-const STEPS_REPLAYED: usize = 84;
+/// aborted calls, the display-driver marker repair (95.1-08), (95.1-12) every plain install, offline,
+/// download-error, null-display-window and H1/H2 step, and (95.1-13) every failure, backoff, rejection,
+/// mark-retry, timeout and no-switch step.
+const STEPS_REPLAYED: usize = 87;
 /// The DEFERRED list's exact length, and its length by reason.
-const DEFERRED_LEN: usize = 9;
-const DEFERRED_BY_REASON: [(Deferral, usize); 4] = [
-    (Deferral::Arms, 3),
+const DEFERRED_LEN: usize = 6;
+const DEFERRED_BY_REASON: [(Deferral, usize); 3] = [
     (Deferral::Join, 3),
     (Deferral::InjectedGate, 2),
     (Deferral::OtherOp, 1),
-];
-
-/// The steps 95.1-13 still has to port (`<case id>#<step>`): each is in the replay's DEFERRED list as `Arms`.
-const ARMS: [&str; 3] = [
-    "run--nd3-no-switch-backed-off-only-run#0",
-    "run--nd3-no-switch-rejected-only-run#0",
-    "run--nd3-no-switch-shared-bottle#0",
 ];
 
 fn app_id(step: &Step) -> String {
@@ -122,7 +116,7 @@ fn rejects_backup(case: &Case) -> bool {
 }
 
 /// Why `step` waits, `None` when the op answers it today.
-fn deferral(case: &Case, index: usize, step: &Step) -> Option<Deferral> {
+fn deferral(case: &Case, step: &Step) -> Option<Deferral> {
     if step.op() != "installSteamBridgeSharedRedists" {
         return Some(Deferral::OtherOp);
     }
@@ -131,9 +125,6 @@ fn deferral(case: &Case, index: usize, step: &Step) -> Option<Deferral> {
     }
     if injected_gate(case) {
         return Some(Deferral::InjectedGate);
-    }
-    if ARMS.contains(&format!("{}#{index}", case.id).as_str()) {
-        return Some(Deferral::Arms);
     }
     None
 }
@@ -242,6 +233,41 @@ enum Replayed {
     Privileged,
 }
 
+/// The recorded payload names a bottle other than the app's own per-game one (`run--nd3-no-switch-shared-bottle`
+/// addresses the bare shared bottle).
+fn names_another_bottle(step: &Step) -> bool {
+    let own = format!("GameLibSteamBridge-{}", app_id(step));
+    step.input()["bottleSettings"]["wineCrossoverBottle"].as_str() != Some(own.as_str())
+}
+
+/// A deliberate delta from the recording (T-95.1-12): the TypeScript ran the redists in the bare shared bottle
+/// and simply did not switch its display; the Rust op refuses any bottle that is not the app's own, so the
+/// shared bottle can never be addressed. Held to the refusal: the op answers `bad-args`, makes no call, and
+/// leaves the profile as it was. The recorded ledger is carried over, as for a deferred step.
+fn replay_refusal(id: &str, step: &Step, home: &FakeHome, scripted: &Arc<Scripted>) -> Replayed {
+    let before = snapshot(home.path());
+    let bridge = build_ctx(scripted, home);
+    let answer = ops::dispatch(OP, Some(&bridge), &[op_args(home, step)]);
+    assert_eq!(
+        answer,
+        Err(format!("{OP}:bad-args")),
+        "{id}: a bottle that is not the app's own is refused"
+    );
+    if let Err(problems) = scripted.finish() {
+        panic!(
+            "{id}: the refused op made a call:\n  {}",
+            problems.join("\n  ")
+        );
+    }
+    assert_eq!(
+        snapshot(home.path()),
+        before,
+        "{id}: a refused op wrote nothing"
+    );
+    carry_over(home, step);
+    Replayed::Compared
+}
+
 fn replay_step(
     case: &Case,
     index: usize,
@@ -251,6 +277,9 @@ fn replay_step(
 ) -> Replayed {
     let id = format!("{}#{index}", case.id);
     write_before(home, step);
+    if names_another_bottle(step) {
+        return replay_refusal(&id, step, home, scripted);
+    }
     let bottle = ledger_path(home.path(), &app_id(step))
         .parent()
         .expect("a bottle folder")
@@ -341,7 +370,7 @@ fn every_step_the_pass_answers_replays_and_every_other_step_is_counted() {
         redist::install_for_test(Arc::new(build_redist_ctx(&scripted, &home)));
         for (index, step) in case.steps().iter().enumerate() {
             total += 1;
-            match deferral(case, index, step) {
+            match deferral(case, step) {
                 Some(reason) => {
                     deferred.push((format!("{}#{index}", case.id), reason));
                     carry_over(&home, step);

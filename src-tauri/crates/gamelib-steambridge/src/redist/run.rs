@@ -10,10 +10,12 @@
 //! depot on a built-in engine, each installer under [`REDIST_PROCESS_TIMEOUT`], the exit classified, the mark
 //! written, done recorded; afterwards the display restore, and the settle.
 //!
-//! What stays for 95.1-13: the failure arms (a failed, thrown or timed-out installer recorded in the ledger
-//! and backed off, an entry the containment rules reject, the retry of an owed mark) and the full settle rule
-//! as one function. Where this pass meets one of them it stops that entry safely, never settles, and records
-//! nothing, so a pass that did not install can never answer `settled`.
+//! The failure arms (95.1-13). A done entry whose HasRunKey mark is owed gets the mark retried; an entry
+//! rejected at the depot's current GID, or backed off after repeated failures at it, is skipped (the backoff
+//! leaves the pass unsettled, the rejection does not). A failed, thrown or timed-out installer is counted in
+//! the ledger per GID ([`REDIST_FAILURE_BACKOFF_AFTER`] failures, [`REDIST_TIMEOUT_BACKOFF_AFTER`] when the
+//! last was a timeout, then [`REDIST_FAILURE_BACKOFF`] on the pinned clock), and an argv that cannot be built
+//! rejects the entry at its GID. The pass settles only through [`SettleFacts::settles`].
 //!
 //! The repair and the session end (95.1-08). A bottle can be left on Wine's null display driver by a run that
 //! died (the switch is 95.1-12's; the marker it writes first is already in the ledger). The repair puts the
@@ -544,6 +546,7 @@ pub fn run_pass(
         window_prior: None,
         mono_checked: false,
         stop: false,
+        timed_out: false,
         any_failed: false,
         installed: Vec::new(),
         failed: Vec::new(),
@@ -632,7 +635,10 @@ struct Pass<'a> {
     window_prior: Option<Option<String>>,
     /// The Mono repair runs at most once per pass (`monoChecked`).
     mono_checked: bool,
+    /// No further entry runs: a cancel, an abort between entries or an installer timeout.
     stop: bool,
+    /// An installer hit its bound this pass.
+    timed_out: bool,
     any_failed: bool,
     /// The labels of the depots with an entry that ran successfully this pass.
     installed: Vec<String>,
@@ -1016,6 +1022,7 @@ impl Pass<'_> {
                 // running in the bottle: T-rkj-09 is closed here, where the TypeScript could only log it.
                 // Recorded as a timeout, which backs off after two failures instead of three.
                 self.stop = true;
+                self.timed_out = true;
                 self.fail_entry(&key, &depot.gid, true);
                 return;
             }
@@ -1120,8 +1127,8 @@ impl Pass<'_> {
         self.write();
     }
 
-    /// Settles when every declared depot downloaded, nothing stopped or failed and no mark is owed: writes
-    /// `settled` and answers `settled`. Otherwise the pass answers `unsettled`, or `cancelled` after a cancel.
+    /// Settles when [`SettleFacts::settles`] holds: writes `settled` and answers `settled`. Otherwise the pass
+    /// answers `unsettled`, or `cancelled` after a cancel.
     fn settle(mut self, opt_in: &[String], reply: &RedistReply) -> PassOutcome {
         let marks_pending = !self.ledger.mark_pending.is_empty();
         let cancelled = self.cancel.is_cancelled();
@@ -1130,8 +1137,14 @@ impl Pass<'_> {
         } else {
             PassStatus::Unsettled
         };
-        if reply.failed.is_empty() && !self.stop && !self.any_failed && !marks_pending && !cancelled
-        {
+        let facts = SettleFacts {
+            declared_failed: !reply.failed.is_empty(),
+            entry_failed: self.any_failed,
+            stopped: self.stop || cancelled,
+            timed_out: self.timed_out,
+            mark_pending: marks_pending,
+        };
+        if facts.settles() {
             self.ledger.settled = Some(Settled {
                 opt_in: opt_in.to_vec(),
                 depot_ids: reply.depots.iter().map(|d| d.depot_id.clone()).collect(),
@@ -1168,6 +1181,37 @@ impl Pass<'_> {
     }
 }
 
+/// What decides whether a pass may mark the ledger settled. The one place a wrong answer would mark a
+/// redistributable that did not install as done, so the rule lives here and nowhere else.
+#[derive(Clone, Copy, Debug, Default)]
+struct SettleFacts {
+    /// A declared depot did not download (the download's `failed` list).
+    declared_failed: bool,
+    /// An entry did not install this pass: a failed or thrown installer or step, an entry skipped by its
+    /// backoff, or a ledger write that did not land.
+    entry_failed: bool,
+    /// The pass stopped before it finished: the run's cancel, the app's quit, an abort between entries.
+    stopped: bool,
+    /// An installer ran into its bound and was killed.
+    timed_out: bool,
+    /// A done entry's HasRunKey mark is still owed (IN-01).
+    mark_pending: bool,
+}
+
+impl SettleFacts {
+    /// `true` only when all four hold: nothing failed (no declared depot, no entry), nothing stopped, nothing
+    /// timed out, and no mark is pending. Any one of them leaves the ledger unsettled, so the next launch
+    /// retries. A rejected entry is none of the four: it is skipped by design until its manifest GID changes
+    /// and the pass still settles over it (WR-04).
+    fn settles(self) -> bool {
+        !self.declared_failed
+            && !self.entry_failed
+            && !self.stopped
+            && !self.timed_out
+            && !self.mark_pending
+    }
+}
+
 /// The newest bundled `winemono-support.msi` under an engine's `share/wine/mono`: among the `wine-mono-*`
 /// directories, newest name first, the first that holds a readable file.
 fn bundled_mono_msi(mono_root: &Path) -> Option<std::path::PathBuf> {
@@ -1194,6 +1238,147 @@ fn bundled_mono_msi(mono_root: &Path) -> Option<std::path::PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{Arc, Mutex};
+
+    use gamelib_core::clock::SystemClock;
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_steaminstall::ports::Frontend;
+
+    use crate::ports::{BridgeEngine, RedistDownload, RedistOptIn, WineRunner};
+
+    /// Records the first two words of every wine step and answers a `reg query` as "no such value".
+    struct Recording(Mutex<Vec<String>>);
+
+    impl WineRunner for Recording {
+        fn run(&self, command: &Value, _: Duration, _: &CancelToken) -> WineOutcome {
+            let parts: Vec<&str> = command["commandParts"]
+                .as_array()
+                .expect("parts")
+                .iter()
+                .filter_map(Value::as_str)
+                .collect();
+            self.0.lock().unwrap().push(parts[..2].join(" "));
+            WineOutcome {
+                code: Some(1),
+                ..WineOutcome::default()
+            }
+        }
+    }
+
+    struct Nothing;
+
+    impl BridgeEngine for Nothing {
+        fn op(&self, _: &str, _: Value) -> Result<Value, String> {
+            Err("not-ready".to_string())
+        }
+    }
+
+    impl RedistDownload for Nothing {
+        fn download(&self, _: &Value, _: &CancelToken, _: &dyn Fn(&str)) -> Result<Value, String> {
+            Err("download-failed".to_string())
+        }
+    }
+
+    impl RedistOptIn for Nothing {
+        fn steam_shared_redists(&self, _: &str) -> Option<Value> {
+            None
+        }
+    }
+
+    impl Frontend for Nothing {
+        fn emit(&self, _: &str, _: Value) {}
+        fn bus(&self, _: &str, _: Value) {}
+    }
+
+    #[test]
+    fn every_one_of_the_four_conditions_alone_blocks_the_settle() {
+        assert!(SettleFacts::default().settles());
+        let blocked = [
+            SettleFacts {
+                declared_failed: true,
+                ..SettleFacts::default()
+            },
+            SettleFacts {
+                entry_failed: true,
+                ..SettleFacts::default()
+            },
+            SettleFacts {
+                stopped: true,
+                ..SettleFacts::default()
+            },
+            SettleFacts {
+                timed_out: true,
+                ..SettleFacts::default()
+            },
+            SettleFacts {
+                mark_pending: true,
+                ..SettleFacts::default()
+            },
+        ];
+        for facts in blocked {
+            assert!(!facts.settles(), "{facts:?}");
+        }
+    }
+
+    /// The marker is written to the ledger before the switch, so a marker that cannot be written means no
+    /// switch at all: the query is the only wine step, the driver is untouched, and the pass holds no window.
+    #[cfg(unix)]
+    #[test]
+    fn a_marker_that_cannot_be_written_switches_nothing() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let home = tempfile::tempdir().expect("a profile");
+        let bottle = home.path().join("bottle");
+        fs::create_dir(&bottle).expect("a bottle folder");
+        fs::set_permissions(&bottle, fs::Permissions::from_mode(0o555)).expect("read-only");
+        if fs::write(bottle.join("probe"), b"x").is_ok() {
+            // A process that can write anyway (root) cannot show the refusal.
+            fs::set_permissions(&bottle, fs::Permissions::from_mode(0o755)).expect("restore");
+            return;
+        }
+        let wine = Arc::new(Recording(Mutex::new(Vec::new())));
+        let ctx = RedistCtx {
+            wine: wine.clone(),
+            engine: Arc::new(Nothing),
+            download: Arc::new(Nothing),
+            opt_in: Arc::new(Nothing),
+            frontend: Arc::new(Nothing),
+            clock: Arc::new(SystemClock),
+            cache_steamapps_dir: home.path().join("cache"),
+            user_home: home.path().to_path_buf(),
+            platform: "darwin",
+            shutdown: Shutdown::new(),
+        };
+        let args: RedistInstallArgs = serde_json::from_value(json!({
+            "appId": "70",
+            "bottleSettings": { "wineCrossoverBottle": "GameLibSteamBridge-70" },
+        }))
+        .expect("args");
+        let cancel = CancelToken::new();
+        let mut pass = Pass {
+            ctx: &ctx,
+            args: &args,
+            bottle_name: "GameLibSteamBridge-70",
+            bottle_dir: &bottle,
+            cancel: &cancel,
+            ledger: Ledger::empty(),
+            window_tried: false,
+            window_prior: None,
+            mono_checked: false,
+            stop: false,
+            timed_out: false,
+            any_failed: false,
+            installed: Vec::new(),
+            failed: Vec::new(),
+        };
+        pass.open_null_display();
+        fs::set_permissions(&bottle, fs::Permissions::from_mode(0o755)).expect("restore");
+
+        assert_eq!(*wine.0.lock().unwrap(), vec!["reg query".to_string()]);
+        assert!(pass.window_prior.is_none(), "no window is held");
+        assert!(pass.ledger.display_driver.is_none(), "no marker is kept");
+        assert!(!bottle.join(super::super::ledger::LEDGER_FILE).exists());
+    }
 
     #[test]
     fn the_ledger_instant_parses_back_to_the_millis_it_was_written_from() {
