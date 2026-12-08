@@ -160,3 +160,49 @@ export function parsePlaceShimReply(raw: unknown): PlaceShimReply {
   )
   return { ...PLACE_MALFORMED }
 }
+
+/** The five words `steambridge_redist_install` answers in `status`. */
+const REDIST_STATUSES = [
+  'settled',
+  'unsettled',
+  'offline',
+  'skipped',
+  'cancelled'
+] as const
+
+/**
+ * What `steambridge_redist_install` answers (Q7): a status, the component labels it installed and the depot ids that
+ * failed.
+ */
+export interface RedistInstallReply {
+  status: (typeof REDIST_STATUSES)[number]
+  installed: string[]
+  failed: string[]
+}
+
+/**
+ * Narrows `steambridge_redist_install` (Q7): `{ status }` in the five words, with string-array `installed` and `failed`,
+ * passes (unknown members dropped). Every other shape, a rejection included, and any status word outside the five (an
+ * `aborted`, say) is `{ status: 'unsettled', installed: [], failed: [] }` with one warning: a pass whose outcome is not
+ * known is one whose work may be left, so nothing unrecognised reads as `settled` or `skipped`. A caller never reads that
+ * as success and never as a clean skip.
+ */
+export function parseRedistInstallReply(raw: unknown): RedistInstallReply {
+  if (
+    isObj(raw) &&
+    (REDIST_STATUSES as readonly unknown[]).includes(raw.status) &&
+    isStrings(raw.installed) &&
+    isStrings(raw.failed)
+  ) {
+    return {
+      status: raw.status as RedistInstallReply['status'],
+      installed: [...raw.installed],
+      failed: [...raw.failed]
+    }
+  }
+  logWarning(
+    'steambridge_redist_install: the reply is not a pass outcome',
+    LogPrefix.Steam
+  )
+  return { status: 'unsettled', installed: [], failed: [] }
+}
