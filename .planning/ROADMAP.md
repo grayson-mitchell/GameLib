@@ -1799,12 +1799,12 @@ Plans:
   3. `pnpm bridge-census` runs on the new CLI
   4. The TS shim-generation, placement and import-scan modules are deleted; files that 96/97 still import shrink to those exports behind thin `rustInvoke` shims with `deletedBy` 96 or 97
 
-**Plans:** 2/15 plans executed in 8 waves
+**Plans:** 3/15 plans executed in 8 waves
 
 Plans:
 - [x] 95-01-PLAN.md — Tracer: `gamelib-steambridge` and `-cli`, the `.bridge` verdict schema moved out of steamlaunch (A1), `steambridge_resolve_launch_exe` end to end from a TS shim, three-OS CI
 - [x] 95-02-PLAN.md — The TS golden recorder on a fake HOME, bridge fixture trees, the tree manifest and the redaction gate
-- [ ] 95-03-PLAN.md — `gamelib-scan` gains the interface-version and managed (Mono) readers, replayed from TS vectors
+- [x] 95-03-PLAN.md — `gamelib-scan` gains the interface-version and managed (Mono) readers, replayed from TS vectors
 - [ ] 95-04-PLAN.md — The Phase 95 port-complete gate and crate source rules; the 29 `deletedBy: 95` rows rescheduled (D-05, D-06)
 - [ ] 95-05-PLAN.md — Goldens recorded from TS: walk, originals, coverage
 - [ ] 95-06-PLAN.md — Goldens recorded from TS: place, verdict (dual-writer included), launch_exe
