@@ -16,8 +16,12 @@
 
 use super::*;
 use gamelib_core::shutdown::global;
-use gamelib_steambridge::ports::{BridgeCtx, BridgePaths};
-use gamelib_steambridge::prod::{InProcessScans, OwnerBridgeStore};
+use gamelib_steambridge::ports::{BridgeCtx, BridgeEngine, BridgePaths};
+use gamelib_steambridge::prod::{
+    InProcessRedistDownload, InProcessScans, KnownFixRedistOptIn, OwnerBridgeStore, ProcWineRunner,
+};
+use gamelib_steambridge::redist::RedistCtx;
+use gamelib_steaminstall::ports::Frontend;
 use gamelib_steaminstall::prod::ServicesInstallCm;
 use std::path::{Path, PathBuf};
 
@@ -62,10 +66,63 @@ fn bridge_ctx(home: &Path, built_shim86: PathBuf, built_shim64: PathBuf) -> Brid
     }
 }
 
-/// Boot (95-01): builds the one bridge context over the production ports and installs it. Bounded: no file
-/// is read or written, no process starts and nothing waits. Call once, beside `install_steamlaunch`. `false`
-/// when it could not be built (the channels then answer `steambridge:not-ready`) or was already installed.
-pub(crate) fn install_steambridge(app: &AppHandle) -> bool {
+/// The engine's string ops (the bridge session end: `engine_bottle_kill_wineserver`,
+/// `engine_bottle_reap_survivors`, `engine_cx_resolve_bin_dir`) over the installed engine context. The ops run
+/// on the dispatcher's worker thread, so `dispatch_sync` drives them (the `LaunchEngine` shape).
+struct ShellBridgeEngine;
+
+impl BridgeEngine for ShellBridgeEngine {
+    fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+        let engine = engine_dispatch::engine_ctx().ok_or_else(|| format!("{op}:not-ready"))?;
+        gamelib_engine::dispatch_sync(op, &[args], engine)
+    }
+}
+
+/// The shared redist cache's `steamapps` directory (`<userData>/steam_store/sharedRedist/steamapps`;
+/// `steamSupportPath` is `join(userData, 'steam_store')`, appPaths.ts:155). No file is touched.
+fn shared_redist_cache_dir(user_data: &Path) -> PathBuf {
+    user_data
+        .join("steam_store")
+        .join("sharedRedist")
+        .join("steamapps")
+}
+
+/// The redist runner's context over `home`, `user_data` and a frontend (95.1-03). Pure: every port is a handle
+/// that does nothing until an op uses it, no file is touched and nothing is read. The wine step runs over the
+/// shell's installed wine context and the host facts `wine_run_host` reads at the call, and the known-fix
+/// opt-in over the shell's known-fix context.
+fn redist_ctx(frontend: Arc<dyn Frontend>, home: &Path, user_data: &Path) -> RedistCtx {
+    RedistCtx {
+        wine: Arc::new(ProcWineRunner::new(
+            || wine_dispatch::wine_ctx().cloned(),
+            || serde_json::from_value(wine_dispatch::wine_run_host()).unwrap_or_default(),
+        )),
+        engine: Arc::new(ShellBridgeEngine),
+        download: Arc::new(InProcessRedistDownload),
+        opt_in: Arc::new(KnownFixRedistOptIn::new(|| {
+            knownfix_dispatch::knownfix_ctx().cloned()
+        })),
+        frontend,
+        clock: Arc::new(gamelib_core::clock::SystemClock),
+        cache_steamapps_dir: shared_redist_cache_dir(user_data),
+        user_home: home.to_path_buf(),
+        platform: if cfg!(target_os = "macos") {
+            "darwin"
+        } else if cfg!(target_os = "windows") {
+            "win32"
+        } else {
+            "linux"
+        },
+        // The redist ops register with the app-wide shutdown, like every bridge op (G-95-2).
+        shutdown: global().clone(),
+    }
+}
+
+/// Boot (95-01): builds the one bridge context, and from 95.1-03 the one redist context, over the production
+/// ports and installs them. Bounded: no file is read or written, no process starts and nothing waits. Call
+/// once, beside `install_steamlaunch`. `false` when the bridge context could not be built (the channels then
+/// answer `steambridge:not-ready`) or was already installed.
+pub(crate) fn install_steambridge(app: &AppHandle, user_data: &Path) -> bool {
     let Some(home) = std::env::var("HOME")
         .ok()
         .or_else(|| std::env::var("USERPROFILE").ok())
@@ -80,6 +137,19 @@ pub(crate) fn install_steambridge(app: &AppHandle) -> bool {
         built_bridge_shim(app, "steam_api64.dll"),
     );
     let installed = gamelib_steambridge::install(Arc::new(ctx));
+    let redist = gamelib_steambridge::redist::install(Arc::new(redist_ctx(
+        Arc::new(steaminstall_dispatch::ShellFrontend::new(app)),
+        Path::new(&home),
+        user_data,
+    )));
+    shell_eprintln!(
+        "[shell] steambridge redist: {}",
+        if redist {
+            "context installed"
+        } else {
+            "context was already installed"
+        }
+    );
     shell_eprintln!(
         "[shell] steambridge: {}",
         if installed {
@@ -230,6 +300,45 @@ mod tests {
             cm: Arc::new(DownCm),
             shutdown: gamelib_core::shutdown::Shutdown::new(),
         }
+    }
+
+    /// A frontend that drops every message: the boot builder is handed one, since a real one needs an app.
+    struct Silent;
+
+    impl Frontend for Silent {
+        fn emit(&self, _: &str, _: Value) {}
+        fn bus(&self, _: &str, _: Value) {}
+    }
+
+    /// 95.1-03: the boot builds and installs the redist context with no I/O. The paths are fictional, so a
+    /// build that touched the disk would fail here; the cache directory is `steam_store/sharedRedist/steamapps`
+    /// under the user data, and every port the runner needs is filled.
+    #[test]
+    fn boot_installs_the_redist_context_over_a_path_that_does_not_exist() {
+        let _turn = turn();
+        gamelib_steambridge::redist::reset_for_test();
+        let user_data = PathBuf::from("/gamelib-steambridge-test-user-data");
+        let ctx = redist_ctx(Arc::new(Silent), &fictional_home(), &user_data);
+        assert!(gamelib_steambridge::redist::install(Arc::new(ctx)));
+        let installed = gamelib_steambridge::redist::current().expect("the redist context");
+        assert!(
+            installed
+                .cache_steamapps_dir
+                .ends_with("steam_store/sharedRedist/steamapps"),
+            "{:?}",
+            installed.cache_steamapps_dir
+        );
+        assert!(installed.cache_steamapps_dir.starts_with(&user_data));
+        assert_eq!(installed.user_home, fictional_home());
+        assert!(["darwin", "linux", "win32"].contains(&installed.platform));
+        // Before the shell's wine and engine contexts exist (a unit test has none), the ports answer not-ready
+        // or nothing, and never reach out.
+        assert_eq!(
+            installed.engine.op("engine_cx_resolve_bin_dir", json!({})),
+            Err("engine_cx_resolve_bin_dir:not-ready".to_string())
+        );
+        assert_eq!(installed.opt_in.steam_shared_redists("70"), None);
+        gamelib_steambridge::redist::reset_for_test();
     }
 
     /// A home that does not exist: the stored-target arm only probes it, so no test touches the disk.

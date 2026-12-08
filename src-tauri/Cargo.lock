@@ -2090,6 +2090,7 @@ version = "0.1.0"
 dependencies = [
  "gamelib-core",
  "gamelib-engine",
+ "gamelib-knownfix",
  "gamelib-proc",
  "gamelib-scan",
  "gamelib-steaminstall",

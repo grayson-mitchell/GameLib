@@ -33,6 +33,8 @@ pub mod place;
 pub mod ports;
 /// The production port implementations (no Tauri).
 pub mod prod;
+/// The shared-redistributable runner's context, ports and slot (95.1-03).
+pub mod redist;
 /// The generated shim export and served-version tables (`meta/gen_vtables.ts`, 95-07).
 pub mod shim_tables;
 /// The `.bridge` verdict record's shape and zod rules.

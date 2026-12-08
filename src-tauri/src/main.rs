@@ -2032,7 +2032,10 @@ fn run_setup(
         }
         // Phase 95 (95-01): the one Steam bridge context. Two paths and the user home, no file, no process, no wait; a
         // `steambridge_*` channel before this answers `steambridge:not-ready`.
-        steambridge_dispatch::install_steambridge(app.handle());
+        steambridge_dispatch::install_steambridge(
+            app.handle(),
+            std::path::Path::new(&paths.user_data),
+        );
     }
     // Phase 94 (SVC-05, D-20): the one shortcuts context, built right after the host opened. Nothing here
     // spawns a process or waits; an op before this answers not-ready.

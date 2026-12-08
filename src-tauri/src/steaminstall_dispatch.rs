@@ -82,6 +82,16 @@ pub(crate) struct ShellFrontend {
     emitter: TauriFrontendEmitter,
 }
 
+impl ShellFrontend {
+    /// The one production frontend, for any context that reports progress the way the install path does
+    /// (the redist runner, 95.1-03). Builds a handle; sends nothing.
+    pub(crate) fn new(app: &AppHandle) -> ShellFrontend {
+        ShellFrontend {
+            emitter: TauriFrontendEmitter(app.clone()),
+        }
+    }
+}
+
 impl Frontend for ShellFrontend {
     fn emit(&self, channel: &str, payload: Value) {
         gamelib_core::emitter::FrontendEmitter::emit(

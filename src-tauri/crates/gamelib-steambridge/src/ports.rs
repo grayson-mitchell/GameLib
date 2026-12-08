@@ -97,6 +97,34 @@ pub trait WineRunner: Send + Sync + 'static {
     fn run(&self, command: &Value, bound: Duration, cancel: &CancelToken) -> WineOutcome;
 }
 
+/// The string-op engine seam (95.1-03): the engine's ops the bridge session end needs
+/// (`engine_bottle_kill_wineserver`, `engine_bottle_reap_survivors`, `engine_cx_resolve_bin_dir`), reached by
+/// name so a golden replay answers them from recorded entries and `gamelib-engine` stays a dependency of the
+/// shell only. Mirrors `gamelib-steamlaunch`'s `EngineOps`. An `Err` is the engine's own fixed word.
+pub trait BridgeEngine: Send + Sync + 'static {
+    fn op(&self, op: &str, args: Value) -> Result<Value, String>;
+}
+
+/// The shared-redist download, as the install crate runs it (`download_shared_redist_with`). `args` is the
+/// `RedistArgs`-shaped object (`gameAppId`, `cacheSteamappsDir`, `optInDepotIds`, `allowLogon`); `cancel` is
+/// the run's token, the same one the wine steps take; `on_component` hears each component label before its
+/// depot's download starts. The answer is the download result JSON, or a fixed word (`download-failed`,
+/// `steambridge_redist_install:not-ready`); never a message that could carry a path (T-28-04).
+pub trait RedistDownload: Send + Sync + 'static {
+    fn download(
+        &self,
+        args: &Value,
+        cancel: &CancelToken,
+        on_component: &dyn Fn(&str),
+    ) -> Result<Value, String>;
+}
+
+/// The known-fix opt-in (D-03: Rust never calls TS for it): the raw `steamSharedRedists` member of the game's
+/// tier-2 profile, read local-then-bundled only. The runner normalises it; this port does not interpret it.
+pub trait RedistOptIn: Send + Sync + 'static {
+    fn steam_shared_redists(&self, app_id: &str) -> Option<Value>;
+}
+
 /// A CM that answers every read as down and holds no session: the unit tests of this crate never reach a
 /// real one (a real one would open the Steam services).
 #[cfg(test)]

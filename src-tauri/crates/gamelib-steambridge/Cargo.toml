@@ -26,6 +26,10 @@ gamelib-core = { path = "../gamelib-core" }
 # The in-process PE scans (95-07, D-17): the bridge's production `PeScans` calls `gamelib_scan::dispatch`
 # directly, no rustInvoke hop.
 gamelib-scan = { path = "../gamelib-scan" }
+# The shared-redist opt-in (95.1-03): `KnownFixRedistOptIn` reads a game's tier-2 profile (`steamSharedRedists`)
+# through gamelib-knownfix's reader, in process, so Rust never calls TS for it (D-03). Cycle-free: gamelib-knownfix
+# depends on gamelib-engine and gamelib-wine only, never on a steam crate.
+gamelib-knownfix = { path = "../gamelib-knownfix" }
 # The shared-redist runner's wine seam (95.1-03): `ProcWineRunner` calls gamelib-wine's `run_wine_command`, which
 # spawns through gamelib-proc's helper class, so a hung or cancelled installer is killed with its tree. Cycle-free:
 # gamelib-wine depends on gamelib-engine, and no engine or wine crate depends on a steam crate.

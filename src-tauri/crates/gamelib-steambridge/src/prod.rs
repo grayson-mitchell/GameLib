@@ -17,7 +17,12 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use gamelib_knownfix::ctx::KnownFixCtx;
+use gamelib_knownfix::reader::read_known_fix_profile;
+use gamelib_knownfix::types::Runner;
+use gamelib_steaminstall::job::random_job_id;
 use gamelib_steaminstall::plan::CancelToken;
+use gamelib_steaminstall::redist::{download_shared_redist_with, RedistArgs};
 use gamelib_steamlib::owner::Owner;
 use gamelib_store::json::Json;
 use gamelib_wine::ctx::WineCtx;
@@ -25,7 +30,7 @@ use gamelib_wine::wine_cmd::command::{run_wine_command, WineCommandArgs};
 use gamelib_wine::wine_cmd::WineHost;
 use serde_json::{json, Value};
 
-use crate::ports::{BridgeStore, PeScans, WineOutcome, WineRunner};
+use crate::ports::{BridgeStore, PeScans, RedistDownload, RedistOptIn, WineOutcome, WineRunner};
 
 /// What a write answers when the owner is not installed yet.
 pub const NOT_READY: &str = "steambridge:not-ready";
@@ -198,6 +203,55 @@ impl WineRunner for ProcWineRunner {
             },
             Err(_) => WineOutcome::default(),
         }
+    }
+}
+
+/// What a redist download answers when the install context is not installed yet.
+pub const REDIST_NOT_READY: &str = "steambridge_redist_install:not-ready";
+
+/// What a redist download answers when its arguments do not decode, or the install crate's plan failed.
+pub const DOWNLOAD_FAILED: &str = "download-failed";
+
+/// [`RedistDownload`] over `gamelib_steaminstall::redist::download_shared_redist_with`, called in process
+/// against the install context the shell installed (D-17): no rustInvoke hop, and the install crate holds its
+/// own `steaminstall` registrant and shutdown watch. The call blocks the op's worker thread, which is the
+/// op's own thread. A `PlanError` carries a message that can name a path, so it is dropped for a fixed word
+/// (T-28-04).
+pub struct InProcessRedistDownload;
+
+impl RedistDownload for InProcessRedistDownload {
+    fn download(
+        &self,
+        args: &Value,
+        cancel: &CancelToken,
+        on_component: &dyn Fn(&str),
+    ) -> Result<Value, String> {
+        let args: RedistArgs =
+            serde_json::from_value(args.clone()).map_err(|_| DOWNLOAD_FAILED.to_string())?;
+        let ctx =
+            gamelib_steaminstall::ctx::current().ok_or_else(|| REDIST_NOT_READY.to_string())?;
+        download_shared_redist_with(&ctx, &args, cancel, &random_job_id, on_component)
+            .map_err(|_| DOWNLOAD_FAILED.to_string())
+    }
+}
+
+/// [`RedistOptIn`] over the known-fix reader: the game's tier-2 profile, local then bundled only, never a
+/// downloaded one. The provider answers the shell's `KnownFixCtx` (`None` before it is installed, which reads
+/// as "no opt-in").
+pub struct KnownFixRedistOptIn {
+    ctx: Box<dyn Fn() -> Option<Arc<KnownFixCtx>> + Send + Sync>,
+}
+
+impl KnownFixRedistOptIn {
+    pub fn new(ctx: impl Fn() -> Option<Arc<KnownFixCtx>> + Send + Sync + 'static) -> Self {
+        KnownFixRedistOptIn { ctx: Box::new(ctx) }
+    }
+}
+
+impl RedistOptIn for KnownFixRedistOptIn {
+    fn steam_shared_redists(&self, app_id: &str) -> Option<Value> {
+        let ctx = (self.ctx)()?;
+        read_known_fix_profile(&ctx, app_id, Runner::Steam)?.steam_shared_redists
     }
 }
 
