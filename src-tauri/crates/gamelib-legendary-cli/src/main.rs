@@ -13,8 +13,8 @@
 //!     with an empty library, so without the load an op that looks a title up finds nothing. The load runs no
 //!     legendary and opens no socket; `legendary_library_init` itself skips the extra load. A corrupt
 //!     `installed.json` is reported on stderr by every op. `--home <dir>` is the operator's home directory the
-//!     ops see (default `<dir>/home`: the real profile is never read). An op that runs legendary (the runner ops) is
-//!     handed the runner host as its trailing argument, built here from this process's environment with the
+//!     ops see (default `<dir>/home`: the real profile is never read). An op in `gamelib_legendary::RUNNER_HOST_OPS` (the ops
+//!     that run legendary, the move and the EOS ops) is handed the runner host as its trailing argument, built here from this process's environment with the
 //!     home and config variables pointed at the fake profile (the crate never reads the environment); pass
 //!     the op's own arguments only. To run a stand-in binary, set `altLegendaryBin` in `<dir>/config.json`.
 //!     The engine starts online, as the app's does when its online monitor reports a connection. So an
@@ -45,23 +45,6 @@ use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
 use gamelib_log::{Level, Prefix, TargetBatch};
 use gamelib_store::host::StoreHost;
 use gamelib_wine::ctx::WineCtx;
-
-/// The ops that run legendary: their last argument is the runner host, appended by this front end (the shell
-/// appends it for the app channels).
-const RUNNER_OPS: &[&str] = &[
-    "legendary_change_install_path",
-    "legendary_egl_sync",
-    "legendary_force_uninstall",
-    "legendary_get_install_info",
-    "legendary_import",
-    "legendary_install",
-    "legendary_list_updateable",
-    "legendary_refresh",
-    "legendary_repair",
-    "legendary_sync_saves",
-    "legendary_uninstall",
-    "legendary_update",
-];
 
 /// The op that loads the Epic library from disk. Every other op runs it first (see [`loads_library_first`]).
 const LIBRARY_INIT_OP: &str = "legendary_library_init";
@@ -312,7 +295,7 @@ fn run_op(args: &[String]) {
         Ok(serde_json::Value::Array(items)) => items,
         _ => bad("<json-args> must be a JSON array"),
     };
-    if RUNNER_OPS.contains(&name.as_str()) {
+    if gamelib_legendary::RUNNER_HOST_OPS.contains(&name.as_str()) {
         op_args.push(runner_host(&options.home));
     }
     let ctx = build_ctx(&options);

@@ -58,6 +58,27 @@ fn game_info_finds_a_title_of_the_seeded_library() {
 }
 
 #[test]
+fn an_eos_op_is_handed_the_runner_host() {
+    let home = FakeHome::new("legendary-cli-");
+    // A refused removal (`confirmed: false`) answers `false` and never runs legendary, but only once the op
+    // got its trailing runner host: without it the op answers `legendary_eos_remove:bad-args`.
+    let out = cli()
+        .args(["op", "legendary_eos_remove", r#"[{"confirmed":false}]"#])
+        .arg("--user-data")
+        .arg(home.root().join("userData"))
+        .arg("--offline")
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "{stderr}");
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(stdout.trim()).unwrap(),
+        serde_json::json!(false)
+    );
+}
+
+#[test]
 fn ops_lists_every_op_one_name_per_line() {
     let out = cli().arg("ops").output().unwrap();
     assert_eq!(out.status.code(), Some(0));
