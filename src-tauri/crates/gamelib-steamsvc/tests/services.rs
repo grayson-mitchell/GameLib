@@ -14,7 +14,7 @@ use gamelib_steamlib::reconcile::{ReconcileInput, ReconcileReply};
 use gamelib_steamlib::refresh::{RefreshInput, RefreshReply};
 use gamelib_steamsvc::client_setup::{ClientPlatform, SteamPathSetting};
 use gamelib_steamsvc::ports::{
-    Clock, HelperExit, Outcome, OwnerPort, PortFuture, SpawnPort, TokenSource,
+    BridgeBackfill, Clock, HelperExit, Outcome, OwnerPort, PortFuture, SpawnPort, TokenSource,
 };
 use gamelib_steamsvc::refresh::RefreshHost;
 use gamelib_steamsvc::services::{
@@ -56,6 +56,14 @@ impl OwnerPort for NoOwner {
     }
     fn verify_flipped_native(&self, _app_ids: Vec<String>) -> PortFuture<'_, ()> {
         Box::pin(async {})
+    }
+}
+
+struct NoBackfill;
+
+impl BridgeBackfill for NoBackfill {
+    fn backfill(&self, _lease_id: u32, _app_ids: Vec<String>) -> PortFuture<'_, usize> {
+        Box::pin(async { 0 })
     }
 }
 
@@ -133,6 +141,7 @@ fn rig(seed: serde_json::Value, token_entries: Vec<serde_json::Value>) -> Rig {
         sink: Arc::new(RecordingSink::new()),
         emitter: Arc::new(RecordingEmitter::new()),
         owner: Arc::new(NoOwner),
+        backfill: Arc::new(NoBackfill),
         spawn: Arc::new(NoSpawn),
         app_folder: home.to_string_lossy().into_owned(),
         metadata,

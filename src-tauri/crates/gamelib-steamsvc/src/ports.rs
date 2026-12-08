@@ -268,6 +268,17 @@ impl OwnerPort for Owner {
     }
 }
 
+/// The bridge launch-target backfill the Refresh runs on the CM path, after its apply (Phase 95, P-03). The shell
+/// implements it over `gamelib-steambridge`, which sits above this crate, so this crate holds the seam and no
+/// dependency on the bridge.
+pub trait BridgeBackfill: Send + Sync + 'static {
+    /// Records a launch target for every installed bridge app in `app_ids` that lacks one, from one bulk PICS read on
+    /// the lease `lease_id` names, which the caller already holds. It acquires and releases no lease and never opens
+    /// a logon. It is fail-soft: a failed read, an app with no answer and an absent bridge context each record
+    /// nothing, and the answer is the count recorded (0 on any failure), never an error.
+    fn backfill(&self, lease_id: u32, app_ids: Vec<String>) -> PortFuture<'_, usize>;
+}
+
 /// What a helper process did when it finished.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HelperExit {

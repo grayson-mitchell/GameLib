@@ -22,7 +22,8 @@ use serde_json::{json, Value};
 use crate::client_setup::{ClientPlatform, ClientSetup, EnsureReply, SteamPathSetting};
 use crate::configure::ConfigureGate;
 use crate::ports::{
-    Clock, CmPort, ConfigPort, Emitter, Outcome, OwnerPort, SignInSink, SpawnPort, TokenSource,
+    BridgeBackfill, Clock, CmPort, ConfigPort, Emitter, Outcome, OwnerPort, SignInSink, SpawnPort,
+    TokenSource,
 };
 use crate::probe::probe_credential_presence;
 use crate::refresh::{refresh, RefreshCall, RefreshDeps, RefreshHost, RefreshOutcome};
@@ -50,6 +51,8 @@ pub struct ServicesConfig {
     pub sink: Arc<dyn SignInSink>,
     pub emitter: Arc<dyn Emitter>,
     pub owner: Arc<dyn OwnerPort>,
+    /// The bridge launch-target backfill a CM-path Refresh runs after its apply.
+    pub backfill: Arc<dyn BridgeBackfill>,
     pub spawn: Arc<dyn SpawnPort>,
     /// The app folder the CM client is configured with (`steamcm_configure`).
     pub app_folder: String,
@@ -84,6 +87,7 @@ impl Services {
             sink,
             emitter,
             owner,
+            backfill,
             spawn,
             app_folder,
             metadata,
@@ -126,6 +130,7 @@ impl Services {
             Arc::clone(&cm),
             owner,
             emitter,
+            backfill,
             metadata,
             clock,
             shutdown,
