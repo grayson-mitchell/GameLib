@@ -92,7 +92,7 @@
     "steamcm-cli:build": "cargo build -p gamelib-steamcm-cli --manifest-path src-tauri/Cargo.toml",
     "steamcm-capture-fixtures": "pnpm steamcm-cli:build && node meta/runTs.cjs --bundle --platform=node --target=node22 meta/steamcmCaptureFixtures.ts",
     "depot-parity-sweep": "pnpm depot-cli:build && node meta/runTs.cjs --bundle --platform=node --target=node22 meta/depotParitySweep.ts",
-    "bridge-census": "pnpm scan-cli:build && pnpm steamfiles-cli:build && node meta/runTs.cjs --bundle --platform=node --target=node21 meta/bridgeCensus.ts",
+    "bridge-census": "pnpm scan-cli:build && pnpm steamfiles-cli:build && pnpm steambridge-cli:build && node meta/runTs.cjs --bundle --platform=node --target=node21 meta/bridgeCensus.ts",
     "build-steam-bridge": "node meta/runTs.cjs --bundle --platform=node --target=node21 meta/buildSteamBridgeShims.ts",
     "build-runners-onedir": "node meta/runTs.cjs --bundle --platform=node --target=node21 meta/buildRunnersOnedir.ts",
     "verify:runner-bundle": "node meta/runTs.cjs --bundle --platform=node --target=node21 meta/verifyRunnerBundle.ts",
