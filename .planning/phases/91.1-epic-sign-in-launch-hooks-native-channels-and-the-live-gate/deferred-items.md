@@ -43,3 +43,11 @@ Nothing outstanding. The entries 91.1-05, 91.1-09 and 91.1-12 recorded (the two 
   8 errors in test code: a complex type at `legendary_dispatch.rs:1237`, identical `if` blocks at `login_window/devtools.rs:482`,
   `single_instance.rs:506,523` (`to_string`), `:634,818` (`clone` to a slice), and two non-snake-case test names
   (`wake_lock.rs:375`, `main.rs:3927`). The non-test target (`--bin gamelib-shell -- -D warnings`) is clean as of 91.1-21.
+
+## 91.1-22 (found 2026-12-09, not caused by it)
+
+- `src/backend/storeManagers/legendary/__tests__/oracle/flows.oracle.test.ts` "records the delta the Rust install op keeps" fails: the
+  committed `golden/flows/deltas.json` holds the key `legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure` (added by 91.1-21)
+  and the test's `DELTAS` constant does not list it. Neither file was touched by 91.1-22.
+- `cargo clippy -p gamelib-legendary --all-targets --features harness -- -D warnings` fails on `tests/scaffold.rs:157` (`single_element_loop`,
+  `for op in ["legendary_eos_status"]`, last touched in `82bfc72fe`). The lib and the `golden_eos` and `eos_stub` targets are clean.

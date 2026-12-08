@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "91.1"
 current_phase_name: Epic sign-in, launch hooks and native channels
 status: executing
-stopped_at: Completed 91.1-21-PLAN.md
-last_updated: "2026-12-08T18:45:29.442Z"
+stopped_at: Completed 91.1-22-PLAN.md
+last_updated: "2026-12-08T20:15:30.816Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 91.1 execution started
-state_head: 84581073fecc1f1823f6f2dbb5cc36215d4503d9
+state_head: 09de3f27da0378f032a582b595b18126e3d12ec2
 progress:
   total_phases: 30
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 91.1 (Epic sign-in, launch hooks and native channels) — EXECUTING
-Plan: 22 of 24
+Plan: 23 of 24
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 91.1 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 77%)
@@ -757,6 +757,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.1 P19 | 115min | 3 tasks | 10 files |
 | Phase 91.1 P20 | 30min | 3 tasks | 20 files |
 | Phase 91.1 P21 | 55min | 3 tasks | 37 files |
+| Phase 91.1 P22 | 80min | 3 tasks | 31 files |
 
 ## Accumulated Context
 
@@ -1816,6 +1817,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91.1]: readConfig is not moved in 91.1: its library arm refreshes the TS library manager that every other TS reader still uses, so it moves with the TS reader cut-over in 91.2 (91.1-21)
 - [Phase 91.1]: Native legendary handlers call gamelib_legendary::dispatch so the op's own bad-args checks and shutdown registrant stay in one place; the native layer validates the renderer shape first (91.1-21)
 - [Phase 91.1]: egl-sync fails on a stderr line [<logger>] ERROR:, not the word error; the SDL content type is compared as a media type and an unset language is en-US, each under a named delta (91.1-21)
+- [Phase 91.1]: 91.1-22: the empty eosOverlayFlowRegistration.ts is deleted now (not left for 91.2): an empty registration module fails ipcDomainCensus, bootSourceShape and ipcSchemaCoverage; census floors and rows moved with it
+- [Phase 91.1]: 91.1-22: an EOS install ends canceled (aborted -y run), error (failed run or a probe with no size line) or done; the latest-version todo is split, its renderer-contract half filed as a new pending todo
 
 ### Pending Todos
 
@@ -2269,8 +2272,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T18:45:17.144Z
-Stopped at: Completed 91.1-21-PLAN.md
+Last session: 2026-12-08T20:14:48.224Z
+Stopped at: Completed 91.1-22-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
