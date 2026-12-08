@@ -12,8 +12,12 @@ mod common;
 
 use common::{load_family, report};
 use gamelib_steambridge::redist::pure::{
-    build_redist_process_command_parts, entry_applies_to_bottle, to_bottle_windows_path,
-    BOTTLE_WINDOWS_VERSION,
+    build_has_run_key_add_parts, build_has_run_key_query_parts, build_mono_support_msi_parts,
+    build_redist_process_command_parts, build_wine_graphics_delete_parts,
+    build_wine_graphics_query_parts, build_wine_graphics_set_parts, entry_applies_to_bottle,
+    is_redist_success_exit, normalise_shared_redist_opt_in, parse_reg_query_dword,
+    parse_reg_query_graphics, shared_redist_ledger_key, system_reg_has_wine_mono,
+    to_bottle_windows_path, PureError, BOTTLE_WINDOWS_VERSION,
 };
 use gamelib_steaminstall::redist::{InstallScriptEntry, InstallScriptProcess, SharedRedistKind};
 use serde_json::{json, Value};
@@ -26,23 +30,6 @@ const REDIST_PURE_VECTOR_FLOOR: usize = 342;
 /// The case floor the TypeScript test carries (`REDIST_PURE_CASE_FLOOR`).
 const REDIST_PURE_CASE_FLOOR: usize = 11;
 
-/// The ops still without a Rust twin in the tracer; the next task empties this list. Its exact size is
-/// asserted so nothing is silently skipped.
-const PENDING_OPS: [&str; 12] = [
-    "buildHasRunKeyAddParts",
-    "buildHasRunKeyQueryParts",
-    "parseRegQueryDword",
-    "buildWineGraphicsQueryParts",
-    "buildWineGraphicsSetParts",
-    "buildWineGraphicsDeleteParts",
-    "parseRegQueryGraphics",
-    "isRedistSuccessExit",
-    "normaliseSharedRedistOptIn",
-    "sharedRedistLedgerKey",
-    "buildMonoSupportMsiParts",
-    "systemRegHasWineMono",
-];
-
 fn s(v: &Value) -> &str {
     v.as_str().unwrap_or_else(|| panic!("not a string: {v}"))
 }
@@ -51,10 +38,7 @@ fn argv(parts: Vec<String>) -> Value {
     Value::Array(parts.into_iter().map(Value::String).collect())
 }
 
-fn thrown<T>(
-    r: Result<T, gamelib_steambridge::redist::pure::PureError>,
-    ok: impl FnOnce(T) -> Value,
-) -> Value {
+fn thrown<T>(r: Result<T, PureError>, ok: impl FnOnce(T) -> Value) -> Value {
     match r {
         Ok(v) => ok(v),
         Err(e) => json!({ "throws": e.to_string() }),
@@ -88,6 +72,39 @@ fn replay(op: &str, input: &Value) -> Option<Value> {
                 None => Value::Null,
             }
         }
+        "buildHasRunKeyAddParts" => thrown(
+            build_has_run_key_add_parts(s(&input["key"]), s(&input["name"])),
+            argv,
+        ),
+        "buildHasRunKeyQueryParts" => thrown(
+            build_has_run_key_query_parts(s(&input["key"]), s(&input["name"])),
+            argv,
+        ),
+        "parseRegQueryDword" => json!(parse_reg_query_dword(s(&input["stdout"]))),
+        "buildWineGraphicsQueryParts" => argv(build_wine_graphics_query_parts()),
+        "buildWineGraphicsSetParts" => {
+            thrown(build_wine_graphics_set_parts(s(&input["value"])), argv)
+        }
+        "buildWineGraphicsDeleteParts" => argv(build_wine_graphics_delete_parts()),
+        "parseRegQueryGraphics" => json!(parse_reg_query_graphics(s(&input["stdout"]))),
+        "isRedistSuccessExit" => {
+            let kind: SharedRedistKind =
+                serde_json::from_value(input["kind"].clone()).expect("a recorded kind decodes");
+            json!(is_redist_success_exit(kind, input["code"].as_i64()))
+        }
+        "normaliseSharedRedistOptIn" => json!(normalise_shared_redist_opt_in(&input["value"])),
+        "sharedRedistLedgerKey" => json!(shared_redist_ledger_key(
+            input["hasRunKey"].as_str(),
+            s(&input["name"]),
+            s(&input["depotId"])
+        )),
+        "buildMonoSupportMsiParts" => {
+            match build_mono_support_msi_parts(s(&input["msiUnixPath"])) {
+                Some(parts) => argv(parts),
+                None => Value::Null,
+            }
+        }
+        "systemRegHasWineMono" => json!(system_reg_has_wine_mono(s(&input["systemReg"]))),
         _ => return None,
     })
 }
@@ -103,15 +120,10 @@ fn redist_pure_replays_every_recorded_vector() {
     );
 
     let mut compared = 0usize;
-    let mut pending = std::collections::BTreeSet::new();
     let mut failures = Vec::new();
     for case in &cases {
         for (i, step) in case.steps().iter().enumerate() {
             let op = step.op();
-            if PENDING_OPS.contains(&op) {
-                pending.insert(op.to_string());
-                continue;
-            }
             let Some(answer) = replay(op, step.input()) else {
                 panic!(
                     "redist_pure/{}: step {i} is the op `{op}`, which this replay does not know",
@@ -135,11 +147,30 @@ fn redist_pure_replays_every_recorded_vector() {
         failures.len(),
         failures.join("\n")
     );
-    assert_eq!(
-        pending.len(),
-        PENDING_OPS.len(),
-        "the pending list must name exactly the ops the family still holds: {pending:?}"
+    assert!(
+        compared >= REDIST_PURE_VECTOR_FLOOR,
+        "redist_pure: {compared} vectors compared, below the floor {REDIST_PURE_VECTOR_FLOOR}"
     );
-    assert!(compared > 0, "no vector was compared");
     report("redist_pure", compared, REDIST_PURE_VECTOR_FLOOR);
+}
+
+/// A `$` in the install dir is data. The TypeScript passed the directory as a `String.replace` replacement
+/// string, where `$$` is a pattern, so it collapsed to one `$`; the Rust takes it literally. No
+/// recorded vector holds a `$`, so this is asserted here and not replayed.
+#[test]
+fn a_dollar_in_the_install_dir_is_literal() {
+    let proc = InstallScriptProcess {
+        process: "%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe".to_string(),
+        command: Some("/quiet".to_string()),
+    };
+    let parts = build_redist_process_command_parts(
+        &proc,
+        SharedRedistKind::Vcredist,
+        "Z:\\cache\\a$$b\\Steamworks Shared",
+    )
+    .expect("a `$` is not a cmd metacharacter");
+    assert_eq!(
+        parts[0],
+        "Z:\\cache\\a$$b\\Steamworks Shared\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe"
+    );
 }

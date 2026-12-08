@@ -22,10 +22,14 @@ use std::fmt;
 use gamelib_steaminstall::redist::{
     has_cmd_metachar, InstallScriptEntry, InstallScriptProcess, SharedRedistKind,
 };
+use serde_json::Value;
 
 /// The Windows version a bridge bottle reports, for `Requirement_OS { OSType }` checks (RESEARCH A6, assumed).
 /// Only the opt-in .NET path ever meets an OSType requirement.
 pub const BOTTLE_WINDOWS_VERSION: &str = "Windows 10";
+
+/// Wine's per-user driver selection key (the `Graphics` value picks the display driver).
+const WINE_DRIVERS_KEY: &str = "HKEY_CURRENT_USER\\Software\\Wine\\Drivers";
 
 /// What a helper that throws in the TypeScript answers here. [`fmt::Display`] is the TypeScript message, which
 /// is what the goldens recorded; a log line carries [`PureError::reason`] only.
@@ -98,6 +102,11 @@ fn js_trim(s: &str) -> &str {
 /// `CONTROL_CHARS` (`/[\r\n\0]/`).
 fn has_control_char(s: &str) -> bool {
     s.contains(['\r', '\n', '\0'])
+}
+
+/// `FORBIDDEN_CHARS` (`/["\r\n\0]/`).
+fn has_forbidden_char(s: &str) -> bool {
+    s.contains(['"', '\r', '\n', '\0'])
 }
 
 /// `hasDotDotSegment`: a `..` segment on either separator.
@@ -291,4 +300,241 @@ pub fn build_redist_process_command_parts(
     let mut argv = vec![proc_path];
     argv.extend(args);
     Some(argv)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The registry argv and its output
+// ---------------------------------------------------------------------------------------------
+
+/// `assertSafeRegValue`.
+fn assert_safe_reg_value(label: &'static str, value: &str) -> Result<(), PureError> {
+    if has_forbidden_char(value) {
+        Err(PureError::ForbiddenChar(label))
+    } else {
+        Ok(())
+    }
+}
+
+fn strings(parts: &[&str]) -> Vec<String> {
+    parts.iter().map(|p| (*p).to_string()).collect()
+}
+
+/// `buildHasRunKeyAddParts`: the `reg add` argv that writes Steam's HasRunKey mark (lowercased entry name,
+/// 32-bit view).
+pub fn build_has_run_key_add_parts(key: &str, name: &str) -> Result<Vec<String>, PureError> {
+    assert_safe_reg_value("HasRunKey", key)?;
+    assert_safe_reg_value("entry name", name)?;
+    Ok(strings(&[
+        "reg",
+        "add",
+        key,
+        "/v",
+        &name.to_lowercase(),
+        "/t",
+        "REG_DWORD",
+        "/d",
+        "1",
+        "/reg:32",
+        "/f",
+    ]))
+}
+
+/// `buildHasRunKeyQueryParts`: the `reg query` argv that reads the HasRunKey mark
+/// [`build_has_run_key_add_parts`] writes.
+pub fn build_has_run_key_query_parts(key: &str, name: &str) -> Result<Vec<String>, PureError> {
+    assert_safe_reg_value("HasRunKey", key)?;
+    assert_safe_reg_value("entry name", name)?;
+    Ok(strings(&[
+        "reg",
+        "query",
+        key,
+        "/v",
+        &name.to_lowercase(),
+        "/reg:32",
+    ]))
+}
+
+/// `s` with the ASCII-case-insensitive prefix `p` removed (a `/i` match folds ASCII only).
+fn strip_prefix_ci<'a>(s: &'a str, p: &str) -> Option<&'a str> {
+    let b = s.as_bytes();
+    if b.len() >= p.len() && b[..p.len()].eq_ignore_ascii_case(p.as_bytes()) {
+        // The first `p.len()` bytes are ASCII, so this is a character boundary.
+        Some(&s[p.len()..])
+    } else {
+        None
+    }
+}
+
+/// `parseRegQueryDword` (`/REG_DWORD\s+0x([0-9a-f]+)/i`): the DWORD out of `reg query` stdout, the first
+/// match; `None` when no REG_DWORD value is present. A value past `u64` saturates (a DWORD is 32 bits; the JS
+/// answered a float there).
+pub fn parse_reg_query_dword(stdout: &str) -> Option<u64> {
+    const TAG: &str = "reg_dword";
+    // ASCII lowering keeps every byte offset.
+    let lower = stdout.to_ascii_lowercase();
+    let mut from = 0;
+    while let Some(found) = lower[from..].find(TAG) {
+        let at = from + found;
+        let rest = &stdout[at + TAG.len()..];
+        let after_space = rest.trim_start_matches(is_js_space);
+        if after_space.len() < rest.len() {
+            if let Some(hex) = strip_prefix_ci(after_space, "0x") {
+                let digits: Vec<u8> = hex.bytes().take_while(|b| b.is_ascii_hexdigit()).collect();
+                if !digits.is_empty() {
+                    return Some(digits.iter().fold(0u64, |acc, b| {
+                        let d = u64::from((*b as char).to_digit(16).unwrap_or(0));
+                        acc.saturating_mul(16).saturating_add(d)
+                    }));
+                }
+            }
+        }
+        // `reg_dword` starts with an ASCII byte, so `at + 1` is a boundary.
+        from = at + 1;
+    }
+    None
+}
+
+/// `buildWineGraphicsQueryParts`: the `reg query` argv for the Wine display driver choice (Graphics).
+pub fn build_wine_graphics_query_parts() -> Vec<String> {
+    strings(&["reg", "query", WINE_DRIVERS_KEY, "/v", "Graphics"])
+}
+
+/// `buildWineGraphicsSetParts`: the `reg add` argv that sets the Wine display driver (e.g. `null`).
+pub fn build_wine_graphics_set_parts(value: &str) -> Result<Vec<String>, PureError> {
+    assert_safe_reg_value("Graphics driver", value)?;
+    Ok(strings(&[
+        "reg",
+        "add",
+        WINE_DRIVERS_KEY,
+        "/v",
+        "Graphics",
+        "/t",
+        "REG_SZ",
+        "/d",
+        value,
+        "/f",
+    ]))
+}
+
+/// `buildWineGraphicsDeleteParts`: the `reg delete` argv that removes the Graphics value (back to the default
+/// driver).
+pub fn build_wine_graphics_delete_parts() -> Vec<String> {
+    strings(&["reg", "delete", WINE_DRIVERS_KEY, "/v", "Graphics", "/f"])
+}
+
+/// A JS line terminator, which is what a `/m` `^` and `$` split on.
+fn is_js_line_terminator(c: char) -> bool {
+    matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
+}
+
+/// One attempt of `^[ \t]*Graphics[ \t]+REG_SZ(?:[ \t]+([^\r\n]*))?$` (`/i`) at the start of a line: the
+/// trimmed value (empty when the group did not take part), `None` when the line does not match.
+fn graphics_at(line: &str) -> Option<String> {
+    let rest = line.trim_start_matches([' ', '\t']);
+    let rest = strip_prefix_ci(rest, "graphics")?;
+    let after_space = rest.trim_start_matches([' ', '\t']);
+    if after_space.len() == rest.len() {
+        return None;
+    }
+    let rest = strip_prefix_ci(after_space, "reg_sz")?;
+    let value = rest.trim_start_matches([' ', '\t']);
+    if value.len() < rest.len() {
+        // `[ \t]+` then `[^\r\n]*`, which always reaches a `$` (a CR, an LF or the end).
+        let end = value.find(['\r', '\n']).unwrap_or(value.len());
+        return Some(js_trim(&value[..end]).to_string());
+    }
+    // No blank after `REG_SZ`: the optional group is skipped and `$` must hold right here.
+    match rest.chars().next() {
+        None => Some(String::new()),
+        Some(c) if is_js_line_terminator(c) => Some(String::new()),
+        Some(_) => None,
+    }
+}
+
+/// `parseRegQueryGraphics`: the Graphics REG_SZ out of `reg query` stdout; `""` for an empty value, `None`
+/// when absent. The first matching line wins.
+pub fn parse_reg_query_graphics(stdout: &str) -> Option<String> {
+    let mut starts = vec![0];
+    for (i, c) in stdout.char_indices() {
+        if is_js_line_terminator(c) {
+            starts.push(i + c.len_utf8());
+        }
+    }
+    starts
+        .into_iter()
+        .find_map(|start| graphics_at(&stdout[start..]))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Exit codes, the opt-in, the ledger key and Wine Mono
+// ---------------------------------------------------------------------------------------------
+
+/// `isRedistSuccessExit`: Steam accepts only exit code 0. Treating 3010 (reboot required) and 1638 (newer
+/// version present) as done for `vcredist` is a deliberate, recorded deviation from Steam (RESEARCH Q5.6, A4):
+/// direct 2005-2013 exes return them, and Steam would re-run those on every launch.
+pub fn is_redist_success_exit(kind: SharedRedistKind, code: Option<i64>) -> bool {
+    if code == Some(0) {
+        return true;
+    }
+    kind == SharedRedistKind::Vcredist && matches!(code, Some(3010 | 1638))
+}
+
+/// `normaliseSharedRedistOptIn`: the opt-in ids from a known-fixes profile, numeric strings only (`\d` is
+/// `[0-9]`), deduped, in order. Anything but a list is empty.
+pub fn normalise_shared_redist_opt_in(value: &Value) -> Vec<String> {
+    let Some(list) = value.as_array() else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = Vec::new();
+    for v in list {
+        if let Some(id) = v.as_str() {
+            if !id.is_empty()
+                && id.bytes().all(|b| b.is_ascii_digit())
+                && !out.iter().any(|o| o == id)
+            {
+                out.push(id.to_string());
+            }
+        }
+    }
+    out
+}
+
+/// `encodeKeyPart`: lowercased, `%` and `|` percent-encoded.
+fn encode_key_part(s: &str) -> String {
+    s.to_lowercase().replace('%', "%25").replace('|', "%7C")
+}
+
+/// `sharedRedistLedgerKey`: the ledger key for one installscript entry (IN-02). With a HasRunKey it is
+/// `<key>|<name>`, both lowercased, so it matches Steam's own (key, value) identity across depots. Without
+/// one it is `|<depotId>|<name>`, so two such entries with the same name in different depots stay distinct.
+/// `%` and `|` inside a part are percent-encoded, so a part can never forge a separator and the two shapes
+/// (one `|` and two) can never collide.
+pub fn shared_redist_ledger_key(has_run_key: Option<&str>, name: &str, depot_id: &str) -> String {
+    match has_run_key {
+        None => format!("|{}|{}", encode_key_part(depot_id), encode_key_part(name)),
+        Some(key) => format!("{}|{}", encode_key_part(key), encode_key_part(name)),
+    }
+}
+
+/// `buildMonoSupportMsiParts` (59-32 H1): the argv that registers an engine's bundled Wine Mono "support"
+/// package in a bottle whose creation skipped it (DXSETUP's Managed DirectX step needs a registered runtime).
+/// The path is a unix path the caller found inside the engine's own tree; it is mapped to the Z: drive.
+/// `None` for a path that is not absolute or carries a quote or control character.
+pub fn build_mono_support_msi_parts(msi_unix_path: &str) -> Option<Vec<String>> {
+    if !msi_unix_path.starts_with('/') {
+        return None;
+    }
+    if has_control_char(msi_unix_path) || msi_unix_path.contains('"') {
+        return None;
+    }
+    Some(vec![
+        "msiexec".to_string(),
+        "/i".to_string(),
+        format!("Z:{}", msi_unix_path.replace('/', "\\")),
+    ])
+}
+
+/// `systemRegHasWineMono` (59-32 H1): whether a wine system.reg dump shows a registered Wine Mono.
+pub fn system_reg_has_wine_mono(system_reg: &str) -> bool {
+    system_reg.to_ascii_lowercase().contains("wine-mono")
 }
