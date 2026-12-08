@@ -602,7 +602,7 @@ mod tests {
     }
 
     #[test]
-    fn a_manifest_only_in_the_shared_bottle_resolves_no_exe() {
+    fn a_manifest_only_in_the_shared_bottle_resolves_no_exe_in_the_shared_bottle() {
         let home = tempfile::tempdir().unwrap();
         let shared = bottles(home.path()).join("GameLibSteamBridge");
         fs::create_dir_all(&shared).unwrap();
@@ -611,7 +611,17 @@ mod tests {
         fs::create_dir_all(&steamapps).unwrap();
         fs::write(steamapps.join("appmanifest_70.acf"), "").unwrap();
         let ctx = ctx_with(home.path(), &[("70", target("g.exe", "G"))]);
-        assert!(resolve_launch_exe(&ctx, "70", true).is_none());
+        // With no install bottle found the resolver still answers the per-game bottle's default
+        // `steamapps` (the first-install path), never a path inside the shared bottle.
+        let exe = resolve_launch_exe(&ctx, "70", true).expect("a path");
+        assert!(!exe.starts_with(bottles(home.path()).join("GameLibSteamBridge")));
+        assert_eq!(
+            exe,
+            default_steamapps(home.path(), "GameLibSteamBridge-70")
+                .join("common")
+                .join("G")
+                .join("g.exe")
+        );
     }
 
     #[test]

@@ -10,8 +10,9 @@ use std::path::{Path, PathBuf};
 
 use crate::select::js;
 
-/// The legacy shared bridge bottle (`DEFAULT_BRIDGE_BOTTLE_NAME`). Per-game bottles are
-/// `<this>-<appId>`.
+/// The per-game bridge bottle name prefix (`DEFAULT_BRIDGE_BOTTLE_NAME`): a title's bottle is
+/// `<this>-<appId>`. It is not a bottle anything is looked up in; the shared bottle of that bare
+/// name is retired and never an install bottle.
 pub const DEFAULT_BRIDGE_BOTTLE_NAME: &str = "GameLibSteamBridge";
 
 /// Where CrossOver keeps its bottles, under the home directory.
@@ -90,18 +91,12 @@ fn holds_manifest(home: &Path, bottle_name: &str, app_id: &str) -> bool {
 }
 
 /// `findBridgeInstallBottle`: where an existing bridge install of `app_id` lives. The per-game bottle
-/// when it is ready and holds the app's manifest; else the legacy shared bottle on the same terms;
-/// else `None` (nothing installed through the bridge, including a game never installed). A
-/// non-numeric app id is always `None`.
+/// when it is ready and holds the app's manifest, else `None` (nothing installed through the bridge,
+/// including a game never installed). The retired shared `GameLibSteamBridge` bottle is never
+/// answered, even when it holds the manifest (G-95-3). A non-numeric app id is always `None`.
 pub fn find_bridge_install_bottle(home: &Path, app_id: &str) -> Option<String> {
     let per_game = bridge_bottle_name_for(app_id)?;
-    if holds_manifest(home, &per_game, app_id) {
-        return Some(per_game);
-    }
-    if holds_manifest(home, DEFAULT_BRIDGE_BOTTLE_NAME, app_id) {
-        return Some(DEFAULT_BRIDGE_BOTTLE_NAME.to_string());
-    }
-    None
+    holds_manifest(home, &per_game, app_id).then_some(per_game)
 }
 
 #[cfg(test)]
