@@ -113,3 +113,63 @@ fn a_second_unreadable_list_replaces_the_first_aside_file() {
     third_party::add_installed_game(&rig.ctx, "ThirdB", "Mac");
     assert_eq!(aside(&rig).as_deref(), Some(&b"second"[..]));
 }
+
+fn names_in_config_dir(rig: &Rig) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(&rig.ctx.paths.config_dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+/// The write is a rename over the list: the old file is replaced, not truncated in place, and no temp file stays.
+#[cfg(unix)]
+#[test]
+fn a_write_replaces_the_file_by_rename_and_leaves_no_temp_file() {
+    use std::os::unix::fs::MetadataExt;
+    let rig = rig_with(Some(TWO));
+    let path = &rig.ctx.paths.third_party_installed_json;
+    let before = std::fs::metadata(path).unwrap().ino();
+    third_party::add_installed_game(&rig.ctx, "ThirdC", "Windows");
+    assert_ne!(
+        std::fs::metadata(path).unwrap().ino(),
+        before,
+        "the list was rewritten in place"
+    );
+    assert_eq!(
+        file(&rig).as_deref(),
+        Some(&br#"[["ThirdA","Windows"],["ThirdB","Mac"],["ThirdC","Windows"]]"#[..])
+    );
+    assert_eq!(
+        names_in_config_dir(&rig),
+        ["third-party-installed.json".to_string()]
+    );
+}
+
+/// A write that cannot be made leaves the old list whole, where a truncating write would have emptied it.
+#[cfg(unix)]
+#[test]
+fn a_write_that_fails_leaves_the_old_list_whole() {
+    use std::os::unix::fs::PermissionsExt;
+    let rig = rig_with(Some(TWO));
+    let dir = rig.ctx.paths.config_dir.clone();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+    third_party::add_installed_game(&rig.ctx, "ThirdC", "Windows");
+    third_party::remove_installed_game(&rig.ctx, "ThirdA").unwrap();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(file(&rig).as_deref(), Some(TWO));
+    assert_eq!(
+        names_in_config_dir(&rig),
+        ["third-party-installed.json".to_string()]
+    );
+}
+
+/// A missing config directory is not created (the TS `writeFile` failed in it too): the failure is logged only.
+#[test]
+fn a_write_does_not_create_a_missing_config_directory() {
+    let rig = Rig::new();
+    assert!(!rig.ctx.paths.config_dir.exists());
+    third_party::add_installed_game(&rig.ctx, "ThirdA", "Windows");
+    assert!(!rig.ctx.paths.config_dir.exists());
+}

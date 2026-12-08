@@ -1857,6 +1857,7 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
             "legendary-thrown-validation-is-bad-args",
             "third-party-add-duplicates-and-overwrites-a-corrupt-list",
             "third-party-remove-of-an-absent-app-drops-the-last-entry",
+            "third-party-write-is-not-atomic",
             "uninstall-post-steps-run-in-ts"
         ]
     );

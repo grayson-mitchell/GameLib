@@ -15,16 +15,17 @@
 //! - adding an app twice recorded it twice; now an entry already listed is not added again
 //!   (`library--thirdparty--add-twice-duplicates-the-entry`, `third-party-add-duplicates-and-overwrites-a-corrupt-list`);
 //! - an add to a file that could not be read started a list of one entry and overwrote the rest; now the unreadable
-//!   file is moved aside to `third-party-installed.json.corrupt` first (`...add-to-a-corrupt-file-overwrites-it`).
-//!
-//! Still as recorded (D-15): the write is not atomic, `writeFile` truncates and then writes, so a crash between the
-//! two leaves an empty file, which the next read logs as corrupt (`third-party-write-is-not-atomic`).
+//!   file is moved aside to `third-party-installed.json.corrupt` first (`...add-to-a-corrupt-file-overwrites-it`);
+//! - the write truncated and then wrote, so a crash between the two left an empty file, which the next read logged as
+//!   corrupt; now the bytes go to a temp file next to the list and are renamed over it
+//!   (`third-party-write-is-not-atomic`).
 //!
 //! A log line where the TS ended it with the JavaScript error object keeps its prefix (with or without the
 //! colon, as each TS call spells it) and ends with a fixed failure category (Prohibition 1,
 //! `golden/library/deltas.json`).
 
 use gamelib_log::Level;
+use gamelib_store::atomic::{write_atomic, Durability};
 use gamelib_store::json::{self, Json, Obj};
 
 use super::{Failure, Thrown};
@@ -102,11 +103,18 @@ fn read_list(paths: &LegendaryPaths) -> Result<Vec<Json>, Failure> {
     spread(super::read_json(&paths.third_party_installed_json)?)
 }
 
-/// `JSON.stringify(list)` into the file with `writeFile` (not atomic, see the module comment). The failure is
+/// `JSON.stringify(list)` into the file: the store's atomic writer puts the bytes in a temp file beside the list and
+/// renames it over the list, so a crash leaves the old list or the new one, never an empty file. The config
+/// directory must already exist (legendary made it; the TS `writeFile` failed in a missing one too). The failure is
 /// logged, never returned: the TS logs the error and resolves.
 fn write_list(ctx: &LegendaryCtx, list: Vec<Json>, colon: &str) {
     let bytes = json::to_compact_bytes(&Json::Arr(list));
-    if std::fs::write(&ctx.paths.third_party_installed_json, bytes).is_err() {
+    let path = &ctx.paths.third_party_installed_json;
+    let written = match path.parent() {
+        Some(dir) if dir.is_dir() => write_atomic(path, &bytes, Durability::Synced).is_ok(),
+        _ => false,
+    };
+    if !written {
         ctx.log(
             Level::Error,
             &format!("Failed to write third-party-installed.json{colon} unwritable"),

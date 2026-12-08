@@ -8,6 +8,8 @@ files:
 severity: minor
 platform: any
 ready: code
+status: "RESOLVED 2026-12-09 by 91.1-18: `third_party::write_list` writes through the store crate's atomic writer (temp file beside the list, renamed over it), so a crash leaves the old list or the new one. Named delta: `third-party-write-is-not-atomic` in golden/flows/deltas.json and golden/library/deltas.json."
+resolves_phase: "91.1"
 ---
 
 ## Problem

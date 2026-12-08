@@ -1255,6 +1255,17 @@ const DELTAS: Record<string, string> = {
     '`library--thirdparty--remove-from-an-absent-file-writes-an-empty-list` therefore replay with the file ' +
     'expected as the seed had it (an absent file stays absent); everything else in each case is compared as ' +
     'recorded. Todo: legendary-third-party-remove-of-an-absent-app-drops-the-last-entry (91.1-18).',
+  'third-party-write-is-not-atomic':
+    'The TS `thirdParty.ts` wrote the list with `writeFile`, which truncates the file and then writes it, so ' +
+    'a crash or power loss between the two left an empty list that the next read logged as corrupt and the ' +
+    'next add started over from. The Rust `third_party::write_list` writes the bytes to a temp file beside ' +
+    'the list (the store crate atomic writer, `gamelib_store::atomic::write_atomic`, mode 0600, synced) and ' +
+    'renames it over the list, so a reader sees the old list or the new one; it does not create the config ' +
+    'directory (a missing one is logged as unwritable, as the TS `writeFile` failed in it). No recorded case ' +
+    'observes an interrupted write, so every `golden/library` and `golden/flows` case replays as recorded; ' +
+    '`tests/third_party.rs` pins the rename (the file is replaced, no temp file stays), a failed write ' +
+    'leaving the old list whole and the missing directory. Todo: legendary-third-party-write-is-not-atomic ' +
+    '(91.1-18).',
   'uninstall-post-steps-run-in-ts':
     'The TS `uninstall` removes the desktop and Start menu shortcuts and the Steam non-Steam entry ' +
     '(`removeShortcutsUtil` and `removeNonSteamGame`, the `shortcuts_remove` and `shortcuts_steam_remove` rust ' +

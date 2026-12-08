@@ -1769,6 +1769,7 @@ fn deltas_names_exactly_the_known_differences() {
             "legendary-log-fixed-text",
             "third-party-add-duplicates-and-overwrites-a-corrupt-list",
             "third-party-remove-of-an-absent-app-drops-the-last-entry",
+            "third-party-write-is-not-atomic",
             "watcher-absent-at-boot",
             "watcher-keeps-installed-on-corrupt"
         ]
@@ -1786,12 +1787,12 @@ fn deltas_names_exactly_the_known_differences() {
         let name = case.strip_prefix("library--thirdparty--").unwrap();
         assert!(removal.contains(name), "the delta does not name {name}");
     }
-    let watcher = deltas.get(keys[3]).and_then(Json::as_str).unwrap();
+    let watcher = deltas.get(keys[4]).and_then(Json::as_str).unwrap();
     assert!(
         watcher.contains("tests/watcher.rs"),
         "the watcher delta names the test that pins it"
     );
-    let corrupt = deltas.get(keys[4]).and_then(Json::as_str).unwrap();
+    let corrupt = deltas.get(keys[5]).and_then(Json::as_str).unwrap();
     assert!(
         corrupt.contains("tests/watcher.rs"),
         "the corrupt-file delta names the test that pins it"
