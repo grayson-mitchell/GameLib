@@ -14,9 +14,10 @@
 //! are named in `golden/extra/deltas.json` (`legendary-log-fixed-text`).
 //!
 //! Quirks copied as the TS has them (todos in `.planning/todos/pending`): the namespace and the slug are
-//! interpolated into the GraphQL query text as they are (D-15); a `language` that is not in the config store leaves
-//! an empty path segment; the SDL content type is compared with `application/json` exactly, so a `; charset=utf-8`
-//! answers an empty list.
+//! interpolated into the GraphQL query text as they are (D-15). Two are fixed (91.1-21,
+//! `legendary-sdl-content-type-is-compared-exactly-and-an-empty-language-leaves-a-blank-url-segment`): a `language` that
+//! is not in the config store is `en-US` rather than an empty path segment, and the SDL content type is compared as a
+//! media type, so a `; charset=utf-8` after `application/json` is still JSON.
 
 use gamelib_engine::fetch::{FetchError, FetchRequest, FetchResponse};
 use gamelib_log::Level;
@@ -205,8 +206,12 @@ fn slug_from_title(title: &str) -> String {
         .collect()
 }
 
-/// `configStore.get('language', '')` with the three renames `getExtraFromAPI` applies. A profile with no language
-/// stored leaves an empty text, which the URL carries as an empty path segment.
+/// The language the store-content URL carries when the config store holds none (or an empty one): the TS used
+/// `configStore.get('language', '')` and so put an empty segment in the path (`.../api//content/...`).
+const DEFAULT_LANGUAGE: &str = "en-US";
+
+/// `configStore.get('language', '')` with the three renames `getExtraFromAPI` applies, and [`DEFAULT_LANGUAGE`] for a
+/// profile that stored no language.
 fn language(ctx: &LegendaryCtx) -> String {
     let engine = &ctx.launch.engine;
     let stored = row_for_key("store/config")
@@ -221,7 +226,13 @@ fn language(ctx: &LegendaryCtx) -> String {
         })
         .and_then(|store| store.get("language"));
     let lang = stored.as_ref().map(js_text).unwrap_or_default();
+    renamed_language(lang)
+}
+
+/// The renames `getExtraFromAPI` applies to a stored language, and [`DEFAULT_LANGUAGE`] for an empty one.
+fn renamed_language(lang: String) -> String {
     match lang.as_str() {
+        "" => DEFAULT_LANGUAGE.to_string(),
         "pt" => "pt-BR".to_string(),
         "zh_Hans" => "zh-CN".to_string(),
         "es" => "es-ES".to_string(),
@@ -579,20 +590,34 @@ fn sdl_list(data: &Json) -> Result<Vec<Json>, Fail> {
     Ok(list)
 }
 
+/// Whether a `Content-Type` header is JSON: the media type `application/json` alone or followed by `;` and its
+/// parameters (`; charset=utf-8`), whatever its case. The TS compared the whole header with `application/json`, so a
+/// real JSON document that named its charset answered an empty list; a media type that merely starts with the text
+/// (`application/jsonp`, `application/json-seq`) is not JSON here either.
+fn is_json_content_type(content_type: Option<&str>) -> bool {
+    content_type.is_some_and(|value| {
+        value
+            .split(';')
+            .next()
+            .is_some_and(|media| media.trim().eq_ignore_ascii_case("application/json"))
+    })
+}
+
 /// `LegendaryLibraryManager.getGameSdl(appName)`: the title's selective-download list from
-/// `heroic.legendary.gl/v1/sdl/<app>.json`. The document's content type must be exactly `application/json`, else
-/// the answer is empty (with an info line). A failure is a warning (its category) and the answer is empty.
+/// `heroic.legendary.gl/v1/sdl/<app>.json`. The document's content type must be `application/json` (parameters such as
+/// a charset allowed), else the answer is empty (with an info line). A failure is a warning (its category) and the
+/// answer is empty.
 pub async fn game_sdl(ctx: &LegendaryCtx, app_name: &str) -> Vec<Json> {
     let url = format!("https://heroic.legendary.gl/v1/sdl/{app_name}.json");
     let attempt = async {
         let response = send(ctx, axios_client_get(ctx, &url)).await?;
-        // axios lowercases header names; the comparison is strict, so a `; charset=utf-8` is not JSON.
+        // axios lowercases header names; the media type is what is compared, so a `; charset=utf-8` is still JSON.
         let content_type = response
             .headers
             .iter()
             .find(|(name, _)| name.eq_ignore_ascii_case("content-type"))
             .map(|(_, value)| value.as_str());
-        if content_type != Some("application/json") {
+        if !is_json_content_type(content_type) {
             ctx.log(
                 Level::Info,
                 &format!("No Selective Download data found for {app_name}"),
@@ -613,5 +638,42 @@ pub async fn game_sdl(ctx: &LegendaryCtx, app_name: &str) -> Vec<Json> {
             );
             Vec::new()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sdl_content_type_is_compared_as_a_media_type() {
+        for json in [
+            "application/json",
+            "application/json; charset=utf-8",
+            "application/json;charset=utf-8",
+            "Application/JSON ; charset=UTF-8",
+        ] {
+            assert!(is_json_content_type(Some(json)), "{json}");
+        }
+        for other in [
+            "",
+            "text/html; charset=utf-8",
+            "application/jsonp",
+            "application/json-seq",
+            "application/x-json",
+            "text/plain; application/json",
+        ] {
+            assert!(!is_json_content_type(Some(other)), "{other}");
+        }
+        assert!(!is_json_content_type(None));
+    }
+
+    #[test]
+    fn a_profile_with_no_language_asks_for_en_us_and_the_renames_still_apply() {
+        assert_eq!(renamed_language(String::new()), "en-US");
+        assert_eq!(renamed_language("pt".to_string()), "pt-BR");
+        assert_eq!(renamed_language("zh_Hans".to_string()), "zh-CN");
+        assert_eq!(renamed_language("es".to_string()), "es-ES");
+        assert_eq!(renamed_language("fr".to_string()), "fr");
     }
 }

@@ -11,7 +11,13 @@
 //! User-Agent's version put where the golden has `<VERSION>`), the log lines, the cache stores' writes and the library
 //! state, and the other facets (runner calls, Rust invocations, store writes and renderer messages) are empty.
 //!
-//! `golden/extra/deltas.json` names the one difference (Prohibition 1): where the TS logged, or threw, an axios or
+//! `golden/extra/deltas.json` names the differences. Two cases replay under the rules of
+//! `legendary-sdl-content-type-is-compared-exactly-and-an-empty-language-leaves-a-blank-url-segment` (91.1-21): the SDL
+//! document served as `application/json; charset=utf-8` answers its list (the TS answered `[]` and logged an info line),
+//! and a profile with no stored language asks for `en-US` where the TS put an empty segment in the URL (the recorded
+//! exchange is served for the `en-US` request, and the request compared is the golden's with the segment put in).
+//!
+//! The first delta (Prohibition 1): where the TS logged, or threw, an axios or
 //! JavaScript error object, Rust logs the same prefix and a fixed failure CATEGORY in place of the error text and the op
 //! answers `<op>:failed`. The replay maps each golden error text to its category, so the delta is proved sound and the
 //! category is compared rather than skipped.
@@ -50,6 +56,18 @@ use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
 const SLICE: &str = "extra";
+/// The SDL document served as `application/json; charset=utf-8`: the TS answered `[]` (it compared the whole header), the op
+/// answers the list its body holds (`legendary-sdl-content-type-is-compared-exactly-and-an-empty-language-leaves-a-blank-url-segment`).
+const CHARSET_CASE: &str = "extra--getGameSdl--json-with-a-charset-is-not-application-json";
+/// The entry of that body, `{"a":{"name":"A","description":"a","tags":[]}}`.
+fn charset_answer() -> Value {
+    json!([{ "name": "A", "description": "a", "tags": [] }])
+}
+/// The profile with no stored language: the TS asked `.../api//content/...`, the op asks for `en-US` (the same todo).
+const NO_LANGUAGE_CASE: &str =
+    "extra--getExtraInfo--no-language-configured-leaves-an-empty-path-segment";
+const EMPTY_SEGMENT: &str = "/api//content/";
+const EN_US_SEGMENT: &str = "/api/en-US/content/";
 /// The cases the committed `MANIFEST.json` counts (the TS oracle holds the same constant).
 const EXTRA_FLOOR: usize = 27;
 /// The app version the capture recorded in the GameLib User-Agent (`GameLib/0.11.0 (+...)`), put where the golden has
@@ -84,6 +102,9 @@ impl LaunchLogSink for Recorder {
 struct Recording {
     inner: Replay,
     seen: Mutex<Vec<Value>>,
+    /// `(asked, recorded)`: a request whose URL holds `asked` is served the exchange recorded under `recorded` in its
+    /// place (the `en-US` rule: the TS recorded the empty language segment).
+    serves_as: Option<(&'static str, &'static str)>,
 }
 
 impl Fetch for Recording {
@@ -102,6 +123,10 @@ impl Fetch for Recording {
             entry["body"] = json!(String::from_utf8_lossy(body));
         }
         self.seen.lock().unwrap().push(entry);
+        let mut req = req;
+        if let Some((asked, recorded)) = self.serves_as {
+            req.url = req.url.replace(asked, recorded);
+        }
         self.inner.get(req)
     }
 
@@ -225,6 +250,7 @@ fn build_rig(id: &str, golden: &Value) -> Rig {
     let fetch = Arc::new(Recording {
         inner: Replay::from_case(&recorded).unwrap_or_else(|e| panic!("{id}: {e}")),
         seen: Mutex::new(Vec::new()),
+        serves_as: (id == NO_LANGUAGE_CASE).then_some((EN_US_SEGMENT, EMPTY_SEGMENT)),
     });
     let (home, root, ctx, recorder) = assemble(
         golden["seed"].as_str(),
@@ -428,7 +454,11 @@ fn replay_case(id: &str, golden: &Value) -> Result<(), String> {
         })?;
     } else {
         // A call with no result is the TS's `undefined`.
-        let want = call.get("result").cloned().unwrap_or(Value::Null);
+        let want = if id == CHARSET_CASE {
+            charset_answer()
+        } else {
+            call.get("result").cloned().unwrap_or(Value::Null)
+        };
         check(answer == Ok(want.clone()), || {
             format!("the call answered {answer:?}, golden {want}")
         })?;
@@ -439,7 +469,17 @@ fn replay_case(id: &str, golden: &Value) -> Result<(), String> {
         .as_array()
         .ok_or("no requests")?
         .iter()
-        .map(normal_request)
+        .map(|request| {
+            let mut request = normal_request(request);
+            if id == NO_LANGUAGE_CASE {
+                let url = request["url"]
+                    .as_str()
+                    .unwrap_or("")
+                    .replace(EMPTY_SEGMENT, EN_US_SEGMENT);
+                request["url"] = json!(url);
+            }
+            request
+        })
         .collect();
     let got_requests: Vec<Value> = rig
         .fetch
@@ -456,7 +496,20 @@ fn replay_case(id: &str, golden: &Value) -> Result<(), String> {
     rig.fetch.inner.finish()?;
 
     // The log lines, in order, with the delta applied; none names a path or a URL (Prohibition 1).
-    let want_logs = golden["logs"].as_array().ok_or("no logs")?;
+    let mut want_logs = golden["logs"].as_array().ok_or("no logs")?.clone();
+    if id == CHARSET_CASE {
+        // The op found the data, so it logs no "No Selective Download data found" line.
+        let dropped = want_logs.pop();
+        check(
+            dropped.is_some_and(|l| {
+                l["text"]
+                    .as_str()
+                    .is_some_and(|t| t.starts_with("No Selective Download data found"))
+            }),
+            || "the golden's last line is not the one the op no longer logs".to_string(),
+        )?;
+    }
+    let want_logs = &want_logs;
     let got_logs = rig.recorder.lines.lock().unwrap().clone();
     check(want_logs.len() == got_logs.len(), || {
         format!(
@@ -770,9 +823,9 @@ fn a_planted_mismatch_in_the_other_branches_fails_the_replay() {
         ),
         (
             "extra--getGameSdl--json-with-a-charset-is-not-application-json",
-            "the info line",
-            vec!["logs", "0", "text"],
-            json!("No SDL"),
+            "the request",
+            vec!["requests", "0", "url"],
+            json!("https://heroic.legendary.gl/v1/sdl/other.json"),
         ),
         (
             "extra--getGameSdl--failure-answers-empty-after-a-warning",
@@ -833,7 +886,21 @@ fn deltas_names_the_one_difference() {
     let text = std::fs::read_to_string(golden_dir(SLICE).join("deltas.json")).unwrap();
     let deltas: Value = serde_json::from_str(&text).unwrap();
     let keys: Vec<&String> = deltas.as_object().unwrap().keys().collect();
-    assert_eq!(keys, ["legendary-log-fixed-text"]);
+    assert_eq!(
+        keys,
+        [
+            "legendary-log-fixed-text",
+            "legendary-sdl-content-type-is-compared-exactly-and-an-empty-language-leaves-a-blank-url-segment"
+        ]
+    );
+    let sdl = deltas
+        .get("legendary-sdl-content-type-is-compared-exactly-and-an-empty-language-leaves-a-blank-url-segment")
+        .and_then(Value::as_str)
+        .unwrap();
+    for case in [CHARSET_CASE, NO_LANGUAGE_CASE] {
+        let name = case.strip_prefix("extra--").unwrap();
+        assert!(sdl.contains(name), "the delta does not name {name}");
+    }
     assert!(deltas
         .as_object()
         .unwrap()
@@ -1079,10 +1146,10 @@ fn extra_info_reads_a_number_slug_a_non_array_page_list_and_the_sandbox() {
             "storeUrl": "https://www.epicgames.com/store/product/7"
         }))
     );
-    // The slug `7` is the JavaScript text of the number; the language is empty (none stored).
+    // The slug `7` is the JavaScript text of the number; none stored is `en-US`, not an empty segment.
     assert_eq!(
         fetch.urls()[1],
-        "https://store-content.ak.epicgames.com/api//content/products/7"
+        "https://store-content.ak.epicgames.com/api/en-US/content/products/7"
     );
     assert_eq!(
         lines(&recorder),
@@ -1244,7 +1311,7 @@ fn a_falsy_cached_value_is_not_served() {
     // The title's own slug ("Oracle Quest" without a mapping), and the release date cut at 19 UTF-16 units.
     assert_eq!(
         fetch.urls()[1],
-        "https://store-content.ak.epicgames.com/api//content/products/oracle-quest"
+        "https://store-content.ak.epicgames.com/api/en-US/content/products/oracle-quest"
     );
     assert_eq!(answer["releaseDate"], "2020-01-02T03:04:05");
     assert_eq!(answer["about"], json!({ "description": "fresh" }));

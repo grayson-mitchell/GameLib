@@ -11,6 +11,8 @@ files:
 severity: minor
 platform: any
 ready: code
+status: "RESOLVED 2026-12-09 by 91.1-21: `extra::game_sdl` compares the media type (`application/json` alone or followed by `;` and parameters, any case), so a `; charset=utf-8` document answers its list, and `extra::language` falls back to `en-US` when no language is stored, so the store-content URL has no empty segment. The two goldens that recorded the quirks replay under the named delta `legendary-sdl-content-type-is-compared-exactly-and-an-empty-language-leaves-a-blank-url-segment` in golden/extra/deltas.json (the charset case answers its list with no info line, the no-language case asks for `/api/en-US/content/`)."
+resolves_phase: "91.1"
 ---
 
 ## Problem
