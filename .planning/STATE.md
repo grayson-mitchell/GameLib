@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "91.1"
 current_phase_name: Epic sign-in, launch hooks and native channels
 status: executing
-stopped_at: Completed 91.1-11-PLAN.md
-last_updated: "2026-12-08T06:12:24.940Z"
+stopped_at: Completed 91.1-12-PLAN.md
+last_updated: "2026-12-08T06:48:56.058Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 91.1 execution started
-state_head: 808cffdebbb2e0269919b9b51e47203c34f73382
+state_head: fa95ff586babcde81b31acfdea067f5f6109672b
 progress:
   total_phases: 30
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 91.1 (Epic sign-in, launch hooks and native channels) — EXECUTING
-Plan: 12 of 24
+Plan: 13 of 24
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 91.1 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 77%)
@@ -745,6 +745,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.1 P09 | 65min | 3 tasks | 12 files |
 | Phase 91.1 P10 | 60min | 3 tasks | 19 files |
 | Phase 91.1 P11 | 135min | 3 tasks | 20 files |
+| Phase 91.1 P12 | 150min | 3 tasks | 24 files |
 
 ## Accumulated Context
 
@@ -1787,6 +1788,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91.1]: 91.1-10: no log_sanitizer on RunOptions; the runner already redacts the value after --code, proven through the stub binary
 - [Phase 91.1]: 91.1-10: empty exchange code answers failed after one fixed log line where the TS rejected (delta legendary-login-empty-code-answers-failed)
 - [Phase 91.1]: 91.1-11: launcher steps are one LaunchSteps trait (production GamelibLaunchSteps, replay ScriptedLaunchSteps); a runner spawn failure is an error result, not a throw; handing the launch log to the run claims the owed rotation
+- [Phase 91.1]: 91.1-12: legendary_login and legendary_logout are unbounded rustInvoke channels (the TS had no timeout; a 60 s cut-off would report a failed sign-in for an account that then signs in); probe and is_logged_in stay bounded
+- [Phase 91.1]: 91.1-12: the login code cap (512 bytes) is held by the shell arm because the contract generator rejects string bounds; the reconcile deletes userInfo only on an exact false from legendary_is_logged_in
 
 ### Pending Todos
 
@@ -2238,8 +2241,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T06:12:11.422Z
-Stopped at: Completed 91.1-11-PLAN.md
+Last session: 2026-12-08T06:48:43.585Z
+Stopped at: Completed 91.1-12-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
