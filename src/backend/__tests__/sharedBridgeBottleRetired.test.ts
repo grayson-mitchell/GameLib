@@ -8,7 +8,8 @@
  *
  * Scanned (non-test production source): every .ts, .tsx, .cjs and .js file under `src` and `meta` (`__tests__`,
  * `*.test.*` and `src/backend/testUtils/` excluded), and every .rs file under `src-tauri/src` and each
- * `src-tauri/crates/<crate>/src`. A Rust file is cut at its first `#[cfg(test)]` line, and comments are stripped
+ * `src-tauri/crates/<crate>/src`. Each `#[cfg(test)]`-decorated item of a Rust file is cut out (the item, not the
+ * rest of the file after the first one), and comments are stripped
  * (block comments, then whole-line `//`, `///` and `//!`), as `steamBridgeInstallPortComplete.test.ts` does.
  *
  * Rules (the only allowed forms are the ones named here; a hit is fixed in the source, never by widening a form):
@@ -49,6 +50,13 @@ const BRIDGE_FACTS_RS =
  */
 const SCANNED_FILES_FLOOR = 1800
 
+/**
+ * Floor on Rust lines scanned (comments stripped, `#[cfg(test)]` items cut): 187,549 across 637 files when measured
+ * (2026-12-08). The first-`#[cfg(test)]` cut it replaced left about 23,000 fewer, so this floor fails that cut. Never
+ * lower.
+ */
+const RUST_LINES_FLOOR = 180000
+
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     if (e.name === 'node_modules' || e.name === '__tests__') continue
@@ -72,11 +80,91 @@ const stripComments = (src: string): string =>
     .filter((l) => !/^\s*\/\//.test(l))
     .join('\n')
 
-/** A Rust file's production half: everything above its first `#[cfg(test)]` line. */
+/**
+ * The end (exclusive) of the Rust item or statement that starts at `from`, which is just past a `#[cfg(test)]`
+ * attribute. Other attributes in front of it are part of the item. The item ends at the first `;` or the first
+ * closing `}` that leaves every bracket balanced. Comments, string and raw-string literals, char literals and
+ * lifetimes are skipped so a brace inside one does not count. An item that never closes throws: a gate that cut
+ * to the end of a file on a parse failure would be blind exactly where it failed.
+ */
+function endOfRustItem(src: string, from: number): number {
+  let depth = 0
+  let i = from
+  const n = src.length
+  while (i < n) {
+    const c = src[i]
+    const next = src[i + 1]
+    if (c === '/' && next === '/') {
+      const eol = src.indexOf('\n', i)
+      i = eol === -1 ? n : eol
+    } else if (c === '/' && next === '*') {
+      let nest = 1
+      i += 2
+      while (i < n && nest > 0) {
+        if (src[i] === '/' && src[i + 1] === '*') {
+          nest += 1
+          i += 2
+        } else if (src[i] === '*' && src[i + 1] === '/') {
+          nest -= 1
+          i += 2
+        } else i += 1
+      }
+    } else if (
+      (c === 'r' || (c === 'b' && next === 'r')) &&
+      !/[A-Za-z0-9_]/.test(src[i - 1] ?? ' ') &&
+      /^b?r#*"/.test(src.slice(i, i + 40))
+    ) {
+      const open = /^b?r(#*)"/.exec(src.slice(i, i + 40))
+      const close = `"${open?.[1] ?? ''}`
+      const at = src.indexOf(close, i + (open?.[0].length ?? 1))
+      i = at === -1 ? n : at + close.length
+    } else if (c === '"') {
+      i += 1
+      while (i < n && src[i] !== '"') i += src[i] === '\\' ? 2 : 1
+      i += 1
+    } else if (c === "'") {
+      if (next === '\\') {
+        const end = src.indexOf("'", i + 3)
+        i = end === -1 ? n : end + 1
+      } else if (src[i + 2] === "'") i += 3
+      else if (/[\uD800-\uDBFF]/.test(next ?? '') && src[i + 3] === "'") i += 4
+      else i += 1 // a lifetime
+    } else if (c === '(' || c === '[' || c === '{') {
+      depth += 1
+      i += 1
+    } else if (c === ')' || c === ']') {
+      depth -= 1
+      i += 1
+    } else if (c === '}') {
+      depth -= 1
+      i += 1
+      if (depth === 0) return i
+    } else if (c === ';' && depth === 0) {
+      return i + 1
+    } else i += 1
+  }
+  throw new Error(
+    `a #[cfg(test)] item at offset ${from} never closes: the gate cannot tell where the test-only code ends`
+  )
+}
+
+/**
+ * A Rust file's production half: the file with every `#[cfg(test)]`-decorated item cut out, and nothing else.
+ * It used to cut at the first `#[cfg(test)]` line to the end of the file, which left everything after a
+ * test-only helper, `use`, `impl` or `const` unscanned (WR-08). A `#[cfg(test)]` inside an item already cut is
+ * part of that cut.
+ */
 const cutRustTests = (src: string): string => {
-  const lines = src.split('\n')
-  const at = lines.findIndex((l) => /^\s*#\[cfg\(test\)\]/.test(l))
-  return at === -1 ? src : lines.slice(0, at).join('\n')
+  const attribute = /^[ \t]*#\[cfg\(test\)\]/gm
+  let out = ''
+  let at = 0
+  for (let m = attribute.exec(src); m; m = attribute.exec(src)) {
+    if (m.index < at) continue
+    out += src.slice(at, m.index)
+    at = endOfRustItem(src, m.index + m[0].length)
+    attribute.lastIndex = at
+  }
+  return out + src.slice(at)
 }
 
 const NAME = 'DEFAULT_BRIDGE_BOTTLE_NAME'
@@ -178,6 +266,27 @@ describe('the shared bridge bottle stays retired (G-95-3)', () => {
     )
     expect(texts.get(BRIDGE_BOTTLE_TS)).toContain(
       'export function findBridgeInstallBottle'
+    )
+  })
+
+  it('anti-vacuity: production code after an early test-only item is scanned (WR-08)', () => {
+    // Each of these files opens with a `#[cfg(test)]` helper, `use` or `impl`, then holds production items.
+    // The old cut at the first `#[cfg(test)]` dropped everything below it.
+    const after: Array<[string, string]> = [
+      ['src-tauri/src/native_router.rs', 'fn run_send_job'],
+      ['src-tauri/src/steaminstall_dispatch.rs', 'fn log_run_failed']
+    ]
+    for (const [rel, needle] of after) {
+      expect(texts.get(rel)).toContain(needle)
+    }
+    // And in the large: the cut removes only the test-only items (the old cut at the first `#[cfg(test)]` read
+    // about 23,000 fewer lines).
+    const rs = [...texts.entries()].filter(([rel]) => rel.endsWith('.rs'))
+    const lines = rs.reduce((n, [, text]) => n + text.split('\n').length, 0)
+    assertAtOrAboveFloor(
+      'sharedBridgeBottleRetired scanned Rust lines',
+      lines,
+      RUST_LINES_FLOOR
     )
   })
 
@@ -307,6 +416,40 @@ describe('the shared bridge bottle stays retired (G-95-3)', () => {
     expect(
       findHits(`fn prod() { holds(${NAME}); }\n#[cfg(test)]\nmod t {}`, 'a.rs')
     ).toEqual([expect.stringContaining('R1')])
+    // WR-08: only the decorated item is cut. Production code AFTER a test-only helper, `use`, `impl`, `const`
+    // or `mod tests` is still scanned, so a bare-name hit there fails the gate.
+    const hit = `fn later() { holds(${NAME}); }`
+    for (const testOnly of [
+      '#[cfg(test)]\nfn helper() {}',
+      '#[cfg(test)]\nuse std::fmt::{self, Debug};',
+      '#[cfg(test)]\nimpl Ctx {\n    fn t(&self) { let s = "}"; let c = \'{\'; }\n}',
+      '#[cfg(test)]\nconst LIMIT: usize = 4;',
+      '#[cfg(test)]\n#[allow(dead_code)]\nstruct Probe { a: u8 }',
+      '#[cfg(test)]\nmod tests {\n    mod inner {\n        #[cfg(test)]\n        fn nested() {}\n    }\n}',
+      '#[cfg(test)]\nfn raw() { let r = r#"} {"#; let l: &\'static str = "x"; /* } */ }'
+    ]) {
+      expect(findHits(`fn early() {}\n${testOnly}\n${hit}`, 'a.rs')).toEqual([
+        expect.stringContaining('R1')
+      ])
+      // What the item itself holds stays cut.
+      expect(
+        findHits(
+          `${testOnly.replace('fn helper() {}', `fn helper() { holds(${NAME}); }`)}\nfn ok() {}`,
+          'a.rs'
+        )
+      ).toEqual([])
+    }
+    // Several test-only items in one file: each is cut, the production between them is scanned.
+    expect(
+      findHits(
+        `#[cfg(test)]\nfn a() { holds(${NAME}); }\nfn prod() { holds(${NAME}); }\n#[cfg(test)]\nfn b() {}`,
+        'a.rs'
+      )
+    ).toEqual([expect.stringContaining('R1')])
+    // An item that never closes is an error, never a silent cut to the end of the file.
+    expect(() =>
+      findHits(`#[cfg(test)]\nfn broken() {\n${hit}`, 'a.rs')
+    ).toThrow(/never closes/)
     // The cut is Rust-only: a TS file has no test tail.
     expect(findHits(`#[cfg(test)]\nholds(${NAME})`, ts)).toEqual([
       expect.stringContaining('R1')
