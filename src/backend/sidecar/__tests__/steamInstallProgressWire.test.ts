@@ -37,6 +37,16 @@ import { createBackendEvents } from 'backend/backend_events'
 import type { BackendEventBus } from 'backend/backend_events'
 import { createTestSidecarRpc } from 'backend/testUtils/testSidecarRpc'
 import { REPO_ROOT } from 'backend/testUtils/infoPortGate'
+import {
+  readTauriShellProductionFile,
+  readTopLevelFnBody
+} from 'backend/testUtils/tauriShellSource'
+import {
+  normalizeSourceWhitespace,
+  stripSourceComments,
+  stripTrailingLineComment,
+  stripTrailingLineCommentTs
+} from 'backend/testUtils/stripSourceComments'
 import { sidecarInternalSendArgs } from 'common/types/ipc/sidecarInternal'
 import { registerSteamInstallProgressListener } from 'backend/storeManagers/steam/session/installProgressFrames'
 import { createIpcRegistry } from '../ipcRegistry'
@@ -119,5 +129,83 @@ describe('the golden line through the real sidecar transport', () => {
     expect(emit).toHaveBeenCalledWith(sent?.event, sent?.payload)
     expect(sent?.event).toBe(`progressUpdate-${sent?.payload.appName}`)
     input.end()
+  })
+})
+
+// ---- Cross-side pins, on comment-stripped PRODUCTION source ----
+
+/**
+ * Two-stage Rust strip (`steamFocusRefreshWire.test.ts`'s recipe) over a shell file with its test modules
+ * cut, so neither a doc comment nor this plan's own Rust test can satisfy a pin.
+ */
+function loadRustCode(relPath: string): string {
+  return stripSourceComments(readTauriShellProductionFile(relPath))
+    .split('\n')
+    .filter((line) => !line.trim().startsWith('//'))
+    .map(stripTrailingLineComment)
+    .join('\n')
+}
+
+/** The same two-stage strip for a TS file under the repo root. */
+function loadTsCode(relPath: string): string {
+  return stripSourceComments(readFileSync(join(REPO_ROOT, relPath), 'utf8'))
+    .split('\n')
+    .filter((line) => !line.trim().startsWith('//'))
+    .map(stripTrailingLineCommentTs)
+    .join('\n')
+}
+
+const DISPATCH_RS = 'steaminstall_dispatch.rs'
+
+describe('cross-side pins', () => {
+  test('self-test: the stripping is live (a doc-comment-only phrase does not survive it)', () => {
+    // "The sidecar listener is 90.1-20" exists only in PROGRESS_FRAME's `///` doc.
+    expect(readTauriShellProductionFile(DISPATCH_RS)).toContain(
+      'The sidecar listener is 90.1-20'
+    )
+    expect(loadRustCode(DISPATCH_RS)).not.toContain(
+      'The sidecar listener is 90.1-20'
+    )
+  })
+
+  test('T-A: the Rust PROGRESS_FRAME const carries the schema channel, exactly once', () => {
+    const decl = `pub(crate) const PROGRESS_FRAME: &str = "${TS_CHANNEL}";`
+    const code = loadRustCode(DISPATCH_RS)
+    expect(code.split(decl).length - 1).toBe(1)
+  })
+
+  test('T-B producer: ShellFrontend::bus sends the progress frame on PROGRESS_FRAME', () => {
+    const lines = loadRustCode(DISPATCH_RS).split('\n')
+    const start = lines.indexOf('impl Frontend for ShellFrontend {')
+    expect(start).toBeGreaterThan(-1)
+    const end = lines.indexOf('}', start)
+    expect(end).toBeGreaterThan(start)
+    const block = normalizeSourceWhitespace(lines.slice(start, end).join('\n'))
+    expect(block).toContain('fn bus(&self, event: &str, payload: Value)')
+    expect(block).toContain('engine_dispatch::send_frame_to_sidecar(')
+    expect(block).toContain('PROGRESS_FRAME,')
+    expect(block).toContain('progress_frame_payload(event, payload)')
+  })
+
+  test('T-B envelope: send_frame_to_sidecar writes a kind "send" frame on the channel it is given', () => {
+    const body = normalizeSourceWhitespace(
+      readTopLevelFnBody(
+        loadRustCode('engine_dispatch.rs'),
+        'send_frame_to_sidecar'
+      )
+    )
+    expect(body).toContain('kind: "send"')
+    expect(body).toContain('channel: channel.to_string()')
+    expect(body).toContain('state.write_frame(&frame)')
+  })
+
+  test('T-B consumer: handlers.ts registers the listener on the registry the transport dispatches from', () => {
+    const code = normalizeSourceWhitespace(
+      loadTsCode('src/backend/sidecar/handlers.ts')
+    )
+    expect(code).toContain('const ipc = deps.services.host.ipc')
+    expect(code).toContain(
+      'registerSteamInstallProgressListener(ipc, () => ({ appRuntime: deps.services.appRuntime }))'
+    )
   })
 })
