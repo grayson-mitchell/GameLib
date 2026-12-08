@@ -296,16 +296,19 @@ pub async fn install(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<Option<Str
     Ok(res.error)
 }
 
-/// `getLatestVersion`: `buildVersion` of `overlay_version.json`. The file is only written for an installed overlay, so
-/// when it is missing the overlay is asked for its status once (`updateInfo`) and a file still missing afterwards is an
+/// `getLatestVersion`: `buildVersion` of `overlay_version.json` for an installed overlay (an overlay that is not installed answers an
+/// empty version whatever the file holds). When the file is missing the overlay is asked for its status once (`updateInfo`) and a file still missing afterwards is an
 /// error line and an empty answer. `Err` is a file the TS threw on.
 pub async fn latest_version(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<Value, EosError> {
     let version_file = &ctx.paths.overlay_version_json;
+    // An overlay that is not installed has no latest version to offer, whatever a stale `overlay_version.json` left behind by an uninstalled
+    // overlay still holds (the TS answered the file's version and only skipped the refresh; todo
+    // 2026-12-02-legendary-eos-latest-version-reads-the-version-file-whether-or-not-the-overlay-is-installed, delta
+    // `eos-latest-version-is-empty-when-not-installed`).
+    if !is_installed(ctx) {
+        return Ok(Value::String(String::new()));
+    }
     if !version_file.exists() {
-        // Carried from the TS: `overlay_version.json` isn't created when the overlay isn't installed.
-        if !is_installed(ctx) {
-            return Ok(Value::String(String::new()));
-        }
         update_info(ctx, host).await?;
         if !version_file.exists() {
             ctx.log(

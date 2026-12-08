@@ -19,6 +19,8 @@
 //!   `GameSettingsSource` (D-07), not `getGame(app).getSettings()`;
 //! - `eos-install-keeps-the-size-in-mib` (91.1-22): the install sets the probe's size in MiB, the field's unit, where the TS
 //!   set bytes (`with_deltas` applies it to the cases it affects);
+//! - `eos-latest-version-is-empty-when-not-installed` (91.1-22): a stale `overlay_version.json` is not answered for an overlay that
+//!   is not installed;
 //! - `eos-install-ends-with-the-status-it-had` (91.1-22): a cancelled install ends `canceled`, a failed one `error`, and a probe
 //!   that printed no size line stops the install, where the TS ended every one of them `done`.
 //!
@@ -539,6 +541,9 @@ const INSTALL_FAILED: [&str; 1] = ["eos--install--macos-install-error-is-returne
 /// The install case whose size probe printed no `Download size:` line: the install stops there.
 const PROBE_WITHOUT_A_SIZE: &str = "eos--install--macos-probe-without-a-size-line";
 
+/// The case whose overlay is not installed but whose `overlay_version.json` is still there: the TS answered the file's version.
+const STALE_VERSION_FILE: &str = "eos--getLatestVersion--macos-version-file-present-not-installed";
+
 /// Sets the status of the last `gameStatusUpdate` the renderer was sent, in the golden's `frontend` and in its `bus` (which repeats it).
 fn end_status(golden: &mut Value, status: &str) {
     for facet in ["frontend", "bus"] {
@@ -563,8 +568,13 @@ fn end_status(golden: &mut Value, status: &str) {
 /// - `eos-install-ends-with-the-status-it-had`: the install's last status is `canceled` for a run ended from outside and `error` for a
 ///   run that failed, where the TS said `done` for both; and a probe that printed no size line stops the install (the `-y` run is not
 ///   made, no size is set, the answer is the fixed text and the status `error`).
+/// - `eos-latest-version-is-empty-when-not-installed`: an overlay that is not installed answers an empty version, where the TS answered the
+///   version a stale `overlay_version.json` still held.
 fn with_deltas(id: &str, golden: &Value) -> Value {
     let mut out = golden.clone();
+    if id == STALE_VERSION_FILE {
+        out["calls"][0]["result"] = json!("");
+    }
     if INSTALL_CANCELED.contains(&id) {
         end_status(&mut out, "canceled");
     }
@@ -1002,6 +1012,33 @@ fn a_probe_with_no_size_line_stops_the_install_and_each_ending_has_its_own_statu
     }
 }
 
+/// An overlay that is not installed answers an empty version whatever `overlay_version.json` holds (91.1-22), and runs nothing; an installed one
+/// still answers the file's `buildVersion`.
+#[test]
+fn the_latest_version_of_an_overlay_that_is_not_installed_is_empty_whatever_the_file_holds() {
+    let golden = golden_named(STALE_VERSION_FILE);
+    assert_eq!(
+        golden["calls"][0]["result"],
+        json!("3.4.5-oracle"),
+        "the golden records the stale file's version"
+    );
+    assert_eq!(replay_case(STALE_VERSION_FILE, &golden), Ok(()));
+    let rig = build_rig(&with_deltas(STALE_VERSION_FILE, &golden), false);
+    let (op, args) = parse_label("getLatestVersion()").unwrap();
+    assert_eq!(dispatch_sync(op, &args, &rig.ctx), Ok(json!("")));
+    assert!(rig.scripted.calls().is_empty(), "nothing was run");
+    // Installed with the file there: the version, as recorded.
+    let installed = golden_named("eos--getLatestVersion--macos-installed-with-version-file");
+    assert_eq!(installed["calls"][0]["result"], json!("3.4.5-oracle"));
+    assert_eq!(
+        replay_case(
+            "eos--getLatestVersion--macos-installed-with-version-file",
+            &installed
+        ),
+        Ok(())
+    );
+}
+
 #[test]
 fn every_install_case_replays() {
     let cases = install_cases();
@@ -1307,6 +1344,7 @@ fn deltas_names_the_differences() {
             "eos-bus-events-are-sidecar-frames",
             "eos-install-ends-with-the-status-it-had",
             "eos-install-keeps-the-size-in-mib",
+            "eos-latest-version-is-empty-when-not-installed",
             "eos-prefix-from-the-settings-seam",
             "eos-thrown-is-failed"
         ]

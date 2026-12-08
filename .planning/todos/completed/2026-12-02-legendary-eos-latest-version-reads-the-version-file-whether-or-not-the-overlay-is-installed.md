@@ -10,6 +10,8 @@ files:
 severity: minor
 platform: any
 ready: code
+status: "RESOLVED 2026-12-09 by 91.1-22 (the installed-test half): `eos::latest_version` answers an empty version for an overlay that is not installed before it looks at `overlay_version.json`, so a stale file left by an uninstalled overlay is no longer answered. The golden replays under the named delta `eos-latest-version-is-empty-when-not-installed` in golden/eos/deltas.json. The todo's second half, a distinct state for a file still missing after the refresh, changes what the renderer is told, so it is split into the pending todo 2026-12-09-legendary-eos-latest-version-missing-file-after-update-is-an-empty-version."
+resolves_phase: "91.1"
 ---
 
 ## Problem
