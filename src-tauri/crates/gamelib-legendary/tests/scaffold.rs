@@ -154,9 +154,10 @@ fn runner_host_ops_are_sorted_listed_ops_with_the_expected_members() {
     ] {
         assert!(RUNNER_HOST_OPS.contains(&op), "{op}");
     }
-    for op in ["legendary_eos_status"] {
-        assert!(!RUNNER_HOST_OPS.contains(&op), "{op}");
-    }
+    assert!(
+        !RUNNER_HOST_OPS.contains(&"legendary_eos_status"),
+        "legendary_eos_status"
+    );
 }
 
 /// Scan the source of `route`: the arm names, and which arms decode a `RunnerHost` before their `(op, args)`
