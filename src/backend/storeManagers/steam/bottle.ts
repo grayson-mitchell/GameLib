@@ -32,11 +32,11 @@ import type { AppPaths } from 'backend/process/context'
 import type { SteamLaunchRuntime } from './steamLaunchRuntime'
 
 // ── Phase 24 (24-04): dedicated bridge bottle (macOS native Steam bridge) ──
-// D-08/R6/Pitfall 1: the bridge bottle is a SEPARATE, shared CrossOver
-// bottle from the Phase 17 DEFAULT_STEAM_BOTTLE_NAME bottle above — every
-// spike ran inside that bottle, which already contains a full bottled
-// Windows Steam client, directly conflicting with R6's "no Windows Steam
-// client in the bottle" acceptance bar. Distinct name so
+// D-08/R6/Pitfall 1: the per-game bridge bottle name prefix (`<prefix>-<appId>`).
+// No bottle of the bare name is created, resolved or listed. It stays distinct
+// from the Phase 17 DEFAULT_STEAM_BOTTLE_NAME bottle above — that one already
+// contains a full bottled Windows Steam client, directly conflicting with R6's
+// "no Windows Steam client in the bottle" acceptance bar — so
 // getBridgeBottleSettings()/isBridgeBottleReady() can never accidentally
 // resolve the Phase 17 bottle.
 export const DEFAULT_BRIDGE_BOTTLE_NAME = 'GameLibSteamBridge'

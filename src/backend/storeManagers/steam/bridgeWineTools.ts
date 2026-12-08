@@ -3,13 +3,12 @@
  * a macOS Steam bridge title.
  *
  * Pitfall 5 (Phase 17): Steam titles used to share bottles, so a prefix tool would change every
- * Steam title and Steam itself. That still holds in two layouts: bottled Windows Steam and the
- * legacy shared `GameLibSteamBridge` bottle. A bridge title installed in its own ready
- * `GameLibSteamBridge-<appId>` bottle is the one safe case.
+ * Steam title and Steam itself. That holds for bottled Windows Steam (a shared bottle). A bridge
+ * title installed in its own ready `GameLibSteamBridge-<appId>` bottle is the safe case.
  *
- * The test is `findBridgeInstallBottle`, not `resolveBridgeBottleName`: step 3 of the latter
- * returns the per-game name even for a game that was never installed, so it cannot tell "own
- * bottle" from "nothing installed". Launch routes to the bridge on the same
+ * The eligibility test is `findBridgeInstallBottle(appId) === bridgeBottleNameFor(appId)`, because
+ * `bridgeBottleNameFor` alone cannot tell "own bottle" from "nothing installed" (it answers for
+ * any numeric appId). Launch routes to the bridge on the same
  * `findBridgeInstallBottle(appId) !== null` test.
  *
  * Sidecar exit contract: nothing runs at import, no timers.

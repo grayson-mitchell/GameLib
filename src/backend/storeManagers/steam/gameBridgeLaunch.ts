@@ -147,10 +147,8 @@ export async function launchBridgeGameBody(
   // bridge failure — do NOT markBridgeFailedThisSession here, since that
   // would poison the session against the very bridge install the
   // resulting dialog steers the user toward.
-  // quick/261016-u1w (D-B threading): resolve THIS game's bottle once —
-  // per-game bottle if ready, else the legacy shared bottle if that's
-  // actually where this appId's manifest lives — and reuse it for the
-  // existence gate, the shim refresh, the readiness gate, the config
+  // quick/261016-u1w (D-B threading): resolve THIS game's own per-game
+  // bottle once and reuse it for the existence gate, the shim refresh, the readiness gate, the config
   // handoff, AND the runWineCommand() gameSettings below, so the game
   // launches from the SAME bottle its exe was resolved against.
   let bridgeBottleSettings = getBridgeBottleSettings(

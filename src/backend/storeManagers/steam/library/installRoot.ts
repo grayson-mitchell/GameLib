@@ -84,10 +84,8 @@ export function getBottleSteamappsRoot(deps: BottleSettingsDeps): string {
  * out despite a correctly-written manifest). Mirrors getBottleSteamappsRoot()
  * but is a distinct, never-conflated root (RESEARCH.md Pitfall 2).
  *
- * quick/261016-u1w (D-E): `appId` is now REQUIRED — this resolves that one
- * game's own bridge bottle (per-game if ready, else legacy if it holds this
- * game's manifest, via resolveBridgeBottleName/D-B) rather than defaulting
- * to the shared legacy bottle. Callers that need to scan EVERY ready bridge
+ * quick/261016-u1w (D-E): `appId` is REQUIRED — this resolves that one
+ * game's own per-game bridge bottle. Callers that need to scan EVERY ready bridge
  * bottle (buildBridgeInstalledMap) do not call this — they loop over
  * listReadyBridgeBottleNames() and resolve each name's steamapps dir
  * directly via getBottleSteamappsDir().

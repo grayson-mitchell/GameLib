@@ -45,8 +45,8 @@ describe('steamWineToolsBottle', () => {
   it('returns the per-game bottle', () => {
     expect(steamWineToolsBottle('620', deps())).toBe(OWN)
   })
-  it('returns null for the legacy shared bottle', () => {
-    const d = deps({ findInstallBottle: () => 'GameLibSteamBridge' })
+  it("returns null for a bottle that is not the title's own per-game bottle", () => {
+    const d = deps({ findInstallBottle: () => 'GameLib-other' })
     expect(steamWineToolsBottle('620', d)).toBeNull()
   })
   it('returns null with no bridge install', () => {
@@ -119,7 +119,7 @@ describe('resolveSteamWineToolSettings', () => {
   })
   it('never yields settings for another bottle', async () => {
     const r = await run({
-      bridgeSettings: () => settingsFor('GameLibSteamBridge')
+      bridgeSettings: () => settingsFor('GameLibSteamBridge-999')
     })
     expect(r).toEqual({ kind: 'unavailable', reason: 'not-own-bottle' })
   })

@@ -118,10 +118,8 @@ export async function installBridgeGame(
   steamGame: SteamGameHandle,
   args: InstallArgs
 ): Promise<InstallResult> {
-  // quick/261016-u1w (D-A): new installs ALWAYS target this game's OWN
-  // per-game bridge bottle directly — never via resolveBridgeBottleName
-  // (D-B), which would let an existing legacy-bottle manifest for this
-  // appId redirect a fresh install back into the shared bottle.
+  // quick/261016-u1w (D-A): a fresh install targets this game's OWN
+  // per-game bridge bottle, bridgeBottleNameFor(appId).
   const bridgeBottleName = bridgeBottle.bridgeBottleNameFor(steamGame.appId)
   if (!bridgeBottleName) {
     logWarning(
