@@ -1836,7 +1836,7 @@ Plans:
   3. Per-game bridge bottle removal runs in Rust behind the removal guard (D-02) and never touches a sibling bottle or follows a link
   4. The TS shared-redist modules and their schedule rows are deleted
 
-**Plans:** 8/21 plans executed in 13 waves
+**Plans:** 9/21 plans executed in 13 waves
 
 Plans:
 **Wave 1**
@@ -1854,7 +1854,7 @@ Plans:
 - [x] 95.1-11-PLAN.md — Bridge bottle removal on the shared core: bridge rule, real-tree arms with byte-identical siblings, golden replay
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 95.1-07-PLAN.md — `steambridge_redist_install` on the wire: channel, shell arms and pins, op entry (args, platform gate, per-game rule, `track_op`), settled fast path
+- [x] 95.1-07-PLAN.md — `steambridge_redist_install` on the wire: channel, shell arms and pins, op entry (args, platform gate, per-game rule, `track_op`), settled fast path
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 95.1-08-PLAN.md — The redist_run replay rig; single-flight with the allowLogon fix (Q6); display-marker repair and session end
