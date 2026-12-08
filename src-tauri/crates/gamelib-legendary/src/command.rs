@@ -7,7 +7,7 @@
 //! start with `-` is not a parameter). [`LegendaryCommand::to_argv`] reproduces the builder:
 //!
 //! - the subcommand, then its positional words (the constructors fix the order the TS `switch` uses);
-//! - `install`: when an SDL list is present (an empty list is present), a bare `--install-tag=` and then one
+//! - `install`: when an SDL list is present and not empty, a bare `--install-tag=` and then one
 //!   `--install-tag <tag>` per tag;
 //! - `launch`: the launch options (`extra_arguments`) split with the npm-faithful lexer
 //!   (`gamelib_launch::builders::wrappers::split`, never the `shlex` crate: Pitfall 12), a quote left open being
@@ -27,9 +27,10 @@
 //! - `legendary-argv-download-subcommand-has-no-positional`: `download` takes the app name like `install`
 //!   ([`LegendaryCommand::download`]); the TS `switch` had no `case` for it (no call site uses it).
 //!
+//! - `legendary-argv-empty-sdl-list-emits-a-bare-install-tag`: an empty SDL list is treated as absent, so no
+//!   bare `--install-tag=` (the TS `if (command.sdlList)` is true for `[]`; `install()` never passed one).
+//!
 //! Quirks copied as the TypeScript has them (91-06 "D-20 candidates"; todos in `.planning/todos/pending`):
-//! - `legendary-argv-empty-sdl-list-emits-a-bare-install-tag`: `Some(vec![])` gives a bare `--install-tag=`
-//!   (unreachable from `install`, which checks the list is non-empty);
 //! - `legendary-argv-falsy-parameter-values-are-dropped`: `""` and `0` never reach the argv.
 
 use gamelib_launch::builders::wrappers::{split, ShlexError};
@@ -102,7 +103,7 @@ pub struct LegendaryCommand {
     pub extra_arguments: Option<String>,
     /// `launch` only: the game's own arguments, put after `--`.
     pub game_arguments: Vec<String>,
-    /// `install` only: the SDL tags; `Some` (even empty) puts `--install-tag=` in the argv.
+    /// `install` only: the SDL tags; a non-empty list puts `--install-tag=` in the argv, an empty one is absent.
     pub sdl_list: Option<Vec<String>>,
 }
 
@@ -233,7 +234,7 @@ impl LegendaryCommand {
         }
         match subcommand {
             Some("install") => {
-                if let Some(tags) = &self.sdl_list {
+                if let Some(tags) = self.sdl_list.as_ref().filter(|tags| !tags.is_empty()) {
                     argv.push("--install-tag=".to_string());
                     for tag in tags {
                         argv.push("--install-tag".to_string());
@@ -307,6 +308,17 @@ mod tests {
                 "Windows",
                 "-y"
             ])
+        );
+    }
+
+    #[test]
+    fn an_empty_sdl_list_is_absent() {
+        let command = LegendaryCommand::install("Fortnite")
+            .with_sdl_list(Vec::new())
+            .flag("-y");
+        assert_eq!(
+            command.to_argv().unwrap(),
+            strings(&["install", "Fortnite", "-y"])
         );
     }
 

@@ -64,6 +64,31 @@ const FIXES: &[Fix] = &[
         ts: Answer::Argv(&["download", "-y"]),
         rust: Answer::Argv(&["download", "Fortnite", "-y"]),
     },
+    Fix {
+        delta: "legendary-argv-empty-sdl-list-emits-a-bare-install-tag",
+        case: "argv--install-empty-sdl-list",
+        ts: Answer::Argv(&[
+            "install",
+            "Fortnite",
+            "--install-tag=",
+            "--platform",
+            "Windows",
+            "--base-path",
+            "<HOME>/Games",
+            "--skip-dlcs",
+            "-y",
+        ]),
+        rust: Answer::Argv(&[
+            "install",
+            "Fortnite",
+            "--platform",
+            "Windows",
+            "--base-path",
+            "<HOME>/Games",
+            "--skip-dlcs",
+            "-y",
+        ]),
+    },
 ];
 
 /// Every case of the slice (`deltas.json` is the list of differences, not a case).
