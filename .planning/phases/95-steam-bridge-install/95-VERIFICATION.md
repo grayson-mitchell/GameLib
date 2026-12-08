@@ -72,7 +72,7 @@ covered_files:
   - src/backend/storeManagers/steam/session/bridgeShims.ts
   - src/backend/storeManagers/steam/uninstallBridge.ts
   - src/common/types/sidecarTransport.ts
-covered_digest: "v4:sha256:1e544ad14463768f302036b12937beb575797532e04d07066861bcce1d563f97"
+covered_digest: "v4:sha256:84fa90d0b8b80ad398bd26a8b06a531c6ecd22cd2293d63e1286579e930a2099"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -90,7 +90,7 @@ re_verification:
 
 **Phase Goal:** The bridge crate exists and shim placement and launch-exe resolution run in Rust (first of four sub-phases; installing a game through the Steam bridge runs in Rust by the end of 95.3).
 **Verified:** 2026-12-09
-**Status:** passed (with warnings: see Anti-Patterns and Gaps Summary)
+**Status:** passed (one note remains: live bottle placement is gated at the end of 95.3; see Gaps Summary)
 **Re-verification:** Yes, after gap closure (plans 95-16 to 95-22)
 
 ## Goal Achievement
@@ -154,7 +154,8 @@ Unchanged from round 1 for `steambridge_resolve_launch_exe` (real `.bridge.launc
 | Gap-closure and regression-gate jest suites | `pnpm exec jest` over 25 patterns (sharedBridgeBottleRetired, dialogOptionForwarding, both ShimSchedule tests, bridgeBottle, library.installedMap and four sibling library suites, bridgeRemovalSafety, removeCopies, bridgeWineTools, originalRestore, bridgeConfig, steamLibChannelParity, tauriShellSource, rustInvokeSchemas, steamBridgeInstallPortComplete, bridgeCensus, steamInstallLocation oracle, the three drm suites, refreshShim, libraryShims) | 35 suites, 1530 tests passed | PASS |
 | Schedule floor / usedBy fixes (05058cc2b) | included above (`steamServicesShimSchedule`, `steamBridgeInstallPortComplete`) | pass | PASS |
 | Census | `pnpm bridge-census` | table and summary printed | PASS |
-| Dead-code gate | `pnpm find-deadcode` | exit 1, 9 findings (see below) | FAIL (warning) |
+| Dead-code gate | `pnpm find-deadcode` (after 4dd437f28) | `PASS (307 baselined knip findings ...)` | PASS |
+| Post-cleanup suites | `pnpm exec jest containedWrite originalRestore bridgeConfig bridgeBottleLifecycle sharedBridgeBottleRetired anonPics scanTypes gamelibSteambridgeCli steamBridgeInstallPortComplete` | 7 suites, 192 tests passed | PASS |
 
 I did not re-run the full jest suite; I relied on the orchestrator's run plus the two fixed suites re-run above.
 
@@ -174,10 +175,8 @@ There is no `.planning/REQUIREMENTS.md` in this repo. STM-03 is accounted for ag
 
 | File | Line | Pattern | Severity | Impact |
 |------|------|---------|----------|--------|
-| `src/backend/storeManagers/steam/bridge/containedWrite.ts` | 39, 48 | Two unused exports (`ATOMIC_TEMP_SUFFIX`, `parentIsWithinBottle`), new knip `exports` findings | Warning | Introduced by the round-2 fix WR-07 (commit 5362bbedc). Not in the orchestrator's list of 7. Un-export both (they are used only inside the file). |
-| `meta/gamelibSteambridgeCli.ts` (x4), `src/backend/scanners/scanTypes.ts`, `src/backend/storeManagers/steam/session/anonPics.ts`, `src/backend/testUtils/steamBridgeOracle/treeSpec.ts` | - | 7 knip `types` findings (pre-existing, from earlier Phase 95 plans) | Warning | Logged in `deferred-items.md`; a quick task is queued. |
-| (gate) | - | `pnpm find-deadcode` exits 1 with **9** findings, not 7 | Warning | It is a CI gate (`.github/workflows/lint.yml:39`) and a pre-push hook step (`.husky/pre-push:6`), so it blocks pushes until cleared. Fold the two `containedWrite.ts` exports into the queued quick task. |
-| `src/backend/storeManagers/steam/bridgeBottleLifecycle.ts` | 573-575 | Doc comment on `provisionBridgeBottle` still says "Creates the dedicated, SHARED bridge bottle (D-03)" | Info | Wording only; the same comment's last paragraph says no caller provisions a shared bottle, and `bottleName` is required with no default. Review IN-05 (still open) covers this class. |
+| (resolved by 4dd437f28) | - | The 9 knip findings (7 pre-existing `types`, plus the two `containedWrite.ts` exports WR-07 introduced) | Resolved | Confirmed in the diff 9b538c494..4dd437f28: `ATOMIC_TEMP_SUFFIX` and `parentIsWithinBottle` are now file-local in `containedWrite.ts` (still used inside it); 4 types in `meta/gamelibSteambridgeCli.ts`, `PeDelayImportScanResult` in `scanTypes.ts` and `ManagedPeSpec` in `treeSpec.ts` un-exported; the unused `AnonymousClientSlice` deleted from `anonPics.ts`. `pnpm find-deadcode` now passes. |
+| `src/backend/storeManagers/steam/bridgeBottleLifecycle.ts` | 573 | Doc comment said "the dedicated, SHARED bridge bottle" | Resolved | Reworded in 4dd437f28 to "a title's own per-game bridge bottle (`bottleName`, D-03)". |
 | crate sources, dispatch | - | `TBD`/`FIXME`/`XXX` | none | None found in files this phase touched (round 1 grep; gap-closure files are covered by the same crate rule test). |
 
 ### Human Verification Required
@@ -190,11 +189,10 @@ None new. The three round-1 human items were the UAT decisions and are closed by
 
 ### Gaps Summary
 
-No gaps against the Phase 95 must-haves. G-95-1, G-95-2 and G-95-3 are each closed with passing tests that exercise the behavior (atomicity, symlink refusal, lock, shutdown, per-game-only resolution), not just symbol presence. The phase is `passed` with these warnings to act on, none of which fails a truth:
+No gaps against the Phase 95 must-haves. G-95-1, G-95-2 and G-95-3 are each closed with passing tests that exercise the behavior (atomicity, symlink refusal, lock, shutdown, per-game-only resolution), not just symbol presence. The phase is `passed`; no warning remains open apart from the note below:
 
-1. `pnpm find-deadcode` is red with 9 findings, not the 7 recorded: two come from this phase's own round-2 fix (`containedWrite.ts` exports). It is a CI and pre-push gate, so clear it (un-export or tag `@public`) before opening the PR.
-2. The stale "SHARED bridge bottle" doc comment at `bridgeBottleLifecycle.ts:573` (IN-05 family).
-3. Live bottle placement is still not claimed verified: D-05 puts the live gate at the end of 95.3. Three-OS CI execution of the new tests cannot be observed from here; the workflow wiring is verified, the CI run is not.
+1. `pnpm find-deadcode` was red with 9 findings and the `bridgeBottleLifecycle.ts:573` doc comment still said "SHARED". Both were cleared by commit 4dd437f28 and re-checked here (find-deadcode PASS; the touched suites pass).
+2. Live bottle placement is still not claimed verified: D-05 puts the live gate at the end of 95.3. Three-OS CI execution of the new tests cannot be observed from here; the workflow wiring is verified, the CI run is not.
 
 ---
 
