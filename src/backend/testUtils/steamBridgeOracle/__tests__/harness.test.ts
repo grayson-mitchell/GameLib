@@ -360,6 +360,14 @@ describe('steam bridge oracle harness', () => {
     })
   })
 
+  it('also replaces the root spelled with backslashes, as a Wine path is (Z:\\<root>\\x)', async () => {
+    await withSteamBridgeOracleProfile((p) => {
+      const win = `Z:${p.home.replace(/\//g, '\\')}\\engine\\x.msi`
+      const out = normalisePaths({ cmd: ['msiexec', '/i', win] }, p.home)
+      expect(out).toEqual({ cmd: ['msiexec', '/i', 'Z:<HOME>\\engine\\x.msi'] })
+    })
+  })
+
   describe('goldens on disk', () => {
     let fake: ReturnType<typeof createFakeHomeProfile>
     let root: string

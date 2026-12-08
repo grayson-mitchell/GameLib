@@ -11,7 +11,8 @@
  *    entries, carrying `{ command, timeoutMs }`. `command` is the exact WineCommandArgs object the TS
  *    passed; `timeoutMs` is the bound the TS armed for that call, read from the timer the TS started
  *    around it (REDIST_PROCESS_TIMEOUT_MS for an installer, REG_TIMEOUT_MS for a registry step),
- *    never typed by a case. An unscripted wine call rejects and fails the case at `finish`.
+ *    never typed by a case. A wine call with no queued reply and no default (`scriptWineDefault`) rejects
+ *    and fails the case at `finish`.
  *  - the ledger gate channels (`store_version_gate`, `store_backup_file`) are answered by
  *    `createFakeBottleGateRust` over the real ledger file and are NOT recorded: their effects are the
  *    step's `files` (a backup it made) and the ledger bytes in the step's `result`.
@@ -35,7 +36,10 @@ import {
   RUST_STORE_VERSION_GATE
 } from 'common/types/sidecarTransport'
 import type { RequestRustInvoke } from 'backend/host'
-import { createFakeBottleGateRust } from 'backend/testUtils/fakeBottleGateRust'
+import {
+  createFakeBottleGateRust,
+  type FakeBottleGateOptions
+} from 'backend/testUtils/fakeBottleGateRust'
 import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
 import { createTestAppPaths } from 'backend/testUtils/testAppPaths'
 import { createTestSteamBottle } from 'backend/testUtils/testSteamBottle'
@@ -111,6 +115,13 @@ export interface RedistRig {
   readonly requestRustInvoke: RequestRustInvoke
   /** Queues the replies of the next wine calls, in arrival order. */
   scriptWine(...replies: WineScript[]): void
+  /**
+   * Answers every wine call the queue has no reply left for, with `script` (replaces an earlier one;
+   * `undefined` removes it). The TS suite's `defaultWine` shape: a case whose wine behaviour is a rule
+   * (the registry is empty, one installer fails, the Graphics value is stateful) instead of a count.
+   * Every call is recorded as it answers, so the golden carries each reply.
+   */
+  scriptWineDefault(script: WineScript | undefined): void
   /** `<HOME>/...` seed of a per-game bridge bottle directory (`cxbottle.conf`); returns the seed files. */
   seedBottle(appId: string): Record<string, string>
   /** Seeds `<appId>-steam.profile.json` in the local fixes layer; returns the seed files. */
@@ -118,10 +129,13 @@ export interface RedistRig {
     appId: string,
     profileJson: Record<string, unknown>
   ): Record<string, string>
-  /** The ledger's path relative to `<HOME>` (for a case that seeds a ledger of its own). */
-  ledgerRel(appId: string): string
-  /** The ledger file's bytes now, or null when there is none. */
-  readLedgerBytes(appId: string): string | null
+  /**
+   * The ledger's path relative to `<HOME>` (for a case that seeds a ledger of its own). The bottle is
+   * the app's per-game bridge bottle unless `bottleName` names another (the shared bottle).
+   */
+  ledgerRel(appId: string, bottleName?: string): string
+  /** The ledger file's bytes now, or null when there is none (see `ledgerRel` for `bottleName`). */
+  readLedgerBytes(appId: string, bottleName?: string): string | null
   /** True once a wine call is waiting on a hang. */
   hungNow(): boolean
   /** Resolves once a wine call is waiting on a hang (bounded by real time). */
@@ -159,9 +173,22 @@ function unreached<T extends object>(name: string): T {
 const bridgeBottleName = (appId: string): string =>
   `GameLibSteamBridge-${appId}`
 
-export function createRedistRig(profile: SteamBridgeOracleProfile): RedistRig {
-  const gate = createFakeBottleGateRust()
+/** What a case may change about the rig. */
+export interface RedistRigOptions {
+  /**
+   * How Rust's ledger gate and backup answer (`newer` for every path, a gate that rejects, a backup
+   * that cannot be written). Default: answer from the real ledger file.
+   */
+  gate?: Omit<FakeBottleGateOptions, 'base'>
+}
+
+export function createRedistRig(
+  profile: SteamBridgeOracleProfile,
+  options: RedistRigOptions = {}
+): RedistRig {
+  const gate = createFakeBottleGateRust(options.gate)
   const queue: WineScript[] = []
+  let fallback: WineScript | undefined
   const unscriptedCalls: string[] = []
   const hung: { entry: RecordedRust; timer: ArmedTimer; ms: number }[] = []
   const armed: ArmedTimer[] = []
@@ -196,7 +223,7 @@ export function createRedistRig(profile: SteamBridgeOracleProfile): RedistRig {
     const entry = profile.recordRust(WINE_RUN_COMMAND, [
       { command, timeoutMs: timer.ms }
     ])
-    const next = queue.shift()
+    const next = queue.shift() ?? fallback
     if (next === undefined) {
       const message = `unscripted wine call: ${(command.commandParts ?? []).join(' ')}`
       entry.reject = message
@@ -259,14 +286,20 @@ export function createRedistRig(profile: SteamBridgeOracleProfile): RedistRig {
     appRuntime: { events: profile.events }
   } as unknown as RedistDeps
 
-  const ledgerRel = (appId: string): string =>
-    `Library/Application Support/CrossOver/Bottles/${bridgeBottleName(appId)}/gamelib-shared-redists.json`
+  const ledgerRel = (
+    appId: string,
+    bottleName: string = bridgeBottleName(appId)
+  ): string =>
+    `Library/Application Support/CrossOver/Bottles/${bottleName}/gamelib-shared-redists.json`
 
   return {
     deps,
     requestRustInvoke,
     scriptWine: (...replies) => {
       queue.push(...replies)
+    },
+    scriptWineDefault: (script) => {
+      fallback = script
     },
     seedBottle: (appId) =>
       seedFiles(profile, {
@@ -278,8 +311,8 @@ export function createRedistRig(profile: SteamBridgeOracleProfile): RedistRig {
         [`Library/Application Support/GameLib/fixes/local/${appId}-steam.profile.json`]: `${JSON.stringify(profileJson, null, 2)}\n`
       }),
     ledgerRel,
-    readLedgerBytes: (appId) => {
-      const file = join(home, ...ledgerRel(appId).split('/'))
+    readLedgerBytes: (appId, bottleName) => {
+      const file = join(home, ...ledgerRel(appId, bottleName).split('/'))
       return existsSync(file) ? readFileSync(file, 'utf8') : null
     },
     hungNow: () => hung.length > 0,

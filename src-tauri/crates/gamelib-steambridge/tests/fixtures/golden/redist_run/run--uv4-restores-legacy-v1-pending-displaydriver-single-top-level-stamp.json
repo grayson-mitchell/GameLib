@@ -1,0 +1,179 @@
+{
+  "family": "redist_run",
+  "case": "run--uv4-restores-legacy-v1-pending-displaydriver-single-top-level-stamp",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000"
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/gamelib-shared-redists.json": "{\"version\":1,\"done\":{\"hkey_local_machine\\\\software\\\\valve\\\\steam\\\\apps\\\\commonredist\\\\directx\\\\jun2010|dxsetup\":\"gid-228990\"},\"timedOut\":{},\"failures\":{},\"rejected\":{},\"markPending\":{},\"displayDriver\":{\"prior\":\"mac\",\"at\":\"2026-01-01T00:00:00.000Z\"}}"
+    }
+  },
+  "steps": [
+    {
+      "op": "installSteamBridgeSharedRedists",
+      "input": {
+        "appId": "1000000",
+        "bottleSettings": {
+          "wineCrossoverBottle": "GameLibSteamBridge-1000000"
+        },
+        "opts": null
+      },
+      "result": {
+        "ledger": "{\n  \"version\": 1,\n  \"done\": {\n    \"hkey_local_machine\\\\software\\\\valve\\\\steam\\\\apps\\\\commonredist\\\\directx\\\\jun2010|dxsetup\": \"gid-228990\"\n  },\n  \"timedOut\": {},\n  \"failures\": {},\n  \"rejected\": {},\n  \"markPending\": {},\n  \"settled\": {\n    \"optIn\": [],\n    \"depotIds\": [\n      \"228990\"\n    ],\n    \"skipped\": [],\n    \"rejected\": [],\n    \"at\": \"2026-11-29T12:00:00.000Z\"\n  }\n}"
+      },
+      "rust": [
+        {
+          "channel": "wine_run_command",
+          "args": [
+            {
+              "command": {
+                "commandParts": [
+                  "reg",
+                  "add",
+                  "HKEY_CURRENT_USER\\Software\\Wine\\Drivers",
+                  "/v",
+                  "Graphics",
+                  "/t",
+                  "REG_SZ",
+                  "/d",
+                  "mac",
+                  "/f"
+                ],
+                "gameSettings": {
+                  "wineCrossoverBottle": "GameLibSteamBridge-1000000"
+                },
+                "wait": false,
+                "protonVerb": "run",
+                "skipPrefixCheckIKnowWhatImDoing": true,
+                "resolveOnExit": true
+              },
+              "timeoutMs": 15000
+            }
+          ],
+          "reply": {
+            "code": 0,
+            "stdout": ""
+          }
+        },
+        {
+          "channel": "wine_run_command",
+          "args": [
+            {
+              "command": {
+                "commandParts": [
+                  "reg",
+                  "query",
+                  "HKEY_CURRENT_USER\\Software\\Wine\\Drivers",
+                  "/v",
+                  "Graphics"
+                ],
+                "gameSettings": {
+                  "wineCrossoverBottle": "GameLibSteamBridge-1000000"
+                },
+                "wait": false,
+                "protonVerb": "run",
+                "skipPrefixCheckIKnowWhatImDoing": true,
+                "resolveOnExit": true
+              },
+              "timeoutMs": 15000
+            }
+          ],
+          "reply": {
+            "code": 0,
+            "stdout": "HKEY_CURRENT_USER\\Software\\Wine\\Drivers\r\n    Graphics    REG_SZ    mac\r\n"
+          }
+        },
+        {
+          "channel": "engine_cx_resolve_bin_dir",
+          "args": [
+            {
+              "hintWineBins": []
+            }
+          ],
+          "reply": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
+        },
+        {
+          "channel": "engine_bottle_reap_survivors",
+          "args": [
+            {
+              "bottleName": "GameLibSteamBridge-1000000",
+              "scope": "all"
+            }
+          ],
+          "reply": {
+            "found": [],
+            "terminated": 0,
+            "killed": 0,
+            "kept": []
+          }
+        },
+        {
+          "channel": "steaminstall_shared_redist",
+          "args": [
+            {
+              "gameAppId": "1000000",
+              "cacheSteamappsDir": "<HOME>/Library/Application Support/GameLib/steam_store/sharedRedist/steamapps",
+              "optInDepotIds": []
+            }
+          ],
+          "reply": {
+            "status": "ok",
+            "depots": [
+              {
+                "depotId": "228990",
+                "gid": "gid-228990",
+                "kind": "directx",
+                "label": "DirectX Jun2010",
+                "installDirHost": "/cache/steamapps/common/Steamworks Shared",
+                "entries": [
+                  {
+                    "name": "dxsetup",
+                    "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\DirectX\\Jun2010",
+                    "minimumHasRunValue": 1,
+                    "processes": [
+                      {
+                        "process": "%INSTALLDIR%\\_CommonRedist\\DirectX\\Jun2010\\DXSETUP.exe",
+                        "command": "/silent"
+                      }
+                    ],
+                    "requirementOs": null
+                  }
+                ]
+              }
+            ],
+            "failed": [],
+            "skipped": []
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver",
+            "-k"
+          ],
+          "timeoutMs": 20000,
+          "reply": {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

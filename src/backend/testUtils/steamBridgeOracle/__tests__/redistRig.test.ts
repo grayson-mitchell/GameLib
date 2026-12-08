@@ -4,7 +4,7 @@
  * and never recorded, and an unscripted wine call fails the case loudly. Each test drives the real
  * `createSharedRedistInstaller` through the rig on a fake HOME profile.
  */
-import { existsSync, readdirSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
 import {
   RUST_ENGINE_BOTTLE_REAP_SURVIVORS,
@@ -25,7 +25,8 @@ import {
   HANGS,
   REG_ABSENT,
   WINE_RUN_COMMAND,
-  type RedistRig
+  type RedistRig,
+  type RedistRigOptions
 } from '../redistRig'
 
 const APP_ID = '1000000'
@@ -69,10 +70,11 @@ function scriptSessionEnds(p: SteamBridgeOracleProfile, times: number): void {
 }
 
 async function withRig(
-  fn: (p: SteamBridgeOracleProfile, rig: RedistRig) => Promise<void>
+  fn: (p: SteamBridgeOracleProfile, rig: RedistRig) => Promise<void>,
+  options: RedistRigOptions = {}
 ): Promise<void> {
   await withSteamBridgeOracleProfile(async (p) => {
-    const rig = createRedistRig(p)
+    const rig = createRedistRig(p, options)
     try {
       rig.seedBottle(APP_ID)
       await fn(p, rig)
@@ -274,6 +276,76 @@ describe('redist rig', () => {
       expect(
         (download?.args[0] as { optInDepotIds: string[] }).optInDepotIds
       ).toEqual(['228990'])
+    })
+  })
+  it('answers every wine call the queue has run out of from the default, recording each reply', async () => {
+    await withRig(async (p, rig) => {
+      p.scriptRust(RUST_STEAMINSTALL_SHARED_REDIST, {
+        status: 'ok',
+        depots: [DEPOT],
+        failed: [],
+        skipped: []
+      })
+      scriptSessionEnds(p, 2)
+      // The first call is queued; every later one follows the rule.
+      rig.scriptWine({ code: 1, stdout: 'queued' })
+      rig.scriptWineDefault((command) =>
+        command.commandParts?.[0] === 'reg' &&
+        command.commandParts[1] === 'query'
+          ? REG_ABSENT
+          : EXIT_OK
+      )
+      await createSharedRedistInstaller().installSteamBridgeSharedRedists(
+        rig.deps,
+        APP_ID,
+        rig.bottleSettings(APP_ID)
+      )
+      rig.finish()
+      const wine = p
+        .takeRecorded()
+        .rust.filter((r) => r.channel === WINE_RUN_COMMAND)
+      expect(wine).toHaveLength(7)
+      expect(wine[0]?.reply).toEqual({ code: 1, stdout: 'queued' })
+      expect(wine.slice(1).every((r) => r.reply !== undefined)).toBe(true)
+    })
+  })
+
+  it('answers the ledger gate as a case asks (newer for every path), still unrecorded', async () => {
+    await withRig(
+      async (p, rig) => {
+        p.scriptRust(RUST_STEAMINSTALL_SHARED_REDIST, {
+          status: 'ok',
+          depots: [DEPOT],
+          failed: [],
+          skipped: []
+        })
+        await createSharedRedistInstaller().installSteamBridgeSharedRedists(
+          rig.deps,
+          APP_ID,
+          rig.bottleSettings(APP_ID)
+        )
+        rig.finish()
+        // `newer` skips the whole pass: no download, no wine, no ledger.
+        expect(p.takeRecorded().rust).toEqual([])
+        expect(rig.readLedgerBytes(APP_ID)).toBeNull()
+      },
+      { gate: { answer: 'newer' } }
+    )
+  })
+
+  it('reads the ledger of the bottle a case names, not only the per-game one', async () => {
+    await withRig((p, rig) => {
+      expect(rig.ledgerRel(APP_ID, 'GameLibSteamBridge')).toBe(
+        'Library/Application Support/CrossOver/Bottles/GameLibSteamBridge/gamelib-shared-redists.json'
+      )
+      expect(rig.ledgerRel(APP_ID)).toContain(`GameLibSteamBridge-${APP_ID}/`)
+      expect(rig.readLedgerBytes(APP_ID, 'GameLibSteamBridge')).toBeNull()
+      const other = join(p.home, ...rig.ledgerRel(APP_ID, 'Other').split('/'))
+      mkdirSync(dirname(other), { recursive: true })
+      writeFileSync(other, '{}')
+      expect(rig.readLedgerBytes(APP_ID, 'Other')).toBe('{}')
+      expect(rig.readLedgerBytes(APP_ID)).toBeNull()
+      return Promise.resolve()
     })
   })
 })

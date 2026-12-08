@@ -479,6 +479,13 @@ function rewriteHome(text: string, home: string): string {
   for (const spelling of [real, home]) {
     if (spelling.length > 1) out = out.split(spelling).join('<HOME>')
   }
+  // The text is JSON: a Windows spelling of the root (a `Z:` path the TS built for Wine, every `/`
+  // turned into `\`) has each backslash escaped to two.
+  for (const spelling of [real, home]) {
+    if (spelling.length > 1) {
+      out = out.split(spelling.split('/').join('\\\\')).join('<HOME>')
+    }
+  }
   return out
 }
 
