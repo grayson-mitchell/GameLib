@@ -334,7 +334,7 @@ export async function findSteamApiImporterPes(
       if (scanned >= IMPORTER_SCAN_MAX_FILES) {
         capped = true
         deps.warn(
-          `placeShimForGame: importer-PE scan hit the ${IMPORTER_SCAN_MAX_FILES}-file cap for appId ${label} -- remaining files not scanned`
+          `bridgeScan: importer-PE scan hit the ${IMPORTER_SCAN_MAX_FILES}-file cap for appId ${label} -- remaining files not scanned`
         )
         return
       }

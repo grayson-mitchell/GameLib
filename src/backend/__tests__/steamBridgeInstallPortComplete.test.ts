@@ -10,9 +10,10 @@
  * dynamic import and mock specifier against the importing file (relative, or the `src/` baseUrl), so a specifier
  * spelled any way that reaches a deleted file convicts, and a same-named module elsewhere does not.
  *
- * This is the Wave 2 scaffold (95-04). `DELETED_MODULES` and `FORBIDDEN` start empty by design: 95-13, 95-14 and 95-15
- * fill them as each file goes, so the gate never names a file before the plan that deletes it. The scan floor, the
- * planted empty walk, KEPT and the crate source rules are live from the start.
+ * The scaffold is 95-04's. `DELETED_MODULES` and `FORBIDDEN` started empty by design: 95-13, 95-14 and 95-15 fill them as
+ * each file goes, so the gate never names a file before the plan that deletes it. 95-13 filled the TS shim placement
+ * and launch-exe resolver; the scan floor, the planted empty walk, KEPT and the crate source rules were live from the
+ * start.
  */
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
@@ -30,18 +31,52 @@ const GOLDEN = `${CRATE}/tests/fixtures/golden`
 /** Directories 95 deletes whole: anything under them is deleted too. Empty until 95-13 to 95-15 fill it. */
 const DELETED_DIRS: readonly string[] = []
 
-/** Every production module 95 and its sub-phases delete by name. Empty until 95-13 to 95-15 fill it. */
-const DELETED_MODULES: readonly string[] = []
+/** Every production module 95 and its sub-phases delete by name. 95-13 fills the placement pair; 95-14 and 95-15 add the rest. */
+const DELETED_MODULES: readonly string[] = [
+  // 95-13: placement is Rust's `place` op (`steambridge_place_shim`); the TS orchestrator and its placement body are gone.
+  `${STEAM}/bridge/shimGenerate.ts`,
+  `${STEAM}/bridge/shimPlacement.ts`
+]
 
-const DELETED: readonly string[] = [...DELETED_DIRS, ...DELETED_MODULES]
+/** The unit tests that went with a deleted module: its behaviour lives in the goldens Rust replays. */
+const DELETED_TESTS: readonly string[] = [
+  `${STEAM}/bridge/__tests__/shimGenerate.test.ts`
+]
+
+/**
+ * The oracle runners that drove the deleted TS (95-13). The runners are retired and the goldens they recorded stay
+ * committed under their MANIFEST floor (the `place` and `launch_exe` families are in KEPT), which the crate's
+ * `golden_place` and `golden_launch_exe` replay (the 90.1-26 and 63-13 precedent).
+ */
+const DELETED_ORACLE_RUNNERS: readonly string[] = [
+  'src/backend/__tests__/oracle/steamBridgeLaunchExe.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgePlace.oracle.test.ts'
+]
+
+const DELETED: readonly string[] = [
+  ...DELETED_DIRS,
+  ...DELETED_MODULES,
+  ...DELETED_TESTS,
+  ...DELETED_ORACLE_RUNNERS
+]
 
 interface Forbidden {
   name: string
   re: RegExp
 }
 
-/** Symbols that must not reappear in non-test source. Empty until 95-13 to 95-15 fill it. */
-const FORBIDDEN: readonly Forbidden[] = []
+/** Symbols that must not reappear in non-test source. 95-13 lists the removed placement and launch-exe exports; 95-14 and 95-15 add theirs. */
+const FORBIDDEN: readonly Forbidden[] = [
+  // Word-bounded, so `steambridgePlaceShim` and `steambridgeResolveLaunchExe` (the shims) never match.
+  { name: 'placeShimForGame', re: /\bplaceShimForGame\b/ },
+  { name: 'placeShimForGameInner', re: /\bplaceShimForGameInner\b/ },
+  { name: 'resolveBridgeLaunchExe', re: /\bresolveBridgeLaunchExe\b/ },
+  {
+    name: 'backfillBridgeLaunchTargets',
+    re: /\bbackfillBridgeLaunchTargets\b/
+  },
+  { name: 'withDrmWrapper', re: /\bwithDrmWrapper\b/ }
+]
 
 const KEPT = [
   // The crate and its CLI (95-01).
@@ -57,6 +92,10 @@ const KEPT = [
   `${GOLDEN}/verdict/MANIFEST.json`,
   // The launch_exe golden family (95-06): every resolution arm, the PICS entry choice and the backfill.
   `${GOLDEN}/launch_exe/MANIFEST.json`,
+  // What of the TS launch-exe and DRM code 96 and 97 still import (95-13): the working-dir read and the two detectors.
+  // Each goes with its caller, behind a survivor row in steamServicesShimSchedule.test.ts.
+  `${STEAM}/bridge/launchTarget.ts`, // resolveBridgeLaunchWorkingDir only; deleted by 96 (the bridge Wine launch)
+  `${STEAM}/bridge/shimDrmWrapper.ts`, // detectDrmWrapper and detectExeSteamDrm only; deleted by 97 (the launch routing)
   // The shim layer over the steambridge channels: one schedule row each, deleted by the later phase that owns the caller.
   `${STEAM}/session/bridgeShims.ts`,
   `${STEAM}/session/bridgeReplies.ts`
@@ -142,7 +181,7 @@ describe('steam bridge install port complete (Phase 95 SC4)', () => {
   walk(join(ROOT, 'src-tauri/src'), files)
   const scanned = files.filter((f) => f !== SELF)
 
-  // Empty until 95-13 to 95-15: `it.each([])` would throw, so the loop is a plain one.
+  // A plain loop rather than `it.each`, which would throw on an empty list.
   for (const p of DELETED) {
     it(`${p} stays deleted`, () => {
       expect(existsSync(join(ROOT, p))).toBe(false)
@@ -160,7 +199,7 @@ describe('steam bridge install port complete (Phase 95 SC4)', () => {
   })
 
   it('the scan can fail: a forbidden symbol or deleted import in code is caught, the same in a comment is not', () => {
-    // The live lists are empty until 95-13 to 95-15, so the planted cases run against planted lists.
+    // The planted cases run against planted lists, so the detector is proven whatever the live lists hold.
     const planted: readonly Forbidden[] = [
       { name: 'PlantedSymbol', re: /\bPlantedSymbol\b/ }
     ]
@@ -210,6 +249,18 @@ describe('steam bridge install port complete (Phase 95 SC4)', () => {
         files
       )
     ).toEqual([])
+  })
+
+  it('the live FORBIDDEN list can fail: each name fires on itself, and the shim names never match', () => {
+    for (const { name, re } of FORBIDDEN) {
+      expect({ name, hit: re.test(`await ${name}(deps)`) }).toEqual({
+        name,
+        hit: true
+      })
+    }
+    const shims =
+      'steambridgePlaceShim(deps, a); steambridgeResolveLaunchExe(deps, a); resolveBridgeLaunchWorkingDir(d, id)'
+    expect(findHits(shims, `${STEAM}/a.ts`)).toEqual([])
   })
 
   it.each(KEPT)('%s is kept', (p) => {
