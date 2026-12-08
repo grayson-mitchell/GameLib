@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 95
 current_phase_name: Steam bridge install
 status: executing
-stopped_at: Completed 95-04-PLAN.md
-last_updated: "2026-12-08T04:39:06.067Z"
+stopped_at: Completed 95-05-PLAN.md
+last_updated: "2026-12-08T04:53:06.237Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 95 execution started
-state_head: ce1f049659a4f4faabc21355f35f318faf608620
+state_head: 961f04bb433f5883be9417b3f184726a12580cb8
 progress:
   total_phases: 33
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 95 (Steam bridge install) — EXECUTING
-Plan: 5 of 15
+Plan: 6 of 15
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 95 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
@@ -738,6 +738,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95 P02 | 25 min | 2 tasks | 5 files |
 | Phase 95 P03 | 40 min | 2 tasks | 7 files |
 | Phase 95 P04 | 30 min | 2 tasks | 5 files |
+| Phase 95 P05 | 50 min | 3 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -1775,6 +1776,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95]: 95-03: managed readers take &mut dyn RangeRead; the replay requires the slice reader and the file reader to agree on every PE vector
 - [Phase 95]: 95-04: nativeInstallsInFlight and steamlibSessionNative reschedule to 101, not 98: libraryShims reconcile (101) still reads the member (D-06)
 - [Phase 95]: 95-04: the Phase 95 gate has no GOLDEN constant until a recorder plan lands a family; it then adds its MANIFEST.json to KEPT
+- [Phase 95]: 95-05: the walk, originals and coverage goldens carry the game tree as a JSON spec in seed.config.tree (treeSpec.ts); walk results are sorted by path and cap cases record counts, since directory order is the filesystem's
+- [Phase 95]: 95-05: treeManifest lists a symlink as its own entry (size 0, link true); the redaction gate carries a file floor (100) and the port-complete gate KEPT names the three golden MANIFEST.json files
 
 ### Pending Todos
 
@@ -2226,8 +2229,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T04:38:52.444Z
-Stopped at: Completed 95-04-PLAN.md
+Last session: 2026-12-08T04:52:53.586Z
+Stopped at: Completed 95-05-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
