@@ -141,8 +141,8 @@ pub struct LaunchTarget {
 
 /// The serde twin of the `.bridge` zod schema (`bridgeVerdictSchema`). As zod's non-strict objects do, an
 /// unknown member is dropped, not refused; a known member of the wrong type, an enum value outside its
-/// set, an explicit `null` where zod takes `optional()`, a `launchTarget` string outside 1..=512 UTF-16
-/// units or a Mono count that is not a non-negative integer refuses the whole record, which then reads as
+/// set, an explicit `null` where zod takes `optional()`, a `launchTarget` string outside 1..=512 code points
+/// or a Mono count that is not a non-negative integer refuses the whole record, which then reads as
 /// never scanned. Build it through [`parse_bridge_verdict`], which applies the rules serde does not.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -200,8 +200,11 @@ fn string_record(value: Option<&Value>) -> bool {
     })
 }
 
-fn utf16_len_ok(s: &str) -> bool {
-    (1..=512).contains(&s.encode_utf16().count())
+/// `z.string().min(1).max(512)`. Zod 4 counts code points, not UTF-16 units (the recorded `verdict` goldens
+/// hold 256 and 512 astral characters accepted, 513 refused), so a string of 257 astral characters is 514
+/// UTF-16 units and still valid.
+fn zod_len_ok(s: &str) -> bool {
+    (1..=512).contains(&s.chars().count())
 }
 
 fn non_negative_int(n: f64) -> bool {
@@ -224,12 +227,9 @@ fn zod_rules_hold(verdict: &BridgeVerdict, raw: &Map<String, Value>) -> bool {
         }
     }
     if let Some(target) = &verdict.launch_target {
-        if !utf16_len_ok(&target.executable)
-            || !utf16_len_ok(&target.installdir)
-            || target
-                .workingdir
-                .as_deref()
-                .is_some_and(|w| !utf16_len_ok(w))
+        if !zod_len_ok(&target.executable)
+            || !zod_len_ok(&target.installdir)
+            || target.workingdir.as_deref().is_some_and(|w| !zod_len_ok(w))
         {
             return false;
         }
@@ -311,10 +311,20 @@ mod tests {
     /// The zod rules serde does not apply each refuse the whole record.
     #[test]
     fn the_zod_only_rules_refuse() {
-        // A launchTarget string past 512 UTF-16 units.
+        // A launchTarget string past 512 code points.
         let long = "x".repeat(513);
         assert!(parse_bridge_verdict(&json!({
             "launchTarget": { "executable": long, "installdir": "G" }
+        }))
+        .is_none());
+        // Zod 4 counts code points: 512 astral characters (1024 UTF-16 units) hold, 513 do not.
+        let astral = "\u{1F600}";
+        assert!(parse_bridge_verdict(&json!({
+            "launchTarget": { "executable": astral.repeat(512), "installdir": "G" }
+        }))
+        .is_some());
+        assert!(parse_bridge_verdict(&json!({
+            "launchTarget": { "executable": astral.repeat(513), "installdir": "G" }
         }))
         .is_none());
         // A null workingdir.
