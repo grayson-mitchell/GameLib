@@ -28,8 +28,9 @@
 //! answered. A call the TypeScript did not make, one that differs and a recorded one the Rust never made
 //! each fail [`Scripted::finish`], naming the channel.
 //!
-//! Per-family helpers belong in each family's own test file, never here. Nothing here reaches the network,
-//! the Keychain or a process: every port is scripted.
+//! Per-family helpers belong in each family's own test file, never here; the one shared exception is
+//! [`tree`] (95-08), the game-tree seeding and manifests every family that walks or writes a game folder
+//! needs. Nothing here reaches the network, the Keychain or a process: every port is scripted.
 #![allow(dead_code)]
 
 use std::collections::{BTreeMap, VecDeque};
@@ -37,6 +38,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
+
+pub mod tree;
 
 use gamelib_steambridge::ports::{BridgeCtx, BridgePaths, BridgeStore, PeScans};
 use gamelib_steaminstall::ports::{Acquired, InstallCm};

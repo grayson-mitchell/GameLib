@@ -34,6 +34,9 @@ log = "0.4"
 # The export-set version (a 12-hex-character sha256 stamp, not a security control). Already locked
 # (gamelib-depot, gamelib-info and others hash with it); no new crate enters the tree.
 sha2 = "0.10"
+# The original-file fingerprints (size plus lowercase hex sha1, `shimOriginals.ts`): not a security control,
+# the verdict's own format. Already locked at 0.11 (gamelib-depot); no new package enters the tree.
+sha1 = "0.11"
 
 [dev-dependencies]
 tempfile = "3"

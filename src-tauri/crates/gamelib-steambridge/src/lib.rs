@@ -22,6 +22,9 @@ pub mod coverage;
 pub mod launch_exe;
 /// The op dispatcher: one entry per `steambridge_*` rustInvoke channel.
 pub mod ops;
+/// The original-file rules: the shim marker test, the `.gamelib-orig` backup, fingerprints, probe and
+/// restore (95-08).
+pub mod originals;
 /// The seams the crate fills against and the context that bundles them.
 pub mod ports;
 /// The production port implementations (no Tauri).
@@ -30,6 +33,8 @@ pub mod prod;
 pub mod shim_tables;
 /// The `.bridge` verdict record's shape and zod rules.
 pub mod verdict;
+/// The install-tree walks: containment, the runtime-loaded, Unreal, importer and managed scans (95-08).
+pub mod walk;
 
 use std::sync::{Arc, RwLock};
 
