@@ -16,6 +16,8 @@
 //!
 //! Secret hygiene (T-28-04): no port derives `Debug`, and nothing here formats an argument, a path or a record.
 
+pub mod pure;
+
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
