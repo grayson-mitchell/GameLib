@@ -514,21 +514,40 @@ fn withhold_if_restorable(input: WithholdInput<'_>) -> Option<PlaceResult> {
     None
 }
 
-/// `withhold` (quick 261024-j4l): restores every GameLib-shim target in scope (all probed restorable by the
-/// caller) and returns the persisted `miss` verdict. A restore that still fails is an error, never a
-/// withheld result.
+/// `withhold` (quick 261024-j4l): restores every GameLib-shim target in scope and returns the persisted `miss`
+/// verdict. A restore that still fails is an error, never a withheld result.
+///
+/// WR-05 (95-16): two passes. Pass 1 only probes every target (a symlink at the leaf, a parent that
+/// resolves outside the bottle, a backup that is not restorable) and answers the first failure before
+/// anything is restored, so a set with one unrestorable target restores nothing. Pass 2 restores each, each
+/// restore atomic ([`restore_original_if_backed_up`]). A mid-batch I/O failure in pass 2 is the one case
+/// that can still leave a partial restore; it answers the same error.
 fn withhold(input: WithholdInput<'_>) -> PlaceResult {
-    let mut restored: Vec<PathBuf> = Vec::new();
-    for target in &input.shim_targets {
-        let resolved = lexical_resolve(target);
-        if is_symlink(&resolved) {
-            return symlink_refusal(&resolved);
+    let restore_failed = |resolved: &Path| {
+        PlaceResult::error(format!(
+            "Failed to restore the original {} from {ORIGINAL_BACKUP_SUFFIX}",
+            file_name_of(resolved)
+        ))
+    };
+    let resolved_targets: Vec<PathBuf> = input
+        .shim_targets
+        .iter()
+        .map(|t| lexical_resolve(t))
+        .collect();
+    for resolved in &resolved_targets {
+        if is_symlink(resolved) {
+            return symlink_refusal(resolved);
         }
+        if !parent_is_within_bottle(input.bottle_dir, resolved)
+            || probe_original_backup(input.bottle_dir, resolved) != OriginalProbe::Restorable
+        {
+            return restore_failed(resolved);
+        }
+    }
+    let mut restored: Vec<PathBuf> = Vec::new();
+    for resolved in resolved_targets {
         if restore_original_if_backed_up(input.bottle_dir, &resolved) != RestoreOutcome::Restored {
-            return PlaceResult::error(format!(
-                "Failed to restore the original {} from {ORIGINAL_BACKUP_SUFFIX}",
-                file_name_of(&resolved)
-            ));
+            return restore_failed(&resolved);
         }
         restored.push(resolved);
     }
@@ -1053,6 +1072,14 @@ fn place_runtime_loaded(
         if is_symlink(&target) {
             return symlink_refusal(&target);
         }
+        // CR-02: the walk starts at the exe's folder, which may itself be a link out of the bottle. The text
+        // names no path (the lexical refusal above keeps its recorded text).
+        if !parent_is_within_bottle(bottle_dir, &target) {
+            log::warn!(
+                "steambridge: refused to place over a dll whose folder resolves outside the bridge bottle (CR-02)"
+            );
+            return PlaceResult::error("Runtime-loaded dll path is outside the bridge bottle");
+        }
         if !dll.is_gamelib_shim {
             if let Err(refusal) = backup_original_before_overwrite(bottle_dir, &target) {
                 return PlaceResult::error(format!(
@@ -1062,7 +1089,7 @@ fn place_runtime_loaded(
                 ));
             }
         }
-        if let Err(error) = fs::copy(source_for(ctx, &dll.name), &target) {
+        if let Err(error) = write_file_atomically(&source_for(ctx, &dll.name), &target) {
             log::error!("steambridge: copying the shim over a runtime-loaded dll failed");
             return PlaceResult::error(format!(
                 "Failed to place shim: Error: <{}>",
