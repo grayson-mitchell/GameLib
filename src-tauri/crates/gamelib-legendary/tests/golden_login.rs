@@ -20,6 +20,9 @@
 //!
 //! Each comparison is proved able to fail by editing a copy of a case (82 D-05).
 
+#[allow(dead_code)]
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -33,7 +36,7 @@ use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost};
 use gamelib_launch::runner::stream::{LaunchLogSink, OutputSink};
-use gamelib_legendary::auth::login::login;
+use gamelib_legendary::auth::login::{login, LOGIN_ABORT_ID};
 use gamelib_legendary::auth::user_info::get_user_info;
 use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
 use gamelib_legendary::disk::user::is_logged_in;
@@ -51,6 +54,8 @@ use gamelib_wine::ctx::WineCtx;
 use serde_json::{json, Value};
 
 const SLICE: &str = "user";
+/// The differences `deltas.json` names; the file holds exactly these.
+const DELTAS: [&str; 1] = ["legendary-login-empty-code-answers-failed"];
 /// The cases `MANIFEST.json` counts (91.1-04's floor).
 const CASE_FLOOR: usize = 16;
 const TRACER: &str = "user--login--done";
@@ -708,4 +713,271 @@ async fn an_edited_case_fails_each_comparison() {
         replay_case(&id, &logged).await.is_err(),
         "an extra log line passed"
     );
+}
+
+#[test]
+fn deltas_json_names_exactly_the_difference_this_replay_knows() {
+    let text = std::fs::read_to_string(golden_dir(SLICE).join("deltas.json")).unwrap();
+    let deltas: Value = serde_json::from_str(&text).unwrap();
+    let mut keys: Vec<&str> = deltas
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(keys, DELTAS);
+    for (key, reason) in deltas.as_object().unwrap() {
+        assert!(
+            reason.as_str().is_some_and(|r| r.len() > 40),
+            "{key} has no reason"
+        );
+    }
+    // The one case the delta covers is the one the TS rejected.
+    let rejected: Vec<String> = cases()
+        .into_iter()
+        .filter(|(_, golden)| !golden["threw"].is_null())
+        .map(|(id, _)| id)
+        .collect();
+    assert_eq!(rejected, ["user--login--empty-code"]);
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The exchange code stays in the argv (D-11, T-91.1-19)
+// ---------------------------------------------------------------------------------------------------------
+
+/// A scripted login of `code` over `stderr`/`exit`, answering what the run left behind: the log lines, the answer, and the
+/// recorded runner calls with their argv removed.
+async fn scripted_login(
+    code: &str,
+    transcript: Transcript,
+    abort: bool,
+) -> (Vec<String>, Value, Vec<Value>, Value) {
+    let mut step = RunnerScriptStep::for_subcommand("auth", "inline")
+        .with_inline(transcript)
+        .fragmented(Fragmentation::Recorded);
+    if abort {
+        step = step.held_after_first_piece();
+    }
+    let rig = build_rig(Some(vec![step]), None, None);
+    let answer = run_flow(&rig, "login", code, abort.then_some(LOGIN_ABORT_ID))
+        .await
+        .unwrap();
+    let logs = rig
+        .recorder
+        .lines
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(_, _, text)| text.clone())
+        .collect();
+    let calls = rig.runner.as_ref().unwrap().calls();
+    let argv = calls[0]["commandParts"].clone();
+    let without_argv = calls
+        .into_iter()
+        .map(|mut call| {
+            call.as_object_mut().unwrap().remove("commandParts");
+            call
+        })
+        .collect();
+    (logs, answer, without_argv, argv)
+}
+
+fn inline(case_id: &str, exit_code: i64, chunks: &[(Pipe, &str)]) -> Transcript {
+    Transcript {
+        case_id: case_id.to_string(),
+        chunks: chunks
+            .iter()
+            .map(|(pipe, text)| Chunk {
+                pipe: *pipe,
+                text: (*text).to_string(),
+            })
+            .collect(),
+        meta: json!({ "source": "synthetic", "exit": { "code": exit_code, "signal": null } }),
+    }
+}
+
+/// The code appears nowhere but the argv the runner received: not in a log line, not in the answer, not in any other
+/// field of a runner call, whichever way the run ends, and even when legendary's own failure text echoes it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_exchange_code_appears_only_in_the_runner_argv() {
+    let code = "never-logged-exchange-code-91-1-10";
+    let echoing = format!("[cli] ERROR: Logging in failed: {code} was not accepted\n");
+    let scenarios = [
+        (
+            "done",
+            inline(
+                "done",
+                0,
+                &[(Pipe::Stderr, "[cli] INFO: Successfully logged in\n")],
+            ),
+            false,
+        ),
+        (
+            "error in stderr, echoing the code",
+            inline("echo", 0, &[(Pipe::Stderr, &echoing)]),
+            false,
+        ),
+        (
+            "runner error",
+            inline("err", 1, &[(Pipe::Stderr, "[cli] ERROR: stopped\n")]),
+            false,
+        ),
+        (
+            "abort",
+            inline("abort", 0, &[(Pipe::Stderr, "[Core] INFO: waiting\n")]),
+            true,
+        ),
+    ];
+    for (what, transcript, abort) in scenarios {
+        let (logs, answer, calls, argv) = scripted_login(code, transcript, abort).await;
+        assert_eq!(argv, json!(["auth", "--code", code]), "{what}: the argv");
+        let seen = json!({ "logs": logs, "answer": answer, "calls": calls }).to_string();
+        assert!(!seen.contains(code), "{what}: the code leaked into {seen}");
+    }
+}
+
+/// A failure text that echoes the code is logged with the code replaced, not dropped: the line stays useful.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failure_text_that_echoes_the_code_is_logged_with_it_replaced() {
+    let code = "echoed-exchange-code-91-1-10";
+    let echoing = format!("[cli] ERROR: Logging in failed: {code} was not accepted\n");
+    let (logs, _, _, _) =
+        scripted_login(code, inline("echo", 0, &[(Pipe::Stderr, &echoing)]), false).await;
+    assert_eq!(
+        logs,
+        ["Failed to login with Legendary: [cli] ERROR: Logging in failed: <code> was not accepted"]
+    );
+}
+
+/// The refusal never echoes its input and never calls the runner.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_empty_code_is_refused_before_any_runner_call() {
+    let rig = build_rig(Some(Vec::new()), None, None);
+    let answer = run_flow(&rig, "login", "", None).await.unwrap();
+    assert_eq!(answer, json!({ "status": "failed", "data": null }));
+    assert!(rig.runner.as_ref().unwrap().calls().is_empty());
+    assert!(rig.runner.as_ref().unwrap().misses().is_empty());
+}
+
+/// Through the production runner seam (a real child, `gamelib-legendary-stub`), the runner's own `Running command` line
+/// shows the value of `--code` as `<redacted>`, and the stub did receive the code as its one argv element.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_production_runners_command_line_redacts_the_code() {
+    let code = "production-exchange-code-91-1-10";
+    let rig = build_rig(None, None, Some(common::STUB));
+    let tmp = tempfile::tempdir().unwrap();
+    let record = tmp.path().join("record.json");
+    let mut env: serde_json::Map<String, Value> = rig
+        .home
+        .env()
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), json!(v.to_string_lossy())))
+        .collect();
+    for key in ["PATH", "SystemRoot"] {
+        if let Ok(value) = std::env::var(key) {
+            env.insert(key.to_string(), json!(value));
+        }
+    }
+    env.insert(
+        "GAMELIB_LEGENDARY_STUB_CASE".into(),
+        json!(common::transcript("auth-delete").to_string_lossy()),
+    );
+    env.insert(
+        "GAMELIB_LEGENDARY_STUB_RECORD".into(),
+        json!(record.to_string_lossy()),
+    );
+    let host: RunnerHost = serde_json::from_value(json!({ "env": env, "path": "" })).unwrap();
+
+    let outcome = login(&rig.ctx, &host, code, OS_USER).await;
+    assert_eq!(
+        serde_json::to_value(&outcome).unwrap(),
+        json!({ "status": "done", "data": null }),
+        "no user.json was written, so there is no account to answer"
+    );
+    let recorded: Value = serde_json::from_str(&std::fs::read_to_string(&record).unwrap()).unwrap();
+    assert_eq!(recorded["argv"], json!(["auth", "--code", code]));
+
+    let logs: Vec<String> = rig
+        .recorder
+        .lines
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(_, _, text)| text.clone())
+        .collect();
+    let command_line = logs
+        .iter()
+        .find(|line| line.starts_with("Logging in:"))
+        .unwrap_or_else(|| panic!("no Running command line in {logs:?}"));
+    assert!(command_line.contains("--code <redacted>"), "{command_line}");
+    assert!(
+        logs.iter().all(|line| !line.contains(code)),
+        "the code leaked into {logs:?}"
+    );
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The expiry flag (twins of expiryProbe.test.ts)
+// ---------------------------------------------------------------------------------------------------------
+
+fn expired_set(rig: &Rig) -> bool {
+    config_store(&rig.ctx, "legendary_store/config", "legendary_store")
+        .get("expired")
+        .is_some()
+}
+
+/// `login success deletes expired`, `a failed login leaves the flag and the outcome alone`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_login_success_clears_expired_and_a_failure_leaves_it() {
+    let done = inline(
+        "done",
+        0,
+        &[(Pipe::Stderr, "[cli] INFO: Successfully logged in\n")],
+    );
+    let step = |t: Transcript| {
+        RunnerScriptStep::for_subcommand("auth", "inline")
+            .with_inline(t)
+            .fragmented(Fragmentation::Recorded)
+    };
+    let rig = build_rig(Some(vec![step(done)]), None, None);
+    assert!(expired_set(&rig), "the rig starts expired");
+    run_flow(&rig, "login", CODE, None).await.unwrap();
+    assert!(!expired_set(&rig), "a completed sign-in clears the flag");
+
+    for failing in [
+        inline("err", 1, &[(Pipe::Stderr, "[cli] ERROR: stopped\n")]),
+        inline(
+            "marker",
+            0,
+            &[(Pipe::Stderr, "[cli] ERROR: Logging in failed\n")],
+        ),
+    ] {
+        let rig = build_rig(Some(vec![step(failing)]), None, None);
+        let answer = run_flow(&rig, "login", CODE, None).await.unwrap();
+        assert_eq!(answer["status"], "failed");
+        assert!(expired_set(&rig), "a failed sign-in leaves the flag");
+        // And the stored account is untouched too: a failed login writes no store.
+        let info = config_store(&rig.ctx, "store/config", "store").get("userInfo");
+        assert_eq!(info, Some(seeded_account()));
+    }
+}
+
+/// `legendary/user.ts never writes set("expired", true)`: nothing under `src/auth` that signs in, reads the account or
+/// probes the session ever sets the flag (only the TS handler's `applySignInVerdict` does).
+#[test]
+fn the_sign_in_modules_never_set_the_expiry_flag() {
+    for (name, source) in [
+        ("login.rs", include_str!("../src/auth/login.rs")),
+        ("user_info.rs", include_str!("../src/auth/user_info.rs")),
+    ] {
+        assert!(
+            !source.contains("Json::Bool(true)"),
+            "{name} writes a true flag"
+        );
+        assert!(
+            !source.contains("\"expired\", Json"),
+            "{name} writes the expiry flag"
+        );
+    }
 }
