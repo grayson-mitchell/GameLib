@@ -192,15 +192,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 95.2
   },
   {
-    name: 'steamlibBridgeUninstalled',
-    file: LIBRARY_SHIMS,
-    shape: 'apply-shim',
-    channel: 'RUST_STEAMLIB_BRIDGE_UNINSTALLED',
-    usedBy: ['src/backend/storeManagers/steam/bridgeInstallState.ts'],
-    // 95-04 (D-05): 95 -> 95.3. markBridgeGameUninstalled's one caller is uninstallBridge.ts, which 95.3 deletes.
-    deletedBy: 95.3
-  },
-  {
     name: 'steamlibUninstallObserve',
     file: LIBRARY_SHIMS,
     shape: 'apply-shim',
@@ -857,7 +848,6 @@ describe('steamLibShimSchedule', () => {
     expect(rows.map((r) => r.name).sort()).toEqual([
       'steamlibBridgeFailed',
       'steamlibBridgeInstalled',
-      'steamlibBridgeUninstalled',
       'steamlibInstallClear',
       'steamlibMacArch',
       'steamlibReconcile',
@@ -867,7 +857,6 @@ describe('steamLibShimSchedule', () => {
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
       steamlibBridgeFailed: 96,
       steamlibBridgeInstalled: 95.2,
-      steamlibBridgeUninstalled: 95.3,
       // 90.2-14 (D-07): the router's forceUninstall (ruling 4, 98); the i386 listener's consumer (96); moveNative.ts's
       // reconcile collaborator (ruling 7, 101).
       steamlibInstallClear: 98,

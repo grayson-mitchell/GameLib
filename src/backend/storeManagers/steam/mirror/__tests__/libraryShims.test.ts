@@ -6,7 +6,6 @@
 import type { SteamGameInfo } from 'common/types/steam'
 import {
   RUST_STEAMLIB_BRIDGE_INSTALLED,
-  RUST_STEAMLIB_BRIDGE_UNINSTALLED,
   RUST_STEAMLIB_INSTALL_CLEAR,
   RUST_STEAMLIB_UNINSTALL_OBSERVE
 } from 'common/types/sidecarTransport'
@@ -16,7 +15,6 @@ import { createSteamLibShimFake } from 'backend/testUtils/steamLibShimFake'
 import { createSteamLibraryState } from '../../state'
 import {
   steamlibBridgeInstalled,
-  steamlibBridgeUninstalled,
   steamlibInstallClear,
   steamlibUninstallObserve
 } from '../libraryShims'
@@ -73,20 +71,6 @@ describe('the install-group shims', () => {
       }
     ])
     expect(mirror.get('10')?.is_installed).toBe(true)
-  })
-
-  test('steamlibBridgeUninstalled sends the appId and applies the reply', async () => {
-    const { fake, mirror, deps } = setup()
-    const entry = game('10', { is_installed: false, install: {} })
-    fake.reply(RUST_STEAMLIB_BRIDGE_UNINSTALLED, () => ({
-      rev: nextSteamLibraryTestRev(),
-      entry
-    }))
-    await steamlibBridgeUninstalled(deps, '10')
-    expect(fake.calls).toEqual([
-      { channel: RUST_STEAMLIB_BRIDGE_UNINSTALLED, args: [{ appId: '10' }] }
-    ])
-    expect(mirror.get('10')?.is_installed).toBe(false)
   })
 })
 

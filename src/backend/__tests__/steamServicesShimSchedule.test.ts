@@ -533,7 +533,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'uninstallBridgeGame',
     file: `${STEAM_DIR}/uninstallBridge.ts`,
-    why: "the bridge half of the uninstall (the per-game bridge bottle or the legacy shared bottle's install root and manifest), moved unchanged; the route shell calls it, and it goes with the bridge (95)",
+    why: "the bridge half of the uninstall (the title's own per-game bridge bottle; the shared bottle is never touched, 95-20); the route shell calls it, and it goes with the bridge (95)",
     // 90.2-24: the router's uninstall calls it on Rust's `bridge` answer; 90.2-25 deleted the shell.
     usedBy: [`${STEAM_DIR}/router/steamRouter.ts`],
     // 95-04 (D-05): 95 -> 95.3. The router's uninstall member is the one importer that calls it (the other file mentions are comments); 95.3 ports the bridge uninstall to Rust and deletes uninstallBridge.ts.
@@ -935,9 +935,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'the one helper over a store with or without readToken; the keyring slot store tests drive it, and it goes with the Humble stores (94)',
     deletedBy: 94
   },
-  // 95-01: the bridge install tracer. 95-13 wired the five launch-exe callers (gameBridgeLaunch.ts 96,
-  // bridge/directLaunchBridge.ts 97, gameInstallBridge.ts 95.2, uninstallBridge.ts and bridge/bridgeUpdateFollowUps.ts
-  // 95.3); the last of them is bridge/directLaunchBridge.ts, which the 97 port removes.
+  // 95-01: the bridge install tracer. 95-13 wired the launch-exe callers (gameBridgeLaunch.ts 96,
+  // bridge/directLaunchBridge.ts 97, gameInstallBridge.ts 95.2 and bridge/bridgeUpdateFollowUps.ts 95.3; 95-20 took
+  // uninstallBridge.ts out, its uninstall being per-game bottle removal only); the last of them is
+  // bridge/directLaunchBridge.ts, which the 97 port removes.
   {
     shape: 'shim',
     name: 'steambridgeResolveLaunchExe',
@@ -950,13 +951,12 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'parseResolveLaunchExeReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_resolve_launch_exe to the executable path, or undefined (no exe) on { exe: null } or any other shape; the bridge launch, install, uninstall and update callers read it until 97',
+    why: 'narrows steambridge_resolve_launch_exe to the executable path, or undefined (no exe) on { exe: null } or any other shape; the bridge launch, install and update callers read it until 97',
     usedBy: [
       `${STEAM_DIR}/bridge/bridgeUpdateFollowUps.ts`,
       `${STEAM_DIR}/bridge/directLaunchBridge.ts`,
       `${STEAM_DIR}/gameBridgeLaunch.ts`,
-      `${STEAM_DIR}/gameInstallBridge.ts`,
-      `${STEAM_DIR}/uninstallBridge.ts`
+      `${STEAM_DIR}/gameInstallBridge.ts`
     ],
     deletedBy: 97
   },

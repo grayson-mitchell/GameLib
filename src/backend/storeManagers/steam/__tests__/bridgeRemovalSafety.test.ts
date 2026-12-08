@@ -21,7 +21,6 @@ import { basename, join } from 'node:path'
 import type { RequestRustInvoke } from 'backend/host'
 import {
   RUST_ENGINE_CX_RESOLVE_BIN_DIR,
-  RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_SAFETY_CHECK_REMOVAL,
   RUST_SAFETY_REMOVE_TREE
 } from 'common/types/sidecarTransport'
@@ -74,8 +73,6 @@ interface Harness {
   spawned: { bin: string; args: string[] }[]
   /** Safety calls and spawns in the order they happened, so a test can pin check-before-spawn. */
   events: string[]
-  /** What Rust's launch-exe resolve answers (95-13: the resolver left TS), as `{ exe }`; null until a test seeds an install. */
-  launchExe: { value: string | null }
   /** The tmp bottle dir for a bottle name (what getBottleDir resolves). */
   bottleDir: (name: string) => string
   steamapps: (name: string) => string
@@ -107,11 +104,7 @@ function makeHarness(
           )(channel, args)) as RequestRustInvoke
   })
   const events: string[] = []
-  const launchExe: Harness['launchExe'] = { value: null }
   const requestRustInvoke: RequestRustInvoke = async (channel, args) => {
-    if (channel === RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE) {
-      return { exe: launchExe.value }
-    }
     const isSafety =
       channel === RUST_SAFETY_CHECK_REMOVAL ||
       channel === RUST_SAFETY_REMOVE_TREE
@@ -203,7 +196,6 @@ function makeHarness(
     safetyCalls: safety.calls,
     spawned,
     events,
-    launchExe,
     bottleDir: (name) => getBottleDir(paths, name),
     steamapps: (name) => getBottleSteamappsDir(paths, name)
   }
@@ -229,10 +221,8 @@ const statuses = (h: Harness): string[] =>
 
 beforeAll(() => initHeadless())
 
-describe('bridge shared-bottle uninstall (D-10, D-12, D-13, D-16)', () => {
+describe('bridge uninstall never reaches the shared bottle (G-95-3, T-95-52)', () => {
   let h: Harness
-  let installDir: string
-  let manifestPath: string
   let pollSpy: jest.SpyInstance
 
   beforeEach(() => {
@@ -246,166 +236,40 @@ describe('bridge shared-bottle uninstall (D-10, D-12, D-13, D-16)', () => {
     rmSync(h.root, { recursive: true, force: true })
   })
 
-  /** The game lives in the legacy shared bridge bottle: its own per-game bottle was never made. */
-  function seedSharedInstall(
-    options?: Parameters<typeof makeHarness>[0]
-  ): void {
-    h = makeHarness(options)
+  it('an install left in the shared GameLibSteamBridge bottle is never touched by an uninstall', async () => {
+    h = makeHarness()
+    // The shared bottle holds the title's manifest and an install dir; the per-game bottle was never made.
     seedBottle(h, DEFAULT_BRIDGE_BOTTLE_NAME)
-    installDir = join(h.steamapps(DEFAULT_BRIDGE_BOTTLE_NAME), 'common', TITLE)
-    manifestPath = join(
+    const installDir = join(
+      h.steamapps(DEFAULT_BRIDGE_BOTTLE_NAME),
+      'common',
+      TITLE
+    )
+    const manifestPath = join(
       h.steamapps(DEFAULT_BRIDGE_BOTTLE_NAME),
       `appmanifest_${APP_ID}.acf`
     )
     mkdirSync(installDir, { recursive: true })
     writeFileSync(join(installDir, 'Avernum4.exe'), 'binary-stub')
-    // The stored launch target Rust resolves to: the exe inside the install root.
-    h.launchExe.value = join(installDir, 'Avernum4.exe')
-  }
-
-  it('removes the install root and the manifest when the guard says yes, and completes through the poll', async () => {
-    seedSharedInstall()
 
     const result = await uninstallBridgeGame(h.steamGame)
 
     expect(result).toEqual({ stdout: '', stderr: '' })
-    expect(existsSync(installDir)).toBe(false)
-    expect(existsSync(manifestPath)).toBe(false)
-    expect(pollSpy).toHaveBeenCalledWith(h.deps, APP_ID, 'bridge')
-    expect(messages(h, 'removalRefusedNotice')).toEqual([])
-    // The trust root the guard was handed is the bridge bottle's own steamapps/common.
-    const check = h.safetyCalls.find(
-      (c) => c.channel === 'safety_check_removal'
-    )
-    expect(check).toBeDefined()
-  })
-
-  it('D-12 rejection: a failed safety check keeps the install root and manifest, notices once and settles the tile', async () => {
-    seedSharedInstall({ rejectCheck: true })
-
-    const result = await uninstallBridgeGame(h.steamGame)
-
-    expect(result.refused).toBe(true)
-    expect(result.failed).toBeUndefined()
-    expect(existsSync(installDir)).toBe(true)
+    // Nothing under the shared bottle was removed.
     expect(existsSync(join(installDir, 'Avernum4.exe'))).toBe(true)
     expect(existsSync(manifestPath)).toBe(true)
-    expect(pollSpy).not.toHaveBeenCalled()
-    expect(h.spawned).toEqual([])
-    const notices = messages(
-      h,
-      'removalRefusedNotice'
-    ) as RemovalRefusalPayload[]
-    expect(notices).toEqual([
-      {
-        kind: 'uninstall',
-        outcome: 'refused',
-        reason: 'rust-invoke-failed',
-        title: TITLE,
-        appName: APP_ID,
-        runner: 'steam'
-      }
-    ])
-    // D-13: the generic notice replaces the steam request notice; there is not also a failure toast.
-    expect(messages(h, 'steamRequestNotice')).toEqual([])
-    expect(statuses(h).at(-1)).toBe('done')
-  })
-
-  it('D-12 rejection: a remove that rejects after a yes check is reported as failed and keeps the manifest for a retry', async () => {
-    seedSharedInstall({ rejectRemove: true })
-
-    const result = await uninstallBridgeGame(h.steamGame)
-
-    expect(result.failed).toBe(true)
-    expect(result.refused).toBeUndefined()
-    expect(existsSync(installDir)).toBe(true)
-    expect(existsSync(manifestPath)).toBe(true)
-    expect(pollSpy).not.toHaveBeenCalled()
-    const notices = messages(
-      h,
-      'removalRefusedNotice'
-    ) as RemovalRefusalPayload[]
-    expect(notices).toHaveLength(1)
-    expect(notices[0]).toMatchObject({
-      kind: 'uninstall',
-      outcome: 'failed',
-      reason: 'rust-invoke-failed'
-    })
-    expect(messages(h, 'steamRequestNotice')).toEqual([])
-    expect(statuses(h).at(-1)).toBe('done')
-  })
-
-  it('D-16: another store game inside the install root is refused naming it, and nothing is deleted', async () => {
-    const others: GameInfo[] = []
-    seedSharedInstall({
-      checkVerdict: 'no',
-      reason: 'nested-known-install',
-      otherKey: 'gog:gog-1',
-      otherGames: others
-    })
-    others.push({
-      runner: 'gog',
-      app_name: 'gog-1',
-      title: 'Other GOG Game',
-      is_installed: true,
-      install: { install_path: join(installDir, 'nested') }
-    } as unknown as GameInfo)
-
-    const result = await uninstallBridgeGame(h.steamGame)
-
-    expect(result.refused).toBe(true)
-    expect(existsSync(installDir)).toBe(true)
-    expect(existsSync(manifestPath)).toBe(true)
-    const [notice] = messages(
-      h,
-      'removalRefusedNotice'
-    ) as RemovalRefusalPayload[]
-    expect(notice).toMatchObject({
-      kind: 'uninstall',
-      outcome: 'refused',
-      reason: 'nested-known-install',
-      otherTitle: 'Other GOG Game'
-    })
-    // The request carried the other game's folder, so the guard had it to compare against.
-    const calls = h.safetyCalls as unknown as {
+    expect(existsSync(h.bottleDir(DEFAULT_BRIDGE_BOTTLE_NAME))).toBe(true)
+    // The removal guard was never asked about a path in the shared bottle.
+    const sharedDir = h.bottleDir(DEFAULT_BRIDGE_BOTTLE_NAME)
+    for (const call of h.safetyCalls as unknown as {
       channel: string
       args: unknown[]
-    }[]
-    const request = calls.find((c) => c.channel === 'safety_check_removal')
-      ?.args[0] as { knownInstalls: { key: string }[] }
-    expect(request.knownInstalls).toEqual([
-      { key: 'gog:gog-1', path: join(installDir, 'nested') }
-    ])
-  })
-
-  it('hands the guard the install root with the bridge bottle common dir as its trust root, not a manifest value', async () => {
-    seedSharedInstall()
-    // A hostile manifest must not move the trust root.
-    writeFileSync(
-      manifestPath,
-      '"AppState"\n{\n"installdir" "../../../.."\n}\n'
-    )
-
-    await uninstallBridgeGame(h.steamGame)
-
-    const calls = h.safetyCalls as unknown as {
-      channel: string
-      args: unknown[]
-    }[]
-    const request = calls.find((c) => c.channel === 'safety_remove_tree')
-      ?.args[0] as {
-      targets: { id: string; path: string; kind: string; trustRoot: string }[]
-      selfKey: string
+    }[]) {
+      expect(JSON.stringify(call.args)).not.toContain(sharedDir)
     }
-    expect(request.selfKey).toBe(`steam:${APP_ID}`)
-    expect(request.targets).toEqual([
-      {
-        id: 'install',
-        path: installDir,
-        kind: 'game-install',
-        trustRoot: join(h.steamapps(DEFAULT_BRIDGE_BOTTLE_NAME), 'common')
-      }
-    ])
+    // The uninstall completes through the poll, as the per-game `absent` path does.
+    expect(pollSpy).toHaveBeenCalledWith(h.deps, APP_ID, 'bridge')
+    expect(messages(h, 'removalRefusedNotice')).toEqual([])
   })
 })
 

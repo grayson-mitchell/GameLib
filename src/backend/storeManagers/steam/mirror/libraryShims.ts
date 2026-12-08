@@ -4,7 +4,6 @@ import { steamGameInfoSchema } from 'common/types/ipc/gameInfoSchema'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import {
   RUST_STEAMLIB_BRIDGE_INSTALLED,
-  RUST_STEAMLIB_BRIDGE_UNINSTALLED,
   RUST_STEAMLIB_INSTALL_CLEAR,
   RUST_STEAMLIB_MAC_ARCH,
   RUST_STEAMLIB_RECONCILE,
@@ -99,16 +98,6 @@ export async function steamlibBridgeInstalled(
 ): Promise<SteamGameInfo | null> {
   return callAndApply(deps, RUST_STEAMLIB_BRIDGE_INSTALLED, appId, [
     { appId, installPath }
-  ])
-}
-
-/** `markBridgeGameUninstalled`: the entry is kept, marked not installed; Rust sends the `done` status. */
-export async function steamlibBridgeUninstalled(
-  deps: ShimDeps,
-  appId: string
-): Promise<SteamGameInfo | null> {
-  return callAndApply(deps, RUST_STEAMLIB_BRIDGE_UNINSTALLED, appId, [
-    { appId }
   ])
 }
 

@@ -13,10 +13,7 @@ import {
   setBridgeSteamApiPrescreen,
   writeBridgeDrmVerdict
 } from './bridge/bridgeVerdict'
-import {
-  steamlibBridgeInstalled,
-  steamlibBridgeUninstalled
-} from './mirror/libraryShims'
+import { steamlibBridgeInstalled } from './mirror/libraryShims'
 import type { SteamGameHandle } from './router/steamGameHandle'
 
 /**
@@ -126,10 +123,8 @@ export function resolveBridgeGameInstallRoot(
   // EXACTLY which bottle it just placed files into (installBridgeGame's
   // own bridgeBottleName, via bridgeBottleNameFor -- D-A) and passes it
   // straight through here, bypassing the resolver entirely so this stays
-  // consistent with the install it just performed. Without an override
-  // (the uninstall path), fall back to resolving THIS game's bottle via
-  // getBridgeBottleSettings (per-game if ready, else the legacy shared
-  // bottle if that's actually where its manifest lives).
+  // consistent with the install it just performed. Without an override,
+  // fall back to THIS game's own per-game bottle via getBridgeBottleSettings.
   const bottleName =
     bottleNameOverride ??
     bridgeBottle.getBridgeBottleSettings(steamGame.deps, steamGame.appId)
@@ -169,22 +164,4 @@ export async function markBridgeGameInstalled(
   // Quick 261029-mbi: no 'done' here. The install keeps going (shared
   // redists, DRM prefetch) and installBridgeGame sends the one final 'done';
   // an early one cleared "Finishing install…" and showed Play for a moment.
-}
-
-/**
- * Flips is_installed:false for a bridge uninstall — the bridge bottle has no
- * ACF poller either (uninstallBridgeGame performs a real, synchronous file
- * removal, so this is the correct completion signal, not an ACF
- * observation). Keep-entry shape: the owner never deletes the entry.
- *
- * Phase 89 (D-01, D-10): the flip is the owner's `bridge_uninstalled` op, and
- * Rust also sends the `gameStatusUpdate` 'done' (D-UAT-24-07: without it the
- * frontend's "Uninstalling" pill never clears even though the backend
- * uninstall succeeded; it is sent whether or not the entry is present), so
- * there is no TS status send here.
- */
-export async function markBridgeGameUninstalled(
-  steamGame: SteamGameHandle
-): Promise<void> {
-  await steamlibBridgeUninstalled(steamGame.deps, steamGame.appId)
 }
