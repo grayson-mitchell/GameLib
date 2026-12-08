@@ -19,6 +19,7 @@ import {
   RUST_ENGINE_BOTTLE_RECORD_PINNED,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_ENGINE_BOTTLE_REMOVE_CREATED,
+  RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_SAFETY_CHECK_REMOVAL,
   RUST_SAFETY_REMOVE_TREE
 } from 'common/types/sidecarTransport'
@@ -59,12 +60,14 @@ import {
   removePerGameBridgeBottle,
   stopPerGameBridgeBottle,
   endPerGameBridgeBottleSession,
+  installBridgeSharedRedists,
   killBridgeBottleWineServer,
   type BottleRemovalDeps
 } from '../bridgeBottleLifecycle'
 import { getBridgeBottleSettings } from '../bridgeBottle'
 import type { DrmBridgeRunner } from '../bridgeBottle'
 import { createTestSteamLaunchRuntime } from 'backend/testUtils/testSteamLaunchRuntime'
+import { logInfo, logWarning } from 'backend/logger'
 import { createGlobalTimerClock } from 'backend/testUtils/globalTimerClock'
 const setEngineSelection = setSteamEngineSelection
 const clearEngineSelection = (key: string) => engineSelectionView.clear(key)
@@ -1798,5 +1801,110 @@ describe('Phase 59 engine registry', () => {
       )
       expect(bottleWineArch(paths, name)).toBe('win64')
     })
+  })
+})
+
+// 95.1-17: the shared-redist adapter Play, the install and the update follow-ups call. One scripted Rust call, never a
+// rejection back to the caller.
+describe('installBridgeSharedRedists (95.1-17)', () => {
+  const bottleSettings = {
+    wineCrossoverBottle: 'GameLibSteamBridge-620'
+  } as GameSettings
+  const calls: { channel: string; args: unknown[] }[] = []
+  let answer: () => unknown
+  const transport = (): Parameters<typeof installBridgeSharedRedists>[0] => ({
+    requestRustInvoke: ((channel: string, args: unknown[]) => {
+      calls.push({ channel, args })
+      return Promise.resolve().then(answer)
+    }) as RequestRustInvoke,
+    steamLaunchRuntime
+  })
+
+  beforeEach(() => {
+    calls.length = 0
+    answer = () => ({ status: 'settled', installed: [], failed: [] })
+  })
+  afterEach(() => clearDrmBridgeRunner('620'))
+
+  test('Play: one call with the appId, the bottle settings and allowLogon false, and no wineserverBinDir', async () => {
+    await installBridgeSharedRedists(transport(), '620', bottleSettings)
+    expect(calls).toEqual([
+      {
+        channel: RUST_STEAMBRIDGE_REDIST_INSTALL,
+        args: [{ appId: '620', bottleSettings, allowLogon: false }]
+      }
+    ])
+    expect(logInfo).toHaveBeenCalledTimes(1)
+  })
+
+  test('the install and update path asks for allowLogon true', async () => {
+    await installBridgeSharedRedists(transport(), '620', bottleSettings, {
+      allowLogon: true
+    })
+    expect(calls[0]?.args).toEqual([
+      { appId: '620', bottleSettings, allowLogon: true }
+    ])
+  })
+
+  test('wineserverBinDir appears only when a DRM runner is registered', async () => {
+    const runnerDir = '/gl/steam-bridge/drm/runners/crossover-24.0.0'
+    const cxRoot = `${runnerDir}/CrossOver`
+    expect(
+      setDrmBridgeRunner('620', {
+        crossoverBuild: '24.0.0',
+        runnerDir,
+        cxRoot,
+        wrapperBin: `${cxRoot}/bin/wine`,
+        wineloaderBin: `${cxRoot}/bin/wineloader`,
+        wineserverBin: `${cxRoot}/bin/wineserver`,
+        windowsDllDir: `${cxRoot}/lib/wine/x86_64-windows`,
+        unixDllDir: `${cxRoot}/lib/wine/x86_64-unix`
+      })
+    ).toBe(true)
+    await installBridgeSharedRedists(transport(), '620', bottleSettings)
+    expect(calls[0]?.args).toEqual([
+      {
+        appId: '620',
+        bottleSettings,
+        allowLogon: false,
+        wineserverBinDir: `${cxRoot}/bin`
+      }
+    ])
+  })
+
+  test('a rejection resolves and logs the launch carries on', async () => {
+    answer = () => {
+      throw new Error('steambridge:not-ready the shell has not booted')
+    }
+    await expect(
+      installBridgeSharedRedists(transport(), '620', bottleSettings)
+    ).resolves.toBeUndefined()
+    expect(logWarning).toHaveBeenCalledWith(
+      'Steam 620: shared redist step failed, launching anyway: steambridge:not-ready',
+      'Steam'
+    )
+  })
+
+  test('an unexpected reply shape resolves and logs', async () => {
+    answer = () => ({ status: 'aborted' })
+    await expect(
+      installBridgeSharedRedists(transport(), '620', bottleSettings)
+    ).resolves.toBeUndefined()
+    expect(logWarning).toHaveBeenCalledWith(
+      expect.stringContaining('shared redist step unsettled'),
+      'Steam'
+    )
+  })
+
+  test('an unsettled answer is a warning, a skipped one is not', async () => {
+    answer = () => ({ status: 'skipped', installed: [], failed: [] })
+    await installBridgeSharedRedists(transport(), '620', bottleSettings)
+    expect(logWarning).not.toHaveBeenCalled()
+    answer = () => ({ status: 'unsettled', installed: [], failed: ['228990'] })
+    await installBridgeSharedRedists(transport(), '620', bottleSettings)
+    expect(logWarning).toHaveBeenCalledWith(
+      'Steam 620: shared redist step unsettled (0 installed, 1 failed)',
+      'Steam'
+    )
   })
 })

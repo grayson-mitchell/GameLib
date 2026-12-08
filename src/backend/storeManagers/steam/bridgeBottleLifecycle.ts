@@ -51,6 +51,8 @@ import { steamSafetyRequest, type SteamSafetyDeps } from './safeSteamRemove'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { crossoverBinDir } from './engine/crossoverBinDir'
 import { reapBottleSurvivors } from './bridgeBottleReap'
+import { steambridgeRedistInstall } from './session/bridgeShims'
+import { parseRedistInstallReply } from './session/bridgeReplies'
 
 /**
  * The guard chain shared by removePerGameBridgeBottle and
@@ -734,4 +736,48 @@ export async function provisionBridgeBottle(
   )
 
   return { status: 'done', createdHere }
+}
+
+/**
+ * Runs a game's shared redistributable pass in Rust (95.1-17): the one adapter Play, the bridge install and the update
+ * follow-ups call. `bottleSettings`'s bottle must be the game's own per-game bridge bottle (Rust refuses any other, the
+ * shared bottle included). Q4: a registered DRM runner's bin dir rides along as `wineserverBinDir`, so the engine op
+ * can end that runner's wineserver; the shim call itself is built from its parameters only.
+ *
+ * Never rejects: a rejection, or any reply but `settled` / `skipped`, is logged and the caller carries on, as the TS
+ * runner let a launch or an install carry on.
+ */
+export async function installBridgeSharedRedists(
+  deps: Pick<BottleLifecycleDeps, 'requestRustInvoke' | 'steamLaunchRuntime'>,
+  appId: string,
+  bottleSettings: GameSettings,
+  opts?: { allowLogon?: boolean }
+): Promise<void> {
+  try {
+    const { drmRunners } = deps.steamLaunchRuntime
+    const wineserverBinDir = drmRunners.getDrmBridgeRunner(appId)
+      ? drmRunners.drmRunnerBinDir(appId)
+      : undefined
+    const reply = parseRedistInstallReply(
+      await steambridgeRedistInstall(deps, {
+        appId,
+        bottleSettings,
+        allowLogon: opts?.allowLogon === true,
+        ...(wineserverBinDir ? { wineserverBinDir } : {})
+      })
+    )
+    const line = `Steam ${appId}: shared redist step ${reply.status} (${reply.installed.length} installed, ${reply.failed.length} failed)`
+    if (reply.status === 'settled' || reply.status === 'skipped') {
+      logInfo(line, LogPrefix.Steam)
+    } else {
+      logWarning(line, LogPrefix.Steam)
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : ''
+    const word = message.split(/\s/)[0] || 'failed'
+    logWarning(
+      `Steam ${appId}: shared redist step failed, launching anyway: ${word}`,
+      LogPrefix.Steam
+    )
+  }
 }

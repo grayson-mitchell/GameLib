@@ -15,6 +15,7 @@ import {
   syncBridgeRunning
 } from './gameSessionState'
 import { getBridgeBottleSettings } from './bridgeBottle'
+import { installBridgeSharedRedists } from './bridgeBottleLifecycle'
 import {
   dropEngineSelection,
   recordGameRunning,
@@ -278,8 +279,6 @@ export async function fireBridgeWineLaunch(
       await import('./bridgeKnownFixes')
     const { applyBridgeBottleDllOverrides } =
       await import('./bridge/bottleDllOverrides')
-    const { installSteamBridgeSharedRedists } =
-      steamGame.deps.bridgeRuntime.sharedRedist
 
     // Phase 51 Plan 01 Task 2 (D-51-01): the helper's lifetime is tied to
     // THIS game's own process lifetime, never to the whole app session —
@@ -350,25 +349,18 @@ export async function fireBridgeWineLaunch(
     // declares, run in this appId's own bridge bottle under the 'redist'
     // status. After the known fixes so a trusted `registry` fix can pre-write
     // a HasRunKey and suppress a component; before the monitor because its
-    // 'launching' supersedes 'redist'. Never rejects by contract; the .catch is
-    // belt-and-braces so nothing reaches the outer catch (markBridgeFailedThisSession).
-    // No signal is passed: the bridge launch has no abort signal, and stop() has no
-    // handle on this step (bridgeLaunchBottles is recorded after it). The helper accepts
-    // one (WR-06) for when a launch-scoped AbortController exists.
+    // 'launching' supersedes 'redist'. 95.1-17: the pass runs in Rust through one
+    // adapter that never rejects, so nothing reaches the outer catch (markBridgeFailedThisSession). The bridge launch
+    // has no abort signal, and stop() has no handle on this step (bridgeLaunchBottles is recorded after it).
     //
     // Phase 54: Play passes no allowLogon, so a Play can reuse an open session
     // but never opens an authenticated logon. Unsettled redists are fetched by
     // the bridge install step (plan 08 Task 2) or the next session-holding action.
-    await installSteamBridgeSharedRedists(
+    await installBridgeSharedRedists(
       steamGame.deps,
       steamGame.appId,
       bridgeBottleSettings
-    ).catch((error: unknown) => {
-      logWarning(
-        `SteamGame: shared redist install failed for appId ${steamGame.appId}: ${String(error)}`,
-        LogPrefix.Steam
-      )
-    })
+    )
     if (deadlineFired()) return false
 
     // 53-19 (D-53-06): measured per-title DLL override in this appId's own

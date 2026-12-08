@@ -1004,13 +1004,13 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: "runs a game's shared redistributable pass in its own bridge bottle (the settled fast path, the shared depots, the installers); gameInstallBridge.ts (95.2) and bridge/bridgeUpdateFollowUps.ts (95.3) call it, and gameBridgeWineLaunch.ts is its last caller until 96 (D-06)",
     deletedBy: 96
   },
-  // 95.1-09: no caller yet. 95.1-17 adds the first one and swaps `wiredIn` for `usedBy` in the same commit.
+  // 95.1-17: the install adapter in bridgeBottleLifecycle.ts is its first and only importer.
   {
     shape: 'survivor',
     name: 'parseRedistInstallReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
     why: 'narrows steambridge_redist_install to its five-word answer (settled, unsettled, offline, skipped, cancelled) with installed and failed lists, failing closed to unsettled on any other shape; the install and update callers read it until 96',
-    wiredIn: '95.1-17',
+    usedBy: [`${STEAM_DIR}/bridgeBottleLifecycle.ts`],
     deletedBy: 96
   },
   // 95-13 (SC4): shimGenerate.ts and shimPlacement.ts are deleted (Rust's place op replaces them). shimDrmWrapper.ts
