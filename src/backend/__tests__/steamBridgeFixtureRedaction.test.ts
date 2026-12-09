@@ -3,7 +3,8 @@
  *
  * The bridge oracle harness (`testUtils/steamBridgeOracle/harness.ts`) normalises profile paths to
  * `<HOME>` before anything is written. This test is the check that nothing slipped past it, and the
- * check on any golden written some other way. It walks the crate's `tests/fixtures/golden` tree and
+ * check on any golden written some other way. It walks two roots in the crate's `tests/fixtures`:
+ * `golden`, plus `install_root`, which holds the recorded install-root vectors (T-95.2-06). It
  * fails on a macOS, Linux or Windows home path naming an account (`/Users/<name>`, `/home/<name>`,
  * `C:\Users\<name>`, whatever the JSON escaping) and on a SteamID64 that is not a synthetic one
  * (`7656119000...`; a real individual account starts `76561197` or `76561198`). A failure names the
@@ -120,6 +121,16 @@ function scanTree(root: string): { files: number; offenders: string[] } {
  */
 const GOLDEN_FILE_FLOOR = 272
 
+/**
+ * The dir holding the `install_root` vectors, which `steamBridgeInstallRoot.oracle.test.ts` records on a
+ * fake HOME (written only with `GAMELIB_WRITE_STEAMBRIDGE_GOLDEN=1`) and `golden_install_root.rs` replays.
+ * It sits outside `golden/` because both loaders read it from there, so it is scanned as its own root.
+ */
+const INSTALL_ROOT_FIXTURE_ROOT = join(dirname(GOLDEN_ROOT), 'install_root')
+
+/** The dir holds exactly one recorded file, `vectors.json`, so an emptied, moved or mis-rooted dir fails. */
+const INSTALL_ROOT_FILE_FLOOR = 1
+
 describe('Phase 95 steambridge golden redaction scan', () => {
   it('no committed steambridge golden names the operator or carries a real SteamID64', () => {
     const { files, offenders } = scanTree(GOLDEN_ROOT)
@@ -127,6 +138,16 @@ describe('Phase 95 steambridge golden redaction scan', () => {
       'steambridge golden files scanned',
       files,
       GOLDEN_FILE_FLOOR
+    )
+    expect(offenders).toEqual([])
+  })
+
+  it('no committed install_root vector names the operator or carries a real SteamID64', () => {
+    const { files, offenders } = scanTree(INSTALL_ROOT_FIXTURE_ROOT)
+    assertAtOrAboveFloor(
+      'steambridge install_root fixture files scanned',
+      files,
+      INSTALL_ROOT_FILE_FLOOR
     )
     expect(offenders).toEqual([])
   })
