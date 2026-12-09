@@ -191,11 +191,12 @@ describe('clippyRatchet CLI', () => {
     expect(r.stderr + r.stdout).toMatch(/PASS/)
   })
   test('--list prints the tally', () => {
+    // win32, not darwin: darwin's ceilings are all 0 (91.1-24), so its tally prints no lint line.
     const r = run([
-      file(streamFor(CLIPPY_CEILINGS.darwin)),
+      file(streamFor(CLIPPY_CEILINGS.win32)),
       '--list',
       '--platform',
-      'darwin'
+      'win32'
     ])
     expect(r.status).toBe(0)
     expect(r.stdout).toMatch(/dead_code/)
