@@ -606,7 +606,7 @@
     {
       "number": "90.4",
       "name": "Steam redundant-work and consistency tidy-up",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "91",
@@ -616,12 +616,12 @@
     {
       "number": "91.1",
       "name": "Epic sign-in, launch hooks and native channels",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "91.2",
       "name": "Epic stub cut-over, TS deletion and the live gate",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "92",
@@ -681,8 +681,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 43 of 55 · 77% · executing"
+    "label": "Advance to the next step (verify)",
+    "reason": "Phase 41 of 55 · 77% · ready to verify"
   },
-  "updated_at": "2026-12-08T01:00:25.938Z"
+  "updated_at": "2026-12-09T18:34:13.928Z"
 }

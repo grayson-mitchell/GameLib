@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "90.4"
-current_phase_name: Steam redundant-work and consistency tidy-up
-status: verifying
+current_phase: "91.2"
+current_phase_name: Epic stub cut-over, TS deletion and the live gate
+status: executing
 stopped_at: Completed 91.2-03-PLAN.md
 last_updated: "2026-12-09T20:23:34.545Z"
 last_activity: 2026-12-10
-last_activity_desc: Phase 90.4 execution started
+last_activity_desc: Phase 90.4 complete (verified passed, 14/14 plans)
 state_head: aa03f050c5ef62c9edada3510d97d09e0adbbbe7
 progress:
   total_phases: 30
-  completed_phases: 23
+  completed_phases: 24
   total_plans: 552
   completed_plans: 531
   percent: 77
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 ## Current Position
 
-Phase: 90.4 (Steam redundant-work and consistency tidy-up) — EXECUTING
-Plan: 14 of 14
-Status: Phase complete — ready for verification
-Last activity: 2026-12-10 — Phase 90.4 execution started
+Phase: 91.2 (Epic stub cut-over, TS deletion and the live gate) — EXECUTING
+Plan: 4 of 31
+Status: Executing Phase 91.2 (plans 01-03 complete)
+Last activity: 2026-12-10 — Phase 90.4 complete (verified passed, 14/14 plans)
 Progress: [███████████████████░] 334/344 plans ([████████░░] 77%)
 
 ## Native-Install Arc Phase Map (21–25)
