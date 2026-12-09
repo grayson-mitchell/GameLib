@@ -382,6 +382,9 @@ pub fn install_op_with(
     // Registered before any read or spawn: a cancel by app id and a quit both reach the run from here.
     let tracked = track_op(&ctx.shutdown, "bridge install", &args.app_id);
     single_flight(&args.app_id, || {
+        // A finish still owed for this app is stale: its install is over and this one sends its own frames. The
+        // table never holds two records for one app, and the stale one sends nothing (T-95.2-21).
+        finish::supersede(&args.app_id);
         // A panic anywhere in the flow has already ended the install on the renderer (the flow's terminal
         // guard sent the one `done`); here it becomes the op's `panic` word, so a caller and every joiner get an
         // answer instead of an unwinding dispatcher (Pitfall 1).
@@ -760,6 +763,84 @@ mod tests {
         fake.depot_panics
             .store(false, std::sync::atomic::Ordering::SeqCst);
         assert!(call(&fake, "darwin", install_call("700107")).is_ok());
+    }
+
+    #[test]
+    fn a_new_install_supersedes_a_stale_owed_finish_without_a_frame_and_owes_its_own() {
+        let fake = Fake::new();
+        let ctx = fake.ctx("darwin");
+        finish::owe(&ctx, "700109");
+        let args = decode(install_call("700109")).unwrap();
+        // The stale record is gone before the new run sends anything, and the run owes exactly its own.
+        assert!(install_op_with(&bridge_ctx(), &ctx, &args).is_ok());
+        assert_eq!(finish::owed_count_for("700109"), 1);
+        let statuses = fake.statuses();
+        assert!(
+            !statuses.contains(&"done".to_string()),
+            "the stale record sent a frame: {statuses:?}"
+        );
+        assert_eq!(fake.toasts.lock().unwrap().len(), 0);
+        // One finish settles the new run's record, and that was the only record there was.
+        assert!(finish::finish(&ctx, "700109"));
+        assert!(!finish::finish(&ctx, "700109"));
+        assert_eq!(
+            fake.statuses()
+                .iter()
+                .filter(|s| s.as_str() == "done")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn a_new_install_that_fails_still_leaves_no_stale_record_behind() {
+        let fake = Fake::new();
+        let ctx = fake.ctx("darwin");
+        finish::owe(&ctx, "700110");
+        *fake.depot_answer.lock().unwrap() =
+            Ok(json!({ "result": { "status": "error", "error": "no" } }));
+        let args = decode(install_call("700110")).unwrap();
+        assert!(install_op_with(&bridge_ctx(), &ctx, &args).is_ok());
+        assert_eq!(finish::owed_count_for("700110"), 0, "owes nothing");
+        // Only the failed run's own terminal `done`: the stale record added none.
+        assert_eq!(fake.statuses(), vec!["done".to_string()]);
+    }
+
+    #[test]
+    fn a_joiner_does_not_supersede_the_leaders_finish() {
+        // The supersede runs inside the leader only: a call that joins a flight runs no step at all.
+        let fake = Fake::new();
+        let (entered_tx, entered_rx) = channel();
+        let (release_tx, release_rx) = channel();
+        *fake.gate.lock().unwrap() = Some(test_fakes::Gate {
+            entered: entered_tx,
+            release: release_rx,
+        });
+        let leader = {
+            let fake = fake.clone();
+            std::thread::spawn(move || call(&fake, "darwin", install_call("700111")))
+        };
+        entered_rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the leader is inside the depot");
+        let ctx = fake.ctx("darwin");
+        finish::owe(&ctx, "700111");
+        let joiner = {
+            let fake = fake.clone();
+            std::thread::spawn(move || call(&fake, "darwin", install_call("700111")))
+        };
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while flight_joiners("700111") != Some(1) {
+            assert!(Instant::now() < deadline, "the second caller never joined");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // The joiner is parked on the leader: the record owed meanwhile is still there.
+        assert_eq!(finish::owed_count_for("700111"), 1);
+        release_tx.send(()).unwrap();
+        assert!(leader.join().expect("leader").is_ok());
+        assert!(joiner.join().expect("joiner").is_ok());
+        assert_eq!(finish::owed_count_for("700111"), 1, "one record, never two");
+        let _ = finish::supersede("700111");
     }
 
     #[test]

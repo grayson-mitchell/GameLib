@@ -647,6 +647,8 @@ pub(crate) fn start_reader(
         on_sidecar_eof_cancel_jobs();
         // Phase 90.1 (90.1-19, D-19): no caller remains for a Steam install run or op either; cancel every one (no wait).
         on_sidecar_eof_cancel_installs();
+        // Phase 95.2 (95.2-10): no caller remains to send a bridge install's owed finish; settle each (no toast).
+        steambridge_dispatch::on_sidecar_eof_settle_install_finishes();
         // Phase 90.2 (90.2-07, ruling 5): the bridge launch tables the owner's bridge-running set mirrors died with the
         // sidecar; empty the set so a dead sidecar cannot refuse a Mac Steam restart for the rest of the boot.
         on_sidecar_eof_steamlib();
