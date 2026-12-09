@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.2"
 current_phase_name: Bridge install runs in Rust
 status: executing
-stopped_at: Completed 95.2-11-PLAN.md
-last_updated: "2026-12-09T04:12:23.840Z"
+stopped_at: Completed 95.2-08-PLAN.md
+last_updated: "2026-12-09T04:29:20.216Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.2 execution started
-state_head: 382da0aec914acdad886e50255e8945cfc3d1794
+state_head: 8886210825e2383d23c155748046a198367ab2a8
 progress:
   total_phases: 33
   completed_phases: 24
   total_plans: 547
-  completed_plans: 533
+  completed_plans: 534
   percent: 73
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 95.2 (Bridge install runs in Rust) — EXECUTING
-Plan: 10 of 16
+Plan: 11 of 16
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 95.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
@@ -786,6 +786,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.2 P12 | 20min | 2 tasks | 9 files |
 | Phase 95.2 P07 | 40min | 2 tasks | 5 files |
 | Phase 95.2 P11 | 15min | 2 tasks | 4 files |
+| Phase 95.2 P08 | 40min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -1886,6 +1887,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.2]: 95.2-12: ensureBuiltInEngineForInstall row is deletedBy 98 (router restorePinEngine is the latest live importer); the router gate allows engine/pinnedEngine as a util
 - [Phase 95.2]: 95.2-07: the install_flow replay derives its deferred list from the recordings (a case is deferred exactly when it holds a call past the scan-verdict write); TS_SIDE_CHANNELS is the closed four-name strip list (lease D-95.2-A, engine settings OD-B); deltas.json is empty
 - [Phase 95.2]: 95.2-11: parseBridgeInstallReply refuses a DRM prefetch beside any result that is not done, and treats a result equal to parseInstallReply's fallback as unreadable
+- [Phase 95.2]: 95.2-08: drm_prefetch is stripped from the install_flow replay through the closed TS_TAIL_CHANNELS list and the answer's drmPrefetch is held to the recorded call; only a steamclient-layer title answers a prefetch (Pitfall 10)
+- [Phase 95.2]: 95.2-08: install_op_with catches a flow panic and answers steambridge_install:panic after FinishGuard sent the one done (no toast, nothing owed)
 
 ### Pending Todos
 
@@ -2338,8 +2341,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T04:12:10.420Z
-Stopped at: Completed 95.2-11-PLAN.md
+Last session: 2026-12-09T04:29:06.753Z
+Stopped at: Completed 95.2-08-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
