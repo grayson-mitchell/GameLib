@@ -19,14 +19,20 @@
 //! invalidation that changes it is the recorded owner call. An error copy recorded with no i18n catalog
 //! is the lookup key; the Rust renders the inline default through an empty `Catalog`, and the replay
 //! compares the key (90.1-11's rule).
+//!
+//! One case is not replayed as recorded (95.3-02, owner decision 3a, `update_native/deltas.json`): the
+//! running refusal now names the game, so its rendered copy carries the case's seeded title.
 #![cfg(unix)]
 
 mod common;
 mod helper_port;
 
+use std::fs;
+use std::path::Path;
 use std::sync::Arc;
 
 use common::*;
+use gamelib_i18n::Catalog;
 use gamelib_steaminstall::helper::HELPER_TIMEOUT_MS;
 use gamelib_steaminstall::ports::LibOwner;
 use gamelib_steaminstall::update::UpdateSettings;
@@ -40,11 +46,23 @@ const HELPER: &str = "GameLib/steam-bridge/gamelib-steam-bridge-helper";
 /// The update world's Steam bottle (its `getSteamBottleSettings` answer).
 const STEAM_BOTTLE: &str = "GameLibSteam";
 
-/// The copies the TS rendered through i18next, with their inline defaults.
+/// The copies the TS rendered through i18next, with their inline defaults as the Rust renders them
+/// now: the running refusal names the game (95.3-02, owner decision 3a).
 const COPIES: [(&str, &str); 1] = [(
+    "gamelib:steam.update.refusedRunning",
+    "Quit {{title}} before updating it.",
+)];
+
+/// The inline defaults the first Rust port rendered, which is what a replay without the documented
+/// deltas holds the Rust to.
+const RECORDED_COPIES: [(&str, &str); 1] = [(
     "gamelib:steam.update.refusedRunning",
     "Close the game before updating it.",
 )];
+
+/// The cases this replay answers differently from the recording (95.3-02), each named in
+/// `update_native/deltas.json` with its reason.
+const DELTAS: [&str; 1] = ["update_native--running-refusal"];
 
 /// [`LibOwner`] over [`Scripted`], adding the cached update state from `seed.stores.steamUpdateOwner`.
 struct UpdateOwner {
@@ -79,13 +97,37 @@ fn settings_for(case: &Case, home: &FakeHome) -> UpdateSettings {
     }
 }
 
-/// A Rust error that is the rendered default of a recorded key is spelled as the key.
-fn rekey(recorded: &Value, got: &mut Value) -> Result<(), String> {
+/// The title the case's owner entry carries for `app_id` (its `seed.library`, an entry list or an
+/// object keyed by app id), else the app id: what the running refusal names.
+fn seeded_title(case: &Case, app_id: &str) -> String {
+    let library = &case.value["seed"]["library"];
+    let entry = match library {
+        Value::Array(entries) => entries
+            .iter()
+            .find(|e| e["app_name"].as_str() == Some(app_id)),
+        Value::Object(by_id) => by_id.get(app_id),
+        _ => None,
+    };
+    entry
+        .and_then(|e| e["title"].as_str())
+        .unwrap_or(app_id)
+        .to_string()
+}
+
+/// A Rust error that is the rendered default of a recorded key is spelled as the key. With the deltas
+/// applied the default is the current one with the case's seeded title; without, the first port's.
+fn rekey(recorded: &Value, got: &mut Value, title: &str, apply_deltas: bool) -> Result<(), String> {
     let (Some(want), Some(have)) = (recorded["error"].as_str(), got["error"].as_str()) else {
         return Ok(());
     };
-    if let Some((_, default)) = COPIES.iter().find(|(key, _)| *key == want) {
-        if have != *default {
+    let table = if apply_deltas {
+        &COPIES
+    } else {
+        &RECORDED_COPIES
+    };
+    if let Some((_, default)) = table.iter().find(|(key, _)| *key == want) {
+        let default = default.replace("{{title}}", title);
+        if have != default {
             return Err(format!(
                 "rust error {have:?} is not the rendered copy {default:?} of {want:?}"
             ));
@@ -96,6 +138,12 @@ fn rekey(recorded: &Value, got: &mut Value) -> Result<(), String> {
 }
 
 fn replay(case: &Case) -> Vec<String> {
+    replay_as(case, true)
+}
+
+/// [`replay`], with the documented deltas applied or not: not applied, a delta case must differ from
+/// its recording (a delta that does not differ is stale).
+fn replay_as(case: &Case, apply_deltas: bool) -> Vec<String> {
     let home = FakeHome::for_case(case);
     let scripted = Scripted::new(case, &home);
     let helper = HelperPort::new(scripted.clone(), &home, HELPER);
@@ -134,7 +182,8 @@ fn replay(case: &Case) -> Vec<String> {
             problems.extend(lines.into_iter().map(|l| format!("{at}: {l}")));
         }
         let want = &step.result()["result"];
-        if let Err(why) = rekey(want, &mut result) {
+        let title = seeded_title(case, &args.app_id);
+        if let Err(why) = rekey(want, &mut result, &title, apply_deltas) {
             problems.push(format!("{at}: {why}"));
         }
         if &result != want {
@@ -185,4 +234,121 @@ fn a_malformed_update_payload_does_not_decode() {
     ] {
         assert!(UpdateNativeArgs::decode(&bad).is_err(), "{bad}");
     }
+}
+
+/// `update_native/deltas.json` names exactly the case [`DELTAS`] replays differently, with a reason that
+/// names 95.3-02.
+#[test]
+fn the_documented_update_native_deltas_are_exactly_the_running_refusal() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(GOLDEN_ROOT)
+        .join("update_native")
+        .join("deltas.json");
+    let text = fs::read_to_string(&path).expect("update_native/deltas.json exists");
+    let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    let mut named: Vec<&str> = deltas.keys().map(String::as_str).collect();
+    named.sort_unstable();
+    assert_eq!(named, DELTAS.to_vec());
+    for (case, reason) in deltas {
+        assert!(
+            reason
+                .as_str()
+                .is_some_and(|r| r.len() > 80 && r.contains("95.3-02")),
+            "{case}: a delta carries its reason"
+        );
+    }
+}
+
+/// A deltas entry that names a case that does not differ fails: replayed against the first port's
+/// default, each delta case must produce a difference.
+#[test]
+fn every_documented_delta_case_differs_from_its_recording() {
+    let (cases, _) = load_family("update_native").expect("golden/update_native loads");
+    for id in DELTAS {
+        let case = cases
+            .iter()
+            .find(|c| c.id == id)
+            .unwrap_or_else(|| panic!("{id} is recorded"));
+        assert!(
+            !replay_as(case, false).is_empty(),
+            "{id}: its delta names a difference the Rust no longer shows"
+        );
+    }
+}
+
+/// [`UpdateOwner`] with the owner entry the running refusal reads replaced.
+struct EntryOwner {
+    inner: UpdateOwner,
+    entry: Option<Value>,
+}
+
+impl LibOwner for EntryOwner {
+    fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+        self.inner.op(op, args)
+    }
+    fn entry(&self, _app_id: &str) -> Option<Value> {
+        self.entry.clone()
+    }
+    fn update_state(&self, app_id: &str) -> Option<Value> {
+        self.inner.update_state(app_id)
+    }
+}
+
+/// The running refusal of `update_native--running-refusal`, rendered through the shipped en catalogue,
+/// with `entry` as the owner's library entry for the running game.
+fn refusal_through_en(entry: Option<Value>) -> String {
+    let (cases, _) = load_family("update_native").expect("golden/update_native loads");
+    let case = cases
+        .iter()
+        .find(|c| c.id == DELTAS[0])
+        .expect("the running-refusal case is recorded");
+    let home = FakeHome::for_case(case);
+    let scripted = Scripted::new(case, &home);
+    let helper = HelperPort::new(scripted.clone(), &home, HELPER);
+    let mut ctx = build_ctx(case, &scripted, &home);
+    ctx.owner = Arc::new(EntryOwner {
+        inner: UpdateOwner {
+            inner: scripted.clone(),
+        },
+        entry,
+    });
+    ctx.helper = helper.clone();
+    let locales = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../public/locales");
+    ctx.catalog = Arc::new(Catalog::load(&locales, "en"));
+    let settings = settings_for(case, &home);
+    let step = &case.steps()[0];
+    scripted.begin(step);
+    helper.begin(step);
+    let args = UpdateNativeArgs::decode(step.input()).expect("the input decodes");
+    let result = update_registered_game(&ctx, &settings, &args);
+    assert_eq!(result["status"], "error", "{result}");
+    result["error"]
+        .as_str()
+        .expect("a refusal carries its copy")
+        .to_string()
+}
+
+#[test]
+fn the_running_refusal_names_the_owner_entry_title() {
+    let copy = refusal_through_en(Some(json!({ "app_name": "730", "title": "Oracle Game" })));
+    assert_eq!(copy, "Quit Oracle Game before updating it.");
+}
+
+#[test]
+fn a_running_refusal_without_a_title_names_the_app_id() {
+    assert_eq!(refusal_through_en(None), "Quit 730 before updating it.");
+    assert_eq!(
+        refusal_through_en(Some(json!({ "app_name": "730" }))),
+        "Quit 730 before updating it."
+    );
+}
+
+/// The refusal is value text (T-95.3-04): `&`, `'` and `<` are placed as given, never HTML-escaped.
+#[test]
+fn a_title_with_markup_characters_is_rendered_as_given() {
+    let copy = refusal_through_en(Some(
+        json!({ "app_name": "730", "title": "Fish & O'Neil <3" }),
+    ));
+    assert_eq!(copy, "Quit Fish & O'Neil <3 before updating it.");
 }
