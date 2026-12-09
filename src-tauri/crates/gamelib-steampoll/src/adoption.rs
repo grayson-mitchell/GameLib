@@ -12,10 +12,11 @@
 //! | a `Loaded N apps from install folder` line for the record's folder with N above the count logged before the watch began (`content_log.txt`, 81-05, Open Question 3) | yes | yes | yes |
 //! | `libraryfolders.vdf` lists the app and was modified after the record (81-05, spike 088) | no | no | yes |
 //! | Steam's own install state for the app has bit 4 (the `--steam-appstate` helper, D-08) | yes | never | never |
-//! | the recorded `steam_osx` pid is no longer live, unless the helper says the state is not 4 | yes | never | never |
+//! | a different `steam_osx` is live (the recorded pid is gone and another Steam runs), unless the helper says the state is not 4 | yes | never | never |
 //!
-//! A pid change is not evidence off macOS: spikes 087 and 088 (r4) showed that a sign-out restarts
-//! Steam without adopting anything (Steam not running is no evidence there either).
+//! Steam not running is no evidence on any OS (G-90.4-2): a quit keeps the record, so Restart
+//! Steam now can start Steam. A pid change is evidence on macOS only: spikes 087 and 088 (r4)
+//! showed that a sign-out restarts Steam without adopting anything off macOS.
 //!
 //! Signed-in off macOS (D-03), reported only while Steam is running: Windows reads HKCU
 //! `ActiveProcess\ActiveUser` (0 = signed out), Linux the last `Logged On` / `Logged Off` state
@@ -456,8 +457,8 @@ impl AdoptionWatch {
 
     /// The evidence rules, in order: Steam's ACF rewrite on every platform; a content_log rescan
     /// that found more apps in the record's folder on every platform (`cursor` `None` skips it);
-    /// on macOS, the helper reporting install-state bit 4, then the recorded `steam_osx` pid no
-    /// longer being live (unless the helper definitely says the state is not 4, D-07). `cache`
+    /// on macOS, the helper reporting install-state bit 4, then a different live `steam_osx`
+    /// (the recorded pid gone while another Steam runs; unless the helper definitely says the state is not 4, D-07). `cache`
     /// holds the helper readings; a fresh cache makes the helper run now.
     async fn evaluate(
         &self,
@@ -485,10 +486,10 @@ impl AdoptionWatch {
                 return reading;
             }
         }
-        // The helper and the pid rule are macOS only. On Windows and Linux neither a Steam pid
-        // change nor Steam not running is evidence: a sign-out restarts Steam without adopting
-        // anything (spikes 087 and 088, r4). Those platforms get their own evidence and their
-        // signed-in reading, reported only while Steam is running.
+        // The helper and the pid rule are macOS only. Steam not running is no evidence on any OS
+        // (G-90.4-2). On Windows and Linux a Steam pid change is no evidence either: a sign-out
+        // restarts Steam without adopting anything (spikes 087 and 088, r4). Those platforms get
+        // their own evidence and their signed-in reading, reported only while Steam is running.
         let steam_running = reading.steam_running == Some(true);
         match self.inner.platform {
             Platform::Darwin => {}
@@ -540,8 +541,11 @@ impl AdoptionWatch {
             if let Some(live) = pids {
                 // D-07: the helper confirms or refutes a pid change. A definite state without
                 // bit 4 means Steam restarted but has not adopted yet; no answer keeps the rule.
+                // A definite empty list is a stopped Steam, which is no evidence (G-90.4-2): a
+                // quit keeps the record so Restart Steam now can start Steam. Only a different
+                // live Steam reads as adopted.
                 let refuted = cache.helper_state.is_some();
-                if !live.contains(&args.steam_pid) && !refuted {
+                if !live.is_empty() && !live.contains(&args.steam_pid) && !refuted {
                     reading.adopted = true;
                     reading.evidence = Some("pid".to_string());
                 }
