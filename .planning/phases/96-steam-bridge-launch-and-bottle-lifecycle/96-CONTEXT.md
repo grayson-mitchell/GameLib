@@ -69,6 +69,46 @@ Out of scope:
 
   Run the raw importer pass and the row census before each deletion plan.
 
+### Decided at plan time (2026-12-10, after 96-RESEARCH.md; operator answers)
+- **D-04 (bottled Steam: port):** The bottled-Steam path (`steam/bottle.ts`, `uninstallBottle.ts`,
+  `bottleInstallRoute.ts`, the `GameLibSteam` bottle) is ported to Rust, not retired. It stays the
+  narrow CEG-only fallback, and the route is not widened. It gets its own sub-phase, 96.3. Research
+  found live callers (the setup screen's "Fall back to bottled Steam", the `route.rs` Bottle arms,
+  `steamRouter`). It also corrected an earlier note: `bottle.ts` carries no `deletedBy: 96` row.
+  Retirement is revisited only once 97's DRM mode covers CEG.
+- **D-05 (split approved):** Following D-01, the phase is split into 96 / 96.1 / 96.2 / 96.3 / 96.4.
+  They run in strict sequence and share this CONTEXT.md:
+  - 96: the recorders and tracer, and the native helper (spawn, LISTEN/READY, the readiness
+    machine, the other-session guard, Play-here, the registry), with `isBridgeHosting` re-pointed
+    to Rust.
+  - 96.1: the bottle lifecycle (provision, reuse, stop, end-of-session kill, discard, settle,
+    reap) and the engine shims.
+  - 96.2: the launch session: the launch op, the session registry, the monitor, the Rust-owned
+    deadline effects, Stop and the quit drain.
+  - 96.3: bottled Steam (D-04).
+  - 96.4: the cutover, the final TS deletion, the retired sidecar registrations and channels, the
+    todo folds, and the one live gate.
+
+  The research estimate was 60–90 plans.
+- **D-06 (96/97 seam: inputs as data):** `fireBridgeWineLaunch` interleaves 96 and 97 logic, and
+  Rust never calls TS. So the Rust launch op takes what 97 prepares as plain input data: the final
+  settings, the command parts and the cfg fix lines. A thin TS residue tagged `deletedBy: 97` stays
+  until 97 ports it. Phase 96 never pulls in 97's DRM or overlay preparation.
+- **D-07 (game lifetime: stop with GameLib):** A running bridged game stops with GameLib, as it does
+  today. On exit, Rust stops the game, its helper and its wineserver within `ExitBudget::DEFAULT`.
+  The game is not `SpawnClass::Game`, and nothing changes for the player. The quit dialog still
+  asks first, through a Rust `isBridgeHosting` query. The todo
+  `2026-11-21-ts-launched-games-die-on-gamelib-sigkill-unix.md` is folded in as a disposition:
+  bridged games stop with GameLib by design.
+- **D-08 (live gate scope, research default):** "Every title previously bridge-verified" means the
+  set `pnpm bridge-census` reports as verified when the gate runs. Today that is Avernum 6 (206060)
+  and The Planet Crafter (1284190), and each is relaunched live with fresh evidence. A census
+  re-read alone proves nothing about the port. The gate also covers a Stop, a quit during a run,
+  two games at once, and the owed Phase 87 check 56b-1. It runs once, at the end of 96.4.
+- **Correction to D-02:** `bridge/bridgeRuntime.ts` is not helper code. It builds the DRM signer and
+  the overlay runner clones, so it belongs to 97 and is out of 96's helper port. `bridge/playHere.ts`
+  shares `otherSessionPlaying.ts`, so the Play-here kick is ported together with the guard.
+
 ### Carried forward (locked in earlier phases; not re-asked)
 - Bottle removal is the Rust shared removal core in `gamelib-engine` (95 D-02, 95.1 OD-1): a guard
   check, the wineserver stop, a capped `cxbottle --delete --force`, a guard re-check, then a guarded

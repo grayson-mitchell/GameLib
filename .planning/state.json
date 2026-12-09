@@ -669,6 +669,26 @@
       "status": "in_progress"
     },
     {
+      "number": "96.1",
+      "name": "Bridge bottle lifecycle in Rust",
+      "status": "pending"
+    },
+    {
+      "number": "96.2",
+      "name": "Bridge launch session in Rust",
+      "status": "pending"
+    },
+    {
+      "number": "96.3",
+      "name": "Bottled Steam fallback in Rust",
+      "status": "pending"
+    },
+    {
+      "number": "96.4",
+      "name": "Bridge launch cutover, TS deletion and live gate",
+      "status": "pending"
+    },
+    {
       "number": "97",
       "name": "Steam bridge DRM mode, overlay and known fixes",
       "status": "pending"
@@ -697,7 +717,7 @@
   "next": {
     "command": "/gsd-progress --next",
     "label": "Advance to the next step (plan phase 96)",
-    "reason": "Phase 96 — needs a plan"
+    "reason": "Phase 53 of 62 — needs a plan"
   },
-  "updated_at": "2026-12-09T19:25:37.207Z"
+  "updated_at": "2026-12-09T23:30:42.390Z"
 }

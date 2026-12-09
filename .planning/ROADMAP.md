@@ -210,7 +210,11 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 95.1: Shared-redistributable runner and per-game bridge bottle removal in Rust**
 - [x] **Phase 95.2: Bridge install runs in Rust** — complete 2026-12-09: 18 plans (16 in 8 waves, plus 2 UAT gap-closure plans); UAT 6/6, security threats_open 0
 - [x] **Phase 95.3: Bridge update, verify and uninstall in Rust, final deletion and live gate** — complete 2026-12-10: 24 plans (21 in 15 waves, plus 3 live-gate gap-closure plans); live gate passed (Avernum 6 + The Planet Crafter), STM-03 complete, security threats_open 0
-- [ ] **Phase 96: Steam bridge launch and bottle lifecycle** — not planned
+- [ ] **Phase 96: Steam bridge launch and bottle lifecycle** — planning (split 2026-12-10 into 96 / 96.1 / 96.2 / 96.3 / 96.4, `96-CONTEXT.md` D-01; the sub-phases share the CONTEXT, and 96.4 runs the live gate)
+- [ ] **Phase 96.1: Bridge bottle lifecycle in Rust**
+- [ ] **Phase 96.2: Bridge launch session in Rust**
+- [ ] **Phase 96.3: Bottled Steam fallback in Rust**
+- [ ] **Phase 96.4: Bridge launch cutover, TS deletion and live gate**
 - [ ] **Phase 97: Steam bridge DRM mode, overlay and known fixes** — not planned
 - [ ] **Phase 98: Shell cutover** — not planned
 - [ ] **Phase 99: Sidecar deletion** — not planned
@@ -2010,25 +2014,85 @@ Plans:
 
 ### Phase 96: Steam bridge launch and bottle lifecycle
 
-**Goal**: Launching a bridged game and managing its bottle run in Rust.
+**Goal**: The bridge's native helper runs in Rust, and the launch and bottle flows have goldens recorded from the real TS (first of five sub-phases; launching a bridged game and managing its bottle run in Rust by the end of 96.4).
 **Requirements**: STM-04
 **Depends on**: Phase 95.3
 **Research flag**: Needs deeper research
+**Split (D-01, approved 2026-12-10)**: Split at plan time into 96 / 96.1 / 96.2 / 96.3 / 96.4, which run in strict sequence and share `96-CONTEXT.md`; the one live gate sits at the end of 96.4. Rows whose callers outlive a sub-phase carry the sub-phase that deletes them as `deletedBy`.
 **Success Criteria** (what must be TRUE):
-  1. A bridged game launches, runs and stops cleanly, and its bottle is created, reused and removed without touching a sibling
-  2. Every title previously bridge-verified (HELLO plus clean game Steam-init log) is still verified after the port
-  3. The bridge launch and bottle TypeScript and their sidecar registrations are deleted in this phase
+  1. The per-appId native bridge helper (spawn, LISTEN/READY readiness, the other-session-playing guard and Play-here, the one-helper-per-appId registry) runs in Rust as a `gamelib-proc` Helper spawn holding a shutdown Registrant, with LISTEN/READY byte-exact with `bridge_helper.c`
+  2. Each helper line is relayed as `bridge helper [<appId>]: <line>`, so `pnpm bridge-census` still attributes and verifies titles
+  3. The quit dialog's `isBridgeHosting` answer comes from Rust
+  4. The helper TypeScript is deleted or reduced to thin `rustInvoke` shims tagged with a later sub-phase
 
 **Plans:** 0 plans
 
 Plans:
 - [ ] TBD (run /gsd-plan-phase 96 to break down)
 
+### Phase 96.1: Bridge bottle lifecycle in Rust (INSERTED)
+
+**Goal**: Provisioning, reuse, stop, end-of-session kill, discard, settle and reap of per-game bridge bottles run in Rust.
+**Requirements**: STM-04
+**Depends on**: Phase 96
+**Success Criteria** (what must be TRUE):
+  1. A per-game `GameLibSteamBridge-<appid>` bottle is created, reused, stopped and removed in Rust without touching a sibling bottle, matching the TS goldens
+  2. Stop and the sweep reuse the shared removal core in `gamelib-engine` (95 D-02, 95.1 OD-1)
+  3. The `enginewine/` bottle, decision and state shims that exist only for the bridge are deleted or reduced to shims tagged with a later sub-phase
+
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 96.1 to break down)
+
+### Phase 96.2: Bridge launch session in Rust (INSERTED)
+
+**Goal**: The bridged launch, its session monitor, the 180 s deadline and its effects, Stop and the quit drain run in Rust.
+**Requirements**: STM-04
+**Depends on**: Phase 96.1
+**Success Criteria** (what must be TRUE):
+  1. A bridged game launches in its bottle, runs and stops cleanly through a Rust launch op that takes the 97-prepared inputs as data (D-06)
+  2. The fired bridge deadline's effects (stop the bottle, the helper and the monitor, then the dialog) are Rust's; the TS `bridgeDeadlines` callback map and the `engineDeadlineFired` bridge path are gone
+  3. Two bridged games run at once with no lock (D-51-01, D-51-03), and quitting GameLib stops a running bridged game, its helper and its wineserver inside `ExitBudget::DEFAULT` (D-07)
+
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 96.2 to break down)
+
+### Phase 96.3: Bottled Steam fallback in Rust (INSERTED)
+
+**Goal**: The bottled-Steam fallback (the shared `GameLibSteam` bottle) runs in Rust as the narrow CEG-only fallback (D-04).
+**Requirements**: STM-04
+**Depends on**: Phase 96.2
+**Success Criteria** (what must be TRUE):
+  1. The bottled-Steam setup, install route, launch and uninstall run in Rust and match the TS goldens, with no widening of the route
+  2. The bottled-Steam TypeScript scheduled for 96 is deleted or reduced to shims tagged with its last caller's phase
+
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 96.3 to break down)
+
+### Phase 96.4: Bridge launch cutover, TS deletion and live gate (INSERTED)
+
+**Goal**: The remaining bridge launch and bottle TypeScript and its sidecar registrations are deleted, and the verified titles pass live.
+**Requirements**: STM-04
+**Depends on**: Phase 96.3
+**Success Criteria** (what must be TRUE):
+  1. Every title the census reports as bridge-verified at gate time (HELLO plus clean game Steam-init log) is relaunched live and is still verified, plus a Stop, a quit during a run and two concurrent games (live gate, D-08)
+  2. The bridge launch and bottle TypeScript and their sidecar registrations and channels are deleted, and the port-complete gates' DELETED and FORBIDDEN lists are final; only the thin 97/98-tagged shims remain
+
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 96.4 to break down)
+
 ### Phase 97: Steam bridge DRM mode, overlay and known fixes
 
 **Goal**: DRM mode, the in-game overlay and per-game fixes for bridged games run in Rust.
 **Requirements**: STM-05
-**Depends on**: Phase 96
+**Depends on**: Phase 96.4
 **Research flag**: Needs deeper research (DRM boundary rules apply)
 **Success Criteria** (what must be TRUE):
   1. Grim Dawn, Raft and Ranch Simulator launch and stay bridge-verified

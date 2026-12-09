@@ -6,16 +6,16 @@ current_phase: 96
 current_phase_name: Steam bridge launch and bottle lifecycle
 status: planning
 stopped_at: Phase 96 context gathered
-last_updated: "2026-12-09T21:01:30.830Z"
+last_updated: "2026-12-09T23:30:33.999Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 95.3 complete, transitioned to Phase 96
-state_head: 85146cda2726d4bcafd70eeabd7b805dd103f930
+state_head: 4b583c79f78d19678fd2db2ee8175e00ee697345
 progress:
-  total_phases: 33
+  total_phases: 34
   completed_phases: 25
   total_plans: 573
   completed_plans: 566
-  percent: 76
+  percent: 74
 ---
 
 # Project State
@@ -80,7 +80,7 @@ Phase: 96 — Steam bridge launch and bottle lifecycle
 Plan: Not started
 Status: Ready to plan
 Last activity: 2026-12-10 — Phase 95.3 complete, transitioned to Phase 96
-Progress: [███████████████████░] 334/344 plans ([████████░░] 76%)
+Progress: [███████████████████░] 334/344 plans ([███████░░░] 74%)
 
 ## Native-Install Arc Phase Map (21–25)
 
