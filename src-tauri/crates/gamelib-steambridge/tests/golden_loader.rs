@@ -9,10 +9,12 @@ use std::fs;
 use std::path::Path;
 
 use common::{
-    build_ctx, load_family, load_family_in, validate_case, Case, FakeHome, Scripted, Step, BASE_MS,
-    HOME_TOKEN,
+    build_ctx, build_install_ctx, load_family, load_family_in, validate_case, Case, FakeHome,
+    Scripted, Step, BASE_MS, HOME_TOKEN,
 };
+use gamelib_steambridge::place::PlaceArgs;
 use gamelib_steambridge::ports::BridgeStore;
+use gamelib_steambridge::redist::RedistInstallArgs;
 use gamelib_steaminstall::ports::InstallCm;
 use serde_json::{json, Value};
 
@@ -459,6 +461,146 @@ fn the_recorded_families_load_with_their_manifests() {
         }
         common::report(family, cases.len(), manifest.floor);
     }
+}
+
+/// 95.2-05: every install port answers through the one recorded queue (order and arguments asserted), the
+/// known-fix report is compared without its `enabled` flag, and the toast is compared with the step's `notifies`.
+#[test]
+fn the_install_ports_answer_from_the_recording_and_the_toast_is_compared() {
+    let mut step = one_step(json!([
+        { "channel": "steambridge_resolve_launch_exe",
+          "args": [{ "appId": "1000000", "offline": false }], "reply": { "exe": "<HOME>/g/Game.exe" } },
+        { "channel": "steambridge_place_shim",
+          "args": [{ "appId": "1000000", "gameExePath": "<HOME>/g/Game.exe", "bottleName": "B" }],
+          "reply": { "status": "placed" } },
+        { "channel": "steambridge_redist_install",
+          "args": [{ "appId": "1000000", "bottleSettings": { "wineCrossoverBottle": "B" }, "allowLogon": true }],
+          "reply": { "status": "settled", "installed": [], "failed": [] } },
+        { "channel": "steaminstall_install",
+          "args": [{ "appId": "1000000", "os": "windows" }], "reply": { "result": { "status": "done" } } },
+        { "channel": "steamlib_bridge_installed",
+          "args": [{ "appId": "1000000", "installPath": "<HOME>/g" }], "reply": { "rev": 1, "entry": null } },
+        { "channel": "steamlib_bridge_failed",
+          "args": [{ "appId": "1000000", "op": "clear" }], "reply": { "rev": 1 } },
+        { "channel": "steampoll_bridge_finalized",
+          "args": [{ "appId": "1000000", "finalized": true }], "reply": null },
+        { "channel": "knownfix_report_detected",
+          "args": [{ "appId": "1000000", "key": "drm", "op": "add", "detector": "ceg", "enabled": false }],
+          "reply": null },
+    ]));
+    step[0]["notifies"] = json!([{ "title": "Synthetic Game", "body": "Installation Finished" }]);
+    let case = case_of(case_value("install-ports", step));
+    let home = FakeHome::for_case(&case);
+    let scripted = Scripted::new(&case, &home);
+    let ctx = build_install_ctx(&scripted, &home);
+    assert_eq!(ctx.platform, "darwin");
+    assert_eq!(ctx.user_home, home.path());
+    let place: PlaceArgs = serde_json::from_value(json!({
+        "appId": "1000000", "gameExePath": format!("{}/g/Game.exe", home.text()), "bottleName": "B"
+    }))
+    .expect("place args");
+    let redist: RedistInstallArgs = serde_json::from_value(json!({
+        "appId": "1000000", "bottleSettings": { "wineCrossoverBottle": "B" }, "allowLogon": true
+    }))
+    .expect("redist args");
+    let installed = home.path().join("g");
+    let depot_args = json!({ "appId": "1000000", "os": "windows" });
+    let finalized = json!({ "appId": "1000000", "finalized": true });
+    scripted.begin(&first_step(&case));
+
+    let exe = ctx.steps.resolve_launch_exe("1000000").expect("the exe");
+    assert_eq!(home.normalise(&json!(exe)), json!("<HOME>/g/Game.exe"));
+    assert_eq!(ctx.steps.place_shim(&place)["status"], json!("placed"));
+    assert_eq!(
+        ctx.steps.redist(&redist).expect("answered")["status"],
+        json!("settled")
+    );
+    assert_eq!(
+        ctx.depot.install(depot_args.clone()).expect("answered"),
+        json!({ "result": { "status": "done" } })
+    );
+    ctx.library
+        .bridge_installed("1000000", &installed.to_string_lossy())
+        .expect("recorded");
+    ctx.library
+        .bridge_failed("1000000", false)
+        .expect("recorded");
+    ctx.poll
+        .op("steampoll_bridge_finalized", finalized.clone())
+        .expect("recorded");
+    // The report is compared on the four members; the recorded `enabled` is the TypeScript's own check.
+    ctx.fixes.report_ceg("1000000");
+    ctx.notifier.notify(
+        "Synthetic Game",
+        "notify.install.finished",
+        "Installation Finished",
+    );
+    assert_eq!(
+        scripted.notifies(),
+        vec![json!({ "title": "Synthetic Game", "body": "Installation Finished" })]
+    );
+    scripted.finish().expect("every recorded call, in order");
+
+    // A toast the recording does not hold fails the step, naming `notifies`.
+    scripted.begin(&first_step(&case));
+    ctx.notifier
+        .notify("Other", "notify.install.finished", "Installation Finished");
+    let problems = scripted.finish().expect_err("a different toast fails");
+    assert!(
+        problems.iter().any(|p| p.starts_with("notifies:")),
+        "{problems:?}"
+    );
+
+    // A report for another app is a mismatch naming the channel.
+    scripted.begin(&first_step(&case));
+    let _ = ctx.steps.resolve_launch_exe("1000000");
+    let _ = ctx.steps.place_shim(&place);
+    let _ = ctx.steps.redist(&redist);
+    let _ = ctx.depot.install(depot_args);
+    let _ = ctx
+        .library
+        .bridge_installed("1000000", &installed.to_string_lossy());
+    let _ = ctx.library.bridge_failed("1000000", false);
+    let _ = ctx.poll.op("steampoll_bridge_finalized", finalized);
+    ctx.fixes.report_ceg("2000000");
+    let problems = scripted.finish().expect_err("another app fails");
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.starts_with("knownfix_report_detected:")),
+        "{problems:?}"
+    );
+}
+
+/// 95.2-05: a `Scripted` over the fresh-install golden builds an `InstallCtx`, answers the title from the case's
+/// own toast, and a channel the recording does not hold next fails by name.
+#[test]
+fn a_scripted_over_the_fresh_install_golden_builds_an_install_context() {
+    let (cases, _) = load_family("install_flow").expect("the family loads");
+    let case = cases
+        .iter()
+        .find(|c| c.id.contains("fresh-install"))
+        .expect("the fresh-install case");
+    let home = FakeHome::for_case(case);
+    let scripted = Scripted::new(case, &home);
+    let ctx = build_install_ctx(&scripted, &home);
+    assert_eq!(
+        ctx.library.title("1000000").as_deref(),
+        Some("Synthetic Game")
+    );
+    let step = case.steps().into_iter().next().expect("a step");
+    scripted.begin(&step);
+    assert_eq!(
+        ctx.poll.op("steampoll_not_recorded", json!({})),
+        Err("scripted:steampoll_not_recorded:mismatch".to_string())
+    );
+    let problems = scripted.finish().expect_err("an unrecorded call fails");
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.starts_with("steampoll_not_recorded:")),
+        "{problems:?}"
+    );
 }
 
 #[test]

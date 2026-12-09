@@ -45,12 +45,17 @@ use std::time::Duration;
 pub mod tree;
 
 use gamelib_core::clock::Clock;
+use gamelib_steambridge::install::ports::{
+    DepotInstall, FixReporter, InstallLibrary, InstallPollOps, InstallSteps, Notifier,
+};
+use gamelib_steambridge::install::InstallCtx;
+use gamelib_steambridge::place::PlaceArgs;
 use gamelib_steambridge::ports::{
     BridgeCtx, BridgeEngine, BridgePaths, BridgeStore, PeScans, RedistDownload, RedistOptIn,
     WineOutcome, WineRunner,
 };
 use gamelib_steambridge::redist::run::REDIST_PROCESS_TIMEOUT;
-use gamelib_steambridge::redist::RedistCtx;
+use gamelib_steambridge::redist::{RedistCtx, RedistInstallArgs};
 use gamelib_steaminstall::plan::CancelToken;
 use gamelib_steaminstall::ports::{Acquired, Frontend, InstallCm};
 use serde_json::{json, Map, Value};
@@ -528,6 +533,9 @@ struct StepState {
     problems: Vec<String>,
     /// The step's recorded `spawns` not yet taken, `<HOME>` expanded (only when [`Scripted::expect_spawns`]).
     spawns: VecDeque<Value>,
+    /// The toasts the step recorded (`[{ title, body }]`), and the ones the Rust sent (95.2-05).
+    want_notifies: Vec<Value>,
+    notifies: Vec<Value>,
 }
 
 /// Every port the bridge crate fills against, answered from a recording. One queue of the current step's
@@ -551,6 +559,11 @@ pub struct Scripted {
     abort: Mutex<Option<(String, String)>>,
     /// A gate the next download waits on after taking its recorded reply (see [`Scripted::hold_download`]).
     download_gate: Mutex<Option<mpsc::Receiver<()>>>,
+    /// The seed's Steam library, for [`InstallLibrary::title`] (95.2-05).
+    library: Option<Value>,
+    /// The title the case's own recorded toast carried: the oracle knew the title from its game info, which
+    /// the seed does not hold, so the toast is the one place a recording names it.
+    toast_title: Option<String>,
 }
 
 impl Scripted {
@@ -577,6 +590,12 @@ impl Scripted {
             cancel_on_opt_in: AtomicBool::new(false),
             abort: Mutex::new(None),
             download_gate: Mutex::new(None),
+            library: case.seed_library().map(|v| home.expand(v)),
+            toast_title: case
+                .steps()
+                .iter()
+                .flat_map(Step::notifies)
+                .find_map(|n| n["title"].as_str().map(str::to_string)),
         })
     }
 
@@ -611,9 +630,11 @@ impl Scripted {
         st.want_emits = step.emits();
         st.want_bus = step.bus();
         st.want_opens = step.opens();
+        st.want_notifies = step.notifies();
         st.emits.clear();
         st.bus.clear();
         st.opens.clear();
+        st.notifies.clear();
         st.now_ms = BASE_MS + step.at_ms();
     }
 
@@ -743,6 +764,7 @@ impl Scripted {
             ("emits", &st.want_emits, &st.emits),
             ("bus", &st.want_bus, &st.bus),
             ("opens", &st.want_opens, &st.opens),
+            ("notifies", &st.want_notifies, &st.notifies),
         ];
         for (name, want, got) in observed {
             let got = self.normalise(&Value::Array(got.clone()));
@@ -754,11 +776,17 @@ impl Scripted {
         st.emits.clear();
         st.bus.clear();
         st.opens.clear();
+        st.notifies.clear();
         if out.is_empty() {
             Ok(())
         } else {
             Err(out)
         }
+    }
+
+    /// The toasts the Rust sent in the current step, `{ title, body }` each, in order (95.2-05).
+    pub fn notifies(&self) -> Vec<Value> {
+        locked(&self.state).notifies.clone()
     }
 
     /// The profile this script expands `<HOME>` to.
@@ -1167,5 +1195,174 @@ pub fn build_redist_ctx(scripted: &Arc<Scripted>, home: &FakeHome) -> RedistCtx 
         user_home: home.path().to_path_buf(),
         platform: "darwin",
         shutdown: gamelib_core::shutdown::Shutdown::new(),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The install op's ports (95.2-05)
+// ---------------------------------------------------------------------------------------------
+
+/// `args` as the JSON object the TypeScript sent `steambridge_place_shim`: a member the caller left absent is
+/// absent, as `JSON.stringify` drops an `undefined` one.
+fn place_args_json(args: &PlaceArgs) -> Value {
+    let mut out = Map::new();
+    out.insert("appId".to_string(), json!(args.app_id));
+    out.insert("gameExePath".to_string(), json!(args.game_exe_path));
+    if let Some(bottle) = &args.bottle_name {
+        out.insert("bottleName".to_string(), json!(bottle));
+    }
+    if let Some(versions) = &args.persisted_interface_versions {
+        out.insert("persistedInterfaceVersions".to_string(), json!(versions));
+    }
+    if let Some(prints) = &args.persisted_original_fingerprints {
+        let prints: Map<String, Value> = prints
+            .iter()
+            .map(|(path, f)| (path.clone(), json!({ "size": f.size, "sha1": f.sha1 })))
+            .collect();
+        out.insert(
+            "persistedOriginalFingerprints".to_string(),
+            Value::Object(prints),
+        );
+    }
+    if let Some(root) = &args.game_install_root {
+        out.insert("gameInstallRoot".to_string(), json!(root));
+    }
+    Value::Object(out)
+}
+
+/// `args` as the JSON object the TypeScript sent `steambridge_redist_install`.
+fn redist_args_json(args: &RedistInstallArgs) -> Value {
+    let mut out = Map::new();
+    out.insert("appId".to_string(), json!(args.app_id));
+    out.insert("bottleSettings".to_string(), args.bottle_settings.clone());
+    if let Some(allow) = args.allow_logon {
+        out.insert("allowLogon".to_string(), json!(allow));
+    }
+    if let Some(dir) = &args.wineserver_bin_dir {
+        out.insert("wineserverBinDir".to_string(), json!(dir));
+    }
+    Value::Object(out)
+}
+
+impl DepotInstall for Scripted {
+    /// `steaminstall_install`, answered from the recording.
+    fn install(&self, args: Value) -> Result<Value, String> {
+        self.take("steaminstall_install", vec![args])
+    }
+}
+
+impl InstallPollOps for Scripted {
+    /// A steampoll op by the name it is given (`steampoll_bridge_finalized`, `steampoll_install_stop`).
+    fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+        self.take(op, vec![args])
+    }
+}
+
+impl InstallLibrary for Scripted {
+    fn bridge_installed(&self, app_id: &str, install_path: &str) -> Result<(), String> {
+        self.take(
+            "steamlib_bridge_installed",
+            vec![json!({ "appId": app_id, "installPath": install_path })],
+        )
+        .map(|_| ())
+    }
+
+    fn bridge_failed(&self, app_id: &str, mark: bool) -> Result<(), String> {
+        self.take(
+            "steamlib_bridge_failed",
+            vec![json!({ "appId": app_id, "op": if mark { "mark" } else { "clear" } })],
+        )
+        .map(|_| ())
+    }
+
+    /// The seed library's entry for the app (an array of entries, or an object keyed by app id); when the seed
+    /// holds none, the title the case's own recorded toast carried (the oracle knew it from its game info).
+    fn title(&self, app_id: &str) -> Option<String> {
+        let from_seed = self.library.as_ref().and_then(|library| {
+            let entry = match library {
+                Value::Array(entries) => entries.iter().find(|e| {
+                    e["app_name"].as_str() == Some(app_id) || e["appId"].as_str() == Some(app_id)
+                }),
+                Value::Object(map) => map.get(app_id),
+                _ => None,
+            }?;
+            entry["title"].as_str().map(str::to_string)
+        });
+        from_seed.or_else(|| self.toast_title.clone())
+    }
+}
+
+impl InstallSteps for Scripted {
+    /// `steambridge_resolve_launch_exe` with `offline: false`, answering the recorded `exe`.
+    fn resolve_launch_exe(&self, app_id: &str) -> Option<String> {
+        let reply = self
+            .take(
+                "steambridge_resolve_launch_exe",
+                vec![json!({ "appId": app_id, "offline": false })],
+            )
+            .ok()?;
+        reply["exe"].as_str().map(str::to_string)
+    }
+
+    /// `steambridge_place_shim`; a recorded `reject` answers the typed `error` result a refusing op would.
+    fn place_shim(&self, args: &PlaceArgs) -> Value {
+        self.take("steambridge_place_shim", vec![place_args_json(args)])
+            .unwrap_or_else(|e| json!({ "status": "error", "error": e }))
+    }
+
+    /// `steambridge_redist_install`.
+    fn redist(&self, args: &RedistInstallArgs) -> Result<Value, String> {
+        self.take("steambridge_redist_install", vec![redist_args_json(args)])
+    }
+}
+
+impl FixReporter for Scripted {
+    /// The known-fix report the TypeScript sent (`knownfix_report_detected`), compared on `appId`, `key`, `op`
+    /// and `detector` only: its `enabled` flag was the TypeScript's own setting check, which is the shell's now
+    /// (95.2-07 notes it as a delta). The recorded flag is echoed so the comparison ignores it.
+    fn report_ceg(&self, app_id: &str) {
+        let enabled = locked(&self.state)
+            .rust
+            .front()
+            .filter(|e| e["channel"] == "knownfix_report_detected")
+            .and_then(|e| e["args"][0]["enabled"].as_bool())
+            .unwrap_or(false);
+        let _ = self.take(
+            "knownfix_report_detected",
+            vec![json!({
+                "appId": app_id,
+                "key": "drm",
+                "op": "add",
+                "detector": "ceg",
+                "enabled": enabled,
+            })],
+        );
+    }
+}
+
+impl Notifier for Scripted {
+    /// The toast, recorded as the oracle recorded it: the title and the body's English default.
+    fn notify(&self, title: &str, _body_key: &'static str, body_default: &'static str) {
+        locked(&self.state)
+            .notifies
+            .push(json!({ "title": title, "body": body_default }));
+    }
+}
+
+/// An [`InstallCtx`] over `scripted` for `home` (macOS, the platform the recordings were made on): every port
+/// answered from the recording, the engine's removal and the frontend included, and the global shutdown.
+pub fn build_install_ctx(scripted: &Arc<Scripted>, home: &FakeHome) -> InstallCtx {
+    InstallCtx {
+        depot: scripted.clone(),
+        poll: scripted.clone(),
+        library: scripted.clone(),
+        steps: scripted.clone(),
+        engine: scripted.clone(),
+        fixes: scripted.clone(),
+        notifier: scripted.clone(),
+        frontend: scripted.clone(),
+        user_home: home.path().to_path_buf(),
+        platform: "darwin",
+        shutdown: gamelib_core::shutdown::global().clone(),
     }
 }
