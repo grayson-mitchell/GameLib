@@ -11,8 +11,8 @@
  * file and the rule, never the value.
  *
  * It imports no bridge module, so it outlives every TypeScript deletion in Phase 95. An absent root
- * walks zero files and passes, so this lands before the first family; there is no file floor yet, and
- * the golden plans that commit a family raise one then.
+ * walks zero files in `scanTree` (the planted test pins that); each scan root carries a file floor
+ * (`GOLDEN_FILE_FLOOR`, `INSTALL_ROOT_FILE_FLOOR`), so an emptied or moved root fails.
  */
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs'
 import { dirname, join, relative } from 'path'
@@ -117,9 +117,13 @@ function scanTree(root: string): { files: number; offenders: string[] } {
 /**
  * The scan must read at least this many committed golden files, so an emptied or moved root cannot pass
  * it vacuously. Every plan that commits a family raises it by that family's file count (cases plus its
- * MANIFEST.json): 95-05 commits `walk` (36 cases), `originals` (36) and `coverage` (25); 95-06 commits `place` (83), `verdict` (27) and `launch_exe` (59).
+ * MANIFEST.json): 95-05 commits `walk` (36 cases), `originals` (36) and `coverage` (25); 95-06 commits
+ * `place` (83), `verdict` (27) and `launch_exe` (59); 95.1-01 commits `redist_pure` (12 files) and
+ * `redist_run` (74); 95.1-05 commits `bottle_remove` (27); 95.2-01 commits `install_flow` (25). Those four,
+ * plus one added case each in `originals`, `verdict` and `launch_exe`, were committed without a raise,
+ * and quick 261209-u8v brought the floor back to the measured 413 on 2026-12-09.
  */
-const GOLDEN_FILE_FLOOR = 272
+const GOLDEN_FILE_FLOOR = 413
 
 /**
  * The dir holding the `install_root` vectors, which `steamBridgeInstallRoot.oracle.test.ts` records on a
