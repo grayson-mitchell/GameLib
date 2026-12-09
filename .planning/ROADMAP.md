@@ -1896,7 +1896,7 @@ Plans:
   2. Install answers `{ result, drmPrefetch }` and `steambridge_install_finish` sends exactly one `done` and one toast around the TS DRM tail (D-03)
   3. `gameInstallBridge.ts` and its install schedule rows are deleted; bottle provisioning stays TS with `deletedBy: 96` (per D-95.2-A the three sign-in lease rows move with provisioning to `deletedBy: 96` rather than being deleted)
 
-**Plans:** 4/16 plans executed in 8 waves (planning decisions 2026-12-09: D-95.2-A keeps the sign-in lease in the TS driver, so its three lease rows re-date to 96; D-95.2-D runs the depot download inside the Rust op)
+**Plans:** 5/16 plans executed in 8 waves (planning decisions 2026-12-09: D-95.2-A keeps the sign-in lease in the TS driver, so its three lease rows re-date to 96; D-95.2-D runs the depot download inside the Rust op)
 
 Plans:
 **Wave 1**
@@ -1906,7 +1906,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [x] 95.2-04-PLAN.md — TS recorder: every remaining branch of the install (depot exits, dead ends, CEG, redist, mode, prefetch) and `INSTALL_FLOW_FLOOR`
-- [ ] 95.2-05-PLAN.md — The install ports, `InstallCtx` and its slot, the shell's production fills and boot install, the harness's scripted fills
+- [x] 95.2-05-PLAN.md — The install ports, `InstallCtx` and its slot, the shell's production fills and boot install, the harness's scripted fills
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 95.2-06-PLAN.md — `steambridge_install` and `steambridge_install_finish` on the wire: strict args, per-game rule, platform gate, `track_op`, single flight, the depot leg, the owed-finish table, pins
