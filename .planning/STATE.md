@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.2"
 current_phase_name: Bridge install runs in Rust
 status: executing
-stopped_at: Completed 95.2-08-PLAN.md
-last_updated: "2026-12-09T04:29:20.216Z"
+stopped_at: Completed 95.2-13-PLAN.md
+last_updated: "2026-12-09T04:33:45.250Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.2 execution started
-state_head: 8886210825e2383d23c155748046a198367ab2a8
+state_head: bfd1426d1578d3cef63c9d3235efa5ac0ed27280
 progress:
   total_phases: 33
   completed_phases: 24
   total_plans: 547
-  completed_plans: 534
+  completed_plans: 535
   percent: 73
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 95.2 (Bridge install runs in Rust) — EXECUTING
-Plan: 11 of 16
+Plan: 12 of 16
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 95.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
@@ -787,6 +787,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.2 P07 | 40min | 2 tasks | 5 files |
 | Phase 95.2 P11 | 15min | 2 tasks | 4 files |
 | Phase 95.2 P08 | 40min | 2 tasks | 5 files |
+| Phase 95.2 P13 | 25min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -1889,6 +1890,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.2]: 95.2-11: parseBridgeInstallReply refuses a DRM prefetch beside any result that is not done, and treats a result equal to parseInstallReply's fallback as unreadable
 - [Phase 95.2]: 95.2-08: drm_prefetch is stripped from the install_flow replay through the closed TS_TAIL_CHANNELS list and the answer's drmPrefetch is held to the recorded call; only a steamclient-layer title answers a prefetch (Pitfall 10)
 - [Phase 95.2]: 95.2-08: install_op_with catches a flow panic and answers steambridge_install:panic after FinishGuard sent the one done (no toast, nothing owed)
+- [Phase 95.2]: 95.2-13: runBridgeDrmPrefetch's launch-schedule row uses shape relocated (from gameLaunch.ts), usedBy empty, wiredIn 95.2-15, deletedBy 97; the gate has no new-export shape
 
 ### Pending Todos
 
@@ -2341,8 +2343,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T04:29:06.753Z
-Stopped at: Completed 95.2-08-PLAN.md
+Last session: 2026-12-09T04:33:32.299Z
+Stopped at: Completed 95.2-13-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
