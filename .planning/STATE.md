@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.2"
 current_phase_name: Bridge install runs in Rust
 status: executing
-stopped_at: Completed 95.2-10-PLAN.md
-last_updated: "2026-12-09T04:59:33.755Z"
+stopped_at: Completed 95.2-14-PLAN.md
+last_updated: "2026-12-09T05:06:08.810Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.2 execution started
-state_head: a3b2f6e22b508d2a3c692c01af72872212e27110
+state_head: 818288380709767741d09b79e22e7222b7623f14
 progress:
   total_phases: 33
   completed_phases: 24
   total_plans: 547
-  completed_plans: 537
+  completed_plans: 538
   percent: 73
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 95.2 (Bridge install runs in Rust) — EXECUTING
-Plan: 14 of 16
+Plan: 15 of 16
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 95.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
@@ -790,6 +790,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.2 P13 | 25min | 2 tasks | 5 files |
 | Phase 95.2 P09 | 40min | 3 tasks | 4 files |
 | Phase 95.2 P10 | 40min | 2 tasks | 6 files |
+| Phase 95.2 P14 | 25min | 2 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -1895,6 +1896,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.2]: 95.2-13: runBridgeDrmPrefetch's launch-schedule row uses shape relocated (from gameLaunch.ts), usedBy empty, wiredIn 95.2-15, deletedBy 97; the gate has no new-export shape
 - [Phase 95.2]: 95.2-09: the install layout is held through the real install op over eight place cases (both verified-reinstalls); a bare marker as an op error's first word is the designed fixed-word log channel, so the hygiene test plants a path-first error
 - [Phase 95.2]: 95.2-10: an owed install finish is settled by a watch on the shutdown token (marker, one done, no toast), by sidecar EOF (settle_all_owed) and by supersede on a newer install of the app
+- [Phase 95.2]: 95.2-14: the driver is scanned by the auth policy via an explicit INSTALL_DRIVER (name no longer matches game*.ts); lease rows re-dated to 96 (D-95.2-A); installSharedRedistsWithLogon rowed for 96
 
 ### Pending Todos
 
@@ -2347,8 +2349,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T04:59:19.777Z
-Stopped at: Completed 95.2-10-PLAN.md
+Last session: 2026-12-09T05:05:55.529Z
+Stopped at: Completed 95.2-14-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
