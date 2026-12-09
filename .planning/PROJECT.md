@@ -289,4 +289,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-09 after Phase 91.1 (Epic sign-in, launch hooks and native channels): 26/26 plans incl. gap closure 91.1-25/26 (WR-02, WR-04), verified passed 7/7; STO-01 stays Pending until 91.2's live gate*
+*Last updated: 2026-12-10 after Phase 90.4 (Steam redundant-work and consistency tidy-up): 14/14 plans incl. gap closure 90.4-09..14 (WR-01, WR-02, G-90.4-2), verified passed 21/21; no requirement changes (tidy-up phase, no mapped IDs)*
