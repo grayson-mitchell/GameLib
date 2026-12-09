@@ -197,11 +197,13 @@ pub(crate) fn build_ctx(
     }
 }
 
-/// The whole boot init and Mac arch sweep must end inside this (shutdown contract rule 4: boot work is bounded). Both
-/// halves read files; the sweep spawns `lipo` and `file` one at a time. Sixty seconds covers a library of twenty
-/// titles probed at their usual few milliseconds with room to spare, and a slower disk or a hung tool loses only the
-/// sweep, which starts over next boot (a title without a recorded verdict is probed again).
-const BOOT_INIT_TIMEOUT: Duration = Duration::from_secs(60);
+/// The whole boot init and Mac arch sweep must end inside this (shutdown contract rule 4: boot work is bounded). It is the
+/// crate's one bound, [`legendary_library::LIBRARY_INIT_TIMEOUT`], shared with the sidecar-reachable
+/// `legendary_library_init` op so the two routes cannot drift (G-91.1-4), and it sits under the sidecar's 60 s cap. Both
+/// halves read files; the sweep spawns `lipo` and `file` one at a time. It covers a library of twenty titles probed at
+/// their usual few milliseconds with room to spare, and a slower disk or a hung tool loses only the sweep, which starts
+/// over next boot (a title without a recorded verdict is probed again).
+const BOOT_INIT_TIMEOUT: Duration = legendary_library::LIBRARY_INIT_TIMEOUT;
 
 /// The registrant the boot task holds while it runs.
 const BOOT_REGISTRANT: &str = "legendary-boot-init";

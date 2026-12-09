@@ -138,6 +138,7 @@ pub async fn init_and_sweep(ctx: &LegendaryCtx) -> Vec<(String, MacArchVerdict)>
 /// the init and the sweep end, when `bound` passes (the future is dropped, so a probe's child in flight is killed) or
 /// when the context's shutdown token is cancelled. True when it ran to its end, false when the bound or the exit cut
 /// it short. A cut sweep loses nothing: a title with no recorded verdict is probed again at the next boot.
+/// Both callers (the shell's boot and the `legendary_library_init` op) pass [`LIBRARY_INIT_TIMEOUT`].
 pub async fn init_and_sweep_bounded(ctx: &LegendaryCtx, bound: std::time::Duration) -> bool {
     let token = ctx.launch.engine.shutdown.token();
     // `biased`: an exit that has begun must win even when the init is ready on its first poll (a quiet profile has nothing to

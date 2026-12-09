@@ -30,6 +30,7 @@ pub mod watch;
 
 use ctx::LegendaryCtx;
 use gamelib_launch::runner::call_runner::RunnerHost;
+use gamelib_log::Level;
 use gamelib_store::json::Json;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
@@ -194,10 +195,21 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
         }
         // `LegendaryLibraryManager.init`: `loadGamesInAccount`, then `refreshInstalled`, then the Mac arch sweep
         // (`library::mac_arch_sweep`, a no-op until the shell installs a probe, and on any host but a Mac). Arguments
-        // `[]`. Answers `null`. No file is loaded until a game is asked for.
+        // `[]`. Answers `null`. No file is loaded until a game is asked for. The init and the sweep run under
+        // `LIBRARY_INIT_TIMEOUT` and the shutdown token, as the shell boot does (shutdown contract rule 4, G-91.1-4). A cut
+        // sweep answers `null` like a finished one (the TS init never waited on its sweep) and logs. An exit still answers
+        // `<op>:shutdown` through `guarded`.
         "legendary_library_init" => {
             decode::<NoArgs>(op, args)?;
-            library::init_and_sweep(ctx).await;
+            if !library::init_and_sweep_bounded(ctx, library::LIBRARY_INIT_TIMEOUT).await {
+                ctx.log(
+                    Level::Warning,
+                    &format!(
+                        "the library init and Mac arch sweep did not finish in {}s; the rest waits for the next init",
+                        library::LIBRARY_INIT_TIMEOUT.as_secs()
+                    ),
+                );
+            }
             Ok(Value::Null)
         }
         // `applyLegendaryMacArch(appName, verdict)`: a native Mac build's arch verdict into the in-memory entry and the
