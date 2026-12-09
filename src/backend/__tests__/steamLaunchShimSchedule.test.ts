@@ -76,6 +76,11 @@ interface ScheduleRow {
    * until that plan lands and replaces this with `usedBy`.
    */
   wiredIn?: string
+  /**
+   * An export that only its own file calls and that is exported for its test (95.2-15): `usedBy` stays empty and no other
+   * file may name it, like a `wiredIn` row, but no plan is waiting to wire it.
+   */
+  testSeam?: true
   /** The phase that deletes this row. */
   deletedBy: number
 }
@@ -101,10 +106,8 @@ const NOTICE_USERS = {
 } satisfies Record<string, readonly string[]>
 /** The non-test files naming each moved DRM mode export, at 90.2-16. */
 const DRM_USERS = {
-  prefetchBridgeDrmDownloads: [
-    `${BRIDGE_DIR}/bridgeUpdateFollowUps.ts`,
-    `${STEAM_DIR}/bridgeInstallDriver.ts`
-  ],
+  // 95.2-15: the install driver runs the DRM tail through runBridgeDrmPrefetch; only the update follow-ups (95.3) call this.
+  prefetchBridgeDrmDownloads: [`${BRIDGE_DIR}/bridgeUpdateFollowUps.ts`],
   readLaunchExeCegMarkers: [`${STEAM_DIR}/gameBridgeLaunch.ts`],
   launchDrmModeGame: [`${STEAM_DIR}/gameBridgeLaunch.ts`]
 } satisfies Record<string, readonly string[]>
@@ -405,8 +408,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${BRIDGE_DIR}/drm/drmModeLaunch.ts`,
     from: `${STEAM_DIR}/gameLaunch.ts`,
     why: "the one prefetchDrmDownloads call of a bridge install's DRM tail, run from the drmPrefetch answer Rust's install returns; prefetchBridgeDrmDownloads calls it too, so the update follow-ups are unchanged",
-    usedBy: [],
-    wiredIn: '95.2-15',
+    usedBy: [`${STEAM_DIR}/bridgeInstallDriver.ts`],
     deletedBy: 97
   },
   // H6 (90.2-16): gameLaunchOverlay.ts, moved whole to bridge/overlay/launchOverlay.ts; the bridge overlay ports in 97.
@@ -469,15 +471,15 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [ROUTER],
     deletedBy: 96
   },
-  // 95.2-14 (D-02): the TS half of the bridge install, renamed with its file (gameInstallBridge.ts to bridgeInstallDriver.ts)
-  // and unchanged. Bottle provisioning stays TS until 96, so the driver is scheduled with it; 95.2-15 replaces the
-  // lease-held body with the Rust install op.
+  // 95.2-14 (D-02): the TS half of the bridge install, renamed with its file (gameInstallBridge.ts to bridgeInstallDriver.ts).
+  // Bottle provisioning stays TS until 96, so the driver is scheduled with it; 95.2-15 replaced the lease-held body with
+  // the Rust install op.
   {
     shape: 'relocated',
     name: 'installBridgeGame',
     file: `${STEAM_DIR}/bridgeInstallDriver.ts`,
     from: `${STEAM_DIR}/gameInstallBridge.ts`,
-    why: 'the TS half of the bridge install: the per-game bottle, the sign-in lease, the depot install, the shim and the DRM tail; bottle provisioning stays TS until 96 (D-02)',
+    why: 'the TS half of the bridge install: the sign-in lease, the per-game bottle, the engine settings and removal facts, the Rust install op, the DRM tail and the owed finish; bottle provisioning stays TS until 96 (D-02)',
     // The update follow-ups and bridgeInstallState.ts name it as the caller tag of persistBridgeDrmSignal.
     usedBy: [
       `${BRIDGE_DIR}/bridgeUpdateFollowUps.ts`,
@@ -495,13 +497,17 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${BRIDGE_DIR}/bridgeUpdateFollowUps.ts`],
     deletedBy: 96
   },
+  // 95.2-15: the install itself, over the Rust op: the settings, the facts, the joined flight, the tail and the finish.
+  // Exported so the driver's test can drive it without a provisioning run; `installBridgeGame` is its one caller. The body
+  // is what `installBridgeGameLeased` was in gameInstallBridge.ts (the lease-held download, shim, redist and tail), now Rust's.
   {
     shape: 'relocated',
-    name: 'installSharedRedistsWithLogon',
+    name: 'runBridgeInstallFlight',
     file: `${STEAM_DIR}/bridgeInstallDriver.ts`,
     from: `${STEAM_DIR}/gameInstallBridge.ts`,
-    why: 'the single owner of a shared-redist run that may log on (Phase 54 Rule I), a thin call into the Rust-run redist adapter; the update follow-ups call it, and 95.2-15 moves Rule I to them',
-    usedBy: [`${BRIDGE_DIR}/bridgeUpdateFollowUps.ts`],
+    why: 'the bridge install over steambridge_install: the redist engine settings (OD-B) and the removal facts (OD-C) as arguments, one joined flight that runs the op, the DRM tail its drmPrefetch answer asks for and the owed finish in a finally; installBridgeGame calls it in the same file, and it is exported for the driver test, which drives it without a provisioning run',
+    usedBy: [],
+    testSeam: true,
     deletedBy: 96
   },
   // 90.2-24: a finished install answer's TS half: the demoted native orphan Rust flags but cannot remove (90.2-19).
@@ -845,6 +851,15 @@ function usedByProblems(
       ? []
       : [
           `${row.name} (${row.shape}): wiredIn '${row.wiredIn}' but named by [${actual.join(', ')}]; drop wiredIn for usedBy`
+        ]
+  }
+  if (row.testSeam) {
+    if (usedBy.length > 0)
+      return [`${row.name} (${row.shape}): a testSeam but usedBy is not empty`]
+    return actual.length === 0
+      ? []
+      : [
+          `${row.name} (${row.shape}): a testSeam but named by [${actual.join(', ')}]`
         ]
   }
   if (usedBy.length === 0) return [`${row.name} (${row.shape}): no usedBy`]
@@ -1568,6 +1583,21 @@ describe('steamLaunchShimSchedule detector (planted fixtures)', () => {
     ).toHaveLength(1)
     expect(
       usedByProblems(files, { ...wired, usedBy: [`${STEAM_DIR}/user.ts`] })
+    ).toHaveLength(1)
+  })
+
+  it('a testSeam row must have an empty usedBy and be named by no other file', () => {
+    const files = [
+      planted(`${BRIDGE_DIR}/f.ts`, 'export function f() {}'),
+      planted(`${STEAM_DIR}/other.ts`, 'const ff = 1')
+    ]
+    const seam = row({ usedBy: [], testSeam: true })
+    expect(usedByProblems(files, seam)).toEqual([])
+    expect(
+      usedByProblems([...files, planted(`${STEAM_DIR}/user.ts`, 'f()')], seam)
+    ).toHaveLength(1)
+    expect(
+      usedByProblems(files, { ...seam, usedBy: [`${STEAM_DIR}/user.ts`] })
     ).toHaveLength(1)
   })
 
