@@ -426,7 +426,16 @@ fn copy_error(error: &std::io::Error, from: &str, to: &str) -> LaunchError {
         (ErrorKind::ReadOnlyFilesystem, _) | (_, Some(30)) => ("EROFS", "read-only file system"),
         _ => ("EIO", "i/o error"),
     };
-    let errno = error.raw_os_error().map_or(-5, |n| -i64::from(n));
+    // The golden's errno is the POSIX number of the code; Windows' raw number is a Win32 code and names a different
+    // error, so there the number follows the code, never the raw value.
+    let errno = match code {
+        "ENOENT" => -2,
+        "EACCES" => -13,
+        "EEXIST" => -17,
+        "ENOSPC" => -28,
+        "EROFS" => -30,
+        _ => raw.map_or(-5, |n| -i64::from(n)),
+    };
     // `JSON.stringify(error, null, 2)` of a Node system error: its own members, in this order.
     let detail = format!(
         "{{\n  \"errno\": {errno},\n  \"code\": \"{code}\",\n  \"syscall\": \"copyfile\",\n  \"path\": {},\n  \"dest\": {}\n}}",
@@ -820,6 +829,7 @@ mod copy_error_tests {
     #[test]
     fn a_not_found_kind_is_enoent_whatever_the_raw_number() {
         assert!(words(&Error::from(ErrorKind::NotFound)).contains("ENOENT"));
+        assert!(words(&Error::from(ErrorKind::NotFound)).contains("\\\"errno\\\": -2"));
         assert!(words(&Error::new(ErrorKind::NotFound, "gone")).contains("ENOENT"));
         assert!(words(&Error::from(ErrorKind::PermissionDenied)).contains("EACCES"));
         assert!(words(&Error::from(ErrorKind::AlreadyExists)).contains("EEXIST"));
