@@ -4,17 +4,17 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: "95.2"
 current_phase_name: Bridge install runs in Rust
-status: executing
-stopped_at: Completed 95.2-17-PLAN.md
-last_updated: "2026-12-09T07:55:17.526Z"
+status: verifying
+stopped_at: Completed 95.2-18-PLAN.md
+last_updated: "2026-12-09T08:01:08.919Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.2 execution started
-state_head: a655ac5b0251bd171f41b5346e364b916e39dac9
+state_head: 5529d73cc7b8d3e99415ef855ea0b81a32b7143c
 progress:
   total_phases: 33
   completed_phases: 24
   total_plans: 549
-  completed_plans: 541
+  completed_plans: 542
   percent: 73
 ---
 
@@ -78,7 +78,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 Phase: 95.2 (Bridge install runs in Rust) — EXECUTING
 Plan: 18 of 18
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-09 — Phase 95.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
 
@@ -794,6 +794,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.2 P15 | 45min | 2 tasks | 11 files |
 | Phase 95.2 P16 | 35min | 2 tasks | 20 files |
 | Phase 95.2 P17 | 20 min | 2 tasks | 4 files |
+| Phase 95.2 P18 | 15 min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -1904,6 +1905,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.2]: 95.2-15: runBridgeInstallFlight is exported as a test seam; the launch schedule gate gained a testSeam row field for it
 - [Phase 95.2]: 95.2-16: steamlib_bridge_installed retired as a rustInvoke channel (258 to 257); crate op and owner bridge_installed stay for the Rust install op's in-process OwnerInstallLibrary
 - [Phase 95.2]: 95.2-17: SteaminstallDepot takes a context provider (op_ctx) rather than a catalog-only swap, so the bridge depot port and the steaminstall_install channel share one per-call context (WR-01)
+- [Phase 95.2]: 95.2-18: the sidecar progress-frame filter sits in ShellFrontend::bus (sidecar_progress_frame), not the crates' send_status, so the goldens stay byte-for-byte; the cancel-delete settling done frame stays renderer-only
 
 ### Pending Todos
 
@@ -2356,8 +2358,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T07:55:03.203Z
-Stopped at: Completed 95.2-17-PLAN.md
+Last session: 2026-12-09T08:00:52.249Z
+Stopped at: Completed 95.2-18-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
