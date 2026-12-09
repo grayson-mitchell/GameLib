@@ -37,8 +37,9 @@ use gamelib_store::table::row_for_key;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
-/// The shell-only, ack-less frame a progress payload reaches the sidecar's bus on (the TS stall watchdog,
+/// The shell-only, ack-less frame a progress advance reaches the sidecar's bus on (the TS stall watchdog,
 /// `appRuntime.events`): `{ event, payload }`, labels and counts only. The sidecar listener is 90.1-20's.
+/// Only a progress advance is framed (`sidecar_progress_frame`, G-95.2-5).
 pub(crate) const PROGRESS_FRAME: &str = "steamInstallProgress";
 
 /// The Steam account document, which holds the Steam bottle's name.
@@ -76,6 +77,21 @@ fn progress_frame_payload(event: &str, payload: Value) -> Value {
     serde_json::json!({ "event": event, "payload": payload })
 }
 
+/// The `steamInstallProgress` frame for one bus event, or `None` when the sidecar can use none (G-95.2-5). The
+/// sidecar's one listener of this frame feeds the stall watchdog, which reads only a progress advance: an event
+/// starting `progressUpdate-` whose payload status is `installing` or `repairing`. `gameStatusUpdate` has no bus
+/// listener in the sidecar (90.1-RESEARCH A4; `LaunchFrontend::bus` drops it for the same reason), and the
+/// cancel-delete's settling `done` frame reaches the renderer through `emit`. The full shape stays the sidecar
+/// schema's to check; this filter only stops frames that can never pass it.
+fn sidecar_progress_frame(event: &str, payload: Value) -> Option<Value> {
+    let advance = event.starts_with("progressUpdate-")
+        && matches!(
+            payload.get("status").and_then(Value::as_str),
+            Some("installing" | "repairing")
+        );
+    advance.then(|| progress_frame_payload(event, payload))
+}
+
 /// What the renderer and the sidecar's bus see. A frame sent while no sidecar exists is dropped: it costs
 /// one stall-watchdog tick, never a state.
 pub(crate) struct ShellFrontend {
@@ -101,11 +117,12 @@ impl Frontend for ShellFrontend {
         );
     }
 
+    /// Frames only a progress advance to the sidecar; every other bus event is dropped, with no log line (it
+    /// fires on every status change).
     fn bus(&self, event: &str, payload: Value) {
-        engine_dispatch::send_frame_to_sidecar(
-            PROGRESS_FRAME,
-            vec![progress_frame_payload(event, payload)],
-        );
+        if let Some(frame) = sidecar_progress_frame(event, payload) {
+            engine_dispatch::send_frame_to_sidecar(PROGRESS_FRAME, vec![frame]);
+        }
     }
 }
 
@@ -947,6 +964,51 @@ mod tests {
         gamelib_steaminstall::ctx::reset_for_test();
         set_op_env(None);
         turn
+    }
+
+    fn advance(status: &str) -> Value {
+        json!({
+            "appName": "70",
+            "runner": "steam",
+            "status": status,
+            "progress": {
+                "percent": 42,
+                "bytes": "1.50GB",
+                "eta": "00:01:00",
+                "downSpeed": 12.5,
+                "diskSpeed": 30
+            }
+        })
+    }
+
+    #[test]
+    fn steaminstall_dispatch_sidecar_frame_forwards_a_progress_advance() {
+        for status in ["installing", "repairing"] {
+            let payload = advance(status);
+            assert_eq!(
+                sidecar_progress_frame("progressUpdate-70", payload.clone()),
+                Some(progress_frame_payload("progressUpdate-70", payload)),
+                "{status}"
+            );
+        }
+    }
+
+    #[test]
+    fn steaminstall_dispatch_sidecar_frame_drops_what_the_sidecar_cannot_use() {
+        let finishing = json!({
+            "appName": "70", "runner": "steam", "status": "installing",
+            "context": "steam-bridge-finishing"
+        });
+        let done = json!({ "appName": "70", "runner": "steam", "status": "done" });
+        let redist = json!({ "appName": "70", "runner": "steam", "status": "redist" });
+        let settled = json!({
+            "appName": "70", "runner": "steam", "status": "done",
+            "progress": { "percent": 0, "bytes": "0.00MB", "eta": "" }
+        });
+        assert_eq!(sidecar_progress_frame("gameStatusUpdate", finishing), None);
+        assert_eq!(sidecar_progress_frame("gameStatusUpdate", done), None);
+        assert_eq!(sidecar_progress_frame("gameStatusUpdate", redist), None);
+        assert_eq!(sidecar_progress_frame("progressUpdate-70", settled), None);
     }
 
     /// A CM whose client-ready answer is scripted, and which can hold that answer until released.
