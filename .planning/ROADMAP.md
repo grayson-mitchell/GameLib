@@ -1947,10 +1947,53 @@ Plans:
   2. An already bridge-verified title installs and still verifies under the strict bridge-verified criterion (live gate, D-04)
   3. The bridge install TypeScript and its sidecar registrations are deleted, and the port-complete gate's DELETED and FORBIDDEN lists are final
 
-**Plans:** 0 plans
+**Plans:** 19 plans in 13 waves (planning decisions 2026-12-09: owner decisions 1-4 locked at plan time; record -> port -> delete; the cancel-before-register window stays open)
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 95.3 to break down)
+**Wave 1**
+- [ ] 95.3-01-PLAN.md — Tracer: the maintenance recorder rig and the first `update_flow` cases from the real `updateBridgeGame`
+- [ ] 95.3-02-PLAN.md — `gamelib-steaminstall`: verify carries `repaired`, the native running refusal names the title, `disk_free_bytes` public
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 95.3-03-PLAN.md — Every remaining `update_flow` branch recorded (abort races, committed-delta rule, follow-ups, DRM) and its floor
+- [ ] 95.3-04-PLAN.md — The `verify_flow` (clean and repaired) and `uninstall_flow` families recorded
+- [ ] 95.3-05-PLAN.md — The maintenance context, its four ports, the shell's per-call production fills and the harness's scripted fills
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 95.3-06-PLAN.md — One kind-aware flight table, the owed finish with a kind, the shared follow-ups over the install's own steps
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 95.3-07-PLAN.md — Tracer: `steambridge_uninstall` on the wire end to end and `golden_uninstall`
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 95.3-08-PLAN.md — The Rust bridge update and `golden_update`
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 95.3-09-PLAN.md — The Rust bridge verify (clean vs repaired, localised copy) and `golden_verify`
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 95.3-10-PLAN.md — `steambridge_update` and `steambridge_verify` on the wire, the profile-language proof, pins
+- [ ] 95.3-11-PLAN.md — `shutdown_update` and the maintenance log hygiene test
+- [ ] 95.3-12-PLAN.md — Update and verify keep the install's on-disk layout; the gate-tag floor
+- [ ] 95.3-13-PLAN.md — The verify copy in 48 locales; the maintenance copies in the rendered i18n golden
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 95.3-14-PLAN.md — TS shims, narrowers and the three thin drivers (`deletedBy: 96`)
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 95.3-15-PLAN.md — Uninstall cutover; `uninstallBridge.ts` deleted; `gatherRemovalFacts` to 98 (OD-E)
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 95.3-16-PLAN.md — Verify cutover with the clean/repaired toast; `verifyBridge.ts` deleted; the verify todo closed
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 95.3-17-PLAN.md — Update cutover; the update TS, follow-ups, DRM detect half, constants, recorders and update-path shims deleted; Rule I restated
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 95.3-18-PLAN.md — Six sidecar registrations retired; the port-complete lists final; phase gate
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [ ] 95.3-19-PLAN.md — D-04 live gate: Avernum 6 and one Unity title reinstall and re-verify with evidence newer than the reinstall (checkpoint)
 
 ### Phase 96: Steam bridge launch and bottle lifecycle
 
