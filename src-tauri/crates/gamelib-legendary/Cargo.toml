@@ -67,6 +67,11 @@ tempfile = "3"
 # The paused clock the library_init bound test drives (91.1-26); a feature on the dependency above, no new package.
 tokio = { version = "1", features = ["test-util"] }
 
+# The Darwin kernel release the default save path's Wine step hands the wine crate (`validWine` compares it to 23 for a toolkit,
+# 91.2-09). libc 0.2.186 is already resolved for gamelib-launch, gamelib-proc and gamelib-steampoll.
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2.186"
+
 [lints.clippy]
 dbg_macro = "deny"
 todo = "deny"

@@ -84,11 +84,30 @@ impl LaunchSavePathWine {
     }
 }
 
-/// The process facts the wine builders read: the runner host's environment. The Darwin release only matters to a
-/// macOS toolkit, which the crate treats as not recent enough when it is absent.
+/// The Darwin kernel release (`os.release()` on macOS, `24.1.0`), which `validWine` compares to 23 (Sonoma, Darwin 23) for a
+/// toolkit. `None` off macOS (the wine crate ignores it there) or when `uname` fails.
+#[cfg(target_os = "macos")]
+fn darwin_release() -> Option<String> {
+    // SAFETY: `uname` fills the zeroed struct it is given; `release` is a NUL-terminated C string.
+    let mut info: libc::utsname = unsafe { std::mem::zeroed() };
+    if unsafe { libc::uname(&mut info) } != 0 {
+        return None;
+    }
+    let release = unsafe { std::ffi::CStr::from_ptr(info.release.as_ptr()) };
+    Some(release.to_string_lossy().into_owned())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn darwin_release() -> Option<String> {
+    None
+}
+
+/// The process facts the wine builders read: the runner host's environment and, on macOS, the Darwin release a toolkit is
+/// checked against (without it the wine crate treats a toolkit as not recent enough, which the TS never did).
 fn wine_host(host: &RunnerHost) -> WineHost {
     WineHost {
         env: EnvSnapshot::new(host.env.clone()),
+        darwin_release: darwin_release(),
         ..WineHost::default()
     }
 }
@@ -249,6 +268,19 @@ mod tests {
 
     /// 91.2-09: the run carries the D-51 idle bound, so a sync that goes silent is ended instead of holding the op (and the dialog)
     /// for ever. The goldens never go silent for 120 s, so they cannot show it; the source does.
+    /// 91.2-09 (carry-forward from 91.2-07): the wine host carries the Darwin release on macOS, so a toolkit is judged as the TS judged
+    /// it, and nothing off macOS.
+    #[test]
+    fn the_wine_host_carries_the_darwin_release_on_macos_only() {
+        let host = wine_host(&RunnerHost::default());
+        if cfg!(target_os = "macos") {
+            let release = host.darwin_release.expect("uname answers on macOS");
+            assert!(release.split('.').next().unwrap().parse::<u64>().is_ok());
+        } else {
+            assert_eq!(host.darwin_release, None);
+        }
+    }
+
     #[test]
     fn the_run_carries_the_idle_bound() {
         let source = include_str!("save_path.rs");

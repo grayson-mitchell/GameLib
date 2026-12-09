@@ -1915,6 +1915,7 @@ dependencies = [
  "gamelib-testutil",
  "gamelib-wine",
  "indexmap 2.14.0",
+ "libc",
  "regex",
  "serde",
  "serde_json",
