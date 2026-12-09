@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "91.1"
-current_phase_name: Epic sign-in, launch hooks and native channels
-status: verifying
-stopped_at: Completed 91.1-24-PLAN.md
-last_updated: "2026-12-09T06:02:02.997Z"
+current_phase: "90.4"
+current_phase_name: Steam redundant-work and consistency tidy-up
+status: executing
+stopped_at: Completed 90.4-10-PLAN.md
+last_updated: "2026-12-09T07:38:21.810Z"
 last_activity: 2026-12-09
-last_activity_desc: Phase 91.1 execution started
-state_head: b9219da382c4926342aaea4744eb528a6e4243f9
+last_activity_desc: Phase 90.4 execution started
+state_head: 6d0fee089719d4ed0c5d72dc59e6f63880b6e5ec
 progress:
   total_phases: 30
   completed_phases: 23
-  total_plans: 514
+  total_plans: 520
   completed_plans: 531
   percent: 77
 ---
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-29)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 91.1 — Epic sign-in, launch hooks and native channels
+**Current focus:** Phase 90.4 — Steam redundant-work and consistency tidy-up
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 ## Current Position
 
-Phase: 91.1 (Epic sign-in, launch hooks and native channels) — EXECUTING
-Plan: 24 of 24
-Status: Phase complete — ready for verification
-Last activity: 2026-12-09 — Phase 91.1 execution started
+Phase: 90.4 (Steam redundant-work and consistency tidy-up) — EXECUTING
+Plan: 11 of 13
+Status: Ready to execute
+Last activity: 2026-12-09 — Phase 90.4 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 77%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -760,6 +760,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.1 P22 | 80min | 3 tasks | 31 files |
 | Phase 91.1 P23 | 130min | 3 tasks | 21 files |
 | Phase 91.1 P24 | 2 runs | 3 tasks | 11 files |
+| Phase 90.4 P10 | 20 min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -1825,6 +1826,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91.1]: 91.1-23: only repair, uninstall, move_install, import, sync_saves and change_install_path are unbounded; refresh stays under the 60 s cap (91.2 should move it to the long class if a big library outlasts it)
 - [Phase 91.1]: 91.1-23: extra info sends the GraphQL namespace as a variable under a named golden delta; the slug-in-URL half of the todo is split into its own pending todo
 - [Phase 91.1]: Windows golden mismatches fixed in the replay harness (one separator after a placeholder), copy_error decides ENOENT from the error kind first
+- [Phase 90.4]: 90.4-10: a stopped Mac Steam (pgrep exit 1) is no adoption evidence; pid rule needs a different live Steam. Signed-out flip held one tick on every OS (Entry::signed_out_held); no helper spawn for a stopped Steam (G-90.4-2)
 
 ### Pending Todos
 
@@ -2278,8 +2280,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T06:01:51.304Z
-Stopped at: Completed 91.1-24-PLAN.md
+Last session: 2026-12-09T07:38:09.496Z
+Stopped at: Completed 90.4-10-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
