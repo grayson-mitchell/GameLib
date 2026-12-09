@@ -22,7 +22,7 @@
   "calls": [
     {
       "call": "getDefaultSavePath()",
-      "result": "/Users/oracle/Saves/old-save-folder"
+      "result": "/Volumes/Oracle/Saves/old-save-folder"
     }
   ],
   "runnerCalls": [],
@@ -41,7 +41,7 @@
     {
       "level": "debug",
       "prefix": "Legendary",
-      "text": "Legendary has a save path stored, discarding it: /Users/oracle/Saves/old-save-folder"
+      "text": "Legendary has a save path stored, discarding it: /Volumes/Oracle/Saves/old-save-folder"
     },
     {
       "level": "error",
@@ -80,7 +80,7 @@
           "namespace": "oracle-namespace",
           "is_mac_native": true,
           "save_folder": "",
-          "save_path": "/Users/oracle/Saves/old-save-folder",
+          "save_path": "/Volumes/Oracle/Saves/old-save-folder",
           "title": "Our Free World Demo",
           "canRunOffline": false,
           "isEAManaged": false,
@@ -109,7 +109,7 @@
           "platform": "Mac",
           "prereq_info": null,
           "requires_ot": false,
-          "save_path": "/Users/oracle/Saves/old-save-folder",
+          "save_path": "/Volumes/Oracle/Saves/old-save-folder",
           "title": "Our Free World Demo",
           "version": "1.0.0"
         }

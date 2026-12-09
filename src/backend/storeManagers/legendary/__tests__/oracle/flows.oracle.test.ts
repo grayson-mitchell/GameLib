@@ -115,8 +115,12 @@ const installedMac = (savePath: string | null): Seed => ({
     })
   ])
 })
-/** A save path legendary stored on an earlier run (synthetic; legendary computes it from the title's save folder). */
-const STORED_SAVE_PATH = '/Users/oracle/Saves/old-save-folder'
+/**
+ * A save path legendary stored on an earlier run (synthetic; legendary computes it from the title's save folder). It sits on a
+ * volume, not under a home folder: a seed file is replayed verbatim, so a `<HOME>` placeholder would not expand and a real
+ * `/Users/<name>` path would trip the fixture redaction scan.
+ */
+const STORED_SAVE_PATH = '/Volumes/Oracle/Saves/old-save-folder'
 
 const SEEDS: Record<string, Seed> = {
   game: metadata(),
