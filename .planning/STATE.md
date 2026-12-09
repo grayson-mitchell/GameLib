@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.3"
 current_phase_name: Bridge update, verify and uninstall in Rust, final deletion and live gate
 status: verifying
-stopped_at: Completed 95.3-23-PLAN.md
-last_updated: "2026-12-09T18:30:41.605Z"
+stopped_at: Completed 95.3-24-PLAN.md
+last_updated: "2026-12-09T19:00:09.969Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.3 execution started
-state_head: 286c6c74e15afd206f0e2247a249d8870afcc32f
+state_head: 81db43cdc1378221f68c3d33d6d0c60e76545123
 progress:
   total_phases: 33
   completed_phases: 25
   total_plans: 573
-  completed_plans: 565
+  completed_plans: 566
   percent: 76
 ---
 
@@ -818,6 +818,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.3 P21 | 1h53m live gate | 3 tasks | 2 files |
 | Phase 95.3 P22 | 25 min | 3 tasks | 2 files |
 | Phase 95.3 P23 | 3 min | 2 tasks | 4 files |
+| Phase 95.3 P24 | 12min live + evidence | 3 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -1957,6 +1958,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.3]: 95.3-20: the IN-05 lockstep comment lives in sidecarInternal.ts, so the fix went there; IN-01 (unlocked .bridge read-modify-write) is not claimed fixed, the TS launch path (96) still writes the record
 - [Phase 95.3]: 95.3-22: bridge verify restores each parked steam_api original over its in-place shim before the depot job (not a depot-crate exclusion); shims deeper than the placement's walk roots keep reading repaired
 - [Phase 95.3]: 95.3-23: a repair zeroes the app's progress (one zero-percent progressUpdate after 'repairing') in dispatch.ts repair(), serving every runner; the bridge follow-up tail keeps the job's real 100%
+- [Phase 95.3]: 95.3-24: STM-03 held open: Planet Crafter cycle (item 8), clean Verify after play (12) and damage Verify (13) pass live, but no clean-tree Avernum 6 Verify ran (item 5); gamelib-steambridge INFO lines (restored N parked, starting verify) are not in gamelib.log at the default level
 
 ### Pending Todos
 
@@ -2410,8 +2412,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T18:30:25.759Z
-Stopped at: Completed 95.3-23-PLAN.md
+Last session: 2026-12-09T18:59:55.211Z
+Stopped at: Completed 95.3-24-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
