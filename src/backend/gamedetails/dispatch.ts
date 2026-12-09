@@ -59,7 +59,7 @@ import { attachOverrides } from '../info/gameOverrides'
 import { isDelegatedInstallPolling } from '../storeManagers/steam/library/installPolling'
 import type { AbortRegistry } from '../utils/aborthandler/aborthandler'
 import type { OnlineMonitor } from '../online_monitor'
-import { sendGameStatusUpdate } from '../utils'
+import { sendGameStatusUpdate, sendProgressUpdate } from '../utils'
 import { notify, type NotifyDeps } from '../dialog/dialog'
 import { LegendaryUser } from '../storeManagers/legendary/user'
 import { logError, logInfo, logWarning, LogPrefix } from '../logger'
@@ -246,6 +246,15 @@ export async function repair(
     appName,
     runner,
     status: 'repairing'
+  })
+  // The renderer keeps each app's last progress payload, so without a zero a repair reads the
+  // previous op's 100% ("Repairing Game, please wait 100%") until the job's first own frame
+  // (G-95.3-21-D). Zero, not delete: the same shape Rust's D-UAT-11 reset sends.
+  sendProgressUpdate(deps, {
+    appName,
+    runner,
+    status: 'repairing',
+    progress: { percent: 0, bytes: '0.00MB', eta: '' }
   })
 
   const { title } = deps.managers.library[runner].getGame(appName).getGameInfo()
