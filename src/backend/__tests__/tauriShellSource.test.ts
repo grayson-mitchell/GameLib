@@ -562,7 +562,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 95.1-14 (2026-12-09): 258 -> 259, engine_bottle_remove_bridge.
     // 95.1-20 (2026-12-09): 259 -> 258, steaminstall_shared_redist retired (the bridge runner downloads in process).
     // 95.1-21 (2026-12-09): 258 -> 256, store_version_gate and store_backup_file retired (Q3).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(256)
+    // 95.2-06 (2026-12-09): 256 -> 258, steambridge_install and steambridge_install_finish.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(258)
     expect(router).not.toContain('_ =>')
   })
 
@@ -973,6 +974,13 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // rules, the cancel registration and the per-bottle ledger lock. NOT ATTEMPTED here: the download and the installers
       // (95.1-12) and a live rustInvoke round trip (no TS caller until 95.1-17).
       'steambridge_redist_install',
+      // 95.2-06: the whole bridge install of one game and its owed finish. PROVEN: `steambridge_dispatch::tests` drives each
+      // arm's generated and strict decodes (an unknown member, another bottle, both or neither of settings and skip reason, a
+      // relative bin dir), the not-ready and not-macos answers and the finish's `{ sent: false }`; `gamelib-steambridge`'s install
+      // tests hold the entry rules, the cancel registration, the single flight, the depot exits and the owed finish. NOT
+      // ATTEMPTED here: a live rustInvoke round trip (no TS caller until 95.2-15).
+      'steambridge_install',
+      'steambridge_install_finish',
 
       // Quick 261117-ubb -- the pinned libsteam_api.dylib resolver (macOS bridge helper).
       // PROVEN: `gamelib_depot::steam_api_pin` tests (cache, snapshot, CDN, every integrity failure).

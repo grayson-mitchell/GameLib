@@ -86,6 +86,7 @@ import {
   RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
+  RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
@@ -330,6 +331,13 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * the shared depots, then several installers of up to 300 s each, one after another. Together they outlast the 10-minute LONG
  * ceiling, so a finite one would reject on the TS side while Rust carried on. The run registers with the cancel table
  * (`steaminstall_cancel` by app id reaches it) and holds a shutdown registrant, so a quit ends it. Not a dialog channel.
+ *
+ * Thirty-fifth (Phase 95.2, 95.2-06): `steambridge_install` runs the whole bridge install of one game: the depot download in
+ * process, then (95.2-07 onward) the shim placement and the shared redist pass, whose installers run up to 300 s each. Together
+ * they outlast the 10-minute LONG ceiling, so a finite one would reject on the TS side while Rust carried on. The op registers
+ * with the cancel table (`steaminstall_cancel` by app id reaches it) and holds a shutdown registrant, and one install per app id
+ * runs at a time. Not a dialog channel. `steambridge_install_finish` stays on the default ceiling: a marker write, one frame
+ * and one toast hand-off.
  */
 const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_DIALOG_OPEN,
@@ -380,6 +388,7 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
   RUST_STEAMINSTALL_VERIFY,
   RUST_STEAMINSTALL_SELECT_FILES,
+  RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMLAUNCH_PLAY,
   RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,

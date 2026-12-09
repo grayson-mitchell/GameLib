@@ -31,6 +31,8 @@ import {
   RUST_SHORTCUTS_STEAM_IS_ADDED,
   RUST_SHORTCUTS_STEAM_REMOVE,
   RUST_STEAMBRIDGE_CHANNELS,
+  RUST_STEAMBRIDGE_INSTALL,
+  RUST_STEAMBRIDGE_INSTALL_FINISH,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
@@ -186,7 +188,8 @@ describe('rustInvokeArgs', () => {
     // 95.1-14 (2026-12-09): 258 -> 259, engine_bottle_remove_bridge.
     // 95.1-20 (2026-12-09): 259 -> 258, steaminstall_shared_redist retired (the bridge runner downloads in process).
     // 95.1-21 (2026-12-09): 258 -> 256, store_version_gate and store_backup_file retired (Q3; the Rust ledger asks gamelib_store in process).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(256)
+    // 95.2-06 (2026-12-09): 256 -> 258, steambridge_install and steambridge_install_finish.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(258)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -1339,6 +1342,116 @@ describe('rustInvokeArgs', () => {
             }
           ],
           [{ appId: '1', gameExePath: '/b/Game.exe' }, {}]
+        ]
+      ],
+      // 95.2-06: the whole bridge install and its owed finish. The tuple is looser than the crate (exactly one of
+      // `bottleSettings` and `redistSkipped`, the per-game bottle and the removal bounds are the crate's rules).
+      [
+        RUST_STEAMBRIDGE_INSTALL,
+        [
+          [
+            {
+              appId: '1000000',
+              installArgs: { path: '/Games', platformToInstall: 'Windows' },
+              bottleSettings: {
+                wineCrossoverBottle: 'GameLibSteamBridge-1000000'
+              },
+              wineserverBinDir: '/opt/cx/bin',
+              removal: {
+                knownInstalls: null,
+                selfKey: 'k',
+                protectedRoots: ['/Games'],
+                protectedNames: ['Steam']
+              }
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              installArgs: {},
+              redistSkipped: 'no redists',
+              removal: {}
+            }
+          ],
+          // Looser than the crate: a non-numeric app id reaches the crate's own refusal.
+          [{ appId: 'not-numeric', installArgs: {}, removal: {} }]
+        ],
+        [
+          [],
+          [{}],
+          // a missing removal, a missing install args
+          [{ appId: '1000000', installArgs: {} }],
+          [{ appId: '1000000', removal: {} }],
+          [{ installArgs: {}, removal: {} }],
+          // wrong types
+          [{ appId: 1000000, installArgs: {}, removal: {} }],
+          [{ appId: '1000000', installArgs: [], removal: {} }],
+          [{ appId: '1000000', installArgs: {}, removal: [] }],
+          [{ appId: '1000000', installArgs: {}, removal: null }],
+          [
+            {
+              appId: '1000000',
+              installArgs: {},
+              removal: {},
+              bottleSettings: []
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              installArgs: {},
+              removal: {},
+              bottleSettings: 'GameLibSteamBridge-1000000'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              installArgs: {},
+              removal: {},
+              wineserverBinDir: 5
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              installArgs: {},
+              removal: {},
+              wineserverBinDir: '/'.padEnd(4098, 'a')
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              installArgs: {},
+              removal: {},
+              redistSkipped: 'r'.repeat(513)
+            }
+          ],
+          // an over-long app id
+          [{ appId: '9'.repeat(65), installArgs: {}, removal: {} }],
+          // the strict object: an unknown member, a planted bottle name among them, is refused
+          [
+            {
+              appId: '1000000',
+              installArgs: {},
+              removal: {},
+              bottleName: 'x'
+            }
+          ],
+          [{ appId: '1000000', installArgs: {}, removal: {} }, {}]
+        ]
+      ],
+      [
+        RUST_STEAMBRIDGE_INSTALL_FINISH,
+        [[{ appId: '1000000' }], [{ appId: 'not-numeric' }]],
+        [
+          [],
+          [{}],
+          [{ appId: 1000000 }],
+          [{ appId: '9'.repeat(65) }],
+          [{ appId: '1000000', extra: 1 }],
+          [{ appId: '1000000' }, {}]
         ]
       ],
       [

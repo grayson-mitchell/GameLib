@@ -306,6 +306,11 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // so the whole pass outlasts the 10-minute long ceiling. It registers with the cancel table and holds a shutdown registrant.
     // Not a dialog channel.
     'RUST_STEAMBRIDGE_REDIST_INSTALL',
+    // 95.2-06: steambridge_install runs the whole bridge install (the in-process depot download, and from 95.2-07 the shim
+    // placement and the redist pass with its 300 s installers), so it outlasts the 10-minute long ceiling. It registers with the
+    // cancel table, holds a shutdown registrant and runs one install per app id. Not a dialog channel.
+    // steambridge_install_finish is not here and not long: a marker write, one frame and one toast hand-off.
+    'RUST_STEAMBRIDGE_INSTALL',
     // Phase 90.2 plan 20 (2026-12-05): steamlaunch_play and steamlaunch_launch_without_steam_once lead or join the one Steam
     // flight; a joiner waits the leader's whole dispatch, as launch_flight_wait does. Each holds a registrant on a sidecar
     // session that EOF cancels. Not dialog channels.
@@ -463,6 +468,41 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
       expect(members).toContain(channel)
       expect(longMembers).not.toContain(channel)
     }
+  })
+
+  // 95.2-06: steambridge_install runs steaminstall_install in process (the depot leg), so it is unbounded like the op it wraps and
+  // not long; steambridge_install_finish is a marker write, one frame and one toast, so it is on the default ceiling (in neither
+  // list). The wrapped op is named from the Rust source, so a wrapper that stops wrapping fails here and the class is re-decided.
+  test('steambridge_install wraps the unbounded steaminstall_install and is unbounded and not long; steambridge_install_finish is in neither list', () => {
+    const rust = readFileSync(
+      join(
+        REPO_ROOT,
+        'src-tauri',
+        'crates',
+        'gamelib-steambridge',
+        'src',
+        'prod.rs'
+      ),
+      'utf-8'
+    )
+    const wrapped = /ops::dispatch\(\s*"steaminstall_install"/.test(rust)
+    expect({ file: 'prod.rs (SteaminstallDepot)', wrapped }).toEqual({
+      file: 'prod.rs (SteaminstallDepot)',
+      wrapped: true
+    })
+    expect(members).toContain('RUST_STEAMINSTALL_INSTALL')
+    expect(members).toContain('RUST_STEAMBRIDGE_INSTALL')
+    const longMatch = code.match(
+      /const LONG_RUST_CHANNELS[^=]*=\s*\[([\s\S]*?)\]/
+    )
+    if (!longMatch) throw new Error('LONG_RUST_CHANNELS array not found')
+    const longMembers = defined(longMatch[1], 'long members')
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter(Boolean)
+    expect(longMembers).not.toContain('RUST_STEAMBRIDGE_INSTALL')
+    expect(members).not.toContain('RUST_STEAMBRIDGE_INSTALL_FINISH')
+    expect(longMembers).not.toContain('RUST_STEAMBRIDGE_INSTALL_FINISH')
   })
 
   // SELF-TEST: the pre-fix single-member list must fail the equality assertion.
