@@ -77,6 +77,8 @@ import {
   RUST_STEAMSVC_REFRESH,
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMSVC_SESSION_ACQUIRE_OPEN,
+  RUST_STEAMBRIDGE_INSTALL,
+  RUST_STEAMBRIDGE_INSTALL_FINISH,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
@@ -1235,6 +1237,46 @@ export const rustInvokeArgs = {
   ]),
   [RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT]: steamlaunchAppArg,
   [RUST_STEAMLAUNCH_ENRICH]: steamlaunchAppArg,
+  // Phase 95.2 (95.2-06): the whole bridge install of one game, and its owed finish. `appId` is bounded text (the crate
+  // answers a non-numeric one `bad-args`); `installArgs` is the same opaque record `steaminstall_install` takes, passed
+  // through to the depot port unchanged. Exactly one of `bottleSettings` and `redistSkipped` is sent (the crate's rule:
+  // a union would be the only one in this file, so the object is flat): `bottleSettings` is opaque to the generated
+  // decode (`x-rust-value`, `x-secret`) and the crate checks its `wineCrossoverBottle` is exactly the bottle
+  // `bridge_bottle_name_for(appId)` names, so the shared bottle can never be addressed and the bottle is never an
+  // argument. `wineserverBinDir` is a path the crate checks absolute and NUL-free, and only valid with settings.
+  // `removal` is the bridge removal's facts (`knownInstalls`, `selfKey`, `protectedRoots`, `protectedNames`), opaque to
+  // the generated decode and strict in the crate. `.strict()`: an unknown member is refused.
+  [RUST_STEAMBRIDGE_INSTALL]: z.tuple([
+    z
+      .object({
+        appId: steamsvcText(64),
+        installArgs: steaminstallInstallArgs,
+        bottleSettings: z
+          .unknown()
+          .refine(
+            (value) =>
+              typeof value === 'object' &&
+              value !== null &&
+              !Array.isArray(value),
+            'bottleSettings must be an object'
+          )
+          .meta({
+            title: 'bottleSettings',
+            'x-rust-value': true,
+            'x-secret': true
+          })
+          .optional(),
+        wineserverBinDir: steamsvcText(4096)
+          .optional()
+          .meta({ 'x-secret': true }),
+        redistSkipped: steamsvcText(512).optional(),
+        removal: steaminstallOpaque('removal')
+      })
+      .strict()
+  ]),
+  [RUST_STEAMBRIDGE_INSTALL_FINISH]: z.tuple([
+    z.object({ appId: steamsvcText(64) }).strict()
+  ]),
   // Phase 95 (95-01): the bridge install ops. `appId` is the u32-in-digits string the steamlaunch ops take; the crate
   // re-decodes it strictly (`gamelib_steambridge::ops`) and answers `{ exe: null }` for anything it will not resolve.
   // `offline` is the caller's no-network-at-launch flag, always sent.

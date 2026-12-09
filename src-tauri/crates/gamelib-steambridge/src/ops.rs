@@ -20,6 +20,7 @@ use std::panic::AssertUnwindSafe;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::install::{self, FinishArgs, InstallArgs};
 use crate::launch_exe;
 use crate::place::{self, PlaceArgs};
 use crate::ports::BridgeCtx;
@@ -28,6 +29,8 @@ use crate::redist::{self, RedistInstallArgs};
 /// Every op, sorted: the `steambridge_*` rustInvoke channels (`RUST_STEAMBRIDGE_*` in
 /// `sidecarTransport.ts`), one for one.
 pub const OPS: &[&str] = &[
+    "steambridge_install",
+    "steambridge_install_finish",
     "steambridge_place_shim",
     "steambridge_redist_install",
     "steambridge_resolve_launch_exe",
@@ -87,6 +90,14 @@ pub fn dispatch(op: &str, ctx: Option<&BridgeCtx>, args: &[Value]) -> Result<Val
 
 fn route(op: &str, ctx: &BridgeCtx, args: &[Value]) -> Result<Value, String> {
     match op {
+        "steambridge_install" => {
+            let a: InstallArgs = decode(op, args)?;
+            install::install_op(ctx, &a)
+        }
+        "steambridge_install_finish" => {
+            let a: FinishArgs = decode(op, args)?;
+            install::finish_op(&a)
+        }
         "steambridge_resolve_launch_exe" => {
             let a: ResolveLaunchExeArgs = decode(op, args)?;
             if utf16_len(&a.app_id) > ID_MAX {
@@ -169,9 +180,12 @@ mod tests {
 
     const REDIST_OP: &str = "steambridge_redist_install";
 
+    const INSTALL_OP: &str = "steambridge_install";
+    const FINISH_OP: &str = "steambridge_install_finish";
+
     #[test]
-    fn the_op_list_is_sorted_and_names_all_three_ops() {
-        assert_eq!(OPS, &[PLACE_OP, REDIST_OP, OP]);
+    fn the_op_list_is_sorted_and_names_all_five_ops() {
+        assert_eq!(OPS, &[INSTALL_OP, FINISH_OP, PLACE_OP, REDIST_OP, OP]);
         let mut sorted = OPS.to_vec();
         sorted.sort_unstable();
         assert_eq!(sorted, OPS);

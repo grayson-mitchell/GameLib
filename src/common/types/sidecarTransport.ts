@@ -1035,6 +1035,11 @@ export const RUST_STEAMLAUNCH_ENRICH = 'steamlaunch_enrich' as const
  * (`gamelib_steambridge::ops::dispatch`). Each takes one strict object; the crate re-decodes it strictly and answers its
  * own fixed refusal codes. The crate never calls TS (D-03).
  */
+/** Rust-side channel name: `steambridge_install`. Runs the whole bridge install of one game in its own per-game bridge bottle: clears the finalized marker, runs the depot download in process (`os: 'windows'`, the bottle's steamapps as the target, `pollerSource: 'bridge'`, the install args unchanged) and answers the install's result. Args `{ appId, installArgs, bottleSettings?, wineserverBinDir?, redistSkipped?, removal }`: exactly one of `bottleSettings` and `redistSkipped` is sent, and `bottleSettings.wineCrossoverBottle` must be the bottle `bridge_bottle_name_for(appId)` names, so the shared bottle can never be addressed and the bottle is never an argument. Answers `{ result, drmPrefetch }`. A `deferredToSetup` or `abort` result answers as it is; any other non-`done` result marks the app bridge-failed, sets the finalized marker and sends one `gameStatusUpdate` `done`. Off macOS it answers `steambridge_install:not-macos` and touches nothing. One install per app id runs at a time; a second call joins it. Cancellable by app id through `steaminstall_cancel` and by quit. Unbounded ceiling: a depot download plus the 300 s installers outlast the long one. */
+export const RUST_STEAMBRIDGE_INSTALL = 'steambridge_install' as const
+/** Rust-side channel name: `steambridge_install_finish`. Settles an install the op left owed: sends the finalized marker, one `gameStatusUpdate` `done` and the one finished toast, and answers `{ sent: true }`; with nothing owed it sends nothing and answers `{ sent: false }`. Args `{ appId }`. Default ceiling: a marker write, one frame and one toast hand-off. */
+export const RUST_STEAMBRIDGE_INSTALL_FINISH =
+  'steambridge_install_finish' as const
 /** Rust-side channel name: `steambridge_place_shim`. Places GameLib's `steam_api(64).dll` shim next to a bridge game's exe inside its bridge bottle (the guards, the import scan, the coverage verdict, the withhold rules, the copy and the DRM stamp). Args `{ appId, gameExePath, bottleName?, persistedInterfaceVersions?, persistedOriginalFingerprints?, gameInstallRoot? }`; the built shim paths are the shell's, never an argument. Answers the `PlaceShimResult` object (`status` is `placed`, `already-placed`, `placed-miss`, `no-steam-api`, `withheld`, `shim-not-built` or `error`). Walks up to 512 PEs and writes the shim and its backup atomically. Long ceiling. */
 export const RUST_STEAMBRIDGE_PLACE_SHIM = 'steambridge_place_shim' as const
 /** Rust-side channel name: `steambridge_redist_install`. Runs a game's shared redistributable pass in its own per-game bridge bottle (95.1-07 puts the op on the wire with its entry rules and the settled fast path; the download and the installers follow in 95.1-12). Args `{ appId, bottleSettings, allowLogon?, wineserverBinDir? }`; `bottleSettings.wineCrossoverBottle` must be the bottle `bridge_bottle_name_for(appId)` names, so the shared bottle can never be addressed. Answers `{ status: 'settled' | 'unsettled' | 'offline' | 'skipped' | 'cancelled', installed: string[], failed: string[] }`. Off macOS it answers `skipped` and touches nothing. Cancellable by app id through `steaminstall_cancel` and by quit. Unbounded ceiling: several 300 s installers plus a download outlast the long one. */
@@ -2263,6 +2268,8 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
+  RUST_STEAMBRIDGE_INSTALL,
+  RUST_STEAMBRIDGE_INSTALL_FINISH,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
@@ -2520,6 +2527,8 @@ export const RUST_STEAMLAUNCH_CHANNELS = [
  * `gamelib_steambridge::ops::OPS` (a shell test holds the two equal).
  */
 export const RUST_STEAMBRIDGE_CHANNELS = [
+  RUST_STEAMBRIDGE_INSTALL,
+  RUST_STEAMBRIDGE_INSTALL_FINISH,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE

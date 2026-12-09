@@ -300,6 +300,22 @@ fn run_op(channel: &str, args: &[Value]) -> Result<Value, String> {
     out
 }
 
+/// `steambridge_install`: the whole bridge install of one game in its own per-game bridge bottle (95.2-06). The
+/// generated decode runs first (the shape zod sent); the crate decodes strictly again, refuses any bottle other than
+/// the one the numeric app id names, answers `not-macos` off macOS, registers the op for `steaminstall_cancel` and a
+/// quit, and runs one install per app id at a time. Answers `{ result, drmPrefetch }`.
+pub(crate) fn rpc_steambridge_install(args: &[Value]) -> Result<Value, String> {
+    SteambridgeInstallArgs::from_args(args)?;
+    run_op("steambridge_install", args)
+}
+
+/// `steambridge_install_finish`: settles the finish an install owes (the finalized marker, one `done` frame and one
+/// toast) and answers `{ sent }`; with nothing owed it sends nothing (95.2-06).
+pub(crate) fn rpc_steambridge_install_finish(args: &[Value]) -> Result<Value, String> {
+    SteambridgeInstallFinishArgs::from_args(args)?;
+    run_op("steambridge_install_finish", args)
+}
+
 /// `steambridge_place_shim`: places GameLib's `steam_api(64).dll` shim next to a bridge game's exe inside its
 /// bridge bottle and answers the `PlaceShimResult` object (95-10). The generated decode runs first (the shape zod
 /// sent); the crate decodes strictly again. The built shim paths are this shell's `BridgePaths` (set at boot), never
@@ -825,6 +841,127 @@ mod tests {
             })]),
             Err(bad)
         );
+    }
+
+    fn install_call(app_id: &str) -> Value {
+        json!({
+            "appId": app_id,
+            "installArgs": { "path": "/Games", "platformToInstall": "Windows" },
+            "bottleSettings": { "wineCrossoverBottle": format!("GameLibSteamBridge-{app_id}") },
+            "removal": {
+                "knownInstalls": null,
+                "selfKey": "k",
+                "protectedRoots": ["/Games"],
+                "protectedNames": ["Steam"]
+            }
+        })
+    }
+
+    /// 95.2-06: the refusal word of a malformed `steambridge_install` payload. The generated decode refuses what
+    /// zod would (a missing member, a wrong type), then the crate's strict decode and entry rules refuse what the
+    /// generated one tolerates: an unknown member, another bottle, both or neither of settings and skip reason.
+    #[test]
+    fn steambridge_install_decodes_twice_before_it_answers() {
+        let _turn = turn();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(
+            fictional_home().as_path(),
+            json!({}),
+        )));
+        let bad = "steambridge_install:bad-args".to_string();
+        assert_eq!(rpc_steambridge_install(&[]), Err(bad.clone()));
+        assert_eq!(
+            rpc_steambridge_install(&[json!({ "appId": "70" })]),
+            Err(bad.clone())
+        );
+        let mut wrong_type = install_call("70");
+        wrong_type["appId"] = json!(70);
+        assert_eq!(rpc_steambridge_install(&[wrong_type]), Err(bad.clone()));
+        let mut no_removal = install_call("70");
+        no_removal.as_object_mut().unwrap().remove("removal");
+        assert_eq!(rpc_steambridge_install(&[no_removal]), Err(bad.clone()));
+        let mut planted = install_call("70");
+        planted["bottleName"] = json!("GameLibSteamBridge-71");
+        assert_eq!(rpc_steambridge_install(&[planted]), Err(bad.clone()));
+        let mut other = install_call("70");
+        other["bottleSettings"] = json!({ "wineCrossoverBottle": "GameLibSteamBridge" });
+        assert_eq!(rpc_steambridge_install(&[other]), Err(bad.clone()));
+        let mut both = install_call("70");
+        both["redistSkipped"] = json!("no redists");
+        assert_eq!(rpc_steambridge_install(&[both]), Err(bad.clone()));
+        let mut relative = install_call("70");
+        relative["wineserverBinDir"] = json!("relative/bin");
+        assert_eq!(rpc_steambridge_install(&[relative]), Err(bad));
+    }
+
+    #[test]
+    fn steambridge_install_answers_not_ready_before_the_install_boot() {
+        let _turn = turn();
+        gamelib_steambridge::install::reset_for_test();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(
+            fictional_home().as_path(),
+            json!({}),
+        )));
+        assert_eq!(
+            rpc_steambridge_install(&[install_call("70")]),
+            Err(gamelib_steambridge::ops::NOT_READY.to_string())
+        );
+        assert_eq!(
+            rpc_steambridge_install_finish(&[json!({ "appId": "70" })]),
+            Err(gamelib_steambridge::ops::NOT_READY.to_string())
+        );
+    }
+
+    #[test]
+    fn steambridge_install_finish_decodes_twice_before_it_answers() {
+        let _turn = turn();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(
+            fictional_home().as_path(),
+            json!({}),
+        )));
+        let bad = "steambridge_install_finish:bad-args".to_string();
+        assert_eq!(rpc_steambridge_install_finish(&[]), Err(bad.clone()));
+        assert_eq!(
+            rpc_steambridge_install_finish(&[json!({})]),
+            Err(bad.clone())
+        );
+        assert_eq!(
+            rpc_steambridge_install_finish(&[json!({ "appId": 70 })]),
+            Err(bad.clone())
+        );
+        // The crate refuses an unknown member and an app id that is not digits.
+        assert_eq!(
+            rpc_steambridge_install_finish(&[json!({ "appId": "70", "extra": 1 })]),
+            Err(bad.clone())
+        );
+        assert_eq!(
+            rpc_steambridge_install_finish(&[json!({ "appId": "7x" })]),
+            Err(bad)
+        );
+    }
+
+    /// 95.2-06: over the wire with the boot context installed, a finish with nothing owed answers
+    /// `{ sent: false }`. On a platform other than macOS the install op answers `not-macos` and touches nothing
+    /// (on macOS it would go on to the depot, which a unit test must not reach).
+    #[test]
+    fn steambridge_install_ops_answer_over_the_shell_with_the_boot_context() {
+        let _turn = turn();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(
+            fictional_home().as_path(),
+            json!({}),
+        )));
+        gamelib_steambridge::install::install_for_test(Arc::new(install_ctx(
+            Arc::new(Silent),
+            Arc::new(Quiet),
+            fictional_home().as_path(),
+        )));
+        let sent = rpc_steambridge_install_finish(&[json!({ "appId": "70" })]).expect("answered");
+        assert_eq!(sent, json!({ "sent": false }));
+        #[cfg(not(target_os = "macos"))]
+        assert_eq!(
+            rpc_steambridge_install(&[install_call("70")]),
+            Err("steambridge_install:not-macos".to_string())
+        );
+        gamelib_steambridge::install::reset_for_test();
     }
 
     /// 95.1-07: over the wire from the shell's handler, a settled ledger answers `settled` on macOS with no
