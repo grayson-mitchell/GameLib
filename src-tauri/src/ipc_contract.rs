@@ -178,6 +178,8 @@ pub(crate) enum RustInvokeChannel {
     SteambridgeRedistInstall,
     SteambridgeResolveLaunchExe,
     SteambridgeUninstall,
+    SteambridgeUpdate,
+    SteambridgeVerify,
     InfoRecentAdd,
     InfoRecentRemove,
     InfoOverridesGet,
@@ -440,6 +442,8 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteambridgeRedistInstall,
         RustInvokeChannel::SteambridgeResolveLaunchExe,
         RustInvokeChannel::SteambridgeUninstall,
+        RustInvokeChannel::SteambridgeUpdate,
+        RustInvokeChannel::SteambridgeVerify,
         RustInvokeChannel::InfoRecentAdd,
         RustInvokeChannel::InfoRecentRemove,
         RustInvokeChannel::InfoOverridesGet,
@@ -702,6 +706,8 @@ impl RustInvokeChannel {
             "steambridge_redist_install" => Some(RustInvokeChannel::SteambridgeRedistInstall),
             "steambridge_resolve_launch_exe" => Some(RustInvokeChannel::SteambridgeResolveLaunchExe),
             "steambridge_uninstall" => Some(RustInvokeChannel::SteambridgeUninstall),
+            "steambridge_update" => Some(RustInvokeChannel::SteambridgeUpdate),
+            "steambridge_verify" => Some(RustInvokeChannel::SteambridgeVerify),
             "info_recent_add" => Some(RustInvokeChannel::InfoRecentAdd),
             "info_recent_remove" => Some(RustInvokeChannel::InfoRecentRemove),
             "info_overrides_get" => Some(RustInvokeChannel::InfoOverridesGet),
@@ -966,6 +972,8 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteambridgeRedistInstall => "steambridge_redist_install",
             RustInvokeChannel::SteambridgeResolveLaunchExe => "steambridge_resolve_launch_exe",
             RustInvokeChannel::SteambridgeUninstall => "steambridge_uninstall",
+            RustInvokeChannel::SteambridgeUpdate => "steambridge_update",
+            RustInvokeChannel::SteambridgeVerify => "steambridge_verify",
             RustInvokeChannel::InfoRecentAdd => "info_recent_add",
             RustInvokeChannel::InfoRecentRemove => "info_recent_remove",
             RustInvokeChannel::InfoOverridesGet => "info_overrides_get",
@@ -4716,6 +4724,83 @@ impl SteambridgeUninstallArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steambridge_uninstall:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steambridge_uninstall:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteambridgeUpdateArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    pub(crate) running: bool,
+    pub(crate) unattended: bool,
+    #[serde(rename = "optInDlc")]
+    pub(crate) opt_in_dlc: Option<Vec<String>>,
+    #[serde(rename = "bottleSettings")]
+    #[serde(default)]
+    pub(crate) bottle_settings: Option<Value>,
+    #[serde(rename = "wineserverBinDir")]
+    #[serde(default)]
+    pub(crate) wineserver_bin_dir: Option<String>,
+    #[serde(rename = "redistSkipped")]
+    #[serde(default)]
+    pub(crate) redist_skipped: Option<String>,
+}
+
+impl std::fmt::Debug for SteambridgeUpdateArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteambridgeUpdateArgs")
+            .field("app_id", &self.app_id)
+            .field("running", &self.running)
+            .field("unattended", &self.unattended)
+            .field("opt_in_dlc", &self.opt_in_dlc)
+            .field("bottle_settings", &"<redacted>")
+            .field("wineserver_bin_dir", &"<redacted>")
+            .field("redist_skipped", &self.redist_skipped)
+            .finish()
+    }
+}
+
+impl SteambridgeUpdateArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_update:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_update:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteambridgeVerifyArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    pub(crate) running: bool,
+    pub(crate) busy: bool,
+    #[serde(rename = "bottleSettings")]
+    #[serde(default)]
+    pub(crate) bottle_settings: Option<Value>,
+    #[serde(rename = "wineserverBinDir")]
+    #[serde(default)]
+    pub(crate) wineserver_bin_dir: Option<String>,
+    #[serde(rename = "redistSkipped")]
+    #[serde(default)]
+    pub(crate) redist_skipped: Option<String>,
+}
+
+impl std::fmt::Debug for SteambridgeVerifyArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteambridgeVerifyArgs")
+            .field("app_id", &self.app_id)
+            .field("running", &self.running)
+            .field("busy", &self.busy)
+            .field("bottle_settings", &"<redacted>")
+            .field("wineserver_bin_dir", &"<redacted>")
+            .field("redist_skipped", &self.redist_skipped)
+            .finish()
+    }
+}
+
+impl SteambridgeVerifyArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_verify:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_verify:bad-args".to_string())
     }
 }
 

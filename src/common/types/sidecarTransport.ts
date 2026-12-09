@@ -1046,6 +1046,10 @@ export const RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE =
   'steambridge_resolve_launch_exe' as const
 /** Rust-side channel name: `steambridge_uninstall`. Uninstalls a bridge game (95.3-07): removes the app's own per-game bridge bottle through the engine's guarded removal (the guard runs before any spawn), then, for a `removed` or `absent` bottle, makes the owner's one `uninstall_observe` on `bridge` with the TS-gathered roots. Args `{ appId, removal, observe }`: `removal` is the guard facts (`knownInstalls`, `selfKey`, `protectedRoots`, `protectedNames`, as the install sends them), `observe` is `{ roots, bridgeAuthoritative }`; the bottle is never an argument (the engine derives `GameLibSteamBridge-<appId>`, so the shared bottle can never be addressed). Answers `{ outcome: 'removed' | 'absent' }`, `{ outcome: 'refused', reason, otherKey? }` or `{ outcome: 'error', error }`; a refused or failed removal runs no observe. An observe failure answers `steambridge_uninstall:observe-failed`; off macOS it answers `steambridge_uninstall:not-macos` and touches nothing; a second uninstall of the same app answers `steambridge_uninstall:busy`. Long ceiling: the removal can delete gigabytes (Rust bounds each step). */
 export const RUST_STEAMBRIDGE_UNINSTALL = 'steambridge_uninstall' as const
+/** Rust-side channel name: `steambridge_update`. Updates a bridge game (95.3-10): the update op over the resolved context, the estimate, the disk check and the depot job, then the redist pass, in process. Args `{ appId, running, unattended, optInDlc, bottleSettings?, wineserverBinDir?, redistSkipped? }`: `running` is whether the game's bottle runs it or a bridge launch is in flight (the TS driver owns the monitors), `optInDlc` is the complete set of opt-in DLC (digit strings, each once) or `null`, and exactly one of `bottleSettings` and `redistSkipped` is sent; the bottle is never an argument (the op derives `GameLibSteamBridge-<appId>` and checks `bottleSettings.wineCrossoverBottle` against it). Answers `{ result, drmPrefetch }`; off macOS it answers `steambridge_update:not-macos`. Unbounded ceiling: the depot job is a download. */
+export const RUST_STEAMBRIDGE_UPDATE = 'steambridge_update' as const
+/** Rust-side channel name: `steambridge_verify`. Verifies a bridge game's files (95.3-10): the verify op over the resolved context and the depot job, then the redist pass, in process. Args `{ appId, running, busy, bottleSettings?, wineserverBinDir?, redistSkipped? }`: `running` is whether the game's bottle runs it or a bridge launch is in flight, `busy` whether an install or update of the app is in flight on the TS side, and exactly one of `bottleSettings` and `redistSkipped` is sent; the bottle is never an argument. Answers `{ outcome: 'verified' | 'cancelled' | 'error', repaired?, report?, error?, drmPrefetch }`; off macOS it answers `steambridge_verify:not-macos`. Unbounded ceiling: the depot job re-reads and repairs the install. */
+export const RUST_STEAMBRIDGE_VERIFY = 'steambridge_verify' as const
 
 /**
  * Phase 79: Rust CM channels, pass-throughs to the Tauri-free `gamelib-steamcm` crate (the same
@@ -2271,6 +2275,8 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_UNINSTALL,
+  RUST_STEAMBRIDGE_UPDATE,
+  RUST_STEAMBRIDGE_VERIFY,
   RUST_INFO_RECENT_ADD,
   RUST_INFO_RECENT_REMOVE,
   RUST_INFO_OVERRIDES_GET,
@@ -2529,7 +2535,9 @@ export const RUST_STEAMBRIDGE_CHANNELS = [
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
-  RUST_STEAMBRIDGE_UNINSTALL
+  RUST_STEAMBRIDGE_UNINSTALL,
+  RUST_STEAMBRIDGE_UPDATE,
+  RUST_STEAMBRIDGE_VERIFY
 ] as const
 
 /** Phase 79: the Rust CM channels, a subset of {@link RUST_INVOKE_CHANNELS}. */

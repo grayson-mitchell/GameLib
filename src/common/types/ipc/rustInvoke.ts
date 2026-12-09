@@ -82,6 +82,8 @@ import {
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_UNINSTALL,
+  RUST_STEAMBRIDGE_UPDATE,
+  RUST_STEAMBRIDGE_VERIFY,
   RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
@@ -373,6 +375,12 @@ const steamlaunchAppId = z
     (v) => /^\d{1,10}$/.test(v) && Number(v) <= 4294967295,
     'appId: a u32 in digits'
   )
+// Phase 95.3 (95.3-10): the bridge update's opt-in DLC set, the bound the `steamlaunch_update` route puts on it: each id a u32 in
+// digits, none repeated, at most 1024 (T-90.2-62). The crate re-checks it (`UpdateArgs::within_bounds`).
+const steambridgeOptInDlc = z
+  .array(steamlaunchAppId)
+  .refine((v) => v.length <= 1024, 'too many opt-in DLC ids')
+  .refine((v) => new Set(v).size === v.length, 'opt-in DLC ids repeat')
 const steamlaunchFlightId = z
   .string()
   .refine((v) => /^[0-9a-f]{32}$/.test(v), 'flightId: 32 hex digits')
@@ -1360,6 +1368,70 @@ export const rustInvokeArgs = {
           .object({ roots: pollRoots, bridgeAuthoritative: z.boolean() })
           .strict()
           .meta({ 'x-secret': true })
+      })
+      .strict()
+  ]),
+  // Phase 95.3 (95.3-10): the bridge update and verify. One flat strict object each, mirroring the crate's `UpdateArgs` and
+  // `VerifyArgs` (`maintenance/update.rs`, `maintenance/verify.rs`), whose strict decode and `within_bounds` run again. The
+  // bottle is never an argument (the op derives `GameLibSteamBridge-<appId>` and checks `bottleSettings.wineCrossoverBottle`
+  // against it). `running` and `busy` are what the TS driver read from the monitors. Exactly one of `bottleSettings` and
+  // `redistSkipped` is sent (the crate's rule); `bottleSettings` is opaque and `wineserverBinDir` a path (only valid with
+  // settings), so both are `x-secret`. `optInDlc` is the complete opt-in DLC set, the `steamlaunch_update` route's bound: u32
+  // digit strings, each once, at most 1024 (T-90.2-62).
+  [RUST_STEAMBRIDGE_UPDATE]: z.tuple([
+    z
+      .object({
+        appId: steamsvcText(64),
+        running: z.boolean(),
+        unattended: z.boolean(),
+        optInDlc: steambridgeOptInDlc.nullable(),
+        bottleSettings: z
+          .unknown()
+          .refine(
+            (value) =>
+              typeof value === 'object' &&
+              value !== null &&
+              !Array.isArray(value),
+            'bottleSettings must be an object'
+          )
+          .meta({
+            title: 'bottleSettings',
+            'x-rust-value': true,
+            'x-secret': true
+          })
+          .optional(),
+        wineserverBinDir: steamsvcText(4096)
+          .optional()
+          .meta({ 'x-secret': true }),
+        redistSkipped: steamsvcText(512).optional()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMBRIDGE_VERIFY]: z.tuple([
+    z
+      .object({
+        appId: steamsvcText(64),
+        running: z.boolean(),
+        busy: z.boolean(),
+        bottleSettings: z
+          .unknown()
+          .refine(
+            (value) =>
+              typeof value === 'object' &&
+              value !== null &&
+              !Array.isArray(value),
+            'bottleSettings must be an object'
+          )
+          .meta({
+            title: 'bottleSettings',
+            'x-rust-value': true,
+            'x-secret': true
+          })
+          .optional(),
+        wineserverBinDir: steamsvcText(4096)
+          .optional()
+          .meta({ 'x-secret': true }),
+        redistSkipped: steamsvcText(512).optional()
       })
       .strict()
   ]),

@@ -213,6 +213,8 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteambridgeRedistInstall => rpc_steambridge_redist_install(args),
         RustInvokeChannel::SteambridgeResolveLaunchExe => rpc_steambridge_resolve_launch_exe(args),
         RustInvokeChannel::SteambridgeUninstall => rpc_steambridge_uninstall(args),
+        RustInvokeChannel::SteambridgeUpdate => rpc_steambridge_update(args),
+        RustInvokeChannel::SteambridgeVerify => rpc_steambridge_verify(args),
         RustInvokeChannel::SteamcmAnonProductInfo => rpc_steamcm_anon_product_info(args),
         RustInvokeChannel::SteamcmContentServers => rpc_steamcm_content_servers(args),
         RustInvokeChannel::SteamcmDepotKey => rpc_steamcm_depot_key(args),

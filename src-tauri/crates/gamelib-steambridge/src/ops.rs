@@ -23,6 +23,8 @@ use serde_json::{json, Value};
 use crate::install::{self, FinishArgs, InstallArgs};
 use crate::launch_exe;
 use crate::maintenance::uninstall::{self, UninstallArgs};
+use crate::maintenance::update::{self, UpdateArgs};
+use crate::maintenance::verify::{self, VerifyArgs};
 use crate::place::{self, PlaceArgs};
 use crate::ports::BridgeCtx;
 use crate::redist::{self, RedistInstallArgs};
@@ -36,6 +38,8 @@ pub const OPS: &[&str] = &[
     "steambridge_redist_install",
     "steambridge_resolve_launch_exe",
     "steambridge_uninstall",
+    "steambridge_update",
+    "steambridge_verify",
 ];
 
 /// What an op answers before the shell installed the context.
@@ -131,6 +135,20 @@ fn route(op: &str, ctx: &BridgeCtx, args: &[Value]) -> Result<Value, String> {
             }
             uninstall::uninstall_op(ctx, &a)
         }
+        "steambridge_update" => {
+            let a: UpdateArgs = decode(op, args)?;
+            if !a.within_bounds() {
+                return Err(bad_args(op));
+            }
+            update::update_op(ctx, &a)
+        }
+        "steambridge_verify" => {
+            let a: VerifyArgs = decode(op, args)?;
+            if !a.within_bounds() {
+                return Err(bad_args(op));
+            }
+            verify::verify_op(ctx, &a)
+        }
         _ => Err(format!("{op}:unknown-op")),
     }
 }
@@ -192,12 +210,23 @@ mod tests {
     const INSTALL_OP: &str = "steambridge_install";
     const FINISH_OP: &str = "steambridge_install_finish";
     const UNINSTALL_OP: &str = "steambridge_uninstall";
+    const UPDATE_OP: &str = "steambridge_update";
+    const VERIFY_OP: &str = "steambridge_verify";
 
     #[test]
-    fn the_op_list_is_sorted_and_names_all_six_ops() {
+    fn the_op_list_is_sorted_and_names_all_eight_ops() {
         assert_eq!(
             OPS,
-            &[INSTALL_OP, FINISH_OP, PLACE_OP, REDIST_OP, OP, UNINSTALL_OP]
+            &[
+                INSTALL_OP,
+                FINISH_OP,
+                PLACE_OP,
+                REDIST_OP,
+                OP,
+                UNINSTALL_OP,
+                UPDATE_OP,
+                VERIFY_OP
+            ]
         );
         let mut sorted = OPS.to_vec();
         sorted.sort_unstable();
@@ -704,5 +733,134 @@ mod tests {
             dispatch(UNINSTALL_OP, Some(&c), &[uninstall_call("70")]),
             Err(SHUTTING_DOWN.to_string())
         );
+    }
+
+    fn update_call(app_id: &str) -> Value {
+        json!({
+            "appId": app_id,
+            "running": false,
+            "unattended": false,
+            "optInDlc": null,
+            "redistSkipped": "no engine"
+        })
+    }
+
+    fn verify_call(app_id: &str) -> Value {
+        json!({
+            "appId": app_id,
+            "running": false,
+            "busy": false,
+            "redistSkipped": "no engine"
+        })
+    }
+
+    /// 95.3-10: a malformed update or verify payload answers its own `bad-args`, before any context is read.
+    #[test]
+    fn a_malformed_update_or_verify_payload_answers_bad_args() {
+        let home = tempfile::tempdir().unwrap();
+        let c = ctx(home.path(), Arc::new(One(None)));
+        let with = |mut call: Value, k: &str, v: Value| {
+            call[k] = v;
+            vec![call]
+        };
+        let both = |call: Value| {
+            with(
+                call,
+                "bottleSettings",
+                json!({ "wineCrossoverBottle": "x" }),
+            )
+        };
+        let none = |mut call: Value| {
+            call.as_object_mut().unwrap().remove("redistSkipped");
+            vec![call]
+        };
+        let update_bad: Vec<Vec<Value>> = vec![
+            vec![],
+            vec![json!(null)],
+            vec![json!({})],
+            vec![json!({ "appId": "70" })],
+            with(update_call("70"), "bottle", json!("GameLibSteamBridge-70")),
+            with(update_call("70"), "appId", json!(70)),
+            with(update_call("70"), "appId", json!("9".repeat(ID_MAX + 1))),
+            with(update_call("70"), "optInDlc", json!(["1", "1"])),
+            with(update_call("70"), "optInDlc", json!(["1x"])),
+            with(update_call("70"), "wineserverBinDir", json!("/bin")),
+            both(update_call("70")),
+            none(update_call("70")),
+            vec![update_call("70"), update_call("70")],
+        ];
+        for args in update_bad {
+            assert_eq!(
+                dispatch(UPDATE_OP, Some(&c), &args),
+                Err(format!("{UPDATE_OP}:bad-args")),
+                "{args:?}"
+            );
+        }
+        let verify_bad: Vec<Vec<Value>> = vec![
+            vec![],
+            vec![json!(null)],
+            vec![json!({})],
+            vec![json!({ "appId": "70", "running": false })],
+            with(verify_call("70"), "bottleName", json!("GameLibSteamBridge")),
+            with(verify_call("70"), "busy", json!("no")),
+            with(verify_call("70"), "appId", json!("9".repeat(ID_MAX + 1))),
+            with(verify_call("70"), "wineserverBinDir", json!("/bin")),
+            both(verify_call("70")),
+            none(verify_call("70")),
+            vec![verify_call("70"), verify_call("70")],
+        ];
+        for args in verify_bad {
+            assert_eq!(
+                dispatch(VERIFY_OP, Some(&c), &args),
+                Err(format!("{VERIFY_OP}:bad-args")),
+                "{args:?}"
+            );
+        }
+    }
+
+    /// 95.3-10: with no maintenance or install context an update or verify answers `not-ready`, and after shutdown
+    /// its word.
+    #[test]
+    fn the_update_and_verify_ops_answer_not_ready_before_their_contexts() {
+        use gamelib_core::shutdown::Shutdown;
+        use std::time::Duration;
+        let _i = crate::install::SLOT_TURN
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _m = crate::maintenance::SLOT_TURN
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        crate::install::reset_for_test();
+        crate::maintenance::reset_for_test();
+        let home = tempfile::tempdir().unwrap();
+        let shutdown = Shutdown::new();
+        let mut c = ctx(home.path(), Arc::new(One(None)));
+        c.shutdown = shutdown.clone();
+        for (op, call) in [
+            (UPDATE_OP, update_call("70")),
+            (VERIFY_OP, verify_call("70")),
+        ] {
+            assert_eq!(
+                dispatch(op, Some(&c), std::slice::from_ref(&call)),
+                Err(NOT_READY.to_string()),
+                "{op}"
+            );
+            assert_eq!(
+                dispatch(op, None, &[call]),
+                Err(NOT_READY.to_string()),
+                "{op}"
+            );
+        }
+        assert!(shutdown.drain(Duration::ZERO).is_empty());
+        for (op, call) in [
+            (UPDATE_OP, update_call("70")),
+            (VERIFY_OP, verify_call("70")),
+        ] {
+            assert_eq!(
+                dispatch(op, Some(&c), &[call]),
+                Err(SHUTTING_DOWN.to_string()),
+                "{op}"
+            );
+        }
     }
 }

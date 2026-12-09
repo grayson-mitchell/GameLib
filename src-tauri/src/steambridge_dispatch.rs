@@ -410,6 +410,26 @@ pub(crate) fn rpc_steambridge_uninstall(args: &[Value]) -> Result<Value, String>
     run_op("steambridge_uninstall", args)
 }
 
+/// `steambridge_update`: updates a bridge game (95.3-10). The generated decode runs first (the shape zod sent); the
+/// crate decodes strictly again (`deny_unknown_fields`, UTF-16 bounds, exactly one of `bottleSettings` and
+/// `redistSkipped`, the opt-in DLC set's digit rule) and runs the update op over the resolved context, the estimate,
+/// the disk check and the depot job, then the redist pass, all in process. The bottle is never an argument. Answers
+/// `{ result, drmPrefetch }`; off macOS it answers `steambridge_update:not-macos`. The depot job is unbounded by design
+/// (a download), so the channel is in `UNBOUNDED_RUST_CHANNELS`.
+pub(crate) fn rpc_steambridge_update(args: &[Value]) -> Result<Value, String> {
+    SteambridgeUpdateArgs::from_args(args)?;
+    run_op("steambridge_update", args)
+}
+
+/// `steambridge_verify`: verifies a bridge game's files (95.3-10). Decoded twice like the update, then the verify
+/// op over the resolved context and the depot verify job, then the redist pass, in process. Answers `{ outcome:
+/// 'verified' | 'cancelled' | 'error', repaired?, report?, error?, drmPrefetch }`; off macOS it answers
+/// `steambridge_verify:not-macos`. Unbounded like the update: the job re-reads and repairs the install.
+pub(crate) fn rpc_steambridge_verify(args: &[Value]) -> Result<Value, String> {
+    SteambridgeVerifyArgs::from_args(args)?;
+    run_op("steambridge_verify", args)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1207,6 +1227,223 @@ mod tests {
         );
         gamelib_steambridge::install::reset_for_test();
         gamelib_steambridge::maintenance::reset_for_test();
+    }
+
+    fn update_call(app_id: &str) -> Value {
+        json!({
+            "appId": app_id,
+            "running": false,
+            "unattended": false,
+            "optInDlc": null,
+            "redistSkipped": "no engine"
+        })
+    }
+
+    fn verify_call(app_id: &str) -> Value {
+        json!({
+            "appId": app_id,
+            "running": false,
+            "busy": false,
+            "redistSkipped": "no engine"
+        })
+    }
+
+    /// 95.3-10: each rpc arm refuses a malformed payload with its refusal word, in both decodes: the generated one
+    /// (a missing member, a wrong type) and the crate's strict one (a planted bottle, the exactly-one-of rule, an
+    /// opt-in DLC id that repeats).
+    #[test]
+    fn steambridge_update_and_verify_decode_twice_before_they_answer() {
+        let _turn = turn();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(
+            fictional_home().as_path(),
+            json!({}),
+        )));
+        let with = |mut call: Value, key: &str, value: Value| {
+            call[key] = value;
+            vec![call]
+        };
+        let update_bad = "steambridge_update:bad-args".to_string();
+        let update_refused: Vec<Vec<Value>> = vec![
+            vec![],
+            vec![json!({})],
+            vec![json!({ "appId": "70" })],
+            with(update_call("70"), "appId", json!(70)),
+            with(update_call("70"), "running", json!("no")),
+            with(update_call("70"), "optInDlc", json!("1")),
+            // The crate's own strict decode and bounds.
+            with(update_call("70"), "bottle", json!("GameLibSteamBridge-70")),
+            with(update_call("70"), "optInDlc", json!(["5", "5"])),
+            with(
+                update_call("70"),
+                "bottleSettings",
+                json!({ "wineCrossoverBottle": "GameLibSteamBridge-70" }),
+            ),
+        ];
+        for args in update_refused {
+            assert_eq!(
+                rpc_steambridge_update(&args),
+                Err(update_bad.clone()),
+                "{args:?}"
+            );
+        }
+        let verify_bad = "steambridge_verify:bad-args".to_string();
+        let verify_refused: Vec<Vec<Value>> = vec![
+            vec![],
+            vec![json!({})],
+            vec![json!({ "appId": "70", "running": false })],
+            with(verify_call("70"), "appId", json!(70)),
+            with(verify_call("70"), "busy", json!(1)),
+            with(verify_call("70"), "bottleName", json!("GameLibSteamBridge")),
+            with(
+                verify_call("70"),
+                "bottleSettings",
+                json!({ "wineCrossoverBottle": "GameLibSteamBridge-70" }),
+            ),
+        ];
+        for args in verify_refused {
+            assert_eq!(
+                rpc_steambridge_verify(&args),
+                Err(verify_bad.clone()),
+                "{args:?}"
+            );
+        }
+    }
+
+    /// 95.3-10: with the boot contexts installed, an update or verify answers `not-ready` while either context is
+    /// missing and `not-macos` off macOS; the install context's platform is forced off macOS, so no host reaches a
+    /// job.
+    #[test]
+    fn steambridge_update_and_verify_answer_over_the_shell_with_the_boot_contexts() {
+        let _turn = turn();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(
+            fictional_home().as_path(),
+            json!({}),
+        )));
+        gamelib_steambridge::install::reset_for_test();
+        gamelib_steambridge::maintenance::reset_for_test();
+        let not_ready = Err(gamelib_steambridge::ops::NOT_READY.to_string());
+        assert_eq!(rpc_steambridge_update(&[update_call("70")]), not_ready);
+        assert_eq!(rpc_steambridge_verify(&[verify_call("70")]), not_ready);
+        let mut ictx = install_ctx(
+            Arc::new(Silent),
+            Arc::new(Quiet),
+            fictional_home().as_path(),
+        );
+        ictx.platform = "linux";
+        gamelib_steambridge::install::install_for_test(Arc::new(ictx));
+        assert_eq!(rpc_steambridge_update(&[update_call("70")]), not_ready);
+        assert_eq!(rpc_steambridge_verify(&[verify_call("70")]), not_ready);
+        gamelib_steambridge::maintenance::install_for_test(Arc::new(maintenance_ctx()));
+        assert_eq!(
+            rpc_steambridge_update(&[update_call("70")]),
+            Err("steambridge_update:not-macos".to_string())
+        );
+        assert_eq!(
+            rpc_steambridge_verify(&[verify_call("70")]),
+            Err("steambridge_verify:not-macos".to_string())
+        );
+        gamelib_steambridge::install::reset_for_test();
+        gamelib_steambridge::maintenance::reset_for_test();
+    }
+
+    /// The real maintenance depot port for its two depot jobs, scripted for everything the flow reads before the
+    /// job: a resolved context for the per-game bottle of app 1970001, a fresh-enough estimate, an installed-depots
+    /// read and a roomy disk. So the one thing that fails is the job, on the shell's own per-call context.
+    struct JobOnly(SteaminstallMaintenance);
+
+    impl gamelib_steambridge::maintenance::ports::MaintenanceDepot for JobOnly {
+        fn update_context(&self, _: &str) -> Value {
+            json!({
+                "bridgeBottleName": "GameLibSteamBridge-1970001",
+                "steamappsDir": "/gamelib-steambridge-test-home/steamapps",
+                "installdir": "Game",
+                "branch": "public",
+                "oldGidByDepot": [["1970002", "111"]]
+            })
+        }
+        fn estimate(&self, _: Value, _: &gamelib_steaminstall::plan::CancelToken) -> Value {
+            json!({
+                "downloadBytes": 10.0,
+                "peakBytes": 10.0,
+                "targetBuild": "6",
+                "oldManifestAvailable": true,
+                "computedAt": 1.0
+            })
+        }
+        fn download_depots(
+            &self,
+            args: Value,
+            cancel: &gamelib_steaminstall::plan::CancelToken,
+        ) -> Value {
+            self.0.download_depots(args, cancel)
+        }
+        fn verify(&self, args: Value, cancel: &gamelib_steaminstall::plan::CancelToken) -> Value {
+            self.0.verify(args, cancel)
+        }
+        fn installed_depots(&self, _: &str, _: &str) -> Option<Value> {
+            Some(json!({
+                "buildid": "5",
+                "installedDepots": [{ "depotId": "1970002", "manifest": "111", "size": "100" }]
+            }))
+        }
+        fn disk_free_bytes(&self, _: &str) -> Option<f64> {
+            Some(1e12)
+        }
+        fn default_steam_path(&self) -> String {
+            "/nonexistent-steam".to_string()
+        }
+    }
+
+    /// 95.3-10 (G-95.2-3 through the real channel): `rpc_steambridge_update` and `rpc_steambridge_verify` run the ops
+    /// over a darwin install context and a maintenance context whose depot job is the shell's own port, under the
+    /// profile-language (`de`) install-crate context, whose CM refuses every lease. The failing job's answer reaches the
+    /// caller in German, not in the boot context's empty catalog.
+    #[test]
+    fn steambridge_rpc_verify_and_update_answer_in_the_profile_language() {
+        let _bridge_turn = turn();
+        let (_install_turn, _home) = steaminstall_dispatch::tests::install_de_fixture();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(
+            fictional_home().as_path(),
+            json!({}),
+        )));
+        gamelib_steambridge::install::reset_for_test();
+        gamelib_steambridge::maintenance::reset_for_test();
+        let mut ictx = install_ctx(
+            Arc::new(Silent),
+            Arc::new(Quiet),
+            fictional_home().as_path(),
+        );
+        ictx.platform = "darwin";
+        // Its own shutdown: the global one belongs to the process, and this test must not wait on any other holder.
+        ictx.shutdown = gamelib_core::shutdown::Shutdown::new();
+        gamelib_steambridge::install::install_for_test(Arc::new(ictx));
+        let mut mctx = maintenance_ctx();
+        mctx.depot = Arc::new(JobOnly(maintenance_depot_port()));
+        gamelib_steambridge::maintenance::install_for_test(Arc::new(mctx));
+        let (updated, verified) = std::thread::spawn(|| {
+            (
+                rpc_steambridge_update(&[update_call("1970001")]),
+                rpc_steambridge_verify(&[verify_call("1970001")]),
+            )
+        })
+        .join()
+        .expect("the op thread");
+        gamelib_steambridge::install::reset_for_test();
+        gamelib_steambridge::maintenance::reset_for_test();
+        let updated = updated.expect("an update answer");
+        let verified = verified.expect("a verify answer");
+        let update_error = updated["result"]["error"].as_str().unwrap_or_default();
+        assert!(
+            update_error.contains(steaminstall_dispatch::tests::DE_NOT_SIGNED_IN),
+            "{updated}"
+        );
+        assert_eq!(updated["result"]["status"], json!("error"), "{updated}");
+        assert_eq!(verified["outcome"], json!("error"), "{verified}");
+        let verify_error = verified["error"].as_str().unwrap_or_default();
+        assert!(
+            verify_error.contains(steaminstall_dispatch::tests::DE_NOT_SIGNED_IN),
+            "{verified}"
+        );
     }
 
     /// A frontend and a notifier that record what they were sent.
