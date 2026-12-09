@@ -129,10 +129,25 @@ pub fn update_registered_game(
         .and_then(|v| v.as_f64())
         .unwrap_or(0.0);
     if running != 0.0 && format_running(running) == app_id {
-        return error_result(ctx.catalog.t(
+        // Owner decision 3a: the copy names the game, the owner entry's title else the app id. A title
+        // is value text, so it is placed as given (T-95.3-04), as the TS `escapeValue: false` did; the
+        // string goes to an InstallResult `error`, which an ERROR frame escapes itself.
+        let title = ctx
+            .owner
+            .entry(app_id)
+            .and_then(|entry| {
+                entry
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+            })
+            .unwrap_or_else(|| app_id.to_string());
+        let mut params = Map::new();
+        params.insert("title".to_string(), Value::String(title));
+        return error_result(ctx.catalog.t_unescaped(
             "gamelib:steam.update.refusedRunning",
-            "Close the game before updating it.",
-            &Map::new(),
+            "Quit {{title}} before updating it.",
+            &params,
         ));
     }
 

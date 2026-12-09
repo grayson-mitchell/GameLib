@@ -344,6 +344,15 @@ fn a_running_refusal_without_a_title_names_the_app_id() {
     );
 }
 
+/// OD-H (95.3-02): the free-disk probe is public, so the bridge crate can call it in process. A
+/// function-pointer binding is a compile-time check of the path and the signature.
+#[test]
+fn the_free_disk_probe_is_callable_from_another_crate() {
+    let probe: fn(&gamelib_steaminstall::ports::InstallCtx, &Path) -> Option<f64> =
+        gamelib_steaminstall::update_info::disk_free_bytes;
+    let _ = probe;
+}
+
 /// The refusal is value text (T-95.3-04): `&`, `'` and `<` are placed as given, never HTML-escaped.
 #[test]
 fn a_title_with_markup_characters_is_rendered_as_given() {
