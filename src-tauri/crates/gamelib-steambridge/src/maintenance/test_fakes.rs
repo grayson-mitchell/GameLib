@@ -26,6 +26,9 @@ pub const CALL_CONTEXT: &str = "context";
 pub const CALL_ESTIMATE: &str = "estimate";
 pub const CALL_DISK: &str = "disk";
 pub const CALL_JOB: &str = "job";
+/// The verify job and the installed-depots read (95.3-09).
+pub const CALL_VERIFY: &str = "verify";
+pub const CALL_INSTALLED: &str = "installed";
 
 /// Every maintenance port in one recorder.
 pub struct MFake {
@@ -41,6 +44,12 @@ pub struct MFake {
     pub estimate_answer: Mutex<Value>,
     /// What the delta job answers.
     pub job_answer: Mutex<Value>,
+    /// What the verify job answers.
+    pub verify_answer: Mutex<Value>,
+    /// What the installed-depots read answers; `None` is an unreadable manifest.
+    pub installed_answer: Mutex<Option<Value>>,
+    /// Holds the verify job until released.
+    pub verify_gate: Mutex<Option<Gate>>,
     /// The free bytes the disk read answers; `None` is an unreadable volume.
     pub disk_free: Mutex<Option<f64>>,
     /// The cached update state the library answers.
@@ -75,6 +84,9 @@ impl MFake {
                     "reusedBytes": 0, "cdnBytes": 0, "peakBytes": 0, "committed": true
                 }
             })),
+            verify_answer: Mutex::new(json!({ "status": "done", "repaired": false })),
+            installed_answer: Mutex::new(Some(MFake::good_installed())),
+            verify_gate: Mutex::new(None),
             disk_free: Mutex::new(Some(1.0e12)),
             state: Mutex::new(None),
             invalidates: Mutex::new(Vec::new()),
@@ -127,6 +139,17 @@ impl MFake {
         })
     }
 
+    /// A good installed-depots read: a build and two depots.
+    pub fn good_installed() -> Value {
+        json!({
+            "buildid": "321",
+            "installedDepots": [
+                { "depotId": "1001", "manifest": "11", "size": "0" },
+                { "depotId": "1002", "manifest": "22", "size": "0" }
+            ]
+        })
+    }
+
     /// Records the call, then cancels the app's tracked ops when a test armed it for this call.
     fn after(&self, name: &'static str, app: &str) {
         let mut armed = locked(&self.cancel_after);
@@ -173,11 +196,23 @@ impl MaintenanceDepot for MFake {
         self.after(CALL_JOB, &app);
         answer
     }
-    fn verify(&self, _: Value, _: &CancelToken) -> Value {
-        Value::Null
+    fn verify(&self, args: Value, _: &CancelToken) -> Value {
+        let app = args["appId"].as_str().unwrap_or_default().to_string();
+        locked(&self.calls).push((CALL_VERIFY, args));
+        if let Some(gate) = locked(&self.verify_gate).take() {
+            let _ = gate.entered.send(());
+            let _ = gate.release.recv();
+        }
+        let answer = locked(&self.verify_answer).clone();
+        self.after(CALL_VERIFY, &app);
+        answer
     }
-    fn installed_depots(&self, _: &str, _: &str) -> Option<Value> {
-        None
+    fn installed_depots(&self, steamapps_dir: &str, app_id: &str) -> Option<Value> {
+        locked(&self.calls).push((
+            CALL_INSTALLED,
+            json!({ "steamappsDir": steamapps_dir, "appId": app_id }),
+        ));
+        locked(&self.installed_answer).clone()
     }
     fn disk_free_bytes(&self, path: &str) -> Option<f64> {
         locked(&self.calls).push((CALL_DISK, json!({ "path": path })));

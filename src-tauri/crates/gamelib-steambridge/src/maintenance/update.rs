@@ -250,7 +250,7 @@ fn generic_update_error() -> Value {
     answer(generic_install_error())
 }
 
-fn params(pairs: &[(&str, String)]) -> Map<String, Value> {
+pub(super) fn params(pairs: &[(&str, String)]) -> Map<String, Value> {
     pairs
         .iter()
         .map(|(name, value)| ((*name).to_string(), Value::String(value.clone())))
@@ -258,7 +258,7 @@ fn params(pairs: &[(&str, String)]) -> Map<String, Value> {
 }
 
 /// The library entry's title, else the app id (`getGameInfo().title || appId`).
-fn title_of(ictx: &InstallCtx, app: &str) -> String {
+pub(super) fn title_of(ictx: &InstallCtx, app: &str) -> String {
     ictx.library
         .title(app)
         .filter(|title| !title.is_empty())
@@ -266,7 +266,7 @@ fn title_of(ictx: &InstallCtx, app: &str) -> String {
 }
 
 /// A word safe for a log line: lowercase letters, digits, `-`, `_` and `.` up to 40 long, else `unspecified`.
-fn safe_word(text: &str) -> &str {
+pub(super) fn safe_word(text: &str) -> &str {
     if !text.is_empty()
         && text.len() <= 40
         && text.bytes().all(|b| {
@@ -282,7 +282,7 @@ fn safe_word(text: &str) -> &str {
 /// Whether an error text is only an op word (`steaminstall:not-ready`, `steaminstall:bad-args`): two lowercase
 /// words around one colon, no space. A real error is a copy or a message, which always has a space or none of
 /// that shape. The TypeScript saw a rejected call where Rust sees such a word.
-fn is_op_word(text: &str) -> bool {
+pub(super) fn is_op_word(text: &str) -> bool {
     let part = |s: &str| {
         !s.is_empty()
             && s.len() <= 48
@@ -300,19 +300,19 @@ fn is_string_array(value: &Value) -> bool {
 }
 
 /// Where a bridge install lives and what it has installed (`BridgeUpdateContext`).
-struct UpdateContext {
-    bridge_bottle_name: String,
-    steamapps_dir: String,
-    installdir: String,
-    branch: String,
+pub(super) struct UpdateContext {
+    pub(super) bridge_bottle_name: String,
+    pub(super) steamapps_dir: String,
+    pub(super) installdir: String,
+    pub(super) branch: String,
     /// Installed GID per depot id, exact strings (they exceed 2^53), a repeated depot keeping its first position
     /// and its last GID (as `new Map(pairs)` did).
-    old_gid_by_depot: Vec<(String, String)>,
+    pub(super) old_gid_by_depot: Vec<(String, String)>,
 }
 
 /// `parseBridgeUpdateContext`: the context, or the error text. A reply the op cannot read is [`UNREADABLE`], so no
 /// update runs against a guessed bottle.
-fn parse_context(reply: &Value) -> Result<UpdateContext, String> {
+pub(super) fn parse_context(reply: &Value) -> Result<UpdateContext, String> {
     let unreadable = || UNREADABLE.to_string();
     let Some(object) = reply.as_object() else {
         return Err(unreadable());
@@ -395,7 +395,7 @@ fn parse_estimate(reply: &Value) -> Result<Estimate, String> {
 
 /// The status a job answered.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum JobStatus {
+pub(super) enum JobStatus {
     Done,
     Error,
     Cancelled,
@@ -409,11 +409,15 @@ struct Delta {
 }
 
 /// What the delta job answered, narrowed (`parseDepotOutcome`).
-struct Outcome {
-    status: JobStatus,
-    error: Option<String>,
-    error_action: Option<String>,
+pub(super) struct Outcome {
+    pub(super) status: JobStatus,
+    pub(super) error: Option<String>,
+    pub(super) error_action: Option<String>,
     delta: Option<Delta>,
+    /// The depots a verify skipped (`skippedDepots`), in the job's order.
+    pub(super) skipped_depots: Vec<String>,
+    /// Whether a verify job rewrote any damaged file (`repaired`, 95.3-02); a job that does not say is `false`.
+    pub(super) repaired: bool,
 }
 
 fn narrow_delta(raw: &Value) -> Option<Delta> {
@@ -452,12 +456,14 @@ fn failed_outcome() -> Outcome {
         error: generic["error"].as_str().map(str::to_string),
         error_action: generic["errorAction"].as_str().map(str::to_string),
         delta: None,
+        skipped_depots: Vec::new(),
+        repaired: false,
     }
 }
 
 /// `parseDepotOutcome`. A malformed reply, a rejection (an error that is only an op word) and a delta that cannot
 /// be read are the generic download failure with a retry: never a `done` the update would finish.
-fn parse_outcome(reply: &Value) -> Outcome {
+pub(super) fn parse_outcome(reply: &Value) -> Outcome {
     let Some(object) = reply.as_object() else {
         return failed_outcome();
     };
@@ -495,11 +501,20 @@ fn parse_outcome(reply: &Value) -> Outcome {
             None => return failed_outcome(),
         },
     };
+    let skipped_depots = object
+        .get("skippedDepots")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|d| d.as_str().map(str::to_string))
+        .collect();
     Outcome {
         status,
         error,
         error_action,
         delta,
+        skipped_depots,
+        repaired: object.get("repaired").and_then(Value::as_bool) == Some(true),
     }
 }
 

@@ -54,6 +54,9 @@ pub(crate) struct FollowUpReport {
     pub shim_touched: bool,
     /// The redist pass ran and was answered.
     pub redist_ran: bool,
+    /// The launch exe resolved, so the DRM-wrapper scan ran (the TypeScript's `drmPrefetched`, which the prefetch
+    /// itself, now the TS driver's tail, no longer decides).
+    pub drm_scanned: bool,
     /// The DRM prefetch to run: `{ drmWrapper, cegMarkers }` for a `steamclient-layer` title, else `null`.
     pub drm_prefetch: Value,
     /// One `<step>: <text>` per step that failed.
@@ -83,6 +86,7 @@ pub(crate) fn run_followups(
     let mut report = FollowUpReport {
         shim_touched: full_reconcile || changed_paths.iter().any(|p| is_steam_api_dll_path(p)),
         redist_ran: false,
+        drm_scanned: false,
         drm_prefetch: Value::Null,
         errors: Vec::new(),
     };
@@ -119,6 +123,7 @@ pub(crate) fn run_followups(
 
     if let Some(exe) = &exe {
         report.drm_prefetch = resolve_mode(bridge, ictx, app, bottle, exe);
+        report.drm_scanned = true;
     }
 
     log::info!(

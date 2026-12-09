@@ -19,6 +19,8 @@ pub(crate) mod test_fakes;
 pub mod uninstall;
 /// The bridge update op (95.3-08).
 pub mod update;
+/// The bridge verify op (95.3-09).
+pub mod verify;
 
 use std::sync::{Arc, RwLock};
 
