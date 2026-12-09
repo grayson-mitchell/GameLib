@@ -62,7 +62,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is
  * the floor: 95.3-01 recorded two cases, 95.3-03 records the rest of the update.
  */
-const UPDATE_FLOW_FLOOR = 23
+const UPDATE_FLOW_FLOOR = 35
 
 /** A synthetic app id and title, never a real game. */
 const APP_ID = '1000000'
@@ -284,6 +284,20 @@ function placed(c: Ctx, extra: Record<string, unknown> = {}) {
     drm: null,
     ...extra
   }
+}
+
+/** The launch exe carries SteamStub, with the given CEG markers: the DRM tail's scans answer so. */
+function scriptSteamStub(c: Ctx, cegMarkers: string[]): void {
+  c.p.scriptRust('scan_steamstub_section', {
+    drmWrapper: 'steamstub',
+    readError: null
+  })
+  c.p.scriptRust('scan_steam_drm', {
+    parsed: true,
+    cegMarkers,
+    hasBindSection: cegMarkers.length > 0,
+    readError: null
+  })
 }
 
 const CASES: FlowCase[] = [
@@ -578,6 +592,198 @@ const CASES: FlowCase[] = [
     optInDlc: ['313250'],
     updateState: ESTIMATED_STATE,
     script: scriptHealthyUpdate
+  },
+  {
+    // A file-fallback delta has no changed list to trust, so the follow-ups run as a full reconcile.
+    id: 'update_flow--file-fallback-runs-a-full-reconcile',
+    tag: 'verified-reinstall',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust('steaminstall_download_depots', {
+        status: 'done',
+        delta: chunkDelta([], true, 'file_fallback')
+      })
+    }
+  },
+  {
+    // The changed files carry no steam_api DLL: the placement is asked all the same and finds the shim in place.
+    id: 'update_flow--follow-ups-untouched-shim-is-byte-identical',
+    tag: 'verified-reinstall',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust('steaminstall_download_depots', {
+        status: 'done',
+        delta: chunkDelta(['Game.exe'], true)
+      })
+      c.p.scriptRust('steambridge_place_shim', {
+        status: 'already-placed',
+        shimPath: join(c.seeded.gameDir, 'steam_api64.dll'),
+        shimPaths: [join(c.seeded.gameDir, 'steam_api64.dll')],
+        exeArch: 'x64',
+        drmWrapper: 'none',
+        drm: null
+      })
+    }
+  },
+  {
+    // A new genuine steam_api64.dll came down in the delta: the placement hands it to `.gamelib-orig` and restores the
+    // shim, and the fresh scan verdict is persisted.
+    id: 'update_flow--follow-ups-genuine-dll-handed-to-gamelib-orig',
+    tag: 'verified-reinstall',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust('steaminstall_download_depots', {
+        status: 'done',
+        delta: chunkDelta(['Binaries\\Win64\\steam_api64.dll'], true)
+      })
+      c.p.scriptRust('steambridge_place_shim', placed(c))
+    }
+  },
+  {
+    // No Windows launch exe resolves: the error is recorded, the shim and the DRM prefetch are skipped, the redists and
+    // the update still finish.
+    id: 'update_flow--follow-ups-no-launch-exe-records-an-error-and-skips-the-shim',
+    tag: 'none',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust('steambridge_resolve_launch_exe', { exe: null })
+    }
+  },
+  {
+    // A placement error is recorded and the update finishes.
+    id: 'update_flow--follow-ups-placement-error-is-recorded-and-the-update-finishes',
+    tag: 'none',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust('steambridge_place_shim', {
+        status: 'error',
+        error: 'could not write the shim'
+      })
+    }
+  },
+  {
+    // The shim is not built: recorded, and the bottle is kept (no bottle removal, no bridge-failed mark), which an
+    // install would do and an update must not.
+    id: 'update_flow--follow-ups-shim-not-built-is-recorded-and-the-bottle-is-kept',
+    tag: 'none',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust('steambridge_place_shim', {
+        status: 'shim-not-built',
+        arch: 'x64'
+      })
+    }
+  },
+  {
+    // The shared-redist step refusing is no follow-up error: the call is made once, the update finishes.
+    id: 'update_flow--follow-ups-redist-refusal-is-no-follow-up-error',
+    tag: 'verified-reinstall',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust('steambridge_redist_install', () => {
+        throw new Error('steambridge:bad-args')
+      })
+    }
+  },
+  {
+    // No usable engine: the redist step is skipped (no bottle preparation, no redist call) and the update finishes.
+    id: 'update_flow--follow-ups-redist-skipped-when-the-engine-is-unavailable',
+    tag: 'verified-reinstall',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust('engine_decide_launch', {
+        kind: 'unavailable',
+        override: 'automatic',
+        detail: 'CrossOver is not installed'
+      })
+    }
+  },
+  {
+    // Pitfall 7: a CEG signal in the placement is persisted and the known-fix report is sent, and the update goes on
+    // (no bottle removal, no bridge-failed mark).
+    id: 'update_flow--follow-ups-ceg-signal-persists-and-the-update-continues',
+    tag: 'ceg-dead-end',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust(
+        'steambridge_place_shim',
+        placed(c, { drm: { kind: 'ceg', markers: ['.bind'] } })
+      )
+    }
+  },
+  {
+    // A SteamStub exe: the DRM tail writes the steamclient-layer mode verdict and prefetches the DRM downloads.
+    id: 'update_flow--follow-ups-steamstub-prefetches-in-steamclient-layer-mode',
+    tag: 'verified-reinstall',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      scriptSteamStub(c, [])
+    }
+  },
+  {
+    // Pitfall 10: a SteamStub exe that also carries CEG markers still prefetches (the mode verdict is `tcp`).
+    id: 'update_flow--follow-ups-steamstub-with-ceg-markers-still-prefetches',
+    tag: 'verified-reinstall',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      scriptSteamStub(c, ['.bind'])
+    }
+  },
+  {
+    // The prefetch call rejecting is a follow-up error only: the update finishes done.
+    id: 'update_flow--follow-ups-drm-prefetch-rejection-is-a-follow-up-error',
+    tag: 'verified-reinstall',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      scriptSteamStub(c, [])
+      // The rig's recorder resolves; this one records the same entry and rejects it.
+      const drm = (
+        c.rig.deps.steamProcesses as unknown as {
+          drm: {
+            prefetchDrmDownloads: (args: {
+              appId: string
+              drmWrapper: string
+              cegMarkers: string[]
+            }) => Promise<void>
+          }
+        }
+      ).drm
+      drm.prefetchDrmDownloads = (args) => {
+        const entry = c.p.recordRust('drm_prefetch', [
+          {
+            appId: args.appId,
+            drmWrapper: args.drmWrapper,
+            cegMarkers: args.cegMarkers
+          }
+        ])
+        entry.reject = 'drm prefetch failed'
+        return Promise.reject(new Error('drm prefetch failed'))
+      }
+    }
   }
 ]
 
