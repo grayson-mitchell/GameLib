@@ -17,6 +17,7 @@ use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::runner::stream::LaunchLogSink;
 use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
+use gamelib_legendary::library::MAC_ARCH_VERDICT_FRAME;
 use gamelib_legendary::mirror::{
     self, INSTALLED_INFO_KEYS, LEGENDARY_MIRROR_FRAME_CHANNEL, LEGENDARY_MIRROR_QUEUE_CAP,
 };
@@ -79,6 +80,8 @@ impl FrameUi {
             .lock()
             .unwrap()
             .iter()
+            // The one-way 32-bit verdict frame (91.2-08) shares the pipe; `tests/bits32_frame.rs` covers it.
+            .filter(|(channel, _)| channel != MAC_ARCH_VERDICT_FRAME)
             .map(|(channel, value)| {
                 assert_eq!(channel, LEGENDARY_MIRROR_FRAME_CHANNEL);
                 value.clone()

@@ -97,6 +97,7 @@ import {
   registerRunnerOutputListener
 } from 'backend/launchrust/runner'
 import { registerLegendaryLibraryMirror } from 'backend/storeManagers/legendary/mirror/LegendaryLibraryMirror'
+import { registerLegendaryMacArchVerdictListener } from 'backend/storeManagers/legendary/mirror/oneWayFrames'
 import { registerLegendaryProgressListener } from 'backend/legendaryrust/progressFrames'
 import { registerShortcutsResolvers } from './shortcutsResolvers'
 import { registerRunnerMiscFlows } from './runnerMiscFlowRegistration'
@@ -445,6 +446,11 @@ export function registerHandlers(deps: {
   registerLegendaryLibraryMirror(
     ipc,
     () => deps.services.legendaryRuntime.mirror
+  )
+  // 91.2-08, D-48 bits32: Rust's sweep tells the TS prompt queue about a 32-bit Mac Epic title. Built per frame (ManagerDeps is
+  // assembled from services at call time); registered once; it creates no timer or handle.
+  registerLegendaryMacArchVerdictListener(ipc, () =>
+    managerDepsFromServices(deps.services)
   )
   // Phase 94 (94-22, 86 D-24): the renderer's shortcut handles are answered by Rust; each resolver gathers the
   // game's and the settings' TypeScript-only inputs. The ctrl+q/k/j/l hotkey channel moved unchanged to the app shell

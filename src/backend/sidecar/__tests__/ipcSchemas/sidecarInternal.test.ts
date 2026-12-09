@@ -432,6 +432,19 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [{ appId: '220', verdict: '32', extra: 1 }]
     ]
   },
+  // 91.2-08 (D-48 bits32): a 32-bit native Mac Epic title, ack-less; only '32' is ever sent
+  legendaryMacArchVerdict: {
+    valid: [[{ appName: 'Fortnite', verdict: '32' }]],
+    invalid: [
+      [],
+      [{ appName: 'Fortnite' }],
+      [{ appName: 'Fortnite', verdict: '64' }],
+      [{ appName: 'Fortnite', verdict: '16' }],
+      [{ appName: '', verdict: '32' }],
+      [{ appName: 'Fortnite', verdict: '32', extra: 1 }],
+      [{ appName: 'Fortnite', verdict: '32' }, 1]
+    ]
+  },
   // 90-14 (P-10): a Steam sign-in change from the Rust services, ack-less; a verdict carries its outcome, no other kind does
   steamSignInChanged: {
     valid: [
@@ -731,7 +744,7 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalInvokeArgs, invokeTable)
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
-  it('registers the eighteen channels with the right kind and caller', () => {
+  it('registers the nineteen channels with the right kind and caller', () => {
     const shell = [
       'health',
       'trayResolveRunner',
@@ -742,6 +755,7 @@ describe('sidecarInternal schemas', () => {
       'engineSelectionChanged',
       'steamLibraryChanged',
       'steamMacArchVerdict',
+      'legendaryMacArchVerdict',
       'steamSignInChanged',
       'humbleSignInChanged',
       'steamInstallProgress',
@@ -772,7 +786,7 @@ describe('sidecarInternal schemas', () => {
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(18)
+    ).toBe(19)
   })
 
   it('pins the legendaryLibraryChanged frame keys against the Rust crate', () => {

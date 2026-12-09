@@ -217,6 +217,14 @@ const steamMacArchVerdict = z.strictObject({
   appId: steamLibraryAppId,
   verdict: z.enum(['32', '64'])
 })
+// Phase 91.2 (91.2-08, D-48 bits32): the one-way frame the Rust Epic library sends when a native Mac title settles on a 32-bit
+// verdict, so the sidecar queues the "install the Windows version" offer the TS sweep used to queue. No ack and no reply: the
+// verdict is already recorded and applied, so a frame lost here costs an offer, never a state. Only `'32'` is ever sent (a
+// 64-bit verdict needs nothing from TS). Keep in lockstep with `gamelib-legendary` `library.rs` (`MAC_ARCH_VERDICT_FRAME`).
+const legendaryMacArchVerdict = z.strictObject({
+  appName: z.string().min(1).max(256),
+  verdict: z.literal('32')
+})
 // Phase 90 (90-14, P-10): a Steam sign-in change, sent by the Rust Steam services (`gamelib-steamsvc`'s `SignInSink`, through
 // the shell's `ShellSignInSink`), ack-less, labels only: no token, account name or SteamID. The sign-in probe owner is TS
 // until 94, so a listener applies it (`noteSignInSucceeded`, `noteSignedOut`, `applySignInVerdict`). A `verdict` carries its
@@ -484,6 +492,8 @@ export const sidecarInternalSendArgs = {
   steamLibraryChanged: z.tuple([steamLibraryChanged]),
   // Shell-originated, ack-less (89-15, D-27): the Mach-O arch verdict. Never renderer-reachable.
   steamMacArchVerdict: z.tuple([steamMacArchVerdict]),
+  // Shell-originated, ack-less (91.2-08, D-48): a 32-bit native Mac Epic title. Never renderer-reachable.
+  legendaryMacArchVerdict: z.tuple([legendaryMacArchVerdict]),
   // Shell-originated, ack-less (90-14, P-10): a Steam sign-in change from the Rust services. Never renderer-reachable.
   steamSignInChanged: z.tuple([steamSignInChanged]),
   // Shell-originated, ack-less (94-28, D-24): the Humble sign-in state changed in Rust. Never renderer-reachable.
@@ -515,6 +525,7 @@ export const sidecarInternalCallers = {
   engineSelectionChanged: 'shell',
   steamLibraryChanged: 'shell',
   steamMacArchVerdict: 'shell',
+  legendaryMacArchVerdict: 'shell',
   steamSignInChanged: 'shell',
   humbleSignInChanged: 'shell',
   steamInstallProgress: 'shell',

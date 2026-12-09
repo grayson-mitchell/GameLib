@@ -259,6 +259,52 @@ fn set_mac_arch_in_place(entry: &mut Json, verdict: MacArchVerdict) {
     *fields = rebuilt;
 }
 
+/// The one-way frame that tells the sidecar a native Mac Epic title is 32-bit (91.2-08, D-48 bits32): `[{ appName, verdict }]`
+/// with `verdict` always `"32"`. The sidecar's listener queues the "install the Windows version" offer the TS sweep queued
+/// (`offerWindowsReinstall`); the dialog, the uninstall and the queued install stay TS until the shell owns them. Like the
+/// Steam `steamMacArchVerdict` it has no ack, retry or outbox: a lost frame costs an offer, never a state (the verdict is
+/// already recorded and applied). Keep in lockstep with `sidecarInternal.ts` (`legendaryMacArchVerdict`).
+pub const MAC_ARCH_VERDICT_FRAME: &str = "legendaryMacArchVerdict";
+
+/// Sends the [`MAC_ARCH_VERDICT_FRAME`] for `app_name` when `verdict` is 32-bit. A 64-bit verdict sends nothing, and so does a
+/// context with no UI (a CLI run). Never called under the library lock: `send_to_sidecar` can block on a stalled pipe.
+fn send_mac_arch_verdict_frame(ctx: &LegendaryCtx, app_name: &str, verdict: MacArchVerdict) {
+    if verdict != MacArchVerdict::Bits32 {
+        return;
+    }
+    if let Some(ui) = &ctx.launch.engine.ui {
+        ui.send_to_sidecar(
+            MAC_ARCH_VERDICT_FRAME,
+            vec![serde_json::json!({ "appName": app_name, "verdict": verdict.as_str() })],
+        );
+    }
+}
+
+/// The verdict text a title carries before a patch: the in-memory entry's `mac_arch`, else the stored list's.
+fn carried_mac_arch(ctx: &LegendaryCtx, app_name: &str) -> Option<String> {
+    let in_memory = ctx
+        .library()
+        .library
+        .get(app_name)
+        .and_then(|entry| opt_member(Some(entry), "mac_arch").and_then(Json::as_str))
+        .map(str::to_string);
+    if in_memory.is_some() {
+        return in_memory;
+    }
+    stores::get_library(ctx).iter().find_map(|game| {
+        let Json::Obj(fields) = game else {
+            return None;
+        };
+        if !matches!(fields.get("app_name"), Some(Json::Str(name)) if name == app_name) {
+            return None;
+        }
+        match fields.get("mac_arch") {
+            Some(Json::Str(text)) => Some(text.clone()),
+            _ => None,
+        }
+    })
+}
+
 /// `applyLegendaryMacArch(deps, appName, verdict)` (quick 261029-t39): patches the in-memory entry and the persisted
 /// `legendary_library` list IN PLACE by app name (never rebuilt from the map: at boot the map may be only partly
 /// loaded), then pushes the updated entry to the renderer live (`pushGameToLibrary`). Each of the two patches happens
@@ -269,7 +315,12 @@ fn set_mac_arch_in_place(entry: &mut Json, verdict: MacArchVerdict) {
 /// renderer is handed an entry without the verdict.
 ///
 /// The in-memory patch is one library write: it bumps `rev` and sends a mirror frame ([`mirror::commit`]).
+///
+/// A 32-bit verdict for a title that did not already carry `"32"` also sends the one-way [`MAC_ARCH_VERDICT_FRAME`] (the
+/// sweep and the `legendary_apply_mac_arch` op both come through here); a 64-bit verdict sends none.
 pub fn apply_mac_arch(ctx: &LegendaryCtx, app_name: &str, verdict: MacArchVerdict) {
+    let was_32 =
+        carried_mac_arch(ctx, app_name).as_deref() == Some(MacArchVerdict::Bits32.as_str());
     let memory = {
         let mut state = ctx.library();
         let mut change = Change::default();
@@ -305,6 +356,13 @@ pub fn apply_mac_arch(ctx: &LegendaryCtx, app_name: &str, verdict: MacArchVerdic
             .emitter
             .emit("pushGameToLibrary", vec![updated.to_value()]);
     }
+
+    // D-48 bits32: the sidecar queues the Windows reinstall offer. One offer per verdict change, as the TS sweep (which only
+    // probed a title with no recorded verdict); it does not depend on the title being in the library, because the TS offer
+    // asked the manager for the title's Windows build, not the entry.
+    if !was_32 {
+        send_mac_arch_verdict_frame(ctx, app_name, verdict);
+    }
 }
 
 /// The Mac arch sweep `init()` schedules (`scheduleMacArchSweep`): the installed titles of the Mac platform without a
@@ -314,8 +372,9 @@ pub fn apply_mac_arch(ctx: &LegendaryCtx, app_name: &str, verdict: MacArchVerdic
 /// context with no probe installed and an exit that began all end it at once.
 ///
 /// Answers the verdicts it applied, in order. The TS then queued the "install the Windows version" offer for every
-/// `32` (`offerWindowsReinstall`: a dialog, an uninstall and a queued install); that flow is the shell's, so a caller
-/// that offers it takes the `Bits32` titles from this answer. A title with no install path is skipped (the TS threw
+/// `32` (`offerWindowsReinstall`: a dialog, an uninstall and a queued install); that flow is the sidecar's until the shell
+/// owns it, and [`apply_mac_arch`] tells it with the [`MAC_ARCH_VERDICT_FRAME`] frame (91.2-08), so the boot needs nothing
+/// from this answer. A title with no install path is skipped (the TS threw
 /// inside the probe and logged `macArch: check failed`).
 pub async fn mac_arch_sweep(ctx: &LegendaryCtx) -> Vec<(String, MacArchVerdict)> {
     let mut applied = Vec::new();
