@@ -24,7 +24,9 @@
 //! - `eos-overlay-progress-has-a-fixed-title` (91.1-22): the overlay's progress lines are titled `EOS Overlay` and the library lookup
 //!   that logged two false alarms before each is not made;
 //! - `eos-install-ends-with-the-status-it-had` (91.1-22): a cancelled install ends `canceled`, a failed one `error`, and a probe
-//!   that printed no size line stops the install, where the TS ended every one of them `done`.
+//!   that printed no size line stops the install, where the TS ended every one of them `done`;
+//! - `legendary-eos-latest-version-missing-file-is-not-signed-in` (91.2-04, D-52b): an installed overlay whose version file is still
+//!   missing after the refresh answers `legendary_eos_latest_version:not-signed-in`, where the TS answered an empty version.
 //!
 //! Each comparison is proved able to fail by editing a copy of a case (82 D-05).
 
@@ -544,6 +546,10 @@ const INSTALL_FAILED: [&str; 1] = ["eos--install--macos-install-error-is-returne
 /// The install case whose size probe printed no `Download size:` line: the install stops there.
 const PROBE_WITHOUT_A_SIZE: &str = "eos--install--macos-probe-without-a-size-line";
 
+/// The case whose overlay is installed but whose `overlay_version.json` is still missing after the refresh: the TS answered an empty version.
+const MISSING_VERSION_FILE: &str =
+    "eos--getLatestVersion--macos-installed-file-still-missing-logs-an-error";
+
 /// The case whose overlay is not installed but whose `overlay_version.json` is still there: the TS answered the file's version.
 const STALE_VERSION_FILE: &str = "eos--getLatestVersion--macos-version-file-present-not-installed";
 
@@ -581,6 +587,8 @@ fn end_status(golden: &mut Value, status: &str) {
 ///   made, no size is set, the answer is the fixed text and the status `error`).
 /// - `eos-latest-version-is-empty-when-not-installed`: an overlay that is not installed answers an empty version, where the TS answered the
 ///   version a stale `overlay_version.json` still held.
+/// - `legendary-eos-latest-version-missing-file-is-not-signed-in`: an installed overlay whose version file is still missing after the
+///   refresh answers the error text `legendary_eos_latest_version:not-signed-in` (the golden's `error`), where the TS answered an empty version.
 /// - `eos-overlay-progress-has-a-fixed-title`: the overlay's progress lines are titled `EOS Overlay` and the title lookup that logged a
 ///   warning and an error before every one of them is not made, where the TS wrote `Progress for : ...` after both.
 fn with_deltas(id: &str, golden: &Value) -> Value {
@@ -609,6 +617,13 @@ fn with_deltas(id: &str, golden: &Value) -> Value {
     }
     if id == STALE_VERSION_FILE {
         out["calls"][0]["result"] = json!("");
+    }
+    if id == MISSING_VERSION_FILE {
+        out["calls"][0]
+            .as_object_mut()
+            .expect("a call")
+            .remove("result");
+        out["calls"][0]["error"] = json!("legendary_eos_latest_version:not-signed-in");
     }
     if INSTALL_CANCELED.contains(&id) {
         end_status(&mut out, "canceled");
@@ -729,9 +744,11 @@ fn replay_case(id: &str, recorded: &Value) -> Result<(), String> {
     };
 
     // The result. A TS exception is `<op>:failed` (`eos-thrown-is-failed`).
-    let want = match calls[0].get("threw") {
-        Some(_) => Err(format!("{op}:failed")),
-        None => Ok(rig.expand_value(calls[0].get("result").unwrap_or(&Value::Null))),
+    let want = match (calls[0].get("threw"), calls[0].get("error")) {
+        (Some(_), _) => Err(format!("{op}:failed")),
+        // A distinct answer a delta names (`legendary-eos-latest-version-missing-file-is-not-signed-in`).
+        (None, Some(error)) => Err(error.as_str().ok_or("a call's error text")?.to_string()),
+        (None, None) => Ok(rig.expand_value(calls[0].get("result").unwrap_or(&Value::Null))),
     };
     check(outcome == want, || {
         format!("{label}: Rust answered {outcome:?}, golden {want:?}")
@@ -1414,7 +1431,8 @@ fn deltas_names_the_differences() {
             "eos-latest-version-is-empty-when-not-installed",
             "eos-overlay-progress-has-a-fixed-title",
             "eos-prefix-from-the-settings-seam",
-            "eos-thrown-is-failed"
+            "eos-thrown-is-failed",
+            "legendary-eos-latest-version-missing-file-is-not-signed-in"
         ]
     );
     assert!(deltas

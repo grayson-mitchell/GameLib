@@ -58,6 +58,9 @@ pub enum EosError {
     SettingsUnavailable,
     /// A run that could not start; the text is the runner's fixed one, never a path.
     Run(String),
+    /// An installed overlay whose `overlay_version.json` is still missing after the refresh: the user is probably
+    /// not signed in to Epic any more (D-52b). Distinct from an empty version, which is an overlay with no version.
+    NotSignedIn,
 }
 
 impl EosError {
@@ -67,6 +70,7 @@ impl EosError {
             EosError::Failed => format!("{op}:failed"),
             EosError::SettingsUnavailable => format!("{op}:settings-unavailable"),
             EosError::Run(text) => text.clone(),
+            EosError::NotSignedIn => format!("{op}:not-signed-in"),
         }
     }
 }
@@ -298,7 +302,9 @@ pub async fn install(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<Option<Str
 
 /// `getLatestVersion`: `buildVersion` of `overlay_version.json` for an installed overlay (an overlay that is not installed answers an
 /// empty version whatever the file holds). When the file is missing the overlay is asked for its status once (`updateInfo`) and a file still missing afterwards is an
-/// error line and an empty answer. `Err` is a file the TS threw on.
+/// error line and the distinct `<op>:not-signed-in` answer (D-52b: the TS answered an empty version, which the panel
+/// could not tell from an overlay with no version; the renderer's call rejects and its failure branch shows it).
+/// `Err` is a file the TS threw on.
 pub async fn latest_version(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<Value, EosError> {
     let version_file = &ctx.paths.overlay_version_json;
     // An overlay that is not installed has no latest version to offer, whatever a stale `overlay_version.json` left behind by an uninstalled
@@ -315,7 +321,7 @@ pub async fn latest_version(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<Val
                 Level::Error,
                 "EOS Overlay information not found after manual update. User is probably not logged in anymore",
             );
-            return Ok(Value::String(String::new()));
+            return Err(EosError::NotSignedIn);
         }
     }
     let doc = read_json(version_file).map_err(|_| EosError::Failed)?;
@@ -509,4 +515,22 @@ pub async fn is_enabled(
     )
     .await?;
     Ok(probe.enabled.load(Ordering::SeqCst))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn eos_not_signed_in_answers_its_own_text_per_op() {
+        assert_eq!(
+            EosError::NotSignedIn.text("legendary_eos_latest_version"),
+            "legendary_eos_latest_version:not-signed-in"
+        );
+        // Distinct from the empty version and from the generic failure.
+        assert_ne!(
+            EosError::NotSignedIn.text("op"),
+            EosError::Failed.text("op")
+        );
+    }
 }
