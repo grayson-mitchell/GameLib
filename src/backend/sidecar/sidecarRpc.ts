@@ -91,6 +91,8 @@ import {
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_UNINSTALL,
+  RUST_STEAMBRIDGE_UPDATE,
+  RUST_STEAMBRIDGE_VERIFY,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMLAUNCH_INSTALL,
@@ -339,6 +341,12 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * with the cancel table (`steaminstall_cancel` by app id reaches it) and holds a shutdown registrant, and one install per app id
  * runs at a time. Not a dialog channel. `steambridge_install_finish` stays on the default ceiling: a marker write, one frame
  * and one toast hand-off.
+ *
+ * Thirty-sixth (Phase 95.3, 95.3-10): `steambridge_update` and `steambridge_verify` run the unbounded depot jobs in process: an
+ * update downloads the delta of a game (and adds or removes opt-in DLC depots), a verify re-reads and repairs the install, then
+ * each runs the shim placement and the shared redist pass. Under the 10-minute LONG ceiling a big download would reject on the
+ * TS side while Rust carried on. Each registers with the cancel table (`steaminstall_cancel` by app id reaches it) and holds a
+ * shutdown registrant, and one op per app id runs at a time. Not dialog channels.
  */
 const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_DIALOG_OPEN,
@@ -391,6 +399,8 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMINSTALL_SELECT_FILES,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
+  RUST_STEAMBRIDGE_UPDATE,
+  RUST_STEAMBRIDGE_VERIFY,
   RUST_STEAMLAUNCH_PLAY,
   RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
   RUST_STEAMLAUNCH_INSTALL,

@@ -311,6 +311,11 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // cancel table, holds a shutdown registrant and runs one install per app id. Not a dialog channel.
     // steambridge_install_finish is not here and not long: a marker write, one frame and one toast hand-off.
     'RUST_STEAMBRIDGE_INSTALL',
+    // 95.3-10: steambridge_update and steambridge_verify run the unbounded depot jobs in process (a delta download, a verify that
+    // re-reads and repairs the install), then the shim placement and the redist pass, so both outlast the 10-minute long ceiling. Each
+    // registers with the cancel table, holds a shutdown registrant and runs one op per app id. Not dialog channels.
+    'RUST_STEAMBRIDGE_UPDATE',
+    'RUST_STEAMBRIDGE_VERIFY',
     // Phase 90.2 plan 20 (2026-12-05): steamlaunch_play and steamlaunch_launch_without_steam_once lead or join the one Steam
     // flight; a joiner waits the leader's whole dispatch, as launch_flight_wait does. Each holds a registrant on a sidecar
     // session that EOF cancels. Not dialog channels.
@@ -509,6 +514,11 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // 95.3-07: the uninstall is long (the removal can delete gigabytes) and not unbounded (Rust bounds each step).
     expect(longMembers).toContain('RUST_STEAMBRIDGE_UNINSTALL')
     expect(members).not.toContain('RUST_STEAMBRIDGE_UNINSTALL')
+    // 95.3-10: the update and verify wrap the unbounded depot jobs, so both are unbounded members and neither is long.
+    expect(members).toContain('RUST_STEAMBRIDGE_UPDATE')
+    expect(members).toContain('RUST_STEAMBRIDGE_VERIFY')
+    expect(longMembers).not.toContain('RUST_STEAMBRIDGE_UPDATE')
+    expect(longMembers).not.toContain('RUST_STEAMBRIDGE_VERIFY')
   })
 
   // SELF-TEST: the pre-fix single-member list must fail the equality assertion.

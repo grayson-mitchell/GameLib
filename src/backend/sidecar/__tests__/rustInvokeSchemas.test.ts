@@ -37,6 +37,8 @@ import {
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_UNINSTALL,
+  RUST_STEAMBRIDGE_UPDATE,
+  RUST_STEAMBRIDGE_VERIFY,
   RUST_STEAMLIB_APPLY_ENRICHMENT,
   RUST_STEAMLIB_BRIDGE_FAILED,
   RUST_STEAMLIB_BRIDGE_RUNNING,
@@ -191,7 +193,8 @@ describe('rustInvokeArgs', () => {
     // 95.2-06 (2026-12-09): 256 -> 258, steambridge_install and steambridge_install_finish.
     // 95.2-16 (2026-12-09): 258 -> 257, steamlib_bridge_installed retired with its uncalled shim; the crate op stays, the bridge install op's `OwnerInstallLibrary` calls the owner's `bridge_installed` in process.
     // 95.3-07 (2026-12-09): 257 -> 258, steambridge_uninstall.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(258)
+    // 95.3-10 (2026-12-10): 258 -> 260, steambridge_update and steambridge_verify.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(260)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -1653,6 +1656,327 @@ describe('rustInvokeArgs', () => {
                 roots: { steamRoot: '/steam' },
                 bridgeAuthoritative: false
               }
+            },
+            {}
+          ]
+        ]
+      ],
+      [
+        // 95.3-10: the bridge update. One flat strict object; the crate's exactly-one-of rule on settings and skip reason
+        // stays the crate's, so the schema takes either.
+        RUST_STEAMBRIDGE_UPDATE,
+        [
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: null,
+              redistSkipped: 'no engine'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: true,
+              optInDlc: [],
+              bottleSettings: {
+                wineCrossoverBottle: 'GameLibSteamBridge-1000000'
+              },
+              wineserverBinDir: '/opt/cx/bin'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: true,
+              unattended: false,
+              optInDlc: ['1000001', '4294967295'],
+              bottleSettings: {}
+            }
+          ],
+          // Looser than the crate: a non-numeric app id reaches the op's own bottle rule.
+          [
+            {
+              appId: 'not-numeric',
+              running: false,
+              unattended: false,
+              optInDlc: null,
+              redistSkipped: 'r'
+            }
+          ]
+        ],
+        [
+          [],
+          [{}],
+          [{ appId: '1000000' }],
+          [{ appId: '1000000', running: false }],
+          [
+            {
+              appId: 1000000,
+              running: false,
+              unattended: false,
+              optInDlc: null,
+              redistSkipped: 'r'
+            }
+          ],
+          [
+            {
+              appId: '9'.repeat(65),
+              running: false,
+              unattended: false,
+              optInDlc: null,
+              redistSkipped: 'r'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: 'no',
+              unattended: false,
+              optInDlc: null,
+              redistSkipped: 'r'
+            }
+          ],
+          // The opt-in DLC set: digit strings of a u32, each once, at most 1024, an array or null.
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: 5,
+              redistSkipped: 'r'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: ['5x'],
+              redistSkipped: 'r'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: ['4294967296'],
+              redistSkipped: 'r'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: ['5', '5'],
+              redistSkipped: 'r'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: Array.from({ length: 1025 }, (_, i) => String(i + 1)),
+              redistSkipped: 'r'
+            }
+          ],
+          // Bounds and types of the optional members.
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: null,
+              bottleSettings: 'not an object'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: null,
+              bottleSettings: [],
+              wineserverBinDir: '/x'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: null,
+              bottleSettings: {},
+              wineserverBinDir: '/'.repeat(4097)
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: null,
+              redistSkipped: 'r'.repeat(513)
+            }
+          ],
+          // The strict object: a planted bottle, by any name, is refused.
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: null,
+              redistSkipped: 'r',
+              bottle: 'GameLibSteamBridge'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: null,
+              redistSkipped: 'r',
+              bottleName: '../x'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: null,
+              redistSkipped: 'r'
+            },
+            {}
+          ]
+        ]
+      ],
+      [
+        // 95.3-10: the bridge verify. One flat strict object, no opt-in set and no `unattended`; `busy` is whether an install or
+        // update of the app is in flight on the TS side.
+        RUST_STEAMBRIDGE_VERIFY,
+        [
+          [
+            {
+              appId: '1000000',
+              running: false,
+              busy: false,
+              redistSkipped: 'no engine'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: true,
+              busy: true,
+              bottleSettings: {
+                wineCrossoverBottle: 'GameLibSteamBridge-1000000'
+              },
+              wineserverBinDir: '/opt/cx/bin'
+            }
+          ],
+          [
+            {
+              appId: 'not-numeric',
+              running: false,
+              busy: false,
+              bottleSettings: {}
+            }
+          ]
+        ],
+        [
+          [],
+          [{}],
+          [{ appId: '1000000' }],
+          [{ appId: '1000000', running: false }],
+          [{ appId: '1000000', busy: false }],
+          [{ appId: 1000000, running: false, busy: false, redistSkipped: 'r' }],
+          [
+            {
+              appId: '9'.repeat(65),
+              running: false,
+              busy: false,
+              redistSkipped: 'r'
+            }
+          ],
+          [
+            { appId: '1000000', running: 'no', busy: false, redistSkipped: 'r' }
+          ],
+          [{ appId: '1000000', running: false, busy: 1, redistSkipped: 'r' }],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              busy: false,
+              bottleSettings: 'not an object'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              busy: false,
+              bottleSettings: [],
+              wineserverBinDir: '/x'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              busy: false,
+              bottleSettings: {},
+              wineserverBinDir: '/'.repeat(4097)
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              busy: false,
+              redistSkipped: 'r'.repeat(513)
+            }
+          ],
+          // The strict object: an opt-in set, `unattended` or a planted bottle is refused.
+          [
+            {
+              appId: '1000000',
+              running: false,
+              busy: false,
+              redistSkipped: 'r',
+              optInDlc: null
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              busy: false,
+              redistSkipped: 'r',
+              unattended: false
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              busy: false,
+              redistSkipped: 'r',
+              bottle: 'GameLibSteamBridge'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              busy: false,
+              redistSkipped: 'r'
             },
             {}
           ]

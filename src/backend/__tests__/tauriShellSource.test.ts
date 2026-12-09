@@ -565,7 +565,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 95.2-06 (2026-12-09): 256 -> 258, steambridge_install and steambridge_install_finish.
     // 95.2-16 (2026-12-09): 258 -> 257, steamlib_bridge_installed retired with its uncalled shim; the crate op stays for the bridge install op's in-process `OwnerInstallLibrary`.
     // 95.3-07 (2026-12-09): 257 -> 258, steambridge_uninstall.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(258)
+    // 95.3-10 (2026-12-10): 258 -> 260, steambridge_update and steambridge_verify.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(260)
     expect(router).not.toContain('_ =>')
   })
 
@@ -988,6 +989,14 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // not-ready answer and the not-macos answer, and `gamelib-steambridge`'s uninstall tests hold the entry rules, the single
       // flight, the reply mapping and the observe. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 95.3-15).
       'steambridge_uninstall',
+      // 95.3-10: the bridge update and verify. PROVEN: `golden_update` replays every recorded update_flow case and `golden_verify`
+      // every verify_flow case through `ops::dispatch` (the ordered depot, library and follow-up calls and the answer the TS driver
+      // maps), `steambridge_dispatch::tests` drives each arm's generated and strict decodes (a planted bottle, both or neither of
+      // settings and skip reason, a repeated opt-in DLC id), the not-ready and not-macos answers, and
+      // `steambridge_rpc_verify_and_update_answer_in_the_profile_language` runs both ops through the real channel over the shell's
+      // own depot port under a `de` catalog. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 95.3-16).
+      'steambridge_update',
+      'steambridge_verify',
 
       // Quick 261117-ubb -- the pinned libsteam_api.dylib resolver (macOS bridge helper).
       // PROVEN: `gamelib_depot::steam_api_pin` tests (cache, snapshot, CDN, every integrity failure).
