@@ -410,8 +410,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'runBridgeDrmPrefetch',
     file: `${BRIDGE_DIR}/drm/drmModeLaunch.ts`,
     from: `${STEAM_DIR}/gameLaunch.ts`,
-    why: "the one prefetchDrmDownloads call of a bridge install's DRM tail, run from the drmPrefetch answer Rust's install returns; prefetchBridgeDrmDownloads calls it too, so the update follow-ups are unchanged",
-    usedBy: [`${STEAM_DIR}/bridgeInstallDriver.ts`],
+    why: "the one prefetchDrmDownloads call of a bridge install's DRM tail, run from the drmPrefetch answer Rust's install returns (and, since 95.3-14, the update's and the verify's); prefetchBridgeDrmDownloads calls it too, so the update follow-ups are unchanged",
+    usedBy: [
+      `${STEAM_DIR}/bridgeInstallDriver.ts`,
+      `${STEAM_DIR}/bridgeMaintenanceDriver.ts`
+    ],
     deletedBy: 97
   },
   // H6 (90.2-16): gameLaunchOverlay.ts, moved whole to bridge/overlay/launchOverlay.ts; the bridge overlay ports in 97.
@@ -496,8 +499,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'resolveInstallEngineSettings',
     file: `${STEAM_DIR}/bridgeInstallDriver.ts`,
     from: `${STEAM_DIR}/gameInstallBridge.ts`,
-    why: "the engine settings a bridge install runs its bottle steps with (the CrossOver bottle's settings, a fallback for a fresh non-CrossOver bottle, or the launch decision for an existing one); the update follow-ups read it too, and bottle provisioning stays TS until 96 (D-02)",
-    usedBy: [`${BRIDGE_DIR}/bridgeUpdateFollowUps.ts`],
+    why: "the engine settings a bridge install runs its bottle steps with (the CrossOver bottle's settings, a fallback for a fresh non-CrossOver bottle, or the launch decision for an existing one); the update follow-ups read it too, the maintenance driver decides the update's and the verify's redist engine with it before the op (95.3-14, OD-B), and bottle provisioning stays TS until 96 (D-02)",
+    usedBy: [
+      `${BRIDGE_DIR}/bridgeUpdateFollowUps.ts`,
+      `${STEAM_DIR}/bridgeMaintenanceDriver.ts`
+    ],
     deletedBy: 96
   },
   // 95.2-15: the install itself, over the Rust op: the settings, the facts, the joined flight, the tail and the finish.
@@ -530,8 +536,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${STEAM_DIR}/bridgeInstallDriver.ts`,
     from: `${STEAM_DIR}/gameInstallBridge.ts`,
     why: "a registered DRM runner's bin dir, so an op's redist pass can end that runner's wineserver; the install driver and the maintenance driver's update and verify send it beside the engine settings",
-    usedBy: [],
-    wiredIn: '95.3-14',
+    usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
     deletedBy: 96
   },
   // 95.3-14: the three maintenance drivers, one per op (OD-A), each wired by its cutover plan and deleted with the bridge
@@ -544,6 +549,26 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'the bridge uninstall over steambridge_uninstall: the removal facts and the observation facts as arguments, the removal-refusal and uninstall-failed notices (OD-F) on the typed outcome; replaces uninstallBridgeGame once 95.3-15 cuts the router over',
     usedBy: [],
     wiredIn: '95.3-15',
+    deletedBy: 96
+  },
+  {
+    shape: 'relocated',
+    name: 'driveBridgeVerify',
+    file: `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
+    from: `${STEAM_DIR}/verifyBridge.ts`,
+    why: 'the bridge verify over steambridge_verify: running and busy as the driver read them from the monitors and the in-flight table, the engine settings (OD-B), the in-flight entry, the abort signal and the DRM tail; a verified answer says whether anything was repaired; replaces verifyBridgeGame once 95.3-16 cuts the dispatcher over',
+    usedBy: [],
+    wiredIn: '95.3-16',
+    deletedBy: 96
+  },
+  {
+    shape: 'relocated',
+    name: 'driveBridgeUpdate',
+    file: `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
+    from: `${STEAM_DIR}/updateBridge.ts`,
+    why: "the bridge update over steambridge_update, with updateBridgeAnswer's rules: an opt-in DLC change runs with Rust's ids and never unattended, an unattended run records its attempt first (CR-02), a live update is joined and the queue's live abort signal reused, and the owed finish is sent in a finally after the DRM tail; replaces updateBridgeGame once 95.3-17 cuts the router over",
+    usedBy: [],
+    wiredIn: '95.3-17',
     deletedBy: 96
   },
   // 90.2-24: a finished install answer's TS half: the demoted native orphan Rust flags but cannot remove (90.2-19).

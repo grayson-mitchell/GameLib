@@ -168,6 +168,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_STEAMINSTALL_CANCEL',
     why: "cancels the app's install run and its tracked ops. installFlight.ts's abort listener sends it fire-and-forget (90.1-22) for the queue and, through runJoinedInstallFlight, the bridge install (95.2-15); the bridge's abort listeners (updateBridge.ts, verifyBridge.ts, 95; bridge/originalRestore.ts, 97) send it for the update's estimate and delta job, the verify and the select-files restore (90.1-23). The shared-redist download's abort listener left with the TS runner (95.1-18): the Rust runner reaches this registry through track_op. originalRestore.ts (imported only by the DRM files, 97) is now the last caller, so it is deleted in 97, not the census's 95 (D-07)",
     usedBy: [
+      // 95.3-14: the maintenance driver's verify sends it on abort, as verifyBridge.ts does (the update's abort listener
+      // is installFlight.ts's, through runJoinedInstallFlight).
+      `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
       `${STEAM_DIR}/installFlight.ts`,
       `${STEAM_DIR}/updateBridge.ts`,
       `${STEAM_DIR}/verifyBridge.ts`,
@@ -186,6 +189,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // deleted, so installFlight.ts is the one reader.
     usedBy: [
       `${STEAM_DIR}/bridgeInstallDriver.ts`,
+      // 95.3-14: the maintenance driver reads it for the install error a refused update answers.
+      `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
       `${STEAM_DIR}/installFlight.ts`,
       `${SESSION_DIR}/bridgeReplies.ts`
     ],
@@ -487,8 +492,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'runJoinedInstallFlight',
     file: `${STEAM_DIR}/installFlight.ts`,
-    why: 'the in-flight join (T-23-12, T-23-15, WR-03), the abort registration with its fire-and-forget steaminstall_cancel and the T-23-13 cleanup, once (D-95.2-D); installDepotDownload runs through it in the same file and the bridge install driver (95.2-15) is the other caller, until 96 deletes the driver',
-    usedBy: [`${STEAM_DIR}/bridgeInstallDriver.ts`],
+    why: 'the in-flight join (T-23-12, T-23-15, WR-03), the abort registration with its fire-and-forget steaminstall_cancel and the T-23-13 cleanup, once (D-95.2-D); installDepotDownload runs through it in the same file and the bridge install driver (95.2-15) and the bridge maintenance driver (95.3-14, the update, with reuseLiveSignal) are the other callers, until 96 deletes the drivers',
+    usedBy: [
+      `${STEAM_DIR}/bridgeInstallDriver.ts`,
+      `${STEAM_DIR}/bridgeMaintenanceDriver.ts`
+    ],
     deletedBy: 96
   },
   {
@@ -1029,8 +1037,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'parseInstallFinishReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_install_finish to a boolean, true only for { sent: true }; the bridge install driver (95.2-15) reads it until 96',
-    usedBy: [`${STEAM_DIR}/bridgeInstallDriver.ts`],
+    why: 'narrows steambridge_install_finish to a boolean, true only for { sent: true }; the bridge install driver (95.2-15) and the bridge maintenance driver (95.3-14, the update) read it until 96',
+    usedBy: [
+      `${STEAM_DIR}/bridgeInstallDriver.ts`,
+      `${STEAM_DIR}/bridgeMaintenanceDriver.ts`
+    ],
     deletedBy: 96
   },
   // 95.3-14: the bridge maintenance ops' shims and narrowers. Their one caller is the TS maintenance driver
@@ -1042,6 +1053,38 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_UNINSTALL',
     why: "removes a bridge game's own per-game bottle in Rust (the guarded engine removal, then the owner's uninstall observation); the bridge maintenance driver in bridgeMaintenanceDriver.ts (95.3-14) calls it until 96 deletes the driver",
+    deletedBy: 96
+  },
+  {
+    shape: 'shim',
+    name: 'steambridgeUpdate',
+    file: `${SESSION_DIR}/bridgeShims.ts`,
+    channel: 'RUST_STEAMBRIDGE_UPDATE',
+    why: "runs a bridge game's update in Rust (the context, the estimate, the disk check, the delta job and the shared follow-ups), with the engine settings the driver decided and whether the game runs; the bridge maintenance driver in bridgeMaintenanceDriver.ts (95.3-14) calls it until 96 deletes the driver",
+    deletedBy: 96
+  },
+  {
+    shape: 'shim',
+    name: 'steambridgeVerify',
+    file: `${SESSION_DIR}/bridgeShims.ts`,
+    channel: 'RUST_STEAMBRIDGE_VERIFY',
+    why: "runs a bridge game's verify in Rust (the context, the installed depots, the verify job and the follow-ups, always), with running and busy as the driver read them; the bridge maintenance driver in bridgeMaintenanceDriver.ts (95.3-14) calls it until 96 deletes the driver",
+    deletedBy: 96
+  },
+  {
+    shape: 'survivor',
+    name: 'parseBridgeUpdateReply',
+    file: `${SESSION_DIR}/bridgeReplies.ts`,
+    why: 'narrows steambridge_update to { result, drmPrefetch }, failing closed to the generic install error with no prefetch so an unreadable answer is never a done update; the bridge maintenance driver (95.3-14) reads it until 96',
+    usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
+    deletedBy: 96
+  },
+  {
+    shape: 'survivor',
+    name: 'parseBridgeVerifyReply',
+    file: `${SESSION_DIR}/bridgeReplies.ts`,
+    why: 'narrows steambridge_verify to verified (with repaired and the report), cancelled or error, each with its drmPrefetch, failing closed to a fixed bad-reply error word so an unreadable answer is never a verified game; the bridge maintenance driver (95.3-14) reads it until 96',
+    usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
     deletedBy: 96
   },
   {
