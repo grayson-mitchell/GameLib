@@ -1,16 +1,13 @@
 /**
- * The shim filename constants, the GameLib-shim byte check and the read-only probe of a game-original
- * `.gamelib-orig` backup. The backup writer, the restore, the fingerprints and the shim placement live in Rust
- * (`gamelib-steambridge`, Phase 95); what remains is what the DRM restore, the direct-launch scan, the original
- * restore and the update follow-ups still import until 97 and 95.3 port them.
+ * The GameLib-shim byte check and the read-only probe of a game-original `.gamelib-orig` backup. The backup writer,
+ * the restore, the fingerprints, the shim filenames and the shim placement live in Rust (`gamelib-steambridge`,
+ * Phase 95); what remains is what the DRM restore, the direct-launch scan and the original restore still import
+ * until 97 ports them.
  */
 
 import { lstatSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { isContainedWithin } from './bridgeScan'
-
-export const BRIDGE_SHIM_FILENAME = 'steam_api.dll'
-export const BRIDGE_SHIM64_FILENAME = 'steam_api64.dll'
 
 // Phase 51 Plan 07: a file at the target path is OURS (a GameLib shim --
 // either the current one or an older release) iff its bytes contain

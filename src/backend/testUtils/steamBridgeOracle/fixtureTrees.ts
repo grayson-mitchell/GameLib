@@ -24,10 +24,6 @@ import {
   writeFileSync
 } from 'fs'
 import { dirname, isAbsolute, join, relative, sep } from 'path'
-import {
-  BRIDGE_SHIM64_FILENAME,
-  BRIDGE_SHIM_FILENAME
-} from 'backend/storeManagers/steam/bridge/shimOriginals'
 import { buildImportPe } from 'backend/storeManagers/steam/bridge/__tests__/fixtures/importPe'
 import { buildManagedPe } from 'backend/storeManagers/steam/bridge/__tests__/fixtures/managedPe'
 
@@ -177,8 +173,8 @@ export function writeBuiltShims(home: string): {
   shim64SourcePath: string
 } {
   const dir = join(home, 'built-shims')
-  const shimSourcePath = join(dir, BRIDGE_SHIM_FILENAME)
-  const shim64SourcePath = join(dir, BRIDGE_SHIM64_FILENAME)
+  const shimSourcePath = join(dir, 'steam_api.dll')
+  const shim64SourcePath = join(dir, 'steam_api64.dll')
   writeFileDeep(
     shimSourcePath,
     Buffer.from(`MZ\0\0${SHIM_MARKER} x86 fake built shim\0`, 'latin1')

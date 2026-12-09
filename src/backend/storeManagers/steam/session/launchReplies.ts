@@ -242,7 +242,7 @@ export function parseUninstallAnswer(
 
 /**
  * What an update answers (`update_route.rs` `UpdateAnswer::to_json`): the update ran (or was refused) here, or a bridge
- * update the TS runs (`updateBridgeGame`), unattended or with the opt-in DLC ids (strings, or null when none).
+ * update the TS hands back to Rust (`driveBridgeUpdate`, `bridgeMaintenanceDriver.ts`), unattended or with the opt-in DLC ids (strings, or null when none).
  */
 const updateAnswer = z.union([
   z.strictObject({ result: installResult }),
