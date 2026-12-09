@@ -736,3 +736,65 @@ fn the_sweep_probes_at_most_twenty_mac_installs_one_at_a_time_and_only_on_a_mac_
     assert!(block_on(&linux).is_empty());
     assert!(probe.asked().is_empty());
 }
+
+/// A Mac arch probe that never answers: every ask is counted and then waits forever.
+struct HangingMacArchProbe {
+    asked: std::sync::atomic::AtomicUsize,
+}
+
+impl HangingMacArchProbe {
+    fn new() -> HangingMacArchProbe {
+        HangingMacArchProbe {
+            asked: std::sync::atomic::AtomicUsize::new(0),
+        }
+    }
+
+    fn asked(&self) -> usize {
+        self.asked.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl gamelib_legendary::ctx::MacArchProbe for HangingMacArchProbe {
+    fn verdict<'a>(
+        &'a self,
+        _app_name: &'a str,
+        _install_path: &'a str,
+        _executable: Option<&'a str>,
+    ) -> gamelib_legendary::runner::SeamFuture<'a, Option<gamelib_legendary::ctx::MacArchVerdict>>
+    {
+        self.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Box::pin(std::future::pending())
+    }
+}
+
+/// G-91.1-4 (WR-04 of the 91.1 review): the sidecar-reachable `legendary_library_init` op runs its init and Mac arch
+/// sweep under `LIBRARY_INIT_TIMEOUT`, as the shell boot does, so a probe that never answers cannot hold it forever.
+/// The clock is paused because a real 45 s wait would make this file slow; with the probe pending forever the runtime
+/// is idle, so the paused clock jumps to the next timer (the bound's).
+#[tokio::test(start_paused = true)]
+async fn the_library_init_op_answers_inside_its_bound_when_a_probe_never_answers() {
+    let rig = rig();
+    write_installed(&rig, &[("Alpha", "/G/Alpha")]);
+    let probe = Arc::new(HangingMacArchProbe::new());
+    let ctx = rig.ctx.clone().with_mac_arch_probe(probe.clone());
+
+    let started = tokio::time::Instant::now();
+    let answer = tokio::time::timeout(
+        library::LIBRARY_INIT_TIMEOUT + Duration::from_secs(5),
+        gamelib_legendary::dispatch("legendary_library_init", &[], &ctx),
+    )
+    .await
+    .expect("legendary_library_init answered inside its bound");
+    let waited = started.elapsed();
+
+    assert_eq!(answer, Ok(Value::Null));
+    assert!(
+        waited >= library::LIBRARY_INIT_TIMEOUT,
+        "the bound ended a real wait, not an early return: {waited:?}"
+    );
+    assert_eq!(probe.asked(), 1, "the sweep asked the probe exactly once");
+    assert!(
+        ctx.library().installed_games.contains_key("Alpha"),
+        "the init half ran before the cut"
+    );
+}

@@ -149,6 +149,15 @@ pub async fn init_and_sweep_bounded(ctx: &LegendaryCtx, bound: std::time::Durati
     }
 }
 
+/// The one bound on the whole library init and Mac arch sweep, on both routes: the shell's boot task and the
+/// `legendary_library_init` op the sidecar reaches (shutdown contract rule 4: boot work is bounded).
+///
+/// Why 45 s: the op answers through the sidecar's generic 60 s `rustInvoke` cap (`RUST_INVOKE_TIMEOUT_MS`), so this
+/// bound must end first or the two cut-offs race (WR-04 of the 91.1 review, G-91.1-4). It follows `legendary_probe`'s
+/// 45 s bound. It covers twenty titles at sixteen 5 s-bounded spawns each, which usually take milliseconds. A cut
+/// sweep loses nothing, because an unprobed title is probed again at the next init.
+pub const LIBRARY_INIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(45);
+
 /// The most titles one sweep probes (`MAX_SWEEP_PROBES` of `macArch/recovery.ts`).
 pub const MAC_ARCH_MAX_SWEEP_PROBES: usize = 20;
 

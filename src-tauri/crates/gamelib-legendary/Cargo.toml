@@ -64,6 +64,8 @@ gamelib-testutil = { path = "../gamelib-testutil" }
 gamelib-knownfix = { path = "../gamelib-knownfix" }
 gamelib-wine = { path = "../gamelib-wine" }
 tempfile = "3"
+# The paused clock the library_init bound test drives (91.1-26); a feature on the dependency above, no new package.
+tokio = { version = "1", features = ["test-util"] }
 
 [lints.clippy]
 dbg_macro = "deny"
