@@ -345,7 +345,7 @@ describe('todo 2026-09-06 -- sidecar boot restores Epic/GOG user reconciliation'
       // With `runOnceWhenOnline` mocked to invoke its callback INLINE (the preamble above), the
       // outer try/catch around the `runOnceWhenOnline(...)` registration call would also cover a
       // synchronous throw -- but the callback is async now, so a throw inside it becomes a
-      // rejection of the discarded promise and only the callback's OWN try/catch keeps it from
+      // rejection of the discarded promise and only the Epic leg's own try/catch keeps it from
       // escaping. Case 6 isolates the deferred (offline) timing; this one proves the throw is
       // caught and logged rather than left as an unhandled rejection.
       requestRustInvoke.mockImplementation(() => {

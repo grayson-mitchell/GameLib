@@ -831,21 +831,20 @@ export function clearStrandedPlaytimeSyncLock(deps: {
  *
  * 91.1-12 (D-24, RESEARCH wave C): the Epic half asks Rust (`legendary_is_logged_in` through the `legendaryIsLoggedIn` shim: the
  * existence of legendary's `user.json`) instead of the TS `LegendaryUser` one, so nothing in the bootstrap reads that file or imports the
- * TS `LegendaryUser` for it. The callback is `async` for that one `await`; the whole body stays inside its own try/catch, so the
+ * TS `LegendaryUser` for it. The callback is `async` for that one `await`, and each store's leg has its own try/catch (below), so the
  * discarded promise can never reject, and the floated `getUserDetails()` promise keeps its explicit `.catch` below. Only an answer of
  * exactly `false` deletes `userInfo`: a rejected call, a malformed answer or a not-ready shell is logged and leaves the stored account
  * alone (the TS read of the file could not fail that way, and deleting a signed-in user's account on a transport hiccup would be worse
  * than the stale value the lazy `getUserInfo` delete corrects later).
  *
- * TWO try/catch layers, not one — this is the subtle part. `runOnceWhenOnline` either invokes
- * the callback immediately (if already online) or defers it to
- * `connectivityEmitter.once('online', ...)` (if offline), so when offline the callback body runs
- * on a LATER turn, outside the stack frame of any `try` wrapping the `runOnceWhenOnline(...)`
- * call itself. An outer `try { runOnceWhenOnline(cb) } catch {}` therefore protects only the
- * registration, never the deferred work. Both the Epic signed-in check (a Rust call, so it can reject) and
- * `configStore.delete()` can throw, so the callback body gets its OWN inner try/catch too. This
- * repo's standing rule is that a boot-time block must never fail boot — here that costs two
- * guards, not one. Do not "simplify" this back down to one.
+ * The guards. `runOnceWhenOnline` either invokes the callback immediately (if already online) or defers it to
+ * `connectivityEmitter.once('online', ...)` (if offline), so when offline the callback body runs on a LATER turn, outside the stack
+ * frame of any `try` wrapping the `runOnceWhenOnline(...)` call itself. The outer `try { runOnceWhenOnline(cb) } catch {}` therefore
+ * protects only the registration, never the deferred work. Inside the callback each store's leg has its own guard (G-91.1-3, WR-02 of
+ * the 91.1 review). A rejected Epic question (not-ready at cold start, a lost reply, a malformed call) is logged and leaves the stored
+ * account alone, and the GOG leg runs whatever the Epic leg did. Neither leg can let the discarded promise reject. This repo's standing
+ * rule is that a boot-time block must never fail boot. Do not merge the legs' guards back into one: that is the G-91.1-3 regression,
+ * where an Epic rejection skipped GOG for the whole boot.
  *
  * `GOGUser.getUserDetails()`'s promise gets an explicit `.catch`: `runOnceWhenOnline`'s callback
  * return value is discarded, so an unhandled rejection would otherwise surface only via
@@ -875,6 +874,7 @@ export function reconcileStoreUsersWhenOnline(
   const { configStore } = deps.kvs
   try {
     runOnceWhenOnline(async () => {
+      // Epic leg. Its own guard: a rejected question must not skip the GOG leg (G-91.1-3).
       try {
         if ((await legendaryIsLoggedIn(deps)) === false) {
           // Verbatim, unprefixed — see the doc comment above (D5).
@@ -884,6 +884,14 @@ export function reconcileStoreUsersWhenOnline(
           })
           configStore.delete('userInfo')
         }
+      } catch (error) {
+        logWarning(
+          `[bootstrap] reconcileStoreUsersWhenOnline: Epic signed-in check failed: ${String(error)}`,
+          LogPrefix.Backend
+        )
+      }
+      // GOG leg. Runs whatever the Epic leg did.
+      try {
         if (GOGUser.isLoggedIn(deps.gogUser)) {
           GOGUser.getUserDetails(deps.gogUser).catch((error: unknown) => {
             logWarning(
@@ -894,7 +902,7 @@ export function reconcileStoreUsersWhenOnline(
         }
       } catch (error) {
         logWarning(
-          `[bootstrap] reconcileStoreUsersWhenOnline: callback failed: ${String(error)}`,
+          `[bootstrap] reconcileStoreUsersWhenOnline: GOG check failed: ${String(error)}`,
           LogPrefix.Backend
         )
       }
