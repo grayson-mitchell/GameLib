@@ -24,14 +24,16 @@
 
 mod common;
 
-use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use common::tree::SeededTree;
-use common::{build_ctx, load_family, report, Case, FakeHome, Scripted, Step};
+use common::{
+    load_family, place_args_of, place_ctx, report, write_built_shims, Case, FakeHome, Scripted,
+    Step,
+};
 use gamelib_steambridge::place::{place_shim, PlaceArgs};
-use gamelib_steambridge::ports::{BridgeCtx, BridgePaths, PeScans};
+use gamelib_steambridge::ports::PeScans;
 use serde_json::{json, Value};
 
 /// The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it.
@@ -59,14 +61,6 @@ const FAIL_CLOSED_DRM_CASES: [&str; 3] = [
     "place--drm-unreadable-exe-carries-no-drm-key",
     "place--drm-every-scan-rejects-fails-closed-no-stamp",
 ];
-
-/// The marker the oracle's fake built shims carry (`SHIM_MARKER` of `fixtureTrees.ts`).
-const SHIM_MARKER: &str = "GameLibSteamBridgeShim/2";
-
-/// The bytes `writeBuiltShims` writes for `arch`.
-fn built_shim_bytes(arch: &str) -> Vec<u8> {
-    format!("MZ\0\0{SHIM_MARKER} {arch} fake built shim\0").into_bytes()
-}
 
 /// The scan port of one step: it answers each call from the recorded entry with the same channel and
 /// arguments, wherever that entry sits in the recording, and keeps the order the Rust made them in.
@@ -215,65 +209,6 @@ impl PeScans for Recorded {
     }
 }
 
-/// Writes the fake built shims the case says exist, before the seed's baseline is taken (the oracle wrote
-/// them before its own baseline).
-fn write_built_shims(case: &Case, home: &FakeHome) {
-    let dir = home.path().join("built-shims");
-    fs::create_dir_all(&dir).expect("create the built shims folder");
-    let built = &case.seed_config().expect("a place case has a seed config")["builtShims"];
-    if built["x86"].as_bool() == Some(true) {
-        fs::write(dir.join("steam_api.dll"), built_shim_bytes("x86")).expect("write the x86 shim");
-    }
-    if built["x64"].as_bool() == Some(true) {
-        fs::write(dir.join("steam_api64.dll"), built_shim_bytes("x64"))
-            .expect("write the x64 shim");
-    }
-}
-
-/// The context the oracle's `paths` named: the built shims under `<HOME>/built-shims`.
-fn place_ctx(scans: Arc<Recorded>, scripted: &Arc<Scripted>, home: &FakeHome) -> BridgeCtx {
-    BridgeCtx {
-        paths: BridgePaths {
-            user_home: home.path().to_path_buf(),
-            built_shim86: home.path().join("built-shims").join("steam_api.dll"),
-            built_shim64: home.path().join("built-shims").join("steam_api64.dll"),
-        },
-        scans,
-        ..build_ctx(scripted, home)
-    }
-}
-
-/// `placeShimForGame`'s `(appId, gameExePath, opts)` as the op's one argument object. The two shim source
-/// paths of `opts` are asserted to be the ones the context carries, then dropped: the shell names the built
-/// shims, never an argument (T-95-28).
-fn args_of(step: &Step, home: &FakeHome) -> Value {
-    let input = home.expand(step.input());
-    let opts = input["opts"].as_object().cloned().unwrap_or_default();
-    let built = home.path().join("built-shims");
-    assert_eq!(
-        opts["shimSourcePath"],
-        json!(built.join("steam_api.dll").to_string_lossy()),
-        "the oracle's x86 source is the context's"
-    );
-    assert_eq!(
-        opts["shim64SourcePath"],
-        json!(built.join("steam_api64.dll").to_string_lossy()),
-        "the oracle's x64 source is the context's"
-    );
-    let mut args = json!({ "appId": input["appId"], "gameExePath": input["gameExePath"] });
-    for key in [
-        "bottleName",
-        "persistedInterfaceVersions",
-        "persistedOriginalFingerprints",
-        "gameInstallRoot",
-    ] {
-        if let Some(value) = opts.get(key) {
-            args[key] = value.clone();
-        }
-    }
-    args
-}
-
 /// `value` with `verdict.scannedAt` masked and the lists the oracle sorted by path (`shimPaths`,
 /// `restored`) sorted, so a recording and an answer compare alike.
 fn canonical(value: &Value) -> Value {
@@ -324,7 +259,7 @@ fn replay(case: &Case) -> Vec<String> {
         );
         let recorded = Recorded::new(step, &home);
         let ctx = place_ctx(recorded.clone(), &scripted, &home);
-        let args: PlaceArgs = serde_json::from_value(args_of(step, &home))
+        let args: PlaceArgs = serde_json::from_value(place_args_of(step, &home))
             .unwrap_or_else(|e| panic!("{at}: the recorded input does not decode: {e}"));
         assert!(
             args.within_bounds(),

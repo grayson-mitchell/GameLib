@@ -1366,3 +1366,78 @@ pub fn build_install_ctx(scripted: &Arc<Scripted>, home: &FakeHome) -> InstallCt
         shutdown: gamelib_core::shutdown::global().clone(),
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// The place family's seeding (95-10, moved here in 95.2-09)
+// ---------------------------------------------------------------------------------------------
+//
+// `golden_place.rs` replays the placement op on its own; `install_layout.rs` runs the same trees through the
+// install op. Both seed the fake built shims the case says exist, name them in the context and build the
+// placement's argument object from the recorded input, so the helpers live here once.
+
+/// The marker the oracle's fake built shims carry (`SHIM_MARKER` of `fixtureTrees.ts`).
+pub const SHIM_MARKER: &str = "GameLibSteamBridgeShim/2";
+
+/// The bytes `writeBuiltShims` writes for `arch`.
+pub fn built_shim_bytes(arch: &str) -> Vec<u8> {
+    format!("MZ\0\0{SHIM_MARKER} {arch} fake built shim\0").into_bytes()
+}
+
+/// Writes the fake built shims the case says exist, before the seed's baseline is taken (the oracle wrote
+/// them before its own baseline).
+pub fn write_built_shims(case: &Case, home: &FakeHome) {
+    let dir = home.path().join("built-shims");
+    fs::create_dir_all(&dir).expect("create the built shims folder");
+    let built = &case.seed_config().expect("a place case has a seed config")["builtShims"];
+    if built["x86"].as_bool() == Some(true) {
+        fs::write(dir.join("steam_api.dll"), built_shim_bytes("x86")).expect("write the x86 shim");
+    }
+    if built["x64"].as_bool() == Some(true) {
+        fs::write(dir.join("steam_api64.dll"), built_shim_bytes("x64"))
+            .expect("write the x64 shim");
+    }
+}
+
+/// The context the oracle's `paths` named (the built shims under `<HOME>/built-shims`), over `scans`.
+pub fn place_ctx(scans: Arc<dyn PeScans>, scripted: &Arc<Scripted>, home: &FakeHome) -> BridgeCtx {
+    BridgeCtx {
+        paths: BridgePaths {
+            user_home: home.path().to_path_buf(),
+            built_shim86: home.path().join("built-shims").join("steam_api.dll"),
+            built_shim64: home.path().join("built-shims").join("steam_api64.dll"),
+        },
+        scans,
+        ..build_ctx(scripted, home)
+    }
+}
+
+/// `placeShimForGame`'s `(appId, gameExePath, opts)` as the placement op's one argument object. The two shim
+/// source paths of `opts` are asserted to be the ones the context carries, then dropped: the shell names the
+/// built shims, never an argument (T-95-28).
+pub fn place_args_of(step: &Step, home: &FakeHome) -> Value {
+    let input = home.expand(step.input());
+    let opts = input["opts"].as_object().cloned().unwrap_or_default();
+    let built = home.path().join("built-shims");
+    assert_eq!(
+        opts["shimSourcePath"],
+        json!(built.join("steam_api.dll").to_string_lossy()),
+        "the oracle's x86 source is the context's"
+    );
+    assert_eq!(
+        opts["shim64SourcePath"],
+        json!(built.join("steam_api64.dll").to_string_lossy()),
+        "the oracle's x64 source is the context's"
+    );
+    let mut args = json!({ "appId": input["appId"], "gameExePath": input["gameExePath"] });
+    for key in [
+        "bottleName",
+        "persistedInterfaceVersions",
+        "persistedOriginalFingerprints",
+        "gameInstallRoot",
+    ] {
+        if let Some(value) = opts.get(key) {
+            args[key] = value.clone();
+        }
+    }
+    args
+}
