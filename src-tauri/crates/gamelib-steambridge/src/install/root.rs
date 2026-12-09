@@ -5,6 +5,8 @@ use std::path::{Component, Path, PathBuf};
 
 use gamelib_steaminstall::bridge_facts::bottle_steamapps_dir;
 
+use crate::drm_stamp::Wrapper;
+use crate::verdict::BridgeMode;
 use crate::walk::lexical_resolve;
 
 /// `resolveBridgeGameInstallRoot` (with the bottle override, the install's call shape): the game's own
@@ -32,6 +34,16 @@ pub fn resolve_bridge_game_install_root(
         Some(Component::Normal(segment)) => Some(common_root.join(segment)),
         _ => None,
     }
+}
+
+/// `resolveBridgeMode`: `steamclient-layer` only for a SteamStub wrapper with no CEG markers, `tcp` for
+/// everything else. `None` is `undefined` (the exe did not read or parse) and stays on the TCP path; a
+/// CEG exe is `tcp` too, which the launch's CEG refusal still stops. Never a bottled-Steam route (D-13).
+pub fn resolve_bridge_mode(wrapper: Option<Wrapper>, ceg_markers: &[String]) -> BridgeMode {
+    if wrapper != Some(Wrapper::Steamstub) || !ceg_markers.is_empty() {
+        return BridgeMode::Tcp;
+    }
+    BridgeMode::SteamclientLayer
 }
 
 #[cfg(test)]
@@ -63,6 +75,25 @@ mod tests {
             resolve_bridge_game_install_root(Path::new(HOME), BOTTLE, &exe),
             None
         );
+    }
+
+    #[test]
+    fn only_a_steamstub_wrapper_with_no_ceg_markers_routes_to_the_layer() {
+        let none: Vec<String> = Vec::new();
+        let marker = vec!["m".to_string()];
+        assert_eq!(
+            resolve_bridge_mode(Some(Wrapper::Steamstub), &none),
+            BridgeMode::SteamclientLayer
+        );
+        assert_eq!(
+            resolve_bridge_mode(Some(Wrapper::Steamstub), &marker),
+            BridgeMode::Tcp
+        );
+        assert_eq!(
+            resolve_bridge_mode(Some(Wrapper::None), &none),
+            BridgeMode::Tcp
+        );
+        assert_eq!(resolve_bridge_mode(None, &none), BridgeMode::Tcp);
     }
 
     #[test]

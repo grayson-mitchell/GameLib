@@ -4,12 +4,14 @@
  *
  * Drives the real `resolveBridgeGameInstallRoot` (`bridgeInstallState.ts`) on a fresh fake HOME with the
  * bottle override, the call shape of a fresh install (the install already knows the bottle it just placed
- * files into), and records what it answered into
+ * files into), and the real `resolveBridgeMode` (`steamclientLayerMode.ts`, the twin
+ * `install::root::resolve_bridge_mode`), and records what they answered into
  * `src-tauri/crates/gamelib-steambridge/tests/fixtures/install_root/vectors.json`:
  *
  *   rootVectors  [{ name, bottleName, exe, answer }]   `answer` is a path or null (undefined)
+ *   modeVectors  [{ drmWrapper, cegMarkers, answer }]  `drmWrapper`/`cegMarkers` null is undefined
  *   deltas       [{ name, reason, rustAnswer }]        a vector the Rust answers differently, on purpose
- *   count        the vectors recorded in the file
+ *   count        the vectors recorded in the file (both lists)
  *   floor        the vectors the recorder is held to (this test carries the same number)
  *
  * Every path under the profile is spelled `<HOME>` in the file, so it never carries a path of the machine
@@ -37,6 +39,10 @@ import {
 } from 'backend/testUtils/steamBridgeOracle/harness'
 import { getBottleSteamappsDir } from 'backend/storeManagers/steam/bottle'
 import { resolveBridgeGameInstallRoot } from 'backend/storeManagers/steam/bridgeInstallState'
+import {
+  resolveBridgeMode,
+  type BridgeMode
+} from 'backend/storeManagers/steam/bridge/drm/steamclientLayerMode'
 import type { SteamGameHandle } from 'backend/storeManagers/steam/router/steamGameHandle'
 
 const FIXTURE_DIR = join(
@@ -59,6 +65,7 @@ const VECTORS_FILE = join(FIXTURE_DIR, 'vectors.json')
  * The Rust replay carries the same numbers.
  */
 const INSTALL_ROOT_VECTOR_FLOOR = 18
+const BRIDGE_MODE_VECTOR_FLOOR = 12
 
 /** The one documented delta: why the Rust answers a relative exe path differently. */
 const RELATIVE_EXE_REASON =
@@ -75,6 +82,14 @@ interface RootVector {
   answer: string | null
 }
 
+interface ModeVector {
+  /** `null` is `undefined`: the exe was not read or did not parse. */
+  drmWrapper: 'steamstub' | 'none' | null
+  /** `null` is `undefined`: no marker list was passed. */
+  cegMarkers: string[] | null
+  answer: BridgeMode
+}
+
 interface Delta {
   name: string
   reason: string
@@ -85,6 +100,7 @@ interface VectorsFile {
   count: number
   floor: number
   rootVectors: RootVector[]
+  modeVectors: ModeVector[]
   deltas: Delta[]
 }
 
@@ -248,25 +264,62 @@ async function recordRootVectors(): Promise<RootVector[]> {
   })
 }
 
-function buildFile(rootVectors: RootVector[]): VectorsFile {
+/** The wrapper values `resolveBridgeMode` is asked about: `null` is `undefined` (the exe was not read). */
+const WRAPPERS: ModeVector['drmWrapper'][] = ['steamstub', 'none', null]
+
+/** The marker lists: `null` is `undefined` (none passed), then empty, one and two markers. */
+const MARKERS: ModeVector['cegMarkers'][] = [
+  null,
+  [],
+  ['steam_drmp.dll'],
+  ['steam_drmp.dll', 'steamclient64.dll']
+]
+
+function recordModeVectors(): ModeVector[] {
+  const out: ModeVector[] = []
+  for (const drmWrapper of WRAPPERS) {
+    for (const cegMarkers of MARKERS) {
+      out.push({
+        drmWrapper,
+        cegMarkers,
+        answer: resolveBridgeMode(
+          drmWrapper ?? undefined,
+          cegMarkers ?? undefined
+        )
+      })
+    }
+  }
+  return out
+}
+
+function buildFile(
+  rootVectors: RootVector[],
+  modeVectors: ModeVector[]
+): VectorsFile {
   const deltas: Delta[] = [
     { name: RELATIVE_EXE_CASE, reason: RELATIVE_EXE_REASON, rustAnswer: null }
   ]
   return {
-    count: rootVectors.length,
-    floor: INSTALL_ROOT_VECTOR_FLOOR,
+    count: rootVectors.length + modeVectors.length,
+    floor: INSTALL_ROOT_VECTOR_FLOOR + BRIDGE_MODE_VECTOR_FLOOR,
     rootVectors,
+    modeVectors,
     deltas
   }
 }
 
 describe('steamBridgeInstallRoot oracle (95.2-03)', () => {
-  it('records or compares the install-root vectors against the live TypeScript', async () => {
-    const file = buildFile(await recordRootVectors())
+  it('records or compares the install-root and bridge-mode vectors against the live TypeScript', async () => {
+    const file = buildFile(await recordRootVectors(), recordModeVectors())
     assertAtOrAboveFloor(
-      'install_root vectors',
-      file.count,
+      'install_root root vectors',
+      file.rootVectors.length,
       INSTALL_ROOT_VECTOR_FLOOR
+    )
+    assertAtOrAboveFloor(
+      'install_root mode vectors',
+      file.modeVectors.length,
+      BRIDGE_MODE_VECTOR_FLOOR
     )
     expect(file.count).toBe(file.floor)
 

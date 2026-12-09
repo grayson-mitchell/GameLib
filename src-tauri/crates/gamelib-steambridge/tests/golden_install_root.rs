@@ -1,7 +1,8 @@
 //! The install-root vectors (95.2-03) replayed through `gamelib_steambridge::install::root`: what the live
 //! TypeScript `resolveBridgeGameInstallRoot` answered for each exe, recorded by
 //! `src/backend/__tests__/oracle/steamBridgeInstallRoot.oracle.test.ts` into
-//! `tests/fixtures/install_root/vectors.json` (`rootVectors`, `deltas`, `count`, `floor`).
+//! `tests/fixtures/install_root/vectors.json` (`rootVectors`, `modeVectors`, `deltas`, `count`, `floor`),
+//! and the bridge-mode vectors the live `resolveBridgeMode` answered, through `resolve_bridge_mode`.
 //!
 //! `<HOME>` in a recording is a fixed absolute root here. Every vector is replayed; the recorded answer is
 //! the expected one and is never typed in this file. A vector named in `deltas` is the one place the Rust
@@ -15,12 +16,17 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use gamelib_steambridge::install::root::resolve_bridge_game_install_root;
+use gamelib_steambridge::drm_stamp::Wrapper;
+use gamelib_steambridge::install::root::{resolve_bridge_game_install_root, resolve_bridge_mode};
+use gamelib_steambridge::verdict::BridgeMode;
 use serde_json::Value;
 
 /// The vectors the recorder holds the file to (`INSTALL_ROOT_VECTOR_FLOOR` in the TypeScript oracle). The
 /// replay compares at least this many; lowering the file's `floor` cannot weaken it.
 const INSTALL_ROOT_VECTOR_FLOOR: usize = 18;
+
+/// The mode vectors (`BRIDGE_MODE_VECTOR_FLOOR` in the TypeScript oracle), held the same way.
+const BRIDGE_MODE_VECTOR_FLOOR: usize = 12;
 
 /// The fixed absolute root `<HOME>` stands for in a replay.
 const HOME: &str = "/replay/home";
@@ -66,10 +72,60 @@ fn the_file_holds_at_least_the_floor_and_its_own_count() {
         "{} install-root vectors, below the floor of {INSTALL_ROOT_VECTOR_FLOOR}",
         vectors.len()
     );
-    assert_eq!(file["count"].as_u64(), Some(vectors.len() as u64));
+    let modes = file["modeVectors"].as_array().expect("modeVectors");
     assert!(
-        file["floor"].as_u64().unwrap_or(0) as usize >= INSTALL_ROOT_VECTOR_FLOOR,
-        "the file's floor was lowered below the floor this test carries"
+        modes.len() >= BRIDGE_MODE_VECTOR_FLOOR,
+        "{} bridge-mode vectors, below the floor of {BRIDGE_MODE_VECTOR_FLOOR}",
+        modes.len()
+    );
+    let total = (vectors.len() + modes.len()) as u64;
+    assert_eq!(file["count"].as_u64(), Some(total));
+    assert!(
+        file["floor"].as_u64().unwrap_or(0) as usize
+            >= INSTALL_ROOT_VECTOR_FLOOR + BRIDGE_MODE_VECTOR_FLOOR,
+        "the file's floor was lowered below the floors this test carries"
+    );
+    assert_eq!(
+        file["floor"], file["count"],
+        "the file's count equals its floor"
+    );
+}
+
+fn mode_word(mode: BridgeMode) -> &'static str {
+    match mode {
+        BridgeMode::SteamclientLayer => "steamclient-layer",
+        BridgeMode::Tcp => "tcp",
+    }
+}
+
+#[test]
+fn every_mode_vector_is_answered_as_recorded() {
+    let file = load();
+    let modes = file["modeVectors"].as_array().expect("modeVectors");
+    let mut failures = Vec::new();
+    for vector in modes {
+        let wrapper = match vector["drmWrapper"].as_str() {
+            Some("steamstub") => Some(Wrapper::Steamstub),
+            Some("none") => Some(Wrapper::None),
+            None if vector["drmWrapper"].is_null() => None,
+            other => panic!("an unknown recorded wrapper: {other:?}"),
+        };
+        // `null` is the TypeScript's `undefined` (no list passed): the same as an empty one.
+        let markers: Vec<String> = vector["cegMarkers"]
+            .as_array()
+            .map(|a| a.iter().map(|m| as_str(m).to_string()).collect())
+            .unwrap_or_default();
+        let got = mode_word(resolve_bridge_mode(wrapper, &markers));
+        let expected = as_str(&vector["answer"]);
+        if got != expected {
+            failures.push(format!("{vector}: expected {expected}, got {got}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    assert!(
+        modes.len() >= BRIDGE_MODE_VECTOR_FLOOR,
+        "replayed {}, below the floor of {BRIDGE_MODE_VECTOR_FLOOR}",
+        modes.len()
     );
 }
 

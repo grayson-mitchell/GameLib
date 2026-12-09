@@ -1,6 +1,6 @@
 {
-  "count": 18,
-  "floor": 18,
+  "count": 30,
+  "floor": 30,
   "rootVectors": [
     {
       "name": "two-levels-under-common-dir",
@@ -109,6 +109,83 @@
       "bottleName": "GameLibSteamBridge-1234",
       "exe": "SyntheticGame/bin/Game.exe",
       "answer": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame"
+    }
+  ],
+  "modeVectors": [
+    {
+      "drmWrapper": "steamstub",
+      "cegMarkers": null,
+      "answer": "steamclient-layer"
+    },
+    {
+      "drmWrapper": "steamstub",
+      "cegMarkers": [],
+      "answer": "steamclient-layer"
+    },
+    {
+      "drmWrapper": "steamstub",
+      "cegMarkers": [
+        "steam_drmp.dll"
+      ],
+      "answer": "tcp"
+    },
+    {
+      "drmWrapper": "steamstub",
+      "cegMarkers": [
+        "steam_drmp.dll",
+        "steamclient64.dll"
+      ],
+      "answer": "tcp"
+    },
+    {
+      "drmWrapper": "none",
+      "cegMarkers": null,
+      "answer": "tcp"
+    },
+    {
+      "drmWrapper": "none",
+      "cegMarkers": [],
+      "answer": "tcp"
+    },
+    {
+      "drmWrapper": "none",
+      "cegMarkers": [
+        "steam_drmp.dll"
+      ],
+      "answer": "tcp"
+    },
+    {
+      "drmWrapper": "none",
+      "cegMarkers": [
+        "steam_drmp.dll",
+        "steamclient64.dll"
+      ],
+      "answer": "tcp"
+    },
+    {
+      "drmWrapper": null,
+      "cegMarkers": null,
+      "answer": "tcp"
+    },
+    {
+      "drmWrapper": null,
+      "cegMarkers": [],
+      "answer": "tcp"
+    },
+    {
+      "drmWrapper": null,
+      "cegMarkers": [
+        "steam_drmp.dll"
+      ],
+      "answer": "tcp"
+    },
+    {
+      "drmWrapper": null,
+      "cegMarkers": [
+        "steam_drmp.dll",
+        "steamclient64.dll"
+      ],
+      "answer": "tcp"
     }
   ],
   "deltas": [
