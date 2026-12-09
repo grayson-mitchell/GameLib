@@ -1,6 +1,6 @@
 /**
  * Bridge install state lifted out of gameInstall (65-11, D-12 step 4): the DRM
- * signal / prescreen persistence and the installed/uninstalled library flips.
+ * signal / prescreen persistence. (The installed library flip was the owner's `bridge_installed`, called in process by the Rust install op since 95.2-16.)
  * Leaf: takes `steamGame`, a `SteamGameHandle` (90.2-21, D-04), via `import type`.
  */
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -13,7 +13,6 @@ import {
   setBridgeSteamApiPrescreen,
   writeBridgeDrmVerdict
 } from './bridge/bridgeVerdict'
-import { steamlibBridgeInstalled } from './mirror/libraryShims'
 import type { SteamGameHandle } from './router/steamGameHandle'
 
 /**
@@ -146,22 +145,4 @@ export function resolveBridgeGameInstallRoot(
   }
 
   return join(commonRoot, installdirSegment)
-}
-
-/**
- * Flips is_installed:true for a completed bridge install, since the bridge
- * path has no ACF poller that can observe completion (see the deviation note
- * in installBridgeGame). Phase 89 (D-01, D-10): the flip is the owner's
- * `bridge_installed` op (`{ install_path, install_size: '', platform:
- * 'Windows' }`, persisted and pushed to the renderer by Rust), and this
- * resolves once its reply is in the mirror.
- */
-export async function markBridgeGameInstalled(
-  steamGame: SteamGameHandle,
-  installPath: string
-): Promise<void> {
-  await steamlibBridgeInstalled(steamGame.deps, steamGame.appId, installPath)
-  // Quick 261029-mbi: no 'done' here. The install keeps going (shared
-  // redists, DRM prefetch) and installBridgeGame sends the one final 'done';
-  // an early one cleared "Finishing install…" and showed Play for a moment.
 }

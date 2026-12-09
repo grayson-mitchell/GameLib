@@ -168,8 +168,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
   },
   // 89-16 (D-01, D-02, D-10): the install and resume field groups' TS writers are typed async shims over the owner. Each
   // sends one call and applies the `{ rev, entry }` reply to the mirror before it resolves. 90-03 (D-07): each is deleted
-  // in the phase that ports its last TS caller (resume 90.1, install clear 90.2 `games.ts`, bridge installed and
-  // uninstalled 95 `bridgeInstallState.ts`, uninstall observe 96, below).
+  // in the phase that ports its last TS caller (resume 90.1, install clear 90.2 `games.ts`, bridge installed (deleted 95.2-16, the Rust
+  // install op flips it in process), bridge uninstalled 95 `bridgeInstallState.ts`, uninstall observe 96, below).
   // 90.1-26 (2026-12-04): `steamlibResume` is deleted with its last caller, `library/resumeBreadcrumbs.ts` (the resume
   // breadcrumb is gamelib-steaminstall's, which calls the owner in-process), as 90.1-03 scheduled.
   {
@@ -181,15 +181,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 90.2-14 (ruling 4, D-07): 90.2 -> 98. games.ts dies in 90.2, but the router's non-routed forceUninstall member calls
     // it (90.2-24, "steamlibInstallClear and its log"), and ruling 4 schedules those members for 98.
     deletedBy: 98
-  },
-  {
-    name: 'steamlibBridgeInstalled',
-    file: LIBRARY_SHIMS,
-    shape: 'apply-shim',
-    channel: 'RUST_STEAMLIB_BRIDGE_INSTALLED',
-    usedBy: ['src/backend/storeManagers/steam/bridgeInstallState.ts'],
-    // 95-04 (D-05): 95 -> 95.2. markBridgeGameInstalled's one caller is gameInstallBridge.ts, which 95.2 deletes.
-    deletedBy: 95.2
   },
   {
     name: 'steamlibUninstallObserve',
@@ -368,7 +359,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // is called only by `gameUninstall.ts` (90.1). `readRunningAppId` is called by 90.1 files (`gameUninstall`, `updateNative`,
   // `validateNative`, `nativeDelete`, `moveNative`) and 90.2 files (`steamLaunchedDeps`, `steamLaunchWatch`,
   // `adoptionStatus`, `runningFromFolder`, `macSteamAdoption`): 90.2. `invokeSteamPoll` is imported by
-  // `gameInstallBridge.ts` (bridge install, 95), so it stays to 95.
+  // `bridgeInstallDriver.ts` (bridge install, 95; named `gameInstallBridge.ts` before 95.2-14), so it stays to 95.
   // 90.1-03 (D-07): `startUninstallPolling` keeps 90.1: its one caller `gameUninstall.ts` is deleted in 90.1, and the
   // `steam://uninstall` delegate that called it is ported to Rust (90.1-08), so 90.1-24 retires the export. `readRunningAppId`
   // keeps 90.2: `moveNative.ts`, its one caller outside 90.1 and 90.2 lists, is imported only by `gameMaintenance.ts`, which
@@ -847,7 +838,6 @@ describe('steamLibShimSchedule', () => {
     // 90.2-25: steamlibApplyEnrichment is deleted with gameMetadata.ts (the Rust enrichment applies in process).
     expect(rows.map((r) => r.name).sort()).toEqual([
       'steamlibBridgeFailed',
-      'steamlibBridgeInstalled',
       'steamlibInstallClear',
       'steamlibMacArch',
       'steamlibReconcile',
@@ -856,7 +846,6 @@ describe('steamLibShimSchedule', () => {
     ])
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
       steamlibBridgeFailed: 96,
-      steamlibBridgeInstalled: 95.2,
       // 90.2-14 (D-07): the router's forceUninstall (ruling 4, 98); the i386 listener's consumer (96); moveNative.ts's
       // reconcile collaborator (ruling 7, 101).
       steamlibInstallClear: 98,

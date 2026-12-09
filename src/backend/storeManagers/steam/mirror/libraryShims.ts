@@ -3,7 +3,6 @@ import type { SteamGameInfo } from 'common/types/steam'
 import { steamGameInfoSchema } from 'common/types/ipc/gameInfoSchema'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import {
-  RUST_STEAMLIB_BRIDGE_INSTALLED,
   RUST_STEAMLIB_INSTALL_CLEAR,
   RUST_STEAMLIB_MAC_ARCH,
   RUST_STEAMLIB_RECONCILE,
@@ -88,17 +87,6 @@ export async function steamlibInstallClear(
   appId: string
 ): Promise<SteamGameInfo | null> {
   return callAndApply(deps, RUST_STEAMLIB_INSTALL_CLEAR, appId, [{ appId }])
-}
-
-/** `markBridgeGameInstalled`: a completed bridge install flips the entry to installed at `installPath`. */
-export async function steamlibBridgeInstalled(
-  deps: ShimDeps,
-  appId: string,
-  installPath: string
-): Promise<SteamGameInfo | null> {
-  return callAndApply(deps, RUST_STEAMLIB_BRIDGE_INSTALLED, appId, [
-    { appId, installPath }
-  ])
 }
 
 /**

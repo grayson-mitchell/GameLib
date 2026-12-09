@@ -46,9 +46,13 @@ const OPS = extractOps(dispatchRs)
  * - `steamlib_bridge_uninstalled` (95-21, G-95-3): 95-20 deleted its only TS caller (the shared-bottle uninstall branch's
  *   `markBridgeGameUninstalled`), so the channel retires; the crate op and the owner's `bridge_uninstalled` stay for the
  *   95.3 Rust bridge uninstall, which reaches them in process.
+ * - `steamlib_bridge_installed` (95.2-16, 2026-12-09): the Rust bridge install op's `OwnerInstallLibrary` flips the entry
+ *   in process, and `markBridgeGameInstalled` / `steamlibBridgeInstalled` (the last TS caller) are deleted, so the channel
+ *   retires; the crate op and the owner's `bridge_installed` stay for that in-process caller.
  */
 const RETIRED_OPS = [
   'steamlib_apply_refresh',
+  'steamlib_bridge_installed',
   'steamlib_bridge_uninstalled',
   'steamlib_resume',
   'steamlib_update_needs_pics',
@@ -64,6 +68,7 @@ describe('steamlib channel parity (plan 89-12)', () => {
     expect(OPS).toHaveLength(18)
     expect(RETIRED_OPS).toEqual([
       'steamlib_apply_refresh',
+      'steamlib_bridge_installed',
       'steamlib_bridge_uninstalled',
       'steamlib_resume',
       'steamlib_update_needs_pics',

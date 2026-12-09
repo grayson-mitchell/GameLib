@@ -563,7 +563,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 95.1-20 (2026-12-09): 259 -> 258, steaminstall_shared_redist retired (the bridge runner downloads in process).
     // 95.1-21 (2026-12-09): 258 -> 256, store_version_gate and store_backup_file retired (Q3).
     // 95.2-06 (2026-12-09): 256 -> 258, steambridge_install and steambridge_install_finish.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(258)
+    // 95.2-16 (2026-12-09): 258 -> 257, steamlib_bridge_installed retired with its uncalled shim; the crate op stays for the bridge install op's in-process `OwnerInstallLibrary`.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(257)
     expect(router).not.toContain('_ =>')
   })
 
@@ -897,7 +898,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steamlib_install_set',
       'steamlib_apply_enrichment',
       'steamlib_bridge_failed',
-      'steamlib_bridge_installed',
       // Phase 90.2 plan 07 (ruling 5): the bridge TS writes the union of its launch tables to the owner. PROVEN: the
       // crate's `tests/bridge_running.rs` and `steamlib_dispatch::tests` drive the op and the EOF clear.
       'steamlib_bridge_running',
@@ -911,7 +911,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 90.2 plan 26 (2026-12-05): steamlib_resume, steamlib_update_needs_pics, steamlib_update_observe and
       // steamlib_update_set_estimate are retired as channels (the 90.1 deferred sweep). `steamLibChannelParity.test.ts`
       // pins that no constant, allowlist entry or arm remains; the crate ops stay for gamelib-steaminstall's in-process
-      // callers. 95-21 (2026-12-08) retires steamlib_bridge_uninstalled the same way (its only TS caller went in 95-20).
+      // callers. 95-21 (2026-12-08) retires steamlib_bridge_uninstalled the same way (its only TS caller went in 95-20) and 95.2-16 (2026-12-09) steamlib_bridge_installed (its only TS caller, `markBridgeGameInstalled`, went with the install cutover).
       // Phase 90 plan 14: the Steam services channels. PROVEN: `steamsvc_dispatch::tests` drives each arm's decode, not-ready and answer
       // over fake ports; `gamelib-steamsvc`'s own goldens replay the crate.
       'steamsvc_probe_credential',

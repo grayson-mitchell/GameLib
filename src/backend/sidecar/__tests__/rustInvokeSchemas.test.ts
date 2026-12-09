@@ -38,7 +38,6 @@ import {
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMLIB_APPLY_ENRICHMENT,
   RUST_STEAMLIB_BRIDGE_FAILED,
-  RUST_STEAMLIB_BRIDGE_INSTALLED,
   RUST_STEAMLIB_BRIDGE_RUNNING,
   RUST_STEAMLIB_CHANNELS,
   RUST_STEAMLIB_INSTALL_CLEAR,
@@ -189,7 +188,8 @@ describe('rustInvokeArgs', () => {
     // 95.1-20 (2026-12-09): 259 -> 258, steaminstall_shared_redist retired (the bridge runner downloads in process).
     // 95.1-21 (2026-12-09): 258 -> 256, store_version_gate and store_backup_file retired (Q3; the Rust ledger asks gamelib_store in process).
     // 95.2-06 (2026-12-09): 256 -> 258, steambridge_install and steambridge_install_finish.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(258)
+    // 95.2-16 (2026-12-09): 258 -> 257, steamlib_bridge_installed retired with its uncalled shim; the crate op stays, the bridge install op's `OwnerInstallLibrary` calls the owner's `bridge_installed` in process.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(257)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -589,10 +589,6 @@ describe('rustInvokeArgs', () => {
       [RUST_STEAMLIB_BRIDGE_FAILED]: {
         ok: [{ ...app, op: 'mark' }],
         bad: [[{ ...app, op: 'toggle' }], [{ appId: 'x', op: 'mark' }]]
-      },
-      [RUST_STEAMLIB_BRIDGE_INSTALLED]: {
-        ok: [{ ...app, installPath: '/bottle/730' }],
-        bad: [[{ ...app }], [{ ...app, installPath: 'p'.repeat(65537) }]]
       },
       [RUST_STEAMLIB_BRIDGE_RUNNING]: {
         ok: [
