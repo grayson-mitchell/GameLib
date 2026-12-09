@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "91.2"
-current_phase_name: Epic stub cut-over, TS deletion and the live gate
-status: executing
-stopped_at: Completed 90.4-13-PLAN.md
-last_updated: "2026-12-09T17:08:39.687Z"
-last_activity: 2026-12-09
+current_phase: "90.4"
+current_phase_name: Steam redundant-work and consistency tidy-up
+status: verifying
+stopped_at: Completed 90.4-14-PLAN.md
+last_updated: "2026-12-09T18:35:06.702Z"
+last_activity: 2026-12-10
 last_activity_desc: Phase 90.4 execution started
-state_head: 13837e715bd4d7c25246ffd0482ca9b18d5a83b2
+state_head: d1d8809d9e1f689959105e278256c28356d07310
 progress:
   total_phases: 30
   completed_phases: 23
-  total_plans: 551
+  total_plans: 552
   completed_plans: 531
   percent: 77
 ---
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 ## Current Position
 
-Phase: 91.2 (Epic stub cut-over, TS deletion and the live gate) — READY TO EXECUTE
-Plan: 13 of 13
-Status: Ready to execute
-Last activity: 2026-12-09 - Completed quick task 261209-usd: Record D-54 in 91.2-CONTEXT and action the 5 unclaimed legendary todos
+Phase: 90.4 (Steam redundant-work and consistency tidy-up) — EXECUTING
+Plan: 14 of 14
+Status: Phase complete — ready for verification
+Last activity: 2026-12-10 — Phase 90.4 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 77%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -764,6 +764,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.4 P11 | 55 min | 2 tasks | 70 files |
 | Phase 90.4 P12 | 55 min | 2 tasks | 5 files |
 | Phase 90.4 P13 | 25min | 2 tasks | 9 files |
+| Phase 90.4 P14 | 35min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -1833,6 +1834,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.4]: 90.4-11: steamRunning rides as a fourth member of the adoption event, frame and page status; null = probe could not answer, false = pid-list reading said Steam is not running. Held signed-out flip still substitutes only signedIn.
 - [Phase 90.4]: 90.4-12: the install end writes a pid-less pending record (steamPid null) when Steam is stopped, rather than dropping it; the watch gets steamPid 0 so its pid rule is off. Play/Restart Steam now clear a record by starting Steam, not because Steam stopped (G-90.4-2).
 - [Phase 90.4]: 90.4-13: stopped Steam (steamRunning false) outranks signed-out in AdoptionNote; Restart Steam now stays and starts Steam; push validator requires steamRunning
+- [Phase 90.4]: G-90.4-5: a Steam quit closes the D-09 window (SteamNotRunning clears signed_in_at_ms) and the fallback fires only for a live Steam; Unavailable keeps the window
 
 ### Pending Todos
 
@@ -2287,8 +2289,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T09:17:08.209Z
-Stopped at: Completed 90.4-13-PLAN.md
+Last session: 2026-12-09T18:34:53.905Z
+Stopped at: Completed 90.4-14-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
