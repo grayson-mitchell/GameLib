@@ -1,30 +1,75 @@
-//! The install flow's depot leg and its error exit (95.2-06): the Rust twin of the head of
-//! `installBridgeGameLeased` (`gameInstallBridge.ts`).
+//! The install flow's depot leg, placement and its error exits (95.2-06, 95.2-07): the Rust twin of
+//! `installBridgeGameLeased` (`gameInstallBridge.ts`) up to the scan verdict.
 //!
 //! The flow clears the finalized marker, runs the depot download in process into the bottle's own `steamapps`
 //! (`os: "windows"`, `pollerSource: "bridge"`, the install args unchanged) and reads its result. A
 //! `deferredToSetup` result (a dialog owns the next step, nothing was downloaded) and an `abort` (a user cancel,
 //! never a bridge failure) answer as they are with no frame. Any other non-`done` result is the error exit
 //! ([`fail_exit`]): the app is marked bridge-failed, the finalized marker is set and exactly one
-//! `gameStatusUpdate` `done` is sent, as the TypeScript `clearFinishing` did. A `done` answers its result with
-//! nothing owed; 95.2-07 continues the flow from there.
+//! `gameStatusUpdate` `done` is sent, as the TypeScript `clearFinishing` did.
+//!
+//! A `done` download continues (95.2-07) in the TypeScript order: the Windows launch exe is resolved (none is a
+//! `steamBridgeSetupRequired` `launch-exe-not-resolved` frame and the error exit), the game's install root is
+//! derived from it ([`resolve_bridge_game_install_root`]), the shim is placed, and the placement's dead ends
+//! run: a placement `error` and an x86 `shim-not-built` take the error exit; a win64 `shim-not-built` (no
+//! 64-bit shim was ever built to try) clears the spent forced route, persists the prescreen `x64`, stops the
+//! install poll, removes the per-game bottle with the facts the caller passed (a refusal is logged and the dead
+//! end carries on), sends `win64-no-shim` and takes the error exit. A placement that carries a scan verdict
+//! then has it persisted. The flow ends there for now; 95.2-08 continues from the verdict write.
+//!
+//! A verdict writer answers `Ok(false)` when the store holds no entry for the app (the Rust never fabricates
+//! one, Pitfall 5): that is logged as `verdict not recorded (no library entry)` and is never a failure.
 //!
 //! The wire answer is `{ result, drmPrefetch }`; `drmPrefetch` is `null` until 95.2-09 fills it.
 //!
 //! Secret hygiene (T-28-04): the log lines name the op and a word, never an argument, a path or a record.
 
+use std::path::Path;
+
 use gamelib_steaminstall::bridge_facts::bottle_steamapps_dir;
 use gamelib_steaminstall::plan::CancelToken;
 use serde_json::{json, Value};
 
-use super::{InstallArgs, InstallCtx};
+use super::root::resolve_bridge_game_install_root;
+use super::{InstallArgs, InstallCtx, RemovalFacts};
+use crate::place::PlaceArgs;
 use crate::ports::BridgeCtx;
+use crate::verdict::{set_steam_api_prescreen, set_user_route, write_scan_verdict, SteamApi};
 
 /// The renderer channel a status change goes out on (and the bus event of the same name).
 const STATUS_CHANNEL: &str = "gameStatusUpdate";
 
 /// The finalized-marker op on the steampoll host.
 const FINALIZED_OP: &str = "steampoll_bridge_finalized";
+
+/// The renderer channel the bridge's dead ends offer the bottled fallback on (a frame only, no bus event).
+const SETUP_REQUIRED_CHANNEL: &str = "steamBridgeSetupRequired";
+
+/// The steampoll op that stops the install poll.
+const POLL_STOP_OP: &str = "steampoll_install_stop";
+
+/// The engine op that removes the per-game bridge bottle.
+const REMOVE_BRIDGE_OP: &str = "engine_bottle_remove_bridge";
+
+/// The install arg the user's forced "Try the bridge anyway" sets.
+const FORCE_ARG: &str = "steamForceWindowsViaBottle";
+
+/// The placement's `shim-not-built` error text (`gameInstallBridge.ts`, byte for byte).
+const SHIM_NOT_BUILT: &str = "Bridge shim has not been built yet (packaging step pending)";
+
+/// What a placement reply that is not a placement result reads (`parsePlaceShimReply`'s `PLACE_MALFORMED`).
+const PLACE_MALFORMED: &str = "steambridge_place_shim answered a malformed reply";
+
+/// The statuses a placement answers.
+const PLACE_STATUSES: [&str; 7] = [
+    "placed",
+    "already-placed",
+    "placed-miss",
+    "no-steam-api",
+    "withheld",
+    "shim-not-built",
+    "error",
+];
 
 /// The fail-closed install failure `parseInstallReply` (`installReplies.ts`) gives a depot reply it cannot read:
 /// the generic install copy, English, with a retry. What a depot port `Err`, a malformed reply and a bottle path
@@ -65,12 +110,77 @@ pub(crate) fn set_finalized(ctx: &InstallCtx, app_id: &str, finalized: bool) {
 /// The error exit: marks the app bridge-failed, sets the finalized marker and sends the one `done` frame that
 /// settles the tile (`clearFinishing`), then answers `result` as it is.
 pub(crate) fn fail_exit(ctx: &InstallCtx, app_id: &str, result: Value) -> Value {
+    fail_exit_with(ctx, app_id, result, None)
+}
+
+/// [`fail_exit`] with a `steamBridgeSetupRequired` frame sent after the failed mark and before the settling
+/// `done` (the TypeScript sent it from the install, then the driver's `clearFinishing` sent the `done`).
+fn fail_exit_with(
+    ctx: &InstallCtx,
+    app_id: &str,
+    result: Value,
+    setup_required: Option<Value>,
+) -> Value {
     if ctx.library.bridge_failed(app_id, true).is_err() {
         log::warn!("steambridge_install: the bridge-failed mark was not written");
+    }
+    if let Some(frame) = setup_required {
+        ctx.frontend.emit(SETUP_REQUIRED_CHANNEL, json!([frame]));
     }
     set_finalized(ctx, app_id, true);
     send_status(ctx, app_id, "done", None);
     answer(result)
+}
+
+/// The `steamBridgeSetupRequired` frame: `reason`, the fallback on offer, `missingSymbols` when the dead end
+/// names them and `forceWindowsViaBottle` only when the install args forced the bridge.
+fn setup_required(
+    app_id: &str,
+    reason: &str,
+    missing_symbols: Option<&[&str]>,
+    forced: bool,
+) -> Value {
+    let mut frame = json!({ "appName": app_id, "reason": reason });
+    if let Some(symbols) = missing_symbols {
+        frame["missingSymbols"] = json!(symbols);
+    }
+    frame["fallbackAvailable"] = json!(true);
+    if forced {
+        frame["forceWindowsViaBottle"] = json!(true);
+    }
+    frame
+}
+
+/// `{ status: "error", error }`, the result the dead ends answer.
+fn error_result(text: &str) -> Value {
+    json!({ "status": "error", "error": text })
+}
+
+/// A word from an engine answer, safe for a log line: lowercase letters, digits and `-` up to 40 long, else
+/// `unspecified`. Nothing else from an answer reaches a log (T-28-04).
+fn log_word(answer: &Value, member: &str) -> String {
+    answer
+        .get(member)
+        .and_then(Value::as_str)
+        .filter(|w| {
+            !w.is_empty()
+                && w.len() <= 40
+                && w.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        })
+        .unwrap_or("unspecified")
+        .to_string()
+}
+
+/// Logs a verdict writer's answer: `Ok(false)` is no entry to write to (Pitfall 5), never a failure.
+fn log_unrecorded(app_id: &str, written: Result<bool, String>) {
+    match written {
+        Ok(true) => {}
+        Ok(false) => {
+            log::info!("steambridge_install: verdict not recorded (no library entry) for {app_id}")
+        }
+        Err(_) => log::warn!("steambridge_install: a verdict write failed for {app_id}"),
+    }
 }
 
 /// The `result` of a depot reply when it is an install result (`done`, `error` or `abort`), else the generic
@@ -92,10 +202,10 @@ fn depot_result(reply: Result<Value, String>) -> Value {
     }
 }
 
-/// The depot leg. `_bridge` is the bridge context the later steps read (95.2-07 onward); `cancel` is the op's own
-/// token (cancelled by `steaminstall_cancel` by app id and by a quit).
+/// The flow. `bridge` is the bridge context the verdict writers read; `cancel` is the op's own token (cancelled
+/// by `steaminstall_cancel` by app id and by a quit).
 pub(crate) fn run(
-    _bridge: &BridgeCtx,
+    bridge: &BridgeCtx,
     ctx: &InstallCtx,
     args: &InstallArgs,
     bottle: &str,
@@ -136,13 +246,132 @@ pub(crate) fn run(
     if status != Some("done") {
         return fail_exit(ctx, app, result);
     }
-    // 95.2-07 continues here: resolve, place, redists and the finish. Nothing is owed yet.
+    placement(bridge, ctx, args, bottle, result)
+}
+
+/// Placement and what follows a finished download, in the TypeScript order. `result` is the depot's `done`.
+fn placement(
+    bridge: &BridgeCtx,
+    ctx: &InstallCtx,
+    args: &InstallArgs,
+    bottle: &str,
+    result: Value,
+) -> Value {
+    let app = args.app_id.as_str();
+    let forced = args.install_args.get(FORCE_ARG) == Some(&Value::Bool(true));
+    // A rejected or unreadable resolve narrows to no exe, so it never throws into the install.
+    let Some(exe) = ctx.steps.resolve_launch_exe(app) else {
+        log::warn!(
+            "steambridge_install: no Windows launch executable resolved for {app}, shim not placed"
+        );
+        let frame = setup_required(app, "launch-exe-not-resolved", None, forced);
+        return fail_exit_with(
+            ctx,
+            app,
+            error_result(&format!(
+                "Could not resolve a Windows launch executable for appId {app}"
+            )),
+            Some(frame),
+        );
+    };
+    let install_root = resolve_bridge_game_install_root(&ctx.user_home, bottle, Path::new(&exe))
+        .and_then(|root| root.to_str().map(str::to_string));
+    let placed = ctx.steps.place_shim(&PlaceArgs {
+        app_id: app.to_string(),
+        game_exe_path: exe,
+        bottle_name: Some(bottle.to_string()),
+        persisted_interface_versions: None,
+        persisted_original_fingerprints: None,
+        game_install_root: install_root,
+    });
+    let status = placed.get("status").and_then(Value::as_str);
+    let placed = if status.is_some_and(|s| PLACE_STATUSES.contains(&s)) {
+        placed
+    } else {
+        error_result(PLACE_MALFORMED)
+    };
+    let status = placed["status"].as_str().unwrap_or("error");
+    if status == "error" || status == "shim-not-built" {
+        let text = if status == "shim-not-built" {
+            SHIM_NOT_BUILT.to_string()
+        } else {
+            placed["error"]
+                .as_str()
+                .unwrap_or(PLACE_MALFORMED)
+                .to_string()
+        };
+        log::warn!("steambridge_install: shim placement failed for {app} ({status})");
+        if status == "shim-not-built" && placed["arch"].as_str() == Some("x64") {
+            return win64_no_shim(bridge, ctx, args, forced, &text);
+        }
+        return fail_exit(ctx, app, error_result(&text));
+    }
+    // A placement carries a verdict for `placed`, `placed-miss` and `no-steam-api`; `already-placed` (a
+    // byte-identical no-op) carries none and leaves whatever was persisted untouched.
+    if let Some(verdict) = placed.get("verdict").filter(|v| !v.is_null()) {
+        log_unrecorded(app, write_scan_verdict(bridge.store.as_ref(), app, verdict));
+    }
+    // 95.2-08 continues here: the DRM signal, the engine settings, the redists and the finish.
     answer(result)
+}
+
+/// The win64 dead end (D-51-05/D-51-11, 51-REVIEW WR-07): no 64-bit shim was ever built to try, so the bits
+/// already downloaded into the per-game bottle are orphaned and the bottle is removed; the bottled fallback is
+/// offered through the one `win64-no-shim` frame.
+fn win64_no_shim(
+    bridge: &BridgeCtx,
+    ctx: &InstallCtx,
+    args: &InstallArgs,
+    forced: bool,
+    text: &str,
+) -> Value {
+    let app = args.app_id.as_str();
+    // The forced attempt is spent: clearing the route lets a later install fall through to its ordinary one.
+    log_unrecorded(app, set_user_route(bridge.store.as_ref(), app, None));
+    // Persisted so the resolver's win64-no-shim row short-circuits the next install.
+    log_unrecorded(
+        app,
+        set_steam_api_prescreen(bridge.store.as_ref(), app, SteamApi::X64),
+    );
+    if ctx.poll.op(POLL_STOP_OP, json!({ "appId": app })).is_err() {
+        log::warn!("steambridge_install: the install poll was not stopped");
+    }
+    remove_bridge_bottle(ctx, app, &args.removal);
+    let frame = setup_required(app, "win64-no-shim", Some(&["steam_api64.dll"]), forced);
+    fail_exit_with(ctx, app, error_result(text), Some(frame))
+}
+
+/// Removes the app's own per-game bridge bottle. The request carries the app id and the caller's guard facts
+/// only, never a bottle name or a path: the engine derives the bottle and runs the guard (T-95.2-14). A refusal
+/// or a failure is logged as a word and the dead end carries on.
+fn remove_bridge_bottle(ctx: &InstallCtx, app_id: &str, removal: &RemovalFacts) {
+    let request = json!({
+        "appId": app_id,
+        "knownInstalls": removal.known_installs.clone().unwrap_or(Value::Null),
+        "selfKey": removal.self_key,
+        "protectedRoots": removal.protected_roots,
+        "protectedNames": removal.protected_names,
+    });
+    match ctx.engine.op(REMOVE_BRIDGE_OP, request) {
+        Ok(reply) => match reply.get("outcome").and_then(Value::as_str) {
+            Some("removed") => {}
+            Some(outcome @ ("refused" | "error")) => log::warn!(
+                "steambridge_install: the per-game bottle was not removed for {app_id} after a win64-no-shim ({outcome}, {})",
+                log_word(&reply, "reason")
+            ),
+            _ => log::warn!(
+                "steambridge_install: the bottle removal answered nothing readable for {app_id}"
+            ),
+        },
+        Err(_) => log::warn!(
+            "steambridge_install: the per-game bottle removal failed for {app_id} after a win64-no-shim"
+        ),
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::test_fakes::{bridge_ctx, install_call, Fake};
+    use super::super::test_fakes::{bridge_ctx, bridge_ctx_over, install_call, Fake, MemStore};
     use super::super::{install_op_with, InstallArgs};
     use super::*;
     use std::sync::Arc;
@@ -339,5 +568,300 @@ mod tests {
             json!([{ "appName": "70", "runner": "steam", "status": "installing", "context": "ctx-word" }])
         );
         assert_eq!(fake.bus.lock().unwrap()[0].1["context"], "ctx-word");
+    }
+
+    // ---- 95.2-07: launch exe, install root, placement, its dead ends and the scan verdict ----
+
+    /// A fresh app id per test: one install is in flight per app id, so tests sharing one would join each other.
+    fn next_app() -> String {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(700_200);
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            .to_string()
+    }
+
+    fn run_over(fake: &Arc<Fake>, store: Arc<MemStore>, payload: Value) -> Value {
+        let args: InstallArgs = serde_json::from_value(payload).expect("a good payload decodes");
+        install_op_with(&bridge_ctx_over(store), &fake.ctx("darwin"), &args).expect("answered")
+    }
+
+    fn forced_call(app: &str) -> Value {
+        let mut call = install_call(app);
+        call["installArgs"]["steamForceWindowsViaBottle"] = json!(true);
+        call
+    }
+
+    fn set_place(fake: &Arc<Fake>, answer: Value) {
+        *fake.place_answer.lock().unwrap() = answer;
+    }
+
+    fn frames(fake: &Arc<Fake>, channel: &str) -> Vec<Value> {
+        fake.emits
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(c, _)| c == channel)
+            .map(|(_, p)| p[0].clone())
+            .collect()
+    }
+
+    fn clean_verdict() -> Value {
+        json!({
+            "status": "clean", "arch": "x64", "missingSymbols": [],
+            "interfaceVersions": { "SteamUser": "SteamUser023" }, "stubbedInterfaces": [],
+            "shimExportSetVersion": "3", "scannedAt": "2026-11-29T12:00:00.000Z"
+        })
+    }
+
+    #[test]
+    fn no_launch_exe_sends_the_setup_frame_marks_failed_and_sends_one_done() {
+        let app = next_app();
+        let app = app.as_str();
+        let fake = Fake::new();
+        fake.no_exe.store(true, std::sync::atomic::Ordering::SeqCst);
+        let out = run_over(&fake, MemStore::with_entries(&[app]), install_call(app));
+        assert_eq!(
+            out["result"],
+            json!({
+                "status": "error",
+                "error": format!("Could not resolve a Windows launch executable for appId {app}")
+            })
+        );
+        assert_eq!(
+            frames(&fake, "steamBridgeSetupRequired"),
+            vec![json!({
+                "appName": app, "reason": "launch-exe-not-resolved", "fallbackAvailable": true
+            })]
+        );
+        assert_eq!(fake.statuses(), vec!["done".to_string()]);
+        assert_eq!(fake.failed.lock().unwrap().len(), 1);
+        assert!(
+            fake.place_calls.lock().unwrap().is_empty(),
+            "nothing was placed"
+        );
+        let bus = fake.bus.lock().unwrap().clone();
+        assert_eq!(bus.len(), 1, "the setup frame has no bus event");
+    }
+
+    #[test]
+    fn a_forced_install_carries_the_force_flag_on_the_setup_frame() {
+        let app = next_app();
+        let app = app.as_str();
+        let fake = Fake::new();
+        fake.no_exe.store(true, std::sync::atomic::Ordering::SeqCst);
+        run_over(&fake, MemStore::with_entries(&[app]), forced_call(app));
+        let frame = &frames(&fake, "steamBridgeSetupRequired")[0];
+        assert_eq!(frame["forceWindowsViaBottle"], true);
+        assert_eq!(frame["reason"], "launch-exe-not-resolved");
+    }
+
+    #[test]
+    fn placement_gets_the_apps_bottle_and_the_install_root_derived_from_the_exe() {
+        let app = next_app();
+        let app = app.as_str();
+        let fake = Fake::new();
+        run_over(&fake, MemStore::with_entries(&[app]), install_call(app));
+        let calls = fake.place_calls.lock().unwrap().clone();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].app_id, app);
+        assert_eq!(
+            calls[0].bottle_name.as_deref(),
+            Some(format!("GameLibSteamBridge-{app}").as_str())
+        );
+        assert!(calls[0]
+            .game_exe_path
+            .ends_with("/steamapps/common/Game/Game.exe"));
+        let root = calls[0].game_install_root.as_deref().expect("a root");
+        assert!(root.ends_with("/steamapps/common/Game"), "{root}");
+        assert!(calls[0].persisted_interface_versions.is_none());
+    }
+
+    #[test]
+    fn an_exe_outside_the_bottles_common_folder_passes_no_install_root() {
+        let app = next_app();
+        let app = app.as_str();
+        let fake = Fake::new();
+        *fake.exe_override.lock().unwrap() = Some("/elsewhere/Game.exe".to_string());
+        run_over(&fake, MemStore::with_entries(&[app]), install_call(app));
+        let calls = fake.place_calls.lock().unwrap().clone();
+        assert_eq!(calls[0].game_exe_path, "/elsewhere/Game.exe");
+        assert!(calls[0].game_install_root.is_none());
+    }
+
+    #[test]
+    fn a_placement_error_and_an_x86_shim_not_built_take_the_error_exit_with_no_removal() {
+        let app = next_app();
+        let app = app.as_str();
+        for (answer, text) in [
+            (
+                json!({ "status": "error", "error": "The shim could not be written." }),
+                "The shim could not be written.",
+            ),
+            (
+                json!({ "status": "shim-not-built", "arch": "x86" }),
+                "Bridge shim has not been built yet (packaging step pending)",
+            ),
+            (
+                json!({ "status": "shim-not-built" }),
+                "Bridge shim has not been built yet (packaging step pending)",
+            ),
+            (
+                Value::Null,
+                "steambridge_place_shim answered a malformed reply",
+            ),
+            (
+                json!({ "status": "wat" }),
+                "steambridge_place_shim answered a malformed reply",
+            ),
+        ] {
+            let fake = Fake::new();
+            set_place(&fake, answer);
+            let out = run_over(&fake, MemStore::with_entries(&[app]), install_call(app));
+            assert_eq!(out["result"], json!({ "status": "error", "error": text }));
+            assert_eq!(fake.statuses(), vec!["done".to_string()]);
+            assert_eq!(fake.failed.lock().unwrap().len(), 1);
+            assert!(frames(&fake, "steamBridgeSetupRequired").is_empty());
+            assert!(fake.engine_calls.lock().unwrap().is_empty());
+            assert!(fake
+                .poll_calls
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|(op, _)| op != "steampoll_install_stop"));
+        }
+    }
+
+    #[test]
+    fn the_win64_dead_end_clears_the_route_writes_the_prescreen_removes_the_bottle_and_reports_once(
+    ) {
+        let app = next_app();
+        let app = app.as_str();
+        let fake = Fake::new();
+        set_place(&fake, json!({ "status": "shim-not-built", "arch": "x64" }));
+        let store = MemStore::with_entries(&[app]);
+        store.replace_bridge_record_for_test(app, json!({ "userRoute": "bridge" }));
+        let out = run_over(&fake, store.clone(), forced_call(app));
+        assert_eq!(
+            out["result"],
+            json!({
+                "status": "error",
+                "error": "Bridge shim has not been built yet (packaging step pending)"
+            })
+        );
+        assert_eq!(store.record(app), Some(json!({ "steamApi": "x64" })));
+        let poll = fake.poll_calls.lock().unwrap().clone();
+        assert!(poll.contains(&(
+            "steampoll_install_stop".to_string(),
+            json!({ "appId": app })
+        )));
+        assert_eq!(
+            fake.engine_calls.lock().unwrap().clone(),
+            vec![(
+                "engine_bottle_remove_bridge".to_string(),
+                json!({
+                    "appId": app, "knownInstalls": null, "selfKey": "k",
+                    "protectedRoots": ["/Games"], "protectedNames": ["Steam"]
+                })
+            )],
+            "the request names the app and the facts, never a bottle or a path of its own"
+        );
+        assert_eq!(
+            frames(&fake, "steamBridgeSetupRequired"),
+            vec![json!({
+                "appName": app, "reason": "win64-no-shim", "missingSymbols": ["steam_api64.dll"],
+                "fallbackAvailable": true, "forceWindowsViaBottle": true
+            })]
+        );
+        assert_eq!(fake.statuses(), vec!["done".to_string()]);
+        assert_eq!(
+            fake.failed.lock().unwrap().clone(),
+            vec![(app.to_string(), true)]
+        );
+    }
+
+    #[test]
+    fn a_refused_or_failed_removal_is_logged_and_the_dead_end_carries_on() {
+        let app = next_app();
+        let app = app.as_str();
+        for answer in [
+            Ok(json!({ "outcome": "refused", "reason": "in-use" })),
+            Ok(json!({ "outcome": "error" })),
+            Ok(json!({})),
+            Err("engine:down".to_string()),
+        ] {
+            let fake = Fake::new();
+            set_place(&fake, json!({ "status": "shim-not-built", "arch": "x64" }));
+            *fake.engine_answer.lock().unwrap() = answer;
+            let out = run_over(&fake, MemStore::with_entries(&[app]), install_call(app));
+            assert_eq!(out["result"]["status"], "error");
+            assert_eq!(frames(&fake, "steamBridgeSetupRequired").len(), 1);
+            assert_eq!(fake.statuses(), vec!["done".to_string()]);
+            assert_eq!(fake.engine_calls.lock().unwrap().len(), 1);
+        }
+    }
+
+    #[test]
+    fn a_failed_poll_stop_never_stops_the_dead_end() {
+        let app = next_app();
+        let app = app.as_str();
+        let fake = Fake::new();
+        set_place(&fake, json!({ "status": "shim-not-built", "arch": "x64" }));
+        fake.poll_fails
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let out = run_over(&fake, MemStore::with_entries(&[app]), install_call(app));
+        assert_eq!(out["result"]["status"], "error");
+        assert_eq!(fake.engine_calls.lock().unwrap().len(), 1);
+        assert_eq!(frames(&fake, "steamBridgeSetupRequired").len(), 1);
+    }
+
+    #[test]
+    fn a_placement_with_a_verdict_persists_it_and_one_without_leaves_the_record_alone() {
+        let app = next_app();
+        let app = app.as_str();
+        let fake = Fake::new();
+        set_place(
+            &fake,
+            json!({ "status": "placed", "verdict": clean_verdict() }),
+        );
+        let store = MemStore::with_entries(&[app]);
+        let out = run_over(&fake, store.clone(), install_call(app));
+        assert_eq!(out["result"]["status"], "done");
+        assert_eq!(store.record(app), Some(json!({ "scan": clean_verdict() })));
+        assert!(fake.failed.lock().unwrap().is_empty());
+
+        let fake = Fake::new();
+        let store = MemStore::with_entries(&[app]);
+        run_over(&fake, store.clone(), install_call(app));
+        assert_eq!(store.record(app), None, "already-placed carries no verdict");
+    }
+
+    #[test]
+    fn a_verdict_for_an_app_with_no_entry_is_not_recorded_and_never_a_failure() {
+        let app = next_app();
+        let app = app.as_str();
+        let fake = Fake::new();
+        set_place(
+            &fake,
+            json!({ "status": "placed-miss", "verdict": clean_verdict() }),
+        );
+        let store = MemStore::with_entries(&[]);
+        let out = run_over(&fake, store.clone(), install_call(app));
+        assert_eq!(out["result"]["status"], "done");
+        assert_eq!(store.record(app), None, "no entry is ever fabricated");
+        assert!(fake.failed.lock().unwrap().is_empty());
+        assert!(fake.statuses().is_empty());
+    }
+
+    #[test]
+    fn the_log_word_passes_a_plain_word_and_nothing_else() {
+        assert_eq!(log_word(&json!({ "reason": "in-use" }), "reason"), "in-use");
+        for bad in [
+            json!({ "reason": "/Users/someone/Library" }),
+            json!({ "reason": "Has Spaces" }),
+            json!({ "reason": "" }),
+            json!({ "reason": 7 }),
+            json!({}),
+        ] {
+            assert_eq!(log_word(&bad, "reason"), "unspecified");
+        }
     }
 }

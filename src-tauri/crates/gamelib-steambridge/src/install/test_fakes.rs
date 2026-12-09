@@ -7,6 +7,7 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use gamelib_core::shutdown::Shutdown;
+use gamelib_steaminstall::bridge_facts::{bottle_steamapps_dir, bridge_bottle_name_for};
 use gamelib_steaminstall::ports::Frontend;
 use serde_json::{json, Value};
 
@@ -54,6 +55,18 @@ pub struct Fake {
     pub title: Mutex<Option<String>>,
     /// Any call to a step (resolve, place, redist) or the engine.
     pub step_calls: AtomicUsize,
+    /// Makes the launch exe unresolvable.
+    pub no_exe: AtomicBool,
+    /// The launch exe the resolve answers instead of the default one under the app's own bottle.
+    pub exe_override: Mutex<Option<String>>,
+    /// What the placement answers.
+    pub place_answer: Mutex<Value>,
+    /// The argument of each placement call.
+    pub place_calls: Mutex<Vec<PlaceArgs>>,
+    /// What the engine answers.
+    pub engine_answer: Mutex<Result<Value, String>>,
+    /// Every engine op, in order.
+    pub engine_calls: Mutex<Vec<(String, Value)>>,
 }
 
 impl Fake {
@@ -71,6 +84,12 @@ impl Fake {
             toasts: Mutex::new(Vec::new()),
             title: Mutex::new(None),
             step_calls: AtomicUsize::new(0),
+            no_exe: AtomicBool::new(false),
+            exe_override: Mutex::new(None),
+            place_answer: Mutex::new(json!({ "status": "already-placed" })),
+            place_calls: Mutex::new(Vec::new()),
+            engine_answer: Mutex::new(Ok(json!({ "outcome": "removed" }))),
+            engine_calls: Mutex::new(Vec::new()),
         })
     }
 
@@ -171,13 +190,23 @@ impl InstallLibrary for Fake {
 }
 
 impl InstallSteps for Fake {
-    fn resolve_launch_exe(&self, _: &str) -> Option<String> {
+    fn resolve_launch_exe(&self, app_id: &str) -> Option<String> {
         self.step_calls.fetch_add(1, Ordering::SeqCst);
-        None
+        if self.no_exe.load(Ordering::SeqCst) {
+            return None;
+        }
+        if let Some(exe) = locked(&self.exe_override).clone() {
+            return Some(exe);
+        }
+        let bottle = bridge_bottle_name_for(app_id)?;
+        let home = PathBuf::from("/gamelib-steambridge-test-home");
+        let exe = bottle_steamapps_dir(&home, &bottle).join("common/Game/Game.exe");
+        exe.to_str().map(str::to_string)
     }
-    fn place_shim(&self, _: &PlaceArgs) -> Value {
+    fn place_shim(&self, args: &PlaceArgs) -> Value {
         self.step_calls.fetch_add(1, Ordering::SeqCst);
-        Value::Null
+        locked(&self.place_calls).push(args.clone());
+        locked(&self.place_answer).clone()
     }
     fn redist(&self, _: &RedistInstallArgs) -> Result<Value, String> {
         self.step_calls.fetch_add(1, Ordering::SeqCst);
@@ -186,9 +215,10 @@ impl InstallSteps for Fake {
 }
 
 impl BridgeEngine for Fake {
-    fn op(&self, _: &str, _: Value) -> Result<Value, String> {
+    fn op(&self, op: &str, args: Value) -> Result<Value, String> {
         self.step_calls.fetch_add(1, Ordering::SeqCst);
-        Err("none".to_string())
+        locked(&self.engine_calls).push((op.to_string(), args));
+        locked(&self.engine_answer).clone()
     }
 }
 
@@ -214,7 +244,7 @@ impl Frontend for Fake {
 }
 
 /// A store that holds nothing and refuses every write.
-struct NoStore;
+pub struct NoStore;
 
 impl BridgeStore for NoStore {
     fn bridge_record(&self, _: &str) -> Option<Value> {
@@ -225,10 +255,54 @@ impl BridgeStore for NoStore {
     }
 }
 
-/// A bridge context over fictional paths (the install op's first slice does not read it).
+/// A store of `steam_metadata` entries by app id, each holding its `bridge` record (or none).
+pub struct MemStore {
+    entries: Mutex<std::collections::BTreeMap<String, Option<Value>>>,
+}
+
+impl MemStore {
+    /// A store with an entry (and no `bridge` record) for each of `apps`.
+    pub fn with_entries(apps: &[&str]) -> Arc<MemStore> {
+        Arc::new(MemStore {
+            entries: Mutex::new(apps.iter().map(|a| (a.to_string(), None)).collect()),
+        })
+    }
+
+    /// Seeds `app_id`'s `bridge` record (the entry must exist).
+    pub fn replace_bridge_record_for_test(&self, app_id: &str, record: Value) {
+        locked(&self.entries).insert(app_id.to_string(), Some(record));
+    }
+
+    /// The `bridge` record of `app_id` now.
+    pub fn record(&self, app_id: &str) -> Option<Value> {
+        locked(&self.entries).get(app_id).cloned().flatten()
+    }
+}
+
+impl BridgeStore for MemStore {
+    fn bridge_record(&self, app_id: &str) -> Option<Value> {
+        self.record(app_id)
+    }
+    fn replace_bridge_record(&self, app_id: &str, record: Option<Value>) -> Result<bool, String> {
+        match locked(&self.entries).get_mut(app_id) {
+            Some(slot) => {
+                *slot = record;
+                Ok(true)
+            }
+            None => Ok(false),
+        }
+    }
+}
+
+/// A bridge context over fictional paths and a store that holds nothing.
 pub fn bridge_ctx() -> BridgeCtx {
+    bridge_ctx_over(Arc::new(NoStore))
+}
+
+/// A bridge context over fictional paths and `store`.
+pub fn bridge_ctx_over(store: Arc<dyn BridgeStore>) -> BridgeCtx {
     BridgeCtx {
-        store: Arc::new(NoStore),
+        store,
         paths: BridgePaths {
             user_home: PathBuf::from("/gamelib-steambridge-test-home"),
             built_shim86: PathBuf::from("steam_api.dll"),

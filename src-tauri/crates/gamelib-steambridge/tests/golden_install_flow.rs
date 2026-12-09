@@ -91,16 +91,11 @@ const DEFERRED_CASES: &[&str] = &[
     "install_flow--no-steam-api-writes-prescreen-none",
     "install_flow--placed-miss-persists-the-miss-and-finishes",
     "install_flow--placed-upgrades-a-none-prescreen",
-    "install_flow--placement-error-marks-bridge-failed",
     "install_flow--redist-rejection-is-logged-and-the-install-finishes",
     "install_flow--redist-skipped-when-the-engine-is-unavailable",
-    "install_flow--shim-not-built-x86-marks-bridge-failed",
     "install_flow--steamstub-prefetches-in-steamclient-layer-mode",
     "install_flow--steamstub-with-ceg-markers-still-prefetches-in-tcp-mode",
     "install_flow--verified-reinstall-keeps-the-verdict-and-finishes",
-    "install_flow--win64-no-shim-removal-refused-still-reports",
-    "install_flow--win64-no-shim-removes-own-bottle",
-    "install_flow--no-launch-exe-sends-the-setup-frame",
 ];
 
 /// The cases replayed as a documented delta from the recording (`install_flow/deltas.json`).
@@ -226,11 +221,10 @@ fn every_case_is_replayed_or_deferred_and_the_replayed_ones_match_the_recording(
     for case in &cases {
         let in_list = DEFERRED_CASES.contains(&case.id.as_str());
         let past = passes_the_verdict(case);
-        // Task 1 (tracer): the placement cases are deferred until their steps land; a case that passes the
-        // verdict is deferred in every case.
-        assert!(
-            in_list || !past,
-            "{}: its recording passes the scan-verdict write, so it must be deferred",
+        assert_eq!(
+            in_list, past,
+            "{}: it is deferred exactly when its recording passes the scan-verdict write (in DEFERRED_CASES: \
+             {in_list}, recording passes it: {past})",
             case.id
         );
         if in_list {

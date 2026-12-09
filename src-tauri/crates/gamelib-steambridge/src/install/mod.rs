@@ -755,14 +755,15 @@ mod tests {
     }
 
     #[test]
-    fn the_install_ports_are_not_used_by_a_refusal_or_a_depot_exit_that_owes_nothing() {
+    fn a_finished_download_runs_resolve_and_place_only_and_no_redist_engine_or_fix_report() {
         let fake = Fake::new();
         let out = call(&fake, "darwin", install_call("700108")).unwrap();
         assert_eq!(out["drmPrefetch"], Value::Null);
         assert_eq!(
             fake.step_calls.load(std::sync::atomic::Ordering::SeqCst),
-            0,
-            "no resolve, place, redist, engine or fix report runs in this slice"
+            2,
+            "resolve and place run; the redist, the engine and the fix report are 95.2-08's"
         );
+        assert!(fake.engine_calls.lock().unwrap().is_empty());
     }
 }
