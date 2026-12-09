@@ -43,14 +43,14 @@ use gamelib_legendary::runner::SeamFuture;
 use gamelib_legendary::watch as legendary_watch;
 
 use crate::ipc_contract::{
-    LegendaryApplyMacArchArgs, LegendaryChangeInstallPathArgs, LegendaryDefaultSavePathArgs,
-    LegendaryExtraInfoArgs, LegendaryForceUninstallArgs, LegendaryGameInfoArgs,
-    LegendaryGamesListArgs, LegendaryGetInstallInfoArgs, LegendaryImportArgs, LegendaryInstallArgs,
-    LegendaryIsLoggedInArgs, LegendaryLaunchOptionsArgs, LegendaryLibraryInitArgs,
-    LegendaryLibrarySnapshotArgs, LegendaryListUpdateableArgs, LegendaryLoginArgs,
-    LegendaryLogoutArgs, LegendaryMoveInstallArgs, LegendaryProbeArgs, LegendaryRefreshArgs,
-    LegendaryRefreshInstalledArgs, LegendaryRepairArgs, LegendarySyncSavesArgs,
-    LegendaryUninstallArgs, LegendaryUpdateArgs,
+    LegendaryApplyMacArchArgs, LegendaryChangeInstallPathArgs, LegendaryClearCacheArgs,
+    LegendaryDefaultSavePathArgs, LegendaryExtraInfoArgs, LegendaryForceUninstallArgs,
+    LegendaryGameInfoArgs, LegendaryGamesListArgs, LegendaryGetInstallInfoArgs,
+    LegendaryImportArgs, LegendaryInstallArgs, LegendaryIsLoggedInArgs, LegendaryLaunchOptionsArgs,
+    LegendaryLibraryInitArgs, LegendaryLibrarySnapshotArgs, LegendaryListUpdateableArgs,
+    LegendaryLoginArgs, LegendaryLogoutArgs, LegendaryMoveInstallArgs, LegendaryProbeArgs,
+    LegendaryRefreshArgs, LegendaryRefreshInstalledArgs, LegendaryRepairArgs,
+    LegendarySyncSavesArgs, LegendaryUninstallArgs, LegendaryUpdateArgs,
 };
 
 /// The one context, set once by [`install`].
@@ -600,6 +600,7 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
         "legendary_import" => LegendaryImportArgs::from_args(args).map(|_| ()),
         "legendary_sync_saves" => LegendarySyncSavesArgs::from_args(args).map(|_| ()),
         "legendary_default_save_path" => LegendaryDefaultSavePathArgs::from_args(args).map(|_| ()),
+        "legendary_clear_cache" => LegendaryClearCacheArgs::from_args(args).map(|_| ()),
         "legendary_change_install_path" => {
             LegendaryChangeInstallPathArgs::from_args(args).map(|_| ())
         }
@@ -1380,6 +1381,7 @@ pub(crate) mod tests {
                 "legendary_default_save_path",
                 vec![json!({ "appName": "abc" })],
             ),
+            ("legendary_clear_cache", vec![json!("all")]),
         ]
     }
 
@@ -1412,6 +1414,58 @@ pub(crate) mod tests {
                 );
             }
         }
+    }
+
+    /// 91.2-10 (research gap 2): the `legendary_clear_cache` arm reaches the crate op with the scope as sent (no host appended), empties
+    /// the stores the scope names and answers `null`; a scope outside the closed pair, and a second argument, are the fixed
+    /// `<op>:bad-args` with the stores untouched.
+    #[test]
+    fn legendary_dispatch_clear_cache_empties_the_scoped_stores_and_refuses_anything_else() {
+        let home = FakeHome::new("legendary-shell-clear-cache-");
+        let (ctx, runner) = scripted_ctx(&home);
+        let seed = |ctx: &LegendaryCtx| {
+            stores::set_game_info(ctx, "ns", json::Json::from(json!({ "about": "x" }))).unwrap();
+            stores::set_install_info(ctx, APP, json::Json::from(json!({ "game": 1 }))).unwrap();
+        };
+        seed(&ctx);
+        let clear = |args: &[Value]| {
+            rpc_legendary_op_over(Some(&ctx), "legendary_clear_cache", args, || {
+                panic!("a cache clear takes no runner host")
+            })
+        };
+
+        for bad in [
+            vec![json!("everything")],
+            vec![json!("ALL")],
+            vec![json!(1)],
+            vec![],
+            vec![json!("all"), json!("all")],
+        ] {
+            assert_eq!(
+                clear(&bad).unwrap_err(),
+                "legendary_clear_cache:bad-args",
+                "{bad:?}"
+            );
+        }
+        assert!(stores::get_game_info(&ctx, "ns").is_some());
+        assert!(stores::get_install_info(&ctx, APP).is_some());
+
+        assert_eq!(clear(&[json!("gameinfo")]).unwrap(), Value::Null);
+        assert!(stores::get_game_info(&ctx, "ns").is_none());
+        assert!(
+            stores::get_install_info(&ctx, APP).is_some(),
+            "install info stays"
+        );
+        assert_eq!(clear(&[json!("all")]).unwrap(), Value::Null);
+        assert!(stores::get_install_info(&ctx, APP).is_none());
+        assert!(runner.hosts.lock().unwrap().is_empty(), "no runner call");
+
+        // Not ready: the fixed text, before anything is cleared.
+        assert_eq!(
+            rpc_legendary_op_over(None, "legendary_clear_cache", &[json!("all")], host)
+                .unwrap_err(),
+            "legendary_clear_cache:not-ready"
+        );
     }
 
     /// Legendary's side of a `sync-saves --accept-path` run: the scripted run, then the `installed.json` legendary leaves, holding

@@ -534,6 +534,68 @@ pub fn install_state(ctx: &LegendaryCtx, app_name: &str, installed: bool) -> Res
     Ok(())
 }
 
+/// The refusal text of [`clear_cache`] for a scope that is neither `all` nor `gameinfo`: fixed, never echoing the scope.
+pub const CLEAR_CACHE_BAD_SCOPE: &str = "legendary_clear_cache:bad-args";
+/// The text of [`clear_cache`] when a store could not be emptied (the cache may remain): fixed, never a path.
+pub const CLEAR_CACHE_STORE_UNAVAILABLE: &str = "legendary_clear_cache:store-unavailable";
+
+/// `clearCache(deps, 'legendary')`'s three store clears (91.2-10, research gap 2). `all` empties the install info, the library
+/// and the game info (what the TS cleared on a version change and from Settings); `gameinfo` empties the game info only (a
+/// language change). Anything else is refused with [`CLEAR_CACHE_BAD_SCOPE`] and nothing is touched. Only these three cache
+/// stores are opened: `user.json`, `installed.json` and the game folders are never reached. Every store is tried even when an
+/// earlier one fails, and a failure is [`CLEAR_CACHE_STORE_UNAVAILABLE`]. Clearing an empty store is a success. The in-memory
+/// library is not touched, as the TS clear did not: the next refresh repopulates the stores either way.
+pub fn clear_cache(ctx: &LegendaryCtx, scope: &str) -> Result<(), String> {
+    let stores: &[gamelib_info::cache_view::CacheParams] = match scope {
+        "all" => &[stores::INSTALL_INFO, stores::LIBRARY, stores::GAME_INFO],
+        "gameinfo" => &[stores::GAME_INFO],
+        _ => return Err(CLEAR_CACHE_BAD_SCOPE.to_string()),
+    };
+    let mut held = true;
+    for params in stores {
+        held &= stores::clear(ctx, *params).is_ok();
+    }
+    if held {
+        Ok(())
+    } else {
+        ctx.log(
+            Level::Error,
+            "Legendary cache clear: a cache could not be cleared",
+        );
+        Err(CLEAR_CACHE_STORE_UNAVAILABLE.to_string())
+    }
+}
+
+/// `legendary cleanup` (`startLegendaryCleanup`, 91.2-10): the same run the logout starts, with the same abort id and options
+/// (`auth::logout::cleanup_options`) and the D-51 idle bound the TS fire-and-forget run did not have. A second run under the
+/// shared abort id ends the first (the runner's own rule). A run that could not start answers the runner's fixed text; a
+/// legendary exit code is not read, as the TS never read it.
+pub async fn cleanup(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<(), String> {
+    cleanup_bounded(ctx, host, &ReadBounds::DEFAULT).await
+}
+
+/// [`cleanup`] with the idle bound given.
+pub async fn cleanup_bounded(
+    ctx: &LegendaryCtx,
+    host: &RunnerHost,
+    bounds: &ReadBounds,
+) -> Result<(), String> {
+    let options = RunOptions {
+        idle_timeout: Some(bounds.idle),
+        ..crate::auth::logout::cleanup_options()
+    };
+    run_legendary(
+        ctx,
+        &LegendaryCommand::plain("cleanup"),
+        options,
+        host,
+        Arc::new(NullSink),
+    )
+    .await
+    .map(|_| ())
+    .map_err(|e| e.text().to_string())
+}
+
 /// Node's `path.dirname(path)` for an absolute path, with the target platform's rules (the TS ran on the platform it
 /// moved on, where `path` is that platform's own), never the host's. Posix splits on `/` only; win32 splits on either
 /// separator and keeps the root with its separator (`C:\`, a lone backslash, the UNC root). A trailing separator is

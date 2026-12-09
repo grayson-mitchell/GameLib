@@ -18,7 +18,7 @@
 
 use std::sync::Arc;
 
-use gamelib_info::cache_view::{CacheParams, CacheView};
+use gamelib_info::cache_view::CacheParams;
 use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_launch::runner::stream::NullSink;
 use gamelib_log::{Level, Prefix};
@@ -82,15 +82,20 @@ pub(super) fn delete_stored(ctx: &LegendaryCtx, row_key: &str, dir: &str, key: &
 }
 
 fn clear_cache(ctx: &LegendaryCtx, params: CacheParams) -> bool {
-    let engine = &ctx.launch.engine;
-    CacheView::open(
-        &engine.host,
-        &engine.paths.user_data,
-        params,
-        engine.clock.clone(),
-    )
-    .and_then(|view| view.clear())
-    .is_ok()
+    crate::stores::clear(ctx, params).is_ok()
+}
+
+/// The run options of `legendary cleanup`: the historical abort id, no log prefix, no observer. The logout's
+/// fire-and-forget run and the `legendary_cleanup` op (91.2-10) both start from these, so there is one cleanup spelling.
+pub(crate) fn cleanup_options() -> RunOptions {
+    RunOptions {
+        abort_id: Some(CLEANUP_ABORT_ID.to_string()),
+        log_message_prefix: None,
+        log_targets: Vec::new(),
+        observe: false,
+        skip_error_handler: false,
+        ..Default::default()
+    }
 }
 
 /// Starts `legendary cleanup` as a task of its own. It holds a `legendary-cleanup` registrant until the run ends, and the
@@ -103,21 +108,7 @@ fn start_cleanup(ctx: &LegendaryCtx, host: &RunnerHost) -> JoinHandle<()> {
         let _registrant = registrant;
         let command = LegendaryCommand::plain("cleanup");
         // Fire and forget: the result is never read, as the TS never read it.
-        let _ = run_legendary(
-            &ctx,
-            &command,
-            RunOptions {
-                abort_id: Some(CLEANUP_ABORT_ID.to_string()),
-                log_message_prefix: None,
-                log_targets: Vec::new(),
-                observe: false,
-                skip_error_handler: false,
-                ..Default::default()
-            },
-            &host,
-            Arc::new(NullSink),
-        )
-        .await;
+        let _ = run_legendary(&ctx, &command, cleanup_options(), &host, Arc::new(NullSink)).await;
     })
 }
 

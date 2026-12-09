@@ -69,6 +69,12 @@ fn open(ctx: &LegendaryCtx, params: CacheParams) -> Result<CacheView, StoreUnava
     .map_err(|_| StoreUnavailable)
 }
 
+/// `store.clear()` of one of the stores above: every entry and its timestamp go, as `CacheStore.clear` removes them. The
+/// store file is emptied through the host as `Origin::Rust`, so the sidecar's mirror is told.
+pub fn clear(ctx: &LegendaryCtx, params: CacheParams) -> Result<(), StoreUnavailable> {
+    open(ctx, params)?.clear().map_err(|_| StoreUnavailable)
+}
+
 /// `installStore.get(appName)`: the cached entry, read as `CacheStore.get` reads it. An entry older than six hours
 /// is deleted (both its keys) and reads as absent. `None` too when the store cannot be opened.
 pub fn get_install_info(ctx: &LegendaryCtx, app_name: &str) -> Option<Json> {

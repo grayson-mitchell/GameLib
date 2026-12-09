@@ -48,6 +48,8 @@ use tokio::runtime::{Builder, Handle, Runtime};
 pub const OPS: &[&str] = &[
     "legendary_apply_mac_arch",
     "legendary_change_install_path",
+    "legendary_cleanup",
+    "legendary_clear_cache",
     "legendary_default_save_path",
     "legendary_extra_info",
     "legendary_force_uninstall",
@@ -96,6 +98,7 @@ pub const CLI_ONLY_OPS: &[&str] = &[
 /// not decode one.
 pub const RUNNER_HOST_OPS: &[&str] = &[
     "legendary_change_install_path",
+    "legendary_cleanup",
     "legendary_default_save_path",
     "legendary_egl_sync",
     "legendary_eos_disable",
@@ -376,6 +379,22 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
                 Ok(Err(error)) => Err(error.text()),
                 Err(_) => Err(format!("{op}:panic")),
             }
+        }
+        // `clearCache(deps, 'legendary')` (91.2-10, research gap 2): empties the Epic caches Rust owns. Arguments `[scope]`; `all`
+        // empties the install info, the library and the game info, `gameinfo` the game info only. Answers `null`. Any other
+        // scope is `<op>:bad-args` and touches nothing; a cache that could not be emptied is `<op>:store-unavailable`.
+        "legendary_clear_cache" => {
+            let (scope,) = decode::<(String,)>(op, args)?;
+            library::clear_cache(ctx, &scope)?;
+            Ok(Value::Null)
+        }
+        // `startLegendaryCleanup` (91.2-10, research gap 2): `legendary cleanup` under the logout's abort id `legandary-cleanup`
+        // and an idle bound. Arguments `[host]`. Answers `null` when the run ended (whatever legendary's exit code), or the
+        // runner's fixed text when it could not start or went silent.
+        "legendary_cleanup" => {
+            let (host,) = decode::<(RunnerHost,)>(op, args)?;
+            library::cleanup(ctx, &host).await?;
+            Ok(Value::Null)
         }
         // `LegendaryGame.install({ path, sdlList, platformToInstall })` up to its result (the TS shortcuts and macOS
         // post-steps stay with the TS caller until 91.1). Arguments `[{ appName, path, sdlList?, platformToInstall },

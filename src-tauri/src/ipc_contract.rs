@@ -287,6 +287,7 @@ pub(crate) enum RustInvokeChannel {
     LegendarySyncSaves,
     LegendaryChangeInstallPath,
     LegendaryDefaultSavePath,
+    LegendaryClearCache,
     LegendaryGamesList,
     LegendaryInstall,
     LegendaryIsLoggedIn,
@@ -570,6 +571,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::LegendarySyncSaves,
         RustInvokeChannel::LegendaryChangeInstallPath,
         RustInvokeChannel::LegendaryDefaultSavePath,
+        RustInvokeChannel::LegendaryClearCache,
         RustInvokeChannel::LegendaryGamesList,
         RustInvokeChannel::LegendaryInstall,
         RustInvokeChannel::LegendaryIsLoggedIn,
@@ -853,6 +855,7 @@ impl RustInvokeChannel {
             "legendary_sync_saves" => Some(RustInvokeChannel::LegendarySyncSaves),
             "legendary_change_install_path" => Some(RustInvokeChannel::LegendaryChangeInstallPath),
             "legendary_default_save_path" => Some(RustInvokeChannel::LegendaryDefaultSavePath),
+            "legendary_clear_cache" => Some(RustInvokeChannel::LegendaryClearCache),
             "legendary_games_list" => Some(RustInvokeChannel::LegendaryGamesList),
             "legendary_install" => Some(RustInvokeChannel::LegendaryInstall),
             "legendary_is_logged_in" => Some(RustInvokeChannel::LegendaryIsLoggedIn),
@@ -1138,6 +1141,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::LegendarySyncSaves => "legendary_sync_saves",
             RustInvokeChannel::LegendaryChangeInstallPath => "legendary_change_install_path",
             RustInvokeChannel::LegendaryDefaultSavePath => "legendary_default_save_path",
+            RustInvokeChannel::LegendaryClearCache => "legendary_clear_cache",
             RustInvokeChannel::LegendaryGamesList => "legendary_games_list",
             RustInvokeChannel::LegendaryInstall => "legendary_install",
             RustInvokeChannel::LegendaryIsLoggedIn => "legendary_is_logged_in",
@@ -6724,6 +6728,26 @@ impl LegendaryDefaultSavePathArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "legendary_default_save_path:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "legendary_default_save_path:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum LegendaryClearCacheArgsScope {
+    #[serde(rename = "all")]
+    All,
+    #[serde(rename = "gameinfo")]
+    Gameinfo,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct LegendaryClearCacheArgs {
+    pub(crate) scope: LegendaryClearCacheArgsScope,
+}
+
+impl LegendaryClearCacheArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let scope = serde_json::from_value(args.first().ok_or_else(|| "legendary_clear_cache:bad-args".to_string())?.clone()).map_err(|_| "legendary_clear_cache:bad-args".to_string())?;
+        Ok(Self { scope })
     }
 }
 

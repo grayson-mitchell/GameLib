@@ -91,6 +91,8 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
         [
             "legendary_apply_mac_arch",
             "legendary_change_install_path",
+            "legendary_cleanup",
+            "legendary_clear_cache",
             "legendary_default_save_path",
             "legendary_extra_info",
             "legendary_force_uninstall",
@@ -147,7 +149,7 @@ fn runner_host_ops_are_sorted_listed_ops_with_the_expected_members() {
             "{op} is not an op"
         );
     }
-    assert_eq!(RUNNER_HOST_OPS.len(), 25);
+    assert_eq!(RUNNER_HOST_OPS.len(), 26);
     for op in [
         "legendary_move_install",
         "legendary_eos_enable",

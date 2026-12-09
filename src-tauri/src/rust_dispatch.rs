@@ -429,6 +429,9 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::LegendaryDefaultSavePath => {
             legendary_dispatch::rpc_legendary_op("legendary_default_save_path", args)
         }
+        RustInvokeChannel::LegendaryClearCache => {
+            legendary_dispatch::rpc_legendary_op("legendary_clear_cache", args)
+        }
         RustInvokeChannel::LegendaryApplyMacArch => {
             legendary_dispatch::rpc_legendary_op("legendary_apply_mac_arch", args)
         }

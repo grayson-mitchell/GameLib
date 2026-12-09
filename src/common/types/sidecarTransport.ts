@@ -1941,6 +1941,10 @@ export const RUST_LEGENDARY_CHANGE_INSTALL_PATH =
 export const RUST_LEGENDARY_DEFAULT_SAVE_PATH =
   'legendary_default_save_path' as const
 /**
+ * Phase 91.2 (STO-01, 91.2-10, research gap 2): the Rust Epic `legendary_clear_cache` op, the Epic half of `clearCache`. It takes `[scope]`: `'all'` empties the install info, library and game info caches (the version-change clear and the Settings "clear cache" button), `'gameinfo'` empties the game info cache alone (a language change). Any other scope is refused with the fixed text `legendary_clear_cache:bad-args` and nothing is touched; only those three cache stores are opened, never `user.json`, `installed.json` or a game folder. It answers `null`. Bounded (the generic cap): a few store clears, no runner. Its callers are `legendaryClearCache` (`legendaryrust/cacheShims.ts`), which `utils.ts` and `appshell/language.ts` call.
+ */
+export const RUST_LEGENDARY_CLEAR_CACHE = 'legendary_clear_cache' as const
+/**
  * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic library list. `legendary_games_list` takes `[]` and answers an array of
  * `LegendaryGameInfo`: `Array.from(library.values())`, the list `refresh` persists and `getListOfGames` answers. A read of the Rust
  * library state in memory (no runner, no network), so the channel is bounded. It has no TS shim function in 91.1: its caller is the
@@ -2513,6 +2517,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LEGENDARY_SYNC_SAVES,
   RUST_LEGENDARY_CHANGE_INSTALL_PATH,
   RUST_LEGENDARY_DEFAULT_SAVE_PATH,
+  RUST_LEGENDARY_CLEAR_CACHE,
   RUST_LEGENDARY_GAMES_LIST,
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,

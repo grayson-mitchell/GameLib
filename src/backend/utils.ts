@@ -52,6 +52,7 @@ import { isStore } from 'common/storeCapabilities'
 import type { SpawnAsync } from './spawnAsync'
 import type { RustInvokeDeps } from './host/rustInvokeDeps'
 import { clearWikiGameInfoCache } from './info/wiki'
+import { legendaryClearCache } from './legendaryrust/cacheShims'
 import { RUST_STEAMFILES_READ_LIBRARY_FOLDERS } from 'common/types/sidecarTransport'
 import { guardedRemoveTree } from './safety/rustSafety'
 import { collectKnownInstalls, titleForKnownKey } from './safety/knownInstalls'
@@ -180,7 +181,7 @@ function removeSpecialcharacters(text: string): string {
  * is a compile error.
  */
 export interface ClearCacheDeps extends DialogBoxDeps, RustInvokeDeps {
-  stores: Pick<Stores, 'gog' | 'legendary' | 'nile'>
+  stores: Pick<Stores, 'gog' | 'nile'>
 }
 
 /**
@@ -201,7 +202,7 @@ function clearCache(
   deps: ClearCacheDeps,
   library?: 'gog' | 'legendary' | 'nile'
 ) {
-  const { gog, legendary, nile } = deps.stores
+  const { gog, nile } = deps.stores
   // The wiki cache is Rust's now. clearCache stays synchronous (its callers do not await), so the
   // clear is started here and a rejection is logged rather than thrown.
   void clearWikiGameInfoCache(deps).catch((error: unknown) => {
@@ -217,9 +218,10 @@ function clearCache(
     gog.achievementStore.clear()
   }
   if (isStore(library, 'legendary') || !library) {
-    legendary.installStore.clear()
-    legendary.libraryStore.clear()
-    legendary.gameInfoStore.clear()
+    // The Epic caches are Rust's (91.2-10, gap 2). Like the wiki clear, it is started here and a rejection is logged.
+    void legendaryClearCache(deps, 'all').catch((error: unknown) => {
+      logWarning(['Could not clear the Epic caches:', error], LogPrefix.Backend)
+    })
   }
   if (isStore(library, 'nile') || !library) {
     nile.installStore.clear()
