@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.3"
 current_phase_name: Bridge update, verify and uninstall in Rust, final deletion and live gate
 status: executing
-stopped_at: Completed 95.3-04-PLAN.md
-last_updated: "2026-12-09T11:16:35.257Z"
+stopped_at: Completed 95.3-05-PLAN.md
+last_updated: "2026-12-09T11:28:42.961Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.3 execution started
-state_head: ec19c593cdd7c65654b71ae16aefc829e48197ff
+state_head: 079f999ed963b30e7a8a0f7b371ca1d1c49abb12
 progress:
   total_phases: 33
   completed_phases: 25
   total_plans: 570
-  completed_plans: 546
+  completed_plans: 547
   percent: 76
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 95.3 (Bridge update, verify and uninstall in Rust, final deletion and live gate) — EXECUTING
-Plan: 5 of 21
+Plan: 6 of 21
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 95.3 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 76%)
@@ -799,6 +799,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.3 P02 | 25 min | 2 tasks | 9 files |
 | Phase 95.3 P03 | 25 min | 2 tasks | 35 files |
 | Phase 95.3 P04 | 30 min | 2 tasks | 6 files |
+| Phase 95.3 P05 | 25 min | 2 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -1916,6 +1917,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.3]: 95.3-02: the native update running refusal renders refusedRunning through t_unescaped with the owner entry title, else the app id, documented in update_native/deltas.json
 - [Phase 95.3]: 95.3-03: update_flow abort races and a rejected DRM prefetch are recorded by scripting reply functions and replacing members on rig.deps in the oracle test, so the 95.3-01 rig needed no edit; the family is 35 cases (2 beyond the plan list), floor 35
 - [Phase 95.3]: 95.3-04: the uninstall recorder swaps the rig deps' libraryManagers for readable ones (default test managers throw, recording knownInstalls: null); the non-numeric app id has no TS name guard, the engine's invalid/bad-app-id reply fails it
+- [Phase 95.3]: 95.3-05: the maintenance ops run over their own MaintenanceCtx slot (depot, library, copies, clock); BridgeCtx and InstallCtx are not widened. Production depot calls are in process on the per-call op_ctx (profile-language catalog), never a steaminstall_* op name.
 
 ### Pending Todos
 
@@ -2369,8 +2371,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T11:16:20.393Z
-Stopped at: Completed 95.3-04-PLAN.md
+Last session: 2026-12-09T11:28:28.436Z
+Stopped at: Completed 95.3-05-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
