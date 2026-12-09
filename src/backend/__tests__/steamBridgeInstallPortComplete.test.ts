@@ -263,6 +263,8 @@ const KEPT = [
   `${GOLDEN}/bottle_remove/MANIFEST.json`,
   // The install_flow golden family (95.2-01): the bridge install recorded from the real installBridgeGame through the install-flow rig.
   `${GOLDEN}/install_flow/MANIFEST.json`,
+  // The update_flow golden family (95.3-01): the bridge update recorded from the real updateBridgeGame through the maintenance rig.
+  `${GOLDEN}/update_flow/MANIFEST.json`,
   // The install-root vectors (95.2-03): `resolveInstallRoot`'s cases, recorded from the TS and replayed by the crate's `install/root.rs`.
   `${CRATE}/tests/fixtures/install_root/vectors.json`,
   // The reader vectors `steamBridgeScanReaders.oracle.test.ts` recorded from the TS (95-15): the interface-version and
