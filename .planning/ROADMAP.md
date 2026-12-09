@@ -1695,6 +1695,7 @@ Plans:
 **Plans:** 31 plans
 
 Plans:
+**Wave 1**
 - [ ] 91.2-01-PLAN.md — (W1) Windows clippy ratchet runs always, win32 ceilings re-measured, CI baseline recorded (D-49, D-50)
 - [ ] 91.2-02-PLAN.md — (W1) idle bound on the long legendary reads and extra_info timeouts (D-51, IN-04)
 - [ ] 91.2-03-PLAN.md — (W1) Windows no-PowerShell branch spawns the absolute legendary.exe (D-47)
@@ -1702,29 +1703,65 @@ Plans:
 - [ ] 91.2-05-PLAN.md — (W1) mirror fresh before a library-changing op replies; full-frame log line (D-53)
 - [ ] 91.2-06-PLAN.md — (W1) native readConfig and the once-per-boot native-path lines (D-53)
 - [ ] 91.2-07-PLAN.md — (W1) default_save_path as a golden-first Rust op
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 91.2-08-PLAN.md — (W2) the bits32 Windows-reinstall offer as a Rust frame, before the deletion (D-48)
 - [ ] 91.2-09-PLAN.md — (W2) default-save-path channel and save_sync cut over; IN-05
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 91.2-10-PLAN.md — (W3) clear_cache and cleanup channels; their readers cut over
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 91.2-11-PLAN.md — (W4) thin router pair, library shims, construction switch (D-42 wave G)
+
+**Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 91.2-12-PLAN.md — (W5) sign-in pass and protocol loader cut over (D-42 wave G)
+
+**Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 91.2-28-PLAN.md — (W6) launch path traced and TS launch hooks trimmed; TS watcher boot step off (D-42 wave G)
+
+**Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 91.2-13-PLAN.md — (W7) cut-over CI proof and the operator's dev-build check (D-41, checkpoint)
+
+**Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 91.2-14-PLAN.md — (W8) Epic TypeScript deleted by name behind legendaryPortComplete (D-42 wave H)
+
+**Wave 9** *(blocked on Wave 8 completion)*
 - [ ] 91.2-29-PLAN.md — (W9) schedules, 82-STATE-OWNERSHIP, router guard, DI ceilings and knip follow the deletion
+
+**Wave 10** *(blocked on Wave 9 completion)*
 - [ ] 91.2-15-PLAN.md — (W10) remaining source-text and flow gates follow the deletion; wave H CI
+
+**Wave 11** *(blocked on Wave 10 completion)*
 - [ ] 91.2-16-PLAN.md — (W11) D-46 todo sweep and the crates README
 - [ ] 91.2-17-PLAN.md — (W11) progress parser fixes (D-48 A)
 - [ ] 91.2-18-PLAN.md — (W11) extra-info slug encoding and User-Agent (D-52, D-54)
 - [ ] 91.2-19-PLAN.md — (W11) MemoryError retry and the install/repair finished lines (D-48 B)
 - [ ] 91.2-20-PLAN.md — (W11) robocopy exit code, no purge, progress bytes (D-48 D)
 - [ ] 91.2-21-PLAN.md — (W11) library and disk reader fixes (D-48 C)
+
+**Wave 12** *(blocked on Wave 11 completion)*
 - [ ] 91.2-30-PLAN.md — (W12) one install or update per app in flight; third-party installer exit code (D-48 B)
+
+**Wave 13** *(blocked on Wave 12 completion)*
 - [ ] 91.2-22-PLAN.md — (W13) update and import fixes, update finished line (D-48 B)
+
+**Wave 14** *(blocked on Wave 13 completion)*
 - [ ] 91.2-23-PLAN.md — (W14) legendary move: prefix, undo on record failure, every store's installs (D-48 D)
+
+**Wave 15** *(blocked on Wave 14 completion)*
 - [ ] 91.2-24-PLAN.md — (W15) Mac install post-steps moved to Rust (D-48 B)
+
+**Wave 16** *(blocked on Wave 15 completion)*
 - [ ] 91.2-25-PLAN.md — (W16) three-OS CI proof, then the signed build on the operator's OK, pre-approved 2026-12-09 (D-38, checkpoint)
+
+**Wave 17** *(blocked on Wave 16 completion)*
 - [ ] 91.2-31-PLAN.md — (W17) the gate contract's deferred rows re-checked at the build head (D-40, D-53)
+
+**Wave 18** *(blocked on Wave 17 completion)*
 - [ ] 91.2-26-PLAN.md — (W18) the live gate with the operator; STO-01 only on a pass (D-40, checkpoint)
+
+**Wave 19** *(blocked on Wave 18 completion)*
 - [ ] 91.2-27-PLAN.md — (W19) EOS panel hidden on macOS after the gate (D-45)
 
 ### Phase 92: GOG runner

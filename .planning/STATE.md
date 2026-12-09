@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "90.4"
-current_phase_name: Steam redundant-work and consistency tidy-up
-status: verifying
+current_phase: "91.2"
+current_phase_name: Epic stub cut-over, TS deletion and the live gate
+status: executing
 stopped_at: Completed 90.4-13-PLAN.md
-last_updated: "2026-12-09T09:23:20.931Z"
+last_updated: "2026-12-09T17:08:39.687Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 90.4 execution started
-state_head: ef7e04d9dedad9914d1ed0eb1802f50265b0bb38
+state_head: 13837e715bd4d7c25246ffd0482ca9b18d5a83b2
 progress:
   total_phases: 30
   completed_phases: 23
-  total_plans: 520
+  total_plans: 551
   completed_plans: 531
   percent: 77
 ---
@@ -76,9 +76,9 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 ## Current Position
 
-Phase: 90.4 (Steam redundant-work and consistency tidy-up) — EXECUTING
+Phase: 91.2 (Epic stub cut-over, TS deletion and the live gate) — READY TO EXECUTE
 Plan: 13 of 13
-Status: Phase complete — ready for verification
+Status: Ready to execute
 Last activity: 2026-12-09 - Completed quick task 261209-usd: Record D-54 in 91.2-CONTEXT and action the 5 unclaimed legendary todos
 Progress: [███████████████████░] 334/344 plans ([████████░░] 77%)
 
