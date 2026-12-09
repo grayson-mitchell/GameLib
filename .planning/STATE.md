@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.3"
 current_phase_name: Bridge update, verify and uninstall in Rust, final deletion and live gate
 status: executing
-stopped_at: Completed 95.3-10-PLAN.md
-last_updated: "2026-12-09T13:04:46.168Z"
+stopped_at: Completed 95.3-11-PLAN.md
+last_updated: "2026-12-09T13:14:06.010Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.3 execution started
-state_head: 6434f4373f2cef2f05e5cf7e2ad83ffc72eede1d
+state_head: 7b9fdcb538c16f6b3e0a010f19bf7d1c495df448
 progress:
   total_phases: 33
   completed_phases: 25
   total_plans: 570
-  completed_plans: 552
+  completed_plans: 553
   percent: 76
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 95.3 (Bridge update, verify and uninstall in Rust, final deletion and live gate) — EXECUTING
-Plan: 11 of 21
+Plan: 12 of 21
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 95.3 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 76%)
@@ -805,6 +805,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.3 P08 | 45 min | 3 tasks | 8 files |
 | Phase 95.3 P09 | 40 min | 2 tasks | 9 files |
 | Phase 95.3 P10 | 35 min | 2 tasks | 10 files |
+| Phase 95.3 P11 | 30 min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -2384,8 +2385,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T13:04:31.641Z
-Stopped at: Completed 95.3-10-PLAN.md
+Last session: 2026-12-09T13:13:51.266Z
+Stopped at: Completed 95.3-11-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
