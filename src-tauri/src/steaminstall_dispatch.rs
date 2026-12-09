@@ -625,19 +625,23 @@ pub(crate) fn on_sidecar_eof_cancel_installs() -> usize {
 // The handlers
 // ---------------------------------------------------------------------------------------------
 
-/// The installed context (`None` before the boot) with the catalog in the profile's language, and the
-/// settings, both read now.
-fn op_ctx_and_settings() -> (Option<InstallCtx>, UpdateSettings) {
+/// The one context every install-crate op runs on: the installed context (`None` before the boot) with the
+/// catalog in the profile's language, read now. Shared by the channel handlers and the bridge's in-process
+/// depot port (95.2-17, WR-01), so a classified failure renders the same wherever the install was started.
+pub(crate) fn op_ctx() -> Option<InstallCtx> {
     let env = op_env();
-    let ctx = gamelib_steaminstall::ctx::current().map(|installed| {
+    gamelib_steaminstall::ctx::current().map(|installed| {
         let mut ctx = (*installed).clone();
         if let Some(env) = env.as_ref() {
             ctx.catalog = (env.catalog)();
         }
         ctx
-    });
-    let settings = env.map(|env| (env.settings)()).unwrap_or_default();
-    (ctx, settings)
+    })
+}
+
+/// [`op_ctx`] and the settings, both read now.
+fn op_ctx_and_settings() -> (Option<InstallCtx>, UpdateSettings) {
+    (op_ctx(), op_settings().unwrap_or_default())
 }
 
 /// Runs `channel`'s crate op over the installed context, with the settings and the catalog read now.
@@ -1140,6 +1144,59 @@ mod tests {
     /// Runs `f` on a plain thread, as the sidecar's rustInvoke worker does.
     fn on_plain_thread<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
         thread::spawn(f).join().expect("the op thread")
+    }
+
+    /// The not-signed-in text of the `de` catalog the WR-01 tests install (free of `&<>"'` so escaping cannot
+    /// change it).
+    const DE_NOT_SIGNED_IN: &str = "WR01 de: nicht angemeldet";
+
+    /// A fake home holding `locales/de/gamelib.json` with the sentinel, and an op env whose catalog is that `de`
+    /// catalog (the profile-language catalog the shell reads per call), over `fixed_env`'s settings.
+    fn de_env() -> (gamelib_testutil::FakeHome, Arc<OpEnv>) {
+        let home = gamelib_testutil::FakeHome::new("gamelib-wr01-");
+        let locales = home.root().join("locales");
+        std::fs::create_dir_all(locales.join("de")).expect("locales dir");
+        std::fs::write(
+            locales.join("de").join("gamelib.json"),
+            format!(
+                r#"{{"steam":{{"download":{{"error":{{"notSignedIn":"{DE_NOT_SIGNED_IN}"}}}}}}}}"#
+            ),
+        )
+        .expect("de catalog");
+        let env = Arc::new(OpEnv {
+            settings: Box::new(|| UpdateSettings {
+                default_steam_path: "/nonexistent-steam".to_string(),
+                steam_bottle: Some(DEFAULT_STEAM_BOTTLE.to_string()),
+            }),
+            catalog: Box::new(move || Arc::new(Catalog::load(&locales, "de"))),
+        });
+        (home, env)
+    }
+
+    /// WR-01 (G-95.2-3): the bridge's in-process depot port classifies a refusal over the profile-language
+    /// catalog, not the boot context's empty one.
+    #[test]
+    fn steaminstall_dispatch_bridge_depot_port_classifies_in_the_profile_language() {
+        use gamelib_steambridge::install::ports::DepotInstall;
+        let _turn = turn();
+        let (_home, env) = de_env();
+        let cm = Arc::new(FakeCm::answering(json!({ "ready": true })));
+        gamelib_steaminstall::ctx::install_for_test(Arc::new(fake_ctx(cm, Shutdown::new())));
+        set_op_env(Some(env));
+        let answer = on_plain_thread(|| {
+            crate::steambridge_dispatch::depot_port()
+                .install(json!({ "appId": "1970001", "os": "macos" }))
+        });
+        assert_eq!(
+            answer,
+            Ok(json!({
+                "result": {
+                    "status": "error",
+                    "error": DE_NOT_SIGNED_IN,
+                    "errorAction": "signIn",
+                }
+            }))
+        );
     }
 
     #[test]

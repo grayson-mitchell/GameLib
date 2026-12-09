@@ -6,7 +6,7 @@
 //! | [`PeScans`] | [`InProcessScans`]: `gamelib_scan::dispatch`, in process (D-17) |
 //! | `InstallCm` | `gamelib_steaminstall::prod::ServicesInstallCm`, wired by the shell (nothing opened at build) |
 //! | [`WineRunner`] | [`ProcWineRunner`]: `gamelib_wine`'s `run_wine_command`, through gamelib-proc's helper class |
-//! | [`DepotInstall`] | [`SteaminstallDepot`]: `gamelib_steaminstall::ops::dispatch("steaminstall_install")`, in process (95.2-05) |
+//! | [`DepotInstall`] | [`SteaminstallDepot`]: `gamelib_steaminstall::ops::dispatch("steaminstall_install")`, in process, on the context the shell provides per call (95.2-05, 95.2-17) |
 //! | [`InstallLibrary`] | [`OwnerInstallLibrary`]: the owner's `bridge_installed` and `bridge_failed`, in process (95.2-05) |
 //! | [`InstallSteps`] | [`InProcessSteps`]: the crate's own resolve, place and redist ops, in process (95.2-05) |
 //!
@@ -268,25 +268,34 @@ impl RedistOptIn for KnownFixRedistOptIn {
 /// What an install port answers for an argument the crate refuses before it reaches the owner or an op.
 pub const INSTALL_BAD_ARGS: &str = "steambridge:bad-args";
 
-/// [`DepotInstall`] over `gamelib_steaminstall::ops::dispatch("steaminstall_install", ..)`, in process, with the
-/// install context the shell installed (none answers the install crate's own not-ready) and the shell's
-/// install settings, read at every call so a changed Steam path is seen by the next one.
+/// The install-crate context the shell hands the depot at every call (`None` before the boot).
+type CtxProvider = Box<dyn Fn() -> Option<gamelib_steaminstall::ports::InstallCtx> + Send + Sync>;
+
+/// [`DepotInstall`] over `gamelib_steaminstall::ops::dispatch("steaminstall_install", ..)`, in process. The
+/// context comes from the shell at every call: the installed context with the catalog in the profile's language
+/// (never the boot context directly, whose catalog is empty, 95.2-17 / WR-01); none answers the install crate's
+/// own not-ready. The settings are the shell's install settings, read at every call so a changed Steam path is
+/// seen by the next one.
 pub struct SteaminstallDepot {
+    ctx: CtxProvider,
     settings: Box<dyn Fn() -> UpdateSettings + Send + Sync>,
 }
 
 impl SteaminstallDepot {
-    pub fn new(settings: Box<dyn Fn() -> UpdateSettings + Send + Sync>) -> SteaminstallDepot {
-        SteaminstallDepot { settings }
+    pub fn new(
+        ctx: CtxProvider,
+        settings: Box<dyn Fn() -> UpdateSettings + Send + Sync>,
+    ) -> SteaminstallDepot {
+        SteaminstallDepot { ctx, settings }
     }
 }
 
 impl DepotInstall for SteaminstallDepot {
     fn install(&self, args: Value) -> Result<Value, String> {
-        let ctx = gamelib_steaminstall::ctx::current();
+        let ctx = (self.ctx)();
         gamelib_steaminstall::ops::dispatch(
             "steaminstall_install",
-            ctx.as_deref(),
+            ctx.as_ref(),
             &(self.settings)(),
             &[args],
         )

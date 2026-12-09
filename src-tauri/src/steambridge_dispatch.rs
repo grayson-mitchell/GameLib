@@ -205,9 +205,19 @@ impl Notifier for ShellInstallNotifier {
     }
 }
 
+/// The production depot port (95.2-17): `steaminstall_install` in process, on the same per-call context as the
+/// `steaminstall_install` channel (`op_ctx`: the installed context with the profile-language catalog), so a
+/// classified depot failure renders in the user's language (G-95.2-3, WR-01).
+pub(crate) fn depot_port() -> SteaminstallDepot {
+    SteaminstallDepot::new(
+        Box::new(steaminstall_dispatch::op_ctx),
+        Box::new(|| steaminstall_dispatch::op_settings().unwrap_or_default()),
+    )
+}
+
 /// The install context over `home`, a frontend and a notifier (95.2-05). Pure: every port is a handle that does
 /// nothing until the install op uses it, no file is touched and nothing is read. The depot install runs over the
-/// shell's installed install-crate context and its settings read at the call, the steampoll ops by name, the
+/// shell's per-call install-crate context (the profile-language catalog) and its settings read at the call, the steampoll ops by name, the
 /// owner's library, the bridge crate's own resolve, place and redist steps, and the engine's removal.
 fn install_ctx(
     frontend: Arc<dyn Frontend>,
@@ -215,9 +225,7 @@ fn install_ctx(
     home: &Path,
 ) -> InstallCtx {
     InstallCtx {
-        depot: Arc::new(SteaminstallDepot::new(Box::new(|| {
-            steaminstall_dispatch::op_settings().unwrap_or_default()
-        }))),
+        depot: Arc::new(depot_port()),
         poll: Arc::new(ShellInstallPoll),
         library: Arc::new(OwnerInstallLibrary),
         steps: Arc::new(InProcessSteps),
