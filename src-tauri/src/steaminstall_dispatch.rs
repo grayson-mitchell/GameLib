@@ -1199,6 +1199,42 @@ mod tests {
         );
     }
 
+    /// The `steaminstall_install` channel and the bridge's depot port share one per-call context (`op_ctx`), so
+    /// the same refusal renders identically under the same op env (G-95.2-3).
+    #[test]
+    fn steaminstall_dispatch_install_channel_and_bridge_depot_port_render_alike() {
+        use gamelib_steambridge::install::ports::DepotInstall;
+        let _turn = turn();
+        let (_home, env) = de_env();
+        let cm = Arc::new(FakeCm::answering(json!({ "ready": true })));
+        gamelib_steaminstall::ctx::install_for_test(Arc::new(fake_ctx(cm, Shutdown::new())));
+        set_op_env(Some(env));
+        let args = json!({ "appId": "1970001", "os": "macos" });
+        let via_channel = {
+            let args = args.clone();
+            on_plain_thread(move || rpc_steaminstall_install(&[args]))
+        };
+        let via_port =
+            on_plain_thread(move || crate::steambridge_dispatch::depot_port().install(args));
+        assert_eq!(via_channel, via_port);
+        let answer = via_channel.expect("a classified answer");
+        assert_eq!(answer["result"]["error"], json!(DE_NOT_SIGNED_IN));
+        assert_eq!(answer["result"]["errorAction"], json!("signIn"));
+    }
+
+    /// Before the boot there is no context: the depot port answers the install crate's own not-ready.
+    #[test]
+    fn steaminstall_dispatch_bridge_depot_port_answers_not_ready_before_the_boot() {
+        use gamelib_steambridge::install::ports::DepotInstall;
+        let _turn = turn();
+        let answer = crate::steambridge_dispatch::depot_port()
+            .install(json!({ "appId": "70", "os": "macos" }));
+        assert_eq!(
+            answer,
+            Err(gamelib_steaminstall::ops::NOT_READY.to_string())
+        );
+    }
+
     #[test]
     fn steaminstall_dispatch_install_answers_not_ready_before_the_boot() {
         let _turn = turn();
