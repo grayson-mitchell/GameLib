@@ -24,6 +24,10 @@ const libRs = readFileSync(
   join(ROOT, 'src-tauri/crates/gamelib-legendary/src/lib.rs'),
   'utf8'
 )
+const libraryRs = readFileSync(
+  join(ROOT, 'src-tauri/crates/gamelib-legendary/src/library.rs'),
+  'utf8'
+)
 const routerRs = readTauriShellProductionFile('rust_dispatch.rs')
 const sidecarRpcTs = readFileSync(
   join(ROOT, 'src/backend/sidecar/sidecarRpc.ts'),
@@ -111,6 +115,32 @@ function extractUnbounded(source: string): string[] {
   )
 }
 
+/** The seconds of `pub const LIBRARY_INIT_TIMEOUT: Duration = Duration::from_secs(N)` in library.rs. */
+function libraryInitTimeoutSeconds(source: string): number {
+  const m = /pub const LIBRARY_INIT_TIMEOUT:[^=]*=[^;]*from_secs\((\d+)\)/.exec(
+    stripLineComments(source)
+  )
+  if (!m) throw new Error('LIBRARY_INIT_TIMEOUT not found')
+  return Number(defined(m[1], 'seconds'))
+}
+
+/** The milliseconds of `RUST_INVOKE_TIMEOUT_MS = N` in sidecarRpc.ts (underscores allowed). */
+function rustInvokeCapMs(source: string): number {
+  const m = /const RUST_INVOKE_TIMEOUT_MS\s*=\s*([\d_]+)/.exec(source)
+  if (!m) throw new Error('RUST_INVOKE_TIMEOUT_MS not found')
+  return Number(defined(m[1], 'cap').replace(/_/g, ''))
+}
+
+/** The body of the `"legendary_library_init" => { ... }` arm of the crate's router, comments cut. */
+function libraryInitArm(source: string): string {
+  const stripped = stripLineComments(source)
+  const m = /"legendary_library_init"\s*=>\s*\{([\s\S]*?)\n {8}\}/.exec(
+    stripped
+  )
+  if (!m) throw new Error('legendary_library_init arm not found')
+  return defined(m[1], 'arm body')
+}
+
 /**
  * The recorded timeout decision of every legendary channel (91.1-12): `unbounded` is on the sidecar's `UNBOUNDED_RUST_CHANNELS`,
  * `bounded` is under the generic 60 s cap. A new `RUST_LEGENDARY_*` constant must be added here with the reason.
@@ -130,14 +160,14 @@ function extractUnbounded(source: string): string[] {
  *   - repair (91.1-23): verifies and re-downloads an install.
  *   - force_uninstall (91.1-23): `--keep-files` removes the record only.
  *   - apply_mac_arch (91.1-23): an in-memory write and a store write.
- *   - extra_info (91.1-23): a few HTTP fetches each with its own bound.
- *   - launch_options (91.1-23): the cached install info, else one `legendary info` run.
- *   - list_updateable (91.1-23): one `legendary list-installed` run.
- *   - get_install_info (91.1-23): one `legendary info` run, retried a bounded number of times.
+ *   - extra_info (91.1-26, G-91.1-4): up to three sequential HTTP fetches (product slug, store-content API, GraphQL sandbox).
+ *   - launch_options (91.1-26, G-91.1-4): the cached install info, else `legendary info` up to four times, each a network call.
+ *   - list_updateable (91.1-26, G-91.1-4): runs a network update check.
+ *   - get_install_info (91.1-26, G-91.1-4): `legendary info` up to four times (a manifest-less answer is asked for again three times).
  *   - game_info (91.1-23): reads one metadata file.
  *   - refresh_installed (91.1-23): reads two files.
- *   - refresh (91.1-23): one `legendary list` and the metadata read; left under the generic cap by the plan.
- *   - library_init (91.1-23): reads the library files and runs the Mac arch sweep (each probe is bounded).
+ *   - refresh (91.1-26, G-91.1-4): legendary's account list, then every title's metadata for the whole account; a fresh sign-in is the slow case.
+ *   - library_init (91.1-23, 91.1-26): stays bounded because Rust bounds its init and sweep at `LIBRARY_INIT_TIMEOUT` (45 s), inside the cap.
  */
 const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_LEGENDARY_CHANGE_INSTALL_PATH: 'unbounded',
@@ -148,13 +178,13 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_LEGENDARY_REPAIR: 'unbounded',
   RUST_LEGENDARY_FORCE_UNINSTALL: 'bounded',
   RUST_LEGENDARY_APPLY_MAC_ARCH: 'bounded',
-  RUST_LEGENDARY_EXTRA_INFO: 'bounded',
-  RUST_LEGENDARY_LAUNCH_OPTIONS: 'bounded',
-  RUST_LEGENDARY_LIST_UPDATEABLE: 'bounded',
-  RUST_LEGENDARY_GET_INSTALL_INFO: 'bounded',
+  RUST_LEGENDARY_EXTRA_INFO: 'unbounded',
+  RUST_LEGENDARY_LAUNCH_OPTIONS: 'unbounded',
+  RUST_LEGENDARY_LIST_UPDATEABLE: 'unbounded',
+  RUST_LEGENDARY_GET_INSTALL_INFO: 'unbounded',
   RUST_LEGENDARY_GAME_INFO: 'bounded',
   RUST_LEGENDARY_REFRESH_INSTALLED: 'bounded',
-  RUST_LEGENDARY_REFRESH: 'bounded',
+  RUST_LEGENDARY_REFRESH: 'unbounded',
   RUST_LEGENDARY_LIBRARY_INIT: 'bounded',
   RUST_LEGENDARY_GAMES_LIST: 'bounded',
   RUST_LEGENDARY_INSTALL: 'unbounded',
@@ -254,6 +284,28 @@ describe('legendary channel parity (91-19, D-12)', () => {
         .filter(([, kind]) => kind === 'unbounded')
         .map(([constant]) => constant)
         .sort()
+    )
+  })
+
+  it("library_init's Rust bound ends inside the sidecar's generic rustInvoke cap (G-91.1-4)", () => {
+    const secs = libraryInitTimeoutSeconds(libraryRs)
+    const capMs = rustInvokeCapMs(sidecarRpcTs)
+    expect(secs * 1000).toBeLessThan(capMs)
+    expect(TIMEOUT_CLASS.RUST_LEGENDARY_LIBRARY_INIT).toBe('bounded')
+    expect(libraryInitArm(libRs)).toMatch(
+      /init_and_sweep_bounded\(\s*ctx,\s*library::LIBRARY_INIT_TIMEOUT/
+    )
+  })
+
+  it('the library_init bound extractors throw on a source with nothing to find', () => {
+    expect(() => libraryInitTimeoutSeconds('')).toThrow(
+      /LIBRARY_INIT_TIMEOUT not found/
+    )
+    expect(() => rustInvokeCapMs('')).toThrow(
+      /RUST_INVOKE_TIMEOUT_MS not found/
+    )
+    expect(() => libraryInitArm('')).toThrow(
+      /legendary_library_init arm not found/
     )
   })
 

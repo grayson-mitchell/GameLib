@@ -332,7 +332,15 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_LEGENDARY_MOVE_INSTALL',
     'RUST_LEGENDARY_IMPORT',
     'RUST_LEGENDARY_SYNC_SAVES',
-    'RUST_LEGENDARY_CHANGE_INSTALL_PATH'
+    'RUST_LEGENDARY_CHANGE_INSTALL_PATH',
+    // Phase 91.1 plan 26 (G-91.1-4, WR-04 of the 91.1 review): the five long read-style legendary ops run `legendary info` up to
+    // four times, the whole account's metadata load, a network update check or up to three sequential fetches, with no timeout in
+    // the TS they replace; the app shutdown ends them. Not dialog channels.
+    'RUST_LEGENDARY_GET_INSTALL_INFO',
+    'RUST_LEGENDARY_LAUNCH_OPTIONS',
+    'RUST_LEGENDARY_REFRESH',
+    'RUST_LEGENDARY_LIST_UPDATEABLE',
+    'RUST_LEGENDARY_EXTRA_INFO'
   ]
 
   test('contains exactly the dialog, depot, Rust CM, safety remove, wine runtime download and wine manager channels', () => {
