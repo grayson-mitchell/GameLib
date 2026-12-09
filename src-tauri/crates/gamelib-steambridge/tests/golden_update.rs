@@ -30,12 +30,13 @@
 mod common;
 
 use std::collections::{BTreeSet, VecDeque};
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use common::{
-    build_ctx, build_install_ctx, build_maintenance_ctx, load_family, Case, FakeHome, Scripted,
-    Step,
+    build_ctx, build_install_ctx, build_maintenance_ctx, load_family, report, Case, FakeHome,
+    Scripted, Step,
 };
 use gamelib_steambridge::install::{self, FinishArgs};
 use gamelib_steambridge::maintenance::ports::MaintenanceDepot;
@@ -504,4 +505,146 @@ fn the_recorded_cancels_map_to_depot_calls() {
     want.push(COMMITTED_RULE[0].to_string());
     want.sort_unstable();
     assert_eq!(with_cancel, want);
+}
+
+/// The floor the test itself carries: the case floor the family held when the goldens were frozen (the recorder,
+/// `steamBridgeUpdateFlow.oracle.test.ts`, is frozen with them), so lowering `MANIFEST.json` alone cannot weaken it.
+const UPDATE_FLOW_FLOOR: usize = 35;
+
+/// The cases replayed as a documented delta from the recording (`update_flow/deltas.json`).
+const DELTAS: [&str; 1] = ["update_flow--follow-ups-steamstub-with-ceg-markers-still-prefetches"];
+
+/// The cases this replay treats as a documented delta, found from the recordings: the recorded `drm_prefetch` call
+/// carries CEG markers, which the Rust no longer hands the TS tail (Pitfall 10). A case cannot be listed without
+/// differing nor differ without being listed. The DRM-tail rejection case needs no delta: the tail is the driver's,
+/// stripped by [`TS_TAIL_CHANNELS`], and the TS result was already `done`.
+fn is_delta(case: &Case) -> bool {
+    expected_prefetch(&case.steps()[0]).1
+}
+
+/// Holds the cases found to differ against the documented ones: each must name exactly the other.
+fn check_deltas(found: &[&str], documented: &[&str]) -> Result<(), String> {
+    let mut found = found.to_vec();
+    let mut documented = documented.to_vec();
+    found.sort_unstable();
+    documented.sort_unstable();
+    for case in &documented {
+        if !found.contains(case) {
+            return Err(format!(
+                "{case} is documented as a delta but does not differ"
+            ));
+        }
+    }
+    for case in &found {
+        if !documented.contains(case) {
+            return Err(format!(
+                "{case} differs from the recording but is not documented"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Task 3: every update_flow case is replayed and held to its recording, none deferred, the follow-up cases
+/// included; the cases that differ are exactly the documented ones.
+#[test]
+fn every_case_is_replayed_and_matches_the_recording() {
+    let (cases, manifest) = load_family("update_flow").expect("the update_flow family loads");
+    assert!(manifest.count >= UPDATE_FLOW_FLOOR && manifest.floor >= UPDATE_FLOW_FLOOR);
+    assert_eq!(cases.len(), manifest.count);
+
+    let mut replayed = 0usize;
+    let mut found: Vec<&str> = Vec::new();
+    for case in &cases {
+        if is_delta(case) {
+            found.push(case.id.as_str());
+        }
+        replay(case);
+        replayed += 1;
+    }
+    assert_eq!(
+        replayed, manifest.count,
+        "every case is replayed, none deferred"
+    );
+    assert!(
+        replayed >= UPDATE_FLOW_FLOOR,
+        "{replayed} replayed, below the floor"
+    );
+    if let Err(problem) = check_deltas(&found, &DELTAS) {
+        panic!("the cases that differ are not the documented ones: {problem}");
+    }
+    report("update_flow", replayed, UPDATE_FLOW_FLOOR);
+}
+
+/// The follow-up cases are in the family this replay compares (the group Task 3 adds to Task 2's).
+#[test]
+fn the_follow_up_cases_are_among_those_compared() {
+    let (cases, _) = load_family("update_flow").expect("the update_flow family loads");
+    let follow_ups: Vec<&str> = cases
+        .iter()
+        .filter(|c| is_follow_up_case(c))
+        .map(|c| c.id.as_str())
+        .collect();
+    assert!(
+        follow_ups.len() >= 12,
+        "the follow-up group holds {}",
+        follow_ups.len()
+    );
+    for case in &cases {
+        assert!(
+            !is_follow_up_case(case) || follow_ups.contains(&case.id.as_str()),
+            "{}",
+            case.id
+        );
+    }
+}
+
+/// A deltas entry naming a case that does not differ fails the check, and so does a difference nobody listed.
+#[test]
+fn a_planted_delta_that_does_not_differ_or_a_difference_not_listed_fails_the_check() {
+    let (cases, _) = load_family("update_flow").expect("the update_flow family loads");
+    let found: Vec<&str> = cases
+        .iter()
+        .filter(|c| is_delta(c))
+        .map(|c| c.id.as_str())
+        .collect();
+    assert_eq!(check_deltas(&found, &DELTAS), Ok(()));
+    // A case that replays exactly (the happy one) is documented as a delta: it does not differ.
+    let happy = "update_flow--happy-delta-runs-follow-ups-invalidates-and-finishes";
+    assert!(!found.contains(&happy));
+    let planted = [DELTAS[0], happy];
+    let problem = check_deltas(&found, &planted).expect_err("a documented non-difference fails");
+    assert!(
+        problem.contains(happy) && problem.contains("does not differ"),
+        "{problem}"
+    );
+    // A case that differs is left out of the documented list.
+    let problem = check_deltas(&found, &[]).expect_err("an unlisted difference fails");
+    assert!(
+        problem.contains(DELTAS[0]) && problem.contains("not documented"),
+        "{problem}"
+    );
+}
+
+/// `update_flow/deltas.json` names exactly the cases [`DELTAS`] replays differently, each with a reason.
+#[test]
+fn the_documented_update_flow_deltas_are_exactly_those_this_replay_treats_differently() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(common::GOLDEN_ROOT)
+        .join("update_flow")
+        .join("deltas.json");
+    let text = std::fs::read_to_string(&path).expect("update_flow/deltas.json exists");
+    let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    let named: Vec<&str> = deltas.keys().map(String::as_str).collect();
+    assert_eq!(check_deltas(&named, &DELTAS), Ok(()));
+    let (cases, _) = load_family("update_flow").expect("the update_flow family loads");
+    let ids: BTreeSet<&str> = cases.iter().map(|c| c.id.as_str()).collect();
+    for (case, reason) in deltas {
+        assert!(ids.contains(case.as_str()), "{case} is not a recorded case");
+        assert!(
+            reason.as_str().unwrap_or_default().len() > 80,
+            "{case}: a delta carries its reason"
+        );
+    }
 }
