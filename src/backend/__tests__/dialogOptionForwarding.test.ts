@@ -375,9 +375,12 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     ]
     // Phase 95 gap closure (G-95-2, WR-03): resolve_launch_exe can make two 25 s PICS reads plus connect and acquire,
     // and place_shim walks up to 512 PEs and writes, so both outlast the generic 60 s cap.
+    // 95.3-07: steambridge_uninstall runs the per-game removal (stops the wineserver, the capped cxbottle, deletes the tree, which
+    // can be gigabytes), so it outlasts the generic 60 s cap too. Rust bounds each step; the ceiling only ends a lost reply.
     const STEAMBRIDGE = [
       'RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE',
-      'RUST_STEAMBRIDGE_PLACE_SHIM'
+      'RUST_STEAMBRIDGE_PLACE_SHIM',
+      'RUST_STEAMBRIDGE_UNINSTALL'
     ]
     // 95.1-14: a Steam game's per-game bridge bottle removal stops the wineserver, runs the capped cxbottle and deletes
     // the bottle tree, so it outlasts the generic 60 s cap too.
@@ -503,6 +506,9 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     expect(longMembers).not.toContain('RUST_STEAMBRIDGE_INSTALL')
     expect(members).not.toContain('RUST_STEAMBRIDGE_INSTALL_FINISH')
     expect(longMembers).not.toContain('RUST_STEAMBRIDGE_INSTALL_FINISH')
+    // 95.3-07: the uninstall is long (the removal can delete gigabytes) and not unbounded (Rust bounds each step).
+    expect(longMembers).toContain('RUST_STEAMBRIDGE_UNINSTALL')
+    expect(members).not.toContain('RUST_STEAMBRIDGE_UNINSTALL')
   })
 
   // SELF-TEST: the pre-fix single-member list must fail the equality assertion.

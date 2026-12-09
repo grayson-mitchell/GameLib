@@ -564,7 +564,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 95.1-21 (2026-12-09): 258 -> 256, store_version_gate and store_backup_file retired (Q3).
     // 95.2-06 (2026-12-09): 256 -> 258, steambridge_install and steambridge_install_finish.
     // 95.2-16 (2026-12-09): 258 -> 257, steamlib_bridge_installed retired with its uncalled shim; the crate op stays for the bridge install op's in-process `OwnerInstallLibrary`.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(257)
+    // 95.3-07 (2026-12-09): 257 -> 258, steambridge_uninstall.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(258)
     expect(router).not.toContain('_ =>')
   })
 
@@ -981,6 +982,12 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // ATTEMPTED here: a live rustInvoke round trip (no TS caller until 95.2-15).
       'steambridge_install',
       'steambridge_install_finish',
+      // 95.3-07: the bridge uninstall, the tracer of the maintenance ops. PROVEN: `golden_uninstall` replays all 7 recorded
+      // uninstall_flow cases through `ops::dispatch` (the ordered engine and observe calls and the answer the TS driver
+      // maps), `steambridge_dispatch::tests` drives the arm's generated and strict decodes (a planted bottle among them), the
+      // not-ready answer and the not-macos answer, and `gamelib-steambridge`'s uninstall tests hold the entry rules, the single
+      // flight, the reply mapping and the observe. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 95.3-15).
+      'steambridge_uninstall',
 
       // Quick 261117-ubb -- the pinned libsteam_api.dylib resolver (macOS bridge helper).
       // PROVEN: `gamelib_depot::steam_api_pin` tests (cache, snapshot, CDN, every integrity failure).

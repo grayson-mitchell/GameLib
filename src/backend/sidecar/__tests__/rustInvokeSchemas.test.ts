@@ -36,6 +36,7 @@ import {
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
+  RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMLIB_APPLY_ENRICHMENT,
   RUST_STEAMLIB_BRIDGE_FAILED,
   RUST_STEAMLIB_BRIDGE_RUNNING,
@@ -189,7 +190,8 @@ describe('rustInvokeArgs', () => {
     // 95.1-21 (2026-12-09): 258 -> 256, store_version_gate and store_backup_file retired (Q3; the Rust ledger asks gamelib_store in process).
     // 95.2-06 (2026-12-09): 256 -> 258, steambridge_install and steambridge_install_finish.
     // 95.2-16 (2026-12-09): 258 -> 257, steamlib_bridge_installed retired with its uncalled shim; the crate op stays, the bridge install op's `OwnerInstallLibrary` calls the owner's `bridge_installed` in process.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(257)
+    // 95.3-07 (2026-12-09): 257 -> 258, steambridge_uninstall.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(258)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -1513,6 +1515,147 @@ describe('rustInvokeArgs', () => {
           [{ appId: '70', offline: 'yes' }],
           [{ appId: '70', offline: true, extra: 1 }],
           [{ appId: '70', offline: true }, {}]
+        ]
+      ],
+      [
+        RUST_STEAMBRIDGE_UNINSTALL,
+        [
+          [
+            {
+              appId: '1000000',
+              removal: {
+                knownInstalls: [{ key: 'gog:x', path: '/Games/X' }],
+                selfKey: 'steam:1000000',
+                protectedRoots: ['/home/u'],
+                protectedNames: []
+              },
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              removal: {},
+              observe: {
+                roots: {
+                  steamRoot: '/steam',
+                  bottleSteamappsRoot: null,
+                  bridgeSteamappsRoot: '/bridge/steamapps'
+                },
+                bridgeAuthoritative: true
+              }
+            }
+          ],
+          // Looser than the crate: a non-numeric app id reaches the engine's own name guard.
+          [
+            {
+              appId: 'not-numeric',
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            }
+          ]
+        ],
+        [
+          [],
+          [{}],
+          [{ appId: '1000000' }],
+          [{ appId: '1000000', removal: {} }],
+          [
+            {
+              appId: 1000000,
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            }
+          ],
+          [
+            {
+              appId: '9'.repeat(65),
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            }
+          ],
+          // The observe object: roots need a steamRoot, the flag is required and the object is strict.
+          [
+            {
+              appId: '1000000',
+              removal: {},
+              observe: { roots: {}, bridgeAuthoritative: false }
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              removal: {},
+              observe: { roots: { steamRoot: '/steam' } }
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false,
+                source: 'native'
+              }
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              removal: 'steam:1000000',
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            }
+          ],
+          // The strict object: a planted bottle, by any name, is refused (T-95.3-13).
+          [
+            {
+              appId: '1000000',
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              },
+              bottle: 'GameLibSteamBridge'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              },
+              bottleName: '../x'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            },
+            {}
+          ]
         ]
       ]
     ]

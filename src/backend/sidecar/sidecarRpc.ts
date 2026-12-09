@@ -90,6 +90,7 @@ import {
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
+  RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMLAUNCH_INSTALL,
@@ -437,6 +438,9 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
  * Phase 95.1 (95.1-14) adds `engine_bottle_remove_bridge`: a Steam game's per-game bridge bottle removal stops the
  * wineserver, runs the capped `cxbottle --delete` and then deletes the bottle tree, which can be gigabytes. Rust bounds each
  * step; the ceiling only ends a lost reply.
+ *
+ * 95.3-07 adds `steambridge_uninstall`: the uninstall runs the per-game removal, which stops the wineserver, runs the capped
+ * `cxbottle --delete` and deletes the tree, which can be gigabytes. Rust bounds each step; the ceiling only ends a lost reply.
  */
 const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_KNOWNFIX_APPLY_REGISTRY,
@@ -453,6 +457,7 @@ const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_PLACE_SHIM,
+  RUST_STEAMBRIDGE_UNINSTALL,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE
 ]
 
