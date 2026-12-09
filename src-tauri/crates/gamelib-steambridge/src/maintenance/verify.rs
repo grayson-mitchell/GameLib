@@ -874,4 +874,300 @@ mod tests {
         release_tx.send(()).unwrap();
         assert_eq!(leader.join().unwrap()["outcome"], "verified");
     }
+
+    /// Seeds a shim at `dll` with `backup` parked beside it (`None` parks nothing).
+    fn seed_shim(dll: &Path, backup: Option<&[u8]>) {
+        put(dll, SHIM);
+        if let Some(bytes) = backup {
+            put(&orig(dll), bytes);
+        }
+    }
+
+    /// What [`restore_parked_originals`] answers over the rig's current context, called directly.
+    fn restored_count(rig: &Rig, home: &Path, app: &str) -> usize {
+        let mut ictx = rig.fake.ctx("darwin");
+        ictx.user_home = home.to_path_buf();
+        let context = parse_context(
+            &rig.m
+                .context_answer
+                .lock()
+                .unwrap()
+                .clone()
+                .expect("a context"),
+        )
+        .map_err(|e| e.to_string())
+        .expect("a good context");
+        let bottle = bridge_bottle_name_for(app).expect("a numeric app id");
+        restore_parked_originals(&ictx, &context, app, &bottle, &CancelToken::new())
+    }
+
+    /// Runs the op over `home` and answers its answer, which must be a verify of the intact tree.
+    fn verified_clean(rig: &Rig, home: &Path, app: &str) {
+        let out = rig
+            .run_home(home, "darwin", &args(call(app)))
+            .expect("the op answered");
+        assert_eq!(out["outcome"], "verified");
+        assert_eq!(out["repaired"], false, "the intact tree is clean");
+        assert_eq!(rig.fake.place_calls.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_unity_steam_api64_under_plugins_is_put_back_too() {
+        let app = "850021";
+        let (_dir, home) = temp_home();
+        let rig = Rig::new(app);
+        let install = rig.arrange(app, &home, "Game");
+        let dll = install.join("Game_Data/Plugins/x86_64/steam_api64.dll");
+        seed_shim(&dll, Some(GENUINE));
+        rig.expect_genuine(&[(&dll, GENUINE)]);
+        verified_clean(&rig, &home, app);
+        assert_eq!(rig.saw(), vec![(dll.clone(), GENUINE.to_vec())]);
+        // A fresh seed: the helper alone restores exactly one.
+        let (_dir2, home2) = temp_home();
+        let rig2 = Rig::new(app);
+        let dll2 = rig2
+            .arrange(app, &home2, "Game")
+            .join("Game_Data/Plugins/x86_64/steam_api64.dll");
+        seed_shim(&dll2, Some(GENUINE));
+        assert_eq!(restored_count(&rig2, &home2, app), 1);
+        assert_eq!(get(&dll2), GENUINE);
+    }
+
+    #[test]
+    fn both_shims_in_one_tree_are_put_back() {
+        let app = "850022";
+        let (_dir, home) = temp_home();
+        let rig = Rig::new(app);
+        let install = rig.arrange(app, &home, "Game");
+        let first = install.join("steam_api.dll");
+        let second = install.join("bin/steam_api64.dll");
+        seed_shim(&first, Some(GENUINE));
+        seed_shim(&second, Some(GENUINE));
+        rig.expect_genuine(&[(&first, GENUINE), (&second, GENUINE)]);
+        verified_clean(&rig, &home, app);
+        assert_eq!(rig.saw().len(), 2);
+        assert!(rig.saw().iter().all(|(_, bytes)| bytes == GENUINE));
+        let (_dir2, home2) = temp_home();
+        let rig2 = Rig::new(app);
+        let install2 = rig2.arrange(app, &home2, "Game");
+        seed_shim(&install2.join("steam_api.dll"), Some(GENUINE));
+        seed_shim(&install2.join("bin/steam_api64.dll"), Some(GENUINE));
+        assert_eq!(restored_count(&rig2, &home2, app), 2);
+    }
+
+    #[test]
+    fn an_unreal_steamworks_shim_is_put_back() {
+        let app = "850023";
+        let (_dir, home) = temp_home();
+        let rig = Rig::new(app);
+        let install = rig.arrange(app, &home, "Game");
+        let dll =
+            install.join("Engine/Binaries/ThirdParty/Steamworks/Steamv153/Win64/steam_api64.dll");
+        seed_shim(&dll, Some(GENUINE));
+        rig.expect_genuine(&[(&dll, GENUINE)]);
+        verified_clean(&rig, &home, app);
+        assert_eq!(rig.saw(), vec![(dll.clone(), GENUINE.to_vec())]);
+    }
+
+    #[test]
+    fn a_shim_with_no_parked_original_still_reads_repaired() {
+        let app = "850024";
+        let (_dir, home) = temp_home();
+        let rig = Rig::new(app);
+        let dll = rig.arrange(app, &home, "Game").join("steam_api.dll");
+        seed_shim(&dll, None);
+        rig.expect_genuine(&[(&dll, GENUINE)]);
+        let out = rig
+            .run_home(&home, "darwin", &args(call(app)))
+            .expect("the op answered");
+        assert_eq!(out["outcome"], "verified");
+        assert_eq!(out["repaired"], true, "the genuine original is missing");
+        assert_eq!(
+            rig.saw(),
+            vec![(dll.clone(), SHIM.to_vec())],
+            "nothing was restored: the job saw the shim"
+        );
+        assert!(!orig(&dll).exists(), "no backup was invented");
+    }
+
+    #[test]
+    fn a_parked_original_carrying_shim_bytes_is_never_restored() {
+        let app = "850025";
+        let (_dir, home) = temp_home();
+        let rig = Rig::new(app);
+        let dll = rig.arrange(app, &home, "Game").join("steam_api.dll");
+        seed_shim(&dll, Some(SHIM));
+        rig.expect_genuine(&[(&dll, GENUINE)]);
+        let out = rig
+            .run_home(&home, "darwin", &args(call(app)))
+            .expect("the op answered");
+        assert_eq!(out["repaired"], true);
+        assert_eq!(
+            rig.saw(),
+            vec![(dll.clone(), SHIM.to_vec())],
+            "the in-place bytes were unchanged at job time"
+        );
+        assert_eq!(get(&orig(&dll)), SHIM, "the backup is kept as it was");
+    }
+
+    #[test]
+    fn a_damaged_parked_original_reads_repaired() {
+        let app = "850026";
+        let (_dir, home) = temp_home();
+        let rig = Rig::new(app);
+        let dll = rig.arrange(app, &home, "Game").join("steam_api.dll");
+        let damaged: &[u8] = b"MZ damaged steam api bytes";
+        seed_shim(&dll, Some(damaged));
+        rig.expect_genuine(&[(&dll, GENUINE)]);
+        let out = rig
+            .run_home(&home, "darwin", &args(call(app)))
+            .expect("the op answered");
+        assert_eq!(out["repaired"], true, "damage is reported, not hidden");
+        assert_eq!(
+            rig.saw(),
+            vec![(dll.clone(), damaged.to_vec())],
+            "the damaged parked bytes were restored and the job compared them"
+        );
+        assert_eq!(
+            get(&orig(&dll)),
+            damaged,
+            "the restore never edits the backup"
+        );
+    }
+
+    #[test]
+    fn a_genuine_dll_in_place_is_left_alone() {
+        let app = "850027";
+        let (_dir, home) = temp_home();
+        let rig = Rig::new(app);
+        let dll = rig.arrange(app, &home, "Game").join("steam_api.dll");
+        put(&dll, GENUINE);
+        put(&orig(&dll), b"MZ some other genuine bytes");
+        rig.expect_genuine(&[(&dll, GENUINE)]);
+        verified_clean(&rig, &home, app);
+        assert_eq!(rig.saw(), vec![(dll.clone(), GENUINE.to_vec())]);
+        assert_eq!(get(&dll), GENUINE);
+        assert_eq!(get(&orig(&dll)), b"MZ some other genuine bytes");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_steam_api_dll_is_not_written_through() {
+        let app = "850028";
+        let (_dir, home) = temp_home();
+        let rig = Rig::new(app);
+        let install = rig.arrange(app, &home, "Game");
+        let outside = home.join("outside-shim.dll");
+        put(&outside, SHIM);
+        let link = install.join("steam_api.dll");
+        std::fs::create_dir_all(&install).expect("install root");
+        std::os::unix::fs::symlink(&outside, &link).expect("symlink");
+        put(&orig(&link), GENUINE);
+        rig.expect_genuine(&[]);
+        let out = rig
+            .run_home(&home, "darwin", &args(call(app)))
+            .expect("the op answered");
+        assert_eq!(out["outcome"], "verified");
+        assert_eq!(get(&outside), SHIM, "the link target was never written");
+        assert!(
+            std::fs::symlink_metadata(&link)
+                .expect("the link")
+                .file_type()
+                .is_symlink(),
+            "the link is still a link"
+        );
+        assert_eq!(restored_count(&rig, &home, app), 0);
+    }
+
+    #[test]
+    fn a_foreign_steamapps_or_unsafe_installdir_restores_nothing() {
+        let app = "850029";
+        let (_dir, home) = temp_home();
+        let rig = Rig::new(app);
+        let install = rig.arrange(app, &home, "Game");
+        let dll = install.join("steam_api.dll");
+        seed_shim(&dll, Some(GENUINE));
+        // A context whose steamapps is not the bottle's own.
+        let mut foreign = MFake::good_context(app);
+        foreign["steamappsDir"] = json!(home.join("elsewhere/steamapps").to_string_lossy());
+        *rig.m.context_answer.lock().unwrap() = Some(foreign);
+        rig.expect_genuine(&[(&dll, GENUINE)]);
+        let out = rig
+            .run_home(&home, "darwin", &args(call(app)))
+            .expect("the op answered");
+        assert_eq!(out["repaired"], true);
+        assert_eq!(rig.saw(), vec![(dll.clone(), SHIM.to_vec())]);
+        assert_eq!(restored_count(&rig, &home, app), 0);
+
+        // An installdir the job's own sanitising refuses: a shim at the escaped place is left untouched.
+        let (_dir2, home2) = temp_home();
+        let rig2 = Rig::new(app);
+        rig2.arrange(app, &home2, "../escape");
+        let steamapps =
+            bottle_steamapps_dir(&home2, &bridge_bottle_name_for(app).expect("a bottle"));
+        let escaped = steamapps.join("escape/steam_api.dll");
+        seed_shim(&escaped, Some(GENUINE));
+        rig2.expect_genuine(&[(&escaped, GENUINE)]);
+        rig2.run_home(&home2, "darwin", &args(call(app)))
+            .expect("the op answered");
+        assert_eq!(rig2.saw(), vec![(escaped.clone(), SHIM.to_vec())]);
+        assert_eq!(restored_count(&rig2, &home2, app), 0);
+    }
+
+    #[test]
+    fn the_entry_refusals_write_nothing() {
+        let app = "850030";
+        let (_dir, home) = temp_home();
+        let rig = Rig::new(app);
+        let dll = rig.arrange(app, &home, "Game").join("steam_api.dll");
+        seed_shim(&dll, Some(GENUINE));
+        rig.expect_genuine(&[(&dll, GENUINE)]);
+        let untouched = |rig: &Rig| {
+            assert_eq!(get(&dll), SHIM, "the shim is untouched");
+            assert_eq!(get(&orig(&dll)), GENUINE, "the backup is untouched");
+            assert!(!rig.m.call_names().contains(&CALL_VERIFY), "no job ran");
+            assert!(rig.saw().is_empty());
+            assert!(rig.fake.place_calls.lock().unwrap().is_empty());
+        };
+        let mut running = call(app);
+        running["running"] = json!(true);
+        rig.run_home(&home, "darwin", &args(running))
+            .expect("answered");
+        untouched(&rig);
+        let mut busy = call(app);
+        busy["busy"] = json!(true);
+        rig.run_home(&home, "darwin", &args(busy))
+            .expect("answered");
+        untouched(&rig);
+        assert_eq!(
+            rig.run_home(&home, "linux", &args(call(app))),
+            Err(NOT_MACOS.to_string())
+        );
+        untouched(&rig);
+        // A context naming another app's bottle, its steamapps being the right one.
+        let mut other = MFake::good_context("850031");
+        other["steamappsDir"] = rig
+            .m
+            .context_answer
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("a context")["steamappsDir"]
+            .clone();
+        *rig.m.context_answer.lock().unwrap() = Some(other);
+        let out = rig
+            .run_home(&home, "darwin", &args(call(app)))
+            .expect("answered");
+        assert_eq!(out["outcome"], "error");
+        untouched(&rig);
+        // An installed-depots reply the op cannot read.
+        *rig.m.context_answer.lock().unwrap() = None;
+        rig.arrange(app, &home, "Game");
+        *rig.m.installed_answer.lock().unwrap() = None;
+        let out = rig
+            .run_home(&home, "darwin", &args(call(app)))
+            .expect("answered");
+        assert_eq!(out["error"], "The install manifest could not be read");
+        untouched(&rig);
+    }
 }
