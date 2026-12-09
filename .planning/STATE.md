@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.3"
 current_phase_name: Bridge update, verify and uninstall in Rust, final deletion and live gate
 status: executing
-stopped_at: Completed 95.3-09-PLAN.md
-last_updated: "2026-12-09T12:48:39.415Z"
+stopped_at: Completed 95.3-10-PLAN.md
+last_updated: "2026-12-09T13:04:46.168Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.3 execution started
-state_head: 9bee744a02e3e2b1c892a52788a141c1110dcebe
+state_head: 6434f4373f2cef2f05e5cf7e2ad83ffc72eede1d
 progress:
   total_phases: 33
   completed_phases: 25
   total_plans: 570
-  completed_plans: 551
+  completed_plans: 552
   percent: 76
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 95.3 (Bridge update, verify and uninstall in Rust, final deletion and live gate) — EXECUTING
-Plan: 10 of 21
+Plan: 11 of 21
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 95.3 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 76%)
@@ -804,6 +804,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.3 P07 | 50 min | 3 tasks | 15 files |
 | Phase 95.3 P08 | 45 min | 3 tasks | 8 files |
 | Phase 95.3 P09 | 40 min | 2 tasks | 9 files |
+| Phase 95.3 P10 | 35 min | 2 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -1929,6 +1930,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.3]: 95.3-08: an error that is only an op word (steaminstall:not-ready) from a context, estimate or job port reads as the TS rejection narrowing, not text for the user
 - [Phase 95.3]: 95.3-08: a context naming another bottle and an unreadable free-disk size answer the generic retryable download failure with no frame; the cancel-before-register window stays open (todo stays ready: blocked)
 - [Phase 95.3]: 95.3-09: a user-stopped bridge verify answers outcome cancelled (not an error); a verified answer carries repaired from the job; every verify refusal and failure is a localised steam.verify catalog copy via t_unescaped
+- [Phase 95.3]: 95.3-10: steambridge_update and steambridge_verify are in UNBOUNDED_RUST_CHANNELS, never the long list; optInDlc is required-and-nullable in the zod tuple (u32 digit strings, each once, at most 1024); the channel pins are at 260
 
 ### Pending Todos
 
@@ -2382,8 +2384,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T12:48:24.518Z
-Stopped at: Completed 95.3-09-PLAN.md
+Last session: 2026-12-09T13:04:31.641Z
+Stopped at: Completed 95.3-10-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
