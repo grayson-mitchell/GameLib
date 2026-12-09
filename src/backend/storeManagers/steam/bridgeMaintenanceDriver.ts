@@ -247,12 +247,6 @@ export async function driveBridgeUninstall(
 }
 
 /**
- * What a verify answers: an `ExecResult` that also says whether anything was repaired (set only by the bridge verify; the
- * dispatcher picks its finished copy from it, 95.3-16, which moves the field into `ExecResult`).
- */
-export type BridgeVerifyResult = ExecResult & { repaired?: boolean }
-
-/**
  * Verifies a bridge game over the Rust op. TS keeps the state it owns: it reads `running` (the bottle monitor phase or a
  * bridge launch in flight) and `busy` (a live `nativeInstallsInFlight` entry, an install or update) and sends both, so
  * Rust refuses with its copy and no call; a run tearing down settles first (T-23-15); its own run is registered in the
@@ -264,7 +258,7 @@ export type BridgeVerifyResult = ExecResult & { repaired?: boolean }
 export async function driveBridgeVerify(
   steamGame: SteamGameHandle,
   collab: MaintenanceCollaborators = defaultCollaborators
-): Promise<BridgeVerifyResult> {
+): Promise<ExecResult> {
   const { deps, appId } = steamGame
   const { nativeInstallsInFlight } = deps.steamSession.gameSession
 
@@ -308,7 +302,7 @@ async function runVerify(
   steamGame: SteamGameHandle,
   collab: MaintenanceCollaborators,
   state: { running: boolean; busy: boolean }
-): Promise<BridgeVerifyResult> {
+): Promise<ExecResult> {
   const { deps, appId } = steamGame
   // A refusal (a running game, a live run) is answered by Rust before any work: no engine decision, no abort wiring.
   const refusing = state.running || state.busy

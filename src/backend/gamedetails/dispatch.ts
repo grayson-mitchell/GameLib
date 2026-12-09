@@ -275,6 +275,8 @@ export async function repair(
   let repairFailed = false
   // quick 261120-p2j: a verify handed to Steam (or stopped) did not finish a repair itself.
   let repairHandedOff = false
+  // 95.3-16: the bridge verify says whether it repaired anything; every other runner leaves it unset.
+  let repaired: boolean | undefined
 
   try {
     const result = await deps.managers.library[runner].getGame(appName).repair()
@@ -284,6 +286,8 @@ export async function repair(
     } else if (result?.abort) {
       repairHandedOff = true
       logInfo('Verify stopped', LogPrefix.Backend)
+    } else {
+      repaired = result?.repaired
     }
   } catch (error) {
     repairFailed = true
@@ -295,7 +299,13 @@ export async function repair(
   }
 
   if (!repairFailed && !repairHandedOff) {
-    notify(deps, { title, body: i18next.t('notify.finished.reparing') })
+    const body =
+      repaired === true
+        ? i18next.t('gamelib:steam.verify.repaired', 'Repaired damaged files')
+        : repaired === false
+          ? i18next.t('gamelib:steam.verify.clean', 'All files verified')
+          : i18next.t('notify.finished.reparing')
+    notify(deps, { title, body })
     logInfo('Finished repairing', LogPrefix.Backend)
   }
 

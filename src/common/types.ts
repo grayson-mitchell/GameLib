@@ -208,6 +208,12 @@ export type ExecResult = {
    */
   handedOffToSteam?: boolean
   /**
+   * Set only by the bridge verify: true when it re-fetched damaged files, false for a clean tree.
+   * The dispatcher's finished copy reads it (`All files verified` / `Repaired damaged files`);
+   * absent, it keeps the generic "Finished Repairing" (95.3-16).
+   */
+  repaired?: boolean
+  /**
    * Set by an uninstall that declined and changed nothing.
    * uninstallGameCallback then skips all post-uninstall cleanup
    * (quick 261107-td5).

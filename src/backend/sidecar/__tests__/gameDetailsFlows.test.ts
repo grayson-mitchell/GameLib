@@ -687,6 +687,56 @@ describe('sidecar game-details/settings flows (Phase 34.2 Plan 04)', () => {
     expect((body as string).length).toBeGreaterThan(0)
   })
 
+  // 95.3-16 (owner decision 2): the bridge verify answers `repaired`, and the finished toast says
+  // clean or repaired with no count. Every other runner keeps the generic `notify.finished.reparing`
+  // copy ("Finished Repairing" in translation.json; this suite loads no translation resource, so the
+  // sidecar's real i18next answers the key itself).
+  it.each([
+    [{ stdout: '', stderr: '', repaired: true }, 'Repaired damaged files'],
+    [{ stdout: '', stderr: '', repaired: false }, 'All files verified'],
+    [{ stdout: '', stderr: '' }, 'notify.finished.reparing']
+  ])(
+    '95.3-16 repair (invoke): a result %j toasts %s',
+    async (result, expectedBody) => {
+      legendaryManager.getGame.mockReturnValue(
+        makeGameHandle({
+          getGameInfo: jest.fn(() => ({ title: 'Repair Game' })),
+          repair: jest.fn(() => Promise.resolve(result))
+        })
+      )
+
+      const { input } = boot()
+      writeInvoke(input, 'repair-copy-1', 'repair', ['app-1', 'legendary'])
+      await flush()
+
+      expect(mockedNotify).toHaveBeenCalledTimes(1)
+      expect(mockedNotify).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Repair Game', body: expectedBody })
+      )
+    }
+  )
+
+  it('95.3-16 repair (invoke): a stopped verify (abort) toasts nothing and still sends done', async () => {
+    legendaryManager.getGame.mockReturnValue(
+      makeGameHandle({
+        getGameInfo: jest.fn(() => ({ title: 'Repair Game' })),
+        repair: jest.fn(() =>
+          Promise.resolve({ stdout: '', stderr: '', abort: true })
+        )
+      })
+    )
+
+    const { input } = boot()
+    writeInvoke(input, 'repair-abort-1', 'repair', ['app-1', 'legendary'])
+    await flush()
+
+    expect(mockedNotify).not.toHaveBeenCalled()
+    expect(mockedSendGameStatusUpdate).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ appName: 'app-1', status: 'done' })
+    )
+  })
+
   it('REQ-34.2-01 changeInstallPath (invoke) receives its single {appName, path, runner} OBJECT argument intact', async () => {
     steamManager.changeGameInstallPath.mockResolvedValue(undefined)
 
