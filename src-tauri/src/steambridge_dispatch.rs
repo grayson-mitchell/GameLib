@@ -16,13 +16,19 @@
 
 use super::*;
 use gamelib_core::shutdown::global;
+use gamelib_steambridge::install::ports::{FixReporter, InstallPollOps, Notifier};
+use gamelib_steambridge::install::InstallCtx;
 use gamelib_steambridge::ports::{BridgeCtx, BridgeEngine, BridgePaths};
 use gamelib_steambridge::prod::{
-    InProcessRedistDownload, InProcessScans, KnownFixRedistOptIn, OwnerBridgeStore, ProcWineRunner,
+    InProcessRedistDownload, InProcessScans, InProcessSteps, KnownFixRedistOptIn, OwnerBridgeStore,
+    OwnerInstallLibrary, ProcWineRunner, SteaminstallDepot,
 };
 use gamelib_steambridge::redist::RedistCtx;
 use gamelib_steaminstall::ports::Frontend;
 use gamelib_steaminstall::prod::ServicesInstallCm;
+use gamelib_steamlib::owner::{KnownFixOp, KnownFixReport};
+use gamelib_steampoll::host::{Notification, NotifyText};
+use gamelib_steampoll::profile::SidecarProfile;
 use std::path::{Path, PathBuf};
 
 /// The `arch` directory the built shims sit under: the TS `process.arch`.
@@ -87,6 +93,17 @@ fn shared_redist_cache_dir(user_data: &Path) -> PathBuf {
         .join("steamapps")
 }
 
+/// `darwin`, `linux` or `win32`, as the install crate's context names the platform.
+fn bridge_platform() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "darwin"
+    } else if cfg!(target_os = "windows") {
+        "win32"
+    } else {
+        "linux"
+    }
+}
+
 /// The redist runner's context over `home`, `user_data` and a frontend (95.1-03). Pure: every port is a handle
 /// that does nothing until an op uses it, no file is touched and nothing is read. The wine step runs over the
 /// shell's installed wine context and the host facts `wine_run_host` reads at the call, and the known-fix
@@ -106,14 +123,111 @@ fn redist_ctx(frontend: Arc<dyn Frontend>, home: &Path, user_data: &Path) -> Red
         clock: Arc::new(gamelib_core::clock::SystemClock),
         cache_steamapps_dir: shared_redist_cache_dir(user_data),
         user_home: home.to_path_buf(),
-        platform: if cfg!(target_os = "macos") {
-            "darwin"
-        } else if cfg!(target_os = "windows") {
-            "win32"
-        } else {
-            "linux"
-        },
+        platform: bridge_platform(),
         // The redist ops register with the app-wide shutdown, like every bridge op (G-95-2).
+        shutdown: global().clone(),
+    }
+}
+
+/// The steampoll ops the bridge install reaches by name (`steampoll_bridge_finalized`, `steampoll_install_stop`),
+/// over `gamelib_steampoll::dispatch`. A `Null` argument is no argument.
+struct ShellInstallPoll;
+
+impl InstallPollOps for ShellInstallPoll {
+    fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+        let args = if args.is_null() {
+            Vec::new()
+        } else {
+            vec![args]
+        };
+        gamelib_steampoll::dispatch(op, &args)
+    }
+}
+
+/// The known-fix report for a CEG title. Whether it leaves the machine is `shareDetectedFixes`, read fresh by
+/// `report_known_fix` at each report (T-95.2-08, T-89-17): the report carries the app id, key, op and detector
+/// only, and a user who does not share detected fixes sends nothing.
+struct ShellFixReporter;
+
+impl FixReporter for ShellFixReporter {
+    fn report_ceg(&self, app_id: &str) {
+        steamlib_dispatch::report_known_fix(&KnownFixReport {
+            app_id: app_id.to_string(),
+            key: "drm",
+            op: KnownFixOp::Add,
+            detector: "ceg",
+        });
+    }
+}
+
+/// The install's one toast, rendered through the catalogue for the user's language like every other shell
+/// toast (`show_translated_notification`): the title as given, the body from its key with the English default.
+///
+/// The TypeScript `notify()` skipped the toast on Steam Deck game mode; the shell's `show_notification` has no
+/// such skip, and none is added here: the install op answers `not-macos` off macOS (95.2-06), and Steam Deck
+/// game mode is a Linux gamescope session, so it never reaches this notifier (research OD-F, A7).
+struct ShellInstallNotifier {
+    app: AppHandle,
+    profile: Option<SidecarProfile>,
+    locales_dir: PathBuf,
+}
+
+impl ShellInstallNotifier {
+    /// A handle: builds the profile from the environment and the locales path, reads and shows nothing.
+    fn new(app: &AppHandle) -> ShellInstallNotifier {
+        let (app_root, asset_dir) = app_root_and_asset_dir(app);
+        ShellInstallNotifier {
+            app: app.clone(),
+            profile: SidecarProfile::current(),
+            locales_dir: app_root.join(asset_dir).join("locales"),
+        }
+    }
+}
+
+impl Notifier for ShellInstallNotifier {
+    fn notify(&self, title: &str, body_key: &'static str, body_default: &'static str) {
+        let Some(profile) = &self.profile else {
+            return;
+        };
+        show_translated_notification(
+            &self.app,
+            profile,
+            &self.locales_dir,
+            Notification {
+                title: NotifyText::Literal(title.to_string()),
+                body: NotifyText::Key {
+                    key: body_key.to_string(),
+                    default: body_default.to_string(),
+                    params: serde_json::Map::new(),
+                },
+            },
+        );
+    }
+}
+
+/// The install context over `home`, a frontend and a notifier (95.2-05). Pure: every port is a handle that does
+/// nothing until the install op uses it, no file is touched and nothing is read. The depot install runs over the
+/// shell's installed install-crate context and its settings read at the call, the steampoll ops by name, the
+/// owner's library, the bridge crate's own resolve, place and redist steps, and the engine's removal.
+fn install_ctx(
+    frontend: Arc<dyn Frontend>,
+    notifier: Arc<dyn Notifier>,
+    home: &Path,
+) -> InstallCtx {
+    InstallCtx {
+        depot: Arc::new(SteaminstallDepot::new(Box::new(|| {
+            steaminstall_dispatch::op_settings().unwrap_or_default()
+        }))),
+        poll: Arc::new(ShellInstallPoll),
+        library: Arc::new(OwnerInstallLibrary),
+        steps: Arc::new(InProcessSteps),
+        engine: Arc::new(ShellBridgeEngine),
+        fixes: Arc::new(ShellFixReporter),
+        notifier,
+        frontend,
+        user_home: home.to_path_buf(),
+        platform: bridge_platform(),
+        // The install registers with the app-wide shutdown, like every bridge op (G-95-2).
         shutdown: global().clone(),
     }
 }
@@ -142,6 +256,19 @@ pub(crate) fn install_steambridge(app: &AppHandle, user_data: &Path) -> bool {
         Path::new(&home),
         user_data,
     )));
+    let install = gamelib_steambridge::install::install(Arc::new(install_ctx(
+        Arc::new(steaminstall_dispatch::ShellFrontend::new(app)),
+        Arc::new(ShellInstallNotifier::new(app)),
+        Path::new(&home),
+    )));
+    shell_eprintln!(
+        "[shell] steambridge install: {}",
+        if install {
+            "context installed"
+        } else {
+            "context was already installed"
+        }
+    );
     shell_eprintln!(
         "[shell] steambridge redist: {}",
         if redist {
@@ -348,6 +475,49 @@ mod tests {
         );
         assert_eq!(installed.opt_in.steam_shared_redists("70"), None);
         gamelib_steambridge::redist::reset_for_test();
+    }
+
+    /// A notifier that shows nothing: the boot builder is handed one, since a real one needs an app.
+    struct Quiet;
+
+    impl Notifier for Quiet {
+        fn notify(&self, _: &str, _: &'static str, _: &'static str) {}
+    }
+
+    /// 95.2-05: the boot builds and installs the install context with no I/O, over a home that does not exist, and
+    /// every port the op needs is filled. Before the shell's own contexts exist (a unit test has none) a port
+    /// answers not-ready or an error, and never reaches out.
+    #[test]
+    fn boot_installs_the_install_context_over_a_path_that_does_not_exist() {
+        let _turn = turn();
+        gamelib_steambridge::install::reset_for_test();
+        gamelib_steambridge::redist::reset_for_test();
+        let ctx = install_ctx(Arc::new(Silent), Arc::new(Quiet), &fictional_home());
+        assert!(gamelib_steambridge::install::install(Arc::new(ctx)));
+        let installed = gamelib_steambridge::install::current().expect("the install context");
+        assert_eq!(installed.user_home, fictional_home());
+        assert!(["darwin", "linux", "win32"].contains(&installed.platform));
+        assert_eq!(
+            installed.engine.op("engine_cx_resolve_bin_dir", json!({})),
+            Err("engine_cx_resolve_bin_dir:not-ready".to_string())
+        );
+        assert!(installed
+            .poll
+            .op("steampoll_no_such_op", json!({}))
+            .is_err());
+        let args = serde_json::from_value(json!({
+            "appId": "70",
+            "bottleSettings": { "wineCrossoverBottle": "steam-70" }
+        }))
+        .expect("redist args");
+        assert_eq!(
+            installed.steps.redist(&args),
+            Err("steambridge_redist_install:not-ready".to_string())
+        );
+        // A second install keeps the first.
+        let again = install_ctx(Arc::new(Silent), Arc::new(Quiet), Path::new("/other"));
+        assert!(!gamelib_steambridge::install::install(Arc::new(again)));
+        gamelib_steambridge::install::reset_for_test();
     }
 
     /// A home that does not exist: the stored-target arm only probes it, so no test touches the disk.

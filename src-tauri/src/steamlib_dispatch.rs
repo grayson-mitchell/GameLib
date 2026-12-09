@@ -120,16 +120,7 @@ impl OwnerHost for ShellSteamLibHost {
     }
 
     fn report_known_fix(&self, report: KnownFixReport) {
-        report_known_fix_over(
-            knownfix_dispatch::knownfix_ctx(),
-            shares_detected_fixes(),
-            &report,
-            |ctx, fix, enabled| {
-                // The report is a task on a runtime; this thread is the owner's effect drain, on none.
-                let _runtime = gamelib_steampoll::runtime::handle().enter();
-                report_detected_fix(ctx, fix, enabled);
-            },
-        );
+        report_known_fix(&report);
     }
 
     fn log(&self, line: &str) {
@@ -137,9 +128,25 @@ impl OwnerHost for ShellSteamLibHost {
     }
 }
 
+/// Reports `report` to the known-fix relay when the user shares detected fixes (the owner's host and the bridge
+/// install's reporter both reach it here, 95.2-05). Nothing leaves the machine otherwise (T-89-17).
+pub(crate) fn report_known_fix(report: &KnownFixReport) {
+    report_known_fix_over(
+        knownfix_dispatch::knownfix_ctx(),
+        shares_detected_fixes(),
+        report,
+        |ctx, fix, enabled| {
+            // The report is a task on a runtime; the calling thread (the owner's effect drain, or an op's worker)
+            // is a plain one, on none.
+            let _runtime = gamelib_steampoll::runtime::handle().enter();
+            report_detected_fix(ctx, fix, enabled);
+        },
+    );
+}
+
 /// `shareDetectedFixes` in the global settings, read fresh at each report (the user can change it while the
 /// app runs). Only the boolean `true` turns it on; before the engine context exists it is off.
-fn shares_detected_fixes() -> bool {
+pub(crate) fn shares_detected_fixes() -> bool {
     let Some(engine) = engine_dispatch::engine_ctx() else {
         return false;
     };
@@ -162,7 +169,7 @@ fn detected_fix_of(report: &KnownFixReport) -> Option<DetectedFix> {
 
 /// Hands `report` to `post` when the user shares detected fixes and a known-fix context exists. Nothing
 /// leaves the machine otherwise (T-89-17); the crate re-checks the setting and every other gate.
-fn report_known_fix_over(
+pub(crate) fn report_known_fix_over(
     ctx: Option<&Arc<KnownFixCtx>>,
     enabled: bool,
     report: &KnownFixReport,

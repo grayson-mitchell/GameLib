@@ -6,6 +6,9 @@
 //! | [`PeScans`] | [`InProcessScans`]: `gamelib_scan::dispatch`, in process (D-17) |
 //! | `InstallCm` | `gamelib_steaminstall::prod::ServicesInstallCm`, wired by the shell (nothing opened at build) |
 //! | [`WineRunner`] | [`ProcWineRunner`]: `gamelib_wine`'s `run_wine_command`, through gamelib-proc's helper class |
+//! | [`DepotInstall`] | [`SteaminstallDepot`]: `gamelib_steaminstall::ops::dispatch("steaminstall_install")`, in process (95.2-05) |
+//! | [`InstallLibrary`] | [`OwnerInstallLibrary`]: the owner's `bridge_installed` and `bridge_failed`, in process (95.2-05) |
+//! | [`InstallSteps`] | [`InProcessSteps`]: the crate's own resolve, place and redist ops, in process (95.2-05) |
 //!
 //! A Rust write touches only the `.bridge` sub-record of the entry (`set_metadata_subkey(app, "bridge",
 //! ..)` and `remove_metadata_subkey`), never the whole `steam_metadata` entry (Pitfall 5): the entry's other
@@ -23,14 +26,21 @@ use gamelib_knownfix::types::Runner;
 use gamelib_steaminstall::job::random_job_id;
 use gamelib_steaminstall::plan::CancelToken;
 use gamelib_steaminstall::redist::{download_shared_redist_with, RedistArgs};
+use gamelib_steaminstall::update::UpdateSettings;
 use gamelib_steamlib::owner::Owner;
+use gamelib_steamlib::persist::PersistClass;
+use gamelib_steamlib::session::BridgeFailedOp;
 use gamelib_store::json::Json;
 use gamelib_wine::ctx::WineCtx;
 use gamelib_wine::wine_cmd::command::{run_wine_command, WineCommandArgs};
 use gamelib_wine::wine_cmd::WineHost;
 use serde_json::{json, Value};
 
+use crate::install::ports::{DepotInstall, InstallLibrary, InstallSteps};
+use crate::launch_exe::resolve_launch_exe;
+use crate::place::{place_shim, PlaceArgs};
 use crate::ports::{BridgeStore, PeScans, RedistDownload, RedistOptIn, WineOutcome, WineRunner};
+use crate::redist::{self, RedistInstallArgs};
 
 /// What a write answers when the owner is not installed yet.
 pub const NOT_READY: &str = "steambridge:not-ready";
@@ -255,9 +265,145 @@ impl RedistOptIn for KnownFixRedistOptIn {
     }
 }
 
+/// What an install port answers for an argument the crate refuses before it reaches the owner or an op.
+pub const INSTALL_BAD_ARGS: &str = "steambridge:bad-args";
+
+/// [`DepotInstall`] over `gamelib_steaminstall::ops::dispatch("steaminstall_install", ..)`, in process, with the
+/// install context the shell installed (none answers the install crate's own not-ready) and the shell's
+/// install settings, read at every call so a changed Steam path is seen by the next one.
+pub struct SteaminstallDepot {
+    settings: Box<dyn Fn() -> UpdateSettings + Send + Sync>,
+}
+
+impl SteaminstallDepot {
+    pub fn new(settings: Box<dyn Fn() -> UpdateSettings + Send + Sync>) -> SteaminstallDepot {
+        SteaminstallDepot { settings }
+    }
+}
+
+impl DepotInstall for SteaminstallDepot {
+    fn install(&self, args: Value) -> Result<Value, String> {
+        let ctx = gamelib_steaminstall::ctx::current();
+        gamelib_steaminstall::ops::dispatch(
+            "steaminstall_install",
+            ctx.as_deref(),
+            &(self.settings)(),
+            &[args],
+        )
+    }
+}
+
+/// An app id as the owner takes it: one to ten ASCII digits.
+fn numeric_app_id(app_id: &str) -> bool {
+    (1..=10).contains(&app_id.len()) && app_id.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// [`InstallLibrary`] over the 89 owner the shell installed, in process: the `steamlib_bridge_installed` and
+/// `steamlib_bridge_failed` channel arms without the channel. A write carries the channel's own bounds (a numeric
+/// app id, a path within [`gamelib_steamlib::dispatch::MAX_PATH_LEN`]) and the channel's persist class
+/// (`Coalesced`). No owner answers [`NOT_READY`].
+pub struct OwnerInstallLibrary;
+
+impl InstallLibrary for OwnerInstallLibrary {
+    fn bridge_installed(&self, app_id: &str, install_path: &str) -> Result<(), String> {
+        if !numeric_app_id(app_id)
+            || install_path.chars().count() > gamelib_steamlib::dispatch::MAX_PATH_LEN
+        {
+            return Err(INSTALL_BAD_ARGS.to_string());
+        }
+        let owner = owner().ok_or_else(|| NOT_READY.to_string())?;
+        // An app with no entry stays absent (the reply's entry is None); that is the channel's answer too.
+        owner.bridge_installed(app_id, install_path, PersistClass::Coalesced);
+        Ok(())
+    }
+
+    fn bridge_failed(&self, app_id: &str, mark: bool) -> Result<(), String> {
+        if !numeric_app_id(app_id) {
+            return Err(INSTALL_BAD_ARGS.to_string());
+        }
+        let owner = owner().ok_or_else(|| NOT_READY.to_string())?;
+        owner.bridge_failed(
+            app_id,
+            if mark {
+                BridgeFailedOp::Mark
+            } else {
+                BridgeFailedOp::Clear
+            },
+        );
+        Ok(())
+    }
+
+    fn title(&self, app_id: &str) -> Option<String> {
+        owner()?
+            .metadata_entry(app_id)?
+            .to_value()
+            .get("title")?
+            .as_str()
+            .map(str::to_string)
+    }
+}
+
+/// [`InstallSteps`] over this crate's own ops, run in process against the installed contexts: the TypeScript
+/// reached each by a `steambridge_*` channel. Before the contexts exist each answers its not-ready word, or
+/// nothing.
+pub struct InProcessSteps;
+
+impl InstallSteps for InProcessSteps {
+    fn resolve_launch_exe(&self, app_id: &str) -> Option<String> {
+        let ctx = crate::current()?;
+        // A path that is not UTF-8 cannot be used as text: answer no exe, never a lossy wrong one.
+        resolve_launch_exe(&ctx, app_id, false).and_then(|path| path.to_str().map(str::to_string))
+    }
+
+    fn place_shim(&self, args: &PlaceArgs) -> Value {
+        match crate::current() {
+            Some(ctx) => place_shim(&ctx, args).to_json(),
+            None => json!({ "status": "error", "error": NOT_READY }),
+        }
+    }
+
+    fn redist(&self, args: &RedistInstallArgs) -> Result<Value, String> {
+        let ctx = redist::current().ok_or_else(|| REDIST_NOT_READY.to_string())?;
+        redist::install_op_with(&ctx, args)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_install_library_answers_not_ready_before_the_owner_and_refuses_a_bad_id() {
+        // No test of this crate installs an owner, so the facade is empty here.
+        let lib = OwnerInstallLibrary;
+        assert_eq!(lib.bridge_installed("70", "/g"), Err(NOT_READY.to_string()));
+        assert_eq!(lib.bridge_failed("70", true), Err(NOT_READY.to_string()));
+        assert_eq!(
+            lib.bridge_installed("not-a-number", "/g"),
+            Err(INSTALL_BAD_ARGS.to_string())
+        );
+        assert_eq!(
+            lib.bridge_failed("", false),
+            Err(INSTALL_BAD_ARGS.to_string())
+        );
+        assert_eq!(lib.title("70"), None);
+    }
+
+    #[test]
+    fn the_in_process_steps_answer_nothing_before_their_contexts_exist() {
+        // The slots are process-wide; hold the redist turn and the bridge slot is only read.
+        let _turn = crate::redist::SLOT_TURN
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        crate::redist::reset_for_test();
+        let steps = InProcessSteps;
+        let args: RedistInstallArgs = serde_json::from_value(json!({
+            "appId": "70",
+            "bottleSettings": { "wineCrossoverBottle": "steam-70" }
+        }))
+        .expect("args");
+        assert!(steps.redist(&args).is_err());
+    }
 
     #[test]
     fn in_process_scans_answer_the_scan_channels_json() {
