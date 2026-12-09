@@ -155,6 +155,8 @@ const HANDLE_USERS = [
   `${BRIDGE_DIR}/overlay/launchOverlay.ts`,
   `${STEAM_DIR}/bridgeInstallState.ts`,
   `${STEAM_DIR}/bridgeWaitNotice.ts`,
+  // 95.2-12: ensureBuiltInEngineForInstall moved here from gameInstallBridge.ts; it takes the handle (type only).
+  `${STEAM_DIR}/engine/pinnedEngine.ts`,
   // A callee the bridge passes the handle to, widened (types only): the direct-launch notice pair (90.2-25 moved it out
   // of directLaunch/).
   `${BRIDGE_DIR}/bridgeDirectLaunchOutcome.ts`,
@@ -966,6 +968,9 @@ const ROUTER_VALUE_MODULES: readonly string[] = [
   'backend/logger',
   'backend/humbleshortcuts/shortcuts',
   `${STEAM_DIR}/autoUpdateAttempts`,
+  // 95.2-12: the built-in engine helper restorePinEngine calls. It is a pinned-engine util, not a bridge or bottle branch;
+  // its schedule row (deletedBy 98, the router's) is in steamServicesShimSchedule.test.ts.
+  `${STEAM_DIR}/engine/pinnedEngine`,
   `${STEAM_DIR}/gameMaintenance`,
   `${STEAM_DIR}/mirror/libraryShims`,
   `${STEAM_DIR}/router/memberReads`,
@@ -1048,12 +1053,6 @@ const ROUTER_BRANCHES: readonly RouterBranch[] = [
     name: 'uninstallBottleGameDirectly',
     file: `${STEAM_DIR}/uninstallBottle.ts`,
     deletedBy: 96
-  },
-  {
-    name: 'ensureBuiltInEngineForInstall',
-    file: `${STEAM_DIR}/gameInstallBridge.ts`,
-    // 95-04 (D-05): 95 -> 95.2, with its schedule row in steamServicesShimSchedule.test.ts (95.2 relocates it and re-rows it at 96).
-    deletedBy: 95.2
   }
 ]
 

@@ -73,7 +73,7 @@ const CENSUS: CensusFile[] = [
     inert: []
   },
   {
-    file: 'src/backend/storeManagers/steam/gameInstallBridge.ts',
+    file: 'src/backend/storeManagers/steam/engine/pinnedEngine.ts',
     plain: ['gamelib:steam.engine.downloadFailed'],
     escaped: [],
     inert: []

@@ -2,9 +2,8 @@
  * Bridge-bottle install lifted out of gameInstall (65-11, D-12 step 4).
  * Imports forward only (bridgeInstallState, installFlight); takes a
  * `SteamGameHandle` (90.2-21, D-04) via `import type`. 90.1-22: the depot leg runs through
- * installFlight.ts (Rust's steaminstall_install), and
- * ensureBuiltInEngineForInstall moved here from the deleted gameInstall.ts
- * (scheduled with this file, deletedBy 95).
+ * installFlight.ts (Rust's steaminstall_install). ensureBuiltInEngineForInstall
+ * lives in engine/pinnedEngine.ts (moved out in 95.2-12).
  */
 import i18next from 'i18next'
 import { GameSettings, InstallArgs } from 'common/types'
@@ -23,8 +22,8 @@ import * as bottle from './bottle'
 import * as bbLifecycle from './bridgeBottleLifecycle'
 import * as bridgeBottle from './bridgeBottle'
 import { buildFallbackGameSettings } from 'backend/enginewine/twin'
-import type { EnginePin, NonCrossoverEngine } from 'common/types/engine'
-import { ensurePinnedEngineThroughRust } from './engine/pinnedEngine'
+import type { NonCrossoverEngine } from 'common/types/engine'
+import { ensureBuiltInEngineForInstall } from './engine/pinnedEngine'
 import {
   steambridgePlaceShim,
   steambridgeResolveLaunchExe
@@ -807,44 +806,4 @@ async function installBridgeGameLeased(
   }
 
   return { status: 'done' }
-}
-
-/**
- * The built-in engine an install needs, downloaded through Rust when it is missing. Relocated verbatim from the
- * deleted `gameInstall.ts` (90.1-22, D-08); `games.ts` and `bridge/bridgeLaunchNotices.ts` import it from here.
- */
-export async function ensureBuiltInEngineForInstall(
-  steamGame: SteamGameHandle,
-  pin: EnginePin,
-  signal?: AbortSignal
-): Promise<NonCrossoverEngine | InstallResult> {
-  // 87-56a (D-01, D-10): Rust downloads and sends the engine-download statuses itself; an abort reaches it as a cancel id.
-  const result = await ensurePinnedEngineThroughRust(
-    { requestRustInvoke: steamGame.deps.requestRustInvoke },
-    {
-      pin,
-      appName: steamGame.appId,
-      runner: 'steam',
-      signal,
-      // Rust closes the status with `done` itself; this runs only when it never got the request.
-      clearStatus: () =>
-        sendGameStatusUpdate(steamGame.deps, {
-          appName: steamGame.appId,
-          runner: 'steam',
-          status: 'done'
-        })
-    }
-  )
-  if (result.ok) return result.engine
-  // 59-REVIEW WR-01: a cancel or quit is not a download failure.
-  if (result.aborted) return { status: 'abort' }
-  // A value: shown plain on launch, re-escaped by the install ERROR frame, so unescaped here (quick 261204-bjt).
-  return {
-    status: 'error',
-    error: i18next.t(
-      'gamelib:steam.engine.downloadFailed',
-      "GameLib couldn't download its built-in engine ({{reason}}). Check your connection and try again.",
-      { reason: result.reason, interpolation: { escapeValue: false } }
-    )
-  }
 }

@@ -500,11 +500,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
   {
     shape: 'relocated',
     name: 'ensureBuiltInEngineForInstall',
-    file: `${STEAM_DIR}/gameInstallBridge.ts`,
-    from: `${STEAM_DIR}/gameInstall.ts`,
-    why: 'the built-in engine an install or launch needs, through Rust; the router (restorePinEngine), the bridge launch engine choice and the bridge install call it, and it goes with the bridge install (95)',
-    // 95-04 (D-05): 95 -> 95.2. 95.2 relocates this to its last live caller's file (bridgeLaunchNotices.ts and the router's restorePinEngine, 96) and re-rows it there; gameInstallBridge.ts is deleted by 95.2.
-    deletedBy: 95.2
+    file: `${STEAM_DIR}/engine/pinnedEngine.ts`,
+    from: `${STEAM_DIR}/gameInstallBridge.ts`,
+    why: 'the built-in engine an install or launch needs, through Rust; the router (restorePinEngine) and the bridge launch engine choice call it, as does the bridge install until 95.2 deletes it',
+    // 95.2-12: relocated out of gameInstallBridge.ts (95.2) beside ensurePinnedEngineThroughRust. The raw importer pass (comments intact) finds three live importers: gameInstallBridge.ts (95.2), bridge/bridgeLaunchNotices.ts (96) and router/steamRouter.ts (98, restorePinEngine). The latest of them is the router's, so the row waits for it.
+    deletedBy: 98
   },
   // 90.1-24 (user ruling 1, D-08): the TS that survives the uninstall cut. gameUninstall.ts, removeAllCopies.ts and
   // nativeDelete.ts are deleted; the native terminals are Rust's (steaminstall_uninstall_native).

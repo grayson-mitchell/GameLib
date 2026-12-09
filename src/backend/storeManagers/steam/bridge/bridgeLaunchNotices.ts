@@ -28,8 +28,10 @@ import {
 import { engineLabelForLog, drmStepNoticeText } from '../gameDrmLaunch'
 import type { SteamGameHandle } from '../router/steamGameHandle'
 import { showEngineDialog } from '../gameEngineDialogs'
-import { ensureBuiltInEngineForInstall } from '../gameInstallBridge'
-import { pinnedEngineReader } from '../engine/pinnedEngine'
+import {
+  ensureBuiltInEngineForInstall,
+  pinnedEngineReader
+} from '../engine/pinnedEngine'
 
 /**
  * D-51-02/D-51-04 (Phase 51 Plan 12): the one-time "limited Steam

@@ -60,7 +60,7 @@ import {
   requestBottleSetupForUninstall,
   uninstallBottleGameDirectly
 } from '../uninstallBottle'
-import { ensureBuiltInEngineForInstall } from '../gameInstallBridge'
+import { ensureBuiltInEngineForInstall } from '../engine/pinnedEngine'
 import { moveInstall, repair, syncSaves } from '../gameMaintenance'
 
 export class SteamRouterGame implements Game, SteamGameHandle {
