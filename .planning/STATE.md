@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.4"
 current_phase_name: Steam redundant-work and consistency tidy-up
 status: executing
-stopped_at: Completed 90.4-10-PLAN.md
-last_updated: "2026-12-09T07:38:21.810Z"
+stopped_at: Completed 90.4-11-PLAN.md
+last_updated: "2026-12-09T08:39:59.087Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 90.4 execution started
-state_head: 6d0fee089719d4ed0c5d72dc59e6f63880b6e5ec
+state_head: 5d34c7835623579eb721a3b07d8b1271179e54df
 progress:
   total_phases: 30
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.4 (Steam redundant-work and consistency tidy-up) — EXECUTING
-Plan: 11 of 13
+Plan: 12 of 13
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 90.4 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 77%)
@@ -761,6 +761,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.1 P23 | 130min | 3 tasks | 21 files |
 | Phase 91.1 P24 | 2 runs | 3 tasks | 11 files |
 | Phase 90.4 P10 | 20 min | 2 tasks | 3 files |
+| Phase 90.4 P11 | 55 min | 2 tasks | 70 files |
 
 ## Accumulated Context
 
@@ -1827,6 +1828,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91.1]: 91.1-23: extra info sends the GraphQL namespace as a variable under a named golden delta; the slug-in-URL half of the todo is split into its own pending todo
 - [Phase 91.1]: Windows golden mismatches fixed in the replay harness (one separator after a placeholder), copy_error decides ENOENT from the error kind first
 - [Phase 90.4]: 90.4-10: a stopped Mac Steam (pgrep exit 1) is no adoption evidence; pid rule needs a different live Steam. Signed-out flip held one tick on every OS (Entry::signed_out_held); no helper spawn for a stopped Steam (G-90.4-2)
+- [Phase 90.4]: 90.4-11: steamRunning rides as a fourth member of the adoption event, frame and page status; null = probe could not answer, false = pid-list reading said Steam is not running. Held signed-out flip still substitutes only signedIn.
 
 ### Pending Todos
 
@@ -2280,8 +2282,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T07:38:09.496Z
-Stopped at: Completed 90.4-10-PLAN.md
+Last session: 2026-12-09T08:39:45.138Z
+Stopped at: Completed 90.4-11-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
