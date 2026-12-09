@@ -274,6 +274,42 @@ pub(crate) fn install(app: &AppHandle) {
     drop(start_boot(ctx, gamelib_core::shutdown::global().clone()));
 }
 
+/// The ops that change the Epic library state, so queue a mirror frame when they do (91.2-05, research Pitfall 1). Each replies
+/// only after the mirror writer has handed its frames to the sidecar ([`wait_for_mirror_frames`]), so a reader that awaits one of
+/// these and then reads the mirror sees the library after the op, never before it.
+const LIBRARY_CHANGING_OPS: &[&str] = &[
+    "legendary_install",
+    "legendary_update",
+    "legendary_uninstall",
+    "legendary_force_uninstall",
+    "legendary_import",
+    "legendary_move_install",
+    "legendary_change_install_path",
+    "legendary_repair",
+    "legendary_refresh",
+    "legendary_refresh_installed",
+    "legendary_apply_mac_arch",
+];
+
+/// The longest a reply waits for the mirror writer to go idle. The writer sends to the sidecar's stdin; a stalled pipe must not
+/// withhold an op's own result, so past this the reply goes out and one fixed warning line says so.
+const MIRROR_REPLY_BOUND: Duration = Duration::from_secs(2);
+
+/// Before a library-changing op replies, waits (bounded by [`MIRROR_REPLY_BOUND`]) until every frame queued so far is out, so the
+/// frame reaches the sidecar ahead of the reply on the one ordered pipe. Reads and every other op do not wait. When the writer
+/// does not go idle in time the reply is still sent, with a fixed line: no title, path or argument.
+fn wait_for_mirror_frames(ctx: &LegendaryCtx, op: &str) {
+    if !LIBRARY_CHANGING_OPS.contains(&op) {
+        return;
+    }
+    if !gamelib_legendary::mirror::wait_idle(ctx, MIRROR_REPLY_BOUND) {
+        ctx.log(
+            gamelib_log::Level::Warning,
+            "legendary library mirror: reply sent before the writer went idle",
+        );
+    }
+}
+
 /// Runs one op over `[...leading, host]`: `leading` is the call object the sidecar sent (and the shell completed), none for
 /// an op that takes only the host. These arms run on the dispatcher's worker thread for this one request, never inside a
 /// runtime (every `rustInvoke` runs on its own spawned thread, so a long install never holds the reader or another call),
@@ -301,7 +337,9 @@ fn dispatch_over_with(
     let ctx = ctx.ok_or_else(|| not_ready.to_string())?;
     let mut args = leading();
     args.push(host());
-    gamelib_legendary::dispatch_sync(op, &args, ctx)
+    let answer = gamelib_legendary::dispatch_sync(op, &args, ctx);
+    wait_for_mirror_frames(ctx, op);
+    answer
 }
 
 /// The body of the `legendary_install` arm over a given context and host: the generated decode (one object with the
@@ -594,7 +632,9 @@ pub(crate) fn rpc_legendary_op_over(
     if gamelib_legendary::RUNNER_HOST_OPS.contains(&op) {
         call.push(host());
     }
-    gamelib_legendary::dispatch_sync(op, &call, ctx)
+    let answer = gamelib_legendary::dispatch_sync(op, &call, ctx);
+    wait_for_mirror_frames(ctx, op);
+    answer
 }
 
 /// The generic legendary `rustInvoke` arms (91.1-23, RESEARCH Pattern 5): one shared body for every op the 91.2 thin stub calls,
@@ -642,7 +682,7 @@ pub(crate) mod tests {
     use gamelib_store::json;
     use gamelib_testutil::FakeHome;
     use gamelib_wine::ctx::WineCtx;
-    use serde_json::json;
+    use serde_json::{json, Map};
 
     /// The title of the committed `flows--install--capture-title-plain` golden (the tracer of 91-14).
     const APP: &str = "a65a0afe57db4cd1ae1d3f38e5c536a2";
@@ -1416,6 +1456,14 @@ pub(crate) mod tests {
     type SeenFrames = Arc<Mutex<Vec<(String, Vec<Value>)>>>;
 
     fn sidecar_recording_ui(seen: &SeenFrames) -> Arc<dyn EngineUi> {
+        sidecar_recording_ui_after(seen, || {})
+    }
+
+    /// [`sidecar_recording_ui`] whose sidecar sink runs `before` ahead of recording each frame (a slow or stalled pipe).
+    fn sidecar_recording_ui_after(
+        seen: &SeenFrames,
+        before: impl Fn() + Send + Sync + 'static,
+    ) -> Arc<dyn EngineUi> {
         struct NoEmit;
         impl gamelib_core::emitter::FrontendEmitter for NoEmit {
             fn emit(&self, _channel: &str, _args: Vec<Value>) {}
@@ -1426,6 +1474,7 @@ pub(crate) mod tests {
             Box::new(|_, _| {}),
             Box::new(|| {}),
             Box::new(move |channel, args| {
+                before();
                 sent.lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .push((channel.to_string(), args));
@@ -1469,6 +1518,192 @@ pub(crate) mod tests {
         );
         // No context yet (a READY before `install`): nothing to resend and nothing to panic over.
         on_sidecar_ready_legendary_over(None);
+    }
+
+    /// A context over a fake home whose UI is the recording sidecar sink, with `installed.json` seeded with `apps` (so the first
+    /// `refresh_installed` gains them and queues one frame).
+    fn mirror_ctx_with_installed(
+        home: &FakeHome,
+        seen: &SeenFrames,
+        before: impl Fn() + Send + Sync + 'static,
+        apps: &[&str],
+    ) -> Arc<LegendaryCtx> {
+        let ctx = Arc::new(build_ctx(
+            launch_over_with(home.root(), Some(sidecar_recording_ui_after(seen, before))),
+            Platform::Linux,
+            None,
+        ));
+        let mut entries = Map::new();
+        for app in apps {
+            entries.insert(
+                (*app).to_string(),
+                json!({
+                    "app_name": app, "base_urls": [], "can_run_offline": true, "egl_guid": "guid",
+                    "executable": "game.exe", "install_path": "/Games/x", "install_size": 1,
+                    "install_tags": [], "is_dlc": false, "launch_parameters": "",
+                    "needs_verification": false, "platform": "Windows", "prereq_info": null,
+                    "requires_ot": false, "save_path": null, "title": app, "version": "1.0.0",
+                }),
+            );
+        }
+        std::fs::create_dir_all(&ctx.paths.config_dir).unwrap();
+        std::fs::write(
+            &ctx.paths.installed_json,
+            serde_json::to_string(&Value::Object(entries)).unwrap(),
+        )
+        .unwrap();
+        ctx
+    }
+
+    fn highest_rev_seen(seen: &SeenFrames) -> u64 {
+        seen.lock()
+            .unwrap()
+            .iter()
+            .filter(|(channel, _)| channel == "legendaryLibraryChanged")
+            .filter_map(|(_, args)| args[0]["rev"].as_u64())
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// 91.2-05 (research Pitfall 1): a library-changing op replies only after its frame is out. The sidecar sink is slow (100 ms a
+    /// frame), so a reply that did not wait would find the recording empty; the test never calls `wait_idle` itself.
+    #[test]
+    fn legendary_dispatch_a_library_changing_op_replies_after_its_frame_was_handed_to_the_ui() {
+        let home = FakeHome::new("legendary-shell-reply-order-");
+        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
+        let ctx = mirror_ctx_with_installed(
+            &home,
+            &seen,
+            || std::thread::sleep(Duration::from_millis(100)),
+            &["Alpha"],
+        );
+        let host = || -> Value { panic!("legendary_refresh_installed takes no runner host") };
+        rpc_legendary_op_over(Some(&ctx), "legendary_refresh_installed", &[], host).unwrap();
+        let frames = seen.lock().unwrap().clone();
+        assert_eq!(
+            frames.len(),
+            1,
+            "the frame was out before the reply: {frames:?}"
+        );
+        let (channel, args) = &frames[0];
+        assert_eq!(channel, "legendaryLibraryChanged");
+        assert_eq!(args[0]["rev"], json!(1));
+        assert_eq!(args[0]["installed"][0]["appName"], json!("Alpha"));
+    }
+
+    /// A read op does not wait: a writer held busy by the UI (a pipe that stalled) does not delay `legendary_game_info`.
+    #[test]
+    fn legendary_dispatch_a_read_op_does_not_wait_for_the_mirror_writer() {
+        let home = FakeHome::new("legendary-shell-read-nowait-");
+        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
+        let gate = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
+        let held = Arc::clone(&gate);
+        let ctx = mirror_ctx_with_installed(
+            &home,
+            &seen,
+            move || {
+                let mut open = held.0.lock().unwrap();
+                while !*open {
+                    open = held.1.wait(open).unwrap();
+                }
+            },
+            &["Alpha"],
+        );
+        // The write queues a frame and the writer blocks inside the sink on it.
+        legendary_library::refresh_installed(&ctx);
+        let host = || -> Value { panic!("legendary_game_info takes no runner host") };
+        let started = std::time::Instant::now();
+        let _ = rpc_legendary_op_over(
+            Some(&ctx),
+            "legendary_game_info",
+            &[json!({ "appName": "Alpha" })],
+            host,
+        );
+        let waited = started.elapsed();
+        assert!(
+            !gamelib_legendary::mirror::wait_idle(&ctx, Duration::from_millis(10)),
+            "the writer is still held, so the read really ran against a busy writer"
+        );
+        // Let the writer finish before the context goes away.
+        *gate.0.lock().unwrap() = true;
+        gate.1.notify_all();
+        assert!(gamelib_legendary::mirror::wait_idle(
+            &ctx,
+            Duration::from_secs(5)
+        ));
+        assert!(
+            waited < MIRROR_REPLY_BOUND / 2,
+            "a read waited {waited:?} for the writer"
+        );
+    }
+
+    /// A writer that never goes idle does not withhold the op's own answer: the reply goes out after [`MIRROR_REPLY_BOUND`].
+    #[test]
+    fn legendary_dispatch_a_stalled_writer_delays_the_reply_by_the_bound_and_no_more() {
+        let home = FakeHome::new("legendary-shell-stalled-writer-");
+        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
+        let gate = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
+        let held = Arc::clone(&gate);
+        let ctx = mirror_ctx_with_installed(
+            &home,
+            &seen,
+            move || {
+                let mut open = held.0.lock().unwrap();
+                while !*open {
+                    open = held.1.wait(open).unwrap();
+                }
+            },
+            &["Alpha"],
+        );
+        let host = || -> Value { panic!("legendary_refresh_installed takes no runner host") };
+        let started = std::time::Instant::now();
+        let answer = rpc_legendary_op_over(Some(&ctx), "legendary_refresh_installed", &[], host);
+        let waited = started.elapsed();
+        *gate.0.lock().unwrap() = true;
+        gate.1.notify_all();
+        assert!(gamelib_legendary::mirror::wait_idle(
+            &ctx,
+            Duration::from_secs(5)
+        ));
+        assert!(
+            answer.is_ok(),
+            "the op's own result is never withheld: {answer:?}"
+        );
+        assert!(waited >= MIRROR_REPLY_BOUND, "waited only {waited:?}");
+        assert!(waited < MIRROR_REPLY_BOUND * 3, "waited {waited:?}");
+    }
+
+    /// Probe edge (concurrency): two library-changing ops replying at once each wait for the same writer. Reply order is not
+    /// asserted; each reply is sent only after every frame queued before it is out.
+    #[test]
+    fn legendary_dispatch_two_library_changing_ops_replying_together_each_find_their_frame_out() {
+        let home = FakeHome::new("legendary-shell-reply-race-");
+        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
+        let ctx = mirror_ctx_with_installed(
+            &home,
+            &seen,
+            || std::thread::sleep(Duration::from_millis(100)),
+            &["Alpha", "Beta"],
+        );
+        let barrier = Arc::new(std::sync::Barrier::new(2));
+        let workers: Vec<_> = (0..2)
+            .map(|_| {
+                let ctx = Arc::clone(&ctx);
+                let seen = Arc::clone(&seen);
+                let barrier = Arc::clone(&barrier);
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    let host = || -> Value { panic!("no runner host") };
+                    rpc_legendary_op_over(Some(&ctx), "legendary_refresh_installed", &[], host)
+                        .unwrap();
+                    // The library changed once before either reply, so the frame naming it is already out.
+                    highest_rev_seen(&seen)
+                })
+            })
+            .collect();
+        for worker in workers {
+            assert!(worker.join().unwrap() >= 1);
+        }
     }
 
     /// 91.1-17 (carry-forward from 91.1-14): the UI behind the mirror must be a real `send_to_sidecar`, because a headless context
