@@ -31,6 +31,8 @@
 //!   (one WARNING dialog), where the TS declined it without a word;
 //! - `legendary-eos-missing-wine-version-uses-the-default` (91.2-04, D-54): a Linux game with no `wineVersion` is looked up under the
 //!   default Wine (`default_wine_is_proton` of the settings seam) instead of answering `<op>:failed`;
+//! - `legendary-eos-remove-logs-its-end` (91.2-04, D-54, 91-HUMAN-UAT's required literal): a remove that ran to its end logs
+//!   `EOS Overlay removed`, where the TS logged nothing;
 //! - `legendary-eos-enabled-probe-reads-its-line` (91.2-04, D-54): the enabled probe decides on the `Overlay enabled: (Yes|No)` line,
 //!   so a `Yes` on another line of the same chunk no longer answers true.
 //!
@@ -574,6 +576,12 @@ const DECLINED_PREFIX_TITLE: &str = "Warning";
 const DECLINED_PREFIX_BODY: &str =
     "The game's Wine prefix is not set up yet. Run the game once, then try again.";
 
+/// The remove cases whose run ended cleanly: the Rust op logs `EOS Overlay removed` after them, the TS logged nothing.
+const REMOVE_RAN: [&str; 2] = [
+    "eos--remove--macos-confirmed-true-runs-remove",
+    "eos--remove--windows-confirmed-true-runs-remove",
+];
+
 /// The case whose output arrives as one chunk: `Overlay enabled: No` shares it with a `present: Yes` line, and the TS read true.
 const ENABLED_YES_ON_ANOTHER_LINE: &str =
     "eos--isEnabled--windows-registry-lines-in-one-chunk-read-a-yes-from-another-line";
@@ -621,6 +629,7 @@ fn end_status(golden: &mut Value, status: &str) {
 ///   replay expects the dialog (see `declined_prefix_dialogs`), where the TS logged and showed nothing.
 /// - `legendary-eos-missing-wine-version-uses-the-default`: the case whose game has no `wineVersion` answers `{ wasEnabled: false }` (the
 ///   golden's `threw` is removed), its prefix being declined like any other with no `user.reg` (see the delta above for its log and dialog).
+/// - `legendary-eos-remove-logs-its-end`: each remove that ran logs `EOS Overlay removed` (Info, Legendary) as its last line.
 /// - `legendary-eos-enabled-probe-reads-its-line`: the probe answers what its `Overlay enabled` line says, so the one-chunk case whose
 ///   `Yes` is on another line answers false, where the TS answered true.
 /// - `eos-overlay-progress-has-a-fixed-title`: the overlay's progress lines are titled `EOS Overlay` and the title lookup that logged a
@@ -660,6 +669,12 @@ fn with_deltas(id: &str, golden: &Value) -> Value {
         out["logs"].as_array_mut().expect("logs").push(
             json!({ "level": "warning", "prefix": "Legendary", "text": DECLINED_PREFIX_LOG }),
         );
+    }
+    if REMOVE_RAN.contains(&id) {
+        out["logs"]
+            .as_array_mut()
+            .expect("logs")
+            .push(json!({ "level": "info", "prefix": "Legendary", "text": "EOS Overlay removed" }));
     }
     if id == ENABLED_YES_ON_ANOTHER_LINE {
         out["calls"][0]["result"] = json!(false);
@@ -1504,7 +1519,8 @@ fn deltas_names_the_differences() {
             "legendary-eos-declined-prefix-is-reported",
             "legendary-eos-enabled-probe-reads-its-line",
             "legendary-eos-latest-version-missing-file-is-not-signed-in",
-            "legendary-eos-missing-wine-version-uses-the-default"
+            "legendary-eos-missing-wine-version-uses-the-default",
+            "legendary-eos-remove-logs-its-end"
         ]
     );
     assert!(deltas

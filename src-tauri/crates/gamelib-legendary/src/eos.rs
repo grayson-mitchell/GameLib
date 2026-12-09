@@ -352,7 +352,8 @@ pub async fn update_info(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<(), Eo
 
 /// `remove`: runs `eos-overlay remove -y` only for the literal boolean `true` (T-35-122, T-91-39). The destructive
 /// action is gated over IPC, so a refusal is the default: `confirmed` is compared with `true`, never tested for
-/// truthiness, and anything else (a string, a number, an object, nothing) is a warning and no run.
+/// truthiness, and anything else (a string, a number, an object, nothing) is a warning and no run. A run that ended cleanly logs
+/// `EOS Overlay removed` (Info, Legendary prefix).
 pub async fn remove(
     ctx: &LegendaryCtx,
     host: &RunnerHost,
@@ -365,7 +366,7 @@ pub async fn remove(
         );
         return Ok(false);
     }
-    run_legendary(
+    let run = run_legendary(
         ctx,
         &LegendaryCommand::eos_overlay("remove").flag("-y"),
         plain_run(None),
@@ -373,6 +374,10 @@ pub async fn remove(
         Arc::new(NullSink),
     )
     .await?;
+    // A remove that ran to its end leaves a line the live gate reads (delta `legendary-eos-remove-logs-its-end`; the TS logged nothing).
+    if run.error.is_none() && run.abort != Some(true) {
+        ctx.log(Level::Info, "EOS Overlay removed");
+    }
     Ok(true)
 }
 
