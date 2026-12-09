@@ -2005,6 +2005,28 @@ mod tests {
     }
 
     #[test]
+    fn adoption_state_keeps_both_readings_and_forgets_them_together() {
+        let state = AdoptionState::new();
+        assert_eq!(state.signed_in("900200"), None);
+        assert_eq!(state.steam_running("900200"), None);
+        state.set_reading("900200", Some(true), Some(false));
+        assert_eq!(state.signed_in("900200"), Some(Some(true)));
+        assert_eq!(state.steam_running("900200"), Some(false));
+        // A signed-in note alone leaves whether Steam runs as it was.
+        state.set_signed_in("900200", None);
+        assert_eq!(state.signed_in("900200"), Some(None));
+        assert_eq!(state.steam_running("900200"), Some(false));
+        // Another app's reading is its own.
+        state.set_reading("1", None, None);
+        assert_eq!(state.steam_running("1"), None);
+        assert_eq!(state.steam_running("900200"), Some(false));
+        state.forget_reading("900200");
+        assert_eq!(state.signed_in("900200"), None);
+        assert_eq!(state.steam_running("900200"), None);
+        assert_eq!(state.signed_in("1"), Some(None));
+    }
+
+    #[test]
     fn adoption_record_validation_matches_parse_pending_adoption() {
         let r = record();
         assert_eq!(r.steam_pid, 4242);

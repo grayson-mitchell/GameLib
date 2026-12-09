@@ -151,6 +151,20 @@ impl Rig {
             .collect()
     }
 
+    /// The `adoptionState` events' `steam_running`, in order (the tick's own pid-list reading).
+    fn events_steam_running(&self) -> Vec<Option<bool>> {
+        self.host
+            .records()
+            .into_iter()
+            .filter_map(|r| match r {
+                StreamRecord::State(StateEvent::AdoptionState { steam_running, .. }) => {
+                    Some(steam_running)
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     fn script_pgrep(&self, outputs: Vec<RunOutput>) {
         self.runner.on(PGREP_MAC, outputs);
     }
@@ -556,6 +570,35 @@ async fn on_macos_a_quit_steam_keeps_the_entry_until_a_different_steam_runs() {
     tick().await;
     assert_eq!(r.events().last(), Some(&("480".to_string(), true, None)));
     assert!(!r.active());
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_adoption_event_says_whether_steam_runs_and_a_quit_alone_is_emitted() {
+    // G-90.4-2: adopted and signedIn do not change on a quit with no helper (macOS) or with a
+    // registry that is not read while Steam is stopped, so steamRunning is what is emitted.
+    let r = rig(Platform::Darwin).await;
+    let lib = library();
+    lib.write("480", &handoff_acf("480"));
+    r.script_pgrep(vec![pgrep(Some(0), "111\n"), pgrep(Some(1), "")]);
+    r.watch.watch(lib.args("480", 111)).unwrap();
+    tick().await;
+    assert_eq!(r.events().last(), Some(&("480".to_string(), false, None)));
+    assert_eq!(r.events_steam_running(), vec![Some(true)]);
+    tick().await;
+    assert_eq!(r.events_steam_running(), vec![Some(true), Some(false)]);
+    assert_eq!(r.events().last(), Some(&("480".to_string(), false, None)));
+
+    let w = rig(Platform::Win32).await;
+    let wlib = library();
+    wlib.write("480", &handoff_acf("480"));
+    w.script_tasklist(&[111]);
+    w.watch.watch(wlib.args("480", 111)).unwrap();
+    tick().await;
+    assert_eq!(w.events_steam_running(), vec![Some(true)]);
+    w.script_tasklist(&[]);
+    tick().await;
+    assert_eq!(w.events_steam_running(), vec![Some(true), Some(false)]);
+    assert_eq!(w.events().last(), Some(&("480".to_string(), false, None)));
 }
 
 #[tokio::test(start_paused = true)]
