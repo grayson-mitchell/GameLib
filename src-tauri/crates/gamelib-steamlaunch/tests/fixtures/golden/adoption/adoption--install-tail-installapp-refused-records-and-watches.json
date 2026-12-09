@@ -98,7 +98,8 @@
         },
         "status": {
           "pending": true,
-          "steamSignedIn": false
+          "steamSignedIn": false,
+          "steamRunning": true
         }
       },
       "rust": [
@@ -212,7 +213,8 @@
               "appName": "900200",
               "pending": true,
               "steamSignedIn": false,
-              "seq": 1
+              "seq": 1,
+              "steamRunning": true
             }
           ]
         }

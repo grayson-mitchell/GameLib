@@ -80,7 +80,8 @@
         "record": null,
         "status": {
           "pending": false,
-          "steamSignedIn": null
+          "steamSignedIn": null,
+          "steamRunning": null
         }
       },
       "rust": [
@@ -122,7 +123,8 @@
               "appName": "900200",
               "pending": false,
               "steamSignedIn": null,
-              "seq": 1
+              "seq": 1,
+              "steamRunning": null
             }
           ]
         }

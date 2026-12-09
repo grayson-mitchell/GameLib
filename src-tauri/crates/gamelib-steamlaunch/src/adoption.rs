@@ -755,21 +755,29 @@ fn open_in_background(ctx: &LaunchCtx, url: &str) {
 // The page status
 // ---------------------------------------------------------------------------------------------
 
-/// `SteamAdoptionStatus`: whether a valid record is pending, and the last signed-in reading (D-03).
+/// `SteamAdoptionStatus`: whether a valid record is pending, the last signed-in reading (D-03) and the
+/// last reading of whether Steam runs (G-90.4-2; `Some(false)` only when a watch or install-end reading
+/// said it does not).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AdoptionStatus {
     pub pending: bool,
     pub steam_signed_in: Option<bool>,
+    pub steam_running: Option<bool>,
 }
 
 impl AdoptionStatus {
     pub const NOT_PENDING: AdoptionStatus = AdoptionStatus {
         pending: false,
         steam_signed_in: None,
+        steam_running: None,
     };
 
     pub fn to_json(self) -> Value {
-        json!({ "pending": self.pending, "steamSignedIn": self.steam_signed_in })
+        json!({
+            "pending": self.pending,
+            "steamSignedIn": self.steam_signed_in,
+            "steamRunning": self.steam_running,
+        })
     }
 }
 
@@ -777,6 +785,7 @@ fn status_of(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str) -> AdoptionStat
     AdoptionStatus {
         pending: read_pending(ctx, app_id).is_some(),
         steam_signed_in: host.state.signed_in(app_id).flatten(),
+        steam_running: host.state.steam_running(app_id),
     }
 }
 
@@ -789,7 +798,7 @@ pub fn adoption_status(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str) -> Ad
 }
 
 /// `pushSteamAdoptionStatus` (D-07): the page status once, with a strictly increasing seq. Called after
-/// every record write and clear and every signed-in change.
+/// every record write and clear and every signed-in or Steam-running change.
 pub fn push_status(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str) {
     let status = status_of(ctx, host, app_id);
     let seq = host.state.next_push_seq();
@@ -799,6 +808,7 @@ pub fn push_status(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str) {
             "appName": app_id,
             "pending": status.pending,
             "steamSignedIn": status.steam_signed_in,
+            "steamRunning": status.steam_running,
             "seq": seq,
         }]),
     );
@@ -917,8 +927,9 @@ fn watch_record(ctx: &LaunchCtx, app_id: &str, record: &PendingRecord) -> bool {
 
 /// `recordAndWatchPendingAdoption`: writes the record, pushes the page status, then registers it with the
 /// steampoll adoption watch (in process). `reading` (the one-shot reading the caller took) seeds the
-/// signed-in note before the push, so the page never shows the restart variant for a signed-out Steam
-/// while the watch's first reading is in flight. The record stays when the watch refuses. Its event comes
+/// signed-in and Steam-running notes before the push, so the page never shows the restart variant for a
+/// signed-out Steam, and the first push already knows whether Steam runs, while the watch's first reading
+/// is in flight. The record stays when the watch refuses. Its event comes
 /// back through [`on_adoption_state`].
 pub fn watch_pending(
     ctx: &LaunchCtx,
@@ -929,7 +940,8 @@ pub fn watch_pending(
 ) {
     let _work = ctx.register("steam-adoption-watch");
     if let Some(reading) = reading {
-        host.state.set_signed_in(app_id, reading.signed_in);
+        host.state
+            .set_reading(app_id, reading.signed_in, reading.steam_running);
     }
     if let Err(e) = ctx.store.record_pending_adoption(app_id, record.to_json()) {
         log::warn!("[Steam] could not record pending adoption for {app_id}: {e}");

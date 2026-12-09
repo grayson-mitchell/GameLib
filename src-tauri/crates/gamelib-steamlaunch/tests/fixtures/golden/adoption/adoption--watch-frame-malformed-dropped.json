@@ -95,7 +95,8 @@
         },
         "status": {
           "pending": true,
-          "steamSignedIn": null
+          "steamSignedIn": null,
+          "steamRunning": null
         }
       },
       "rust": [],

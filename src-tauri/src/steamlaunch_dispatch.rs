@@ -353,7 +353,7 @@ pub(crate) fn start_steamlaunch_boot_pass() {
     }
 }
 
-/// The steampoll adoption watch's event (`{appId, adopted, signedIn}`), handled in process over the boot's
+/// The steampoll adoption watch's event (`{appId, adopted, signedIn, steamRunning}`), handled in process over the boot's
 /// one `AdoptionHost` (`adoption::on_adoption_state`). The steamlib owner's sink queues it as its adoption frame
 /// (`gamelib_steamlib::sink::ADOPTION_STATE_FRAME`), and the shell's owner host hands it here instead of to the
 /// sidecar (90.2-25 retired the TS `steamAdoptionState` listener in the same change, so every reading is handled
@@ -541,7 +541,7 @@ fn or_closed(out: Result<Value, String>, closed: Value) -> Value {
 }
 
 /// The native `steamAdoptionStatus` handler (the game page's pending-adoption note): `adoption_status` over
-/// the boot's one `AdoptionHost`, `{ pending, steamSignedIn }`, byte-equal to `answerSteamAdoptionStatus`.
+/// the boot's one `AdoptionHost`, `{ pending, steamSignedIn, steamRunning }` (G-90.4-2), byte-equal to `answerSteamAdoptionStatus`.
 /// Like it, any failure answers "not pending".
 pub(crate) fn steam_adoption_status(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
     Box::pin(async move {
@@ -1671,7 +1671,9 @@ mod tests {
         // Nothing installs the launch path in the shell's test binary: the boot pass and the adoption event return at
         // once, and the EOF hook and the exit drain find no op in flight on the process's registry.
         start_steamlaunch_boot_pass();
-        on_steamlaunch_adoption_event(&json!({ "appId": "70", "adopted": true, "signedIn": true }));
+        on_steamlaunch_adoption_event(&json!({
+            "appId": "70", "adopted": true, "signedIn": true, "steamRunning": true
+        }));
         let t0 = Instant::now();
         assert_eq!(on_sidecar_eof_steamlaunch(), 0);
         assert!(time(t0) < Duration::from_secs(1));
@@ -1797,7 +1799,7 @@ mod tests {
         // Nothing installs the launch path in the shell's test binary: the TS catch's "not pending".
         assert_eq!(
             native(steam_adoption_status, vec![json!("570")]),
-            Ok(json!({ "pending": false, "steamSignedIn": null }))
+            Ok(json!({ "pending": false, "steamSignedIn": null, "steamRunning": null }))
         );
         // A registry closed for exit refuses the read too; the handler maps that to the closed reply.
         let registry = OpRegistry::new(Shutdown::new());
