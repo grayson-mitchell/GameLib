@@ -410,12 +410,20 @@ fn fake_exe_switched_on(value: Option<&str>) -> bool {
 /// `copyFileSync`'s failure, as Node words it: the code, the call and the paths. The general log gets the words without the
 /// paths; the game's own log gets the error object as the TS wrote it.
 fn copy_error(error: &std::io::Error, from: &str, to: &str) -> LaunchError {
-    let (code, text) = match error.raw_os_error() {
-        Some(2) => ("ENOENT", "no such file or directory"),
-        Some(13) => ("EACCES", "permission denied"),
-        Some(17) => ("EEXIST", "file already exists"),
-        Some(28) => ("ENOSPC", "no space left on device"),
-        Some(30) => ("EROFS", "read-only file system"),
+    // The kind first: the raw number is a Win32 code on Windows (a missing folder is 3, not 2), and `ErrorKind` is
+    // the one spelling both families share. The raw errno still words the codes that have no kind to name them.
+    use std::io::ErrorKind;
+    let raw = if cfg!(windows) {
+        None
+    } else {
+        error.raw_os_error()
+    };
+    let (code, text) = match (error.kind(), raw) {
+        (ErrorKind::NotFound, _) | (_, Some(2)) => ("ENOENT", "no such file or directory"),
+        (ErrorKind::PermissionDenied, _) | (_, Some(13)) => ("EACCES", "permission denied"),
+        (ErrorKind::AlreadyExists, _) | (_, Some(17)) => ("EEXIST", "file already exists"),
+        (ErrorKind::StorageFull, _) | (_, Some(28)) => ("ENOSPC", "no space left on device"),
+        (ErrorKind::ReadOnlyFilesystem, _) | (_, Some(30)) => ("EROFS", "read-only file system"),
         _ => ("EIO", "i/o error"),
     };
     let errno = error.raw_os_error().map_or(-5, |n| -i64::from(n));
@@ -797,3 +805,24 @@ async fn launch_inner(
 
 /// The runner a launch's known-fix and umu calls name.
 pub const RUNNER: Runner = Runner::Legendary;
+
+#[cfg(test)]
+mod copy_error_tests {
+    use super::copy_error;
+    use std::io::{Error, ErrorKind};
+
+    fn words(error: &Error) -> String {
+        format!("{:?}", copy_error(error, "/a", "/b"))
+    }
+
+    /// Windows words a missing folder as `ERROR_PATH_NOT_FOUND` (3), which carries no errno 2: the kind is what
+    /// names it, so a kind with no raw number (or a foreign one) still reads as Node's `ENOENT`.
+    #[test]
+    fn a_not_found_kind_is_enoent_whatever_the_raw_number() {
+        assert!(words(&Error::from(ErrorKind::NotFound)).contains("ENOENT"));
+        assert!(words(&Error::new(ErrorKind::NotFound, "gone")).contains("ENOENT"));
+        assert!(words(&Error::from(ErrorKind::PermissionDenied)).contains("EACCES"));
+        assert!(words(&Error::from(ErrorKind::AlreadyExists)).contains("EEXIST"));
+        assert!(words(&Error::from(ErrorKind::Other)).contains("EIO"));
+    }
+}
