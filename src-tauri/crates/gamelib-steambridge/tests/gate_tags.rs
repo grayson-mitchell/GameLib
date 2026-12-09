@@ -17,11 +17,13 @@ use std::path::{Path, PathBuf};
 use common::{load_family_in, print_line, GOLDEN_ROOT};
 
 /// The Phase 95 families, as of 95-07, plus the shared-redist `redist_pure` and `redist_run` families (95.1-01)
-/// and the per-game bridge bottle removal family `bottle_remove` (95.1-05).
+/// and the per-game bridge bottle removal family `bottle_remove` (95.1-05), plus the bridge install flow
+/// `install_flow` (95.2-01).
 /// A family added later must be named here too.
-const FAMILIES: [&str; 9] = [
+const FAMILIES: [&str; 10] = [
     "bottle_remove",
     "coverage",
+    "install_flow",
     "launch_exe",
     "originals",
     "place",

@@ -19,10 +19,13 @@
  * Case shape (shared contract with the Rust loader; change both or neither):
  *   { family, case, tag, platform, seed: { config, library, stores, files },
  *     steps: [{ op, input, result, rust, emits, bus, opens, spawns, files: { created, removed },
- *               atMs, tree? }] }
- * `tree` is the one addition to the steaminstall shape: the bridge parity oracle's tree manifest
+ *               atMs, notifies?, tree? }] }
+ * `tree` is the first addition to the steaminstall shape: the bridge parity oracle's tree manifest
  * (relative paths under the game folder with size, and sha1 for every `steam_api*.dll` and
  * `*.gamelib-orig`), written as the case builds it (see `fixtureTrees.treeManifest`).
+ * `notifies` is the second (95.2-01): the toasts the step sent through `deps.notifications.show`, as
+ * `[{ title, body }]` in order. Optional: a step that sent no toast omits it, so no golden recorded
+ * before it carries the member (the Rust loader's `STEP_MEMBERS` lists it, `STEP_REQUIRED` does not).
  * `rust` holds the rustInvoke calls in order, never `steamfiles_*`: the harness answers every
  * `steamfiles_*` channel itself from the files seeded in the fake HOME and the Rust replay reads the
  * same seeded files with `gamelib-steamfiles`. The redist rig (`redistRig.ts`, 95.1-01) adds
@@ -204,6 +207,12 @@ export interface RecordedSpawn {
   reply: unknown
 }
 
+/** @public the shape of a golden step's `notifies` (`notifications.show` calls) */
+export interface RecordedNotify {
+  title: string
+  body: string
+}
+
 /** A scripted reply: a value, or a function of the request args (it may throw or return a promise). */
 type Script = unknown
 
@@ -244,6 +253,19 @@ export interface SteamBridgeOracleProfile {
   sendFrontendMessage(channel: string, ...args: unknown[]): boolean
   /** An `appRuntime.events`-shaped bus that records into `bus`. */
   readonly events: { emit(event: string, payload?: unknown): boolean }
+  /**
+   * A `notifications` slice that records each toast into `notifies` (`{ title, body }`) and reports
+   * it shown, as the host service does once the shell accepted it.
+   */
+  readonly notifications: {
+    show(
+      options: { title?: string; body?: string },
+      callbacks?: {
+        onShown?: (backend?: string) => void
+        onFailed?: (message: string) => void
+      }
+    ): void
+  }
   /** An `openExternal` that records into `opens` and opens nothing. */
   openExternal(url: string): Promise<void>
   /** A helper run that records into `spawns` and answers the next scripted spawn reply. */
@@ -265,6 +287,7 @@ export interface SteamBridgeOracleProfile {
     bus: RecordedBus[]
     opens: string[]
     spawns: RecordedSpawn[]
+    notifies: RecordedNotify[]
   }
 }
 
@@ -329,6 +352,7 @@ export async function withSteamBridgeOracleProfile<T>(
       const bus: RecordedBus[] = []
       const opens: string[] = []
       const spawns: RecordedSpawn[] = []
+      const notifies: RecordedNotify[] = []
       const steamfilesCalls: string[] = []
       const scripts = new Map<string, unknown>()
       const spawnScripts: unknown[] = []
@@ -402,6 +426,15 @@ export async function withSteamBridgeOracleProfile<T>(
             return true
           }
         },
+        notifications: {
+          show: (options, callbacks) => {
+            notifies.push({
+              title: options.title ?? '',
+              body: options.body ?? ''
+            })
+            callbacks?.onShown?.('plugin')
+          }
+        },
         openExternal: (url) => {
           opens.push(url)
           return Promise.resolve()
@@ -450,7 +483,8 @@ export async function withSteamBridgeOracleProfile<T>(
           emits: emits.splice(0),
           bus: bus.splice(0),
           opens: opens.splice(0),
-          spawns: spawns.splice(0)
+          spawns: spawns.splice(0),
+          notifies: notifies.splice(0)
         })
       }
       fileBaselines.set(profile, listFiles(home))
@@ -553,6 +587,8 @@ export interface GoldenStep {
   spawns: RecordedSpawn[]
   files: { created: string[]; removed: string[] }
   atMs: number
+  /** The toasts the step sent, written only when it sent at least one (95.2-01, optional). */
+  notifies?: RecordedNotify[]
   /** The bridge parity oracle's tree manifest, written as the case built it (optional). */
   tree?: unknown
 }
@@ -590,7 +626,9 @@ export function recordStep(
         created: after.filter((f) => !was.has(f)),
         removed: before.filter((f) => !now.has(f))
       },
-      atMs: profile.atMs()
+      atMs: profile.atMs(),
+      // Only when a toast was sent, so a step that sent none keeps its recorded bytes (95.2-01).
+      ...(taken.notifies.length > 0 ? { notifies: taken.notifies } : {})
     },
     profile.home
   )

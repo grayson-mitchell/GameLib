@@ -2,7 +2,7 @@
 //!
 //! A golden is `tests/fixtures/golden/<family>/<case>.json`, written by the TypeScript oracle
 //! (`src/backend/testUtils/steamBridgeOracle/harness.ts`); the shape is the shared contract with it and
-//! is the steaminstall one plus one optional step member, `tree`:
+//! is the steaminstall one plus two optional step members, `tree` and (95.2-01) `notifies`:
 //!
 //! ```text
 //! { family, case, tag, platform, seed: { config, library, stores, files },
@@ -13,11 +13,13 @@
 //!              opens:  [ url ],
 //!              spawns: [ { argv, timeoutMs, reply } ],
 //!              files:  { created, removed },
-//!              atMs, tree? } ] }
+//!              atMs, notifies?, tree? } ] }
 //! ```
 //!
 //! plus `MANIFEST.json { count, floor }` and an optional `deltas.json`. `atMs` is relative to
-//! [`BASE_MS`]. `tree` is the oracle's manifest of the game folder as the case built it (a path, a size and
+//! [`BASE_MS`]. `notifies` is the toasts the step sent (`[{ title, body }]`), omitted when it sent none
+//! (95.2-01: the install flow sends exactly one, and no earlier family's golden carries the member).
+//! `tree` is the oracle's manifest of the game folder as the case built it (a path, a size and
 //! a sha1 each), compared by the family that wrote it. A path under the profile is spelled `<HOME>` in a
 //! recording; [`FakeHome`] and [`Scripted`] put the temp directory's own path in its place.
 //!
@@ -69,8 +71,9 @@ pub const METADATA_STORE: &str = "steam_metadata";
 /// entry may hold. Anything else fails the load.
 const CASE_MEMBERS: [&str; 6] = ["family", "case", "tag", "platform", "seed", "steps"];
 const SEED_MEMBERS: [&str; 4] = ["config", "library", "stores", "files"];
-const STEP_MEMBERS: [&str; 11] = [
-    "op", "input", "result", "rust", "emits", "bus", "opens", "spawns", "files", "atMs", "tree",
+const STEP_MEMBERS: [&str; 12] = [
+    "op", "input", "result", "rust", "emits", "bus", "opens", "spawns", "files", "atMs",
+    "notifies", "tree",
 ];
 const STEP_REQUIRED: [&str; 10] = [
     "op", "input", "result", "rust", "emits", "bus", "opens", "spawns", "files", "atMs",
@@ -80,6 +83,7 @@ const RUST_MEMBERS: [&str; 4] = ["channel", "args", "reply", "reject"];
 const SPAWN_MEMBERS: [&str; 3] = ["argv", "timeoutMs", "reply"];
 const EMIT_MEMBERS: [&str; 2] = ["channel", "args"];
 const BUS_MEMBERS: [&str; 2] = ["event", "payload"];
+const NOTIFY_MEMBERS: [&str; 2] = ["title", "body"];
 
 /// Prints a line past libtest's capture: `println!` is captured for a passing test, and the plans'
 /// verify commands grep for these lines in a plain `cargo test` run.
@@ -227,6 +231,11 @@ impl Step {
     pub fn files_removed(&self) -> Vec<Value> {
         array_of(&self.value["files"], "removed")
     }
+    /// The toasts the step sent, `{ title, body }` each, in order. An empty list when the step sent none
+    /// (the member is optional, so a step that sent no toast omits it).
+    pub fn notifies(&self) -> Vec<Value> {
+        array_of(&self.value, "notifies")
+    }
     /// The oracle's manifest of the game folder after the step, `None` when the step records none.
     pub fn tree(&self) -> Option<&Value> {
         self.value.get("tree")
@@ -301,6 +310,14 @@ pub fn validate_case(at: &str, value: &Value) -> Result<(), String> {
         }
         if !step["opens"].is_array() {
             return Err(format!("golden `{at}`: {here} `opens` is not a list"));
+        }
+        if let Some(notifies) = step.get("notifies") {
+            let entries = notifies
+                .as_array()
+                .ok_or_else(|| format!("golden `{at}`: {here} `notifies` is not a list"))?;
+            for entry in entries {
+                known(&format!("{here} `notifies` entry"), entry, &NOTIFY_MEMBERS)?;
+            }
         }
     }
     Ok(())

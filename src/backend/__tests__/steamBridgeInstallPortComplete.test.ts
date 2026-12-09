@@ -226,6 +226,8 @@ const KEPT = [
   `${GOLDEN}/redist_pure/MANIFEST.json`,
   // The bottle_remove golden family (95.1-05): per-game bridge bottle removal recorded from the TS, with Bottles-root manifests.
   `${GOLDEN}/bottle_remove/MANIFEST.json`,
+  // The install_flow golden family (95.2-01): the bridge install recorded from the real installBridgeGame through the install-flow rig.
+  `${GOLDEN}/install_flow/MANIFEST.json`,
   // The reader vectors `steamBridgeScanReaders.oracle.test.ts` recorded from the TS (95-15): the interface-version and
   // managed-PE readers `gamelib-scan`'s `tests/readers.rs` replays.
   'src-tauri/crates/gamelib-scan/tests/fixtures/readers/interface_versions.json',
