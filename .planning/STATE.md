@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.3"
 current_phase_name: Bridge update, verify and uninstall in Rust, final deletion and live gate
 status: executing
-stopped_at: Completed 95.3-19-PLAN.md
-last_updated: "2026-12-09T15:13:54.997Z"
+stopped_at: Completed 95.3-20-PLAN.md
+last_updated: "2026-12-09T15:41:25.177Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.3 execution started
-state_head: 93ddaf9452c778b09c12b7ccd0704665f62da737
+state_head: 75554305dc7cb7b8eaa85dc7cfecfbe0d60b021e
 progress:
   total_phases: 33
   completed_phases: 25
   total_plans: 570
-  completed_plans: 561
+  completed_plans: 562
   percent: 76
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 95.3 (Bridge update, verify and uninstall in Rust, final deletion and live gate) — EXECUTING
-Plan: 20 of 21
+Plan: 21 of 21
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 95.3 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 76%)
@@ -814,6 +814,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.3 P17 | ~20 min | 2 tasks | 15 files |
 | Phase 95.3 P18 | 25 min | 2 tasks | 10 files |
 | Phase 95.3 P19 | 35 min | 3 tasks | 14 files |
+| Phase 95.3 P20 | 45 min | 3 tasks | 18 files |
 
 ## Accumulated Context
 
@@ -1950,6 +1951,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.3]: 95.3-17: the router hands the bridge update answer whole to driveBridgeUpdate; the CR-02 unattended note lives in the driver, the user-update marker clear stays in the router. maintenanceRig.ts stays until 95.3-19 per the plan text.
 - [Phase 95.3]: 95.3-18: updateShims.test.ts had only invalidate cases, so one new case pins the surviving getLastKnownSteamUpdateState mirror read rather than leaving an empty suite
 - [Phase 95.3]: 95.3-19: no TS can open a Steam logon (Rule I expects zero allowLogon: true); the follow-ups, the TS DRM detect, the shim filename constants and the maintenance rig are deleted and gated
+- [Phase 95.3]: 95.3-20: the IN-05 lockstep comment lives in sidecarInternal.ts, so the fix went there; IN-01 (unlocked .bridge read-modify-write) is not claimed fixed, the TS launch path (96) still writes the record
 
 ### Pending Todos
 
@@ -2403,8 +2405,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T15:13:40.041Z
-Stopped at: Completed 95.3-19-PLAN.md
+Last session: 2026-12-09T15:41:10.617Z
+Stopped at: Completed 95.3-20-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
