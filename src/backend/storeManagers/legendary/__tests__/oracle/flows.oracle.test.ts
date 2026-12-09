@@ -435,6 +435,9 @@ const WINE_ENV: Record<string, string> = {
   WINEDEBUG: '-all'
 }
 
+/** `installed.json` after the title's entry has gone from it (written after boot, before the call). */
+const LOST_ENTRY = '{}\n'
+
 /** `installed.json` as legendary leaves it after a run that stored `savePath` for the capture title. */
 const installedAfterRun = (
   savePath: string,
@@ -467,7 +470,10 @@ const defaultSavePathCase = (o: SavePathOptions): FlowCase => ({
   flow: 'defaultSavePath',
   seed: o.seed,
   script: o.script,
-  inputExtra: { wineEnv: WINE_ENV },
+  inputExtra: {
+    wineEnv: WINE_ENV,
+    ...(o.loseInstalledEntry ? { installedJsonBeforeCall: LOST_ENTRY } : {})
+  },
   run: async (rig) => {
     const installedPath = join(
       rig.profile.legendaryConfigPath,
@@ -510,7 +516,7 @@ const defaultSavePathCase = (o: SavePathOptions): FlowCase => ({
       })
       return result
     }
-    if (o.loseInstalledEntry) writeFileSync(installedPath, '{}\n')
+    if (o.loseInstalledEntry) writeFileSync(installedPath, LOST_ENTRY)
 
     for (let time = 0; time < (o.times ?? 1); time += 1) {
       await rig.call('getDefaultSavePath()', () =>

@@ -13,7 +13,8 @@
     "wineEnv": {
       "WINEPREFIX": "/wine/prefixes/oracle",
       "WINEDEBUG": "-all"
-    }
+    },
+    "installedJsonBeforeCall": "{}\n"
   },
   "files": {
     "third-party-installed.json": null
