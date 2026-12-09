@@ -355,6 +355,70 @@ pub fn set_launch_target(
     store.replace_bridge_record(app_id, Some(Value::Object(record)))
 }
 
+/// A numeric app id (`NUMERIC_APP_ID`): digits only, never empty.
+fn is_numeric_app_id(app_id: &str) -> bool {
+    !app_id.is_empty() && app_id.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// The one write path of the `.bridge` writers below (Pitfall 5). The app id is checked before any read
+/// (T-95.2-04); the stored record is read, `change` edits the member it owns on a copy (it answers `Err`
+/// with a fixed reason word to refuse the write), and only a record that differs goes back through
+/// [`BridgeStore::replace_bridge_record`], which writes `steam_metadata.<appId>.bridge` and nothing else in
+/// the entry (T-95.2-03). Never creates an entry: an app with none answers `Ok(false)`.
+///
+/// Answers `Ok(true)` when the store holds the requested record afterwards (written, or already identical,
+/// which writes nothing, as [`set_launch_target`] does), `Ok(false)` when nothing was written: a refusal, an
+/// app with no entry, or a removal from a record that does not exist. Logs the writer name, the app id and a
+/// reason word only (T-28-04).
+fn write_bridge_record(
+    store: &dyn BridgeStore,
+    writer: &str,
+    app_id: &str,
+    change: impl FnOnce(&mut Map<String, Value>) -> Result<(), &'static str>,
+) -> Result<bool, String> {
+    if !is_numeric_app_id(app_id) {
+        log::warn!("bridgeVerdict: {writer} rejected a non-numeric appId");
+        return Ok(false);
+    }
+    let current = match store.bridge_record(app_id) {
+        Some(Value::Object(record)) => Some(record),
+        _ => None,
+    };
+    let mut record = current.clone().unwrap_or_default();
+    if let Err(reason) = change(&mut record) {
+        log::warn!("bridgeVerdict: {writer} refused for appId {app_id}: {reason}");
+        return Ok(false);
+    }
+    if current.as_ref() == Some(&record) {
+        return Ok(true);
+    }
+    if current.is_none() && record.is_empty() {
+        return Ok(false);
+    }
+    store.replace_bridge_record(app_id, Some(Value::Object(record)))
+}
+
+/// `writeBridgeScanVerdict`: persists the result of a completed import scan. `scan` REPLACES the `scan`
+/// member and every other member of the record is kept (the TypeScript's `{ ...existing.bridge, scan }`).
+///
+/// The merged record must parse through [`parse_bridge_verdict`]: a scan the reader would refuse is refused
+/// here (`Ok(false)`, reason word `merged-record-fails-the-shape`), never written, because a stored record
+/// the reader refuses reads as never scanned and the install's verdict would be lost silently. A record
+/// that does not change makes no write. The Rust never creates a `steam_metadata` entry (the TypeScript
+/// fabricated a minimal one): an app with none answers `Ok(false)`.
+pub fn write_scan_verdict(
+    store: &dyn BridgeStore,
+    app_id: &str,
+    scan: &Value,
+) -> Result<bool, String> {
+    write_bridge_record(store, "writeBridgeScanVerdict", app_id, |record| {
+        record.insert("scan".to_string(), scan.clone());
+        parse_bridge_verdict(&Value::Object(record.clone()))
+            .map(|_| ())
+            .ok_or("merged-record-fails-the-shape")
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -459,16 +523,23 @@ mod tests {
     }
 
     /// An in-memory entry per app whose `bridge` member is the only thing a write replaces.
-    struct Entries(std::sync::Mutex<std::collections::BTreeMap<String, Value>>);
+    struct Entries {
+        all: std::sync::Mutex<std::collections::BTreeMap<String, Value>>,
+        writes: std::sync::atomic::AtomicUsize,
+    }
 
     impl Entries {
         fn with(app: &str, entry: Value) -> Entries {
-            Entries(std::sync::Mutex::new(
-                [(app.to_string(), entry)].into_iter().collect(),
-            ))
+            Entries {
+                all: std::sync::Mutex::new([(app.to_string(), entry)].into_iter().collect()),
+                writes: std::sync::atomic::AtomicUsize::new(0),
+            }
         }
         fn entry(&self, app: &str) -> Option<Value> {
-            self.0.lock().unwrap().get(app).cloned()
+            self.all.lock().unwrap().get(app).cloned()
+        }
+        fn writes(&self) -> usize {
+            self.writes.load(std::sync::atomic::Ordering::SeqCst)
         }
     }
 
@@ -481,7 +552,7 @@ mod tests {
             app_id: &str,
             record: Option<Value>,
         ) -> Result<bool, String> {
-            let mut all = self.0.lock().unwrap();
+            let mut all = self.all.lock().unwrap();
             let Some(Value::Object(entry)) = all.get_mut(app_id) else {
                 return Ok(false);
             };
@@ -489,6 +560,8 @@ mod tests {
                 Some(record) => entry.insert("bridge".to_string(), record),
                 None => entry.remove("bridge"),
             };
+            self.writes
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             Ok(true)
         }
     }
@@ -557,5 +630,57 @@ mod tests {
         long.installdir = "x".repeat(513);
         assert_eq!(set_launch_target(&store, "70", &long), Ok(false));
         assert_eq!(store.entry("70"), Some(json!({})));
+    }
+
+    fn clean_scan() -> Value {
+        json!({
+            "status": "clean", "arch": "x86", "missingSymbols": [], "interfaceVersions": {},
+            "stubbedInterfaces": [], "shimExportSetVersion": "3", "scannedAt": "2026-11-29T12:00:00.000Z"
+        })
+    }
+
+    #[test]
+    fn write_scan_verdict_replaces_the_scan_and_keeps_every_other_key() {
+        let store = Entries::with(
+            "70",
+            json!({ "mac_arch": "64", "bridge": { "steamApi": "x86", "userRoute": "bottle" } }),
+        );
+        assert_eq!(write_scan_verdict(&store, "70", &clean_scan()), Ok(true));
+        assert_eq!(
+            store.entry("70"),
+            Some(json!({
+                "mac_arch": "64",
+                "bridge": { "steamApi": "x86", "userRoute": "bottle", "scan": clean_scan() }
+            }))
+        );
+        assert_eq!(store.writes(), 1);
+        // The same scan again changes nothing: no write.
+        assert_eq!(write_scan_verdict(&store, "70", &clean_scan()), Ok(true));
+        assert_eq!(store.writes(), 1);
+    }
+
+    #[test]
+    fn write_scan_verdict_refuses_a_non_numeric_id_and_answers_false_for_no_entry() {
+        let store = Entries::with("70", json!({}));
+        assert_eq!(write_scan_verdict(&store, "7x", &clean_scan()), Ok(false));
+        assert_eq!(write_scan_verdict(&store, "", &clean_scan()), Ok(false));
+        assert_eq!(write_scan_verdict(&store, "71", &clean_scan()), Ok(false));
+        assert_eq!(store.entry("71"), None);
+        assert_eq!(store.entry("70"), Some(json!({})));
+        assert_eq!(store.writes(), 0);
+    }
+
+    #[test]
+    fn write_scan_verdict_refuses_a_scan_the_reader_would_refuse() {
+        let store = Entries::with("70", json!({ "bridge": { "steamApi": "x86" } }));
+        let mut bad = clean_scan();
+        bad["status"] = json!("maybe");
+        assert_eq!(write_scan_verdict(&store, "70", &bad), Ok(false));
+        assert_eq!(write_scan_verdict(&store, "70", &json!("scan")), Ok(false));
+        assert_eq!(
+            store.entry("70"),
+            Some(json!({ "bridge": { "steamApi": "x86" } }))
+        );
+        assert_eq!(store.writes(), 0);
     }
 }

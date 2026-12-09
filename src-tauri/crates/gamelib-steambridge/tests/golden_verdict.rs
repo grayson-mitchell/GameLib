@@ -43,7 +43,8 @@ use std::sync::Mutex;
 use common::{load_family, report, Case, Step};
 use gamelib_steambridge::ports::BridgeStore;
 use gamelib_steambridge::verdict::{
-    read_bridge_mode_verdict, read_bridge_verdict, set_launch_target, LaunchTarget,
+    read_bridge_mode_verdict, read_bridge_verdict, set_launch_target, write_scan_verdict,
+    LaunchTarget,
 };
 use serde_json::{json, Map, Value};
 
@@ -51,8 +52,7 @@ use serde_json::{json, Map, Value};
 const VERDICT_FLOOR: usize = 27;
 
 /// The writers with no Rust twin yet (see the module doc), and the steps the family records for them.
-const DEFERRED_OPS: [&str; 9] = [
-    "writeBridgeScanVerdict",
+const DEFERRED_OPS: [&str; 8] = [
     "clearBridgeScanVerdict",
     "writeBridgeDrmVerdict",
     "writeBridgeModeVerdict",
@@ -62,7 +62,7 @@ const DEFERRED_OPS: [&str; 9] = [
     "setBridgeSteamApiPrescreen",
     "setBridgeUserRoute",
 ];
-const DEFERRED_STEPS: usize = 24;
+const DEFERRED_STEPS: usize = 20;
 
 /// The cases replayed as a documented delta from the recording (`verdict/deltas.json`).
 const DELTAS: [&str; 2] = [
@@ -267,6 +267,9 @@ fn replay(case: &Case) -> Outcome {
         let input = step.input();
         store.writes.store(0, Ordering::SeqCst);
         if DEFERRED_OPS.contains(&step.op()) {
+            // No Rust twin yet: the entry the recording holds after the step is the state the next step
+            // starts from.
+            store.set_entry(&app, recorded_entry(step));
             out.deferred += 1;
             continue;
         }
@@ -304,6 +307,20 @@ fn replay(case: &Case) -> Outcome {
                 }
                 let (want_entry, want_writes) = launch_target_expectation(case, i, step);
                 check_store(&mut out, &at, &store, &app, want_entry, want_writes);
+            }
+            "writeBridgeScanVerdict" => {
+                let id = input["appId"].as_str().unwrap_or_default();
+                if let Err(e) = write_scan_verdict(&store, id, &input["scan"]) {
+                    out.problems.push(format!("{at}: the write failed: {e}"));
+                }
+                check_store(
+                    &mut out,
+                    &at,
+                    &store,
+                    &app,
+                    recorded_entry(step),
+                    recorded_writes(step),
+                );
             }
             "tsWholeEntryWrite" => {
                 assert_eq!(input["writer"], "setBridgeLaunchTarget", "{at}");
@@ -493,6 +510,10 @@ fn every_verdict_case_replays_through_the_rust_verdict() {
         deferred += out.deferred;
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+    common::print_line(&format!(
+        "verdict: {replayed} steps replayed, {deferred} deferred across {} writers",
+        DEFERRED_OPS.len()
+    ));
     assert_eq!(
         deferred, DEFERRED_STEPS,
         "the deferred writer steps changed: a writer that landed must come off DEFERRED_OPS"
