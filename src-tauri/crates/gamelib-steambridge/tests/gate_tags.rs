@@ -37,6 +37,20 @@ const FAMILIES: [&str; 13] = [
     "walk",
 ];
 
+/// RED stub (95.3-12): the floor is filled in by the next commit.
+const TAG_FLOOR: [(&str, usize); 5] = [
+    ("verify-clean-repaired", 2),
+    ("verified-reinstall", 4),
+    ("stop-mid-install", 1),
+    ("ceg-dead-end", 1),
+    ("fresh-install", 1),
+];
+
+/// RED stub (95.3-12).
+fn tag_floor_problems(_census: &BTreeMap<String, usize>) -> Vec<String> {
+    Vec::new()
+}
+
 fn golden_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(GOLDEN_ROOT)
 }
@@ -151,6 +165,22 @@ fn every_family_directory_is_named_has_a_manifest_and_carries_known_tags() {
 }
 
 #[test]
+fn the_real_tag_census_meets_every_floor() {
+    let root = golden_root();
+    let families = family_dirs(&root).unwrap_or_else(|e| panic!("{e}"));
+    let vocabulary = vocabulary();
+    for (tag, _) in TAG_FLOOR {
+        assert!(
+            vocabulary.iter().any(|t| t == tag),
+            "the floor names `{tag}`, which is not in the vocabulary {vocabulary:?}"
+        );
+    }
+    let census = count_tags(&root, &families, &vocabulary).unwrap_or_else(|e| panic!("{e}"));
+    let problems = tag_floor_problems(&census);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
 fn the_vocabulary_is_the_typescript_oracles_gate_tags() {
     let tags = vocabulary();
     assert!(tags.iter().any(|t| t == "none"), "{tags:?}");
@@ -254,4 +284,50 @@ fn an_empty_root_has_no_families_and_a_family_list_that_names_some_fails() {
     let families = family_dirs(root.path()).expect("no families");
     assert!(families.is_empty());
     assert!(check_families(&families, &FAMILIES).is_err());
+}
+
+/// A census as `count_tags` would build it, with `counts` overriding the given tags and every other floored tag
+/// at its floor.
+fn census_at_floor_with(counts: &[(&str, Option<usize>)]) -> BTreeMap<String, usize> {
+    let mut census: BTreeMap<String, usize> = TAG_FLOOR
+        .iter()
+        .map(|(tag, min)| (tag.to_string(), *min))
+        .collect();
+    census.insert("none".to_string(), 390);
+    for (tag, count) in counts {
+        match count {
+            Some(n) => census.insert(tag.to_string(), *n),
+            None => census.remove(*tag),
+        };
+    }
+    census
+}
+
+#[test]
+fn a_census_at_the_floor_has_no_problem() {
+    assert_eq!(
+        tag_floor_problems(&census_at_floor_with(&[])),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_census_missing_a_required_tag_fails_naming_it() {
+    let problems = tag_floor_problems(&census_at_floor_with(&[("ceg-dead-end", None)]));
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].contains("`ceg-dead-end`"), "{problems:?}");
+    let zero = tag_floor_problems(&census_at_floor_with(&[("ceg-dead-end", Some(0))]));
+    assert_eq!(zero.len(), 1, "{zero:?}");
+    assert!(zero[0].contains("`ceg-dead-end`"), "{zero:?}");
+}
+
+#[test]
+fn a_census_with_one_verify_clean_repaired_case_fails_naming_the_tag_and_the_count() {
+    let problems = tag_floor_problems(&census_at_floor_with(&[("verify-clean-repaired", Some(1))]));
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(
+        problems[0].contains("`verify-clean-repaired`") && problems[0].contains("1 case"),
+        "{problems:?}"
+    );
+    assert!(problems[0].contains("floor is 2"), "{problems:?}");
 }
