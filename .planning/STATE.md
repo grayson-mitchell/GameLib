@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.2"
 current_phase_name: Bridge install runs in Rust
 status: executing
-stopped_at: Completed 95.1-21-PLAN.md
-last_updated: "2026-12-09T01:19:30.602Z"
+stopped_at: Completed 95.2-01-PLAN.md
+last_updated: "2026-12-09T02:49:47.915Z"
 last_activity: 2026-12-09
-last_activity_desc: Phase 95.2 planned (16 plans, 8 waves)
-state_head: 4d02e97431ec92e93de2605ca7228c6aec51e3ef
+last_activity_desc: Phase 95.2 execution started
+state_head: 01f19ffcfec7ab68d595b287c764a82066f64a35
 progress:
   total_phases: 33
   completed_phases: 24
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 95.1 — Shared-redistributable runner and per-game bridge bottle removal in Rust
+**Current focus:** Phase 95.2 — Bridge install runs in Rust
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 95.2 (Bridge install runs in Rust) — READY TO EXECUTE
-Plan: 0 of 16
+Phase: 95.2 (Bridge install runs in Rust) — EXECUTING
+Plan: 2 of 16
 Status: Ready to execute
-Last activity: 2026-12-09 — Phase 95.2 planned (16 plans, 8 waves)
+Last activity: 2026-12-09 — Phase 95.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -777,6 +777,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.1 P19 | 20min | 2 tasks | 14 files |
 | Phase 95.1 P20 | 25min | 2 tasks | 12 files |
 | Phase 95.1 P21 | 20min | 2 tasks | 10 files |
+| Phase 95.2 P01 | 7 min | 2 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -1867,6 +1868,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.1]: 95.1-18: the TS shared-redist runner, recorders, rig, shim and narrower are deleted; the RUST_STEAMINSTALL_SHARED_REDIST channel stays for 95.1-20
 - [Phase 95.1]: 95.1-20: steaminstall_shared_redist retired from every layer and pinned in RETIRED_CHANNELS; download_shared_redist_with stays for the in-process bridge runner
 - [Phase 95.1]: 95.1-21: only the store_version_gate and store_backup_file wire channels retired; the gamelib_store gate and backup functions stay for the in-process Rust ledger
+- [Phase 95.2]: [95.2-01] The install_flow toast body is recorded as the rendered English text (real i18next over the en catalog), and the notifies step member is optional so no earlier golden changed
 
 ### Pending Todos
 
@@ -2319,8 +2321,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T23:35:30.410Z
-Stopped at: Completed 95.1-21-PLAN.md
+Last session: 2026-12-09T02:49:31.603Z
+Stopped at: Completed 95.2-01-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
