@@ -25,3 +25,12 @@ Not part of the port. Once the 91.1 shell fills the settings seam, answer a decl
 
 2026-12-09, operator (91.2 D-54): folded into 91.2, in the same EOS plan as the enabled-probe fix and the D-52 EOS
 latest-version fix, landing before the live gate. The live Linux check stays with Phase 99.
+
+## Resolution
+
+2026-12-10, 91.2 plan 04, commits `cc6d57394` (declined prefix, delta `legendary-eos-declined-prefix-is-reported`) and
+`2ff6cf770` (missing `wineVersion`, delta `legendary-eos-missing-wine-version-uses-the-default`). The panel's `enable`,
+`disable` and `is_enabled` now log one fixed warning (no path) and raise one WARNING dialog through the UI seam
+(`box.warning.eosPrefixNotReady`, English default); a launch asks quietly, since a first launch has no prefix yet. A game with no
+`wineVersion` uses the default Wine from the settings seam (`default_wine_is_proton`, which the shell answers from the global
+`wineVersion`) instead of answering `:failed`. The live Windows and Linux checks stay with Phase 99.

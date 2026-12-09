@@ -27,3 +27,11 @@ before the live gate (gate item 4 uses the EOS panel). It has been seen live: `9
 eos_is_enabled answered true with no overlay enabled". So the fix comes first, ahead of the capture the Solution
 orders: read the `Overlay enabled: (Yes|No)` line itself, buffered across chunks. Capturing the real Windows and
 Linux `eos-overlay info` output stays with Phase 99.
+
+## Resolution
+
+2026-12-10, 91.2 plan 04, commit `67e3e5c96` (delta `legendary-eos-enabled-probe-reads-its-line`). The probe keeps each
+pipe's text to its line break and reads the whole `Overlay enabled: (Yes|No)` line, so a chunk holding that line and an unrelated
+`Yes` no longer answers true (the Pitfall 13 one-chunk golden now answers false) and a line cut across two chunks is read. It
+holds no state between runs; `eos_stub` asks twice and compares. Capturing the real Windows and Linux `eos-overlay info`
+output stays with Phase 99.

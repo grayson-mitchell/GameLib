@@ -18,3 +18,13 @@ The second half of the 91-10 eos golden's D-20 candidate 8, split off from `lege
 ## Solution
 
 Answer a distinct state for the missing file (a `null` version, or a small `{ status: 'not-signed-in' }` shape) and teach `EosOverlay.tsx` to show the sign-in hint for it. It changes the channel's return type in `native.ts` and `nativeChannels.json`, so it is a renderer-contract change, not a port fix. Update the golden case `eos--getLatestVersion--macos-installed-file-still-missing-logs-an-error` and its replay delta with it.
+
+## Resolution
+
+2026-12-10, 91.2 plan 04, commit `565711480` (delta `legendary-eos-latest-version-missing-file-is-not-signed-in`). An installed
+overlay whose `overlay_version.json` is still missing after the one refresh now answers the error text
+`legendary_eos_latest_version:not-signed-in` (a new `EosError::NotSignedIn`), and still logs the existing "not found after
+manual update" line. The renderer contract did not change (D-14): `getLatestEosOverlayVersion` keeps its type in `native.ts`
+and `nativeChannels.json`, and `EosOverlay.tsx` already reaches the call through `callOrDeclare`, whose rejection branch sets
+the panel's unavailable state. A dedicated "sign in again" hint in the panel is a renderer follow-up, not done here. The live
+Windows and Linux checks stay with Phase 99.
