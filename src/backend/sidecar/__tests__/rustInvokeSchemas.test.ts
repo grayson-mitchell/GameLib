@@ -52,12 +52,9 @@ import {
   RUST_STEAMLIB_UNINSTALL_OBSERVE,
   RUST_STEAMLIB_UPDATE_INVALIDATE,
   RUST_STEAMINSTALL_CHANNELS,
-  RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMINSTALL_CANCEL,
   RUST_STEAMINSTALL_DELETE_CANCELLED,
   RUST_STEAMINSTALL_DETECT_UPDATES,
-  RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
-  RUST_STEAMINSTALL_ESTIMATE_UPDATE,
   RUST_STEAMINSTALL_HANDOFF,
   RUST_STEAMINSTALL_HELPER_REQUEST,
   RUST_STEAMINSTALL_INSTALL,
@@ -65,7 +62,6 @@ import {
   RUST_STEAMINSTALL_PRESCREEN,
   RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
   RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,
-  RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS,
   RUST_STEAMINSTALL_RESUME,
   RUST_STEAMINSTALL_SELECT_FILES,
   RUST_STEAMINSTALL_UNINSTALL_NATIVE,
@@ -73,7 +69,6 @@ import {
   RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
   RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
   RUST_STEAMINSTALL_VALIDATE,
-  RUST_STEAMINSTALL_VERIFY,
   RUST_STEAMLAUNCH_CHANNELS,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
@@ -194,7 +189,8 @@ describe('rustInvokeArgs', () => {
     // 95.2-16 (2026-12-09): 258 -> 257, steamlib_bridge_installed retired with its uncalled shim; the crate op stays, the bridge install op's `OwnerInstallLibrary` calls the owner's `bridge_installed` in process.
     // 95.3-07 (2026-12-09): 257 -> 258, steambridge_uninstall.
     // 95.3-10 (2026-12-10): 258 -> 260, steambridge_update and steambridge_verify.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(260)
+    // 95.3-20 (2026-12-10): 260 -> 255, the five steaminstall update and verify channels retired (bridge_update_context, estimate_update, download_depots, verify, read_acf_installed_depots); the bridge crate calls their library functions in process.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(255)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -918,9 +914,9 @@ describe('rustInvokeArgs', () => {
       ).toBe(false)
     })
 
-    // 95.1-20: 23 -> 22, steaminstall_shared_redist retired.
-    it('has twenty-two channels', () => {
-      expect(RUST_STEAMINSTALL_CHANNELS).toHaveLength(22)
+    // 95.1-20: 23 -> 22, steaminstall_shared_redist retired. 95.3-20: 22 -> 17, the five update and verify channels retired.
+    it('has seventeen channels', () => {
+      expect(RUST_STEAMINSTALL_CHANNELS).toHaveLength(17)
     })
 
     const opts = {
@@ -935,11 +931,6 @@ describe('rustInvokeArgs', () => {
       unknown[],
       unknown[][]
     ][] = [
-      [
-        RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
-        [app],
-        [[], [{}], [{ ...app, x: 1 }]]
-      ],
       [RUST_STEAMINSTALL_CANCEL, [app], [[{ appId: 70 }], [{ ...app, x: 1 }]]],
       [
         RUST_STEAMINSTALL_DELETE_CANCELLED,
@@ -960,31 +951,6 @@ describe('rustInvokeArgs', () => {
         RUST_STEAMINSTALL_DETECT_UPDATES,
         [{ appIds: ['70'], force: true, timeoutMs: 3000 }],
         [[{ timeoutMs: -1 }], [{ force: 'yes' }], [{ x: 1 }]]
-      ],
-      [
-        RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
-        [
-          {
-            ...app,
-            opts: {
-              ...opts,
-              sessionReason: 'original-restore',
-              oldGidByDepot: [['1', '2']],
-              chosenOptInDlc: ['71']
-            }
-          }
-        ],
-        [
-          [{ ...app, opts: { ...opts, os: 'amiga' } }],
-          [{ ...app, opts: { ...opts, sessionReason: 'boot-probe' } }],
-          [{ ...app, opts: { ...opts, x: 1 } }],
-          [{ ...app }]
-        ]
-      ],
-      [
-        RUST_STEAMINSTALL_ESTIMATE_UPDATE,
-        [{ ...app, timeoutMs: 1000, chosenOptInDlc: null }],
-        [[{ ...app, x: 1 }]]
       ],
       [
         RUST_STEAMINSTALL_HANDOFF,
@@ -1019,11 +985,6 @@ describe('rustInvokeArgs', () => {
         RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,
         [{ steamappsDir: '/s/steamapps', ...app }],
         [[{ ...app }], [{ steamappsDir: '/s', ...app, x: 1 }]]
-      ],
-      [
-        RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS,
-        [{ steamappsDir: '/s/steamapps', ...app }],
-        [[{ steamappsDir: 1, ...app }]]
       ],
       [RUST_STEAMINSTALL_RESUME, [app], [[{}]]],
       [
@@ -1068,26 +1029,7 @@ describe('rustInvokeArgs', () => {
         [{ ...app, inFlight: false, queuedUpdate: true, queueRunning: false }],
         [[{ ...app, inFlight: false }]]
       ],
-      [RUST_STEAMINSTALL_VALIDATE, [app], [[{ ...app, wait: true }]]],
-      [
-        RUST_STEAMINSTALL_VERIFY,
-        [
-          {
-            ...app,
-            opts,
-            installed: {
-              buildid: '12',
-              depots: [
-                { depotId: '71', manifest: '9', size: '1', dlcAppId: null }
-              ]
-            }
-          }
-        ],
-        [
-          [{ ...app, opts, installed: { depots: [{ depotId: '71' }] } }],
-          [{ ...app, opts, installed: { x: 1 } }]
-        ]
-      ]
+      [RUST_STEAMINSTALL_VALIDATE, [app], [[{ ...app, wait: true }]]]
     ]
 
     it.each(CASES.map(([channel, ok, bad]) => [channel, ok, bad] as const))(

@@ -192,7 +192,9 @@ const humbleSignInChangedFrame = z.strictObject({
 // install; without it every install longer than the no-progress window is aborted. Labels and counts only: the event
 // names the game's numeric app id and the payload is the mapper's bounded `GameStatus` progress shape, with the event
 // and the payload naming the same game. Keep in lockstep with `progress.rs` (`ProgressMapper::on_progress`) and
-// `steaminstall_dispatch.rs` (`PROGRESS_FRAME`, `progress_frame_payload`).
+// `steaminstall_dispatch.rs` (`PROGRESS_FRAME`, `progress_frame_payload`, `sidecar_progress_frame`: the shell's filter
+// frames only a `progressUpdate-*` advance whose status is `installing` or `repairing`, the two words this schema admits, so
+// a new status word must be added there too or its frames are dropped silently).
 const steamInstallProgressSpeed = z.number().finite().nonnegative().max(1e9)
 const steamInstallProgressPayload = z.strictObject({
   appName: steamLibraryAppId,

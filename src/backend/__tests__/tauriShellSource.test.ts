@@ -566,7 +566,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 95.2-16 (2026-12-09): 258 -> 257, steamlib_bridge_installed retired with its uncalled shim; the crate op stays for the bridge install op's in-process `OwnerInstallLibrary`.
     // 95.3-07 (2026-12-09): 257 -> 258, steambridge_uninstall.
     // 95.3-10 (2026-12-10): 258 -> 260, steambridge_update and steambridge_verify.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(260)
+    // 95.3-20 (2026-12-10): 260 -> 255, the five steaminstall update and verify channels retired (bridge_update_context, estimate_update, download_depots, verify, read_acf_installed_depots); the bridge crate calls their library functions in process.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(255)
     expect(router).not.toContain('_ =>')
   })
 
@@ -926,12 +927,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steamsvc_refresh',
       // Phase 90.1 plan 19: the Steam install ops. PROVEN: `steaminstall_dispatch::tests` drives each arm's two decodes, the
       // not-ready answer and a scripted crate answer over fake ports; `gamelib-steaminstall`'s goldens replay the crate.
-      'steaminstall_bridge_update_context',
       'steaminstall_cancel',
       'steaminstall_delete_cancelled',
       'steaminstall_detect_updates',
-      'steaminstall_download_depots',
-      'steaminstall_estimate_update',
       'steaminstall_handoff',
       'steaminstall_helper_request',
       'steaminstall_install',
@@ -939,7 +937,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steaminstall_prescreen',
       'steaminstall_queue_head_installed',
       'steaminstall_read_acf_installdir',
-      'steaminstall_read_acf_installed_depots',
       'steaminstall_resume',
       'steaminstall_select_files',
       'steaminstall_uninstall_native',
@@ -947,7 +944,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steaminstall_update_prompt_answer',
       'steaminstall_update_prompt_plan',
       'steaminstall_validate',
-      'steaminstall_verify',
       // Phase 90.2 plan 20: the Steam launch, adoption and route ops. PROVEN: `steamlaunch_dispatch::tests` drives the arm's
       // two decodes, the not-ready answer and Play and route answers over scripted hosts wired as the boot wires them;
       // `gamelib-steamlaunch`'s `ops` tests decode every op strictly and its goldens replay the crate.

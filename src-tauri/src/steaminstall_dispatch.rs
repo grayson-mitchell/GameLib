@@ -763,24 +763,6 @@ pub(crate) fn rpc_steaminstall_read_acf_installdir(args: &[Value]) -> Result<Val
     run_op("steaminstall_read_acf_installdir", args)
 }
 
-/// `steaminstall_read_acf_installed_depots`: an app's ACF buildid and installed depots.
-pub(crate) fn rpc_steaminstall_read_acf_installed_depots(args: &[Value]) -> Result<Value, String> {
-    SteaminstallReadAcfInstalledDepotsArgs::from_args(args)?;
-    run_op("steaminstall_read_acf_installed_depots", args)
-}
-
-/// `steaminstall_download_depots`: the bridge install or update of one app's depots.
-pub(crate) fn rpc_steaminstall_download_depots(args: &[Value]) -> Result<Value, String> {
-    SteaminstallDownloadDepotsArgs::from_args(args)?;
-    run_op("steaminstall_download_depots", args)
-}
-
-/// `steaminstall_verify`: bridge Verify of one installed app.
-pub(crate) fn rpc_steaminstall_verify(args: &[Value]) -> Result<Value, String> {
-    SteaminstallVerifyArgs::from_args(args)?;
-    run_op("steaminstall_verify", args)
-}
-
 /// `steaminstall_select_files`: downloads selected depot files (the original-DLL restore).
 pub(crate) fn rpc_steaminstall_select_files(args: &[Value]) -> Result<Value, String> {
     SteaminstallSelectFilesArgs::from_args(args)?;
@@ -791,18 +773,6 @@ pub(crate) fn rpc_steaminstall_select_files(args: &[Value]) -> Result<Value, Str
 pub(crate) fn rpc_steaminstall_prescreen(args: &[Value]) -> Result<Value, String> {
     SteaminstallPrescreenArgs::from_args(args)?;
     run_op("steaminstall_prescreen", args)
-}
-
-/// `steaminstall_estimate_update`: a bridge update's download estimate.
-pub(crate) fn rpc_steaminstall_estimate_update(args: &[Value]) -> Result<Value, String> {
-    SteaminstallEstimateUpdateArgs::from_args(args)?;
-    run_op("steaminstall_estimate_update", args)
-}
-
-/// `steaminstall_bridge_update_context`: where a bridge install lives and what it has installed.
-pub(crate) fn rpc_steaminstall_bridge_update_context(args: &[Value]) -> Result<Value, String> {
-    SteaminstallBridgeUpdateContextArgs::from_args(args)?;
-    run_op("steaminstall_bridge_update_context", args)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1721,11 +1691,6 @@ pub(crate) mod tests {
         let app = || vec![json!({ "appId": "70" })];
         let acf = || vec![json!({ "steamappsDir": "/s/steamapps", "appId": "70" })];
         vec![
-            (
-                "steaminstall_bridge_update_context",
-                rpc_steaminstall_bridge_update_context,
-                app(),
-            ),
             ("steaminstall_cancel", rpc_steaminstall_cancel, app()),
             (
                 "steaminstall_delete_cancelled",
@@ -1736,16 +1701,6 @@ pub(crate) mod tests {
                 "steaminstall_detect_updates",
                 rpc_steaminstall_detect_updates,
                 vec![json!({})],
-            ),
-            (
-                "steaminstall_download_depots",
-                rpc_steaminstall_download_depots,
-                vec![json!({ "appId": "70", "opts": depot_opts() })],
-            ),
-            (
-                "steaminstall_estimate_update",
-                rpc_steaminstall_estimate_update,
-                app(),
             ),
             ("steaminstall_handoff", rpc_steaminstall_handoff, app()),
             (
@@ -1776,11 +1731,6 @@ pub(crate) mod tests {
             (
                 "steaminstall_read_acf_installdir",
                 rpc_steaminstall_read_acf_installdir,
-                acf(),
-            ),
-            (
-                "steaminstall_read_acf_installed_depots",
-                rpc_steaminstall_read_acf_installed_depots,
                 acf(),
             ),
             ("steaminstall_resume", rpc_steaminstall_resume, app()),
@@ -1815,11 +1765,6 @@ pub(crate) mod tests {
                 })],
             ),
             ("steaminstall_validate", rpc_steaminstall_validate, app()),
-            (
-                "steaminstall_verify",
-                rpc_steaminstall_verify,
-                vec![json!({ "appId": "70", "opts": depot_opts(), "installed": { "depots": [] } })],
-            ),
         ]
     }
 
@@ -1832,8 +1777,10 @@ pub(crate) mod tests {
             .collect();
         generated.sort_unstable();
         assert_eq!(generated, gamelib_steaminstall::ops::OPS);
-        // 95.1-20: 23 -> 22, steaminstall_shared_redist retired.
-        assert_eq!(gamelib_steaminstall::ops::OPS.len(), 22);
+        // 95.1-20: 23 -> 22, steaminstall_shared_redist retired. 95.3-20: 22 -> 17, the five update and verify
+        // channels (bridge_update_context, estimate_update, download_depots, verify, read_acf_installed_depots)
+        // retired; the bridge crate calls their library functions in process.
+        assert_eq!(gamelib_steaminstall::ops::OPS.len(), 17);
         // The TS constants, read from the source (`sanitize_installdir` is not a channel: the TS keeps a pure twin).
         let ts = include_str!("../../src/common/types/sidecarTransport.ts");
         let mut declared: Vec<&str> = ts
@@ -1879,10 +1826,6 @@ pub(crate) mod tests {
                 })]),
                 Ok(json!({ "kind": "launch" }))
             );
-            assert_eq!(
-                rpc_steaminstall_bridge_update_context(&[json!({ "appId": "70" })]),
-                Ok(json!({ "error": "No bridge install found" }))
-            );
             // An absolute directory on this host: a `/`-rooted path is not absolute on Windows.
             let steamapps = if cfg!(windows) {
                 "C:/nonexistent-home/steamapps"
@@ -1923,8 +1866,8 @@ pub(crate) mod tests {
             let mut opts = depot_opts();
             opts["extra"] = json!(1);
             assert_eq!(
-                rpc_steaminstall_download_depots(&[json!({ "appId": "70", "opts": opts })]),
-                bad("steaminstall_download_depots")
+                rpc_steaminstall_prescreen(&[json!({ "appId": "70", "opts": opts })]),
+                bad("steaminstall_prescreen")
             );
             assert_eq!(
                 rpc_steaminstall_uninstall_native(&[json!({
@@ -1933,14 +1876,6 @@ pub(crate) mod tests {
                     "roots": { "steamRoot": "/s", "extra": "/x" },
                 })]),
                 bad("steaminstall_uninstall_native")
-            );
-            assert_eq!(
-                rpc_steaminstall_verify(&[json!({
-                    "appId": "70",
-                    "opts": depot_opts(),
-                    "installed": { "depots": [{ "depotId": "1", "manifest": "2", "key": "x" }] },
-                })]),
-                bad("steaminstall_verify")
             );
             assert_eq!(
                 rpc_steaminstall_library_targets(&[json!({})]),
@@ -2009,27 +1944,6 @@ pub(crate) mod tests {
                 SteaminstallReadAcfInstalldirArgs::from_args(&[json!({
                     "steamappsDir": secret,
                     "appId": "70",
-                })])
-            ),
-            format!(
-                "{:?}",
-                SteaminstallReadAcfInstalledDepotsArgs::from_args(&[json!({
-                    "steamappsDir": secret,
-                    "appId": "70",
-                })])
-            ),
-            format!(
-                "{:?}",
-                SteaminstallDownloadDepotsArgs::from_args(&[
-                    json!({ "appId": "70", "opts": opts })
-                ])
-            ),
-            format!(
-                "{:?}",
-                SteaminstallVerifyArgs::from_args(&[json!({
-                    "appId": "70",
-                    "opts": opts,
-                    "installed": { "depots": [] },
                 })])
             ),
             format!(

@@ -183,17 +183,8 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteaminstallReadAcfInstalldir => {
             rpc_steaminstall_read_acf_installdir(args)
         }
-        RustInvokeChannel::SteaminstallReadAcfInstalledDepots => {
-            rpc_steaminstall_read_acf_installed_depots(args)
-        }
-        RustInvokeChannel::SteaminstallDownloadDepots => rpc_steaminstall_download_depots(args),
-        RustInvokeChannel::SteaminstallVerify => rpc_steaminstall_verify(args),
         RustInvokeChannel::SteaminstallSelectFiles => rpc_steaminstall_select_files(args),
         RustInvokeChannel::SteaminstallPrescreen => rpc_steaminstall_prescreen(args),
-        RustInvokeChannel::SteaminstallEstimateUpdate => rpc_steaminstall_estimate_update(args),
-        RustInvokeChannel::SteaminstallBridgeUpdateContext => {
-            rpc_steaminstall_bridge_update_context(args)
-        }
         RustInvokeChannel::SteamlaunchPlay => rpc_steamlaunch_play(args),
         RustInvokeChannel::SteamlaunchLaunchWithoutSteamOnce => {
             rpc_steamlaunch_launch_without_steam_once(args)

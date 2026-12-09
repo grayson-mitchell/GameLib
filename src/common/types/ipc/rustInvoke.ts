@@ -84,7 +84,6 @@ import {
   RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMBRIDGE_UPDATE,
   RUST_STEAMBRIDGE_VERIFY,
-  RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMLAUNCH_INSTALL,
@@ -97,8 +96,6 @@ import {
   RUST_STEAMINSTALL_CANCEL,
   RUST_STEAMINSTALL_DELETE_CANCELLED,
   RUST_STEAMINSTALL_DETECT_UPDATES,
-  RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
-  RUST_STEAMINSTALL_ESTIMATE_UPDATE,
   RUST_STEAMINSTALL_HANDOFF,
   RUST_STEAMINSTALL_HELPER_REQUEST,
   RUST_STEAMINSTALL_INSTALL,
@@ -106,7 +103,6 @@ import {
   RUST_STEAMINSTALL_PRESCREEN,
   RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
   RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,
-  RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS,
   RUST_STEAMINSTALL_RESUME,
   RUST_STEAMINSTALL_SELECT_FILES,
   RUST_STEAMINSTALL_UNINSTALL_NATIVE,
@@ -114,7 +110,6 @@ import {
   RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
   RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
   RUST_STEAMINSTALL_VALIDATE,
-  RUST_STEAMINSTALL_VERIFY,
   RUST_INFO_ANTICHEAT_DOWNLOAD,
   RUST_INFO_ANTICHEAT_INFO,
   RUST_INFO_ANTICHEAT_STATUS,
@@ -1120,39 +1115,6 @@ export const rustInvokeArgs = {
   ]),
   [RUST_STEAMINSTALL_LIBRARY_TARGETS]: empty,
   [RUST_STEAMINSTALL_READ_ACF_INSTALLDIR]: steaminstallAcfArg,
-  [RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS]: steaminstallAcfArg,
-  [RUST_STEAMINSTALL_DOWNLOAD_DEPOTS]: z.tuple([
-    z.object({ appId: steaminstallAppId, opts: steaminstallDepotOpts }).strict()
-  ]),
-  [RUST_STEAMINSTALL_VERIFY]: z.tuple([
-    z
-      .object({
-        appId: steaminstallAppId,
-        opts: steaminstallDepotOpts,
-        installed: z
-          .object({
-            buildid: steaminstallId.nullish(),
-            depots: z
-              .array(
-                z
-                  .object({
-                    depotId: steaminstallId,
-                    manifest: steaminstallId,
-                    size: steaminstallId.nullish(),
-                    dlcAppId: steaminstallId.nullish()
-                  })
-                  .strict()
-              )
-              .refine(
-                (v) => v.length <= STEAMINSTALL_LIST_MAX,
-                'too many depots'
-              )
-              .optional()
-          })
-          .strict()
-      })
-      .strict()
-  ]),
   [RUST_STEAMINSTALL_SELECT_FILES]: z.tuple([
     z
       .object({
@@ -1168,16 +1130,6 @@ export const rustInvokeArgs = {
   [RUST_STEAMINSTALL_PRESCREEN]: z.tuple([
     z.object({ appId: steaminstallAppId, opts: steaminstallDepotOpts }).strict()
   ]),
-  [RUST_STEAMINSTALL_ESTIMATE_UPDATE]: z.tuple([
-    z
-      .object({
-        appId: steaminstallAppId,
-        timeoutMs: z.number().int().min(0).optional(),
-        chosenOptInDlc: steaminstallIds.nullish()
-      })
-      .strict()
-  ]),
-  [RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT]: steaminstallAppArg,
   // ---- Steam launch, adoption and route ops (Phase 90.2, 90.2-20). One strict object each; the crate re-decodes strictly.
   [RUST_STEAMLAUNCH_PLAY]: z.tuple([
     z

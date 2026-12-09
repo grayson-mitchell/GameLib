@@ -298,9 +298,9 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_STEAMINSTALL_UNINSTALL_NATIVE',
     'RUST_STEAMINSTALL_VALIDATE',
     'RUST_STEAMINSTALL_HELPER_REQUEST',
-    'RUST_STEAMINSTALL_DOWNLOAD_DEPOTS',
-    'RUST_STEAMINSTALL_VERIFY',
     'RUST_STEAMINSTALL_SELECT_FILES',
+    // 95.3-20: RUST_STEAMINSTALL_DOWNLOAD_DEPOTS and RUST_STEAMINSTALL_VERIFY are retired; steambridge_update and steambridge_verify run
+    // the depot jobs in process and carry the unbounded ceiling below.
     // 95.1-20: RUST_STEAMINSTALL_SHARED_REDIST is retired; the bridge runner downloads in process.
     // 95.1-07 (A4): steambridge_redist_install downloads the shared depots and then runs several installers of up to 300 s each,
     // so the whole pass outlasts the 10-minute long ceiling. It registers with the cancel table and holds a shutdown registrant.
@@ -362,12 +362,11 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // Phase 90 (P-08): the Steam services' acquire and Refresh share the same finite ceiling.
     const STEAMSVC = ['RUST_STEAMSVC_SESSION_ACQUIRE', 'RUST_STEAMSVC_REFRESH']
     // Phase 90.1 plan 19 (2026-12-04, Headline 11): the bounded Steam install ops that still outlast the generic 60 s cap.
+    // 95.3-20: the update estimate and the bridge update context are retired; the bridge update asks for them in process.
     const STEAMINSTALL = [
       'RUST_STEAMINSTALL_HANDOFF',
       'RUST_STEAMINSTALL_DETECT_UPDATES',
-      'RUST_STEAMINSTALL_PRESCREEN',
-      'RUST_STEAMINSTALL_ESTIMATE_UPDATE',
-      'RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT'
+      'RUST_STEAMINSTALL_PRESCREEN'
     ]
     // Phase 90.2 plan 20 (2026-12-05): the route reads and the direct-launch verdict, each bounded in Rust and outlasting the
     // generic 60 s cap. (The install, uninstall and update routes are unbounded since the code review's CR-01.)

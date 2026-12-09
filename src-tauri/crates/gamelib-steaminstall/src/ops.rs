@@ -24,9 +24,8 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::bridge_ops::{self, BridgeDepotOpts, DownloadDepotsArgs, SelectFilesArgs, VerifyArgs};
+use crate::bridge_ops::{self, BridgeDepotOpts, SelectFilesArgs};
 use crate::cancel_delete::{self, CancelDeleteArgs};
-use crate::estimate::{self, EstimateArgs};
 use crate::helper::{self, MoveAppOpts};
 use crate::install::{self, HandoffArgs, InstallOpArgs, ShutdownWatch};
 use crate::job::random_job_id;
@@ -43,12 +42,9 @@ use crate::validate::{self, ValidateArgs};
 /// Every op, sorted: the `steaminstall_*` rustInvoke channels (`RUST_STEAMINSTALL_*` in
 /// `sidecarTransport.ts`), one for one.
 pub const OPS: &[&str] = &[
-    "steaminstall_bridge_update_context",
     "steaminstall_cancel",
     "steaminstall_delete_cancelled",
     "steaminstall_detect_updates",
-    "steaminstall_download_depots",
-    "steaminstall_estimate_update",
     "steaminstall_handoff",
     "steaminstall_helper_request",
     "steaminstall_install",
@@ -56,7 +52,6 @@ pub const OPS: &[&str] = &[
     "steaminstall_prescreen",
     "steaminstall_queue_head_installed",
     "steaminstall_read_acf_installdir",
-    "steaminstall_read_acf_installed_depots",
     "steaminstall_resume",
     "steaminstall_select_files",
     "steaminstall_uninstall_native",
@@ -64,7 +59,6 @@ pub const OPS: &[&str] = &[
     "steaminstall_update_prompt_answer",
     "steaminstall_update_prompt_plan",
     "steaminstall_validate",
-    "steaminstall_verify",
 ];
 
 /// What an op answers before the shell installed the context.
@@ -474,10 +468,6 @@ fn route(
     args: &[Value],
 ) -> Result<Value, String> {
     match op {
-        "steaminstall_bridge_update_context" => {
-            let a: AppArgs = decode(op, args)?;
-            Ok(estimate::resolve_bridge_update_context(ctx, &a.app_id))
-        }
         "steaminstall_cancel" => {
             let a: AppArgs = decode(op, args)?;
             let run = install::cancel(&a.app_id);
@@ -491,26 +481,6 @@ fn route(
         "steaminstall_detect_updates" => {
             let a: DetectArgs = decode(op, args)?;
             Ok(update::detect_updates(ctx, settings, &a))
-        }
-        "steaminstall_download_depots" => {
-            let map = one_object(op, args)?;
-            check_keys(op, map, &["appId", "opts"])?;
-            check_depot_opts(op, map)?;
-            let a: DownloadDepotsArgs = decode(op, args)?;
-            let tracked = Tracked::start(ctx, "bridge depot download", &a.app_id);
-            let out = bridge_ops::download_depots_with(ctx, &a, tracked.token(), &random_job_id);
-            encode(op, &out)
-        }
-        "steaminstall_estimate_update" => {
-            let a: EstimateArgs = decode_with(op, args, EstimateArgs::decode)?;
-            let tracked = Tracked::start(ctx, "update estimate", &a.app_id);
-            Ok(estimate::estimate_bridge_update_with(
-                ctx,
-                settings,
-                &a,
-                tracked.token(),
-                &random_job_id,
-            ))
         }
         "steaminstall_handoff" => {
             let a: HandoffArgs = decode_with(op, args, HandoffArgs::decode)?;
@@ -579,11 +549,6 @@ fn route(
             let a: AcfArgs = decode(op, args)?;
             acf_installdir_reply(op, &a)
         }
-        "steaminstall_read_acf_installed_depots" => {
-            let a: AcfArgs = decode(op, args)?;
-            let dir = a.steamapps_dir(op)?;
-            encode(op, &location::read_acf_installed_depots(dir, &a.app_id))
-        }
         "steaminstall_resume" => {
             let a: ResumeArgs = decode_with(op, args, ResumeArgs::decode)?;
             Ok(resume::resume_interrupted_install(ctx, settings, &a))
@@ -641,28 +606,6 @@ fn route(
             let a: ValidateArgs = decode(op, args)?;
             let tracked = Tracked::start(ctx, "Steam verify", &a.app_id);
             validate::validate(ctx, &a, tracked.token())
-        }
-        "steaminstall_verify" => {
-            let map = one_object(op, args)?;
-            check_keys(op, map, &["appId", "opts", "installed"])?;
-            check_depot_opts(op, map)?;
-            if let Some(installed) = map.get("installed").and_then(Value::as_object) {
-                check_keys(op, installed, &["buildid", "depots"])?;
-                for depot in installed
-                    .get("depots")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                {
-                    let depot = depot.as_object().ok_or_else(|| bad_args(op))?;
-                    check_keys(op, depot, &["depotId", "manifest", "size", "dlcAppId"])?;
-                }
-            }
-            let a: VerifyArgs = decode(op, args)?;
-            let tracked = Tracked::start(ctx, "bridge verify", &a.app_id);
-            let out =
-                bridge_ops::verify_installed_depots_with(ctx, &a, tracked.token(), &random_job_id);
-            encode(op, &out)
         }
         _ => Err(format!("{op}:unknown-op")),
     }
@@ -730,8 +673,10 @@ mod tests {
     }
 
     #[test]
-    fn ops_hold_the_twenty_two_channels() {
-        assert_eq!(OPS.len(), 22); // 95.1-20: the shared-redist channel retired
+    fn ops_hold_the_seventeen_channels() {
+        // 95.1-20: the shared-redist channel retired (23 -> 22). 95.3-20: the five update and verify channels
+        // retired (22 -> 17); the bridge crate calls their library functions in process.
+        assert_eq!(OPS.len(), 17);
         assert!(OPS.iter().all(|op| op.starts_with("steaminstall_")));
         // `sanitize_installdir` is not a channel: the TS keeps a sync pure twin (90.1-03 S9).
         assert!(!OPS.contains(&"steaminstall_sanitize_installdir"));

@@ -83,7 +83,6 @@ import {
   RUST_INVOKE_CHANNELS,
   RUST_STEAMSVC_REFRESH,
   RUST_STEAMSVC_SESSION_ACQUIRE,
-  RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_STEAMBRIDGE_INSTALL,
@@ -101,8 +100,6 @@ import {
   RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_UNINSTALL,
   RUST_STEAMLAUNCH_UPDATE,
-  RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
-  RUST_STEAMINSTALL_ESTIMATE_UPDATE,
   RUST_STEAMINSTALL_HANDOFF,
   RUST_STEAMINSTALL_HELPER_REQUEST,
   RUST_STEAMINSTALL_INSTALL,
@@ -112,7 +109,6 @@ import {
   RUST_STEAMINSTALL_UNINSTALL_NATIVE,
   RUST_STEAMINSTALL_UPDATE_NATIVE,
   RUST_STEAMINSTALL_VALIDATE,
-  RUST_STEAMINSTALL_VERIFY,
   UNPORTED_CHANNEL_MARKER,
   IPC_INVALID_ARGS,
   formatIpcInvalidArgsError,
@@ -394,8 +390,6 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMINSTALL_UNINSTALL_NATIVE,
   RUST_STEAMINSTALL_VALIDATE,
   RUST_STEAMINSTALL_HELPER_REQUEST,
-  RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
-  RUST_STEAMINSTALL_VERIFY,
   RUST_STEAMINSTALL_SELECT_FILES,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
@@ -426,9 +420,9 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
  * and neither is human-gated, so each gets the same finite ceiling instead of the generic 60 s or no bound at all.
  *
  * Phase 90.1 (90.1-19, Headline 11) adds the bounded Steam install ops that still outlast 60 s: the hand-off (its client
- * gate and InstallApp request), an update-detection pass (one batched PICS read per pass), the prescreen and the update
- * estimate (a plan and a manifest summary each) and the bridge update context. Rust bounds each; the ceiling only ends a
- * lost reply.
+ * gate and InstallApp request), an update-detection pass (one batched PICS read per pass) and the prescreen. Rust bounds
+ * each; the ceiling only ends a lost reply. (The update estimate and the bridge update context were here too; 95.3-20
+ * retired both channels: the bridge update asks for them in process.)
  *
  * Phase 90.2 (90.2-20) adds the Steam route reads (the launch and install reads open an authenticated session and run the
  * CrossOver preflight) and the direct-launch verdict (a PICS read). Rust bounds each step; the ceiling only ends a lost
@@ -460,8 +454,6 @@ const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMINSTALL_HANDOFF,
   RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_STEAMINSTALL_PRESCREEN,
-  RUST_STEAMINSTALL_ESTIMATE_UPDATE,
-  RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,

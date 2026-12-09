@@ -966,31 +966,12 @@ export const RUST_STEAMINSTALL_LIBRARY_TARGETS =
 export const RUST_STEAMINSTALL_READ_ACF_INSTALLDIR =
   'steaminstall_read_acf_installdir' as const
 
-/** Rust-side channel name: `steaminstall_read_acf_installed_depots`. The ACF's buildid and installed depots for an app. Args `{ steamappsDir, appId }`; answers the depots or `null`. */
-export const RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS =
-  'steaminstall_read_acf_installed_depots' as const
-
-/** Rust-side channel name: `steaminstall_download_depots`. The bridge install or update of one app's depots into a bottle. Args `{ appId, opts }`; answers the depot outcome. Unbounded. */
-export const RUST_STEAMINSTALL_DOWNLOAD_DEPOTS =
-  'steaminstall_download_depots' as const
-
-/** Rust-side channel name: `steaminstall_verify`. Bridge Verify of one installed app. Args `{ appId, opts, installed }`; answers the depot outcome. Unbounded. */
-export const RUST_STEAMINSTALL_VERIFY = 'steaminstall_verify' as const
-
 /** Rust-side channel name: `steaminstall_select_files`. Downloads selected depot files (the original-DLL restore). Args `{ appId, opts, selectPaths }`; answers `{ status, files, error? }`. Unbounded. */
 export const RUST_STEAMINSTALL_SELECT_FILES =
   'steaminstall_select_files' as const
 
 /** Rust-side channel name: `steaminstall_prescreen`. The bridge's steam_api prescreen. Args `{ appId, opts }`; answers `none`, `x86`, `x64`, `both` or `unknown`. Long ceiling. */
 export const RUST_STEAMINSTALL_PRESCREEN = 'steaminstall_prescreen' as const
-
-/** Rust-side channel name: `steaminstall_estimate_update`. A bridge update's download estimate. Args `{ appId, timeoutMs?, chosenOptInDlc? }`; answers the estimate or `{ error }`. Long ceiling. */
-export const RUST_STEAMINSTALL_ESTIMATE_UPDATE =
-  'steaminstall_estimate_update' as const
-
-/** Rust-side channel name: `steaminstall_bridge_update_context`. Where a bridge install lives and what it has installed. Args `{ appId }`; answers the context or `{ error }`. Long ceiling. */
-export const RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT =
-  'steaminstall_bridge_update_context' as const
 
 /**
  * Phase 90.2: the Steam launch, Mac Steam adoption and route channels, pass-throughs to the Tauri-free
@@ -2253,13 +2234,8 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMINSTALL_HELPER_REQUEST,
   RUST_STEAMINSTALL_LIBRARY_TARGETS,
   RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,
-  RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS,
-  RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
-  RUST_STEAMINSTALL_VERIFY,
   RUST_STEAMINSTALL_SELECT_FILES,
   RUST_STEAMINSTALL_PRESCREEN,
-  RUST_STEAMINSTALL_ESTIMATE_UPDATE,
-  RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMLAUNCH_PLAY,
   RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
   RUST_STEAMLAUNCH_STOP,
@@ -2485,12 +2461,9 @@ export const RUST_STEAMSVC_CHANNELS = [
  * `gamelib_steaminstall::ops::OPS` (a shell test holds the two equal).
  */
 export const RUST_STEAMINSTALL_CHANNELS = [
-  RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMINSTALL_CANCEL,
   RUST_STEAMINSTALL_DELETE_CANCELLED,
   RUST_STEAMINSTALL_DETECT_UPDATES,
-  RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
-  RUST_STEAMINSTALL_ESTIMATE_UPDATE,
   RUST_STEAMINSTALL_HANDOFF,
   RUST_STEAMINSTALL_HELPER_REQUEST,
   RUST_STEAMINSTALL_INSTALL,
@@ -2498,15 +2471,13 @@ export const RUST_STEAMINSTALL_CHANNELS = [
   RUST_STEAMINSTALL_PRESCREEN,
   RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
   RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,
-  RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS,
   RUST_STEAMINSTALL_RESUME,
   RUST_STEAMINSTALL_SELECT_FILES,
   RUST_STEAMINSTALL_UNINSTALL_NATIVE,
   RUST_STEAMINSTALL_UPDATE_NATIVE,
   RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
   RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
-  RUST_STEAMINSTALL_VALIDATE,
-  RUST_STEAMINSTALL_VERIFY
+  RUST_STEAMINSTALL_VALIDATE
 ] as const
 
 /**
