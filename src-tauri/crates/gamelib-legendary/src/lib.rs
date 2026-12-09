@@ -260,7 +260,8 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
             extra::extra_info(ctx, &a.app_name)
                 .await
                 .map(|info| info.to_value())
-                .map_err(|disk::Thrown| format!("{op}:failed"))
+                // A request, or the fetches together, past their bound answers `<op>:timeout` (91.2 D-51).
+                .map_err(|error| error.answer(op))
         }
         // `LegendaryLibraryManager.getGameOverride()`: the overrides document from the `legendary_games_override` cache
         // (seven days) else `heroic.legendary.gl`. Arguments `[]`. Answers the document (or `null` when the answer had

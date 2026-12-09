@@ -26,6 +26,7 @@ use gamelib_store::table::row_for_key;
 
 use crate::ctx::LegendaryCtx;
 use crate::disk::{is_str, is_truthy, member, Thrown};
+use crate::library::ReadBounds;
 use crate::{library, stores};
 
 /// The `Accept` header axios sends when the caller sets none.
@@ -105,6 +106,36 @@ enum Fail {
     Shape,
     /// The cache store refused the write (the TS `store.set` threw).
     Store,
+    /// One request ran past the per-request bound (D-51): the op answers [`ExtraInfoError::Timeout`] instead of
+    /// going on to the next fetch.
+    Timeout,
+}
+
+/// Why `extra_info` has no answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExtraInfoError {
+    /// What the TS let escape (a title whose metadata the TS threw on, a title that is not text, a store that refused
+    /// the write); the op answers `<op>:failed`.
+    Thrown,
+    /// A request ran past its bound, or the fetches together ran past the overall one (D-51, IN-04 of the 91.1 review);
+    /// the op answers `<op>:timeout`.
+    Timeout,
+}
+
+impl ExtraInfoError {
+    /// The fixed text the op answers: `<op>:failed` or `<op>:timeout`.
+    pub fn answer(self, op: &str) -> String {
+        match self {
+            ExtraInfoError::Thrown => format!("{op}:failed"),
+            ExtraInfoError::Timeout => format!("{op}:timeout"),
+        }
+    }
+}
+
+impl From<Thrown> for ExtraInfoError {
+    fn from(_: Thrown) -> ExtraInfoError {
+        ExtraInfoError::Thrown
+    }
 }
 
 impl From<Thrown> for Fail {
@@ -120,6 +151,7 @@ impl Fail {
             Fail::Fetch(error) => error.to_string(),
             Fail::Shape => "unexpected-shape".to_string(),
             Fail::Store => "store-unavailable".to_string(),
+            Fail::Timeout => "timeout".to_string(),
         }
     }
 }
@@ -133,6 +165,25 @@ async fn send(ctx: &LegendaryCtx, request: FetchRequest) -> Result<FetchResponse
         .await
         .and_then(FetchResponse::error_for_status)
         .map_err(Fail::Fetch)
+}
+
+/// How much longer than the per-request bound the fetch seam's own timeout is, so the bound here is what ends a request
+/// and the answer is always [`Fail::Timeout`], never the seam's `network`.
+const SEAM_TIMEOUT_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// [`send`] for the `extra_info` fetches: the request is ended after `bounds.request` and answers [`Fail::Timeout`]. The
+/// seam's own request timeout (the production seam is reqwest, whose `FetchRequest::timeout` is the client's) is set a
+/// little above it.
+async fn send_bounded(
+    ctx: &LegendaryCtx,
+    request: FetchRequest,
+    bounds: &ReadBounds,
+) -> Result<FetchResponse, Fail> {
+    let request = request.timeout(bounds.request + SEAM_TIMEOUT_GRACE);
+    match tokio::time::timeout(bounds.request, send(ctx, request)).await {
+        Ok(answer) => answer,
+        Err(_) => Err(Fail::Timeout),
+    }
 }
 
 /// What axios hands the caller as `response.data`: the body parsed as JSON, or the text itself when it is not JSON
@@ -259,9 +310,13 @@ pub fn empty_extra_info() -> Json {
 
 /// The slug query's answer: the first `productHome` mapping's `pageSlug` as the text the TS interpolates, or none
 /// when the namespace has no such mapping.
-async fn fetch_slug(ctx: &LegendaryCtx, namespace: &str) -> Result<Option<String>, Fail> {
+async fn fetch_slug(
+    ctx: &LegendaryCtx,
+    namespace: &str,
+    bounds: &ReadBounds,
+) -> Result<Option<String>, Fail> {
     let query = query_text(&SLUG_QUERY);
-    let response = send(ctx, graphql_request(&query, namespace)).await?;
+    let response = send_bounded(ctx, graphql_request(&query, namespace), bounds).await?;
     let data = axios_data(&response.body);
     // `result.data.data.Catalog`, then `res.catalogNs.mappings.find(...)`.
     let inner = member(Some(&data), "data")?;
@@ -286,22 +341,27 @@ async fn product_slug(
     ctx: &LegendaryCtx,
     namespace: &str,
     title: Option<&Json>,
-) -> Result<String, Thrown> {
+    bounds: &ReadBounds,
+) -> Result<String, ExtraInfoError> {
     let from_title = |title: Option<&Json>| match title {
         Some(Json::Str(text)) => Ok(slug_from_title(text)),
-        _ => Err(Thrown),
+        _ => Err(ExtraInfoError::Thrown),
     };
-    match fetch_slug(ctx, namespace).await {
+    match fetch_slug(ctx, namespace, bounds).await {
         Ok(Some(slug)) => Ok(slug),
         Ok(None) => match from_title(title) {
             Ok(slug) => Ok(slug),
             // The TS's `slugFromTitle` threw inside its `try`, so the error was logged and the call repeated in
             // the `catch`, where it threw again.
-            Err(Thrown) => {
+            Err(fail) => {
                 ctx.log(Level::Error, &Fail::Shape.category());
-                Err(Thrown)
+                Err(fail)
             }
         },
+        Err(Fail::Timeout) => {
+            ctx.log(Level::Error, &Fail::Timeout.category());
+            Err(ExtraInfoError::Timeout)
+        }
         Err(fail) => {
             ctx.log(Level::Error, &fail.category());
             from_title(title)
@@ -366,28 +426,36 @@ fn read_product_page(data: &Json, slug: &str) -> Result<Option<Json>, Fail> {
 
 /// `getExtraFromAPI`: the store-content product page for the slug, in the configured language. A failure is
 /// logged (its category) and answers none.
-async fn extra_from_api(ctx: &LegendaryCtx, slug: &str) -> Option<Json> {
+async fn extra_from_api(
+    ctx: &LegendaryCtx,
+    slug: &str,
+    bounds: &ReadBounds,
+) -> Result<Option<Json>, ExtraInfoError> {
     let url = format!(
         "https://store-content.ak.epicgames.com/api/{}/content/products/{slug}",
         language(ctx)
     );
     let attempt = async {
-        let response = send(
+        let response = send_bounded(
             ctx,
             FetchRequest::get(url.as_str()).header("Accept", ACCEPT),
+            bounds,
         )
         .await?;
         ctx.log(Level::Info, "Getting Info from Epic API");
         read_product_page(&axios_data(&response.body), slug)
     };
     match attempt.await {
-        Ok(found) => found,
+        Ok(found) => Ok(found),
         Err(fail) => {
             ctx.log(
                 Level::Error,
                 &format!("Failed to get info from Epic API: {}", fail.category()),
             );
-            None
+            match fail {
+                Fail::Timeout => Err(ExtraInfoError::Timeout),
+                _ => Ok(None),
+            }
         }
     }
 }
@@ -426,17 +494,25 @@ fn read_sandbox(data: &Json, slug: &str) -> Result<Option<Json>, Fail> {
 
 /// `getExtraFromGraphql`: the sandbox's configuration, the fallback when the product page gave nothing. A failure
 /// is logged (its category) and answers none.
-async fn extra_from_graphql(ctx: &LegendaryCtx, namespace: &str, slug: &str) -> Option<Json> {
+async fn extra_from_graphql(
+    ctx: &LegendaryCtx,
+    namespace: &str,
+    slug: &str,
+    bounds: &ReadBounds,
+) -> Result<Option<Json>, ExtraInfoError> {
     let attempt = async {
         let query = query_text(&SANDBOX_QUERY);
-        let response = send(ctx, graphql_request(&query, namespace)).await?;
+        let response = send_bounded(ctx, graphql_request(&query, namespace), bounds).await?;
         read_sandbox(&axios_data(&response.body), slug)
     };
     match attempt.await {
-        Ok(found) => found,
+        Ok(found) => Ok(found),
         Err(fail) => {
             ctx.log(Level::Error, &fail.category());
-            None
+            match fail {
+                Fail::Timeout => Err(ExtraInfoError::Timeout),
+                _ => Ok(None),
+            }
         }
     }
 }
@@ -446,7 +522,31 @@ async fn extra_from_graphql(ctx: &LegendaryCtx, namespace: &str, slug: &str) -> 
 /// sandbox. An offline app answers the empty info; so does a title with no namespace. A fresh answer is stored.
 /// `Err` is what the TS let escape (a title whose metadata the TS threw on, a title that is not text, a store that
 /// refused the write).
-pub async fn extra_info(ctx: &LegendaryCtx, app_name: &str) -> Result<Json, Thrown> {
+pub async fn extra_info(ctx: &LegendaryCtx, app_name: &str) -> Result<Json, ExtraInfoError> {
+    extra_info_bounded(ctx, app_name, &ReadBounds::DEFAULT).await
+}
+
+/// [`extra_info`] with the bounds given (D-51): each store request ends after `bounds.request` and the whole op after
+/// `bounds.overall`, both answering [`ExtraInfoError::Timeout`]. The TS had no bound but the HTTP client's default.
+pub async fn extra_info_bounded(
+    ctx: &LegendaryCtx,
+    app_name: &str,
+    bounds: &ReadBounds,
+) -> Result<Json, ExtraInfoError> {
+    match tokio::time::timeout(bounds.overall, extra_info_inner(ctx, app_name, bounds)).await {
+        Ok(answer) => answer,
+        Err(_) => {
+            ctx.log(Level::Error, &Fail::Timeout.category());
+            Err(ExtraInfoError::Timeout)
+        }
+    }
+}
+
+async fn extra_info_inner(
+    ctx: &LegendaryCtx,
+    app_name: &str,
+    bounds: &ReadBounds,
+) -> Result<Json, ExtraInfoError> {
     // `this.getGameInfo()`: a title not in the account answers an empty object after an error line.
     let info = library::game_info(ctx, app_name, false)?;
     if info.is_none() {
@@ -473,17 +573,17 @@ pub async fn extra_info(ctx: &LegendaryCtx, app_name: &str) -> Result<Json, Thro
     }
 
     let title = info.as_ref().and_then(|i| i.get("title"));
-    let slug = product_slug(ctx, &key, title).await?;
+    let slug = product_slug(ctx, &key, title, bounds).await?;
 
     // Try the API first, it works for most games.
-    let mut extra = extra_from_api(ctx, &slug).await;
+    let mut extra = extra_from_api(ctx, &slug, bounds).await?;
     // If the API doesn't work, try graphql.
     if extra.is_none() {
-        extra = extra_from_graphql(ctx, &key, &slug).await;
+        extra = extra_from_graphql(ctx, &key, &slug, bounds).await?;
     }
     match extra {
         Some(data) => {
-            stores::set_game_info(ctx, &key, data.clone()).map_err(|_| Thrown)?;
+            stores::set_game_info(ctx, &key, data.clone()).map_err(|_| ExtraInfoError::Thrown)?;
             Ok(data)
         }
         None => {
