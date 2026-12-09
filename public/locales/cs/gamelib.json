@@ -650,6 +650,15 @@
                 "body": "{{step}} Hra se spouští bez překryvu Steamu.",
                 "title": "Překryv Steamu není dostupný"
             }
+        },
+        "verify": {
+            "busy": "{{title}} se instaluje nebo aktualizuje; ověřte ji, až to skončí.",
+            "clean": "Všechny soubory ověřeny",
+            "failed": "Nepodařilo se ověřit {{title}}: {{error}}",
+            "followUpsFailed": "Hra {{title}} byla ověřena, ale navazující kroky mostu selhaly: {{errors}}",
+            "manifestUnreadable": "Manifest instalace se nepodařilo přečíst",
+            "refusedRunning": "Před ověřením ukončete {{title}}.",
+            "repaired": "Poškozené soubory opraveny"
         }
     },
     "steamgriddb": {

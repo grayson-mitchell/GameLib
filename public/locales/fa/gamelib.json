@@ -632,6 +632,15 @@
                 "body": "{{step}} بازی بدون Steam Overlay اجرا می‌شود.",
                 "title": "Steam Overlay در دسترس نیست"
             }
+        },
+        "verify": {
+            "busy": "{{title}} در حال نصب یا به‌روزرسانی است؛ پس از پایان آن را بررسی کنید.",
+            "clean": "همه پرونده‌ها بررسی شدند",
+            "failed": "بررسی {{title}} ممکن نشد: {{error}}",
+            "followUpsFailed": "{{title}} بررسی شد، اما مراحل بعدی پل با شکست مواجه شدند: {{errors}}",
+            "manifestUnreadable": "خواندن مانیفست نصب ممکن نبود",
+            "refusedRunning": "پیش از بررسی، {{title}} را ببندید.",
+            "repaired": "پرونده‌های آسیب‌دیده ترمیم شدند"
         }
     },
     "steamgriddb": {

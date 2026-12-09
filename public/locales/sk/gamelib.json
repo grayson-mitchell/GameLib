@@ -650,6 +650,15 @@
                 "body": "{{step}} Hra sa spúšťa bez prekrytia Steamu.",
                 "title": "Prekrytie Steamu nie je k dispozícii"
             }
+        },
+        "verify": {
+            "busy": "Prebieha inštalácia alebo aktualizácia hry {{title}}; overte ju po dokončení.",
+            "clean": "Všetky súbory overené",
+            "failed": "Nepodarilo sa overiť hru {{title}}: {{error}}",
+            "followUpsFailed": "Hra {{title}} bola overená, ale nadväzujúce kroky mosta zlyhali: {{errors}}",
+            "manifestUnreadable": "Manifest inštalácie sa nepodarilo prečítať",
+            "refusedRunning": "Pred overením ukončite hru {{title}}.",
+            "repaired": "Poškodené súbory opravené"
         }
     },
     "steamgriddb": {

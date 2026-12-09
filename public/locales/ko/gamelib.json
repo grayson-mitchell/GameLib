@@ -632,6 +632,15 @@
                 "body": "{{step}} 게임이 Steam 오버레이 없이 실행됩니다.",
                 "title": "Steam 오버레이를 사용할 수 없음"
             }
+        },
+        "verify": {
+            "busy": "{{title}}을(를) 설치하거나 업데이트하는 중입니다. 끝난 뒤에 확인하세요.",
+            "clean": "모든 파일 확인 완료",
+            "failed": "{{title}}을(를) 확인하지 못했습니다: {{error}}",
+            "followUpsFailed": "{{title}}을(를) 확인했지만 브리지 후속 작업이 실패했습니다: {{errors}}",
+            "manifestUnreadable": "설치 매니페스트를 읽을 수 없습니다",
+            "refusedRunning": "확인하기 전에 {{title}}을(를) 종료하세요.",
+            "repaired": "손상된 파일을 복구했습니다"
         }
     },
     "steamgriddb": {

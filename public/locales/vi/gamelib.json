@@ -632,6 +632,15 @@
                 "body": "{{step}} Trò chơi đang khởi chạy mà không có overlay Steam.",
                 "title": "Overlay Steam không khả dụng"
             }
+        },
+        "verify": {
+            "busy": "{{title}} đang được cài đặt hoặc cập nhật; hãy xác minh sau khi hoàn tất.",
+            "clean": "Đã xác minh tất cả tệp",
+            "failed": "Không thể xác minh {{title}}: {{error}}",
+            "followUpsFailed": "Đã xác minh {{title}}, nhưng các bước tiếp theo của cầu nối thất bại: {{errors}}",
+            "manifestUnreadable": "Không thể đọc tệp kê khai cài đặt",
+            "refusedRunning": "Hãy đóng {{title}} trước khi xác minh.",
+            "repaired": "Đã sửa các tệp bị hỏng"
         }
     },
     "steamgriddb": {

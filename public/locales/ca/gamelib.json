@@ -641,6 +641,15 @@
                 "body": "{{step}} El joc s'inicia sense la superposició de Steam.",
                 "title": "La superposició de Steam no està disponible"
             }
+        },
+        "verify": {
+            "busy": "{{title}} s'està instal·lant o actualitzant; verifica'l quan acabi.",
+            "clean": "Tots els fitxers verificats",
+            "failed": "No s'ha pogut verificar {{title}}: {{error}}",
+            "followUpsFailed": "S'ha verificat {{title}}, però els passos posteriors del pont han fallat: {{errors}}",
+            "manifestUnreadable": "No s'ha pogut llegir el manifest d'instal·lació",
+            "refusedRunning": "Tanca {{title}} abans de verificar-lo.",
+            "repaired": "S'han reparat els fitxers danyats"
         }
     },
     "steamgriddb": {

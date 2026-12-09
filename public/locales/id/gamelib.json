@@ -632,6 +632,15 @@
                 "body": "{{step}} Game dijalankan tanpa overlay Steam.",
                 "title": "Overlay Steam tidak tersedia"
             }
+        },
+        "verify": {
+            "busy": "{{title}} sedang dipasang atau diperbarui; verifikasi setelah selesai.",
+            "clean": "Semua berkas terverifikasi",
+            "failed": "Tidak dapat memverifikasi {{title}}: {{error}}",
+            "followUpsFailed": "{{title}} telah diverifikasi, tetapi tindak lanjut bridge gagal: {{errors}}",
+            "manifestUnreadable": "Manifes pemasangan tidak dapat dibaca",
+            "refusedRunning": "Tutup {{title}} sebelum memverifikasi.",
+            "repaired": "Berkas yang rusak telah diperbaiki"
         }
     },
     "steamgriddb": {

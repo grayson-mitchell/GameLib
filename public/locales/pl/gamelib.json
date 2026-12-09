@@ -650,6 +650,15 @@
                 "body": "{{step}} Gra uruchamia się bez nakładki Steam.",
                 "title": "Nakładka Steam jest niedostępna"
             }
+        },
+        "verify": {
+            "busy": "{{title}} jest instalowana lub aktualizowana; zweryfikuj ją po zakończeniu.",
+            "clean": "Wszystkie pliki zweryfikowane",
+            "failed": "Nie udało się zweryfikować {{title}}: {{error}}",
+            "followUpsFailed": "Zweryfikowano {{title}}, ale kolejne kroki mostu nie powiodły się: {{errors}}",
+            "manifestUnreadable": "Nie udało się odczytać manifestu instalacji",
+            "refusedRunning": "Zamknij {{title}} przed weryfikacją.",
+            "repaired": "Naprawiono uszkodzone pliki"
         }
     },
     "steamgriddb": {

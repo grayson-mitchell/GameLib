@@ -641,6 +641,15 @@
                 "body": "{{step}} המשחק מופעל ללא שכבת-העל של Steam.",
                 "title": "שכבת-העל של Steam אינה זמינה"
             }
+        },
+        "verify": {
+            "busy": "{{title}} בהתקנה או בעדכון; אמתו אותו כשזה יסתיים.",
+            "clean": "כל הקבצים אומתו",
+            "failed": "לא ניתן היה לאמת את {{title}}: {{error}}",
+            "followUpsFailed": "{{title}} אומת, אך שלבי ההמשך של הגשר נכשלו: {{errors}}",
+            "manifestUnreadable": "לא ניתן היה לקרוא את מניפסט ההתקנה",
+            "refusedRunning": "סגרו את {{title}} לפני האימות.",
+            "repaired": "קבצים פגומים תוקנו"
         }
     },
     "steamgriddb": {

@@ -632,6 +632,15 @@
                 "body": "{{step}} ゲームはSteamオーバーレイなしで起動します。",
                 "title": "Steamオーバーレイを利用できません"
             }
+        },
+        "verify": {
+            "busy": "{{title}}はインストールまたはアップデート中です。完了してから検証してください。",
+            "clean": "すべてのファイルを検証しました",
+            "failed": "{{title}}を検証できませんでした: {{error}}",
+            "followUpsFailed": "{{title}}を検証しましたが、ブリッジの後続処理に失敗しました: {{errors}}",
+            "manifestUnreadable": "インストールマニフェストを読み込めませんでした",
+            "refusedRunning": "検証する前に{{title}}を終了してください。",
+            "repaired": "破損したファイルを修復しました"
         }
     },
     "steamgriddb": {

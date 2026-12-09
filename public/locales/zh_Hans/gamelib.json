@@ -632,6 +632,15 @@
                 "body": "{{step}} 游戏将在没有 Steam 叠加层的情况下启动。",
                 "title": "Steam 叠加层不可用"
             }
+        },
+        "verify": {
+            "busy": "{{title}} 正在安装或更新；请在完成后再校验。",
+            "clean": "所有文件均已校验",
+            "failed": "无法校验 {{title}}：{{error}}",
+            "followUpsFailed": "已校验 {{title}}，但桥接的后续步骤失败：{{errors}}",
+            "manifestUnreadable": "无法读取安装清单",
+            "refusedRunning": "校验前请先关闭 {{title}}。",
+            "repaired": "已修复损坏的文件"
         }
     },
     "steamgriddb": {

@@ -659,6 +659,15 @@
                 "body": "{{step}} Al c'hoari a loc'h hep overlay Steam.",
                 "title": "Overlay Steam ha n'eo ket hegerz"
             }
+        },
+        "verify": {
+            "busy": "Oc'h staliañ pe oc'h hizivaat emañ {{title}}; gwiriit anezhañ pa vo echu.",
+            "clean": "Gwiriet eo bet an holl restroù",
+            "failed": "Ne c'haller ket gwiriañ {{title}}: {{error}}",
+            "followUpsFailed": "Gwiriet eo bet {{title}}, met c'hwitet eo an ober-heuliañ eus ar pont: {{errors}}",
+            "manifestUnreadable": "N'eo ket bet posupl lenn manifest ar staliadur",
+            "refusedRunning": "Serrit {{title}} a-raok e wiriañ.",
+            "repaired": "Adkempennet eo bet ar restroù gwastet"
         }
     },
     "steamgriddb": {

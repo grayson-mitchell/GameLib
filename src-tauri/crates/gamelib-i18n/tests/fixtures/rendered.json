@@ -620,14 +620,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co قيد التثبيت أو التحديث؛ تحقق منها بعد انتهاء ذلك."
   },
   {
     "language": "ar",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "تم التحقق من جميع الملفات"
   },
   {
     "language": "ar",
@@ -638,7 +638,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "تعذر التحقق من Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "ar",
@@ -649,7 +649,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "تم التحقق من Tom & Jerry's <b>\"Cheese\"</b> / Co، لكن خطوات المتابعة الخاصة بالجسر فشلت: place-shim: shim-not-built"
   },
   {
     "language": "ar",
@@ -657,7 +657,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "تعذرت قراءة بيان التثبيت"
   },
   {
     "language": "ar",
@@ -667,14 +667,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "أغلق Tom & Jerry's <b>\"Cheese\"</b> / Co قبل التحقق منها."
   },
   {
     "language": "ar",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "تم إصلاح الملفات التالفة"
   },
   {
     "language": "ar",
@@ -1056,14 +1056,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co quraşdırılır və ya yenilənir; bu bitəndən sonra yoxlayın."
   },
   {
     "language": "az",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Bütün fayllar yoxlanıldı"
   },
   {
     "language": "az",
@@ -1074,7 +1074,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co yoxlanıla bilmədi: Steam servers dropped the connection."
   },
   {
     "language": "az",
@@ -1085,7 +1085,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co yoxlanıldı, lakin körpünün sonrakı addımları uğursuz oldu: place-shim: shim-not-built"
   },
   {
     "language": "az",
@@ -1093,7 +1093,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Quraşdırma manifesti oxuna bilmədi"
   },
   {
     "language": "az",
@@ -1103,14 +1103,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Yoxlamazdan əvvəl Tom & Jerry's <b>\"Cheese\"</b> / Co oyununu bağlayın."
   },
   {
     "language": "az",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Zədələnmiş fayllar təmir edildi"
   },
   {
     "language": "az",
@@ -1492,14 +1492,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Ідзе ўсталёўка або абнаўленне Tom & Jerry's <b>\"Cheese\"</b> / Co; праверце пасля завяршэння."
   },
   {
     "language": "be",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Усе файлы правераны"
   },
   {
     "language": "be",
@@ -1510,7 +1510,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Не ўдалося праверыць Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "be",
@@ -1521,7 +1521,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Праверка Tom & Jerry's <b>\"Cheese\"</b> / Co завершана, але наступныя крокі моста не ўдаліся: place-shim: shim-not-built"
   },
   {
     "language": "be",
@@ -1529,7 +1529,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Не ўдалося прачытаць маніфест усталёўкі"
   },
   {
     "language": "be",
@@ -1539,14 +1539,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Закрыйце Tom & Jerry's <b>\"Cheese\"</b> / Co, перш чым правяраць."
   },
   {
     "language": "be",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Пашкоджаныя файлы адноўлены"
   },
   {
     "language": "be",
@@ -1928,14 +1928,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Инсталира се или се актуализира Tom & Jerry's <b>\"Cheese\"</b> / Co; проверете след като приключи."
   },
   {
     "language": "bg",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Всички файлове са проверени"
   },
   {
     "language": "bg",
@@ -1946,7 +1946,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Проверката на Tom & Jerry's <b>\"Cheese\"</b> / Co не успя: Steam servers dropped the connection."
   },
   {
     "language": "bg",
@@ -1957,7 +1957,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Проверката на Tom & Jerry's <b>\"Cheese\"</b> / Co приключи, но следващите стъпки на моста се провалиха: place-shim: shim-not-built"
   },
   {
     "language": "bg",
@@ -1965,7 +1965,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Манифестът на инсталацията не можа да бъде прочетен"
   },
   {
     "language": "bg",
@@ -1975,14 +1975,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Затворете Tom & Jerry's <b>\"Cheese\"</b> / Co преди проверката."
   },
   {
     "language": "bg",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Повредените файлове са поправени"
   },
   {
     "language": "bg",
@@ -2364,14 +2364,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Instalacija ili ažuriranje Tom & Jerry's <b>\"Cheese\"</b> / Co je u toku; provjerite nakon što završi."
   },
   {
     "language": "bs",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Sve datoteke su provjerene"
   },
   {
     "language": "bs",
@@ -2382,7 +2382,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Nije moguće provjeriti Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "bs",
@@ -2393,7 +2393,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Provjera Tom & Jerry's <b>\"Cheese\"</b> / Co je završena, ali sljedeći koraci mosta nisu uspjeli: place-shim: shim-not-built"
   },
   {
     "language": "bs",
@@ -2401,7 +2401,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Manifest instalacije nije moguće pročitati"
   },
   {
     "language": "bs",
@@ -2411,14 +2411,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Zatvorite Tom & Jerry's <b>\"Cheese\"</b> / Co prije provjere."
   },
   {
     "language": "bs",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Oštećene datoteke su popravljene"
   },
   {
     "language": "bs",
@@ -2800,14 +2800,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co s'està instal·lant o actualitzant; verifica'l quan acabi."
   },
   {
     "language": "ca",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Tots els fitxers verificats"
   },
   {
     "language": "ca",
@@ -2818,7 +2818,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "No s'ha pogut verificar Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "ca",
@@ -2829,7 +2829,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "S'ha verificat Tom & Jerry's <b>\"Cheese\"</b> / Co, però els passos posteriors del pont han fallat: place-shim: shim-not-built"
   },
   {
     "language": "ca",
@@ -2837,7 +2837,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "No s'ha pogut llegir el manifest d'instal·lació"
   },
   {
     "language": "ca",
@@ -2847,14 +2847,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Tanca Tom & Jerry's <b>\"Cheese\"</b> / Co abans de verificar-lo."
   },
   {
     "language": "ca",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "S'han reparat els fitxers danyats"
   },
   {
     "language": "ca",
@@ -3236,14 +3236,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co se instaluje nebo aktualizuje; ověřte ji, až to skončí."
   },
   {
     "language": "cs",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Všechny soubory ověřeny"
   },
   {
     "language": "cs",
@@ -3254,7 +3254,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Nepodařilo se ověřit Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "cs",
@@ -3265,7 +3265,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Hra Tom & Jerry's <b>\"Cheese\"</b> / Co byla ověřena, ale navazující kroky mostu selhaly: place-shim: shim-not-built"
   },
   {
     "language": "cs",
@@ -3273,7 +3273,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Manifest instalace se nepodařilo přečíst"
   },
   {
     "language": "cs",
@@ -3283,14 +3283,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Před ověřením ukončete Tom & Jerry's <b>\"Cheese\"</b> / Co."
   },
   {
     "language": "cs",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Poškozené soubory opraveny"
   },
   {
     "language": "cs",
@@ -3672,14 +3672,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co wird installiert oder aktualisiert; überprüfe es, sobald das abgeschlossen ist."
   },
   {
     "language": "de",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Alle Dateien überprüft"
   },
   {
     "language": "de",
@@ -3690,7 +3690,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co konnte nicht überprüft werden: Steam servers dropped the connection."
   },
   {
     "language": "de",
@@ -3701,7 +3701,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co wurde überprüft, aber die Folgeschritte der Brücke sind fehlgeschlagen: place-shim: shim-not-built"
   },
   {
     "language": "de",
@@ -3709,7 +3709,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Das Installationsmanifest konnte nicht gelesen werden"
   },
   {
     "language": "de",
@@ -3719,14 +3719,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Beende Tom & Jerry's <b>\"Cheese\"</b> / Co, bevor du es überprüfst."
   },
   {
     "language": "de",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Beschädigte Dateien repariert"
   },
   {
     "language": "de",
@@ -4108,14 +4108,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Το Tom & Jerry's <b>\"Cheese\"</b> / Co εγκαθίσταται ή ενημερώνεται· επαληθεύστε το όταν ολοκληρωθεί."
   },
   {
     "language": "el",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Όλα τα αρχεία επαληθεύτηκαν"
   },
   {
     "language": "el",
@@ -4126,7 +4126,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Δεν ήταν δυνατή η επαλήθευση του Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "el",
@@ -4137,7 +4137,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Το Tom & Jerry's <b>\"Cheese\"</b> / Co επαληθεύτηκε, αλλά τα επόμενα βήματα της γέφυρας απέτυχαν: place-shim: shim-not-built"
   },
   {
     "language": "el",
@@ -4145,7 +4145,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Δεν ήταν δυνατή η ανάγνωση του μανιφέστου εγκατάστασης"
   },
   {
     "language": "el",
@@ -4155,14 +4155,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Κλείστε το Tom & Jerry's <b>\"Cheese\"</b> / Co πριν το επαληθεύσετε."
   },
   {
     "language": "el",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Τα κατεστραμμένα αρχεία επιδιορθώθηκαν"
   },
   {
     "language": "el",
@@ -4980,14 +4980,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co se está instalando o actualizando; verifícalo cuando termine."
   },
   {
     "language": "es",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Todos los archivos verificados"
   },
   {
     "language": "es",
@@ -4998,7 +4998,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "No se pudo verificar Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "es",
@@ -5009,7 +5009,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Se verificó Tom & Jerry's <b>\"Cheese\"</b> / Co, pero fallaron los pasos posteriores del puente: place-shim: shim-not-built"
   },
   {
     "language": "es",
@@ -5017,7 +5017,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "No se pudo leer el manifiesto de instalación"
   },
   {
     "language": "es",
@@ -5027,14 +5027,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Cierra Tom & Jerry's <b>\"Cheese\"</b> / Co antes de verificarlo."
   },
   {
     "language": "es",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Archivos dañados reparados"
   },
   {
     "language": "es",
@@ -5416,14 +5416,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co installitakse või uuendatakse; kontrolli seda pärast lõppemist."
   },
   {
     "language": "et",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Kõik failid on kontrollitud"
   },
   {
     "language": "et",
@@ -5434,7 +5434,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Mängu Tom & Jerry's <b>\"Cheese\"</b> / Co kontrollimine ebaõnnestus: Steam servers dropped the connection."
   },
   {
     "language": "et",
@@ -5445,7 +5445,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Mäng Tom & Jerry's <b>\"Cheese\"</b> / Co kontrolliti, kuid silla järeltoimingud ebaõnnestusid: place-shim: shim-not-built"
   },
   {
     "language": "et",
@@ -5453,7 +5453,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Installi manifesti ei õnnestunud lugeda"
   },
   {
     "language": "et",
@@ -5463,14 +5463,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Sulge Tom & Jerry's <b>\"Cheese\"</b> / Co enne kontrollimist."
   },
   {
     "language": "et",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Kahjustatud failid on parandatud"
   },
   {
     "language": "et",
@@ -5852,14 +5852,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co instalatzen edo eguneratzen ari da; egiaztatu amaitzen denean."
   },
   {
     "language": "eu",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Fitxategi guztiak egiaztatu dira"
   },
   {
     "language": "eu",
@@ -5870,7 +5870,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Ezin izan da Tom & Jerry's <b>\"Cheese\"</b> / Co egiaztatu: Steam servers dropped the connection."
   },
   {
     "language": "eu",
@@ -5881,7 +5881,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co egiaztatu da, baina zubiaren ondorengo urratsek huts egin dute: place-shim: shim-not-built"
   },
   {
     "language": "eu",
@@ -5889,7 +5889,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Ezin izan da instalazioaren manifestua irakurri"
   },
   {
     "language": "eu",
@@ -5899,14 +5899,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Itxi Tom & Jerry's <b>\"Cheese\"</b> / Co egiaztatu aurretik."
   },
   {
     "language": "eu",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Kaltetutako fitxategiak konpondu dira"
   },
   {
     "language": "eu",
@@ -6288,14 +6288,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co در حال نصب یا به‌روزرسانی است؛ پس از پایان آن را بررسی کنید."
   },
   {
     "language": "fa",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "همه پرونده‌ها بررسی شدند"
   },
   {
     "language": "fa",
@@ -6306,7 +6306,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "بررسی Tom & Jerry's <b>\"Cheese\"</b> / Co ممکن نشد: Steam servers dropped the connection."
   },
   {
     "language": "fa",
@@ -6317,7 +6317,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co بررسی شد، اما مراحل بعدی پل با شکست مواجه شدند: place-shim: shim-not-built"
   },
   {
     "language": "fa",
@@ -6325,7 +6325,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "خواندن مانیفست نصب ممکن نبود"
   },
   {
     "language": "fa",
@@ -6335,14 +6335,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "پیش از بررسی، Tom & Jerry's <b>\"Cheese\"</b> / Co را ببندید."
   },
   {
     "language": "fa",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "پرونده‌های آسیب‌دیده ترمیم شدند"
   },
   {
     "language": "fa",
@@ -6724,14 +6724,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co asennetaan tai päivitetään; tarkista se, kun se on valmis."
   },
   {
     "language": "fi",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Kaikki tiedostot tarkistettu"
   },
   {
     "language": "fi",
@@ -6742,7 +6742,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Pelin Tom & Jerry's <b>\"Cheese\"</b> / Co tarkistus epäonnistui: Steam servers dropped the connection."
   },
   {
     "language": "fi",
@@ -6753,7 +6753,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co tarkistettiin, mutta sillan jatkotoimet epäonnistuivat: place-shim: shim-not-built"
   },
   {
     "language": "fi",
@@ -6761,7 +6761,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Asennusmanifestia ei voitu lukea"
   },
   {
     "language": "fi",
@@ -6771,14 +6771,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Sulje Tom & Jerry's <b>\"Cheese\"</b> / Co ennen tarkistamista."
   },
   {
     "language": "fi",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Vaurioituneet tiedostot korjattu"
   },
   {
     "language": "fi",
@@ -7160,14 +7160,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co est en cours d'installation ou de mise à jour ; vérifiez-le une fois terminé."
   },
   {
     "language": "fr",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Tous les fichiers ont été vérifiés"
   },
   {
     "language": "fr",
@@ -7178,7 +7178,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Impossible de vérifier Tom & Jerry's <b>\"Cheese\"</b> / Co : Steam servers dropped the connection."
   },
   {
     "language": "fr",
@@ -7189,7 +7189,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Vérification de Tom & Jerry's <b>\"Cheese\"</b> / Co terminée, mais les étapes de suivi du pont ont échoué : place-shim: shim-not-built"
   },
   {
     "language": "fr",
@@ -7197,7 +7197,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Le manifeste d'installation n'a pas pu être lu"
   },
   {
     "language": "fr",
@@ -7207,14 +7207,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Fermez Tom & Jerry's <b>\"Cheese\"</b> / Co avant de le vérifier."
   },
   {
     "language": "fr",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Fichiers endommagés réparés"
   },
   {
     "language": "fr",
@@ -7596,14 +7596,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tá Tom & Jerry's <b>\"Cheese\"</b> / Co á shuiteáil nó á nuashonrú; fíoraigh é nuair a bheidh sin críochnaithe."
   },
   {
     "language": "ga",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Gach comhad fíoraithe"
   },
   {
     "language": "ga",
@@ -7614,7 +7614,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Níorbh fhéidir Tom & Jerry's <b>\"Cheese\"</b> / Co a fhíorú: Steam servers dropped the connection."
   },
   {
     "language": "ga",
@@ -7625,7 +7625,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Fíoraíodh Tom & Jerry's <b>\"Cheese\"</b> / Co, ach theip ar chéimeanna leantacha an droichid: place-shim: shim-not-built"
   },
   {
     "language": "ga",
@@ -7633,7 +7633,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Níorbh fhéidir an mhainifest suiteála a léamh"
   },
   {
     "language": "ga",
@@ -7643,14 +7643,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Dún Tom & Jerry's <b>\"Cheese\"</b> / Co sula bhfíoraíonn tú é."
   },
   {
     "language": "ga",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Deisíodh comhaid damáistithe"
   },
   {
     "language": "ga",
@@ -8032,14 +8032,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co está a instalarse ou actualizarse; verifícao cando remate."
   },
   {
     "language": "gl",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Todos os ficheiros verificados"
   },
   {
     "language": "gl",
@@ -8050,7 +8050,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Non se puido verificar Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "gl",
@@ -8061,7 +8061,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Verificouse Tom & Jerry's <b>\"Cheese\"</b> / Co, pero fallaron os pasos posteriores da ponte: place-shim: shim-not-built"
   },
   {
     "language": "gl",
@@ -8069,7 +8069,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Non se puido ler o manifesto de instalación"
   },
   {
     "language": "gl",
@@ -8079,14 +8079,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Pecha Tom & Jerry's <b>\"Cheese\"</b> / Co antes de verificalo."
   },
   {
     "language": "gl",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Ficheiros danados reparados"
   },
   {
     "language": "gl",
@@ -8468,14 +8468,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co בהתקנה או בעדכון; אמתו אותו כשזה יסתיים."
   },
   {
     "language": "he",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "כל הקבצים אומתו"
   },
   {
     "language": "he",
@@ -8486,7 +8486,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "לא ניתן היה לאמת את Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "he",
@@ -8497,7 +8497,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co אומת, אך שלבי ההמשך של הגשר נכשלו: place-shim: shim-not-built"
   },
   {
     "language": "he",
@@ -8505,7 +8505,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "לא ניתן היה לקרוא את מניפסט ההתקנה"
   },
   {
     "language": "he",
@@ -8515,14 +8515,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "סגרו את Tom & Jerry's <b>\"Cheese\"</b> / Co לפני האימות."
   },
   {
     "language": "he",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "קבצים פגומים תוקנו"
   },
   {
     "language": "he",
@@ -8904,14 +8904,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Instalacija ili ažuriranje Tom & Jerry's <b>\"Cheese\"</b> / Co je u tijeku; provjerite nakon što završi."
   },
   {
     "language": "hr",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Sve datoteke su provjerene"
   },
   {
     "language": "hr",
@@ -8922,7 +8922,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Nije moguće provjeriti Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "hr",
@@ -8933,7 +8933,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Provjera Tom & Jerry's <b>\"Cheese\"</b> / Co je završena, ali sljedeći koraci mosta nisu uspjeli: place-shim: shim-not-built"
   },
   {
     "language": "hr",
@@ -8941,7 +8941,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Manifest instalacije nije moguće pročitati"
   },
   {
     "language": "hr",
@@ -8951,14 +8951,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Zatvorite Tom & Jerry's <b>\"Cheese\"</b> / Co prije provjere."
   },
   {
     "language": "hr",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Oštećene datoteke su popravljene"
   },
   {
     "language": "hr",
@@ -9340,14 +9340,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "A(z) Tom & Jerry's <b>\"Cheese\"</b> / Co telepítés vagy frissítés alatt áll; ellenőrizd, ha ez befejeződött."
   },
   {
     "language": "hu",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Minden fájl ellenőrizve"
   },
   {
     "language": "hu",
@@ -9358,7 +9358,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "A(z) Tom & Jerry's <b>\"Cheese\"</b> / Co ellenőrzése nem sikerült: Steam servers dropped the connection."
   },
   {
     "language": "hu",
@@ -9369,7 +9369,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "A(z) Tom & Jerry's <b>\"Cheese\"</b> / Co ellenőrzése megtörtént, de a híd utólagos lépései sikertelenek voltak: place-shim: shim-not-built"
   },
   {
     "language": "hu",
@@ -9377,7 +9377,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "A telepítési jegyzéket nem sikerült beolvasni"
   },
   {
     "language": "hu",
@@ -9387,14 +9387,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Zárd be a(z) Tom & Jerry's <b>\"Cheese\"</b> / Co játékot az ellenőrzés előtt."
   },
   {
     "language": "hu",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "A sérült fájlok javítva"
   },
   {
     "language": "hu",
@@ -9776,14 +9776,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co sedang dipasang atau diperbarui; verifikasi setelah selesai."
   },
   {
     "language": "id",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Semua berkas terverifikasi"
   },
   {
     "language": "id",
@@ -9794,7 +9794,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Tidak dapat memverifikasi Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "id",
@@ -9805,7 +9805,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co telah diverifikasi, tetapi tindak lanjut bridge gagal: place-shim: shim-not-built"
   },
   {
     "language": "id",
@@ -9813,7 +9813,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Manifes pemasangan tidak dapat dibaca"
   },
   {
     "language": "id",
@@ -9823,14 +9823,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Tutup Tom & Jerry's <b>\"Cheese\"</b> / Co sebelum memverifikasi."
   },
   {
     "language": "id",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Berkas yang rusak telah diperbaiki"
   },
   {
     "language": "id",
@@ -10212,14 +10212,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co è in fase di installazione o aggiornamento; verificalo quando ha finito."
   },
   {
     "language": "it",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Tutti i file verificati"
   },
   {
     "language": "it",
@@ -10230,7 +10230,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Impossibile verificare Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "it",
@@ -10241,7 +10241,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co è stato verificato, ma i passaggi successivi del bridge sono falliti: place-shim: shim-not-built"
   },
   {
     "language": "it",
@@ -10249,7 +10249,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Impossibile leggere il manifest di installazione"
   },
   {
     "language": "it",
@@ -10259,14 +10259,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Chiudi Tom & Jerry's <b>\"Cheese\"</b> / Co prima di verificarlo."
   },
   {
     "language": "it",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "File danneggiati riparati"
   },
   {
     "language": "it",
@@ -10648,14 +10648,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Coはインストールまたはアップデート中です。完了してから検証してください。"
   },
   {
     "language": "ja",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "すべてのファイルを検証しました"
   },
   {
     "language": "ja",
@@ -10666,7 +10666,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Coを検証できませんでした: Steam servers dropped the connection."
   },
   {
     "language": "ja",
@@ -10677,7 +10677,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Coを検証しましたが、ブリッジの後続処理に失敗しました: place-shim: shim-not-built"
   },
   {
     "language": "ja",
@@ -10685,7 +10685,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "インストールマニフェストを読み込めませんでした"
   },
   {
     "language": "ja",
@@ -10695,14 +10695,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "検証する前にTom & Jerry's <b>\"Cheese\"</b> / Coを終了してください。"
   },
   {
     "language": "ja",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "破損したファイルを修復しました"
   },
   {
     "language": "ja",
@@ -11084,14 +11084,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co을(를) 설치하거나 업데이트하는 중입니다. 끝난 뒤에 확인하세요."
   },
   {
     "language": "ko",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "모든 파일 확인 완료"
   },
   {
     "language": "ko",
@@ -11102,7 +11102,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co을(를) 확인하지 못했습니다: Steam servers dropped the connection."
   },
   {
     "language": "ko",
@@ -11113,7 +11113,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co을(를) 확인했지만 브리지 후속 작업이 실패했습니다: place-shim: shim-not-built"
   },
   {
     "language": "ko",
@@ -11121,7 +11121,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "설치 매니페스트를 읽을 수 없습니다"
   },
   {
     "language": "ko",
@@ -11131,14 +11131,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "확인하기 전에 Tom & Jerry's <b>\"Cheese\"</b> / Co을(를) 종료하세요."
   },
   {
     "language": "ko",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "손상된 파일을 복구했습니다"
   },
   {
     "language": "ko",
@@ -11520,14 +11520,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co diegiamas arba naujinamas; patikrinkite jį, kai baigsis."
   },
   {
     "language": "lt",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Visi failai patikrinti"
   },
   {
     "language": "lt",
@@ -11538,7 +11538,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Nepavyko patikrinti Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "lt",
@@ -11549,7 +11549,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co patikrintas, bet tilto tolesni veiksmai nepavyko: place-shim: shim-not-built"
   },
   {
     "language": "lt",
@@ -11557,7 +11557,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Nepavyko perskaityti diegimo manifesto"
   },
   {
     "language": "lt",
@@ -11567,14 +11567,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Prieš tikrindami uždarykite Tom & Jerry's <b>\"Cheese\"</b> / Co."
   },
   {
     "language": "lt",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Pažeisti failai pataisyti"
   },
   {
     "language": "lt",
@@ -11956,14 +11956,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co ഇൻസ്റ്റാൾ ചെയ്യുകയോ അപ്ഡേറ്റ് ചെയ്യുകയോ ആണ്; അത് കഴിഞ്ഞശേഷം പരിശോധിക്കുക."
   },
   {
     "language": "ml",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "എല്ലാ ഫയലുകളും പരിശോധിച്ചു"
   },
   {
     "language": "ml",
@@ -11974,7 +11974,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co പരിശോധിക്കാനായില്ല: Steam servers dropped the connection."
   },
   {
     "language": "ml",
@@ -11985,7 +11985,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co പരിശോധിച്ചു, പക്ഷേ പാലത്തിന്റെ തുടർ ഘട്ടങ്ങൾ പരാജയപ്പെട്ടു: place-shim: shim-not-built"
   },
   {
     "language": "ml",
@@ -11993,7 +11993,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "ഇൻസ്റ്റാൾ മാനിഫെസ്റ്റ് വായിക്കാനായില്ല"
   },
   {
     "language": "ml",
@@ -12003,14 +12003,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "പരിശോധിക്കുന്നതിന് മുമ്പ് Tom & Jerry's <b>\"Cheese\"</b> / Co അടയ്ക്കുക."
   },
   {
     "language": "ml",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "കേടായ ഫയലുകൾ നന്നാക്കി"
   },
   {
     "language": "ml",
@@ -12392,14 +12392,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co installeres eller oppdateres; verifiser det når det er ferdig."
   },
   {
     "language": "nb_NO",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Alle filer er verifisert"
   },
   {
     "language": "nb_NO",
@@ -12410,7 +12410,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Kunne ikke verifisere Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "nb_NO",
@@ -12421,7 +12421,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co ble verifisert, men oppfølgingstrinnene for broen mislyktes: place-shim: shim-not-built"
   },
   {
     "language": "nb_NO",
@@ -12429,7 +12429,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Installasjonsmanifestet kunne ikke leses"
   },
   {
     "language": "nb_NO",
@@ -12439,14 +12439,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Lukk Tom & Jerry's <b>\"Cheese\"</b> / Co før du verifiserer det."
   },
   {
     "language": "nb_NO",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Skadde filer er reparert"
   },
   {
     "language": "nb_NO",
@@ -12828,14 +12828,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co installeres eller oppdateres; verifiser det når det er ferdig."
   },
   {
     "language": "nb-NO",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Alle filer er verifisert"
   },
   {
     "language": "nb-NO",
@@ -12846,7 +12846,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Kunne ikke verifisere Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "nb-NO",
@@ -12857,7 +12857,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co ble verifisert, men oppfølgingstrinnene for broen mislyktes: place-shim: shim-not-built"
   },
   {
     "language": "nb-NO",
@@ -12865,7 +12865,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Installasjonsmanifestet kunne ikke leses"
   },
   {
     "language": "nb-NO",
@@ -12875,14 +12875,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Lukk Tom & Jerry's <b>\"Cheese\"</b> / Co før du verifiserer det."
   },
   {
     "language": "nb-NO",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Skadde filer er reparert"
   },
   {
     "language": "nb-NO",
@@ -13264,14 +13264,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co wordt geïnstalleerd of bijgewerkt; controleer het wanneer dat klaar is."
   },
   {
     "language": "nl",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Alle bestanden gecontroleerd"
   },
   {
     "language": "nl",
@@ -13282,7 +13282,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Kon Tom & Jerry's <b>\"Cheese\"</b> / Co niet controleren: Steam servers dropped the connection."
   },
   {
     "language": "nl",
@@ -13293,7 +13293,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is gecontroleerd, maar de vervolgstappen van de bridge zijn mislukt: place-shim: shim-not-built"
   },
   {
     "language": "nl",
@@ -13301,7 +13301,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Het installatiemanifest kon niet worden gelezen"
   },
   {
     "language": "nl",
@@ -13311,14 +13311,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Sluit Tom & Jerry's <b>\"Cheese\"</b> / Co voordat je het controleert."
   },
   {
     "language": "nl",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Beschadigde bestanden hersteld"
   },
   {
     "language": "nl",
@@ -13700,14 +13700,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co jest instalowana lub aktualizowana; zweryfikuj ją po zakończeniu."
   },
   {
     "language": "pl",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Wszystkie pliki zweryfikowane"
   },
   {
     "language": "pl",
@@ -13718,7 +13718,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Nie udało się zweryfikować Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "pl",
@@ -13729,7 +13729,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Zweryfikowano Tom & Jerry's <b>\"Cheese\"</b> / Co, ale kolejne kroki mostu nie powiodły się: place-shim: shim-not-built"
   },
   {
     "language": "pl",
@@ -13737,7 +13737,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Nie udało się odczytać manifestu instalacji"
   },
   {
     "language": "pl",
@@ -13747,14 +13747,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Zamknij Tom & Jerry's <b>\"Cheese\"</b> / Co przed weryfikacją."
   },
   {
     "language": "pl",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Naprawiono uszkodzone pliki"
   },
   {
     "language": "pl",
@@ -14136,14 +14136,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co está a ser instalado ou atualizado; verifique-o quando terminar."
   },
   {
     "language": "pt",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Todos os ficheiros verificados"
   },
   {
     "language": "pt",
@@ -14154,7 +14154,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Não foi possível verificar Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "pt",
@@ -14165,7 +14165,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co foi verificado, mas os passos seguintes da ponte falharam: place-shim: shim-not-built"
   },
   {
     "language": "pt",
@@ -14173,7 +14173,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Não foi possível ler o manifesto de instalação"
   },
   {
     "language": "pt",
@@ -14183,14 +14183,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Feche Tom & Jerry's <b>\"Cheese\"</b> / Co antes de o verificar."
   },
   {
     "language": "pt",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Ficheiros danificados reparados"
   },
   {
     "language": "pt",
@@ -14572,14 +14572,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co está sendo instalado ou atualizado; verifique-o quando terminar."
   },
   {
     "language": "pt_BR",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Todos os arquivos verificados"
   },
   {
     "language": "pt_BR",
@@ -14590,7 +14590,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Não foi possível verificar Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "pt_BR",
@@ -14601,7 +14601,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co foi verificado, mas as etapas seguintes do bridge falharam: place-shim: shim-not-built"
   },
   {
     "language": "pt_BR",
@@ -14609,7 +14609,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Não foi possível ler o manifesto de instalação"
   },
   {
     "language": "pt_BR",
@@ -14619,14 +14619,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Feche Tom & Jerry's <b>\"Cheese\"</b> / Co antes de verificá-lo."
   },
   {
     "language": "pt_BR",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Arquivos danificados reparados"
   },
   {
     "language": "pt_BR",
@@ -15008,14 +15008,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co está sendo instalado ou atualizado; verifique-o quando terminar."
   },
   {
     "language": "pt-BR",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Todos os arquivos verificados"
   },
   {
     "language": "pt-BR",
@@ -15026,7 +15026,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Não foi possível verificar Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "pt-BR",
@@ -15037,7 +15037,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co foi verificado, mas as etapas seguintes do bridge falharam: place-shim: shim-not-built"
   },
   {
     "language": "pt-BR",
@@ -15045,7 +15045,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Não foi possível ler o manifesto de instalação"
   },
   {
     "language": "pt-BR",
@@ -15055,14 +15055,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Feche Tom & Jerry's <b>\"Cheese\"</b> / Co antes de verificá-lo."
   },
   {
     "language": "pt-BR",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Arquivos danificados reparados"
   },
   {
     "language": "pt-BR",
@@ -15444,14 +15444,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co se instalează sau se actualizează; verifică-l după ce se termină."
   },
   {
     "language": "ro",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Toate fișierele au fost verificate"
   },
   {
     "language": "ro",
@@ -15462,7 +15462,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Nu s-a putut verifica Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "ro",
@@ -15473,7 +15473,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co a fost verificat, dar pașii următori ai podului au eșuat: place-shim: shim-not-built"
   },
   {
     "language": "ro",
@@ -15481,7 +15481,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Manifestul de instalare nu a putut fi citit"
   },
   {
     "language": "ro",
@@ -15491,14 +15491,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Închide Tom & Jerry's <b>\"Cheese\"</b> / Co înainte de a-l verifica."
   },
   {
     "language": "ro",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Fișierele deteriorate au fost reparate"
   },
   {
     "language": "ro",
@@ -15880,14 +15880,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Идёт установка или обновление Tom & Jerry's <b>\"Cheese\"</b> / Co; проверьте после завершения."
   },
   {
     "language": "ru",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Все файлы проверены"
   },
   {
     "language": "ru",
@@ -15898,7 +15898,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Не удалось проверить Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "ru",
@@ -15909,7 +15909,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Проверка Tom & Jerry's <b>\"Cheese\"</b> / Co завершена, но последующие шаги моста не удались: place-shim: shim-not-built"
   },
   {
     "language": "ru",
@@ -15917,7 +15917,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Не удалось прочитать манифест установки"
   },
   {
     "language": "ru",
@@ -15927,14 +15927,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Закройте Tom & Jerry's <b>\"Cheese\"</b> / Co, прежде чем проверять."
   },
   {
     "language": "ru",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Повреждённые файлы восстановлены"
   },
   {
     "language": "ru",
@@ -16316,14 +16316,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Prebieha inštalácia alebo aktualizácia hry Tom & Jerry's <b>\"Cheese\"</b> / Co; overte ju po dokončení."
   },
   {
     "language": "sk",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Všetky súbory overené"
   },
   {
     "language": "sk",
@@ -16334,7 +16334,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Nepodarilo sa overiť hru Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "sk",
@@ -16345,7 +16345,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Hra Tom & Jerry's <b>\"Cheese\"</b> / Co bola overená, ale nadväzujúce kroky mosta zlyhali: place-shim: shim-not-built"
   },
   {
     "language": "sk",
@@ -16353,7 +16353,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Manifest inštalácie sa nepodarilo prečítať"
   },
   {
     "language": "sk",
@@ -16363,14 +16363,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Pred overením ukončite hru Tom & Jerry's <b>\"Cheese\"</b> / Co."
   },
   {
     "language": "sk",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Poškodené súbory opravené"
   },
   {
     "language": "sk",
@@ -16752,14 +16752,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Инсталација или ажурирање Tom & Jerry's <b>\"Cheese\"</b> / Co је у току; проверите након што се заврши."
   },
   {
     "language": "sr",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Све датотеке су проверене"
   },
   {
     "language": "sr",
@@ -16770,7 +16770,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Провера Tom & Jerry's <b>\"Cheese\"</b> / Co није успела: Steam servers dropped the connection."
   },
   {
     "language": "sr",
@@ -16781,7 +16781,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Провера Tom & Jerry's <b>\"Cheese\"</b> / Co је завршена, али следећи кораци моста нису успели: place-shim: shim-not-built"
   },
   {
     "language": "sr",
@@ -16789,7 +16789,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Манифест инсталације није могао да се прочита"
   },
   {
     "language": "sr",
@@ -16799,14 +16799,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Затворите Tom & Jerry's <b>\"Cheese\"</b> / Co пре провере."
   },
   {
     "language": "sr",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Оштећене датотеке су поправљене"
   },
   {
     "language": "sr",
@@ -17188,14 +17188,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co installeras eller uppdateras; verifiera det när det är klart."
   },
   {
     "language": "sv",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Alla filer verifierade"
   },
   {
     "language": "sv",
@@ -17206,7 +17206,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Kunde inte verifiera Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "sv",
@@ -17217,7 +17217,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co verifierades, men brons uppföljningssteg misslyckades: place-shim: shim-not-built"
   },
   {
     "language": "sv",
@@ -17225,7 +17225,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Installationsmanifestet kunde inte läsas"
   },
   {
     "language": "sv",
@@ -17235,14 +17235,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Stäng Tom & Jerry's <b>\"Cheese\"</b> / Co innan du verifierar det."
   },
   {
     "language": "sv",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Skadade filer reparerade"
   },
   {
     "language": "sv",
@@ -17624,14 +17624,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co நிறுவப்படுகிறது அல்லது புதுப்பிக்கப்படுகிறது; அது முடிந்ததும் சரிபார்க்கவும்."
   },
   {
     "language": "ta",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "எல்லா கோப்புகளும் சரிபார்க்கப்பட்டன"
   },
   {
     "language": "ta",
@@ -17642,7 +17642,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co ஐ சரிபார்க்க முடியவில்லை: Steam servers dropped the connection."
   },
   {
     "language": "ta",
@@ -17653,7 +17653,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co சரிபார்க்கப்பட்டது, ஆனால் பாலத்தின் தொடர் படிகள் தோல்வியடைந்தன: place-shim: shim-not-built"
   },
   {
     "language": "ta",
@@ -17661,7 +17661,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "நிறுவல் மேனிஃபெஸ்டைப் படிக்க முடியவில்லை"
   },
   {
     "language": "ta",
@@ -17671,14 +17671,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "சரிபார்க்கும் முன் Tom & Jerry's <b>\"Cheese\"</b> / Co ஐ மூடவும்."
   },
   {
     "language": "ta",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "சேதமடைந்த கோப்புகள் சரிசெய்யப்பட்டன"
   },
   {
     "language": "ta",
@@ -18060,14 +18060,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co yükleniyor veya güncelleniyor; bittiğinde doğrulayın."
   },
   {
     "language": "tr",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Tüm dosyalar doğrulandı"
   },
   {
     "language": "tr",
@@ -18078,7 +18078,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co doğrulanamadı: Steam servers dropped the connection."
   },
   {
     "language": "tr",
@@ -18089,7 +18089,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co doğrulandı ancak köprünün sonraki adımları başarısız oldu: place-shim: shim-not-built"
   },
   {
     "language": "tr",
@@ -18097,7 +18097,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Yükleme bildirimi okunamadı"
   },
   {
     "language": "tr",
@@ -18107,14 +18107,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Doğrulamadan önce Tom & Jerry's <b>\"Cheese\"</b> / Co oyununu kapatın."
   },
   {
     "language": "tr",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Hasarlı dosyalar onarıldı"
   },
   {
     "language": "tr",
@@ -18496,14 +18496,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Триває встановлення або оновлення Tom & Jerry's <b>\"Cheese\"</b> / Co; перевірте після завершення."
   },
   {
     "language": "uk",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Усі файли перевірено"
   },
   {
     "language": "uk",
@@ -18514,7 +18514,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Не вдалося перевірити Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "uk",
@@ -18525,7 +18525,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Перевірку Tom & Jerry's <b>\"Cheese\"</b> / Co завершено, але наступні кроки моста не вдалися: place-shim: shim-not-built"
   },
   {
     "language": "uk",
@@ -18533,7 +18533,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Не вдалося прочитати маніфест встановлення"
   },
   {
     "language": "uk",
@@ -18543,14 +18543,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Закрийте Tom & Jerry's <b>\"Cheese\"</b> / Co перед перевіркою."
   },
   {
     "language": "uk",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Пошкоджені файли відновлено"
   },
   {
     "language": "uk",
@@ -18932,14 +18932,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co đang được cài đặt hoặc cập nhật; hãy xác minh sau khi hoàn tất."
   },
   {
     "language": "vi",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "Đã xác minh tất cả tệp"
   },
   {
     "language": "vi",
@@ -18950,7 +18950,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "Không thể xác minh Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
   },
   {
     "language": "vi",
@@ -18961,7 +18961,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "Đã xác minh Tom & Jerry's <b>\"Cheese\"</b> / Co, nhưng các bước tiếp theo của cầu nối thất bại: place-shim: shim-not-built"
   },
   {
     "language": "vi",
@@ -18969,7 +18969,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "Không thể đọc tệp kê khai cài đặt"
   },
   {
     "language": "vi",
@@ -18979,14 +18979,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "Hãy đóng Tom & Jerry's <b>\"Cheese\"</b> / Co trước khi xác minh."
   },
   {
     "language": "vi",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "Đã sửa các tệp bị hỏng"
   },
   {
     "language": "vi",
@@ -19804,14 +19804,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co 正在安装或更新；请在完成后再校验。"
   },
   {
     "language": "zh_Hans",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "所有文件均已校验"
   },
   {
     "language": "zh_Hans",
@@ -19822,7 +19822,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "无法校验 Tom & Jerry's <b>\"Cheese\"</b> / Co：Steam servers dropped the connection."
   },
   {
     "language": "zh_Hans",
@@ -19833,7 +19833,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "已校验 Tom & Jerry's <b>\"Cheese\"</b> / Co，但桥接的后续步骤失败：place-shim: shim-not-built"
   },
   {
     "language": "zh_Hans",
@@ -19841,7 +19841,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "无法读取安装清单"
   },
   {
     "language": "zh_Hans",
@@ -19851,14 +19851,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "校验前请先关闭 Tom & Jerry's <b>\"Cheese\"</b> / Co。"
   },
   {
     "language": "zh_Hans",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "已修复损坏的文件"
   },
   {
     "language": "zh_Hans",
@@ -20240,14 +20240,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co 正在安裝或更新；請在完成後再驗證。"
   },
   {
     "language": "zh_Hant",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "所有檔案均已驗證"
   },
   {
     "language": "zh_Hant",
@@ -20258,7 +20258,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "無法驗證 Tom & Jerry's <b>\"Cheese\"</b> / Co：Steam servers dropped the connection."
   },
   {
     "language": "zh_Hant",
@@ -20269,7 +20269,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "已驗證 Tom & Jerry's <b>\"Cheese\"</b> / Co，但橋接的後續步驟失敗：place-shim: shim-not-built"
   },
   {
     "language": "zh_Hant",
@@ -20277,7 +20277,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "無法讀取安裝清單"
   },
   {
     "language": "zh_Hant",
@@ -20287,14 +20287,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "驗證前請先關閉 Tom & Jerry's <b>\"Cheese\"</b> / Co。"
   },
   {
     "language": "zh_Hant",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "已修復損毀的檔案"
   },
   {
     "language": "zh_Hant",
@@ -20676,14 +20676,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co is installing or updating; verify it when that finishes."
+    "rendered": "Tom & Jerry's <b>\"Cheese\"</b> / Co 正在安装或更新；请在完成后再校验。"
   },
   {
     "language": "zh-Hans",
     "key": "gamelib:steam.verify.clean",
     "default": "All files verified",
     "params": {},
-    "rendered": "All files verified"
+    "rendered": "所有文件均已校验"
   },
   {
     "language": "zh-Hans",
@@ -20694,7 +20694,7 @@
       "error": "Steam servers dropped the connection."
     },
     "escapeValue": false,
-    "rendered": "Could not verify Tom & Jerry's <b>\"Cheese\"</b> / Co: Steam servers dropped the connection."
+    "rendered": "无法校验 Tom & Jerry's <b>\"Cheese\"</b> / Co：Steam servers dropped the connection."
   },
   {
     "language": "zh-Hans",
@@ -20705,7 +20705,7 @@
       "errors": "place-shim: shim-not-built"
     },
     "escapeValue": false,
-    "rendered": "Verified Tom & Jerry's <b>\"Cheese\"</b> / Co, but the bridge follow-ups failed: place-shim: shim-not-built"
+    "rendered": "已校验 Tom & Jerry's <b>\"Cheese\"</b> / Co，但桥接的后续步骤失败：place-shim: shim-not-built"
   },
   {
     "language": "zh-Hans",
@@ -20713,7 +20713,7 @@
     "default": "The install manifest could not be read",
     "params": {},
     "escapeValue": false,
-    "rendered": "The install manifest could not be read"
+    "rendered": "无法读取安装清单"
   },
   {
     "language": "zh-Hans",
@@ -20723,14 +20723,14 @@
       "title": "Tom & Jerry's <b>\"Cheese\"</b> / Co"
     },
     "escapeValue": false,
-    "rendered": "Quit Tom & Jerry's <b>\"Cheese\"</b> / Co before verifying it."
+    "rendered": "校验前请先关闭 Tom & Jerry's <b>\"Cheese\"</b> / Co。"
   },
   {
     "language": "zh-Hans",
     "key": "gamelib:steam.verify.repaired",
     "default": "Repaired damaged files",
     "params": {},
-    "rendered": "Repaired damaged files"
+    "rendered": "已修复损坏的文件"
   },
   {
     "language": "zh-Hans",

@@ -641,6 +641,15 @@
                 "body": "{{step}} Igra se pokreće bez Steam overlaya.",
                 "title": "Steam overlay nije dostupan"
             }
+        },
+        "verify": {
+            "busy": "Instalacija ili ažuriranje {{title}} je u toku; provjerite nakon što završi.",
+            "clean": "Sve datoteke su provjerene",
+            "failed": "Nije moguće provjeriti {{title}}: {{error}}",
+            "followUpsFailed": "Provjera {{title}} je završena, ali sljedeći koraci mosta nisu uspjeli: {{errors}}",
+            "manifestUnreadable": "Manifest instalacije nije moguće pročitati",
+            "refusedRunning": "Zatvorite {{title}} prije provjere.",
+            "repaired": "Oštećene datoteke su popravljene"
         }
     },
     "steamgriddb": {

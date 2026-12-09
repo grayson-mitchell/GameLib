@@ -632,6 +632,15 @@
                 "body": "{{step}} Oyun, Steam kaplaması olmadan başlatılıyor.",
                 "title": "Steam kaplaması kullanılamıyor"
             }
+        },
+        "verify": {
+            "busy": "{{title}} yükleniyor veya güncelleniyor; bittiğinde doğrulayın.",
+            "clean": "Tüm dosyalar doğrulandı",
+            "failed": "{{title}} doğrulanamadı: {{error}}",
+            "followUpsFailed": "{{title}} doğrulandı ancak köprünün sonraki adımları başarısız oldu: {{errors}}",
+            "manifestUnreadable": "Yükleme bildirimi okunamadı",
+            "refusedRunning": "Doğrulamadan önce {{title}} oyununu kapatın.",
+            "repaired": "Hasarlı dosyalar onarıldı"
         }
     },
     "steamgriddb": {

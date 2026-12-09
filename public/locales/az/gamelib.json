@@ -632,6 +632,15 @@
                 "body": "{{step}} Oyun Steam overlay olmadan başladılır.",
                 "title": "Steam overlay əlçatmazdır"
             }
+        },
+        "verify": {
+            "busy": "{{title}} quraşdırılır və ya yenilənir; bu bitəndən sonra yoxlayın.",
+            "clean": "Bütün fayllar yoxlanıldı",
+            "failed": "{{title}} yoxlanıla bilmədi: {{error}}",
+            "followUpsFailed": "{{title}} yoxlanıldı, lakin körpünün sonrakı addımları uğursuz oldu: {{errors}}",
+            "manifestUnreadable": "Quraşdırma manifesti oxuna bilmədi",
+            "refusedRunning": "Yoxlamazdan əvvəl {{title}} oyununu bağlayın.",
+            "repaired": "Zədələnmiş fayllar təmir edildi"
         }
     },
     "steamgriddb": {
