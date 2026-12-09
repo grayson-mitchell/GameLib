@@ -400,6 +400,16 @@ pub(crate) fn rpc_steambridge_resolve_launch_exe(args: &[Value]) -> Result<Value
     run_op("steambridge_resolve_launch_exe", args)
 }
 
+/// `steambridge_uninstall`: uninstalls a bridge game (95.3-07). The generated decode runs first (the shape zod
+/// sent); the crate decodes strictly again, runs the app's own per-game bottle removal through the engine's guarded
+/// op (the bottle is never an argument), then, for a removed or absent bottle, the owner's observation. Answers
+/// `{ outcome, reason?, otherKey?, error? }`; off macOS it answers `steambridge_uninstall:not-macos` and touches
+/// nothing, and a second uninstall of the same app answers `steambridge_uninstall:busy`.
+pub(crate) fn rpc_steambridge_uninstall(args: &[Value]) -> Result<Value, String> {
+    SteambridgeUninstallArgs::from_args(args)?;
+    run_op("steambridge_uninstall", args)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1107,6 +1117,98 @@ mod tests {
         gamelib_steambridge::install::reset_for_test();
     }
 
+    fn uninstall_call(app_id: &str) -> Value {
+        json!({
+            "appId": app_id,
+            "removal": {
+                "knownInstalls": null,
+                "selfKey": format!("steam:{app_id}"),
+                "protectedRoots": ["/gamelib-steambridge-test-home"],
+                "protectedNames": []
+            },
+            "observe": {
+                "roots": { "steamRoot": "/gamelib-steambridge-test-home/Steam" },
+                "bridgeAuthoritative": false
+            }
+        })
+    }
+
+    /// 95.3-07: the rpc arm refuses a malformed payload with its refusal word, in both decodes.
+    #[test]
+    fn steambridge_uninstall_decodes_twice_before_it_answers() {
+        let _turn = turn();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(
+            fictional_home().as_path(),
+            json!({}),
+        )));
+        let bad = "steambridge_uninstall:bad-args".to_string();
+        let with = |key: &str, value: Value| {
+            let mut call = uninstall_call("70");
+            call[key] = value;
+            call
+        };
+        // The generated decode refuses a missing member, a wrong type and a roots object without its steamRoot...
+        assert_eq!(rpc_steambridge_uninstall(&[]), Err(bad.clone()));
+        assert_eq!(rpc_steambridge_uninstall(&[json!({})]), Err(bad.clone()));
+        assert_eq!(
+            rpc_steambridge_uninstall(&[json!({ "appId": "70" })]),
+            Err(bad.clone())
+        );
+        assert_eq!(
+            rpc_steambridge_uninstall(&[with("appId", json!(70))]),
+            Err(bad.clone())
+        );
+        assert_eq!(
+            rpc_steambridge_uninstall(&[with("observe", json!({ "roots": {} }))]),
+            Err(bad.clone())
+        );
+        // ...and the crate's own strict decode refuses a planted bottle, which the generated one tolerates.
+        assert_eq!(
+            rpc_steambridge_uninstall(&[with("bottle", json!("GameLibSteamBridge"))]),
+            Err(bad.clone())
+        );
+        assert_eq!(
+            rpc_steambridge_uninstall(&[with("bottleName", json!("../x"))]),
+            Err(bad)
+        );
+    }
+
+    /// 95.3-07: with the boot contexts installed, an uninstall answers `not-ready` while either context is
+    /// missing and `not-macos` off macOS. The install context's platform is forced off macOS, so the test never
+    /// reaches the engine's removal on any host.
+    #[test]
+    fn steambridge_uninstall_answers_over_the_shell_with_the_boot_contexts() {
+        let _turn = turn();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(
+            fictional_home().as_path(),
+            json!({}),
+        )));
+        gamelib_steambridge::install::reset_for_test();
+        gamelib_steambridge::maintenance::reset_for_test();
+        assert_eq!(
+            rpc_steambridge_uninstall(&[uninstall_call("70")]),
+            Err(gamelib_steambridge::ops::NOT_READY.to_string())
+        );
+        let mut ictx = install_ctx(
+            Arc::new(Silent),
+            Arc::new(Quiet),
+            fictional_home().as_path(),
+        );
+        ictx.platform = "linux";
+        gamelib_steambridge::install::install_for_test(Arc::new(ictx));
+        assert_eq!(
+            rpc_steambridge_uninstall(&[uninstall_call("70")]),
+            Err(gamelib_steambridge::ops::NOT_READY.to_string())
+        );
+        gamelib_steambridge::maintenance::install_for_test(Arc::new(maintenance_ctx()));
+        assert_eq!(
+            rpc_steambridge_uninstall(&[uninstall_call("70")]),
+            Err("steambridge_uninstall:not-macos".to_string())
+        );
+        gamelib_steambridge::install::reset_for_test();
+        gamelib_steambridge::maintenance::reset_for_test();
+    }
+
     /// A frontend and a notifier that record what they were sent.
     struct Recording {
         emits: Mutex<Vec<(String, Value)>>,
@@ -1153,7 +1255,11 @@ mod tests {
             fictional_home().as_path(),
             json!({}),
         )));
-        gamelib_steambridge::install::finish::owe(&ctx, "700201", gamelib_steambridge::install::finish::OwedKind::Install);
+        gamelib_steambridge::install::finish::owe(
+            &ctx,
+            "700201",
+            gamelib_steambridge::install::finish::OwedKind::Install,
+        );
         assert_eq!(on_sidecar_eof_settle_install_finishes(), 1);
         let dones = |app: &str| {
             rec.emits

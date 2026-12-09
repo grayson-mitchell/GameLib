@@ -1044,6 +1044,8 @@ export const RUST_STEAMBRIDGE_REDIST_INSTALL =
 /** Rust-side channel name: `steambridge_resolve_launch_exe`. A bridge title's Windows launch executable from the stored `.bridge.launchTarget` under its bridge bottle. Args `{ appId, offline }`; answers `{ exe: string | null }`. A stored-target read, else an anonymous PICS read then an open-session PICS read (25 s each, never a new logon). Long ceiling. */
 export const RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE =
   'steambridge_resolve_launch_exe' as const
+/** Rust-side channel name: `steambridge_uninstall`. Uninstalls a bridge game (95.3-07): removes the app's own per-game bridge bottle through the engine's guarded removal (the guard runs before any spawn), then, for a `removed` or `absent` bottle, makes the owner's one `uninstall_observe` on `bridge` with the TS-gathered roots. Args `{ appId, removal, observe }`: `removal` is the guard facts (`knownInstalls`, `selfKey`, `protectedRoots`, `protectedNames`, as the install sends them), `observe` is `{ roots, bridgeAuthoritative }`; the bottle is never an argument (the engine derives `GameLibSteamBridge-<appId>`, so the shared bottle can never be addressed). Answers `{ outcome: 'removed' | 'absent' }`, `{ outcome: 'refused', reason, otherKey? }` or `{ outcome: 'error', error }`; a refused or failed removal runs no observe. An observe failure answers `steambridge_uninstall:observe-failed`; off macOS it answers `steambridge_uninstall:not-macos` and touches nothing; a second uninstall of the same app answers `steambridge_uninstall:busy`. Long ceiling: the removal can delete gigabytes (Rust bounds each step). */
+export const RUST_STEAMBRIDGE_UNINSTALL = 'steambridge_uninstall' as const
 
 /**
  * Phase 79: Rust CM channels, pass-throughs to the Tauri-free `gamelib-steamcm` crate (the same
@@ -2268,6 +2270,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
+  RUST_STEAMBRIDGE_UNINSTALL,
   RUST_INFO_RECENT_ADD,
   RUST_INFO_RECENT_REMOVE,
   RUST_INFO_OVERRIDES_GET,
@@ -2525,7 +2528,8 @@ export const RUST_STEAMBRIDGE_CHANNELS = [
   RUST_STEAMBRIDGE_INSTALL_FINISH,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
-  RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE
+  RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
+  RUST_STEAMBRIDGE_UNINSTALL
 ] as const
 
 /** Phase 79: the Rust CM channels, a subset of {@link RUST_INVOKE_CHANNELS}. */

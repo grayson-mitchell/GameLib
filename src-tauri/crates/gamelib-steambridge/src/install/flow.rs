@@ -69,7 +69,7 @@ const SETUP_REQUIRED_CHANNEL: &str = "steamBridgeSetupRequired";
 const POLL_STOP_OP: &str = "steampoll_install_stop";
 
 /// The engine op that removes the per-game bridge bottle.
-const REMOVE_BRIDGE_OP: &str = "engine_bottle_remove_bridge";
+pub(crate) const REMOVE_BRIDGE_OP: &str = "engine_bottle_remove_bridge";
 
 /// The install arg the user's forced "Try the bridge anyway" sets.
 const FORCE_ARG: &str = "steamForceWindowsViaBottle";
@@ -210,7 +210,7 @@ fn error_result(text: &str) -> Value {
 
 /// A word from an engine answer, safe for a log line: lowercase letters, digits and `-` up to 40 long, else
 /// `unspecified`. Nothing else from an answer reaches a log (T-28-04).
-fn log_word(answer: &Value, member: &str) -> String {
+pub(crate) fn log_word(answer: &Value, member: &str) -> String {
     answer
         .get(member)
         .and_then(Value::as_str)
@@ -659,18 +659,27 @@ fn win64_no_shim(
     fail_exit_with(ctx, app, error_result(text), Some(frame))
 }
 
-/// Removes the app's own per-game bridge bottle. The request carries the app id and the caller's guard facts
-/// only, never a bottle name or a path: the engine derives the bottle and runs the guard (T-95.2-14). A refusal
-/// or a failure is logged as a word and the dead end carries on.
-fn remove_bridge_bottle(ctx: &InstallCtx, app_id: &str, removal: &RemovalFacts, why: &str) {
-    let request = json!({
+/// The engine's `engine_bottle_remove_bridge` request: the app id and the caller's guard facts only, never a
+/// bottle name or a path. The install's dead end and the uninstall op (95.3-07) both build it here, so there is
+/// one shape.
+pub(crate) fn removal_request(app_id: &str, removal: &RemovalFacts) -> Value {
+    json!({
         "appId": app_id,
         "knownInstalls": removal.known_installs.clone().unwrap_or(Value::Null),
         "selfKey": removal.self_key,
         "protectedRoots": removal.protected_roots,
         "protectedNames": removal.protected_names,
-    });
-    match ctx.engine.op(REMOVE_BRIDGE_OP, request) {
+    })
+}
+
+/// Removes the app's own per-game bridge bottle. The request carries the app id and the caller's guard facts
+/// only, never a bottle name or a path: the engine derives the bottle and runs the guard (T-95.2-14). A refusal
+/// or a failure is logged as a word and the dead end carries on.
+fn remove_bridge_bottle(ctx: &InstallCtx, app_id: &str, removal: &RemovalFacts, why: &str) {
+    match ctx
+        .engine
+        .op(REMOVE_BRIDGE_OP, removal_request(app_id, removal))
+    {
         Ok(reply) => match reply.get("outcome").and_then(Value::as_str) {
             Some("removed") => {}
             Some(outcome @ ("refused" | "error")) => log::warn!(

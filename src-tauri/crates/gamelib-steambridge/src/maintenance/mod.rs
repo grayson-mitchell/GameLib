@@ -1,7 +1,7 @@
 //! The bridge update, verify and uninstall ops (Phase 95.3, STM-03): the Rust twins of the TypeScript
 //! `updateBridgeGame`, `verifyBridgeGame` and `uninstallBridgeGame`, built part by part. 95.3-05 lays the seams
-//! they run over ([`ports`], [`MaintenanceCtx`] and its slot); 95.3-07 (update), 95.3-08 (verify) and 95.3-09
-//! (uninstall) add the ops on them. The crate never calls TS (D-03): every effect is a port.
+//! they run over ([`ports`], [`MaintenanceCtx`] and its slot); 95.3-07 (uninstall, the tracer), 95.3-08 (update)
+//! and 95.3-09 (verify) add the ops on them. The crate never calls TS (D-03): every effect is a port.
 //!
 //! The context lives in its own slot, as the redist and install contexts do, and is not widened into
 //! [`crate::ports::BridgeCtx`] or [`crate::install::InstallCtx`] (each built as a literal in several places).
@@ -13,6 +13,10 @@
 pub(crate) mod followups;
 /// The seams the ops run over (95.3-05).
 pub mod ports;
+#[cfg(test)]
+pub(crate) mod test_fakes;
+/// The bridge uninstall op (95.3-07).
+pub mod uninstall;
 
 use std::sync::{Arc, RwLock};
 

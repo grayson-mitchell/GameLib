@@ -81,6 +81,7 @@ import {
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
+  RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
@@ -1344,6 +1345,23 @@ export const rustInvokeArgs = {
   ]),
   [RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE]: z.tuple([
     z.object({ appId: steamlaunchAppId, offline: z.boolean() }).strict()
+  ]),
+  // Phase 95.3 (95.3-07): the bridge uninstall. `appId` is bounded text, not a digit pattern: a non-numeric id reaches the
+  // engine's name guard and answers `error`, as the TS did. The bottle is never an argument (the engine derives
+  // `GameLibSteamBridge-<appId>`), so `.strict()` refuses one. `removal` is the install's own opaque guard facts (strict in
+  // the crate); `observe` is the owner's observation facts, the roots the TS gathered (the `steamlib_uninstall_observe`
+  // roots schema) and whether the bridge is authoritative. Both can hold paths, so both are `x-secret`.
+  [RUST_STEAMBRIDGE_UNINSTALL]: z.tuple([
+    z
+      .object({
+        appId: steamsvcText(64),
+        removal: steaminstallOpaque('removal'),
+        observe: z
+          .object({ roots: pollRoots, bridgeAuthoritative: z.boolean() })
+          .strict()
+          .meta({ 'x-secret': true })
+      })
+      .strict()
   ]),
   // ---- Rust CM client (Phase 79). Mirrors the gamelib-steamcm arg structs field for field.
   [RUST_STEAMCM_ANON_PRODUCT_INFO]: z.tuple([

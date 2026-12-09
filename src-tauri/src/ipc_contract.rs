@@ -177,6 +177,7 @@ pub(crate) enum RustInvokeChannel {
     SteambridgePlaceShim,
     SteambridgeRedistInstall,
     SteambridgeResolveLaunchExe,
+    SteambridgeUninstall,
     InfoRecentAdd,
     InfoRecentRemove,
     InfoOverridesGet,
@@ -438,6 +439,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteambridgePlaceShim,
         RustInvokeChannel::SteambridgeRedistInstall,
         RustInvokeChannel::SteambridgeResolveLaunchExe,
+        RustInvokeChannel::SteambridgeUninstall,
         RustInvokeChannel::InfoRecentAdd,
         RustInvokeChannel::InfoRecentRemove,
         RustInvokeChannel::InfoOverridesGet,
@@ -699,6 +701,7 @@ impl RustInvokeChannel {
             "steambridge_place_shim" => Some(RustInvokeChannel::SteambridgePlaceShim),
             "steambridge_redist_install" => Some(RustInvokeChannel::SteambridgeRedistInstall),
             "steambridge_resolve_launch_exe" => Some(RustInvokeChannel::SteambridgeResolveLaunchExe),
+            "steambridge_uninstall" => Some(RustInvokeChannel::SteambridgeUninstall),
             "info_recent_add" => Some(RustInvokeChannel::InfoRecentAdd),
             "info_recent_remove" => Some(RustInvokeChannel::InfoRecentRemove),
             "info_overrides_get" => Some(RustInvokeChannel::InfoOverridesGet),
@@ -962,6 +965,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteambridgePlaceShim => "steambridge_place_shim",
             RustInvokeChannel::SteambridgeRedistInstall => "steambridge_redist_install",
             RustInvokeChannel::SteambridgeResolveLaunchExe => "steambridge_resolve_launch_exe",
+            RustInvokeChannel::SteambridgeUninstall => "steambridge_uninstall",
             RustInvokeChannel::InfoRecentAdd => "info_recent_add",
             RustInvokeChannel::InfoRecentRemove => "info_recent_remove",
             RustInvokeChannel::InfoOverridesGet => "info_overrides_get",
@@ -4668,6 +4672,50 @@ impl SteambridgeResolveLaunchExeArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steambridge_resolve_launch_exe:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steambridge_resolve_launch_exe:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteambridgeUninstallArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    pub(crate) removal: Value,
+    pub(crate) observe: SteambridgeUninstallArgsObserve,
+}
+
+impl std::fmt::Debug for SteambridgeUninstallArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteambridgeUninstallArgs")
+            .field("app_id", &self.app_id)
+            .field("removal", &"<redacted>")
+            .field("observe", &"<redacted>")
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeUninstallArgsObserveRoots {
+    #[serde(rename = "steamRoot")]
+    pub(crate) steam_root: String,
+    #[serde(rename = "bottleSteamappsRoot")]
+    #[serde(default)]
+    pub(crate) bottle_steamapps_root: Option<String>,
+    #[serde(rename = "bridgeSteamappsRoot")]
+    #[serde(default)]
+    pub(crate) bridge_steamapps_root: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeUninstallArgsObserve {
+    pub(crate) roots: SteambridgeUninstallArgsObserveRoots,
+    #[serde(rename = "bridgeAuthoritative")]
+    pub(crate) bridge_authoritative: bool,
+}
+
+impl SteambridgeUninstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_uninstall:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_uninstall:bad-args".to_string())
     }
 }
 

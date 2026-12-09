@@ -22,6 +22,7 @@ use serde_json::{json, Value};
 
 use crate::install::{self, FinishArgs, InstallArgs};
 use crate::launch_exe;
+use crate::maintenance::uninstall::{self, UninstallArgs};
 use crate::place::{self, PlaceArgs};
 use crate::ports::BridgeCtx;
 use crate::redist::{self, RedistInstallArgs};
@@ -34,6 +35,7 @@ pub const OPS: &[&str] = &[
     "steambridge_place_shim",
     "steambridge_redist_install",
     "steambridge_resolve_launch_exe",
+    "steambridge_uninstall",
 ];
 
 /// What an op answers before the shell installed the context.
@@ -122,6 +124,13 @@ fn route(op: &str, ctx: &BridgeCtx, args: &[Value]) -> Result<Value, String> {
             }
             redist::install_op(&a)
         }
+        "steambridge_uninstall" => {
+            let a: UninstallArgs = decode(op, args)?;
+            if !a.within_bounds() {
+                return Err(bad_args(op));
+            }
+            uninstall::uninstall_op(ctx, &a)
+        }
         _ => Err(format!("{op}:unknown-op")),
     }
 }
@@ -182,10 +191,14 @@ mod tests {
 
     const INSTALL_OP: &str = "steambridge_install";
     const FINISH_OP: &str = "steambridge_install_finish";
+    const UNINSTALL_OP: &str = "steambridge_uninstall";
 
     #[test]
-    fn the_op_list_is_sorted_and_names_all_five_ops() {
-        assert_eq!(OPS, &[INSTALL_OP, FINISH_OP, PLACE_OP, REDIST_OP, OP]);
+    fn the_op_list_is_sorted_and_names_all_six_ops() {
+        assert_eq!(
+            OPS,
+            &[INSTALL_OP, FINISH_OP, PLACE_OP, REDIST_OP, OP, UNINSTALL_OP]
+        );
         let mut sorted = OPS.to_vec();
         sorted.sort_unstable();
         assert_eq!(sorted, OPS);
@@ -607,6 +620,88 @@ mod tests {
                 Some(&c),
                 &[redist_call("70", "GameLibSteamBridge-70")]
             ),
+            Err(SHUTTING_DOWN.to_string())
+        );
+    }
+
+    fn uninstall_call(app_id: &str) -> Value {
+        json!({
+            "appId": app_id,
+            "removal": {
+                "knownInstalls": null,
+                "selfKey": format!("steam:{app_id}"),
+                "protectedRoots": ["/home/u"],
+                "protectedNames": []
+            },
+            "observe": { "roots": { "steamRoot": "/steam" }, "bridgeAuthoritative": false }
+        })
+    }
+
+    #[test]
+    fn a_malformed_uninstall_payload_answers_bad_args() {
+        let home = tempfile::tempdir().unwrap();
+        let c = ctx(home.path(), Arc::new(One(None)));
+        let with = |k: &str, v: Value| {
+            let mut a = uninstall_call("70");
+            a[k] = v;
+            a
+        };
+        let bad: Vec<Vec<Value>> = vec![
+            vec![],
+            vec![json!(null)],
+            vec![json!([])],
+            vec![json!({})],
+            vec![json!({ "appId": "70" })],
+            // a planted bottle, or any other unknown member
+            vec![with("bottle", json!("GameLibSteamBridge-71"))],
+            vec![with("bottleName", json!("GameLibSteamBridge"))],
+            // wrong types and bounds
+            vec![with("appId", json!(70))],
+            vec![with("appId", json!("9".repeat(ID_MAX + 1)))],
+            vec![with(
+                "observe",
+                json!({ "roots": "/steam", "bridgeAuthoritative": false }),
+            )],
+            vec![with("observe", json!({ "roots": {} }))],
+            vec![with("removal", json!({ "selfKey": "k" }))],
+            vec![uninstall_call("70"), uninstall_call("70")],
+        ];
+        for args in bad {
+            assert_eq!(
+                dispatch(UNINSTALL_OP, Some(&c), &args),
+                Err(format!("{UNINSTALL_OP}:bad-args")),
+                "{args:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_uninstall_op_answers_not_ready_before_its_contexts_and_after_shutdown_its_word() {
+        use gamelib_core::shutdown::Shutdown;
+        use std::time::Duration;
+        let _i = crate::install::SLOT_TURN
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _m = crate::maintenance::SLOT_TURN
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        crate::install::reset_for_test();
+        crate::maintenance::reset_for_test();
+        let home = tempfile::tempdir().unwrap();
+        let shutdown = Shutdown::new();
+        let mut c = ctx(home.path(), Arc::new(One(None)));
+        c.shutdown = shutdown.clone();
+        assert_eq!(
+            dispatch(UNINSTALL_OP, Some(&c), &[uninstall_call("70")]),
+            Err(NOT_READY.to_string())
+        );
+        assert_eq!(
+            dispatch(UNINSTALL_OP, None, &[uninstall_call("70")]),
+            Err(NOT_READY.to_string())
+        );
+        assert!(shutdown.drain(Duration::ZERO).is_empty());
+        assert_eq!(
+            dispatch(UNINSTALL_OP, Some(&c), &[uninstall_call("70")]),
             Err(SHUTTING_DOWN.to_string())
         );
     }
