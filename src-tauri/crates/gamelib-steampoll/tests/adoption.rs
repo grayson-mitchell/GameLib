@@ -501,7 +501,7 @@ async fn a_placeholder_acf_is_not_adopted_even_when_its_content_differs() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn on_macos_a_recorded_pid_that_is_no_longer_live_reads_adopted() {
+async fn on_macos_a_different_live_steam_reads_adopted_and_a_stopped_steam_does_not() {
     let r = rig(Platform::Darwin).await;
     let lib = library();
     lib.write("480", &handoff_acf("480"));
@@ -514,11 +514,12 @@ async fn on_macos_a_recorded_pid_that_is_no_longer_live_reads_adopted() {
     assert_eq!(reading.evidence.as_deref(), Some("pid"));
     assert_eq!(reading.steam_running, Some(true));
 
-    // Steam is not running at all (pgrep exit 1).
+    // Steam is not running at all (pgrep exit 1): a stopped Steam is no evidence on any OS
+    // (G-90.4-2), so the record survives a quit.
     r.script_pgrep(vec![pgrep(Some(1), "")]);
     let reading = r.watch.read(&args).await;
-    assert!(reading.adopted);
-    assert_eq!(reading.evidence.as_deref(), Some("pid"));
+    assert!(!reading.adopted);
+    assert_eq!(reading.evidence, None);
     assert_eq!(reading.steam_running, Some(false));
 
     // The same pid is still live: nothing changed.
@@ -528,6 +529,33 @@ async fn on_macos_a_recorded_pid_that_is_no_longer_live_reads_adopted() {
     // No recorded pid: a pid is no evidence.
     r.script_pgrep(vec![pgrep(Some(0), "222\n")]);
     assert!(!r.watch.read(&lib.args("480", 0)).await.adopted);
+}
+
+#[tokio::test(start_paused = true)]
+async fn on_macos_a_quit_steam_keeps_the_entry_until_a_different_steam_runs() {
+    // G-90.4-2 decision 1: a normal Steam quit (pgrep exit 1, a definite empty list) must not
+    // clear the pending record. Only a different live Steam reads as adopted.
+    let r = rig(Platform::Darwin).await;
+    let lib = library();
+    lib.write("480", &handoff_acf("480"));
+    r.script_pgrep(vec![
+        pgrep(Some(0), "111\n"),
+        pgrep(Some(1), ""),
+        pgrep(Some(1), ""),
+        pgrep(Some(1), ""),
+        pgrep(Some(0), "222\n"),
+    ]);
+    r.watch.watch(lib.args("480", 111)).unwrap();
+    tick().await;
+    for _ in 0..3 {
+        tick().await;
+        assert_eq!(r.watch.watched_app_ids(), vec!["480".to_string()]);
+        assert!(r.active());
+        assert!(r.events().iter().all(|(_, adopted, _)| !adopted));
+    }
+    tick().await;
+    assert_eq!(r.events().last(), Some(&("480".to_string(), true, None)));
+    assert!(!r.active());
 }
 
 #[tokio::test(start_paused = true)]
