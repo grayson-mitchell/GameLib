@@ -2084,7 +2084,7 @@ mod tests {
     #[test]
     fn adoption_record_validation_matches_parse_pending_adoption() {
         let r = record();
-        assert_eq!(r.steam_pid, 4242);
+        assert_eq!(r.steam_pid, Some(4242));
         // The read keeps only the baseline's mtime and text.
         assert_eq!(r.baseline, json!({ "mtimeMs": 1000, "content": ACF }));
         assert_eq!(r.recorded_at, json!(5));
@@ -2103,8 +2103,19 @@ mod tests {
             "steamPid": 7.0, "manifestPath": "/m", "baseline": { "mtimeMs": 1, "content": "" }
         }))
         .expect("an integral float pid is an integer");
-        assert_eq!(no_time.steam_pid, 7);
+        assert_eq!(no_time.steam_pid, Some(7));
         assert_eq!(no_time.recorded_at, json!(0));
+        // G-90.4-2: a pid-less record (Steam was not running at install end) is valid; null round-trips.
+        let baseline = json!({ "mtimeMs": 1, "content": "" });
+        let pidless = PendingRecord::parse(&json!({
+            "steamPid": null, "manifestPath": "/m", "baseline": baseline
+        }))
+        .expect("a null pid is a pid-less record");
+        assert_eq!(pidless.steam_pid, None);
+        assert_eq!(pidless.to_json()["steamPid"], Value::Null);
+        assert_eq!(pidless.watch_args("1", false)["steamPid"], json!(0));
+        // An absent member is still rejected.
+        assert!(PendingRecord::parse(&json!({ "manifestPath": "/m", "baseline": baseline })).is_none());
     }
 
     #[test]
