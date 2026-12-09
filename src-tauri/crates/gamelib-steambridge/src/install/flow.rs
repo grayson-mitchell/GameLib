@@ -1182,4 +1182,412 @@ mod tests {
             assert_eq!(log_word(&bad, "reason"), "unspecified");
         }
     }
+
+    // ---- 95.2-08: the DRM signal, the CEG dead end, the redists, the mode and the terminal guard ----
+
+    use crate::ports::PeScans;
+    use std::sync::atomic::Ordering::SeqCst;
+
+    fn ceg_placement(markers: Value) -> Value {
+        json!({
+            "status": "placed", "verdict": clean_verdict(),
+            "drm": { "kind": "ceg", "markers": markers }
+        })
+    }
+
+    #[test]
+    fn a_ceg_signal_stops_the_install_with_the_recorded_frames_and_no_toast_and_owes_nothing() {
+        let app = next_app();
+        let app = app.as_str();
+        let fake = Fake::new();
+        set_place(&fake, ceg_placement(json!([".bind", "x"])));
+        let store = MemStore::with_entries(&[app]);
+        let out = run_over(&fake, store.clone(), install_call(app));
+        assert_eq!(
+            out["result"],
+            json!({
+                "status": "error",
+                "error": "Steam CEG DRM detected (.bind, x): this game needs the Windows Steam client"
+            })
+        );
+        assert_eq!(out["drmPrefetch"], Value::Null);
+        assert_eq!(
+            store.record(app),
+            Some(json!({ "scan": clean_verdict(), "drm": "ceg" })),
+            "the ceg verdict is stored; no mode is written on a dead end"
+        );
+        assert_eq!(
+            fake.ceg_reports.lock().unwrap().clone(),
+            vec![app.to_string()]
+        );
+        let poll = fake.poll_calls.lock().unwrap().clone();
+        assert!(poll.contains(&(
+            "steampoll_install_stop".to_string(),
+            json!({ "appId": app })
+        )));
+        assert_eq!(fake.engine_calls.lock().unwrap().len(), 1);
+        assert_eq!(
+            frames(&fake, "steamBridgeSetupRequired"),
+            vec![json!({ "appName": app, "reason": "drm-wrapped", "fallbackAvailable": true })]
+        );
+        assert_eq!(
+            fake.statuses(),
+            vec!["done".to_string()],
+            "one terminal done"
+        );
+        assert_eq!(
+            fake.failed.lock().unwrap().clone(),
+            vec![(app.to_string(), true)]
+        );
+        assert!(fake.toasts.lock().unwrap().is_empty());
+        assert_eq!(super::super::finish::owed_count_for(app), 0);
+        assert!(fake.installed.lock().unwrap().is_empty());
+        assert!(fake.redist_calls.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_forced_install_carries_the_force_flag_on_the_drm_wrapped_frame() {
+        let app = next_app();
+        let app = app.as_str();
+        let fake = Fake::new();
+        set_place(&fake, ceg_placement(json!([".bind"])));
+        run_over(&fake, MemStore::with_entries(&[app]), forced_call(app));
+        assert_eq!(
+            frames(&fake, "steamBridgeSetupRequired"),
+            vec![json!({
+                "appName": app, "reason": "drm-wrapped", "fallbackAvailable": true,
+                "forceWindowsViaBottle": true
+            })]
+        );
+    }
+
+    #[test]
+    fn a_ceg_removal_that_is_refused_is_logged_and_the_dead_end_carries_on() {
+        let app = next_app();
+        let app = app.as_str();
+        let fake = Fake::new();
+        set_place(&fake, ceg_placement(json!([".bind"])));
+        *fake.engine_answer.lock().unwrap() =
+            Ok(json!({ "outcome": "refused", "reason": "in-use" }));
+        let out = run_over(&fake, MemStore::with_entries(&[app]), install_call(app));
+        assert_eq!(out["result"]["status"], "error");
+        assert_eq!(frames(&fake, "steamBridgeSetupRequired").len(), 1);
+        assert_eq!(fake.statuses(), vec!["done".to_string()]);
+    }
+
+    #[test]
+    fn a_seeded_bridge_route_is_honoured_reported_and_the_install_continues() {
+        let app = next_app();
+        let app = app.as_str();
+        let fake = Fake::new();
+        set_place(&fake, ceg_placement(json!([".bind"])));
+        let store = MemStore::with_entries(&[app]);
+        store.replace_bridge_record_for_test(app, json!({ "userRoute": "bridge" }));
+        let out = run_over(&fake, store.clone(), forced_call(app));
+        assert_eq!(out["result"]["status"], "done");
+        assert_eq!(
+            fake.ceg_reports.lock().unwrap().clone(),
+            vec![app.to_string()],
+            "a forced title still reports"
+        );
+        assert_eq!(
+            store.record(app),
+            Some(json!({
+                "userRoute": "bridge", "scan": clean_verdict(), "drm": "ceg", "mode": "tcp"
+            }))
+        );
+        assert!(
+            fake.engine_calls.lock().unwrap().is_empty(),
+            "no bottle is removed"
+        );
+        assert!(frames(&fake, "steamBridgeSetupRequired").is_empty());
+        assert_eq!(super::super::finish::owed_count_for(app), 1);
+    }
+
+    #[test]
+    fn an_absent_drm_member_changes_nothing_and_a_null_clears_a_stale_ceg() {
+        let app = next_app();
+        let app = app.as_str();
+        let seed = json!({ "drm": "ceg" });
+        let fake = Fake::new();
+        let store = MemStore::with_entries(&[app]);
+        store.replace_bridge_record_for_test(app, seed.clone());
+        set_place(
+            &fake,
+            json!({ "status": "placed", "verdict": clean_verdict() }),
+        );
+        run_over(&fake, store.clone(), install_call(app));
+        assert_eq!(store.record(app).unwrap()["drm"], "ceg", "absent leaves it");
+        assert!(fake.ceg_reports.lock().unwrap().is_empty());
+
+        let fake = Fake::new();
+        let store = MemStore::with_entries(&[app]);
+        store.replace_bridge_record_for_test(app, seed);
+        set_place(
+            &fake,
+            json!({ "status": "placed", "verdict": clean_verdict(), "drm": null }),
+        );
+        run_over(&fake, store.clone(), install_call(app));
+        assert!(
+            store.record(app).unwrap().get("drm").is_none(),
+            "null clears it"
+        );
+        assert!(fake.ceg_reports.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_prescreen_is_reconciled_with_the_placement_as_the_typescript_did() {
+        let app = next_app();
+        let app = app.as_str();
+        let steam_api = |seed: Option<&str>, place: Value| {
+            let fake = Fake::new();
+            set_place(&fake, place);
+            let store = MemStore::with_entries(&[app]);
+            if let Some(seed) = seed {
+                store.replace_bridge_record_for_test(app, json!({ "steamApi": seed }));
+            }
+            run_over(&fake, store.clone(), install_call(app));
+            store.record(app).and_then(|r| r.get("steamApi").cloned())
+        };
+        let no_api = json!({ "status": "no-steam-api", "verdict": clean_verdict() });
+        assert_eq!(steam_api(None, no_api.clone()), Some(json!("none")));
+        assert_eq!(
+            steam_api(Some("unknown"), no_api.clone()),
+            Some(json!("none"))
+        );
+        assert_eq!(
+            steam_api(Some("x64"), no_api),
+            Some(json!("x64")),
+            "a real bitness is never downgraded"
+        );
+        let placed = json!({ "status": "placed", "verdict": clean_verdict() });
+        assert_eq!(
+            steam_api(Some("none"), placed.clone()),
+            Some(json!("x64")),
+            "a stored none is upgraded to the scanned arch"
+        );
+        assert_eq!(steam_api(Some("x86"), placed.clone()), Some(json!("x86")));
+        assert_eq!(steam_api(None, placed), None);
+    }
+
+    #[test]
+    fn the_game_is_flipped_installed_only_when_its_root_is_known_and_the_failed_flag_is_cleared() {
+        let app = next_app();
+        let app = app.as_str();
+        let fake = Fake::new();
+        run_over(&fake, MemStore::with_entries(&[app]), install_call(app));
+        let installed = fake.installed.lock().unwrap().clone();
+        assert_eq!(installed.len(), 1);
+        assert_eq!(installed[0].0, app);
+        assert!(
+            installed[0].1.ends_with("/steamapps/common/Game"),
+            "{}",
+            installed[0].1
+        );
+        assert_eq!(
+            fake.failed.lock().unwrap().clone(),
+            vec![(app.to_string(), false)]
+        );
+
+        let fake = Fake::new();
+        *fake.exe_override.lock().unwrap() = Some("/elsewhere/Game.exe".to_string());
+        run_over(&fake, MemStore::with_entries(&[app]), install_call(app));
+        assert!(fake.installed.lock().unwrap().is_empty());
+        assert_eq!(
+            fake.failed.lock().unwrap().clone(),
+            vec![(app.to_string(), false)]
+        );
+    }
+
+    #[test]
+    fn the_redist_call_carries_the_settings_the_bin_dir_and_the_one_logon_permission() {
+        let app = next_app();
+        let app = app.as_str();
+        let fake = Fake::new();
+        let mut call = install_call(app);
+        call["wineserverBinDir"] = json!("/opt/cx/bin");
+        let out = run_over(&fake, MemStore::with_entries(&[app]), call);
+        assert_eq!(out["result"]["status"], "done");
+        let calls = fake.redist_calls.lock().unwrap().clone();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].app_id, app);
+        assert_eq!(calls[0].allow_logon, Some(true));
+        assert_eq!(calls[0].wineserver_bin_dir.as_deref(), Some("/opt/cx/bin"));
+        assert_eq!(
+            calls[0].bottle_settings,
+            json!({ "wineCrossoverBottle": format!("GameLibSteamBridge-{app}") })
+        );
+    }
+
+    #[test]
+    fn a_redist_that_errs_or_answers_badly_never_fails_the_install() {
+        for answer in [
+            Err("the redist run failed".to_string()),
+            Ok(json!({ "status": "failed", "installed": [], "failed": ["x"] })),
+            Ok(json!({})),
+        ] {
+            let app = next_app();
+            let app = app.as_str();
+            let fake = Fake::new();
+            *fake.redist_answer.lock().unwrap() = answer;
+            let out = run_over(&fake, MemStore::with_entries(&[app]), install_call(app));
+            assert_eq!(out["result"], json!({ "status": "done" }));
+            assert_eq!(super::super::finish::owed_count_for(app), 1);
+            assert_eq!(fake.statuses().len(), 2);
+        }
+    }
+
+    #[test]
+    fn a_skipped_redist_pass_makes_no_redist_call_and_still_finishes() {
+        let app = next_app();
+        let app = app.as_str();
+        let fake = Fake::new();
+        let mut call = install_call(app);
+        call.as_object_mut().unwrap().remove("bottleSettings");
+        call["redistSkipped"] = json!("no usable engine");
+        let out = run_over(&fake, MemStore::with_entries(&[app]), call);
+        assert_eq!(out["result"]["status"], "done");
+        assert!(fake.redist_calls.lock().unwrap().is_empty());
+        assert_eq!(
+            fake.statuses().len(),
+            2,
+            "the finishing status is sent either way"
+        );
+        assert_eq!(super::super::finish::owed_count_for(app), 1);
+    }
+
+    #[test]
+    fn a_skip_reason_and_a_redist_error_reach_a_log_only_as_a_short_word() {
+        assert_eq!(skip_word(Some("no usable engine")), "no usable engine");
+        assert_eq!(
+            skip_word(Some("engine:unavailable_x-1")),
+            "engine:unavailable_x-1"
+        );
+        for bad in [
+            Some("/Users/someone/engine"),
+            Some("Has Capitals"),
+            Some(""),
+            Some(&"a".repeat(65)[..]),
+            None,
+        ] {
+            assert_eq!(skip_word(bad), "unknown");
+        }
+        assert_eq!(
+            first_word("steambridge_redist_install:bad-args"),
+            "steambridge_redist_install:bad-args"
+        );
+        assert_eq!(first_word("the redist run failed"), "the");
+        assert_eq!(first_word("/Users/someone/x failed"), "failed");
+        assert_eq!(first_word(""), "failed");
+    }
+
+    /// A PE scanner that answers one wrapper and one set of CEG markers for every exe.
+    struct FakeScans {
+        wrapper: &'static str,
+        markers: Vec<&'static str>,
+    }
+
+    impl PeScans for FakeScans {
+        fn steam_api_imports(&self, _: &Path, _: &str) -> Result<Value, String> {
+            Err("unused".to_string())
+        }
+        fn pe_imported_dlls(&self, _: &Path) -> Result<Value, String> {
+            Err("unused".to_string())
+        }
+        fn contained_real(&self, path: &Path, _: &Path) -> Result<Value, String> {
+            Ok(json!({ "real": path.to_string_lossy(), "reason": null }))
+        }
+        fn steam_drm(&self, _: &Path) -> Result<Value, String> {
+            Ok(json!({
+                "parsed": true, "cegMarkers": self.markers, "hasBindSection": false, "readError": null
+            }))
+        }
+        fn steamstub_section(&self, _: &Path) -> Result<Value, String> {
+            Ok(json!({ "drmWrapper": self.wrapper, "readError": null }))
+        }
+    }
+
+    fn run_scanned(wrapper: &'static str, markers: Vec<&'static str>) -> (Value, Option<Value>) {
+        let app = next_app();
+        let fake = Fake::new();
+        let store = MemStore::with_entries(&[app.as_str()]);
+        let bridge = BridgeCtx {
+            scans: Arc::new(FakeScans { wrapper, markers }),
+            ..bridge_ctx_over(store.clone())
+        };
+        let out = install_op_with(&bridge, &fake.ctx("darwin"), &args(&app)).expect("answered");
+        (out, store.record(&app))
+    }
+
+    #[test]
+    fn only_a_steamstub_exe_with_no_ceg_markers_writes_the_layer_mode_and_answers_a_prefetch() {
+        let (out, record) = run_scanned("steamstub", vec![]);
+        assert_eq!(
+            out["drmPrefetch"],
+            json!({ "drmWrapper": "steamstub", "cegMarkers": [] })
+        );
+        assert_eq!(record, Some(json!({ "mode": "steamclient-layer" })));
+
+        let (out, record) = run_scanned("steamstub", vec![".bind"]);
+        assert_eq!(
+            out["drmPrefetch"],
+            Value::Null,
+            "Pitfall 10: CEG stays on tcp, nothing to fetch"
+        );
+        assert_eq!(record, Some(json!({ "mode": "tcp" })));
+
+        let (out, record) = run_scanned("none", vec![".bind"]);
+        assert_eq!(out["drmPrefetch"], Value::Null);
+        assert_eq!(record, Some(json!({ "mode": "tcp" })));
+    }
+
+    #[test]
+    fn a_panic_in_the_flow_still_ends_the_install_with_one_done_no_toast_and_nothing_owed() {
+        let app = next_app();
+        let app = app.as_str();
+        let fake = Fake::new();
+        fake.place_panics.store(true, SeqCst);
+        let ctx = fake.ctx("darwin");
+        let bridge = bridge_ctx_over(MemStore::with_entries(&[app]));
+        let out = install_op_with(&bridge, &ctx, &args(app));
+        assert_eq!(out, Err("steambridge_install:panic".to_string()));
+        assert_eq!(
+            fake.statuses(),
+            vec!["done".to_string()],
+            "exactly one done"
+        );
+        assert_eq!(fake.finalized_marks(), vec![false, true]);
+        assert!(fake.toasts.lock().unwrap().is_empty(), "no toast");
+        assert_eq!(super::super::finish::owed_count_for(app), 0, "owes nothing");
+        assert!(fake.failed.lock().unwrap().is_empty());
+        assert_eq!(
+            super::super::flight_joiners(app),
+            None,
+            "the flight is released"
+        );
+
+        // The single flight is free: a following call runs the flow again.
+        fake.place_panics.store(false, SeqCst);
+        let out = install_op_with(&bridge, &ctx, &args(app)).expect("a following call runs");
+        assert_eq!(out["result"]["status"], "done");
+        assert_eq!(super::super::finish::owed_count_for(app), 1);
+    }
+
+    #[test]
+    fn every_non_panicking_path_settles_the_guard_and_sends_no_extra_done() {
+        let app = next_app();
+        let app = app.as_str();
+        let fake = Fake::new();
+        *fake.depot_answer.lock().unwrap() = Ok(json!({ "result": { "status": "abort" } }));
+        run_over(&fake, MemStore::with_entries(&[app]), install_call(app));
+        assert!(
+            fake.statuses().is_empty(),
+            "an abort sends no frame by design"
+        );
+
+        let fake = Fake::new();
+        set_place(&fake, json!({ "status": "error", "error": "no" }));
+        run_over(&fake, MemStore::with_entries(&[app]), install_call(app));
+        assert_eq!(fake.statuses(), vec!["done".to_string()]);
+    }
 }
