@@ -95,7 +95,13 @@ const DELETED_ORACLE_RUNNERS: readonly string[] = [
   'src/backend/__tests__/oracle/steamBridgeRedistRun.oracle.test.ts',
   'src/backend/__tests__/oracle/steamBridgeRedistPure.oracle.test.ts',
   'src/backend/testUtils/steamBridgeOracle/redistRig.ts',
-  'src/backend/testUtils/steamBridgeOracle/__tests__/redistRig.test.ts'
+  'src/backend/testUtils/steamBridgeOracle/__tests__/redistRig.test.ts',
+  // 95.2-15: the install_flow recorder, its rig and the rig's test, which drove the lease-held TS body the Rust op
+  // replaced. The `install_flow` goldens stay counted and KEPT; `golden_install_flow` replays them in
+  // `gamelib-steambridge`.
+  'src/backend/__tests__/oracle/steamBridgeInstallFlow.oracle.test.ts',
+  'src/backend/testUtils/steamBridgeOracle/installFlowRig.ts',
+  'src/backend/testUtils/steamBridgeOracle/__tests__/installFlowRig.test.ts'
 ]
 
 const DELETED: readonly string[] = [
@@ -205,7 +211,26 @@ const FORBIDDEN: readonly Forbidden[] = [
   { name: 'createSharedRedistLocks', re: /\bcreateSharedRedistLocks\b/ },
   { name: 'withSharedRedistLock', re: /\bwithSharedRedistLock\b/ },
   { name: 'readInstallScript', re: /\breadInstallScript\b/ },
-  { name: 'classifySharedRedist', re: /\bclassifySharedRedist\b/ }
+  { name: 'classifySharedRedist', re: /\bclassifySharedRedist\b/ },
+  // 95.2-15: the lease-held TS install body and the TS redist wrapper are gone (Rust's `steambridge_install` runs the
+  // install and the one logon-permitted call; the follow-ups call the adapter directly). A copy would run the install
+  // twice, once in TS and once in Rust.
+  { name: 'installBridgeGameLeased', re: /\binstallBridgeGameLeased\b/ },
+  {
+    name: 'installSharedRedistsWithLogon',
+    re: /\binstallSharedRedistsWithLogon\b/
+  },
+  // 95.2-15: the install toast is Rust's (`steambridge_install_finish` sends it once, GAME-02). The download queue's own
+  // toast is a computed key (`notify.${type}.finished`) and `meta/genI18nGolden.ts` lists the key as data for the i18n
+  // golden, so the only other use a Steam file could add is a second toast.
+  {
+    name: 'notify.install.finished',
+    re: /\bnotify\.install\.finished\b/,
+    except: [
+      'src/backend/downloadmanager/downloadqueue.ts',
+      'meta/genI18nGolden.ts'
+    ]
+  }
 ]
 
 const KEPT = [

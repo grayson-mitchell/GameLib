@@ -54,6 +54,8 @@ const MEMBER_READS = `${S}router/memberReads.ts`
 // gameInstall.ts and gameInstallDepot.ts: the native install's lease is Rust's (steaminstall_install).
 // 95.2-14: gameInstallBridge.ts renamed to bridgeInstallDriver.ts (no game*.ts match, so it is named in every set).
 const INSTALL_DRIVER = `${S}bridgeInstallDriver.ts`
+// 95.2-15: the one logon-permitted shared-redist call is the bridge update follow-ups' (the install's is Rust's).
+const BRIDGE_UPDATE_FOLLOW_UPS = `${S}bridge/bridgeUpdateFollowUps.ts`
 // 90.1-22: the install route shell kept the bridge prescreen's own `prescreen` lease (user ruling 1); 90.2-19 moved
 // the prescreen, its lease with it, unchanged into bridge/bridgeInstallPrescreen.ts, and 90.2-25 deleted it with the
 // install route shell, its last caller (Rust's route.rs prescreens).
@@ -225,9 +227,9 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
     expect([...filesMatching(/new\s+SteamUserLib\s*\(/).keys()]).toEqual([])
   })
 
-  it('Rule I: allowLogon: true occurs exactly once, in bridgeInstallDriver.ts (95.2-15 moves it to the follow-ups)', () => {
+  it("Rule I: allowLogon: true occurs exactly once, in bridge/bridgeUpdateFollowUps.ts (95.3 deletes it; the install's is Rust's)", () => {
     const hits = filesMatching(/allowLogon\s*:\s*true/)
-    expect([...hits.entries()]).toEqual([[INSTALL_DRIVER, 1]])
+    expect([...hits.entries()]).toEqual([[BRIDGE_UPDATE_FOLLOW_UPS, 1]])
   })
 
   it("Rule J: the router's getExtraInfo, and the steamExtraInfo read it makes, call nothing on SteamUser", () => {

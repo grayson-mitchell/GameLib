@@ -53,15 +53,7 @@ jest.mock('../drm/drmModeLaunch', () => ({
   prefetchBridgeDrmDownloads: jest.fn()
 }))
 jest.mock('../../bridgeInstallDriver', () => ({
-  resolveInstallEngineSettings: jest.fn(),
-  // The real owner of the logon-permitted redist run: one call to the real adapter.
-  // A plain function, not jest.fn: resetMocks would wipe a mock implementation.
-  installSharedRedistsWithLogon: (game: SteamGameHandle, settings: unknown) =>
-    jest
-      .requireActual('../../bridgeBottleLifecycle')
-      .installBridgeSharedRedists(game.deps, game.appId, settings, {
-        allowLogon: true
-      })
+  resolveInstallEngineSettings: jest.fn()
 }))
 jest.mock('../../bridgeBottleLifecycle', () => ({
   ...jest.requireActual('../../bridgeBottleLifecycle'),

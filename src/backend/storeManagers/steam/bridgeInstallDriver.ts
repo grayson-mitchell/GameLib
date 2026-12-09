@@ -1,27 +1,35 @@
 /**
- * Bridge-bottle install lifted out of gameInstall (65-11, D-12 step 4).
- * Imports forward only (bridgeInstallState, installFlight); takes a
- * `SteamGameHandle` (90.2-21, D-04) via `import type`. 90.1-22: the depot leg runs through
- * installFlight.ts (Rust's steaminstall_install). ensureBuiltInEngineForInstall
- * lives in engine/pinnedEngine.ts (moved out in 95.2-12).
+ * The TypeScript driver of a bridge-bottle install (65-11, D-12 step 4). Renamed from gameInstallBridge.ts by 95.2-14
+ * and rewritten over the Rust install op by 95.2-15. Scheduled `deletedBy: 96`.
  *
- * Renamed from gameInstallBridge.ts by 95.2-14 with no code change (D-02: bottle provisioning stays TS until 96;
- * D-95.2-A: the sign-in lease stays ahead of provisioning). Scheduled `deletedBy: 96`; 95.2-15 replaces the
- * lease-held body with the Rust install op.
+ * Rust runs the install (`steambridge_install`): the depot download into the bottle's own `steamapps` (D-95.2-D), the
+ * shim placement, the verdicts and flips, the dead ends, the shared redists and the DRM mode. This file keeps only what
+ * the decisions of 95.2 keep in TS until 96:
+ *
+ * - the bottle-name guard and the sign-in lease ahead of provisioning (D-95.2-A, 59-UAT G2): a signed-out user stops
+ *   before any engine download or bottle creation, and the lease is released in the one `finally`;
+ * - bottle provisioning, unchanged (D-02), on the engine settings it chose;
+ * - the engine settings for the redist pass (OD-B), computed before the op and sent as `bottleSettings` or, when there
+ *   is no usable engine, as `redistSkipped`;
+ * - the removal facts for the op's dead ends (OD-C), built by the one `bridgeRemovalFacts`;
+ * - the join over a live install of the same app (`runJoinedInstallFlight`, T-23-12);
+ * - the DRM tail (D-03): Rust answers `drmPrefetch` and TS only runs the Valve-component download;
+ * - the owed finish: `steambridge_install_finish` is called in a `finally` after the tail, so the finish is attempted
+ *   even if the tail throws, and Rust sends the one terminal `done` and the one toast.
+ *
+ * Exactly one `done` and one toast per install. Rust sends them for every path it ran; this file sends one `done` only
+ * where Rust provably sent none: an install already cancelled before the op, an op refused before it ran, or a throw from
+ * provisioning or the settings. A `steambridge_install:panic` gets none, because Rust's terminal guard sent it.
+ *
+ * Imports forward only (bridgeInstallState, installFlight); takes a `SteamGameHandle` (90.2-21, D-04) via `import type`.
+ * ensureBuiltInEngineForInstall lives in engine/pinnedEngine.ts (moved out in 95.2-12).
  */
-import i18next from 'i18next'
 import { GameSettings, InstallArgs } from 'common/types'
 import { InstallResult } from 'common/types/game_manager'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
-import { notify } from 'backend/dialog/dialog'
 import { sendGameStatusUpdate } from 'backend/utils'
-import {
-  clearBridgeFailedThisSession,
-  markBridgeFailedThisSession
-} from './gameSessionState'
-import { stopInstallPolling } from './library/installStop'
-import { invokeSteamPoll } from './pollRust/rustSteamPoll'
-import { RUST_STEAMPOLL_BRIDGE_FINALIZED } from 'common/types/sidecarTransport'
+import { knownInstallKey } from 'backend/safety/knownInstalls'
+import { markBridgeFailedThisSession } from './gameSessionState'
 import * as bottle from './bottle'
 import * as bbLifecycle from './bridgeBottleLifecycle'
 import * as bridgeBottle from './bridgeBottle'
@@ -29,93 +37,21 @@ import { buildFallbackGameSettings } from 'backend/enginewine/twin'
 import type { NonCrossoverEngine } from 'common/types/engine'
 import { ensureBuiltInEngineForInstall } from './engine/pinnedEngine'
 import {
-  steambridgePlaceShim,
-  steambridgeResolveLaunchExe
+  steambridgeInstall,
+  steambridgeInstallFinish
 } from './session/bridgeShims'
 import {
-  parsePlaceShimReply,
-  parseResolveLaunchExeReply
+  parseBridgeInstallReply,
+  parseInstallFinishReply,
+  type BridgeInstallReply
 } from './session/bridgeReplies'
-import {
-  writeBridgeScanVerdict,
-  setBridgeSteamApiPrescreen,
-  setBridgeUserRoute
-} from './bridge/bridgeVerdict'
+import { parseInstallReply } from './session/installReplies'
 import type { SteamGameHandle } from './router/steamGameHandle'
-import { prefetchBridgeDrmDownloads } from './bridge/drm/drmModeLaunch'
+import { runBridgeDrmPrefetch } from './bridge/drm/drmModeLaunch'
 import {
-  persistBridgeDrmSignal,
-  reconcileBridgePrescreen,
-  resolveBridgeGameInstallRoot,
-  markBridgeGameInstalled
-} from './bridgeInstallState'
-import { installDepotDownload, installResultForRefusal } from './installFlight'
-
-/**
- * Status context while a bridge install runs its post-download tail (quick 261029-exu). The
- * frontend matches the same literal, like the other Steam install contexts. (Moved from the
- * deleted TS poll state, Phase 80.)
- */
-const STEAM_BRIDGE_FINISHING_CONTEXT = 'steam-bridge-finishing'
-
-/**
- * Marks or clears the "bridge install finalized" flag; it lives in Rust
- * (steampoll_bridge_finalized, D-16).
- *
- * Best-effort, never rejects (80-REVIEW C-WR-02): it runs at the top of the
- * install's success `finally`, of `clearFinishing()` and before the download
- * starts, so a rejected invoke would drop the terminal `done` and the
- * "Installation Finished" toast, mask the real install error, or abort an
- * install over a transport hiccup. The marker only gates the "finishing"
- * status, so losing one write is the cheaper failure.
- */
-async function setBridgeInstallFinalized(
-  steamGame: SteamGameHandle,
-  finalized: boolean
-): Promise<void> {
-  await invokeSteamPoll(steamGame.deps, RUST_STEAMPOLL_BRIDGE_FINALIZED, {
-    appId: steamGame.appId,
-    finalized
-  }).catch((error: unknown) => {
-    logWarning(
-      `SteamGame: bridge finalized marker (${String(finalized)}) failed for appId ${steamGame.appId}: ${String(error)}`,
-      LogPrefix.Steam
-    )
-  })
-}
-
-/**
- * Stops the install poll before a per-game bridge bottle is removed. A
- * rejected invoke is logged, never thrown, so the bottle removal after it
- * still runs (80-REVIEW C-WR-02).
- */
-async function stopInstallPollingBestEffort(
-  steamGame: SteamGameHandle
-): Promise<void> {
-  await stopInstallPolling(steamGame.deps, steamGame.appId).catch(
-    (error: unknown) => {
-      logWarning(
-        `SteamGame: stopping the install poll failed for appId ${steamGame.appId}, removing the bridge bottle anyway: ${String(error)}`,
-        LogPrefix.Steam
-      )
-    }
-  )
-}
-
-/**
- * The log text for a rollback whose bottle removal did not finish. A `refused` removal (Phase 82,
- * D-11) is logged with the guard's reason exactly like an `error`: the rollback carries on either
- * way, and the bottle is left in place for the user to retry or remove.
- */
-function bottleRemovalProblem(
-  result:
-    | { status: 'error'; error: string }
-    | { status: 'refused'; reason: string }
-): string {
-  return result.status === 'error'
-    ? result.error
-    : `the removal guard refused it (${result.reason})`
-}
+  installResultForRefusal,
+  runJoinedInstallFlight
+} from './installFlight'
 
 export async function installBridgeGame(
   steamGame: SteamGameHandle,
@@ -137,27 +73,15 @@ export async function installBridgeGame(
   }
 
   // 59-UAT G2: sign-in is checked FIRST, so a refused session returns before
-  // any engine download or bottle creation. Phase 54: the one lease now
-  // spans provisioning, the download, shim placement and the install-time
-  // shared-redist step (acquireAuthenticated may be held across long work;
-  // only the idle timer after the last release closes the session).
+  // any engine download or bottle creation. Phase 54: the one lease spans
+  // provisioning and the Rust install (acquireAuthenticated may be held across
+  // long work; only the idle timer after the last release closes the session).
   const lease = await steamGame.deps.steamUser.acquireAuthenticated({
     reason: 'user-install',
     appName: steamGame.appId
   })
   if (!lease.ok) {
     return installResultForRefusal(steamGame, lease.reason)
-  }
-  // Quick 261029-exu: the bridge poller no longer sends 'done' when the
-  // manifest lands, so a path that stops after the download (CEG, shim
-  // failure, a throw) must clear the "finishing" status itself.
-  const clearFinishing = async () => {
-    await setBridgeInstallFinalized(steamGame, true)
-    sendGameStatusUpdate(steamGame.deps, {
-      appName: steamGame.appId,
-      runner: 'steam',
-      status: 'done'
-    })
   }
   try {
     // 59-REVIEW WR-11 / CR-01 (install cancel): the download queue aborts an
@@ -169,14 +93,6 @@ export async function installBridgeGame(
     let installEngine: NonCrossoverEngine | 'crossover' | null = null
     let signal: AbortSignal | undefined
     let ownsController = false
-    const stop = (): InstallResult => {
-      sendGameStatusUpdate(steamGame.deps, {
-        appName: steamGame.appId,
-        runner: 'steam',
-        status: 'done'
-      })
-      return { status: 'abort' }
-    }
     try {
       if (
         !bridgeBottle.isBridgeBottleReady(
@@ -206,18 +122,16 @@ export async function installBridgeGame(
               bridgeBottleName
             )
           }
-          return stop()
+          return sendDoneAndAbort(steamGame)
         }
       }
-      const result = await installBridgeGameLeased(
+      return await runBridgeInstallFlight(
         steamGame,
         args,
         bridgeBottleName,
         installEngine,
         signal
       )
-      if (result.status === 'error') await clearFinishing()
-      return result
     } finally {
       if (
         ownsController &&
@@ -228,11 +142,26 @@ export async function installBridgeGame(
       }
     }
   } catch (error) {
-    await clearFinishing()
+    // A throw from provisioning or the settings ended the install before the Rust op ran: Rust sent no `done`.
+    sendDone(steamGame)
     throw error
   } finally {
     lease.release()
   }
+}
+
+/** The one terminal `done` that settles a tile whose install ended on a path Rust did not run. */
+function sendDone(steamGame: SteamGameHandle): void {
+  sendGameStatusUpdate(steamGame.deps, {
+    appName: steamGame.appId,
+    runner: 'steam',
+    status: 'done'
+  })
+}
+
+function sendDoneAndAbort(steamGame: SteamGameHandle): InstallResult {
+  sendDone(steamGame)
+  return { status: 'abort' }
 }
 
 /**
@@ -473,341 +402,162 @@ export async function resolveInstallEngineSettings(
   }
 }
 
-/**
- * Phase 54 Rule I: the single owner of a shared-redist run that may log on.
- * Only a user-started depot transfer reaches it (the install below, and the
- * Phase 74 bridge update follow-ups); Play passes no allowLogon. 95.1-17: the run
- * is Rust's, through the one adapter in bridgeBottleLifecycle.ts. 95.2-15 moves Rule I
- * to bridgeUpdateFollowUps.ts, which calls the adapter directly.
- */
-export function installSharedRedistsWithLogon(
-  steamGame: SteamGameHandle,
-  settings: GameSettings
-): Promise<void> {
-  return bbLifecycle.installBridgeSharedRedists(
-    steamGame.deps,
-    steamGame.appId,
-    settings,
-    { allowLogon: true }
-  )
+/** The category word of a rejection, or `unknown`; never a path (the same reading as `bridgeBottleLifecycle`). */
+function rejectionWord(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error)
+  return /^[a-z0-9_:-]{1,64}$/i.test(text) ? text : 'unknown'
 }
 
-/** The lease-held part of installBridgeGame: download, shim, redists. */
-async function installBridgeGameLeased(
+/** The longest `redistSkipped` the op's argument schema takes. */
+const REDIST_SKIPPED_MAX = 512
+
+/**
+ * The reply for an op that did not answer: a refusal before the flow ran (`steambridge:not-ready`,
+ * `steambridge:shutting-down`, `steambridge_install:bad-args`, `steambridge_install:not-macos`, a transport rejection)
+ * or the panic word. Rust sent no `done` for a refusal, so this sends the one; for a panic Rust's terminal guard sent it,
+ * so this sends none. The app quitting (`steambridge:shutting-down`) ends the install quietly as an abort; every other
+ * word is the generic install error with no DRM prefetch.
+ */
+function installNotAnswered(
+  steamGame: SteamGameHandle,
+  error: unknown
+): BridgeInstallReply {
+  const word = rejectionWord(error)
+  logWarning(
+    `SteamGame: the Rust bridge install did not answer for appId ${steamGame.appId} (${word})`,
+    LogPrefix.Steam
+  )
+  if (word !== 'steambridge_install:panic') sendDone(steamGame)
+  return {
+    result:
+      word === 'steambridge:shutting-down'
+        ? { status: 'abort' }
+        : parseInstallReply({}).result,
+    drmPrefetch: null
+  }
+}
+
+/**
+ * The facts the op's dead-end bottle removals decide on (OD-C), from the one `bridgeRemovalFacts`. A throw falls back to
+ * unreadable known installs (`null`, never `[]`), which Rust's guard refuses (Pitfall 4, T-95.2-27): the bottle is then
+ * left in place for the user to retry or remove.
+ */
+function removalFactsFor(
+  steamGame: SteamGameHandle
+): bbLifecycle.BridgeRemovalFacts & { selfKey: string } {
+  const selfKey = knownInstallKey('steam', steamGame.appId)
+  try {
+    const facts = bbLifecycle.bridgeRemovalFacts(
+      steamGame.deps,
+      steamGame.appId
+    )
+    return { ...facts, selfKey: facts.selfKey ?? selfKey }
+  } catch (error) {
+    logWarning(
+      `SteamGame: the removal facts could not be read for appId ${steamGame.appId}, so the install's bottle removal will be refused: ${rejectionWord(error)}`,
+      LogPrefix.Steam
+    )
+    return {
+      knownInstalls: null,
+      selfKey,
+      protectedRoots: [],
+      protectedNames: []
+    }
+  }
+}
+
+/** A registered DRM runner's bin dir, so the op's redist pass can end that runner's wineserver (Q4); never throws. */
+function drmWineserverBinDir(steamGame: SteamGameHandle): string | undefined {
+  try {
+    const { drmRunners } = steamGame.deps.steamLaunchRuntime
+    return drmRunners.getDrmBridgeRunner(steamGame.appId)
+      ? drmRunners.drmRunnerBinDir(steamGame.appId)
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The install itself, over the Rust op: the engine settings (OD-B), the removal facts (OD-C), then one flight joined
+ * over a live install of the same app that runs the op, the DRM tail and the owed finish (D-03). A cancel that landed
+ * before the op sends one `done` and answers `abort` without calling the op (Pitfall 3).
+ */
+export async function runBridgeInstallFlight(
   steamGame: SteamGameHandle,
   args: InstallArgs,
   bridgeBottleName: string,
   installEngine: NonCrossoverEngine | 'crossover' | null,
   signal?: AbortSignal
 ): Promise<InstallResult> {
-  // 59-REVIEW CR-01: synchronous with the depot run's controller
-  // registration, so a cancel cannot fall in between.
-  if (signal?.aborted) {
-    sendGameStatusUpdate(steamGame.deps, {
-      appName: steamGame.appId,
-      runner: 'steam',
-      status: 'done'
-    })
-    return { status: 'abort' }
-  }
-  // a new install must show finishing again (quick 261031-ihs)
-  await setBridgeInstallFinalized(steamGame, false)
-  const targetSteamappsDir = bottle.getBottleSteamappsDir(
-    steamGame.deps.paths,
-    bridgeBottleName
-  )
-  const downloadResult = await installDepotDownload(steamGame, args, {
-    targetSteamappsDirOverride: targetSteamappsDir,
-    os: 'windows',
-    pollerSource: 'bridge',
-    signal
-  })
+  const { appId } = steamGame
+  // 59-REVIEW CR-01: a cancel that landed during provisioning must stop here.
+  if (signal?.aborted) return sendDoneAndAbort(steamGame)
 
-  // (quick 261027-tot) A Steam client that is not installed / never launched
-  // reports `done` with deferredToSetup: a dialog owns the next step, nothing
-  // was downloaded, and it is not a bridge failure.
-  if (downloadResult.deferredToSetup) return downloadResult
-
-  // 59-REVIEW CR-02: a user cancel is not a bridge failure; marking it would
-  // route the reinstall to bottled Steam.
-  if (downloadResult.status === 'abort') return downloadResult
-
-  if (downloadResult.status !== 'done') {
-    await markBridgeFailedThisSession(steamGame.deps, steamGame.appId)
-    return downloadResult
-  }
-
-  // R3: place the shim automatically — no manual copy step. Resolves the
-  // real installed exe path via the Rust launch-exe resolver (finding #2)
-  // rather than guessing/joining an unverified name. A rejection narrows to
-  // no exe, so the resolve never throws into the install.
-  const exePath = await steambridgeResolveLaunchExe(steamGame.deps, {
-    appId: steamGame.appId,
-    offline: false
-  }).then(parseResolveLaunchExeReply, parseResolveLaunchExeReply)
-  if (!exePath) {
+  // 59-REVIEW CR-02, D-01/D-04: the redists run on the engine that owns the bottle, never stock CrossOver on a
+  // built-in-engine bottle. The skip never fails the install.
+  const redistEngine = await resolveInstallEngineSettings(
+    steamGame,
+    bridgeBottleName,
+    installEngine
+  ).catch((error: unknown) => ({ skipped: String(error) }))
+  if ('skipped' in redistEngine) {
     logWarning(
-      `SteamGame: installBridgeGame could not resolve a Windows launch executable for appId ${steamGame.appId} — shim not placed`,
+      `SteamGame: appId ${appId} install-time shared redists skipped: no usable engine (${redistEngine.skipped})`,
       LogPrefix.Steam
     )
-    await markBridgeFailedThisSession(steamGame.deps, steamGame.appId)
-    steamGame.deps.sendFrontendMessage('steamBridgeSetupRequired', {
-      appName: steamGame.appId,
-      reason: 'launch-exe-not-resolved',
-      fallbackAvailable: true,
-      ...(args.steamForceWindowsViaBottle === true
-        ? { forceWindowsViaBottle: true as const }
-        : {})
-    })
-    return {
-      status: 'error',
-      error: `Could not resolve a Windows launch executable for appId ${steamGame.appId}`
-    }
+  }
+  const wineserverBinDir = drmWineserverBinDir(steamGame)
+  const opArgs = {
+    appId,
+    installArgs: { ...args },
+    removal: { ...removalFactsFor(steamGame) },
+    ...('skipped' in redistEngine
+      ? { redistSkipped: redistEngine.skipped.slice(0, REDIST_SKIPPED_MAX) }
+      : {
+          bottleSettings: redistEngine.settings,
+          ...(wineserverBinDir ? { wineserverBinDir } : {})
+        })
   }
 
-  const shimResult = await steambridgePlaceShim(steamGame.deps, {
-    appId: steamGame.appId,
-    gameExePath: exePath,
-    bottleName: bridgeBottleName,
-    gameInstallRoot:
-      resolveBridgeGameInstallRoot(steamGame, exePath, bridgeBottleName) ??
-      undefined
-  }).then(parsePlaceShimReply, parsePlaceShimReply)
-  // Phase 51 Plan 07 (fix during integration, Rule 1): the placement
-  // returns typed statuses rather than throwing. 'no-steam-api' is
-  // deliberately NOT a failure here -- nothing needed placing. Amended
-  // 2026-10-23 (quick 261023-oq7, user: "Place shim anyway"): a coverage
-  // miss is 'placed-miss' -- the shim WAS placed -- and falls through to
-  // the success path below (verdict persisted, install completes). It is
-  // no longer a failure here.
-  if (shimResult.status === 'error' || shimResult.status === 'shim-not-built') {
-    const shimError =
-      shimResult.status === 'shim-not-built'
-        ? 'Bridge shim has not been built yet (packaging step pending)'
-        : shimResult.error
-    logWarning(
-      `SteamGame: installBridgeGame shim placement failed for appId ${steamGame.appId}: ${shimError}`,
-      LogPrefix.Steam
-    )
+  // Pitfall 3 (the WR-02 shape): a cancel that landed while the settings and facts were read stops here, synchronously
+  // before the flight starts and so before the op is called. The window between this check and Rust registering the op
+  // stays open (todo: steam-cancel-before-op-registers-is-lost-in-rust).
+  if (signal?.aborted) return sendDoneAndAbort(steamGame)
 
-    // Phase 51 Plan 09 (D-51-05/D-51-11), Task 3: a win64 'shim-not-built'
-    // (no 64-bit shim was ever built to try) is a dead end for the bits
-    // already downloaded into the per-game bridge bottle -- re-download
-    // through the proven Phase 17 bottled path is the chosen fallback
-    // (D-51-05: move, not re-download, was rejected), so the per-game
-    // bottle is deleted rather than left holding orphaned bits a later
-    // retry would never reuse. Amended 2026-10-23 (quick 261023-oq7):
-    // this applies to win64-no-shim ONLY; an import-scan miss no longer
-    // takes this path. A plain 'shim-not-built' with no x64 arch
-    // (packaging step pending) and a bare 'error' keep the pre-51-09
-    // behavior below unchanged.
-    const isWin64NoShim =
-      shimResult.status === 'shim-not-built' && shimResult.arch === 'x64'
-    if (isWin64NoShim) {
-      const missingSymbols = ['steam_api64.dll']
-      // The forced "Try the bridge anyway" attempt (D-51-11) is spent --
-      // clearing userRoute lets a later install() fall through to its
-      // ordinary route instead of re-forcing the bridge into the same
-      // dead end.
-      setBridgeUserRoute(steamGame.deps, steamGame.appId, undefined)
-      // 51-REVIEW WR-07: persist the arch so the resolver's win64-no-shim
-      // row short-circuits the next install(). Without it the session-only
-      // circuit breaker is the sole memory of this dead end, and every new
-      // session re-downloads the full game into a bridge bottle only to
-      // delete it again. The row is gated on win64ShimPresent, so a later
-      // build that bundles steam_api64.dll is not held back by this.
-      setBridgeSteamApiPrescreen(steamGame.deps, steamGame.appId, 'x64')
-      await stopInstallPollingBestEffort(steamGame)
-      const removeResult = await bbLifecycle.removePerGameBridgeBottle(
-        steamGame.deps,
-        steamGame.appId
+  return runJoinedInstallFlight(steamGame, signal, async () => {
+    let result: InstallResult | undefined
+    try {
+      const reply = await steambridgeInstall(steamGame.deps, opArgs).then(
+        parseBridgeInstallReply,
+        (error: unknown) => installNotAnswered(steamGame, error)
       )
-      if (
-        removeResult.status === 'error' ||
-        removeResult.status === 'refused'
-      ) {
+      ;({ result } = reply)
+      // Quick 261029-e2t: fetch DRM mode's Valve client now, so the first Play only stages the bottle. Rust
+      // answers `drmPrefetch` only for a SteamStub exe in `steamclient-layer` mode. Never fails the install.
+      if (reply.drmPrefetch) {
+        await runBridgeDrmPrefetch(steamGame, reply.drmPrefetch).catch(
+          (error: unknown) => {
+            logWarning(
+              `SteamGame: install-time DRM prefetch failed for appId ${appId}: ${String(error)}`,
+              LogPrefix.Steam
+            )
+          }
+        )
+      }
+      return result
+    } finally {
+      // Rust's owed finish (the one `done` and the one toast): attempted even if the tail threw. Idempotent, and
+      // `sent: false` is the normal answer where nothing was owed (an error, an abort, a dead end).
+      const sent = await steambridgeInstallFinish(steamGame.deps, {
+        appId
+      }).then(parseInstallFinishReply, parseInstallFinishReply)
+      if (!sent && result?.status === 'done') {
         logWarning(
-          `SteamGame: installBridgeGame could not remove the per-game bridge bottle for appId ${steamGame.appId} after a win64-no-shim: ${bottleRemovalProblem(removeResult)}`,
+          `SteamGame: the owed install finish was not confirmed for appId ${appId}`,
           LogPrefix.Steam
         )
       }
-      await markBridgeFailedThisSession(steamGame.deps, steamGame.appId)
-      steamGame.deps.sendFrontendMessage('steamBridgeSetupRequired', {
-        appName: steamGame.appId,
-        reason: 'win64-no-shim',
-        missingSymbols,
-        fallbackAvailable: true,
-        ...(args.steamForceWindowsViaBottle === true
-          ? { forceWindowsViaBottle: true as const }
-          : {})
-      })
-      return { status: 'error', error: shimError }
     }
-
-    await markBridgeFailedThisSession(steamGame.deps, steamGame.appId)
-    return { status: 'error', error: shimError }
-  }
-
-  // Phase 51 Plan 09 (D-51-06/D-51-07), Task 3: persist the scan verdict
-  // produced by THIS placement for every status that carries one --
-  // 'placed' and 'no-steam-api' both do, 'already-placed' (a byte-
-  // identical no-op) does not and leaves whatever was already persisted
-  // untouched, mirroring launchBridgeGame()'s identical truthy check.
-  // 'placed-miss' (quick 261023-oq7) also carries one: the miss verdict is
-  // persisted so the resolver keeps routing the title with its symbols. The
-  // user's explicit 'bridge' choice (D-51-11) is NOT cleared here -- that
-  // clear existed so a forced bridge would not be re-forced into a failing
-  // miss, and a miss is no longer a failure.
-  if (shimResult.verdict) {
-    writeBridgeScanVerdict(steamGame.deps, steamGame.appId, shimResult.verdict)
-  }
-
-  // Quick 261024-br4: Steam CEG DRM (XCOM 200510's silent ~30s exit). A
-  // CEG exe asks the Windows Steam client for a per-user build key, and a
-  // bridge bottle has no Windows Steam client -- so it can never run here.
-  // DRM is the one justified route into bottled Steam (a narrow fallback).
-  // Mirrors the win64-no-shim dead end above: the downloaded bits are
-  // orphaned (D-51-05: the fallback re-downloads, nothing is moved), so
-  // the per-game bridge bottle is removed. userRoute is NOT cleared: by
-  // construction it is not 'bridge' here, and a forced 'bridge' proceeds.
-  const cegMarkers = persistBridgeDrmSignal(
-    steamGame,
-    shimResult.drm,
-    'installBridgeGame'
-  )
-  if (cegMarkers) {
-    logWarning(
-      `SteamGame: installBridgeGame found Steam CEG DRM in the exe for appId ${steamGame.appId} (${cegMarkers.join(', ')}) -- CEG needs the Windows Steam client, which a bridge bottle does not have; stopping the bridge install`,
-      LogPrefix.Steam
-    )
-    await stopInstallPollingBestEffort(steamGame)
-    const removeResult = await bbLifecycle.removePerGameBridgeBottle(
-      steamGame.deps,
-      steamGame.appId
-    )
-    if (removeResult.status === 'error' || removeResult.status === 'refused') {
-      logWarning(
-        `SteamGame: installBridgeGame could not remove the per-game bridge bottle for appId ${steamGame.appId} after detecting Steam CEG DRM: ${bottleRemovalProblem(removeResult)}`,
-        LogPrefix.Steam
-      )
-    }
-    await markBridgeFailedThisSession(steamGame.deps, steamGame.appId)
-    steamGame.deps.sendFrontendMessage('steamBridgeSetupRequired', {
-      appName: steamGame.appId,
-      reason: 'drm-wrapped',
-      fallbackAvailable: true,
-      ...(args.steamForceWindowsViaBottle === true
-        ? { forceWindowsViaBottle: true as const }
-        : {})
-    })
-    return {
-      status: 'error',
-      error: `Steam CEG DRM detected (${cegMarkers.join(', ')}): this game needs the Windows Steam client`
-    }
-  }
-
-  if (shimResult.status === 'placed-miss') {
-    logWarning(
-      `SteamGame: installBridgeGame shim coverage miss for appId ${steamGame.appId}: ${shimResult.verdict.missingSymbols.join(', ')} -- shim placed anyway; a static-import miss is expected to fail at load with a Windows entry-point error`,
-      LogPrefix.Steam
-    )
-  }
-  reconcileBridgePrescreen(steamGame, shimResult)
-
-  // 24-13 (D-UAT-24-05 wiring, was Rule-2 deviation during Task 3): the
-  // `pollerSource: 'bridge'` passed to installDepotDownload above starts a
-  // poller that watches the BRIDGE bottle's OWN steamapps root
-  // (library.ts's AcfSource now includes 'bridge', 24-12's
-  // getBridgeBottleSteamappsRoot()) — previously this was hardcoded to
-  // `'bottle'`, which watches the unrelated Phase 17 GameLibSteam bottle
-  // and NEVER observes this appId's manifest, so the install would time
-  // out / never be reflected. The poller reading the correct bottle is
-  // now a genuine (if redundant) completion signal, not dead weight — but
-  // the REAL completion signal for the bridge path remains this
-  // synchronous flip below: depot download AND shim placement have
-  // already both succeeded by this point, so is_installed is set directly
-  // (mirrors library.ts's pollInstallOnce() 'installed' branch shape)
-  // rather than relying solely on the poller.
-  const installRoot = resolveBridgeGameInstallRoot(
-    steamGame,
-    exePath,
-    bridgeBottleName
-  )
-  if (installRoot) {
-    await markBridgeGameInstalled(steamGame, installRoot)
-  }
-
-  // D-UAT-24-03 cascade (a): a successful (re)install un-poisons the
-  // session so a subsequent isBridgeEligible() check (install OR launch)
-  // for this appId routes back to the bridge instead of staying stuck on
-  // an earlier recoverable failure.
-  await clearBridgeFailedThisSession(steamGame.deps, steamGame.appId)
-
-  // Plan 05 decision: the Steamworks shared redists download under THIS
-  // install's logon, so Play never needs one. Never fails the install.
-  // The download queue suppresses Steam's own 'done', and on the bridge the
-  // ACF poller leaves completion to this method (quick 261029-exu) and stays
-  // silent once this method has marked the install finalized (261031-ihs), so the
-  // final update below is the only status that clears a lingering 'redist'
-  // or 'drm-setup' (56-16 Gap 3) and ends the "finishing" state.
-  const sendFinishing = () =>
-    sendGameStatusUpdate(steamGame.deps, {
-      appName: steamGame.appId,
-      runner: 'steam',
-      status: 'installing',
-      context: STEAM_BRIDGE_FINISHING_CONTEXT
-    })
-  sendFinishing()
-  try {
-    // 59-REVIEW CR-02, D-01/D-04: the redists run on the engine that owns
-    // the bottle, never stock CrossOver on a built-in-engine bottle.
-    const redistEngine = await resolveInstallEngineSettings(
-      steamGame,
-      bridgeBottleName,
-      installEngine
-    ).catch((error: unknown) => ({ skipped: String(error) }))
-    if ('skipped' in redistEngine) {
-      logWarning(
-        `SteamGame: appId ${steamGame.appId} install-time shared redists skipped: no usable engine (${redistEngine.skipped})`,
-        LogPrefix.Steam
-      )
-    } else {
-      await installSharedRedistsWithLogon(
-        steamGame,
-        redistEngine.settings
-      ).catch((error: unknown) => {
-        logWarning(
-          `SteamGame: install-time shared redist step failed for appId ${steamGame.appId}: ${String(error)}`,
-          LogPrefix.Steam
-        )
-      })
-    }
-    // Quick 261029-e2t: fetch DRM mode's runner and Valve client now, so
-    // the first Play only stages the bottle. Never fails the install.
-    sendFinishing()
-    await prefetchBridgeDrmDownloads(
-      steamGame,
-      exePath,
-      bridgeBottleName
-    ).catch((error: unknown) => {
-      logWarning(
-        `SteamGame: install-time DRM prefetch failed for appId ${steamGame.appId}: ${String(error)}`,
-        LogPrefix.Steam
-      )
-    })
-  } finally {
-    await setBridgeInstallFinalized(steamGame, true)
-    sendGameStatusUpdate(steamGame.deps, {
-      appName: steamGame.appId,
-      runner: 'steam',
-      status: 'done'
-    })
-    // GAME-02's one completion toast; the bridge poller skips it.
-    notify(steamGame.deps, {
-      title: steamGame.getGameInfo().title,
-      body: i18next.t('notify.install.finished', 'Installation Finished')
-    })
-  }
-
-  return { status: 'done' }
+  })
 }

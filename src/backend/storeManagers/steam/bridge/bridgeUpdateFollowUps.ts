@@ -1,6 +1,6 @@
 /**
  * 74-07 (STEAM-02c): the GID-keyed bridge follow-ups after a bridge update,
- * mirroring the post-download half of installBridgeGameLeased without its
+ * mirroring the post-download half of the bridge install (Rust's `steambridge_install`) without its
  * bottle-removal / bridge-failed branches: the bottle holds an installed game.
  *
  * Shim handover: placeShimForGame -> backupOriginalBeforeOverwrite copies the
@@ -28,10 +28,8 @@ import {
   resolveBridgeGameInstallRoot
 } from '../bridgeInstallState'
 import { prefetchBridgeDrmDownloads } from './drm/drmModeLaunch'
-import {
-  installSharedRedistsWithLogon,
-  resolveInstallEngineSettings
-} from '../bridgeInstallDriver'
+import { resolveInstallEngineSettings } from '../bridgeInstallDriver'
+import * as bbLifecycle from '../bridgeBottleLifecycle'
 import { BRIDGE_SHIM_FILENAME, BRIDGE_SHIM64_FILENAME } from './shimOriginals'
 
 export interface BridgeUpdateFollowUpInput {
@@ -148,7 +146,14 @@ export async function runBridgeUpdateFollowUps(
         LogPrefix.Steam
       )
     } else {
-      await installSharedRedistsWithLogon(steamGame, redistEngine.settings)
+      // Phase 54 Rule I: the one TS call that may log on (a user-started depot transfer; Play passes no
+      // allowLogon). 95.2-15: the install's own is Rust's, so this is the only one; 95.3 deletes it.
+      await bbLifecycle.installBridgeSharedRedists(
+        steamGame.deps,
+        steamGame.appId,
+        redistEngine.settings,
+        { allowLogon: true }
+      )
       report.redistRan = true
     }
   } catch (error) {
