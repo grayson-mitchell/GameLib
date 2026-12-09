@@ -13,7 +13,8 @@
 //! be addressed, T-95.2-10), the context, shutdown, the platform gate (off macOS the op answers
 //! [`NOT_MACOS`] and touches nothing), `track_op` for the whole op (so `steaminstall_cancel` by app id and a quit
 //! reach it, before any read, T-95.2-13), and one flight per app id (Pitfall 7: a second call for the same app
-//! joins the first and gets its answer, running no step).
+//! joins the first and gets its answer, running no step; the table is [`crate::flight`], shared with the update,
+//! verify and uninstall ops).
 //!
 //! The cancel-before-register window (a cancel that arrives before `track_op` ran) stays open: todo
 //! `2026-12-04-steam-cancel-before-op-registers-is-lost-in-rust`. It is not claimed fixed here.
@@ -31,11 +32,9 @@ pub mod root;
 #[cfg(test)]
 pub(crate) mod test_fakes;
 
-use std::collections::BTreeMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, RwLock};
+use std::sync::{Arc, RwLock};
 
 use gamelib_core::shutdown::Shutdown;
 use gamelib_steaminstall::bridge_facts::bridge_bottle_name_for;
@@ -44,6 +43,7 @@ use gamelib_steaminstall::ports::Frontend;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::flight::{single_flight, FlightKind};
 use crate::ops::{ID_MAX, NOT_READY, SHUTTING_DOWN};
 use crate::ports::{BridgeCtx, BridgeEngine};
 use crate::redist::BIN_DIR_MAX;
@@ -257,103 +257,6 @@ pub struct FinishArgs {
     pub app_id: String,
 }
 
-/// What an install answers to its caller: the op's wire answer, or the op's own error word.
-type Answer = Result<Value, String>;
-
-/// One install in flight for one app id (one bottle per app id).
-struct Flight {
-    /// The leader's answer, set once when it ends (a panic included).
-    answer: Mutex<Option<Answer>>,
-    done: Condvar,
-    /// How many callers joined this install (a test waits on it).
-    joined: AtomicUsize,
-}
-
-impl Flight {
-    /// Blocks until the leader answered.
-    fn wait(&self) -> Answer {
-        let mut slot = self.answer.lock().unwrap_or_else(|e| e.into_inner());
-        loop {
-            if let Some(answer) = slot.as_ref() {
-                return answer.clone();
-            }
-            slot = self.done.wait(slot).unwrap_or_else(|e| e.into_inner());
-        }
-    }
-}
-
-/// The installs in flight, by app id. An entry lives exactly as long as its leader's [`Lead`] guard.
-static FLIGHTS: Mutex<BTreeMap<String, Arc<Flight>>> = Mutex::new(BTreeMap::new());
-
-/// The leader's guard. On drop (a return or an unwind) it removes the flight, so nobody arriving later joins a
-/// finished install, then publishes the answer and wakes every joiner. An install that panicked publishes an
-/// error word, so no joiner waits forever.
-struct Lead<'a> {
-    app_id: &'a str,
-    flight: Arc<Flight>,
-    answer: Option<Answer>,
-}
-
-impl Drop for Lead<'_> {
-    fn drop(&mut self) {
-        {
-            let mut table = FLIGHTS.lock().unwrap_or_else(|e| e.into_inner());
-            if table
-                .get(self.app_id)
-                .is_some_and(|f| Arc::ptr_eq(f, &self.flight))
-            {
-                table.remove(self.app_id);
-            }
-        }
-        let answer = self
-            .answer
-            .take()
-            .unwrap_or_else(|| Err(format!("{INSTALL_OP}:panic")));
-        *self.flight.answer.lock().unwrap_or_else(|e| e.into_inner()) = Some(answer);
-        self.flight.done.notify_all();
-    }
-}
-
-/// Runs `install` as the one install in flight for `app_id`, or joins the one that is (Pitfall 7). `install` runs
-/// at most once, and only on the caller that leads.
-fn single_flight(app_id: &str, install: impl FnOnce() -> Answer) -> Answer {
-    let flight = {
-        let mut table = FLIGHTS.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(flight) = table.get(app_id).cloned() {
-            flight.joined.fetch_add(1, Ordering::SeqCst);
-            flight
-        } else {
-            let flight = Arc::new(Flight {
-                answer: Mutex::new(None),
-                done: Condvar::new(),
-                joined: AtomicUsize::new(0),
-            });
-            table.insert(app_id.to_string(), flight.clone());
-            drop(table);
-            let mut lead = Lead {
-                app_id,
-                flight,
-                answer: None,
-            };
-            let answer = install();
-            lead.answer = Some(answer.clone());
-            return answer;
-        }
-    };
-    flight.wait()
-}
-
-/// How many callers joined the install in flight for `app_id`, `None` when nothing is in flight. A test that
-/// replays a join waits on it; it carries no wire meaning.
-#[doc(hidden)]
-pub fn flight_joiners(app_id: &str) -> Option<usize> {
-    FLIGHTS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get(app_id)
-        .map(|f| f.joined.load(Ordering::SeqCst))
-}
-
 /// `steambridge_install` over the installed install context (`NOT_READY` before the shell's boot). The per-game
 /// rule runs first, so a payload naming another bottle is `bad-args` whether or not a context exists.
 pub fn install_op(bridge: &BridgeCtx, args: &InstallArgs) -> Result<Value, String> {
@@ -381,7 +284,7 @@ pub fn install_op_with(
     }
     // Registered before any read or spawn: a cancel by app id and a quit both reach the run from here.
     let tracked = track_op(&ctx.shutdown, "bridge install", &args.app_id);
-    single_flight(&args.app_id, || {
+    single_flight(FlightKind::Install, &args.app_id, || {
         // A finish still owed for this app is stale: its install is over and this one sends its own frames. The
         // table never holds two records for one app, and the stale one sends nothing (T-95.2-21).
         finish::supersede(&args.app_id);
@@ -423,6 +326,7 @@ fn finish_args_valid(args: &FinishArgs) -> Result<(), String> {
 mod tests {
     use super::test_fakes::{bridge_ctx, install_call, Fake};
     use super::*;
+    use crate::flight::flight_joiners;
     use gamelib_steaminstall::ops::cancel_tracked_app;
     use std::sync::mpsc::channel;
     use std::time::{Duration, Instant};

@@ -1561,7 +1561,7 @@ mod tests {
         assert_eq!(super::super::finish::owed_count_for(app), 0, "owes nothing");
         assert!(fake.failed.lock().unwrap().is_empty());
         assert_eq!(
-            super::super::flight_joiners(app),
+            crate::flight::flight_joiners(app),
             None,
             "the flight is released"
         );
