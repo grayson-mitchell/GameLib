@@ -4,12 +4,12 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: "90.4"
 current_phase_name: Steam redundant-work and consistency tidy-up
-status: executing
-stopped_at: Completed 90.4-12-PLAN.md
-last_updated: "2026-12-09T09:12:03.962Z"
+status: verifying
+stopped_at: Completed 90.4-13-PLAN.md
+last_updated: "2026-12-09T09:17:21.452Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 90.4 execution started
-state_head: b2bd07bc60615f8f82fbda3e84ca10f83530ce8a
+state_head: 9ef43dda07e54dc8c1b5a5541ec480883b9d0f36
 progress:
   total_phases: 30
   completed_phases: 23
@@ -78,7 +78,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 Phase: 90.4 (Steam redundant-work and consistency tidy-up) — EXECUTING
 Plan: 13 of 13
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-09 — Phase 90.4 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 77%)
 
@@ -763,6 +763,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.4 P10 | 20 min | 2 tasks | 3 files |
 | Phase 90.4 P11 | 55 min | 2 tasks | 70 files |
 | Phase 90.4 P12 | 55 min | 2 tasks | 5 files |
+| Phase 90.4 P13 | 25min | 2 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -1831,6 +1832,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.4]: 90.4-10: a stopped Mac Steam (pgrep exit 1) is no adoption evidence; pid rule needs a different live Steam. Signed-out flip held one tick on every OS (Entry::signed_out_held); no helper spawn for a stopped Steam (G-90.4-2)
 - [Phase 90.4]: 90.4-11: steamRunning rides as a fourth member of the adoption event, frame and page status; null = probe could not answer, false = pid-list reading said Steam is not running. Held signed-out flip still substitutes only signedIn.
 - [Phase 90.4]: 90.4-12: the install end writes a pid-less pending record (steamPid null) when Steam is stopped, rather than dropping it; the watch gets steamPid 0 so its pid rule is off. Play/Restart Steam now clear a record by starting Steam, not because Steam stopped (G-90.4-2).
+- [Phase 90.4]: 90.4-13: stopped Steam (steamRunning false) outranks signed-out in AdoptionNote; Restart Steam now stays and starts Steam; push validator requires steamRunning
 
 ### Pending Todos
 
@@ -2284,8 +2286,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T09:11:50.438Z
-Stopped at: Completed 90.4-12-PLAN.md
+Last session: 2026-12-09T09:17:08.209Z
+Stopped at: Completed 90.4-13-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
