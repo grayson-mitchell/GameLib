@@ -32,7 +32,9 @@
 //! D-09: no InstallApp call happens at sign-in. With the experimental InstallApp setting on,
 //! InstallApp fires at most once per record, only when the watch saw Steam signed out, then signed
 //! in, and the state is still not 4 [`ADOPTION_INSTALLAPP_FALLBACK_DELAY_MS`] later (spike 083:
-//! "fire InstallApp once only if the state is not 4 a few seconds after BLoggedOn turns 1").
+//! "fire InstallApp once only if the state is not 4 a few seconds after BLoggedOn turns 1"). It
+//! fires only for a live Steam, and a quit closes the window, so the next sign-in after Steam
+//! starts again opens a new one.
 //!
 //! The ACF comparison is content-only. The TS `isSteamAdoptedAcf` also compares file timestamps,
 //! but TS `statSync()` millisecond timestamps and Rust `SystemTime` milliseconds are not bit-equal,
@@ -181,7 +183,9 @@ struct HelperCache {
     helper_state: Option<u32>,
     /// A reading said Steam was signed out (the D-09 precondition).
     saw_signed_out: bool,
-    /// When a reading first said signed in after `saw_signed_out`; the D-09 window opens here.
+    /// When a reading first said signed in after `saw_signed_out`; the D-09 window opens here. A
+    /// stopped Steam closes the window (the next sign-in opens a new one); a helper failure does
+    /// not.
     signed_in_at_ms: Option<u64>,
     /// InstallApp was already requested for this record (D-09: at most once).
     install_app_fired: bool,
@@ -221,8 +225,16 @@ impl HelperCache {
                     self.signed_in_at_ms = Some(now_ms);
                 }
             }
-            // D-10: no answer is unknown, not signed out and not adopted.
-            AppStateOutcome::SteamNotRunning | AppStateOutcome::Unavailable { .. } => {
+            // The D-09 window belongs to a Steam that is no longer running, so a stopped Steam
+            // closes it (G-90.4-5). `saw_signed_out` and `install_app_fired` survive the quit.
+            AppStateOutcome::SteamNotRunning => {
+                self.signed_in = None;
+                self.helper_state = None;
+                self.signed_in_at_ms = None;
+            }
+            // D-10: no answer is unknown, not signed out and not adopted. A helper failure while
+            // Steam runs keeps the window, so it does not restart the delay (G-90.4-5).
+            AppStateOutcome::Unavailable { .. } => {
                 self.signed_in = None;
                 self.helper_state = None;
             }
@@ -568,7 +580,7 @@ impl AdoptionWatch {
 
     /// D-09, the only place InstallApp is requested: the watch saw Steam signed out, then signed
     /// in, and the app is still not adopted [`ADOPTION_INSTALLAPP_FALLBACK_DELAY_MS`] later. Once
-    /// per record.
+    /// per record. `tick` calls it only for a live Steam.
     async fn maybe_fire_install_app(
         &self,
         args: &AdoptionWatchArgs,
@@ -718,7 +730,11 @@ impl AdoptionWatch {
                     {
                         st.entries.remove(&args.app_id);
                     }
-                } else if self.inner.platform == Platform::Darwin {
+                } else if self.inner.platform == Platform::Darwin
+                    // D-09 fires only for a live Steam; an inconclusive probe waits for the next
+                    // definite reading (WR-02).
+                    && reading.steam_running == Some(true)
+                {
                     self.maybe_fire_install_app(&args, version, &mut cache)
                         .await;
                 }
