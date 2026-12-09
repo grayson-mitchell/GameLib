@@ -34,7 +34,6 @@ import * as uninstallPolling from '../../library/uninstallPolling'
 import * as bridgeMaintenanceDriver from '../../bridgeMaintenanceDriver'
 import * as uninstallBottle from '../../uninstallBottle'
 import * as uninstallFacts from '../uninstallFacts'
-import * as updateBridge from '../../updateBridge'
 import * as autoUpdateAttempts from '../../autoUpdateAttempts'
 import * as bridgeStopProbe from '../../bridge/bridgeStopProbe'
 import * as directLaunchVerdictCore from '../../bridge/directLaunchVerdictCore'
@@ -140,7 +139,7 @@ let pollUninstallOnce: jest.SpyInstance
 let driveBridgeUninstall: jest.SpyInstance
 let uninstallBottleGameDirectly: jest.SpyInstance
 let gatherRemovalFacts: jest.SpyInstance
-let updateBridgeGame: jest.SpyInstance
+let driveBridgeUpdate: jest.SpyInstance
 let clearAutoUpdateAttempt: jest.SpyInstance
 let noteAutoUpdateAttempt: jest.SpyInstance
 let stopBridgeSession: jest.SpyInstance
@@ -187,8 +186,8 @@ beforeEach(() => {
   gatherRemovalFacts = jest
     .spyOn(uninstallFacts, 'gatherRemovalFacts')
     .mockReturnValue(FACTS as never)
-  updateBridgeGame = jest
-    .spyOn(updateBridge, 'updateBridgeGame')
+  driveBridgeUpdate = jest
+    .spyOn(bridgeMaintenanceDriver, 'driveBridgeUpdate')
     .mockResolvedValue(undefined as never)
   clearAutoUpdateAttempt = jest
     .spyOn(autoUpdateAttempts, 'clearAutoUpdateAttempt')
@@ -442,11 +441,11 @@ describe('SteamRouterGame.update', () => {
         args: [{ appId: APP, unattended: false }]
       }
     ])
-    expect(updateBridgeGame).not.toHaveBeenCalled()
+    expect(driveBridgeUpdate).not.toHaveBeenCalled()
   })
 
-  it('an unattended bridge update keeps the marker, notes the attempt before the run, and runs it unattended', async () => {
-    updateBridgeGame.mockResolvedValue(DONE)
+  it('an unattended bridge update keeps the marker and hands the driver the answer (the driver notes the attempt)', async () => {
+    driveBridgeUpdate.mockResolvedValue(DONE)
     const r = scripted({
       [RUST_STEAMLAUNCH_UPDATE]: {
         route: 'bridge',
@@ -457,13 +456,16 @@ describe('SteamRouterGame.update', () => {
     const game = new SteamRouterGame(APP, r.deps)
     await expect(game.update({ unattended: true })).resolves.toEqual(DONE)
     expect(clearAutoUpdateAttempt).not.toHaveBeenCalled()
-    expect(noteAutoUpdateAttempt).toHaveBeenCalledWith(r.deps, APP)
-    expect(updateBridgeGame).toHaveBeenCalledWith(game, { unattended: true })
+    expect(noteAutoUpdateAttempt).not.toHaveBeenCalled()
+    expect(driveBridgeUpdate).toHaveBeenCalledWith(
+      game,
+      expect.objectContaining({ unattended: true, optInDlc: null })
+    )
     expect(r.rust()[0]?.args).toEqual([{ appId: APP, unattended: true }])
   })
 
-  it("an opt-in DLC bridge update runs with Rust's ids", async () => {
-    updateBridgeGame.mockResolvedValue(DONE)
+  it("an opt-in DLC bridge update hands the driver Rust's ids", async () => {
+    driveBridgeUpdate.mockResolvedValue(DONE)
     const r = scripted({
       [RUST_STEAMLAUNCH_UPDATE]: {
         route: 'bridge',
@@ -476,13 +478,14 @@ describe('SteamRouterGame.update', () => {
     expect(r.rust()[0]?.args).toEqual([
       { appId: APP, unattended: false, optInDlc: ['71', 'x'] }
     ])
-    expect(updateBridgeGame).toHaveBeenCalledWith(game, {
-      optInDlc: new Set(['71'])
-    })
+    expect(driveBridgeUpdate).toHaveBeenCalledWith(
+      game,
+      expect.objectContaining({ unattended: false, optInDlc: ['71'] })
+    )
   })
 
-  it('a user bridge update runs as is', async () => {
-    updateBridgeGame.mockResolvedValue(DONE)
+  it('a user bridge update hands the driver the answer as is', async () => {
+    driveBridgeUpdate.mockResolvedValue(DONE)
     const r = scripted({
       [RUST_STEAMLAUNCH_UPDATE]: {
         route: 'bridge',
@@ -492,7 +495,11 @@ describe('SteamRouterGame.update', () => {
     })
     const game = new SteamRouterGame(APP, r.deps)
     await game.update()
-    expect(updateBridgeGame).toHaveBeenCalledWith(game)
+    expect(driveBridgeUpdate).toHaveBeenCalledWith(
+      game,
+      expect.objectContaining({ unattended: false, optInDlc: null })
+    )
+    expect(clearAutoUpdateAttempt).toHaveBeenCalledWith(r.deps, APP)
   })
 })
 

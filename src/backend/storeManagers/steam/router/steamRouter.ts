@@ -50,12 +50,14 @@ import { getBottleGameSettings } from '../bridge/bottleGameSettings'
 import { launchBridgeRouteInFlight } from '../bridge/bridgeLaunchRoute'
 import { bridgeDirectLaunchVerdict } from '../bridge/directLaunchBridge'
 import { stopBridgeSession } from '../bridge/bridgeStopProbe'
-import { updateBridgeAnswer } from '../bridge/bridgeUpdateRoute'
 import {
   installBottleOrBridge,
   settleInstallAnswer
 } from '../bottleInstallRoute'
-import { driveBridgeUninstall } from '../bridgeMaintenanceDriver'
+import {
+  driveBridgeUninstall,
+  driveBridgeUpdate
+} from '../bridgeMaintenanceDriver'
 import {
   requestBottleSetupForUninstall,
   uninstallBottleGameDirectly
@@ -240,7 +242,7 @@ export class SteamRouterGame implements Game, SteamGameHandle {
       unattended,
       overwrites?.steamOptInDlc
     )
-    return 'result' in answer ? answer.result : updateBridgeAnswer(this, answer)
+    return 'result' in answer ? answer.result : driveBridgeUpdate(this, answer)
   }
 
   /**
