@@ -1947,7 +1947,7 @@ Plans:
   2. An already bridge-verified title installs and still verifies under the strict bridge-verified criterion (live gate, D-04)
   3. The bridge install TypeScript and its sidecar registrations are deleted, and the port-complete gate's DELETED and FORBIDDEN lists are final
 
-**Plans:** 17/21 plans executed in 15 waves (planning decisions 2026-12-09: owner decisions 1-4 locked at plan time; record -> port -> delete; the cancel-before-register window stays open; the update deletion split three ways to keep each plan within 15 files and green)
+**Plans:** 18/21 plans executed in 15 waves (planning decisions 2026-12-09: owner decisions 1-4 locked at plan time; record -> port -> delete; the cancel-before-register window stays open; the update deletion split three ways to keep each plan within 15 files and green)
 
 Plans:
 **Wave 1**
@@ -1990,7 +1990,7 @@ Plans:
 - [x] 95.3-17-PLAN.md — Update cutover; `updateBridge.ts`, its route, test and recorder deleted; transitional rows for what it orphans
 
 **Wave 12** *(blocked on Wave 11 completion)*
-- [ ] 95.3-18-PLAN.md — The update- and verify-path shims and narrowers deleted with their rows
+- [x] 95.3-18-PLAN.md — The update- and verify-path shims and narrowers deleted with their rows
 
 **Wave 13** *(blocked on Wave 12 completion)*
 - [ ] 95.3-19-PLAN.md — Follow-ups, DRM detect half, shim filename constants and the maintenance rig deleted; Rule I restated
