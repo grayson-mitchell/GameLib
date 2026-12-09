@@ -107,7 +107,7 @@ const steamLibraryCount = z
   .int()
   .nonnegative()
   .max(Number.MAX_SAFE_INTEGER)
-export const steamUpdateState = z.strictObject({
+const steamUpdateState = z.strictObject({
   appId: steamLibraryAppId,
   kind: z.enum(['bridge', 'registered']),
   state: z.enum(['stale', 'current', 'unknown']),

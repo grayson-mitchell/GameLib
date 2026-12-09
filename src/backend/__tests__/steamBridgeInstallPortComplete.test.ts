@@ -16,8 +16,10 @@
  * shed; 95-15 the import-parse, interface-version and managed-import modules; the scan floor, the planted empty walk,
  * KEPT and the crate source rules were live from the start. Phase 95's lists were complete with 95-15; 95.1 and 95.2
  * extended this same gate as each deleted its own files, and 95.2's lists are complete with 95.2-16 (the lease-held
- * install body, the redist wrapper, the install toast and the TS library flip, and the single-logon crate rule). 95.3
- * extends it as it deletes the update, verify and uninstall files.
+ * install body, the redist wrapper, the install toast and the TS library flip, and the single-logon crate rule).
+ * 95.3 deleted the update, verify and uninstall TypeScript and retired their six channels (95.3-15 to 95.3-20); the
+ * 95-family DELETED and FORBIDDEN lists are final with 95.3-20. What remains of the bridge TS is scheduled for 96 and 97
+ * in the shim schedules, not here.
  */
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
@@ -317,7 +319,31 @@ const FORBIDDEN: readonly Forbidden[] = [
   { name: 'prefetchBridgeDrmDownloads', re: /\bprefetchBridgeDrmDownloads\b/ },
   { name: 'isSteamApiDllPath', re: /\bisSteamApiDllPath\b/ },
   { name: 'BRIDGE_SHIM_FILENAME', re: /\bBRIDGE_SHIM_FILENAME\b/ },
-  { name: 'BRIDGE_SHIM64_FILENAME', re: /\bBRIDGE_SHIM64_FILENAME\b/ }
+  { name: 'BRIDGE_SHIM64_FILENAME', re: /\bBRIDGE_SHIM64_FILENAME\b/ },
+  // 95.3-20: the six retired channel constants (the bridge update and verify ask for what the five steaminstall channels
+  // answered, and forget the update state, in process; the library functions and the owner op stay). A constant that came
+  // back would re-open a sidecar to shell path the TS no longer needs. No other local thing carries these names.
+  {
+    name: 'RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT',
+    re: /\bRUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT\b/
+  },
+  {
+    name: 'RUST_STEAMINSTALL_ESTIMATE_UPDATE',
+    re: /\bRUST_STEAMINSTALL_ESTIMATE_UPDATE\b/
+  },
+  {
+    name: 'RUST_STEAMINSTALL_DOWNLOAD_DEPOTS',
+    re: /\bRUST_STEAMINSTALL_DOWNLOAD_DEPOTS\b/
+  },
+  { name: 'RUST_STEAMINSTALL_VERIFY', re: /\bRUST_STEAMINSTALL_VERIFY\b/ },
+  {
+    name: 'RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS',
+    re: /\bRUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS\b/
+  },
+  {
+    name: 'RUST_STEAMLIB_UPDATE_INVALIDATE',
+    re: /\bRUST_STEAMLIB_UPDATE_INVALIDATE\b/
+  }
 ]
 
 const KEPT = [
@@ -545,6 +571,19 @@ describe('steam bridge install port complete (Phase 95 SC4)', () => {
 
   it.each(KEPT)('%s is kept', (p) => {
     expect(existsSync(join(ROOT, p))).toBe(true)
+  })
+
+  it('KEPT holds the MANIFEST.json of every golden family on disk (95.3-20: all thirteen)', () => {
+    const families = readdirSync(join(ROOT, GOLDEN), { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name)
+      .sort()
+    // Never lower: 13 families recorded by 95-05, 95-06, 95.1-01, 95.1-05, 95.2-01, 95.3-01 and 95.3-04.
+    assertAtOrAboveFloor('golden families', families.length, 13)
+    const manifests = families.map((f) => `${GOLDEN}/${f}/MANIFEST.json`)
+    expect(KEPT.filter((p) => p.endsWith('/MANIFEST.json')).sort()).toEqual(
+      manifests
+    )
   })
 
   it('anti-vacuity: the walk scanned a real tree, the shell included', () => {
