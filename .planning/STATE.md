@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.4"
 current_phase_name: Steam redundant-work and consistency tidy-up
 status: verifying
-stopped_at: Completed 90.4-14-PLAN.md
-last_updated: "2026-12-09T18:35:06.702Z"
+stopped_at: Completed 91.2-01-PLAN.md
+last_updated: "2026-12-09T18:50:25.969Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 90.4 execution started
-state_head: d1d8809d9e1f689959105e278256c28356d07310
+state_head: 96191b67099f2a0254f51063b14591c1afcae8b6
 progress:
   total_phases: 30
   completed_phases: 23
@@ -765,6 +765,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.4 P12 | 55 min | 2 tasks | 5 files |
 | Phase 90.4 P13 | 25min | 2 tasks | 9 files |
 | Phase 90.4 P14 | 35min | 2 tasks | 4 files |
+| Phase 91.2 P01 | 100min | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -1835,6 +1836,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.4]: 90.4-12: the install end writes a pid-less pending record (steamPid null) when Steam is stopped, rather than dropping it; the watch gets steamPid 0 so its pid rule is off. Play/Restart Steam now clear a record by starting Steam, not because Steam stopped (G-90.4-2).
 - [Phase 90.4]: 90.4-13: stopped Steam (steamRunning false) outranks signed-out in AdoptionNote; Restart Steam now stays and starts Steam; push validator requires steamRunning
 - [Phase 90.4]: G-90.4-5: a Steam quit closes the D-09 window (SteamNotRunning clears signed_in_at_ms) and the fallback fires only for a live Steam; Unavailable keeps the window
+- [Phase 91.2]: 91.2-01: D-49 carve-out unchanged at dee0e4fa6; win32 clippy ceiling map is dead_code 5 only (re-measured from CI run 48360092800); two Windows shell-test reds hidden by the skipped step fixed under D-43
 
 ### Pending Todos
 
@@ -2289,8 +2291,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T18:34:53.905Z
-Stopped at: Completed 90.4-14-PLAN.md
+Last session: 2026-12-09T18:50:12.468Z
+Stopped at: Completed 91.2-01-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
