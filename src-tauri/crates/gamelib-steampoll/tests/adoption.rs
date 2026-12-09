@@ -301,6 +301,20 @@ fn helper_unavailable(reason: &str) -> RunOutput {
     )
 }
 
+/// Scripts the `--steam-installapp` call for app 480 with an ok answer and returns its key.
+fn script_install_app_ok(r: &Rig, lib: &Library) -> String {
+    let key = format!(
+        "{} --steam-installapp 480 --library {}",
+        r.helper_path(),
+        lib.steamapps.parent().unwrap().to_string_lossy()
+    );
+    r.runner.on(
+        &key,
+        vec![pgrep(Some(0), "{\"result\":\"ok\",\"folderIndex\":0}\n")],
+    );
+    key
+}
+
 async fn settle() {
     for _ in 0..10 {
         tokio::task::yield_now().await;
@@ -900,15 +914,7 @@ async fn on_macos_install_app_fires_once_after_a_seen_sign_in_that_does_not_adop
             helper_ok(1, Some(1026), Some(15)),
         ],
     );
-    let key = format!(
-        "{} --steam-installapp 480 --library {}",
-        r.helper_path(),
-        lib.steamapps.parent().unwrap().to_string_lossy()
-    );
-    r.runner.on(
-        &key,
-        vec![pgrep(Some(0), "{\"result\":\"ok\",\"folderIndex\":0}\n")],
-    );
+    let key = script_install_app_ok(&r, &lib);
     let mut args = lib.args("480", 111);
     args.install_app_fallback = true;
     r.watch.watch(args).unwrap();
@@ -928,6 +934,107 @@ async fn on_macos_install_app_fires_once_after_a_seen_sign_in_that_does_not_adop
     }
     assert_eq!(r.install_app_calls(), vec![key]);
     assert!(r.active(), "the entry is kept");
+}
+
+// G-90.4-5 / WR-02: a Steam quit inside the D-09 delay drops the window and never spends the shot.
+#[tokio::test(start_paused = true)]
+async fn on_macos_install_app_never_fires_for_a_stopped_steam_and_fires_once_after_a_restart() {
+    let r = rig_with_helper(Platform::Darwin).await;
+    let lib = library();
+    lib.write("480", &handoff_acf("480"));
+    r.script_pgrep(vec![pgrep(Some(0), "111\n")]);
+    r.script_helper(
+        "480",
+        vec![
+            helper_ok(0, Some(1), Some(0)),
+            helper_ok(1, Some(1026), Some(15)),
+        ],
+    );
+    let key = script_install_app_ok(&r, &lib);
+    let mut args = lib.args("480", 111);
+    args.install_app_fallback = true;
+    r.watch.watch(args).unwrap();
+
+    r.tick().await; // signed out
+    r.tick().await; // signed in, the window opens
+    assert!(r.install_app_calls().is_empty());
+    assert_eq!(r.helper_calls(), 2);
+
+    // Steam quits inside the delay and stays stopped well past it.
+    r.script_pgrep(vec![pgrep(Some(1), "")]);
+    for _ in 0..4 {
+        r.tick().await;
+        assert!(
+            r.install_app_calls().is_empty(),
+            "no InstallApp for a stopped Steam"
+        );
+        assert_eq!(r.helper_calls(), 2, "no helper run for a stopped Steam");
+        assert!(r.active(), "the entry stays watched");
+    }
+
+    // Steam restarts and signs in without adopting: a new window opens on this tick.
+    r.script_pgrep(vec![pgrep(Some(0), "222\n")]);
+    r.script_helper("480", vec![helper_ok(1, Some(1026), Some(15))]);
+    r.tick().await; // restart sign-in reading
+    assert!(r.install_app_calls().is_empty());
+    r.tick().await; // +5 s
+    assert!(r.install_app_calls().is_empty());
+    r.tick().await; // +10 s: fire
+    assert_eq!(r.install_app_calls(), vec![key.clone()]);
+    for _ in 0..6 {
+        r.tick().await;
+    }
+    assert_eq!(r.install_app_calls(), vec![key], "exactly once");
+    assert!(r.active(), "the entry is kept");
+}
+
+// G-90.4-5 / WR-02: the fallback waits for a definite live Steam, and a helper failure keeps the window.
+#[tokio::test(start_paused = true)]
+async fn on_macos_install_app_waits_for_a_definite_live_steam() {
+    let r = rig_with_helper(Platform::Darwin).await;
+    let lib = library();
+    lib.write("480", &handoff_acf("480"));
+    r.script_pgrep(vec![pgrep(Some(0), "111\n")]);
+    r.script_helper(
+        "480",
+        vec![
+            helper_ok(0, Some(1), Some(0)),
+            helper_ok(1, Some(1026), Some(15)),
+        ],
+    );
+    let key = script_install_app_ok(&r, &lib);
+    let mut args = lib.args("480", 111);
+    args.install_app_fallback = true;
+    r.watch.watch(args).unwrap();
+
+    r.tick().await; // signed out
+    r.tick().await; // signed in, the window opens
+    assert!(r.install_app_calls().is_empty());
+
+    // The pid probe errors (steam_running None) and the helper cannot answer, past the delay.
+    r.script_pgrep(vec![pgrep(Some(2), "")]);
+    r.script_helper(
+        "480",
+        vec![helper_unavailable("method-unverified:BLoggedOn")],
+    );
+    for _ in 0..4 {
+        r.tick().await;
+        assert!(
+            r.install_app_calls().is_empty(),
+            "an inconclusive probe never fires the fallback"
+        );
+        assert!(r.active(), "the entry stays watched");
+    }
+
+    // A definite live Steam returns: the window stayed open, so it fires on this tick.
+    r.script_pgrep(vec![pgrep(Some(0), "111\n")]);
+    r.script_helper("480", vec![helper_ok(1, Some(1026), Some(15))]);
+    r.tick().await;
+    assert_eq!(r.install_app_calls(), vec![key.clone()]);
+    for _ in 0..4 {
+        r.tick().await;
+    }
+    assert_eq!(r.install_app_calls(), vec![key], "exactly once");
 }
 
 #[tokio::test(start_paused = true)]
