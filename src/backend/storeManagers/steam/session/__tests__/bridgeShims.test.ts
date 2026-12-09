@@ -122,6 +122,46 @@ const CASES: ReadonlyArray<{
         }
       }
     ]
+  },
+  {
+    name: 'steambridgeUpdate',
+    call: (rust) =>
+      shims.steambridgeUpdate(rust, {
+        appId: '200510',
+        running: false,
+        unattended: true,
+        optInDlc: null,
+        bottleSettings: { wineCrossoverBottle: 'GameLibSteamBridge-200510' }
+      }),
+    channel: 'steambridge_update',
+    args: [
+      {
+        appId: '200510',
+        running: false,
+        unattended: true,
+        optInDlc: null,
+        bottleSettings: { wineCrossoverBottle: 'GameLibSteamBridge-200510' }
+      }
+    ]
+  },
+  {
+    name: 'steambridgeVerify',
+    call: (rust) =>
+      shims.steambridgeVerify(rust, {
+        appId: '200510',
+        running: false,
+        busy: false,
+        redistSkipped: 'no engine'
+      }),
+    channel: 'steambridge_verify',
+    args: [
+      {
+        appId: '200510',
+        running: false,
+        busy: false,
+        redistSkipped: 'no engine'
+      }
+    ]
   }
 ]
 
@@ -163,6 +203,8 @@ describe('parseResolveLaunchExeReply (95-01)', () => {
     expect(Object.keys(replies).sort()).toEqual([
       'parseBridgeInstallReply',
       'parseBridgeUninstallReply',
+      'parseBridgeUpdateReply',
+      'parseBridgeVerifyReply',
       'parseInstallFinishReply',
       'parsePlaceShimReply',
       'parseRedistInstallReply',
@@ -596,4 +638,156 @@ describe('parseBridgeUninstallReply (95.3-14)', () => {
       expect(warn).toHaveBeenCalledTimes(1)
     }
   )
+})
+
+describe('parseBridgeUpdateReply (95.3-14)', () => {
+  let warn: jest.SpyInstance
+  beforeEach(() => {
+    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
+  })
+  afterEach(() => {
+    warn.mockRestore()
+  })
+
+  const stub = { drmWrapper: 'steamstub', cegMarkers: ['steamstub.v3'] }
+  const generic = parseInstallReply({}).result
+  const failedClosed = { result: generic, drmPrefetch: null }
+
+  it.each([
+    ['a done reply with no prefetch', { status: 'done' }, null],
+    ['a done reply with a SteamStub prefetch', { status: 'done' }, stub],
+    ['an error result', { status: 'error', error: 'Quit it first' }, null],
+    ['an abort result', { status: 'abort' }, null]
+  ])('passes %s with no warning', (_label, result, drmPrefetch) => {
+    expect(replies.parseBridgeUpdateReply({ result, drmPrefetch })).toEqual({
+      result,
+      drmPrefetch
+    })
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a missing drmPrefetch', { result: { status: 'done' } }],
+    [
+      'a drmWrapper other than steamstub',
+      {
+        result: { status: 'done' },
+        drmPrefetch: { drmWrapper: 'none', cegMarkers: [] }
+      }
+    ],
+    [
+      'an unknown result status',
+      { result: { status: 'ok' }, drmPrefetch: null }
+    ],
+    [
+      'a prefetch beside an error result',
+      { result: { status: 'error', error: 'x' }, drmPrefetch: stub }
+    ],
+    ['a bare string', 'done'],
+    ['null', null],
+    ['a rejection', new Error('steambridge_update:not-macos')]
+  ])(
+    'fails closed to the generic install error, never a done update, with one warning on %s',
+    (_label, raw) => {
+      expect(replies.parseBridgeUpdateReply(raw)).toEqual(failedClosed)
+      expect(warn).toHaveBeenCalledTimes(1)
+    }
+  )
+})
+
+describe('parseBridgeVerifyReply (95.3-14)', () => {
+  let warn: jest.SpyInstance
+  beforeEach(() => {
+    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
+  })
+  afterEach(() => {
+    warn.mockRestore()
+  })
+
+  const stub = { drmWrapper: 'steamstub', cegMarkers: ['.bind'] }
+  const badReply = {
+    outcome: 'error',
+    error: 'steambridge_verify:bad-reply',
+    drmPrefetch: null
+  }
+
+  it.each([
+    [
+      'a clean verified tree',
+      { outcome: 'verified', repaired: false, report: 'ok', drmPrefetch: null }
+    ],
+    [
+      'a repaired tree with a prefetch',
+      { outcome: 'verified', repaired: true, report: 'r', drmPrefetch: stub }
+    ],
+    ['a cancelled verify', { outcome: 'cancelled', drmPrefetch: null }],
+    [
+      'an error with a prefetch',
+      { outcome: 'error', error: 'Could not verify it', drmPrefetch: stub }
+    ]
+  ])('passes %s unchanged with no warning', (_label, reply) => {
+    expect(replies.parseBridgeVerifyReply(reply)).toEqual(reply)
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('drops unknown members and copies the markers', () => {
+    const raw = {
+      outcome: 'cancelled',
+      drmPrefetch: { ...stub, extra: 1 },
+      extra: 2
+    }
+    const out = replies.parseBridgeVerifyReply(raw)
+    expect(out).toEqual({ outcome: 'cancelled', drmPrefetch: stub })
+    expect(out.drmPrefetch?.cegMarkers).not.toBe(raw.drmPrefetch.cegMarkers)
+  })
+
+  it.each([
+    ['no drmPrefetch', { outcome: 'cancelled' }],
+    [
+      'a drmPrefetch that is not a SteamStub decision',
+      { outcome: 'cancelled', drmPrefetch: { drmWrapper: 'none' } }
+    ],
+    ['an unknown outcome word', { outcome: 'done', drmPrefetch: null }],
+    ['no outcome', { drmPrefetch: null }],
+    [
+      'a verified reply with no repaired flag',
+      { outcome: 'verified', report: 'r', drmPrefetch: null }
+    ],
+    [
+      'a verified reply with a non-boolean repaired',
+      { outcome: 'verified', repaired: 'yes', report: 'r', drmPrefetch: null }
+    ],
+    [
+      'a verified reply with no report',
+      { outcome: 'verified', repaired: true, drmPrefetch: null }
+    ],
+    ['an error reply with no text', { outcome: 'error', drmPrefetch: null }],
+    ['an array', [{ outcome: 'cancelled', drmPrefetch: null }]],
+    ['a bare string', 'verified'],
+    ['null', null],
+    ['undefined', undefined]
+  ])(
+    'fails closed to the bad-reply error with one warning on %s',
+    (_label, raw) => {
+      expect(replies.parseBridgeVerifyReply(raw)).toEqual(badReply)
+      expect(warn).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it('reads a rejection as an error carrying its category word, with no prefetch and no warning', () => {
+    expect(
+      replies.parseBridgeVerifyReply(new Error('steambridge_verify:not-macos'))
+    ).toEqual({
+      outcome: 'error',
+      error: 'steambridge_verify:not-macos',
+      drmPrefetch: null
+    })
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('reads a rejection that is not a category word as unknown, never echoing it', () => {
+    expect(
+      replies.parseBridgeVerifyReply(new Error('failed at /Users/someone/x'))
+    ).toEqual({ outcome: 'error', error: 'unknown', drmPrefetch: null })
+  })
 })

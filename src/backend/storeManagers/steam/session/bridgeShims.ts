@@ -6,6 +6,8 @@ import {
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_UNINSTALL,
+  RUST_STEAMBRIDGE_UPDATE,
+  RUST_STEAMBRIDGE_VERIFY,
   type RustInvokeChannel
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
@@ -105,4 +107,33 @@ export async function steambridgeUninstall(
   args: OpArgs<typeof RUST_STEAMBRIDGE_UNINSTALL>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_UNINSTALL, [args])
+}
+
+/**
+ * Runs a bridge game's update in Rust (95.3: the context, the estimate, the disk check, the chunk-level delta job and the
+ * shared follow-ups). The driver reads whether the game runs (`running`) and decides the redist engine settings before the
+ * call: exactly one of `bottleSettings` and `redistSkipped` is sent, and the bottle is never an argument. Answers
+ * `{ result, drmPrefetch }`; `parseBridgeUpdateReply` narrows it and fails closed to an install error with no prefetch.
+ * The run is unbounded, so a caller that wants it ended calls `steaminstall_cancel` by app id, and it owes the
+ * `steambridge_install_finish` once the DRM tail has run. The bridge maintenance driver (95.3-14) calls it.
+ */
+export async function steambridgeUpdate(
+  rust: RustInvokeDeps,
+  args: OpArgs<typeof RUST_STEAMBRIDGE_UPDATE>
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMBRIDGE_UPDATE, [args])
+}
+
+/**
+ * Runs a bridge game's verify in Rust (95.3: the context, the installed depots, the chunk-level verify job and the shared
+ * follow-ups, always). The driver reads `running` and `busy` (the monitors and the in-flight table are TS-only) and
+ * decides the redist engine settings before the call. Answers `{ outcome, ... , drmPrefetch }`;
+ * `parseBridgeVerifyReply` narrows it and fails closed to an error. The run is unbounded, so a caller that wants it ended
+ * calls `steaminstall_cancel` by app id. A verify owes no finish. The bridge maintenance driver (95.3-14) calls it.
+ */
+export async function steambridgeVerify(
+  rust: RustInvokeDeps,
+  args: OpArgs<typeof RUST_STEAMBRIDGE_VERIFY>
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMBRIDGE_VERIFY, [args])
 }

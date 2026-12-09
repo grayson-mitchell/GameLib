@@ -395,6 +395,125 @@ describe('installFlight.runJoinedInstallFlight', () => {
     ).toBe(false)
     expect(game.deps.aborts.getSignal(APP_ID)).toBeUndefined()
   })
+
+  describe('reuseLiveSignal (95.3-14)', () => {
+    it('by default the flight replaces a registered controller with its own and removes it after', async () => {
+      const game = gameOver(scriptedRust())
+      const queue = game.deps.aborts.create(APP_ID)
+      let during: AbortSignal | undefined
+
+      await runJoinedInstallFlight(game, undefined, () => {
+        during = game.deps.aborts.getSignal(APP_ID)
+        return Promise.resolve({ status: 'done' })
+      })
+
+      expect(during).not.toBe(queue.signal)
+      expect(game.deps.aborts.getSignal(APP_ID)).toBeUndefined()
+    })
+
+    it('uses a live registered signal as it is, listens to it, and leaves it registered', async () => {
+      const rust = scriptedRust()
+      const game = gameOver(rust)
+      const queue = game.deps.aborts.create(APP_ID)
+      let during: AbortSignal | undefined
+
+      const result = await runJoinedInstallFlight(
+        game,
+        undefined,
+        () => {
+          during = game.deps.aborts.getSignal(APP_ID)
+          // The queue's cancel reaches the run: the listener sends steaminstall_cancel by app id.
+          game.deps.aborts.call(APP_ID)
+          return Promise.resolve({ status: 'abort' })
+        },
+        { reuseLiveSignal: true }
+      )
+
+      expect(result).toEqual({ status: 'abort' })
+      expect(during).toBe(queue.signal)
+      expect(of(rust.calls, 'steaminstall_cancel')).toEqual([
+        { channel: 'steaminstall_cancel', args: [{ appId: APP_ID }] }
+      ])
+      expect(game.deps.aborts.getSignal(APP_ID)).toBe(queue.signal)
+      expect(
+        game.deps.steamSession.gameSession.isNativeInstallInFlight(APP_ID)
+      ).toBe(false)
+    })
+
+    it('removes its listener from a reused signal when the run ends, so a later abort sends nothing', async () => {
+      const rust = scriptedRust()
+      const game = gameOver(rust)
+      const queue = game.deps.aborts.create(APP_ID)
+
+      await runJoinedInstallFlight(
+        game,
+        undefined,
+        () => Promise.resolve({ status: 'done' }),
+        { reuseLiveSignal: true }
+      )
+      queue.abort()
+
+      expect(of(rust.calls, 'steaminstall_cancel')).toEqual([])
+    })
+
+    it('with no registered signal it creates its own and removes it after, as by default', async () => {
+      const game = gameOver(scriptedRust())
+      let during: AbortSignal | undefined
+
+      await runJoinedInstallFlight(
+        game,
+        undefined,
+        () => {
+          during = game.deps.aborts.getSignal(APP_ID)
+          return Promise.resolve({ status: 'done' })
+        },
+        { reuseLiveSignal: true }
+      )
+
+      expect(during?.aborted).toBe(false)
+      expect(game.deps.aborts.getSignal(APP_ID)).toBeUndefined()
+    })
+
+    it('replaces an aborted registered controller (a stale one), and removes the replacement after', async () => {
+      const game = gameOver(scriptedRust())
+      const stale = game.deps.aborts.create(APP_ID)
+      stale.abort()
+      let during: AbortSignal | undefined
+
+      await runJoinedInstallFlight(
+        game,
+        undefined,
+        () => {
+          during = game.deps.aborts.getSignal(APP_ID)
+          return Promise.resolve({ status: 'done' })
+        },
+        { reuseLiveSignal: true }
+      )
+
+      expect(during).not.toBe(stale.signal)
+      expect(during?.aborted).toBe(false)
+      expect(game.deps.aborts.getSignal(APP_ID)).toBeUndefined()
+    })
+
+    it('a run that throws still releases the entry and leaves a reused signal registered', async () => {
+      const game = gameOver(scriptedRust())
+      const queue = game.deps.aborts.create(APP_ID)
+
+      await expect(
+        runJoinedInstallFlight(
+          game,
+          undefined,
+          () => Promise.reject(new Error('flight failed')),
+          { reuseLiveSignal: true }
+        )
+      ).rejects.toThrow('flight failed')
+
+      expect(
+        game.deps.steamSession.gameSession.isNativeInstallInFlight(APP_ID)
+      ).toBe(false)
+      expect(game.deps.aborts.getSignal(APP_ID)).toBe(queue.signal)
+    })
+  })
 })
 
 describe('installFlight.installResultForRefusal', () => {

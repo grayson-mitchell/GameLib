@@ -265,6 +265,15 @@ export function parseBridgeInstallReply(raw: unknown): BridgeInstallReply {
 }
 
 /**
+ * Narrows `steambridge_update` (95.3): the same `{ result, drmPrefetch }` as the install, read the same way and failing
+ * closed the same way (an unreadable reply or a rejection is the generic install error with no prefetch, never a done
+ * update).
+ */
+export function parseBridgeUpdateReply(raw: unknown): BridgeInstallReply {
+  return readInstallLikeReply(raw, 'steambridge_update')
+}
+
+/**
  * Narrows `steambridge_install_finish`: `{ sent: true }` is true; anything else, a rejection included, is false (the
  * finish is not known to have been sent).
  */
@@ -319,4 +328,68 @@ export function parseBridgeUninstallReply(raw: unknown): BridgeUninstallReply {
     LogPrefix.Steam
   )
   return { outcome: 'error', error: UNEXPECTED_REMOVE_REPLY }
+}
+
+/**
+ * What `steambridge_verify` answers (95.3): a verified tree (whether anything was repaired, and the report text the
+ * dispatcher shows), a verify the user stopped, or an error with its text. Each carries the follow-ups' prefetch decision
+ * for the TS DRM tail, which runs whatever the outcome (the follow-ups run after any attempted job).
+ */
+export type BridgeVerifyReply =
+  | {
+      outcome: 'verified'
+      repaired: boolean
+      report: string
+      drmPrefetch: BridgeDrmPrefetch
+    }
+  | { outcome: 'cancelled'; drmPrefetch: BridgeDrmPrefetch }
+  | { outcome: 'error'; error: string; drmPrefetch: BridgeDrmPrefetch }
+
+/** What an unreadable verify reply reads as: a fixed word, like a rejection word, so no copy is rendered here. */
+const VERIFY_BAD_REPLY = 'steambridge_verify:bad-reply'
+
+/** The category word of a rejection, or `unknown`; never a path. */
+function rejectionWord(error: Error): string {
+  return /^[a-z0-9_:-]{1,64}$/i.test(error.message) ? error.message : 'unknown'
+}
+
+/**
+ * Narrows `steambridge_verify` (95.3): `verified` with a boolean `repaired` and a string `report`, `cancelled`, and
+ * `error` with its text, each with `drmPrefetch` either `null` or `{ drmWrapper: 'steamstub', cegMarkers }`. A rejection
+ * reads as an error carrying the rejection's word (the category word, never a path), and every other shape as
+ * `{ outcome: 'error', error: 'steambridge_verify:bad-reply', drmPrefetch: null }` with one warning: an unreadable answer
+ * is never a verified game. The words are fixed, so the narrower renders no copy.
+ */
+export function parseBridgeVerifyReply(raw: unknown): BridgeVerifyReply {
+  if (raw instanceof Error) {
+    return { outcome: 'error', error: rejectionWord(raw), drmPrefetch: null }
+  }
+  if (isObj(raw) && 'drmPrefetch' in raw) {
+    const drmPrefetch = readPrefetch(raw.drmPrefetch)
+    if (drmPrefetch !== undefined) {
+      if (raw.outcome === 'cancelled') {
+        return { outcome: 'cancelled', drmPrefetch }
+      }
+      if (raw.outcome === 'error' && typeof raw.error === 'string') {
+        return { outcome: 'error', error: raw.error, drmPrefetch }
+      }
+      if (
+        raw.outcome === 'verified' &&
+        typeof raw.repaired === 'boolean' &&
+        typeof raw.report === 'string'
+      ) {
+        return {
+          outcome: 'verified',
+          repaired: raw.repaired,
+          report: raw.report,
+          drmPrefetch
+        }
+      }
+    }
+  }
+  logWarning(
+    'steambridge_verify: the reply is not a verify outcome',
+    LogPrefix.Steam
+  )
+  return { outcome: 'error', error: VERIFY_BAD_REPLY, drmPrefetch: null }
 }

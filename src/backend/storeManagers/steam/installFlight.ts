@@ -76,11 +76,18 @@ export async function installDepotDownload(
  *
  * An abort (the registry's controller, which `SteamGame.stop()` fires) sends `steaminstall_cancel` fire-and-forget
  * (T-90.1-66, never awaited: the sidecar exit contract); Rust answers the run `abort` once it sees the cancel.
+ *
+ * `opts.reuseLiveSignal` (95.3-14, the bridge update): by default the flight replaces the registry's controller for the
+ * app with its own. The update runs under the download queue's controller, which the queue's own cancel fires, so with
+ * this option the flight uses a live (registered and not yet aborted) signal as it is: it listens to it and never
+ * replaces it or deletes it in the `finally`. With none registered, or an aborted one, it creates and removes its own as
+ * usual.
  */
 export async function runJoinedInstallFlight(
   steamGame: SteamGameHandle,
   signal: AbortSignal | undefined,
-  run: () => Promise<InstallResult>
+  run: () => Promise<InstallResult>,
+  opts?: { reuseLiveSignal?: boolean }
 ): Promise<InstallResult> {
   const existing =
     steamGame.deps.steamSession.gameSession.nativeInstallsInFlight.get(
@@ -99,7 +106,12 @@ export async function runJoinedInstallFlight(
   }
   if (signal?.aborted) return { status: 'abort' }
 
-  const runPromise = runRegisteredFlight(steamGame, signal, run)
+  const runPromise = runRegisteredFlight(
+    steamGame,
+    signal,
+    run,
+    opts?.reuseLiveSignal === true
+  )
   steamGame.deps.steamSession.gameSession.nativeInstallsInFlight.set(
     steamGame.appId,
     {
@@ -112,37 +124,50 @@ export async function runJoinedInstallFlight(
 
 /**
  * The run whose promise `runJoinedInstallFlight` registers: the abort registration, the caller's `run`, and the
- * fail-safe cleanup (T-23-13).
+ * fail-safe cleanup (T-23-13). `reuseLiveSignal` listens to a live registered signal instead of replacing it, and then
+ * leaves it registered (see `runJoinedInstallFlight`).
  */
 async function runRegisteredFlight(
   steamGame: SteamGameHandle,
   signal: AbortSignal | undefined,
-  run: () => Promise<InstallResult>
+  run: () => Promise<InstallResult>,
+  reuseLiveSignal: boolean
 ): Promise<InstallResult> {
   // 59-REVIEW WR-03: never register a fresh controller for a cancelled install; nothing is registered, so no finally
   // runs.
   if (signal?.aborted) return { status: 'abort' }
   const { appId } = steamGame
-  const controller = steamGame.deps.aborts.create(appId)
+  const { aborts } = steamGame.deps
+  const reused = reuseLiveSignal ? liveSignal(steamGame) : undefined
+  const runSignal = reused ?? aborts.create(appId).signal
   // T-90.1-66: the cancel is fire-and-forget. Rust answers this run `abort` once it sees the cancel.
   const onAbort = (): void => {
     void steaminstallCancel(steamGame.deps, appId).catch(() => undefined)
   }
-  controller.signal.addEventListener('abort', onAbort, { once: true })
+  runSignal.addEventListener('abort', onAbort, { once: true })
 
   try {
     return await run()
   } finally {
-    controller.signal.removeEventListener('abort', onAbort)
+    runSignal.removeEventListener('abort', onAbort)
     // T-23-13: fail-safe cleanup on success, error, or cancel (including an unhandled throw or rejection); never
     // leaves this appId permanently blocked from a later re-install.
     steamGame.deps.steamSession.gameSession.nativeInstallsInFlight.delete(appId)
     // 59-REVIEW WR-02: a newer install may have registered its own provisioning controller during this run's
-    // teardown; remove only ours.
-    if (steamGame.deps.aborts.getSignal(appId) === controller.signal) {
-      steamGame.deps.aborts.delete(appId)
+    // teardown; remove only ours. A reused signal is the queue's: it stays registered for the queue to remove.
+    if (reused === undefined && aborts.getSignal(appId) === runSignal) {
+      aborts.delete(appId)
     }
   }
+}
+
+/** The registry's signal for the app when it is live (registered and not yet aborted), else `undefined`. */
+function liveSignal(steamGame: SteamGameHandle): AbortSignal | undefined {
+  const { aborts } = steamGame.deps
+  const registered = aborts.has(steamGame.appId)
+    ? aborts.getSignal(steamGame.appId)
+    : undefined
+  return registered?.aborted === false ? registered : undefined
 }
 
 /**
