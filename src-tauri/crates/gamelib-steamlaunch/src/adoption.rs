@@ -137,11 +137,19 @@ fn is_numeric_app_id(value: &str) -> bool {
 // The per-boot state and narrow ports
 // ---------------------------------------------------------------------------------------------
 
-/// What the TS kept in `steamInstallRuntime.adoption`: the last signed-in reading per appId (D-03) and
-/// the page-status push sequence (D-07, strictly increasing). One per boot.
+/// The last watch reading kept for one app: whether Steam is signed in (D-03) and whether it runs
+/// (G-90.4-2). Each is `None` when the reading could not say.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Reading {
+    signed_in: Option<bool>,
+    steam_running: Option<bool>,
+}
+
+/// What the TS kept in `steamInstallRuntime.adoption`: the last (signedIn, steamRunning) reading per
+/// appId (D-03) and the page-status push sequence (D-07, strictly increasing). One per boot.
 #[derive(Default)]
 pub struct AdoptionState {
-    signed_in: Mutex<HashMap<String, Option<bool>>>,
+    readings: Mutex<HashMap<String, Reading>>,
     push_seq: Mutex<u64>,
 }
 
@@ -153,17 +161,39 @@ impl AdoptionState {
     /// The signed-in note for `app_id`: `None` when none was ever noted, `Some(None)` for a noted
     /// unknown.
     pub fn signed_in(&self, app_id: &str) -> Option<Option<bool>> {
-        locked(&self.signed_in).get(app_id).copied()
+        locked(&self.readings).get(app_id).map(|r| r.signed_in)
     }
 
-    /// Stores a signed-in note.
+    /// Whether Steam ran at the last reading for `app_id`: `None` when nothing is noted or the reading
+    /// could not say.
+    pub fn steam_running(&self, app_id: &str) -> Option<bool> {
+        locked(&self.readings)
+            .get(app_id)
+            .and_then(|r| r.steam_running)
+    }
+
+    /// Stores a signed-in note and leaves whether Steam runs as it was.
     pub fn set_signed_in(&self, app_id: &str, signed_in: Option<bool>) {
-        locked(&self.signed_in).insert(app_id.to_string(), signed_in);
+        locked(&self.readings)
+            .entry(app_id.to_string())
+            .or_default()
+            .signed_in = signed_in;
     }
 
-    /// Drops a signed-in note.
-    pub fn forget_signed_in(&self, app_id: &str) {
-        locked(&self.signed_in).remove(app_id);
+    /// Stores both readings.
+    pub fn set_reading(&self, app_id: &str, signed_in: Option<bool>, steam_running: Option<bool>) {
+        locked(&self.readings).insert(
+            app_id.to_string(),
+            Reading {
+                signed_in,
+                steam_running,
+            },
+        );
+    }
+
+    /// Drops both readings.
+    pub fn forget_reading(&self, app_id: &str) {
+        locked(&self.readings).remove(app_id);
     }
 
     fn next_push_seq(&self) -> u64 {
@@ -774,9 +804,16 @@ pub fn push_status(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str) {
     );
 }
 
-/// `noteAdoptionSignedIn` (D-03): stores the reading and pushes the page status once.
-pub fn note_signed_in(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str, signed_in: Option<bool>) {
-    host.state.set_signed_in(app_id, signed_in);
+/// `noteAdoptionSignedIn` (D-03, G-90.4-2): stores both readings (signed in, Steam running) and pushes
+/// the page status once.
+pub fn note_reading(
+    ctx: &LaunchCtx,
+    host: &AdoptionHost,
+    app_id: &str,
+    signed_in: Option<bool>,
+    steam_running: Option<bool>,
+) {
+    host.state.set_reading(app_id, signed_in, steam_running);
     push_status(ctx, host, app_id);
 }
 
@@ -836,7 +873,7 @@ pub fn clear_and_push(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str, cause:
         cause.as_str()
     );
     clear_record(ctx, app_id);
-    host.state.forget_signed_in(app_id);
+    host.state.forget_reading(app_id);
     push_status(ctx, host, app_id);
 }
 
@@ -901,17 +938,18 @@ pub fn watch_pending(
     watch_record(ctx, app_id, record);
 }
 
-/// The adoption watch's event (`steamAdoptionState`, `{appId, adopted, signedIn}`), handled in process as
-/// `registerSteamAdoptionStateListener` did: a payload that is not exactly that shape is dropped; adopted
-/// clears the record and pushes the page status (no unwatch: the poll crate removed its own entry as it
-/// emitted adopted, and only for its own version, so a second unwatch from here could drop a replacement
-/// watch for the same app; the recorded TypeScript sent one anyway); otherwise the signed-in reading is
-/// noted and the page status pushed.
+/// The adoption watch's event (`steamAdoptionState`, `{appId, adopted, signedIn, steamRunning}`), handled
+/// in process as `registerSteamAdoptionStateListener` did: a payload that is not exactly those four
+/// members (`signedIn` and `steamRunning` a boolean or null) is dropped, the old three-member frame
+/// included; adopted clears the record and pushes the page status (no unwatch: the poll crate removed its
+/// own entry as it emitted adopted, and only for its own version, so a second unwatch from here could
+/// drop a replacement watch for the same app; the recorded TypeScript sent one anyway); otherwise both
+/// readings are noted and the page status pushed.
 pub fn on_adoption_state(ctx: &LaunchCtx, host: &AdoptionHost, payload: &Value) {
     let Some(obj) = payload.as_object() else {
         return;
     };
-    if obj.len() != 3 {
+    if obj.len() != 4 {
         return;
     }
     let Some(app_id) = obj.get("appId").and_then(Value::as_str) else {
@@ -928,11 +966,16 @@ pub fn on_adoption_state(ctx: &LaunchCtx, host: &AdoptionHost, payload: &Value) 
         Some(Value::Bool(b)) => Some(*b),
         _ => return,
     };
+    let steam_running = match obj.get("steamRunning") {
+        Some(Value::Null) => None,
+        Some(Value::Bool(b)) => Some(*b),
+        _ => return,
+    };
     if adopted {
         clear_and_push(ctx, host, app_id, ClearCause::AdoptedByWatch);
         log::info!("steamAdoptionState appId={app_id} adopted");
     } else {
-        note_signed_in(ctx, host, app_id, signed_in);
+        note_reading(ctx, host, app_id, signed_in, steam_running);
     }
 }
 
@@ -1895,7 +1938,7 @@ pub fn uninstall_native(
     let (result, clear) = parse_exec_reply(ctx.install.uninstall_native(Value::Object(args)));
     if clear {
         clear_record(ctx, app_id);
-        host.state.forget_signed_in(app_id);
+        host.state.forget_reading(app_id);
         push_status(ctx, host, app_id);
     }
     result

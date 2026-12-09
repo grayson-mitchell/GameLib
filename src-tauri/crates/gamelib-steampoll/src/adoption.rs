@@ -166,7 +166,8 @@ fn read_manifest(path: &Path) -> Option<String> {
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-type Emitted = (bool, Option<bool>);
+/// (adopted, signedIn, steamRunning), the triple the watch emits on change.
+type Emitted = (bool, Option<bool>, Option<bool>);
 
 /// What the macOS watch remembers about its helper readings for one entry. Replacing the entry
 /// resets it.
@@ -231,7 +232,8 @@ impl HelperCache {
 
 struct Entry {
     args: AdoptionWatchArgs,
-    /// The last (adopted, signedIn) pair emitted for this entry; replacing the entry resets it.
+    /// The last (adopted, signedIn, steamRunning) triple emitted for this entry; replacing the entry
+    /// resets it.
     last: Option<Emitted>,
     /// macOS helper readings; unused elsewhere.
     helper: HelperCache,
@@ -685,20 +687,20 @@ impl AdoptionWatch {
                 // helper cache above still folds the raw reading (D-09).
                 let hold_now = !reading.adopted
                     && reading.signed_in == Some(false)
-                    && last.is_some_and(|(_, signed_in)| signed_in == Some(true))
+                    && last.is_some_and(|(_, signed_in, _)| signed_in == Some(true))
                     && !held;
                 let emit_signed_in = if hold_now {
                     Some(true)
                 } else {
                     reading.signed_in
                 };
-                let pair: Emitted = (reading.adopted, emit_signed_in);
-                if last != Some(pair) {
-                    self.emit(&args.app_id, pair).await;
+                let triple: Emitted = (reading.adopted, emit_signed_in, reading.steam_running);
+                if last != Some(triple) {
+                    self.emit(&args.app_id, triple).await;
                 }
                 if let Some(entry) = lock(&self.inner.state).entries.get_mut(&args.app_id) {
                     if entry.version == version {
-                        entry.last = Some(pair);
+                        entry.last = Some(triple);
                         entry.signed_out_held = hold_now;
                     }
                 }
@@ -737,7 +739,7 @@ impl AdoptionWatch {
         }
     }
 
-    async fn emit(&self, app_id: &str, (adopted, signed_in): Emitted) {
+    async fn emit(&self, app_id: &str, (adopted, signed_in, steam_running): Emitted) {
         let registry = &self.inner.registry;
         let mut title = String::new();
         apply_effects(
@@ -749,6 +751,7 @@ impl AdoptionWatch {
                     app_id: app_id.to_string(),
                     adopted,
                     signed_in,
+                    steam_running,
                 },
                 then: Continuation::None,
             }],

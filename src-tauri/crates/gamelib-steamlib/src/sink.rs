@@ -125,11 +125,19 @@ impl Owner {
             // forwards the reading and that is all: one frame to its host, no ack, no retry, no outbox. The
             // shell's host handles it in process (90.2-25); it no longer reaches the sidecar.
             StateEvent::AdoptionState {
-                adopted, signed_in, ..
+                adopted,
+                signed_in,
+                steam_running,
+                ..
             } => {
                 self.send_frame(
                     ADOPTION_STATE_FRAME,
-                    vec![json!({"appId": app_id, "adopted": adopted, "signedIn": signed_in})],
+                    vec![json!({
+                        "appId": app_id,
+                        "adopted": adopted,
+                        "signedIn": signed_in,
+                        "steamRunning": steam_running,
+                    })],
                 );
             }
         }
