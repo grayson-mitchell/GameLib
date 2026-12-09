@@ -228,6 +228,7 @@ import {
   RUST_LEGENDARY_CHANGE_INSTALL_PATH,
   RUST_LEGENDARY_DEFAULT_SAVE_PATH,
   RUST_LEGENDARY_CLEAR_CACHE,
+  RUST_LEGENDARY_CLEANUP,
   RUST_LEGENDARY_GAMES_LIST,
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,
@@ -2087,7 +2088,9 @@ export const rustInvokeArgs = {
   // Phase 91.2 (STO-01, 91.2-10): the scope is a closed enum here and in the crate, which answers the fixed `<op>:bad-args` for anything else.
   [RUST_LEGENDARY_CLEAR_CACHE]: z.tuple([
     z.enum(['all', 'gameinfo']).meta({ title: 'scope' })
-  ])
+  ]),
+  // Phase 91.2 (STO-01, 91.2-10): no arguments; the shell appends the runner host.
+  [RUST_LEGENDARY_CLEANUP]: z.tuple([])
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 
 /** The positional args a `rustInvoke` call for channel `C` sends (input side of the schema). */

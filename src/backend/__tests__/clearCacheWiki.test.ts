@@ -4,11 +4,13 @@
  * sign-outs) do not await it, so a rejection is logged rather than thrown.
  */
 import * as logger from 'backend/logger'
-import { clearCache } from 'backend/utils'
+import { clearCache, startLegendaryCleanup } from 'backend/utils'
+import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { ClearCacheDeps } from 'backend/utils'
 import type { LegendaryUserDeps } from 'backend/storeManagers/legendary/user'
 import {
   RUST_INFO_WIKI_CACHE_CLEAR,
+  RUST_LEGENDARY_CLEANUP,
   RUST_LEGENDARY_CLEAR_CACHE
 } from 'common/types/sidecarTransport'
 
@@ -135,5 +137,38 @@ describe('clearCache and the wiki cache', () => {
     const legendaryDeps: LegendaryUserDeps =
       {} as WithoutTransport<LegendaryUserDeps>
     expect([clearDeps, legendaryDeps]).toHaveLength(2)
+  })
+})
+
+// 91.2-10 (gap 2): `startLegendaryCleanup` is one RUST_LEGENDARY_CLEANUP [] call, not awaited, and a rejection is logged.
+describe('startLegendaryCleanup', () => {
+  afterEach(() => jest.restoreAllMocks())
+
+  it('sends RUST_LEGENDARY_CLEANUP [] once and returns synchronously', () => {
+    const requestRustInvoke = jest.fn(() => Promise.resolve(null))
+    const result: unknown = startLegendaryCleanup({
+      requestRustInvoke
+    } as unknown as RustInvokeDeps)
+    expect(result).toBeUndefined()
+    expect(requestRustInvoke).toHaveBeenCalledTimes(1)
+    expect(requestRustInvoke).toHaveBeenCalledWith(RUST_LEGENDARY_CLEANUP, [])
+  })
+
+  it('logs a rejected run as a warning and leaves no rejection unhandled', async () => {
+    const warn = jest
+      .spyOn(logger, 'logWarning')
+      .mockImplementation(() => undefined)
+    const requestRustInvoke = jest.fn(() =>
+      Promise.reject(new Error('legendary_cleanup:idle-timeout'))
+    )
+    expect(() =>
+      startLegendaryCleanup({
+        requestRustInvoke
+      } as unknown as RustInvokeDeps)
+    ).not.toThrow()
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(warn).toHaveBeenCalledTimes(1)
+    const [parts] = warn.mock.calls[0] as [unknown[]]
+    expect(String(parts[1])).toContain('idle-timeout')
   })
 })

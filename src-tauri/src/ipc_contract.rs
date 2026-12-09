@@ -288,6 +288,7 @@ pub(crate) enum RustInvokeChannel {
     LegendaryChangeInstallPath,
     LegendaryDefaultSavePath,
     LegendaryClearCache,
+    LegendaryCleanup,
     LegendaryGamesList,
     LegendaryInstall,
     LegendaryIsLoggedIn,
@@ -572,6 +573,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::LegendaryChangeInstallPath,
         RustInvokeChannel::LegendaryDefaultSavePath,
         RustInvokeChannel::LegendaryClearCache,
+        RustInvokeChannel::LegendaryCleanup,
         RustInvokeChannel::LegendaryGamesList,
         RustInvokeChannel::LegendaryInstall,
         RustInvokeChannel::LegendaryIsLoggedIn,
@@ -856,6 +858,7 @@ impl RustInvokeChannel {
             "legendary_change_install_path" => Some(RustInvokeChannel::LegendaryChangeInstallPath),
             "legendary_default_save_path" => Some(RustInvokeChannel::LegendaryDefaultSavePath),
             "legendary_clear_cache" => Some(RustInvokeChannel::LegendaryClearCache),
+            "legendary_cleanup" => Some(RustInvokeChannel::LegendaryCleanup),
             "legendary_games_list" => Some(RustInvokeChannel::LegendaryGamesList),
             "legendary_install" => Some(RustInvokeChannel::LegendaryInstall),
             "legendary_is_logged_in" => Some(RustInvokeChannel::LegendaryIsLoggedIn),
@@ -1142,6 +1145,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::LegendaryChangeInstallPath => "legendary_change_install_path",
             RustInvokeChannel::LegendaryDefaultSavePath => "legendary_default_save_path",
             RustInvokeChannel::LegendaryClearCache => "legendary_clear_cache",
+            RustInvokeChannel::LegendaryCleanup => "legendary_cleanup",
             RustInvokeChannel::LegendaryGamesList => "legendary_games_list",
             RustInvokeChannel::LegendaryInstall => "legendary_install",
             RustInvokeChannel::LegendaryIsLoggedIn => "legendary_is_logged_in",
@@ -6748,6 +6752,15 @@ impl LegendaryClearCacheArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let scope = serde_json::from_value(args.first().ok_or_else(|| "legendary_clear_cache:bad-args".to_string())?.clone()).map_err(|_| "legendary_clear_cache:bad-args".to_string())?;
         Ok(Self { scope })
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LegendaryCleanupArgs;
+
+impl LegendaryCleanupArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
     }
 }
 

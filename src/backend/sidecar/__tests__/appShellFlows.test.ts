@@ -276,7 +276,6 @@ import {
 } from './helpers/sidecarHarness'
 import type { createGlobalConfig as createGlobalConfigType } from 'backend/config'
 import type i18nextType from 'i18next'
-import type { Stores } from 'backend/services/types'
 import type { AppRuntime } from '../../appRuntime'
 import type { RequestRustInvoke } from '../../host'
 import type { IpcRegistry } from '../ipcRegistry'
@@ -287,6 +286,7 @@ import {
   RUST_DIALOG_MESSAGE,
   RUST_ENGINE_DIALOG_DISPLAYED,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
+  RUST_LEGENDARY_CLEAR_CACHE,
   RUST_NOTIFICATION_SHOW,
   RUST_STORE_READ_ONLY_NOTICE,
   RUST_TRAY_SET_ICON,
@@ -314,7 +314,6 @@ import { createStoreRegistry } from 'backend/stores/storeRegistry'
 // repeated after the mocks are configured.
 let createGlobalConfig: typeof createGlobalConfigType
 let i18next: typeof i18nextType
-let gameInfoStore: Stores['legendary']['gameInfoStore']
 // The boot's app runtime of the current case, built in the same fresh registry as the boot (its
 // event bus and frontend-ready flag are the ones the registrations use).
 let appRuntime: AppRuntime
@@ -326,7 +325,6 @@ let handleProtocol: typeof protocolModule.handleProtocol
 
 let mockedGlobalConfigGet: jest.Mock
 let mockedI18nextChangeLanguage: jest.Mock
-let mockedGameInfoStoreClear: jest.Mock
 let mockRequestRustInvoke: jest.Mock
 let mockedHandleProtocol: jest.Mock
 
@@ -336,11 +334,6 @@ function freshRegistry(): void {
   require('../bootstrap')
   createGlobalConfig = require('backend/config').createGlobalConfig
   i18next = require('i18next').default
-  gameInfoStore =
-    require('../../storeManagers/legendary/stores').createLegendaryStores({
-      registry: createStoreRegistry(),
-      root: createTestStoreRoot()
-    }).gameInfoStore
   appRuntime = require('../../testUtils/testAppRuntime').createTestAppRuntime()
   backendEvents = appRuntime.events
   requestRustInvoke = require('../sidecarRpc').requestRustInvoke
@@ -354,7 +347,6 @@ function freshRegistry(): void {
 
   mockedGlobalConfigGet = createGlobalConfig as jest.Mock
   mockedI18nextChangeLanguage = i18next.changeLanguage as jest.Mock
-  mockedGameInfoStoreClear = gameInfoStore.clear as jest.Mock
   mockRequestRustInvoke = requestRustInvoke as jest.Mock
   mockedHandleProtocol = handleProtocol as jest.Mock
 }
@@ -486,7 +478,6 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
       language: 'en'
     })
     mockedI18nextChangeLanguage.mockClear().mockResolvedValue(undefined)
-    mockedGameInfoStoreClear.mockClear()
     mockedCallAbortController.mockClear()
     mockedCallAllAbortControllers.mockClear()
     mockRequestRustInvoke.mockReset().mockResolvedValue(undefined)
@@ -539,7 +530,7 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
 
   // ── send (10) ───────────────────────────────────────────────────────────
 
-  it('REQ-34.1-05 changeLanguage (send) reaches i18next.changeLanguage, clears gameInfoStore, persists the setting, and emits languageChanged', async () => {
+  it('REQ-34.1-05 changeLanguage (send) reaches i18next.changeLanguage, clears the Epic game info cache through Rust, persists the setting, and emits languageChanged', async () => {
     const { setSetting } = mockAppSettings({})
     const emitSpy = jest.spyOn(backendEvents, 'emit')
 
@@ -548,7 +539,10 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
     await flush()
 
     expect(mockedI18nextChangeLanguage).toHaveBeenCalledWith('fr')
-    expect(mockedGameInfoStoreClear).toHaveBeenCalledTimes(1)
+    expect(mockRequestRustInvoke).toHaveBeenCalledWith(
+      RUST_LEGENDARY_CLEAR_CACHE,
+      ['gameinfo']
+    )
     expect(setSetting).toHaveBeenCalledWith('language', 'fr', expect.anything())
     expect(emitSpy).toHaveBeenCalledWith('languageChanged')
 
@@ -2013,7 +2007,10 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
     writeSend(input, 'change-lang-fail-1', 'changeLanguage', ['de'])
     await flush()
 
-    expect(mockedGameInfoStoreClear).toHaveBeenCalledTimes(1)
+    expect(mockRequestRustInvoke).toHaveBeenCalledWith(
+      RUST_LEGENDARY_CLEAR_CACHE,
+      ['gameinfo']
+    )
     expect(setSetting).toHaveBeenCalledWith('language', 'de', expect.anything())
     expect(emitSpy).toHaveBeenCalledWith('languageChanged')
 
@@ -2050,7 +2047,10 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
     writeSend(input, 'change-lang-throw-1', 'changeLanguage', ['pt'])
     await flush()
 
-    expect(mockedGameInfoStoreClear).toHaveBeenCalledTimes(1)
+    expect(mockRequestRustInvoke).toHaveBeenCalledWith(
+      RUST_LEGENDARY_CLEAR_CACHE,
+      ['gameinfo']
+    )
     expect(setSetting).toHaveBeenCalledWith('language', 'pt', expect.anything())
     expect(emitSpy).toHaveBeenCalledWith('languageChanged')
 

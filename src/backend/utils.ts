@@ -52,7 +52,10 @@ import { isStore } from 'common/storeCapabilities'
 import type { SpawnAsync } from './spawnAsync'
 import type { RustInvokeDeps } from './host/rustInvokeDeps'
 import { clearWikiGameInfoCache } from './info/wiki'
-import { legendaryClearCache } from './legendaryrust/cacheShims'
+import {
+  legendaryCleanup,
+  legendaryClearCache
+} from './legendaryrust/cacheShims'
 import { RUST_STEAMFILES_READ_LIBRARY_FOLDERS } from 'common/types/sidecarTransport'
 import { guardedRemoveTree } from './safety/rustSafety'
 import { collectKnownInstalls, titleForKnownKey } from './safety/knownInstalls'
@@ -185,17 +188,14 @@ export interface ClearCacheDeps extends DialogBoxDeps, RustInvokeDeps {
 }
 
 /**
- * Fires `legendary cleanup` (fire-and-forget, as the old lazy-import call was). Callers that
- * clear the legendary caches call this right after `clearCache`. The abort id keeps its
- * historical spelling: abort ids are matched by string.
+ * Fires `legendary cleanup` (fire-and-forget, as the old lazy-import call was): Rust runs it (91.2-10, gap 2) under the logout's
+ * abort id `legandary-cleanup`. Callers that clear the legendary caches call this right after `clearCache`. The call is not
+ * awaited, so a rejection is logged rather than thrown.
  */
-export function startLegendaryCleanup(deps: {
-  libraryManagers: Pick<ManagerDeps['libraryManagers'], 'legendary'>
-}): void {
-  void deps.libraryManagers.legendary.runRunnerCommand(
-    { subcommand: 'cleanup' },
-    { abortId: 'legandary-cleanup' }
-  )
+export function startLegendaryCleanup(deps: RustInvokeDeps): void {
+  void legendaryCleanup(deps).catch((error: unknown) => {
+    logWarning(['Could not run legendary cleanup:', error], LogPrefix.Backend)
+  })
 }
 
 function clearCache(

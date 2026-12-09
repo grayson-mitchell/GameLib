@@ -57,17 +57,19 @@ import {
   getCurrentChangelogEntry
 } from '../releases'
 import { changeLanguage } from '../language'
+import { RUST_LEGENDARY_CLEAR_CACHE } from 'common/types/sidecarTransport'
 import { defined } from 'backend/testUtils/indexed'
 
 const mockedI18nextChangeLanguage = i18next.changeLanguage as jest.Mock
-// language.ts takes its stores by parameter; the gameInfoStore is a stub, so no disk I/O happens.
-const mockedGameInfoStoreClear = jest.fn()
+// language.ts takes its stores by parameter, and the Epic game info cache is Rust's (91.2-10): the clear is one rustInvoke call
+// through the transport stub, so no disk I/O happens.
+const mockedRequestRustInvoke = jest.fn()
 const languageKvs = { configStore: {} } as never
 const languageDeps = {
   stores: createTestStores({
-    legendary: { gameInfoStore: { clear: mockedGameInfoStoreClear } } as never,
     kvs: languageKvs
-  })
+  }),
+  requestRustInvoke: mockedRequestRustInvoke as never
 }
 
 /** A config slice over a fresh settings object. */
@@ -123,7 +125,7 @@ describe('backend/appshell/language.ts (REQ-34.1-04)', () => {
     jest.clearAllMocks()
   })
 
-  it('REQ-34.1-04 changeLanguage calls i18next.changeLanguage, clears gameInfoStore, writes the language setting, and emits languageChanged', async () => {
+  it('REQ-34.1-04 changeLanguage calls i18next.changeLanguage, clears the Epic game info cache through Rust, writes the language setting, and emits languageChanged', async () => {
     const { setSetting, config } = mockAppSettings({})
     const appRuntime = createTestAppRuntime()
     const emitSpy = jest.spyOn(appRuntime.events, 'emit')
@@ -131,7 +133,11 @@ describe('backend/appshell/language.ts (REQ-34.1-04)', () => {
     await changeLanguage({ ...languageDeps, config, appRuntime }, 'fr')
 
     expect(mockedI18nextChangeLanguage).toHaveBeenCalledWith('fr')
-    expect(mockedGameInfoStoreClear).toHaveBeenCalledTimes(1)
+    expect(mockedRequestRustInvoke).toHaveBeenCalledTimes(1)
+    expect(mockedRequestRustInvoke).toHaveBeenCalledWith(
+      RUST_LEGENDARY_CLEAR_CACHE,
+      ['gameinfo']
+    )
     expect(setSetting).toHaveBeenCalledWith('language', 'fr', languageKvs)
     expect(emitSpy).toHaveBeenCalledWith('languageChanged')
 

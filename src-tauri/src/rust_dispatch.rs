@@ -432,6 +432,9 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::LegendaryClearCache => {
             legendary_dispatch::rpc_legendary_op("legendary_clear_cache", args)
         }
+        RustInvokeChannel::LegendaryCleanup => {
+            legendary_dispatch::rpc_legendary_op("legendary_cleanup", args)
+        }
         RustInvokeChannel::LegendaryApplyMacArch => {
             legendary_dispatch::rpc_legendary_op("legendary_apply_mac_arch", args)
         }

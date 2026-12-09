@@ -1945,6 +1945,10 @@ export const RUST_LEGENDARY_DEFAULT_SAVE_PATH =
  */
 export const RUST_LEGENDARY_CLEAR_CACHE = 'legendary_clear_cache' as const
 /**
+ * Phase 91.2 (STO-01, 91.2-10, research gap 2): the Rust Epic `legendary_cleanup` op, `startLegendaryCleanup`'s `legendary cleanup`. It takes `[]` (the shell appends the runner host) and runs the command under the logout's abort id `legandary-cleanup` (the one cleanup spelling the Rust logout uses too), so a second run ends the first. It answers `null` once the run ended, whatever legendary's exit code (the TS never read it), or the runner's fixed text when the run could not start or went silent for the D-51 idle bound. Unbounded (`UNBOUNDED_RUST_CHANNELS`): the TS ran it fire-and-forget with no timeout; Rust bounds its silence. Its caller is `legendaryCleanup` (`legendaryrust/cacheShims.ts`), which `startLegendaryCleanup` in `utils.ts` calls without awaiting.
+ */
+export const RUST_LEGENDARY_CLEANUP = 'legendary_cleanup' as const
+/**
  * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic library list. `legendary_games_list` takes `[]` and answers an array of
  * `LegendaryGameInfo`: `Array.from(library.values())`, the list `refresh` persists and `getListOfGames` answers. A read of the Rust
  * library state in memory (no runner, no network), so the channel is bounded. It has no TS shim function in 91.1: its caller is the
@@ -2518,6 +2522,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LEGENDARY_CHANGE_INSTALL_PATH,
   RUST_LEGENDARY_DEFAULT_SAVE_PATH,
   RUST_LEGENDARY_CLEAR_CACHE,
+  RUST_LEGENDARY_CLEANUP,
   RUST_LEGENDARY_GAMES_LIST,
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,

@@ -601,6 +601,7 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
         "legendary_sync_saves" => LegendarySyncSavesArgs::from_args(args).map(|_| ()),
         "legendary_default_save_path" => LegendaryDefaultSavePathArgs::from_args(args).map(|_| ()),
         "legendary_clear_cache" => LegendaryClearCacheArgs::from_args(args).map(|_| ()),
+        "legendary_cleanup" => LegendaryCleanupArgs::from_args(args).map(|_| ()),
         "legendary_change_install_path" => {
             LegendaryChangeInstallPathArgs::from_args(args).map(|_| ())
         }
@@ -1382,6 +1383,7 @@ pub(crate) mod tests {
                 vec![json!({ "appName": "abc" })],
             ),
             ("legendary_clear_cache", vec![json!("all")]),
+            ("legendary_cleanup", vec![]),
         ]
     }
 
@@ -1465,6 +1467,59 @@ pub(crate) mod tests {
             rpc_legendary_op_over(None, "legendary_clear_cache", &[json!("all")], host)
                 .unwrap_err(),
             "legendary_clear_cache:not-ready"
+        );
+    }
+
+    /// 91.2-10 (research gap 2): the `legendary_cleanup` arm appends the runner host, reaches the crate op, runs `legendary cleanup`
+    /// once under the logout's abort id and answers `null`; a host of the sidecar's own and an argument are the fixed `<op>:bad-args`
+    /// before any run.
+    #[test]
+    fn legendary_dispatch_cleanup_appends_the_host_runs_cleanup_under_the_logouts_abort_id_and_answers_null(
+    ) {
+        let home = FakeHome::new("legendary-shell-cleanup-");
+        let root = home.root().to_path_buf();
+        std::fs::write(
+            root.join("config.json"),
+            json!({ "version": "v0", "defaultSettings": { "altLegendaryBin": "/opt/legendary/legendary" } })
+                .to_string(),
+        )
+        .unwrap();
+        let scripted = ScriptedRunner::new(vec![run_step("cleanup", 0, "")], Vec::new());
+        let recording = Arc::new(HostRecordingRunner {
+            inner: scripted,
+            hosts: Mutex::new(Vec::new()),
+        });
+        let ctx = Arc::new(
+            build_ctx(launch_over(&root), Platform::Mac, None)
+                .with_runner(recording.clone())
+                .with_epic_status(ScriptedEpicStatus::new(false)),
+        );
+
+        let answer = rpc_legendary_op_over(Some(&ctx), "legendary_cleanup", &[], host).unwrap();
+
+        assert_eq!(answer, Value::Null);
+        {
+            let hosts = recording.hosts.lock().unwrap();
+            assert_eq!(hosts.len(), 1, "one cleanup run");
+            assert_eq!(hosts[0].path, "/host/bin", "the shell's PATH was appended");
+        }
+        let calls = recording.inner.calls();
+        assert!(
+            calls
+                .iter()
+                .any(|call| call["abortId"] == json!("legandary-cleanup")),
+            "the run is observed under the logout's abort id: {calls:?}"
+        );
+        for bad in [vec![json!("x")], vec![host()]] {
+            assert_eq!(
+                rpc_legendary_op_over(Some(&ctx), "legendary_cleanup", &bad, host).unwrap_err(),
+                "legendary_cleanup:bad-args"
+            );
+        }
+        assert_eq!(
+            recording.hosts.lock().unwrap().len(),
+            1,
+            "a bad call ran nothing"
         );
     }
 

@@ -192,6 +192,8 @@ import {
   RUST_SHELL_OPEN_PATH,
   RUST_SHELL_SHOW_ITEM_IN_FOLDER,
   RUST_APP_RELAUNCH,
+  RUST_LEGENDARY_CLEANUP,
+  RUST_LEGENDARY_CLEAR_CACHE,
   RUST_INVOKE_CHANNELS
 } from 'common/types/sidecarTransport'
 import { createContainedHomeAppPaths } from 'backend/testUtils/testAppPaths'
@@ -635,15 +637,23 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
       )
       expect(dialogFrame).toBeUndefined()
 
-      // The legendary cleanup is fired through the injected library manager.
+      // The Epic cache clear and `legendary cleanup` are Rust's (91.2-10): one rustInvoke call each, and the TS legendary runner is
+      // not reached.
+      expect(mockRequestRustInvoke).toHaveBeenCalledWith(
+        RUST_LEGENDARY_CLEAR_CACHE,
+        ['all']
+      )
+      expect(mockRequestRustInvoke).toHaveBeenCalledWith(
+        RUST_LEGENDARY_CLEANUP,
+        []
+      )
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const { libraryManagerMap } = require('backend/storeManagers') as {
         libraryManagerMap: { legendary: { runRunnerCommand: jest.Mock } }
       }
-      expect(libraryManagerMap.legendary.runRunnerCommand).toHaveBeenCalledWith(
-        { subcommand: 'cleanup' },
-        { abortId: 'legandary-cleanup' }
-      )
+      expect(
+        libraryManagerMap.legendary.runRunnerCommand
+      ).not.toHaveBeenCalled()
     })
 
     it('REQ-34.3-06 clearCache(showDialog=true) pushes BOTH refreshLibrary and showDialog, with a RESOLVED title (not the raw i18next key)', async () => {

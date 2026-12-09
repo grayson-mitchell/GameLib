@@ -268,7 +268,7 @@ export function registerShellFilesFlows(deps: {
       const fromVersionChange = args[1] === true
       const clearAndRefresh = () => {
         clearCache(deps, undefined)
-        startLegendaryCleanup({ libraryManagers: deps.managers.library })
+        startLegendaryCleanup(deps)
         deps.pushFrontendMessage('refreshLibrary')
       }
       if (fromVersionChange) {

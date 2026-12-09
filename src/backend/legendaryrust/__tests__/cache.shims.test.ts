@@ -4,10 +4,13 @@
  * and that the arguments pass the same zod tuples the sidecar checks before the frame is written.
  */
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
-import { RUST_LEGENDARY_CLEAR_CACHE } from 'common/types/sidecarTransport'
+import {
+  RUST_LEGENDARY_CLEANUP,
+  RUST_LEGENDARY_CLEAR_CACHE
+} from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
-import { legendaryClearCache } from '../cacheShims'
+import { legendaryCleanup, legendaryClearCache } from '../cacheShims'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
   calls: Array<[string, unknown[]]>
@@ -54,6 +57,33 @@ describe('legendaryClearCache', () => {
     const deps = fakeTransport(new Error('legendary_clear_cache:not-ready'))
     await expect(legendaryClearCache(deps, 'all')).rejects.toThrow(
       'legendary_clear_cache:not-ready'
+    )
+    expect(deps.calls).toHaveLength(1)
+  })
+})
+
+describe('legendaryCleanup', () => {
+  it('sends one legendary_cleanup call with no arguments', async () => {
+    const deps = fakeTransport(null)
+    await legendaryCleanup(deps)
+    expect(deps.calls).toEqual([[RUST_LEGENDARY_CLEANUP, []]])
+    expect(RUST_LEGENDARY_CLEANUP).toBe('legendary_cleanup')
+  })
+
+  it('sends a request that passes the channel schema, which refuses any argument', async () => {
+    const deps = fakeTransport(null)
+    await legendaryCleanup(deps)
+    const schema = rustInvokeArgs[RUST_LEGENDARY_CLEANUP]
+    for (const [, args] of deps.calls)
+      expect(() => schema.parse(args)).not.toThrow()
+    expect(() => schema.parse([{}])).toThrow()
+    expect(() => schema.parse(['x'])).toThrow()
+  })
+
+  it('rejects with the runner text the transport rejected with, with no TypeScript fallback', async () => {
+    const deps = fakeTransport(new Error('legendary_cleanup:idle-timeout'))
+    await expect(legendaryCleanup(deps)).rejects.toThrow(
+      'legendary_cleanup:idle-timeout'
     )
     expect(deps.calls).toHaveLength(1)
   })
