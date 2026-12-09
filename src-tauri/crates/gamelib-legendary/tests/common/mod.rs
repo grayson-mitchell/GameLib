@@ -44,7 +44,8 @@ pub fn slash_after_placeholders(text: &str, placeholders: &[&str]) -> String {
         let end = tail
             .find(|c: char| c == '"' || c == '\'' || c.is_whitespace())
             .unwrap_or(tail.len());
-        out.push_str(&tail[..end].replace('\\', "/"));
+        // A path inside JSON text carries its backslashes doubled; both spellings end as one slash.
+        out.push_str(&tail[..end].replace("\\\\", "/").replace('\\', "/"));
         rest = &tail[end..];
     }
     out.push_str(rest);

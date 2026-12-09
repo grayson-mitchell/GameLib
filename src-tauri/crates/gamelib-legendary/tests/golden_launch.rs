@@ -366,7 +366,10 @@ impl Places {
     fn golden(&self, text: &str) -> String {
         let mut out = text.to_string();
         for (placeholder, real) in self.pairs() {
-            out = out.replace(&real, placeholder);
+            // A path spliced into JSON text (the game log's error object) has its backslashes doubled.
+            out = out
+                .replace(&real.replace('\\', "\\\\"), placeholder)
+                .replace(&real, placeholder);
         }
         let names: Vec<&str> = self.pairs().iter().map(|(name, _)| *name).collect();
         common::slash_after_placeholders(&out, &names)
@@ -1490,6 +1493,10 @@ fn windows_separators_after_a_placeholder_read_as_the_goldens_slashes() {
             &names
         ),
         "\"<TOOLS>/runtimes/umu/umu_run.py\" HKEY\\x <BIN>/a"
+    );
+    assert_eq!(
+        common::slash_after_placeholders("\"path\": \"<BIN>\\\\x64\\\\win32\\\\a.exe\"", &names),
+        "\"path\": \"<BIN>/x64/win32/a.exe\""
     );
     assert_eq!(
         common::slash_after_placeholders("reg add HKEY_CLASSES_ROOT\\com", &names),
