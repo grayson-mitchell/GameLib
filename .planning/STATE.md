@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.2"
 current_phase_name: Bridge install runs in Rust
 status: executing
-stopped_at: Completed 95.2-02-PLAN.md
-last_updated: "2026-12-09T02:57:38.849Z"
+stopped_at: Completed 95.2-03-PLAN.md
+last_updated: "2026-12-09T03:05:28.645Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.2 execution started
-state_head: 883e4d5012b88116390a4ee1800e97d516175c7e
+state_head: c7eacfe3f681afff3af48485e96dce3b5a65ed33
 progress:
   total_phases: 33
   completed_phases: 24
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 95.2 (Bridge install runs in Rust) — EXECUTING
-Plan: 3 of 16
+Plan: 4 of 16
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 95.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
@@ -779,6 +779,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.1 P21 | 20min | 2 tasks | 10 files |
 | Phase 95.2 P01 | 7 min | 2 tasks | 10 files |
 | Phase 95.2 P02 | 12 min | 2 tasks | 2 files |
+| Phase 95.2 P03 | 25 min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -1871,6 +1872,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.1]: 95.1-21: only the store_version_gate and store_backup_file wire channels retired; the gamelib_store gate and backup functions stay for the in-process Rust ledger
 - [Phase 95.2]: [95.2-01] The install_flow toast body is recorded as the rendered English text (real i18next over the en catalog), and the notifies step member is optional so no earlier golden changed
 - [Phase 95.2]: 95.2-02: no deltas.json entry for the five install-path writers: no recorded step fabricates an entry for them; no-entry Ok(false) held by unit tests
+- [Phase 95.2]: 95.2-03: a relative exe answers None in resolve_bridge_game_install_root; recorded as the one documented delta (TS resolved it against the sidecar's working directory), fixed not copied
 
 ### Pending Todos
 
@@ -2323,8 +2325,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T02:57:20.312Z
-Stopped at: Completed 95.2-02-PLAN.md
+Last session: 2026-12-09T03:05:11.642Z
+Stopped at: Completed 95.2-03-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
