@@ -1222,11 +1222,11 @@ fn the_op_refuses_arguments_that_would_misdirect_the_move() {
     assert!(rig.runner.calls().is_empty(), "legendary ran");
 }
 
-/// The op is a crate op reachable from the CLI and tests until its channel lands (91.1).
+/// The op has an app channel (91.1-23 gave it `legendary_move_install`), so it is in `OPS`, not `CLI_ONLY_OPS`.
 #[test]
-fn the_op_is_a_cli_only_op() {
-    assert!(gamelib_legendary::CLI_ONLY_OPS.contains(&OP));
-    assert!(!gamelib_legendary::OPS.contains(&OP));
+fn the_op_has_an_app_channel() {
+    assert!(gamelib_legendary::OPS.contains(&OP));
+    assert!(!gamelib_legendary::CLI_ONLY_OPS.contains(&OP));
 }
 
 #[test]
