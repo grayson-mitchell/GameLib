@@ -1947,7 +1947,7 @@ Plans:
   2. An already bridge-verified title installs and still verifies under the strict bridge-verified criterion (live gate, D-04)
   3. The bridge install TypeScript and its sidecar registrations are deleted, and the port-complete gate's DELETED and FORBIDDEN lists are final
 
-**Plans:** 22/24 plans executed in 15 waves, plus 3 gap-closure plans in 2 waves (planning decisions 2026-12-09: owner decisions 1-4 locked at plan time; record -> port -> delete; the cancel-before-register window stays open; the update deletion split three ways to keep each plan within 15 files and green. Gap closure 2026-12-10 for the 95.3-21 live gate: G-95.3-21-A, -B, -D; G-95.3-21-C resolved by the owner with no plan)
+**Plans:** 23/24 plans executed in 15 waves, plus 3 gap-closure plans in 2 waves (planning decisions 2026-12-09: owner decisions 1-4 locked at plan time; record -> port -> delete; the cancel-before-register window stays open; the update deletion split three ways to keep each plan within 15 files and green. Gap closure 2026-12-10 for the 95.3-21 live gate: G-95.3-21-A, -B, -D; G-95.3-21-C resolved by the owner with no plan)
 
 Plans:
 **Wave 1**
@@ -2003,7 +2003,7 @@ Plans:
 
 **Gap closure, wave 1** *(2026-12-10)*
 - [x] 95.3-22-PLAN.md — Gap G-95.3-21-A: a shim-placed bridge game verifies clean; the verify puts the parked genuine `steam_api` DLL back from `.gamelib-orig` before the depot job (root cause proven: the 58432 bytes are the genuine `steam_api.dll`'s one chunk)
-- [ ] 95.3-23-PLAN.md — Gap G-95.3-21-D: a repair starts its readout from zero, not the previous op's stale 100%
+- [x] 95.3-23-PLAN.md — Gap G-95.3-21-D: a repair starts its readout from zero, not the previous op's stale 100%
 
 **Gap closure, wave 2** *(blocked on gap wave 1)*
 - [ ] 95.3-24-PLAN.md — Gap G-95.3-21-B (and A, D live): one combined live session (Planet Crafter uninstall, reinstall, verify, play; Avernum 6 clean and damaged Verify); STM-03 on a pass (checkpoint)
