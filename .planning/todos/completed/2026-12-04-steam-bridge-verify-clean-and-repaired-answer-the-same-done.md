@@ -22,3 +22,12 @@ copied it in Rust (D-18).
 
 Carry what the job did on the outcome: the job's `bytesFetched` / `chunksFetched`, or a `repaired` flag when anything
 was fetched. Show "Repaired N files" against "All files verified". Re-record both goldens in the same change.
+
+## Resolution
+
+Completed 2026-12-10 in phase 95.3 (owner decision 2026-12-09: two copies, no count).
+
+- 95.3-02 carries `repaired` on the verify outcome, from the job's own fetched stats.
+- 95.3-09 answers it from the Rust verify (`steambridge_verify`).
+- 95.3-16 shows it: the finished toast reads `All files verified` for a clean tree and `Repaired damaged files` for a
+  repaired one. No file count is shown. Every other runner keeps `Finished Repairing`.

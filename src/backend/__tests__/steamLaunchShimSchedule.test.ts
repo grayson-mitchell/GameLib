@@ -178,8 +178,7 @@ const HANDLE_USERS = [
   // 90.2-24: the router class implements it.
   ROUTER,
   `${STEAM_DIR}/uninstallBottle.ts`,
-  `${STEAM_DIR}/updateBridge.ts`,
-  `${STEAM_DIR}/verifyBridge.ts`
+  `${STEAM_DIR}/updateBridge.ts`
 ] as const
 
 /**
@@ -202,8 +201,7 @@ const BRIDGE_AND_BOTTLE_MODULES = [
   `${STEAM_DIR}/noticeSeq.ts`,
   `${STEAM_DIR}/playHere.ts`,
   `${STEAM_DIR}/uninstallBottle.ts`,
-  `${STEAM_DIR}/updateBridge.ts`,
-  `${STEAM_DIR}/verifyBridge.ts`
+  `${STEAM_DIR}/updateBridge.ts`
 ] as const
 
 /** Non-test files under `bridge/`, measured 67 at 90.2-21; the floor sits under that. Never lower it. */
@@ -553,9 +551,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'driveBridgeVerify',
     file: `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
     from: `${STEAM_DIR}/verifyBridge.ts`,
-    why: 'the bridge verify over steambridge_verify: running and busy as the driver read them from the monitors and the in-flight table, the engine settings (OD-B), the in-flight entry, the abort signal and the DRM tail; a verified answer says whether anything was repaired; replaces verifyBridgeGame once 95.3-16 cuts the dispatcher over',
-    usedBy: [],
-    wiredIn: '95.3-16',
+    why: 'the bridge verify over steambridge_verify: running and busy as the driver read them from the monitors and the in-flight table, the engine settings (OD-B), the in-flight entry, the abort signal and the DRM tail; a verified answer says whether anything was repaired; replaced verifyBridgeGame, which 95.3-16 deleted when it cut the repair over',
+    usedBy: [`${STEAM_DIR}/gameMaintenance.ts`],
     deletedBy: 96
   },
   {

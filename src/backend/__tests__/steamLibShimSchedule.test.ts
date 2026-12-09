@@ -222,8 +222,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // reply. `bridgeFailedThisSession` is the owner's set: the awaited call applies the app's flag to the mirror, and the
   // readers (`gameEligibility.ts`, `gameLaunch.ts`) read `mirror.bridgeFailedHas`. 90-03 (D-07): `steamlibBridgeFailed` is
   // 96 (the bridge launch sets the flag). CENSUS DIFFERENCE from the planning table (90.2): `steamlibSessionNative` is
-  // called from `TokenedInFlightMap` (gameSessionState.ts), whose `set` and `delete` `verifyBridge.ts` and `updateBridge.ts`
-  // also reach directly, so its last TS caller is the bridge install and update slice, 95.
+  // called from `TokenedInFlightMap` (gameSessionState.ts), whose `set` and `delete` `updateBridge.ts` (and, until 95.3-16
+  // deleted it, `verifyBridge.ts`) also reach directly, so its last TS caller is the bridge install and update slice, 95.
   {
     name: 'steamlibSessionNative',
     file: SESSION_SHIMS,
@@ -317,7 +317,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // The per-session join tables (D-05): which installs and launches are in flight in this process. Rust holds the
   // owner's own flags; these join the TS install and launch flows to them until their TS moves. 90-03 (D-07): CENSUS
   // DIFFERENCE from the planning table (90.1): `nativeInstallsInFlight` is also read and written by `games.ts` and
-  // `updateLaunchPrompt.ts` (90.2) and joined directly by `verifyBridge.ts` and `updateBridge.ts` (bridge, 95), so it
+  // `updateLaunchPrompt.ts` (90.2) and joined directly by `updateBridge.ts` (bridge, 95; `verifyBridge.ts` too until 95.3-16 deleted it), so it
   // is deleted in 95; the 90.1 install files (`gameInstallDepot.ts`, `cancelDelete.ts`, `resumeBreadcrumbs.ts`) leave first.
   {
     name: 'nativeInstallsInFlight',

@@ -61,7 +61,10 @@ const DELETED_MODULES: readonly string[] = [
   `${STEAM}/gameInstallBridge.ts`,
   // 95.3-15 (SC1, SC3): the bridge uninstall is Rust's `steambridge_uninstall` (the removal and the owner's observation);
   // `driveBridgeUninstall` in bridgeMaintenanceDriver.ts is the TS driver over it. A re-created file or an import fails here.
-  `${STEAM}/uninstallBridge.ts`
+  `${STEAM}/uninstallBridge.ts`,
+  // 95.3-16 (SC1, SC3): the bridge verify is Rust's `steambridge_verify`; `driveBridgeVerify` in bridgeMaintenanceDriver.ts
+  // is the TS driver over it. A re-created file or an import fails here.
+  `${STEAM}/verifyBridge.ts`
 ]
 
 /** The unit tests that went with a deleted module: its behaviour lives in the goldens Rust replays. */
@@ -76,7 +79,9 @@ const DELETED_TESTS: readonly string[] = [
   // 95.1-18: the runner's unit test; its cases live in the `redist_run` goldens Rust replays.
   `${STEAM}/bridge/__tests__/sharedRedistInstall.test.ts`,
   // 95.1-19: the pure helpers' unit test; its vectors live in the `redist_pure` goldens Rust replays.
-  `${STEAM}/bridge/__tests__/sharedRedists.test.ts`
+  `${STEAM}/bridge/__tests__/sharedRedists.test.ts`,
+  // 95.3-16: the verify module's unit test; its cases live in the `verify_flow` goldens Rust replays.
+  `${STEAM}/__tests__/verifyBridge.test.ts`
 ]
 
 /**
@@ -108,9 +113,12 @@ const DELETED_ORACLE_RUNNERS: readonly string[] = [
   'src/backend/testUtils/steamBridgeOracle/installFlowRig.ts',
   'src/backend/testUtils/steamBridgeOracle/__tests__/installFlowRig.test.ts',
   // 95.3-15: the uninstall_flow recorder, which drove the TS `uninstallBridgeGame`. The `uninstall_flow` goldens stay counted
-  // and KEPT (below); `golden_uninstall` replays them in `gamelib-steambridge`. The maintenance rig stays: the update_flow and
-  // verify_flow recorders still drive it until 95.3-16 and 95.3-17.
-  'src/backend/__tests__/oracle/steamBridgeUninstallFlow.oracle.test.ts'
+  // and KEPT (below); `golden_uninstall` replays them in `gamelib-steambridge`. The maintenance rig stays: the update_flow
+  // recorder still drives it until 95.3-17.
+  'src/backend/__tests__/oracle/steamBridgeUninstallFlow.oracle.test.ts',
+  // 95.3-16: the verify_flow recorder, which drove the TS `verifyBridgeGame`. The `verify_flow` goldens stay counted and KEPT
+  // (below); `golden_verify` replays them in `gamelib-steambridge`. The maintenance rig stays for the update_flow recorder.
+  'src/backend/__tests__/oracle/steamBridgeVerifyFlow.oracle.test.ts'
 ]
 
 const DELETED: readonly string[] = [
@@ -247,7 +255,10 @@ const FORBIDDEN: readonly Forbidden[] = [
   { name: 'steamlibBridgeInstalled', re: /\bsteamlibBridgeInstalled\b/ },
   // 95.3-15: the TS bridge uninstall (the removal and the observation are Rust's `steambridge_uninstall`). A copy would
   // remove the bottle in TS beside the Rust guard. The driver is `driveBridgeUninstall`. No other local thing carries the name.
-  { name: 'uninstallBridgeGame', re: /\buninstallBridgeGame\b/ }
+  { name: 'uninstallBridgeGame', re: /\buninstallBridgeGame\b/ },
+  // 95.3-16: the TS bridge verify (the verify job and its follow-ups are Rust's `steambridge_verify`). A copy would verify
+  // the tree in TS beside the Rust job. The driver is `driveBridgeVerify`. No other local thing carries the name.
+  { name: 'verifyBridgeGame', re: /\bverifyBridgeGame\b/ }
 ]
 
 const KEPT = [
@@ -275,7 +286,7 @@ const KEPT = [
   `${GOLDEN}/install_flow/MANIFEST.json`,
   // The update_flow golden family (95.3-01): the bridge update recorded from the real updateBridgeGame through the maintenance rig.
   `${GOLDEN}/update_flow/MANIFEST.json`,
-  // The verify_flow golden family (95.3-04): the bridge verify recorded from the real verifyBridgeGame through the maintenance rig.
+  // The verify_flow golden family (95.3-04): the bridge verify recorded from the real verifyBridgeGame (deleted in 95.3-16, with its recorder) through the maintenance rig.
   `${GOLDEN}/verify_flow/MANIFEST.json`,
   // The uninstall_flow golden family (95.3-04): the bridge uninstall recorded from the real uninstallBridgeGame (deleted in 95.3-15, with its recorder) through the maintenance rig.
   `${GOLDEN}/uninstall_flow/MANIFEST.json`,
