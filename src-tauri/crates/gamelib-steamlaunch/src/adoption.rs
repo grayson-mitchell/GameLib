@@ -254,8 +254,9 @@ fn positive_integer(value: &Value) -> Option<u64> {
 /// A stored pending-adoption record (`PendingAdoptionRecord`), validated.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PendingRecord {
-    /// The Steam client pid that was running when GameLib finished writing the install.
-    pub steam_pid: u64,
+    /// The Steam client pid that was running when GameLib finished writing the install; `None` when Steam
+    /// was not running then (or its probe failed): a pid-less record (G-90.4-2).
+    pub steam_pid: Option<u64>,
     pub manifest_path: String,
     /// The ACF as GameLib wrote it: at least `{mtimeMs, content}`, plus the parsed fields on a record
     /// written here.
@@ -269,7 +270,11 @@ impl PendingRecord {
     /// `{mtimeMs, content}`, as the TS read does.
     pub fn parse(value: &Value) -> Option<PendingRecord> {
         let obj = value.as_object()?;
-        let steam_pid = positive_integer(obj.get("steamPid")?)?;
+        // `steamPid` must be present: null (a pid-less record) or a positive integer.
+        let steam_pid = match obj.get("steamPid")? {
+            Value::Null => None,
+            other => Some(positive_integer(other)?),
+        };
         let manifest_path = obj.get("manifestPath")?.as_str()?.to_string();
         let baseline = obj.get("baseline")?.as_object()?;
         let content = baseline.get("content")?.as_str()?;
@@ -291,7 +296,7 @@ impl PendingRecord {
 
     /// A record to write: GameLib's snapshot of the ACF it wrote, taken now.
     pub fn candidate(
-        steam_pid: u64,
+        steam_pid: Option<u64>,
         manifest_path: &str,
         baseline: &AcfSnapshot,
         recorded_at_ms: u64,
@@ -322,14 +327,16 @@ impl PendingRecord {
         })
     }
 
-    /// `adoptionWatchArgs`: the watch and read op argument for this record.
+    /// `adoptionWatchArgs`: the watch and read op argument for this record. A pid-less record sends
+    /// `steamPid: 0`, the watch's "no recorded pid", so its pid rule is off (the content_log rescan, helper
+    /// bit 4 and an ACF rewrite still clear it).
     pub fn watch_args(&self, app_id: &str, install_app_fallback: bool) -> Value {
         json!({
             "appId": app_id,
             "manifestPath": self.manifest_path,
             "baselineContent": self.baseline_content(),
             "recordedAtMs": self.recorded_at,
-            "steamPid": self.steam_pid,
+            "steamPid": self.steam_pid.unwrap_or(0),
             "installAppFallback": install_app_fallback,
         })
     }
@@ -529,7 +536,7 @@ pub fn decide_play_adoption(
     let Some(pid) = current_pid else {
         return PlayDecision::ClearAndLaunch;
     };
-    if platform == "darwin" && pid != record.steam_pid {
+    if platform == "darwin" && record.steam_pid != Some(pid) {
         return PlayDecision::ClearAndLaunch;
     }
     if current_acf.is_some_and(|a| a.read_failed) {
@@ -853,9 +860,6 @@ pub enum ClearCause {
     InstallAppAdopted,
     /// Steam had already adopted the install at install end ([`adoption_tail`]).
     AdoptedAtInstallEnd,
-    /// Steam was not running (or its probe failed) at install end, so a stale record is dropped
-    /// ([`adoption_tail`]).
-    SteamNotRunningAtInstallEnd,
 }
 
 impl ClearCause {
@@ -868,7 +872,6 @@ impl ClearCause {
             ClearCause::PlayRelaunched => "play-relaunched",
             ClearCause::InstallAppAdopted => "installapp-adopted",
             ClearCause::AdoptedAtInstallEnd => "adopted-at-install-end",
-            ClearCause::SteamNotRunningAtInstallEnd => "steam-not-running-at-install-end",
         }
     }
 }
@@ -1073,7 +1076,7 @@ fn migrate_one_hold(
         return HoldMigration::Unevaluated;
     }
     let candidate = PendingRecord {
-        steam_pid: *steam_pid,
+        steam_pid: Some(*steam_pid),
         manifest_path,
         baseline: snapshot.to_json(),
         recorded_at: recorded_at.clone(),
@@ -1792,12 +1795,15 @@ fn install_app_ok(reply: &Result<Value, String>) -> Result<(), String> {
 /// `adoptionTail` (Phase 81 D-14): after GameLib's own native depot download finished with a manifest.
 /// With Steam running, the macOS InstallApp setting first asks Steam to adopt the install directly; a
 /// non-ok outcome falls through. Then the one-shot reading: adopted writes no record, otherwise the
-/// record is written and watched (the only place one is written). With Steam not running, any stale
-/// record is dropped (the next Steam start adopts it). Each of those clears unwatches and pushes the page
-/// status only when a record is stored ([`clear_if_recorded`]): this tail is the only writer of records,
-/// so no record means no watch to drop (a watch left behind by a failed record write in [`watch_pending`]
-/// is logged there and tolerated by [`on_adoption_state`]). Answers whether Steam owns the install now:
-/// the install route starts its poll with `isNativeHandoff = !adopted`.
+/// record is written and watched (the only place one is written), whether Steam runs or not. A pending
+/// record survives a Steam quit (G-90.4-2), so an install that finishes with Steam stopped is one Steam has
+/// not loaded either: the record is pid-less ([`PendingRecord::steam_pid`] `None`), the reading seeds
+/// `steamRunning` false for the page's stopped-Steam note, and the write replaces any stored value. Only
+/// an action that starts Steam (Play, Restart Steam now) or real evidence clears it. The clears here
+/// unwatch and push the page status only when a record is stored ([`clear_if_recorded`]): this tail is the
+/// only writer of records, so no record means no watch to drop (a watch left behind by a failed record
+/// write in [`watch_pending`] is logged there and tolerated by [`on_adoption_state`]). Answers whether
+/// Steam owns the install now: the install route starts its poll with `isNativeHandoff = !adopted`.
 pub fn adoption_tail(
     ctx: &LaunchCtx,
     host: &AdoptionHost,
@@ -1833,7 +1839,7 @@ pub fn adoption_tail(
     }
     if steam_adopted {
         // Steam already knows the install; nothing to record (Phase 81 D-11).
-    } else if let Some(pid) = pid {
+    } else {
         match read_acf_snapshot(ctx, host, manifest_path) {
             Some(baseline) => {
                 let candidate =
@@ -1854,8 +1860,12 @@ pub fn adoption_tail(
                     );
                 } else {
                     watch_pending(ctx, host, app_id, &candidate, reading.as_ref());
+                    let running = match pid {
+                        Some(pid) => format!("Steam pid {pid}"),
+                        None => "Steam not running".to_string(),
+                    };
                     log::info!(
-                        "SteamGame: recorded pending Steam adoption for {app_id} (Steam pid {pid})"
+                        "SteamGame: recorded pending Steam adoption for {app_id} ({running})"
                     );
                 }
             }
@@ -1863,8 +1873,6 @@ pub fn adoption_tail(
                 "SteamGame: no manifest at the handoff path; not recording pending adoption for {app_id}"
             ),
         }
-    } else {
-        clear_if_recorded(ctx, host, app_id, ClearCause::SteamNotRunningAtInstallEnd);
     }
     steam_adopted
 }
@@ -2115,7 +2123,9 @@ mod tests {
         assert_eq!(pidless.to_json()["steamPid"], Value::Null);
         assert_eq!(pidless.watch_args("1", false)["steamPid"], json!(0));
         // An absent member is still rejected.
-        assert!(PendingRecord::parse(&json!({ "manifestPath": "/m", "baseline": baseline })).is_none());
+        assert!(
+            PendingRecord::parse(&json!({ "manifestPath": "/m", "baseline": baseline })).is_none()
+        );
     }
 
     #[test]
