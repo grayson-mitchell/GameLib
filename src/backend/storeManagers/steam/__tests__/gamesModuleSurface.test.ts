@@ -43,7 +43,8 @@ const LIFTED_OWNERS = [
   'gameEngineDialogs.ts',
   'gameMaintenance.ts',
   // 90.1-24: the bridge half (95) and the bottle half (96) of the uninstall. The native terminals are Rust's.
-  'uninstallBridge.ts',
+  // 95.3-15: the bridge half is bridgeMaintenanceDriver.ts (the uninstall, verify and update drivers over the Rust ops).
+  'bridgeMaintenanceDriver.ts',
   'uninstallBottle.ts'
 ]
 
@@ -80,7 +81,7 @@ describe('the modules lifted out of steam/games.ts (D-05)', () => {
       gameBridgeLaunch: 3,
       gameBridgeLaunchGate: 3,
       gameBridgeWineLaunch: 4,
-      uninstallBridge: 4,
+      bridgeMaintenanceDriver: 4,
       uninstallBottle: 4,
       gameMaintenance: 4
     }

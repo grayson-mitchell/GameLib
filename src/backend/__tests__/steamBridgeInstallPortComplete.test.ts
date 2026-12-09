@@ -58,7 +58,10 @@ const DELETED_MODULES: readonly string[] = [
   `${STEAM}/bridge/sharedRedistLocks.ts`,
   // 95.2-14 (SC3): gameInstallBridge.ts was renamed to bridgeInstallDriver.ts (scheduled for 96, behaviour unchanged); a
   // re-created old file or an import of it fails here.
-  `${STEAM}/gameInstallBridge.ts`
+  `${STEAM}/gameInstallBridge.ts`,
+  // 95.3-15 (SC1, SC3): the bridge uninstall is Rust's `steambridge_uninstall` (the removal and the owner's observation);
+  // `driveBridgeUninstall` in bridgeMaintenanceDriver.ts is the TS driver over it. A re-created file or an import fails here.
+  `${STEAM}/uninstallBridge.ts`
 ]
 
 /** The unit tests that went with a deleted module: its behaviour lives in the goldens Rust replays. */
@@ -103,7 +106,11 @@ const DELETED_ORACLE_RUNNERS: readonly string[] = [
   // `gamelib-steambridge`.
   'src/backend/__tests__/oracle/steamBridgeInstallFlow.oracle.test.ts',
   'src/backend/testUtils/steamBridgeOracle/installFlowRig.ts',
-  'src/backend/testUtils/steamBridgeOracle/__tests__/installFlowRig.test.ts'
+  'src/backend/testUtils/steamBridgeOracle/__tests__/installFlowRig.test.ts',
+  // 95.3-15: the uninstall_flow recorder, which drove the TS `uninstallBridgeGame`. The `uninstall_flow` goldens stay counted
+  // and KEPT (below); `golden_uninstall` replays them in `gamelib-steambridge`. The maintenance rig stays: the update_flow and
+  // verify_flow recorders still drive it until 95.3-16 and 95.3-17.
+  'src/backend/__tests__/oracle/steamBridgeUninstallFlow.oracle.test.ts'
 ]
 
 const DELETED: readonly string[] = [
@@ -237,7 +244,10 @@ const FORBIDDEN: readonly Forbidden[] = [
   // op's `OwnerInstallLibrary`; the `steamlib_bridge_installed` channel is retired (`RETIRED_OPS`), so a TS flip would
   // have no way to reach the owner and, if one were rebuilt, would write the installed record a second time.
   { name: 'markBridgeGameInstalled', re: /\bmarkBridgeGameInstalled\b/ },
-  { name: 'steamlibBridgeInstalled', re: /\bsteamlibBridgeInstalled\b/ }
+  { name: 'steamlibBridgeInstalled', re: /\bsteamlibBridgeInstalled\b/ },
+  // 95.3-15: the TS bridge uninstall (the removal and the observation are Rust's `steambridge_uninstall`). A copy would
+  // remove the bottle in TS beside the Rust guard. The driver is `driveBridgeUninstall`. No other local thing carries the name.
+  { name: 'uninstallBridgeGame', re: /\buninstallBridgeGame\b/ }
 ]
 
 const KEPT = [
@@ -267,7 +277,7 @@ const KEPT = [
   `${GOLDEN}/update_flow/MANIFEST.json`,
   // The verify_flow golden family (95.3-04): the bridge verify recorded from the real verifyBridgeGame through the maintenance rig.
   `${GOLDEN}/verify_flow/MANIFEST.json`,
-  // The uninstall_flow golden family (95.3-04): the bridge uninstall recorded from the real uninstallBridgeGame through the maintenance rig.
+  // The uninstall_flow golden family (95.3-04): the bridge uninstall recorded from the real uninstallBridgeGame (deleted in 95.3-15, with its recorder) through the maintenance rig.
   `${GOLDEN}/uninstall_flow/MANIFEST.json`,
   // The install-root vectors (95.2-03): `resolveInstallRoot`'s cases, recorded from the TS and replayed by the crate's `install/root.rs`.
   `${CRATE}/tests/fixtures/install_root/vectors.json`,

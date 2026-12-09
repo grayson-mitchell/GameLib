@@ -123,7 +123,9 @@ const CONVERTED_FILES = [
   // 90.1-24 (2026-12-04): gameUninstall.ts and removeAllCopies.ts are deleted (the native uninstall terminals are Rust's);
   // their survivors, the route shell and the bridge and bottle halves (the remove-all sweep is in the bottle half), write
   // no library either.
-  'src/backend/storeManagers/steam/uninstallBridge.ts',
+  // 95.3-15 (2026-12-10): uninstallBridge.ts is deleted; the bridge uninstall is bridgeMaintenanceDriver.ts over Rust's
+  // `steambridge_uninstall` (which observes and settles the tile), and it writes no library either.
+  'src/backend/storeManagers/steam/bridgeMaintenanceDriver.ts',
   'src/backend/storeManagers/steam/uninstallBottle.ts',
   'src/backend/storeManagers/steam/mirror/libraryShims.ts',
   // 89-17: the enrichment, the focus and boot reconcile, restore-local and the map fill (the Refresh apply left in 90-18).
