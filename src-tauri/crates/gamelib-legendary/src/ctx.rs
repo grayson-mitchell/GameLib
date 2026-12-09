@@ -17,6 +17,7 @@ use gamelib_log::{Level, Prefix};
 use gamelib_store::json::Json;
 use indexmap::{IndexMap, IndexSet};
 
+use crate::game::save_path::{LaunchSavePathWine, SavePathWine};
 use crate::mirror::MirrorShared;
 use crate::parse::progress::ProgressState;
 use crate::runner::{CallRunnerSeam, EpicStatus, LaunchEpicStatus, LegendaryRunner, SeamFuture};
@@ -303,6 +304,9 @@ pub struct LegendaryCtx {
     /// The install mover's seam (rsync, mv, robocopy and the guarded delete of the old folder):
     /// [`LaunchMover`] unless a test replaces it.
     mover: Arc<dyn MoveSpawner>,
+    /// The Wine facts of the default save path run (the prefix check and the Wine environment of a title that is not
+    /// native): [`LaunchSavePathWine`] unless a test replaces it.
+    save_path_wine: Arc<dyn SavePathWine>,
     /// The per-title progress parser state, shared by every clone of this context.
     progress: ProgressStates,
     /// The per-game settings the Linux EOS prefix lookup asks: [`NoGameSettings`] until the shell fills it (D-24).
@@ -346,6 +350,8 @@ impl LegendaryCtx {
         let installer: Arc<dyn ThirdPartyInstaller> =
             Arc::new(LaunchInstaller::new(launch.clone()));
         let mover: Arc<dyn MoveSpawner> = Arc::new(LaunchMover::new(launch.clone()));
+        let save_path_wine: Arc<dyn SavePathWine> =
+            Arc::new(LaunchSavePathWine::new(launch.clone()));
         let library = Arc::new(Mutex::new(LibraryState::default()));
         LegendaryCtx {
             launch,
@@ -358,6 +364,7 @@ impl LegendaryCtx {
             epic,
             installer,
             mover,
+            save_path_wine,
             progress: Arc::new(Mutex::new(HashMap::new())),
             game_settings: Arc::new(NoGameSettings),
             login_window: Arc::new(NoLoginWindow),
@@ -386,6 +393,11 @@ impl LegendaryCtx {
     /// The install mover's seam.
     pub fn mover(&self) -> &dyn MoveSpawner {
         self.mover.as_ref()
+    }
+
+    /// The Wine seam of the default save path run.
+    pub fn save_path_wine(&self) -> &dyn SavePathWine {
+        self.save_path_wine.as_ref()
     }
 
     /// The per-game settings seam (the Linux EOS prefix lookup).
@@ -460,6 +472,13 @@ impl LegendaryCtx {
     #[cfg(feature = "testing")]
     pub fn with_mover(mut self, mover: Arc<dyn MoveSpawner>) -> LegendaryCtx {
         self.mover = mover;
+        self
+    }
+
+    /// Replaces the default save path run's Wine seam (a scripted prefix check and environment).
+    #[cfg(feature = "testing")]
+    pub fn with_save_path_wine(mut self, wine: Arc<dyn SavePathWine>) -> LegendaryCtx {
+        self.save_path_wine = wine;
         self
     }
 

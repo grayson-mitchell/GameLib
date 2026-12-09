@@ -1,6 +1,6 @@
 //! The per-game flows of `LegendaryGame` (games.ts) ported to Rust crate ops, one module each: `install` (and the
 //! EA and Ubisoft installers) and `update` in 91-14, `repair`, `uninstall` (and force-uninstall), `import`,
-//! `sync_saves` and `egl_sync` in 91-15, `move_install` in 91-16. This module holds what they share:
+//! `sync_saves` and `egl_sync` in 91-15, `move_install` in 91-16, `save_path` (the default save path) in 91.2-07. This module holds what they share:
 //! the game's facts as the TS `getGameInfo()` hands them out, the global settings a download reads, and the per-game
 //! log writer a legendary run is given.
 //!
@@ -12,6 +12,7 @@ pub mod import;
 pub mod install;
 pub mod move_install;
 pub mod repair;
+pub mod save_path;
 pub mod sync_saves;
 pub mod uninstall;
 pub mod update;

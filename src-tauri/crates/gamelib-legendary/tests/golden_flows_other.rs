@@ -29,7 +29,9 @@
 //!   no failure, and unlinking on Windows no longer makes the manifests folder, so the two cases that recorded those
 //!   replay as a sync that worked and as an unlink that touched no folder;
 //! - `legendary-thrown-validation-is-bad-args`: where the TS threw a zod error for a path that is not absolute, the op
-//!   answers its fixed `<op>:bad-args`, before anything runs.
+//!   answers its fixed `<op>:bad-args`, before anything runs;
+//! - `legendary-default-save-path-logs-no-path`: the default save path op (91.2-07) logs its three lines that carried a
+//!   save path, or a JS error, without it.
 //!
 //! Each comparison is proved able to fail by editing a copy of a case (82 D-05).
 
@@ -46,12 +48,14 @@ use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::hooks::{HookError, ManagerHooks, SyncDirection, SyncSavesArgs};
-use gamelib_launch::runner::call_runner::RunnerHost;
-use gamelib_launch::runner::stream::LaunchLogSink;
+use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost};
+use gamelib_launch::runner::stream::{LaunchLogSink, OutputSink};
 use gamelib_launch::runner::RunnerName;
 use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
 use gamelib_legendary::dispatch_sync;
+use gamelib_legendary::game::save_path::SavePathWine;
 use gamelib_legendary::launch::{LaunchHosts, LaunchSource, LegendaryHooks};
+use gamelib_legendary::runner::{LegendaryRunner, SeamFuture};
 use gamelib_legendary::testing::{
     golden_dir, manifest_of, state_snapshot, Chunk, Fragmentation, Pipe, RunnerScriptStep,
     ScriptedRunner, Transcript,
@@ -66,15 +70,38 @@ use serde_json::{json, Value};
 const SLICE: &str = "flows";
 /// The cases the committed `MANIFEST.json` counts: the install and update ones `golden_flows_install.rs` replays, and
 /// the ones replayed here.
-const MANIFEST_COUNT: usize = 70;
+const MANIFEST_COUNT: usize = 76;
 /// The install and update cases `golden_flows_install.rs` replays (its own `REPLAYED_FLOOR`, which a test below reads).
 const INSTALL_FILE_FLOOR: usize = 33;
 /// The cases this file replays: every other flow.
-const REPLAYED_FLOOR: usize = 37;
+const REPLAYED_FLOOR: usize = 43;
 /// The `changeGameInstallPath` cases of `golden/library_runner`, which replay with the flows (91-13 left them here).
 const CHANGE_PATH_PREFIX: &str = "library_runner--changegameinstallpath--";
 const CHANGE_PATH_FLOOR: usize = 4;
 const APP: &str = "a65a0afe57db4cd1ae1d3f38e5c536a2";
+/// The default save path lines the TS wrote with a save path or a JS error, and what the Rust op logs in their place
+/// (`legendary-default-save-path-logs-no-path`).
+const DEFAULT_SAVE_PATH_LINES: [(&str, &str); 3] = [
+    (
+        "Legendary has a save path stored, discarding it:",
+        "Legendary has a save path stored, discarding it",
+    ),
+    (
+        "Failed to discard save path:",
+        "Failed to discard save path",
+    ),
+    ("Computed save path:", "Computed save path"),
+];
+/// The default save path cases whose recorded log lines carry a path or a JS error (the cases the delta names).
+const DEFAULT_SAVE_PATH_CASES_WITH_A_PATH_LINE: [&str; 5] = [
+    "a-stored-path-is-discarded-first",
+    "native-title-computes-the-path",
+    "a-windows-title-runs-in-its-prefix",
+    "a-failing-run-answers-the-stored-state",
+    "run-twice-answers-the-same-path",
+];
+/// The flow of the default save path cases.
+const DEFAULT_SAVE_PATH_FLOW: &str = "defaultSavePath";
 /// The one case the TS rejected after the run ended (a runner that failed after it ran).
 const FAILING_RUN_CASE: &str =
     "flows--forceuninstall--a-failing-run-is-logged-and-sends-no-refresh";
@@ -317,6 +344,164 @@ fn build_rig(
     }
 }
 
+// ---------------------------------------------------------------------------------------------------------
+// The default save path's stand-ins (91.2-07)
+// ---------------------------------------------------------------------------------------------------------
+
+/// What the TS rig's launcher stand-in answered for a title that is not native: the prefix check and the Wine
+/// environment the golden's `input.wineEnv` names. The calls are the golden's `wineCalls`.
+struct ScriptedWine {
+    env: Vec<(String, String)>,
+    calls: Mutex<Vec<Value>>,
+}
+
+impl SavePathWine for ScriptedWine {
+    fn verify_prefix<'a>(
+        &'a self,
+        _app_name: &'a str,
+        _host: &'a RunnerHost,
+    ) -> SeamFuture<'a, Result<(), String>> {
+        Box::pin(async move {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(json!({ "call": "verifyWinePrefix" }));
+            Ok(())
+        })
+    }
+
+    fn env<'a>(
+        &'a self,
+        _app_name: &'a str,
+        _host: &'a RunnerHost,
+    ) -> SeamFuture<'a, Result<Vec<(String, String)>, String>> {
+        Box::pin(async move {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(json!({ "call": "setupWineEnvVars" }));
+            Ok(self.env.clone())
+        })
+    }
+}
+
+/// Legendary's side of a `sync-saves --accept-path` run: the scripted run, and then the `installed.json` the golden
+/// says legendary left behind. It notes the file as the run found it (after the op's discard of a stored path).
+struct WritingRunner {
+    inner: Arc<ScriptedRunner>,
+    installed: PathBuf,
+    writes: Mutex<std::collections::VecDeque<Option<String>>>,
+    runs: Mutex<Vec<Value>>,
+}
+
+impl LegendaryRunner for WritingRunner {
+    fn abort_run(&self, launch: &LaunchCtx, abort_id: &str) -> bool {
+        self.inner.abort_run(launch, abort_id)
+    }
+
+    fn run<'a>(
+        &'a self,
+        args: RunnerCallArgs,
+        host: &'a RunnerHost,
+        sink: Arc<dyn OutputSink>,
+    ) -> SeamFuture<'a, ExecResult> {
+        Box::pin(async move {
+            let at_run = std::fs::read_to_string(&self.installed).ok();
+            let result = self.inner.run(args, host, sink).await;
+            let written = self.writes.lock().unwrap().pop_front().flatten();
+            if let Some(text) = &written {
+                std::fs::write(&self.installed, text).unwrap();
+            }
+            self.runs
+                .lock()
+                .unwrap()
+                .push(json!({ "installedJsonAtRun": at_run, "installedJsonWritten": written }));
+            result
+        })
+    }
+}
+
+/// What a default save path case observed besides the runner: the Wine calls and the runs' `installed.json`.
+struct DefaultSavePathProbes {
+    wine: Arc<ScriptedWine>,
+    runner: Arc<WritingRunner>,
+}
+
+/// Puts the stand-ins in the rig: the Wine seam answering the golden's environment, and a runner that leaves the
+/// `installed.json` of each recorded run. The file the TS case wrote after boot is written first.
+fn install_default_save_path_stand_ins(rig: &mut Rig, top: &Value) -> DefaultSavePathProbes {
+    let input = &top["input"];
+    let env = input["wineEnv"]
+        .as_object()
+        .expect("wineEnv")
+        .iter()
+        .map(|(k, v)| (k.clone(), v.as_str().expect("an env value").to_string()))
+        .collect();
+    let wine = Arc::new(ScriptedWine {
+        env,
+        calls: Mutex::new(Vec::new()),
+    });
+    let writes = top["legendaryRuns"]
+        .as_array()
+        .expect("legendaryRuns")
+        .iter()
+        .map(|run| {
+            run["installedJsonWritten"]
+                .as_str()
+                .map(|text| rig.expand(text))
+        })
+        .collect();
+    let runner = Arc::new(WritingRunner {
+        inner: rig.runner.clone(),
+        installed: rig.ctx.paths.installed_json.clone(),
+        writes: Mutex::new(writes),
+        runs: Mutex::new(Vec::new()),
+    });
+    if let Some(text) = input["installedJsonBeforeCall"].as_str() {
+        std::fs::write(&rig.ctx.paths.installed_json, text).unwrap();
+    }
+    rig.ctx = rig
+        .ctx
+        .clone()
+        .with_runner(runner.clone())
+        .with_save_path_wine(wine.clone());
+    DefaultSavePathProbes { wine, runner }
+}
+
+/// The default save path cases' own comparisons: the Wine calls, the `installed.json` each run found and was left, and
+/// the file afterwards.
+fn compare_default_save_path(
+    rig: &Rig,
+    top: &Value,
+    probes: &DefaultSavePathProbes,
+) -> Result<(), String> {
+    let got_wine = Value::Array(probes.wine.calls.lock().unwrap().clone());
+    check(got_wine == top["wineCalls"], || {
+        format!("Wine calls {got_wine}, golden {}", top["wineCalls"])
+    })?;
+    let mut want_runs = top["legendaryRuns"].clone();
+    for run in want_runs.as_array_mut().into_iter().flatten() {
+        for key in ["installedJsonAtRun", "installedJsonWritten"] {
+            if let Some(text) = run[key].as_str() {
+                run[key] = json!(rig.expand(text));
+            }
+        }
+    }
+    let got_runs = Value::Array(probes.runner.runs.lock().unwrap().clone());
+    check(got_runs == want_runs, || {
+        format!("installed.json around the runs differs.\nRust:   {got_runs}\ngolden: {want_runs}")
+    })?;
+    let after = ctx_file(rig, "installed.json");
+    let want_after = json!(rig.expand(
+        top["installedJsonAfter"]
+            .as_str()
+            .ok_or("installedJsonAfter")?
+    ));
+    check(after == want_after, || {
+        format!("installed.json afterwards holds {after}, golden {want_after}")
+    })
+}
+
 /// A legendary run that exits 1 with nothing printed.
 fn failing_run_step() -> RunnerScriptStep {
     RunnerScriptStep::for_subcommand("uninstall", "inline").with_inline(Transcript {
@@ -408,6 +593,7 @@ enum Call {
     Import { folder: String, platform: String },
     SyncSaves { arg: String, path: String },
     Toggle { path_or_action: String },
+    DefaultSavePath,
 }
 
 /// What a case's call label says to run: `repair()`, `uninstall() aborted mid-run`, `forceUninstall()`,
@@ -420,6 +606,7 @@ fn parse_label(rig: &Rig, label: &str) -> Result<Call, String> {
         "uninstall()" => return Ok(Call::Uninstall { aborted: false }),
         "uninstall() aborted mid-run" => return Ok(Call::Uninstall { aborted: true }),
         "forceUninstall()" => return Ok(Call::ForceUninstall),
+        "getDefaultSavePath()" => return Ok(Call::DefaultSavePath),
         _ => {}
     }
     let inside = |prefix: &str| {
@@ -478,13 +665,17 @@ impl Call {
             Call::Import { .. } => "legendary_import",
             Call::SyncSaves { .. } => "legendary_sync_saves",
             Call::Toggle { .. } => "legendary_egl_sync",
+            Call::DefaultSavePath => "legendary_default_save_path",
         }
     }
 
     /// The op's first argument.
     fn argument(&self) -> Value {
         match self {
-            Call::Repair { .. } | Call::Uninstall { .. } | Call::ForceUninstall => {
+            Call::Repair { .. }
+            | Call::Uninstall { .. }
+            | Call::ForceUninstall
+            | Call::DefaultSavePath => {
                 json!({ "appName": APP })
             }
             Call::Import { folder, platform } => {
@@ -573,6 +764,12 @@ fn expected_log(golden: &str) -> String {
     if golden.starts_with("Error reading <CONFIG>/installed.json, could not complete operation: ") {
         return format!("Failed to remove {APP} from installed.json: Process exited with code 1");
     }
+    // `legendary-default-save-path-logs-no-path`: the default save path op names no path and no JS error.
+    for (prefix, fixed) in DEFAULT_SAVE_PATH_LINES {
+        if golden.starts_with(prefix) {
+            return fixed.to_string();
+        }
+    }
     golden.to_string()
 }
 
@@ -582,7 +779,7 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     check(top["case"] == id, || {
         "the case field is not its id".to_string()
     })?;
-    const KNOWN_KEYS: [&str; 20] = [
+    const KNOWN_KEYS: [&str; 23] = [
         "case",
         "flow",
         "seed",
@@ -603,6 +800,9 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         "fsProbes",
         "legendaryWrites",
         "requests",
+        "wineCalls",
+        "legendaryRuns",
+        "installedJsonAfter",
     ];
     for key in top.as_object().ok_or("the case is not an object")?.keys() {
         check(KNOWN_KEYS.contains(&key.as_str()), || {
@@ -611,10 +811,13 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     }
 
     let aborted = top.get("abortCalls").is_some();
-    let rig = rig(&top, aborted);
+    let default_flow = top["flow"] == DEFAULT_SAVE_PATH_FLOW;
+    let mut rig = rig(&top, aborted);
+    let probes = default_flow.then(|| install_default_save_path_stand_ins(&mut rig, &top));
     let third_party_before = ctx_file(&rig, "third-party-installed.json");
     let calls = top["calls"].as_array().ok_or("no calls")?;
-    check(calls.len() == 1, || {
+    // The default save path cases may ask twice (the run-twice case); every other case is one call.
+    check(calls.len() == 1 || default_flow, || {
         format!("{} calls, the replay runs one", calls.len())
     })?;
     let label = calls[0]["call"].as_str().ok_or("a call's label")?;
@@ -630,56 +833,74 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     // The state before the call: a refused sync leaves it as it was (the TS loaded the game's entry while it ran).
     let state_before = state_snapshot(&rig.ctx);
     let rev_before = rig.ctx.library().rev;
-    match (
-        run_call(&rig, &call),
-        calls[0].get("threw"),
-        calls[0].get("result"),
-    ) {
-        // `legendary-sync-saves-arg-can-name-any-legendary-flag`: the TS ran, the op refuses.
-        (Outcome::Threw(error), None, Some(_)) if refused_arg => {
-            check(error == format!("{}:bad-args", call.op()), || {
-                format!("{label}: the op answered {error:?}, not its refusal")
-            })?
+    if default_flow {
+        // Each call answers the golden's path (the profile's real home in place of `<HOME>`).
+        for golden_call in calls {
+            let want = rig.expand(golden_call["result"].as_str().ok_or("a call's result")?);
+            check(golden_call.get("threw").is_none(), || {
+                format!("{label}: the TS threw, the replay does not compare it")
+            })?;
+            match run_call(&rig, &call) {
+                Outcome::Result(got) => check(got == json!(want), || {
+                    format!("{label}: result {got}, golden {want:?}")
+                })?,
+                Outcome::Threw(error) => {
+                    return Err(format!("{label}: the TS answered, Rust threw {error:?}"))
+                }
+            }
         }
-        (Outcome::Result(got), _, _) if refused_arg => {
-            return Err(format!(
-                "{label}: the op ran with a word outside the sync options: {got}"
-            ))
-        }
-        // `legendary-uninstall-of-a-title-never-loaded-rejects-after-legendary-removed-it`: the TS rejected after the
-        // run, the op answers the run's own result, the one a clean uninstall of the same run answers.
-        (Outcome::Result(got), Some(_), _) if never_loaded => {
-            let want = golden_of(CLEAN_UNINSTALL_CASE).to_value()["calls"][0]["result"].clone();
-            check(got == want, || {
-                format!("{label}: result {got}, a clean uninstall answers {want}")
-            })?
-        }
-        (Outcome::Threw(error), Some(_), _) if never_loaded => {
-            return Err(format!(
-                "{label}: the TS threw after the run, the op still answers {error:?}"
-            ))
-        }
-        (Outcome::Threw(error), Some(_), _) => {
-            check(error == format!("{}:bad-args", call.op()), || {
-                format!("{label}: the TS threw, Rust answered {error:?}")
-            })?
-        }
-        (Outcome::Threw(error), None, _) => {
-            return Err(format!("{label}: the TS answered, Rust threw {error:?}"))
-        }
-        (Outcome::Result(_), Some(_), _) => {
-            return Err(format!("{label}: the TS threw, Rust answered"))
-        }
-        (Outcome::Result(got), None, want) => {
-            // `legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure`: the word alone is no failure.
-            let want = if id == EGL_LOWERCASE_CASE {
-                json!(EGL_LOWERCASE_ANSWER)
-            } else {
-                want.cloned().unwrap_or(Value::Null)
-            };
-            check(got == want, || {
-                format!("{label}: result {got}, golden {want}")
-            })?
+    } else {
+        match (
+            run_call(&rig, &call),
+            calls[0].get("threw"),
+            calls[0].get("result"),
+        ) {
+            // `legendary-sync-saves-arg-can-name-any-legendary-flag`: the TS ran, the op refuses.
+            (Outcome::Threw(error), None, Some(_)) if refused_arg => {
+                check(error == format!("{}:bad-args", call.op()), || {
+                    format!("{label}: the op answered {error:?}, not its refusal")
+                })?
+            }
+            (Outcome::Result(got), _, _) if refused_arg => {
+                return Err(format!(
+                    "{label}: the op ran with a word outside the sync options: {got}"
+                ))
+            }
+            // `legendary-uninstall-of-a-title-never-loaded-rejects-after-legendary-removed-it`: the TS rejected after the
+            // run, the op answers the run's own result, the one a clean uninstall of the same run answers.
+            (Outcome::Result(got), Some(_), _) if never_loaded => {
+                let want = golden_of(CLEAN_UNINSTALL_CASE).to_value()["calls"][0]["result"].clone();
+                check(got == want, || {
+                    format!("{label}: result {got}, a clean uninstall answers {want}")
+                })?
+            }
+            (Outcome::Threw(error), Some(_), _) if never_loaded => {
+                return Err(format!(
+                    "{label}: the TS threw after the run, the op still answers {error:?}"
+                ))
+            }
+            (Outcome::Threw(error), Some(_), _) => {
+                check(error == format!("{}:bad-args", call.op()), || {
+                    format!("{label}: the TS threw, Rust answered {error:?}")
+                })?
+            }
+            (Outcome::Threw(error), None, _) => {
+                return Err(format!("{label}: the TS answered, Rust threw {error:?}"))
+            }
+            (Outcome::Result(_), Some(_), _) => {
+                return Err(format!("{label}: the TS threw, Rust answered"))
+            }
+            (Outcome::Result(got), None, want) => {
+                // `legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure`: the word alone is no failure.
+                let want = if id == EGL_LOWERCASE_CASE {
+                    json!(EGL_LOWERCASE_ANSWER)
+                } else {
+                    want.cloned().unwrap_or(Value::Null)
+                };
+                check(got == want, || {
+                    format!("{label}: result {got}, golden {want}")
+                })?
+            }
         }
     }
     // Dropping the never-loaded title from the installed set is a write the mirror feed hears of (`mirror::commit`).
@@ -851,6 +1072,9 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     if let Some(want) = top.get("abortCalls") {
         let got = json!(rig.runner.aborted_ids());
         check(*want == got, || format!("abort calls {got}, golden {want}"))?;
+    }
+    if let Some(probes) = &probes {
+        compare_default_save_path(&rig, &top, probes)?;
     }
     Ok(())
 }
@@ -1142,7 +1366,8 @@ fn the_two_replays_cover_the_manifest_once() {
                 "importGame",
                 "syncSaves",
                 "forceUninstall",
-                "toggleGamesSync"
+                "toggleGamesSync",
+                DEFAULT_SAVE_PATH_FLOW
             ]
             .iter()
             .any(|f| flow == *f
@@ -1946,6 +2171,7 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
             "import-post-steps-run-in-ts",
             "install-post-steps-run-in-ts",
             "legendary-bus-events-are-sidecar-frames",
+            "legendary-default-save-path-logs-no-path",
             "legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure",
             "legendary-error-fixed-text",
             "legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error",
@@ -2012,6 +2238,158 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
         "the delta does not name the cases"
     );
     assert_eq!(expected_log("Importing x."), "Importing x.");
+    // The default save path's delta names the three lines and the cases that reach them; the replay maps exactly those.
+    let save_path = deltas
+        .get("legendary-default-save-path-logs-no-path")
+        .and_then(Json::as_str)
+        .unwrap();
+    for (golden_line, fixed) in DEFAULT_SAVE_PATH_LINES {
+        assert!(
+            save_path.contains(fixed),
+            "the delta does not name {fixed:?}"
+        );
+        assert_eq!(expected_log(&format!("{golden_line} /x/y")), fixed);
+    }
+    for case in DEFAULT_SAVE_PATH_CASES_WITH_A_PATH_LINE {
+        assert!(save_path.contains(case), "the delta does not name {case}");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The default save path (91.2-07)
+// ---------------------------------------------------------------------------------------------------------
+
+const SAVE_PATH_PREFIX: &str = "flows--defaultsavepath--";
+
+#[test]
+fn the_default_save_path_cases_are_the_six_recorded_ones() {
+    let ids: Vec<String> = all_ids()
+        .into_iter()
+        .filter(|id| id.starts_with(SAVE_PATH_PREFIX))
+        .collect();
+    assert_eq!(ids.len(), 6, "{ids:?}");
+    for id in &ids {
+        assert_eq!(golden_of(id).to_value()["flow"], DEFAULT_SAVE_PATH_FLOW);
+    }
+}
+
+#[test]
+fn a_planted_mismatch_in_the_default_save_path_cases_fails_the_replay() {
+    let stored = "flows--defaultsavepath--a-stored-path-is-discarded-first";
+    let golden = replay_ok(stored);
+    refused(
+        stored,
+        &golden,
+        &["runnerCalls", "0", "abortId"],
+        text("x"),
+        "the abort id",
+    );
+    refused(
+        stored,
+        &golden,
+        &["runnerCalls", "0", "logMessagePrefix"],
+        text("x"),
+        "the message prefix",
+    );
+    refused(
+        stored,
+        &golden,
+        &["runnerCalls", "0", "commandParts", "4"],
+        text("--other"),
+        "the argv",
+    );
+    refused(
+        stored,
+        &golden,
+        &["calls", "0", "result"],
+        text("x"),
+        "the answer",
+    );
+    // The discard rewrites `installed.json` with a null save path before the run.
+    let at_run = golden.to_value()["legendaryRuns"][0]["installedJsonAtRun"]
+        .as_str()
+        .unwrap()
+        .replace("\"save_path\": null", "\"save_path\": \"/kept\"");
+    refused(
+        stored,
+        &golden,
+        &["legendaryRuns", "0", "installedJsonAtRun"],
+        text(&at_run),
+        "the file the discard leaves",
+    );
+    refused(
+        stored,
+        &golden,
+        &["logs"],
+        Json::from(json!([])),
+        "the log lines",
+    );
+    // A title that is not native has its prefix checked and runs with the environment.
+    let windows = "flows--defaultsavepath--a-windows-title-runs-in-its-prefix";
+    let golden = replay_ok(windows);
+    refused(
+        windows,
+        &golden,
+        &["wineCalls"],
+        Json::from(json!([])),
+        "the prefix check",
+    );
+    refused(
+        windows,
+        &golden,
+        &["runnerCalls", "0", "env", "WINEPREFIX"],
+        text("/elsewhere"),
+        "the Wine environment",
+    );
+    // A discard that cannot be done answers the stored path and runs nothing.
+    let lost = "flows--defaultsavepath--a-failing-run-answers-the-stored-state";
+    let golden = replay_ok(lost);
+    refused(
+        lost,
+        &golden,
+        &["calls", "0", "result"],
+        text(""),
+        "the stored path the answer keeps",
+    );
+}
+
+/// The probe edge (idempotency): asked twice for the same title, the op answers the same path, and the second run's
+/// `installed.json` shows the first run's stored path discarded before it ran.
+#[test]
+fn asked_twice_for_the_same_title_the_op_answers_the_same_path() {
+    let id = "flows--defaultsavepath--run-twice-answers-the-same-path";
+    let golden = replay_ok(id);
+    let top = golden.to_value();
+    let calls = top["calls"].as_array().unwrap();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0]["result"], calls[1]["result"]);
+    let runs = top["legendaryRuns"].as_array().unwrap();
+    assert_eq!(runs.len(), 2);
+    // The first run found the stored path discarded (null); the second found the first run's path discarded too.
+    for run in runs {
+        let at_run = run["installedJsonAtRun"].as_str().unwrap();
+        assert!(at_run.contains("\"save_path\": null"), "{at_run}");
+    }
+}
+
+#[test]
+fn the_default_save_path_op_refuses_an_app_name_legendary_would_misread() {
+    let rig = rig(
+        &golden_of("flows--defaultsavepath--native-title-computes-the-path").to_value(),
+        false,
+    );
+    for bad in ["--flag", "", "a/b"] {
+        let args = vec![json!({ "appName": bad }), host()];
+        assert_eq!(
+            dispatch_sync("legendary_default_save_path", &args, &rig.ctx),
+            Err("legendary_default_save_path:bad-args".to_string()),
+            "{bad:?}"
+        );
+    }
+    assert!(
+        rig.runner.calls().is_empty(),
+        "a refused name reached the runner"
+    );
 }
 
 // ---------------------------------------------------------------------------------------------------------
