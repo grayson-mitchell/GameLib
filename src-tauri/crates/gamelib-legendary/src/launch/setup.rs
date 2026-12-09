@@ -193,14 +193,15 @@ pub async fn legendary_setup(
     // We only want to enable the EOS Overlay on Linux: on Windows the overlay is installed globally and on macOS it
     // does not work.
     if ctx.platform == Platform::Linux {
-        let enabled = eos::is_enabled(ctx, host, Some(app_name))
+        // A launch asks quietly: a first launch has no prefix yet, and the launch's own flow reports (D-54).
+        let enabled = eos::is_enabled_reporting(ctx, host, Some(app_name), eos::Report::Silent)
             .await
             .map_err(|e| eos_failure(e, "isEnabled"))?;
         if !enabled {
             let status = eos::status(ctx).map_err(|e| eos_failure(e, "getStatus"))?;
             if status["isInstalled"].as_bool() == Some(true) {
                 log.info("EOS Overlay: Enabling");
-                eos::enable(ctx, host, app_name)
+                eos::enable_reporting(ctx, host, app_name, eos::Report::Silent)
                     .await
                     .map_err(|e| eos_failure(e, "enable"))?;
             } else {

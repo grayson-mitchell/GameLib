@@ -27,6 +27,8 @@
 //!   that printed no size line stops the install, where the TS ended every one of them `done`;
 //! - `legendary-eos-latest-version-missing-file-is-not-signed-in` (91.2-04, D-52b): an installed overlay whose version file is still
 //!   missing after the refresh answers `legendary_eos_latest_version:not-signed-in`, where the TS answered an empty version;
+//! - `legendary-eos-declined-prefix-is-reported` (91.2-04, D-54): a prefix folder without `user.reg` is logged (one fixed warning) and shown
+//!   (one WARNING dialog), where the TS declined it without a word;
 //! - `legendary-eos-enabled-probe-reads-its-line` (91.2-04, D-54): the enabled probe decides on the `Overlay enabled: (Yes|No)` line,
 //!   so a `Yes` on another line of the same chunk no longer answers true.
 //!
@@ -552,6 +554,19 @@ const PROBE_WITHOUT_A_SIZE: &str = "eos--install--macos-probe-without-a-size-lin
 const MISSING_VERSION_FILE: &str =
     "eos--getLatestVersion--macos-installed-file-still-missing-logs-an-error";
 
+/// The cases that decline a prefix folder with no `user.reg`: the TS said nothing, the Rust op logs one warning and raises one dialog.
+const DECLINED_PREFIX: [&str; 3] = [
+    "eos--enable--linux-invalid-prefix-answers-not-enabled",
+    "eos--disable--linux-invalid-prefix-runs-nothing",
+    "eos--isEnabled--linux-invalid-prefix-is-false-with-no-run",
+];
+
+/// The log line of a declined prefix (fixed, no path), and the dialog the UI is sent with it: the window is raised, then one WARNING.
+const DECLINED_PREFIX_LOG: &str = "EOS overlay: the game's Wine prefix is not set up yet";
+const DECLINED_PREFIX_TITLE: &str = "Warning";
+const DECLINED_PREFIX_BODY: &str =
+    "The game's Wine prefix is not set up yet. Run the game once, then try again.";
+
 /// The case whose output arrives as one chunk: `Overlay enabled: No` shares it with a `present: Yes` line, and the TS read true.
 const ENABLED_YES_ON_ANOTHER_LINE: &str =
     "eos--isEnabled--windows-registry-lines-in-one-chunk-read-a-yes-from-another-line";
@@ -595,6 +610,8 @@ fn end_status(golden: &mut Value, status: &str) {
 ///   version a stale `overlay_version.json` still held.
 /// - `legendary-eos-latest-version-missing-file-is-not-signed-in`: an installed overlay whose version file is still missing after the
 ///   refresh answers the error text `legendary_eos_latest_version:not-signed-in` (the golden's `error`), where the TS answered an empty version.
+/// - `legendary-eos-declined-prefix-is-reported`: each declined-prefix case logs the fixed warning (the golden's logs gain it) and the
+///   replay expects the dialog (see `declined_prefix_dialogs`), where the TS logged and showed nothing.
 /// - `legendary-eos-enabled-probe-reads-its-line`: the probe answers what its `Overlay enabled` line says, so the one-chunk case whose
 ///   `Yes` is on another line answers false, where the TS answered true.
 /// - `eos-overlay-progress-has-a-fixed-title`: the overlay's progress lines are titled `EOS Overlay` and the title lookup that logged a
@@ -625,6 +642,11 @@ fn with_deltas(id: &str, golden: &Value) -> Value {
     }
     if id == STALE_VERSION_FILE {
         out["calls"][0]["result"] = json!("");
+    }
+    if DECLINED_PREFIX.contains(&id) {
+        out["logs"].as_array_mut().expect("logs").push(
+            json!({ "level": "warning", "prefix": "Legendary", "text": DECLINED_PREFIX_LOG }),
+        );
     }
     if id == ENABLED_YES_ON_ANOTHER_LINE {
         out["calls"][0]["result"] = json!(false);
@@ -675,6 +697,23 @@ fn with_deltas(id: &str, golden: &Value) -> Value {
         }
     }
     out
+}
+
+/// The UI events that are dialogs, in the order the op sent them: the window raised, then the notice, for a declined prefix and nothing
+/// for any other case (the TS showed no dialog from an EOS op).
+fn declined_prefix_dialogs(id: &str) -> Vec<UiEvent> {
+    if !DECLINED_PREFIX.contains(&id) {
+        return Vec::new();
+    }
+    vec![
+        UiEvent::RaiseMainWindow,
+        UiEvent::ShowDialog {
+            title: DECLINED_PREFIX_TITLE.to_string(),
+            body: DECLINED_PREFIX_BODY.to_string(),
+            kind: "WARNING".to_string(),
+            ack_id: String::new(),
+        },
+    ]
 }
 
 /// One golden case against the Rust ops.
@@ -849,7 +888,7 @@ fn replay_case(id: &str, recorded: &Value) -> Result<(), String> {
         .collect();
     // The library's own mirror frames (91.1-14) are Rust-only and have no TS golden: the recorded frames are the
     // progress ones.
-    let got_frames: Vec<UiEvent> = rig
+    let (got_dialogs, got_frames): (Vec<UiEvent>, Vec<UiEvent>) = rig
         .ui
         .events()
         .into_iter()
@@ -857,7 +896,11 @@ fn replay_case(id: &str, recorded: &Value) -> Result<(), String> {
             !matches!(e, UiEvent::SendToSidecar { channel, .. }
                 if channel == gamelib_legendary::mirror::LEGENDARY_MIRROR_FRAME_CHANNEL)
         })
-        .collect();
+        .partition(|e| matches!(e, UiEvent::RaiseMainWindow | UiEvent::ShowDialog { .. }));
+    let want_dialogs = declined_prefix_dialogs(id);
+    check(got_dialogs == want_dialogs, || {
+        format!("dialogs differ.\nRust:   {got_dialogs:?}\ngolden: {want_dialogs:?}")
+    })?;
     check(got_frames == want_frames, || {
         format!("sidecar frames differ.\nRust:   {got_frames:?}\ngolden: {want_frames:?}")
     })?;
@@ -1444,6 +1487,7 @@ fn deltas_names_the_differences() {
             "eos-overlay-progress-has-a-fixed-title",
             "eos-prefix-from-the-settings-seam",
             "eos-thrown-is-failed",
+            "legendary-eos-declined-prefix-is-reported",
             "legendary-eos-enabled-probe-reads-its-line",
             "legendary-eos-latest-version-missing-file-is-not-signed-in"
         ]

@@ -21,8 +21,11 @@
 //!
 //! D-28: nothing here is run against a real `eos-overlay`: the replays use the scripted runner and the stub binary.
 //!
-//! Quirks copied as the TypeScript has them (91-10 "D-20 candidates"; todos in `.planning/todos/pending`):
-//! - a declined prefix is silent (no log, no run), and the TS carries an unacted note to tell the user;
+//! A folder without `user.reg` is not a valid prefix: the panel's `enable`, `disable` and `is_enabled` then run nothing and answer as
+//! the TS did, and (D-54) say so: a fixed warning in `gamelib.log` and one WARNING dialog through the UI seam (the TS carried an unacted
+//! note to tell the user). A launch asks quietly ([`Report::Silent`]): a first launch has no prefix yet, and its own flow reports.
+//!
+//! Quirk copied as the TypeScript has it (91-10 "D-20 candidates"; todo in `.planning/todos/pending`):
 //! - a game whose settings have no `wineVersion` makes the Linux prefix lookup throw (`<op>:failed`).
 
 use std::path::Path;
@@ -415,6 +418,40 @@ fn wine_prefix(ctx: &LegendaryCtx, app_name: Option<&str>) -> Result<Prefix, Eos
     }
 }
 
+/// Whether a declined prefix is reported (D-54): the panel's ops tell the user, a launch does not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Report {
+    /// A fixed warning in the log and a WARNING dialog (through the context's UI, when it has one).
+    Notify,
+    /// Nothing (the launch's own flow reports; a first launch has no prefix yet).
+    Silent,
+}
+
+/// The log line of a declined prefix: fixed, it names no path and no app.
+const PREFIX_NOT_READY_LOG: &str = "EOS overlay: the game's Wine prefix is not set up yet";
+
+/// A declined prefix is no longer silent: the fixed warning is logged under the Legendary prefix and one WARNING dialog is raised through
+/// the UI seam, as the crate's other dialogs are (`failure.rs`). Fixed texts only, no path (T-91.2-09); a context with no UI shows nothing.
+fn declined_prefix(ctx: &LegendaryCtx, report: Report) {
+    if report == Report::Silent {
+        return;
+    }
+    ctx.log(Level::Warning, PREFIX_NOT_READY_LOG);
+    let Some(ui) = ctx.launch.engine.ui.as_deref() else {
+        return;
+    };
+    let catalog = &ctx.launch.engine.i18n;
+    let none = Map::<String, Value>::new();
+    let title = catalog.t("box.warning.title", "Warning", &none);
+    let message = catalog.t(
+        "box.warning.eosPrefixNotReady",
+        "The game's Wine prefix is not set up yet. Run the game once, then try again.",
+        &none,
+    );
+    ui.raise_main_window();
+    ui.show_dialog(&title, &message, "WARNING", "");
+}
+
 /// `eos-overlay <action>` with `--prefix <prefix>` when the lookup found one.
 fn prefixed(action: &str, prefix: &Prefix) -> LegendaryCommand {
     let command = LegendaryCommand::eos_overlay(action);
@@ -431,13 +468,24 @@ pub async fn enable(
     host: &RunnerHost,
     app_name: &str,
 ) -> Result<Value, EosError> {
+    enable_reporting(ctx, host, app_name, Report::Notify).await
+}
+
+/// [`enable`] with the report a declined prefix gets chosen by the caller (a launch passes [`Report::Silent`]).
+pub async fn enable_reporting(
+    ctx: &LegendaryCtx,
+    host: &RunnerHost,
+    app_name: &str,
+    report: Report,
+) -> Result<Value, EosError> {
     if !is_installed(ctx) {
         return Ok(json!({ "wasEnabled": false, "installNow": true }));
     }
     let prefix = wine_prefix(ctx, Some(app_name))?;
-    // Can't enable the overlay if we don't have a valid prefix. The TS carries an unacted note to tell the user;
-    // todo 2026-12-02-legendary-eos-declined-prefix-is-silent-and-a-game-without-a-wine-version-throws records it.
+    // Can't enable the overlay if we don't have a valid prefix. The TS carried an unacted note to tell the user; the user is told now
+    // (delta `legendary-eos-declined-prefix-is-reported`).
     if prefix == Prefix::Invalid {
+        declined_prefix(ctx, report);
         return Ok(json!({ "wasEnabled": false }));
     }
     run_legendary(
@@ -459,6 +507,7 @@ pub async fn disable(
 ) -> Result<(), EosError> {
     let prefix = wine_prefix(ctx, Some(app_name))?;
     if prefix == Prefix::Invalid {
+        declined_prefix(ctx, Report::Notify);
         return Ok(());
     }
     run_legendary(
@@ -586,8 +635,19 @@ pub async fn is_enabled(
     host: &RunnerHost,
     app_name: Option<&str>,
 ) -> Result<bool, EosError> {
+    is_enabled_reporting(ctx, host, app_name, Report::Notify).await
+}
+
+/// [`is_enabled`] with the report a declined prefix gets chosen by the caller (a launch passes [`Report::Silent`]).
+pub async fn is_enabled_reporting(
+    ctx: &LegendaryCtx,
+    host: &RunnerHost,
+    app_name: Option<&str>,
+    report: Report,
+) -> Result<bool, EosError> {
     let prefix = wine_prefix(ctx, app_name)?;
     if prefix == Prefix::Invalid {
+        declined_prefix(ctx, report);
         return Ok(false);
     }
     let probe = Arc::new(EnabledProbe::new(ctx));

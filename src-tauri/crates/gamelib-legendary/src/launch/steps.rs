@@ -397,9 +397,14 @@ impl LaunchSteps for GamelibLaunchSteps {
 
     fn is_overlay_enabled<'a>(&'a self, app_name: &'a str) -> SeamFuture<'a, bool> {
         Box::pin(async move {
-            eos::is_enabled(&self.ctx, &self.hosts.runner, Some(app_name))
-                .await
-                .unwrap_or(false)
+            eos::is_enabled_reporting(
+                &self.ctx,
+                &self.hosts.runner,
+                Some(app_name),
+                eos::Report::Silent,
+            )
+            .await
+            .unwrap_or(false)
         })
     }
 
