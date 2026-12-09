@@ -6,21 +6,59 @@
 //! kept in step with it), `getEpicGamesStatus` whether the Epic status page says the service is down. 91.1-21 adds
 //! `getGameOverride` (the overrides document the install dialog reads), `getGameSdl` (a title's selective-download list)
 //! and `egsSync` (the Epic Games Launcher sync toggle), each over the crate's own op.
-//! 91.2-06 adds `readConfig` (the renderer's library and user read, research gap 3).
+//! 91.2-06 adds `readConfig` (the renderer's library and user read, research gap 3) and, for the three sign-in state reads above, the D-53
+//! once-per-boot "answered on the native path" Info line.
 //!
 //! The slice is invoke-only for now, so it has no FIFO worker (a send in a later plan adds one). Each handler validates its
 //! arguments first, so a bad call is rejected the same way before and after the context is installed, then answers
 //! `<op>:not-ready` until [`legendary_dispatch::install`] has run. The renderer's arguments never reach a log line or an
 //! error (T-91.1-44): a rejected call is the fixed invalid-args marker.
 
+use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use gamelib_legendary::ctx::LegendaryCtx;
+use gamelib_log::Level;
 use serde_json::Value;
 
 use crate::launch_dispatch::runner_host;
 use crate::legendary_dispatch::{legendary_ctx, os_user_name};
 use crate::native_router::{invalid_args, NativeCtx, NativeFuture};
+
+/// D-53 (91.2-06): the line logged, once per boot, the first time a channel answers on the native path, so the app log shows
+/// the answer came from Rust and not the sidecar. The text is fixed: the channel name and nothing the answer holds (T-91.2-14).
+const IS_LOGGED_IN_NOTE: &str = "isLoggedIn answered on the native path";
+const GET_USER_INFO_NOTE: &str = "getUserInfo answered on the native path";
+const GET_EPIC_GAMES_STATUS_NOTE: &str = "getEpicGamesStatus answered on the native path";
+
+/// Whether each of the three channels has logged its [`IS_LOGGED_IN_NOTE`] line in this process.
+static IS_LOGGED_IN_NOTED: AtomicBool = AtomicBool::new(false);
+static GET_USER_INFO_NOTED: AtomicBool = AtomicBool::new(false);
+static GET_EPIC_GAMES_STATUS_NOTED: AtomicBool = AtomicBool::new(false);
+
+/// Awaits `answer` and, when it is a successful answer (not a rejected argument, a not-ready context or a failure) and `noted`
+/// has not been set, sets it and logs `line` at Info under the Legendary prefix through the context. Only the first answer of a
+/// process logs; a call with no installed context logs nothing.
+async fn noting_first_answer<F>(
+    ctx: Option<Arc<LegendaryCtx>>,
+    noted: &AtomicBool,
+    line: &str,
+    answer: F,
+) -> Result<Value, String>
+where
+    F: Future<Output = Result<Value, String>>,
+{
+    let result = answer.await;
+    if result.is_ok() {
+        if let Some(ctx) = ctx {
+            if !noted.swap(true, Ordering::SeqCst) {
+                ctx.log(Level::Info, line);
+            }
+        }
+    }
+    result
+}
 
 /// Every channel here takes no argument.
 fn parse_no_args(channel: &'static str, args: &[Value]) -> Result<(), String> {
@@ -46,7 +84,26 @@ async fn is_logged_in_over(
 
 /// The native `isLoggedIn` handler (slice `legendary`, D-22): `true` when Epic's `user.json` exists.
 pub(crate) fn is_logged_in(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
-    Box::pin(is_logged_in_over(legendary_ctx().cloned(), args))
+    Box::pin(is_logged_in_noting(
+        legendary_ctx().cloned(),
+        &IS_LOGGED_IN_NOTED,
+        args,
+    ))
+}
+
+/// [`is_logged_in_over`] with the D-53 once-per-boot line, over the given once-flag.
+async fn is_logged_in_noting(
+    ctx: Option<Arc<LegendaryCtx>>,
+    noted: &AtomicBool,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    noting_first_answer(
+        ctx.clone(),
+        noted,
+        IS_LOGGED_IN_NOTE,
+        is_logged_in_over(ctx, args),
+    )
+    .await
 }
 
 /// The body of the native `getUserInfo` handler over a given context and OS user source: `LegendaryUser.getUserInfo`, which reads
@@ -76,7 +133,28 @@ async fn user_info_over(
 
 /// The native `getUserInfo` handler (slice `legendary`, D-22): the signed-in Epic account, or `null` (the TypeScript's `undefined`).
 pub(crate) fn get_user_info(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
-    Box::pin(user_info_over(legendary_ctx().cloned(), os_user_name, args))
+    Box::pin(user_info_noting(
+        legendary_ctx().cloned(),
+        os_user_name,
+        &GET_USER_INFO_NOTED,
+        args,
+    ))
+}
+
+/// [`user_info_over`] with the D-53 once-per-boot line, over the given once-flag.
+async fn user_info_noting(
+    ctx: Option<Arc<LegendaryCtx>>,
+    os_user: fn() -> String,
+    noted: &AtomicBool,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    noting_first_answer(
+        ctx.clone(),
+        noted,
+        GET_USER_INFO_NOTE,
+        user_info_over(ctx, os_user, args),
+    )
+    .await
 }
 
 /// The body of the native `getEpicGamesStatus` handler over a given context: `isEpicServiceOffline` for the Epic Games Store, through the
@@ -97,7 +175,26 @@ async fn epic_status_over(
 
 /// The native `getEpicGamesStatus` handler (slice `legendary`, D-22): whether Epic is offline.
 pub(crate) fn get_epic_games_status(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
-    Box::pin(epic_status_over(legendary_ctx().cloned(), args))
+    Box::pin(epic_status_noting(
+        legendary_ctx().cloned(),
+        &GET_EPIC_GAMES_STATUS_NOTED,
+        args,
+    ))
+}
+
+/// [`epic_status_over`] with the D-53 once-per-boot line, over the given once-flag.
+async fn epic_status_noting(
+    ctx: Option<Arc<LegendaryCtx>>,
+    noted: &AtomicBool,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    noting_first_answer(
+        ctx.clone(),
+        noted,
+        GET_EPIC_GAMES_STATUS_NOTE,
+        epic_status_over(ctx, args),
+    )
+    .await
 }
 
 /// The native `getGameOverride` handler body over a given context: `LegendaryLibraryManager.getGameOverride`, through the crate's
@@ -475,7 +572,7 @@ mod tests {
     use gamelib_legendary::testing::{
         Chunk, Pipe, RunnerScriptStep, ScriptedEpicStatus, ScriptedRunner, Transcript,
     };
-    use gamelib_log::{Level, Prefix, TargetBatch};
+    use gamelib_log::{Prefix, TargetBatch};
     use gamelib_testutil::FakeHome;
     use serde_json::json;
     use std::sync::Mutex;
@@ -878,6 +975,117 @@ mod tests {
         let launch = unique_launch(home).with_log_sink(sink.clone());
         let ctx = build_ctx(Arc::new(launch), Platform::Linux, None);
         (Arc::new(ctx), sink)
+    }
+
+    fn native_lines(sink: &LinesSink) -> Vec<String> {
+        sink.lines()
+            .into_iter()
+            .filter(|line| line.contains("answered on the native path"))
+            .collect()
+    }
+
+    #[test]
+    fn is_logged_in_logs_its_native_path_line_once_per_boot_and_never_per_call() {
+        let home = FakeHome::new("legendary-native-note-logged-in-");
+        let (ctx, sink) = logged_ctx(&home);
+        let noted = AtomicBool::new(false);
+        for _ in 0..3 {
+            assert_eq!(
+                block_on(is_logged_in_noting(Some(Arc::clone(&ctx)), &noted, vec![])),
+                Ok(json!(false))
+            );
+        }
+        let lines = native_lines(&sink);
+        assert_eq!(
+            lines,
+            vec!["Legendary INFO isLoggedIn answered on the native path".to_string()],
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn get_user_info_logs_its_native_path_line_once_and_never_the_account() {
+        let home = FakeHome::new("legendary-native-note-user-info-");
+        let (ctx, sink) = logged_ctx(&home);
+        signed_in(
+            &ctx,
+            r#"{"account_id":"abc123","displayName":"SECRET-Ada"}"#,
+        );
+        let noted = AtomicBool::new(false);
+        for _ in 0..2 {
+            assert!(block_on(user_info_noting(
+                Some(Arc::clone(&ctx)),
+                tester,
+                &noted,
+                vec![]
+            ))
+            .is_ok());
+        }
+        // A signed-out answer (`null`) is an answer too, but the flag is already set.
+        let lines = native_lines(&sink);
+        assert_eq!(
+            lines,
+            vec!["Legendary INFO getUserInfo answered on the native path".to_string()],
+            "{lines:?}"
+        );
+        for line in sink.lines() {
+            assert!(
+                !line.contains("SECRET-Ada") && !line.contains("abc123"),
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn get_epic_games_status_logs_its_native_path_line_once_per_boot() {
+        let home = FakeHome::new("legendary-native-note-status-");
+        let sink = Arc::new(LinesSink::default());
+        let launch = unique_launch(&home).with_log_sink(sink.clone());
+        let ctx = Arc::new(
+            build_ctx(Arc::new(launch), Platform::Linux, None)
+                .with_epic_status(ScriptedEpicStatus::new(false)),
+        );
+        let noted = AtomicBool::new(false);
+        for _ in 0..3 {
+            assert_eq!(
+                block_on(epic_status_noting(Some(Arc::clone(&ctx)), &noted, vec![])),
+                Ok(json!(false))
+            );
+        }
+        let lines = native_lines(&sink);
+        assert_eq!(
+            lines,
+            vec!["Legendary INFO getEpicGamesStatus answered on the native path".to_string()],
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn a_call_with_no_ready_context_or_a_bad_argument_logs_no_native_path_line_and_keeps_its_error()
+    {
+        let home = FakeHome::new("legendary-native-note-not-ready-");
+        let (ctx, sink) = logged_ctx(&home);
+        let noted = AtomicBool::new(false);
+        assert_eq!(
+            block_on(is_logged_in_noting(None, &noted, vec![])),
+            Err("legendary_is_logged_in:not-ready".to_string())
+        );
+        assert_eq!(
+            block_on(user_info_noting(None, tester, &noted, vec![])),
+            Err("legendary_user_info:not-ready".to_string())
+        );
+        assert_eq!(
+            block_on(epic_status_noting(None, &noted, vec![])),
+            Err("legendary_epic_status:not-ready".to_string())
+        );
+        // A rejected argument over a ready context answers the marker and logs nothing either.
+        assert!(
+            block_on(is_logged_in_noting(Some(ctx), &noted, vec![json!("x")]))
+                .unwrap_err()
+                .contains("too_big")
+        );
+        assert!(!noted.load(Ordering::SeqCst), "no answer, no flag");
+        assert!(native_lines(&sink).is_empty(), "{:?}", sink.lines());
     }
 
     fn seed_game(ctx: &LegendaryCtx, app_name: &str) {
