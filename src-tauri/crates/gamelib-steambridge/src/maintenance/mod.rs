@@ -9,6 +9,8 @@
 //!
 //! Secret hygiene (T-28-04): no type here derives `Debug`, and nothing formats an argument, a path or a record.
 
+/// The follow-ups after an update or verify, over the install's own steps (95.3-06).
+pub(crate) mod followups;
 /// The seams the ops run over (95.3-05).
 pub mod ports;
 

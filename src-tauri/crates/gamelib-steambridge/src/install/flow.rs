@@ -225,7 +225,7 @@ fn log_word(answer: &Value, member: &str) -> String {
 }
 
 /// Logs a verdict writer's answer: `Ok(false)` is no entry to write to (Pitfall 5), never a failure.
-fn log_unrecorded(app_id: &str, written: Result<bool, String>) {
+pub(crate) fn log_unrecorded(app_id: &str, written: Result<bool, String>) {
     match written {
         Ok(true) => {}
         Ok(false) => {
@@ -319,6 +319,17 @@ fn run_flow(
     placement(bridge, ctx, args, bottle, result)
 }
 
+/// A placement reply that is not a placement result reads as `{ status: "error", error }` (`parsePlaceShimReply`'s
+/// `PLACE_MALFORMED`); a reply with a known status is kept as it is. Shared with the update and verify follow-ups.
+pub(crate) fn normalize_placed(placed: Value) -> Value {
+    let status = placed.get("status").and_then(Value::as_str);
+    if status.is_some_and(|s| PLACE_STATUSES.contains(&s)) {
+        placed
+    } else {
+        error_result(PLACE_MALFORMED)
+    }
+}
+
 /// Placement and what follows a finished download, in the TypeScript order. `result` is the depot's `done`.
 fn placement(
     bridge: &BridgeCtx,
@@ -354,12 +365,7 @@ fn placement(
         persisted_original_fingerprints: None,
         game_install_root: install_root.clone(),
     });
-    let status = placed.get("status").and_then(Value::as_str);
-    let placed = if status.is_some_and(|s| PLACE_STATUSES.contains(&s)) {
-        placed
-    } else {
-        error_result(PLACE_MALFORMED)
-    };
+    let placed = normalize_placed(placed);
     let status = placed["status"].as_str().unwrap_or("error");
     if status == "error" || status == "shim-not-built" {
         let text = if status == "shim-not-built" {
@@ -411,7 +417,13 @@ fn placement(
 
     // The shared redists download under THIS install's logon, so Play never needs one. Never fails the install.
     send_status(ctx, app, "installing", Some(FINISHING_CONTEXT));
-    redist_step(ctx, args);
+    redist_step(
+        ctx,
+        app,
+        args.bottle_settings.as_ref(),
+        args.redist_skipped.as_deref(),
+        args.wineserver_bin_dir.as_deref(),
+    );
     send_status(ctx, app, "installing", Some(FINISHING_CONTEXT));
     let drm_prefetch = resolve_mode(bridge, ctx, app, bottle, &exe);
 
@@ -426,7 +438,7 @@ fn placement(
 /// forced title still reports, Pitfall 6) and answers its markers, unless the user forced the bridge, which is
 /// logged and honoured (`None`). The markers of an empty list are still a dead end, as the TypeScript's array
 /// was truthy.
-fn drm_signal(
+pub(crate) fn drm_signal(
     bridge: &BridgeCtx,
     ctx: &InstallCtx,
     app: &str,
@@ -492,7 +504,7 @@ fn ceg_dead_end(ctx: &InstallCtx, args: &InstallArgs, forced: bool, markers: &[S
 /// `reconcileBridgePrescreen` (CR-04): reconciles the persisted steam_api prescreen with a placement result.
 /// `none` is only ever written over unset, `none` or `unknown` (never downgrading a real x86/x64/both), and a
 /// stored `none` is upgraded to the scanned arch when the placement found a real import.
-fn reconcile_prescreen(bridge: &BridgeCtx, app: &str, placed: &Value) {
+pub(crate) fn reconcile_prescreen(bridge: &BridgeCtx, app: &str, placed: &Value) {
     let current = read_bridge_verdict(bridge.store.as_ref(), app).and_then(|v| v.steam_api);
     let store = bridge.store.as_ref();
     match placed["status"].as_str() {
@@ -513,22 +525,29 @@ fn reconcile_prescreen(bridge: &BridgeCtx, app: &str, placed: &Value) {
     }
 }
 
-/// The install-time shared redists: the one call that may open a Steam logon (`allowLogon`, the Rust twin of the
-/// TypeScript Rule I). A pass with settings runs it; a pass without them logs why it was skipped. Never fatal.
-fn redist_step(ctx: &InstallCtx, args: &InstallArgs) {
-    let app = args.app_id.as_str();
-    let Some(settings) = &args.bottle_settings else {
+/// The shared redists: the one call that may open a Steam logon (`allowLogon`, the Rust twin of the TypeScript
+/// Rule I), shared by the install and the update and verify follow-ups so the grant exists once (95.3-06, Pattern
+/// 4, T-95.2-30). A pass with `settings` runs it; a pass without them logs why it was skipped. Never fatal.
+/// Answers whether the pass ran and was answered (`false` for a skip or a failed call).
+pub(crate) fn redist_step(
+    ctx: &InstallCtx,
+    app: &str,
+    settings: Option<&Value>,
+    skipped: Option<&str>,
+    wineserver_bin_dir: Option<&str>,
+) -> bool {
+    let Some(settings) = settings else {
         log::warn!(
             "steambridge_install: appId {app} install-time shared redists skipped: no usable engine ({})",
-            skip_word(args.redist_skipped.as_deref())
+            skip_word(skipped)
         );
-        return;
+        return false;
     };
     let call = RedistInstallArgs {
         app_id: app.to_string(),
         bottle_settings: settings.clone(),
         allow_logon: Some(true),
-        wineserver_bin_dir: args.wineserver_bin_dir.clone(),
+        wineserver_bin_dir: wineserver_bin_dir.map(str::to_string),
     };
     match ctx.steps.redist(&call) {
         Ok(reply) => {
@@ -544,11 +563,15 @@ fn redist_step(ctx: &InstallCtx, args: &InstallArgs) {
             } else {
                 log::warn!("{line}");
             }
+            true
         }
-        Err(error) => log::warn!(
-            "Steam {app}: shared redist step failed, launching anyway: {}",
-            first_word(&error)
-        ),
+        Err(error) => {
+            log::warn!(
+                "Steam {app}: shared redist step failed, launching anyway: {}",
+                first_word(&error)
+            );
+            false
+        }
     }
 }
 
@@ -585,7 +608,13 @@ fn first_word(error: &str) -> &str {
 /// is persisted so a fresh DRM-mode title is excluded from the override before its first launch, and answers the
 /// prefetch the TypeScript tail runs: only a `steamclient-layer` title prefetches (Pitfall 10, the TypeScript
 /// also prefetched a SteamStub exe that carried CEG markers and then ran it in `tcp` mode).
-fn resolve_mode(bridge: &BridgeCtx, ctx: &InstallCtx, app: &str, bottle: &str, exe: &str) -> Value {
+pub(crate) fn resolve_mode(
+    bridge: &BridgeCtx,
+    ctx: &InstallCtx,
+    app: &str,
+    bottle: &str,
+    exe: &str,
+) -> Value {
     let wrapped =
         detect_launch_drm_wrapper(bridge, &bottle_dir(&ctx.user_home, bottle), Path::new(exe));
     let markers = match wrapped.drm_wrapper {
