@@ -6,10 +6,10 @@ current_phase: "95.3"
 current_phase_name: Bridge update, verify and uninstall in Rust, final deletion and live gate
 status: planning
 stopped_at: Phase 95.2 complete (UAT 6/6, security verified)
-last_updated: "2026-12-09T08:01:08.919Z"
+last_updated: "2026-12-09T08:57:47.858Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.2 complete
-state_head: 5529d73cc7b8d3e99415ef855ea0b81a32b7143c
+state_head: 7ff3756ba7164b098d7565011c1159ffc8d25445
 progress:
   total_phases: 33
   completed_phases: 25
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 95.3 (Bridge update, verify and uninstall in Rust, final deletion and live gate)
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-09 — Phase 95.2 complete (UAT 6/6, security threats_open 0)
+Last activity: 2026-12-09 - Completed quick task 261209-u8v: close T-95.2-06 (install_root fixture redaction scan)
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -2160,6 +2160,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261207-hqh | Fix Amazon GamePage not refetching after install: watch amazon.library | 2026-12-07 | c0ceb9996 | — | [261207-hqh-fix-amazon-gamepage-not-refetching-after](./quick/261207-hqh-fix-amazon-gamepage-not-refetching-after/) |
 | 261207-h4c | downloads in gamepage show fractions of mb, remove 2 decimal places from both % and mb downloaded | 2026-12-07 | f84988cba | — | [261207-h4c-downloads-in-gamepage-show-fractions-of-](./quick/261207-h4c-downloads-in-gamepage-show-fractions-of-/) |
 | 261207-pbv | Remove jest.mock from the two Amazon tests flagged by backend-di-ceilings | 2026-12-07 | 832a80809 | — | [261207-pbv-remove-jest-mock-from-the-two-amazon-tes](./quick/261207-pbv-remove-jest-mock-from-the-two-amazon-tes/) |
+| 261209-u8v | Close T-95.2-06: redaction-gate install_root/vectors.json as a second scan root; raise GOLDEN_FILE_FLOOR 272 to 413 | 2026-12-09 | 7ff3756ba | — | [261209-u8v-close-t-95-2-06-install-root-fixture-red](./quick/261209-u8v-close-t-95-2-06-install-root-fixture-red/) |
 
 ## Deferred Items
 
