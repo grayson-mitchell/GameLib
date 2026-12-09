@@ -187,7 +187,8 @@ struct HelperCache {
 }
 
 impl HelperCache {
-    /// Whether this tick asks the helper again (D-08). Unknown or signed-out Steam is probed every
+    /// Whether this tick asks the helper again (D-08); `evaluate` never asks it while the pid
+    /// list says Steam is not running (G-90.4-2). Unknown or signed-out Steam is probed every
     /// tick, because sign-in is exactly what is being waited for; a signed-in Steam is re-probed
     /// when the Steam pid list changed, while a D-09 window is open, or once per
     /// [`ADOPTION_HELPER_SIGNED_IN_MIN_INTERVAL_MS`].
@@ -236,6 +237,8 @@ struct Entry {
     helper: HelperCache,
     /// Where the watch stopped reading `content_log.txt` (every OS), captured at registration.
     cursor: LogCursor,
+    /// A signed-in to signed-out flip read on the last tick and not emitted yet (G-90.4-2).
+    signed_out_held: bool,
     /// Bumped per insert, so a tick holding a snapshot of a replaced entry cannot write to or
     /// remove its replacement.
     version: u64,
@@ -360,6 +363,7 @@ impl AdoptionWatch {
                     last: None,
                     helper: HelperCache::default(),
                     cursor,
+                    signed_out_held: false,
                     version,
                 },
             );
@@ -437,7 +441,8 @@ impl AdoptionWatch {
 
     /// Evaluates `args` once without registering an entry or starting the task. On macOS the
     /// helper is always asked once (Play consults it before restarting Steam, RESEARCH Open
-    /// Question 4); `helper_state` and `signed_in` carry its answer. Never fires InstallApp.
+    /// Question 4) unless the pid list says Steam is not running; `helper_state` and `signed_in`
+    /// carry its answer. Never fires InstallApp.
     pub async fn read(&self, args: &AdoptionWatchArgs) -> AdoptionReading {
         let pids = crate::steam_process::list_steam_client_pids(
             &**self.inner.registry.runner(),
@@ -521,7 +526,12 @@ impl AdoptionWatch {
             }
         }
         let now = self.inner.registry.clock().now_ms();
-        if cache.wants_helper(args, pids_changed, now) {
+        if pids.is_some_and(<[u32]>::is_empty) {
+            // A definite empty list is a stopped Steam (G-90.4-2): the helper would answer
+            // SteamNotRunning, so fold that without spawning it. The watch outlives a quit, and
+            // would otherwise spawn the helper every tick for as long as the record is pending.
+            cache.apply(&AppStateOutcome::SteamNotRunning, now);
+        } else if cache.wants_helper(args, pids_changed, now) {
             let outcome = read_app_state(
                 &**self.inner.registry.host(),
                 &**self.inner.registry.runner(),
@@ -624,6 +634,7 @@ impl AdoptionWatch {
             u64,
             HelperCache,
             LogCursor,
+            bool,
         )> = lock(&self.inner.state)
             .entries
             .values()
@@ -634,6 +645,7 @@ impl AdoptionWatch {
                     e.version,
                     e.helper.clone(),
                     e.cursor.clone(),
+                    e.signed_out_held,
                 )
             })
             .collect();
@@ -654,7 +666,7 @@ impl AdoptionWatch {
             let pids_changed = sorted_pids
                 .as_ref()
                 .is_some_and(|now| lock(&self.inner.state).last_pids.as_ref() != Some(now));
-            for (args, last, version, mut cache, mut cursor) in snapshot {
+            for (args, last, version, mut cache, mut cursor, held) in snapshot {
                 let reading = self
                     .evaluate(
                         &args,
@@ -666,13 +678,28 @@ impl AdoptionWatch {
                     .await;
                 self.store_cache(&args.app_id, version, &cache);
                 self.store_cursor(&args.app_id, version, &cursor);
-                let pair: Emitted = (reading.adopted, reading.signed_in);
+                // G-90.4-2: Steam logs off seconds before `steam_osx` exits (Windows and Linux see
+                // the same sign-out-before-exit), so a signed-in to signed-out flip is emitted
+                // only when the next tick reads signed out again. A Steam that exits in between
+                // reaches the next tick as stopped (signedIn unknown), never as signed out. The
+                // helper cache above still folds the raw reading (D-09).
+                let hold_now = !reading.adopted
+                    && reading.signed_in == Some(false)
+                    && last.is_some_and(|(_, signed_in)| signed_in == Some(true))
+                    && !held;
+                let emit_signed_in = if hold_now {
+                    Some(true)
+                } else {
+                    reading.signed_in
+                };
+                let pair: Emitted = (reading.adopted, emit_signed_in);
                 if last != Some(pair) {
                     self.emit(&args.app_id, pair).await;
-                    if let Some(entry) = lock(&self.inner.state).entries.get_mut(&args.app_id) {
-                        if entry.version == version {
-                            entry.last = Some(pair);
-                        }
+                }
+                if let Some(entry) = lock(&self.inner.state).entries.get_mut(&args.app_id) {
+                    if entry.version == version {
+                        entry.last = Some(pair);
+                        entry.signed_out_held = hold_now;
                     }
                 }
                 if reading.adopted {
