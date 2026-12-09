@@ -61,7 +61,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The
  * recorded count is the floor; 95.2-04 raises it when it records the rest of the family.
  */
-const INSTALL_FLOW_FLOOR = 2
+const INSTALL_FLOW_FLOOR = 3
 
 /** A synthetic app id and title, never a real game. */
 const APP_ID = '1000000'
@@ -171,6 +171,19 @@ function scriptCommon(c: Ctx): void {
   })
 }
 
+/** The reply of a plain x64 placement (a clean verdict, no DRM signal); a case overrides what it varies. */
+function placed(c: Ctx): Record<string, unknown> {
+  return {
+    status: 'placed',
+    shimPath: join(c.seeded.gameDir, 'steam_api64.dll'),
+    shimPaths: [join(c.seeded.gameDir, 'steam_api64.dll')],
+    verdict: CLEAN_VERDICT,
+    exeArch: 'x64',
+    drmWrapper: 'none',
+    drm: null
+  }
+}
+
 const CASES: FlowCase[] = [
   {
     id: 'install_flow--fresh-install-places-runs-redists-and-finishes',
@@ -224,6 +237,27 @@ const CASES: FlowCase[] = [
         drmWrapper: 'none',
         drm: null
       })
+    }
+  },
+  {
+    // The CEG dead end (261024-br4): a CEG exe needs a Windows Steam client a bridge bottle lacks, so the
+    // install records the DRM verdict, reports the fix, stops the poll, removes its own bottle, marks the
+    // bridge failed and sends the setup frame. The error path ends in one `done` and no toast.
+    id: 'install_flow--ceg-dead-end-removes-own-bottle',
+    tag: 'ceg-dead-end',
+    tree: [
+      { path: 'Game.exe', text: 'MZ' },
+      { path: 'steam_api64.dll', text: 'MZ original' }
+    ],
+    metadata: BASE_ENTRY,
+    script: (c) => {
+      c.p.scriptRust('steambridge_place_shim', {
+        ...placed(c),
+        drm: { kind: 'ceg', markers: ['.bind'] }
+      })
+      c.p.scriptRust('knownfix_report_detected', {})
+      c.p.scriptRust('steampoll_install_stop', {})
+      c.p.scriptRust('engine_bottle_remove_bridge', { outcome: 'removed' })
     }
   }
 ]

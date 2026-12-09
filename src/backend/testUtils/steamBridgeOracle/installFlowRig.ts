@@ -126,6 +126,12 @@ export function createInstallFlowRig(
 
   const paths = createTestAppPaths(home, {
     userHome: home,
+    // The derived defaults sit under `<root>/home/Games/...`, which the redaction scan reads as an account named
+    // `Games`: the removal's protected roots are recorded, so they are rooted at the profile HOME itself.
+    heroicInstallPath: join(home, 'Games', 'GameLib'),
+    defaultWinePrefixDir: join(home, 'Games', 'GameLib', 'Prefixes'),
+    defaultWinePrefix: join(home, 'Games', 'GameLib', 'Prefixes', 'default'),
+    sharedWinePrefix: join(home, 'Games', 'GameLib', 'Prefixes', 'shared'),
     userData,
     steamSupportPath: join(userData, 'steam_store'),
     fixesPath: join(userData, 'fixes'),
