@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "95.2"
-current_phase_name: Bridge install runs in Rust
-status: verifying
-stopped_at: Completed 95.2-18-PLAN.md
+current_phase: "95.3"
+current_phase_name: Bridge update, verify and uninstall in Rust, final deletion and live gate
+status: planning
+stopped_at: Phase 95.2 complete (UAT 6/6, security verified)
 last_updated: "2026-12-09T08:01:08.919Z"
 last_activity: 2026-12-09
-last_activity_desc: Phase 95.2 execution started
+last_activity_desc: Phase 95.2 complete
 state_head: 5529d73cc7b8d3e99415ef855ea0b81a32b7143c
 progress:
   total_phases: 33
-  completed_phases: 24
+  completed_phases: 25
   total_plans: 549
   completed_plans: 542
   percent: 73
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 95.2 — Bridge install runs in Rust
+**Current focus:** Phase 95.3 — Bridge update, verify and uninstall in Rust, final deletion and live gate
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 95.2 (Bridge install runs in Rust) — EXECUTING
-Plan: 18 of 18
-Status: Phase complete — ready for verification
-Last activity: 2026-12-09 — Phase 95.2 execution started
+Phase: 95.3 (Bridge update, verify and uninstall in Rust, final deletion and live gate)
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-09 — Phase 95.2 complete (UAT 6/6, security threats_open 0)
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
 
 ## Native-Install Arc Phase Map (21–25)

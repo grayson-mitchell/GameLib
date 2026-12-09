@@ -656,12 +656,12 @@
     {
       "number": "95.2",
       "name": "Bridge install runs in Rust",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "95.3",
       "name": "Bridge update, verify and uninstall in Rust, final deletion and live gate",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "96",
@@ -699,5 +699,5 @@
     "label": "Advance to the next step (verify)",
     "reason": "Phase 51 of 58 · 73% · ready to verify"
   },
-  "updated_at": "2026-12-09T07:59:53.954Z"
+  "updated_at": "2026-12-09T09:00:00.000Z"
 }

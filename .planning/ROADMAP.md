@@ -208,7 +208,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 94: Humble Bundle and shortcuts** — 37/37 plans (32 in 18 waves + 5 gap closure 94-33..37 for CR-01, WR-04/05); completed 2026-12-08, re-verified passed 6/6, UAT item 6 passed live on signed v0.15.3 (SVC-04, SVC-05; D-01, D-02)
 - [x] **Phase 95: Steam bridge install** — complete 2026-12-09: 22 plans (15 in 8 waves, plus 7 UAT gap-closure plans); no live gate (D-05)
 - [ ] **Phase 95.1: Shared-redistributable runner and per-game bridge bottle removal in Rust**
-- [ ] **Phase 95.2: Bridge install runs in Rust**
+- [x] **Phase 95.2: Bridge install runs in Rust** — complete 2026-12-09: 18 plans (16 in 8 waves, plus 2 UAT gap-closure plans); UAT 6/6, security threats_open 0
 - [ ] **Phase 95.3: Bridge update, verify and uninstall in Rust, final deletion and live gate**
 - [ ] **Phase 96: Steam bridge launch and bottle lifecycle** — not planned
 - [ ] **Phase 97: Steam bridge DRM mode, overlay and known fixes** — not planned
