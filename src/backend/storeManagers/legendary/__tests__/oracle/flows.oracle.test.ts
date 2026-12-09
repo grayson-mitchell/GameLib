@@ -25,6 +25,9 @@
  * are listed in `RETIRED_AFTER_CUTOVER`; compare and write mode skip their recording, their goldens stay as the committed
  * reference, and the Rust replay (`golden_flows_install.rs`) holds the Rust ops to them. A test below asserts each retired
  * golden still exists and that the Rust replay names the slice and the two case prefixes. Every other case keeps comparing.
+ *
+ * The default save path cases (91.2-07) retire the same way in 91.2-09: `save_sync.ts`'s legendary arm became the `legendaryDefaultSavePath`
+ * shim, so the six `flows--defaultsavepath--*` goldens stay as the reference and `golden_flows_other.rs` holds the Rust op to them.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join, relative, sep } from 'path'
@@ -1505,10 +1508,22 @@ const DELTAS: Record<string, string> = {
  * goldens the Rust replay holds the Rust ops to. Their recording is skipped here; the goldens stay.
  */
 const RETIRED_FLOWS: readonly string[] = ['install', 'update']
-const isRetired = (c: FlowCase): boolean => RETIRED_FLOWS.includes(c.flow)
-const RETIRED_AFTER_CUTOVER: readonly string[] = CASES.filter(isRetired).map(
-  (c) => c.id
-)
+/**
+ * The default save path cases (91.2-07), retired by 91.2-09: `save_sync.ts`'s legendary arm is now the `legendaryDefaultSavePath`
+ * shim, one rustInvoke call, so driving it records nothing of the TS logic the six goldens hold. Their recording is skipped; the six
+ * goldens, the manifest entries and the seeds stay, and `golden_flows_other.rs` replays them against the Rust op.
+ */
+const RETIRED_SAVE_PATH_FLOW = 'defaultSavePath'
+const isRetiredInstallOrUpdate = (c: FlowCase): boolean =>
+  RETIRED_FLOWS.includes(c.flow)
+const isRetired = (c: FlowCase): boolean =>
+  isRetiredInstallOrUpdate(c) || c.flow === RETIRED_SAVE_PATH_FLOW
+const RETIRED_AFTER_CUTOVER: readonly string[] = CASES.filter(
+  isRetiredInstallOrUpdate
+).map((c) => c.id)
+const RETIRED_SAVE_PATH_CASES: readonly string[] = CASES.filter(
+  (c) => c.flow === RETIRED_SAVE_PATH_FLOW
+).map((c) => c.id)
 
 const RUST_REPLAY = join(
   __dirname,
@@ -1518,6 +1533,21 @@ const RUST_REPLAY = join(
   'gamelib-legendary',
   'tests',
   'golden_flows_install.rs'
+)
+
+const RUST_REPLAY_OTHER = join(
+  __dirname,
+  ...Array<string>(6).fill('..'),
+  'src-tauri',
+  'crates',
+  'gamelib-legendary',
+  'tests',
+  'golden_flows_other.rs'
+)
+const SAVE_SYNC_TS = join(
+  __dirname,
+  ...Array<string>(4).fill('..'),
+  'save_sync.ts'
 )
 
 const runCase = async (c: FlowCase): Promise<void> => {
@@ -1650,6 +1680,35 @@ describe('legendary command-flow oracle', () => {
     expect(replay).toContain('"flows--update--"')
     const replayed = /const REPLAYED_FLOOR: usize = (\d+);/.exec(replay)
     expect(Number(replayed?.[1])).toBe(RETIRED_AFTER_CUTOVER.length)
+  })
+
+  it('the default save path cases are retired from compare mode: each golden stays and the Rust replay names them (91.2-09)', () => {
+    // Anti-vacuity: the six cases exist, and none of them runs in this suite.
+    expect(RETIRED_SAVE_PATH_CASES).toHaveLength(6)
+    expect(
+      RETIRED_SAVE_PATH_CASES.every((id) =>
+        id.startsWith('flows--defaultsavepath--')
+      )
+    ).toBe(true)
+    expect(
+      CASES.filter((c) => !isRetired(c)).some((c) =>
+        c.id.startsWith('flows--defaultsavepath--')
+      )
+    ).toBe(false)
+    for (const id of RETIRED_SAVE_PATH_CASES) {
+      expect({
+        id,
+        golden: existsSync(join(GOLDEN_DIR, `${id}.json`))
+      }).toEqual({ id, golden: true })
+    }
+    // The Rust replay holds the Rust op to them: it names the slice and the case prefix, and its replay floor covers them.
+    const replay = readFileSync(RUST_REPLAY_OTHER, 'utf8')
+    expect(replay).toContain('const SLICE: &str = "flows";')
+    expect(replay).toContain('flows--defaultsavepath--')
+    // `save_sync.ts`'s legendary arm is the shim, so the TS no longer runs the flow these goldens recorded.
+    expect(readFileSync(SAVE_SYNC_TS, 'utf8')).toContain(
+      'legendaryDefaultSavePath'
+    )
   })
 
   it('has the vacuous-pass guards', () => {

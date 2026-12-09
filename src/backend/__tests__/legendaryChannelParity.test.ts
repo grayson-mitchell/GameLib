@@ -131,14 +131,18 @@ function rustInvokeCapMs(source: string): number {
   return Number(defined(m[1], 'cap').replace(/_/g, ''))
 }
 
-/** The body of the `"legendary_library_init" => { ... }` arm of the crate's router, comments cut. */
-function libraryInitArm(source: string): string {
-  const stripped = stripLineComments(source)
-  const m = /"legendary_library_init"\s*=>\s*\{([\s\S]*?)\n {8}\}/.exec(
-    stripped
-  )
-  if (!m) throw new Error('legendary_library_init arm not found')
-  return defined(m[1], 'arm body')
+/**
+ * How many times the crate's source (comments cut) makes the bounded `library_init` call `init_and_sweep_bounded(ctx,
+ * library::LIBRARY_INIT_TIMEOUT)`. The count is read over the whole source, so it does not depend on the router's indentation, a
+ * nested `match` or the arm moving into a helper (IN-05 of the 91.1 review); whitespace and a trailing comma inside the call
+ * are free, because rustfmt wraps a long call.
+ */
+function libraryInitBoundedCalls(source: string): number {
+  return (
+    stripLineComments(source).match(
+      /init_and_sweep_bounded\(\s*ctx,\s*library::LIBRARY_INIT_TIMEOUT\s*,?\s*\)/g
+    ) ?? []
+  ).length
 }
 
 /**
@@ -167,11 +171,13 @@ function libraryInitArm(source: string): string {
  *   - game_info (91.1-23): reads one metadata file.
  *   - refresh_installed (91.1-23): reads two files.
  *   - refresh (91.1-26, G-91.1-4): legendary's account list, then every title's metadata for the whole account; a fresh sign-in is the slow case.
+ *   - default_save_path (91.2-09, research gap 1): runs `legendary sync-saves --accept-path`, a network call the TS ran without a timeout; Rust bounds its silence (D-51's idle bound).
  *   - library_init (91.1-23, 91.1-26): stays bounded because Rust bounds its init and sweep at `LIBRARY_INIT_TIMEOUT` (45 s), inside the cap.
  */
 const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_LEGENDARY_CHANGE_INSTALL_PATH: 'unbounded',
   RUST_LEGENDARY_SYNC_SAVES: 'unbounded',
+  RUST_LEGENDARY_DEFAULT_SAVE_PATH: 'unbounded',
   RUST_LEGENDARY_IMPORT: 'unbounded',
   RUST_LEGENDARY_MOVE_INSTALL: 'unbounded',
   RUST_LEGENDARY_UNINSTALL: 'unbounded',
@@ -292,9 +298,7 @@ describe('legendary channel parity (91-19, D-12)', () => {
     const capMs = rustInvokeCapMs(sidecarRpcTs)
     expect(secs * 1000).toBeLessThan(capMs)
     expect(TIMEOUT_CLASS.RUST_LEGENDARY_LIBRARY_INIT).toBe('bounded')
-    expect(libraryInitArm(libRs)).toMatch(
-      /init_and_sweep_bounded\(\s*ctx,\s*library::LIBRARY_INIT_TIMEOUT/
-    )
+    expect(libraryInitBoundedCalls(libRs)).toBe(1)
   })
 
   it('the library_init bound extractors throw on a source with nothing to find', () => {
@@ -304,9 +308,26 @@ describe('legendary channel parity (91-19, D-12)', () => {
     expect(() => rustInvokeCapMs('')).toThrow(
       /RUST_INVOKE_TIMEOUT_MS not found/
     )
-    expect(() => libraryInitArm('')).toThrow(
-      /legendary_library_init arm not found/
-    )
+    // The bounded call is counted, so a source without it fails the "exactly once" check instead of throwing.
+    expect(libraryInitBoundedCalls('')).toBe(0)
+  })
+
+  it('the bounded library_init call is found at any indentation and wrapping, and a second call or a commented one is counted for what it is (IN-05)', () => {
+    const call = 'init_and_sweep_bounded(ctx, library::LIBRARY_INIT_TIMEOUT)'
+    expect(libraryInitBoundedCalls(`        ${call}\n`)).toBe(1)
+    expect(libraryInitBoundedCalls(`${call}`)).toBe(1)
+    expect(
+      libraryInitBoundedCalls(
+        '                init_and_sweep_bounded(\n                    ctx,\n                    library::LIBRARY_INIT_TIMEOUT,\n                )'
+      )
+    ).toBe(1)
+    expect(libraryInitBoundedCalls(`${call}\n${call}`)).toBe(2)
+    expect(libraryInitBoundedCalls(`// ${call}`)).toBe(0)
+    expect(
+      libraryInitBoundedCalls(
+        'init_and_sweep_bounded(ctx, library::OTHER_TIMEOUT)'
+      )
+    ).toBe(0)
   })
 
   it('the arm extractor reads a block-bodied arm (rustfmt wraps a long one) and the timeout comparison goes red for a new constant', () => {

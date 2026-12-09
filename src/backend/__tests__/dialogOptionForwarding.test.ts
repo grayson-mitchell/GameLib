@@ -340,7 +340,10 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_LEGENDARY_LAUNCH_OPTIONS',
     'RUST_LEGENDARY_REFRESH',
     'RUST_LEGENDARY_LIST_UPDATEABLE',
-    'RUST_LEGENDARY_EXTRA_INFO'
+    'RUST_LEGENDARY_EXTRA_INFO',
+    // Phase 91.2 plan 09 (research gap 1): legendary_default_save_path runs `legendary sync-saves --accept-path`, a network call the TS
+    // ran without a timeout; Rust bounds its silence (D-51's idle bound) and the app shutdown ends it. Not a dialog channel.
+    'RUST_LEGENDARY_DEFAULT_SAVE_PATH'
   ]
 
   test('contains exactly the dialog, depot, Rust CM, safety remove, wine runtime download and wine manager channels', () => {

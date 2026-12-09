@@ -53,6 +53,7 @@ const CHANNEL_PREFIXES = ['RUST_LEGENDARY_'] as const
 const FLOWS_FILE = `${LEGENDARYRUST_DIR}/flows.ts`
 const PROGRESS_FILE = `${LEGENDARYRUST_DIR}/progressFrames.ts`
 const AUTH_FILE = `${LEGENDARYRUST_DIR}/auth.ts`
+const SAVE_FILE = `${LEGENDARYRUST_DIR}/saveShims.ts`
 const MIRROR_FILE =
   'src/backend/storeManagers/legendary/mirror/LegendaryLibraryMirror.ts'
 /** The files that import `auth.ts` (the check is per file, so every row of it lists all three): each calls its own shim. */
@@ -152,6 +153,16 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_LEGENDARY_IS_LOGGED_IN',
     callers: AUTH_CALLERS,
     deletedBy: 99
+  },
+  // 91.2-09, research gap 1: the save-sync dialog's Epic default save path (the Rust `game::save_path::default_save_path`), the one call
+  // `save_sync.ts`'s legendary arm makes. Phase 98 deletes it with the TS save sync.
+  {
+    name: 'legendaryDefaultSavePath',
+    file: SAVE_FILE,
+    shape: 'shim',
+    channel: 'RUST_LEGENDARY_DEFAULT_SAVE_PATH',
+    callers: ['src/backend/save_sync.ts'],
+    deletedBy: 98
   },
   // 91.1-17, D-23: the sidecar mirror's boot pull of Rust's Epic library (the Rust `mirror::snapshot`), raced against a 5 s bound
   // and never awaited at boot. Not a shim shape (the call sits in a `.then` of the race, not a returned typed call), so the row is
@@ -322,7 +333,7 @@ describe('legendaryShimSchedule', () => {
     })
   })
 
-  it('the install and update shims and the progress listener are scheduled for 93, the sign-in shims for 99', () => {
+  it('the install and update shims and the progress listener are scheduled for 93, the sign-in shims for 99, the default save path shim for 98', () => {
     expect(
       SCHEDULE.filter((r) => r.shape === 'shim').map((r) => [
         r.name,
@@ -334,7 +345,8 @@ describe('legendaryShimSchedule', () => {
       ['legendaryLogout', 99],
       ['legendaryLogin', 99],
       ['legendaryProbe', 99],
-      ['legendaryIsLoggedIn', 99]
+      ['legendaryIsLoggedIn', 99],
+      ['legendaryDefaultSavePath', 98]
     ])
     expect(scheduledKeys(SCHEDULE)).toContain(
       key(PROGRESS_FILE, 'registerLegendaryProgressListener')

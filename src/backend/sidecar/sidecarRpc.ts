@@ -74,6 +74,7 @@ import {
   RUST_LAUNCH_RUN,
   RUST_LAUNCH_FLIGHT_WAIT,
   RUST_LEGENDARY_CHANGE_INSTALL_PATH,
+  RUST_LEGENDARY_DEFAULT_SAVE_PATH,
   RUST_LEGENDARY_EXTRA_INFO,
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_IMPORT,
@@ -353,6 +354,8 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * under the app name's abort id, which the TS abort registry forwards to `launch_runner_abort`). The long reads (`get_install_info`, `launch_options`, `refresh`, `list_updateable`, `extra_info`) are in the thirty-sixth note; the single-file reads, `force_uninstall`, `apply_mac_arch` and `library_init` stay bounded.
  *
  * Thirty-sixth (Phase 91.1, 91.1-26, WR-04 of the 91.1 review, UAT gap G-91.1-4): five long read-style legendary ops. `legendary_get_install_info` and `legendary_launch_options` run `legendary info` up to four times (a manifest-less answer is asked for again three times), each a network call. `legendary_refresh` runs legendary's account list and then loads every title's metadata for the whole account; a fresh sign-in is the slow case. `legendary_list_updateable` runs a network update check. `legendary_extra_info` makes up to three sequential HTTP fetches: the product slug, the store-content API and the GraphQL sandbox. The TS they replace had no timeout, and a 60 s cut-off would reject the caller while Rust carried on, the failure-that-then-completes the thirty-fourth note describes. Each holds the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar. The entry holds no timer, so the exit contract is unaffected. `legendary_library_init` stays bounded, because Rust bounds its init and sweep at `LIBRARY_INIT_TIMEOUT` (45 s), inside the generic cap.
+ *
+ * Thirty-seventh (Phase 91.2, 91.2-09): `legendary_default_save_path` is the save-sync dialog's default path for an Epic title. It runs `legendary sync-saves <app> --skip-upload --skip-download --accept-path`, a network call the TS `getDefaultLegendarySavePath` ran without a timeout, and a 60 s cut-off would answer the dialog an error while Rust carried on and wrote the path. Rust bounds the run's silence (the D-51 idle bound, `ReadBounds::DEFAULT.idle`), the run is observed under the abort id `<app>-savePath`, and the crate's `guarded` registrant and the shutdown token end it at exit, so no entry can outlive the sidecar. The entry holds no timer, so the exit contract is unaffected.
  */
 const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_DIALOG_OPEN,
@@ -423,7 +426,8 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_LEGENDARY_LAUNCH_OPTIONS,
   RUST_LEGENDARY_REFRESH,
   RUST_LEGENDARY_LIST_UPDATEABLE,
-  RUST_LEGENDARY_EXTRA_INFO
+  RUST_LEGENDARY_EXTRA_INFO,
+  RUST_LEGENDARY_DEFAULT_SAVE_PATH
 ]
 
 /**
