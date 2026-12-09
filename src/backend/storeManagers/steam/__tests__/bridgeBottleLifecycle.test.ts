@@ -58,6 +58,7 @@ import {
   provisionBridgeBottle,
   discardNewBridgeBottle,
   removePerGameBridgeBottle,
+  bridgeRemovalFacts,
   stopPerGameBridgeBottle,
   endPerGameBridgeBottleSession,
   installBridgeSharedRedists,
@@ -603,6 +604,30 @@ describe('bottle.ts', () => {
           status: 'refused',
           reason: 'known-installs-unreadable'
         })
+      })
+
+      test('bridgeRemovalFacts, the one builder the removal and the install driver share, keeps null for facts that could not be read (T-95.2-23)', () => {
+        const unreadable = {
+          ...spawnDeps,
+          libraryManagers: Object.fromEntries(
+            Object.entries(emptyLibraries).map(([runner, manager]) => [
+              runner,
+              {
+                ...manager,
+                getListOfGames: () => {
+                  throw new Error('manager down')
+                }
+              }
+            ])
+          )
+        } as unknown as typeof spawnDeps
+
+        expect(
+          bridgeRemovalFacts(unreadable, '206040').knownInstalls
+        ).toBeNull()
+        expect(bridgeRemovalFacts(spawnDeps, '206040').knownInstalls).toEqual(
+          []
+        )
       })
 
       test.each([

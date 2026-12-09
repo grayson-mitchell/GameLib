@@ -46,7 +46,7 @@ import {
   removeCreatedBottleDir
 } from 'backend/enginewine/bottles'
 import { engineSelectionView } from 'backend/enginewine/selectionView'
-import type { RemovalReason } from 'common/types/safety'
+import type { RemovalReason, SafetyRequest } from 'common/types/safety'
 import { steamSafetyRequest, type SteamSafetyDeps } from './safeSteamRemove'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { crossoverBinDir } from './engine/crossoverBinDir'
@@ -148,6 +148,48 @@ function guardPerGameBridgeBottleName(
 }
 
 /**
+ * The facts the Rust bridge-bottle removal guard decides on, as TS holds them (OD-C): the cross-store known installs,
+ * this game's own key, the protected roots, and the two protected bottle names. The request carries no bottle name and
+ * no path; Rust computes the name from the appId.
+ */
+export interface BridgeRemovalFacts {
+  /** `null` when a manager could not be read, which Rust's guard refuses (Pitfall 4); never `[]` for "unknown". */
+  knownInstalls: SafetyRequest['knownInstalls']
+  selfKey: SafetyRequest['selfKey']
+  protectedRoots: string[]
+  /** The stored Phase 17 bottle name and the shared GOG/Epic bottle, trimmed, empty ones dropped. */
+  protectedNames: string[]
+}
+
+/**
+ * The one builder of the removal guard facts. `removePerGameBridgeBottle` sends them to `engine_bottle_remove_bridge`,
+ * and the install driver (95.2-15) passes the same facts to `steambridge_install` as `removal` (OD-C), so the two can
+ * never diverge. An absent `knownInstalls` stays `null`, never `[]` (Pitfall 4): the guard answers `unknown`, which
+ * refuses. Reads settings and the managers synchronously; it may throw, so callers wrap it.
+ */
+export function bridgeRemovalFacts(
+  deps: BottleRemovalDeps,
+  appId: string
+): BridgeRemovalFacts {
+  const facts = steamSafetyRequest({ deps, appId }, [])
+  const protectedNames: string[] = []
+  for (const candidate of [
+    deps.steamBottle.configStore().get_nodefault('bottleName'),
+    deps.config.getSettings().wineCrossoverBottle
+  ]) {
+    if (typeof candidate === 'string' && candidate.trim()) {
+      protectedNames.push(candidate.trim())
+    }
+  }
+  return {
+    knownInstalls: facts.knownInstalls ?? null,
+    selfKey: facts.selfKey,
+    protectedRoots: facts.protectedRoots,
+    protectedNames
+  }
+}
+
+/**
  * Deletes a game's own per-game bridge bottle (`GameLibSteamBridge-<appId>`) on uninstall (quick/261016-u1w D-D,
  * Phase 95.1 STM-03). The removal itself runs in Rust (`engine_bottle_remove_bridge`, the second caller of the one
  * shared removal core): the name rule, the protected set, the Bottles-root containment, the guard before any
@@ -167,22 +209,9 @@ export async function removePerGameBridgeBottle(
   | { status: 'error'; error: string }
 > {
   try {
-    const facts = steamSafetyRequest({ deps, appId }, [])
-    const protectedNames: string[] = []
-    for (const candidate of [
-      deps.steamBottle.configStore().get_nodefault('bottleName'),
-      deps.config.getSettings().wineCrossoverBottle
-    ]) {
-      if (typeof candidate === 'string' && candidate.trim()) {
-        protectedNames.push(candidate.trim())
-      }
-    }
     const reply = await removeBridgeBottle(deps, {
       appId,
-      knownInstalls: facts.knownInstalls ?? null,
-      selfKey: facts.selfKey,
-      protectedRoots: facts.protectedRoots,
-      protectedNames
+      ...bridgeRemovalFacts(deps, appId)
     })
     const mapped = mapRemoveBridgeReply(appId, reply)
     if (mapped.status === 'removed') {
