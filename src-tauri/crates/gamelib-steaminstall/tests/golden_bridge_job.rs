@@ -28,7 +28,8 @@
 mod common;
 
 use common::*;
-use std::path::PathBuf;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use gamelib_steaminstall::bridge_ops::{
@@ -38,6 +39,11 @@ use gamelib_steaminstall::bridge_ops::{
 use gamelib_steaminstall::errors::COPIES;
 use gamelib_steaminstall::plan::CancelToken;
 use serde_json::{json, Value};
+
+/// The cases this replay answers differently from the recording (95.3-02), each named in
+/// `bridge_job/deltas.json` with its reason. The expectation is derived in code ([`expected_result`]),
+/// never typed per case, and no case file is edited.
+const DELTAS: [&str; 2] = ["bridge_job--verify-clean", "bridge_job--verify-damaged"];
 
 /// The cases whose path refusal now happens before any call (T-90.1-50).
 const REFUSED_BEFORE_ANY_CALL: [&str; 1] = ["bridge_job--select-files-path-outside-refused"];
@@ -140,6 +146,30 @@ fn expected_step(case_id: &str, step: &Step) -> Step {
     Step { value }
 }
 
+/// The scripted job's own reported fetch: did the recorded `depot_job_run` reply fetch any chunk or
+/// byte? This is what the Rust reads to answer `repaired`, never the planned size.
+fn job_fetched_anything(step: &Step) -> bool {
+    step.rust()
+        .iter()
+        .find(|e| e["channel"] == "depot_job_run")
+        .map(|e| {
+            let stats = &e["reply"]["stats"];
+            stats["chunksFetched"].as_u64().unwrap_or(0) > 0
+                || stats["bytesFetched"].as_u64().unwrap_or(0) > 0
+        })
+        .unwrap_or(false)
+}
+
+/// The result as the Rust is held to it: the recording, except that a documented delta case's done
+/// verify also answers `repaired`, derived from what its scripted job fetched (95.3-02).
+fn expected_result(case_id: &str, apply_deltas: bool, step: &Step) -> Value {
+    let mut result = step.result().clone();
+    if apply_deltas && DELTAS.contains(&case_id) && result["status"] == "done" {
+        result["repaired"] = json!(job_fetched_anything(step));
+    }
+    result
+}
+
 /// The oracle's `depotOptions` with the case's `opts`.
 fn bridge_opts(home: &FakeHome, opts: &Value) -> BridgeDepotOpts {
     let steam_root: PathBuf = ["Library", "Application Support", "Steam"]
@@ -235,6 +265,12 @@ fn run_op(case: &Case, home: &FakeHome, scripted: &std::sync::Arc<Scripted>, ste
 }
 
 fn replay(case: &Case) -> Vec<String> {
+    replay_as(case, true)
+}
+
+/// [`replay`], with the documented deltas applied or not: not applied, a delta case must differ from
+/// its recording (a delta that does not differ is stale).
+fn replay_as(case: &Case, apply_deltas: bool) -> Vec<String> {
     let case = Case {
         id: case.id.clone(),
         value: host_separators(&case.value),
@@ -246,7 +282,7 @@ fn replay(case: &Case) -> Vec<String> {
         let step = expected_step(&case.id, step);
         scripted.begin(&step);
         let mut got = home.normalise(&run_op(&case, &home, &scripted, &step));
-        let recorded = step.result();
+        let recorded = &expected_result(&case.id, apply_deltas, &step);
         if let (Some(want), Some(rust)) = (recorded["error"].as_str(), got["error"].as_str()) {
             if same_error(want, rust) {
                 got["error"] = json!(want);
@@ -298,4 +334,75 @@ fn a_select_path_outside_the_depot_root_makes_no_call() {
     );
     let problems = replay(case);
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// `bridge_job/deltas.json` names exactly the cases [`DELTAS`] replays differently, each with a reason
+/// that names 95.3-02.
+#[test]
+fn the_documented_bridge_job_deltas_are_exactly_the_two_verify_cases() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(GOLDEN_ROOT)
+        .join("bridge_job")
+        .join("deltas.json");
+    let text = fs::read_to_string(&path).expect("bridge_job/deltas.json exists");
+    let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    let mut named: Vec<&str> = deltas.keys().map(String::as_str).collect();
+    named.sort_unstable();
+    assert_eq!(named, DELTAS.to_vec());
+    for (case, reason) in deltas {
+        assert!(
+            reason
+                .as_str()
+                .is_some_and(|r| r.len() > 80 && r.contains("95.3-02")),
+            "{case}: a delta carries its reason"
+        );
+    }
+}
+
+/// A deltas entry that names a case that does not differ fails: replayed as recorded, each delta case
+/// must produce a result difference (the Rust now answers `repaired`).
+#[test]
+fn every_documented_delta_case_differs_from_its_recording() {
+    let (cases, _) = load_family("bridge_job").expect("golden/bridge_job loads");
+    for id in DELTAS {
+        let case = cases
+            .iter()
+            .find(|c| c.id == id)
+            .unwrap_or_else(|| panic!("{id} is recorded"));
+        let problems = replay_as(case, false);
+        assert!(
+            problems.iter().any(|p| p.contains("result differs")),
+            "{id}: its delta names a difference the Rust no longer shows"
+        );
+    }
+}
+
+/// A verify case that differs without an entry fails: every done verify case is in [`DELTAS`], and the
+/// two delta cases split clean from repaired by what their job fetched.
+#[test]
+fn a_done_verify_differs_only_where_a_delta_documents_it() {
+    let (cases, _) = load_family("bridge_job").expect("golden/bridge_job loads");
+    let mut repaired = Vec::new();
+    for case in &cases {
+        for step in case.steps() {
+            if step.op() != "verifyInstalledDepotsRust" || step.result()["status"] != "done" {
+                continue;
+            }
+            assert!(
+                DELTAS.contains(&case.id.as_str()),
+                "{}: a done verify answers `repaired`, so it needs a deltas.json entry",
+                case.id
+            );
+            repaired.push((case.id.clone(), job_fetched_anything(&step)));
+        }
+    }
+    repaired.sort();
+    assert_eq!(
+        repaired,
+        vec![
+            ("bridge_job--verify-clean".to_string(), false),
+            ("bridge_job--verify-damaged".to_string(), true),
+        ]
+    );
 }

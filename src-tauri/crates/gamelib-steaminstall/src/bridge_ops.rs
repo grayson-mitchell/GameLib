@@ -125,6 +125,7 @@ fn outcome_of(status: DepotStatus) -> DepotOutcome {
         error_action: None,
         skipped_depots: None,
         delta: None,
+        repaired: None,
         classified: None,
         marked_incomplete: false,
     }
@@ -406,7 +407,16 @@ fn verify_inner(
             ..outcome_of(DepotStatus::Cancelled)
         });
     }
-    Ok(rust_outcome_to_depot_outcome(&o, skipped, &ctx.catalog))
+    Ok(verify_outcome(&o, skipped, &ctx.catalog))
+}
+
+/// The verify job's outcome as the UI sees it (stub: RED).
+fn verify_outcome(
+    o: &Outcome,
+    skipped: Option<Vec<String>>,
+    catalog: &gamelib_i18n::Catalog,
+) -> DepotOutcome {
+    rust_outcome_to_depot_outcome(o, skipped, catalog)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -681,4 +691,71 @@ fn resume_verify_on_lease(
         out["acf"] = json!({ "stateFlags": acf.state_flags });
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gamelib_i18n::Catalog;
+
+    /// A job outcome with the given status and fetch counts.
+    fn outcome(status: &str, chunks: u64, bytes: u64) -> Outcome {
+        serde_json::from_value(json!({
+            "jobId": "j", "status": status, "failures": [],
+            "allFilesVerified": true, "allModesApplied": true,
+            "attemptedDepots": [], "skippedDepots": [],
+            "acf": null, "missing": null, "files": null,
+            "stats": {
+                "bytesFetched": bytes, "chunksFetched": chunks,
+                "containers": { "vz": 0, "vsza": 0, "pk": 0 },
+                "machoExecApplied": 0, "pathCollisions": 0, "elapsedMs": 1
+            }
+        }))
+        .expect("a job outcome")
+    }
+
+    fn repaired_member(out: &DepotOutcome) -> Option<Value> {
+        serde_json::to_value(out)
+            .expect("serialises")
+            .get("repaired")
+            .cloned()
+    }
+
+    #[test]
+    fn a_verify_that_fetched_chunks_answers_repaired() {
+        let out = verify_outcome(&outcome("completed", 2, 2048), None, &Catalog::default());
+        assert_eq!(out.status, DepotStatus::Done);
+        assert_eq!(repaired_member(&out), Some(json!(true)));
+    }
+
+    #[test]
+    fn a_verify_that_fetched_only_bytes_answers_repaired() {
+        let out = verify_outcome(&outcome("completed", 0, 17), None, &Catalog::default());
+        assert_eq!(repaired_member(&out), Some(json!(true)));
+    }
+
+    #[test]
+    fn a_verify_that_fetched_nothing_answers_clean() {
+        let out = verify_outcome(&outcome("completed", 0, 0), None, &Catalog::default());
+        assert_eq!(out.status, DepotStatus::Done);
+        assert_eq!(repaired_member(&out), Some(json!(false)));
+    }
+
+    #[test]
+    fn an_errored_or_cancelled_verify_carries_no_repaired_member() {
+        for status in ["error", "cancelled"] {
+            let out = verify_outcome(&outcome(status, 3, 4096), None, &Catalog::default());
+            assert_ne!(out.status, DepotStatus::Done, "{status}");
+            assert_eq!(repaired_member(&out), None, "{status}");
+        }
+    }
+
+    #[test]
+    fn the_other_ops_outcomes_carry_no_repaired_member() {
+        assert_eq!(repaired_member(&outcome_of(DepotStatus::Done)), None);
+        assert_eq!(repaired_member(&error_outcome("x")), None);
+        let mapped =
+            rust_outcome_to_depot_outcome(&outcome("completed", 5, 5), None, &Catalog::default());
+        assert_eq!(repaired_member(&mapped), None);
+    }
 }

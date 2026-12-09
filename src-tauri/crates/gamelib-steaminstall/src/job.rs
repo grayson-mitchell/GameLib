@@ -514,6 +514,7 @@ pub fn map_outcome(
             error_action: None,
             skipped_depots: skipped,
             delta: o.delta.clone(),
+            repaired: None,
             classified: None,
             marked_incomplete,
         });
@@ -540,6 +541,7 @@ fn cancelled(skipped: Option<Vec<String>>) -> DepotOutcome {
         error_action: None,
         skipped_depots: skipped,
         delta: None,
+        repaired: None,
         classified: None,
         marked_incomplete: false,
     }
@@ -756,6 +758,7 @@ pub fn download_steam_depots(
             error_action: Some(classified.action),
             skipped_depots: skipped,
             delta: None,
+            repaired: None,
             classified: Some(classified),
             marked_incomplete: false,
         }
