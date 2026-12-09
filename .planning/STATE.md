@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.2"
 current_phase_name: Bridge install runs in Rust
 status: executing
-stopped_at: Completed 95.2-05-PLAN.md
-last_updated: "2026-12-09T03:28:09.958Z"
+stopped_at: Completed 95.2-06-PLAN.md
+last_updated: "2026-12-09T03:47:06.062Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.2 execution started
-state_head: 55206178be781a5742fc52d817cb388179fcc7b6
+state_head: 819d9332da72478cc17a35924db9272bda02fb77
 progress:
   total_phases: 33
   completed_phases: 24
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 95.2 (Bridge install runs in Rust) — EXECUTING
-Plan: 6 of 16
+Plan: 7 of 16
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 95.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
@@ -782,6 +782,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.2 P03 | 25 min | 2 tasks | 6 files |
 | Phase 95.2 P04 | 20 min | 2 tasks | 24 files |
 | Phase 95.2 P05 | 40min | 2 tasks | 7 files |
+| Phase 95.2 P06 | 45 min | 2 tasks | 15 files |
 
 ## Accumulated Context
 
@@ -1877,6 +1878,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.2]: 95.2-03: a relative exe answers None in resolve_bridge_game_install_root; recorded as the one documented delta (TS resolved it against the sidecar's working directory), fixed not copied
 - [Phase 95.2]: 95.2-04: the rig roots heroicInstallPath and the wine prefix paths at the profile HOME so a recorded removal's protected roots pass the redaction scan; the Pitfall 10 prefetch quirk is recorded as the TS does it (95.2-08 records the Rust fix as a delta)
 - [Phase 95.2]: 95.2-05: the owner host and the bridge install's known-fix reporter share one report_known_fix gate on shareDetectedFixes; OwnerInstallLibrary applies the channel arms' bounds and Coalesced persist class
+- [Phase 95.2]: 95.2-06: the install op answers an already-landed cancel with one done frame and abort without calling the depot; owe is pub; a depot reply that is not a done, error or abort install result reads the fail-closed generic error
+- [Phase 95.2]: 95.2-06: removal facts are opaque to the generated decode and strict in the crate (self key and roots 4096, names 256, at most 64 entries per list)
 
 ### Pending Todos
 
@@ -2329,8 +2332,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T03:27:56.276Z
-Stopped at: Completed 95.2-05-PLAN.md
+Last session: 2026-12-09T03:46:52.337Z
+Stopped at: Completed 95.2-06-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
