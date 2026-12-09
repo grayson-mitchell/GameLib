@@ -948,7 +948,7 @@ pub(crate) fn get_steam_opt_in_dlc(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> Na
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use gamelib_core::shutdown::Shutdown;
     use gamelib_steaminstall::ports::{Acquired, InstallCm, LibOwner, PollOps, SafetyOps, Sleeper};
@@ -959,7 +959,8 @@ mod tests {
     /// starts with neither.
     static SLOT: Mutex<()> = Mutex::new(());
 
-    fn turn() -> std::sync::MutexGuard<'static, ()> {
+    /// `pub(crate)` for the bridge shell's boot test (95.3-05), which reads the install context and so takes this turn.
+    pub(crate) fn turn() -> std::sync::MutexGuard<'static, ()> {
         let turn = SLOT.lock().unwrap_or_else(|e| e.into_inner());
         gamelib_steaminstall::ctx::reset_for_test();
         set_op_env(None);
@@ -1341,7 +1342,7 @@ mod tests {
 
     /// The not-signed-in text of the `de` catalog the WR-01 tests install (free of `&<>"'` so escaping cannot
     /// change it).
-    const DE_NOT_SIGNED_IN: &str = "WR01 de: nicht angemeldet";
+    pub(crate) const DE_NOT_SIGNED_IN: &str = "WR01 de: nicht angemeldet";
 
     /// A fake home holding `locales/de/gamelib.json` with the sentinel, and an op env whose catalog is that `de`
     /// catalog (the profile-language catalog the shell reads per call), over `fixed_env`'s settings.
@@ -1364,6 +1365,21 @@ mod tests {
             catalog: Box::new(move || Arc::new(Catalog::load(&locales, "de"))),
         });
         (home, env)
+    }
+
+    /// 95.3-05: the install-crate context over the fakes (its CM refuses every lease as not signed in) and the
+    /// `de` op env, installed for the bridge shell's maintenance sentinel test. Holds this module's turn and the
+    /// fake home for as long as the test keeps them.
+    pub(crate) fn install_de_fixture() -> (
+        std::sync::MutexGuard<'static, ()>,
+        gamelib_testutil::FakeHome,
+    ) {
+        let turn = turn();
+        let (home, env) = de_env();
+        let cm = Arc::new(FakeCm::answering(json!({ "ready": true })));
+        gamelib_steaminstall::ctx::install_for_test(Arc::new(fake_ctx(cm, Shutdown::new())));
+        set_op_env(Some(env));
+        (turn, home)
     }
 
     /// WR-01 (G-95.2-3): the bridge's in-process depot port classifies a refusal over the profile-language

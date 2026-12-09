@@ -24,6 +24,8 @@ pub mod drm_stamp;
 pub mod install;
 /// Resolves a bridge title's Windows launch executable (95-01: the stored-target arm).
 pub mod launch_exe;
+/// The update, verify and uninstall ops' own context slot and ports (95.3-05).
+pub mod maintenance;
 /// The op dispatcher: one entry per `steambridge_*` rustInvoke channel.
 pub mod ops;
 /// The original-file rules: the shim marker test, the `.gamelib-orig` backup, fingerprints, probe and

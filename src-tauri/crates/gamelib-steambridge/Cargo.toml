@@ -23,6 +23,13 @@ gamelib-steaminstall = { path = "../gamelib-steaminstall" }
 gamelib-steamlib = { path = "../gamelib-steamlib" }
 gamelib-store = { path = "../gamelib-store" }
 gamelib-core = { path = "../gamelib-core" }
+# The maintenance ops' `Copies` port (95.3-05) renders catalogue copy through gamelib-i18n's `Catalog`, in the
+# per-call profile language. Cycle-free: gamelib-i18n depends on no steam crate.
+gamelib-i18n = { path = "../gamelib-i18n" }
+# `OwnerMaintenanceLibrary::uninstall_observe` (95.3-05) takes the poll roots the owner reads, so it decodes them
+# into gamelib-steampoll's `PollRoots`, as the `steamlib_uninstall_observe` arm does. Cycle-free: gamelib-steaminstall
+# and gamelib-steamlib already depend on it, and it depends on neither.
+gamelib-steampoll = { path = "../gamelib-steampoll" }
 # The in-process PE scans (95-07, D-17): the bridge's production `PeScans` calls `gamelib_scan::dispatch`
 # directly, no rustInvoke hop.
 gamelib-scan = { path = "../gamelib-scan" }

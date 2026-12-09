@@ -18,10 +18,12 @@ use super::*;
 use gamelib_core::shutdown::global;
 use gamelib_steambridge::install::ports::{FixReporter, InstallPollOps, Notifier};
 use gamelib_steambridge::install::InstallCtx;
+use gamelib_steambridge::maintenance::MaintenanceCtx;
 use gamelib_steambridge::ports::{BridgeCtx, BridgeEngine, BridgePaths};
 use gamelib_steambridge::prod::{
-    InProcessRedistDownload, InProcessScans, InProcessSteps, KnownFixRedistOptIn, OwnerBridgeStore,
-    OwnerInstallLibrary, ProcWineRunner, SteaminstallDepot,
+    CatalogCopies, InProcessRedistDownload, InProcessScans, InProcessSteps, KnownFixRedistOptIn,
+    OwnerBridgeStore, OwnerInstallLibrary, OwnerMaintenanceLibrary, ProcWineRunner,
+    SteaminstallDepot, SteaminstallMaintenance,
 };
 use gamelib_steambridge::redist::RedistCtx;
 use gamelib_steaminstall::ports::Frontend;
@@ -215,6 +217,31 @@ pub(crate) fn depot_port() -> SteaminstallDepot {
     )
 }
 
+/// The production maintenance depot port (95.3-05): the update context, estimate, delta job, verify job and
+/// reads in process, on the same per-call context as the `steaminstall_*` channels (`op_ctx`: the installed
+/// context with the profile-language catalog, G-95.2-3 / Pitfall 2) and the settings read at the call.
+pub(crate) fn maintenance_depot_port() -> SteaminstallMaintenance {
+    SteaminstallMaintenance::new(
+        Box::new(steaminstall_dispatch::op_ctx),
+        Box::new(|| steaminstall_dispatch::op_settings().unwrap_or_default()),
+    )
+}
+
+/// The maintenance context for the update, verify and uninstall ops (95.3-05). Pure: every port is a handle that
+/// does nothing until an op uses it, no file is touched and nothing is read. The depot ports and the copies read
+/// the shell's per-call `op_ctx` (the profile-language catalog), never the boot context, so a classified depot
+/// failure and every rendered copy are in the user's language wherever the op was started.
+fn maintenance_ctx() -> MaintenanceCtx {
+    MaintenanceCtx {
+        depot: Arc::new(maintenance_depot_port()),
+        library: Arc::new(OwnerMaintenanceLibrary),
+        copies: Arc::new(CatalogCopies::new(|| {
+            steaminstall_dispatch::op_ctx().map(|ctx| ctx.catalog)
+        })),
+        clock: Arc::new(gamelib_core::clock::SystemClock),
+    }
+}
+
 /// The install context over `home`, a frontend and a notifier (95.2-05). Pure: every port is a handle that does
 /// nothing until the install op uses it, no file is touched and nothing is read. The depot install runs over the
 /// shell's per-call install-crate context (the profile-language catalog) and its settings read at the call, the steampoll ops by name, the
@@ -269,6 +296,15 @@ pub(crate) fn install_steambridge(app: &AppHandle, user_data: &Path) -> bool {
         Arc::new(ShellInstallNotifier::new(app)),
         Path::new(&home),
     )));
+    let maintenance = gamelib_steambridge::maintenance::install(Arc::new(maintenance_ctx()));
+    shell_eprintln!(
+        "[shell] steambridge maintenance: {}",
+        if maintenance {
+            "context installed"
+        } else {
+            "context was already installed"
+        }
+    );
     shell_eprintln!(
         "[shell] steambridge install: {}",
         if install {
@@ -557,6 +593,90 @@ mod tests {
         let again = install_ctx(Arc::new(Silent), Arc::new(Quiet), Path::new("/other"));
         assert!(!gamelib_steambridge::install::install(Arc::new(again)));
         gamelib_steambridge::install::reset_for_test();
+    }
+
+    /// 95.3-05: the boot builds and installs the maintenance context with no I/O, and every port it needs is
+    /// filled. The unit test has no shell contexts, no owner and no catalog: a port answers not-ready, nothing
+    /// or its inline default, and never reaches out. Its depot reads the install context, so the test takes that
+    /// module's turn as well (bridge first, then install; no other test takes both).
+    #[test]
+    fn boot_installs_the_maintenance_context_over_a_path_that_does_not_exist() {
+        let _turn = turn();
+        let _install_turn = steaminstall_dispatch::tests::turn();
+        gamelib_steambridge::maintenance::reset_for_test();
+        let ctx = maintenance_ctx();
+        assert!(gamelib_steambridge::maintenance::install(Arc::new(ctx)));
+        let installed =
+            gamelib_steambridge::maintenance::current().expect("the maintenance context");
+        let not_ready = gamelib_steaminstall::ops::NOT_READY;
+        assert_eq!(
+            installed.depot.update_context("70"),
+            json!({ "error": not_ready })
+        );
+        assert_eq!(
+            installed
+                .depot
+                .installed_depots("/gamelib-steambridge-test-home/steamapps", "70"),
+            None
+        );
+        assert_eq!(
+            installed
+                .depot
+                .disk_free_bytes("/gamelib-steambridge-test-home"),
+            None
+        );
+        assert_eq!(
+            installed.copies.t_unescaped(
+                "no.such.key",
+                "Verify {{x}}",
+                &serde_json::Map::from_iter([("x".to_string(), json!("a & b"))])
+            ),
+            "Verify a & b"
+        );
+        assert!(installed.clock.now_ms() > 0);
+        // A second install keeps the first.
+        assert!(!gamelib_steambridge::maintenance::install(Arc::new(
+            maintenance_ctx()
+        )));
+        gamelib_steambridge::maintenance::reset_for_test();
+    }
+
+    /// 95.3-05 (G-95.2-3 / Pitfall 2, the 95.2-17 analog): the maintenance depot port runs its update job and its
+    /// verify job on the per-call profile-language context, so a depot failure classified inside either renders
+    /// in the user's language, not the boot context's empty catalog.
+    #[test]
+    fn maintenance_depot_port_classifies_in_the_profile_language() {
+        use gamelib_steambridge::maintenance::ports::MaintenanceDepot;
+        use gamelib_steaminstall::plan::CancelToken;
+        let (_turn, _home) = steaminstall_dispatch::tests::install_de_fixture();
+        let opts = json!({
+            "os": "windows",
+            "targetSteamappsDir": "/gamelib-steambridge-test-home/steamapps",
+            "installdir": "Game",
+            "oldGidByDepot": [["1970002", "111"]]
+        });
+        let update = json!({ "appId": "1970001", "opts": opts });
+        let verify = json!({
+            "appId": "1970001",
+            "opts": opts,
+            "installed": { "buildid": "5", "depots": [{ "depotId": "1970002", "manifest": "111" }] }
+        });
+        let (updated, verified) = std::thread::spawn(move || {
+            let port = maintenance_depot_port();
+            (
+                port.download_depots(update, &CancelToken::new()),
+                port.verify(verify, &CancelToken::new()),
+            )
+        })
+        .join()
+        .expect("the op thread");
+        let expected = json!({
+            "status": "error",
+            "error": steaminstall_dispatch::tests::DE_NOT_SIGNED_IN,
+            "errorAction": "signIn",
+        });
+        assert_eq!(updated, expected);
+        assert_eq!(verified, expected);
     }
 
     /// A home that does not exist: the stored-target arm only probes it, so no test touches the disk.

@@ -9,6 +9,9 @@
 //! | [`DepotInstall`] | [`SteaminstallDepot`]: `gamelib_steaminstall::ops::dispatch("steaminstall_install")`, in process, on the context the shell provides per call (95.2-05, 95.2-17) |
 //! | [`InstallLibrary`] | [`OwnerInstallLibrary`]: the owner's `bridge_installed` and `bridge_failed`, in process (95.2-05) |
 //! | [`InstallSteps`] | [`InProcessSteps`]: the crate's own resolve, place and redist ops, in process (95.2-05) |
+//! | [`MaintenanceDepot`] | [`SteaminstallMaintenance`]: the `gamelib-steaminstall` update context, estimate, delta and verify jobs, ACF read and free-disk read, called directly in process on the per-call context (95.3-05) |
+//! | [`MaintenanceLibrary`] | [`OwnerMaintenanceLibrary`]: the owner's `update_state`, `update_invalidate` and `uninstall_observe`, in process (95.3-05) |
+//! | [`Copies`] | [`CatalogCopies`]: the shell's per-call profile-language catalog (95.3-05) |
 //!
 //! A Rust write touches only the `.bridge` sub-record of the entry (`set_metadata_subkey(app, "bridge",
 //! ..)` and `remove_metadata_subkey`), never the whole `steam_metadata` entry (Pitfall 5): the entry's other
@@ -20,6 +23,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use gamelib_i18n::Catalog;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_knownfix::reader::read_known_fix_profile;
 use gamelib_knownfix::types::Runner;
@@ -27,17 +31,20 @@ use gamelib_steaminstall::job::random_job_id;
 use gamelib_steaminstall::plan::CancelToken;
 use gamelib_steaminstall::redist::{download_shared_redist_with, RedistArgs};
 use gamelib_steaminstall::update::UpdateSettings;
+use gamelib_steamlib::groups::AcfSource;
 use gamelib_steamlib::owner::Owner;
 use gamelib_steamlib::persist::PersistClass;
 use gamelib_steamlib::session::BridgeFailedOp;
+use gamelib_steampoll::acf_state::PollRoots;
 use gamelib_store::json::Json;
 use gamelib_wine::ctx::WineCtx;
 use gamelib_wine::wine_cmd::command::{run_wine_command, WineCommandArgs};
 use gamelib_wine::wine_cmd::WineHost;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 use crate::install::ports::{DepotInstall, InstallLibrary, InstallSteps};
 use crate::launch_exe::resolve_launch_exe;
+use crate::maintenance::ports::{Copies, MaintenanceDepot, MaintenanceLibrary};
 use crate::place::{place_shim, PlaceArgs};
 use crate::ports::{BridgeStore, PeScans, RedistDownload, RedistOptIn, WineOutcome, WineRunner};
 use crate::redist::{self, RedistInstallArgs};
@@ -352,6 +359,205 @@ impl InstallLibrary for OwnerInstallLibrary {
     }
 }
 
+/// [`MaintenanceDepot`] over the `gamelib-steaminstall` functions, called directly in process (95.3-05), never
+/// through a `steaminstall_*` op name, so those channels and their route arms can be retired. The context comes
+/// from the shell at every call: the installed context with the catalog in the profile's language (never the
+/// boot context directly, whose catalog is empty, G-95.2-3 / Pitfall 2); none answers the install crate's own
+/// not-ready in the reply shape each call has (`{ error }` for a context or an estimate, the error outcome for a
+/// job, nothing for a read). The settings are read at every call, so a changed Steam path is seen by the next.
+///
+/// The cancel token is the caller's: the op that holds this port registers itself for `steaminstall_cancel`
+/// (`track_op`), as the install op does, and passes its token in.
+pub struct SteaminstallMaintenance {
+    ctx: CtxProvider,
+    settings: Box<dyn Fn() -> UpdateSettings + Send + Sync>,
+}
+
+impl SteaminstallMaintenance {
+    pub fn new(
+        ctx: CtxProvider,
+        settings: Box<dyn Fn() -> UpdateSettings + Send + Sync>,
+    ) -> SteaminstallMaintenance {
+        SteaminstallMaintenance { ctx, settings }
+    }
+}
+
+/// The reply a context or an estimate gives with no install context, and a job's outcome with none.
+fn maintenance_not_ready_error() -> Value {
+    json!({ "error": gamelib_steaminstall::ops::NOT_READY })
+}
+
+fn maintenance_not_ready_outcome() -> Value {
+    json!({ "status": "error", "error": gamelib_steaminstall::ops::NOT_READY })
+}
+
+fn maintenance_bad_args_outcome() -> Value {
+    json!({ "status": "error", "error": INSTALL_BAD_ARGS })
+}
+
+impl MaintenanceDepot for SteaminstallMaintenance {
+    fn update_context(&self, app_id: &str) -> Value {
+        match (self.ctx)() {
+            Some(ctx) => {
+                gamelib_steaminstall::estimate::resolve_bridge_update_context(&ctx, app_id)
+            }
+            None => maintenance_not_ready_error(),
+        }
+    }
+
+    fn estimate(&self, args: Value, cancel: &CancelToken) -> Value {
+        let Ok(args) = gamelib_steaminstall::estimate::EstimateArgs::decode(&args) else {
+            return json!({ "error": INSTALL_BAD_ARGS });
+        };
+        match (self.ctx)() {
+            Some(ctx) => gamelib_steaminstall::estimate::estimate_bridge_update_with(
+                &ctx,
+                &(self.settings)(),
+                &args,
+                cancel,
+                &random_job_id,
+            ),
+            None => maintenance_not_ready_error(),
+        }
+    }
+
+    fn download_depots(&self, args: Value, cancel: &CancelToken) -> Value {
+        let Ok(args) =
+            serde_json::from_value::<gamelib_steaminstall::bridge_ops::DownloadDepotsArgs>(args)
+        else {
+            return maintenance_bad_args_outcome();
+        };
+        match (self.ctx)() {
+            Some(ctx) => {
+                let out = gamelib_steaminstall::bridge_ops::download_depots_with(
+                    &ctx,
+                    &args,
+                    cancel,
+                    &random_job_id,
+                );
+                serde_json::to_value(&out).unwrap_or_else(|_| maintenance_bad_args_outcome())
+            }
+            None => maintenance_not_ready_outcome(),
+        }
+    }
+
+    fn verify(&self, args: Value, cancel: &CancelToken) -> Value {
+        let Ok(args) = serde_json::from_value::<gamelib_steaminstall::bridge_ops::VerifyArgs>(args)
+        else {
+            return maintenance_bad_args_outcome();
+        };
+        match (self.ctx)() {
+            Some(ctx) => {
+                let out = gamelib_steaminstall::bridge_ops::verify_installed_depots_with(
+                    &ctx,
+                    &args,
+                    cancel,
+                    &random_job_id,
+                );
+                serde_json::to_value(&out).unwrap_or_else(|_| maintenance_bad_args_outcome())
+            }
+            None => maintenance_not_ready_outcome(),
+        }
+    }
+
+    fn installed_depots(&self, steamapps_dir: &str, app_id: &str) -> Option<Value> {
+        let read = gamelib_steaminstall::location::read_acf_installed_depots(
+            Path::new(steamapps_dir),
+            app_id,
+        )?;
+        serde_json::to_value(read).ok()
+    }
+
+    fn disk_free_bytes(&self, path: &str) -> Option<f64> {
+        let ctx = (self.ctx)()?;
+        gamelib_steaminstall::update_info::disk_free_bytes(&ctx, Path::new(path))
+    }
+
+    fn default_steam_path(&self) -> String {
+        (self.settings)().default_steam_path
+    }
+}
+
+/// [`MaintenanceLibrary`] over the 89 owner the shell installed, in process: the `steamlib_update_state`,
+/// `steamlib_update_invalidate` and `steamlib_uninstall_observe` arms without the channel. A write carries the
+/// channel's own bounds before the owner is reached (a numeric app id; for the observation, `roots` decoded
+/// strictly into the poll roots, each path within [`gamelib_steamlib::dispatch::MAX_PATH_LEN`], and a known
+/// `source`). No owner answers [`NOT_READY`] to a write and nothing to a read.
+pub struct OwnerMaintenanceLibrary;
+
+impl MaintenanceLibrary for OwnerMaintenanceLibrary {
+    fn update_state(&self, app_id: &str) -> Option<Value> {
+        serde_json::to_value(owner()?.update_state(app_id)?).ok()
+    }
+
+    fn update_invalidate(&self, app_id: &str) -> Result<(), String> {
+        if !numeric_app_id(app_id) {
+            return Err(INSTALL_BAD_ARGS.to_string());
+        }
+        let owner = owner().ok_or_else(|| NOT_READY.to_string())?;
+        owner.update_invalidate(app_id);
+        Ok(())
+    }
+
+    fn uninstall_observe(
+        &self,
+        app_id: &str,
+        source: &str,
+        roots: &Value,
+        bridge_authoritative: bool,
+    ) -> Result<(), String> {
+        let source = match source {
+            "native" => AcfSource::Native,
+            "bottle" => AcfSource::Bottle,
+            "bridge" => AcfSource::Bridge,
+            _ => return Err(INSTALL_BAD_ARGS.to_string()),
+        };
+        let roots: PollRoots =
+            serde_json::from_value(roots.clone()).map_err(|_| INSTALL_BAD_ARGS.to_string())?;
+        let within = |path: &str| path.chars().count() <= gamelib_steamlib::dispatch::MAX_PATH_LEN;
+        if !numeric_app_id(app_id)
+            || !within(&roots.steam_root)
+            || !roots.bottle_steamapps_root.as_deref().is_none_or(within)
+            || !roots.bridge_steamapps_root.as_deref().is_none_or(within)
+        {
+            return Err(INSTALL_BAD_ARGS.to_string());
+        }
+        let owner = owner().ok_or_else(|| NOT_READY.to_string())?;
+        owner.uninstall_observe(app_id, source, &roots, bridge_authoritative);
+        Ok(())
+    }
+}
+
+/// [`Copies`] over the catalog the shell hands at every call (the profile's language, G-95.2-3). With no
+/// catalog (before the boot) every copy is its inline English default, the empty catalog's answer.
+pub struct CatalogCopies {
+    catalog: Box<dyn Fn() -> Option<Arc<Catalog>> + Send + Sync>,
+}
+
+impl CatalogCopies {
+    pub fn new(
+        catalog: impl Fn() -> Option<Arc<Catalog>> + Send + Sync + 'static,
+    ) -> CatalogCopies {
+        CatalogCopies {
+            catalog: Box::new(catalog),
+        }
+    }
+
+    fn catalog(&self) -> Arc<Catalog> {
+        (self.catalog)().unwrap_or_default()
+    }
+}
+
+impl Copies for CatalogCopies {
+    fn t(&self, key: &str, default: &str, params: &Map<String, Value>) -> String {
+        self.catalog().t(key, default, params)
+    }
+
+    fn t_unescaped(&self, key: &str, default: &str, params: &Map<String, Value>) -> String {
+        self.catalog().t_unescaped(key, default, params)
+    }
+}
+
 /// [`InstallSteps`] over this crate's own ops, run in process against the installed contexts: the TypeScript
 /// reached each by a `steambridge_*` channel. Before the contexts exist each answers its not-ready word, or
 /// nothing.
@@ -396,6 +602,105 @@ mod tests {
             Err(INSTALL_BAD_ARGS.to_string())
         );
         assert_eq!(lib.title("70"), None);
+    }
+
+    fn no_context_maintenance() -> SteaminstallMaintenance {
+        SteaminstallMaintenance::new(
+            Box::new(|| None),
+            Box::new(|| UpdateSettings {
+                default_steam_path: "/steam".to_string(),
+                steam_bottle: None,
+            }),
+        )
+    }
+
+    #[test]
+    fn the_maintenance_depot_answers_each_calls_not_ready_shape_without_a_context() {
+        let depot = no_context_maintenance();
+        let cancel = CancelToken::new();
+        let not_ready = gamelib_steaminstall::ops::NOT_READY;
+        assert_eq!(depot.update_context("70"), json!({ "error": not_ready }));
+        assert_eq!(
+            depot.estimate(json!({ "appId": "70" }), &cancel),
+            json!({ "error": not_ready })
+        );
+        let opts = json!({
+            "os": "windows",
+            "targetSteamappsDir": "/nonexistent/steamapps",
+            "installdir": "Game"
+        });
+        assert_eq!(
+            depot.download_depots(json!({ "appId": "70", "opts": opts }), &cancel),
+            json!({ "status": "error", "error": not_ready })
+        );
+        assert_eq!(
+            depot.verify(
+                json!({ "appId": "70", "opts": opts, "installed": { "depots": [] } }),
+                &cancel
+            ),
+            json!({ "status": "error", "error": not_ready })
+        );
+        assert_eq!(depot.disk_free_bytes("/nonexistent"), None);
+        assert_eq!(depot.installed_depots("/nonexistent/steamapps", "70"), None);
+        assert_eq!(depot.default_steam_path(), "/steam");
+    }
+
+    #[test]
+    fn the_maintenance_depot_refuses_arguments_that_do_not_decode_with_a_fixed_word() {
+        let depot = no_context_maintenance();
+        let cancel = CancelToken::new();
+        let bad = json!({ "status": "error", "error": INSTALL_BAD_ARGS });
+        assert_eq!(depot.download_depots(json!({ "appId": 70 }), &cancel), bad);
+        assert_eq!(depot.verify(json!([]), &cancel), bad);
+        assert_eq!(
+            depot.estimate(json!({ "appId": "70", "extra": true }), &cancel),
+            json!({ "error": INSTALL_BAD_ARGS })
+        );
+    }
+
+    #[test]
+    fn the_maintenance_library_refuses_a_bad_write_before_the_owner_and_reads_nothing_without_one()
+    {
+        // No test of this crate installs an owner, so the facade is empty here.
+        let lib = OwnerMaintenanceLibrary;
+        assert_eq!(lib.update_state("70"), None);
+        assert_eq!(lib.update_invalidate("70"), Err(NOT_READY.to_string()));
+        assert_eq!(
+            lib.update_invalidate("not-a-number"),
+            Err(INSTALL_BAD_ARGS.to_string())
+        );
+        let roots = json!({ "steamRoot": "/steam", "bridgeSteamappsRoot": "/bridge" });
+        assert_eq!(
+            lib.uninstall_observe("70", "bridge", &roots, true),
+            Err(NOT_READY.to_string())
+        );
+        for (app, source, roots) in [
+            ("x", "bridge", roots.clone()),
+            ("70", "elsewhere", roots.clone()),
+            ("70", "bridge", json!({ "steamRoot": "/steam", "extra": 1 })),
+            ("70", "bridge", json!({})),
+        ] {
+            assert_eq!(
+                lib.uninstall_observe(app, source, &roots, false),
+                Err(INSTALL_BAD_ARGS.to_string()),
+                "{app} {source}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_catalog_copies_fall_back_to_the_inline_default_without_a_catalog() {
+        let copies = CatalogCopies::new(|| None);
+        let mut params = Map::new();
+        params.insert("name".to_string(), json!("A & B"));
+        assert_eq!(
+            copies.t("no.such.key", "Updating {{name}}", &params),
+            "Updating A &amp; B"
+        );
+        assert_eq!(
+            copies.t_unescaped("no.such.key", "Updating {{name}}", &params),
+            "Updating A & B"
+        );
     }
 
     #[test]
