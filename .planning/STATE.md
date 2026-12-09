@@ -4,17 +4,17 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: "95.2"
 current_phase_name: Bridge install runs in Rust
-status: verifying
-stopped_at: Completed 95.2-16-PLAN.md
-last_updated: "2026-12-09T05:49:18.320Z"
+status: executing
+stopped_at: Completed 95.2-17-PLAN.md
+last_updated: "2026-12-09T07:55:17.526Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.2 execution started
-state_head: eb590a192e38862340cf0f3e549ba4967d472a52
+state_head: a655ac5b0251bd171f41b5346e364b916e39dac9
 progress:
   total_phases: 33
   completed_phases: 24
-  total_plans: 547
-  completed_plans: 540
+  total_plans: 549
+  completed_plans: 541
   percent: 73
 ---
 
@@ -77,8 +77,8 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 95.2 (Bridge install runs in Rust) — EXECUTING
-Plan: 16 of 16
-Status: Phase complete — ready for verification
+Plan: 18 of 18
+Status: Ready to execute
 Last activity: 2026-12-09 — Phase 95.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
 
@@ -793,6 +793,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.2 P14 | 25min | 2 tasks | 12 files |
 | Phase 95.2 P15 | 45min | 2 tasks | 11 files |
 | Phase 95.2 P16 | 35min | 2 tasks | 20 files |
+| Phase 95.2 P17 | 20 min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -1902,6 +1903,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.2]: 95.2-15: the driver sends one TS done only where Rust provably sent none (pre-op cancel, pre-op refusal, a throw before the op); a panic gets none
 - [Phase 95.2]: 95.2-15: runBridgeInstallFlight is exported as a test seam; the launch schedule gate gained a testSeam row field for it
 - [Phase 95.2]: 95.2-16: steamlib_bridge_installed retired as a rustInvoke channel (258 to 257); crate op and owner bridge_installed stay for the Rust install op's in-process OwnerInstallLibrary
+- [Phase 95.2]: 95.2-17: SteaminstallDepot takes a context provider (op_ctx) rather than a catalog-only swap, so the bridge depot port and the steaminstall_install channel share one per-call context (WR-01)
 
 ### Pending Todos
 
@@ -2354,8 +2356,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T05:49:05.229Z
-Stopped at: Completed 95.2-16-PLAN.md
+Last session: 2026-12-09T07:55:03.203Z
+Stopped at: Completed 95.2-17-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
