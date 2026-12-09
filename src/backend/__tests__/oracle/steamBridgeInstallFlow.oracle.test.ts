@@ -2,7 +2,7 @@
  * The bridge install-flow oracle (Phase 95.2-01, D-14): the golden/install_flow family the Rust
  * `gamelib-steambridge` install op is held to, call for call.
  *
- * Drives the real `installBridgeGame` (`gameInstallBridge.ts`) on a fresh fake HOME through the install-flow
+ * Drives the real `installBridgeGame` (`bridgeInstallDriver.ts`) on a fresh fake HOME through the install-flow
  * rig (`installFlowRig.ts`): every Rust channel the run makes is scripted by name (an unscripted one rejects
  * by name), everything else (the status frames, the verdict writes into the real Steam metadata store, the
  * lease, the abort registry, the shared-redist adapter and the DRM prefetch's scans) is the production code.
@@ -25,7 +25,7 @@ import Backend from 'i18next-fs-backend/cjs'
 import { join } from 'path'
 import type { InstallArgs } from 'common/types'
 import { i18nextLanguageOptions, localeFileSegments } from 'common/languages'
-import { installBridgeGame } from 'backend/storeManagers/steam/gameInstallBridge'
+import { installBridgeGame } from 'backend/storeManagers/steam/bridgeInstallDriver'
 import type { SteamGameHandle } from 'backend/storeManagers/steam/router/steamGameHandle'
 import {
   assertManifest,
@@ -595,7 +595,7 @@ async function runCase(def: FlowCase): Promise<void> {
 
 describe('steam bridge oracle: install_flow', () => {
   beforeAll(async () => {
-    // The default instance, because that is the one `gameInstallBridge.ts` calls (as the sidecar's init does).
+    // The default instance, because that is the one `bridgeInstallDriver.ts` calls (as the sidecar's init does).
     // eslint-disable-next-line import-x/no-named-as-default-member
     await i18next.use(Backend).init({
       initImmediate: false,

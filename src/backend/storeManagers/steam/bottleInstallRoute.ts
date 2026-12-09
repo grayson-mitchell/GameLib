@@ -32,7 +32,7 @@ import * as bottle from './bottle'
 import { markForcedWindowsViaBottle } from './gameSessionState'
 import type { SteamGameHandle } from './router/steamGameHandle'
 import { installDepotDownload } from './installFlight'
-import { installBridgeGame } from './gameInstallBridge'
+import { installBridgeGame } from './bridgeInstallDriver'
 
 /** The `steamBridgeRouteNotice` payload a route owes before any install. */
 export interface BridgeRouteNotice {

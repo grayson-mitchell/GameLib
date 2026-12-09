@@ -31,7 +31,7 @@ import { prefetchBridgeDrmDownloads } from './drm/drmModeLaunch'
 import {
   installSharedRedistsWithLogon,
   resolveInstallEngineSettings
-} from '../gameInstallBridge'
+} from '../bridgeInstallDriver'
 import { BRIDGE_SHIM_FILENAME, BRIDGE_SHIM64_FILENAME } from './shimOriginals'
 
 export interface BridgeUpdateFollowUpInput {

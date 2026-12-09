@@ -52,7 +52,8 @@ const ROUTER = `${S}router/steamRouter.ts`
 const MEMBER_READS = `${S}router/memberReads.ts`
 // 62-06: the install cluster (acquireAuthenticated, allowLogon: true) was lifted out of games.ts. 90.1-22 deleted
 // gameInstall.ts and gameInstallDepot.ts: the native install's lease is Rust's (steaminstall_install).
-const INSTALL_BRIDGE = `${S}gameInstallBridge.ts`
+// 95.2-14: gameInstallBridge.ts renamed to bridgeInstallDriver.ts (no game*.ts match, so it is named in every set).
+const INSTALL_DRIVER = `${S}bridgeInstallDriver.ts`
 // 90.1-22: the install route shell kept the bridge prescreen's own `prescreen` lease (user ruling 1); 90.2-19 moved
 // the prescreen, its lease with it, unchanged into bridge/bridgeInstallPrescreen.ts, and 90.2-25 deleted it with the
 // install route shell, its last caller (Rust's route.rs prescreens).
@@ -73,7 +74,7 @@ const ACQUIRE_AUTH_ALLOW = [
   // 90.1-26 (2026-12-04): depot/plan.ts, depot/sharedRedist.ts and the depotRust/ entry points (install,
   // secondary, updateEstimate, verify) left this list with depot/ and depotRust/: the depot lease is Rust's
   // (gamelib-steaminstall).
-  INSTALL_BRIDGE
+  INSTALL_DRIVER
 ]
 const ACQUIRE_OPEN_ALLOW = [
   SESSION_SHIM
@@ -145,10 +146,14 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
     expect(scannedRelPaths.length).toBeGreaterThanOrEqual(MIN_FILES_SCANNED)
   })
 
-  // 90.2-25: games.ts, gameLaunch.ts, gameEligibility.ts, gameMetadata.ts and gameProtocolUrl.ts are deleted, leaving 10.
+  // 90.2-25: games.ts, gameLaunch.ts, gameEligibility.ts, gameMetadata.ts and gameProtocolUrl.ts are deleted, leaving 10;
+  // 95.2-14 renamed gameInstallBridge.ts to bridgeInstallDriver.ts, which the game*.ts walk no longer finds, leaving 9.
   it('floor: every game*.ts module is discovered (anti-vacuity)', () => {
-    expect(GAME_MODULES).toContain(INSTALL_BRIDGE)
-    expect(GAME_MODULES.length).toBeGreaterThanOrEqual(10)
+    expect(GAME_MODULES.length).toBeGreaterThanOrEqual(9)
+  })
+
+  it('floor: the install driver (outside game*.ts) is in the scanned set (95.2-14)', () => {
+    expect(scannedRelPaths).toContain(INSTALL_DRIVER)
   })
 
   it('must-scan: every allow-listed and launch-path file is in the scanned set', () => {
@@ -157,6 +162,7 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
       ROUTER,
       MEMBER_READS,
       ...GAME_MODULES,
+      INSTALL_DRIVER,
       ...ACQUIRE_AUTH_ALLOW,
       ...ACQUIRE_OPEN_ALLOW,
       ...LAUNCH_PATH
@@ -219,9 +225,9 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
     expect([...filesMatching(/new\s+SteamUserLib\s*\(/).keys()]).toEqual([])
   })
 
-  it('Rule I: allowLogon: true occurs exactly once, in gameInstallBridge.ts', () => {
+  it('Rule I: allowLogon: true occurs exactly once, in bridgeInstallDriver.ts (95.2-15 moves it to the follow-ups)', () => {
     const hits = filesMatching(/allowLogon\s*:\s*true/)
-    expect([...hits.entries()]).toEqual([[INSTALL_BRIDGE, 1]])
+    expect([...hits.entries()]).toEqual([[INSTALL_DRIVER, 1]])
   })
 
   it("Rule J: the router's getExtraInfo, and the steamExtraInfo read it makes, call nothing on SteamUser", () => {

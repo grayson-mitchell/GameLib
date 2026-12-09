@@ -24,7 +24,7 @@ import {
   steambridgeResolveLaunchExe
 } from '../../session/bridgeShims'
 import { prefetchBridgeDrmDownloads } from '../drm/drmModeLaunch'
-import { resolveInstallEngineSettings } from '../../gameInstallBridge'
+import { resolveInstallEngineSettings } from '../../bridgeInstallDriver'
 import { removePerGameBridgeBottle } from '../../bridgeBottleLifecycle'
 import type { SteamGameHandle } from '../../router/steamGameHandle'
 
@@ -52,7 +52,7 @@ jest.mock('../../bridgeInstallState', () => ({
 jest.mock('../drm/drmModeLaunch', () => ({
   prefetchBridgeDrmDownloads: jest.fn()
 }))
-jest.mock('../../gameInstallBridge', () => ({
+jest.mock('../../bridgeInstallDriver', () => ({
   resolveInstallEngineSettings: jest.fn(),
   // The real owner of the logon-permitted redist run: one call to the real adapter.
   // A plain function, not jest.fn: resetMocks would wipe a mock implementation.

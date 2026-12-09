@@ -4,6 +4,10 @@
  * `SteamGameHandle` (90.2-21, D-04) via `import type`. 90.1-22: the depot leg runs through
  * installFlight.ts (Rust's steaminstall_install). ensureBuiltInEngineForInstall
  * lives in engine/pinnedEngine.ts (moved out in 95.2-12).
+ *
+ * Renamed from gameInstallBridge.ts by 95.2-14 with no code change (D-02: bottle provisioning stays TS until 96;
+ * D-95.2-A: the sign-in lease stays ahead of provisioning). Scheduled `deletedBy: 96`; 95.2-15 replaces the
+ * lease-held body with the Rust install op.
  */
 import i18next from 'i18next'
 import { GameSettings, InstallArgs } from 'common/types'

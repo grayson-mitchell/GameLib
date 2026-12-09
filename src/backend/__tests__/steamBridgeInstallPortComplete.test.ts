@@ -53,7 +53,10 @@ const DELETED_MODULES: readonly string[] = [
   // 95.1-19 (SC4): the pure helpers the runner left behind and the TS FIFO lock; the Rust `redist` module owns the helpers and
   // `gamelib-steaminstall::redist_locks` the lock. `bridge/__tests__/fixtures/sharedRedists/` stays (the oracle reads it).
   `${STEAM}/bridge/sharedRedists.ts`,
-  `${STEAM}/bridge/sharedRedistLocks.ts`
+  `${STEAM}/bridge/sharedRedistLocks.ts`,
+  // 95.2-14 (SC3): gameInstallBridge.ts was renamed to bridgeInstallDriver.ts (scheduled for 96, behaviour unchanged); a
+  // re-created old file or an import of it fails here.
+  `${STEAM}/gameInstallBridge.ts`
 ]
 
 /** The unit tests that went with a deleted module: its behaviour lives in the goldens Rust replays. */
