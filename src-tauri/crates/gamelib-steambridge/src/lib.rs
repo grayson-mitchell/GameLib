@@ -20,6 +20,8 @@
 pub mod coverage;
 /// The DRM stamp on a placement result: SteamStub wrapper, CEG markers and the effective arch (95-10).
 pub mod drm_stamp;
+/// The bridge install op, part by part (95.2): the install-root and bridge-mode derivations land first (95.2-03).
+pub mod install;
 /// Resolves a bridge title's Windows launch executable (95-01: the stored-target arm).
 pub mod launch_exe;
 /// The op dispatcher: one entry per `steambridge_*` rustInvoke channel.

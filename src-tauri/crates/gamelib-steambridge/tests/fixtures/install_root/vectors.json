@@ -1,0 +1,121 @@
+{
+  "count": 18,
+  "floor": 18,
+  "rootVectors": [
+    {
+      "name": "two-levels-under-common-dir",
+      "bottleName": "GameLibSteamBridge-1234",
+      "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/bin/win64/Game.exe",
+      "answer": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame"
+    },
+    {
+      "name": "directly-in-common-dir",
+      "bottleName": "GameLibSteamBridge-1234",
+      "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+      "answer": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame"
+    },
+    {
+      "name": "exactly-common",
+      "bottleName": "GameLibSteamBridge-1234",
+      "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common",
+      "answer": null
+    },
+    {
+      "name": "common-with-trailing-separator",
+      "bottleName": "GameLibSteamBridge-1234",
+      "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/",
+      "answer": null
+    },
+    {
+      "name": "a-file-directly-in-common",
+      "bottleName": "GameLibSteamBridge-1234",
+      "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/Game.exe",
+      "answer": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/Game.exe"
+    },
+    {
+      "name": "dotdot-escapes-to-steamapps",
+      "bottleName": "GameLibSteamBridge-1234",
+      "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/../Game.exe",
+      "answer": null
+    },
+    {
+      "name": "dotdot-escapes-the-bottle",
+      "bottleName": "GameLibSteamBridge-1234",
+      "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/../../../../../../../../Game.exe",
+      "answer": null
+    },
+    {
+      "name": "sibling-bottle-whose-name-extends-this-one",
+      "bottleName": "GameLibSteamBridge-1234",
+      "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-12345/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+      "answer": null
+    },
+    {
+      "name": "this-bottle-whose-name-is-a-prefix-of-the-exes",
+      "bottleName": "GameLibSteamBridge-12345",
+      "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+      "answer": null
+    },
+    {
+      "name": "a-different-bottle",
+      "bottleName": "GameLibSteamBridge-1234",
+      "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-999/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+      "answer": null
+    },
+    {
+      "name": "trailing-separator-on-the-exe",
+      "bottleName": "GameLibSteamBridge-1234",
+      "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/bin/",
+      "answer": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame"
+    },
+    {
+      "name": "dot-segments-that-stay-inside",
+      "bottleName": "GameLibSteamBridge-1234",
+      "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/./SyntheticGame/./bin/../Game.exe",
+      "answer": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame"
+    },
+    {
+      "name": "dotdot-that-switches-the-first-segment",
+      "bottleName": "GameLibSteamBridge-1234",
+      "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/../OtherGame/Game.exe",
+      "answer": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/OtherGame"
+    },
+    {
+      "name": "unicode-and-spaces-in-the-installdir",
+      "bottleName": "GameLibSteamBridge-1234",
+      "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/Spiel Gäme 日本語/bin/Game.exe",
+      "answer": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/Spiel Gäme 日本語"
+    },
+    {
+      "name": "case-differing-common",
+      "bottleName": "GameLibSteamBridge-1234",
+      "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/Common/SyntheticGame/Game.exe",
+      "answer": null
+    },
+    {
+      "name": "installdir-named-with-leading-dots",
+      "bottleName": "GameLibSteamBridge-1234",
+      "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/..Synthetic/Game.exe",
+      "answer": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/..Synthetic"
+    },
+    {
+      "name": "an-absolute-exe-elsewhere",
+      "bottleName": "GameLibSteamBridge-1234",
+      "exe": "/usr/bin/true",
+      "answer": null
+    },
+    {
+      "name": "relative-exe-resolved-against-the-working-directory",
+      "bottleName": "GameLibSteamBridge-1234",
+      "exe": "SyntheticGame/bin/Game.exe",
+      "answer": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame"
+    }
+  ],
+  "deltas": [
+    {
+      "name": "relative-exe-resolved-against-the-working-directory",
+      "reason": "the TS resolved a relative exe against the sidecar's working directory; the Rust refuses it",
+      "rustAnswer": null
+    }
+  ]
+}
