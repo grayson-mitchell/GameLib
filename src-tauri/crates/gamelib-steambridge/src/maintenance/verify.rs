@@ -389,6 +389,7 @@ fn failed(mctx: &MaintenanceCtx, title: &str, error: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::path::{Path, PathBuf};
     use std::sync::mpsc::channel;
     use std::sync::Arc;
     use std::time::Duration;
@@ -396,6 +397,7 @@ mod tests {
     use super::super::test_fakes::{MFake, CALL_INSTALLED, CALL_VERIFY};
     use super::*;
     use crate::install::test_fakes::{bridge_ctx_over, Fake, Gate, MemStore};
+    use gamelib_steaminstall::bridge_facts::bottle_steamapps_dir;
 
     fn args(v: Value) -> VerifyArgs {
         serde_json::from_value(v).expect("a good payload decodes")
@@ -435,6 +437,106 @@ mod tests {
             self.run_args("darwin", &args(call(app)))
                 .expect("the op answered")
         }
+    }
+
+    /// Shim bytes: ASCII carrying the shim marker, as the placement writes.
+    const SHIM: &[u8] = b"MZ shim GameLibSteamBridgeShim/2 shim shim";
+    /// A game's genuine `steam_api.dll`: no shim marker, no loopback marker.
+    const GENUINE: &[u8] = b"MZ genuine steam api bytes";
+
+    /// A canonicalised temp home (macOS hands out `/var` -> `/private/var` and the restore resolves real parents).
+    fn temp_home() -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::Builder::new()
+            .prefix("gamelib-verify-")
+            .tempdir()
+            .expect("temp home");
+        let root = std::fs::canonicalize(dir.path()).expect("canonical home");
+        (dir, root)
+    }
+
+    fn put(path: &Path, bytes: &[u8]) {
+        std::fs::create_dir_all(path.parent().expect("a parent")).expect("mkdir");
+        std::fs::write(path, bytes).expect("write");
+    }
+
+    fn get(path: &Path) -> Vec<u8> {
+        std::fs::read(path).expect("read")
+    }
+
+    fn orig(dll: &Path) -> PathBuf {
+        crate::originals::backup_path_for(dll)
+    }
+
+    impl Rig {
+        /// Points the maintenance context at the per-game bottle under `home` and answers its install root.
+        fn arrange(&self, app: &str, home: &Path, installdir: &str) -> PathBuf {
+            let bottle = bridge_bottle_name_for(app).expect("a numeric app id");
+            let steamapps = bottle_steamapps_dir(home, &bottle);
+            std::fs::create_dir_all(&steamapps).expect("steamapps");
+            let mut context = MFake::good_context(app);
+            context["steamappsDir"] = json!(steamapps.to_string_lossy());
+            context["installdir"] = json!(installdir);
+            *self.m.context_answer.lock().unwrap() = Some(context);
+            steamapps.join("common").join(installdir)
+        }
+
+        /// The job's content-aware model: these genuine bytes at these paths.
+        fn expect_genuine(&self, expected: &[(&Path, &[u8])]) {
+            *self.m.verify_model.lock().unwrap() = Some(
+                expected
+                    .iter()
+                    .map(|(path, bytes)| (path.to_path_buf(), bytes.to_vec()))
+                    .collect(),
+            );
+        }
+
+        fn run_home(
+            &self,
+            home: &Path,
+            platform: &'static str,
+            a: &VerifyArgs,
+        ) -> Result<Value, String> {
+            let mut ictx = self.fake.ctx(platform);
+            ictx.user_home = home.to_path_buf();
+            verify_op_with(
+                &bridge_ctx_over(self.store.clone()),
+                &ictx,
+                &self.m.ctx(),
+                a,
+            )
+        }
+
+        fn saw(&self) -> Vec<(PathBuf, Vec<u8>)> {
+            self.m.verify_saw.lock().unwrap().clone()
+        }
+    }
+
+    #[test]
+    fn a_shim_placed_intact_tree_verifies_clean() {
+        let app = "850020";
+        let (_dir, home) = temp_home();
+        let rig = Rig::new(app);
+        let install = rig.arrange(app, &home, "Game");
+        let dll = install.join("steam_api.dll");
+        put(&dll, SHIM);
+        put(&orig(&dll), GENUINE);
+        rig.expect_genuine(&[(&dll, GENUINE)]);
+        let out = rig
+            .run_home(&home, "darwin", &args(call(app)))
+            .expect("the op answered");
+        assert_eq!(out["outcome"], "verified");
+        assert_eq!(out["repaired"], false, "a shim-placed intact tree is clean");
+        assert_eq!(
+            rig.saw(),
+            vec![(dll.clone(), GENUINE.to_vec())],
+            "the job compared the genuine bytes, not the shim"
+        );
+        assert_eq!(
+            get(&orig(&dll)),
+            GENUINE,
+            "the parked original is untouched"
+        );
+        assert_eq!(rig.fake.place_calls.lock().unwrap().len(), 1);
     }
 
     #[test]

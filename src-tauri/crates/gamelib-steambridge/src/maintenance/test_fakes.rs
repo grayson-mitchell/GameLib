@@ -2,6 +2,7 @@
 //! was asked, and the depot, the library and the catalogue answer what the test scripted. An op that needs more
 //! extends this recorder in its own plan.
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -50,6 +51,13 @@ pub struct MFake {
     pub installed_answer: Mutex<Option<Value>>,
     /// Holds the verify job until released.
     pub verify_gate: Mutex<Option<Gate>>,
+    /// A content-aware verify job (95.3-22): the bytes the depot's manifest expects at each absolute path. `None`
+    /// answers `verify_answer`; `Some` models `gamelib-depot`'s SHA-1 reconcile at the level the op cares about:
+    /// every path is read, a mismatch is rewritten with the expected bytes (what the install-mode job re-fetches)
+    /// and `repaired` is whether anything mismatched.
+    pub verify_model: Mutex<Option<Vec<(PathBuf, Vec<u8>)>>>,
+    /// What the model read at each path at job time (an unreadable path reads as empty), in call order.
+    pub verify_saw: Mutex<Vec<(PathBuf, Vec<u8>)>>,
     /// The free bytes the disk read answers; `None` is an unreadable volume.
     pub disk_free: Mutex<Option<f64>>,
     /// The cached update state the library answers.
@@ -87,6 +95,8 @@ impl MFake {
             verify_answer: Mutex::new(json!({ "status": "done", "repaired": false })),
             installed_answer: Mutex::new(Some(MFake::good_installed())),
             verify_gate: Mutex::new(None),
+            verify_model: Mutex::new(None),
+            verify_saw: Mutex::new(Vec::new()),
             disk_free: Mutex::new(Some(1.0e12)),
             state: Mutex::new(None),
             invalidates: Mutex::new(Vec::new()),
@@ -203,7 +213,21 @@ impl MaintenanceDepot for MFake {
             let _ = gate.entered.send(());
             let _ = gate.release.recv();
         }
-        let answer = locked(&self.verify_answer).clone();
+        let answer = match locked(&self.verify_model).clone() {
+            Some(expected) => {
+                let mut mismatch = false;
+                for (path, bytes) in &expected {
+                    let read = std::fs::read(path).ok();
+                    locked(&self.verify_saw).push((path.clone(), read.clone().unwrap_or_default()));
+                    if read.as_deref() != Some(bytes.as_slice()) {
+                        mismatch = true;
+                        let _ = std::fs::write(path, bytes);
+                    }
+                }
+                json!({ "status": "done", "repaired": mismatch })
+            }
+            None => locked(&self.verify_answer).clone(),
+        };
         self.after(CALL_VERIFY, &app);
         answer
     }
