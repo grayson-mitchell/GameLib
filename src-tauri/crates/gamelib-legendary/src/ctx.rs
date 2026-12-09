@@ -195,6 +195,13 @@ pub struct GameWineSettings {
 pub trait GameSettingsSource: Send + Sync {
     /// The wine facts of `app_name`'s settings, `None` when the settings cannot be read here.
     fn wine_settings(&self, app_name: &str) -> Option<GameWineSettings>;
+
+    /// Whether the default Wine (what a game with no `wineVersion` of its own runs under) is a Proton. The TS threw on such a game; the
+    /// lookup asks here instead (91.2 D-54). The default answer is a plain Wine, which is what the factory default is; the shell reads
+    /// the global setting. `None` when the seam cannot say.
+    fn default_wine_is_proton(&self) -> Option<bool> {
+        Some(false)
+    }
 }
 
 /// The default settings seam: no settings are available.

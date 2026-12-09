@@ -108,6 +108,18 @@ impl GameSettingsSource for EngineGameSettings {
             },
         })
     }
+
+    /// The default Wine is the global `wineVersion` (the factory default when nothing is stored; `{}` on Windows, which is no proton).
+    fn default_wine_is_proton(&self) -> Option<bool> {
+        let global = engine_config::global_settings_merged(&self.engine, &self.facts);
+        Some(
+            global
+                .get("wineVersion")
+                .and_then(|wine| wine.get("type"))
+                .and_then(Value::as_str)
+                == Some("proton"),
+        )
+    }
 }
 
 /// What `getFactoryDefaults()` reads from process state the engine context does not carry: `isFlatpak` (the TS
@@ -975,6 +987,11 @@ pub(crate) mod tests {
             Some(root.join("home/Games/GameLib/Prefixes/shared").as_path())
         );
         assert_eq!(none.proton, Some(false), "the default Wine is not proton");
+        assert_eq!(
+            ctx.game_settings().default_wine_is_proton(),
+            Some(false),
+            "a game with no wineVersion of its own is looked up under the default Wine (91.2 D-54)"
+        );
         // A game document with a proton `wineVersion` and a `~` prefix: both come through, `~` expanded.
         let games = root.join("GamesConfig");
         std::fs::create_dir_all(&games).unwrap();

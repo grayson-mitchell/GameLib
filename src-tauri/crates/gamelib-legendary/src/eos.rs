@@ -25,8 +25,8 @@
 //! the TS did, and (D-54) say so: a fixed warning in `gamelib.log` and one WARNING dialog through the UI seam (the TS carried an unacted
 //! note to tell the user). A launch asks quietly ([`Report::Silent`]): a first launch has no prefix yet, and its own flow reports.
 //!
-//! Quirk copied as the TypeScript has it (91-10 "D-20 candidates"; todo in `.planning/todos/pending`):
-//! - a game whose settings have no `wineVersion` makes the Linux prefix lookup throw (`<op>:failed`).
+//! A game whose settings have no `wineVersion` (the TS threw on its `.type`) uses the default Wine from the settings seam (D-54); the
+//! lookup answers `<op>:settings-unavailable` only when the seam cannot say.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -54,7 +54,7 @@ pub const EOS_OVERLAY_APP_NAME: &str = "98bc04bc842e4906993fd6d6644ffb8d";
 /// Why an overlay operation did not answer the way the TS did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EosError {
-    /// An exception the TS let escape (an unreadable or malformed state file, a game with no `wineVersion`).
+    /// An exception the TS let escape (an unreadable or malformed state file, a proton game with no prefix).
     Failed,
     /// A Linux prefix lookup with no settings seam filled in (the shell fills it in 91.1).
     SettingsUnavailable,
@@ -390,7 +390,7 @@ enum Prefix {
 /// `getWinePrefixFolder`: the "real" Wine prefix folder of a game, where `user.reg` is. Only on Linux and only for a
 /// named app (D-07), through the context's settings seam: a proton prefix is its `pfx` folder, and a path that is not
 /// rooted or holds no `user.reg` is not a valid prefix (`ValidWinePrefix`). A game with no `wineVersion`, or a proton
-/// game with no prefix, is an exception in the TS.
+/// game with no prefix, is an exception in the TS (a game with no `wineVersion` is not: it uses the default Wine).
 fn wine_prefix(ctx: &LegendaryCtx, app_name: Option<&str>) -> Result<Prefix, EosError> {
     let Some(app_name) = app_name.filter(|name| !name.is_empty()) else {
         return Ok(Prefix::None);
@@ -402,7 +402,15 @@ fn wine_prefix(ctx: &LegendaryCtx, app_name: Option<&str>) -> Result<Prefix, Eos
         .game_settings()
         .wine_settings(app_name)
         .ok_or(EosError::SettingsUnavailable)?;
-    let proton = settings.proton.ok_or(EosError::Failed)?;
+    // A game with no `wineVersion` of its own runs under the default Wine (the TS threw on its `.type`); only a seam that cannot say is
+    // unavailable (delta `legendary-eos-missing-wine-version-uses-the-default`).
+    let proton = match settings.proton {
+        Some(proton) => proton,
+        None => ctx
+            .game_settings()
+            .default_wine_is_proton()
+            .ok_or(EosError::SettingsUnavailable)?,
+    };
     let prefix_path = match (proton, settings.wine_prefix) {
         (true, Some(prefix)) => join_path(false, &prefix, "pfx"),
         // `join(undefined, 'pfx')` throws.

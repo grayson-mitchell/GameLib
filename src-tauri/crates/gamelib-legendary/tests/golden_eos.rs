@@ -13,7 +13,7 @@
 //! `golden/eos/deltas.json` names the differences:
 //! - `eos-bus-events-are-sidecar-frames`: as in `golden/flows`, each backend bus `progressUpdate-<app>` is one
 //!   `legendaryProgress` frame to the sidecar, and the bus `gameStatusUpdate` is not sent;
-//! - `eos-thrown-is-failed`: where the TS threw a `TypeError` (a game with no `wineVersion`) the op answers
+//! - `eos-thrown-is-failed`: where the TS threw a `TypeError` (a proton game with no `winePrefix`; no recorded case throws now) the op answers
 //!   `<op>:failed`;
 //! - `eos-prefix-from-the-settings-seam`: the Linux prefix lookup reads the settings through the context's
 //!   `GameSettingsSource` (D-07), not `getGame(app).getSettings()`;
@@ -29,6 +29,8 @@
 //!   missing after the refresh answers `legendary_eos_latest_version:not-signed-in`, where the TS answered an empty version;
 //! - `legendary-eos-declined-prefix-is-reported` (91.2-04, D-54): a prefix folder without `user.reg` is logged (one fixed warning) and shown
 //!   (one WARNING dialog), where the TS declined it without a word;
+//! - `legendary-eos-missing-wine-version-uses-the-default` (91.2-04, D-54): a Linux game with no `wineVersion` is looked up under the
+//!   default Wine (`default_wine_is_proton` of the settings seam) instead of answering `<op>:failed`;
 //! - `legendary-eos-enabled-probe-reads-its-line` (91.2-04, D-54): the enabled probe decides on the `Overlay enabled: (Yes|No)` line,
 //!   so a `Yes` on another line of the same chunk no longer answers true.
 //!
@@ -555,11 +557,16 @@ const MISSING_VERSION_FILE: &str =
     "eos--getLatestVersion--macos-installed-file-still-missing-logs-an-error";
 
 /// The cases that decline a prefix folder with no `user.reg`: the TS said nothing, the Rust op logs one warning and raises one dialog.
-const DECLINED_PREFIX: [&str; 3] = [
+const DECLINED_PREFIX: [&str; 4] = [
     "eos--enable--linux-invalid-prefix-answers-not-enabled",
     "eos--disable--linux-invalid-prefix-runs-nothing",
     "eos--isEnabled--linux-invalid-prefix-is-false-with-no-run",
+    // The game has no `wineVersion` and no `winePrefix` either: it uses the default Wine (below), and its prefix is declined.
+    NO_WINE_VERSION,
 ];
+
+/// The case whose game settings have no `wineVersion`: the TS threw on its `.type`, the Rust op uses the default Wine.
+const NO_WINE_VERSION: &str = "eos--enable--linux-game-without-settings-throws";
 
 /// The log line of a declined prefix (fixed, no path), and the dialog the UI is sent with it: the window is raised, then one WARNING.
 const DECLINED_PREFIX_LOG: &str = "EOS overlay: the game's Wine prefix is not set up yet";
@@ -612,6 +619,8 @@ fn end_status(golden: &mut Value, status: &str) {
 ///   refresh answers the error text `legendary_eos_latest_version:not-signed-in` (the golden's `error`), where the TS answered an empty version.
 /// - `legendary-eos-declined-prefix-is-reported`: each declined-prefix case logs the fixed warning (the golden's logs gain it) and the
 ///   replay expects the dialog (see `declined_prefix_dialogs`), where the TS logged and showed nothing.
+/// - `legendary-eos-missing-wine-version-uses-the-default`: the case whose game has no `wineVersion` answers `{ wasEnabled: false }` (the
+///   golden's `threw` is removed), its prefix being declined like any other with no `user.reg` (see the delta above for its log and dialog).
 /// - `legendary-eos-enabled-probe-reads-its-line`: the probe answers what its `Overlay enabled` line says, so the one-chunk case whose
 ///   `Yes` is on another line answers false, where the TS answered true.
 /// - `eos-overlay-progress-has-a-fixed-title`: the overlay's progress lines are titled `EOS Overlay` and the title lookup that logged a
@@ -642,6 +651,10 @@ fn with_deltas(id: &str, golden: &Value) -> Value {
     }
     if id == STALE_VERSION_FILE {
         out["calls"][0]["result"] = json!("");
+    }
+    if id == NO_WINE_VERSION {
+        out["calls"][0] =
+            json!({ "call": out["calls"][0]["call"].clone(), "result": { "wasEnabled": false } });
     }
     if DECLINED_PREFIX.contains(&id) {
         out["logs"].as_array_mut().expect("logs").push(
@@ -1456,9 +1469,10 @@ fn a_planted_mismatch_in_the_other_branches_fails_the_replay() {
         ),
         (
             "eos--enable--linux-game-without-settings-throws",
-            "the thrown answer (the TS answered instead)",
-            vec!["calls", "0"],
-            json!({ "call": format!("enable({APP})"), "result": { "wasEnabled": true } }),
+            // The answer and the warning are the delta's (`with_deltas` sets them); the planted mismatch is a run the declined prefix never makes.
+            "a run for a game with no wineVersion and no prefix",
+            vec!["runnerResults"],
+            json!([{ "abort": false, "error": null }]),
         ),
     ];
     for (id, what, path, with) in edits {
@@ -1489,7 +1503,8 @@ fn deltas_names_the_differences() {
             "eos-thrown-is-failed",
             "legendary-eos-declined-prefix-is-reported",
             "legendary-eos-enabled-probe-reads-its-line",
-            "legendary-eos-latest-version-missing-file-is-not-signed-in"
+            "legendary-eos-latest-version-missing-file-is-not-signed-in",
+            "legendary-eos-missing-wine-version-uses-the-default"
         ]
     );
     assert!(deltas
