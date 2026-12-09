@@ -160,8 +160,8 @@ export function isPathContainedIn(root: string, candidate: string): boolean {
  *
  * Deliberately does NOT model the Phase 24 bridge bottle (GameLibSteamBridge)
  * — a THIRD, separately-provisioned root with its own dedicated
- * uninstallBridgeGame()/resolveBridgeGameInstallRoot() removal path
- * (games.ts), routed independently via isBridgeEligible() BEFORE this
+ * bridge removal path (Rust's `steambridge_uninstall`, 95.3-07),
+ * routed independently via isBridgeEligible() BEFORE this
  * function is ever consulted. Not part of the bottle-vs-native routing bug
  * this function fixes.
  *

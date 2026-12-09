@@ -1,8 +1,9 @@
 /**
  * The maintenance rig for the Phase 95.3 bridge oracles (95.3-01): the arrangement the `update_flow`, `verify_flow`
- * and `uninstall_flow` recorders drive the real `updateBridgeGame` (`updateBridge.ts`), `verifyBridgeGame`
- * (`verifyBridge.ts`) and `uninstallBridgeGame` (`uninstallBridge.ts`) through, on a `withSteamBridgeOracleProfile`
- * fake HOME. One rig serves all three, so a later recorder adds cases and never edits this file.
+ * and `uninstall_flow` recorders drove the real `updateBridgeGame` (`updateBridge.ts`), `verifyBridgeGame`
+ * (`verifyBridge.ts`) and the bridge uninstall (deleted in 95.3-15 with its recorder; the `uninstall_flow` goldens stay
+ * and `golden_uninstall` replays them) through, on a `withSteamBridgeOracleProfile` fake HOME. One rig serves all
+ * three, so a later recorder adds cases and never edits this file.
  *
  * What it builds, and what it leaves real:
  *  - the game handle: `appId`, `getGameInfo` / `findGameInfo` over the seeded mirror entry, a `restorePinEngine`

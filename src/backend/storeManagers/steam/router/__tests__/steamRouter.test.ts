@@ -31,7 +31,7 @@ import * as bridgeLaunchNotices from '../../bridge/bridgeLaunchNotices'
 import * as bottleInstallRoute from '../../bottleInstallRoute'
 import * as acfState from '../../library/acfState'
 import * as uninstallPolling from '../../library/uninstallPolling'
-import * as uninstallBridge from '../../uninstallBridge'
+import * as bridgeMaintenanceDriver from '../../bridgeMaintenanceDriver'
 import * as uninstallBottle from '../../uninstallBottle'
 import * as uninstallFacts from '../uninstallFacts'
 import * as updateBridge from '../../updateBridge'
@@ -137,7 +137,7 @@ let sendLaunchDone: jest.SpyInstance
 let installBottleOrBridge: jest.SpyInstance
 let removeSteamInstallCopy: jest.SpyInstance
 let pollUninstallOnce: jest.SpyInstance
-let uninstallBridgeGame: jest.SpyInstance
+let driveBridgeUninstall: jest.SpyInstance
 let uninstallBottleGameDirectly: jest.SpyInstance
 let gatherRemovalFacts: jest.SpyInstance
 let updateBridgeGame: jest.SpyInstance
@@ -178,8 +178,8 @@ beforeEach(() => {
   pollUninstallOnce = jest
     .spyOn(uninstallPolling, 'pollUninstallOnce')
     .mockResolvedValue(undefined as never)
-  uninstallBridgeGame = jest
-    .spyOn(uninstallBridge, 'uninstallBridgeGame')
+  driveBridgeUninstall = jest
+    .spyOn(bridgeMaintenanceDriver, 'driveBridgeUninstall')
     .mockResolvedValue(undefined as never)
   uninstallBottleGameDirectly = jest
     .spyOn(uninstallBottle, 'uninstallBottleGameDirectly')
@@ -511,12 +511,12 @@ describe('SteamRouterGame.uninstall', () => {
         args: [{ appId: APP, facts: FACTS }]
       }
     ])
-    expect(uninstallBridgeGame).not.toHaveBeenCalled()
+    expect(driveBridgeUninstall).not.toHaveBeenCalled()
     expect(uninstallBottleGameDirectly).not.toHaveBeenCalled()
   })
 
   it('a bridge answer removes the bridge copy', async () => {
-    uninstallBridgeGame.mockResolvedValue(EXEC)
+    driveBridgeUninstall.mockResolvedValue(EXEC)
     const r = scripted({
       [RUST_STEAMLAUNCH_UNINSTALL]: {
         route: 'bridge',
@@ -525,7 +525,7 @@ describe('SteamRouterGame.uninstall', () => {
     })
     const game = new SteamRouterGame(APP, r.deps)
     await expect(game.uninstall({} as never)).resolves.toEqual(EXEC)
-    expect(uninstallBridgeGame).toHaveBeenCalledWith(game)
+    expect(driveBridgeUninstall).toHaveBeenCalledWith(game)
   })
 
   it('a bottle answer removes the bottle copy', async () => {

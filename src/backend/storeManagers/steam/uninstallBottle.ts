@@ -2,7 +2,7 @@
  * The bottle half of the Steam uninstall (Phase 90.1, 90.1-24, user ruling 1). Scheduled: `deletedBy: 96`. Moved
  * unchanged out of `gameUninstall.ts` (the 62-06 precedent: no behaviour change): `uninstallBottleGameDirectly`, the
  * direct removal of a title installed in the CrossOver GameLibSteam bottle, and `failUninstall`, the in-app retry
- * notice it and the bridge half (`uninstallBridge.ts`, 95) share. `removeAllSteamInstallCopies`, the
+ * notice it and the bridge half (`bridgeMaintenanceDriver.ts`) share. `removeAllSteamInstallCopies`, the
  * `steamRemoveAllCopies` sweep, is relocated here unchanged out of `removeAllCopies.ts`: its sweep removes the per-game
  * bridge bottle through `bridgeBottleLifecycle.ts` (96), so it stays sidecar-registered until 96 ports the bottle.
  *
@@ -89,7 +89,7 @@ export async function failUninstall(
  * architecturally unworkable in this CrossOver bottle for ALL titles, not
  * only GameLib-authored ones — see uninstall()'s own JSDoc for the full
  * evidence chain (CW_USEDEFAULT window-position defect). Mirrors
- * uninstallBridgeGame()'s direct-deletion model above, but targets the
+ * the bridge uninstall's direct-deletion model (Rust's `steambridge_uninstall`, 95.3-07), but targets the
  * Phase 17 GameLibSteam bottle's steamapps/ (readAcfState(deps, 'bottle') /
  * getBottleSteamappsDir) instead of the dedicated bridge bottle.
  *

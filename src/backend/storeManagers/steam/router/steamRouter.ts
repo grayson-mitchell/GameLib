@@ -55,7 +55,7 @@ import {
   installBottleOrBridge,
   settleInstallAnswer
 } from '../bottleInstallRoute'
-import { uninstallBridgeGame } from '../uninstallBridge'
+import { driveBridgeUninstall } from '../bridgeMaintenanceDriver'
 import {
   requestBottleSetupForUninstall,
   uninstallBottleGameDirectly
@@ -217,7 +217,7 @@ export class SteamRouterGame implements Game, SteamGameHandle {
     if ('result' in answer) return answer.result
     switch (answer.route) {
       case 'bridge':
-        return uninstallBridgeGame(this)
+        return driveBridgeUninstall(this)
       case 'bottle-unprovisioned':
         return requestBottleSetupForUninstall(this)
       case 'bottle':

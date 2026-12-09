@@ -1,11 +1,13 @@
 /**
- * Phase 82 (FND-02; D-10, D-11, D-12, D-13) and 95.1-15: the Steam bridge's destructive paths ask the Rust guard
- * before anything is deleted. The per-game bottle removal itself is Rust's (`engine_bottle_remove_bridge`, held by the
- * bottle_remove goldens and the engine's real-tree tests), so these suites drive the real bridge uninstall
- * (`uninstallBridgeGame`, the route the router's uninstall takes when Rust answers `bridge`) and the real
- * `removePerGameBridgeBottle` adapter over real tmp bottle trees, with the one Rust channel scripted. They pin what
- * the adapter sends, how each outcome reaches the uninstall route, and that TS touches no tree and spawns nothing.
- * No module is mocked.
+ * Phase 82 (FND-02; D-10, D-11, D-12, D-13), 95.1-15 and 95.3-15: the Steam bridge's destructive paths ask the Rust
+ * guard before anything is deleted. The per-game bottle removal itself is Rust's (`engine_bottle_remove_bridge`, held by
+ * the bottle_remove goldens and the engine's real-tree tests), and since 95.3-15 so is the whole bridge uninstall: the
+ * removal and the owner's observation both run in `steambridge_uninstall` (95.3-07). These suites drive the real
+ * bridge uninstall driver (`driveBridgeUninstall`, the route the router's uninstall takes when Rust answers `bridge`)
+ * over a scripted `steambridge_uninstall`, and the real `removePerGameBridgeBottle` adapter (which `acfState.ts` still
+ * calls) over the scripted `engine_bottle_remove_bridge`, with real tmp bottle trees. They pin what is sent (the app
+ * id and the facts, never a bottle name), how each outcome reaches the uninstall route, and that TS touches no tree and
+ * spawns nothing. No module is mocked; the one poll spy proves TS no longer observes the uninstall itself.
  */
 import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
 import {
@@ -16,9 +18,12 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import type { RequestRustInvoke } from 'backend/host'
-import { RUST_ENGINE_BOTTLE_REMOVE_BRIDGE } from 'common/types/sidecarTransport'
+import {
+  RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
+  RUST_STEAMBRIDGE_UNINSTALL
+} from 'common/types/sidecarTransport'
 import { initHeadless } from 'backend/logger'
 import { createTestAppPaths } from 'backend/testUtils/testAppPaths'
 import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
@@ -31,7 +36,7 @@ import type { GameInfo } from 'common/types'
 import { createTestEngineTransport } from 'backend/testUtils/testEngineTransport'
 import { getBottleDir } from 'backend/enginewine/twin'
 import { DEFAULT_BRIDGE_BOTTLE_NAME, getBottleSteamappsDir } from '../bottle'
-import { uninstallBridgeGame } from '../uninstallBridge'
+import { driveBridgeUninstall } from '../bridgeMaintenanceDriver'
 import { removePerGameBridgeBottle } from '../bridgeBottleLifecycle'
 import * as uninstallPollingModule from '../library/uninstallPolling'
 import type { SteamGameHandle } from '../router/steamGameHandle'
@@ -50,6 +55,13 @@ interface RemoveCall {
   protectedNames: string[]
 }
 
+/** What `steambridge_uninstall` is sent: the app id and the facts, never a bottle name. */
+interface UninstallCall {
+  appId: string
+  removal: { knownInstalls: unknown[] | null; selfKey?: string | null }
+  observe: unknown
+}
+
 interface Harness {
   root: string
   deps: ManagerDeps
@@ -57,6 +69,8 @@ interface Harness {
   sent: Sent[]
   /** The `engine_bottle_remove_bridge` requests, in order. */
   removeCalls: RemoveCall[]
+  /** The `steambridge_uninstall` requests, in order. */
+  uninstallCalls: UninstallCall[]
   /** Every channel asked of Rust, in order. */
   channels: string[]
   spawned: { bin: string; args: string[] }[]
@@ -69,6 +83,8 @@ function makeHarness(
   options: {
     /** What the scripted Rust removal answers; a function may throw to script a rejection. */
     removeReply?: unknown
+    /** What the scripted Rust bridge uninstall answers; a function may throw to script a rejection. */
+    uninstallReply?: unknown
     otherGames?: GameInfo[]
   } = {}
 ): Harness {
@@ -78,6 +94,7 @@ function makeHarness(
   const spawned: { bin: string; args: string[] }[] = []
   const channels: string[] = []
   const removeCalls: RemoveCall[] = []
+  const uninstallCalls: UninstallCall[] = []
   const engineTransport = createTestEngineTransport()
   const requestRustInvoke: RequestRustInvoke = (async (
     channel: string,
@@ -87,6 +104,13 @@ function makeHarness(
     if (channel === RUST_ENGINE_BOTTLE_REMOVE_BRIDGE) {
       removeCalls.push(args[0] as RemoveCall)
       const reply = options.removeReply
+      return typeof reply === 'function'
+        ? (reply as () => unknown)()
+        : (reply ?? { outcome: 'removed' })
+    }
+    if (channel === RUST_STEAMBRIDGE_UNINSTALL) {
+      uninstallCalls.push(args[0] as UninstallCall)
+      const reply = options.uninstallReply
       return typeof reply === 'function'
         ? (reply as () => unknown)()
         : (reply ?? { outcome: 'removed' })
@@ -115,7 +139,7 @@ function makeHarness(
   ) as unknown as ManagerDeps['libraryManagers']
   const deps = createTestManagerDeps({
     paths,
-    config: createTestGlobalConfig(),
+    config: createTestGlobalConfig({ defaultSteamPath: "'/steam'" }),
     libraryManagers,
     requestRustInvoke,
     sendFrontendMessage: ((name: string, payload: unknown) => {
@@ -158,6 +182,7 @@ function makeHarness(
     steamGame,
     sent,
     removeCalls,
+    uninstallCalls,
     channels,
     spawned,
     bottleDir: (name) => getBottleDir(paths, name),
@@ -179,6 +204,16 @@ function seedBottle(h: Harness, name: string): void {
 
 const messages = (h: Harness, name: string): unknown[] =>
   h.sent.filter(([n]) => n === name).map(([, payload]) => payload)
+
+/** Every string anywhere in a value, so a path check is not fooled by a longer sibling name. */
+function stringsIn(value: unknown): string[] {
+  if (typeof value === 'string') return [value]
+  if (Array.isArray(value)) return value.flatMap(stringsIn)
+  if (value !== null && typeof value === 'object') {
+    return Object.values(value).flatMap(stringsIn)
+  }
+  return []
+}
 
 const statuses = (h: Harness): string[] =>
   messages(h, 'gameStatusUpdate').map((p) => (p as { status: string }).status)
@@ -202,7 +237,7 @@ describe('bridge uninstall never reaches the shared bottle (G-95-3, T-95-52)', (
 
   it('an install left in the shared GameLibSteamBridge bottle is never touched by an uninstall', async () => {
     // The per-game bottle was never made, so Rust answers absent.
-    h = makeHarness({ removeReply: { outcome: 'absent' } })
+    h = makeHarness({ uninstallReply: { outcome: 'absent' } })
     // The shared bottle holds the title's manifest and an install dir.
     seedBottle(h, DEFAULT_BRIDGE_BOTTLE_NAME)
     const installDir = join(
@@ -217,7 +252,7 @@ describe('bridge uninstall never reaches the shared bottle (G-95-3, T-95-52)', (
     mkdirSync(installDir, { recursive: true })
     writeFileSync(join(installDir, 'Avernum4.exe'), 'binary-stub')
 
-    const result = await uninstallBridgeGame(h.steamGame)
+    const result = await driveBridgeUninstall(h.steamGame)
 
     expect(result).toEqual({ stdout: '', stderr: '' })
     // Nothing under the shared bottle was removed, and TS spawned nothing.
@@ -225,14 +260,18 @@ describe('bridge uninstall never reaches the shared bottle (G-95-3, T-95-52)', (
     expect(existsSync(manifestPath)).toBe(true)
     expect(existsSync(h.bottleDir(DEFAULT_BRIDGE_BOTTLE_NAME))).toBe(true)
     expect(h.spawned).toEqual([])
-    // Rust was asked once, about the appId only: no path, so no way to name the shared bottle.
-    expect(h.removeCalls).toHaveLength(1)
-    expect(h.removeCalls[0]?.appId).toBe(APP_ID)
-    expect(JSON.stringify(h.removeCalls)).not.toContain(
-      h.bottleDir(DEFAULT_BRIDGE_BOTTLE_NAME)
-    )
-    // The uninstall completes through the poll, as the per-game `absent` path does.
-    expect(pollSpy).toHaveBeenCalledWith(h.deps, APP_ID, 'bridge')
+    // Rust was asked once, about the appId only: no bottle name, and no path under the shared bottle.
+    expect(h.uninstallCalls).toHaveLength(1)
+    expect(h.uninstallCalls[0]?.appId).toBe(APP_ID)
+    const shared = h.bottleDir(DEFAULT_BRIDGE_BOTTLE_NAME)
+    expect(
+      stringsIn(h.uninstallCalls).filter(
+        (text) => text === shared || text.startsWith(shared + sep)
+      )
+    ).toEqual([])
+    expect(h.channels).not.toContain(RUST_ENGINE_BOTTLE_REMOVE_BRIDGE)
+    // The observation is Rust's (95.3-07): TS runs no poll of its own.
+    expect(pollSpy).not.toHaveBeenCalled()
     expect(messages(h, 'removalRefusedNotice')).toEqual([])
   })
 })
@@ -355,10 +394,10 @@ describe('per-game bridge bottle removal (D-11, D-12, D-16, 95.1-15)', () => {
 
     it('a refused bottle pushes the generic notice, settles the tile and keeps the bottle', async () => {
       seedPerGame({
-        removeReply: { outcome: 'refused', reason: 'rust-invoke-failed' }
+        uninstallReply: { outcome: 'refused', reason: 'rust-invoke-failed' }
       })
 
-      const result = await uninstallBridgeGame(h.steamGame)
+      const result = await driveBridgeUninstall(h.steamGame)
 
       expect(result.refused).toBe(true)
       expect(result.failed).toBeUndefined()
@@ -381,10 +420,10 @@ describe('per-game bridge bottle removal (D-11, D-12, D-16, 95.1-15)', () => {
 
     it('a failed removal fails the uninstall with the uninstall-failed notice and no poll', async () => {
       seedPerGame({
-        removeReply: { outcome: 'failed', reason: 'delete-failed' }
+        uninstallReply: { outcome: 'error', error: 'delete-failed' }
       })
 
-      const result = await uninstallBridgeGame(h.steamGame)
+      const result = await driveBridgeUninstall(h.steamGame)
 
       expect(result.failed).toBe(true)
       expect(result.stderr).toContain('delete-failed')
@@ -393,13 +432,20 @@ describe('per-game bridge bottle removal (D-11, D-12, D-16, 95.1-15)', () => {
       expect(messages(h, 'steamRequestNotice')).toHaveLength(1)
     })
 
-    it('a yes completes through the poll with no refusal notice', async () => {
+    it('a yes completes in Rust: one op call carrying this game and the guard facts, no TS poll, no refusal notice', async () => {
       seedPerGame()
 
-      const result = await uninstallBridgeGame(h.steamGame)
+      const result = await driveBridgeUninstall(h.steamGame)
 
       expect(result).toEqual({ stdout: '', stderr: '' })
-      expect(pollSpy).toHaveBeenCalledWith(h.deps, APP_ID, 'bridge')
+      expect(h.uninstallCalls).toHaveLength(1)
+      const request = h.uninstallCalls[0] as UninstallCall
+      expect(request.appId).toBe(APP_ID)
+      expect(request.removal.selfKey).toBe(`steam:${APP_ID}`)
+      expect(Array.isArray(request.removal.knownInstalls)).toBe(true)
+      expect(stringsIn(request)).not.toContain(PER_GAME)
+      expect(existsSync(join(bottleDir, 'cxbottle.conf'))).toBe(true)
+      expect(pollSpy).not.toHaveBeenCalled()
       expect(messages(h, 'removalRefusedNotice')).toEqual([])
       expect(h.spawned).toEqual([])
     })
