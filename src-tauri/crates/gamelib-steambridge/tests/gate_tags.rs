@@ -1,12 +1,16 @@
 //! 95-07: every golden family has a manifest, the family list names every family directory, and every case
 //! carries a tag the TypeScript oracle knows. Prints `gate tag <tag>: <n>` per tag, past libtest's capture.
 //!
-//! The per-item floor (how many tagged cases each gate item must have) is deliberately not here: it belongs
-//! to 95.3, whose live gate the tags serve. This test only keeps the tags honest, so a live failure there
-//! can be mapped to a recorded case: a family directory nothing would replay (no `MANIFEST.json`), a family
-//! this file does not name, and a tag outside the shared vocabulary each fail. The vocabulary is read from
-//! the `GATE_TAGS` literal in the oracle's own source (`steamBridgeOracle/harness.ts`), so the two cannot
-//! drift. The 82 D-05 guards prove each check can fail.
+//! This test keeps the tags honest, so a live failure can be mapped to a recorded case: a family directory
+//! nothing would replay (no `MANIFEST.json`), a family this file does not name, and a tag outside the shared
+//! vocabulary each fail. The vocabulary is read from the `GATE_TAGS` literal in the oracle's own source
+//! (`steamBridgeOracle/harness.ts`), so the two cannot drift.
+//!
+//! The per-tag floor lives here since 95.3-12 ([`TAG_FLOOR`]): the live gate's items map to a tag each (verify
+//! clean and repaired, a verified reinstall, a stop mid-run, a CEG title, a fresh install), and a tag with too
+//! few recorded cases is a gate item with nothing to map to. The floor is checked over the real families'
+//! census, the one printed below, never a list typed in a test. The 82 D-05 guards prove each check can fail:
+//! planted census maps missing a required tag, and holding one `verify-clean-repaired` case, each fail.
 
 mod common;
 
@@ -37,7 +41,16 @@ const FAMILIES: [&str; 13] = [
     "walk",
 ];
 
-/// RED stub (95.3-12): the floor is filled in by the next commit.
+/// The fewest cases each live-gate tag must hold across all the families (95.3-12). Each tag is the recorded
+/// case a live gate item maps back to:
+/// - `verify-clean-repaired` (2): the verify gate item has a clean run and a repaired run, one case each;
+/// - `verified-reinstall` (4): a title the bridge already verified, reinstalled and still verified (the place
+///   cases plus the install, update and verify flows that keep it so);
+/// - `stop-mid-install` (1): a stop part way through a run;
+/// - `ceg-dead-end` (1): a CEG title, whose install ends in the dead end;
+/// - `fresh-install` (1): a first install of a title.
+///
+/// Raising a number is deliberate: a count measured today is a floor only once it is written here.
 const TAG_FLOOR: [(&str, usize); 5] = [
     ("verify-clean-repaired", 2),
     ("verified-reinstall", 4),
@@ -46,9 +59,20 @@ const TAG_FLOOR: [(&str, usize); 5] = [
     ("fresh-install", 1),
 ];
 
-/// RED stub (95.3-12).
-fn tag_floor_problems(_census: &BTreeMap<String, usize>) -> Vec<String> {
-    Vec::new()
+/// One problem per floored tag the census holds too few cases of. A tag the census does not list counts as
+/// none, so a census built without it fails the same way. The census is `count_tags`' over the real families,
+/// never a list typed in a test.
+fn tag_floor_problems(census: &BTreeMap<String, usize>) -> Vec<String> {
+    TAG_FLOOR
+        .iter()
+        .filter_map(|(tag, min)| {
+            let held = census.get(*tag).copied().unwrap_or(0);
+            (held < *min).then(|| {
+                let plural = if held == 1 { "case" } else { "cases" };
+                format!("gate tag `{tag}` holds {held} {plural}, the floor is {min}")
+            })
+        })
+        .collect()
 }
 
 fn golden_root() -> PathBuf {
