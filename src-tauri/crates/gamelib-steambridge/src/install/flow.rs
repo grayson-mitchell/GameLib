@@ -15,26 +15,46 @@
 //! 64-bit shim was ever built to try) clears the spent forced route, persists the prescreen `x64`, stops the
 //! install poll, removes the per-game bottle with the facts the caller passed (a refusal is logged and the dead
 //! end carries on), sends `win64-no-shim` and takes the error exit. A placement that carries a scan verdict
-//! then has it persisted. The flow ends there for now; 95.2-08 continues from the verdict write.
+//! then has it persisted.
+//!
+//! 95.2-08 continues in the TypeScript order ([`placement`]): the DRM signal ([`drm_signal`]: an absent member
+//! changes nothing, `null` clears a stale `ceg`, `ceg` writes it, reports the detected fix and stops the install
+//! unless the user forced the bridge, [`ceg_dead_end`]), the `placed-miss` log, the prescreen reconcile, the
+//! installed flip when the game's root is known, the failed-flag clear, the finishing status, the shared redists
+//! (the one `allowLogon` call, never fatal), the finishing status again, the launch DRM-wrapper scan and its CEG
+//! markers, the `mode` verdict write, then the owed finish ([`super::finish::owe`]) and the answer. Only this
+//! success path owes the finish: every other path has sent its own terminal `done`.
+//!
+//! The terminal guard ([`FinishGuard`]): a panic anywhere in the flow still ends the install, by setting the
+//! finalized marker and sending one `done` (no toast, nothing owed); the op then answers its `panic` word.
 //!
 //! A verdict writer answers `Ok(false)` when the store holds no entry for the app (the Rust never fabricates
 //! one, Pitfall 5): that is logged as `verdict not recorded (no library entry)` and is never a failure.
 //!
-//! The wire answer is `{ result, drmPrefetch }`; `drmPrefetch` is `null` until 95.2-09 fills it.
+//! The wire answer is `{ result, drmPrefetch }`; `drmPrefetch` is `{ drmWrapper: "steamstub", cegMarkers }` only
+//! when the resolved mode is `steamclient-layer`, else `null` (the TypeScript also prefetched for a SteamStub exe
+//! that carried CEG markers; the port does not, Pitfall 10).
 //!
 //! Secret hygiene (T-28-04): the log lines name the op and a word, never an argument, a path or a record.
 
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 
-use gamelib_steaminstall::bridge_facts::bottle_steamapps_dir;
+use gamelib_steaminstall::bridge_facts::{bottle_dir, bottle_steamapps_dir};
 use gamelib_steaminstall::plan::CancelToken;
 use serde_json::{json, Value};
 
-use super::root::resolve_bridge_game_install_root;
-use super::{InstallArgs, InstallCtx, RemovalFacts};
+use super::finish::owe;
+use super::root::{resolve_bridge_game_install_root, resolve_bridge_mode};
+use super::{InstallArgs, InstallCtx, RemovalFacts, FINISHING_CONTEXT};
+use crate::drm_stamp::{detect_exe_steam_drm, detect_launch_drm_wrapper, DrmSignal, Wrapper};
 use crate::place::PlaceArgs;
 use crate::ports::BridgeCtx;
-use crate::verdict::{set_steam_api_prescreen, set_user_route, write_scan_verdict, SteamApi};
+use crate::redist::RedistInstallArgs;
+use crate::verdict::{
+    read_bridge_verdict, set_steam_api_prescreen, set_user_route, write_drm_verdict,
+    write_mode_verdict, write_scan_verdict, BridgeMode, SteamApi, UserRoute, VerdictDrm,
+};
 
 /// The renderer channel a status change goes out on (and the bus event of the same name).
 const STATUS_CHANNEL: &str = "gameStatusUpdate";
@@ -82,9 +102,41 @@ fn generic_install_error() -> Value {
     })
 }
 
-/// The wire answer of the op.
+/// The wire answer of the op with no DRM prefetch.
 fn answer(result: Value) -> Value {
-    json!({ "result": result, "drmPrefetch": Value::Null })
+    answer_with(result, Value::Null)
+}
+
+/// The wire answer of the op: `{ result, drmPrefetch }`.
+fn answer_with(result: Value, drm_prefetch: Value) -> Value {
+    json!({ "result": result, "drmPrefetch": drm_prefetch })
+}
+
+/// The terminal guard (Pitfall 1, Pattern 4): taken at the start of [`run`], settled when the flow returns. A
+/// flow that panics never reaches the settle, so the drop ends the install the way the TypeScript's `finally`
+/// did: it sets the finalized marker and sends the one `done` that clears the tile. No toast is sent and nothing
+/// is owed (the install did not finish), and the drop never panics itself.
+struct FinishGuard<'a> {
+    ctx: &'a InstallCtx,
+    app_id: &'a str,
+    settled: bool,
+}
+
+impl Drop for FinishGuard<'_> {
+    fn drop(&mut self) {
+        if self.settled {
+            return;
+        }
+        let (ctx, app) = (self.ctx, self.app_id);
+        let sent = catch_unwind(AssertUnwindSafe(|| {
+            log::error!("steambridge_install: the install ended abnormally for {app}");
+            set_finalized(ctx, app, true);
+            send_status(ctx, app, "done", None);
+        }));
+        if sent.is_err() {
+            log::error!("steambridge_install: the terminal frame was not sent for {app}");
+        }
+    }
 }
 
 /// Sends one `gameStatusUpdate` frame to the renderer and the same payload to the app-runtime bus
@@ -203,8 +255,26 @@ fn depot_result(reply: Result<Value, String>) -> Value {
 }
 
 /// The flow. `bridge` is the bridge context the verdict writers read; `cancel` is the op's own token (cancelled
-/// by `steaminstall_cancel` by app id and by a quit).
+/// by `steaminstall_cancel` by app id and by a quit). Every path that returns has sent its own terminal frames
+/// (or, for a deferred or aborted download, none by design); a path that unwinds is ended by [`FinishGuard`].
 pub(crate) fn run(
+    bridge: &BridgeCtx,
+    ctx: &InstallCtx,
+    args: &InstallArgs,
+    bottle: &str,
+    cancel: &CancelToken,
+) -> Value {
+    let mut guard = FinishGuard {
+        ctx,
+        app_id: args.app_id.as_str(),
+        settled: false,
+    };
+    let out = run_flow(bridge, ctx, args, bottle, cancel);
+    guard.settled = true;
+    out
+}
+
+fn run_flow(
     bridge: &BridgeCtx,
     ctx: &InstallCtx,
     args: &InstallArgs,
@@ -278,11 +348,11 @@ fn placement(
         .and_then(|root| root.to_str().map(str::to_string));
     let placed = ctx.steps.place_shim(&PlaceArgs {
         app_id: app.to_string(),
-        game_exe_path: exe,
+        game_exe_path: exe.clone(),
         bottle_name: Some(bottle.to_string()),
         persisted_interface_versions: None,
         persisted_original_fingerprints: None,
-        game_install_root: install_root,
+        game_install_root: install_root.clone(),
     });
     let status = placed.get("status").and_then(Value::as_str);
     let placed = if status.is_some_and(|s| PLACE_STATUSES.contains(&s)) {
@@ -311,8 +381,227 @@ fn placement(
     if let Some(verdict) = placed.get("verdict").filter(|v| !v.is_null()) {
         log_unrecorded(app, write_scan_verdict(bridge.store.as_ref(), app, verdict));
     }
-    // 95.2-08 continues here: the DRM signal, the engine settings, the redists and the finish.
-    answer(result)
+    // Quick 261024-br4: a CEG exe needs the Windows Steam client, which a bridge bottle does not have, so the
+    // install stops and offers the bottled fallback through the one `drm-wrapped` frame (the narrow DRM
+    // fallback, never a general route). A forced bridge (D-51-11) is honoured and the install continues.
+    if let Some(markers) = drm_signal(bridge, ctx, app, &placed) {
+        return ceg_dead_end(ctx, args, forced, &markers);
+    }
+    if status == "placed-miss" {
+        log::warn!(
+            "steambridge_install: shim coverage miss for {app} ({} missing symbols); the shim was placed anyway",
+            placed["verdict"]["missingSymbols"]
+                .as_array()
+                .map_or(0, Vec::len)
+        );
+    }
+    reconcile_prescreen(bridge, app, &placed);
+
+    // The synchronous flip is the real completion signal for the bridge path: the depot download and the shim
+    // placement have both succeeded by here (24-13).
+    if let Some(root) = &install_root {
+        if ctx.library.bridge_installed(app, root).is_err() {
+            log::warn!("steambridge_install: the installed record was not written for {app}");
+        }
+    }
+    // A successful (re)install un-poisons the session so the next eligibility check routes back to the bridge.
+    if ctx.library.bridge_failed(app, false).is_err() {
+        log::warn!("steambridge_install: the bridge-failed mark was not cleared for {app}");
+    }
+
+    // The shared redists download under THIS install's logon, so Play never needs one. Never fails the install.
+    send_status(ctx, app, "installing", Some(FINISHING_CONTEXT));
+    redist_step(ctx, args);
+    send_status(ctx, app, "installing", Some(FINISHING_CONTEXT));
+    let drm_prefetch = resolve_mode(bridge, ctx, app, bottle, &exe);
+
+    // The only path that owes the finish: every other path above has sent its own terminal `done`.
+    owe(ctx, app);
+    answer_with(result, drm_prefetch)
+}
+
+/// `persistBridgeDrmSignal`: persists the placement's DRM signal and decides whether it is a dead end. An absent
+/// `drm` member (not checked, or the PE did not parse) leaves the stored value alone; `null` (parsed, not CEG)
+/// clears a stale `ceg`; a CEG signal is written, reported as a detected fix (before the forced-route check, so a
+/// forced title still reports, Pitfall 6) and answers its markers, unless the user forced the bridge, which is
+/// logged and honoured (`None`). The markers of an empty list are still a dead end, as the TypeScript's array
+/// was truthy.
+fn drm_signal(
+    bridge: &BridgeCtx,
+    ctx: &InstallCtx,
+    app: &str,
+    placed: &Value,
+) -> Option<Vec<String>> {
+    let drm = placed.get("drm")?;
+    if drm.is_null() {
+        log_unrecorded(app, write_drm_verdict(bridge.store.as_ref(), app, None));
+        return None;
+    }
+    if drm.get("kind").and_then(Value::as_str) != Some("ceg") {
+        return None;
+    }
+    let markers: Vec<String> = drm
+        .get("markers")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    log_unrecorded(
+        app,
+        write_drm_verdict(bridge.store.as_ref(), app, Some(VerdictDrm::Ceg)),
+    );
+    ctx.fixes.report_ceg(app);
+    let forced = read_bridge_verdict(bridge.store.as_ref(), app)
+        .is_some_and(|v| v.user_route == Some(UserRoute::Bridge));
+    if forced {
+        log::warn!(
+            "steambridge_install: found Steam CEG DRM for {app} ({} markers) but the user forced the bridge; continuing",
+            markers.len()
+        );
+        return None;
+    }
+    Some(markers)
+}
+
+/// The CEG dead end: the downloaded bits are orphaned (the fallback re-downloads, nothing is moved), so the
+/// install poll stops, the per-game bottle is removed with the facts the caller passed (a refusal is logged and
+/// the dead end carries on), the app is marked bridge-failed and the bottled fallback is offered through the one
+/// `drm-wrapped` frame. The error exit settles the tile with the one `done`; no toast, nothing owed.
+fn ceg_dead_end(ctx: &InstallCtx, args: &InstallArgs, forced: bool, markers: &[String]) -> Value {
+    let app = args.app_id.as_str();
+    log::warn!(
+        "steambridge_install: Steam CEG DRM found for {app} ({} markers); stopping the bridge install",
+        markers.len()
+    );
+    if ctx.poll.op(POLL_STOP_OP, json!({ "appId": app })).is_err() {
+        log::warn!("steambridge_install: the install poll was not stopped");
+    }
+    remove_bridge_bottle(ctx, app, &args.removal, "detecting Steam CEG DRM");
+    let frame = setup_required(app, "drm-wrapped", None, forced);
+    let text = format!(
+        "Steam CEG DRM detected ({}): this game needs the Windows Steam client",
+        markers.join(", ")
+    );
+    fail_exit_with(ctx, app, error_result(&text), Some(frame))
+}
+
+/// `reconcileBridgePrescreen` (CR-04): reconciles the persisted steam_api prescreen with a placement result.
+/// `none` is only ever written over unset, `none` or `unknown` (never downgrading a real x86/x64/both), and a
+/// stored `none` is upgraded to the scanned arch when the placement found a real import.
+fn reconcile_prescreen(bridge: &BridgeCtx, app: &str, placed: &Value) {
+    let current = read_bridge_verdict(bridge.store.as_ref(), app).and_then(|v| v.steam_api);
+    let store = bridge.store.as_ref();
+    match placed["status"].as_str() {
+        Some("no-steam-api") => {
+            if matches!(current, None | Some(SteamApi::None | SteamApi::Unknown)) {
+                log_unrecorded(app, set_steam_api_prescreen(store, app, SteamApi::None));
+            }
+        }
+        Some("placed" | "placed-miss" | "already-placed") if current == Some(SteamApi::None) => {
+            let arch = match placed["verdict"]["arch"].as_str() {
+                Some("x86") => SteamApi::X86,
+                Some("x64") => SteamApi::X64,
+                _ => return,
+            };
+            log_unrecorded(app, set_steam_api_prescreen(store, app, arch));
+        }
+        _ => {}
+    }
+}
+
+/// The install-time shared redists: the one call that may open a Steam logon (`allowLogon`, the Rust twin of the
+/// TypeScript Rule I). A pass with settings runs it; a pass without them logs why it was skipped. Never fatal.
+fn redist_step(ctx: &InstallCtx, args: &InstallArgs) {
+    let app = args.app_id.as_str();
+    let Some(settings) = &args.bottle_settings else {
+        log::warn!(
+            "steambridge_install: appId {app} install-time shared redists skipped: no usable engine ({})",
+            skip_word(args.redist_skipped.as_deref())
+        );
+        return;
+    };
+    let call = RedistInstallArgs {
+        app_id: app.to_string(),
+        bottle_settings: settings.clone(),
+        allow_logon: Some(true),
+        wineserver_bin_dir: args.wineserver_bin_dir.clone(),
+    };
+    match ctx.steps.redist(&call) {
+        Ok(reply) => {
+            let status = log_word(&reply, "status");
+            let count = |member: &str| reply[member].as_array().map_or(0, Vec::len);
+            let line = format!(
+                "Steam {app}: shared redist step {status} ({} installed, {} failed)",
+                count("installed"),
+                count("failed")
+            );
+            if matches!(status.as_str(), "settled" | "skipped") {
+                log::info!("{line}");
+            } else {
+                log::warn!("{line}");
+            }
+        }
+        Err(error) => log::warn!(
+            "Steam {app}: shared redist step failed, launching anyway: {}",
+            first_word(&error)
+        ),
+    }
+}
+
+/// The caller's skip reason when it is a short word (`^[a-z0-9 :_-]{1,64}$`), else `unknown`: a reason can carry
+/// anything the caller's error said, so nothing longer or stranger reaches a log (T-28-04).
+fn skip_word(reason: Option<&str>) -> &str {
+    reason
+        .filter(|r| {
+            (1..=64).contains(&r.len())
+                && r.bytes().all(|b| {
+                    b.is_ascii_lowercase()
+                        || b.is_ascii_digit()
+                        || matches!(b, b' ' | b':' | b'_' | b'-')
+                })
+        })
+        .unwrap_or("unknown")
+}
+
+/// The first word of an error, when it is only letters, digits, `:`, `_` and `-` up to 64 long, else `failed`.
+fn first_word(error: &str) -> &str {
+    error
+        .split_whitespace()
+        .next()
+        .filter(|w| {
+            w.len() <= 64
+                && w.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b':' | b'_' | b'-'))
+        })
+        .unwrap_or("failed")
+}
+
+/// The launch DRM-wrapper scan and the `mode` verdict (`prefetchBridgeDrmDownloads`, up to the prefetch itself).
+/// The exe is read-only scanned, never edited. CEG markers are read once, and only for a SteamStub exe. The mode
+/// is persisted so a fresh DRM-mode title is excluded from the override before its first launch, and answers the
+/// prefetch the TypeScript tail runs: only a `steamclient-layer` title prefetches (Pitfall 10, the TypeScript
+/// also prefetched a SteamStub exe that carried CEG markers and then ran it in `tcp` mode).
+fn resolve_mode(bridge: &BridgeCtx, ctx: &InstallCtx, app: &str, bottle: &str, exe: &str) -> Value {
+    let wrapped =
+        detect_launch_drm_wrapper(bridge, &bottle_dir(&ctx.user_home, bottle), Path::new(exe));
+    let markers = match wrapped.drm_wrapper {
+        Some(Wrapper::Steamstub) => match detect_exe_steam_drm(bridge, &wrapped.drm_exe) {
+            DrmSignal::Ceg(markers) => markers,
+            DrmSignal::Absent | DrmSignal::Clean => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
+    let mode = resolve_bridge_mode(wrapped.drm_wrapper, &markers);
+    log_unrecorded(app, write_mode_verdict(bridge.store.as_ref(), app, mode));
+    if mode == BridgeMode::SteamclientLayer {
+        json!({ "drmWrapper": Wrapper::Steamstub.as_str(), "cegMarkers": markers })
+    } else {
+        Value::Null
+    }
 }
 
 /// The win64 dead end (D-51-05/D-51-11, 51-REVIEW WR-07): no 64-bit shim was ever built to try, so the bits
@@ -336,7 +625,7 @@ fn win64_no_shim(
     if ctx.poll.op(POLL_STOP_OP, json!({ "appId": app })).is_err() {
         log::warn!("steambridge_install: the install poll was not stopped");
     }
-    remove_bridge_bottle(ctx, app, &args.removal);
+    remove_bridge_bottle(ctx, app, &args.removal, "a win64-no-shim");
     let frame = setup_required(app, "win64-no-shim", Some(&["steam_api64.dll"]), forced);
     fail_exit_with(ctx, app, error_result(text), Some(frame))
 }
@@ -344,7 +633,7 @@ fn win64_no_shim(
 /// Removes the app's own per-game bridge bottle. The request carries the app id and the caller's guard facts
 /// only, never a bottle name or a path: the engine derives the bottle and runs the guard (T-95.2-14). A refusal
 /// or a failure is logged as a word and the dead end carries on.
-fn remove_bridge_bottle(ctx: &InstallCtx, app_id: &str, removal: &RemovalFacts) {
+fn remove_bridge_bottle(ctx: &InstallCtx, app_id: &str, removal: &RemovalFacts, why: &str) {
     let request = json!({
         "appId": app_id,
         "knownInstalls": removal.known_installs.clone().unwrap_or(Value::Null),
@@ -356,7 +645,7 @@ fn remove_bridge_bottle(ctx: &InstallCtx, app_id: &str, removal: &RemovalFacts) 
         Ok(reply) => match reply.get("outcome").and_then(Value::as_str) {
             Some("removed") => {}
             Some(outcome @ ("refused" | "error")) => log::warn!(
-                "steambridge_install: the per-game bottle was not removed for {app_id} after a win64-no-shim ({outcome}, {})",
+                "steambridge_install: the per-game bottle was not removed for {app_id} after {why} ({outcome}, {})",
                 log_word(&reply, "reason")
             ),
             _ => log::warn!(
@@ -364,7 +653,7 @@ fn remove_bridge_bottle(ctx: &InstallCtx, app_id: &str, removal: &RemovalFacts) 
             ),
         },
         Err(_) => log::warn!(
-            "steambridge_install: the per-game bottle removal failed for {app_id} after a win64-no-shim"
+            "steambridge_install: the per-game bottle removal failed for {app_id} after {why}"
         ),
     }
 }
@@ -431,17 +720,34 @@ mod tests {
     }
 
     #[test]
-    fn a_finished_download_answers_its_result_with_nothing_owed() {
+    fn a_finished_download_sends_the_finishing_frames_and_owes_the_finish_and_no_toast_yet() {
         let fake = Fake::new();
-        let out = run_one(&fake, "700003");
+        let ctx = fake.ctx("darwin");
+        let out = install_op_with(&bridge_ctx(), &ctx, &args("700003")).expect("answered");
         assert_eq!(out["result"]["status"], "done");
-        assert_eq!(super::super::finish::owed_count_for("700003"), 0);
-        assert!(
-            fake.statuses().is_empty(),
-            "no frame on a finished download"
+        assert_eq!(super::super::finish::owed_count_for("700003"), 1);
+        assert_eq!(
+            fake.statuses(),
+            vec!["installing".to_string(), "installing".to_string()],
+            "the finishing status is sent before and after the redists"
         );
-        assert!(fake.failed.lock().unwrap().is_empty());
+        for (_, payload) in fake.emits.lock().unwrap().iter() {
+            assert_eq!(payload[0]["context"], "steam-bridge-finishing");
+        }
+        assert_eq!(
+            fake.failed.lock().unwrap().clone(),
+            vec![("700003".to_string(), false)]
+        );
+        assert_eq!(
+            fake.finalized_marks(),
+            vec![false],
+            "the marker is set by the finish"
+        );
         assert!(fake.toasts.lock().unwrap().is_empty());
+        assert!(super::super::finish::finish(&ctx, "700003"));
+        assert_eq!(fake.finalized_marks(), vec![false, true]);
+        assert_eq!(fake.statuses().last().map(String::as_str), Some("done"));
+        assert_eq!(fake.toasts.lock().unwrap().len(), 1);
     }
 
     #[test]
@@ -825,13 +1131,21 @@ mod tests {
         let store = MemStore::with_entries(&[app]);
         let out = run_over(&fake, store.clone(), install_call(app));
         assert_eq!(out["result"]["status"], "done");
-        assert_eq!(store.record(app), Some(json!({ "scan": clean_verdict() })));
-        assert!(fake.failed.lock().unwrap().is_empty());
+        assert_eq!(
+            store.record(app),
+            Some(json!({ "scan": clean_verdict(), "mode": "tcp" })),
+            "the verdict, then the resolved mode"
+        );
+        assert!(fake.failed.lock().unwrap().iter().all(|(_, mark)| !mark));
 
         let fake = Fake::new();
         let store = MemStore::with_entries(&[app]);
         run_over(&fake, store.clone(), install_call(app));
-        assert_eq!(store.record(app), None, "already-placed carries no verdict");
+        assert_eq!(
+            store.record(app),
+            Some(json!({ "mode": "tcp" })),
+            "already-placed carries no verdict; only the mode is written"
+        );
     }
 
     #[test]
@@ -847,8 +1161,12 @@ mod tests {
         let out = run_over(&fake, store.clone(), install_call(app));
         assert_eq!(out["result"]["status"], "done");
         assert_eq!(store.record(app), None, "no entry is ever fabricated");
-        assert!(fake.failed.lock().unwrap().is_empty());
-        assert!(fake.statuses().is_empty());
+        assert!(fake.failed.lock().unwrap().iter().all(|(_, mark)| !mark));
+        assert_eq!(
+            fake.statuses().len(),
+            2,
+            "only the finishing frames, no terminal frame"
+        );
     }
 
     #[test]

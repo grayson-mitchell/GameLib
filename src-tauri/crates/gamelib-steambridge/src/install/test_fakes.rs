@@ -67,6 +67,16 @@ pub struct Fake {
     pub engine_answer: Mutex<Result<Value, String>>,
     /// Every engine op, in order.
     pub engine_calls: Mutex<Vec<(String, Value)>>,
+    /// Makes the placement panic.
+    pub place_panics: AtomicBool,
+    /// The argument of each redist call.
+    pub redist_calls: Mutex<Vec<RedistInstallArgs>>,
+    /// What the redist answers.
+    pub redist_answer: Mutex<Result<Value, String>>,
+    /// Every `bridge_installed` call: the app and the install path.
+    pub installed: Mutex<Vec<(String, String)>>,
+    /// Every known-fix report, by app id.
+    pub ceg_reports: Mutex<Vec<String>>,
 }
 
 impl Fake {
@@ -90,6 +100,13 @@ impl Fake {
             place_calls: Mutex::new(Vec::new()),
             engine_answer: Mutex::new(Ok(json!({ "outcome": "removed" }))),
             engine_calls: Mutex::new(Vec::new()),
+            place_panics: AtomicBool::new(false),
+            redist_calls: Mutex::new(Vec::new()),
+            redist_answer: Mutex::new(Ok(json!({
+                "status": "settled", "installed": [], "failed": []
+            }))),
+            installed: Mutex::new(Vec::new()),
+            ceg_reports: Mutex::new(Vec::new()),
         })
     }
 
@@ -177,7 +194,8 @@ impl InstallPollOps for Fake {
 }
 
 impl InstallLibrary for Fake {
-    fn bridge_installed(&self, _: &str, _: &str) -> Result<(), String> {
+    fn bridge_installed(&self, app_id: &str, install_path: &str) -> Result<(), String> {
+        locked(&self.installed).push((app_id.to_string(), install_path.to_string()));
         Ok(())
     }
     fn bridge_failed(&self, app_id: &str, mark: bool) -> Result<(), String> {
@@ -206,11 +224,15 @@ impl InstallSteps for Fake {
     fn place_shim(&self, args: &PlaceArgs) -> Value {
         self.step_calls.fetch_add(1, Ordering::SeqCst);
         locked(&self.place_calls).push(args.clone());
+        if self.place_panics.load(Ordering::SeqCst) {
+            panic!("scripted placement panic");
+        }
         locked(&self.place_answer).clone()
     }
-    fn redist(&self, _: &RedistInstallArgs) -> Result<Value, String> {
+    fn redist(&self, args: &RedistInstallArgs) -> Result<Value, String> {
         self.step_calls.fetch_add(1, Ordering::SeqCst);
-        Err("none".to_string())
+        locked(&self.redist_calls).push(args.clone());
+        locked(&self.redist_answer).clone()
     }
 }
 
@@ -223,8 +245,9 @@ impl BridgeEngine for Fake {
 }
 
 impl FixReporter for Fake {
-    fn report_ceg(&self, _: &str) {
+    fn report_ceg(&self, app_id: &str) {
         self.step_calls.fetch_add(1, Ordering::SeqCst);
+        locked(&self.ceg_reports).push(app_id.to_string());
     }
 }
 

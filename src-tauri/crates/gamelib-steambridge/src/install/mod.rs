@@ -22,7 +22,7 @@
 
 /// The owed-finish table and the finish (95.2-06).
 pub mod finish;
-/// The flow's depot leg and the error exit (95.2-06).
+/// The flow: the depot leg, placement, the DRM signal, the redists and the owed finish (95.2-06 to 95.2-08).
 pub mod flow;
 /// The seams the op runs over (95.2-05).
 pub mod ports;
@@ -32,6 +32,7 @@ pub mod root;
 pub(crate) mod test_fakes;
 
 use std::collections::BTreeMap;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, RwLock};
@@ -381,7 +382,16 @@ pub fn install_op_with(
     // Registered before any read or spawn: a cancel by app id and a quit both reach the run from here.
     let tracked = track_op(&ctx.shutdown, "bridge install", &args.app_id);
     single_flight(&args.app_id, || {
-        Ok(flow::run(bridge, ctx, args, &bottle, tracked.token()))
+        // A panic anywhere in the flow has already ended the install on the renderer (the flow's terminal
+        // guard sent the one `done`); here it becomes the op's `panic` word, so a caller and every joiner get an
+        // answer instead of an unwinding dispatcher (Pitfall 1).
+        catch_unwind(AssertUnwindSafe(|| {
+            flow::run(bridge, ctx, args, &bottle, tracked.token())
+        }))
+        .map_err(|_| {
+            log::error!("{INSTALL_OP}: the install panicked");
+            format!("{INSTALL_OP}:panic")
+        })
     })
 }
 
@@ -740,14 +750,12 @@ mod tests {
     }
 
     #[test]
-    fn a_panicking_install_leaves_no_flight_behind() {
+    fn a_panicking_install_answers_the_panic_word_and_leaves_no_flight_behind() {
         let fake = Fake::new();
         fake.depot_panics
             .store(true, std::sync::atomic::Ordering::SeqCst);
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            call(&fake, "darwin", install_call("700107"))
-        }));
-        assert!(result.is_err(), "the panic propagates to the dispatcher");
+        let result = call(&fake, "darwin", install_call("700107"));
+        assert_eq!(result, Err("steambridge_install:panic".to_string()));
         assert_eq!(flight_joiners("700107"), None);
         fake.depot_panics
             .store(false, std::sync::atomic::Ordering::SeqCst);
@@ -755,15 +763,16 @@ mod tests {
     }
 
     #[test]
-    fn a_finished_download_runs_resolve_and_place_only_and_no_redist_engine_or_fix_report() {
+    fn a_finished_download_runs_resolve_place_and_the_redist_and_no_engine_or_fix_report() {
         let fake = Fake::new();
         let out = call(&fake, "darwin", install_call("700108")).unwrap();
         assert_eq!(out["drmPrefetch"], Value::Null);
         assert_eq!(
             fake.step_calls.load(std::sync::atomic::Ordering::SeqCst),
-            2,
-            "resolve and place run; the redist, the engine and the fix report are 95.2-08's"
+            3,
+            "resolve, place and the redist run; a clean placement reports nothing and removes nothing"
         );
         assert!(fake.engine_calls.lock().unwrap().is_empty());
+        assert!(fake.ceg_reports.lock().unwrap().is_empty());
     }
 }

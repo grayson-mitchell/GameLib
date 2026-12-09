@@ -1,23 +1,24 @@
-//! The install_flow family (95.2-01, 95.2-04) replayed through `ops::dispatch("steambridge_install", ...)`
-//! (95.2-07): the bridge install, from the finished download through placement and its dead ends. The TypeScript
-//! order is the oracle (research "Key insight"); every Rust call, frame, toast and stored record is held to it.
+//! The install_flow family (95.2-01, 95.2-04) replayed through `ops::dispatch("steambridge_install", ...)` and,
+//! after an answer that owes the finish, `ops::dispatch("steambridge_install_finish", ...)` (95.2-07, 95.2-08):
+//! the whole bridge install, from the finished download to the owed finish. The TypeScript order is the oracle
+//! (research "Key insight"); every Rust call, frame, toast and stored record is held to it.
 //!
-//! The unit is the CASE (every install_flow case holds one step). A case is either replayed or deferred:
-//! - replayed: the op runs over [`common::build_ctx`] and [`common::build_install_ctx`] and is held to the
-//!   recording on six things: the ordered Rust calls (`Scripted::take`, then `finish()` for a call the Rust never
-//!   made), the `emits` and `bus` frames, the toasts (`step.notifies()`), the install `result` and the
-//!   `steam_metadata.<appId>` entry after the step;
-//! - deferred ([`DEFERRED_CASES`]): the recording continues past the scan-verdict write (the DRM signal, the
-//!   engine settings, the redist pass, the finish), which 95.2-08 and later replay. The list is checked against
-//!   the recordings themselves: a case is deferred exactly when it holds a call that only runs past the verdict
-//!   ([`PAST_VERDICT`]), so a case cannot sit in both lists or in neither, and 95.2-08 empties the list.
+//! The unit is the CASE (every install_flow case holds one step). Every case is replayed; none is deferred. A
+//! case is held to the recording on six things: the ordered Rust calls (`Scripted::take`, then `finish()` for a
+//! call the Rust never made), the `emits` and `bus` frames, the toasts (`step.notifies()`), the install `result`,
+//! the `drmPrefetch` of the answer and the `steam_metadata.<appId>` entry after the step. The op's own frames and
+//! calls come first; the finish call then sends the marker, the one `done` and the one toast, so the combined
+//! frames, calls and toast equal the recording (SC1/SC2).
 //!
-//! The strip list ([`TS_SIDE_CHANNELS`]). Two groups of calls in a recording are the TypeScript's own and stay in
-//! TypeScript, so the Rust never makes them: the lease (D-95.2-A: the TS driver keeps `acquireAuthenticated`
-//! ahead of provisioning, 59-UAT G2) and the engine-settings decision (OD-B: the TS driver computes the redist
-//! engine settings before the op). They are removed from the step's `rust` list before the replay and from
-//! nothing else; the list is closed, and a test holds each name to at least one case. `drm_prefetch` is not in it:
-//! no replayed case holds one, and 95.2-09 owns that call.
+//! The strip lists. Three kinds of call in a recording are the TypeScript's own and stay in TypeScript, so the
+//! Rust never makes them. They are removed from the step's `rust` list before the replay and from nothing else;
+//! each list is closed, and a test holds each name to at least one case.
+//! - [`TS_SIDE_CHANNELS`]: the lease (D-95.2-A: the TS driver keeps `acquireAuthenticated` ahead of provisioning,
+//!   59-UAT G2) and the engine-settings decision (OD-B: the TS driver computes the redist engine settings before
+//!   the op).
+//! - [`TS_TAIL_CHANNELS`]: `drm_prefetch`. The op answers `drmPrefetch` and the TS driver's tail makes the call
+//!   (95.2-09 owns it), so the replay holds the answer's `drmPrefetch` to the recorded call's arguments instead
+//!   of expecting the Rust to make it.
 //!
 //! The op's arguments are derived from the recording, never typed: `appId` and `installArgs` from the step's
 //! input; `bottleSettings` and `wineserverBinDir` from the recorded `steambridge_redist_install` call (a case
@@ -25,12 +26,16 @@
 //! case with none sends a fixed valid set it never reaches).
 //!
 //! The known-fix report's `enabled` member is the TypeScript's own `shareDetectedFixes` check; in Rust the check
-//! is the shell's, so `Scripted` echoes the recorded flag (95.2-05). No replayed case reports one yet.
+//! is the shell's, so `Scripted` echoes the recorded flag (95.2-05).
 //!
 //! Deltas (`install_flow/deltas.json`, [`DELTAS`]): a case Rust deliberately differs on is replayed against an
-//! expectation derived from the recording in code, never typed by hand. No case replayed so far differs, so the
-//! file is empty and a test holds it to [`DELTAS`]; the first candidate is the missing metadata entry (the
-//! TypeScript fabricated one on the first write, the Rust never does), a deferred case.
+//! expectation derived from the recording in code, never typed by hand. Two cases differ, and each is found from
+//! its recording, so a case cannot be listed without differing nor differ without being listed:
+//! - Pitfall 5: the TypeScript fabricated a `steam_metadata` entry on the first write for an app that had none;
+//!   the Rust never does, so the expected entry is none where the recording holds one the seed did not.
+//! - Pitfall 10: the TypeScript prefetched the DRM downloads for any SteamStub exe, a CEG-marked one included
+//!   (which then ran in `tcp` mode); the Rust answers a prefetch only for a `steamclient-layer` title, so the
+//!   expected `drmPrefetch` is null where the recorded call carries CEG markers.
 //!
 //! Unix only: a recorded path is `/`-separated.
 #![cfg(unix)]
@@ -66,40 +71,14 @@ const TS_SIDE_CHANNELS: &[&str] = &[
     "engine_bottle_prepare",
 ];
 
-/// The calls that only run past the scan-verdict write. A recording holding any of them continues beyond what
-/// this plan ports.
-const PAST_VERDICT: &[&str] = &[
-    "steamlib_bridge_installed",
-    "knownfix_report_detected",
-    "steambridge_redist_install",
-    "scan_contained_real",
-    "scan_steamstub_section",
-    "scan_steam_drm",
-    "drm_prefetch",
-    "engine_decide_launch",
-];
-
-/// The cases whose recording continues past the scan-verdict write: 95.2-08 and later replay them.
-const DEFERRED_CASES: &[&str] = &[
-    "install_flow--already-placed-without-a-record-writes-no-verdict",
-    "install_flow--ceg-dead-end-removes-own-bottle",
-    "install_flow--drm-null-clears-a-stale-ceg-verdict",
-    "install_flow--exe-outside-common-writes-no-installed-root",
-    "install_flow--forced-bridge-ceg-reports-and-continues",
-    "install_flow--fresh-install-places-runs-redists-and-finishes",
-    "install_flow--no-metadata-entry-is-fabricated-on-write",
-    "install_flow--no-steam-api-writes-prescreen-none",
-    "install_flow--placed-miss-persists-the-miss-and-finishes",
-    "install_flow--placed-upgrades-a-none-prescreen",
-    "install_flow--redist-rejection-is-logged-and-the-install-finishes",
-    "install_flow--redist-skipped-when-the-engine-is-unavailable",
-    "install_flow--steamstub-prefetches-in-steamclient-layer-mode",
-    "install_flow--steamstub-with-ceg-markers-still-prefetches-in-tcp-mode",
-    "install_flow--verified-reinstall-keeps-the-verdict-and-finishes",
-];
+/// The calls the TS driver's tail makes from the op's answer. Closed, and checked against the answer.
+const TS_TAIL_CHANNELS: &[&str] = &["drm_prefetch"];
 
 /// The cases replayed as a documented delta from the recording (`install_flow/deltas.json`).
-const DELTAS: [&str; 0] = [];
+const DELTAS: [&str; 2] = [
+    "install_flow--no-metadata-entry-is-fabricated-on-write",
+    "install_flow--steamstub-with-ceg-markers-still-prefetches-in-tcp-mode",
+];
 
 /// The reason a replayed case without a redist call sends in place of bottle settings.
 const REDIST_SKIPPED: &str = "the replay case never reaches the redist pass";
@@ -116,19 +95,14 @@ fn channels(case: &Case) -> Vec<String> {
         .collect()
 }
 
-/// Whether the recording continues past the scan-verdict write.
-fn passes_the_verdict(case: &Case) -> bool {
-    channels(case)
-        .iter()
-        .any(|c| PAST_VERDICT.contains(&c.as_str()))
-}
-
 /// `step` without the calls that stay in TypeScript.
 fn without_ts_side(step: &Step) -> Step {
     let kept: Vec<Value> = step
         .rust()
         .into_iter()
-        .filter(|e| !TS_SIDE_CHANNELS.contains(&channel(e)))
+        .filter(|e| {
+            !TS_SIDE_CHANNELS.contains(&channel(e)) && !TS_TAIL_CHANNELS.contains(&channel(e))
+        })
         .collect();
     let mut value = step.value.clone();
     value["rust"] = Value::Array(kept);
@@ -175,6 +149,45 @@ fn op_args(home: &FakeHome, step: &Step) -> Value {
     args
 }
 
+/// The seed's `steam_metadata` entry for the step's app, if it holds one.
+fn seeded_entry(case: &Case, app: &str) -> Option<Value> {
+    case.seed_stores()
+        .get("steam_metadata")
+        .and_then(|m| m.get(app))
+        .cloned()
+}
+
+/// Pitfall 5: the recording holds a metadata entry the seed did not (the TypeScript fabricated it).
+fn fabricated_entry(case: &Case, step: &Step) -> bool {
+    let app = step.input()["appId"].as_str().unwrap_or_default();
+    seeded_entry(case, app).is_none() && !step.result()["metadataEntry"].is_null()
+}
+
+/// The `drmPrefetch` the recorded `drm_prefetch` call implies, and whether the Rust differs from the recording
+/// there. The TypeScript prefetched for any SteamStub exe; the Rust answers a prefetch only for a title with no
+/// CEG markers (a `steamclient-layer` one), so a recorded call that carries markers is the delta (Pitfall 10).
+fn expected_prefetch(step: &Step) -> (Value, bool) {
+    let Some(call) = first_call(step, "drm_prefetch") else {
+        return (Value::Null, false);
+    };
+    let args = &call["args"][0];
+    let markers = args["cegMarkers"].as_array().cloned().unwrap_or_default();
+    if markers.is_empty() {
+        (
+            json!({ "drmWrapper": args["drmWrapper"], "cegMarkers": [] }),
+            false,
+        )
+    } else {
+        (Value::Null, true)
+    }
+}
+
+/// The cases this replay treats as a documented delta, found from the recordings.
+fn is_delta(case: &Case) -> bool {
+    let step = &case.steps()[0];
+    fabricated_entry(case, step) || expected_prefetch(step).1
+}
+
 /// Replays one case through the op against its recording.
 fn replay(case: &Case) {
     let id = &case.id;
@@ -184,12 +197,39 @@ fn replay(case: &Case) {
     let home = FakeHome::for_case(case);
     let scripted = Scripted::new(case, &home);
     scripted.begin(&without_ts_side(step));
+    let app = step.input()["appId"].as_str().unwrap_or_default();
     install::install_for_test(Arc::new(build_install_ctx(&scripted, &home)));
     let bridge = build_ctx(&scripted, &home);
+    let owed_before = install::finish::owed_count_for(app);
     let answer = ops::dispatch(OP, Some(&bridge), &[op_args(&home, step)]);
+    // The shell's TS driver calls the finish channel once the op answers and the install owes it (SC2).
+    let owed = install::finish::owed_count_for(app) > owed_before;
+    let finished = owed.then(|| {
+        ops::dispatch(
+            "steambridge_install_finish",
+            Some(&bridge),
+            &[json!({ "appId": app })],
+        )
+    });
     install::reset_for_test();
 
     let answer = answer.unwrap_or_else(|e| panic!("{id}: the op answered an error word: {e}"));
+    if owed {
+        assert_eq!(
+            answer["result"]["status"], "done",
+            "{id}: only a finished install owes the finish"
+        );
+        assert_eq!(
+            finished,
+            Some(Ok(json!({ "sent": true }))),
+            "{id}: the finish settles what was owed"
+        );
+        assert_eq!(
+            install::finish::owed_count_for(app),
+            owed_before,
+            "{id}: nothing is left owed"
+        );
+    }
     if let Err(problems) = scripted.finish() {
         panic!("{id}:\n  {}", problems.join("\n  "));
     }
@@ -198,56 +238,63 @@ fn replay(case: &Case) {
         step.result()["installResult"],
         "{id}: the install result"
     );
-    assert_eq!(answer["drmPrefetch"], Value::Null, "{id}: no prefetch yet");
-    let app = step.input()["appId"].as_str().unwrap_or_default();
+    assert_eq!(
+        answer["drmPrefetch"],
+        expected_prefetch(step).0,
+        "{id}: the DRM prefetch the answer hands the TS tail"
+    );
     let entry = scripted
         .metadata_entry(app)
         .map(|e| home.normalise(&e))
         .unwrap_or(Value::Null);
+    let expected_entry = if fabricated_entry(case, step) {
+        Value::Null
+    } else {
+        step.result()["metadataEntry"].clone()
+    };
     assert_eq!(
-        entry,
-        step.result()["metadataEntry"],
+        entry, expected_entry,
         "{id}: the steam_metadata entry after the step"
     );
 }
 
 #[test]
-fn every_case_is_replayed_or_deferred_and_the_replayed_ones_match_the_recording() {
+fn every_case_is_replayed_and_matches_the_recording() {
     let (cases, manifest) = load_family("install_flow").expect("the install_flow family loads");
     assert!(manifest.count >= INSTALL_FLOW_FLOOR && manifest.floor >= INSTALL_FLOW_FLOOR);
     assert_eq!(cases.len(), manifest.count);
 
-    let (mut replayed, mut deferred) = (0usize, 0usize);
+    let mut replayed = 0usize;
+    let mut deltas: Vec<&str> = Vec::new();
     for case in &cases {
-        let in_list = DEFERRED_CASES.contains(&case.id.as_str());
-        let past = passes_the_verdict(case);
-        assert_eq!(
-            in_list, past,
-            "{}: it is deferred exactly when its recording passes the scan-verdict write (in DEFERRED_CASES: \
-             {in_list}, recording passes it: {past})",
-            case.id
-        );
-        if in_list {
-            deferred += 1;
-        } else {
-            replay(case);
-            replayed += 1;
+        if is_delta(case) {
+            deltas.push(case.id.as_str());
         }
+        replay(case);
+        replayed += 1;
     }
-    assert_eq!(replayed + deferred, cases.len());
     assert_eq!(
-        deferred,
-        DEFERRED_CASES.len(),
-        "a deferred case is counted once"
+        replayed, manifest.count,
+        "every case is replayed, none deferred"
     );
-    assert!(replayed > 0, "nothing was replayed");
+    assert!(
+        replayed >= INSTALL_FLOW_FLOOR,
+        "{replayed} replayed, below the floor"
+    );
+    deltas.sort_unstable();
+    let mut table = DELTAS.to_vec();
+    table.sort_unstable();
+    assert_eq!(
+        deltas, table,
+        "the cases that differ are the documented ones"
+    );
     report("install_flow", replayed, INSTALL_FLOW_FLOOR);
 }
 
-/// The strip list is closed: every name in it is a call some recording holds, so no entry is dead, and no
+/// The strip lists are closed: every name in them is a call some recording holds, so no entry is dead, and no
 /// duplicate hides a second strip.
 #[test]
-fn the_strip_list_names_calls_the_recordings_hold_and_nothing_else() {
+fn the_strip_lists_name_calls_the_recordings_hold_and_nothing_else() {
     let (cases, _) = load_family("install_flow").expect("the install_flow family loads");
     let held: BTreeSet<String> = cases.iter().flat_map(channels).collect();
     for name in TS_SIDE_CHANNELS {
@@ -259,22 +306,17 @@ fn the_strip_list_names_calls_the_recordings_hold_and_nothing_else() {
         TS_SIDE_CHANNELS.len(),
         "a name is listed twice"
     );
-    for name in DEFERRED_CASES {
+    for name in TS_TAIL_CHANNELS {
+        assert!(held.contains(*name), "no case holds {name}");
         assert!(
-            cases.iter().any(|c| c.id == *name),
-            "{name} is deferred but not recorded"
+            !TS_SIDE_CHANNELS.contains(name),
+            "{name} is in both strip lists"
         );
     }
-    let unique: BTreeSet<&&str> = DEFERRED_CASES.iter().collect();
-    assert_eq!(
-        unique.len(),
-        DEFERRED_CASES.len(),
-        "a case is deferred twice"
-    );
 }
 
 /// Every case's op arguments, as built from the recording, decode through the op's strict decode and name the
-/// app's own bottle: the redist-call derivation holds for the cases 95.2-08 will replay too.
+/// app's own bottle: the redist-call derivation holds for every replayed case.
 #[test]
 fn the_op_arguments_built_from_every_recording_decode_and_name_the_apps_own_bottle() {
     let (cases, _) = load_family("install_flow").expect("the install_flow family loads");
