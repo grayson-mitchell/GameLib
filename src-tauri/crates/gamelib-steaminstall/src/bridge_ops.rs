@@ -407,16 +407,33 @@ fn verify_inner(
             ..outcome_of(DepotStatus::Cancelled)
         });
     }
-    Ok(verify_outcome(&o, skipped, &ctx.catalog))
+    let out = verify_outcome(&o, skipped, &ctx.catalog);
+    match out.repaired {
+        // Fixed words and a count only (T-28-04): no path, no file name.
+        Some(true) => log::info!(
+            "verifyInstalledDepots: appId {app_id} repaired: {} chunks",
+            o.stats.chunks_fetched
+        ),
+        Some(false) => log::info!("verifyInstalledDepots: appId {app_id} verified: clean"),
+        None => {}
+    }
+    Ok(out)
 }
 
-/// The verify job's outcome as the UI sees it (stub: RED).
+/// The verify job's outcome as the UI sees it (owner decision 2, roadmap SC1): the job outcome mapped
+/// as every other op's is, and a done one also says whether it repaired anything. `repaired` is read
+/// from the job's own stats (T-95.3-03), never inferred from the planned size: true when it fetched
+/// any chunk or byte. An errored or cancelled verify carries no answer.
 fn verify_outcome(
     o: &Outcome,
     skipped: Option<Vec<String>>,
     catalog: &gamelib_i18n::Catalog,
 ) -> DepotOutcome {
-    rust_outcome_to_depot_outcome(o, skipped, catalog)
+    let mut out = rust_outcome_to_depot_outcome(o, skipped, catalog);
+    if out.status == DepotStatus::Done {
+        out.repaired = Some(o.stats.chunks_fetched > 0 || o.stats.bytes_fetched > 0);
+    }
+    out
 }
 
 // ---------------------------------------------------------------------------------------------
