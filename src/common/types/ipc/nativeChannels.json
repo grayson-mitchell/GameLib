@@ -3267,6 +3267,29 @@
       "returns": "boolean",
       "valid": [[], ["Fortnite"], [null]],
       "invalid": [[""], [5], ["a", "b"], [{}]]
+    },
+    "readConfig": {
+      "kind": "invoke",
+      "slice": "legendary",
+      "args": [
+        {
+          "name": "configClass",
+          "type": "string",
+          "enum": ["library", "user"],
+          "note": "`library` refreshes Epic's library (idle-bounded, D-51) and answers its games list; `user` answers the signed-in account's display name, or an empty text"
+        }
+      ],
+      "returns": "GameInfo[] | string",
+      "valid": [["library"], ["user"]],
+      "invalid": [
+        [],
+        [""],
+        ["Library"],
+        ["other"],
+        [1],
+        [null],
+        ["library", "user"]
+      ]
     }
   }
 }

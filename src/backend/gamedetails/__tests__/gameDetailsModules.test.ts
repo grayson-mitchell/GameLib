@@ -109,14 +109,6 @@ jest.mock('backend/utils', () => ({
     sendGameStatusUpdateMock(...args)
 }))
 
-// ── backend/storeManagers/legendary/user mock ───────────────────────────
-const getUserInfoMock = jest.fn()
-jest.mock('backend/storeManagers/legendary/user', () => ({
-  LegendaryUser: {
-    getUserInfo: (...args: []) => getUserInfoMock(...args)
-  }
-}))
-
 // ── abort registry: injected into the dispatch deps (66.4-13) ──────────────
 const callAbortControllerMock = jest.fn()
 
@@ -151,7 +143,6 @@ import {
   changeInstallPath,
   getLaunchOptions,
   changeGameVersionPinnedStatus,
-  readConfig,
   addNewApp,
   getAvailableCyberpunkMods,
   setCyberpunkModConfig
@@ -681,33 +672,7 @@ describe('backend/gamedetails/dispatch.ts (REQ-34.2-01/REQ-34.2-09)', () => {
     )
   })
 
-  // ── readConfig ──────────────────────────────────────────────────────
-  it("REQ-34.2-09 readConfig('library') awaits legendary.refresh() then returns getListOfGames()", async () => {
-    const games = [{ app_name: 'a' }, { app_name: 'b' }]
-    managerMocks.legendary.refresh.mockResolvedValue(undefined)
-    managerMocks.legendary.getListOfGames.mockReturnValue(games)
-
-    const result = await readConfig(dispatchDeps, 'library')
-
-    expect(managerMocks.legendary.refresh).toHaveBeenCalledTimes(1)
-    expect(result).toBe(games)
-  })
-
-  it("REQ-34.2-09 readConfig('user') returns LegendaryUser.getUserInfo()'s displayName", async () => {
-    getUserInfoMock.mockReturnValue({ displayName: 'Alice' })
-
-    const result = await readConfig(dispatchDeps, 'user')
-
-    expect(result).toBe('Alice')
-  })
-
-  it("REQ-34.2-09 readConfig('user') returns '' when getUserInfo() is undefined", async () => {
-    getUserInfoMock.mockReturnValue(undefined)
-
-    const result = await readConfig(dispatchDeps, 'user')
-
-    expect(result).toBe('')
-  })
+  // `readConfig` is a native `legendary` channel since 91.2-06 (gap 3): no dispatch body, no LegendaryUser import here.
 
   // ── pinned-manager dispatch (`getGameOverride` and `getGameSdl` are native `legendary` channels since 91.1-21),
   // getAvailableCyberpunkMods/setCyberpunkModConfig -> gog, addNewApp ->

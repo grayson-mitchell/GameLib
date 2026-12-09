@@ -5071,22 +5071,19 @@
     {
       "channel": "readConfig",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "enum": [
-              "library",
-              "user"
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "configClass",
+          "type": "string",
+          "enum": [
+            "library",
+            "user"
+          ],
+          "note": "`library` refreshes Epic's library (idle-bounded, D-51) and answers its games list; `user` answers the signed-in account's display name, or an empty text"
+        }
+      ],
+      "returns": "GameInfo[] | string"
     },
     {
       "channel": "redeemSteamKey",

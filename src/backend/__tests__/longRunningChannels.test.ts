@@ -49,7 +49,6 @@ const EXPECTED_LONG_RUNNING_CHANNELS = [
   'refreshLibrary',
   'getCrossoverIndex',
   'repair',
-  'readConfig',
   // Phase 34.5 gap cycle 3, F-34.5-G6-02 (plan 34.5-23): oauthCaptureLogin's own
   // DEFAULT_DEADLINE_MS (300_000ms, src/backend/sidecar/oauthLoginCapture.ts) far exceeds the
   // 60s INVOKE_TIMEOUT bound. 94-29: humbleStartLogin and humbleReconnect left this list with
@@ -511,8 +510,10 @@ describe('REQ-34.2-12 main.rs LONG_RUNNING_CHANNELS exemption list (D-10)', () =
     expect(extractLongRunningChannels()).toContain('steamRemoveAllCopies')
   })
 
-  test("REQ-34.2-12 readConfig is a member — readConfig('library') calls legendary.refresh(), the same work refreshLibrary is exempted for", () => {
-    expect(extractLongRunningChannels()).toContain('readConfig')
+  // Phase 91.2 (91.2-06, gap 3): `readConfig` is a native `legendary` channel, so it no longer reaches the sidecar and has no
+  // sidecar bound to be exempt from. Its refresh is bounded by the crate's idle bound (D-51) instead.
+  test('91.2-06 readConfig is NOT a member — it is a native channel, not a sidecar invoke', () => {
+    expect(extractLongRunningChannels()).not.toContain('readConfig')
   })
 
   test('REQ-34.2-12 the exemption list is EXACTLY the expected set (guards both silent widening and silent narrowing)', () => {

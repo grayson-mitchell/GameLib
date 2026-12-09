@@ -6,6 +6,7 @@
 //! kept in step with it), `getEpicGamesStatus` whether the Epic status page says the service is down. 91.1-21 adds
 //! `getGameOverride` (the overrides document the install dialog reads), `getGameSdl` (a title's selective-download list)
 //! and `egsSync` (the Epic Games Launcher sync toggle), each over the crate's own op.
+//! 91.2-06 adds `readConfig` (the renderer's library and user read, research gap 3).
 //!
 //! The slice is invoke-only for now, so it has no FIFO worker (a send in a later plan adds one). Each handler validates its
 //! arguments first, so a bad call is rejected the same way before and after the context is installed, then answers
@@ -402,17 +403,82 @@ pub(crate) fn eos_is_enabled(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFu
     ))
 }
 
+/// Which read `readConfig` asks for.
+#[derive(Debug, PartialEq, Eq)]
+enum ConfigClass {
+    Library,
+    User,
+}
+
+/// The one argument of `readConfig`, as `z.tuple([z.enum(['library', 'user'])])` checked it: exactly the string `library` or the
+/// string `user`. Anything else is the fixed invalid-args marker naming the path and the zod code, never the value (T-91.2-13).
+fn parse_config_class(args: &[Value]) -> Result<ConfigClass, String> {
+    match args {
+        [Value::String(word)] if word == "library" => Ok(ConfigClass::Library),
+        [Value::String(word)] if word == "user" => Ok(ConfigClass::User),
+        [Value::String(_)] => Err(invalid_args("readConfig", &["0"], &["invalid_value"])),
+        [_] => Err(invalid_args("readConfig", &["0"], &["invalid_type"])),
+        [] => Err(invalid_args("readConfig", &["(args)"], &["invalid_type"])),
+        _ => Err(invalid_args("readConfig", &["(args)"], &["too_big"])),
+    }
+}
+
+/// The native `readConfig` handler body over a given context, runner host and OS user source (91.2-06, research gap 3): the renderer's
+/// library and user read. `library` is `await legendary.refresh(); return getListOfGames()`: the crate's `legendary_refresh` (the
+/// idle-bounded long read, D-51) and then `legendary_games_list`, never the mirror, so the answer cannot race the frame feed. Two calls
+/// in flight each run a refresh and each answer a complete list. `user` is `getUserInfo()?.displayName ?? ''`: the signed-in account's
+/// display name, or an empty text signed out. The argument is validated first, so a bad call is rejected the same way before and after
+/// the context is installed; the host is the shell's own facts, read only once the context is there. A refresh that failed is its
+/// op's text, a rejection as the TypeScript's was. Nothing the read answers is logged (T-91.2-14).
+async fn read_config_over(
+    ctx: Option<Arc<LegendaryCtx>>,
+    host: impl FnOnce() -> Value,
+    os_user: fn() -> String,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    let class = parse_config_class(&args)?;
+    let ctx = ctx.ok_or_else(|| "legendary_read_config:not-ready".to_string())?;
+    match class {
+        ConfigClass::Library => {
+            gamelib_legendary::dispatch("legendary_refresh", &[host()], &ctx).await?;
+            gamelib_legendary::dispatch("legendary_games_list", &[], &ctx).await
+        }
+        ConfigClass::User => {
+            let info = user_info_over(Some(ctx), os_user, vec![]).await?;
+            Ok(Value::String(
+                info.get("displayName")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string(),
+            ))
+        }
+    }
+}
+
+/// The native `readConfig` handler (slice `legendary`, 91.2-06): Epic's game list after a refresh, or the signed-in account's name.
+pub(crate) fn read_config(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(read_config_over(
+        legendary_ctx().cloned(),
+        runner_host,
+        os_user_name,
+        args,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::legendary_dispatch::build_ctx;
     use crate::legendary_dispatch::tests::{bare_ctx, launch_over};
+    use gamelib_launch::runner::stream::LaunchLogSink;
     use gamelib_legendary::ctx::Platform;
     use gamelib_legendary::testing::{
         Chunk, Pipe, RunnerScriptStep, ScriptedEpicStatus, ScriptedRunner, Transcript,
     };
+    use gamelib_log::{Level, Prefix, TargetBatch};
     use gamelib_testutil::FakeHome;
     use serde_json::json;
+    use std::sync::Mutex;
     use tauri::async_runtime::block_on;
 
     #[test]
@@ -768,6 +834,174 @@ mod tests {
             block_on(eos_status_over(None, vec![])),
             Err("legendary_eos_status:not-ready".to_string())
         );
+    }
+
+    /// Records the general log lines a context wrote, as `<prefix> <level> <message>`, and drops the structured batches.
+    #[derive(Default)]
+    struct LinesSink {
+        lines: Mutex<Vec<String>>,
+    }
+
+    impl LinesSink {
+        fn lines(&self) -> Vec<String> {
+            self.lines.lock().unwrap().clone()
+        }
+    }
+
+    impl LaunchLogSink for LinesSink {
+        fn stamp(&self) -> (u64, i32) {
+            (0, 0)
+        }
+
+        fn submit(&self, _batches: Vec<TargetBatch>) {}
+
+        fn general(&self, prefix: Prefix, level: Level, msg: &str) {
+            self.lines.lock().unwrap().push(format!(
+                "{} {} {msg}",
+                prefix.as_str(),
+                level.as_str()
+            ));
+        }
+    }
+
+    /// The launch context over the fake home, taken out of its `Arc` (nothing else holds it yet) so a test can give it a sink.
+    fn unique_launch(home: &FakeHome) -> gamelib_launch::ctx::LaunchCtx {
+        match Arc::try_unwrap(launch_over(home.root())) {
+            Ok(launch) => launch,
+            Err(_) => panic!("the launch context has one owner here"),
+        }
+    }
+
+    /// A context over a fake home whose general log lines go to the returned sink (a per-test sink: nothing global is shared).
+    fn logged_ctx(home: &FakeHome) -> (Arc<LegendaryCtx>, Arc<LinesSink>) {
+        let sink = Arc::new(LinesSink::default());
+        let launch = unique_launch(home).with_log_sink(sink.clone());
+        let ctx = build_ctx(Arc::new(launch), Platform::Linux, None);
+        (Arc::new(ctx), sink)
+    }
+
+    fn seed_game(ctx: &LegendaryCtx, app_name: &str) {
+        ctx.library().library.insert(
+            app_name.to_string(),
+            gamelib_store::json::parse(json!({ "app_name": app_name }).to_string().as_bytes())
+                .unwrap(),
+        );
+    }
+
+    fn app_names(answer: &Value) -> Vec<String> {
+        answer
+            .as_array()
+            .expect("a list")
+            .iter()
+            .map(|game| game["app_name"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn read_config_library_refreshes_then_answers_the_games_list() {
+        let home = FakeHome::new("legendary-native-read-config-library-");
+        let (ctx, sink) = logged_ctx(&home);
+        seed_game(&ctx, "Fortnite");
+        seed_game(&ctx, "Sugar");
+        let answer = block_on(read_config_over(
+            Some(ctx),
+            host,
+            tester,
+            vec![json!("library")],
+        ))
+        .unwrap();
+        assert_eq!(app_names(&answer), vec!["Fortnite", "Sugar"]);
+        // The refresh ran (a signed-out account answers it without running legendary), and nothing about the list was logged.
+        let refreshes = sink
+            .lines()
+            .iter()
+            .filter(|line| line.ends_with("Refreshing library..."))
+            .count();
+        assert_eq!(refreshes, 1, "{:?}", sink.lines());
+        for line in sink.lines() {
+            assert!(!line.contains("Fortnite"), "{line}");
+        }
+    }
+
+    #[test]
+    fn read_config_user_answers_the_display_name_or_an_empty_text_signed_out() {
+        let home = FakeHome::new("legendary-native-read-config-user-");
+        let (ctx, sink) = logged_ctx(&home);
+        let ask = |ctx: &Arc<LegendaryCtx>| {
+            block_on(read_config_over(
+                Some(Arc::clone(ctx)),
+                host,
+                tester,
+                vec![json!("user")],
+            ))
+        };
+        assert_eq!(ask(&ctx), Ok(json!("")));
+        signed_in(&ctx, r#"{"account_id":"abc123","displayName":"Ada"}"#);
+        assert_eq!(ask(&ctx), Ok(json!("Ada")));
+        // A signed-in file with no display name answers the empty text, as `?? ''` did.
+        signed_in(&ctx, r#"{"account_id":"abc123"}"#);
+        assert_eq!(ask(&ctx), Ok(json!("")));
+        for line in sink.lines() {
+            assert!(!line.contains("Ada"), "{line}");
+        }
+    }
+
+    #[test]
+    fn read_config_refuses_any_other_argument_with_a_fixed_text_and_never_echoes_it() {
+        let home = FakeHome::new("legendary-native-read-config-args-");
+        let installed = bare_ctx(&home);
+        let secret = "SECRET-read-config-argument-12";
+        let never = || -> Value { panic!("the host is read only once the context is there") };
+        for ctx in [None, Some(installed)] {
+            for args in [
+                vec![],
+                vec![json!(secret)],
+                vec![json!("Library")],
+                vec![json!("")],
+                vec![json!(1)],
+                vec![json!(null)],
+                vec![json!({ "x": secret })],
+                vec![json!("library"), json!("user")],
+            ] {
+                let err = block_on(read_config_over(ctx.clone(), never, tester, args)).unwrap_err();
+                assert!(err.contains("readConfig"), "{err}");
+                assert!(!err.contains(secret), "{err}");
+            }
+        }
+        // Valid words pass validation and wait for the context.
+        for word in ["library", "user"] {
+            assert_eq!(
+                block_on(read_config_over(None, never, tester, vec![json!(word)])),
+                Err("legendary_read_config:not-ready".to_string())
+            );
+        }
+    }
+
+    /// PROBE EDGE (concurrency): two `readConfig('library')` calls in flight each run a refresh and both answer a complete list.
+    #[test]
+    fn two_read_config_library_calls_in_flight_both_answer_the_complete_list() {
+        let home = FakeHome::new("legendary-native-read-config-twice-");
+        let (ctx, sink) = logged_ctx(&home);
+        for name in ["Fortnite", "Sugar", "Kinglet"] {
+            seed_game(&ctx, name);
+        }
+        let ask = |ctx: Arc<LegendaryCtx>| {
+            read_config_over(Some(ctx), host, tester, vec![json!("library")])
+        };
+        let (first, second) = block_on(async {
+            let first = tauri::async_runtime::spawn(ask(Arc::clone(&ctx)));
+            let second = tauri::async_runtime::spawn(ask(Arc::clone(&ctx)));
+            (first.await.unwrap(), second.await.unwrap())
+        });
+        let want = vec!["Fortnite", "Sugar", "Kinglet"];
+        assert_eq!(app_names(&first.unwrap()), want);
+        assert_eq!(app_names(&second.unwrap()), want);
+        let refreshes = sink
+            .lines()
+            .iter()
+            .filter(|line| line.ends_with("Refreshing library..."))
+            .count();
+        assert_eq!(refreshes, 2, "each call ran its own refresh");
     }
 
     #[test]

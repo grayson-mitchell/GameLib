@@ -93,10 +93,6 @@ const asyncTable: FixtureTable<typeof gameDetailsAsyncArgs> = {
       ['', 'gog', 'linux']
     ]
   },
-  readConfig: {
-    valid: [['library'], ['user']],
-    invalid: [['other'], [], [5]]
-  },
   repair: { valid: [pair], invalid: [['x'], ['', 'gog']] },
   changeInstallPath: {
     valid: [

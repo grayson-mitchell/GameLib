@@ -51,7 +51,6 @@ export const gameDetailsAsyncArgs = {
     optionalArg(z.string().max(1024)),
     optionalArg(z.string().max(1024))
   ]),
-  readConfig: z.tuple([z.enum(['library', 'user'])]),
   repair: z.tuple([nonEmptyString(), runnerArg()]),
   // Shape only; containment stays with the handler (D-05).
   changeInstallPath: z.tuple([
@@ -86,7 +85,6 @@ interface GameDetailsAsyncReturns {
   getExtraInfo: Promise<ExtraInfo | null>
   getGameSettings: Promise<GameSettings | null>
   getInstallInfo: Promise<InstallInfo | null>
-  readConfig: Promise<GameInfo[] | string>
   repair: Promise<void>
   changeInstallPath: Promise<void>
   isGameAvailable: Promise<boolean>

@@ -1467,6 +1467,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "itad.setApiKey",
     "listEngineOptions",
     "listSteamLibraryTargets",
+    "readConfig",
     "redeemSteamKey",
     "refreshWineVersionInfo",
     "removeEosOverlay",

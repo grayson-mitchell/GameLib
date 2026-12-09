@@ -254,8 +254,6 @@ const LONG_RUNNING_CHANNELS: &[&str] = &[
     "getCrossoverIndex",
     // A full re-verify/re-download of an installed game (legendary/gogdl repair) routinely exceeds 60s (CR-01).
     "repair",
-    // readConfig('library') calls legendary.refresh(), the same work refreshLibrary is exempted for; readConfig('user') is fast, so this trades a 60s rejection for a never-settling promise if it ever wedges.
-    "readConfig",
     // Phase 34.5 gap cycle 3, F-34.5-G6-02: oauthCaptureLogin drives a HUMAN interaction (typing
     // credentials, solving a challenge, fetching a mailed verification code) and carries its own
     // 300_000ms deadline (DEFAULT_DEADLINE_MS, src/backend/sidecar/oauthLoginCapture.ts) -- five
@@ -3259,10 +3257,11 @@ mod tests {
     }
 
     #[test]
-    fn repair_and_read_config_are_exempt() {
-        // The two channels gap cycle 1 added; REQ-34.2-12 depends on both staying exempt.
+    fn repair_is_exempt_and_read_config_is_no_longer_a_sidecar_channel() {
+        // `repair` is a gap cycle 1 addition; REQ-34.2-12 depends on it staying exempt. `readConfig` left the sidecar for the native
+        // `legendary` slice in 91.2-06 (gap 3), so it has no sidecar exemption: the bound applies to anything that ever reached it.
         assert_eq!(timeout_for("repair"), None);
-        assert_eq!(timeout_for("readConfig"), None);
+        assert_eq!(timeout_for("readConfig"), Some(INVOKE_TIMEOUT));
     }
 
     #[test]

@@ -60,7 +60,6 @@ import type { AbortRegistry } from '../utils/aborthandler/aborthandler'
 import type { OnlineMonitor } from '../online_monitor'
 import { sendGameStatusUpdate } from '../utils'
 import { notify, type NotifyDeps } from '../dialog/dialog'
-import { LegendaryUser } from '../storeManagers/legendary/user'
 import { logError, logInfo, logWarning, LogPrefix } from '../logger'
 
 /** What the game-details dispatchers read: the manager map and the kvs config store (66.1, R3). */
@@ -363,18 +362,6 @@ export function changeGameVersionPinnedStatus(
   status: boolean
 ): void {
   deps.managers.library[runner].changeVersionPinnedStatus(appName, status)
-}
-
-export async function readConfig(
-  deps: GameDetailsDeps,
-  configClass: 'library' | 'user'
-): Promise<GameInfo[] | string> {
-  if (configClass === 'library') {
-    await deps.managers.library['legendary'].refresh()
-    return deps.managers.library['legendary'].getListOfGames()
-  }
-  const userInfo = LegendaryUser.getUserInfo(deps)
-  return userInfo?.displayName ?? ''
 }
 
 export function addNewApp(deps: GameDetailsDeps, args: SideloadGameInfo): void {
