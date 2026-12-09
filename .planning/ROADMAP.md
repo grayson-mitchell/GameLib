@@ -1520,7 +1520,7 @@ Plans (5 waves; planned 2026-12-06 with user decisions D-01..D-07; 90.3-11 added
 **Goal:** Remove redundant work and inconsistencies that the 90.2 and 90.1 ports kept on purpose (decision D-18: match the old TS exactly). Each item is "skip the redundant call, frame or read, or make the code consistent, then re-record the golden case". No user-visible bug is expected; the point is code quality and pinning shut a latent hazard. Source: the 2026-12-06 todo triage ("tidy-up worth doing" group).
 **Requirements**: TBD
 **Depends on:** Phase 90.2 (start after it closes, so the gap plans do not change the same code). Once 90.2 closes, re-check the remaining 12-05 quirk todos: any still real join this phase.
-**Plans:** 13/13 plans executed (90.4-09 closes UAT gap G-90.4-1; 90.4-10 to 90.4-13 close UAT gap G-90.4-2)
+**Plans:** 13/14 plans executed (90.4-09 closes UAT gap G-90.4-1; 90.4-10 to 90.4-13 close UAT gap G-90.4-2; 90.4-14 closes UAT gap G-90.4-5)
 
 Source todos (`.planning/todos/pending/`):
 - Redundant calls and reads: `2026-12-05-steam-adopted-frame-unwatches-a-watch-already-dropped`, `2026-12-05-steam-install-tail-unwatches-and-pushes-with-no-record`, `2026-12-04-steam-update-prompt-reads-the-bridge-acf-twice-per-play`, `2026-12-04-steam-update-info-size-click-resolves-the-bridge-context-twice`, `2026-12-05-steam-enrich-sequential-fetch-calls-the-store-again`, `2026-12-03-steam-depot-job-cancel-is-sent-to-a-job-that-already-finished`, `2026-12-05-steam-direct-launch-acf-read-before-host-check`, `2026-12-05-steam-play-gate-probes-steam-pid-when-the-reading-decides`
@@ -1543,6 +1543,7 @@ Plans (one per wave; Rust plans are chained because the tree is shared and steam
 - [x] 90.4-11-PLAN.md — Gap closure G-90.4-2, wave 2: the watch event, frame and page status carry `steamRunning`
 - [x] 90.4-12-PLAN.md — Gap closure G-90.4-2, wave 3: the install end records a pid-less record with Steam stopped; Play and Restart Steam now clear by starting Steam (the "Steam stopped -> no record" model removed)
 - [x] 90.4-13-PLAN.md — Gap closure G-90.4-2, wave 4: the stopped-Steam note (Restart Steam now starts Steam), the push validator, and the macOS live check
+- [ ] 90.4-14-PLAN.md — Gap closure G-90.4-5 (WR-02): a Steam quit inside the D-09 InstallApp delay drops the window, and the fallback fires only for a live Steam (once after a restart sign-in)
 
 ### Phase 91: Epic (legendary) runner
 
