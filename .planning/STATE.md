@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.3"
 current_phase_name: Bridge update, verify and uninstall in Rust, final deletion and live gate
 status: executing
-stopped_at: Completed 95.3-15-PLAN.md
-last_updated: "2026-12-09T14:12:47.695Z"
+stopped_at: Completed 95.3-16-PLAN.md
+last_updated: "2026-12-09T14:25:01.138Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.3 execution started
-state_head: 63deb553e2f5986893a9c56b9c435d16acdba226
+state_head: deaf89875eda43ec986443810cebda4c3ff6f54e
 progress:
   total_phases: 33
   completed_phases: 25
   total_plans: 570
-  completed_plans: 557
+  completed_plans: 558
   percent: 76
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 95.3 (Bridge update, verify and uninstall in Rust, final deletion and live gate) — EXECUTING
-Plan: 16 of 21
+Plan: 17 of 21
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 95.3 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 76%)
@@ -810,6 +810,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.3 P13 | 35 min | 2 tasks | 100 files |
 | Phase 95.3 P14 | 40 min | 3 tasks | 10 files |
 | Phase 95.3 P15 | 6 min | 3 tasks | 15 files |
+| Phase 95.3 P16 | 15 min | 3 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -1942,6 +1943,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.3]: 95.3-14: an update cancelled before its op call answers abort with one TS done; a verify's shutting-down rejection answers abort; driveBridgeVerify returns ExecResult & { repaired? } until 95.3-16 adds the field — Rust sent no frame for a call it never got; a quit is a stop, not a failed verify
 - [Phase 95.3]: 95.3-15 (OD-E): gatherRemovalFacts moves to deletedBy 98; the router's native uninstall route still gathers its facts and knownInstalls spans every other store's TS library until 98
 - [Phase 95.3]: 95.3-15: gates whose rule needs the file that holds the bridge uninstall (no library write, delete-gate scope, module surface) name bridgeMaintenanceDriver.ts; the maintenance rig stays until the update and verify recorders are deleted
+- [Phase 95.3]: 95.3-16: verify finish copy is clean vs repaired with no count (owner decision 2); ExecResult.repaired carries it; the verify-only shims and narrower wait at empty usedBy for 95.3-18
 
 ### Pending Todos
 
@@ -2395,8 +2397,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T14:12:32.987Z
-Stopped at: Completed 95.3-15-PLAN.md
+Last session: 2026-12-09T14:24:46.218Z
+Stopped at: Completed 95.3-16-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
