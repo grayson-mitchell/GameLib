@@ -207,6 +207,8 @@ pub async fn default_save_path(
             abort_id: Some(format!("{app_name}-savePath")),
             log_message_prefix: Some("Getting default save path".to_string()),
             env,
+            // The TS had no bound on this network call; a run silent for the library read bound (D-51) is ended, so the op cannot hang.
+            idle_timeout: Some(library::ReadBounds::DEFAULT.idle),
             ..Default::default()
         },
         host,
@@ -243,6 +245,20 @@ mod tests {
         let path = home.root().join("installed.json");
         std::fs::write(&path, text).unwrap();
         (home, path)
+    }
+
+    /// 91.2-09: the run carries the D-51 idle bound, so a sync that goes silent is ended instead of holding the op (and the dialog)
+    /// for ever. The goldens never go silent for 120 s, so they cannot show it; the source does.
+    #[test]
+    fn the_run_carries_the_idle_bound() {
+        let source = include_str!("save_path.rs");
+        let production = &source[..source.find("#[cfg(test)]").unwrap()];
+        assert_eq!(
+            production
+                .matches("idle_timeout: Some(library::ReadBounds::DEFAULT.idle)")
+                .count(),
+            1
+        );
     }
 
     #[test]
