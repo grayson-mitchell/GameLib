@@ -7,7 +7,7 @@ files:
   - src-tauri/crates/gamelib-legendary/tests/fixtures/recorded/extra/ (the store-content exchanges carry no user-agent)
 severity: minor
 platform: any
-ready: live-gate
+ready: code
 ---
 
 ## Problem
@@ -17,3 +17,9 @@ ready: live-gate
 ## Solution
 
 On the Phase 99 live checks, open a game page for an Epic title and read the description and requirements. If the host refuses, send `FetchRequest::gamelib_agent` on this request, name the difference as a key in `golden/extra/deltas.json` (the replay pins the recorded absence, so the pin has to be relaxed for that one header, not the recording edited) and re-run the golden.
+
+## Decision
+
+2026-12-09, operator (91.2 D-54): folded into 91.2 batch C (D-48), in the extra-info plan with the D-52 slug fix. Set
+an explicit User-Agent on the reqwest client now, rather than waiting for a live refusal on the Phase 99 checks. The
+replay pins the recorded absence, so the change is named in `golden/extra/deltas.json` as the Solution describes.

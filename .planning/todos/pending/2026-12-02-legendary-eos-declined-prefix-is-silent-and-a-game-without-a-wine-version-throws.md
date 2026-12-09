@@ -10,7 +10,7 @@ files:
   - src-tauri/crates/gamelib-legendary/tests/fixtures/golden/eos/eos--enable--linux-game-without-settings-throws.json
 severity: minor
 platform: linux
-ready: live-gate
+ready: code
 ---
 
 ## Problem
@@ -20,3 +20,8 @@ Recorded by the 91-10 eos golden (D-20 candidates 1 and 2), copied by 91-17 (D-1
 ## Solution
 
 Not part of the port. Once the 91.1 shell fills the settings seam, answer a declined prefix with a renderer notice (the shell owns notices) and treat a missing `wineVersion` as the default Wine rather than a failure. Update the three goldens and the replay in the same step.
+
+## Decision
+
+2026-12-09, operator (91.2 D-54): folded into 91.2, in the same EOS plan as the enabled-probe fix and the D-52 EOS
+latest-version fix, landing before the live gate. The live Linux check stays with Phase 99.

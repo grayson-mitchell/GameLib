@@ -9,7 +9,7 @@ files:
   - src-tauri/crates/gamelib-legendary/tests/fixtures/golden/eos/eos--isEnabled--windows-registry-path-lines-no-with-a-yes-on-another-line.json
 severity: minor
 platform: windows
-ready: live-gate
+ready: code
 ---
 
 ## Problem
@@ -19,3 +19,11 @@ Recorded by the 91-10 eos golden (Pitfall 13, D-20 candidate 5), copied by 91-17
 ## Solution
 
 Capture the real `eos-overlay info` on Windows and Linux (Phase 99), then read the `Overlay enabled: (Yes|No)` line itself instead of a substring of the chunk, buffering across chunks. Update the Pitfall 13 goldens and the replay with the real lines.
+
+## Decision
+
+2026-12-09, operator (91.2 D-54): folded into 91.2, in the same plan as the D-52 EOS latest-version fix, landing
+before the live gate (gate item 4 uses the EOS panel). It has been seen live: `91-UAT.md` test 5 observed "the first
+eos_is_enabled answered true with no overlay enabled". So the fix comes first, ahead of the capture the Solution
+orders: read the `Overlay enabled: (Yes|No)` line itself, buffered across chunks. Capturing the real Windows and
+Linux `eos-overlay info` output stays with Phase 99.

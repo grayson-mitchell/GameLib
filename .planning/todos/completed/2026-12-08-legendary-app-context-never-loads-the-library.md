@@ -9,6 +9,8 @@ files:
 severity: medium
 platform: any
 ready: code
+status: "RESOLVED 2026-12-09, fixed by 91.1 and closed under 91.2 D-54: b7cf37cf4 (91.1-15) added boot() in src-tauri/src/legendary_dispatch.rs, which runs legendary_library::init_and_sweep_bounded at startup, and 184e8b723 (91.1-26) bounds the legendary_library_init op. The suggested shell test was not checked for; see ## Resolution."
+resolves_phase: "91.1"
 ---
 
 ## Problem
@@ -34,3 +36,14 @@ found after `install()`.
 
 `2026-12-02-legendary-eos-overlay-has-no-game-info-so-every-progress-line-logs-an-error.md`: different cause (the
 overlay is not a library title).
+
+## Resolution
+
+Closed 2026-12-09 as already fixed by 91.1 (91.2 D-54, operator). This todo was filed 2026-12-08 at 17:21 (+1300).
+Commit `b7cf37cf4` (91.1-15, 22:12 the same day) added `boot()` in `src-tauri/src/legendary_dispatch.rs` (about lines
+211-229): `install()` starts one bounded `legendary-boot-init` task, which arms the `installed.json` watcher and then
+runs `legendary_library::init_and_sweep_bounded`, so the app's own `LegendaryCtx` loads the library at startup.
+Commit `184e8b723` (91.1-26) runs the `legendary_library_init` op under the same bound (`LIBRARY_INIT_TIMEOUT`).
+
+Not checked: the suggested fix's shell test (a seeded profile's title is found after `install()`) was not checked for,
+so whether 91.1 added one is unknown.
