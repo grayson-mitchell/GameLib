@@ -39,16 +39,19 @@ use std::collections::{BTreeMap, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Mutex, MutexGuard};
+use std::sync::{mpsc, Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 pub mod tree;
 
 use gamelib_core::clock::Clock;
+use gamelib_i18n::Catalog;
 use gamelib_steambridge::install::ports::{
     DepotInstall, FixReporter, InstallLibrary, InstallPollOps, InstallSteps, Notifier,
 };
 use gamelib_steambridge::install::InstallCtx;
+use gamelib_steambridge::maintenance::ports::{Copies, MaintenanceDepot, MaintenanceLibrary};
+use gamelib_steambridge::maintenance::MaintenanceCtx;
 use gamelib_steambridge::place::PlaceArgs;
 use gamelib_steambridge::ports::{
     BridgeCtx, BridgeEngine, BridgePaths, BridgeStore, PeScans, RedistDownload, RedistOptIn,
@@ -1364,6 +1367,148 @@ pub fn build_install_ctx(scripted: &Arc<Scripted>, home: &FakeHome) -> InstallCt
         user_home: home.path().to_path_buf(),
         platform: "darwin",
         shutdown: gamelib_core::shutdown::global().clone(),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The maintenance ops' ports (95.3-05)
+// ---------------------------------------------------------------------------------------------
+
+/// What the oracle's `defaultSteamPath` setting was for every maintenance recording: the macOS Steam folder in the
+/// profile. No case seeds it (`seed.config` holds `appId`, `installdir`, `title`, `tree`, `bottle` only), so a
+/// case that does seed `defaultSteamPath` wins and this is the fallback.
+const DEFAULT_STEAM_PATH_IN_HOME: &str = "Library/Application Support/Steam";
+
+impl MaintenanceDepot for Scripted {
+    /// `steaminstall_bridge_update_context` `[{ appId }]`; a recorded `reject` answers `{ error }`, as the op
+    /// would for a context it could not resolve.
+    fn update_context(&self, app_id: &str) -> Value {
+        self.take(
+            "steaminstall_bridge_update_context",
+            vec![json!({ "appId": app_id })],
+        )
+        .unwrap_or_else(|e| json!({ "error": e }))
+    }
+
+    /// `steaminstall_estimate_update`, with the argument object the shell sent.
+    fn estimate(&self, args: Value, _cancel: &CancelToken) -> Value {
+        self.take("steaminstall_estimate_update", vec![args])
+            .unwrap_or_else(|e| json!({ "error": e }))
+    }
+
+    /// `steaminstall_download_depots`; a recorded `reject` answers the error outcome a refusing op would.
+    fn download_depots(&self, args: Value, _cancel: &CancelToken) -> Value {
+        self.take("steaminstall_download_depots", vec![args])
+            .unwrap_or_else(|e| json!({ "status": "error", "error": e }))
+    }
+
+    /// `steaminstall_verify`; a recorded `reject` answers the error outcome a refusing op would.
+    fn verify(&self, args: Value, _cancel: &CancelToken) -> Value {
+        self.take("steaminstall_verify", vec![args])
+            .unwrap_or_else(|e| json!({ "status": "error", "error": e }))
+    }
+
+    /// `steaminstall_read_acf_installed_depots` `[{ steamappsDir, appId }]`; a recorded `null` or `reject` is no read.
+    fn installed_depots(&self, steamapps_dir: &str, app_id: &str) -> Option<Value> {
+        self.take(
+            "steaminstall_read_acf_installed_depots",
+            vec![json!({ "steamappsDir": steamapps_dir, "appId": app_id })],
+        )
+        .ok()
+        .filter(|reply| !reply.is_null())
+    }
+
+    /// The `disk_free` pseudo entry `[{ path }]`, answering its `freeBytes` (the TypeScript's `df` read, recorded
+    /// so its order against `steaminstall_cancel` survives into the golden).
+    fn disk_free_bytes(&self, path: &str) -> Option<f64> {
+        self.take("disk_free", vec![json!({ "path": path })])
+            .ok()?
+            .get("freeBytes")?
+            .as_f64()
+    }
+
+    fn default_steam_path(&self) -> String {
+        self.config
+            .as_ref()
+            .and_then(|c| c["defaultSteamPath"].as_str())
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("{}/{DEFAULT_STEAM_PATH_IN_HOME}", self.home_text))
+    }
+}
+
+impl MaintenanceLibrary for Scripted {
+    /// The owner's cached state for the app: `seed.stores.steamUpdateOwner.<appId>.state` (the update_native
+    /// convention), `None` when the seed holds none.
+    fn update_state(&self, app_id: &str) -> Option<Value> {
+        self.stores
+            .get("steamUpdateOwner")?
+            .get(app_id)?
+            .get("state")
+            .filter(|state| state.is_object())
+            .cloned()
+    }
+
+    /// `steamlib_update_invalidate` `[{ appId }]`.
+    fn update_invalidate(&self, app_id: &str) -> Result<(), String> {
+        self.take(
+            "steamlib_update_invalidate",
+            vec![json!({ "appId": app_id })],
+        )
+        .map(|_| ())
+    }
+
+    /// `steamlib_uninstall_observe` `[{ appId, source, roots, bridgeAuthoritative }]`.
+    fn uninstall_observe(
+        &self,
+        app_id: &str,
+        source: &str,
+        roots: &Value,
+        bridge_authoritative: bool,
+    ) -> Result<(), String> {
+        self.take(
+            "steamlib_uninstall_observe",
+            vec![json!({
+                "appId": app_id,
+                "source": source,
+                "roots": roots,
+                "bridgeAuthoritative": bridge_authoritative,
+            })],
+        )
+        .map(|_| ())
+    }
+}
+
+/// The shipped English catalogue, loaded once: the recordings hold real i18next English, so every copy the
+/// maintenance ops render in a replay comes from `public/locales/en`.
+fn english_catalog() -> &'static Catalog {
+    static EN: OnceLock<Catalog> = OnceLock::new();
+    EN.get_or_init(|| {
+        Catalog::load(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../public/locales"),
+            "en",
+        )
+    })
+}
+
+impl Copies for Scripted {
+    fn t(&self, key: &str, default: &str, params: &Map<String, Value>) -> String {
+        english_catalog().t(key, default, params)
+    }
+
+    fn t_unescaped(&self, key: &str, default: &str, params: &Map<String, Value>) -> String {
+        english_catalog().t_unescaped(key, default, params)
+    }
+}
+
+/// A [`MaintenanceCtx`] over `scripted` (macOS, the platform the recordings were made on): the depot ports, the
+/// owner's library, the English catalogue and the clock pinned at [`BASE_MS`] plus the step's `atMs`. Nothing
+/// else is needed: the update, verify and uninstall replays add no harness edit.
+pub fn build_maintenance_ctx(scripted: &Arc<Scripted>, _home: &FakeHome) -> MaintenanceCtx {
+    MaintenanceCtx {
+        depot: scripted.clone(),
+        library: scripted.clone(),
+        copies: scripted.clone(),
+        clock: Arc::new(ScriptedClock(scripted.clone())),
     }
 }
 

@@ -9,14 +9,15 @@ use std::fs;
 use std::path::Path;
 
 use common::{
-    build_ctx, build_install_ctx, load_family, load_family_in, validate_case, Case, FakeHome,
-    Scripted, Step, BASE_MS, HOME_TOKEN,
+    build_ctx, build_install_ctx, build_maintenance_ctx, load_family, load_family_in,
+    validate_case, Case, FakeHome, Scripted, Step, BASE_MS, HOME_TOKEN,
 };
 use gamelib_steambridge::place::PlaceArgs;
 use gamelib_steambridge::ports::BridgeStore;
 use gamelib_steambridge::redist::RedistInstallArgs;
+use gamelib_steaminstall::plan::CancelToken;
 use gamelib_steaminstall::ports::InstallCm;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 fn write_case(dir: &Path, case: &Value) {
     let id = case["case"].as_str().expect("a case id");
@@ -611,4 +612,119 @@ fn the_fake_home_refuses_a_seed_path_outside_the_profile() {
         home.write_files(&files);
     }));
     assert!(escaped.is_err());
+}
+
+/// 95.3-05: a [`Scripted`] over the happy update golden builds a maintenance context, and every maintenance port
+/// answers from the recording: the update context, the estimate, the `disk_free` pseudo entry and the delta job
+/// in recorded order, the cached state from the seed, the default Steam path, the en catalogue and the clock at
+/// `BASE_MS + atMs`. A call on a channel the recording does not hold fails the step naming that channel.
+#[test]
+fn a_scripted_over_the_happy_update_golden_builds_a_maintenance_context() {
+    let (cases, _) = load_family("update_flow").expect("the family loads");
+    let case = cases
+        .iter()
+        .find(|c| c.id.contains("happy-delta"))
+        .expect("the happy delta case");
+    let home = FakeHome::for_case(case);
+    let scripted = Scripted::new(case, &home);
+    let ctx = build_maintenance_ctx(&scripted, &home);
+    let step = case.steps().into_iter().next().expect("a step");
+
+    // The cached state is the seed's, and the default Steam path is the profile's macOS Steam folder.
+    let state = ctx
+        .library
+        .update_state("1000000")
+        .expect("the seeded state");
+    assert_eq!(state["installedBuild"], json!("100"));
+    assert_eq!(state["targetBuild"], json!("200"));
+    assert_eq!(ctx.library.update_state("1000001"), None);
+    assert_eq!(
+        ctx.depot.default_steam_path(),
+        format!("{}/Library/Application Support/Steam", home.text())
+    );
+    // The en catalogue renders the shipped copy, and falls back to the inline default for a missing key.
+    assert_eq!(
+        ctx.copies.t(
+            "gamelib:steam.download.error.notSignedIn",
+            "default",
+            &Map::new()
+        ),
+        "You are not signed in to Steam, so this download could not start."
+    );
+    assert_eq!(
+        ctx.copies.t_unescaped(
+            "no.such.key",
+            "Hello {{x}}",
+            &Map::from_iter([("x".to_string(), json!("a & b"))])
+        ),
+        "Hello a & b"
+    );
+
+    // A call on a channel the recording does not hold fails the step naming that channel.
+    scripted.begin(&step);
+    assert_eq!(ctx.clock.now_ms(), BASE_MS + step.at_ms());
+    assert_eq!(
+        ctx.library
+            .uninstall_observe("1000000", "bridge", &json!({ "steamRoot": "/x" }), false),
+        Err("scripted:steamlib_uninstall_observe:mismatch".to_string())
+    );
+    let problems = scripted
+        .finish()
+        .expect_err("a call the recording does not hold fails");
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.starts_with("steamlib_uninstall_observe:")),
+        "{problems:?}"
+    );
+
+    // The first four recorded calls, replayed through the ports from the recording's own arguments, answer
+    // exactly what the TypeScript saw; the rest of the step was never made, and the step says so.
+    scripted.begin(&step);
+    let rust = step.rust();
+    let args_of = |i: usize| scripted_expand(&home, &rust[i]["args"][0]);
+    let reply_of = |i: usize| scripted_expand(&home, &rust[i]["reply"]);
+    assert_eq!(
+        rust[0]["channel"],
+        json!("steaminstall_bridge_update_context")
+    );
+    assert_eq!(ctx.depot.update_context("1000000"), reply_of(0));
+    assert_eq!(rust[1]["channel"], json!("steaminstall_estimate_update"));
+    assert_eq!(
+        ctx.depot.estimate(args_of(1), &CancelToken::new()),
+        reply_of(1)
+    );
+    assert_eq!(rust[2]["channel"], json!("disk_free"));
+    let path = args_of(2)["path"].as_str().expect("a path").to_string();
+    assert_eq!(ctx.depot.disk_free_bytes(&path), Some(10_737_418_240.0));
+    assert_eq!(rust[3]["channel"], json!("steaminstall_download_depots"));
+    assert_eq!(
+        ctx.depot.download_depots(args_of(3), &CancelToken::new()),
+        reply_of(3)
+    );
+    let problems = scripted
+        .finish()
+        .expect_err("the follow-ups were never made");
+    // Nothing the Rust made differed from the recording: every problem is a recorded call, frame or toast it
+    // never made (the ops that make them are 95.3-07 to 95.3-09).
+    assert!(
+        problems
+            .iter()
+            .all(|p| p.ends_with("recorded, but the Rust never made it")
+                || p.starts_with("emits: recorded")
+                || p.starts_with("bus: recorded")
+                || p.starts_with("notifies: recorded")),
+        "{problems:?}"
+    );
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.starts_with("steamlib_update_invalidate:")),
+        "{problems:?}"
+    );
+}
+
+/// A recorded value with `<HOME>` expanded to the profile, as [`Scripted::begin`] expands its own queue.
+fn scripted_expand(home: &FakeHome, value: &Value) -> Value {
+    home.expand(value)
 }
