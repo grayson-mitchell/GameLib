@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.3"
 current_phase_name: Bridge update, verify and uninstall in Rust, final deletion and live gate
 status: executing
-stopped_at: Completed 95.3-11-PLAN.md
-last_updated: "2026-12-09T13:14:06.010Z"
+stopped_at: Completed 95.3-12-PLAN.md
+last_updated: "2026-12-09T13:22:05.969Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.3 execution started
-state_head: 7b9fdcb538c16f6b3e0a010f19bf7d1c495df448
+state_head: cf3ce8392237d7cf0dd4ae69c8aff691c9c00c09
 progress:
   total_phases: 33
   completed_phases: 25
   total_plans: 570
-  completed_plans: 553
+  completed_plans: 554
   percent: 76
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 95.3 (Bridge update, verify and uninstall in Rust, final deletion and live gate) — EXECUTING
-Plan: 12 of 21
+Plan: 13 of 21
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 95.3 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 76%)
@@ -806,6 +806,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.3 P09 | 40 min | 2 tasks | 9 files |
 | Phase 95.3 P10 | 35 min | 2 tasks | 10 files |
 | Phase 95.3 P11 | 30 min | 2 tasks | 3 files |
+| Phase 95.3 P12 | 25 min | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -1932,6 +1933,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.3]: 95.3-08: a context naming another bottle and an unreadable free-disk size answer the generic retryable download failure with no frame; the cancel-before-register window stays open (todo stays ready: blocked)
 - [Phase 95.3]: 95.3-09: a user-stopped bridge verify answers outcome cancelled (not an error); a verified answer carries repaired from the job; every verify refusal and failure is a localised steam.verify catalog copy via t_unescaped
 - [Phase 95.3]: 95.3-10: steambridge_update and steambridge_verify are in UNBOUNDED_RUST_CHANNELS, never the long list; optInDlc is required-and-nullable in the zod tuple (u32 digit strings, each once, at most 1024); the channel pins are at 260
+- [Phase 95.3]: 95.3-12: the update/verify layout cases use a complete synthetic PE as the job's new genuine DLL; placement keeps an existing .gamelib-orig over a non-PE target (CR-01), so a text stand-in is never handed over
 
 ### Pending Todos
 
@@ -2385,8 +2387,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T13:13:51.266Z
-Stopped at: Completed 95.3-11-PLAN.md
+Last session: 2026-12-09T13:21:51.498Z
+Stopped at: Completed 95.3-12-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

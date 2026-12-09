@@ -1947,7 +1947,7 @@ Plans:
   2. An already bridge-verified title installs and still verifies under the strict bridge-verified criterion (live gate, D-04)
   3. The bridge install TypeScript and its sidecar registrations are deleted, and the port-complete gate's DELETED and FORBIDDEN lists are final
 
-**Plans:** 11/21 plans executed in 15 waves (planning decisions 2026-12-09: owner decisions 1-4 locked at plan time; record -> port -> delete; the cancel-before-register window stays open; the update deletion split three ways to keep each plan within 15 files and green)
+**Plans:** 12/21 plans executed in 15 waves (planning decisions 2026-12-09: owner decisions 1-4 locked at plan time; record -> port -> delete; the cancel-before-register window stays open; the update deletion split three ways to keep each plan within 15 files and green)
 
 Plans:
 **Wave 1**
@@ -1974,7 +1974,7 @@ Plans:
 **Wave 7** *(blocked on Wave 6 completion)*
 - [x] 95.3-10-PLAN.md — `steambridge_update` and `steambridge_verify` on the wire, the profile-language proof, pins
 - [x] 95.3-11-PLAN.md — `shutdown_update` and the maintenance log hygiene test
-- [ ] 95.3-12-PLAN.md — Update and verify keep the install's on-disk layout; the gate-tag floor
+- [x] 95.3-12-PLAN.md — Update and verify keep the install's on-disk layout; the gate-tag floor
 - [ ] 95.3-13-PLAN.md — The verify copy in 48 locales; the maintenance copies in the rendered i18n golden
 
 **Wave 8** *(blocked on Wave 7 completion)*
