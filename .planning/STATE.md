@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.3"
 current_phase_name: Bridge update, verify and uninstall in Rust, final deletion and live gate
 status: executing
-stopped_at: Completed 95.3-14-PLAN.md
-last_updated: "2026-12-09T13:58:31.721Z"
+stopped_at: Completed 95.3-15-PLAN.md
+last_updated: "2026-12-09T14:12:47.695Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.3 execution started
-state_head: 88a6b53aa5ff623f3fb1dbdd1877e1435f3575c8
+state_head: 63deb553e2f5986893a9c56b9c435d16acdba226
 progress:
   total_phases: 33
   completed_phases: 25
   total_plans: 570
-  completed_plans: 556
+  completed_plans: 557
   percent: 76
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 95.3 (Bridge update, verify and uninstall in Rust, final deletion and live gate) — EXECUTING
-Plan: 15 of 21
+Plan: 16 of 21
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 95.3 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 76%)
@@ -809,6 +809,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.3 P12 | 25 min | 2 tasks | 2 files |
 | Phase 95.3 P13 | 35 min | 2 tasks | 100 files |
 | Phase 95.3 P14 | 40 min | 3 tasks | 10 files |
+| Phase 95.3 P15 | 6 min | 3 tasks | 15 files |
 
 ## Accumulated Context
 
@@ -1939,6 +1940,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.3]: 95.3-13: gendered-language verify copies use neutral constructions; bridge wording follows each locale's existing steam.bridge.route copy
 - [Phase 95.3]: 95.3-14: the maintenance drivers decide the redist engine settings before the op (OD-B); a running game, or a verify that is busy, decides nothing and is sent as redistSkipped — the decision can download an engine and prepare a bottle, wasted when the op refuses first
 - [Phase 95.3]: 95.3-14: an update cancelled before its op call answers abort with one TS done; a verify's shutting-down rejection answers abort; driveBridgeVerify returns ExecResult & { repaired? } until 95.3-16 adds the field — Rust sent no frame for a call it never got; a quit is a stop, not a failed verify
+- [Phase 95.3]: 95.3-15 (OD-E): gatherRemovalFacts moves to deletedBy 98; the router's native uninstall route still gathers its facts and knownInstalls spans every other store's TS library until 98
+- [Phase 95.3]: 95.3-15: gates whose rule needs the file that holds the bridge uninstall (no library write, delete-gate scope, module surface) name bridgeMaintenanceDriver.ts; the maintenance rig stays until the update and verify recorders are deleted
 
 ### Pending Todos
 
@@ -2392,8 +2395,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T13:58:16.907Z
-Stopped at: Completed 95.3-14-PLAN.md
+Last session: 2026-12-09T14:12:32.987Z
+Stopped at: Completed 95.3-15-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
