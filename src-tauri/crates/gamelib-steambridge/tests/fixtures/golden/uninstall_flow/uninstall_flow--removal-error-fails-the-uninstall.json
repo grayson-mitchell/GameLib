@@ -1,0 +1,103 @@
+{
+  "family": "uninstall_flow",
+  "case": "uninstall_flow--removal-error-fails-the-uninstall",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "title": "Synthetic Game",
+      "tree": [],
+      "bottle": true
+    },
+    "library": {
+      "1000000": {
+        "app_name": "1000000",
+        "runner": "steam",
+        "title": "Synthetic Game",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": true,
+        "install": {
+          "install_path": "SyntheticGame"
+        },
+        "canRunOffline": true
+      }
+    },
+    "stores": {
+      "steam_metadata": {}
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "uninstallBridgeGame",
+      "input": {
+        "appId": "1000000"
+      },
+      "result": {
+        "execResult": {
+          "stdout": "",
+          "stderr": "Failed to remove bridge bottle: Bottle removal for app 1000000 did not complete (delete-failed)",
+          "failed": true
+        }
+      },
+      "rust": [
+        {
+          "channel": "engine_bottle_remove_bridge",
+          "args": [
+            {
+              "appId": "1000000",
+              "knownInstalls": [],
+              "selfKey": "steam:1000000",
+              "protectedRoots": [
+                "<HOME>",
+                "<HOME>/appData/GameLib",
+                "<HOME>/Games/GameLib",
+                "<HOME>/Games/GameLib/Prefixes",
+                "<HOME>/Games/GameLib/Prefixes/default",
+                "<HOME>/Games/GameLib/Prefixes/shared",
+                "<HOME>/Desktop",
+                "<HOME>/Documents",
+                "<HOME>/Downloads",
+                "<HOME>/Applications"
+              ],
+              "protectedNames": []
+            }
+          ],
+          "reply": {
+            "outcome": "failed",
+            "reason": "delete-failed"
+          }
+        },
+        {
+          "channel": "steampoll_next_notice_seq",
+          "args": [],
+          "reply": 7
+        }
+      ],
+      "emits": [
+        {
+          "channel": "steamRequestNotice",
+          "args": [
+            {
+              "appId": "1000000",
+              "title": "Synthetic Game",
+              "kind": "uninstall-failed",
+              "seq": 7
+            }
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
