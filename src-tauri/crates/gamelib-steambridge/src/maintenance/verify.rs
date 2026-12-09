@@ -11,27 +11,40 @@
 //!    `steambridge_verify:busy`): an error answer with no call;
 //! 3. `track_op` for the whole op (a cancel by app id and a quit reach it) and one flight per app;
 //! 4. the context (a context the op cannot read answers its error), the installed depots (none answers
-//!    `manifestUnreadable`), the verify job;
-//! 5. the shared follow-ups ALWAYS, with a full reconcile (Pitfall 5): a verify that fails or is cancelled mid-way
-//!    may already have put the genuine `steam_api` DLL back over the shim, and the game must still launch through
-//!    the shim;
-//! 6. the mapping: cancelled, error, follow-up errors, verified.
+//!    `manifestUnreadable`);
+//! 5. the parked originals (95.3-22): the in-place `steam_api(64).dll` of a bridge game is GameLib's shim, which the
+//!    depot job would fail against the manifest on every run, so the op first puts each parked genuine DLL
+//!    (`<dll>.gamelib-orig`) back over its shim (`restore_parked_originals`), then runs the verify job;
+//! 6. the shared follow-ups ALWAYS, with a full reconcile (Pitfall 5): the op itself put the genuine `steam_api` DLL
+//!    back before the job, so the shim is re-placed after every job whatever its outcome (clean, repaired, failed or
+//!    cancelled), and the game launches through the shim;
+//! 7. the mapping: cancelled, error, follow-up errors, verified.
 //!
 //! The op answers one of three shapes, all carrying the follow-ups' `drmPrefetch` for the TS driver's tail (95.3-14):
 //! `{ outcome: "verified", repaired, report, drmPrefetch }`, `{ outcome: "cancelled", drmPrefetch }` and
 //! `{ outcome: "error", error, drmPrefetch }`. A verify owes no finish (OD-C): `dispatch.repair` sends `repairing`
 //! before and `done` after, so the op sends no frame.
 //!
-//! Two differences from the TypeScript, both documented in `verify_flow/deltas.json`: a verify the user stopped
-//! answers `cancelled` (the TypeScript threw, so the dispatcher toasted `Error Repairing` for a stop), and a
+//! Three differences from the TypeScript, the first two documented in `verify_flow/deltas.json`: a verify the user
+//! stopped answers `cancelled` (the TypeScript threw, so the dispatcher toasted `Error Repairing` for a stop), and a
 //! verified answer says whether anything was repaired (`repaired`, from the job's answer), which the report text
-//! cannot (owner decision 2: the dispatcher shows "All files verified" or "Repaired damaged files", no count).
+//! cannot (owner decision 2: the dispatcher shows "All files verified" or "Repaired damaged files", no count). The
+//! third: the TypeScript verify re-fetched the genuine DLL over the shim on every run and could not tell real damage
+//! from the shim, so the Rust restores the parked original first, and `repaired` means real damage (a missing,
+//! refused or damaged parked original included, all of which the job re-fetches).
+//!
+//! The restore reaches the placement's own walk roots: the install root to `RUNTIME_WALK_MAX_DEPTH`, plus the
+//! Unreal Steamworks folder. A shim deeper than that outside the Unreal layout is not restored: that title's verify
+//! keeps re-fetching its genuine DLL and reading repaired, which loses no data. Every write goes through
+//! `restore_original_if_backed_up` (containment in the per-game bottle, link-leaf refusal, atomic write, the parked
+//! original kept and never restored when it carries shim bytes).
 //!
 //! Every refusal and failure is a localised catalogue copy, rendered with the title unescaped (it is value text a
 //! log line and the thrown error read, owner decision 3b).
 //!
 //! Secret hygiene (T-28-04, T-95.3-16): the log lines name the app id (digits only, the per-game rule), a branch
-//! word, counts and fixed words. Nothing here logs an argument, a path, a copy or an error text.
+//! word, counts and fixed words (the restore's line is an app id and a count). Nothing here logs an argument, a
+//! path, a copy or an error text.
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};

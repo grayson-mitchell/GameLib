@@ -22,6 +22,9 @@ fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 /// One `uninstall_observe` call: the app, the source, the roots and `bridgeAuthoritative`.
 pub type ObserveCall = (String, String, Value, bool);
 
+/// An absolute path and the bytes a verify model expects at it, or read from it.
+pub type PathBytes = (PathBuf, Vec<u8>);
+
 /// The depot call a test can cancel the app's tracked ops after, or hold.
 pub const CALL_CONTEXT: &str = "context";
 pub const CALL_ESTIMATE: &str = "estimate";
@@ -55,9 +58,9 @@ pub struct MFake {
     /// answers `verify_answer`; `Some` models `gamelib-depot`'s SHA-1 reconcile at the level the op cares about:
     /// every path is read, a mismatch is rewritten with the expected bytes (what the install-mode job re-fetches)
     /// and `repaired` is whether anything mismatched.
-    pub verify_model: Mutex<Option<Vec<(PathBuf, Vec<u8>)>>>,
+    pub verify_model: Mutex<Option<Vec<PathBytes>>>,
     /// What the model read at each path at job time (an unreadable path reads as empty), in call order.
-    pub verify_saw: Mutex<Vec<(PathBuf, Vec<u8>)>>,
+    pub verify_saw: Mutex<Vec<PathBytes>>,
     /// The free bytes the disk read answers; `None` is an unreadable volume.
     pub disk_free: Mutex<Option<f64>>,
     /// The cached update state the library answers.
