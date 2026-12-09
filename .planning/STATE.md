@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.2"
 current_phase_name: Bridge install runs in Rust
 status: executing
-stopped_at: Completed 95.2-06-PLAN.md
-last_updated: "2026-12-09T03:47:06.062Z"
+stopped_at: Completed 95.2-12-PLAN.md
+last_updated: "2026-12-09T03:51:39.557Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.2 execution started
-state_head: 819d9332da72478cc17a35924db9272bda02fb77
+state_head: b5ae8d279409b80a3dc793107b5d6ecb8bc5fd2b
 progress:
   total_phases: 33
   completed_phases: 24
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 95.2 (Bridge install runs in Rust) — EXECUTING
-Plan: 7 of 16
+Plan: 8 of 16
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 95.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
@@ -783,6 +783,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.2 P04 | 20 min | 2 tasks | 24 files |
 | Phase 95.2 P05 | 40min | 2 tasks | 7 files |
 | Phase 95.2 P06 | 45 min | 2 tasks | 15 files |
+| Phase 95.2 P12 | 20min | 2 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -1880,6 +1881,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.2]: 95.2-05: the owner host and the bridge install's known-fix reporter share one report_known_fix gate on shareDetectedFixes; OwnerInstallLibrary applies the channel arms' bounds and Coalesced persist class
 - [Phase 95.2]: 95.2-06: the install op answers an already-landed cancel with one done frame and abort without calling the depot; owe is pub; a depot reply that is not a done, error or abort install result reads the fail-closed generic error
 - [Phase 95.2]: 95.2-06: removal facts are opaque to the generated decode and strict in the crate (self key and roots 4096, names 256, at most 64 entries per list)
+- [Phase 95.2]: 95.2-12: ensureBuiltInEngineForInstall row is deletedBy 98 (router restorePinEngine is the latest live importer); the router gate allows engine/pinnedEngine as a util
 
 ### Pending Todos
 
@@ -2332,8 +2334,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T03:46:52.337Z
-Stopped at: Completed 95.2-06-PLAN.md
+Last session: 2026-12-09T03:51:25.925Z
+Stopped at: Completed 95.2-12-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
