@@ -26,7 +26,9 @@
 //! - `eos-install-ends-with-the-status-it-had` (91.1-22): a cancelled install ends `canceled`, a failed one `error`, and a probe
 //!   that printed no size line stops the install, where the TS ended every one of them `done`;
 //! - `legendary-eos-latest-version-missing-file-is-not-signed-in` (91.2-04, D-52b): an installed overlay whose version file is still
-//!   missing after the refresh answers `legendary_eos_latest_version:not-signed-in`, where the TS answered an empty version.
+//!   missing after the refresh answers `legendary_eos_latest_version:not-signed-in`, where the TS answered an empty version;
+//! - `legendary-eos-enabled-probe-reads-its-line` (91.2-04, D-54): the enabled probe decides on the `Overlay enabled: (Yes|No)` line,
+//!   so a `Yes` on another line of the same chunk no longer answers true.
 //!
 //! Each comparison is proved able to fail by editing a copy of a case (82 D-05).
 
@@ -550,6 +552,10 @@ const PROBE_WITHOUT_A_SIZE: &str = "eos--install--macos-probe-without-a-size-lin
 const MISSING_VERSION_FILE: &str =
     "eos--getLatestVersion--macos-installed-file-still-missing-logs-an-error";
 
+/// The case whose output arrives as one chunk: `Overlay enabled: No` shares it with a `present: Yes` line, and the TS read true.
+const ENABLED_YES_ON_ANOTHER_LINE: &str =
+    "eos--isEnabled--windows-registry-lines-in-one-chunk-read-a-yes-from-another-line";
+
 /// The case whose overlay is not installed but whose `overlay_version.json` is still there: the TS answered the file's version.
 const STALE_VERSION_FILE: &str = "eos--getLatestVersion--macos-version-file-present-not-installed";
 
@@ -589,6 +595,8 @@ fn end_status(golden: &mut Value, status: &str) {
 ///   version a stale `overlay_version.json` still held.
 /// - `legendary-eos-latest-version-missing-file-is-not-signed-in`: an installed overlay whose version file is still missing after the
 ///   refresh answers the error text `legendary_eos_latest_version:not-signed-in` (the golden's `error`), where the TS answered an empty version.
+/// - `legendary-eos-enabled-probe-reads-its-line`: the probe answers what its `Overlay enabled` line says, so the one-chunk case whose
+///   `Yes` is on another line answers false, where the TS answered true.
 /// - `eos-overlay-progress-has-a-fixed-title`: the overlay's progress lines are titled `EOS Overlay` and the title lookup that logged a
 ///   warning and an error before every one of them is not made, where the TS wrote `Progress for : ...` after both.
 fn with_deltas(id: &str, golden: &Value) -> Value {
@@ -617,6 +625,9 @@ fn with_deltas(id: &str, golden: &Value) -> Value {
     }
     if id == STALE_VERSION_FILE {
         out["calls"][0]["result"] = json!("");
+    }
+    if id == ENABLED_YES_ON_ANOTHER_LINE {
+        out["calls"][0]["result"] = json!(false);
     }
     if id == MISSING_VERSION_FILE {
         out["calls"][0]
@@ -1395,9 +1406,10 @@ fn a_planted_mismatch_in_the_other_branches_fails_the_replay() {
         ),
         (
             "eos--isEnabled--windows-registry-lines-in-one-chunk-read-a-yes-from-another-line",
-            "the Pitfall 13 answer",
-            vec!["calls", "0", "result"],
-            json!(false),
+            // The answer is the delta's (`with_deltas` sets it), so the planted mismatch is the probe's end: it still aborts.
+            "the abort the probe makes on its line",
+            vec!["abortCalls"],
+            json!([]),
         ),
         (
             "eos--enable--linux-game-without-settings-throws",
@@ -1432,6 +1444,7 @@ fn deltas_names_the_differences() {
             "eos-overlay-progress-has-a-fixed-title",
             "eos-prefix-from-the-settings-seam",
             "eos-thrown-is-failed",
+            "legendary-eos-enabled-probe-reads-its-line",
             "legendary-eos-latest-version-missing-file-is-not-signed-in"
         ]
     );

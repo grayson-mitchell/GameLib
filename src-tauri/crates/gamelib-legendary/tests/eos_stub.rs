@@ -151,6 +151,10 @@ async fn the_enabled_probe_reads_yes_and_no_from_the_real_output() {
         assert_eq!(answer, Ok(Value::Bool(want)), "{case}");
         assert_eq!(rig.spawn_count(), 1, "{case}");
         assert_eq!(rig.recorded()["argv"], json!(["eos-overlay", "info"]));
+        // PROBE EDGE (idempotency, D-54): asked again over the same case the probe answers the same, and holds nothing between runs.
+        let again = dispatch("legendary_eos_is_enabled", &args, &rig.ctx).await;
+        assert_eq!(again, answer, "{case}: the second ask answered differently");
+        assert_eq!(rig.spawn_count(), 2, "{case}");
     }
 }
 

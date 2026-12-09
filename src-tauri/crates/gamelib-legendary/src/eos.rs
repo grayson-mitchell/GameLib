@@ -7,8 +7,8 @@
 //!
 //! - the install size probe (`eos-overlay install --path <default>`, no `-y`) is ended on the first `Download size:`
 //!   line, and the size in bytes becomes the overlay's `current_download_size` in the per-app progress state;
-//! - the enabled probe (`eos-overlay info`) is ended on the chunk that holds `Overlay enabled`, and the answer is
-//!   whether that chunk holds `Yes`.
+//! - the enabled probe (`eos-overlay info`) reads its `Overlay enabled: (Yes|No)` line itself, buffered across chunks
+//!   (D-54), and is ended once that line is seen.
 //!
 //! Both runs are observed (the call neither joins nor is joined to an identical one, Pitfall 14), and the end is the
 //! runner seam's `abort_run`, whose production answer is `gamelib_launch::runner::call_runner::run_abort` over the
@@ -23,7 +23,6 @@
 //!
 //! Quirks copied as the TypeScript has them (91-10 "D-20 candidates"; todos in `.planning/todos/pending`):
 //! - a declined prefix is silent (no log, no run), and the TS carries an unacted note to tell the user;
-//! - the enabled probe is a per-chunk substring test, so a `Yes` on another line of the same chunk answers true;
 //! - a game whose settings have no `wineVersion` makes the Linux prefix lookup throw (`<op>:failed`).
 
 use std::path::Path;
@@ -473,18 +472,108 @@ pub async fn disable(
     Ok(())
 }
 
-/// The enabled probe's output handler: the chunk that holds `Overlay enabled` decides (whether that chunk holds
-/// `Yes`) and ends the run. A chunk is a piece of the pipe, not a line, so another line of the same chunk can say
-/// `Yes` (a copied quirk).
+/// `Overlay enabled: (Yes|No)` at the end of a line (legendary prefixes it with `[cli] INFO: `).
+fn enabled_line_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"Overlay enabled:[ \t]*(Yes|No)[ \t]*$")
+            .unwrap_or_else(|e| panic!("the overlay enabled pattern does not compile: {e}"))
+    })
+}
+
+/// The most a pipe may hold without a line break before its pending text is dropped: no line of legendary's `info` output is
+/// near it, so a pipe that never breaks a line cannot grow the buffer without bound.
+const ENABLED_PENDING_CAP: usize = 64 * 1024;
+
+/// The enabled probe's reader (D-54): output is a piece of the pipe, not a line, so each pipe's text is kept until its line break and
+/// the answer is read from the whole `Overlay enabled: (Yes|No)` line. A `Yes` on another line of the same chunk (a registry line
+/// that says `present: Yes`) no longer answers true, and a line cut across two chunks is still read. It holds no state between runs:
+/// every probe makes its own.
+#[derive(Debug, Default)]
+struct EnabledLines {
+    /// The text after the last line break, per pipe (stdout, stderr).
+    pending: [String; 2],
+    /// What the `Overlay enabled` line said, once it was seen.
+    answer: Option<bool>,
+}
+
+impl EnabledLines {
+    fn slot(pipe: Pipe) -> usize {
+        match pipe {
+            Pipe::Stdout => 0,
+            Pipe::Stderr => 1,
+        }
+    }
+
+    /// The answer a finished line gives.
+    fn read(line: &str) -> Option<bool> {
+        enabled_line_re()
+            .captures(line.trim_end_matches('\r'))
+            .and_then(|c| c.get(1))
+            .map(|m| m.as_str() == "Yes")
+    }
+
+    /// Feeds one chunk; `Some` the first time a whole `Overlay enabled` line was read (the probe is ended then), `None` otherwise.
+    fn feed(&mut self, pipe: Pipe, text: &str) -> Option<bool> {
+        if self.answer.is_some() {
+            return None;
+        }
+        let pending = &mut self.pending[Self::slot(pipe)];
+        pending.push_str(text);
+        while let Some(end) = pending.find('\n') {
+            let line: String = pending.drain(..=end).collect();
+            if let Some(enabled) = Self::read(line.trim_end_matches('\n')) {
+                self.answer = Some(enabled);
+                return self.answer;
+            }
+        }
+        if pending.len() > ENABLED_PENDING_CAP {
+            pending.clear();
+        }
+        None
+    }
+
+    /// The run ended: a last line with no line break after it is read now. Answers whether the line was seen.
+    fn finish(&mut self) -> Option<bool> {
+        if self.answer.is_none() {
+            self.answer = self.pending.iter().find_map(|line| Self::read(line));
+        }
+        self.answer
+    }
+}
+
+/// The enabled probe's output handler: reads the `Overlay enabled` line across chunks ([`EnabledLines`]) and ends the run when it is seen.
 struct EnabledProbe {
     ctx: LegendaryCtx,
-    enabled: AtomicBool,
+    lines: Mutex<EnabledLines>,
+}
+
+impl EnabledProbe {
+    fn new(ctx: &LegendaryCtx) -> EnabledProbe {
+        EnabledProbe {
+            ctx: ctx.clone(),
+            lines: Mutex::new(EnabledLines::default()),
+        }
+    }
+
+    /// Whether the line said `Yes`; false for `No` and for output with no such line.
+    fn enabled(&self) -> bool {
+        self.lines
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .finish()
+            .unwrap_or(false)
+    }
 }
 
 impl OutputSink for EnabledProbe {
-    fn chunk(&self, _pipe: Pipe, text: &str) {
-        if text.contains("Overlay enabled") {
-            self.enabled.store(text.contains("Yes"), Ordering::SeqCst);
+    fn chunk(&self, pipe: Pipe, text: &str) {
+        let decided = self
+            .lines
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .feed(pipe, text);
+        if decided.is_some() {
             abort_probe(&self.ctx);
         }
     }
@@ -501,10 +590,7 @@ pub async fn is_enabled(
     if prefix == Prefix::Invalid {
         return Ok(false);
     }
-    let probe = Arc::new(EnabledProbe {
-        ctx: ctx.clone(),
-        enabled: AtomicBool::new(false),
-    });
+    let probe = Arc::new(EnabledProbe::new(ctx));
     let sink: Arc<dyn OutputSink> = probe.clone();
     run_legendary(
         ctx,
@@ -514,7 +600,7 @@ pub async fn is_enabled(
         sink,
     )
     .await?;
-    Ok(probe.enabled.load(Ordering::SeqCst))
+    Ok(probe.enabled())
 }
 
 #[cfg(test)]
@@ -532,5 +618,60 @@ mod tests {
             EosError::NotSignedIn.text("op"),
             EosError::Failed.text("op")
         );
+    }
+
+    /// Feeds every chunk to a fresh reader; what it decided on, if anything, and the answer after the run ended.
+    fn read_chunks(chunks: &[(Pipe, &str)]) -> (Option<bool>, Option<bool>) {
+        let mut lines = EnabledLines::default();
+        let mut decided = None;
+        for (pipe, text) in chunks {
+            decided = decided.or(lines.feed(*pipe, text));
+        }
+        (decided, lines.finish())
+    }
+
+    #[test]
+    fn eos_enabled_line_cut_across_chunks_is_still_read_and_another_line_s_yes_is_not() {
+        // "Overlay ena" + "bled: No\nRegistry key present: Yes": a per-chunk test could read the second chunk's `Yes`.
+        let (decided, last) = read_chunks(&[
+            (Pipe::Stderr, "[cli] INFO: Overlay ena"),
+            (
+                Pipe::Stderr,
+                "bled: No\n[cli] INFO: Registry key present: Yes\n",
+            ),
+        ]);
+        assert_eq!((decided, last), (Some(false), Some(false)));
+        // The same output in one chunk, the `Yes` line first.
+        let (decided, last) = read_chunks(&[(
+            Pipe::Stderr,
+            "[cli] INFO: Registry key HKLM present: Yes\n[cli] INFO: Overlay enabled: No\n",
+        )]);
+        assert_eq!((decided, last), (Some(false), Some(false)));
+        // A value cut in the middle waits for its end.
+        let (decided, last) = read_chunks(&[
+            (Pipe::Stderr, "[cli] INFO: Overlay enabled: Y"),
+            (Pipe::Stderr, "es\n"),
+        ]);
+        assert_eq!((decided, last), (Some(true), Some(true)));
+    }
+
+    #[test]
+    fn eos_enabled_line_without_a_line_break_is_read_when_the_run_ends() {
+        let (decided, last) = read_chunks(&[(Pipe::Stderr, "[cli] INFO: Overlay enabled: Yes")]);
+        assert_eq!((decided, last), (None, Some(true)));
+        // Output with no such line answers nothing, so the probe reads false.
+        let (decided, last) = read_chunks(&[(Pipe::Stdout, "[cli] INFO: Overlay information:\n")]);
+        assert_eq!((decided, last), (None, None));
+    }
+
+    #[test]
+    fn eos_enabled_reader_keeps_each_pipe_apart_and_holds_no_state_between_runs() {
+        // Half a line on each pipe never joins into one.
+        let (decided, _) =
+            read_chunks(&[(Pipe::Stdout, "Overlay enabled: "), (Pipe::Stderr, "Yes\n")]);
+        assert_eq!(decided, None);
+        // A second reader over the same output answers what the first did (the probe-edge idempotency check).
+        let chunks = [(Pipe::Stderr, "[cli] INFO: Overlay enabled: Yes\n")];
+        assert_eq!(read_chunks(&chunks), read_chunks(&chunks));
     }
 }
