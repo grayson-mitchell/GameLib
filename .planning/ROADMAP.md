@@ -1896,12 +1896,12 @@ Plans:
   2. Install answers `{ result, drmPrefetch }` and `steambridge_install_finish` sends exactly one `done` and one toast around the TS DRM tail (D-03)
   3. `gameInstallBridge.ts` and its install schedule rows are deleted; bottle provisioning stays TS with `deletedBy: 96` (per D-95.2-A the three sign-in lease rows move with provisioning to `deletedBy: 96` rather than being deleted)
 
-**Plans:** 1/16 plans executed in 8 waves (planning decisions 2026-12-09: D-95.2-A keeps the sign-in lease in the TS driver, so its three lease rows re-date to 96; D-95.2-D runs the depot download inside the Rust op)
+**Plans:** 2/16 plans executed in 8 waves (planning decisions 2026-12-09: D-95.2-A keeps the sign-in lease in the TS driver, so its three lease rows re-date to 96; D-95.2-D runs the depot download inside the Rust op)
 
 Plans:
 **Wave 1**
 - [x] 95.2-01-PLAN.md — Tracer: the install_flow recorder over the real TS install, the optional `notifies` case member in both halves of the contract, the first two cases, FAMILIES and KEPT
-- [ ] 95.2-02-PLAN.md — The five install-path `.bridge` writers in Rust off the deferred list (scan, prescreen, userRoute, drm, mode)
+- [x] 95.2-02-PLAN.md — The five install-path `.bridge` writers in Rust off the deferred list (scan, prescreen, userRoute, drm, mode)
 - [ ] 95.2-03-PLAN.md — The pure twins `resolve_bridge_game_install_root` and `resolve_bridge_mode`, vectors recorded from the live TS
 
 **Wave 2** *(blocked on Wave 1 completion)*
