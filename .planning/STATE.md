@@ -6,10 +6,10 @@ current_phase: "90.4"
 current_phase_name: Steam redundant-work and consistency tidy-up
 status: verifying
 stopped_at: Completed 90.4-13-PLAN.md
-last_updated: "2026-12-09T09:17:21.452Z"
+last_updated: "2026-12-09T09:23:20.931Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 90.4 execution started
-state_head: 9ef43dda07e54dc8c1b5a5541ec480883b9d0f36
+state_head: ef7e04d9dedad9914d1ed0eb1802f50265b0bb38
 progress:
   total_phases: 30
   completed_phases: 23
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 Phase: 90.4 (Steam redundant-work and consistency tidy-up) — EXECUTING
 Plan: 13 of 13
 Status: Phase complete — ready for verification
-Last activity: 2026-12-09 — Phase 90.4 execution started
+Last activity: 2026-12-09 - Completed quick task 261209-usd: Record D-54 in 91.2-CONTEXT and action the 5 unclaimed legendary todos
 Progress: [███████████████████░] 334/344 plans ([████████░░] 77%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -2088,6 +2088,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261207-pbv | Remove jest.mock from the two Amazon tests flagged by backend-di-ceilings | 2026-12-07 | 832a80809 | — | [261207-pbv-remove-jest-mock-from-the-two-amazon-tes](./quick/261207-pbv-remove-jest-mock-from-the-two-amazon-tes/) |
 | 261208-h2x | Start gamelib-legendary-cli online by default with an --offline flag; print its log lines on stderr | 2026-12-08 | d01e347c8 | — | [261208-h2x-start-gamelib-legendary-cli-online-by-de](./quick/261208-h2x-start-gamelib-legendary-cli-online-by-de/) |
 | 261208-ntb | gamelib-legendary-cli loads the legendary library before each op; RUNNER_HOST_OPS shared from the crate with a drift test | 2026-12-08 | 4f790b7e1 | — | [261208-ntb-load-the-legendary-library-and-complete-](./quick/261208-ntb-load-the-legendary-library-and-complete-/) |
+| 261209-usd | Record D-54 in 91.2-CONTEXT and action the 5 unclaimed legendary todos | 2026-12-09 | ef7e04d9d | — | [261209-usd-record-d-54-in-91-2-context-and-action-t](./quick/261209-usd-record-d-54-in-91-2-context-and-action-t/) |
 
 ## Deferred Items
 
