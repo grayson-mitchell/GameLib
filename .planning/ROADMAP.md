@@ -1693,7 +1693,7 @@ Plans:
 **Requirements**: STO-01 (split 2026-11-28, `91-CONTEXT.md` D-09/D-21, which also governs 91.2; split from 91.1 on 2026-12-08)
 **Depends on:** Phase 91.1
 **Success Criteria**: 91's SC4 (deletions) is proven here, and the live gate stays at the end of this phase (D-09). STO-01's traceability row moves off `Pending` only when the gate passes.
-**Plans:** 5/31 plans executed
+**Plans:** 6/31 plans executed
 
 Plans:
 **Wave 1**
@@ -1702,7 +1702,7 @@ Plans:
 - [x] 91.2-03-PLAN.md — (W1) Windows no-PowerShell branch spawns the absolute legendary.exe (D-47)
 - [x] 91.2-04-PLAN.md — (W1) EOS fixes before the gate: not-signed-in version, line probe, declined prefix, remove line (D-52, D-54)
 - [x] 91.2-05-PLAN.md — (W1) mirror fresh before a library-changing op replies; full-frame log line (D-53)
-- [ ] 91.2-06-PLAN.md — (W1) native readConfig and the once-per-boot native-path lines (D-53)
+- [x] 91.2-06-PLAN.md — (W1) native readConfig and the once-per-boot native-path lines (D-53)
 - [ ] 91.2-07-PLAN.md — (W1) default_save_path as a golden-first Rust op
 
 **Wave 2** *(blocked on Wave 1 completion)*
