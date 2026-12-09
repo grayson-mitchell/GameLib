@@ -2,14 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "96"
+current_phase: 96
 current_phase_name: Steam bridge launch and bottle lifecycle
 status: planning
-stopped_at: Phase 95.3 complete, ready to plan Phase 96
-last_updated: "2026-12-09T19:25:37.173Z"
+stopped_at: Phase 96 context gathered
+last_updated: "2026-12-09T21:01:30.830Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 95.3 complete, transitioned to Phase 96
-state_head: 421ae1fb3d3501230be66831b82aa6875b82bd62
+state_head: 85146cda2726d4bcafd70eeabd7b805dd103f930
 progress:
   total_phases: 33
   completed_phases: 25
@@ -2412,9 +2412,9 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T18:59:55.211Z
-Stopped at: Phase 95.3 complete, ready to plan Phase 96
-Resume file: None
+Last session: 2026-12-09T21:01:15.694Z
+Stopped at: Phase 96 context gathered
+Resume file: .planning/phases/96-steam-bridge-launch-and-bottle-lifecycle/96-CONTEXT.md
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
 
