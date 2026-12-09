@@ -19,7 +19,7 @@ use gamelib_steambridge::install::InstallCtx;
 use gamelib_steambridge::maintenance::ports::{Copies, MaintenanceDepot, MaintenanceLibrary};
 use gamelib_steambridge::maintenance::MaintenanceCtx;
 use gamelib_steambridge::place::PlaceArgs;
-use gamelib_steambridge::ports::{BridgeCtx, BridgeEngine, BridgePaths, BridgeStore};
+use gamelib_steambridge::ports::{BridgeCtx, BridgeEngine, BridgePaths, BridgeStore, PeScans};
 use gamelib_steambridge::prod::InProcessScans;
 use gamelib_steambridge::redist::RedistInstallArgs;
 use gamelib_steaminstall::bridge_facts::{bottle_steamapps_dir, bridge_bottle_name_for};
@@ -253,14 +253,23 @@ impl InstallCm for NoCm {
 
 /// A bridge context over fictional paths, a store that holds nothing and `shutdown`.
 pub fn bridge_ctx(shutdown: Shutdown) -> BridgeCtx {
+    bridge_ctx_with(shutdown, Arc::new(NoStore), Arc::new(InProcessScans))
+}
+
+/// [`bridge_ctx`] over a store and the PE scans of the test's own (a test that plants what they answer).
+pub fn bridge_ctx_with(
+    shutdown: Shutdown,
+    store: Arc<dyn BridgeStore>,
+    scans: Arc<dyn PeScans>,
+) -> BridgeCtx {
     BridgeCtx {
-        store: Arc::new(NoStore),
+        store,
         paths: BridgePaths {
             user_home: PathBuf::from(HOME),
             built_shim86: PathBuf::from("steam_api.dll"),
             built_shim64: PathBuf::from("steam_api64.dll"),
         },
-        scans: Arc::new(InProcessScans),
+        scans,
         cm: Arc::new(NoCm),
         shutdown,
     }
