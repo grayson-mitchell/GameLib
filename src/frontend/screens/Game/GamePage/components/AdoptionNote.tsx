@@ -46,6 +46,11 @@ const readStatus = async (appName: string): Promise<StatusRead> => {
  * (`steam-waiting-for-restart`, RESEARCH Open Question 1): there it is the action alone, no note,
  * because Play is not available on that path.
  *
+ * A stopped Steam keeps its record (G-90.4-2: quitting Steam does not clear it) and gets its own
+ * note, "Steam isn't running. Setup finishes when Steam starts." "Restart Steam now" starts it (the
+ * backend probes first, so no steam://exit is fired at a Steam that is not running). Stopped
+ * outranks signed out: a stopped Steam cannot be signed in to, so Open Steam is never offered for it.
+ *
  * Steam only: the game page mounts this for a Steam game alone (it never narrows the GameInfo here).
  *
  * Hooks run unconditionally before any early return.
@@ -82,15 +87,21 @@ const AdoptionNote = ({ gameInfo, part }: Props) => {
   const installedPending = gameInfo.is_installed && status?.pending === true
   if (!waitingForRestart && !installedPending) return null
 
-  const signedOut = status?.steamSignedIn === false
+  const steamStopped = status?.steamRunning === false
+  const signedOut = !steamStopped && status?.steamSignedIn === false
   const text = waitingForRestart
     ? null
-    : signedOut
-      ? t('steam.adoption.note.signIn', 'Sign in to Steam to finish setup')
-      : t(
-          'steam.adoption.note.restartOnPlay',
-          'Steam will restart once when you press Play.'
+    : steamStopped
+      ? t(
+          'steam.adoption.note.steamStopped',
+          "Steam isn't running. Setup finishes when Steam starts."
         )
+      : signedOut
+        ? t('steam.adoption.note.signIn', 'Sign in to Steam to finish setup')
+        : t(
+            'steam.adoption.note.restartOnPlay',
+            'Steam will restart once when you press Play.'
+          )
 
   // D-04: neither action asks for confirmation. A refused restart explains itself through the
   // in-app notice the backend pushes; this block only re-reads the status afterwards.

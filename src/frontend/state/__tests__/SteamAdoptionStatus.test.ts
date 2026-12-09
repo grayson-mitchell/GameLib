@@ -11,6 +11,7 @@ const make = (
   appName: '112100',
   pending: true,
   steamSignedIn: null,
+  steamRunning: null,
   seq: 1,
   ...over
 })
