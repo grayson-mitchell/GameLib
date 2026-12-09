@@ -1693,13 +1693,13 @@ Plans:
 **Requirements**: STO-01 (split 2026-11-28, `91-CONTEXT.md` D-09/D-21, which also governs 91.2; split from 91.1 on 2026-12-08)
 **Depends on:** Phase 91.1
 **Success Criteria**: 91's SC4 (deletions) is proven here, and the live gate stays at the end of this phase (D-09). STO-01's traceability row moves off `Pending` only when the gate passes.
-**Plans:** 2/31 plans executed
+**Plans:** 3/31 plans executed
 
 Plans:
 **Wave 1**
 - [x] 91.2-01-PLAN.md — (W1) Windows clippy ratchet runs always, win32 ceilings re-measured, CI baseline recorded (D-49, D-50)
 - [x] 91.2-02-PLAN.md — (W1) idle bound on the long legendary reads and extra_info timeouts (D-51, IN-04)
-- [ ] 91.2-03-PLAN.md — (W1) Windows no-PowerShell branch spawns the absolute legendary.exe (D-47)
+- [x] 91.2-03-PLAN.md — (W1) Windows no-PowerShell branch spawns the absolute legendary.exe (D-47)
 - [ ] 91.2-04-PLAN.md — (W1) EOS fixes before the gate: not-signed-in version, line probe, declined prefix, remove line (D-52, D-54)
 - [ ] 91.2-05-PLAN.md — (W1) mirror fresh before a library-changing op replies; full-frame log line (D-53)
 - [ ] 91.2-06-PLAN.md — (W1) native readConfig and the once-per-boot native-path lines (D-53)
