@@ -306,8 +306,8 @@ const HUMBLE_SHORTCUT_CASES: Case[] = [
 
 /**
  * 95.3-13: the bridge update and verify copies Rust renders (research Pitfall 6, the
- * `plainTextInterpolationCensus` entry for `updateBridge.ts` moves here when the file goes in
- * 95.3-17). The refusals and failures interpolate a game title into a dialog or notification
+ * `plainTextInterpolationCensus` entry the TS update module carried moved here when that module
+ * was deleted in 95.3-17). The refusals and failures interpolate a game title into a dialog or notification
  * message, which the TS renders with `escapeValue: false`, so those rows carry the flag and a
  * hostile title; the finish copies take no params and are plain rows. Each default is the en
  * catalog string.

@@ -69,7 +69,11 @@ const DELETED_MODULES: readonly string[] = [
   // is the TS driver over it, and its route (the router answer's three runs) went into the driver. A re-created file or an
   // import fails here.
   `${STEAM}/updateBridge.ts`,
-  `${STEAM}/bridge/bridgeUpdateRoute.ts`
+  `${STEAM}/bridge/bridgeUpdateRoute.ts`,
+  // 95.3-19 (SC3): the update and verify follow-ups are Rust's (the shim place, the DRM detect and mode write, the redist
+  // pass, the one redist logon grant in `install/flow.rs`); the TS module held the last `allowLogon: true`. A re-created file
+  // or an import fails here.
+  `${STEAM}/bridge/bridgeUpdateFollowUps.ts`
 ]
 
 /** The unit tests that went with a deleted module: its behaviour lives in the goldens Rust replays. */
@@ -88,7 +92,9 @@ const DELETED_TESTS: readonly string[] = [
   // 95.3-16: the verify module's unit test; its cases live in the `verify_flow` goldens Rust replays.
   `${STEAM}/__tests__/verifyBridge.test.ts`,
   // 95.3-17: the update module's unit test; its cases live in the `update_flow` goldens Rust replays.
-  `${STEAM}/__tests__/updateBridge.test.ts`
+  `${STEAM}/__tests__/updateBridge.test.ts`,
+  // 95.3-19: the follow-ups' unit test; its cases live in the `update_flow` and `verify_flow` goldens Rust replays.
+  `${STEAM}/bridge/__tests__/bridgeUpdateFollowUps.test.ts`
 ]
 
 /**
@@ -120,15 +126,19 @@ const DELETED_ORACLE_RUNNERS: readonly string[] = [
   'src/backend/testUtils/steamBridgeOracle/installFlowRig.ts',
   'src/backend/testUtils/steamBridgeOracle/__tests__/installFlowRig.test.ts',
   // 95.3-15: the uninstall_flow recorder, which drove the TS `uninstallBridgeGame`. The `uninstall_flow` goldens stay counted
-  // and KEPT (below); `golden_uninstall` replays them in `gamelib-steambridge`. The maintenance rig stays: the update_flow
-  // recorder drove it until 95.3-17; 95.3-19 deletes it.
+  // and KEPT (below); `golden_uninstall` replays them in `gamelib-steambridge`.
   'src/backend/__tests__/oracle/steamBridgeUninstallFlow.oracle.test.ts',
   // 95.3-16: the verify_flow recorder, which drove the TS `verifyBridgeGame`. The `verify_flow` goldens stay counted and KEPT
-  // (below); `golden_verify` replays them in `gamelib-steambridge`. The maintenance rig stays for the update_flow recorder.
+  // (below); `golden_verify` replays them in `gamelib-steambridge`.
   'src/backend/__tests__/oracle/steamBridgeVerifyFlow.oracle.test.ts',
   // 95.3-17: the update_flow recorder, which drove the TS `updateBridgeGame`. The `update_flow` goldens stay counted and KEPT
-  // (below); `golden_update` replays them in `gamelib-steambridge`. The maintenance rig stays until 95.3-19 deletes it.
-  'src/backend/__tests__/oracle/steamBridgeUpdateFlow.oracle.test.ts'
+  // (below); `golden_update` replays them in `gamelib-steambridge`.
+  'src/backend/__tests__/oracle/steamBridgeUpdateFlow.oracle.test.ts',
+  // 95.3-19: the maintenance rig and its test, which the three recorders above drove. The three maintenance families
+  // (`update_flow`, `verify_flow`, `uninstall_flow`) stay counted and KEPT, replayed by `golden_update`, `golden_verify`
+  // and `golden_uninstall` in `gamelib-steambridge`.
+  'src/backend/testUtils/steamBridgeOracle/maintenanceRig.ts',
+  'src/backend/testUtils/steamBridgeOracle/__tests__/maintenanceRig.test.ts'
 ]
 
 const DELETED: readonly string[] = [
@@ -298,7 +308,16 @@ const FORBIDDEN: readonly Forbidden[] = [
   {
     name: 'parseAcfInstalledDepotsReply',
     re: /\bparseAcfInstalledDepotsReply\b/
-  }
+  },
+  // 95.3-19: the shared update follow-ups, the TS DRM detect half and the shim filename constants. The follow-ups and the DRM
+  // detect and mode write are Rust's (`steambridge_update`, `steambridge_verify`, `install/flow.rs`), and the shim names are
+  // Rust's `gamelib-steambridge`. A rebuilt TS copy would run the follow-ups, or open a Steam logon, beside the Rust op.
+  // No other local thing carries these names.
+  { name: 'runBridgeUpdateFollowUps', re: /\brunBridgeUpdateFollowUps\b/ },
+  { name: 'prefetchBridgeDrmDownloads', re: /\bprefetchBridgeDrmDownloads\b/ },
+  { name: 'isSteamApiDllPath', re: /\bisSteamApiDllPath\b/ },
+  { name: 'BRIDGE_SHIM_FILENAME', re: /\bBRIDGE_SHIM_FILENAME\b/ },
+  { name: 'BRIDGE_SHIM64_FILENAME', re: /\bBRIDGE_SHIM64_FILENAME\b/ }
 ]
 
 const KEPT = [
@@ -343,7 +362,7 @@ const KEPT = [
   // What of the TS scan, originals and import-scan files 97, 101 and 95.3 still import (95-14): each export is a survivor
   // row in steamServicesShimSchedule.test.ts with its exact callers.
   `${STEAM}/bridge/bridgeScan.ts`, // isContainedWithin (101), findRuntimeLoadedSteamApiDlls, findUnrealLayout and resolveWalkRoot (97)
-  `${STEAM}/bridge/shimOriginals.ts`, // the two filename constants (95.3), isGameLibShimBytes and probeOriginalBackup (97)
+  `${STEAM}/bridge/shimOriginals.ts`, // isGameLibShimBytes and probeOriginalBackup (97)
   `${STEAM}/bridge/importScan.ts`, // scanSteamApiImports only; deleted by 97 (the direct-launch scan)
   // The shim layer over the steambridge channels: one schedule row each, deleted by the later phase that owns the caller.
   `${STEAM}/session/bridgeShims.ts`,

@@ -106,8 +106,6 @@ const NOTICE_USERS = {
 } satisfies Record<string, readonly string[]>
 /** The non-test files naming each moved DRM mode export, at 90.2-16. */
 const DRM_USERS = {
-  // 95.2-15: the install driver runs the DRM tail through runBridgeDrmPrefetch; only the update follow-ups (95.3) call this.
-  prefetchBridgeDrmDownloads: [`${BRIDGE_DIR}/bridgeUpdateFollowUps.ts`],
   readLaunchExeCegMarkers: [`${STEAM_DIR}/gameBridgeLaunch.ts`],
   launchDrmModeGame: [`${STEAM_DIR}/gameBridgeLaunch.ts`]
 } satisfies Record<string, readonly string[]>
@@ -152,7 +150,6 @@ const HANDLE_USERS = [
   `${BRIDGE_DIR}/bridgeLaunchRoute.ts`,
   `${BRIDGE_DIR}/bridgeLaunchUpdateGate.ts`,
   `${BRIDGE_DIR}/bridgeStopProbe.ts`,
-  `${BRIDGE_DIR}/bridgeUpdateFollowUps.ts`,
   `${BRIDGE_DIR}/directLaunchBridge.ts`,
   `${BRIDGE_DIR}/drm/drmModeLaunch.ts`,
   `${BRIDGE_DIR}/overlay/launchOverlay.ts`,
@@ -369,13 +366,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
       deletedBy: 96
     })
   ),
-  // H6 (90.2-16): the steamclient-layer DRM mode launch and the DRM prefetch, moved unchanged out of gameLaunch.ts (97).
+  // H6 (90.2-16): the steamclient-layer DRM mode launch, moved unchanged out of gameLaunch.ts (97). (The DRM wrapper scan
+  // and the mode verdict of `prefetchBridgeDrmDownloads` moved to Rust and the function was deleted in 95.3-19.)
   ...(
     [
-      [
-        'prefetchBridgeDrmDownloads',
-        'the DRM wrapper scan, mode verdict and DRM download prefetch at bridge install and update'
-      ],
       [
         'readLaunchExeCegMarkers',
         "the launch exe's CEG markers through the ranged PE scan, read before drmLaunchSetup"
@@ -396,15 +390,15 @@ const SCHEDULE: readonly ScheduleRow[] = [
       deletedBy: 97
     })
   ),
-  // 95.2-13 (D-03): the DRM tail of prefetchBridgeDrmDownloads on its own; Rust's install answers drmPrefetch and the bridge
-  // install driver (95.2-15) runs only the download. Split out of the function above, whose DRM prefetch call moved out
-  // of gameLaunch.ts (90.2-16), so `from` names that origin.
+  // 95.2-13 (D-03): the DRM download of a bridge install and update; Rust answers drmPrefetch (the detect and the mode
+  // write are Rust's) and the install and maintenance drivers run only the download. Its DRM prefetch call moved out of
+  // gameLaunch.ts (90.2-16), so `from` names that origin.
   {
     shape: 'relocated',
     name: 'runBridgeDrmPrefetch',
     file: `${BRIDGE_DIR}/drm/drmModeLaunch.ts`,
     from: `${STEAM_DIR}/gameLaunch.ts`,
-    why: "the one prefetchDrmDownloads call of a bridge install's DRM tail, run from the drmPrefetch answer Rust's install returns (and, since 95.3-14, the update's and the verify's); prefetchBridgeDrmDownloads calls it too, so the update follow-ups are unchanged",
+    why: "the one prefetchDrmDownloads call of a bridge install's DRM tail, run from the drmPrefetch answer Rust's install returns (and, since 95.3-14, the update's and the verify's); the detect and the mode write are Rust's, so this is the whole TS half",
     usedBy: [
       `${STEAM_DIR}/bridgeInstallDriver.ts`,
       `${STEAM_DIR}/bridgeMaintenanceDriver.ts`
@@ -480,9 +474,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${STEAM_DIR}/bridgeInstallDriver.ts`,
     from: `${STEAM_DIR}/gameInstallBridge.ts`,
     why: 'the TS half of the bridge install: the sign-in lease, the per-game bottle, the engine settings and removal facts, the Rust install op, the DRM tail and the owed finish; bottle provisioning stays TS until 96 (D-02)',
-    // The update follow-ups and bridgeInstallState.ts name it as the caller tag of persistBridgeDrmSignal.
+    // bridgeInstallState.ts names it as the caller tag of persistBridgeDrmSignal.
     usedBy: [
-      `${BRIDGE_DIR}/bridgeUpdateFollowUps.ts`,
       `${STEAM_DIR}/bottleInstallRoute.ts`,
       `${STEAM_DIR}/bridgeInstallState.ts`
     ],
@@ -493,11 +486,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'resolveInstallEngineSettings',
     file: `${STEAM_DIR}/bridgeInstallDriver.ts`,
     from: `${STEAM_DIR}/gameInstallBridge.ts`,
-    why: "the engine settings a bridge install runs its bottle steps with (the CrossOver bottle's settings, a fallback for a fresh non-CrossOver bottle, or the launch decision for an existing one); the update follow-ups read it too, the maintenance driver decides the update's and the verify's redist engine with it before the op (95.3-14, OD-B), and bottle provisioning stays TS until 96 (D-02)",
-    usedBy: [
-      `${BRIDGE_DIR}/bridgeUpdateFollowUps.ts`,
-      `${STEAM_DIR}/bridgeMaintenanceDriver.ts`
-    ],
+    why: "the engine settings a bridge install runs its bottle steps with (the CrossOver bottle's settings, a fallback for a fresh non-CrossOver bottle, or the launch decision for an existing one); the maintenance driver decides the update's and the verify's redist engine with it before the op (95.3-14, OD-B), and bottle provisioning stays TS until 96 (D-02)",
+    usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
     deletedBy: 96
   },
   // 95.2-15: the install itself, over the Rust op: the settings, the facts, the joined flight, the tail and the finish.

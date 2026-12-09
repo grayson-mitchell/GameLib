@@ -836,8 +836,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 94
   },
   // 95-01: the bridge install tracer. 95-13 wired the launch-exe callers (gameBridgeLaunch.ts 96,
-  // bridge/directLaunchBridge.ts 97 and bridge/bridgeUpdateFollowUps.ts 95.3 (bridgeInstallDriver.ts left in 95.2-15); 95-20 took
-  // uninstallBridge.ts out, its uninstall being per-game bottle removal only); the last of them is
+  // bridge/directLaunchBridge.ts 97 (bridge/bridgeUpdateFollowUps.ts left in 95.3-19 and bridgeInstallDriver.ts in 95.2-15);
+  // 95-20 took uninstallBridge.ts out, its uninstall being per-game bottle removal only); the last of them is
   // bridge/directLaunchBridge.ts, which the 97 port removes.
   {
     shape: 'shim',
@@ -851,9 +851,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'parseResolveLaunchExeReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_resolve_launch_exe to the executable path, or undefined (no exe) on { exe: null } or any other shape; the bridge launch and update callers read it until 97 (the resolve of the bridge install is in-process Rust since 95.2-15)',
+    why: 'narrows steambridge_resolve_launch_exe to the executable path, or undefined (no exe) on { exe: null } or any other shape; the bridge launch callers read it until 97 (the resolve of the bridge install and of the update is in-process Rust, 95.2-15 and 95.3)',
     usedBy: [
-      `${STEAM_DIR}/bridge/bridgeUpdateFollowUps.ts`,
       `${STEAM_DIR}/bridge/directLaunchBridge.ts`,
       `${STEAM_DIR}/gameBridgeLaunch.ts`
     ],
@@ -869,9 +868,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/gameBridgeWineLaunch.ts`],
     deletedBy: 96
   },
-  // 95-10: shim placement, wired in 95-13 (SC4): bridge/bridgeUpdateFollowUps.ts places through it (95.3, which ports it;
-  // the install's placement is in-process Rust since 95.2-15), and the last caller, gameBridgeLaunch.ts (the bridge launch re-places the shim),
-  // is 96's, which moves the launch into Rust where the placement is an in-process call.
+  // 95-10: shim placement, wired in 95-13 (SC4): its one caller is gameBridgeLaunch.ts (the bridge launch re-places the shim;
+  // the install's placement is in-process Rust since 95.2-15 and the update's since 95.3), which is 96's, which moves the launch into Rust where the placement is an in-process call.
   {
     shape: 'shim',
     name: 'steambridgePlaceShim',
@@ -884,22 +882,19 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'parsePlaceShimReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: "narrows steambridge_place_shim to a PlaceShimReply, or { status: 'error' } on any other shape; the update and launch placement callers read it until 96 (the install's placement is in-process Rust since 95.2-15)",
-    usedBy: [
-      `${STEAM_DIR}/bridge/bridgeUpdateFollowUps.ts`,
-      `${STEAM_DIR}/gameBridgeLaunch.ts`
-    ],
+    why: "narrows steambridge_place_shim to a PlaceShimReply, or { status: 'error' } on any other shape; the launch placement caller reads it until 96 (the install's placement is in-process Rust since 95.2-15, the update's since 95.3)",
+    usedBy: [`${STEAM_DIR}/gameBridgeLaunch.ts`],
     deletedBy: 96
   },
-  // 95.1-09: the shared-redist op's one shim. Its callers are the adapter in bridgeBottleLifecycle.ts (Play and the
-  // update follow-ups, 95.3), and the last is gameBridgeWineLaunch.ts (96, D-06), which moves the launch into Rust where
+  // 95.1-09: the shared-redist op's one shim. Its caller is the adapter in bridgeBottleLifecycle.ts (Play), and the last
+  // is gameBridgeWineLaunch.ts (96, D-06), which moves the launch into Rust where
   // the pass is an in-process call. 95.2-15: the install's own pass is Rust's, in-process.
   {
     shape: 'shim',
     name: 'steambridgeRedistInstall',
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_REDIST_INSTALL',
-    why: "runs a game's shared redistributable pass in its own bridge bottle (the settled fast path, the shared depots, the installers); the install adapter in bridgeBottleLifecycle.ts calls it for Play and the update follow-ups (95.3), and gameBridgeWineLaunch.ts is its last caller until 96 (D-06); the bridge install runs the pass in-process in Rust (95.2-15)",
+    why: "runs a game's shared redistributable pass in its own bridge bottle (the settled fast path, the shared depots, the installers); the install adapter in bridgeBottleLifecycle.ts calls it for Play, and gameBridgeWineLaunch.ts is its last caller until 96 (D-06); the bridge install runs the pass in-process in Rust (95.2-15)",
     deletedBy: 96
   },
   // 95.1-17: the install adapter in bridgeBottleLifecycle.ts is its first and only importer.
@@ -1096,28 +1091,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
       `${STEAM_DIR}/bridge/originalRestore.ts`
     ],
     deletedBy: 97
-  },
-  {
-    shape: 'survivor',
-    name: 'BRIDGE_SHIM_FILENAME',
-    file: `${STEAM_DIR}/bridge/shimOriginals.ts`,
-    why: "the 32-bit shim's file name; bridge/bridgeUpdateFollowUps.ts tells a shim dll from a game dll by it until 95.3 ports that file, and the oracle fixture trees (testUtils/steamBridgeOracle/fixtureTrees.ts) name the dll they seed by it, so 95.3 re-points that file when it deletes the constant",
-    usedBy: [
-      `${STEAM_DIR}/bridge/bridgeUpdateFollowUps.ts`,
-      'src/backend/testUtils/steamBridgeOracle/fixtureTrees.ts'
-    ],
-    deletedBy: 95.3
-  },
-  {
-    shape: 'survivor',
-    name: 'BRIDGE_SHIM64_FILENAME',
-    file: `${STEAM_DIR}/bridge/shimOriginals.ts`,
-    why: "the 64-bit shim's file name; bridge/bridgeUpdateFollowUps.ts tells a shim dll from a game dll by it until 95.3 ports that file, and the oracle fixture trees (testUtils/steamBridgeOracle/fixtureTrees.ts) name the dll they seed by it, so 95.3 re-points that file when it deletes the constant",
-    usedBy: [
-      `${STEAM_DIR}/bridge/bridgeUpdateFollowUps.ts`,
-      'src/backend/testUtils/steamBridgeOracle/fixtureTrees.ts'
-    ],
-    deletedBy: 95.3
   },
   {
     shape: 'survivor',
