@@ -61,7 +61,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The
  * recorded count is the floor; 95.2-04 raises it when it records the rest of the family.
  */
-const INSTALL_FLOW_FLOOR = 1
+const INSTALL_FLOW_FLOOR = 2
 
 /** A synthetic app id and title, never a real game. */
 const APP_ID = '1000000'
@@ -187,6 +187,39 @@ const CASES: FlowCase[] = [
         shimPath: join(c.seeded.gameDir, 'steam_api64.dll'),
         shimPaths: [join(c.seeded.gameDir, 'steam_api64.dll')],
         verdict: CLEAN_VERDICT,
+        exeArch: 'x64',
+        drmWrapper: 'none',
+        drm: null
+      })
+    }
+  },
+  {
+    id: 'install_flow--verified-reinstall-keeps-the-verdict-and-finishes',
+    tag: 'verified-reinstall',
+    tree: [
+      { path: 'Game.exe', text: 'MZ' },
+      { path: 'steam_api64.dll', text: 'MZ shim' },
+      { path: 'steam_api64.dll.gamelib-orig', text: 'MZ original' }
+    ],
+    // A previously verified title: the scan verdict, the Steam API prescreen and the launch target are stored.
+    metadata: {
+      ...BASE_ENTRY,
+      bridge: {
+        scan: CLEAN_VERDICT,
+        steamApi: 'x64',
+        launchTarget: {
+          executable: 'Game.exe',
+          installdir: INSTALLDIR,
+          workingdir: ''
+        }
+      }
+    },
+    script: (c) => {
+      // The byte-identical shim is already in place: the placement carries no verdict and nothing is rewritten.
+      c.p.scriptRust('steambridge_place_shim', {
+        status: 'already-placed',
+        shimPath: join(c.seeded.gameDir, 'steam_api64.dll'),
+        shimPaths: [join(c.seeded.gameDir, 'steam_api64.dll')],
         exeArch: 'x64',
         drmWrapper: 'none',
         drm: null
