@@ -201,7 +201,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 90.4: Steam redundant-work and consistency tidy-up**
 - [ ] **Phase 91: Epic (legendary) runner** — 24/24 plans executed; UAT gap G-91-1 closed on three-OS CI 2026-12-08; human UAT owed (test 1 on the signed 91.2 build, test 5 on a Windows host) (split 2026-11-28, `91-CONTEXT.md` D-09/D-21; 91.1 shares the CONTEXT)
 - [x] **Phase 91.1: Epic sign-in, launch hooks and native channels** — 26/26 plans executed; UAT gaps G-91.1-3 and G-91.1-4 closed by 91.1-25 and 91.1-26; verified 2026-12-09 (split 2026-12-08 at the Rust/TS boundary; 91.2 runs the 91 live gate)
-- [ ] **Phase 91.2: Epic stub cut-over, TS deletion and the live gate** — 27 plans (runs the 91 live gate)
+- [ ] **Phase 91.2: Epic stub cut-over, TS deletion and the live gate** — 31 plans (runs the 91 live gate)
 - [ ] **Phase 92: GOG runner** — not planned (split 2026-11-27, `92-CONTEXT.md` D-01; 92.1 shares the CONTEXT)
 - [ ] **Phase 92.1: Amazon and sideloaded runners** — not planned
 - [ ] **Phase 93: Download manager** — not planned
@@ -1692,7 +1692,7 @@ Plans:
 **Requirements**: STO-01 (split 2026-11-28, `91-CONTEXT.md` D-09/D-21, which also governs 91.2; split from 91.1 on 2026-12-08)
 **Depends on:** Phase 91.1
 **Success Criteria**: 91's SC4 (deletions) is proven here, and the live gate stays at the end of this phase (D-09). STO-01's traceability row moves off `Pending` only when the gate passes.
-**Plans:** 27 plans
+**Plans:** 31 plans
 
 Plans:
 - [ ] 91.2-01-PLAN.md — (W1) Windows clippy ratchet runs always, win32 ceilings re-measured, CI baseline recorded (D-49, D-50)
@@ -1705,23 +1705,27 @@ Plans:
 - [ ] 91.2-08-PLAN.md — (W2) the bits32 Windows-reinstall offer as a Rust frame, before the deletion (D-48)
 - [ ] 91.2-09-PLAN.md — (W2) default-save-path channel and save_sync cut over; IN-05
 - [ ] 91.2-10-PLAN.md — (W3) clear_cache and cleanup channels; their readers cut over
-- [ ] 91.2-11-PLAN.md — (W4) thin router pair, library shims, construction switch, launch hooks (D-42 wave G)
-- [ ] 91.2-12-PLAN.md — (W5) sign-in pass, protocol loader and TS watcher step cut over (D-42 wave G)
-- [ ] 91.2-13-PLAN.md — (W6) cut-over CI proof and the operator's dev-build check (D-41, checkpoint)
-- [ ] 91.2-14-PLAN.md — (W7) Epic TypeScript deleted by name behind legendaryPortComplete (D-42 wave H)
-- [ ] 91.2-15-PLAN.md — (W8) gates, schedules and 82-STATE-OWNERSHIP follow the deletion; wave H CI
-- [ ] 91.2-16-PLAN.md — (W9) D-46 todo sweep and the crates README
-- [ ] 91.2-17-PLAN.md — (W9) progress parser fixes (D-48 A)
-- [ ] 91.2-18-PLAN.md — (W9) extra-info slug encoding and User-Agent (D-52, D-54)
-- [ ] 91.2-19-PLAN.md — (W9) install fixes and the install/repair finished lines (D-48 B)
-- [ ] 91.2-20-PLAN.md — (W9) robocopy exit code, no purge, progress bytes (D-48 D)
-- [ ] 91.2-21-PLAN.md — (W9) library and disk reader fixes (D-48 C)
-- [ ] 91.2-22-PLAN.md — (W10) update and import fixes, update finished line (D-48 B)
-- [ ] 91.2-23-PLAN.md — (W11) legendary move: prefix, undo on record failure, every store's installs (D-48 D)
-- [ ] 91.2-24-PLAN.md — (W12) Mac install post-steps moved to Rust (D-48 B)
-- [ ] 91.2-25-PLAN.md — (W13) three-OS CI proof, then the signed build on the operator's OK (D-38, checkpoint)
-- [ ] 91.2-26-PLAN.md — (W14) the live gate with the operator; STO-01 only on a pass (D-40, checkpoint)
-- [ ] 91.2-27-PLAN.md — (W15) EOS panel hidden on macOS after the gate (D-45)
+- [ ] 91.2-11-PLAN.md — (W4) thin router pair, library shims, construction switch (D-42 wave G)
+- [ ] 91.2-12-PLAN.md — (W5) sign-in pass and protocol loader cut over (D-42 wave G)
+- [ ] 91.2-28-PLAN.md — (W6) launch path traced and TS launch hooks trimmed; TS watcher boot step off (D-42 wave G)
+- [ ] 91.2-13-PLAN.md — (W7) cut-over CI proof and the operator's dev-build check (D-41, checkpoint)
+- [ ] 91.2-14-PLAN.md — (W8) Epic TypeScript deleted by name behind legendaryPortComplete (D-42 wave H)
+- [ ] 91.2-29-PLAN.md — (W9) schedules, 82-STATE-OWNERSHIP, router guard, DI ceilings and knip follow the deletion
+- [ ] 91.2-15-PLAN.md — (W10) remaining source-text and flow gates follow the deletion; wave H CI
+- [ ] 91.2-16-PLAN.md — (W11) D-46 todo sweep and the crates README
+- [ ] 91.2-17-PLAN.md — (W11) progress parser fixes (D-48 A)
+- [ ] 91.2-18-PLAN.md — (W11) extra-info slug encoding and User-Agent (D-52, D-54)
+- [ ] 91.2-19-PLAN.md — (W11) MemoryError retry and the install/repair finished lines (D-48 B)
+- [ ] 91.2-20-PLAN.md — (W11) robocopy exit code, no purge, progress bytes (D-48 D)
+- [ ] 91.2-21-PLAN.md — (W11) library and disk reader fixes (D-48 C)
+- [ ] 91.2-30-PLAN.md — (W12) one install or update per app in flight; third-party installer exit code (D-48 B)
+- [ ] 91.2-22-PLAN.md — (W13) update and import fixes, update finished line (D-48 B)
+- [ ] 91.2-23-PLAN.md — (W14) legendary move: prefix, undo on record failure, every store's installs (D-48 D)
+- [ ] 91.2-24-PLAN.md — (W15) Mac install post-steps moved to Rust (D-48 B)
+- [ ] 91.2-25-PLAN.md — (W16) three-OS CI proof, then the signed build on the operator's OK, pre-approved 2026-12-09 (D-38, checkpoint)
+- [ ] 91.2-31-PLAN.md — (W17) the gate contract's deferred rows re-checked at the build head (D-40, D-53)
+- [ ] 91.2-26-PLAN.md — (W18) the live gate with the operator; STO-01 only on a pass (D-40, checkpoint)
+- [ ] 91.2-27-PLAN.md — (W19) EOS panel hidden on macOS after the gate (D-45)
 
 ### Phase 92: GOG runner
 
