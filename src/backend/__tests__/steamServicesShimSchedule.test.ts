@@ -188,7 +188,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: "narrows steaminstall_install and steaminstall_handoff to { result, handoff? }, failing closed to the generic install error; installFlight.ts (95) reads it for the bridge install's depot leg",
     // 90.1-22: wired (installFlight.ts narrows the install, the route shell the hand-off). 90.2-25: the route shell is
     // deleted, so installFlight.ts is the one reader.
-    usedBy: [`${STEAM_DIR}/installFlight.ts`],
+    usedBy: [
+      `${STEAM_DIR}/installFlight.ts`,
+      `${SESSION_DIR}/bridgeReplies.ts`
+    ],
     // 95-04 (D-06): 95 -> 96. The raw importer pass finds installFlight.ts the one live importer, and installFlight.ts outlives the 95 family (its row installDepotDownload is 96: bottleInstallRoute.ts calls it), so the row waits for it.
     deletedBy: 96
   },
@@ -991,6 +994,40 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/bridgeReplies.ts`,
     why: 'narrows steambridge_redist_install to its five-word answer (settled, unsettled, offline, skipped, cancelled) with installed and failed lists, failing closed to unsettled on any other shape; the install and update callers read it until 96',
     usedBy: [`${STEAM_DIR}/bridgeBottleLifecycle.ts`],
+    deletedBy: 96
+  },
+  // 95.2-11: the bridge install op's two shims and their narrowers. Nothing calls them yet; their one caller is the TS
+  // install driver (95.2-15), which 96 deletes with the rest of the bridge install path (D-02).
+  {
+    shape: 'shim',
+    name: 'steambridgeInstall',
+    file: `${SESSION_DIR}/bridgeShims.ts`,
+    channel: 'RUST_STEAMBRIDGE_INSTALL',
+    why: "runs a game's whole bridge install in Rust (the depot install, the redistributable pass, the shim placement, the DRM prefetch decision); the bridge install driver in gameInstallBridge.ts (95.2-15) calls it until 96 deletes the driver",
+    deletedBy: 96
+  },
+  {
+    shape: 'shim',
+    name: 'steambridgeInstallFinish',
+    file: `${SESSION_DIR}/bridgeShims.ts`,
+    channel: 'RUST_STEAMBRIDGE_INSTALL_FINISH',
+    why: 'sends the owed finish of a bridge install once the TS DRM tail has run; the bridge install driver in gameInstallBridge.ts (95.2-15) calls it until 96 deletes the driver',
+    deletedBy: 96
+  },
+  {
+    shape: 'survivor',
+    name: 'parseBridgeInstallReply',
+    file: `${SESSION_DIR}/bridgeReplies.ts`,
+    why: 'narrows steambridge_install to { result, drmPrefetch }, failing closed to the generic install error with no prefetch so no DRM tail runs on a guessed reply; the bridge install driver (95.2-15) reads it until 96',
+    wiredIn: '95.2-15',
+    deletedBy: 96
+  },
+  {
+    shape: 'survivor',
+    name: 'parseInstallFinishReply',
+    file: `${SESSION_DIR}/bridgeReplies.ts`,
+    why: 'narrows steambridge_install_finish to a boolean, true only for { sent: true }; the bridge install driver (95.2-15) reads it until 96',
+    wiredIn: '95.2-15',
     deletedBy: 96
   },
   // 95-13 (SC4): shimGenerate.ts and shimPlacement.ts are deleted (Rust's place op replaces them). shimDrmWrapper.ts
