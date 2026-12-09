@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "91.2"
 current_phase_name: Epic stub cut-over, TS deletion and the live gate
 status: executing
-stopped_at: Completed 91.2-07-PLAN.md
-last_updated: "2026-12-09T22:50:43.003Z"
+stopped_at: Completed 91.2-08-PLAN.md
+last_updated: "2026-12-09T23:05:33.499Z"
 last_activity: 2026-12-10
 last_activity_desc: Plan 91.2-06 complete (readConfig native on the legendary slice; D-53 once-per-boot native-path lines)
-state_head: aa7ab5aa0d817e7c2b70950b2d82664228efffc5
+state_head: ad914919e9018f0b547bb475d0962fac58eec434
 progress:
   total_phases: 30
   completed_phases: 24
@@ -77,8 +77,8 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 91.2 (Epic stub cut-over, TS deletion and the live gate) — EXECUTING
-Plan: 8 of 31
-Status: Executing Phase 91.2 (plans 01-07 complete)
+Plan: 9 of 31
+Status: Executing Phase 91.2 (plans 01-08 complete)
 Last activity: 2026-12-10 — Plan 91.2-07 complete (legendary_default_save_path op, golden-first from the TS)
 Progress: [███████████████████░] 334/344 plans ([████████░░] 80%)
 
@@ -772,6 +772,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.2 P05 | 40min | 2 tasks | 3 files |
 | Phase 91.2 P06 | ~1h | 2 tasks | 15 files |
 | Phase 91.2 P07 | ~25min | 2 tasks | 20 files |
+| Phase 91.2 P08 | 50min | 2 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -1851,6 +1852,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91.2]: Goldens-first for the default save path: six flows--defaultsavepath goldens recorded from the TS before save_path.rs (1f2bb920d, ef2fdfaa2, then aa7ab5aa0)
 - [Phase 91.2]: The default save path Wine step is a LegendaryCtx seam (SavePathWine, default LaunchSavePathWine); production derives the WineHost from the runner host env, Darwin release unset
 - [Phase 91.2]: legendary_default_save_path logs its three path- or JS-error-bearing lines without them (delta legendary-default-save-path-logs-no-path, Prohibition 1)
+- [Phase 91.2]: 91.2-08: the 32-bit verdict frame is sent from apply_mac_arch (sweep and op share it) and the sidecar listener enqueues the offer on the shared macArchPrompts chain
 
 ### Pending Todos
 
@@ -2305,8 +2307,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T22:50:29.992Z
-Stopped at: Completed 91.2-07-PLAN.md
+Last session: 2026-12-09T23:05:20.593Z
+Stopped at: Completed 91.2-08-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
