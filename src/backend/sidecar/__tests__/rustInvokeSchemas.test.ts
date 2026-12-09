@@ -50,7 +50,6 @@ import {
   RUST_STEAMLIB_SESSION_NATIVE,
   RUST_STEAMLIB_SNAPSHOT,
   RUST_STEAMLIB_UNINSTALL_OBSERVE,
-  RUST_STEAMLIB_UPDATE_INVALIDATE,
   RUST_STEAMINSTALL_CHANNELS,
   RUST_STEAMINSTALL_CANCEL,
   RUST_STEAMINSTALL_DELETE_CANCELLED,
@@ -189,8 +188,8 @@ describe('rustInvokeArgs', () => {
     // 95.2-16 (2026-12-09): 258 -> 257, steamlib_bridge_installed retired with its uncalled shim; the crate op stays, the bridge install op's `OwnerInstallLibrary` calls the owner's `bridge_installed` in process.
     // 95.3-07 (2026-12-09): 257 -> 258, steambridge_uninstall.
     // 95.3-10 (2026-12-10): 258 -> 260, steambridge_update and steambridge_verify.
-    // 95.3-20 (2026-12-10): 260 -> 255, the five steaminstall update and verify channels retired (bridge_update_context, estimate_update, download_depots, verify, read_acf_installed_depots); the bridge crate calls their library functions in process.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(255)
+    // 95.3-20 (2026-12-10): 260 -> 254, six channels retired: steaminstall_bridge_update_context, steaminstall_estimate_update, steaminstall_download_depots, steaminstall_verify and steaminstall_read_acf_installed_depots (the bridge crate calls their library functions in process) and steamlib_update_invalidate (the update's finish forgets the state in process through `MaintenanceLibrary`).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(254)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -649,10 +648,6 @@ describe('rustInvokeArgs', () => {
           [{ ...app, source: 'steam', roots }],
           [{ ...app, source: 'native' }]
         ]
-      },
-      [RUST_STEAMLIB_UPDATE_INVALIDATE]: {
-        ok: [app],
-        bad: [[{ appId: '12a' }], [{}]]
       }
     }
 

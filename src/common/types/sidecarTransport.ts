@@ -866,14 +866,12 @@ export const RUST_STEAMLIB_SNAPSHOT = 'steamlib_snapshot' as const
 export const RUST_STEAMLIB_UNINSTALL_OBSERVE =
   'steamlib_uninstall_observe' as const
 
-/** Rust-side channel name: `steamlib_update_invalidate`. Forgets an app's update state and PICS time. Args `{ appId }`; answers `{ rev, appId, state }`. */
-export const RUST_STEAMLIB_UPDATE_INVALIDATE =
-  'steamlib_update_invalidate' as const
-
 // 2026-12-05 (90.2-26, the 90.1 deferred sweep): `steamlib_update_needs_pics`, `steamlib_update_observe` and
 // `steamlib_update_set_estimate` are retired as rustInvoke channels. Their TS shims left with `updateDetection.ts` in
 // 90.1-26; `gamelib-steaminstall`'s update detection asks, observes and records the estimate on the owner in process
 // (`update.rs`), so the crate ops stay for that caller. `steamLibChannelParity.test.ts` names them as retired.
+// 2026-12-10 (95.3-20): `steamlib_update_invalidate` is retired the same way. The bridge update's finish forgets the app's update
+// state in process through `MaintenanceLibrary`, and no TS caller remains.
 
 /**
  * Phase 90 (90-14): the Steam services channels, answered in-process by the shell over `gamelib-steamsvc`. None takes or
@@ -2212,7 +2210,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMLIB_SESSION_NATIVE,
   RUST_STEAMLIB_SNAPSHOT,
   RUST_STEAMLIB_UNINSTALL_OBSERVE,
-  RUST_STEAMLIB_UPDATE_INVALIDATE,
   RUST_STEAMSVC_PROBE_CREDENTIAL,
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMSVC_SESSION_ACQUIRE_OPEN,
@@ -2440,8 +2437,7 @@ export const RUST_STEAMLIB_CHANNELS = [
   RUST_STEAMLIB_RECONCILE,
   RUST_STEAMLIB_SESSION_NATIVE,
   RUST_STEAMLIB_SNAPSHOT,
-  RUST_STEAMLIB_UNINSTALL_OBSERVE,
-  RUST_STEAMLIB_UPDATE_INVALIDATE
+  RUST_STEAMLIB_UNINSTALL_OBSERVE
 ] as const
 
 export type RustSteamLibChannel = (typeof RUST_STEAMLIB_CHANNELS)[number]

@@ -134,7 +134,6 @@ pub(crate) enum RustInvokeChannel {
     SteamlibSessionNative,
     SteamlibSnapshot,
     SteamlibUninstallObserve,
-    SteamlibUpdateInvalidate,
     SteamsvcProbeCredential,
     SteamsvcSessionAcquire,
     SteamsvcSessionAcquireOpen,
@@ -393,7 +392,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamlibSessionNative,
         RustInvokeChannel::SteamlibSnapshot,
         RustInvokeChannel::SteamlibUninstallObserve,
-        RustInvokeChannel::SteamlibUpdateInvalidate,
         RustInvokeChannel::SteamsvcProbeCredential,
         RustInvokeChannel::SteamsvcSessionAcquire,
         RustInvokeChannel::SteamsvcSessionAcquireOpen,
@@ -652,7 +650,6 @@ impl RustInvokeChannel {
             "steamlib_session_native" => Some(RustInvokeChannel::SteamlibSessionNative),
             "steamlib_snapshot" => Some(RustInvokeChannel::SteamlibSnapshot),
             "steamlib_uninstall_observe" => Some(RustInvokeChannel::SteamlibUninstallObserve),
-            "steamlib_update_invalidate" => Some(RustInvokeChannel::SteamlibUpdateInvalidate),
             "steamsvc_probe_credential" => Some(RustInvokeChannel::SteamsvcProbeCredential),
             "steamsvc_session_acquire" => Some(RustInvokeChannel::SteamsvcSessionAcquire),
             "steamsvc_session_acquire_open" => Some(RustInvokeChannel::SteamsvcSessionAcquireOpen),
@@ -913,7 +910,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamlibSessionNative => "steamlib_session_native",
             RustInvokeChannel::SteamlibSnapshot => "steamlib_snapshot",
             RustInvokeChannel::SteamlibUninstallObserve => "steamlib_uninstall_observe",
-            RustInvokeChannel::SteamlibUpdateInvalidate => "steamlib_update_invalidate",
             RustInvokeChannel::SteamsvcProbeCredential => "steamsvc_probe_credential",
             RustInvokeChannel::SteamsvcSessionAcquire => "steamsvc_session_acquire",
             RustInvokeChannel::SteamsvcSessionAcquireOpen => "steamsvc_session_acquire_open",
@@ -3319,19 +3315,6 @@ impl SteamlibUninstallObserveArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamlib_uninstall_observe:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamlib_uninstall_observe:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamlibUpdateInvalidateArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-}
-
-impl SteamlibUpdateInvalidateArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamlib_update_invalidate:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamlib_update_invalidate:bad-args".to_string())
     }
 }
 

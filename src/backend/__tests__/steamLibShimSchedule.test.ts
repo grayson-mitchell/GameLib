@@ -12,8 +12,7 @@
  *   holds exactly one `requestRustInvoke` and one `applyReply`, the apply after the await, so each shim sends one call
  *   and applies one reply before it resolves (D-02). 89-17 and 89-19 add their shims as rows of this shape. A row can
  *   name another helper (`helper`): `callAndApplyFrame` applies a frame, and `callAndApplyFlag` (89-18, in
- *   `mirror/sessionShims.ts`) applies a per-app flag with `applyBridgeFailedReply`,, `callAndApplyUpdate` (89-19, in
- *   `mirror/updateShims.ts`) applies an update state with `applyUpdateReply`, and `callAndApplyMacArch` (89-19) is
+ *   `mirror/sessionShims.ts`) applies a per-app flag with `applyBridgeFailedReply`, and `callAndApplyMacArch` (89-19) is
  *   `callAndApply` for the channel whose `check` op answers a boolean.
  * - push-shim (89-18): an exported async function in `mirror/sessionShims.ts` that makes exactly one `requestRustInvoke`
  *   call, naming exactly one `RUST_STEAMLIB_*` channel (the row's `channel`), and applies no reply: the owner's flag is
@@ -113,7 +112,6 @@ interface ScheduleRow extends Omit<ShimRow, 'shape'> {
     | 'callAndApply'
     | 'callAndApplyFrame'
     | 'callAndApplyFlag'
-    | 'callAndApplyUpdate'
     | 'callAndApplyMacArch'
   /** The phase that deletes this row: an integer in 90..99, or an inserted decimal or later integer phase the roadmap declares. */
   deletedBy: number
@@ -266,14 +264,14 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // one batched PICS call and the Steam-process probe, asks the owner which apps the call must name
   // (`steamlibUpdateNeedsPics`, a read: nothing to apply) and sends one observation per app per pass
   // (`steamlibUpdateObserve`); invalidation and the size estimate are shims too. Each answers `{ rev, appId, state }`, applied
-  // to the mirror (`callAndApplyUpdate`), which `getLastKnownSteamUpdateState` and the badge's unchanged pull read. 90-03
+  // to the mirror (by an update-state apply helper, deleted in 95.3-18), which `getLastKnownSteamUpdateState` and the badge's unchanged pull read. 90-03
   // (D-07): their one caller `updateDetection.ts` ports in 90.1 (`update*.ts`). 90.1-03 (D-07): needs-PICS, observe and
   // set-estimate keep 90.1 (detection and the estimate move into Rust, which calls the owner in-process); invalidate is 95.
   // 90.1-26 (2026-12-04): needs-PICS, observe and set-estimate are deleted with `updateDetection.ts`, their one caller,
   // as 90.1-03 scheduled.
   // 2026-12-10 (95.3-18): the `steamlibUpdateInvalidate` row is deleted with its shim and the reply-applying helper it
   // alone used. `updateBridge.ts`, its last caller, went in 95.3-17 (Rust invalidates the update state itself); the channel
-  // retires in 95.3-20.
+  // retired in 95.3-20.
   // 90.1-23 (S6): the mirror read relocated verbatim from `updateDetection.ts` (deleted in 90.1-26).
   // Its callers were `updateBridge.ts` (bridge update; deleted in 95.3-17) and `autoUpdateAttempts.ts` (S4, read by
   // `library/index.ts`, 98), so it is deleted with the last one (D-07): 98, not the 95 the plan named for the bridge caller.
@@ -585,7 +583,6 @@ const APPLY_CALL = {
   callAndApply: 'applyReply',
   callAndApplyFrame: 'applyFrame',
   callAndApplyFlag: 'applyBridgeFailedReply',
-  callAndApplyUpdate: 'applyUpdateReply',
   callAndApplyMacArch: 'applyReply'
 } as const
 const APPLY_CALLS: ReadonlySet<string> = new Set(Object.values(APPLY_CALL))
@@ -627,7 +624,7 @@ function applyShimProblems(source: string, row: ScheduleRow): string[] {
   }
   if (own.some((c) => c === 'requestRustInvoke' || APPLY_CALLS.has(c))) {
     problems.push(
-      `${label}: calls requestRustInvoke, applyReply, applyFrame, applyBridgeFailedReply or applyUpdateReply itself`
+      `${label}: calls requestRustInvoke, applyReply, applyFrame or applyBridgeFailedReply itself`
     )
   }
   const helper = topLevelFunction(sf, helperName)

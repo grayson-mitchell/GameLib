@@ -566,8 +566,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 95.2-16 (2026-12-09): 258 -> 257, steamlib_bridge_installed retired with its uncalled shim; the crate op stays for the bridge install op's in-process `OwnerInstallLibrary`.
     // 95.3-07 (2026-12-09): 257 -> 258, steambridge_uninstall.
     // 95.3-10 (2026-12-10): 258 -> 260, steambridge_update and steambridge_verify.
-    // 95.3-20 (2026-12-10): 260 -> 255, the five steaminstall update and verify channels retired (bridge_update_context, estimate_update, download_depots, verify, read_acf_installed_depots); the bridge crate calls their library functions in process.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(255)
+    // 95.3-20 (2026-12-10): 260 -> 254, six channels retired: steaminstall_bridge_update_context, steaminstall_estimate_update, steaminstall_download_depots, steaminstall_verify, steaminstall_read_acf_installed_depots and steamlib_update_invalidate (the crate ops and library functions stay for the in-process bridge update).
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(254)
     expect(router).not.toContain('_ =>')
   })
 
@@ -910,11 +910,10 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steamlib_session_native',
       'steamlib_snapshot',
       'steamlib_uninstall_observe',
-      'steamlib_update_invalidate',
       // Phase 90.2 plan 26 (2026-12-05): steamlib_resume, steamlib_update_needs_pics, steamlib_update_observe and
       // steamlib_update_set_estimate are retired as channels (the 90.1 deferred sweep). `steamLibChannelParity.test.ts`
       // pins that no constant, allowlist entry or arm remains; the crate ops stay for gamelib-steaminstall's in-process
-      // callers. 95-21 (2026-12-08) retires steamlib_bridge_uninstalled the same way (its only TS caller went in 95-20) and 95.2-16 (2026-12-09) steamlib_bridge_installed (its only TS caller, `markBridgeGameInstalled`, went with the install cutover).
+      // callers. 95-21 (2026-12-08) retires steamlib_bridge_uninstalled the same way (its only TS caller went in 95-20) and 95.2-16 (2026-12-09) steamlib_bridge_installed (its only TS caller, `markBridgeGameInstalled`, went with the install cutover). 95.3-20 (2026-12-10) retires steamlib_update_invalidate (its last TS caller, the update shim's finish, went with the TS bridge update).
       // Phase 90 plan 14: the Steam services channels. PROVEN: `steamsvc_dispatch::tests` drives each arm's decode, not-ready and answer
       // over fake ports; `gamelib-steamsvc`'s own goldens replay the crate.
       'steamsvc_probe_credential',

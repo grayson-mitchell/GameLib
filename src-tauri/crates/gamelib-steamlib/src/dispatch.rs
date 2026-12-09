@@ -55,7 +55,7 @@ pub const OPS: &[&str] = &[
     "steamlib_session_native",
     "steamlib_snapshot",
     "steamlib_uninstall_observe",
-    "steamlib_update_invalidate",
+    "steamlib_update_invalidate", // retired as a rustInvoke channel (95.3-20), kept for in-process callers: the bridge update's `MaintenanceLibrary` and its finish; see RETIRED_OPS in steamLibChannelParity.test.ts
     "steamlib_update_needs_pics",
     "steamlib_update_observe",
     "steamlib_update_set_estimate",
