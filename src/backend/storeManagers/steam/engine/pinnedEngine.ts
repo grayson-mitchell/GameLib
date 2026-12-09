@@ -204,7 +204,7 @@ export async function ensurePinnedEngineThroughRust(
 
 /**
  * The built-in engine an install needs, downloaded through Rust when it is missing. Relocated verbatim from the
- * deleted `gameInstall.ts` (90.1-22, D-08), then from `gameInstallBridge.ts` to sit beside
+ * deleted `gameInstall.ts` (90.1-22, D-08), then from `bridgeInstallDriver.ts` (then named `gameInstallBridge.ts`) to sit beside
  * `ensurePinnedEngineThroughRust` (95.2-12); `router/steamRouter.ts` and `bridge/bridgeLaunchNotices.ts` import it
  * from here, as does the install.
  */

@@ -22,7 +22,7 @@
  *
  * Merged into Phase 90.2 (plan 90.2-28), where four of the original files had moved: `gameLaunch.ts` to
  * `bridge/bridgeLaunchNotices.ts` (90.2-16), `gameLaunchOverlay.ts` to `bridge/overlay/launchOverlay.ts`, and
- * `gameInstall.ts`'s engine download to `gameInstallBridge.ts`; `updateLaunchPrompt.ts` (five plain calls) and
+ * `gameInstall.ts`'s engine download to `bridgeInstallDriver.ts` (then `gameInstallBridge.ts`); `updateLaunchPrompt.ts` (five plain calls) and
  * `depotErrors.ts` (one inert call) went to Rust in Phase 90.1, where gamelib-steaminstall `update.rs` renders the
  * five prompts through `t_unescaped` and `errors.rs` keeps the escaping `t`.
  */

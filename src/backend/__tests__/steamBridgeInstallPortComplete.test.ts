@@ -14,8 +14,10 @@
  * each file goes, so the gate never names a file before the plan that deletes it. 95-13 filled the TS shim placement
  * and launch-exe resolver; 95-14 the shim coverage tables and the exports the walk, originals and import-scan files
  * shed; 95-15 the import-parse, interface-version and managed-import modules; the scan floor, the planted empty walk,
- * KEPT and the crate source rules were live from the start. Phase 95's lists are complete with 95-15; 95.1 to 95.3
- * extend this same gate as each deletes its own files.
+ * KEPT and the crate source rules were live from the start. Phase 95's lists were complete with 95-15; 95.1 and 95.2
+ * extended this same gate as each deleted its own files, and 95.2's lists are complete with 95.2-16 (the lease-held
+ * install body, the redist wrapper, the install toast and the TS library flip, and the single-logon crate rule). 95.3
+ * extends it as it deletes the update, verify and uninstall files.
  */
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
@@ -230,7 +232,12 @@ const FORBIDDEN: readonly Forbidden[] = [
       'src/backend/downloadmanager/downloadqueue.ts',
       'meta/genI18nGolden.ts'
     ]
-  }
+  },
+  // 95.2-16: the TS library flip. The install's flip is the owner's `bridge_installed`, called in process by the Rust
+  // op's `OwnerInstallLibrary`; the `steamlib_bridge_installed` channel is retired (`RETIRED_OPS`), so a TS flip would
+  // have no way to reach the owner and, if one were rebuilt, would write the installed record a second time.
+  { name: 'markBridgeGameInstalled', re: /\bmarkBridgeGameInstalled\b/ },
+  { name: 'steamlibBridgeInstalled', re: /\bsteamlibBridgeInstalled\b/ }
 ]
 
 const KEPT = [
@@ -256,6 +263,8 @@ const KEPT = [
   `${GOLDEN}/bottle_remove/MANIFEST.json`,
   // The install_flow golden family (95.2-01): the bridge install recorded from the real installBridgeGame through the install-flow rig.
   `${GOLDEN}/install_flow/MANIFEST.json`,
+  // The install-root vectors (95.2-03): `resolveInstallRoot`'s cases, recorded from the TS and replayed by the crate's `install/root.rs`.
+  `${CRATE}/tests/fixtures/install_root/vectors.json`,
   // The reader vectors `steamBridgeScanReaders.oracle.test.ts` recorded from the TS (95-15): the interface-version and
   // managed-PE readers `gamelib-scan`'s `tests/readers.rs` replays.
   'src-tauri/crates/gamelib-scan/tests/fixtures/readers/interface_versions.json',
@@ -502,6 +511,16 @@ const CRATE_FORBIDDEN: readonly Forbidden[] = [
   { name: 'remove_dir_all', re: /\bremove_dir_all\b/ }
 ]
 
+/**
+ * 95.2-16 (T-95.2-30): the Rust twin of TS Rule I. The one install-flow call that may ask for a logon-permitted
+ * shared-redist pass is `install/flow.rs`; every other `allow_logon: Some(true)` in the crate source would be a second
+ * logon-allowed path. Counted comments stripped, and it must be exactly one (the test fakes that read the field back
+ * spell it `.allow_logon, Some(true)`, which does not match).
+ */
+const ALLOW_LOGON_RE = /\ballow_logon:\s*Some\(true\)/g
+const allowLogonCount = (src: string): number =>
+  stripComments(src).match(ALLOW_LOGON_RE)?.length ?? 0
+
 const crateHits = (src: string): string[] => {
   const code = stripComments(src)
   return CRATE_FORBIDDEN.filter(({ re }) => re.test(code)).map(
@@ -524,10 +543,37 @@ describe('gamelib-steambridge source rules (Rust shutdown contract, D-19)', () =
 
   it('anti-vacuity: the crate walk read its real source, the modules the rules guard included', () => {
     // Six .rs files under src/ at 95-04 (2026-12-08): lib, ops, ports, prod, verdict, launch_exe. 95.1-19 (2026-12-09)
-    // re-measured 16 (the 12 top-level files plus `redist/{mod,pure,ledger,run}.rs`) and raised the floor to it. Never lower.
-    assertAtOrAboveFloor('steambridge crate src files', crateFiles.length, 16)
-    for (const m of ['lib.rs', 'ops.rs', 'launch_exe.rs'])
+    // re-measured 16 (the 12 top-level files plus `redist/{mod,pure,ledger,run}.rs`) and raised the floor to it. 95.2-16
+    // (2026-12-09) re-measured 22 (those 16 plus `install/{mod,ports,root,flow,finish,test_fakes}.rs`) and raised the
+    // floor to it. Never lower.
+    assertAtOrAboveFloor('steambridge crate src files', crateFiles.length, 22)
+    for (const m of ['lib.rs', 'ops.rs', 'launch_exe.rs', 'install/flow.rs'])
       expect(crateFiles.some((f) => f.endsWith(`/src/${m}`))).toBe(true)
+  })
+
+  it('allow_logon: Some(true) appears exactly once in the crate source, in install/flow.rs (T-95.2-30)', () => {
+    const where: string[] = []
+    for (const f of crateFiles) {
+      const n = allowLogonCount(readFileSync(f, 'utf8'))
+      for (let i = 0; i < n; i++) where.push(relative(ROOT, f))
+    }
+    expect(where).toEqual([`${CRATE}/src/install/flow.rs`])
+  })
+
+  it('the allow_logon rule can fail: two occurrences count two, a commented one counts none, and the field read back is not a grant', () => {
+    const grant = 'let a = RedistArgs { allow_logon: Some(true), ..d };'
+    expect(allowLogonCount(grant)).toBe(1)
+    expect(allowLogonCount(`${grant}\n${grant}`)).toBe(2)
+    expect(
+      allowLogonCount(
+        grant.replace('allow_logon: Some(true)', 'allow_logon:Some(true)')
+      )
+    ).toBe(1)
+    expect(allowLogonCount(`// ${grant}\n/// ${grant}\n/* ${grant} */`)).toBe(0)
+    expect(
+      allowLogonCount('assert_eq!(calls[0].allow_logon, Some(true));')
+    ).toBe(0)
+    expect(allowLogonCount('allow_logon: Some(false)')).toBe(0)
   })
 
   it('the crate scan can fail: each planted rule fires, the same in comments does not', () => {

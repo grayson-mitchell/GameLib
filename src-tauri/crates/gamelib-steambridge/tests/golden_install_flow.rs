@@ -54,9 +54,9 @@ use serde_json::{json, Value};
 
 const OP: &str = "steambridge_install";
 
-/// The floor the test itself carries: the recorder's own case floor (`INSTALL_FLOW_FLOOR` in
-/// `src/backend/__tests__/oracle/steamBridgeInstallFlow.oracle.test.ts`), so lowering `MANIFEST.json` alone
-/// cannot weaken it.
+/// The floor the test itself carries: the case floor the recorder held when the goldens were frozen (the recorder,
+/// `steamBridgeInstallFlow.oracle.test.ts`, was deleted in 95.2-15, so the goldens are frozen), so lowering
+/// `MANIFEST.json` alone cannot weaken it.
 const INSTALL_FLOW_FLOOR: usize = 23;
 
 /// The calls a recording holds that stay in TypeScript. Closed: nothing else is stripped.

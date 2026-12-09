@@ -1,6 +1,6 @@
 /**
  * The native depot install in flight (Phase 90.1, 90.1-22, D-08). Scheduled: `deletedBy: 95`. Its last caller is the
- * bridge install (`gameInstallBridge.ts`); the install route shell (`installRouteShell.ts`, 90.2) calls it for the
+ * bridge install (`bridgeInstallDriver.ts`, renamed in 95.2-14); the install route shell (`installRouteShell.ts`, 90.2) calls it for the
  * queue's native and bottle-native installs.
  *
  * The depot work is Rust's (`steaminstall_install`, 90.1-15): the client-ready gate, the `user-install` lease, the
