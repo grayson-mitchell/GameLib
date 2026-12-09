@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.3"
 current_phase_name: Bridge update, verify and uninstall in Rust, final deletion and live gate
 status: executing
-stopped_at: Phase 95.2 complete (UAT 6/6, security verified)
-last_updated: "2026-12-09T10:32:24.725Z"
+stopped_at: Completed 95.3-01-PLAN.md
+last_updated: "2026-12-09T10:43:19.776Z"
 last_activity: 2026-12-09
-last_activity_desc: Phase 95.2 complete
-state_head: 74d27d18fc06550c44b32b9464e9f81268419994
+last_activity_desc: Phase 95.3 execution started
+state_head: f0a9e0c5cbb4685870f3de63b1dd4e86dee9d9f5
 progress:
   total_phases: 33
   completed_phases: 25
   total_plans: 570
-  completed_plans: 542
+  completed_plans: 543
   percent: 76
 ---
 
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 95.3 (Bridge update, verify and uninstall in Rust, final deletion and live gate) — READY TO EXECUTE
-Plan: Not started
+Phase: 95.3 (Bridge update, verify and uninstall in Rust, final deletion and live gate) — EXECUTING
+Plan: 2 of 21
 Status: Ready to execute
-Last activity: 2026-12-09 - Completed quick task 261209-u8v: close T-95.2-06 (install_root fixture redaction scan)
+Last activity: 2026-12-09 — Phase 95.3 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 76%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -795,6 +795,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.2 P16 | 35min | 2 tasks | 20 files |
 | Phase 95.2 P17 | 20 min | 2 tasks | 4 files |
 | Phase 95.2 P18 | 15 min | 2 tasks | 4 files |
+| Phase 95.3 P01 | 30 min | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -1906,6 +1907,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.2]: 95.2-16: steamlib_bridge_installed retired as a rustInvoke channel (258 to 257); crate op and owner bridge_installed stay for the Rust install op's in-process OwnerInstallLibrary
 - [Phase 95.2]: 95.2-17: SteaminstallDepot takes a context provider (op_ctx) rather than a catalog-only swap, so the bridge depot port and the steaminstall_install channel share one per-call context (WR-01)
 - [Phase 95.2]: 95.2-18: the sidecar progress-frame filter sits in ShellFrontend::bus (sidecar_progress_frame), not the crates' send_status, so the goldens stay byte-for-byte; the cancel-delete settling done frame stays renderer-only
+- [Phase 95.3]: 95.3-01: the maintenance rig answers the df read through deps.runner and records one disk_free pseudo entry { path } with reply { freeBytes }; any other process run rejects by name
+- [Phase 95.3]: 95.3-01: rig seed() takes updateState and bottle:false so 95.3-03 and 95.3-04 add cases without editing the rig; the TS delta mode enum is chunk|commit_resume|file_fallback (not 'delta')
 
 ### Pending Todos
 
@@ -2359,8 +2362,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T08:00:52.249Z
-Stopped at: Completed 95.2-18-PLAN.md
+Last session: 2026-12-09T10:43:05.676Z
+Stopped at: Completed 95.3-01-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
