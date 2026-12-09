@@ -1896,7 +1896,7 @@ Plans:
   2. Install answers `{ result, drmPrefetch }` and `steambridge_install_finish` sends exactly one `done` and one toast around the TS DRM tail (D-03)
   3. `gameInstallBridge.ts` and its install schedule rows are deleted; bottle provisioning stays TS with `deletedBy: 96` (per D-95.2-A the three sign-in lease rows move with provisioning to `deletedBy: 96` rather than being deleted)
 
-**Plans:** 11/16 plans executed in 8 waves (planning decisions 2026-12-09: D-95.2-A keeps the sign-in lease in the TS driver, so its three lease rows re-date to 96; D-95.2-D runs the depot download inside the Rust op)
+**Plans:** 12/16 plans executed in 8 waves (planning decisions 2026-12-09: D-95.2-A keeps the sign-in lease in the TS driver, so its three lease rows re-date to 96; D-95.2-D runs the depot download inside the Rust op)
 
 Plans:
 **Wave 1**
@@ -1921,7 +1921,7 @@ Plans:
 - [x] 95.2-13-PLAN.md — `runJoinedInstallFlight` (the one join and abort scaffold) and `runBridgeDrmPrefetch` (the DRM tail on its own)
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 95.2-09-PLAN.md — `install_layout.rs`: the real op over place fixture trees leaves the TS-recorded layout (SC1); `install_log_hygiene.rs`
+- [x] 95.2-09-PLAN.md — `install_layout.rs`: the real op over place fixture trees leaves the TS-recorded layout (SC1); `install_log_hygiene.rs`
 - [ ] 95.2-10-PLAN.md — The owed finish at exit and sidecar EOF, the supersede rule, `tests/shutdown_install.rs`
 - [ ] 95.2-14-PLAN.md — `gameInstallBridge.ts` deleted by `git mv` to `bridgeInstallDriver.ts` (`deletedBy: 96`), behaviour unchanged (the recorder proves it); every path gate follows; lease rows to 96 (D-95.2-A)
 
