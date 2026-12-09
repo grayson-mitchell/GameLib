@@ -178,7 +178,6 @@ const HANDLE_USERS = [
   // 90.2-24: the router class implements it.
   ROUTER,
   `${STEAM_DIR}/uninstallBottle.ts`,
-  `${STEAM_DIR}/uninstallBridge.ts`,
   `${STEAM_DIR}/updateBridge.ts`,
   `${STEAM_DIR}/verifyBridge.ts`
 ] as const
@@ -203,7 +202,6 @@ const BRIDGE_AND_BOTTLE_MODULES = [
   `${STEAM_DIR}/noticeSeq.ts`,
   `${STEAM_DIR}/playHere.ts`,
   `${STEAM_DIR}/uninstallBottle.ts`,
-  `${STEAM_DIR}/uninstallBridge.ts`,
   `${STEAM_DIR}/updateBridge.ts`,
   `${STEAM_DIR}/verifyBridge.ts`
 ] as const
@@ -546,9 +544,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'driveBridgeUninstall',
     file: `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
     from: `${STEAM_DIR}/uninstallBridge.ts`,
-    why: 'the bridge uninstall over steambridge_uninstall: the removal facts and the observation facts as arguments, the removal-refusal and uninstall-failed notices (OD-F) on the typed outcome; replaces uninstallBridgeGame once 95.3-15 cuts the router over',
-    usedBy: [],
-    wiredIn: '95.3-15',
+    why: 'the bridge uninstall over steambridge_uninstall: the removal facts and the observation facts as arguments, the removal-refusal and uninstall-failed notices (OD-F) on the typed outcome; replaced uninstallBridgeGame, which 95.3-15 deleted when it cut the router over',
+    usedBy: [ROUTER],
     deletedBy: 96
   },
   {
@@ -593,8 +590,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 90.2-23: steamlaunchUninstall takes its facts (a type import).
     // 90.2-24: the router's uninstall gathers them for steamlaunchUninstall.
     usedBy: [LAUNCH_SHIMS, ROUTER],
-    // 95-04 (D-05): 95 -> 95.3. The router's uninstall member is the one live caller and launchShims.ts imports only its type; 95.3 ports the bridge uninstall and isBridgeAuthoritativeForInstallState, this file's last input, and re-points that one call. If 95.3 cannot move the facts into Rust, this row moves again (D-06: never retire early).
-    deletedBy: 95.3
+    // 95-04 (D-05): 95 -> 95.3. The router's uninstall member is the one live caller and launchShims.ts imports only its type.
+    // 95.3-15 (OD-E): 95.3 -> 98. The bridge uninstall's own facts now cross as the op's arguments (the driver gathers them), but the
+    // router's uninstall still gathers this file's facts for the native route (steamlaunchUninstall), and `knownInstalls` spans every
+    // other store's TS library until 98, so the row waits for the router (D-06: a row moves to its last caller's phase, never retires early).
+    deletedBy: 98
   },
   // D-04 (90.2-21, RESEARCH H9): the handle the bridge and bottle modules take in place of the SteamGame class, so the
   // router (90.2-24) hands them a handle and deleting games.ts (90.2-25) changes no bridge file. Its five members are
@@ -1163,10 +1163,10 @@ const ROUTER_BRANCHES: readonly RouterBranch[] = [
     deletedBy: 96
   },
   {
-    name: 'uninstallBridgeGame',
-    file: `${STEAM_DIR}/uninstallBridge.ts`,
-    // 95-04 (D-05): 95 -> 95.3, with its schedule row in steamServicesShimSchedule.test.ts.
-    deletedBy: 95.3
+    // 95.3-15: the uninstall's bridge arm over the Rust op; it replaced `uninstallBridgeGame` (uninstallBridge.ts, deleted).
+    name: 'driveBridgeUninstall',
+    file: `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
+    deletedBy: 96
   },
   {
     name: 'requestBottleSetupForUninstall',

@@ -522,16 +522,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // 90.1-24 (user ruling 1, D-08): the TS that survives the uninstall cut. gameUninstall.ts, removeAllCopies.ts and
   // nativeDelete.ts are deleted; the native terminals are Rust's (steaminstall_uninstall_native).
 
-  {
-    shape: 'survivor',
-    name: 'uninstallBridgeGame',
-    file: `${STEAM_DIR}/uninstallBridge.ts`,
-    why: "the bridge half of the uninstall (the title's own per-game bridge bottle; the shared bottle is never touched, 95-20); the route shell calls it, and it goes with the bridge (95)",
-    // 90.2-24: the router's uninstall calls it on Rust's `bridge` answer; 90.2-25 deleted the shell.
-    usedBy: [`${STEAM_DIR}/router/steamRouter.ts`],
-    // 95-04 (D-05): 95 -> 95.3. The router's uninstall member is the one importer that calls it (the other file mentions are comments); 95.3 ports the bridge uninstall to Rust and deletes uninstallBridge.ts.
-    deletedBy: 95.3
-  },
+  // 95.3-15: the `uninstallBridgeGame` survivor row is gone with uninstallBridge.ts; the bridge uninstall is
+  // `driveBridgeUninstall` (bridgeMaintenanceDriver.ts, a relocated row in steamLaunchShimSchedule.test.ts).
   {
     shape: 'survivor',
     name: 'uninstallBottleGameDirectly',
@@ -554,11 +546,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'failUninstall',
     file: `${STEAM_DIR}/uninstallBottle.ts`,
-    why: "the in-app retry notice for a delete that errored, moved unchanged; the bridge half, the bridge maintenance driver (95.3-14) and the bottle half call it (Rust sends the native modes' own), and its last caller is the bottle half (96)",
-    usedBy: [
-      `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
-      `${STEAM_DIR}/uninstallBridge.ts`
-    ],
+    why: "the in-app retry notice for a delete that errored, moved unchanged; the bridge maintenance driver (95.3-14, the bridge uninstall since 95.3-15) and the bottle half call it (Rust sends the native modes' own), and its last caller is the bottle half (96)",
+    usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
     deletedBy: 96
   },
   {
