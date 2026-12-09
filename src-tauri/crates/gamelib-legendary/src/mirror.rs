@@ -33,6 +33,10 @@
 //! or being written, drops what is queued when the shutdown token is cancelled, and ends when the queue is empty
 //! (the next frame starts it again), so an idle context owns no thread and building one spawns nothing (D-17).
 //! A context with no UI (a CLI run) bumps `rev` and queues nothing: nobody is listening.
+//!
+//! Each time the writer hands a FULL frame to the UI it logs one Info line under the `Legendary` prefix,
+//! `legendary library mirror: full frame sent rev=<n> games=<n>` ([`FULL_FRAME_LOG`], 91.2-05, D-53): counts only, so
+//! the live gate can check there is exactly one full frame after the sidecar's READY line. A delta logs nothing.
 
 use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -40,6 +44,8 @@ use std::time::{Duration, Instant};
 
 use gamelib_core::shutdown::{Registrant, Shutdown};
 use gamelib_engine::sinks::EngineUi;
+use gamelib_launch::runner::stream::LaunchLogSink;
+use gamelib_log::{Level, Prefix};
 use gamelib_store::json::{Json, Obj};
 use serde_json::{json, Map, Value};
 use tokio_util::sync::CancellationToken;
@@ -51,6 +57,9 @@ pub const LEGENDARY_MIRROR_FRAME_CHANNEL: &str = "legendaryLibraryChanged";
 
 /// The most frames the queue holds before it collapses to one resend-full flag.
 pub const LEGENDARY_MIRROR_QUEUE_CAP: usize = 64;
+
+/// The start of the line the writer logs each time it hands a full frame to the UI (91.2-05, D-53); `rev=<n> games=<n>` follows.
+pub const FULL_FRAME_LOG: &str = "legendary library mirror: full frame sent";
 
 /// The registrant the writer holds while frames are queued or being written.
 const REGISTRANT_NAME: &str = "legendary-mirror";
@@ -296,6 +305,7 @@ impl MirrorShared {
     fn push(
         self: &Arc<MirrorShared>,
         ui: Arc<dyn EngineUi>,
+        log: Arc<dyn LaunchLogSink>,
         shutdown: &Shutdown,
         frame: Option<LegendaryMirrorFrame>,
     ) {
@@ -326,7 +336,7 @@ impl MirrorShared {
             let token = shutdown.token();
             let spawned = std::thread::Builder::new()
                 .name("legendary-mirror".to_string())
-                .spawn(move || run_writer(shared, ui, token));
+                .spawn(move || run_writer(shared, ui, log, token));
             if spawned.is_err() {
                 // No writer: nothing is sent and nothing is held (the next write tries again).
                 q.running = false;
@@ -338,7 +348,12 @@ impl MirrorShared {
     }
 }
 
-fn run_writer(shared: Arc<MirrorShared>, ui: Arc<dyn EngineUi>, token: CancellationToken) {
+fn run_writer(
+    shared: Arc<MirrorShared>,
+    ui: Arc<dyn EngineUi>,
+    log: Arc<dyn LaunchLogSink>,
+    token: CancellationToken,
+) {
     loop {
         let frame = {
             let mut q = shared.lock();
@@ -379,6 +394,18 @@ fn run_writer(shared: Arc<MirrorShared>, ui: Arc<dyn EngineUi>, token: Cancellat
             }
         };
         ui.send_to_sidecar(LEGENDARY_MIRROR_FRAME_CHANNEL, vec![frame.to_value()]);
+        if frame.full {
+            // D-53: the gate counts these after the sidecar's READY line. Counts and the rev only, never a title or a path.
+            log.general(
+                Prefix::Legendary,
+                Level::Info,
+                &format!(
+                    "{FULL_FRAME_LOG} rev={} games={}",
+                    frame.rev,
+                    frame.games.len()
+                ),
+            );
+        }
         let mut q = shared.lock();
         q.sending = false;
         if q.frames.is_empty() && !q.full_pending {
@@ -403,8 +430,12 @@ pub(crate) fn commit(ctx: &LegendaryCtx, state: &mut LibraryState, change: Chang
         return;
     };
     let frame = frame_of(state, &change);
-    ctx.mirror()
-        .push(ui, &ctx.launch.engine.shutdown, Some(frame));
+    ctx.mirror().push(
+        ui,
+        ctx.launch.log_sink.clone(),
+        &ctx.launch.engine.shutdown,
+        Some(frame),
+    );
 }
 
 /// Whether `new` is what applying an incremental frame to `old` would leave: the keys both hold keep their
@@ -442,7 +473,12 @@ pub fn snapshot(ctx: &LegendaryCtx) -> LegendarySnapshot {
 pub fn resend_full(ctx: &LegendaryCtx) {
     let _state = ctx.library();
     if let Some(ui) = ctx.launch.engine.ui.clone() {
-        ctx.mirror().push(ui, &ctx.launch.engine.shutdown, None);
+        ctx.mirror().push(
+            ui,
+            ctx.launch.log_sink.clone(),
+            &ctx.launch.engine.shutdown,
+            None,
+        );
     }
 }
 

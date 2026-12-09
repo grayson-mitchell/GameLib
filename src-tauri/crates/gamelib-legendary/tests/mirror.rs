@@ -15,12 +15,14 @@ use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
+use gamelib_launch::runner::stream::LaunchLogSink;
 use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
 use gamelib_legendary::mirror::{
     self, INSTALLED_INFO_KEYS, LEGENDARY_MIRROR_FRAME_CHANNEL, LEGENDARY_MIRROR_QUEUE_CAP,
 };
 use gamelib_legendary::testing::{ScriptedEpicStatus, ScriptedRunner};
 use gamelib_legendary::{dispatch_sync, library};
+use gamelib_log::{Level, Prefix, TargetBatch};
 use gamelib_proc::SpecProcRunner;
 use gamelib_store::host::StoreHost;
 use gamelib_testutil::FakeHome;
@@ -106,7 +108,48 @@ impl EngineUi for FrameUi {
     }
 }
 
+/// A log sink that keeps every general line it is handed, with its prefix and level.
+#[derive(Default)]
+struct LogLines {
+    lines: Mutex<Vec<(Prefix, Level, String)>>,
+}
+
+impl LogLines {
+    /// The D-53 lines (the full-frame ones), in order.
+    fn full_frame_lines(&self) -> Vec<(Prefix, Level, String)> {
+        self.lines
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, _, text)| text.starts_with(mirror::FULL_FRAME_LOG))
+            .cloned()
+            .collect()
+    }
+}
+
+impl LaunchLogSink for LogLines {
+    fn stamp(&self) -> (u64, i32) {
+        (0, 0)
+    }
+    fn submit(&self, _batches: Vec<TargetBatch>) {}
+    fn general(&self, prefix: Prefix, level: Level, msg: &str) {
+        self.lines
+            .lock()
+            .unwrap()
+            .push((prefix, level, msg.to_string()));
+    }
+}
+
 fn launch_ctx(root: &Path, shutdown: Shutdown, ui: Option<Arc<FrameUi>>) -> Arc<LaunchCtx> {
+    launch_ctx_logged(root, shutdown, ui, Arc::new(LogLines::default()))
+}
+
+fn launch_ctx_logged(
+    root: &Path,
+    shutdown: Shutdown,
+    ui: Option<Arc<FrameUi>>,
+    log: Arc<LogLines>,
+) -> Arc<LaunchCtx> {
     let mut engine = EngineCtx::new(
         Arc::new(StoreHost::new()),
         Arc::new(SystemClock),
@@ -146,13 +189,14 @@ fn launch_ctx(root: &Path, shutdown: Shutdown, ui: Option<Arc<FrameUi>>) -> Arc<
         Shutdown::new(),
         Arc::new(ReqwestHttp::new()),
     ));
-    Arc::new(LaunchCtx::new(engine, knownfix, wine, info))
+    Arc::new(LaunchCtx::new(engine, knownfix, wine, info).with_log_sink(log))
 }
 
 struct Rig {
     _home: FakeHome,
     ctx: LegendaryCtx,
     ui: Arc<FrameUi>,
+    log: Arc<LogLines>,
     entered: Receiver<()>,
     shutdown: Shutdown,
 }
@@ -161,8 +205,9 @@ fn rig_with(gate_open: bool) -> Rig {
     let home = FakeHome::new("legendary-mirror-");
     let shutdown = Shutdown::new();
     let (ui, entered) = FrameUi::new(gate_open);
+    let log = Arc::new(LogLines::default());
     let ctx = LegendaryCtx::new(
-        launch_ctx(home.root(), shutdown.clone(), Some(ui.clone())),
+        launch_ctx_logged(home.root(), shutdown.clone(), Some(ui.clone()), log.clone()),
         LegendaryPaths::derive(home.root(), &home.root().join("tools"), None),
         Platform::Mac,
         false,
@@ -172,6 +217,7 @@ fn rig_with(gate_open: bool) -> Rig {
         _home: home,
         ctx,
         ui,
+        log,
         entered,
         shutdown,
     }
@@ -308,6 +354,79 @@ fn a_refresh_installed_sends_one_frame_whose_keys_are_the_pinned_list() {
     assert_eq!(keys_of(&frames[1]), sorted(FRAME_KEYS));
     assert_eq!(frames[1]["full"], true);
     assert_eq!(frames[1]["rev"], 1);
+}
+
+/// 91.2-05 (D-53): the writer logs one Info line under the Legendary prefix each time it hands a FULL frame to the UI, with the
+/// frame's rev and entry count and nothing else. A delta frame logs nothing; the READY resend logs exactly one.
+#[test]
+fn a_full_frame_sent_logs_one_line_with_the_rev_and_the_game_count_and_a_delta_logs_nothing() {
+    let rig = rig();
+    write_metadata(&rig, "Alpha");
+    write_installed(&rig, &[("Alpha", "/Games/Alpha")]);
+
+    // A delta (the account set, then one installed entry) logs nothing.
+    library::load_games_in_account(&rig.ctx);
+    library::refresh_installed(&rig.ctx);
+    settle(&rig);
+    assert_eq!(rig.ui.frames().len(), 2);
+    assert_eq!(rig.log.full_frame_lines(), vec![]);
+
+    // A tombstone (the installed entry going away) is a delta too.
+    write_installed(&rig, &[]);
+    library::refresh_installed(&rig.ctx);
+    settle(&rig);
+    let frames = rig.ui.frames();
+    assert_eq!(frames.len(), 3);
+    assert_eq!(frames[2]["full"], false);
+    assert_eq!(rig.log.full_frame_lines(), vec![]);
+
+    // The READY resend: one full frame, one line, at the library's rev, counting the entries it carries.
+    let rev = mirror::snapshot(&rig.ctx).rev;
+    mirror::resend_full(&rig.ctx);
+    settle(&rig);
+    assert_eq!(rig.ui.frames().len(), 4);
+    let want = format!("legendary library mirror: full frame sent rev={rev} games=0");
+    assert_eq!(
+        rig.log.full_frame_lines(),
+        vec![(Prefix::Legendary, Level::Info, want)]
+    );
+
+    // A second resend is a second line, still counts only.
+    mirror::resend_full(&rig.ctx);
+    settle(&rig);
+    let lines = rig.log.full_frame_lines();
+    assert_eq!(lines.len(), 2);
+    for (_, _, text) in &lines {
+        assert!(
+            !text.contains("Alpha") && !text.contains("/Games"),
+            "{text}"
+        );
+    }
+}
+
+/// A queue that overflowed collapses to one resend-full flag; the full frame it becomes logs its one line.
+#[test]
+fn a_collapsed_queue_sends_one_full_frame_and_logs_one_line() {
+    let rig = rig_with(false);
+    write_metadata(&rig, "Alpha");
+    write_installed(&rig, &[("Alpha", "/G/v0")]);
+    library::refresh_installed(&rig.ctx);
+    rig.entered
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the writer never reached the UI");
+    for i in 1..=(LEGENDARY_MIRROR_QUEUE_CAP + 1) {
+        write_installed(&rig, &[("Alpha", &format!("/G/v{i}"))]);
+        library::refresh_installed(&rig.ctx);
+    }
+    assert!(mirror::full_pending(&rig.ctx));
+    rig.ui.open();
+    settle(&rig);
+    // The stuck delta logged nothing; the one full frame the overflow became logged one line.
+    let lines = rig.log.full_frame_lines();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0]
+        .2
+        .starts_with("legendary library mirror: full frame sent rev="));
 }
 
 #[test]
