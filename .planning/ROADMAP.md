@@ -200,7 +200,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 90.3: Steam install, uninstall and launch defect fixes** — 11/11 plans; UAT, Nyquist validation and security verified (completed 2026-12-07)
 - [ ] **Phase 90.4: Steam redundant-work and consistency tidy-up**
 - [ ] **Phase 91: Epic (legendary) runner** — 24/24 plans executed; UAT gap G-91-1 closed on three-OS CI 2026-12-08; human UAT owed (test 1 on the signed 91.2 build, test 5 on a Windows host) (split 2026-11-28, `91-CONTEXT.md` D-09/D-21; 91.1 shares the CONTEXT)
-- [ ] **Phase 91.1: Epic sign-in, launch hooks and native channels** — 24 plans ready to execute (split 2026-12-08 at the Rust/TS boundary; 91.2 runs the 91 live gate)
+- [ ] **Phase 91.1: Epic sign-in, launch hooks and native channels** — 24/26 plans executed; UAT gaps G-91.1-3 and G-91.1-4 planned as 91.1-25 and 91.1-26 (split 2026-12-08 at the Rust/TS boundary; 91.2 runs the 91 live gate)
 - [ ] **Phase 91.2: Epic stub cut-over, TS deletion and the live gate** — not planned (runs the 91 live gate)
 - [ ] **Phase 92: GOG runner** — not planned (split 2026-11-27, `92-CONTEXT.md` D-01; 92.1 shares the CONTEXT)
 - [ ] **Phase 92.1: Amazon and sideloaded runners** — not planned
@@ -1621,7 +1621,7 @@ Plans:
 **Split 2026-12-08** (D-09, operator-approved at plan time; `91.1-RESEARCH.md` § Scope and Split): research found 91 wired 2 of the crate's 30 ops into the app, about 30 plans in all. 91.1 takes the Rust side (oracles, foundations, sign-in/out, launch, library state, channels); 91.2 takes the stub cut-over, the deletions, the signed build and the live gate.
 **Success Criteria**: 91's SC1 sign-in half and SC2 launch half are proven by goldens here; SC4 (deletions) and the live gate (`91-HUMAN-UAT.md`) are proven in 91.2 (D-09).
 **Carried from 91** (91-VERIFICATION.md, 91-22): the `getLaunchOptions` cut-over must first wire the uncached-title runner path (`legendary_launch_options` answers `install-info-not-cached` where the TS runs `legendary info`; todo `2026-12-03-legendary-launch-options-uncached-title-answers-install-info-not-cached`); the `(91.1)` rows of `91-VALIDATION.md` belong to 91.1; STO-01's traceability row stays `Phase 91 | Pending` until 91.2's live gate passes, so completing Phase 91 or 91.1 does not complete STO-01.
-**Plans:** 24/24 plans executed
+**Plans:** 24/26 plans executed (91.1-25 and 91.1-26 close UAT gaps G-91.1-3 and G-91.1-4)
 
 Plans:
 **Wave 1**
@@ -1679,6 +1679,12 @@ Plans:
 
 **Wave 16** *(blocked on Wave 15 completion)*
 - [x] 91.1-24-PLAN.md — Full local suite, operator-authorised push, three-OS CI proof recorded; STO-01 stays Pending
+
+**Gap closure (UAT G-91.1-3), wave 1**
+- [ ] 91.1-25-PLAN.md — Gap closure G-91.1-3 (WR-02): each store's boot reconcile leg has its own try/catch, so a rejected Epic signed-in check no longer skips the GOG `getUserDetails` refresh
+
+**Gap closure (UAT G-91.1-4), wave 2** *(after 91.1-25: shared VALIDATION and disposition files)*
+- [ ] 91.1-26-PLAN.md — Gap closure G-91.1-4 (WR-04): `legendary_library_init` bounded by the shell boot's shared `LIBRARY_INIT_TIMEOUT` (45 s, under the sidecar cap); the five long legendary read ops (get_install_info, launch_options, refresh, list_updateable, extra_info) unbounded with a numbered reason; local only, no push
 
 ### Phase 91.2: Epic stub cut-over, TS deletion and the live gate (INSERTED)
 
