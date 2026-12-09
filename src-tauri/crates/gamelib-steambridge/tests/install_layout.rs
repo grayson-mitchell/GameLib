@@ -21,6 +21,11 @@
 //! recording with no persisted placement state, whose exe sits in the app's own per-game bottle, and both
 //! `verified-reinstall` cases must be in the list.
 //!
+//! 95.3-12 holds the update and verify ops to the same layout: the `x64-placed-from-the-x64-shim` tree, a title
+//! already placed, is run through `update::update_op_with` and `verify::verify_op_with` with the real
+//! `place_shim` behind the same steps port, over a scripted depot ([`MaintFakes`]) whose job rewrites the DLL
+//! with genuine bytes. The follow-ups' shim re-handover must leave the tree the place golden records.
+//!
 //! One slot, one turn: the install context lives in a process-wide slot, so every test here takes [`TURN`].
 //! Unix only: a case seeds symlinks, and a recorded path is `/`-separated.
 #![cfg(unix)]
@@ -28,26 +33,32 @@
 mod common;
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use common::tree::{list_files, seed_bridge_bottle, tree_manifest, SeededTree};
+use common::tree::{build_import_pe, list_files, seed_bridge_bottle, tree_manifest, SeededTree};
 use common::{
-    load_family, place_args_of, place_ctx, report, write_built_shims, Case, FakeHome, Scripted,
-    Step,
+    built_shim_bytes, load_family, place_args_of, place_ctx, report, write_built_shims, Case,
+    FakeHome, Scripted, Step,
 };
+use gamelib_core::clock::Clock;
 use gamelib_steambridge::install::ports::{
     DepotInstall, FixReporter, InstallLibrary, InstallPollOps, InstallSteps, Notifier,
 };
 use gamelib_steambridge::install::{self, InstallCtx};
+use gamelib_steambridge::maintenance::ports::{Copies, MaintenanceDepot, MaintenanceLibrary};
+use gamelib_steambridge::maintenance::update::{update_op_with, UpdateArgs};
+use gamelib_steambridge::maintenance::verify::{verify_op_with, VerifyArgs};
+use gamelib_steambridge::maintenance::MaintenanceCtx;
 use gamelib_steambridge::ops;
 use gamelib_steambridge::place::{place_shim, PlaceArgs};
 use gamelib_steambridge::ports::{BridgeCtx, BridgeEngine, PeScans};
 use gamelib_steambridge::redist::RedistInstallArgs;
 use gamelib_steaminstall::bridge_facts::bridge_bottle_name_for;
+use gamelib_steaminstall::plan::CancelToken;
 use gamelib_steaminstall::ports::Frontend;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 /// The cases run through the install op. Both `verified-reinstall` recordings (Avernum 6 and Planet Crafter)
 /// and fresh placements (`none`) into the case app's own per-game bottle, covering an x86 and an x64 shim, a
@@ -406,6 +417,42 @@ fn outside_snapshot(home: &FakeHome, bottle: &str) -> BTreeMap<String, Vec<u8>> 
         .collect()
 }
 
+/// The steps port of a run over `step`'s tree: the recorded exe and place input, the real placement.
+fn layout_steps(
+    step: &Step,
+    home: &FakeHome,
+    scans: &Arc<LayoutScans>,
+    scripted: &Arc<Scripted>,
+    app: &str,
+) -> Arc<LayoutSteps> {
+    let want = wanted_place_args(step, home);
+    Arc::new(LayoutSteps {
+        bridge: place_ctx(scans.clone(), scripted, home),
+        exe: want.game_exe_path.clone(),
+        want,
+        app_id: app.to_string(),
+        problems: Mutex::new(Vec::new()),
+        placed: AtomicUsize::new(0),
+    })
+}
+
+/// The install context a layout run (install, update or verify) runs over.
+fn layout_install_ctx(fakes: &Arc<Fakes>, steps: &Arc<LayoutSteps>, home: &FakeHome) -> InstallCtx {
+    InstallCtx {
+        depot: fakes.clone(),
+        poll: fakes.clone(),
+        library: fakes.clone(),
+        steps: steps.clone(),
+        engine: fakes.clone(),
+        fixes: fakes.clone(),
+        notifier: fakes.clone(),
+        frontend: fakes.clone(),
+        user_home: home.path().to_path_buf(),
+        platform: "darwin",
+        shutdown: gamelib_core::shutdown::global().clone(),
+    }
+}
+
 /// Runs `case` through the install op and returns what differs from the recording. The caller holds [`TURN`].
 fn run_layout(case: &Case) -> Vec<String> {
     let mut problems = Vec::new();
@@ -426,29 +473,9 @@ fn run_layout(case: &Case) -> Vec<String> {
     let scripted = Scripted::new(case, &home);
     let scans = LayoutScans::new(step, &home);
     let bridge = place_ctx(scans.clone(), &scripted, &home);
-    let want = wanted_place_args(step, &home);
-    let steps_port = Arc::new(LayoutSteps {
-        bridge: place_ctx(scans.clone(), &scripted, &home),
-        exe: want.game_exe_path.clone(),
-        want,
-        app_id: app.clone(),
-        problems: Mutex::new(Vec::new()),
-        placed: AtomicUsize::new(0),
-    });
+    let steps_port = layout_steps(step, &home, &scans, &scripted, &app);
     let fakes = Arc::new(Fakes::default());
-    let ctx = InstallCtx {
-        depot: fakes.clone(),
-        poll: fakes.clone(),
-        library: fakes.clone(),
-        steps: steps_port.clone(),
-        engine: fakes.clone(),
-        fixes: fakes.clone(),
-        notifier: fakes.clone(),
-        frontend: fakes.clone(),
-        user_home: home.path().to_path_buf(),
-        platform: "darwin",
-        shutdown: gamelib_core::shutdown::global().clone(),
-    };
+    let ctx = layout_install_ctx(&fakes, &steps_port, &home);
     install::install_for_test(Arc::new(ctx));
     let owed_before = install::finish::owed_count_for(&app);
     let answer = ops::dispatch(
@@ -643,4 +670,381 @@ fn a_file_written_outside_the_cases_bottle_is_seen_by_the_snapshot() {
     let before = outside_snapshot(&home, &bottle);
     std::fs::write(game.join("steam_api.dll"), b"changed").expect("write");
     assert_ne!(outside_snapshot(&home, &bottle), before);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The update and verify ops over the same tree (95.3-12)
+// ---------------------------------------------------------------------------------------------
+
+/// The place case the maintenance runs lay: an x64 title whose `steam_api64.dll` sits in the game folder.
+const MAINT_CASE: &str = "place--x64-placed-from-the-x64-shim";
+
+/// The DLL the update replaces and the follow-ups hand over.
+const MAINT_DLL: &str = "steam_api64.dll";
+
+/// The original an earlier placement parked, from a build the job has since replaced.
+const STALE_ORIGINAL: &[u8] = b"MZ stale original from the old build";
+
+/// The depot, library, catalogue and clock of a maintenance run in one scripted fake. The jobs write into the
+/// game folder as a real job would: `rewrite` is the genuine bytes it lays over the DLL, `None` for a job whose
+/// changed files skip it. A job answers `job_status` (`done` or `error`).
+struct MaintFakes {
+    bottle: String,
+    game_dir: PathBuf,
+    rewrite: Option<Vec<u8>>,
+    changed: Vec<String>,
+    job_status: &'static str,
+    jobs: AtomicUsize,
+}
+
+impl MaintFakes {
+    /// One job: the rewritten DLL lands in the game folder before the job answers.
+    fn job(&self) {
+        if let Some(bytes) = &self.rewrite {
+            std::fs::write(self.game_dir.join(MAINT_DLL), bytes).expect("the job writes the DLL");
+        }
+        self.jobs.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn job_answer(&self) -> Value {
+        let mut answer = json!({ "status": self.job_status });
+        if self.job_status == "error" {
+            answer["error"] = json!("A depot chunk could not be read");
+        }
+        answer
+    }
+}
+
+impl MaintenanceDepot for MaintFakes {
+    fn update_context(&self, _: &str) -> Value {
+        let steamapps = self
+            .game_dir
+            .parent()
+            .and_then(Path::parent)
+            .expect("the game folder sits in steamapps/common");
+        json!({
+            "bridgeBottleName": self.bottle,
+            "steamappsDir": steamapps.to_string_lossy(),
+            "installdir": "SyntheticGame",
+            "branch": "public",
+            "oldGidByDepot": [["1000001", "111"]],
+        })
+    }
+    fn estimate(&self, _: Value, _: &CancelToken) -> Value {
+        json!({
+            "targetBuild": "2", "downloadBytes": 1.0, "peakBytes": 1.0,
+            "oldManifestAvailable": true, "computedAt": 0.0,
+        })
+    }
+    fn download_depots(&self, _: Value, _: &CancelToken) -> Value {
+        self.job();
+        let mut answer = self.job_answer();
+        answer["delta"] = json!({
+            "mode": "chunk", "changedFiles": self.changed, "removedFiles": [],
+            "reusedBytes": 0, "cdnBytes": 1, "peakBytes": 1, "committed": true,
+        });
+        answer
+    }
+    fn verify(&self, _: Value, _: &CancelToken) -> Value {
+        self.job();
+        self.job_answer()
+    }
+    fn installed_depots(&self, _: &str, _: &str) -> Option<Value> {
+        Some(json!({
+            "buildid": "1",
+            "installedDepots": [{ "depotId": "1000001", "manifest": "111", "size": "1" }],
+        }))
+    }
+    fn disk_free_bytes(&self, _: &str) -> Option<f64> {
+        Some(1.0e12)
+    }
+    fn default_steam_path(&self) -> String {
+        String::new()
+    }
+}
+
+impl MaintenanceLibrary for MaintFakes {
+    fn update_state(&self, _: &str) -> Option<Value> {
+        None
+    }
+    fn update_invalidate(&self, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn uninstall_observe(&self, _: &str, _: &str, _: &Value, _: bool) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+impl Copies for MaintFakes {
+    fn t(&self, _: &str, default: &str, _: &Map<String, Value>) -> String {
+        default.to_string()
+    }
+    fn t_unescaped(&self, _: &str, default: &str, _: &Map<String, Value>) -> String {
+        default.to_string()
+    }
+}
+
+impl Clock for MaintFakes {
+    fn now_ms(&self) -> u64 {
+        0
+    }
+}
+
+/// The op a maintenance run executes.
+#[derive(Clone, Copy)]
+enum MaintOp {
+    /// An update whose delta changed these files.
+    Update(&'static [&'static str]),
+    /// A verify whose job ends `done` or `error`.
+    Verify(&'static str),
+}
+
+/// What the placed title holds as its original before the run.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Held {
+    /// The genuine DLL the place golden's placement parked.
+    Genuine,
+    /// An older build's genuine DLL: only a re-handover can bring the new one in.
+    Stale,
+}
+
+/// What a maintenance run left behind.
+struct MaintRun {
+    problems: Vec<String>,
+    answer: Result<Value, String>,
+    golden: Value,
+    before: Value,
+    after: Value,
+    dll: Vec<u8>,
+    original: Vec<u8>,
+    genuine: Vec<u8>,
+}
+
+/// Lays the place case's tree as an earlier install left it (the shim over the DLL, `held` parked beside it),
+/// runs `op` with the real `place_shim` behind the follow-ups over a depot whose job rewrites the DLL with the
+/// case's genuine bytes when `rewrite`, and reports what differs from the recording. The caller holds [`TURN`].
+fn run_maintenance(op: MaintOp, held: Held, rewrite: bool) -> MaintRun {
+    let cases = place_cases();
+    let case = cases
+        .iter()
+        .find(|c| c.id == MAINT_CASE)
+        .unwrap_or_else(|| panic!("the maintenance case {MAINT_CASE} is not recorded"));
+    assert_eq!(layout_ineligible(case), None, "{MAINT_CASE}");
+    let steps = case.steps();
+    let step = &steps[0];
+    let home = FakeHome::for_case(case);
+    write_built_shims(case, &home);
+    let seeded = SeededTree::seed(case, &home);
+    let app = seeded.app_id.clone();
+    let bottle = bridge_bottle_name_for(&app).expect("a numeric app id names a bottle");
+    let dll = seeded.game_path(MAINT_DLL);
+    let original_path = seeded.game_path(&format!("{MAINT_DLL}.gamelib-orig"));
+
+    // The title as an earlier install left it: the shim over the DLL, the held original beside it.
+    let fixture_genuine = std::fs::read(&dll).expect("the seeded genuine DLL");
+    // A job's new genuine build is a complete PE: placement keeps an existing backup over a target that is not
+    // one (a truncated copy reads as a game original), so a text stand-in could never be handed over.
+    let genuine = if rewrite {
+        build_import_pe(true, &[], None)
+    } else {
+        fixture_genuine.clone()
+    };
+    std::fs::write(&dll, built_shim_bytes("x64")).expect("place the shim");
+    let parked = match held {
+        Held::Genuine => fixture_genuine,
+        Held::Stale => STALE_ORIGINAL.to_vec(),
+    };
+    std::fs::write(&original_path, parked).expect("park the original");
+
+    let (_, sibling_game) = seed_bridge_bottle(home.path(), SIBLING_APP, "SiblingGame");
+    std::fs::write(sibling_game.join("steam_api.dll"), b"MZ sibling original")
+        .expect("seed a sibling file");
+    let outside_before = outside_snapshot(&home, &bottle);
+    let before = tree_manifest(&seeded.game_dir);
+
+    let scripted = Scripted::new(case, &home);
+    let scans = LayoutScans::new(step, &home);
+    let steps_port = layout_steps(step, &home, &scans, &scripted, &app);
+    let fakes = Arc::new(Fakes::default());
+    let ictx = layout_install_ctx(&fakes, &steps_port, &home);
+    let maint = Arc::new(MaintFakes {
+        bottle: bottle.clone(),
+        game_dir: seeded.game_dir.clone(),
+        rewrite: rewrite.then(|| genuine.clone()),
+        changed: match op {
+            MaintOp::Update(changed) => changed.iter().map(|c| c.to_string()).collect(),
+            MaintOp::Verify(_) => Vec::new(),
+        },
+        job_status: match op {
+            MaintOp::Verify("error") => "error",
+            _ => "done",
+        },
+        jobs: AtomicUsize::new(0),
+    });
+    let mctx = MaintenanceCtx {
+        depot: maint.clone(),
+        library: maint.clone(),
+        copies: maint.clone(),
+        clock: maint.clone(),
+    };
+    let bridge = place_ctx(scans.clone(), &scripted, &home);
+    let owed_before = install::finish::owed_count_for(&app);
+    let answer = match op {
+        MaintOp::Update(_) => {
+            let args: UpdateArgs = serde_json::from_value(json!({
+                "appId": app, "running": false,
+                "redistSkipped": "the layout run does not reach the redist pass",
+            }))
+            .expect("update arguments");
+            update_op_with(&bridge, &ictx, &mctx, &args)
+        }
+        MaintOp::Verify(_) => {
+            let args: VerifyArgs = serde_json::from_value(json!({
+                "appId": app, "running": false, "busy": false,
+                "redistSkipped": "the layout run does not reach the redist pass",
+            }))
+            .expect("verify arguments");
+            verify_op_with(&bridge, &ictx, &mctx, &args)
+        }
+    };
+    let owed = install::finish::owed_count_for(&app) > owed_before;
+    // An update owes its finish and settles it here; a verify owes none.
+    let settled = owed && install::finish::finish(&ictx, &app);
+
+    let mut problems = Vec::new();
+    let is_update = matches!(op, MaintOp::Update(_));
+    if is_update != owed || owed != settled {
+        problems.push(format!(
+            "the finish was owed {owed} and settled {settled} for {} run",
+            if is_update { "an update" } else { "a verify" }
+        ));
+    }
+    if maint.jobs.load(Ordering::SeqCst) != 1 {
+        problems.push("the depot job did not run exactly once".to_string());
+    }
+    if steps_port.placed.load(Ordering::SeqCst) != 1 {
+        problems.push("the follow-ups did not place the shim exactly once".to_string());
+    }
+    if scans.after_placement.load(Ordering::SeqCst) == 0 {
+        problems.push("the follow-ups made no scan after placement".to_string());
+    }
+    problems.extend(lock(&steps_port.problems).drain(..));
+    problems.extend(lock(&fakes.problems).drain(..));
+    problems.extend(scans.finish());
+    if !lock(&fakes.installed).is_empty() {
+        problems.push("the follow-ups wrote the installed record".to_string());
+    }
+    if outside_snapshot(&home, &bottle) != outside_before {
+        problems.push("a file outside the per-game bottle changed".to_string());
+    }
+    MaintRun {
+        problems,
+        answer,
+        golden: step.tree().cloned().expect("the place case records a tree"),
+        before,
+        after: tree_manifest(&seeded.game_dir),
+        dll: std::fs::read(&dll).expect("the DLL"),
+        original: std::fs::read(&original_path).expect("the parked original"),
+        genuine,
+    }
+}
+
+/// A tree manifest without the size and digest of the parked originals: those hold whichever genuine build was
+/// placed, so what the layout shares with the place golden is every path and the shim's own entry.
+fn without_original_digests(tree: &Value) -> Value {
+    Value::Array(
+        tree.as_array()
+            .expect("a manifest is an array")
+            .iter()
+            .map(|entry| match entry["path"].as_str() {
+                Some(path) if path.ends_with(".gamelib-orig") => json!({ "path": path }),
+                _ => entry.clone(),
+            })
+            .collect(),
+    )
+}
+
+/// What the layout tests hold a maintenance run to: no stray call, the layout the place golden records (every
+/// path, the shim's entry; the parked original's digest is the genuine build placed), the built shim over the
+/// DLL and the genuine bytes parked beside it.
+fn assert_placed_layout(run: &MaintRun) {
+    assert!(run.problems.is_empty(), "{}", run.problems.join("\n"));
+    assert_eq!(
+        without_original_digests(&run.after),
+        without_original_digests(&run.golden),
+        "the tree after the run is not the place golden's"
+    );
+    assert_eq!(run.dll, built_shim_bytes("x64"), "the shim is over the DLL");
+    assert_eq!(run.original, run.genuine, "the genuine DLL is parked");
+}
+
+#[test]
+fn an_update_that_rewrote_the_dll_hands_the_new_genuine_one_over_and_re_places_the_shim() {
+    let _turn = turn();
+    let run = run_maintenance(MaintOp::Update(&["steam_api64.dll"]), Held::Stale, true);
+    // The run starts from a tree that is not the golden's, so the match below is the follow-ups' doing.
+    assert_ne!(
+        run.before, run.golden,
+        "the stale start must differ from the golden"
+    );
+    assert_eq!(
+        run.answer.as_ref().map(|a| a["result"]["status"].clone()),
+        Ok(json!("done")),
+        "{:?}",
+        run.answer
+    );
+    assert_placed_layout(&run);
+}
+
+#[test]
+fn an_update_whose_changed_files_skip_the_dll_leaves_the_tree_byte_identical() {
+    let _turn = turn();
+    let run = run_maintenance(MaintOp::Update(&["Game.exe"]), Held::Genuine, false);
+    assert_eq!(
+        run.answer.as_ref().map(|a| a["result"]["status"].clone()),
+        Ok(json!("done")),
+        "{:?}",
+        run.answer
+    );
+    assert_eq!(
+        run.before, run.golden,
+        "the placed start is the golden's tree"
+    );
+    assert_eq!(run.after, run.before, "the tree changed");
+    assert_placed_layout(&run);
+}
+
+#[test]
+fn a_verify_leaves_the_same_tree_after_a_failed_job_as_after_a_done_one() {
+    let _turn = turn();
+    let done = run_maintenance(MaintOp::Verify("done"), Held::Stale, true);
+    let failed = run_maintenance(MaintOp::Verify("error"), Held::Stale, true);
+    assert_ne!(done.before, done.golden, "the stale start differs");
+    assert_eq!(
+        done.answer.as_ref().map(|a| a["outcome"].clone()),
+        Ok(json!("verified")),
+        "{:?}",
+        done.answer
+    );
+    assert_eq!(
+        failed.answer.as_ref().map(|a| a["outcome"].clone()),
+        Ok(json!("error")),
+        "{:?}",
+        failed.answer
+    );
+    assert_placed_layout(&done);
+    assert_placed_layout(&failed);
+    assert_eq!(done.after, failed.after);
+}
+
+/// The guard that proves the maintenance comparison can fail: a recorded tree one size off is not the tree a
+/// run leaves.
+#[test]
+fn a_maintenance_run_is_held_to_the_golden_tree_it_would_miss_by_one_byte() {
+    let _turn = turn();
+    let run = run_maintenance(MaintOp::Update(&["steam_api64.dll"]), Held::Stale, true);
+    let mut skewed = run.golden.clone();
+    let size = skewed[1]["size"].as_u64().expect("a recorded size");
+    skewed[1]["size"] = json!(size + 1);
+    assert_ne!(run.after, skewed);
 }
