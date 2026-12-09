@@ -289,4 +289,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-08 after Phase 94 (Humble Bundle and shortcuts): 37/37 plans incl. gap closure 94-33..37 (CR-01, WR-04/05), re-verified passed 6/6, UAT item 6 passed live on signed v0.15.3*
+*Last updated: 2026-12-09 after Phase 91.1 (Epic sign-in, launch hooks and native channels): 26/26 plans incl. gap closure 91.1-25/26 (WR-02, WR-04), verified passed 7/7; STO-01 stays Pending until 91.2's live gate*
