@@ -4,12 +4,12 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: "91.1"
 current_phase_name: Epic sign-in, launch hooks and native channels
-status: executing
-stopped_at: Completed 91.1-23-PLAN.md
-last_updated: "2026-12-08T21:23:09.589Z"
+status: verifying
+stopped_at: Completed 91.1-24-PLAN.md
+last_updated: "2026-12-09T06:02:02.997Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 91.1 execution started
-state_head: e4c3e3e7bbdc118ec77d1c9dc7300cf878672ce5
+state_head: b9219da382c4926342aaea4744eb528a6e4243f9
 progress:
   total_phases: 30
   completed_phases: 23
@@ -78,7 +78,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 Phase: 91.1 (Epic sign-in, launch hooks and native channels) — EXECUTING
 Plan: 24 of 24
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-09 — Phase 91.1 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 77%)
 
@@ -759,6 +759,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.1 P21 | 55min | 3 tasks | 37 files |
 | Phase 91.1 P22 | 80min | 3 tasks | 31 files |
 | Phase 91.1 P23 | 130min | 3 tasks | 21 files |
+| Phase 91.1 P24 | 2 runs | 3 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -1823,6 +1824,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91.1]: 91.1-23: generic legendary rustInvoke arms share rpc_legendary_op; the shell appends the runner host only for RUNNER_HOST_OPS and the parity test counts an arm only when it dispatches its own op
 - [Phase 91.1]: 91.1-23: only repair, uninstall, move_install, import, sync_saves and change_install_path are unbounded; refresh stays under the 60 s cap (91.2 should move it to the long class if a big library outlasts it)
 - [Phase 91.1]: 91.1-23: extra info sends the GraphQL namespace as a variable under a named golden delta; the slug-in-URL half of the todo is split into its own pending todo
+- [Phase 91.1]: Windows golden mismatches fixed in the replay harness (one separator after a placeholder), copy_error decides ENOENT from the error kind first
 
 ### Pending Todos
 
@@ -2276,8 +2278,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-08T21:22:57.111Z
-Stopped at: Completed 91.1-23-PLAN.md
+Last session: 2026-12-09T06:01:51.304Z
+Stopped at: Completed 91.1-24-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
