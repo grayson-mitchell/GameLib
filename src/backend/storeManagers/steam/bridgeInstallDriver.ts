@@ -440,9 +440,10 @@ function installNotAnswered(
 /**
  * The facts the op's dead-end bottle removals decide on (OD-C), from the one `bridgeRemovalFacts`. A throw falls back to
  * unreadable known installs (`null`, never `[]`), which Rust's guard refuses (Pitfall 4, T-95.2-27): the bottle is then
- * left in place for the user to retry or remove.
+ * left in place for the user to retry or remove. Shared with the maintenance driver (95.3-14), which sends the same facts
+ * to `steambridge_uninstall`.
  */
-function removalFactsFor(
+export function removalFactsFor(
   steamGame: SteamGameHandle
 ): bbLifecycle.BridgeRemovalFacts & { selfKey: string } {
   const selfKey = knownInstallKey('steam', steamGame.appId)
@@ -466,8 +467,13 @@ function removalFactsFor(
   }
 }
 
-/** A registered DRM runner's bin dir, so the op's redist pass can end that runner's wineserver (Q4); never throws. */
-function drmWineserverBinDir(steamGame: SteamGameHandle): string | undefined {
+/**
+ * A registered DRM runner's bin dir, so the op's redist pass can end that runner's wineserver (Q4); never throws. Shared
+ * with the maintenance driver (95.3-14).
+ */
+export function drmWineserverBinDir(
+  steamGame: SteamGameHandle
+): string | undefined {
   try {
     const { drmRunners } = steamGame.deps.steamLaunchRuntime
     return drmRunners.getDrmBridgeRunner(steamGame.appId)

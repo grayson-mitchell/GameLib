@@ -158,6 +158,8 @@ const HANDLE_USERS = [
   `${BRIDGE_DIR}/overlay/launchOverlay.ts`,
   `${STEAM_DIR}/bridgeInstallDriver.ts`,
   `${STEAM_DIR}/bridgeInstallState.ts`,
+  // 95.3-14: the maintenance drivers take the handle (type only).
+  `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
   `${STEAM_DIR}/bridgeWaitNotice.ts`,
   // 95.2-12: ensureBuiltInEngineForInstall moved here from gameInstallBridge.ts (now bridgeInstallDriver.ts, 95.2-14); it takes the handle (type only).
   `${STEAM_DIR}/engine/pinnedEngine.ts`,
@@ -189,6 +191,7 @@ const BRIDGE_AND_BOTTLE_MODULES = [
   `${STEAM_DIR}/bottleInstallRoute.ts`,
   `${STEAM_DIR}/bridgeInstallDriver.ts`,
   `${STEAM_DIR}/bridgeInstallState.ts`,
+  `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
   `${STEAM_DIR}/bridgeWaitNotice.ts`,
   `${STEAM_DIR}/gameBridgeLaunch.ts`,
   `${STEAM_DIR}/gameBridgeLaunchGate.ts`,
@@ -508,6 +511,39 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'the bridge install over steambridge_install: the redist engine settings (OD-B) and the removal facts (OD-C) as arguments, one joined flight that runs the op, the DRM tail its drmPrefetch answer asks for and the owed finish in a finally; installBridgeGame calls it in the same file, and it is exported for the driver test, which drives it without a provisioning run',
     usedBy: [],
     testSeam: true,
+    deletedBy: 96
+  },
+  // 95.3-14: two install-driver helpers the maintenance drivers share (the removal facts are the one `bridgeRemovalFacts`
+  // read with its fallback; the DRM runner's bin dir is read the same way for every redist pass).
+  {
+    shape: 'relocated',
+    name: 'removalFactsFor',
+    file: `${STEAM_DIR}/bridgeInstallDriver.ts`,
+    from: `${STEAM_DIR}/gameInstallBridge.ts`,
+    why: "the facts the bridge bottle removal's guard decides on, from the one bridgeRemovalFacts with a read failure falling back to unreadable known installs (null), which Rust refuses; the install driver sends them as `removal` and the maintenance driver sends the same to the uninstall",
+    usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
+    deletedBy: 96
+  },
+  {
+    shape: 'relocated',
+    name: 'drmWineserverBinDir',
+    file: `${STEAM_DIR}/bridgeInstallDriver.ts`,
+    from: `${STEAM_DIR}/gameInstallBridge.ts`,
+    why: "a registered DRM runner's bin dir, so an op's redist pass can end that runner's wineserver; the install driver and the maintenance driver's update and verify send it beside the engine settings",
+    usedBy: [],
+    wiredIn: '95.3-14',
+    deletedBy: 96
+  },
+  // 95.3-14: the three maintenance drivers, one per op (OD-A), each wired by its cutover plan and deleted with the bridge
+  // path in 96. Each replaces the TS flow it is named for: the keep-TS-only-state half of it, over the Rust op.
+  {
+    shape: 'relocated',
+    name: 'driveBridgeUninstall',
+    file: `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
+    from: `${STEAM_DIR}/uninstallBridge.ts`,
+    why: 'the bridge uninstall over steambridge_uninstall: the removal facts and the observation facts as arguments, the removal-refusal and uninstall-failed notices (OD-F) on the typed outcome; replaces uninstallBridgeGame once 95.3-15 cuts the router over',
+    usedBy: [],
+    wiredIn: '95.3-15',
     deletedBy: 96
   },
   // 90.2-24: a finished install answer's TS half: the demoted native orphan Rust flags but cannot remove (90.2-19).

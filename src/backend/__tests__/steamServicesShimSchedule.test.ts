@@ -546,8 +546,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'failUninstall',
     file: `${STEAM_DIR}/uninstallBottle.ts`,
-    why: "the in-app retry notice for a delete that errored, moved unchanged; the bridge half and the bottle half call it (Rust sends the native modes' own), and its last caller is the bottle half (96)",
-    usedBy: [`${STEAM_DIR}/uninstallBridge.ts`],
+    why: "the in-app retry notice for a delete that errored, moved unchanged; the bridge half, the bridge maintenance driver (95.3-14) and the bottle half call it (Rust sends the native modes' own), and its last caller is the bottle half (96)",
+    usedBy: [
+      `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
+      `${STEAM_DIR}/uninstallBridge.ts`
+    ],
     deletedBy: 96
   },
   {
@@ -1028,6 +1031,25 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/bridgeReplies.ts`,
     why: 'narrows steambridge_install_finish to a boolean, true only for { sent: true }; the bridge install driver (95.2-15) reads it until 96',
     usedBy: [`${STEAM_DIR}/bridgeInstallDriver.ts`],
+    deletedBy: 96
+  },
+  // 95.3-14: the bridge maintenance ops' shims and narrowers. Their one caller is the TS maintenance driver
+  // (bridgeMaintenanceDriver.ts), wired by 95.3-15 (uninstall), 95.3-16 (verify) and 95.3-17 (update); 96 deletes the
+  // driver with the rest of the bridge path (OD-A).
+  {
+    shape: 'shim',
+    name: 'steambridgeUninstall',
+    file: `${SESSION_DIR}/bridgeShims.ts`,
+    channel: 'RUST_STEAMBRIDGE_UNINSTALL',
+    why: "removes a bridge game's own per-game bottle in Rust (the guarded engine removal, then the owner's uninstall observation); the bridge maintenance driver in bridgeMaintenanceDriver.ts (95.3-14) calls it until 96 deletes the driver",
+    deletedBy: 96
+  },
+  {
+    shape: 'survivor',
+    name: 'parseBridgeUninstallReply',
+    file: `${SESSION_DIR}/bridgeReplies.ts`,
+    why: 'narrows steambridge_uninstall to removed, absent, refused (with a known reason) or error, failing closed to the generic removal error so an unreadable answer is never a removed bottle; the bridge maintenance driver (95.3-14) reads it until 96',
+    usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
     deletedBy: 96
   },
   // 95-13 (SC4): shimGenerate.ts and shimPlacement.ts are deleted (Rust's place op replaces them). shimDrmWrapper.ts

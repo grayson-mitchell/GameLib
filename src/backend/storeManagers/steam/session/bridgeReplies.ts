@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'util'
 import type { InstallResult } from 'common/types/game_manager'
+import { REMOVAL_REASONS, type RemovalReason } from 'common/types/safety'
 import { logWarning, LogPrefix } from 'backend/logger'
 import type { SteamBridgeScanVerdict } from '../stores'
 import { parseInstallReply } from './installReplies'
@@ -219,44 +220,48 @@ export interface BridgeInstallReply {
   drmPrefetch: { drmWrapper: 'steamstub'; cegMarkers: string[] } | null
 }
 
+/** The prefetch decision an op answers for the TS DRM tail: a SteamStub exe and its CEG markers. */
+export type BridgeDrmPrefetch = BridgeInstallReply['drmPrefetch']
+
+/** `null`, or a copy of a well-formed SteamStub decision; `undefined` for any other shape (the reply is then refused). */
+function readPrefetch(raw: unknown): BridgeDrmPrefetch | undefined {
+  if (raw === null) return null
+  if (
+    isObj(raw) &&
+    raw.drmWrapper === 'steamstub' &&
+    isStrings(raw.cegMarkers)
+  ) {
+    return { drmWrapper: 'steamstub', cegMarkers: [...raw.cegMarkers] }
+  }
+  return undefined
+}
+
 /**
- * Narrows `steambridge_install`: `{ result, drmPrefetch }` passes only when `result` narrows through `parseInstallReply`
- * (the `steaminstall_install` narrowing) and `drmPrefetch` is `null` or `{ drmWrapper: 'steamstub', cegMarkers: string[] }`.
- * Every other shape, a rejection included, is `{ result: <the generic install error>, drmPrefetch: null }` with one
- * warning, so no DRM tail runs over a guessed reply. A `result` that failed to narrow reads as the generic error, so a
- * prefetch alongside anything but a `done` result is also refused: a refusal or an abort never starts a Valve-component
- * fetch.
+ * The reading both `steambridge_install` and `steambridge_update` share: `{ result, drmPrefetch }` passes only when
+ * `result` narrows through `parseInstallReply` (the `steaminstall_install` narrowing) and `drmPrefetch` is `null` or
+ * `{ drmWrapper: 'steamstub', cegMarkers: string[] }`. Every other shape, a rejection included, is
+ * `{ result: <the generic install error>, drmPrefetch: null }` with one warning naming `op`, so no DRM tail runs over a
+ * guessed reply. A `result` that failed to narrow reads as the generic error, so a prefetch alongside anything but a
+ * `done` result is also refused: a refusal or an abort never starts a Valve-component fetch.
  */
-export function parseBridgeInstallReply(raw: unknown): BridgeInstallReply {
+function readInstallLikeReply(raw: unknown, op: string): BridgeInstallReply {
   if (isObj(raw) && 'drmPrefetch' in raw) {
-    const { drmPrefetch } = raw
-    const prefetchOk =
-      drmPrefetch === null ||
-      (isObj(drmPrefetch) &&
-        drmPrefetch.drmWrapper === 'steamstub' &&
-        isStrings(drmPrefetch.cegMarkers))
-    if (prefetchOk) {
+    const prefetch = readPrefetch(raw.drmPrefetch)
+    if (prefetch !== undefined) {
       const { result } = parseInstallReply({ result: raw.result })
       const narrowed = !isDeepStrictEqual(result, parseInstallReply({}).result)
-      if (narrowed && (drmPrefetch === null || result.status === 'done')) {
-        return {
-          result,
-          drmPrefetch:
-            drmPrefetch === null
-              ? null
-              : {
-                  drmWrapper: 'steamstub',
-                  cegMarkers: [...(drmPrefetch.cegMarkers as string[])]
-                }
-        }
+      if (narrowed && (prefetch === null || result.status === 'done')) {
+        return { result, drmPrefetch: prefetch }
       }
     }
   }
-  logWarning(
-    'steambridge_install: the reply is not an install outcome',
-    LogPrefix.Steam
-  )
+  logWarning(`${op}: the reply is not an install outcome`, LogPrefix.Steam)
   return { result: parseInstallReply({}).result, drmPrefetch: null }
+}
+
+/** Narrows `steambridge_install`; see {@link readInstallLikeReply}. */
+export function parseBridgeInstallReply(raw: unknown): BridgeInstallReply {
+  return readInstallLikeReply(raw, 'steambridge_install')
 }
 
 /**
@@ -265,4 +270,53 @@ export function parseBridgeInstallReply(raw: unknown): BridgeInstallReply {
  */
 export function parseInstallFinishReply(raw: unknown): boolean {
   return isObj(raw) && raw.sent === true
+}
+
+/** What `steambridge_uninstall` answers: the removal's outcome, which the driver maps to an `ExecResult`. */
+export type BridgeUninstallReply =
+  | { outcome: 'removed' | 'absent' }
+  | { outcome: 'refused'; reason: RemovalReason; otherKey?: string }
+  | { outcome: 'error'; error: string }
+
+/** What the TS read an unreadable removal reply as (`UNEXPECTED_REMOVE_REPLY`, `bridgeBottleLifecycle.ts`), byte for byte. */
+const UNEXPECTED_REMOVE_REPLY = 'Bottle removal answered unexpectedly'
+
+/**
+ * Narrows `steambridge_uninstall` (95.3): `removed` and `absent`; `refused` with a `reason` in the known removal words and
+ * an optional string `otherKey`; `error` with its text. Every other shape, a rejection included, and a refusal naming a
+ * reason outside the words, is `{ outcome: 'error', error: <the generic removal copy> }` with one warning: an unreadable
+ * answer is a removal that did not complete, never a removed bottle. A caller that must tell the observation failing
+ * (`steambridge_uninstall:observe-failed`) from the rest reads the rejection before this.
+ */
+export function parseBridgeUninstallReply(raw: unknown): BridgeUninstallReply {
+  if (isObj(raw)) {
+    switch (raw.outcome) {
+      case 'removed':
+      case 'absent':
+        return { outcome: raw.outcome }
+      case 'refused':
+        if (
+          typeof raw.reason === 'string' &&
+          (REMOVAL_REASONS as readonly string[]).includes(raw.reason) &&
+          (raw.otherKey === undefined || typeof raw.otherKey === 'string')
+        ) {
+          return {
+            outcome: 'refused',
+            reason: raw.reason as RemovalReason,
+            ...(raw.otherKey !== undefined ? { otherKey: raw.otherKey } : {})
+          }
+        }
+        break
+      case 'error':
+        if (typeof raw.error === 'string') {
+          return { outcome: 'error', error: raw.error }
+        }
+        break
+    }
+  }
+  logWarning(
+    'steambridge_uninstall: the reply is not a removal outcome',
+    LogPrefix.Steam
+  )
+  return { outcome: 'error', error: UNEXPECTED_REMOVE_REPLY }
 }
