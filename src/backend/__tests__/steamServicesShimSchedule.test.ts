@@ -491,6 +491,14 @@ const SCHEDULE: readonly ScheduleRow[] = [
   },
   {
     shape: 'survivor',
+    name: 'runJoinedInstallFlight',
+    file: `${STEAM_DIR}/installFlight.ts`,
+    why: 'the in-flight join (T-23-12, T-23-15, WR-03), the abort registration with its fire-and-forget steaminstall_cancel and the T-23-13 cleanup, once (D-95.2-D); installDepotDownload runs through it in the same file and the bridge install driver (95.2-15) is the other caller, until 96 deletes the driver',
+    wiredIn: '95.2-15',
+    deletedBy: 96
+  },
+  {
+    shape: 'survivor',
     name: 'installResultForRefusal',
     file: `${STEAM_DIR}/installFlight.ts`,
     why: 'maps a refused lease to the not-signed-in install error; the bridge install (its user-install lease, 95) calls it',

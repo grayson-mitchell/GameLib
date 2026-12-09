@@ -12,6 +12,7 @@ import { createSteamGameSessionState } from '../gameSessionState'
 import {
   installDepotDownload,
   installResultForRefusal,
+  runJoinedInstallFlight,
   type InstallFlightReply
 } from '../installFlight'
 import type { SteamGameHandle } from '../router/steamGameHandle'
@@ -297,6 +298,102 @@ describe('installFlight.installDepotDownload', () => {
     expect(result.errorAction).toBe('retry')
     expect(tails).toHaveLength(1)
     expect(tails[0]?.handoff).toBeUndefined()
+  })
+})
+
+describe('installFlight.runJoinedInstallFlight', () => {
+  it('a caller that joins a live run gets the leader result and its run is never invoked', async () => {
+    const rust = scriptedRust()
+    const game = gameOver(rust)
+    let release: (result: { status: 'done' }) => void = () => undefined
+    const leaderRun = jest.fn(
+      () =>
+        new Promise<{ status: 'done' }>((resolve) => {
+          release = resolve
+        })
+    )
+    const joinerRun = jest.fn(() =>
+      Promise.resolve({ status: 'error' as const })
+    )
+
+    const first = runJoinedInstallFlight(game, undefined, leaderRun)
+    const second = runJoinedInstallFlight(game, undefined, joinerRun)
+    expect(
+      game.deps.steamSession.gameSession.isNativeInstallInFlight(APP_ID)
+    ).toBe(true)
+    release({ status: 'done' })
+
+    const [a, b] = await Promise.all([first, second])
+    expect(a).toEqual({ status: 'done' })
+    expect(b).toBe(a)
+    expect(leaderRun).toHaveBeenCalledTimes(1)
+    expect(joinerRun).not.toHaveBeenCalled()
+    expect(
+      game.deps.steamSession.gameSession.isNativeInstallInFlight(APP_ID)
+    ).toBe(false)
+    expect(game.deps.aborts.getSignal(APP_ID)).toBeUndefined()
+  })
+
+  it('an already-aborted signal answers abort and never invokes run', async () => {
+    const rust = scriptedRust()
+    const game = gameOver(rust)
+    const controller = new AbortController()
+    controller.abort()
+    const run = jest.fn(() => Promise.resolve({ status: 'done' as const }))
+    await expect(
+      runJoinedInstallFlight(game, controller.signal, run)
+    ).resolves.toEqual({ status: 'abort' })
+    expect(run).not.toHaveBeenCalled()
+    expect(rust.calls).toEqual([])
+    expect(
+      game.deps.steamSession.gameSession.isNativeInstallInFlight(APP_ID)
+    ).toBe(false)
+  })
+
+  it('an abort during run sends steaminstall_cancel once and the entry is gone after', async () => {
+    const rust = scriptedRust()
+    const game = gameOver(rust)
+    let release: (result: { status: 'abort' }) => void = () => undefined
+    const flight = runJoinedInstallFlight(
+      game,
+      undefined,
+      () =>
+        new Promise<{ status: 'abort' }>((resolve) => {
+          release = resolve
+        })
+    )
+    await Promise.resolve()
+
+    game.deps.steamSession.gameSession.nativeInstallsInFlight.markAborted(
+      APP_ID
+    )
+    game.deps.aborts.call(APP_ID)
+    // A second abort of the same controller sends nothing more (the listener is once).
+    game.deps.aborts.call(APP_ID)
+
+    expect(of(rust.calls, 'steaminstall_cancel')).toEqual([
+      { channel: 'steaminstall_cancel', args: [{ appId: APP_ID }] }
+    ])
+    release({ status: 'abort' })
+    await expect(flight).resolves.toEqual({ status: 'abort' })
+    expect(
+      game.deps.steamSession.gameSession.isNativeInstallInFlight(APP_ID)
+    ).toBe(false)
+    expect(game.deps.aborts.getSignal(APP_ID)).toBeUndefined()
+  })
+
+  it('a run that throws still releases the entry and the abort registration (T-23-13)', async () => {
+    const rust = scriptedRust()
+    const game = gameOver(rust)
+    await expect(
+      runJoinedInstallFlight(game, undefined, () =>
+        Promise.reject(new Error('flight failed'))
+      )
+    ).rejects.toThrow('flight failed')
+    expect(
+      game.deps.steamSession.gameSession.isNativeInstallInFlight(APP_ID)
+    ).toBe(false)
+    expect(game.deps.aborts.getSignal(APP_ID)).toBeUndefined()
   })
 })
 

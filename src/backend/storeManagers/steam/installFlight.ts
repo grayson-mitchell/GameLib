@@ -38,20 +38,49 @@ export interface InstallDepotOpts {
 }
 
 /**
- * One native depot install for `steamGame.appId`, joined to a live run for the same app.
- *
- * T-23-12 single-flight guard: if a LIVE entry already exists for this appId, join it (return its stored promise)
- * instead of starting a second run. The check and the registration below happen synchronously before the run's first
- * await, so a `stop()` issued at any point after this call finds the appId registered (D-UAT-05).
- *
- * T-23-15 pause/resume abort-before-restart: an existing entry whose `aborted` flag is true (stop() was called) is
- * TEARING DOWN, not live. Await its settlement first (its `finally` cleanup has then run) before starting a fresh run,
- * so the prior and the resumed run never overlap.
+ * One native depot install for `steamGame.appId`, joined to a live run for the same app: the one `steaminstall_install`
+ * call and the caller's tail, run through `runJoinedInstallFlight`.
  */
 export async function installDepotDownload(
   steamGame: SteamGameHandle,
   args: InstallArgs,
   opts: InstallDepotOpts
+): Promise<InstallResult> {
+  return runJoinedInstallFlight(steamGame, opts.signal, async () => {
+    const reply = await steaminstallInstall(steamGame.deps, {
+      appId: steamGame.appId,
+      os: opts.os,
+      targetSteamappsDirOverride: opts.targetSteamappsDirOverride ?? null,
+      pollerSource: opts.pollerSource ?? null,
+      installArgs: { ...args }
+    }).then(parseInstallReply, parseInstallReply)
+    if (opts.afterRun) await opts.afterRun(reply)
+    return reply.result
+  })
+}
+
+/**
+ * The in-flight join and abort scaffold, once (95.2-13, D-95.2-D): the install `run` for `steamGame.appId`, joined to a
+ * live run for the same app. `installDepotDownload` and the bridge install driver (95.2-15, whose `run` is the whole
+ * Rust flight: the op, the DRM tail and the owed finish) are its callers, so the T-23 lessons live in one place. Scheduled
+ * with the bridge driver: `deletedBy: 96`.
+ *
+ * T-23-12 single-flight guard: if a LIVE entry already exists for this appId, join it (return its stored promise)
+ * instead of starting a second run; the joiner's `run` is never invoked. The check and the registration below happen
+ * synchronously before the run's first await, so a `stop()` issued at any point after this call finds the appId
+ * registered (D-UAT-05).
+ *
+ * T-23-15 pause/resume abort-before-restart: an existing entry whose `aborted` flag is true (stop() was called) is
+ * TEARING DOWN, not live. Await its settlement first (its `finally` cleanup has then run) before starting a fresh run,
+ * so the prior and the resumed run never overlap.
+ *
+ * An abort (the registry's controller, which `SteamGame.stop()` fires) sends `steaminstall_cancel` fire-and-forget
+ * (T-90.1-66, never awaited: the sidecar exit contract); Rust answers the run `abort` once it sees the cancel.
+ */
+export async function runJoinedInstallFlight(
+  steamGame: SteamGameHandle,
+  signal: AbortSignal | undefined,
+  run: () => Promise<InstallResult>
 ): Promise<InstallResult> {
   const existing =
     steamGame.deps.steamSession.gameSession.nativeInstallsInFlight.get(
@@ -66,11 +95,11 @@ export async function installDepotDownload(
     // deletes the entry) before a fresh run. Never rejects here: the prior run's rejection is not this caller's.
     await existing.promise.catch(() => undefined)
     // 59-REVIEW WR-03: a cancel that landed during the wait must stop here.
-    if (opts.signal?.aborted) return { status: 'abort' }
+    if (signal?.aborted) return { status: 'abort' }
   }
-  if (opts.signal?.aborted) return { status: 'abort' }
+  if (signal?.aborted) return { status: 'abort' }
 
-  const runPromise = runInstallFlight(steamGame, args, opts)
+  const runPromise = runRegisteredFlight(steamGame, signal, run)
   steamGame.deps.steamSession.gameSession.nativeInstallsInFlight.set(
     steamGame.appId,
     {
@@ -82,17 +111,17 @@ export async function installDepotDownload(
 }
 
 /**
- * The run whose promise `installDepotDownload` registers: the abort registration, the one `steaminstall_install`
- * call, the caller's tail, and the fail-safe cleanup (T-23-13).
+ * The run whose promise `runJoinedInstallFlight` registers: the abort registration, the caller's `run`, and the
+ * fail-safe cleanup (T-23-13).
  */
-async function runInstallFlight(
+async function runRegisteredFlight(
   steamGame: SteamGameHandle,
-  args: InstallArgs,
-  opts: InstallDepotOpts
+  signal: AbortSignal | undefined,
+  run: () => Promise<InstallResult>
 ): Promise<InstallResult> {
   // 59-REVIEW WR-03: never register a fresh controller for a cancelled install; nothing is registered, so no finally
   // runs.
-  if (opts.signal?.aborted) return { status: 'abort' }
+  if (signal?.aborted) return { status: 'abort' }
   const { appId } = steamGame
   const controller = steamGame.deps.aborts.create(appId)
   // T-90.1-66: the cancel is fire-and-forget. Rust answers this run `abort` once it sees the cancel.
@@ -102,15 +131,7 @@ async function runInstallFlight(
   controller.signal.addEventListener('abort', onAbort, { once: true })
 
   try {
-    const reply = await steaminstallInstall(steamGame.deps, {
-      appId,
-      os: opts.os,
-      targetSteamappsDirOverride: opts.targetSteamappsDirOverride ?? null,
-      pollerSource: opts.pollerSource ?? null,
-      installArgs: { ...args }
-    }).then(parseInstallReply, parseInstallReply)
-    if (opts.afterRun) await opts.afterRun(reply)
-    return reply.result
+    return await run()
   } finally {
     controller.signal.removeEventListener('abort', onAbort)
     // T-23-13: fail-safe cleanup on success, error, or cancel (including an unhandled throw or rejection); never
