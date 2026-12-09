@@ -63,12 +63,25 @@ export async function prefetchBridgeDrmDownloads(
       : 'tcp'
   )
   if (drmWrapper !== 'steamstub') return
+  await runBridgeDrmPrefetch(steamGame, { drmWrapper, cegMarkers })
+}
+
+/**
+ * The DRM tail of a bridge install on its own (95.2-13, D-03): the one `prefetchDrmDownloads` call. Rust's install
+ * answers `drmPrefetch` (the wrapper and the CEG markers it read) and the bridge install driver (95.2-15) calls this
+ * with it, so TS runs only the download. `prefetchBridgeDrmDownloads` above keeps its detect and mode write and calls
+ * it, so the update follow-ups (95.3) are unchanged. Deleted with this file in 97.
+ */
+export async function runBridgeDrmPrefetch(
+  steamGame: SteamGameHandle,
+  prefetch: { drmWrapper: 'steamstub'; cegMarkers: string[] }
+): Promise<void> {
   await steamGame.deps.steamProcesses.drm.prefetchDrmDownloads(
     {
       appId: steamGame.appId,
       appFolder: steamGame.deps.paths.appFolder,
-      drmWrapper,
-      cegMarkers
+      drmWrapper: prefetch.drmWrapper,
+      cegMarkers: prefetch.cegMarkers
     },
     {
       runTool: createRustRunTool(steamGame.deps),

@@ -396,6 +396,19 @@ const SCHEDULE: readonly ScheduleRow[] = [
       deletedBy: 97
     })
   ),
+  // 95.2-13 (D-03): the DRM tail of prefetchBridgeDrmDownloads on its own; Rust's install answers drmPrefetch and the bridge
+  // install driver (95.2-15) runs only the download. Split out of the function above, whose DRM prefetch call moved out
+  // of gameLaunch.ts (90.2-16), so `from` names that origin.
+  {
+    shape: 'relocated',
+    name: 'runBridgeDrmPrefetch',
+    file: `${BRIDGE_DIR}/drm/drmModeLaunch.ts`,
+    from: `${STEAM_DIR}/gameLaunch.ts`,
+    why: "the one prefetchDrmDownloads call of a bridge install's DRM tail, run from the drmPrefetch answer Rust's install returns; prefetchBridgeDrmDownloads calls it too, so the update follow-ups are unchanged",
+    usedBy: [],
+    wiredIn: '95.2-15',
+    deletedBy: 97
+  },
   // H6 (90.2-16): gameLaunchOverlay.ts, moved whole to bridge/overlay/launchOverlay.ts; the bridge overlay ports in 97.
   ...(
     [
