@@ -512,8 +512,13 @@ pub enum PlayDecision {
 
 /// `decidePlayAdoption`. The reading decides when there is one (adopted or Steam not running clears, a
 /// signed-out Steam opens Steam, anything else restarts). With none (D-10): Steam not running clears; on
-/// macOS a different Steam pid clears; an unreadable ACF is unknown; an ACF Steam rewrote clears; else
-/// restart.
+/// macOS a Steam that is not the recorded one clears (every live Steam, for a pid-less record); an
+/// unreadable ACF is unknown; an ACF Steam rewrote clears; else restart.
+///
+/// A stopped Steam answers `ClearAndLaunch` because Play's launch URL starts Steam, and a starting Steam
+/// loads the install folder: the rule by which Restart Steam now's stopped branch
+/// ([`start_steam_for_pending_record`]) clears the record when it starts Steam. A quit keeps the record
+/// (G-90.4-2); it is an action that starts Steam that clears it, not "a stopped Steam means no record".
 pub fn decide_play_adoption(
     record: Option<&PendingRecord>,
     platform: &str,
@@ -851,8 +856,9 @@ pub enum ClearCause {
     ManifestGoneAtBoot,
     /// Restart Steam now relaunched Steam ([`restart_now`]).
     RestartNowRelaunched,
-    /// Play's decision cleared the record: Steam adopted it, or is not running, or is a new Steam, or
-    /// rewrote the ACF ([`play_gate`]).
+    /// Play's decision cleared the record: Steam adopted it, or is not running (the launch starts Steam,
+    /// which loads the install), or is a Steam other than the recorded one, or rewrote the ACF
+    /// ([`play_gate`]).
     PlayFoundAdopted,
     /// Play restarted Steam and relaunched the game ([`play_gate`]).
     PlayRelaunched,
@@ -1402,7 +1408,9 @@ fn start_steam_for_waiting_install(ctx: &LaunchCtx, app_id: &str) -> RestartResu
 }
 
 /// Steam is not running and a pending record is stored (Restart Steam now): the same refusals in the same
-/// order, then the relaunch alone. A quit URL sent to a stopped Steam can start it only to quit it, and the
+/// order, then the relaunch alone. A pending record survives a Steam quit on every OS (G-90.4-2), and the
+/// install end records one with Steam stopped, so this branch is the normal path after a quit, not a race
+/// guard. Starting Steam is what adopts, so the record clears on the relaunch. A quit URL sent to a stopped Steam can start it only to quit it, and the
 /// wait would find nothing to wait for. Sends the two statuses `restart_steam` sends with `statuses = true`,
 /// because Steam launches skip the launch callback and nothing else ever sends `done`.
 fn start_steam_for_pending_record(ctx: &LaunchCtx, app_id: &str) -> RestartResult {
@@ -1547,7 +1555,8 @@ fn run_waiting_edge_restart(
 /// `runRestartNow` (D-02): only a relaunch clears the record; a refusal shows the notice (without the
 /// launch-without-Steam action) and keeps it. The press probes whether Steam runs before anything else,
 /// like the 1026-edge press: a quit URL sent to a stopped Steam can start it only to quit it, so a stopped
-/// Steam is started directly. A probe that fails is said once and read as running, the quit wait's rule.
+/// Steam is started directly (the normal path after a quit: a pending record survives a Steam quit,
+/// G-90.4-2). A probe that fails is said once and read as running, the quit wait's rule.
 fn run_restart_now(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str) -> RestartNowOutcome {
     if read_pending(ctx, app_id).is_none() {
         return run_waiting_edge_restart(ctx, host, app_id);
@@ -1969,7 +1978,9 @@ pub fn uninstall_native(
 /// or `open-steam`, the native ACF reads `installed` with an install path, and the record's manifest is
 /// the one next to that install. Anything else answers `None`: the route delegates as before.
 /// `roots` are the native poll roots; `removal_inputs` builds the rest of the terminal's inputs, asked
-/// only when removing.
+/// only when removing. With Steam stopped the decision is `ClearAndLaunch`, so the uninstall delegates to
+/// `steam://uninstall`, which starts Steam (and Steam loads the install first); a record that survived a
+/// quit does not change that.
 pub fn uninstall_unadopted(
     ctx: &LaunchCtx,
     host: &AdoptionHost,
@@ -2047,6 +2058,17 @@ mod tests {
             "recordedAt": 5,
         }))
         .expect("a valid record")
+    }
+
+    /// A record written with Steam stopped: no Steam pid (G-90.4-2).
+    fn pidless_record() -> PendingRecord {
+        PendingRecord::parse(&json!({
+            "steamPid": null,
+            "manifestPath": "/x/steamapps/appmanifest_900200.acf",
+            "baseline": { "mtimeMs": 1000, "content": ACF, "stateFlags": 1026, "buildid": "0" },
+            "recordedAt": 5,
+        }))
+        .expect("a valid pid-less record")
     }
 
     fn snapshot(content: &str, mtime_ms: u64, flags: Option<u32>, buildid: &str) -> AcfSnapshot {
@@ -2230,6 +2252,25 @@ mod tests {
             PlayDecision::ClearAndLaunch
         );
         assert_eq!(d(None, Some(4242), None, "darwin"), PlayDecision::Restart);
+    }
+
+    #[test]
+    fn adoption_play_decision_for_a_pid_less_record_clears_when_steam_starts_or_differs() {
+        let r = pidless_record();
+        let d = |reading: Option<&AdoptionReading>, pid, platform| {
+            decide_play_adoption(Some(&r), platform, reading, pid, None)
+        };
+        // No reading, a live Steam on macOS: any live Steam is not the (absent) recorded one.
+        assert_eq!(d(None, Some(5151), "darwin"), PlayDecision::ClearAndLaunch);
+        // No reading, no live Steam: the launch starts Steam, which loads the install folder.
+        assert_eq!(d(None, None, "darwin"), PlayDecision::ClearAndLaunch);
+        // Off macOS a pid is not evidence either way.
+        assert_eq!(d(None, Some(5151), "linux"), PlayDecision::Restart);
+        // A reading that says Steam is stopped: the launch starts Steam.
+        assert_eq!(
+            d(Some(&reading(false, None, Some(false))), None, "darwin"),
+            PlayDecision::ClearAndLaunch
+        );
     }
 
     #[test]
