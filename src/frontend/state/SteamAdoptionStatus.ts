@@ -10,7 +10,9 @@ interface SteamAdoptionStatusStore {
 
 // Phase 81 (D-07, D-03): the live adoption status of each Steam game. Written ONLY from the
 // backend `steamAdoptionStatusChanged` push; the frontend never derives adoption. Consumed by
-// AdoptionNote, which merges it with its own query answer (newer seq wins).
+// AdoptionNote, which merges it with its own query answer (newer seq wins). Each entry carries
+// {appName, pending, steamSignedIn, steamRunning, seq}; steamRunning (G-90.4-2) is what picks the
+// stopped-Steam note.
 export const useSteamAdoptionStatus = create<SteamAdoptionStatusStore>()(
   (set) => ({
     byApp: {},
@@ -22,8 +24,9 @@ export const useSteamAdoptionStatus = create<SteamAdoptionStatusStore>()(
 )
 
 // Standalone so tests can simulate the push without mounting GlobalState.
-// T-81-30: a malformed payload is dropped, and a seq that is not newer than the stored one for
-// that app never replaces it.
+// T-81-30: a malformed payload (appName, pending, steamSignedIn, steamRunning or seq of the wrong
+// shape; a missing steamRunning is undefined, so it is dropped too) is dropped, and a seq that is
+// not newer than the stored one for that app never replaces it.
 export const handleSteamAdoptionStatusChangedSignal = (
   _e: IpcRendererEvent,
   payload: SteamAdoptionStatusPayload
@@ -35,6 +38,12 @@ export const handleSteamAdoptionStatusChangedSignal = (
   if (
     payload.steamSignedIn !== null &&
     typeof payload.steamSignedIn !== 'boolean'
+  ) {
+    return
+  }
+  if (
+    payload.steamRunning !== null &&
+    typeof payload.steamRunning !== 'boolean'
   ) {
     return
   }
