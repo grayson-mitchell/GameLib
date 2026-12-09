@@ -183,8 +183,8 @@ const KEPT = [
   `${STEAM}/setupDownloads.ts`,
   // 90.2-25: installFormIpc.ts is deleted; its two bridge writes moved to bridge/bridgeInstallForm.ts.
   `${STEAM}/bridge/bridgeInstallForm.ts`,
-  `${STEAM}/autoUpdateAttempts.ts`,
-  `${STEAM}/updateBridge.ts`
+  `${STEAM}/autoUpdateAttempts.ts`
+  // 95.3-17: updateBridge.ts is deleted (steamBridgeInstallPortComplete.test.ts owns that gate).
 ]
 
 // This file names every deleted path and forbidden symbol by design.

@@ -64,7 +64,12 @@ const DELETED_MODULES: readonly string[] = [
   `${STEAM}/uninstallBridge.ts`,
   // 95.3-16 (SC1, SC3): the bridge verify is Rust's `steambridge_verify`; `driveBridgeVerify` in bridgeMaintenanceDriver.ts
   // is the TS driver over it. A re-created file or an import fails here.
-  `${STEAM}/verifyBridge.ts`
+  `${STEAM}/verifyBridge.ts`,
+  // 95.3-17 (SC1, SC3): the bridge update is Rust's `steambridge_update`; `driveBridgeUpdate` in bridgeMaintenanceDriver.ts
+  // is the TS driver over it, and its route (the router answer's three runs) went into the driver. A re-created file or an
+  // import fails here.
+  `${STEAM}/updateBridge.ts`,
+  `${STEAM}/bridge/bridgeUpdateRoute.ts`
 ]
 
 /** The unit tests that went with a deleted module: its behaviour lives in the goldens Rust replays. */
@@ -81,7 +86,9 @@ const DELETED_TESTS: readonly string[] = [
   // 95.1-19: the pure helpers' unit test; its vectors live in the `redist_pure` goldens Rust replays.
   `${STEAM}/bridge/__tests__/sharedRedists.test.ts`,
   // 95.3-16: the verify module's unit test; its cases live in the `verify_flow` goldens Rust replays.
-  `${STEAM}/__tests__/verifyBridge.test.ts`
+  `${STEAM}/__tests__/verifyBridge.test.ts`,
+  // 95.3-17: the update module's unit test; its cases live in the `update_flow` goldens Rust replays.
+  `${STEAM}/__tests__/updateBridge.test.ts`
 ]
 
 /**
@@ -114,11 +121,14 @@ const DELETED_ORACLE_RUNNERS: readonly string[] = [
   'src/backend/testUtils/steamBridgeOracle/__tests__/installFlowRig.test.ts',
   // 95.3-15: the uninstall_flow recorder, which drove the TS `uninstallBridgeGame`. The `uninstall_flow` goldens stay counted
   // and KEPT (below); `golden_uninstall` replays them in `gamelib-steambridge`. The maintenance rig stays: the update_flow
-  // recorder still drives it until 95.3-17.
+  // recorder drove it until 95.3-17; 95.3-19 deletes it.
   'src/backend/__tests__/oracle/steamBridgeUninstallFlow.oracle.test.ts',
   // 95.3-16: the verify_flow recorder, which drove the TS `verifyBridgeGame`. The `verify_flow` goldens stay counted and KEPT
   // (below); `golden_verify` replays them in `gamelib-steambridge`. The maintenance rig stays for the update_flow recorder.
-  'src/backend/__tests__/oracle/steamBridgeVerifyFlow.oracle.test.ts'
+  'src/backend/__tests__/oracle/steamBridgeVerifyFlow.oracle.test.ts',
+  // 95.3-17: the update_flow recorder, which drove the TS `updateBridgeGame`. The `update_flow` goldens stay counted and KEPT
+  // (below); `golden_update` replays them in `gamelib-steambridge`. The maintenance rig stays until 95.3-19 deletes it.
+  'src/backend/__tests__/oracle/steamBridgeUpdateFlow.oracle.test.ts'
 ]
 
 const DELETED: readonly string[] = [
@@ -258,7 +268,13 @@ const FORBIDDEN: readonly Forbidden[] = [
   { name: 'uninstallBridgeGame', re: /\buninstallBridgeGame\b/ },
   // 95.3-16: the TS bridge verify (the verify job and its follow-ups are Rust's `steambridge_verify`). A copy would verify
   // the tree in TS beside the Rust job. The driver is `driveBridgeVerify`. No other local thing carries the name.
-  { name: 'verifyBridgeGame', re: /\bverifyBridgeGame\b/ }
+  { name: 'verifyBridgeGame', re: /\bverifyBridgeGame\b/ },
+  // 95.3-17: the TS bridge update, its router answer and its running probe (the update job and its follow-ups are Rust's
+  // `steambridge_update`). A copy would run the delta in TS beside the Rust job. The driver is `driveBridgeUpdate`, whose
+  // running probe is the private `bridgeGameRunning`. No other local thing carries these names.
+  { name: 'updateBridgeGame', re: /\bupdateBridgeGame\b/ },
+  { name: 'updateBridgeAnswer', re: /\bupdateBridgeAnswer\b/ },
+  { name: 'isBridgeGameRunning', re: /\bisBridgeGameRunning\b/ }
 ]
 
 const KEPT = [
@@ -284,7 +300,7 @@ const KEPT = [
   `${GOLDEN}/bottle_remove/MANIFEST.json`,
   // The install_flow golden family (95.2-01): the bridge install recorded from the real installBridgeGame through the install-flow rig.
   `${GOLDEN}/install_flow/MANIFEST.json`,
-  // The update_flow golden family (95.3-01): the bridge update recorded from the real updateBridgeGame through the maintenance rig.
+  // The update_flow golden family (95.3-01): the bridge update recorded from the real updateBridgeGame (deleted in 95.3-17, with its recorder) through the maintenance rig.
   `${GOLDEN}/update_flow/MANIFEST.json`,
   // The verify_flow golden family (95.3-04): the bridge verify recorded from the real verifyBridgeGame (deleted in 95.3-16, with its recorder) through the maintenance rig.
   `${GOLDEN}/verify_flow/MANIFEST.json`,

@@ -137,7 +137,7 @@ const CONVERTED_FILES = [
   // 89-19: the Mac arch writers and the update-state cache's readers and writers are shims over the owner.
   'src/backend/storeManagers/steam/library/macArch.ts',
   'src/backend/storeManagers/steam/macArchKnownFix.ts',
-  'src/backend/storeManagers/steam/updateBridge.ts',
+  // 95.3-17 (2026-12-10): updateBridge.ts is deleted; the bridge update is bridgeMaintenanceDriver.ts (above) over Rust's op.
   // 90.1-22 (2026-12-03): updateNative.ts is deleted (the native update hand-off is steaminstall_update_native).
   // 90.1-26 (2026-12-04): depotRust/updateEstimate.ts is deleted with depotRust/ (the estimate is Rust's).
   'src/backend/storeManagers/steam/mirror/updateShims.ts'

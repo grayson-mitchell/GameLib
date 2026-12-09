@@ -145,14 +145,14 @@ const MEMBER_READ_USERS = {
 
 const HANDLE_USERS = [
   `${STEAM_DIR}/bottleInstallRoute.ts`,
-  // 90.2-23: getSettings' bottle arm (96) and update's bridge arm (95).
+  // 90.2-23: getSettings' bottle arm (96). (The update's bridge arm, bridgeUpdateRoute.ts, was deleted in 95.3-17: the
+  // router calls driveBridgeUpdate, which takes the handle through bridgeMaintenanceDriver.ts below.)
   `${BRIDGE_DIR}/bottleGameSettings.ts`,
   `${BRIDGE_DIR}/bridgeLaunchNotices.ts`,
   `${BRIDGE_DIR}/bridgeLaunchRoute.ts`,
   `${BRIDGE_DIR}/bridgeLaunchUpdateGate.ts`,
   `${BRIDGE_DIR}/bridgeStopProbe.ts`,
   `${BRIDGE_DIR}/bridgeUpdateFollowUps.ts`,
-  `${BRIDGE_DIR}/bridgeUpdateRoute.ts`,
   `${BRIDGE_DIR}/directLaunchBridge.ts`,
   `${BRIDGE_DIR}/drm/drmModeLaunch.ts`,
   `${BRIDGE_DIR}/overlay/launchOverlay.ts`,
@@ -177,8 +177,7 @@ const HANDLE_USERS = [
   `${STEAM_DIR}/playHere.ts`,
   // 90.2-24: the router class implements it.
   ROUTER,
-  `${STEAM_DIR}/uninstallBottle.ts`,
-  `${STEAM_DIR}/updateBridge.ts`
+  `${STEAM_DIR}/uninstallBottle.ts`
 ] as const
 
 /**
@@ -200,8 +199,7 @@ const BRIDGE_AND_BOTTLE_MODULES = [
   `${STEAM_DIR}/moveNative.ts`,
   `${STEAM_DIR}/noticeSeq.ts`,
   `${STEAM_DIR}/playHere.ts`,
-  `${STEAM_DIR}/uninstallBottle.ts`,
-  `${STEAM_DIR}/updateBridge.ts`
+  `${STEAM_DIR}/uninstallBottle.ts`
 ] as const
 
 /** Non-test files under `bridge/`, measured 67 at 90.2-21; the floor sits under that. Never lower it. */
@@ -560,9 +558,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'driveBridgeUpdate',
     file: `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
     from: `${STEAM_DIR}/updateBridge.ts`,
-    why: "the bridge update over steambridge_update, with updateBridgeAnswer's rules: an opt-in DLC change runs with Rust's ids and never unattended, an unattended run records its attempt first (CR-02), a live update is joined and the queue's live abort signal reused, and the owed finish is sent in a finally after the DRM tail; replaces updateBridgeGame once 95.3-17 cuts the router over",
-    usedBy: [],
-    wiredIn: '95.3-17',
+    why: "the bridge update over steambridge_update, with updateBridgeAnswer's rules: an opt-in DLC change runs with Rust's ids and never unattended, an unattended run records its attempt first (CR-02), a live update is joined and the queue's live abort signal reused, and the owed finish is sent in a finally after the DRM tail; replaced updateBridgeGame and updateBridgeAnswer, which 95.3-17 deleted when it cut the router over",
+    usedBy: [ROUTER],
     deletedBy: 96
   },
   // 90.2-24: a finished install answer's TS half: the demoted native orphan Rust flags but cannot remove (90.2-19).
@@ -668,17 +665,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: "getSettings' bottle arm: the bottle's GameSettings with the title's engine and overlay overrides merged",
     usedBy: [ROUTER],
     deletedBy: 96
-  },
-  // 90.2-24: the three bridge update runs, read from Rust's `bridge` update answer (the router's update member).
-  {
-    shape: 'relocated',
-    name: 'updateBridgeAnswer',
-    file: `${BRIDGE_DIR}/bridgeUpdateRoute.ts`,
-    from: `${STEAM_DIR}/games.ts`,
-    why: "the router update member's bridge arm: the opt-in DLC run with Rust's ids, the unattended run with its attempt noted first (CR-02), or the user run",
-    usedBy: [ROUTER],
-    // 95-04 (D-05): 95 -> 95.3. The router's update member is the one importer; 95.3 ports the update and verify runs into Rust and the router reads Rust's answer.
-    deletedBy: 95.3
   },
   // 90.2-24 (D-16): the TS bridge branch of a Play or one-shot, inside the flight Rust adopted for it. It ends that flight
   // once for both arms, so it lives until the later of them: the without-Steam arm (97).
@@ -1144,10 +1130,10 @@ const ROUTER_BRANCHES: readonly RouterBranch[] = [
     deletedBy: 96
   },
   {
-    name: 'updateBridgeAnswer',
-    file: `${BRIDGE_DIR}/bridgeUpdateRoute.ts`,
-    // 95-04 (D-05): 95 -> 95.3, with its schedule row above.
-    deletedBy: 95.3
+    // 95.3-17: the update's bridge arm over the Rust op; it replaced `updateBridgeAnswer` (bridgeUpdateRoute.ts, deleted).
+    name: 'driveBridgeUpdate',
+    file: `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
+    deletedBy: 96
   },
   {
     name: 'installBottleOrBridge',
@@ -1599,7 +1585,10 @@ describe('steamLaunchShimSchedule detector (planted fixtures)', () => {
     const files = [
       planted(`${BRIDGE_DIR}/a.ts`, "import type SteamGame from '../games'"),
       planted(`${BRIDGE_DIR}/drm/b.ts`, "import SteamGame from '../../games'"),
-      planted(`${STEAM_DIR}/updateBridge.ts`, "import type G from './games'"),
+      planted(
+        `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
+        "import type G from './games'"
+      ),
       planted(`${STEAM_DIR}/library/index.ts`, "import G from '../games'"),
       planted(
         `${BRIDGE_DIR}/c.ts`,
@@ -1609,7 +1598,7 @@ describe('steamLaunchShimSchedule detector (planted fixtures)', () => {
     expect(gamesImportProblems(files)).toEqual([
       `${BRIDGE_DIR}/a.ts imports games.ts; take a SteamGameHandle instead`,
       `${BRIDGE_DIR}/drm/b.ts imports games.ts; take a SteamGameHandle instead`,
-      `${STEAM_DIR}/updateBridge.ts imports games.ts; take a SteamGameHandle instead`
+      `${STEAM_DIR}/bridgeMaintenanceDriver.ts imports games.ts; take a SteamGameHandle instead`
     ])
   })
 

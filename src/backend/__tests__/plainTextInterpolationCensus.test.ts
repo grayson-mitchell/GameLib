@@ -14,7 +14,11 @@
  * - inert: no interpolated value can hold an escapable character (a number, `\n`, a defaultValue or `ns` only),
  *   so the option would change nothing; neither is asserted.
  *
- * What this covers: the 12 files in CENSUS, whose options-carrying calls must be exactly the classified keys, and
+ * 95.3-17: the bridge update module's three plain copies (refused while running, branch unknown, not enough disk) are
+ * rendered by `gamelib-steambridge` through `Copies::t_unescaped` and are rows of `gamelib-i18n`'s rendered golden
+ * (95.3-13); the module and its entry are gone.
+ *
+ * What this covers: the files in CENSUS, whose options-carrying calls must be exactly the classified keys, and
  * every file under `src/backend/storeManagers/steam/`, which must be in CENSUS once it has an options-carrying call.
  * What it does not: other backend files, the renderer's `t()` (its init sets `escapeValue: false`) and Rust (see
  * gamelib-i18n's `t` / `t_unescaped` docs). `gog/setup.ts` is left out on purpose: batch neighbour 261204-bjw edits
@@ -81,16 +85,6 @@ const CENSUS: CensusFile[] = [
   {
     file: 'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
     plain: ['gamelib:steam.overlay.toast.body'],
-    escaped: [],
-    inert: []
-  },
-  {
-    file: 'src/backend/storeManagers/steam/updateBridge.ts',
-    plain: [
-      'gamelib:steam.update.refusedRunning',
-      'gamelib:steam.update.branchUnknown',
-      'gamelib:steam.update.notEnoughDisk'
-    ],
     escaped: [],
     inert: []
   },
@@ -258,7 +252,7 @@ function walkSteam(dir: string, out: string[]): void {
 }
 
 describe('plain-text interpolation census (quick 261204-bjt)', () => {
-  it('the table holds 22 plain, 5 escaped and 4 inert calls', () => {
+  it('the table holds 19 plain, 5 escaped and 4 inert calls', () => {
     const count = (pick: (f: CensusFile) => string[]) =>
       CENSUS.reduce((sum, f) => sum + pick(f).length, 0)
     expect({
@@ -267,7 +261,8 @@ describe('plain-text interpolation census (quick 261204-bjt)', () => {
       escaped: count((f) => f.escaped),
       inert: count((f) => f.inert)
       // 94-30: 12 files and 26 plain calls before expirationAlerts.ts (4 plain) was deleted with src/backend/humble/.
-    }).toEqual({ files: 11, plain: 22, escaped: 5, inert: 4 })
+      // 95.3-17: 11 files and 22 plain calls before the bridge update module (3 plain) was deleted.
+    }).toEqual({ files: 10, plain: 19, escaped: 5, inert: 4 })
   })
 
   it('every steam file with an options-carrying translate call is classified', () => {

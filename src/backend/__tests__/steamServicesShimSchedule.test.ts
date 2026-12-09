@@ -166,13 +166,13 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steaminstallCancel',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_CANCEL',
-    why: "cancels the app's install run and its tracked ops. installFlight.ts's abort listener sends it fire-and-forget (90.1-22) for the queue and, through runJoinedInstallFlight, the bridge install (95.2-15); the bridge's abort listeners (updateBridge.ts, 95; bridgeMaintenanceDriver.ts, 95.3; bridge/originalRestore.ts, 97) send it for the update's estimate and delta job, the verify and the select-files restore (90.1-23). The shared-redist download's abort listener left with the TS runner (95.1-18): the Rust runner reaches this registry through track_op. originalRestore.ts (imported only by the DRM files, 97) is now the last caller, so it is deleted in 97, not the census's 95 (D-07)",
+    why: "cancels the app's install run and its tracked ops. installFlight.ts's abort listener sends it fire-and-forget (90.1-22) for the queue and, through runJoinedInstallFlight, the bridge install (95.2-15); the bridge's abort listeners (bridgeMaintenanceDriver.ts, 95.3; bridge/originalRestore.ts, 97) send it for the verify and the select-files restore (90.1-23); the update's abort listener is installFlight.ts's, through runJoinedInstallFlight (95.3-17 deleted updateBridge.ts). The shared-redist download's abort listener left with the TS runner (95.1-18): the Rust runner reaches this registry through track_op. originalRestore.ts (imported only by the DRM files, 97) is now the last caller, so it is deleted in 97, not the census's 95 (D-07)",
     usedBy: [
       // 95.3-14: the maintenance driver's verify sends it on abort (95.3-16 deleted verifyBridge.ts, whose listener it
-      // replaced; the update's abort listener is installFlight.ts's, through runJoinedInstallFlight).
+      // replaced; the update's abort listener is installFlight.ts's, through runJoinedInstallFlight; 95.3-17 deleted
+      // updateBridge.ts).
       `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
       `${STEAM_DIR}/installFlight.ts`,
-      `${STEAM_DIR}/updateBridge.ts`,
       `${STEAM_DIR}/bridge/originalRestore.ts`,
       // 90.1-25: moveNative.ts's abort listener ends a MoveApp helper wait (90.2, before 97).
       `${STEAM_DIR}/moveNative.ts`
@@ -306,9 +306,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steaminstallDownloadDepots',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_DOWNLOAD_DEPOTS',
-    why: "the bridge's depot download and update (S7); updateBridge.ts (95) is the one caller",
-    usedBy: [`${STEAM_DIR}/updateBridge.ts`],
-    // 95-04 (D-05): 95 -> 95.3. The one importer is updateBridge.ts, which 95.3 deletes with the update port.
+    why: "the bridge's depot download and update (S7); updateBridge.ts was the one caller, deleted when the bridge update went to Rust (the driver sends steambridge_update), so it stays only until 95.3-18 deletes it with the update-path shims",
+    usedBy: [],
+    // 2026-12-10 (95.3-17): deleted updateBridge.ts, this shim's last caller. 95.3-18 deletes the shim (a shim row's
+    // usedBy is not checked, so [] is honest).
     deletedBy: 95.3
   },
   {
@@ -335,9 +336,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steaminstallEstimateUpdate',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_ESTIMATE_UPDATE',
-    why: "a bridge update's estimate (S7); updateBridge.ts (95) is the one caller",
-    usedBy: [`${STEAM_DIR}/updateBridge.ts`],
-    // 95-04 (D-05): 95 -> 95.3. The one importer is updateBridge.ts, which 95.3 deletes with the update port.
+    why: "a bridge update's estimate (S7); updateBridge.ts was the one caller, deleted when the bridge update went to Rust, so it stays only until 95.3-18 deletes it with the update-path shims",
+    usedBy: [],
+    // 2026-12-10 (95.3-17): deleted updateBridge.ts, this shim's last caller. 95.3-18 deletes the shim.
     deletedBy: 95.3
   },
   {
@@ -345,9 +346,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steaminstallBridgeUpdateContext',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT',
-    why: 'where a bridge install lives (S7, S8); updateBridge.ts (95) is the one caller left, since the bridge verify went to Rust (95.3-16)',
-    usedBy: [`${STEAM_DIR}/updateBridge.ts`],
-    // 95-04 (D-05): 95 -> 95.3. The one importer is updateBridge.ts, which 95.3 deletes with the update port.
+    why: 'where a bridge install lives (S7, S8); verifyBridge.ts (95.3-16) and updateBridge.ts (95.3-17) were the callers, both deleted when the bridge verify and update went to Rust, so it stays only until 95.3-18 deletes it with the update-path shims',
+    usedBy: [],
+    // 2026-12-10 (95.3-17): deleted updateBridge.ts, this shim's last caller. 95.3-18 deletes the shim.
     deletedBy: 95.3
   },
   // 90.1-21 Task 2: the reply narrowers. Each deletedBy is its shims' latest; `wiredIn` names the plan that wires the
@@ -444,9 +445,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'parseDepotOutcome',
     file: `${SESSION_DIR}/installReplies.ts`,
-    why: 'narrows steaminstall_download_depots and steaminstall_verify to the depot outcome, failing to the generic error; updateBridge.ts (95) is the one reader left, since the bridge verify went to Rust (95.3-16)',
-    usedBy: [`${STEAM_DIR}/updateBridge.ts`],
-    // 95-04 (D-05): 95 -> 95.3. The one importer is updateBridge.ts, which 95.3 deletes with the update port.
+    why: 'narrows steaminstall_download_depots and steaminstall_verify to the depot outcome, failing to the generic error; updateBridge.ts read it, and its deletion in 95.3-17 left it with no caller, so it stays only until 95.3-18 deletes it with its shims',
+    usedBy: [],
+    // 95.3-17 (2026-12-10): updateBridge.ts, its one importer, is deleted (the 90.1-26 survivor shape). deletedBy unchanged.
+    lastCallerDeletedIn: '95.3-17',
     deletedBy: 95.3
   },
   {
@@ -461,18 +463,20 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'parseEstimateReply',
     file: `${SESSION_DIR}/installReplies.ts`,
-    why: 'narrows steaminstall_estimate_update to the estimate or { error }; updateBridge.ts (95) reads it',
-    usedBy: [`${STEAM_DIR}/updateBridge.ts`],
-    // 95-04 (D-05): 95 -> 95.3. The one importer is updateBridge.ts, which 95.3 deletes with the update port.
+    why: 'narrows steaminstall_estimate_update to the estimate or { error }; updateBridge.ts read it, and its deletion in 95.3-17 left it with no caller, so it stays only until 95.3-18 deletes it with its shim',
+    usedBy: [],
+    // 95.3-17 (2026-12-10): updateBridge.ts, its one importer, is deleted (the 90.1-26 survivor shape). deletedBy unchanged.
+    lastCallerDeletedIn: '95.3-17',
     deletedBy: 95.3
   },
   {
     shape: 'survivor',
     name: 'parseBridgeUpdateContext',
     file: `${SESSION_DIR}/installReplies.ts`,
-    why: 'narrows steaminstall_bridge_update_context to the context (its GIDs back in a Map) or { error }; updateBridge.ts (95) is the one reader left, since the bridge verify went to Rust (95.3-16)',
-    usedBy: [`${STEAM_DIR}/updateBridge.ts`],
-    // 95-04 (D-05): 95 -> 95.3. The one importer is updateBridge.ts, which 95.3 deletes with the update port.
+    why: 'narrows steaminstall_bridge_update_context to the context (its GIDs back in a Map) or { error }; updateBridge.ts was the one reader left (the bridge verify went to Rust in 95.3-16), and its deletion in 95.3-17 left it with no caller, so it stays only until 95.3-18 deletes it with its shim',
+    usedBy: [],
+    // 95.3-17 (2026-12-10): updateBridge.ts, its one importer, is deleted (the 90.1-26 survivor shape). deletedBy unchanged.
+    lastCallerDeletedIn: '95.3-17',
     deletedBy: 95.3
   },
   // 90.1-22 (user ruling 1, D-08): the TS that survives the install cut, in two scheduled files outside the session
