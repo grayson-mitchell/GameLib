@@ -59,9 +59,9 @@ const MODE = steamBridgeGoldenMode()
 
 /**
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The
- * recorded count is the floor; 95.2-04 raises it when it records the rest of the family.
+ * recorded count is the floor: 95.2-01 recorded two cases, 95.2-04 the CEG dead end and every other branch.
  */
-const INSTALL_FLOW_FLOOR = 3
+const INSTALL_FLOW_FLOOR = 23
 
 /** A synthetic app id and title, never a real game. */
 const APP_ID = '1000000'
@@ -129,6 +129,8 @@ interface FlowCase {
   tree: TreeEntry[]
   /** The `steam_metadata.<appId>` entry the case starts from. */
   metadata: Record<string, unknown> | null
+  /** Members merged over the install args (`path` and `platformToInstall` are always set). */
+  installArgs?: Partial<InstallArgs>
   /** Scripts the case-specific Rust channels (the place answer). */
   script(c: Ctx): void
 }
@@ -183,6 +185,46 @@ function placed(c: Ctx): Record<string, unknown> {
     drm: null
   }
 }
+
+/** A metadata entry carrying the given `.bridge` members (a stored verdict, a user route, a DRM finding). */
+function withBridge(bridge: Record<string, unknown>): Record<string, unknown> {
+  return { ...BASE_ENTRY, bridge }
+}
+
+/** The `steaminstall_install` reply of the depot run. */
+function depot(c: Ctx, result: Record<string, unknown>): void {
+  c.p.scriptRust('steaminstall_install', { result })
+}
+
+/** The rollback channels the dead ends make: the poll stop and the own-bottle removal. */
+function scriptRollback(c: Ctx, removal: Record<string, unknown>): void {
+  c.p.scriptRust('steampoll_install_stop', {})
+  c.p.scriptRust('engine_bottle_remove_bridge', removal)
+}
+
+/** A CEG-marked placement: what a CEG exe answers, over the plain placed reply. */
+function cegPlacement(c: Ctx): Record<string, unknown> {
+  return { ...placed(c), drm: { kind: 'ceg', markers: ['.bind'] } }
+}
+
+/** The DRM scans of a SteamStub-wrapped launch exe, carrying the given CEG markers. */
+function scriptSteamStub(c: Ctx, cegMarkers: string[]): void {
+  c.p.scriptRust('scan_steamstub_section', {
+    drmWrapper: 'steamstub',
+    readError: null
+  })
+  c.p.scriptRust('scan_steam_drm', {
+    parsed: true,
+    cegMarkers,
+    hasBindSection: cegMarkers.length > 0,
+    readError: null
+  })
+}
+
+const GAME_TREE: TreeEntry[] = [
+  { path: 'Game.exe', text: 'MZ' },
+  { path: 'steam_api64.dll', text: 'MZ original' }
+]
 
 const CASES: FlowCase[] = [
   {
@@ -259,6 +301,237 @@ const CASES: FlowCase[] = [
       c.p.scriptRust('steampoll_install_stop', {})
       c.p.scriptRust('engine_bottle_remove_bridge', { outcome: 'removed' })
     }
+  },
+  {
+    id: 'install_flow--depot-deferred-to-setup-returns-without-failing',
+    tag: 'none',
+    tree: GAME_TREE,
+    metadata: BASE_ENTRY,
+    // A Steam client that was never launched: a dialog owns the next step, nothing was downloaded (261027-tot).
+    script: (c) => depot(c, { status: 'done', deferredToSetup: true })
+  },
+  {
+    id: 'install_flow--depot-abort-is-not-a-bridge-failure',
+    tag: 'stop-mid-install',
+    tree: GAME_TREE,
+    metadata: BASE_ENTRY,
+    script: (c) => depot(c, { status: 'abort' })
+  },
+  {
+    id: 'install_flow--depot-error-marks-bridge-failed',
+    tag: 'none',
+    tree: GAME_TREE,
+    metadata: BASE_ENTRY,
+    script: (c) =>
+      depot(c, { status: 'error', error: 'The depot download failed.' })
+  },
+  {
+    id: 'install_flow--no-launch-exe-sends-the-setup-frame',
+    tag: 'none',
+    tree: GAME_TREE,
+    metadata: BASE_ENTRY,
+    // The forced-bottle flag rides the frame (261107-lum).
+    installArgs: { steamForceWindowsViaBottle: true },
+    script: (c) =>
+      c.p.scriptRust('steambridge_resolve_launch_exe', { exe: null })
+  },
+  {
+    id: 'install_flow--placement-error-marks-bridge-failed',
+    tag: 'none',
+    tree: GAME_TREE,
+    metadata: BASE_ENTRY,
+    script: (c) =>
+      c.p.scriptRust('steambridge_place_shim', {
+        status: 'error',
+        error: 'The shim could not be written.'
+      })
+  },
+  {
+    id: 'install_flow--shim-not-built-x86-marks-bridge-failed',
+    tag: 'none',
+    tree: GAME_TREE,
+    metadata: BASE_ENTRY,
+    // A 32-bit game with no 32-bit shim built: not the win64 dead end, so no removal and no frame.
+    script: (c) =>
+      c.p.scriptRust('steambridge_place_shim', {
+        status: 'shim-not-built',
+        arch: 'x86'
+      })
+  },
+  {
+    id: 'install_flow--win64-no-shim-removes-own-bottle',
+    tag: 'none',
+    tree: GAME_TREE,
+    // The forced attempt is spent: the stored `userRoute` is cleared and the prescreen persisted as x64.
+    metadata: withBridge({ userRoute: 'bridge' }),
+    script: (c) => {
+      c.p.scriptRust('steambridge_place_shim', {
+        status: 'shim-not-built',
+        arch: 'x64'
+      })
+      scriptRollback(c, { outcome: 'removed' })
+    }
+  },
+  {
+    id: 'install_flow--win64-no-shim-removal-refused-still-reports',
+    tag: 'none',
+    tree: GAME_TREE,
+    metadata: withBridge({ userRoute: 'bridge' }),
+    // A refused removal is logged and the rollback carries on: the frame is still sent.
+    script: (c) => {
+      c.p.scriptRust('steambridge_place_shim', {
+        status: 'shim-not-built',
+        arch: 'x64'
+      })
+      scriptRollback(c, { outcome: 'refused', reason: 'in-use' })
+    }
+  },
+  {
+    id: 'install_flow--forced-bridge-ceg-reports-and-continues',
+    tag: 'none',
+    tree: GAME_TREE,
+    // The user forced the bridge: the CEG finding is stored and reported, and the install finishes.
+    metadata: withBridge({ userRoute: 'bridge' }),
+    script: (c) => {
+      c.p.scriptRust('steambridge_place_shim', cegPlacement(c))
+      c.p.scriptRust('knownfix_report_detected', {})
+    }
+  },
+  {
+    id: 'install_flow--drm-null-clears-a-stale-ceg-verdict',
+    tag: 'none',
+    tree: GAME_TREE,
+    metadata: withBridge({ drm: 'ceg' }),
+    // The exe parsed as a PE and is not CEG: the stale finding is cleared.
+    script: (c) => c.p.scriptRust('steambridge_place_shim', placed(c))
+  },
+  {
+    id: 'install_flow--placed-miss-persists-the-miss-and-finishes',
+    tag: 'none',
+    tree: GAME_TREE,
+    metadata: BASE_ENTRY,
+    // A coverage miss is not a failure since 261023-oq7: the shim was placed, the verdict is stored.
+    script: (c) =>
+      c.p.scriptRust('steambridge_place_shim', {
+        ...placed(c),
+        status: 'placed-miss',
+        verdict: {
+          ...CLEAN_VERDICT,
+          status: 'miss',
+          missingSymbols: ['SteamAPI_SyntheticExport']
+        }
+      })
+  },
+  {
+    id: 'install_flow--no-steam-api-writes-prescreen-none',
+    tag: 'none',
+    tree: [{ path: 'Game.exe', text: 'MZ' }],
+    metadata: BASE_ENTRY,
+    script: (c) =>
+      c.p.scriptRust('steambridge_place_shim', {
+        status: 'no-steam-api',
+        verdict: CLEAN_VERDICT,
+        exeArch: 'x64',
+        drmWrapper: 'none',
+        drm: null
+      })
+  },
+  {
+    id: 'install_flow--already-placed-without-a-record-writes-no-verdict',
+    tag: 'none',
+    tree: [
+      { path: 'Game.exe', text: 'MZ' },
+      { path: 'steam_api64.dll', text: 'MZ shim' },
+      { path: 'steam_api64.dll.gamelib-orig', text: 'MZ original' }
+    ],
+    metadata: BASE_ENTRY,
+    script: (c) =>
+      c.p.scriptRust('steambridge_place_shim', {
+        status: 'already-placed',
+        shimPath: join(c.seeded.gameDir, 'steam_api64.dll'),
+        shimPaths: [join(c.seeded.gameDir, 'steam_api64.dll')],
+        exeArch: 'x64',
+        drmWrapper: 'none',
+        drm: null
+      })
+  },
+  {
+    id: 'install_flow--placed-upgrades-a-none-prescreen',
+    tag: 'none',
+    tree: GAME_TREE,
+    // A stored `none` prescreen is upgraded to the arch the placement scanned (CR-04).
+    metadata: withBridge({ steamApi: 'none' }),
+    script: (c) => c.p.scriptRust('steambridge_place_shim', placed(c))
+  },
+  {
+    id: 'install_flow--redist-skipped-when-the-engine-is-unavailable',
+    tag: 'none',
+    tree: GAME_TREE,
+    metadata: BASE_ENTRY,
+    script: (c) => {
+      c.p.scriptRust('steambridge_place_shim', placed(c))
+      c.p.scriptRust('engine_decide_launch', {
+        kind: 'unavailable',
+        override: 'automatic',
+        detail: 'no usable engine'
+      })
+    }
+  },
+  {
+    id: 'install_flow--redist-rejection-is-logged-and-the-install-finishes',
+    tag: 'none',
+    tree: GAME_TREE,
+    metadata: BASE_ENTRY,
+    script: (c) => {
+      c.p.scriptRust('steambridge_place_shim', placed(c))
+      c.p.scriptRust('steambridge_redist_install', () => {
+        throw new Error('the redist run failed')
+      })
+    }
+  },
+  {
+    id: 'install_flow--steamstub-prefetches-in-steamclient-layer-mode',
+    tag: 'none',
+    tree: GAME_TREE,
+    metadata: BASE_ENTRY,
+    script: (c) => {
+      c.p.scriptRust('steambridge_place_shim', placed(c))
+      scriptSteamStub(c, [])
+    }
+  },
+  {
+    id: 'install_flow--steamstub-with-ceg-markers-still-prefetches-in-tcp-mode',
+    tag: 'none',
+    tree: GAME_TREE,
+    // CEG reached through a forced bridge on a SteamStub exe: the mode is `tcp` and the TS still calls the prefetch.
+    // That is the TS behaviour, recorded as it is (Pitfall 10); 95.2-08 records the Rust fix as a delta.
+    metadata: withBridge({ userRoute: 'bridge' }),
+    script: (c) => {
+      c.p.scriptRust('steambridge_place_shim', cegPlacement(c))
+      c.p.scriptRust('knownfix_report_detected', {})
+      scriptSteamStub(c, ['.bind'])
+    }
+  },
+  {
+    id: 'install_flow--no-metadata-entry-is-fabricated-on-write',
+    tag: 'none',
+    tree: GAME_TREE,
+    // No `steam_metadata` entry at all: the TS creates one on its first write (Pitfall 5).
+    metadata: null,
+    script: (c) => c.p.scriptRust('steambridge_place_shim', placed(c))
+  },
+  {
+    id: 'install_flow--exe-outside-common-writes-no-installed-root',
+    tag: 'none',
+    tree: GAME_TREE,
+    metadata: BASE_ENTRY,
+    // A launch exe outside `steamapps/common`: no install root, so no `steamlib_bridge_installed` call.
+    script: (c) => {
+      c.p.scriptRust('steambridge_resolve_launch_exe', {
+        exe: join(c.seeded.gameDir, '..', '..', 'OutsideCommon', 'Game.exe')
+      })
+      c.p.scriptRust('steambridge_place_shim', placed(c))
+    }
   }
 ]
 
@@ -275,7 +548,8 @@ async function runCase(def: FlowCase): Promise<void> {
     const steps: GoldenStep[] = []
     const installArgs = {
       path: join(p.home, 'Games'),
-      platformToInstall: 'Windows'
+      platformToInstall: 'Windows',
+      ...def.installArgs
     } as InstallArgs
     const ctx: Ctx = {
       p,

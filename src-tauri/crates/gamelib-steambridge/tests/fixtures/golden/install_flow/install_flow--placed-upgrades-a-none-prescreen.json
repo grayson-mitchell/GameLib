@@ -1,0 +1,409 @@
+{
+  "family": "install_flow",
+  "case": "install_flow--placed-upgrades-a-none-prescreen",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "Game.exe",
+          "text": "MZ"
+        },
+        {
+          "path": "steam_api64.dll",
+          "text": "MZ original"
+        }
+      ]
+    },
+    "library": null,
+    "stores": {
+      "steam_metadata": {
+        "1000000": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "steamApi": "none"
+          }
+        }
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "installBridgeGame",
+      "input": {
+        "appId": "1000000",
+        "installArgs": {
+          "path": "<HOME>/Games",
+          "platformToInstall": "Windows"
+        }
+      },
+      "result": {
+        "installResult": {
+          "status": "done"
+        },
+        "metadataEntry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "steamApi": "x64",
+            "scan": {
+              "status": "clean",
+              "arch": "x64",
+              "missingSymbols": [],
+              "interfaceVersions": {
+                "SteamUser": "SteamUser023"
+              },
+              "stubbedInterfaces": [],
+              "shimExportSetVersion": "3",
+              "scannedAt": "2026-11-29T12:00:00.000Z"
+            },
+            "mode": "tcp"
+          }
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamsvc_session_acquire",
+          "args": [
+            {
+              "reason": "user-install",
+              "appName": "1000000"
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "leaseId": 1,
+            "steamId": "76561190000000001",
+            "licenses": []
+          }
+        },
+        {
+          "channel": "steampoll_bridge_finalized",
+          "args": [
+            {
+              "appId": "1000000",
+              "finalized": false
+            }
+          ],
+          "reply": {}
+        },
+        {
+          "channel": "steaminstall_install",
+          "args": [
+            {
+              "appId": "1000000",
+              "os": "windows",
+              "targetSteamappsDirOverride": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps",
+              "pollerSource": "bridge",
+              "installArgs": {
+                "path": "<HOME>/Games",
+                "platformToInstall": "Windows"
+              }
+            }
+          ],
+          "reply": {
+            "result": {
+              "status": "done"
+            }
+          }
+        },
+        {
+          "channel": "steambridge_resolve_launch_exe",
+          "args": [
+            {
+              "appId": "1000000",
+              "offline": false
+            }
+          ],
+          "reply": {
+            "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe"
+          }
+        },
+        {
+          "channel": "steambridge_place_shim",
+          "args": [
+            {
+              "appId": "1000000",
+              "gameExePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+              "bottleName": "GameLibSteamBridge-1000000",
+              "gameInstallRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame"
+            }
+          ],
+          "reply": {
+            "status": "placed",
+            "shimPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll",
+            "shimPaths": [
+              "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll"
+            ],
+            "verdict": {
+              "status": "clean",
+              "arch": "x64",
+              "missingSymbols": [],
+              "interfaceVersions": {
+                "SteamUser": "SteamUser023"
+              },
+              "stubbedInterfaces": [],
+              "shimExportSetVersion": "3",
+              "scannedAt": "2026-11-29T12:00:00.000Z"
+            },
+            "exeArch": "x64",
+            "drmWrapper": "none",
+            "drm": null
+          }
+        },
+        {
+          "channel": "steamlib_bridge_installed",
+          "args": [
+            {
+              "appId": "1000000",
+              "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame"
+            }
+          ],
+          "reply": {
+            "rev": 1,
+            "entry": null
+          }
+        },
+        {
+          "channel": "steamlib_bridge_failed",
+          "args": [
+            {
+              "appId": "1000000",
+              "op": "clear"
+            }
+          ],
+          "reply": {
+            "rev": 2,
+            "inFlight": false,
+            "aborted": false,
+            "bridgeFailed": false
+          }
+        },
+        {
+          "channel": "engine_decide_launch",
+          "args": [
+            {
+              "key": "1000000",
+              "bottleName": "GameLibSteamBridge-1000000",
+              "monitorPhase": null,
+              "hintWineBins": []
+            }
+          ],
+          "reply": {
+            "kind": "use",
+            "selection": {
+              "kind": "crossover",
+              "reason": "cx-healthy",
+              "crossoverBuild": "24.0.0",
+              "binDir": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
+            },
+            "preflight": {
+              "kind": "healthy",
+              "binDir": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin",
+              "build": "24.0.0",
+              "trialDaysRemaining": null
+            },
+            "pin": null,
+            "needsDownload": false,
+            "override": "automatic",
+            "logLines": []
+          }
+        },
+        {
+          "channel": "engine_bottle_prepare",
+          "args": [
+            {
+              "key": "1000000",
+              "bottleName": "GameLibSteamBridge-1000000",
+              "next": {
+                "kind": "crossover",
+                "reason": "cx-healthy",
+                "crossoverBuild": "24.0.0",
+                "binDir": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
+              },
+              "crossoverHealthy": true,
+              "monitorPhase": null,
+              "ownBottle": {
+                "name": "GameLibSteamBridge-1000000"
+              },
+              "crossoverSettings": {
+                "wineCrossoverBottle": "GameLibSteamBridge-1000000",
+                "wineVersion": {
+                  "bin": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+                  "name": "CrossOver (bridge bottle runtime)",
+                  "type": "crossover",
+                  "wineserver": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+                }
+              },
+              "fallbackSettings": {},
+              "registerSelection": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "changed": false
+          }
+        },
+        {
+          "channel": "steambridge_redist_install",
+          "args": [
+            {
+              "appId": "1000000",
+              "bottleSettings": {
+                "wineCrossoverBottle": "GameLibSteamBridge-1000000",
+                "wineVersion": {
+                  "bin": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+                  "name": "CrossOver (bridge bottle runtime)",
+                  "type": "crossover",
+                  "wineserver": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+                }
+              },
+              "allowLogon": true
+            }
+          ],
+          "reply": {
+            "status": "settled",
+            "installed": [],
+            "failed": []
+          }
+        },
+        {
+          "channel": "scan_contained_real",
+          "args": [
+            {
+              "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+              "rootDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame"
+            }
+          ],
+          "reply": {
+            "real": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+            "reason": null
+          }
+        },
+        {
+          "channel": "scan_steamstub_section",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe"
+            }
+          ],
+          "reply": {
+            "drmWrapper": "none",
+            "readError": null
+          }
+        },
+        {
+          "channel": "steampoll_bridge_finalized",
+          "args": [
+            {
+              "appId": "1000000",
+              "finalized": true
+            }
+          ],
+          "reply": {}
+        },
+        {
+          "channel": "steamcm_session_release",
+          "args": [
+            {
+              "leaseId": 1
+            }
+          ],
+          "reply": {}
+        }
+      ],
+      "emits": [
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "1000000",
+              "runner": "steam",
+              "status": "installing",
+              "context": "steam-bridge-finishing"
+            }
+          ]
+        },
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "1000000",
+              "runner": "steam",
+              "status": "installing",
+              "context": "steam-bridge-finishing"
+            }
+          ]
+        },
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "1000000",
+              "runner": "steam",
+              "status": "done"
+            }
+          ]
+        }
+      ],
+      "bus": [
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "1000000",
+            "runner": "steam",
+            "status": "installing",
+            "context": "steam-bridge-finishing"
+          }
+        },
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "1000000",
+            "runner": "steam",
+            "status": "installing",
+            "context": "steam-bridge-finishing"
+          }
+        },
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "1000000",
+            "runner": "steam",
+            "status": "done"
+          }
+        }
+      ],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "notifies": [
+        {
+          "title": "Synthetic Game",
+          "body": "Installation Finished"
+        }
+      ]
+    }
+  ]
+}
