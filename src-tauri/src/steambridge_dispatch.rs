@@ -1153,7 +1153,7 @@ mod tests {
             fictional_home().as_path(),
             json!({}),
         )));
-        gamelib_steambridge::install::finish::owe(&ctx, "700201");
+        gamelib_steambridge::install::finish::owe(&ctx, "700201", gamelib_steambridge::install::finish::OwedKind::Install);
         assert_eq!(on_sidecar_eof_settle_install_finishes(), 1);
         let dones = |app: &str| {
             rec.emits

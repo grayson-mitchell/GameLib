@@ -55,6 +55,18 @@ pub const INSTALL_FINISHED_KEY: &str = "notify.install.finished";
 /// The finished toast's English default.
 pub const INSTALL_FINISHED_DEFAULT: &str = "Installation Finished";
 
+/// The update-finished toast's catalogue key (95.3-06, OD-C).
+pub const UPDATE_FINISHED_KEY: &str = "gamelib:steam.update.finished";
+
+/// The update-finished toast's English default.
+pub const UPDATE_FINISHED_DEFAULT: &str = "Update finished";
+
+/// The optional-content-updated toast's catalogue key (an opt-in DLC update).
+pub const OPT_IN_DLC_FINISHED_KEY: &str = "gamelib:steam.optInDlc.finished";
+
+/// The optional-content-updated toast's English default.
+pub const OPT_IN_DLC_FINISHED_DEFAULT: &str = "Optional content updated";
+
 /// The job-context word the finishing stage logs under.
 pub const FINISHING_CONTEXT: &str = "steam-bridge-finishing";
 
@@ -374,6 +386,10 @@ mod tests {
     fn the_toast_constants_are_the_catalogue_key_and_its_english_default() {
         assert_eq!(INSTALL_FINISHED_KEY, "notify.install.finished");
         assert_eq!(INSTALL_FINISHED_DEFAULT, "Installation Finished");
+        assert_eq!(UPDATE_FINISHED_KEY, "gamelib:steam.update.finished");
+        assert_eq!(UPDATE_FINISHED_DEFAULT, "Update finished");
+        assert_eq!(OPT_IN_DLC_FINISHED_KEY, "gamelib:steam.optInDlc.finished");
+        assert_eq!(OPT_IN_DLC_FINISHED_DEFAULT, "Optional content updated");
         assert_eq!(FINISHING_CONTEXT, "steam-bridge-finishing");
     }
 
@@ -673,7 +689,7 @@ mod tests {
     fn a_new_install_supersedes_a_stale_owed_finish_without_a_frame_and_owes_its_own() {
         let fake = Fake::new();
         let ctx = fake.ctx("darwin");
-        finish::owe(&ctx, "700109");
+        finish::owe(&ctx, "700109", finish::OwedKind::Install);
         let args = decode(install_call("700109")).unwrap();
         // The stale record is gone before the new run sends anything, and the run owes exactly its own.
         assert!(install_op_with(&bridge_ctx(), &ctx, &args).is_ok());
@@ -700,7 +716,7 @@ mod tests {
     fn a_new_install_that_fails_still_leaves_no_stale_record_behind() {
         let fake = Fake::new();
         let ctx = fake.ctx("darwin");
-        finish::owe(&ctx, "700110");
+        finish::owe(&ctx, "700110", finish::OwedKind::Install);
         *fake.depot_answer.lock().unwrap() =
             Ok(json!({ "result": { "status": "error", "error": "no" } }));
         let args = decode(install_call("700110")).unwrap();
@@ -728,7 +744,7 @@ mod tests {
             .recv_timeout(Duration::from_secs(10))
             .expect("the leader is inside the depot");
         let ctx = fake.ctx("darwin");
-        finish::owe(&ctx, "700111");
+        finish::owe(&ctx, "700111", finish::OwedKind::Install);
         let joiner = {
             let fake = fake.clone();
             std::thread::spawn(move || call(&fake, "darwin", install_call("700111")))

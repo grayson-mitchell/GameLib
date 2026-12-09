@@ -44,7 +44,7 @@ use gamelib_steaminstall::bridge_facts::{bottle_dir, bottle_steamapps_dir};
 use gamelib_steaminstall::plan::CancelToken;
 use serde_json::{json, Value};
 
-use super::finish::owe;
+use super::finish::{owe, OwedKind};
 use super::root::{resolve_bridge_game_install_root, resolve_bridge_mode};
 use super::{InstallArgs, InstallCtx, RemovalFacts, FINISHING_CONTEXT};
 use crate::drm_stamp::{detect_exe_steam_drm, detect_launch_drm_wrapper, DrmSignal, Wrapper};
@@ -416,7 +416,7 @@ fn placement(
     let drm_prefetch = resolve_mode(bridge, ctx, app, bottle, &exe);
 
     // The only path that owes the finish: every other path above has sent its own terminal `done`.
-    owe(ctx, app);
+    owe(ctx, app, OwedKind::Install);
     answer_with(result, drm_prefetch)
 }
 
