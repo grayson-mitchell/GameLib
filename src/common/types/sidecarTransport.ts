@@ -1936,6 +1936,11 @@ export const RUST_LEGENDARY_SYNC_SAVES = 'legendary_sync_saves' as const
 export const RUST_LEGENDARY_CHANGE_INSTALL_PATH =
   'legendary_change_install_path' as const
 /**
+ * Phase 91.2 (STO-01, 91.2-09, research gap 1): the Rust Epic `legendary_default_save_path` op, the save-sync dialog's default path for an Epic title. It takes `[{ appName }]` and answers the save path legendary computes as a string, or an empty text when legendary stored none: a stored path is discarded first (the one write the crate makes to `installed.json`), a title that is not native has its Wine prefix checked and runs with its Wine environment, and `legendary sync-saves <app> --skip-upload --skip-download --accept-path` runs under the abort id `<app>-savePath`. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): the run is a network call the TS made without a timeout; Rust bounds its silence (the D-51 idle bound). Its caller is `legendaryDefaultSavePath` (`legendaryrust/saveShims.ts`), which `save_sync.ts` calls.
+ */
+export const RUST_LEGENDARY_DEFAULT_SAVE_PATH =
+  'legendary_default_save_path' as const
+/**
  * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic library list. `legendary_games_list` takes `[]` and answers an array of
  * `LegendaryGameInfo`: `Array.from(library.values())`, the list `refresh` persists and `getListOfGames` answers. A read of the Rust
  * library state in memory (no runner, no network), so the channel is bounded. It has no TS shim function in 91.1: its caller is the
@@ -2507,6 +2512,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LEGENDARY_IMPORT,
   RUST_LEGENDARY_SYNC_SAVES,
   RUST_LEGENDARY_CHANGE_INSTALL_PATH,
+  RUST_LEGENDARY_DEFAULT_SAVE_PATH,
   RUST_LEGENDARY_GAMES_LIST,
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,

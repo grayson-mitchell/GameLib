@@ -48,6 +48,7 @@ use tokio::runtime::{Builder, Handle, Runtime};
 pub const OPS: &[&str] = &[
     "legendary_apply_mac_arch",
     "legendary_change_install_path",
+    "legendary_default_save_path",
     "legendary_extra_info",
     "legendary_force_uninstall",
     "legendary_game_info",
@@ -75,7 +76,6 @@ pub const OPS: &[&str] = &[
 /// Ops reachable only from the CLI and tests until their channel lands (91.1 moves the rest into [`OPS`]).
 /// Keep sorted, and disjoint from [`OPS`].
 pub const CLI_ONLY_OPS: &[&str] = &[
-    "legendary_default_save_path",
     "legendary_egl_sync",
     "legendary_eos_disable",
     "legendary_eos_enable",
@@ -474,7 +474,7 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
         // `legendary sync-saves <app> --skip-upload --skip-download --accept-path` under the abort id `<app>-savePath`.
         // A stored path is discarded first (the one write this crate makes to `installed.json`), and a title that is
         // not native has its Wine prefix checked and runs with its Wine environment. Arguments `[{ appName }, host]`.
-        // Answers the path, or an empty text when legendary stored none. Its renderer channel is 91.2-09.
+        // Answers the path, or an empty text when legendary stored none. Its renderer channel is `RUST_LEGENDARY_DEFAULT_SAVE_PATH` (91.2-09).
         "legendary_default_save_path" => {
             let (a, host) = decode::<(AppArgs, RunnerHost)>(op, args)?;
             if !is_run_safe_app_name(&a.app_name) {

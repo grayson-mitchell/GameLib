@@ -43,9 +43,9 @@ use gamelib_legendary::runner::SeamFuture;
 use gamelib_legendary::watch as legendary_watch;
 
 use crate::ipc_contract::{
-    LegendaryApplyMacArchArgs, LegendaryChangeInstallPathArgs, LegendaryExtraInfoArgs,
-    LegendaryForceUninstallArgs, LegendaryGameInfoArgs, LegendaryGamesListArgs,
-    LegendaryGetInstallInfoArgs, LegendaryImportArgs, LegendaryInstallArgs,
+    LegendaryApplyMacArchArgs, LegendaryChangeInstallPathArgs, LegendaryDefaultSavePathArgs,
+    LegendaryExtraInfoArgs, LegendaryForceUninstallArgs, LegendaryGameInfoArgs,
+    LegendaryGamesListArgs, LegendaryGetInstallInfoArgs, LegendaryImportArgs, LegendaryInstallArgs,
     LegendaryIsLoggedInArgs, LegendaryLaunchOptionsArgs, LegendaryLibraryInitArgs,
     LegendaryLibrarySnapshotArgs, LegendaryListUpdateableArgs, LegendaryLoginArgs,
     LegendaryLogoutArgs, LegendaryMoveInstallArgs, LegendaryProbeArgs, LegendaryRefreshArgs,
@@ -289,6 +289,7 @@ const LIBRARY_CHANGING_OPS: &[&str] = &[
     "legendary_refresh",
     "legendary_refresh_installed",
     "legendary_apply_mac_arch",
+    "legendary_default_save_path",
 ];
 
 /// The longest a reply waits for the mirror writer to go idle. The writer sends to the sidecar's stdin; a stalled pipe must not
@@ -598,6 +599,7 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
         "legendary_move_install" => LegendaryMoveInstallArgs::from_args(args).map(|_| ()),
         "legendary_import" => LegendaryImportArgs::from_args(args).map(|_| ()),
         "legendary_sync_saves" => LegendarySyncSavesArgs::from_args(args).map(|_| ()),
+        "legendary_default_save_path" => LegendaryDefaultSavePathArgs::from_args(args).map(|_| ()),
         "legendary_change_install_path" => {
             LegendaryChangeInstallPathArgs::from_args(args).map(|_| ())
         }
@@ -1374,6 +1376,10 @@ pub(crate) mod tests {
                 "legendary_change_install_path",
                 vec![json!({ "appName": "abc", "newPath": "/srv/games/abc" })],
             ),
+            (
+                "legendary_default_save_path",
+                vec![json!({ "appName": "abc" })],
+            ),
         ]
     }
 
@@ -1404,6 +1410,148 @@ pub(crate) mod tests {
                     bad_args,
                     "{op}"
                 );
+            }
+        }
+    }
+
+    /// Legendary's side of a `sync-saves --accept-path` run: the scripted run, then the `installed.json` legendary leaves, holding
+    /// `save_path` for the title.
+    struct SavePathWritingRunner {
+        inner: Arc<ScriptedRunner>,
+        installed: PathBuf,
+        save_path: String,
+        hosts: Mutex<Vec<RunnerHost>>,
+    }
+
+    impl LegendaryRunner for SavePathWritingRunner {
+        fn run<'a>(
+            &'a self,
+            args: RunnerCallArgs,
+            host: &'a RunnerHost,
+            sink: Arc<dyn OutputSink>,
+        ) -> SeamFuture<'a, ExecResult> {
+            self.hosts.lock().unwrap().push(host.clone());
+            Box::pin(async move {
+                let result = self.inner.run(args, host, sink).await;
+                let mut data: Value =
+                    serde_json::from_str(&std::fs::read_to_string(&self.installed).unwrap())
+                        .unwrap();
+                data[APP]["save_path"] = json!(self.save_path);
+                std::fs::write(&self.installed, serde_json::to_string(&data).unwrap()).unwrap();
+                result
+            })
+        }
+    }
+
+    /// A Mac context over a fake home seeded with the Mac-native title (no stored save path), whose `sync-saves` runs `runs` times,
+    /// each leaving `save_path` in `installed.json`.
+    fn default_save_path_ctx(
+        home: &FakeHome,
+        runs: usize,
+        save_path: &str,
+    ) -> (Arc<LegendaryCtx>, Arc<SavePathWritingRunner>) {
+        let root = home.root().to_path_buf();
+        std::fs::write(
+            root.join("config.json"),
+            json!({ "version": "v0", "defaultSettings": { "altLegendaryBin": "/opt/legendary/legendary" } })
+                .to_string(),
+        )
+        .unwrap();
+        let steps = (0..runs)
+            .map(|_| run_step("sync-saves", 0, ""))
+            .collect::<Vec<_>>();
+        let probe = build_ctx(launch_over(&root), Platform::Mac, None);
+        let runner = Arc::new(SavePathWritingRunner {
+            inner: ScriptedRunner::new(steps, Vec::new()),
+            installed: probe.paths.installed_json.clone(),
+            save_path: save_path.to_string(),
+            hosts: Mutex::new(Vec::new()),
+        });
+        let ctx = probe
+            .with_runner(runner.clone())
+            .with_epic_status(ScriptedEpicStatus::new(false));
+        copy_tree(
+            &golden_dir("flows").join("seed").join("game-installed-mac"),
+            &ctx.paths.config_dir,
+        );
+        library::init(&ctx);
+        (Arc::new(ctx), runner)
+    }
+
+    /// 91.2-09 (research gap 1): the `legendary_default_save_path` arm appends the runner host, reaches the crate op and answers the
+    /// path the stub run wrote into `installed.json`.
+    #[test]
+    fn legendary_dispatch_default_save_path_appends_the_host_and_answers_the_path_the_run_wrote() {
+        let home = FakeHome::new("legendary-shell-default-save-path-");
+        let (ctx, runner) = default_save_path_ctx(&home, 1, "/Volumes/Oracle/Saves/Demo");
+        let answer = rpc_legendary_op_over(
+            Some(&ctx),
+            "legendary_default_save_path",
+            &[json!({ "appName": APP })],
+            host,
+        )
+        .unwrap();
+        assert_eq!(answer, json!("/Volumes/Oracle/Saves/Demo"));
+        {
+            let hosts = runner.hosts.lock().unwrap();
+            assert_eq!(hosts.len(), 1, "one sync-saves run");
+            assert_eq!(hosts[0].path, "/host/bin", "the shell's PATH was appended");
+        }
+        let calls = runner.inner.calls();
+        assert!(
+            calls
+                .iter()
+                .any(|call| call["abortId"] == json!(format!("{APP}-savePath"))),
+            "the run is observed under <app>-savePath: {calls:?}"
+        );
+        // A bad call is the fixed text, before any run.
+        let err = rpc_legendary_op_over(
+            Some(&ctx),
+            "legendary_default_save_path",
+            &[json!({ "appName": APP, "extra": 1 })],
+            host,
+        )
+        .unwrap_err();
+        assert_eq!(err, "legendary_default_save_path:bad-args");
+        assert_eq!(runner.hosts.lock().unwrap().len(), 1);
+    }
+
+    /// PROBE EDGE (concurrency): two default-save-path requests for one title at once share the abort id `<app>-savePath`. Each
+    /// answers a path or the op's own error text, and both return.
+    #[test]
+    fn legendary_dispatch_two_default_save_path_requests_for_one_title_each_answer_a_path_or_the_ops_error(
+    ) {
+        let home = FakeHome::new("legendary-shell-default-save-path-twice-");
+        let (ctx, _runner) = default_save_path_ctx(&home, 2, "/Volumes/Oracle/Saves/Demo");
+        let barrier = Arc::new(std::sync::Barrier::new(2));
+        let answers: Vec<Result<Value, String>> = std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..2)
+                .map(|_| {
+                    let ctx = Arc::clone(&ctx);
+                    let barrier = Arc::clone(&barrier);
+                    scope.spawn(move || {
+                        barrier.wait();
+                        rpc_legendary_op_over(
+                            Some(&ctx),
+                            "legendary_default_save_path",
+                            &[json!({ "appName": APP })],
+                            host,
+                        )
+                    })
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        assert_eq!(answers.len(), 2, "both requests returned");
+        for answer in &answers {
+            match answer {
+                Ok(path) => assert_eq!(path, &json!("/Volumes/Oracle/Saves/Demo")),
+                Err(text) => assert!(
+                    !text.is_empty()
+                        && !text.ends_with(":bad-args")
+                        && !text.ends_with(":not-ready"),
+                    "{text}"
+                ),
             }
         }
     }

@@ -286,6 +286,7 @@ pub(crate) enum RustInvokeChannel {
     LegendaryImport,
     LegendarySyncSaves,
     LegendaryChangeInstallPath,
+    LegendaryDefaultSavePath,
     LegendaryGamesList,
     LegendaryInstall,
     LegendaryIsLoggedIn,
@@ -568,6 +569,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::LegendaryImport,
         RustInvokeChannel::LegendarySyncSaves,
         RustInvokeChannel::LegendaryChangeInstallPath,
+        RustInvokeChannel::LegendaryDefaultSavePath,
         RustInvokeChannel::LegendaryGamesList,
         RustInvokeChannel::LegendaryInstall,
         RustInvokeChannel::LegendaryIsLoggedIn,
@@ -850,6 +852,7 @@ impl RustInvokeChannel {
             "legendary_import" => Some(RustInvokeChannel::LegendaryImport),
             "legendary_sync_saves" => Some(RustInvokeChannel::LegendarySyncSaves),
             "legendary_change_install_path" => Some(RustInvokeChannel::LegendaryChangeInstallPath),
+            "legendary_default_save_path" => Some(RustInvokeChannel::LegendaryDefaultSavePath),
             "legendary_games_list" => Some(RustInvokeChannel::LegendaryGamesList),
             "legendary_install" => Some(RustInvokeChannel::LegendaryInstall),
             "legendary_is_logged_in" => Some(RustInvokeChannel::LegendaryIsLoggedIn),
@@ -1134,6 +1137,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::LegendaryImport => "legendary_import",
             RustInvokeChannel::LegendarySyncSaves => "legendary_sync_saves",
             RustInvokeChannel::LegendaryChangeInstallPath => "legendary_change_install_path",
+            RustInvokeChannel::LegendaryDefaultSavePath => "legendary_default_save_path",
             RustInvokeChannel::LegendaryGamesList => "legendary_games_list",
             RustInvokeChannel::LegendaryInstall => "legendary_install",
             RustInvokeChannel::LegendaryIsLoggedIn => "legendary_is_logged_in",
@@ -6707,6 +6711,19 @@ impl LegendaryChangeInstallPathArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "legendary_change_install_path:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "legendary_change_install_path:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct LegendaryDefaultSavePathArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+}
+
+impl LegendaryDefaultSavePathArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "legendary_default_save_path:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "legendary_default_save_path:bad-args".to_string())
     }
 }
 

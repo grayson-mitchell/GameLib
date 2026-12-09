@@ -226,6 +226,7 @@ import {
   RUST_LEGENDARY_IMPORT,
   RUST_LEGENDARY_SYNC_SAVES,
   RUST_LEGENDARY_CHANGE_INSTALL_PATH,
+  RUST_LEGENDARY_DEFAULT_SAVE_PATH,
   RUST_LEGENDARY_GAMES_LIST,
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,
@@ -2077,6 +2078,10 @@ export const rustInvokeArgs = {
   ]),
   [RUST_LEGENDARY_CHANGE_INSTALL_PATH]: z.tuple([
     z.object({ appName: z.string(), newPath: z.string() }).strict()
+  ]),
+  // Phase 91.2 (STO-01, 91.2-09): the crate re-validates the app name and answers the fixed `<op>:bad-args`; the shell appends the runner host.
+  [RUST_LEGENDARY_DEFAULT_SAVE_PATH]: z.tuple([
+    z.object({ appName: z.string() }).strict()
   ])
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 

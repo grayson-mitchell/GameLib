@@ -91,6 +91,7 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
         [
             "legendary_apply_mac_arch",
             "legendary_change_install_path",
+            "legendary_default_save_path",
             "legendary_extra_info",
             "legendary_force_uninstall",
             "legendary_game_info",
@@ -118,7 +119,6 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
     assert_eq!(
         CLI_ONLY_OPS,
         [
-            "legendary_default_save_path",
             "legendary_egl_sync",
             "legendary_eos_disable",
             "legendary_eos_enable",
