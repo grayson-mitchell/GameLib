@@ -946,6 +946,7 @@ fn deltas_names_the_one_difference() {
         keys,
         [
             "legendary-extra-info-graphql-query-interpolates-the-namespace-as-text",
+            "legendary-extra-info-requests-time-out",
             "legendary-log-fixed-text",
             "legendary-sdl-content-type-is-compared-exactly-and-an-empty-language-leaves-a-blank-url-segment"
         ]

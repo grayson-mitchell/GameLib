@@ -1235,7 +1235,8 @@ fn deltas_names_the_log_and_the_thrown_leaf_differences() {
             "legendary-log-fixed-text",
             "legendary-install-info-thrown-leaf",
             "load-file-throws-on-metadata-missing-keys",
-            "info-runs-four-times-for-a-manifest-less-answer"
+            "info-runs-four-times-for-a-manifest-less-answer",
+            "legendary-long-reads-end-after-an-idle-bound"
         ]
     );
     assert!(deltas
