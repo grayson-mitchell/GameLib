@@ -17,6 +17,8 @@ pub mod ports;
 pub(crate) mod test_fakes;
 /// The bridge uninstall op (95.3-07).
 pub mod uninstall;
+/// The bridge update op (95.3-08).
+pub mod update;
 
 use std::sync::{Arc, RwLock};
 
