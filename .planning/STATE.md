@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.2"
 current_phase_name: Bridge install runs in Rust
 status: executing
-stopped_at: Completed 95.2-03-PLAN.md
-last_updated: "2026-12-09T03:05:28.645Z"
+stopped_at: Completed 95.2-04-PLAN.md
+last_updated: "2026-12-09T03:18:18.935Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.2 execution started
-state_head: c7eacfe3f681afff3af48485e96dce3b5a65ed33
+state_head: 98f19344b2c124a94f149a2865fb55020ba6aad4
 progress:
   total_phases: 33
   completed_phases: 24
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 95.2 (Bridge install runs in Rust) — EXECUTING
-Plan: 4 of 16
+Plan: 5 of 16
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 95.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
@@ -780,6 +780,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.2 P01 | 7 min | 2 tasks | 10 files |
 | Phase 95.2 P02 | 12 min | 2 tasks | 2 files |
 | Phase 95.2 P03 | 25 min | 2 tasks | 6 files |
+| Phase 95.2 P04 | 20 min | 2 tasks | 24 files |
 
 ## Accumulated Context
 
@@ -1873,6 +1874,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.2]: [95.2-01] The install_flow toast body is recorded as the rendered English text (real i18next over the en catalog), and the notifies step member is optional so no earlier golden changed
 - [Phase 95.2]: 95.2-02: no deltas.json entry for the five install-path writers: no recorded step fabricates an entry for them; no-entry Ok(false) held by unit tests
 - [Phase 95.2]: 95.2-03: a relative exe answers None in resolve_bridge_game_install_root; recorded as the one documented delta (TS resolved it against the sidecar's working directory), fixed not copied
+- [Phase 95.2]: 95.2-04: the rig roots heroicInstallPath and the wine prefix paths at the profile HOME so a recorded removal's protected roots pass the redaction scan; the Pitfall 10 prefetch quirk is recorded as the TS does it (95.2-08 records the Rust fix as a delta)
 
 ### Pending Todos
 
@@ -2325,8 +2327,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T03:05:11.642Z
-Stopped at: Completed 95.2-03-PLAN.md
+Last session: 2026-12-09T03:18:05.699Z
+Stopped at: Completed 95.2-04-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
