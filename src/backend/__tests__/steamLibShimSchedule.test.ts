@@ -41,7 +41,7 @@
  *
  * Re-scheduled 2026-12-03 (90.1-03, D-07): the 90.1 census (`findImporters` over every file 90.1 deletes, 90.1-03-SUMMARY)
  * moved the two rows whose callers outlive 90.1: `steamlibUninstallObserve` to 96 (`pollUninstallOnce`'s surviving callers)
- * and `steamlibUpdateInvalidate` to 95 (`updateBridge.ts`, which 95.3-17 deleted; the shim waits for 95.3-18). The other 90.1 rows keep 90.1: every caller is deleted or
+ * and the update-state invalidate shim to 95 (deleted in 95.3-18 after its last caller went in 95.3-17). The other 90.1 rows keep 90.1: every caller is deleted or
  * ported in 90.1.
  *
  * Discovery, in both directions against the rows (by file and name): every exported value binding under
@@ -271,22 +271,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // set-estimate keep 90.1 (detection and the estimate move into Rust, which calls the owner in-process); invalidate is 95.
   // 90.1-26 (2026-12-04): needs-PICS, observe and set-estimate are deleted with `updateDetection.ts`, their one caller,
   // as 90.1-03 scheduled.
-  {
-    name: 'steamlibUpdateInvalidate',
-    file: UPDATE_SHIMS,
-    shape: 'apply-shim',
-    helper: 'callAndApplyUpdate',
-    channel: 'RUST_STEAMLIB_UPDATE_INVALIDATE',
-    // 90.1-23: `updateBridge.ts` called the shim directly (its `invalidateSteamUpdateState` was this call and a logged swallow,
-    // which the bridge kept inline). 90.1-26: `updateDetection.ts`, its other caller, is deleted.
-    // 2026-12-10 (95.3-17): `updateBridge.ts`, its last caller, is deleted (Rust invalidates the update state itself). The
-    // shim stays, with no caller, until 95.3-18 deletes it; its expected-list and map entries below stay until then.
-    usedBy: [],
-    // 90.1-03 (D-07, S6): 90.1 -> 95. `updateBridge.ts` (bridge update, 95) calls `invalidateSteamUpdateState`, which
-    // 90.1-23 rewires onto this shim when `updateDetection.ts` is deleted, so the bridge update is its last TS caller.
-    // 95-04 (D-05): 95 -> 95.3. The one importer was updateBridge.ts, deleted in 95.3-17; 95.3-18 deletes the shim.
-    deletedBy: 95.3
-  },
+  // 2026-12-10 (95.3-18): the `steamlibUpdateInvalidate` row is deleted with its shim and the reply-applying helper it
+  // alone used. `updateBridge.ts`, its last caller, went in 95.3-17 (Rust invalidates the update state itself); the channel
+  // retires in 95.3-20.
   // 90.1-23 (S6): the mirror read relocated verbatim from `updateDetection.ts` (deleted in 90.1-26).
   // Its callers were `updateBridge.ts` (bridge update; deleted in 95.3-17) and `autoUpdateAttempts.ts` (S4, read by
   // `library/index.ts`, 98), so it is deleted with the last one (D-07): 98, not the 95 the plan named for the bridge caller.
@@ -843,9 +830,9 @@ describe('steamLibShimSchedule', () => {
       'steamlibInstallClear',
       'steamlibMacArch',
       'steamlibReconcile',
-      'steamlibUninstallObserve',
-      'steamlibUpdateInvalidate'
+      'steamlibUninstallObserve'
     ])
+    // 2026-12-10 (95.3-18): steamlibUpdateInvalidate is deleted (95.3-17 removed its last caller; the channel retires in 95.3-20).
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
       steamlibBridgeFailed: 96,
       // 90.2-14 (D-07): the router's forceUninstall (ruling 4, 98); the i386 listener's consumer (96); moveNative.ts's
@@ -853,8 +840,7 @@ describe('steamLibShimSchedule', () => {
       steamlibInstallClear: 98,
       steamlibMacArch: 96,
       steamlibReconcile: 101,
-      steamlibUninstallObserve: 96,
-      steamlibUpdateInvalidate: 95.3
+      steamlibUninstallObserve: 96
     })
   })
 
@@ -877,8 +863,8 @@ describe('steamLibShimSchedule', () => {
 
   it('every update and Mac arch shim has a schedule row with its re-scheduled deletedBy (89-19, re-scheduled 90-03 and 90.1-03, D-07)', () => {
     // 90.1-26 (2026-12-04): observe, set-estimate and needs-PICS are deleted with updateDetection.ts.
+    // 2026-12-10 (95.3-18): invalidate is deleted with its shim (95.3-17 removed its last caller).
     const expected: Record<string, number> = {
-      steamlibUpdateInvalidate: 95.3,
       // 90.2-14 (H7): with the i386 recovery listener, 96.
       steamlibMacArch: 96
     }

@@ -1,28 +1,15 @@
 /**
- * The update shims (Phase 89-19, D-03 group 3, D-24, D-31): what Rust decides is pinned by the owner's goldens
- * (`golden/updates`), not here. These tests prove the surviving shim sends the right channel and args, that the mirror
- * holds the reply when an awaited shim resolves, that an older reply cannot undo a newer one, and that a malformed reply
- * is logged and not applied.
+ * The update-state module (Phase 89-19, D-31): what Rust decides is pinned by the owner's goldens (`golden/updates`), not
+ * here. What is left is one mirror read, `getLastKnownSteamUpdateState`, which the badge's pull and the auto-update
+ * marker use.
  *
- * 90.1-26 (2026-12-04): `steamlibUpdateNeedsPics`, `steamlibUpdateObserve` and `steamlibUpdateSetEstimate` are deleted
- * with their one caller, `updateDetection.ts` (the detection pass and the estimate are `gamelib-steaminstall`'s, which
- * calls the owner in-process). The reply handling they shared (`callAndApplyUpdate`) is pinned here through
- * `steamlibUpdateInvalidate`, its last caller.
+ * 90.1-26 (2026-12-04): the needs-PICS, observe and set-estimate shims went with `updateDetection.ts`. 95.3-18: the
+ * invalidate shim and its reply-applying helper went after 95.3-17 removed their last caller, and their four cases with
+ * them (the owner's reply handling is Rust's now). This one case is new: it pins the read that stays.
  */
-import { RUST_STEAMLIB_UPDATE_INVALIDATE } from 'common/types/sidecarTransport'
-import { createSteamLibShimFake } from 'backend/testUtils/steamLibShimFake'
-import * as logger from 'backend/logger'
 import { createSteamLibraryState } from '../../state'
 import type { SteamUpdateState } from '../updateTypes'
-import { steamlibUpdateInvalidate } from '../updateShims'
-
-let logWarningSpy: jest.SpyInstance
-
-beforeEach(() => {
-  logWarningSpy = jest
-    .spyOn(logger, 'logWarning')
-    .mockImplementation(() => undefined)
-})
+import { getLastKnownSteamUpdateState } from '../updateShims'
 
 const stale = (appId = '730', target = '200'): SteamUpdateState => ({
   appId,
@@ -34,74 +21,16 @@ const stale = (appId = '730', target = '200'): SteamUpdateState => ({
   checkedAt: 1000
 })
 
-const setup = () => {
-  const fake = createSteamLibShimFake()
-  const steamSession = { libraryState: createSteamLibraryState() }
-  return {
-    fake,
-    mirror: steamSession.libraryState.library,
-    deps: { requestRustInvoke: fake.requestRustInvoke, steamSession }
-  }
-}
+describe('getLastKnownSteamUpdateState', () => {
+  test('reads the state the mirror holds for the app, and undefined for an app it holds none for', () => {
+    const steamSession = { libraryState: createSteamLibraryState() }
+    steamSession.libraryState.library.applyUpdateReply(5, '730', stale())
 
-describe('steamlibUpdateInvalidate', () => {
-  test('sends the app and the mirror drops the state when it resolves', async () => {
-    const { fake, mirror, deps } = setup()
-    mirror.applyUpdateReply(5, '730', stale())
-    fake.reply(RUST_STEAMLIB_UPDATE_INVALIDATE, () => ({
-      rev: 6,
-      appId: '730',
-      state: null
-    }))
-
-    await steamlibUpdateInvalidate(deps, '730')
-
-    expect(fake.calls).toEqual([
-      { channel: RUST_STEAMLIB_UPDATE_INVALIDATE, args: [{ appId: '730' }] }
-    ])
-    expect(mirror.updateState('730')).toBeUndefined()
-  })
-
-  test('an older reply cannot undo a newer one, and a newer one replaces it', async () => {
-    const { fake, mirror, deps } = setup()
-    mirror.applyUpdateReply(9, '730', stale('730', '300'))
-    fake.reply(RUST_STEAMLIB_UPDATE_INVALIDATE, () => ({
-      rev: 4,
-      appId: '730',
-      state: null
-    }))
-    await steamlibUpdateInvalidate(deps, '730')
-    expect(mirror.updateState('730')?.targetBuild).toBe('300')
-    fake.reply(RUST_STEAMLIB_UPDATE_INVALIDATE, () => ({
-      rev: 12,
-      appId: '730',
-      state: null
-    }))
-    await steamlibUpdateInvalidate(deps, '730')
-    expect(mirror.updateState('730')).toBeUndefined()
-  })
-
-  test('a reply that is not { rev, appId, state } is logged by channel and not applied', async () => {
-    const { fake, mirror, deps } = setup()
-    mirror.applyUpdateReply(5, '730', stale())
-    fake.reply(RUST_STEAMLIB_UPDATE_INVALIDATE, () => ({ rev: 6, entry: null }))
-    expect(await steamlibUpdateInvalidate(deps, '730')).toBeNull()
-    expect(mirror.updateState('730')).toEqual(stale())
-    expect(logWarningSpy).toHaveBeenCalledWith(
-      expect.stringContaining(RUST_STEAMLIB_UPDATE_INVALIDATE),
-      expect.anything()
+    expect(getLastKnownSteamUpdateState({ steamSession }, '730')).toEqual(
+      stale()
     )
-  })
-
-  test('a rejection from the owner propagates and applies nothing', async () => {
-    const { fake, mirror, deps } = setup()
-    mirror.applyUpdateReply(5, '730', stale())
-    fake.reply(RUST_STEAMLIB_UPDATE_INVALIDATE, () =>
-      Promise.reject(new Error('owner down'))
-    )
-    await expect(steamlibUpdateInvalidate(deps, '730')).rejects.toThrow(
-      'owner down'
-    )
-    expect(mirror.updateState('730')).toEqual(stale())
+    expect(
+      getLastKnownSteamUpdateState({ steamSession }, '440')
+    ).toBeUndefined()
   })
 })

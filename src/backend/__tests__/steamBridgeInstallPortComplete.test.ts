@@ -274,7 +274,10 @@ const FORBIDDEN: readonly Forbidden[] = [
   // running probe is the private `bridgeGameRunning`. No other local thing carries these names.
   { name: 'updateBridgeGame', re: /\bupdateBridgeGame\b/ },
   { name: 'updateBridgeAnswer', re: /\bupdateBridgeAnswer\b/ },
-  { name: 'isBridgeGameRunning', re: /\bisBridgeGameRunning\b/ }
+  { name: 'isBridgeGameRunning', re: /\bisBridgeGameRunning\b/ },
+  // 95.3-18: the update-state invalidate shim, deleted after 95.3-17 removed its last caller (Rust invalidates the state
+  // itself). A rebuilt shim would have no channel to call once 95.3-20 retires it. No other local thing carries the name.
+  { name: 'steamlibUpdateInvalidate', re: /\bsteamlibUpdateInvalidate\b/ }
 ]
 
 const KEPT = [
