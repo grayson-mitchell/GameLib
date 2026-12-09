@@ -15,7 +15,12 @@
  *
  * `GAMELIB_WRITE_STEAMBRIDGE_GOLDEN=1` records from the TS (write mode exists here, never from Rust); the default
  * run recomputes and compares byte for byte. Every case runs on a fresh fake HOME, with synthetic ids. 95.3-03
- * records the rest of the family through the same rig.
+ * records the rest of the family through the same rig: the early exits, the three abort races (each with its
+ * `steaminstall_cancel` entry in call order), the committed-delta rule and the follow-up and DRM branches.
+ *
+ * An abort is scripted as a reply function that calls the real abort registry (`aborts.call(appId)`) before it
+ * answers, so the TS's own listener sends `steaminstall_cancel` right after that entry. The disk-read abort wraps
+ * the rig's `df` runner the same way, so the cancel lands after the `disk_free` entry (WR-02).
  */
 import { join } from 'path'
 import { updateBridgeGame } from 'backend/storeManagers/steam/updateBridge'
@@ -57,7 +62,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is
  * the floor: 95.3-01 recorded two cases, 95.3-03 records the rest of the update.
  */
-const UPDATE_FLOW_FLOOR = 2
+const UPDATE_FLOW_FLOOR = 23
 
 /** A synthetic app id and title, never a real game. */
 const APP_ID = '1000000'
@@ -106,6 +111,21 @@ const STALE_STATE: SteamUpdateState = {
   checkedAt: PINNED_NOW_MS - 60_000
 }
 
+/** The estimate Rust computed for the target build, still inside the owner's PICS TTL. */
+const FRESH_ESTIMATE = {
+  targetBuild: '200',
+  downloadBytes: 50_000_000,
+  peakBytes: 120_000_000,
+  oldManifestAvailable: true,
+  computedAt: PINNED_NOW_MS - 1_000
+}
+
+/** The same state once the owner cached an estimate for the build detection sees. */
+const ESTIMATED_STATE: SteamUpdateState = {
+  ...STALE_STATE,
+  estimate: FRESH_ESTIMATE
+}
+
 /** What `engine_decide_launch` answers for a healthy CrossOver: the redist step then runs on its bottle. */
 const CX_BIN =
   '/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin'
@@ -143,6 +163,8 @@ interface Ctx {
   seeded: MaintenanceSeeded
   /** The launch exe the resolver answers: the game's own `Game.exe`. */
   exe: string
+  /** Aborts the app's registry controller, as the download queue's Stop does. */
+  cancel(): void
   /** Runs `updateBridgeGame` once and records the step. */
   update(): Promise<void>
 }
@@ -154,6 +176,10 @@ interface FlowCase {
   running: boolean
   /** The opt-in DLC set the update is asked for, or null for a plain update. */
   optInDlc: string[] | null
+  /** True for an unattended (background) update. Default false. */
+  unattended?: boolean
+  /** The owner's cached update state the case starts from. Default `STALE_STATE`. */
+  updateState?: SteamUpdateState
   /** Scripts the case-specific Rust channels. */
   script(c: Ctx): void
 }
@@ -223,6 +249,41 @@ function scriptHealthyUpdate(c: Ctx): void {
     appId: APP_ID,
     state: null
   })
+  // An abort sends `steaminstall_cancel` without awaiting it; Rust answers whether it found an op to stop.
+  p.scriptRust('steaminstall_cancel', true)
+  // The known-fix report a CEG signal triggers (the setting is off, so Rust answers `disabled`).
+  p.scriptRust('knownfix_report_detected', 'disabled')
+}
+
+/** A committed or uncommitted chunk delta of one changed file, as `steaminstall_download_depots` reports it. */
+function chunkDelta(
+  changedFiles: string[],
+  committed: boolean,
+  mode: 'chunk' | 'commit_resume' | 'file_fallback' = 'chunk'
+) {
+  return {
+    mode,
+    changedFiles,
+    removedFiles: [],
+    reusedBytes: 900_000_000,
+    cdnBytes: 50_000_000,
+    peakBytes: 120_000_000,
+    committed
+  }
+}
+
+/** The placement of a clean shim over a game folder: the reply a healthy `steambridge_place_shim` gives. */
+function placed(c: Ctx, extra: Record<string, unknown> = {}) {
+  return {
+    status: 'placed',
+    shimPath: join(c.seeded.gameDir, 'steam_api64.dll'),
+    shimPaths: [join(c.seeded.gameDir, 'steam_api64.dll')],
+    verdict: CLEAN_VERDICT,
+    exeArch: 'x64',
+    drmWrapper: 'none',
+    drm: null,
+    ...extra
+  }
 }
 
 const CASES: FlowCase[] = [
@@ -242,6 +303,281 @@ const CASES: FlowCase[] = [
     running: true,
     optInDlc: null,
     script: () => undefined
+  },
+  {
+    // The owner could not resolve the install: its error is the answer, no frame, no estimate, no job.
+    id: 'update_flow--context-error-returns-its-error',
+    tag: 'none',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust('steaminstall_bridge_update_context', {
+        error: 'No bridge install found'
+      })
+    }
+  },
+  {
+    // A context reply that is not a context starts nothing: the generic unreadable error.
+    id: 'update_flow--malformed-context-reply-starts-nothing',
+    tag: 'none',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust('steaminstall_bridge_update_context', { steamappsDir: 7 })
+    }
+  },
+  {
+    // A context call that rejects starts nothing either.
+    id: 'update_flow--rejected-context-call-starts-nothing',
+    tag: 'none',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust('steaminstall_bridge_update_context', () => {
+        throw new Error('steaminstall:not-ready')
+      })
+    }
+  },
+  {
+    // The owner could not see the branch: refused after the context and before the planning frame, no job.
+    id: 'update_flow--branch-unresolved-refuses-without-a-job',
+    tag: 'none',
+    running: false,
+    optInDlc: null,
+    updateState: { ...STALE_STATE, reason: 'branch-unresolved' },
+    script: scriptHealthyUpdate
+  },
+  {
+    // The estimate needs more than the disk holds: refused with both sizes, no job and no closing frame.
+    id: 'update_flow--short-disk-refuses-with-both-sizes',
+    tag: 'none',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust('steaminstall_estimate_update', {
+        ...FRESH_ESTIMATE,
+        peakBytes: 13 * GIB
+      })
+      c.rig.setFreeBytes(4 * GIB)
+    }
+  },
+  {
+    // The estimate answers an error: returned as is, no job, no `done` frame.
+    id: 'update_flow--estimate-error-is-returned-without-a-job',
+    tag: 'none',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust('steaminstall_estimate_update', {
+        error: 'Steam sign-in unavailable (no-session)'
+      })
+    }
+  },
+  {
+    // A fresh cached estimate for the target build is used: no `steaminstall_estimate_update` entry at all.
+    id: 'update_flow--fresh-cached-estimate-skips-the-estimate',
+    tag: 'verified-reinstall',
+    running: false,
+    optInDlc: null,
+    updateState: ESTIMATED_STATE,
+    script: scriptHealthyUpdate
+  },
+  {
+    // Stop pressed while the estimate runs: the cancel follows the estimate entry, the answer is abort, no job.
+    id: 'update_flow--abort-during-the-estimate-reports-abort',
+    tag: 'stop-mid-install',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust('steaminstall_estimate_update', () => {
+        c.cancel()
+        return { error: 'cancelled' }
+      })
+    }
+  },
+  {
+    // WR-02: Stop pressed during the disk read. Its cancel finds no Rust op, so the TS must see the abort itself
+    // and start no job. The cancel entry follows the `disk_free` entry.
+    id: 'update_flow--abort-during-the-disk-read-starts-no-job',
+    tag: 'stop-mid-install',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      const runner = c.rig.deps.runner as unknown as {
+        run: (...args: unknown[]) => Promise<unknown>
+      }
+      const dfRun = runner.run.bind(runner)
+      runner.run = async (...args: unknown[]) => {
+        const result = await dfRun(...args)
+        c.cancel()
+        return result
+      }
+    }
+  },
+  {
+    // Rust answers a plain cancelled outcome (no delta): abort, no follow-ups.
+    id: 'update_flow--cancelled-outcome-maps-to-abort',
+    tag: 'stop-mid-install',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust('steaminstall_download_depots', { status: 'cancelled' })
+    }
+  },
+  {
+    // An abort that raced a job which finished uncommitted is still cancelled (D-UAT-09): the cancel follows the job.
+    id: 'update_flow--abort-raced-an-uncommitted-job-reports-abort',
+    tag: 'stop-mid-install',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust('steaminstall_download_depots', () => {
+        c.cancel()
+        return { status: 'done', delta: chunkDelta(['Game.exe'], false) }
+      })
+    }
+  },
+  {
+    // Pitfall 4: commit is the point of no return, so a committed delta finishes its follow-ups whatever the abort says.
+    id: 'update_flow--committed-delta-finishes-despite-the-abort',
+    tag: 'verified-reinstall',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust('steaminstall_download_depots', () => {
+        c.cancel()
+        return {
+          status: 'done',
+          delta: chunkDelta(['Game.exe', 'steam_api64.dll'], true)
+        }
+      })
+    }
+  },
+  {
+    // A cancelled outcome that carries a committed delta is done.
+    id: 'update_flow--cancelled-outcome-with-a-committed-delta-is-done',
+    tag: 'verified-reinstall',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust('steaminstall_download_depots', {
+        status: 'cancelled',
+        delta: chunkDelta(['Game.exe', 'steam_api64.dll'], true)
+      })
+    }
+  },
+  {
+    // A cancelled outcome with an uncommitted delta stays abort.
+    id: 'update_flow--cancelled-outcome-with-an-uncommitted-delta-stays-abort',
+    tag: 'stop-mid-install',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust('steaminstall_download_depots', {
+        status: 'cancelled',
+        delta: chunkDelta(['Game.exe'], false)
+      })
+    }
+  },
+  {
+    // The job's error maps through with its `errorAction`; no follow-ups and no retry.
+    id: 'update_flow--job-error-maps-through-with-no-follow-ups',
+    tag: 'none',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust('steaminstall_download_depots', {
+        status: 'error',
+        error: 'boom',
+        errorAction: 'retry'
+      })
+    }
+  },
+  {
+    // A job reply that is not an outcome is an error, never done.
+    id: 'update_flow--malformed-job-reply-is-an-error',
+    tag: 'none',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust('steaminstall_download_depots', {
+        status: 'done',
+        delta: { mode: 'chunk' }
+      })
+    }
+  },
+  {
+    // A job call that rejects is the retryable generic error.
+    id: 'update_flow--rejected-job-call-is-a-retryable-error',
+    tag: 'none',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust('steaminstall_download_depots', () => {
+        throw new Error('steaminstall:not-ready')
+      })
+    }
+  },
+  {
+    // The owner failing to forget the state is swallowed: the update is still done, with the toast.
+    id: 'update_flow--failed-invalidate-is-swallowed',
+    tag: 'verified-reinstall',
+    running: false,
+    optInDlc: null,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust('steamlib_update_invalidate', () => {
+        throw new Error('steamlib:not-ready')
+      })
+    }
+  },
+  {
+    // An unattended update runs the same estimate and job: no flag crosses to Rust.
+    id: 'update_flow--unattended-runs-the-same-estimate-and-job',
+    tag: 'verified-reinstall',
+    running: false,
+    optInDlc: null,
+    unattended: true,
+    script: scriptHealthyUpdate
+  },
+  {
+    // An unattended update whose lease is refused ends as an error result, not started, with no dialog.
+    id: 'update_flow--unattended-estimate-refusal-is-not-started',
+    tag: 'none',
+    running: false,
+    optInDlc: null,
+    unattended: true,
+    script: (c) => {
+      scriptHealthyUpdate(c)
+      c.p.scriptRust('steaminstall_estimate_update', {
+        error: 'Steam sign-in unavailable (no-session)'
+      })
+    }
+  },
+  {
+    // Quick 261122-rgi: an opt-in set skips even a fresh cached estimate, reaches the estimate and the job as
+    // `chosenOptInDlc`, and the toast is the optional-content copy.
+    id: 'update_flow--opt-in-dlc-skips-the-cached-estimate-and-passes-the-set',
+    tag: 'verified-reinstall',
+    running: false,
+    optInDlc: ['313250'],
+    updateState: ESTIMATED_STATE,
+    script: scriptHealthyUpdate
   }
 ]
 
@@ -254,16 +590,17 @@ async function runCase(def: FlowCase): Promise<void> {
       installdir: INSTALLDIR,
       tree: GAME_TREE,
       metadata: BRIDGE_ENTRY,
-      updateState: STALE_STATE
+      updateState: def.updateState ?? STALE_STATE
     })
     rig.setRunning(def.running)
     const steps: GoldenStep[] = []
-    const unattended = false
+    const unattended = def.unattended === true
     const ctx: Ctx = {
       p,
       rig,
       seeded,
       exe: join(seeded.gameDir, 'Game.exe'),
+      cancel: () => rig.deps.aborts.call(APP_ID),
       update: async () => {
         const installResult = await updateBridgeGame(
           rig.steamGame as unknown as SteamGameHandle,
