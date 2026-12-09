@@ -289,39 +289,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // Phase 101 (Steam Verify & Move install), so it is the last caller.
     deletedBy: 101
   },
-
-  {
-    shape: 'shim',
-    name: 'steaminstallReadAcfInstalledDepots',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS',
-    why: 'the ACF installed-depots read (S8); verifyBridge.ts was the one caller, deleted when the bridge verify went to Rust, so it stays only until 95.3-18 deletes it with the update-path shims',
-    usedBy: [],
-    // 2026-12-10 (95.3-16): deleted verifyBridge.ts, this shim's last caller. 95.3-18 deletes the shim (a shim row's
-    // usedBy is not checked, so [] is honest).
-    deletedBy: 95.3
-  },
-  {
-    shape: 'shim',
-    name: 'steaminstallDownloadDepots',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_DOWNLOAD_DEPOTS',
-    why: "the bridge's depot download and update (S7); updateBridge.ts was the one caller, deleted when the bridge update went to Rust (the driver sends steambridge_update), so it stays only until 95.3-18 deletes it with the update-path shims",
-    usedBy: [],
-    // 2026-12-10 (95.3-17): deleted updateBridge.ts, this shim's last caller. 95.3-18 deletes the shim (a shim row's
-    // usedBy is not checked, so [] is honest).
-    deletedBy: 95.3
-  },
-  {
-    shape: 'shim',
-    name: 'steaminstallVerify',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_VERIFY',
-    why: 'the bridge verify job (S8); verifyBridge.ts was the one caller, deleted when the bridge verify went to Rust (the driver sends steambridge_verify), so it stays only until 95.3-18 deletes it with the update-path shims',
-    usedBy: [],
-    // 2026-12-10 (95.3-16): deleted verifyBridge.ts, this shim's last caller. 95.3-18 deletes the shim.
-    deletedBy: 95.3
-  },
+  // 2026-12-10 (95.3-18): the five shim rows for the bridge depot download, verify, update estimate, update context and
+  // installed-depot read are deleted with their shims, and the four narrower rows with theirs (95.3-16 and 95.3-17 removed
+  // the last callers; the channels retire in 95.3-20).
   {
     shape: 'shim',
     name: 'steaminstallSelectFiles',
@@ -330,26 +300,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: "the original-file restore's selected-file download (S12); bridge/originalRestore.ts is the one caller, imported only by the DRM files (97, 90.1-03 difference 2)",
     usedBy: [`${STEAM_DIR}/bridge/originalRestore.ts`],
     deletedBy: 97
-  },
-  {
-    shape: 'shim',
-    name: 'steaminstallEstimateUpdate',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_ESTIMATE_UPDATE',
-    why: "a bridge update's estimate (S7); updateBridge.ts was the one caller, deleted when the bridge update went to Rust, so it stays only until 95.3-18 deletes it with the update-path shims",
-    usedBy: [],
-    // 2026-12-10 (95.3-17): deleted updateBridge.ts, this shim's last caller. 95.3-18 deletes the shim.
-    deletedBy: 95.3
-  },
-  {
-    shape: 'shim',
-    name: 'steaminstallBridgeUpdateContext',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT',
-    why: 'where a bridge install lives (S7, S8); verifyBridge.ts (95.3-16) and updateBridge.ts (95.3-17) were the callers, both deleted when the bridge verify and update went to Rust, so it stays only until 95.3-18 deletes it with the update-path shims',
-    usedBy: [],
-    // 2026-12-10 (95.3-17): deleted updateBridge.ts, this shim's last caller. 95.3-18 deletes the shim.
-    deletedBy: 95.3
   },
   // 90.1-21 Task 2: the reply narrowers. Each deletedBy is its shims' latest; `wiredIn` names the plan that wires the
   // first caller, which then drops `wiredIn` for `usedBy`.
@@ -433,51 +383,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
 
   {
     shape: 'survivor',
-    name: 'parseAcfInstalledDepotsReply',
-    file: `${SESSION_DIR}/installReplies.ts`,
-    why: 'narrows steaminstall_read_acf_installed_depots, failing to null (the full-download path); verifyBridge.ts read it, and its deletion in 95.3-16 left it with no caller, so it stays only until 95.3-18 deletes it with its shim',
-    usedBy: [],
-    // 95.3-16 (2026-12-10): verifyBridge.ts, its one importer, is deleted (the 90.1-26 survivor shape). deletedBy unchanged.
-    lastCallerDeletedIn: '95.3-16',
-    deletedBy: 95.3
-  },
-  {
-    shape: 'survivor',
-    name: 'parseDepotOutcome',
-    file: `${SESSION_DIR}/installReplies.ts`,
-    why: 'narrows steaminstall_download_depots and steaminstall_verify to the depot outcome, failing to the generic error; updateBridge.ts read it, and its deletion in 95.3-17 left it with no caller, so it stays only until 95.3-18 deletes it with its shims',
-    usedBy: [],
-    // 95.3-17 (2026-12-10): updateBridge.ts, its one importer, is deleted (the 90.1-26 survivor shape). deletedBy unchanged.
-    lastCallerDeletedIn: '95.3-17',
-    deletedBy: 95.3
-  },
-  {
-    shape: 'survivor',
     name: 'parseSelectFilesReply',
     file: `${SESSION_DIR}/installReplies.ts`,
     why: 'narrows steaminstall_select_files, failing to an error with no files; bridge/originalRestore.ts (97) reads it',
     usedBy: [`${STEAM_DIR}/bridge/originalRestore.ts`],
     deletedBy: 97
-  },
-  {
-    shape: 'survivor',
-    name: 'parseEstimateReply',
-    file: `${SESSION_DIR}/installReplies.ts`,
-    why: 'narrows steaminstall_estimate_update to the estimate or { error }; updateBridge.ts read it, and its deletion in 95.3-17 left it with no caller, so it stays only until 95.3-18 deletes it with its shim',
-    usedBy: [],
-    // 95.3-17 (2026-12-10): updateBridge.ts, its one importer, is deleted (the 90.1-26 survivor shape). deletedBy unchanged.
-    lastCallerDeletedIn: '95.3-17',
-    deletedBy: 95.3
-  },
-  {
-    shape: 'survivor',
-    name: 'parseBridgeUpdateContext',
-    file: `${SESSION_DIR}/installReplies.ts`,
-    why: 'narrows steaminstall_bridge_update_context to the context (its GIDs back in a Map) or { error }; updateBridge.ts was the one reader left (the bridge verify went to Rust in 95.3-16), and its deletion in 95.3-17 left it with no caller, so it stays only until 95.3-18 deletes it with its shim',
-    usedBy: [],
-    // 95.3-17 (2026-12-10): updateBridge.ts, its one importer, is deleted (the 90.1-26 survivor shape). deletedBy unchanged.
-    lastCallerDeletedIn: '95.3-17',
-    deletedBy: 95.3
   },
   // 90.1-22 (user ruling 1, D-08): the TS that survives the install cut, in two scheduled files outside the session
   // directory, and the engine helper relocated out of the deleted gameInstall.ts.
@@ -1603,12 +1513,9 @@ describe('steamServicesShimSchedule', () => {
       steaminstallValidate: 101,
       steaminstallHelperRequest: 101,
       steaminstallLibraryTargets: 101,
-      steaminstallReadAcfInstalledDepots: 95.3,
-      steaminstallDownloadDepots: 95.3,
-      steaminstallVerify: 95.3,
-      steaminstallSelectFiles: 97,
-      steaminstallEstimateUpdate: 95.3,
-      steaminstallBridgeUpdateContext: 95.3
+      // 2026-12-10 (95.3-18): the download-depots, verify, estimate-update, bridge-update-context and read-acf-installed-depots
+      // shims went after 95.3-16 and 95.3-17 removed their callers; the channels retire in 95.3-20.
+      steaminstallSelectFiles: 97
     })
   })
 })

@@ -277,7 +277,28 @@ const FORBIDDEN: readonly Forbidden[] = [
   { name: 'isBridgeGameRunning', re: /\bisBridgeGameRunning\b/ },
   // 95.3-18: the update-state invalidate shim, deleted after 95.3-17 removed its last caller (Rust invalidates the state
   // itself). A rebuilt shim would have no channel to call once 95.3-20 retires it. No other local thing carries the name.
-  { name: 'steamlibUpdateInvalidate', re: /\bsteamlibUpdateInvalidate\b/ }
+  { name: 'steamlibUpdateInvalidate', re: /\bsteamlibUpdateInvalidate\b/ },
+  // 95.3-18: the update- and verify-path steaminstall shims and reply narrowers (the verify and update jobs are Rust's
+  // `steambridge_verify` and `steambridge_update`; their channels retire in 95.3-20). A rebuilt one would run the depot work
+  // in TS beside the Rust job. No other local thing carries these names.
+  { name: 'steaminstallDownloadDepots', re: /\bsteaminstallDownloadDepots\b/ },
+  { name: 'steaminstallEstimateUpdate', re: /\bsteaminstallEstimateUpdate\b/ },
+  {
+    name: 'steaminstallBridgeUpdateContext',
+    re: /\bsteaminstallBridgeUpdateContext\b/
+  },
+  { name: 'steaminstallVerify', re: /\bsteaminstallVerify\b/ },
+  {
+    name: 'steaminstallReadAcfInstalledDepots',
+    re: /\bsteaminstallReadAcfInstalledDepots\b/
+  },
+  { name: 'parseDepotOutcome', re: /\bparseDepotOutcome\b/ },
+  { name: 'parseEstimateReply', re: /\bparseEstimateReply\b/ },
+  { name: 'parseBridgeUpdateContext', re: /\bparseBridgeUpdateContext\b/ },
+  {
+    name: 'parseAcfInstalledDepotsReply',
+    re: /\bparseAcfInstalledDepotsReply\b/
+  }
 ]
 
 const KEPT = [

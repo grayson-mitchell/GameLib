@@ -172,47 +172,6 @@ const CASES: ReadonlyArray<{
   },
 
   {
-    name: 'steaminstallReadAcfInstalledDepots',
-    call: (rust) =>
-      shims.steaminstallReadAcfInstalledDepots(
-        rust,
-        '/bottle/steamapps',
-        '440'
-      ),
-    channel: 'steaminstall_read_acf_installed_depots',
-    args: [{ steamappsDir: '/bottle/steamapps', appId: '440' }]
-  },
-  {
-    name: 'steaminstallDownloadDepots',
-    call: (rust) =>
-      shims.steaminstallDownloadDepots(rust, { appId: '440', opts: depotOpts }),
-    channel: 'steaminstall_download_depots',
-    args: [{ appId: '440', opts: depotOpts }]
-  },
-  {
-    name: 'steaminstallVerify',
-    call: (rust) =>
-      shims.steaminstallVerify(rust, {
-        appId: '440',
-        opts: depotOpts,
-        installed: {
-          buildid: '100',
-          depots: [{ depotId: '441', manifest: '7234567890123456789' }]
-        }
-      }),
-    channel: 'steaminstall_verify',
-    args: [
-      {
-        appId: '440',
-        opts: depotOpts,
-        installed: {
-          buildid: '100',
-          depots: [{ depotId: '441', manifest: '7234567890123456789' }]
-        }
-      }
-    ]
-  },
-  {
     name: 'steaminstallSelectFiles',
     call: (rust) =>
       shims.steaminstallSelectFiles(rust, {
@@ -224,23 +183,6 @@ const CASES: ReadonlyArray<{
     args: [
       { appId: '440', opts: depotOpts, selectPaths: ['bin/steam_api64.dll'] }
     ]
-  },
-  {
-    name: 'steaminstallEstimateUpdate',
-    call: (rust) =>
-      shims.steaminstallEstimateUpdate(rust, {
-        appId: '440',
-        timeoutMs: 60000,
-        chosenOptInDlc: ['500']
-      }),
-    channel: 'steaminstall_estimate_update',
-    args: [{ appId: '440', timeoutMs: 60000, chosenOptInDlc: ['500'] }]
-  },
-  {
-    name: 'steaminstallBridgeUpdateContext',
-    call: (rust) => shims.steaminstallBridgeUpdateContext(rust, '440'),
-    channel: 'steaminstall_bridge_update_context',
-    args: [{ appId: '440' }]
   }
 ]
 
@@ -253,8 +195,9 @@ describe('steaminstall shims', () => {
     )
     // 90.2-25: 23 -> 17, the prescreen and the five route-shell shims (handoff, resume, update-native, uninstall-native,
     // read-acf-installdir) lost their callers with the route shells, games.ts and the launch watch. 95.1-18: 17 -> 16,
-    // the shared-redist download left with the TS runner (the Rust runner is `steambridge_redist_install`).
-    expect(CASES).toHaveLength(16)
+    // the shared-redist download left with the TS runner (the Rust runner is `steambridge_redist_install`). 95.3-18: 16 -> 11,
+    // the bridge depot download, verify, update estimate, update context and installed-depot read lost their callers (95.3-16, 95.3-17).
+    expect(CASES).toHaveLength(11)
   })
 
   for (const c of CASES) {

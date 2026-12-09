@@ -1,21 +1,16 @@
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import {
-  RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMINSTALL_CANCEL,
   RUST_STEAMINSTALL_DELETE_CANCELLED,
   RUST_STEAMINSTALL_DETECT_UPDATES,
-  RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
-  RUST_STEAMINSTALL_ESTIMATE_UPDATE,
   RUST_STEAMINSTALL_HELPER_REQUEST,
   RUST_STEAMINSTALL_INSTALL,
   RUST_STEAMINSTALL_LIBRARY_TARGETS,
   RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
-  RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS,
   RUST_STEAMINSTALL_SELECT_FILES,
   RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
   RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
   RUST_STEAMINSTALL_VALIDATE,
-  RUST_STEAMINSTALL_VERIFY,
   type RustInvokeChannel
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
@@ -36,6 +31,10 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
  *
  * Each shim is a row in `steamServicesShimSchedule.test.ts` with the phase of its last TS caller (90.1-03 census). No
  * timer, no handle and nothing at load (the sidecar exit contract).
+ *
+ * 95.3-18: the shims for the bridge depot download, verify, update estimate, update context and installed-depot read
+ * are deleted. The bridge verify and update are Rust's own jobs (95.3-16, 95.3-17), so no TS calls those channels; the
+ * channels retire in 95.3-20.
  */
 
 /** The one object a channel takes, as its zod tuple types it. */
@@ -142,58 +141,10 @@ export async function steaminstallLibraryTargets(
   return rust.requestRustInvoke(RUST_STEAMINSTALL_LIBRARY_TARGETS, [])
 }
 
-/** The ACF's buildid and installed depots for an app in `steamappsDir`. Answers `{ buildid?, installedDepots }` or `null`. */
-export async function steaminstallReadAcfInstalledDepots(
-  rust: RustInvokeDeps,
-  steamappsDir: string,
-  appId: string
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS, [
-    { steamappsDir, appId }
-  ])
-}
-
-/** The bridge install or update of one app's depots into its bottle. Answers the depot outcome `{ status, ... }`. */
-export async function steaminstallDownloadDepots(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMINSTALL_DOWNLOAD_DEPOTS>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMINSTALL_DOWNLOAD_DEPOTS, [args])
-}
-
-/** Bridge Verify of one installed app against its installed manifests. Answers the depot outcome `{ status, ... }`. */
-export async function steaminstallVerify(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMINSTALL_VERIFY>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMINSTALL_VERIFY, [args])
-}
-
 /** Downloads only the selected depot files (the original-file restore). Answers `{ status, files, error? }`. */
 export async function steaminstallSelectFiles(
   rust: RustInvokeDeps,
   args: OpArgs<typeof RUST_STEAMINSTALL_SELECT_FILES>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMINSTALL_SELECT_FILES, [args])
-}
-
-/** A bridge update's download estimate, recorded through the owner. Answers the `SteamUpdateEstimate` or `{ error }`. */
-export async function steaminstallEstimateUpdate(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMINSTALL_ESTIMATE_UPDATE>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMINSTALL_ESTIMATE_UPDATE, [args])
-}
-
-/**
- * Where a bridge install lives and what it has installed. Answers `{ bridgeBottleName, steamappsDir, installdir,
- * branch, oldGidByDepot }` (the GIDs as `[depotId, gid]` pairs) or `{ error }`.
- */
-export async function steaminstallBridgeUpdateContext(
-  rust: RustInvokeDeps,
-  appId: string
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT, [
-    { appId }
-  ])
 }
