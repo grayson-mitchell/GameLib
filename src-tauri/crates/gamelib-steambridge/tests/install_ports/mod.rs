@@ -10,18 +10,22 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use gamelib_core::clock::Clock;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_steambridge::install::ports::{
     DepotInstall, FixReporter, InstallLibrary, InstallPollOps, InstallSteps, Notifier,
 };
 use gamelib_steambridge::install::InstallCtx;
+use gamelib_steambridge::maintenance::ports::{Copies, MaintenanceDepot, MaintenanceLibrary};
+use gamelib_steambridge::maintenance::MaintenanceCtx;
 use gamelib_steambridge::place::PlaceArgs;
 use gamelib_steambridge::ports::{BridgeCtx, BridgeEngine, BridgePaths, BridgeStore};
 use gamelib_steambridge::prod::InProcessScans;
 use gamelib_steambridge::redist::RedistInstallArgs;
 use gamelib_steaminstall::bridge_facts::{bottle_steamapps_dir, bridge_bottle_name_for};
+use gamelib_steaminstall::plan::CancelToken;
 use gamelib_steaminstall::ports::{Acquired, Frontend, InstallCm};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 /// What the depot answers for one call (the call's argument object in).
 pub type DepotScript = Box<dyn Fn(&Value) -> Result<Value, String> + Send + Sync>;
@@ -275,4 +279,212 @@ pub fn install_call(app_id: &str) -> Value {
             "protectedNames": ["Steam"]
         }
     })
+}
+
+/// What a depot job (the update delta or the verify) answers for one call: the argument object in, and the op's
+/// own cancel token (a script may block until a quit cancels it, as the real job does).
+pub type JobScript = Box<dyn Fn(&Value, &CancelToken) -> Value + Send + Sync>;
+
+/// The names of the depot calls a [`MaintRec`] records.
+pub const CALL_CONTEXT: &str = "context";
+pub const CALL_ESTIMATE: &str = "estimate";
+pub const CALL_DISK: &str = "disk";
+pub const CALL_UPDATE_JOB: &str = "update-job";
+pub const CALL_VERIFY_JOB: &str = "verify-job";
+pub const CALL_INSTALLED: &str = "installed";
+
+/// A good update context for `app`: its per-game bottle and two installed depots, over fictional paths.
+pub fn good_context(app: &str) -> Value {
+    json!({
+        "bridgeBottleName": format!("GameLibSteamBridge-{app}"),
+        "steamappsDir": format!("{HOME}/steamapps"),
+        "installdir": "Game",
+        "branch": "public",
+        "oldGidByDepot": [["1001", "11"], ["1002", "22"]]
+    })
+}
+
+/// A delta job outcome that committed.
+pub fn committed_delta() -> Value {
+    json!({
+        "status": "done",
+        "delta": {
+            "mode": "chunk", "changedFiles": [], "removedFiles": [],
+            "reusedBytes": 0, "cdnBytes": 0, "peakBytes": 0, "committed": true
+        }
+    })
+}
+
+/// Every maintenance port in one recorder: the depot's two jobs answer what the test's closures say (a closure
+/// may block until the op's token is cancelled), the reads answer the fields below, and the library and the
+/// catalogue record what they were asked. Nothing here reads a path or spawns a process.
+pub struct MaintRec {
+    update_job: JobScript,
+    verify_job: JobScript,
+    /// What the update context answers; `None` is [`good_context`] for the app asked about.
+    pub context: Mutex<Option<Value>>,
+    /// What the installed-depots read answers; `None` is an unreadable manifest.
+    pub installed: Mutex<Option<Value>>,
+    /// What the estimate answers.
+    pub estimate: Mutex<Value>,
+    /// The free bytes the disk read answers; `None` is an unreadable volume.
+    pub disk_free: Mutex<Option<f64>>,
+    calls: Mutex<Vec<(&'static str, String)>>,
+    invalidates: Mutex<Vec<String>>,
+    observes: Mutex<Vec<(String, String)>>,
+}
+
+impl MaintRec {
+    pub fn new(update_job: JobScript, verify_job: JobScript) -> Arc<MaintRec> {
+        Arc::new(MaintRec {
+            update_job,
+            verify_job,
+            context: Mutex::new(None),
+            installed: Mutex::new(Some(json!({
+                "buildid": "321",
+                "installedDepots": [
+                    { "depotId": "1001", "manifest": "11", "size": "0" },
+                    { "depotId": "1002", "manifest": "22", "size": "0" }
+                ]
+            }))),
+            estimate: Mutex::new(json!({
+                "targetBuild": "200", "downloadBytes": 10, "peakBytes": 1000,
+                "oldManifestAvailable": true, "computedAt": 0
+            })),
+            disk_free: Mutex::new(Some(1.0e12)),
+            calls: Mutex::new(Vec::new()),
+            invalidates: Mutex::new(Vec::new()),
+            observes: Mutex::new(Vec::new()),
+        })
+    }
+
+    /// A maintenance context over this recorder.
+    pub fn ctx(self: &Arc<Self>) -> MaintenanceCtx {
+        MaintenanceCtx {
+            depot: self.clone(),
+            library: self.clone(),
+            copies: self.clone(),
+            clock: Arc::new(ZeroClock),
+        }
+    }
+
+    /// How many depot calls were made, any app, any kind.
+    pub fn call_count(&self) -> usize {
+        locked(&self.calls).len()
+    }
+
+    /// How many depot calls named `name` were made for `app`.
+    pub fn calls_for(&self, name: &str, app: &str) -> usize {
+        locked(&self.calls)
+            .iter()
+            .filter(|(n, a)| *n == name && a == app)
+            .count()
+    }
+
+    /// How many `update_invalidate` calls were made.
+    pub fn invalidate_count(&self) -> usize {
+        locked(&self.invalidates).len()
+    }
+
+    /// How many `uninstall_observe` calls were made.
+    pub fn observe_count(&self) -> usize {
+        locked(&self.observes).len()
+    }
+
+    fn record(&self, name: &'static str, app: &str) {
+        locked(&self.calls).push((name, app.to_string()));
+    }
+}
+
+/// A clock that stands still at zero.
+struct ZeroClock;
+
+impl Clock for ZeroClock {
+    fn now_ms(&self) -> u64 {
+        0
+    }
+}
+
+impl MaintenanceDepot for MaintRec {
+    fn update_context(&self, app_id: &str) -> Value {
+        self.record(CALL_CONTEXT, app_id);
+        locked(&self.context)
+            .clone()
+            .unwrap_or_else(|| good_context(app_id))
+    }
+    fn estimate(&self, args: Value, _: &CancelToken) -> Value {
+        self.record(CALL_ESTIMATE, args["appId"].as_str().unwrap_or_default());
+        locked(&self.estimate).clone()
+    }
+    fn download_depots(&self, args: Value, cancel: &CancelToken) -> Value {
+        self.record(CALL_UPDATE_JOB, args["appId"].as_str().unwrap_or_default());
+        (self.update_job)(&args, cancel)
+    }
+    fn verify(&self, args: Value, cancel: &CancelToken) -> Value {
+        self.record(CALL_VERIFY_JOB, args["appId"].as_str().unwrap_or_default());
+        (self.verify_job)(&args, cancel)
+    }
+    fn installed_depots(&self, _: &str, app_id: &str) -> Option<Value> {
+        self.record(CALL_INSTALLED, app_id);
+        locked(&self.installed).clone()
+    }
+    fn disk_free_bytes(&self, _: &str) -> Option<f64> {
+        self.record(CALL_DISK, "");
+        *locked(&self.disk_free)
+    }
+    fn default_steam_path(&self) -> String {
+        format!("{HOME}/steam")
+    }
+}
+
+impl MaintenanceLibrary for MaintRec {
+    fn update_state(&self, _: &str) -> Option<Value> {
+        None
+    }
+    fn update_invalidate(&self, app_id: &str) -> Result<(), String> {
+        locked(&self.invalidates).push(app_id.to_string());
+        Ok(())
+    }
+    fn uninstall_observe(
+        &self,
+        app_id: &str,
+        source: &str,
+        _: &Value,
+        _: bool,
+    ) -> Result<(), String> {
+        locked(&self.observes).push((app_id.to_string(), source.to_string()));
+        Ok(())
+    }
+}
+
+impl Copies for MaintRec {
+    fn t(&self, _: &str, default: &str, params: &Map<String, Value>) -> String {
+        fill(default, params)
+    }
+    fn t_unescaped(&self, _: &str, default: &str, params: &Map<String, Value>) -> String {
+        fill(default, params)
+    }
+}
+
+/// Places each `{{name}}` of `template` with its param's text.
+fn fill(template: &str, params: &Map<String, Value>) -> String {
+    let mut out = template.to_string();
+    for (name, value) in params {
+        let text = match value {
+            Value::String(s) => s.clone(),
+            other => other.to_string(),
+        };
+        out = out.replace(&format!("{{{{{name}}}}}"), &text);
+    }
+    out
+}
+
+/// A good `steambridge_update` payload for `app_id` with the redist pass skipped.
+pub fn update_call(app_id: &str) -> Value {
+    json!({ "appId": app_id, "running": false, "redistSkipped": "no engine" })
+}
+
+/// A good `steambridge_verify` payload for `app_id` with the redist pass skipped.
+pub fn verify_call(app_id: &str) -> Value {
+    json!({ "appId": app_id, "running": false, "busy": false, "redistSkipped": "no engine" })
 }
