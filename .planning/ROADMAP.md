@@ -1947,7 +1947,7 @@ Plans:
   2. An already bridge-verified title installs and still verifies under the strict bridge-verified criterion (live gate, D-04)
   3. The bridge install TypeScript and its sidecar registrations are deleted, and the port-complete gate's DELETED and FORBIDDEN lists are final
 
-**Plans:** 2/21 plans executed in 15 waves (planning decisions 2026-12-09: owner decisions 1-4 locked at plan time; record -> port -> delete; the cancel-before-register window stays open; the update deletion split three ways to keep each plan within 15 files and green)
+**Plans:** 3/21 plans executed in 15 waves (planning decisions 2026-12-09: owner decisions 1-4 locked at plan time; record -> port -> delete; the cancel-before-register window stays open; the update deletion split three ways to keep each plan within 15 files and green)
 
 Plans:
 **Wave 1**
@@ -1955,7 +1955,7 @@ Plans:
 - [x] 95.3-02-PLAN.md — `gamelib-steaminstall`: verify carries `repaired`, the native running refusal names the title, `disk_free_bytes` public
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 95.3-03-PLAN.md — Every remaining `update_flow` branch recorded (abort races, committed-delta rule, follow-ups, DRM) and its floor
+- [x] 95.3-03-PLAN.md — Every remaining `update_flow` branch recorded (abort races, committed-delta rule, follow-ups, DRM) and its floor
 - [ ] 95.3-04-PLAN.md — The `verify_flow` (clean and repaired) and `uninstall_flow` families recorded
 - [ ] 95.3-05-PLAN.md — The maintenance context, its four ports, the shell's per-call production fills and the harness's scripted fills
 
