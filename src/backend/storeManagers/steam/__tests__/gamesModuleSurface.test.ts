@@ -33,7 +33,7 @@ const MOVED_OWNERS = [
 const LIFTED_OWNERS = [
   'bridgeInstallState.ts',
   'installFlight.ts',
-  'gameInstallBridge.ts',
+  'bridgeInstallDriver.ts',
   // 90.2-19: the bottle-or-bridge branch of the install route (96).
   'bottleInstallRoute.ts',
   // 90.2-16: gameLaunchOverlay.ts moved to bridge/overlay/launchOverlay.ts.
@@ -68,14 +68,14 @@ describe('the modules lifted out of steam/games.ts (D-05)', () => {
   })
 
   it('lifted modules import siblings forward only, bar the named cycle edges', () => {
-    // installFlight and bridgeInstallState are leaves; gameInstallBridge sits above them and bottleInstallRoute above
+    // installFlight and bridgeInstallState are leaves; bridgeInstallDriver (renamed in 95.2-14) sits above them and bottleInstallRoute above
     // it. gameEngineDialogs (78-05) sits below gameBridgeLaunch, which imports it. The uninstall halves and
     // gameMaintenance sit beside them, and nothing game* imports them.
     const FORWARD: Record<string, number> = {
       bridgeInstallState: 0,
       installFlight: 0,
       gameEngineDialogs: 1,
-      gameInstallBridge: 2,
+      bridgeInstallDriver: 2,
       bottleInstallRoute: 3,
       gameBridgeLaunch: 3,
       gameBridgeLaunchGate: 3,

@@ -141,7 +141,7 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/gameBridgeLaunch.ts',
   'src/backend/storeManagers/steam/gameBridgeWineLaunch.ts',
   'src/backend/storeManagers/steam/gameEngineDialogs.ts',
-  'src/backend/storeManagers/steam/gameInstallBridge.ts',
+  'src/backend/storeManagers/steam/bridgeInstallDriver.ts',
   'src/backend/storeManagers/steam/provisionBottle.ts',
   'src/backend/storeManagers/storeManagerCommon/games.ts',
   'src/backend/testUtils/testEngineTransport.ts'
@@ -249,7 +249,7 @@ const DECISION_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/engine/steamEngineDeps.ts',
   'src/backend/storeManagers/steam/gameBridgeLaunch.ts',
   'src/backend/storeManagers/steam/gameEngineDialogs.ts',
-  'src/backend/storeManagers/steam/gameInstallBridge.ts'
+  'src/backend/storeManagers/steam/bridgeInstallDriver.ts'
 ]
 /**
  * Every non-test importer of `enginewine/runTool.ts` (the check is per file, so both rows list them): the one `RunTool`

@@ -477,8 +477,8 @@ export async function resolveInstallEngineSettings(
  * Phase 54 Rule I: the single owner of a shared-redist run that may log on.
  * Only a user-started depot transfer reaches it (the install below, and the
  * Phase 74 bridge update follow-ups); Play passes no allowLogon. 95.1-17: the run
- * is Rust's, through the one adapter in bridgeBottleLifecycle.ts. 95.2 deletes this
- * file and re-points bridgeUpdateFollowUps.ts at the adapter directly.
+ * is Rust's, through the one adapter in bridgeBottleLifecycle.ts. 95.2-15 moves Rule I
+ * to bridgeUpdateFollowUps.ts, which calls the adapter directly.
  */
 export function installSharedRedistsWithLogon(
   steamGame: SteamGameHandle,

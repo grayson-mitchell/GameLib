@@ -103,7 +103,7 @@ const NOTICE_USERS = {
 const DRM_USERS = {
   prefetchBridgeDrmDownloads: [
     `${BRIDGE_DIR}/bridgeUpdateFollowUps.ts`,
-    `${STEAM_DIR}/gameInstallBridge.ts`
+    `${STEAM_DIR}/bridgeInstallDriver.ts`
   ],
   readLaunchExeCegMarkers: [`${STEAM_DIR}/gameBridgeLaunch.ts`],
   launchDrmModeGame: [`${STEAM_DIR}/gameBridgeLaunch.ts`]
@@ -153,9 +153,10 @@ const HANDLE_USERS = [
   `${BRIDGE_DIR}/directLaunchBridge.ts`,
   `${BRIDGE_DIR}/drm/drmModeLaunch.ts`,
   `${BRIDGE_DIR}/overlay/launchOverlay.ts`,
+  `${STEAM_DIR}/bridgeInstallDriver.ts`,
   `${STEAM_DIR}/bridgeInstallState.ts`,
   `${STEAM_DIR}/bridgeWaitNotice.ts`,
-  // 95.2-12: ensureBuiltInEngineForInstall moved here from gameInstallBridge.ts; it takes the handle (type only).
+  // 95.2-12: ensureBuiltInEngineForInstall moved here from gameInstallBridge.ts (now bridgeInstallDriver.ts, 95.2-14); it takes the handle (type only).
   `${STEAM_DIR}/engine/pinnedEngine.ts`,
   // A callee the bridge passes the handle to, widened (types only): the direct-launch notice pair (90.2-25 moved it out
   // of directLaunch/).
@@ -164,7 +165,6 @@ const HANDLE_USERS = [
   `${STEAM_DIR}/gameBridgeLaunchGate.ts`,
   `${STEAM_DIR}/gameBridgeWineLaunch.ts`,
   `${STEAM_DIR}/gameEngineDialogs.ts`,
-  `${STEAM_DIR}/gameInstallBridge.ts`,
   `${STEAM_DIR}/gameMaintenance.ts`,
   `${STEAM_DIR}/installFlight.ts`,
   `${STEAM_DIR}/moveNative.ts`,
@@ -184,13 +184,13 @@ const HANDLE_USERS = [
  */
 const BRIDGE_AND_BOTTLE_MODULES = [
   `${STEAM_DIR}/bottleInstallRoute.ts`,
+  `${STEAM_DIR}/bridgeInstallDriver.ts`,
   `${STEAM_DIR}/bridgeInstallState.ts`,
   `${STEAM_DIR}/bridgeWaitNotice.ts`,
   `${STEAM_DIR}/gameBridgeLaunch.ts`,
   `${STEAM_DIR}/gameBridgeLaunchGate.ts`,
   `${STEAM_DIR}/gameBridgeWineLaunch.ts`,
   `${STEAM_DIR}/gameEngineDialogs.ts`,
-  `${STEAM_DIR}/gameInstallBridge.ts`,
   `${STEAM_DIR}/gameMaintenance.ts`,
   `${STEAM_DIR}/installFlight.ts`,
   `${STEAM_DIR}/moveNative.ts`,
@@ -464,9 +464,44 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'installBottleOrBridge',
     file: `${STEAM_DIR}/bottleInstallRoute.ts`,
     from: `${STEAM_DIR}/installRouteShell.ts`,
-    why: 'the bridge and bottle install after the route answer (the CrossOver probe, removeDemotedNativeOrphan, the route notice, installBridgeGame, the bottle setup request, the bottled depot install and the forced mark), one function the router install member calls with the Rust answer',
+    why: 'the bridge and bottle install after the route answer (the CrossOver probe, removeDemotedNativeOrphan, the route notice, installBridgeGame (the bridge install driver, bridgeInstallDriver.ts), the bottle setup request, the bottled depot install and the forced mark), one function the router install member calls with the Rust answer',
     // 90.2-24: the router's install, on Rust's bridge or bottle answer.
     usedBy: [ROUTER],
+    deletedBy: 96
+  },
+  // 95.2-14 (D-02): the TS half of the bridge install, renamed with its file (gameInstallBridge.ts to bridgeInstallDriver.ts)
+  // and unchanged. Bottle provisioning stays TS until 96, so the driver is scheduled with it; 95.2-15 replaces the
+  // lease-held body with the Rust install op.
+  {
+    shape: 'relocated',
+    name: 'installBridgeGame',
+    file: `${STEAM_DIR}/bridgeInstallDriver.ts`,
+    from: `${STEAM_DIR}/gameInstallBridge.ts`,
+    why: 'the TS half of the bridge install: the per-game bottle, the sign-in lease, the depot install, the shim and the DRM tail; bottle provisioning stays TS until 96 (D-02)',
+    // The update follow-ups and bridgeInstallState.ts name it as the caller tag of persistBridgeDrmSignal.
+    usedBy: [
+      `${BRIDGE_DIR}/bridgeUpdateFollowUps.ts`,
+      `${STEAM_DIR}/bottleInstallRoute.ts`,
+      `${STEAM_DIR}/bridgeInstallState.ts`
+    ],
+    deletedBy: 96
+  },
+  {
+    shape: 'relocated',
+    name: 'resolveInstallEngineSettings',
+    file: `${STEAM_DIR}/bridgeInstallDriver.ts`,
+    from: `${STEAM_DIR}/gameInstallBridge.ts`,
+    why: "the engine settings a bridge install runs its bottle steps with (the CrossOver bottle's settings, a fallback for a fresh non-CrossOver bottle, or the launch decision for an existing one); the update follow-ups read it too, and bottle provisioning stays TS until 96 (D-02)",
+    usedBy: [`${BRIDGE_DIR}/bridgeUpdateFollowUps.ts`],
+    deletedBy: 96
+  },
+  {
+    shape: 'relocated',
+    name: 'installSharedRedistsWithLogon',
+    file: `${STEAM_DIR}/bridgeInstallDriver.ts`,
+    from: `${STEAM_DIR}/gameInstallBridge.ts`,
+    why: 'the single owner of a shared-redist run that may log on (Phase 54 Rule I), a thin call into the Rust-run redist adapter; the update follow-ups call it, and 95.2-15 moves Rule I to them',
+    usedBy: [`${BRIDGE_DIR}/bridgeUpdateFollowUps.ts`],
     deletedBy: 96
   },
   // 90.2-24: a finished install answer's TS half: the demoted native orphan Rust flags but cannot remove (90.2-19).
@@ -1012,7 +1047,7 @@ interface RouterBranch {
 /**
  * Each bridge or bottle branch the router calls, with the phase that ports it (D-04: every bridge branch is a scheduled
  * row). A branch that is also a row of this schedule must carry the same `deletedBy`; the rest are rows of
- * `steamServicesShimSchedule.test.ts` (the uninstall halves) or scheduled with their file (`gameInstallBridge.ts`, 95).
+ * `steamServicesShimSchedule.test.ts` (the uninstall halves) or scheduled with their file (`bridgeInstallDriver.ts`, 96).
  */
 const ROUTER_BRANCHES: readonly RouterBranch[] = [
   {
