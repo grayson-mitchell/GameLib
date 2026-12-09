@@ -26,12 +26,19 @@
 //! - the writer counts the 512 bound in code points, the reader's own rule, where the TypeScript counted
 //!   UTF-16 units (95-06 finding: it refused 257 astral characters the reader accepts).
 //!
-//! The nine other writers (`writeBridgeScanVerdict`, `clearBridgeScanVerdict`, `writeBridgeDrmVerdict`,
-//! `writeBridgeModeVerdict`, `setBridgeNoticeAcknowledged`, `markBridgeLimitedNoticeShown`,
-//! `setBridgeIdentityFallback`, `setBridgeSteamApiPrescreen`, `setBridgeUserRoute`) have no Rust twin yet:
-//! they are the install path's, and land with the plans that call them. [`DEFERRED_OPS`] names them and the
-//! test holds the deferred step count exactly, so a step is never skipped silently and a writer that lands
-//! must come off the list.
+//! The five install-path writers (`writeBridgeScanVerdict`, `setBridgeSteamApiPrescreen`,
+//! `setBridgeUserRoute`, `writeBridgeDrmVerdict`, `writeBridgeModeVerdict`; 95.2-02) replay through their
+//! Rust twins over the same store: each holds the entry after the step and the write count to the
+//! recording, and holds every non-`.bridge` key byte-equal across the write (Pitfall 5). No recorded step
+//! of these five writes for an app with no entry, so none needs a delta: the TypeScript fabricated an entry
+//! there, the Rust answers `Ok(false)`, and the crate's unit tests hold that for each writer.
+//!
+//! The four other writers (`clearBridgeScanVerdict`, `setBridgeNoticeAcknowledged`,
+//! `markBridgeLimitedNoticeShown`, `setBridgeIdentityFallback`) have no Rust twin yet: the install path does
+//! not call them. [`DEFERRED_OPS`] names them and the test holds the deferred step count exactly, so a step
+//! is never skipped silently and a writer that lands must come off the list. A deferred step leaves the
+//! store at the entry the recording holds after it, so the replayed writers that follow start from the
+//! recorded state.
 //!
 //! Every other op must be one this file knows: an unknown op fails the replay.
 
@@ -43,8 +50,9 @@ use std::sync::Mutex;
 use common::{load_family, report, Case, Step};
 use gamelib_steambridge::ports::BridgeStore;
 use gamelib_steambridge::verdict::{
-    read_bridge_mode_verdict, read_bridge_verdict, set_launch_target, write_scan_verdict,
-    LaunchTarget,
+    read_bridge_mode_verdict, read_bridge_verdict, set_launch_target, set_steam_api_prescreen,
+    set_user_route, write_drm_verdict, write_mode_verdict, write_scan_verdict, BridgeMode,
+    LaunchTarget, SteamApi, UserRoute, VerdictDrm,
 };
 use serde_json::{json, Map, Value};
 
@@ -52,17 +60,13 @@ use serde_json::{json, Map, Value};
 const VERDICT_FLOOR: usize = 27;
 
 /// The writers with no Rust twin yet (see the module doc), and the steps the family records for them.
-const DEFERRED_OPS: [&str; 8] = [
+const DEFERRED_OPS: [&str; 4] = [
     "clearBridgeScanVerdict",
-    "writeBridgeDrmVerdict",
-    "writeBridgeModeVerdict",
     "setBridgeNoticeAcknowledged",
     "markBridgeLimitedNoticeShown",
     "setBridgeIdentityFallback",
-    "setBridgeSteamApiPrescreen",
-    "setBridgeUserRoute",
 ];
-const DEFERRED_STEPS: usize = 20;
+const DEFERRED_STEPS: usize = 10;
 
 /// The cases replayed as a documented delta from the recording (`verdict/deltas.json`).
 const DELTAS: [&str; 2] = [
@@ -70,8 +74,8 @@ const DELTAS: [&str; 2] = [
     "verdict--write-launch-target-refusals-leave-the-store-alone",
 ];
 
-/// The writer of the dual-writer case that is replayed as a sub-record write with no Rust twin of its own:
-/// the mechanism (the `.bridge` sub-record only) is what the case pins.
+/// The writer of the dual-writer case that pins the sub-key ordering: the Rust twin is
+/// `set_steam_api_prescreen`, whose `.bridge` sub-record write is what the case pins.
 const PRESCREEN_WRITER: &str = "setBridgeSteamApiPrescreen";
 
 /// An in-memory `steam_metadata` document: the production owner's `.bridge` sub-record write, plus the
@@ -191,6 +195,13 @@ fn launch_target(target: &Value) -> LaunchTarget {
     }
 }
 
+/// A closed-set member of a step's input: absent or `null` is `None` (a removal), anything else must be a
+/// value of the enum.
+fn enum_input<T: serde::de::DeserializeOwned>(value: &Value) -> Option<T> {
+    (!value.is_null())
+        .then(|| serde_json::from_value(value.clone()).expect("a recorded enum value"))
+}
+
 /// The recorded `storeWrites`' app keys: one `set` of the key (and one of its timestamp) per write.
 fn recorded_writes(step: &Step) -> usize {
     step.result()["storeWrites"]
@@ -308,9 +319,31 @@ fn replay(case: &Case) -> Outcome {
                 let (want_entry, want_writes) = launch_target_expectation(case, i, step);
                 check_store(&mut out, &at, &store, &app, want_entry, want_writes);
             }
-            "writeBridgeScanVerdict" => {
+            "writeBridgeScanVerdict"
+            | "setBridgeSteamApiPrescreen"
+            | "setBridgeUserRoute"
+            | "writeBridgeDrmVerdict"
+            | "writeBridgeModeVerdict" => {
                 let id = input["appId"].as_str().unwrap_or_default();
-                if let Err(e) = write_scan_verdict(&store, id, &input["scan"]) {
+                let before = store.entry(&app);
+                let written = match step.op() {
+                    "writeBridgeScanVerdict" => write_scan_verdict(&store, id, &input["scan"]),
+                    "setBridgeSteamApiPrescreen" => {
+                        let steam_api: SteamApi = enum_input(&input["steamApi"]).expect("steamApi");
+                        set_steam_api_prescreen(&store, id, steam_api)
+                    }
+                    "setBridgeUserRoute" => {
+                        set_user_route(&store, id, enum_input::<UserRoute>(&input["userRoute"]))
+                    }
+                    "writeBridgeDrmVerdict" => {
+                        write_drm_verdict(&store, id, enum_input::<VerdictDrm>(&input["drm"]))
+                    }
+                    _ => {
+                        let mode: BridgeMode = enum_input(&input["mode"]).expect("mode");
+                        write_mode_verdict(&store, id, mode)
+                    }
+                };
+                if let Err(e) = written {
                     out.problems.push(format!("{at}: the write failed: {e}"));
                 }
                 check_store(
@@ -321,6 +354,13 @@ fn replay(case: &Case) -> Outcome {
                     recorded_entry(step),
                     recorded_writes(step),
                 );
+                // Pitfall 5: whatever the writer did, every non-`.bridge` key is byte-equal.
+                if let (Some(before), Some(after)) = (before, store.entry(&app)) {
+                    if non_bridge(&before) != non_bridge(&after) {
+                        out.problems
+                            .push(format!("{at}: a non-.bridge key of the entry changed"));
+                    }
+                }
             }
             "tsWholeEntryWrite" => {
                 assert_eq!(input["writer"], "setBridgeLaunchTarget", "{at}");
@@ -405,11 +445,20 @@ fn dual_writer_sub_keys(out: &mut Outcome, at: &str, store: &MemStore, app: &str
         ));
     }
 
-    // The Rust: the owner writes, then the `.bridge` sub-record write reads fresh.
+    // The Rust: the owner writes, then the real prescreen writer reads fresh and writes the `.bridge`
+    // sub-record only.
     for key in &owner_keys {
         store.owner_write(app, key, json!("owner-wrote"));
     }
-    let _ = store.replace_bridge_record(app, Some(json!({ "steamApi": input["steamApi"] })));
+    store.writes.store(0, Ordering::SeqCst);
+    let steam_api: SteamApi = enum_input(&input["steamApi"]).expect("steamApi");
+    let _ = set_steam_api_prescreen(store, app, steam_api);
+    if store.writes() != 1 {
+        out.problems.push(format!(
+            "{at}: expected 1 Rust write, the Rust made {}",
+            store.writes()
+        ));
+    }
     let got = store.entry(app).expect("the entry");
     for key in &owner_keys {
         if got.get(key) != Some(&json!("owner-wrote")) {

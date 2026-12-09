@@ -419,6 +419,73 @@ pub fn write_scan_verdict(
     })
 }
 
+/// A closed-set member as the JSON string the TypeScript wrote.
+fn member<T: Serialize>(value: T) -> Result<Value, &'static str> {
+    serde_json::to_value(value).map_err(|_| "member-does-not-serialise")
+}
+
+/// `setBridgeSteamApiPrescreen` (D-51-06): persists the pre-install depot-manifest prescreen signal as
+/// `.bridge.steamApi`, independent of any post-install `scan`. A record that does not change makes no
+/// write; an app with no entry answers `Ok(false)` (see [`write_scan_verdict`]).
+pub fn set_steam_api_prescreen(
+    store: &dyn BridgeStore,
+    app_id: &str,
+    steam_api: SteamApi,
+) -> Result<bool, String> {
+    write_bridge_record(store, "setBridgeSteamApiPrescreen", app_id, |record| {
+        record.insert("steamApi".to_string(), member(steam_api)?);
+        Ok(())
+    })
+}
+
+/// `setBridgeUserRoute` (D-51-10/11): persists the user's own bridge/bottle override as `.bridge.userRoute`;
+/// `None` REMOVES the member (the key goes, never a stored `null`). Removing a member that is not there
+/// makes no write. A same-value set makes no write either, where the TypeScript rewrote the entry (the
+/// stored record is identical, so only the write count differs).
+pub fn set_user_route(
+    store: &dyn BridgeStore,
+    app_id: &str,
+    user_route: Option<UserRoute>,
+) -> Result<bool, String> {
+    write_bridge_record(store, "setBridgeUserRoute", app_id, |record| {
+        match user_route {
+            Some(route) => record.insert("userRoute".to_string(), member(route)?),
+            None => record.remove("userRoute"),
+        };
+        Ok(())
+    })
+}
+
+/// `writeBridgeDrmVerdict` (quick 261024-br4): persists (or, for `None`, removes) the post-install Steam DRM
+/// finding as `.bridge.drm`. Removing a finding that is not stored makes no write.
+pub fn write_drm_verdict(
+    store: &dyn BridgeStore,
+    app_id: &str,
+    drm: Option<VerdictDrm>,
+) -> Result<bool, String> {
+    write_bridge_record(store, "writeBridgeDrmVerdict", app_id, |record| {
+        match drm {
+            Some(drm) => record.insert("drm".to_string(), member(drm)?),
+            None => record.remove("drm"),
+        };
+        Ok(())
+    })
+}
+
+/// `writeBridgeModeVerdict` (59-REVIEW WR-04): persists the bridge mode the launch or the install prefetch
+/// resolved as `.bridge.mode`, so engine state can exclude DRM-mode titles without an exe scan. No write
+/// when the value is unchanged.
+pub fn write_mode_verdict(
+    store: &dyn BridgeStore,
+    app_id: &str,
+    mode: BridgeMode,
+) -> Result<bool, String> {
+    write_bridge_record(store, "writeBridgeModeVerdict", app_id, |record| {
+        record.insert("mode".to_string(), member(mode)?);
+        Ok(())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -668,6 +735,93 @@ mod tests {
         assert_eq!(store.entry("71"), None);
         assert_eq!(store.entry("70"), Some(json!({})));
         assert_eq!(store.writes(), 0);
+    }
+
+    /// Every typed writer, through one signature, so a refusal is held to all four at once.
+    type TypedWriter = fn(&Entries, &str) -> Result<bool, String>;
+
+    fn typed_writers() -> Vec<(&'static str, TypedWriter)> {
+        vec![
+            ("prescreen", |s, id| {
+                set_steam_api_prescreen(s, id, SteamApi::X64)
+            }),
+            ("user route", |s, id| {
+                set_user_route(s, id, Some(UserRoute::Bridge))
+            }),
+            ("drm", |s, id| {
+                write_drm_verdict(s, id, Some(VerdictDrm::Ceg))
+            }),
+            ("mode", |s, id| write_mode_verdict(s, id, BridgeMode::Tcp)),
+        ]
+    }
+
+    #[test]
+    fn the_typed_writers_refuse_a_non_numeric_id_and_never_create_an_entry() {
+        for (name, write) in typed_writers() {
+            let store = Entries::with("70", json!({ "mac_arch": "64" }));
+            assert_eq!(write(&store, "7x"), Ok(false), "{name}");
+            assert_eq!(write(&store, ""), Ok(false), "{name}");
+            assert_eq!(write(&store, "71"), Ok(false), "{name}: no entry");
+            assert_eq!(store.entry("71"), None, "{name}");
+            assert_eq!(
+                store.entry("70"),
+                Some(json!({ "mac_arch": "64" })),
+                "{name}"
+            );
+            assert_eq!(store.writes(), 0, "{name}");
+        }
+    }
+
+    #[test]
+    fn the_typed_writers_write_their_member_and_keep_every_other_key() {
+        for (name, write) in typed_writers() {
+            let store = Entries::with(
+                "70",
+                json!({ "mac_arch": "64", "bridge": { "steamApi": "x86", "userRoute": "bottle" } }),
+            );
+            assert_eq!(write(&store, "70"), Ok(true), "{name}");
+            let entry = store.entry("70").expect("the entry stays");
+            assert_eq!(entry["mac_arch"], json!("64"), "{name}");
+            assert_eq!(store.writes(), 1, "{name}");
+            // The same write again changes nothing: no write.
+            assert_eq!(write(&store, "70"), Ok(true), "{name}");
+            assert_eq!(store.writes(), 1, "{name}");
+        }
+        let store = Entries::with("70", json!({ "bridge": { "steamApi": "x86" } }));
+        assert_eq!(
+            write_mode_verdict(&store, "70", BridgeMode::SteamclientLayer),
+            Ok(true)
+        );
+        assert_eq!(
+            store.entry("70"),
+            Some(json!({ "bridge": { "steamApi": "x86", "mode": "steamclient-layer" } }))
+        );
+    }
+
+    #[test]
+    fn set_user_route_and_write_drm_verdict_remove_the_member_and_removal_of_nothing_writes_nothing(
+    ) {
+        let store = Entries::with(
+            "70",
+            json!({ "bridge": { "steamApi": "x64", "userRoute": "bridge", "drm": "ceg" } }),
+        );
+        assert_eq!(set_user_route(&store, "70", None), Ok(true));
+        assert_eq!(write_drm_verdict(&store, "70", None), Ok(true));
+        assert_eq!(
+            store.entry("70"),
+            Some(json!({ "bridge": { "steamApi": "x64" } }))
+        );
+        assert_eq!(store.writes(), 2);
+        // Nothing left to remove: no write, the record stays.
+        assert_eq!(set_user_route(&store, "70", None), Ok(true));
+        assert_eq!(write_drm_verdict(&store, "70", None), Ok(true));
+        assert_eq!(store.writes(), 2);
+        // No bridge record at all: nothing to remove, nothing written.
+        let bare = Entries::with("70", json!({ "mac_arch": "64" }));
+        assert_eq!(write_drm_verdict(&bare, "70", None), Ok(false));
+        assert_eq!(set_user_route(&bare, "70", None), Ok(false));
+        assert_eq!(bare.entry("70"), Some(json!({ "mac_arch": "64" })));
+        assert_eq!(bare.writes(), 0);
     }
 
     #[test]
