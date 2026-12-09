@@ -1947,7 +1947,7 @@ Plans:
   2. An already bridge-verified title installs and still verifies under the strict bridge-verified criterion (live gate, D-04)
   3. The bridge install TypeScript and its sidecar registrations are deleted, and the port-complete gate's DELETED and FORBIDDEN lists are final
 
-**Plans:** 19 plans in 13 waves (planning decisions 2026-12-09: owner decisions 1-4 locked at plan time; record -> port -> delete; the cancel-before-register window stays open)
+**Plans:** 21 plans in 15 waves (planning decisions 2026-12-09: owner decisions 1-4 locked at plan time; record -> port -> delete; the cancel-before-register window stays open; the update deletion split three ways to keep each plan within 15 files and green)
 
 Plans:
 **Wave 1**
@@ -1984,16 +1984,22 @@ Plans:
 - [ ] 95.3-15-PLAN.md — Uninstall cutover; `uninstallBridge.ts` deleted; `gatherRemovalFacts` to 98 (OD-E)
 
 **Wave 10** *(blocked on Wave 9 completion)*
-- [ ] 95.3-16-PLAN.md — Verify cutover with the clean/repaired toast; `verifyBridge.ts` deleted; the verify todo closed
+- [ ] 95.3-16-PLAN.md — Verify cutover with the clean/repaired toast; `verifyBridge.ts` and its recorder deleted; the verify todo closed
 
 **Wave 11** *(blocked on Wave 10 completion)*
-- [ ] 95.3-17-PLAN.md — Update cutover; the update TS, follow-ups, DRM detect half, constants, recorders and update-path shims deleted; Rule I restated
+- [ ] 95.3-17-PLAN.md — Update cutover; `updateBridge.ts`, its route, test and recorder deleted; transitional rows for what it orphans
 
 **Wave 12** *(blocked on Wave 11 completion)*
-- [ ] 95.3-18-PLAN.md — Six sidecar registrations retired; the port-complete lists final; phase gate
+- [ ] 95.3-18-PLAN.md — The update- and verify-path shims and narrowers deleted with their rows
 
 **Wave 13** *(blocked on Wave 12 completion)*
-- [ ] 95.3-19-PLAN.md — D-04 live gate: Avernum 6 and one Unity title reinstall and re-verify with evidence newer than the reinstall (checkpoint)
+- [ ] 95.3-19-PLAN.md — Follow-ups, DRM detect half, shim filename constants and the maintenance rig deleted; Rule I restated
+
+**Wave 14** *(blocked on Wave 13 completion)*
+- [ ] 95.3-20-PLAN.md — Six sidecar registrations retired; the port-complete lists final; phase gate
+
+**Wave 15** *(blocked on Wave 14 completion)*
+- [ ] 95.3-21-PLAN.md — D-04 live gate: Avernum 6 and one Unity title reinstall and re-verify with evidence newer than the reinstall (checkpoint)
 
 ### Phase 96: Steam bridge launch and bottle lifecycle
 
