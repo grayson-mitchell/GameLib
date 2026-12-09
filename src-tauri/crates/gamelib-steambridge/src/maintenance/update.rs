@@ -762,6 +762,7 @@ mod tests {
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
+    use super::super::ports::MaintenanceDepot;
     use super::super::test_fakes::MFake;
     use super::*;
     use crate::flight::flight_joiners;
@@ -1067,5 +1068,534 @@ mod tests {
         assert_eq!(update_op(&bridge, &bad), Err(bad_args()));
         super::super::reset_for_test();
         assert!(fake.nothing_sent());
+    }
+
+    fn dones(rig: &Rig) -> usize {
+        rig.fake.statuses().iter().filter(|s| *s == "done").count()
+    }
+
+    fn set_job(rig: &Rig, answer: Value) {
+        *rig.m.job_answer.lock().unwrap() = answer;
+    }
+
+    fn uncommitted() -> Value {
+        json!({
+            "status": "done",
+            "delta": {
+                "mode": "chunk", "changedFiles": [], "removedFiles": [],
+                "reusedBytes": 0, "cdnBytes": 0, "peakBytes": 0, "committed": false
+            }
+        })
+    }
+
+    #[test]
+    fn a_cancel_during_the_estimate_the_disk_read_or_the_job_answers_abort_with_one_done() {
+        for (i, (after, calls)) in [
+            ("estimate", vec!["context", "estimate"]),
+            ("disk", vec!["context", "estimate", "disk"]),
+            ("job", vec!["context", "estimate", "disk", "job"]),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let app = format!("83010{i}");
+            let rig = Rig::new(&app);
+            *rig.m.cancel_after.lock().unwrap() = Some(after);
+            if after == "job" {
+                set_job(&rig, uncommitted());
+            }
+            let out = rig.run(&app).expect("answered");
+            assert_eq!(out["result"], json!({ "status": "abort" }), "{after}");
+            assert_eq!(rig.m.call_names(), calls, "{after}");
+            assert_eq!(rig.fake.statuses(), ["updating", "done"], "{after}");
+            assert_eq!(owed_count_for(&app), 0, "{after}: nothing is owed");
+            assert_eq!(rig.fake.toasts.lock().unwrap().len(), 0, "{after}");
+            assert_eq!(rig.m.invalidate_count(), 0, "{after}");
+        }
+    }
+
+    #[test]
+    fn a_cancelled_estimate_error_is_an_abort_and_an_uncancelled_one_is_the_error() {
+        let app = "830110";
+        let rig = Rig::new(app);
+        *rig.m.estimate_answer.lock().unwrap() = json!({ "error": "cancelled" });
+        *rig.m.cancel_after.lock().unwrap() = Some("estimate");
+        let out = rig.run(app).expect("answered");
+        assert_eq!(out["result"], json!({ "status": "abort" }));
+        assert_eq!(dones(&rig), 1);
+
+        let app = "830111";
+        let rig = Rig::new(app);
+        *rig.m.estimate_answer.lock().unwrap() =
+            json!({ "error": "Steam sign-in unavailable (no-session)" });
+        let out = rig.run(app).expect("answered");
+        assert_eq!(
+            out["result"],
+            json!({ "status": "error", "error": "Steam sign-in unavailable (no-session)" })
+        );
+        assert_eq!(rig.m.call_names(), ["context", "estimate"]);
+        assert_eq!(
+            rig.fake.statuses(),
+            ["updating"],
+            "no done on an estimate error"
+        );
+    }
+
+    #[test]
+    fn a_job_that_answered_cancelled_is_abort_unless_its_delta_was_committed() {
+        let app = "830112";
+        let rig = Rig::new(app);
+        set_job(&rig, json!({ "status": "cancelled" }));
+        let out = rig.run(app).expect("answered");
+        assert_eq!(out["result"], json!({ "status": "abort" }));
+        assert_eq!(rig.fake.statuses(), ["updating", "done"]);
+        assert_eq!(owed_count_for(app), 0);
+
+        let app = "830113";
+        let rig = Rig::new(app);
+        let mut committed = uncommitted();
+        committed["status"] = json!("cancelled");
+        committed["delta"]["committed"] = json!(true);
+        set_job(&rig, committed);
+        let out = rig.run(app).expect("answered");
+        assert_eq!(out["result"], json!({ "status": "done" }));
+        assert_eq!(owed_count_for(app), 1, "a committed delta owes its finish");
+        assert_eq!(rig.fake.statuses(), ["updating"]);
+        install::finish::finish(&rig.fake.ctx("darwin"), app);
+        assert_eq!(rig.fake.statuses(), ["updating", "done"]);
+    }
+
+    #[test]
+    fn a_committed_delta_finishes_even_when_the_token_was_cancelled_after_the_job() {
+        let app = "830114";
+        let rig = Rig::new(app);
+        *rig.m.cancel_after.lock().unwrap() = Some("job");
+        let out = rig.run(app).expect("answered");
+        assert_eq!(out["result"], json!({ "status": "done" }));
+        assert_eq!(owed_count_for(app), 1);
+        assert_eq!(rig.fake.statuses(), ["updating"]);
+        install::finish::finish(&rig.fake.ctx("darwin"), app);
+        assert_eq!(dones(&rig), 1);
+        assert_eq!(rig.m.invalidate_count(), 1);
+    }
+
+    #[test]
+    fn a_job_error_sends_one_done_maps_through_and_owes_nothing() {
+        let app = "830115";
+        let rig = Rig::new(app);
+        set_job(
+            &rig,
+            json!({ "status": "error", "error": "boom", "errorAction": "retry" }),
+        );
+        let out = rig.run(app).expect("answered");
+        assert_eq!(
+            out["result"],
+            json!({ "status": "error", "error": "boom", "errorAction": "retry" })
+        );
+        assert_eq!(rig.fake.statuses(), ["updating", "done"]);
+        assert_eq!(owed_count_for(app), 0);
+        assert_eq!(
+            rig.fake
+                .step_calls
+                .load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "no follow-ups"
+        );
+    }
+
+    #[test]
+    fn a_job_reply_that_cannot_be_read_or_is_a_rejected_call_is_the_generic_retryable_failure() {
+        let generic = json!({
+            "status": "error", "error": "The Steam download failed.", "errorAction": "retry"
+        });
+        for (i, reply) in [
+            Value::Null,
+            json!("done"),
+            json!({ "status": "weird" }),
+            json!({ "status": "done", "delta": { "mode": "chunk" } }),
+            json!({ "status": "done", "delta": { "mode": "other", "changedFiles": [],
+                "removedFiles": [], "reusedBytes": 0, "cdnBytes": 0, "peakBytes": 0,
+                "committed": true } }),
+            json!({ "status": "error", "error": "steaminstall:not-ready" }),
+            json!({ "status": "error", "error": "x", "errorAction": "later" }),
+            json!({ "status": "done", "skippedDepots": [1] }),
+            json!({ "status": "error", "error": 7 }),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let app = format!("83012{i}");
+            let rig = Rig::new(&app);
+            set_job(&rig, reply.clone());
+            let out = rig.run(&app).expect("answered");
+            assert_eq!(out["result"], generic, "{reply}");
+            assert_eq!(rig.fake.statuses(), ["updating", "done"], "{reply}");
+            assert_eq!(owed_count_for(&app), 0, "{reply}");
+        }
+    }
+
+    #[test]
+    fn a_context_error_or_an_unreadable_context_answers_its_error_with_no_frame_and_no_estimate() {
+        let cases: Vec<(Value, &str)> = vec![
+            (
+                json!({ "error": "No bridge install found" }),
+                "No bridge install found",
+            ),
+            (json!({ "error": "steaminstall:not-ready" }), UNREADABLE),
+            (json!({ "error": 7 }), UNREADABLE),
+            (json!({ "steamappsDir": 7 }), UNREADABLE),
+            (Value::Null, UNREADABLE),
+            (json!("x"), UNREADABLE),
+            (
+                json!({
+                    "bridgeBottleName": "b", "steamappsDir": "/s", "installdir": "g",
+                    "branch": "public", "oldGidByDepot": [["1"]]
+                }),
+                UNREADABLE,
+            ),
+            (
+                json!({
+                    "bridgeBottleName": "b", "steamappsDir": "/s", "installdir": "g",
+                    "branch": "public", "oldGidByDepot": "x"
+                }),
+                UNREADABLE,
+            ),
+        ];
+        for (i, (reply, error)) in cases.into_iter().enumerate() {
+            let app = format!("83013{i}");
+            let rig = Rig::new(&app);
+            *rig.m.context_answer.lock().unwrap() = Some(reply.clone());
+            let out = rig.run(&app).expect("answered");
+            assert_eq!(
+                out["result"],
+                json!({ "status": "error", "error": error }),
+                "{reply}"
+            );
+            assert_eq!(rig.m.call_names(), ["context"], "{reply}");
+            assert!(rig.fake.nothing_sent(), "{reply}");
+        }
+    }
+
+    #[test]
+    fn a_context_naming_another_bottle_is_the_generic_failure_with_no_frame() {
+        let app = "830140";
+        let rig = Rig::new(app);
+        let mut context = MFake::good_context(app);
+        context["bridgeBottleName"] = json!("GameLibSteamBridge");
+        *rig.m.context_answer.lock().unwrap() = Some(context);
+        let out = rig.run(app).expect("answered");
+        assert_eq!(
+            out["result"],
+            json!({ "status": "error", "error": "The Steam download failed.", "errorAction": "retry" })
+        );
+        assert_eq!(rig.m.call_names(), ["context"]);
+        assert!(rig.fake.nothing_sent());
+    }
+
+    #[test]
+    fn a_repeated_depot_keeps_its_first_position_and_its_last_gid() {
+        let app = "830141";
+        let rig = Rig::new(app);
+        let mut context = MFake::good_context(app);
+        context["oldGidByDepot"] = json!([["1", "a"], ["2", "b"], ["1", "c"]]);
+        *rig.m.context_answer.lock().unwrap() = Some(context);
+        rig.run(app).expect("answered");
+        assert_eq!(
+            rig.m.call_arg("job").unwrap()["opts"]["oldGidByDepot"],
+            json!([["1", "c"], ["2", "b"]])
+        );
+        install::finish::finish(&rig.fake.ctx("darwin"), app);
+    }
+
+    #[test]
+    fn a_branch_unresolved_state_refuses_with_no_frame_and_the_branch_in_the_copy() {
+        let app = "830150";
+        let rig = Rig::new(app);
+        *rig.m.state.lock().unwrap() = Some(json!({ "reason": "branch-unresolved" }));
+        let out = rig.run(app).expect("answered");
+        assert_eq!(
+            out["result"],
+            json!({
+                "status": "error",
+                "error": "GameLib can't see the public branch of Synthetic Game, so it can't update it."
+            })
+        );
+        assert_eq!(rig.m.call_names(), ["context"]);
+        assert!(rig.fake.nothing_sent());
+    }
+
+    #[test]
+    fn a_short_disk_refuses_with_both_sizes_and_no_done_and_an_unreadable_volume_is_generic() {
+        let app = "830151";
+        let rig = Rig::new(app);
+        *rig.m.estimate_answer.lock().unwrap() = json!({
+            "targetBuild": "200", "downloadBytes": 1, "peakBytes": 13.0 * 1073741824.0,
+            "oldManifestAvailable": true, "computedAt": 0
+        });
+        *rig.m.disk_free.lock().unwrap() = Some(4.0 * 1073741824.0);
+        let out = rig.run(app).expect("answered");
+        assert_eq!(
+            out["result"],
+            json!({
+                "status": "error",
+                "error": "Not enough free space to update Synthetic Game: needs 13 GiB free, 4 GiB available."
+            })
+        );
+        assert_eq!(rig.m.call_names(), ["context", "estimate", "disk"]);
+        assert_eq!(rig.fake.statuses(), ["updating"], "no done on a short disk");
+        assert_eq!(owed_count_for(app), 0);
+
+        let app = "830152";
+        let rig = Rig::new(app);
+        *rig.m.disk_free.lock().unwrap() = None;
+        let out = rig.run(app).expect("answered");
+        assert_eq!(out["result"]["status"], "error");
+        assert_eq!(out["result"]["errorAction"], "retry");
+        assert_eq!(rig.m.call_names(), ["context", "estimate", "disk"]);
+        assert_eq!(rig.fake.statuses(), ["updating"]);
+    }
+
+    fn cached_state(computed_at: u64, target: &str) -> Value {
+        json!({
+            "kind": "bridge", "state": "stale", "targetBuild": target,
+            "estimate": {
+                "targetBuild": "200", "downloadBytes": 5, "peakBytes": 1000,
+                "oldManifestAvailable": true, "computedAt": computed_at
+            }
+        })
+    }
+
+    #[test]
+    fn a_fresh_cached_estimate_for_the_target_build_skips_the_estimate_and_a_stale_one_does_not() {
+        for (i, (now, target, skipped)) in [
+            (1_000u64, "200", true),
+            (600_000 + 1_000, "200", false),
+            (1_000, "300", false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let app = format!("83016{i}");
+            let rig = Rig::new(&app);
+            rig.m.now_ms.store(now, std::sync::atomic::Ordering::SeqCst);
+            *rig.m.state.lock().unwrap() = Some(cached_state(500, target));
+            rig.run(&app).expect("answered");
+            let names = rig.m.call_names();
+            assert_eq!(!names.contains(&"estimate"), skipped, "{now} {target}");
+            install::finish::finish(&rig.fake.ctx("darwin"), &app);
+        }
+    }
+
+    #[test]
+    fn an_opt_in_run_skips_a_fresh_cached_estimate_passes_the_set_and_toasts_the_dlc_copy() {
+        let app = "830170";
+        let rig = Rig::new(app);
+        rig.m
+            .now_ms
+            .store(1_000, std::sync::atomic::Ordering::SeqCst);
+        *rig.m.state.lock().unwrap() = Some(cached_state(500, "200"));
+        let mut a = call(app);
+        a["optInDlc"] = json!(["313250"]);
+        let ictx = rig.fake.ctx("darwin");
+        update_op_with(
+            &bridge_ctx_over(rig.store.clone()),
+            &ictx,
+            &rig.m.ctx(),
+            &args(a),
+        )
+        .expect("answered");
+        assert_eq!(rig.m.call_names(), ["context", "estimate", "disk", "job"]);
+        assert_eq!(
+            rig.m.call_arg("estimate"),
+            Some(json!({ "appId": app, "chosenOptInDlc": ["313250"] }))
+        );
+        assert_eq!(
+            rig.m.call_arg("job").unwrap()["opts"]["chosenOptInDlc"],
+            json!(["313250"])
+        );
+        install::finish::finish(&ictx, app);
+        assert_eq!(
+            rig.fake.toasts.lock().unwrap()[0].2,
+            "Optional content updated"
+        );
+    }
+
+    #[test]
+    fn an_empty_opt_in_set_is_still_an_opt_in_run() {
+        let app = "830171";
+        let rig = Rig::new(app);
+        let mut a = call(app);
+        a["optInDlc"] = json!([]);
+        let ictx = rig.fake.ctx("darwin");
+        update_op_with(
+            &bridge_ctx_over(rig.store.clone()),
+            &ictx,
+            &rig.m.ctx(),
+            &args(a),
+        )
+        .expect("answered");
+        assert_eq!(
+            rig.m.call_arg("estimate"),
+            Some(json!({ "appId": app, "chosenOptInDlc": [] }))
+        );
+        install::finish::finish(&ictx, app);
+        assert_eq!(
+            rig.fake.toasts.lock().unwrap()[0].2,
+            "Optional content updated"
+        );
+    }
+
+    #[test]
+    fn a_failed_invalidate_is_swallowed_and_the_finish_still_sends_its_done_and_toast() {
+        let app = "830172";
+        let rig = Rig::new(app);
+        rig.m
+            .invalidate_fails
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let ictx = rig.fake.ctx("darwin");
+        let out = update_op_with(
+            &bridge_ctx_over(rig.store.clone()),
+            &ictx,
+            &rig.m.ctx(),
+            &args(call(app)),
+        )
+        .expect("answered");
+        assert_eq!(out["result"], json!({ "status": "done" }));
+        assert!(install::finish::finish(&ictx, app));
+        assert_eq!(rig.m.invalidate_count(), 1);
+        assert_eq!(rig.fake.statuses(), ["updating", "done"]);
+        assert_eq!(rig.fake.toasts.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_new_update_drops_a_stale_owed_finish_and_sends_no_extra_done() {
+        let app = "830173";
+        let rig = Rig::new(app);
+        rig.run(app).expect("first");
+        assert_eq!(owed_count_for(app), 1);
+        rig.run(app).expect("second");
+        assert_eq!(owed_count_for(app), 1, "one record, never two");
+        let ictx = rig.fake.ctx("darwin");
+        assert!(install::finish::finish(&ictx, app));
+        assert!(!install::finish::finish(&ictx, app), "nothing is left owed");
+        assert_eq!(dones(&rig), 1, "one done for the two runs");
+    }
+
+    #[test]
+    fn a_panic_after_the_planning_frame_sends_one_done_owes_nothing_and_answers_the_panic_word() {
+        struct PanickingDepot(Arc<MFake>);
+        impl MaintenanceDepot for PanickingDepot {
+            fn update_context(&self, app_id: &str) -> Value {
+                self.0.update_context(app_id)
+            }
+            fn estimate(&self, _: Value, _: &CancelToken) -> Value {
+                panic!("scripted estimate panic");
+            }
+            fn download_depots(&self, a: Value, c: &CancelToken) -> Value {
+                self.0.download_depots(a, c)
+            }
+            fn verify(&self, a: Value, c: &CancelToken) -> Value {
+                self.0.verify(a, c)
+            }
+            fn installed_depots(&self, d: &str, a: &str) -> Option<Value> {
+                self.0.installed_depots(d, a)
+            }
+            fn disk_free_bytes(&self, p: &str) -> Option<f64> {
+                self.0.disk_free_bytes(p)
+            }
+            fn default_steam_path(&self) -> String {
+                self.0.default_steam_path()
+            }
+        }
+        let app = "830180";
+        let rig = Rig::new(app);
+        let mut mctx = rig.m.ctx();
+        mctx.depot = Arc::new(PanickingDepot(rig.m.clone()));
+        let result = update_op_with(
+            &bridge_ctx_over(rig.store.clone()),
+            &rig.fake.ctx("darwin"),
+            &mctx,
+            &args(call(app)),
+        );
+        assert_eq!(result, Err("steambridge_update:panic".to_string()));
+        assert_eq!(rig.fake.statuses(), ["updating", "done"]);
+        assert_eq!(owed_count_for(app), 0);
+        assert_eq!(flight_joiners(app), None, "no flight is left behind");
+        // The next update runs.
+        assert!(rig.run(app).is_ok());
+        install::finish::finish(&rig.fake.ctx("darwin"), app);
+    }
+
+    #[test]
+    fn a_panic_before_the_planning_frame_sends_no_done() {
+        struct PanickingContext;
+        impl MaintenanceDepot for PanickingContext {
+            fn update_context(&self, _: &str) -> Value {
+                panic!("scripted context panic");
+            }
+            fn estimate(&self, _: Value, _: &CancelToken) -> Value {
+                Value::Null
+            }
+            fn download_depots(&self, _: Value, _: &CancelToken) -> Value {
+                Value::Null
+            }
+            fn verify(&self, _: Value, _: &CancelToken) -> Value {
+                Value::Null
+            }
+            fn installed_depots(&self, _: &str, _: &str) -> Option<Value> {
+                None
+            }
+            fn disk_free_bytes(&self, _: &str) -> Option<f64> {
+                None
+            }
+            fn default_steam_path(&self) -> String {
+                String::new()
+            }
+        }
+        let app = "830181";
+        let rig = Rig::new(app);
+        let mut mctx = rig.m.ctx();
+        mctx.depot = Arc::new(PanickingContext);
+        let result = update_op_with(
+            &bridge_ctx_over(rig.store.clone()),
+            &rig.fake.ctx("darwin"),
+            &mctx,
+            &args(call(app)),
+        );
+        assert_eq!(result, Err("steambridge_update:panic".to_string()));
+        assert!(rig.fake.nothing_sent(), "the tile was never labelled");
+    }
+
+    #[test]
+    fn an_op_word_is_two_lowercase_words_around_one_colon_and_a_message_is_not() {
+        for word in [
+            "steaminstall:not-ready",
+            "steaminstall:bad-args",
+            "steambridge_update:panic",
+        ] {
+            assert!(is_op_word(word), "{word}");
+        }
+        for text in [
+            "",
+            "cancelled",
+            "boom",
+            "No bridge install found",
+            "Steam sign-in unavailable (no-session)",
+            "ENOENT: no such file",
+            "a:b:c",
+            "Steam:Not-Ready",
+        ] {
+            assert!(!is_op_word(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_log_word_is_a_short_lowercase_token_and_anything_else_is_unspecified() {
+        assert_eq!(safe_word("public"), "public");
+        assert_eq!(safe_word("beta-1.2"), "beta-1.2");
+        assert_eq!(safe_word("/home/u/branch"), "unspecified");
+        assert_eq!(safe_word("Public"), "unspecified");
+        assert_eq!(safe_word(""), "unspecified");
+        assert_eq!(safe_word(&"a".repeat(41)), "unspecified");
     }
 }

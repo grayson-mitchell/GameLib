@@ -236,8 +236,26 @@ fn recorded_dones(step: &Step) -> usize {
         .count()
 }
 
+/// Pitfall 3: every path ends the update on the renderer with exactly the `done` frames the recording holds (one on
+/// an abort, a job error and a finished update, none on a refusal), never two. `recorded` is the recording's count,
+/// `sent` the Rust's.
+fn check_done_count(recorded: usize, sent: usize) -> Result<(), String> {
+    if recorded == sent {
+        Ok(())
+    } else {
+        Err(format!(
+            "the recording holds {recorded} done frame(s), the Rust sent {sent}"
+        ))
+    }
+}
+
+/// Every case runs the same app id, and the flight table, the owed finishes and the cancel registry are keyed by
+/// app id across the process, so replays take turns.
+static TURN: Mutex<()> = Mutex::new(());
+
 /// Replays one case through the op against its recording.
 fn replay(case: &Case) {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let id = &case.id;
     let steps = case.steps();
     assert_eq!(steps.len(), 1, "{id}: an update_flow case holds one step");
@@ -302,11 +320,11 @@ fn replay(case: &Case) {
         0,
         "{id}: every recorded cancel was reached"
     );
-    assert_eq!(
-        counting.dones.load(Ordering::SeqCst),
-        recorded_dones(step),
-        "{id}: the number of done frames"
-    );
+    if let Err(problem) =
+        check_done_count(recorded_dones(step), counting.dones.load(Ordering::SeqCst))
+    {
+        panic!("{id}: {problem}");
+    }
     assert_eq!(
         answer["result"],
         step.result()["installResult"],
@@ -375,4 +393,115 @@ fn the_strip_lists_name_calls_the_recordings_hold_and_nothing_else() {
     ] {
         assert!(!strips(rust_made), "{rust_made} is the Rust's own call");
     }
+}
+
+/// The cases of the follow-up group (Task 3): the follow-ups' own cases and the full-reconcile one. Every other
+/// case is an early exit, an abort race, a committed-delta rule or an outcome mapping (Task 2).
+fn is_follow_up_case(case: &Case) -> bool {
+    case.id.starts_with("update_flow--follow-ups-")
+        || case.id == "update_flow--file-fallback-runs-a-full-reconcile"
+}
+
+/// The three recorded abort races: a cancel by app id while the estimate, the disk read and the job run.
+const ABORT_RACES: [&str; 3] = [
+    "update_flow--abort-during-the-estimate-reports-abort",
+    "update_flow--abort-during-the-disk-read-starts-no-job",
+    "update_flow--abort-raced-an-uncommitted-job-reports-abort",
+];
+
+/// The three recorded committed-delta cases (Pitfall 4): a committed delta finishes whatever the token or the
+/// job's status say, and an uncommitted one never does.
+const COMMITTED_RULE: [&str; 3] = [
+    "update_flow--committed-delta-finishes-despite-the-abort",
+    "update_flow--cancelled-outcome-with-a-committed-delta-is-done",
+    "update_flow--cancelled-outcome-with-an-uncommitted-delta-stays-abort",
+];
+
+/// Task 2: every early exit, abort race, committed-delta case and outcome mapping replays with the recorded
+/// frames, calls, `done` count and result.
+#[test]
+fn the_early_exits_the_abort_races_and_the_committed_delta_rule_replay() {
+    let (cases, manifest) = load_family("update_flow").expect("the update_flow family loads");
+    assert_eq!(cases.len(), manifest.count);
+    let mut compared: BTreeSet<String> = BTreeSet::new();
+    for case in cases.iter().filter(|c| !is_follow_up_case(c)) {
+        replay(case);
+        compared.insert(case.id.clone());
+    }
+    for race in ABORT_RACES {
+        assert!(compared.contains(race), "{race} was not compared");
+    }
+    for case in COMMITTED_RULE {
+        assert!(compared.contains(case), "{case} was not compared");
+    }
+}
+
+/// The recorded abort races hold one `done` and no finish, and the committed ones finish: the replay's frames are
+/// the recording's, so this holds the recording itself to the rule the op is written to.
+#[test]
+fn the_abort_races_end_with_one_done_and_the_committed_delta_cases_owe_the_finish() {
+    for race in ABORT_RACES {
+        let case = case_named(race);
+        let step = &case.steps()[0];
+        assert_eq!(recorded_dones(step), 1, "{race}: one done");
+        assert!(step.notifies().is_empty(), "{race}: no toast");
+        assert_eq!(step.result()["installResult"]["status"], "abort", "{race}");
+        assert!(
+            first_call(step, "steamlib_update_invalidate").is_none(),
+            "{race}: no finish"
+        );
+    }
+    for (id, status) in [
+        (COMMITTED_RULE[0], "done"),
+        (COMMITTED_RULE[1], "done"),
+        (COMMITTED_RULE[2], "abort"),
+    ] {
+        let case = case_named(id);
+        let step = &case.steps()[0];
+        assert_eq!(recorded_dones(step), 1, "{id}: one done");
+        assert_eq!(step.result()["installResult"]["status"], status, "{id}");
+        assert_eq!(
+            first_call(step, "steamlib_update_invalidate").is_some(),
+            status == "done",
+            "{id}: the finish is owed exactly when the delta was committed"
+        );
+    }
+}
+
+/// The done-count check passes on the recorded count and fails on a second `done`, so a flow that sent two would
+/// not slip through the replay.
+#[test]
+fn the_done_count_check_fails_on_a_second_done() {
+    assert_eq!(check_done_count(1, 1), Ok(()));
+    assert_eq!(check_done_count(0, 0), Ok(()));
+    let problem = check_done_count(1, 2).expect_err("a second done must fail the check");
+    assert!(problem.contains("1 done"), "{problem}");
+    assert!(problem.contains("sent 2"), "{problem}");
+    assert!(
+        check_done_count(0, 1).is_err(),
+        "a done where none is recorded"
+    );
+    assert!(
+        check_done_count(1, 0).is_err(),
+        "no done where one is recorded"
+    );
+}
+
+/// The cancel replay reaches every recorded cancel point: a case that holds a `steaminstall_cancel` maps it to a
+/// depot call, and the three abort races and the committed-despite-abort case are the ones that hold one.
+#[test]
+fn the_recorded_cancels_map_to_depot_calls() {
+    let (cases, _) = load_family("update_flow").expect("the update_flow family loads");
+    let mut with_cancel: Vec<String> = Vec::new();
+    for case in &cases {
+        let points = cancel_points(&case.steps()[0]);
+        if !points.is_empty() {
+            with_cancel.push(case.id.clone());
+        }
+    }
+    with_cancel.sort_unstable();
+    let mut want: Vec<String> = ABORT_RACES.iter().map(|s| s.to_string()).collect();
+    want.push(COMMITTED_RULE[0].to_string());
+    want.sort_unstable();
+    assert_eq!(with_cancel, want);
 }
