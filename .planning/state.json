@@ -661,12 +661,12 @@
     {
       "number": "95.3",
       "name": "Bridge update, verify and uninstall in Rust, final deletion and live gate",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "96",
       "name": "Steam bridge launch and bottle lifecycle",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "97",
@@ -696,8 +696,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 52 of 58 · 76% · ready to verify"
+    "label": "Advance to the next step (plan phase 96)",
+    "reason": "Phase 96 — needs a plan"
   },
-  "updated_at": "2026-12-09T17:41:54.752Z"
+  "updated_at": "2026-12-09T19:25:37.207Z"
 }

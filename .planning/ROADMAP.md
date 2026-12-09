@@ -209,7 +209,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 95: Steam bridge install** — complete 2026-12-09: 22 plans (15 in 8 waves, plus 7 UAT gap-closure plans); no live gate (D-05)
 - [ ] **Phase 95.1: Shared-redistributable runner and per-game bridge bottle removal in Rust**
 - [x] **Phase 95.2: Bridge install runs in Rust** — complete 2026-12-09: 18 plans (16 in 8 waves, plus 2 UAT gap-closure plans); UAT 6/6, security threats_open 0
-- [ ] **Phase 95.3: Bridge update, verify and uninstall in Rust, final deletion and live gate**
+- [x] **Phase 95.3: Bridge update, verify and uninstall in Rust, final deletion and live gate** — complete 2026-12-10: 24 plans (21 in 15 waves, plus 3 live-gate gap-closure plans); live gate passed (Avernum 6 + The Planet Crafter), STM-03 complete, security threats_open 0
 - [ ] **Phase 96: Steam bridge launch and bottle lifecycle** — not planned
 - [ ] **Phase 97: Steam bridge DRM mode, overlay and known fixes** — not planned
 - [ ] **Phase 98: Shell cutover** — not planned
@@ -1947,7 +1947,7 @@ Plans:
   2. An already bridge-verified title installs and still verifies under the strict bridge-verified criterion (live gate, D-04)
   3. The bridge install TypeScript and its sidecar registrations are deleted, and the port-complete gate's DELETED and FORBIDDEN lists are final
 
-**Plans:** 24/24 plans executed in 15 waves, plus 3 gap-closure plans in 2 waves (planning decisions 2026-12-09: owner decisions 1-4 locked at plan time; record -> port -> delete; the cancel-before-register window stays open; the update deletion split three ways to keep each plan within 15 files and green. Gap closure 2026-12-10 for the 95.3-21 live gate: G-95.3-21-A, -B, -D; G-95.3-21-C resolved by the owner with no plan)
+**Plans:** 24/24 plans complete in 15 waves, plus 3 gap-closure plans in 2 waves (planning decisions 2026-12-09: owner decisions 1-4 locked at plan time; record -> port -> delete; the cancel-before-register window stays open; the update deletion split three ways to keep each plan within 15 files and green. Gap closure 2026-12-10 for the 95.3-21 live gate: G-95.3-21-A, -B, -D; G-95.3-21-C resolved by the owner with no plan)
 
 Plans:
 **Wave 1**
