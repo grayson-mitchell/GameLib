@@ -651,12 +651,12 @@
     {
       "number": "95.1",
       "name": "Shared-redistributable runner and per-game bridge bottle removal in Rust",
-      "status": "in_progress"
+      "status": "pending"
     },
     {
       "number": "95.2",
       "name": "Bridge install runs in Rust",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "95.3",
@@ -696,8 +696,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 50 of 58 · 73% · ready to verify"
+    "label": "Advance to the next step",
+    "reason": "Phase 51 of 58 · 73% · executing"
   },
-  "updated_at": "2026-12-08T23:34:50.760Z"
+  "updated_at": "2026-12-09T01:19:30.632Z"
 }

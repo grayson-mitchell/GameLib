@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "95.1"
-current_phase_name: Shared-redistributable runner and per-game bridge bottle removal in Rust
-status: verifying
+current_phase: "95.2"
+current_phase_name: Bridge install runs in Rust
+status: executing
 stopped_at: Completed 95.1-21-PLAN.md
-last_updated: "2026-12-08T23:35:43.320Z"
+last_updated: "2026-12-09T01:19:30.602Z"
 last_activity: 2026-12-09
-last_activity_desc: Phase 95.1 execution started
-state_head: 2cff9aa5a98fa16a60b043888fa7d001f3dff9b7
+last_activity_desc: Phase 95.2 planned (16 plans, 8 waves)
+state_head: 4d02e97431ec92e93de2605ca7228c6aec51e3ef
 progress:
   total_phases: 33
   completed_phases: 24
-  total_plans: 531
+  total_plans: 547
   completed_plans: 531
   percent: 73
 ---
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 95.1 (Shared-redistributable runner and per-game bridge bottle removal in Rust) — EXECUTING
-Plan: 21 of 21
-Status: Phase complete — ready for verification
-Last activity: 2026-12-09 — Phase 95.1 execution started
+Phase: 95.2 (Bridge install runs in Rust) — READY TO EXECUTE
+Plan: 0 of 16
+Status: Ready to execute
+Last activity: 2026-12-09 — Phase 95.2 planned (16 plans, 8 waves)
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
 
 ## Native-Install Arc Phase Map (21–25)

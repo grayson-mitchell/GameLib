@@ -1894,12 +1894,42 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. A bridge install performs the import scan, shim placement and shared redistributable install and produces the same installed layout as before (tree manifest against the TS goldens)
   2. Install answers `{ result, drmPrefetch }` and `steambridge_install_finish` sends exactly one `done` and one toast around the TS DRM tail (D-03)
-  3. `gameInstallBridge.ts` and its install schedule rows are deleted; bottle provisioning stays TS with `deletedBy: 96`
+  3. `gameInstallBridge.ts` and its install schedule rows are deleted; bottle provisioning stays TS with `deletedBy: 96` (per D-95.2-A the three sign-in lease rows move with provisioning to `deletedBy: 96` rather than being deleted)
 
-**Plans:** 0 plans
+**Plans:** 16 plans in 8 waves (planning decisions 2026-12-09: D-95.2-A keeps the sign-in lease in the TS driver, so its three lease rows re-date to 96; D-95.2-D runs the depot download inside the Rust op)
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 95.2 to break down)
+**Wave 1**
+- [ ] 95.2-01-PLAN.md — Tracer: the install_flow recorder over the real TS install, the optional `notifies` case member in both halves of the contract, the first two cases, FAMILIES and KEPT
+- [ ] 95.2-02-PLAN.md — The five install-path `.bridge` writers in Rust off the deferred list (scan, prescreen, userRoute, drm, mode)
+- [ ] 95.2-03-PLAN.md — The pure twins `resolve_bridge_game_install_root` and `resolve_bridge_mode`, vectors recorded from the live TS
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 95.2-04-PLAN.md — TS recorder: every remaining branch of the install (depot exits, dead ends, CEG, redist, mode, prefetch) and `INSTALL_FLOW_FLOOR`
+- [ ] 95.2-05-PLAN.md — The install ports, `InstallCtx` and its slot, the shell's production fills and boot install, the harness's scripted fills
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 95.2-06-PLAN.md — `steambridge_install` and `steambridge_install_finish` on the wire: strict args, per-game rule, platform gate, `track_op`, single flight, the depot leg, the owed-finish table, pins
+- [ ] 95.2-12-PLAN.md — `ensureBuiltInEngineForInstall` moved to `engine/pinnedEngine.ts`; `bridgeRemovalFacts` extracted (behaviour-neutral)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 95.2-07-PLAN.md — The install_flow replay rig; the flow through launch exe, install root, placement, its dead ends and the scan verdict
+- [ ] 95.2-11-PLAN.md — TS shims `steambridgeInstall` / `steambridgeInstallFinish` and fail-closed narrowers, scheduled for 96
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 95.2-08-PLAN.md — The flow after placement (CEG, reconcile, flips, redist, mode, `drmPrefetch`, owed finish), the terminal guard; every case replays
+- [ ] 95.2-13-PLAN.md — `runJoinedInstallFlight` (the one join and abort scaffold) and `runBridgeDrmPrefetch` (the DRM tail on its own)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 95.2-09-PLAN.md — `install_layout.rs`: the real op over place fixture trees leaves the TS-recorded layout (SC1); `install_log_hygiene.rs`
+- [ ] 95.2-10-PLAN.md — The owed finish at exit and sidecar EOF, the supersede rule, `tests/shutdown_install.rs`
+- [ ] 95.2-14-PLAN.md — `gameInstallBridge.ts` deleted by `git mv` to `bridgeInstallDriver.ts` (`deletedBy: 96`), behaviour unchanged (the recorder proves it); every path gate follows; lease rows to 96 (D-95.2-A)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 95.2-15-PLAN.md — Cutover: the driver calls the Rust op, the DRM tail and the finish (TS keeps lease, provisioning, settings, facts, join); the recorder retires; Rule I moves; rows follow
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 95.2-16-PLAN.md — Retire `markBridgeGameInstalled`, its shim and the `steamlib_bridge_installed` channel; final port-complete lists and the single-logon crate rule; phase gate
 
 ### Phase 95.3: Bridge update, verify and uninstall in Rust, final deletion and live gate (INSERTED)
 
