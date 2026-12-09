@@ -10,15 +10,9 @@ import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { getBottleDir } from 'backend/enginewine/twin'
 // Phase 60: Steam overlay in bridged games (macOS).
 import { prepareOverlayTokens } from '../overlay/overlayLaunch'
-import { detectLaunchDrmWrapper } from './drmScanExe'
 import { detectSteamDrmInPe } from '../peScan'
 import { type DrmLaunchReady } from './drmLaunchSetup'
-import {
-  resolveBridgeMode,
-  formatBridgeDrmAnchor,
-  drmStepError
-} from './steamclientLayerMode'
-import { writeBridgeModeVerdict } from '../bridgeVerdict'
+import { formatBridgeDrmAnchor, drmStepError } from './steamclientLayerMode'
 import {
   MAC_STEAM_CLIENT_SUBPATH,
   drmBottleWinPath,
@@ -34,43 +28,11 @@ import {
   resolveLaunchOverlay
 } from '../overlay/launchOverlay'
 
-export async function prefetchBridgeDrmDownloads(
-  steamGame: SteamGameHandle,
-  exePath: string,
-  bridgeBottleName: string
-): Promise<void> {
-  const { drmWrapper, drmExe } = await detectLaunchDrmWrapper(
-    steamGame.deps,
-    getBottleDir(steamGame.deps.paths, bridgeBottleName),
-    exePath
-  )
-  // CEG markers are read once, and only for a steamstub exe.
-  const cegMarkers =
-    drmWrapper === 'steamstub'
-      ? await readLaunchExeCegMarkers(
-          steamGame,
-          drmExe,
-          'prefetchBridgeDrmDownloads'
-        )
-      : []
-  // 59-REVIEW WR-04 / 59-15: persist the mode this install resolves so a
-  // fresh DRM-mode title is excluded from the override before first launch.
-  writeBridgeModeVerdict(
-    steamGame.deps,
-    steamGame.appId,
-    resolveBridgeMode(drmWrapper, cegMarkers) === 'steamclient-layer'
-      ? 'steamclient-layer'
-      : 'tcp'
-  )
-  if (drmWrapper !== 'steamstub') return
-  await runBridgeDrmPrefetch(steamGame, { drmWrapper, cegMarkers })
-}
-
 /**
- * The DRM tail of a bridge install on its own (95.2-13, D-03): the one `prefetchDrmDownloads` call. Rust's install
- * answers `drmPrefetch` (the wrapper and the CEG markers it read) and the bridge install driver (95.2-15) calls this
- * with it, so TS runs only the download. `prefetchBridgeDrmDownloads` above keeps its detect and mode write and calls
- * it, so the update follow-ups (95.3) are unchanged. Deleted with this file in 97.
+ * The DRM download of a bridge install and of a bridge update (95.2-13, D-03): the one `prefetchDrmDownloads` call. The
+ * detect (the wrapper and the CEG markers) and the mode write moved to Rust (95.2 install, 95.3 update and verify), which
+ * answers `drmPrefetch`; the install driver and the maintenance driver call this with it, so TS runs only the download.
+ * Deleted with this file in 97.
  */
 export async function runBridgeDrmPrefetch(
   steamGame: SteamGameHandle,
