@@ -15,6 +15,7 @@ import {
 } from 'backend/downloadmanager/installStallWatchdog'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
 import type { GameStatus } from 'common/types'
+import { sidecarInternalSendArgs } from 'common/types/ipc/sidecarInternal'
 import { registerSteamInstallProgressListener } from '../installProgressFrames'
 
 type Listener = (event: unknown, ...args: unknown[]) => void
@@ -202,5 +203,66 @@ describe('steamInstallProgress listener', () => {
       readFileSync(join(__dirname, '..', 'installProgressFrames.ts'), 'utf8')
     )
     expect(source).not.toMatch(/setTimeout|setInterval|new Promise/)
+  })
+})
+
+/**
+ * The frames the shell sends (95.2-18, G-95.2-5). `steamInstallProgressFrames.json` is written by the Rust corpus test
+ * `steaminstall_dispatch_sidecar_frames_over_the_recorded_corpus`: every recorded bus frame of the bridge install, the
+ * redist runner, the depot progress mapper and the cancel-delete, split into what `sidecar_progress_frame` forwards
+ * and what it drops. The schema half of the check lives here.
+ */
+describe('the frames the shell sends the sidecar (G-95.2-5)', () => {
+  type Entry = {
+    family: string
+    frame: { event: string; payload: Record<string, unknown> }
+  }
+  const fixture = JSON.parse(
+    readFileSync(
+      join(__dirname, 'fixtures', 'steamInstallProgressFrames.json'),
+      'utf8'
+    )
+  ) as { framed: Entry[]; dropped: Entry[] }
+  const parses = (entry: Entry) =>
+    sidecarInternalSendArgs.steamInstallProgress.safeParse([entry.frame])
+      .success
+  const named = (entry: Entry) => ({
+    family: entry.family,
+    event: entry.frame.event
+  })
+  const droppedWhere = (
+    family: string,
+    keep: (payload: Entry['frame']['payload']) => boolean
+  ) => fixture.dropped.some((e) => e.family === family && keep(e.frame.payload))
+
+  test('every frame the shell forwards parses against the strict schema', () => {
+    expect(fixture.framed.length).toBeGreaterThan(0)
+    expect(fixture.framed.filter((e) => !parses(e)).map(named)).toEqual([])
+  })
+
+  test('every frame the shell drops fails it, so the watchdog loses no tick', () => {
+    expect(fixture.dropped.filter(parses).map(named)).toEqual([])
+  })
+
+  test('the fixture carries the logged shapes', () => {
+    expect(
+      droppedWhere(
+        'steambridge/install_flow',
+        (p) => p.context === 'steam-bridge-finishing'
+      )
+    ).toBe(true)
+    expect(
+      droppedWhere('steambridge/install_flow', (p) => p.status === 'done')
+    ).toBe(true)
+    expect(
+      fixture.dropped.some(
+        (e) =>
+          e.family === 'steaminstall/resume_cancel' &&
+          e.frame.event.startsWith('progressUpdate-')
+      )
+    ).toBe(true)
+    expect(
+      fixture.framed.some((e) => e.family === 'steaminstall/progress')
+    ).toBe(true)
   })
 })

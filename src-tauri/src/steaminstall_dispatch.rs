@@ -1011,6 +1011,137 @@ mod tests {
         assert_eq!(sidecar_progress_frame("progressUpdate-70", settled), None);
     }
 
+    /// The golden families whose recorded `bus` frames reach `ShellFrontend`, in the fixture's fixed order.
+    const FRAME_FAMILIES: [(&str, &str); 4] = [
+        (
+            "steaminstall/progress",
+            "crates/gamelib-steaminstall/tests/fixtures/golden/progress",
+        ),
+        (
+            "steaminstall/resume_cancel",
+            "crates/gamelib-steaminstall/tests/fixtures/golden/resume_cancel",
+        ),
+        (
+            "steambridge/install_flow",
+            "crates/gamelib-steambridge/tests/fixtures/golden/install_flow",
+        ),
+        (
+            "steambridge/redist_run",
+            "crates/gamelib-steambridge/tests/fixtures/golden/redist_run",
+        ),
+    ];
+
+    /// Every `steps[].bus[]` entry of a golden family, in file-name order, as `(event, payload)`.
+    fn recorded_bus(dir: &str) -> Vec<(String, Value)> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(dir);
+        let mut files: Vec<PathBuf> = std::fs::read_dir(&root)
+            .unwrap_or_else(|e| panic!("golden directory {dir} moved: {e}"))
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| {
+                path.extension().is_some_and(|ext| ext == "json")
+                    && !matches!(
+                        path.file_name().and_then(|name| name.to_str()),
+                        Some("MANIFEST.json" | "deltas.json")
+                    )
+            })
+            .collect();
+        files.sort();
+        let mut out = Vec::new();
+        for file in files {
+            let case: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap())
+                .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+            for step in case["steps"].as_array().into_iter().flatten() {
+                for entry in step["bus"].as_array().into_iter().flatten() {
+                    let event = entry["event"].as_str().expect("bus event").to_string();
+                    out.push((event, entry["payload"].clone()));
+                }
+            }
+        }
+        out
+    }
+
+    /// What the shell forwards and what it drops over the recorded bus frames of the bridge install, the redist
+    /// runner, the depot progress mapper and the cancel-delete, written for the TS schema test (G-95.2-5).
+    #[test]
+    fn steaminstall_dispatch_sidecar_frames_over_the_recorded_corpus() {
+        let mut framed: Vec<Value> = Vec::new();
+        let mut dropped: Vec<Value> = Vec::new();
+        for (family, dir) in FRAME_FAMILIES {
+            let recorded = recorded_bus(dir);
+            assert!(!recorded.is_empty(), "{family}: no recorded bus frame");
+            for (event, payload) in recorded {
+                let (list, frame) = match sidecar_progress_frame(&event, payload.clone()) {
+                    Some(frame) => (&mut framed, frame),
+                    None => (&mut dropped, progress_frame_payload(&event, payload)),
+                };
+                let entry = json!({ "family": family, "frame": frame });
+                if !list.contains(&entry) {
+                    list.push(entry);
+                }
+            }
+        }
+        let in_family = |list: &[Value], family: &str, keep: &dyn Fn(&Value) -> bool| {
+            list.iter()
+                .any(|e| e["family"] == family && keep(&e["frame"]["payload"]))
+        };
+        assert!(!framed.is_empty(), "nothing is framed");
+        assert!(
+            framed
+                .iter()
+                .all(|e| e["family"] == "steaminstall/progress"),
+            "only the depot progress mapper is framed"
+        );
+        for (family, _) in &FRAME_FAMILIES[1..] {
+            assert!(
+                in_family(&dropped, family, &|_| true),
+                "{family}: nothing dropped"
+            );
+        }
+        let status = |want: &'static str| move |p: &Value| p["status"] == want;
+        assert!(
+            in_family(&dropped, "steambridge/install_flow", &|p| {
+                p["status"] == "installing" && p["context"] == "steam-bridge-finishing"
+            }),
+            "the finishing frame is not dropped"
+        );
+        assert!(in_family(
+            &dropped,
+            "steambridge/install_flow",
+            &status("done")
+        ));
+        assert!(in_family(
+            &dropped,
+            "steambridge/redist_run",
+            &status("redist")
+        ));
+        assert!(in_family(
+            &dropped,
+            "steaminstall/resume_cancel",
+            &status("done")
+        ));
+
+        let doc = json!({ "framed": framed, "dropped": dropped });
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+            "../src/backend/storeManagers/steam/session/__tests__/fixtures/steamInstallProgressFrames.json",
+        );
+        if std::env::var("GAMELIB_WRITE_STEAM_PROGRESS_FRAMES").as_deref() == Ok("1") {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let mut text = serde_json::to_string_pretty(&doc).unwrap();
+            text.push('\n');
+            std::fs::write(&path, text).unwrap();
+            return;
+        }
+        // Compared as JSON values so a formatter pass over the file never makes it stale.
+        let committed: Value = serde_json::from_str(&std::fs::read_to_string(&path).expect(
+            "steamInstallProgressFrames.json is missing (GAMELIB_WRITE_STEAM_PROGRESS_FRAMES=1)",
+        ))
+        .unwrap();
+        assert_eq!(
+            doc, committed,
+            "steamInstallProgressFrames.json is stale (GAMELIB_WRITE_STEAM_PROGRESS_FRAMES=1)"
+        );
+    }
+
     /// A CM whose client-ready answer is scripted, and which can hold that answer until released.
     struct FakeCm {
         ready: Value,
