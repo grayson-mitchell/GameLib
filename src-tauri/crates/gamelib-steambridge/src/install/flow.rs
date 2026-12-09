@@ -94,7 +94,7 @@ const PLACE_STATUSES: [&str; 7] = [
 /// The fail-closed install failure `parseInstallReply` (`installReplies.ts`) gives a depot reply it cannot read:
 /// the generic install copy, English, with a retry. What a depot port `Err`, a malformed reply and a bottle path
 /// that is not UTF-8 all read.
-fn generic_install_error() -> Value {
+pub(crate) fn generic_install_error() -> Value {
     json!({
         "status": "error",
         "error": "The Steam download failed.",

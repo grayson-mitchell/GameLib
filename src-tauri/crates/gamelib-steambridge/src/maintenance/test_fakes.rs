@@ -1,16 +1,18 @@
-//! Recording fakes for the maintenance ops' unit tests (95.3-07): every port records what it was asked, and the
-//! library answers what the test scripted. The depot and the catalogue answer nothing: an op that needs them
+//! Recording fakes for the maintenance ops' unit tests (95.3-07, extended by 95.3-08): every port records what it
+//! was asked, and the depot, the library and the catalogue answer what the test scripted. An op that needs more
 //! extends this recorder in its own plan.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use gamelib_core::clock::Clock;
+use gamelib_steaminstall::ops::cancel_tracked_app;
 use gamelib_steaminstall::plan::CancelToken;
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
 use super::ports::{Copies, MaintenanceDepot, MaintenanceLibrary};
 use super::MaintenanceCtx;
+use crate::install::test_fakes::Gate;
 
 fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -19,12 +21,40 @@ fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 /// One `uninstall_observe` call: the app, the source, the roots and `bridgeAuthoritative`.
 pub type ObserveCall = (String, String, Value, bool);
 
+/// The depot call a test can cancel the app's tracked ops after, or hold.
+pub const CALL_CONTEXT: &str = "context";
+pub const CALL_ESTIMATE: &str = "estimate";
+pub const CALL_DISK: &str = "disk";
+pub const CALL_JOB: &str = "job";
+
 /// Every maintenance port in one recorder.
 pub struct MFake {
     /// Every `uninstall_observe` call, in order.
     pub observes: Mutex<Vec<ObserveCall>>,
     /// Makes `uninstall_observe` fail.
     pub observe_fails: AtomicBool,
+    /// Every depot call, in order: its name (`context`, `estimate`, `disk`, `job`) and its argument.
+    pub calls: Mutex<Vec<(&'static str, Value)>>,
+    /// What the context answers; `None` is a good context for the app asked about.
+    pub context_answer: Mutex<Option<Value>>,
+    /// What the estimate answers.
+    pub estimate_answer: Mutex<Value>,
+    /// What the delta job answers.
+    pub job_answer: Mutex<Value>,
+    /// The free bytes the disk read answers; `None` is an unreadable volume.
+    pub disk_free: Mutex<Option<f64>>,
+    /// The cached update state the library answers.
+    pub state: Mutex<Option<Value>>,
+    /// Every `update_invalidate` call.
+    pub invalidates: Mutex<Vec<String>>,
+    /// Makes `update_invalidate` fail.
+    pub invalidate_fails: AtomicBool,
+    /// The clock, in ms.
+    pub now_ms: AtomicU64,
+    /// Cancels the app's tracked ops once, just after the named call answered.
+    pub cancel_after: Mutex<Option<&'static str>>,
+    /// Holds the job until released.
+    pub job_gate: Mutex<Option<Gate>>,
 }
 
 impl MFake {
@@ -32,6 +62,26 @@ impl MFake {
         Arc::new(MFake {
             observes: Mutex::new(Vec::new()),
             observe_fails: AtomicBool::new(false),
+            calls: Mutex::new(Vec::new()),
+            context_answer: Mutex::new(None),
+            estimate_answer: Mutex::new(json!({
+                "targetBuild": "200", "downloadBytes": 10, "peakBytes": 1000,
+                "oldManifestAvailable": true, "computedAt": 0
+            })),
+            job_answer: Mutex::new(json!({
+                "status": "done",
+                "delta": {
+                    "mode": "chunk", "changedFiles": [], "removedFiles": [],
+                    "reusedBytes": 0, "cdnBytes": 0, "peakBytes": 0, "committed": true
+                }
+            })),
+            disk_free: Mutex::new(Some(1.0e12)),
+            state: Mutex::new(None),
+            invalidates: Mutex::new(Vec::new()),
+            invalidate_fails: AtomicBool::new(false),
+            now_ms: AtomicU64::new(0),
+            cancel_after: Mutex::new(None),
+            job_gate: Mutex::new(None),
         })
     }
 
@@ -41,32 +91,87 @@ impl MFake {
             depot: self.clone(),
             library: self.clone(),
             copies: self.clone(),
-            clock: Arc::new(Zero),
+            clock: Arc::new(FakeClock(self.clone())),
         }
     }
 
     pub fn observe_count(&self) -> usize {
         locked(&self.observes).len()
     }
+
+    /// The name of every depot call, in order.
+    pub fn call_names(&self) -> Vec<&'static str> {
+        locked(&self.calls).iter().map(|(name, _)| *name).collect()
+    }
+
+    /// The argument of the first call named `name`.
+    pub fn call_arg(&self, name: &str) -> Option<Value> {
+        locked(&self.calls)
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, arg)| arg.clone())
+    }
+
+    pub fn invalidate_count(&self) -> usize {
+        locked(&self.invalidates).len()
+    }
+
+    /// A good update context for `app`: its per-game bottle, two installed depots.
+    pub fn good_context(app: &str) -> Value {
+        json!({
+            "bridgeBottleName": format!("GameLibSteamBridge-{app}"),
+            "steamappsDir": "/gamelib-steambridge-test-home/steamapps",
+            "installdir": "Game",
+            "branch": "public",
+            "oldGidByDepot": [["1001", "11"], ["1002", "22"]]
+        })
+    }
+
+    /// Records the call, then cancels the app's tracked ops when a test armed it for this call.
+    fn after(&self, name: &'static str, app: &str) {
+        let mut armed = locked(&self.cancel_after);
+        if *armed == Some(name) {
+            *armed = None;
+            drop(armed);
+            cancel_tracked_app(app);
+        }
+    }
 }
 
-struct Zero;
+struct FakeClock(Arc<MFake>);
 
-impl Clock for Zero {
+impl Clock for FakeClock {
     fn now_ms(&self) -> u64 {
-        0
+        self.0.now_ms.load(Ordering::SeqCst)
     }
 }
 
 impl MaintenanceDepot for MFake {
-    fn update_context(&self, _: &str) -> Value {
-        Value::Null
+    fn update_context(&self, app_id: &str) -> Value {
+        locked(&self.calls).push((CALL_CONTEXT, json!({ "appId": app_id })));
+        let answer = locked(&self.context_answer)
+            .clone()
+            .unwrap_or_else(|| MFake::good_context(app_id));
+        self.after(CALL_CONTEXT, app_id);
+        answer
     }
-    fn estimate(&self, _: Value, _: &CancelToken) -> Value {
-        Value::Null
+    fn estimate(&self, args: Value, _: &CancelToken) -> Value {
+        let app = args["appId"].as_str().unwrap_or_default().to_string();
+        locked(&self.calls).push((CALL_ESTIMATE, args));
+        let answer = locked(&self.estimate_answer).clone();
+        self.after(CALL_ESTIMATE, &app);
+        answer
     }
-    fn download_depots(&self, _: Value, _: &CancelToken) -> Value {
-        Value::Null
+    fn download_depots(&self, args: Value, _: &CancelToken) -> Value {
+        let app = args["appId"].as_str().unwrap_or_default().to_string();
+        locked(&self.calls).push((CALL_JOB, args));
+        if let Some(gate) = locked(&self.job_gate).take() {
+            let _ = gate.entered.send(());
+            let _ = gate.release.recv();
+        }
+        let answer = locked(&self.job_answer).clone();
+        self.after(CALL_JOB, &app);
+        answer
     }
     fn verify(&self, _: Value, _: &CancelToken) -> Value {
         Value::Null
@@ -74,20 +179,42 @@ impl MaintenanceDepot for MFake {
     fn installed_depots(&self, _: &str, _: &str) -> Option<Value> {
         None
     }
-    fn disk_free_bytes(&self, _: &str) -> Option<f64> {
-        None
+    fn disk_free_bytes(&self, path: &str) -> Option<f64> {
+        locked(&self.calls).push((CALL_DISK, json!({ "path": path })));
+        let answer = *locked(&self.disk_free);
+        // The disk read does not name an app; the test arms a cancel for the one app it runs.
+        self.after_any(CALL_DISK);
+        answer
     }
     fn default_steam_path(&self) -> String {
-        String::new()
+        "/gamelib-steambridge-test-home/steam".to_string()
+    }
+}
+
+impl MFake {
+    /// [`MFake::after`] for a call that carries no app id: the app is the one the previous call named.
+    fn after_any(&self, name: &'static str) {
+        let app = locked(&self.calls)
+            .iter()
+            .rev()
+            .find_map(|(_, arg)| arg["appId"].as_str().map(str::to_string));
+        if let Some(app) = app {
+            self.after(name, &app);
+        }
     }
 }
 
 impl MaintenanceLibrary for MFake {
     fn update_state(&self, _: &str) -> Option<Value> {
-        None
+        locked(&self.state).clone()
     }
-    fn update_invalidate(&self, _: &str) -> Result<(), String> {
-        Ok(())
+    fn update_invalidate(&self, app_id: &str) -> Result<(), String> {
+        locked(&self.invalidates).push(app_id.to_string());
+        if self.invalidate_fails.load(Ordering::SeqCst) {
+            Err("scripted".to_string())
+        } else {
+            Ok(())
+        }
     }
     fn uninstall_observe(
         &self,
@@ -110,11 +237,24 @@ impl MaintenanceLibrary for MFake {
     }
 }
 
-impl Copies for MFake {
-    fn t(&self, _: &str, default: &str, _: &Map<String, Value>) -> String {
-        default.to_string()
+/// Places each `{{name}}` of `template` with its param's text, as the unescaped catalogue does.
+fn fill(template: &str, params: &Map<String, Value>) -> String {
+    let mut out = template.to_string();
+    for (name, value) in params {
+        let text = match value {
+            Value::String(s) => s.clone(),
+            other => other.to_string(),
+        };
+        out = out.replace(&format!("{{{{{name}}}}}"), &text);
     }
-    fn t_unescaped(&self, _: &str, default: &str, _: &Map<String, Value>) -> String {
-        default.to_string()
+    out
+}
+
+impl Copies for MFake {
+    fn t(&self, _: &str, default: &str, params: &Map<String, Value>) -> String {
+        fill(default, params)
+    }
+    fn t_unescaped(&self, _: &str, default: &str, params: &Map<String, Value>) -> String {
+        fill(default, params)
     }
 }

@@ -28,7 +28,8 @@ gamelib-core = { path = "../gamelib-core" }
 gamelib-i18n = { path = "../gamelib-i18n" }
 # `OwnerMaintenanceLibrary::uninstall_observe` (95.3-05) takes the poll roots the owner reads, so it decodes them
 # into gamelib-steampoll's `PollRoots`, as the `steamlib_uninstall_observe` arm does. Cycle-free: gamelib-steaminstall
-# and gamelib-steamlib already depend on it, and it depends on neither.
+# and gamelib-steamlib already depend on it, and it depends on neither. The update op (95.3-08) takes only
+# `update::format_file_size` from it (the TS `getFileSize` twin, for the not-enough-disk copy): no cycle.
 gamelib-steampoll = { path = "../gamelib-steampoll" }
 # The in-process PE scans (95-07, D-17): the bridge's production `PeScans` calls `gamelib_scan::dispatch`
 # directly, no rustInvoke hop.

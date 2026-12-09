@@ -21,10 +21,6 @@
 //! Secret hygiene (T-28-04): the log lines name the app id, a step word and counts. A placement error's text goes
 //! into the report (the caller's own copy of it), never into a log.
 
-// No caller yet: the update op (95.3-07) and the verify op (95.3-08) are its callers. Whichever lands the last
-// caller deletes this line, so a follow-up that loses its callers fails the build again.
-#![allow(dead_code)]
-
 use std::path::Path;
 
 use serde_json::Value;
