@@ -387,7 +387,8 @@ fn golden_words(answer: &Value) -> Value {
 /// The text of a Rust log line in the golden's words: the config directory is `<CONFIG>`, and the engine's own parse
 /// message (which JavaScript words differently) is the placeholder the oracle recorded.
 fn golden_log_text(text: &str, config_dir: &str) -> String {
-    let text = text.replace(config_dir, "<CONFIG>");
+    let text =
+        common::slash_after_placeholders(&text.replace(config_dir, "<CONFIG>"), &["<CONFIG>"]);
     match text.find(". Error: SyntaxError: ") {
         Some(at) if text.starts_with("User info file corrupted") => {
             format!("{}. Error: SyntaxError: <JSON parse error>", &text[..at])

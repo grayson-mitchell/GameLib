@@ -368,7 +368,8 @@ impl Places {
         for (placeholder, real) in self.pairs() {
             out = out.replace(&real, placeholder);
         }
-        out
+        let names: Vec<&str> = self.pairs().iter().map(|(name, _)| *name).collect();
+        common::slash_after_placeholders(&out, &names)
     }
 }
 
@@ -1471,5 +1472,27 @@ async fn a_launch_whose_options_do_not_split_fails_through_the_hook_and_runs_not
     assert!(
         statuses.contains("playing"),
         "the launch had sent playing, which the funnel's done resets: {statuses}"
+    );
+}
+
+/// Darwin runs this with the text a Windows replay records: the engine's `\` after a placeholder reads as the golden's
+/// `/`, and a backslash outside a placeholder path is kept.
+#[test]
+fn windows_separators_after_a_placeholder_read_as_the_goldens_slashes() {
+    let names = ["<HOME>", "<TOOLS>", "<BIN>", "<CONFIG>"];
+    assert_eq!(
+        common::slash_after_placeholders("<TOOLS>\\redist\\legendary/EAappInstaller.exe", &names),
+        "<TOOLS>/redist/legendary/EAappInstaller.exe"
+    );
+    assert_eq!(
+        common::slash_after_placeholders(
+            "\"<TOOLS>\\runtimes\\umu\\umu_run.py\" HKEY\\x <BIN>\\a",
+            &names
+        ),
+        "\"<TOOLS>/runtimes/umu/umu_run.py\" HKEY\\x <BIN>/a"
+    );
+    assert_eq!(
+        common::slash_after_placeholders("reg add HKEY_CLASSES_ROOT\\com", &names),
+        "reg add HKEY_CLASSES_ROOT\\com"
     );
 }

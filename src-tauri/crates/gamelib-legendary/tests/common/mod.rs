@@ -25,6 +25,32 @@ use gamelib_wine::ctx::WineCtx;
 use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
+/// `text` with every path that follows one of `placeholders` spelled with `/` only. A golden writes
+/// `<TOOLS>/redist/legendary/x.exe`; on Windows the engine joins with `\`, so the replay's `real -> placeholder`
+/// swap leaves `<TOOLS>\redist\legendary/x.exe`. A mixed-separator path names the same file on Windows, so the
+/// separators after a placeholder are made one before the comparison. Text outside such a path keeps its backslashes
+/// (`HKEY_CLASSES_ROOT\com.epicgames.launcher`).
+pub fn slash_after_placeholders(text: &str, placeholders: &[&str]) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some((at, placeholder)) = placeholders
+        .iter()
+        .filter_map(|p| rest.find(p).map(|at| (at, *p)))
+        .min_by_key(|(at, _)| *at)
+    {
+        let tail_from = at + placeholder.len();
+        out.push_str(&rest[..tail_from]);
+        let tail = &rest[tail_from..];
+        let end = tail
+            .find(|c: char| c == '"' || c == '\'' || c.is_whitespace())
+            .unwrap_or(tail.len());
+        out.push_str(&tail[..end].replace('\\', "/"));
+        rest = &tail[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
 pub const STUB: &str = env!("CARGO_BIN_EXE_gamelib-legendary-stub");
 /// The title of the committed real `info --json` transcripts.
 pub const APP: &str = "a65a0afe57db4cd1ae1d3f38e5c536a2";
