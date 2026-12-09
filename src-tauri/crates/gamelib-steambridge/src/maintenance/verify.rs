@@ -34,22 +34,30 @@
 //! word, counts and fixed words. Nothing here logs an argument, a path, a copy or an error text.
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::{Path, PathBuf};
 
-use gamelib_steaminstall::bridge_facts::bridge_bottle_name_for;
+use gamelib_steaminstall::bridge_facts::{
+    bottle_dir, bottle_steamapps_dir, bridge_bottle_name_for,
+};
+use gamelib_steaminstall::location::sanitize_installdir;
 use gamelib_steaminstall::ops::track_op;
 use gamelib_steaminstall::plan::CancelToken;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::followups::{run_followups, RedistInput};
-use super::update::{params, parse_context, parse_outcome, safe_word, title_of, JobStatus};
+use super::update::{
+    params, parse_context, parse_outcome, safe_word, title_of, JobStatus, UpdateContext,
+};
 use super::MaintenanceCtx;
 use crate::flight::{single_flight, FlightKind};
 use crate::install::flow::generic_install_error;
 use crate::install::{self, InstallCtx, REDIST_SKIPPED_MAX};
 use crate::ops::{ID_MAX, NOT_READY, SHUTTING_DOWN};
+use crate::originals::{restore_original_if_backed_up, RestoreOutcome};
 use crate::ports::BridgeCtx;
 use crate::redist::BIN_DIR_MAX;
+use crate::walk::{find_runtime_loaded_steam_api_dlls, find_unreal_layout, lexical_resolve};
 
 /// `steambridge_verify`'s channel name.
 pub const VERIFY_OP: &str = "steambridge_verify";
@@ -290,6 +298,16 @@ fn run(
         return error_answer(manifest_unreadable(mctx), Value::Null);
     };
 
+    // The depot job SHA-1-checks every manifest file and the in-place `steam_api(64).dll` is our shim, so put the
+    // parked genuine bytes back first: the job then verifies the genuine DLL, and `repaired` means real damage.
+    // The follow-ups below re-place the shim after every outcome.
+    let restored = restore_parked_originals(ictx, &context, app, bottle, cancel);
+    if restored > 0 {
+        log::info!(
+            "{VERIFY_OP}: appId {app} restored {restored} parked steam_api original(s) before the job"
+        );
+    }
+
     log::info!(
         "{VERIFY_OP}: appId {app} starting verify (branch {}, build {}, {} depot(s))",
         safe_word(&context.branch),
@@ -376,6 +394,49 @@ fn run(
         "report": lines.join("\n"),
         "drmPrefetch": prefetch,
     })
+}
+
+/// Puts the parked genuine bytes (`<dll>.gamelib-orig`) back over every in-place GameLib shim the placement's own
+/// walk reaches (the install root to `RUNTIME_WALK_MAX_DEPTH`, plus the Unreal Steamworks folder), and answers how
+/// many it restored. Every write goes through [`restore_original_if_backed_up`], with the per-game bottle as the
+/// containment root (T-95.3-44); a backup carrying shim bytes is never restored (T-95.3-45). Nothing is written
+/// when the token is already cancelled, when the context's `steamapps` is not the bottle's own, or when the job
+/// would refuse the installdir: the job would check a tree this did not prepare.
+fn restore_parked_originals(
+    ictx: &InstallCtx,
+    context: &UpdateContext,
+    app: &str,
+    bottle: &str,
+    cancel: &CancelToken,
+) -> usize {
+    if cancel.is_cancelled() {
+        return 0;
+    }
+    let steamapps = bottle_steamapps_dir(&ictx.user_home, bottle);
+    if lexical_resolve(&steamapps) != lexical_resolve(Path::new(&context.steamapps_dir)) {
+        log::warn!(
+            "{VERIFY_OP}: appId {app} context steamapps is not the bottle's own; nothing restored"
+        );
+        return 0;
+    }
+    // The job's own sanitising of the same installdir (`verify_inner`), so both prepare and check one tree.
+    let Ok(installdir) = sanitize_installdir(Some(&context.installdir), app, &steamapps) else {
+        return 0;
+    };
+    let install_root = steamapps.join("common").join(installdir);
+    let bottle_root = bottle_dir(&ictx.user_home, bottle);
+    // The placement's two walk roots (`place_runtime_or_none`).
+    let extra_roots: Vec<PathBuf> = find_unreal_layout(&bottle_root, &install_root)
+        .and_then(|layout| layout.steamworks_dir)
+        .into_iter()
+        .collect();
+    find_runtime_loaded_steam_api_dlls(&install_root, &extra_roots)
+        .iter()
+        .filter(|dll| dll.is_gamelib_shim)
+        .filter(|dll| {
+            restore_original_if_backed_up(&bottle_root, &dll.path) == RestoreOutcome::Restored
+        })
+        .count()
 }
 
 /// `Could not verify {{title}}: {{error}}`.
