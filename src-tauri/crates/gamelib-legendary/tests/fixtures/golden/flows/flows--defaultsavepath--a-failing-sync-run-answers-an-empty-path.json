@@ -1,0 +1,179 @@
+{
+  "case": "flows--defaultsavepath--a-failing-sync-run-answers-an-empty-path",
+  "flow": "defaultSavePath",
+  "seed": "game-installed-mac",
+  "platform": "mac",
+  "input": {
+    "settings": {},
+    "installInfoCached": false,
+    "setupFiles": {},
+    "runnerScript": [
+      {
+        "subcommand": "sync-saves",
+        "fragment": "recorded",
+        "transcript": {
+          "caseId": "sync-saves-accept-path-exit-1",
+          "source": "synthetic",
+          "exit": {
+            "code": 1,
+            "signal": null
+          },
+          "chunks": [
+            {
+              "pipe": "stderr",
+              "text": "[Core] INFO: Trying to re-use existing login session...\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[cli] INFO: Got 0 remote save game(s)\n"
+            },
+            {
+              "pipe": "stdout",
+              "text": "\nLegendary update available!\n- New version: 0.21.1 - \"Lowlife (hotfix)\"\n- Release summary:\n [*] Wrapper exe support\n [*] Smaller Linux binaries\n [*] Support for launching third-party titles with umu\n [*] Support for symlinks for macOS games\n- Release URL: https://legendary.gl/release/0.21.1\n\n- Download URL: https://legendary.gl/release/download/0.21.1/legendary_macOS.zip\n"
+            }
+          ]
+        }
+      }
+    ],
+    "spawnScript": [],
+    "processScript": [],
+    "wineEnv": {
+      "WINEPREFIX": "/wine/prefixes/oracle",
+      "WINEDEBUG": "-all"
+    }
+  },
+  "files": {
+    "third-party-installed.json": null
+  },
+  "calls": [
+    {
+      "call": "getDefaultSavePath()",
+      "result": ""
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "sync-saves",
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "--skip-upload",
+        "--skip-download",
+        "--accept-path"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "a65a0afe57db4cd1ae1d3f38e5c536a2-savePath",
+      "logMessagePrefix": "Getting default save path",
+      "logWriters": [],
+      "observes": false
+    }
+  ],
+  "rustInvocations": [],
+  "spawnCalls": [],
+  "processCalls": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Computing save path for save folder "
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Computing default save path for a65a0afe57db4cd1ae1d3f38e5c536a2"
+    },
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Unable to compute default save path for a65a0afe57db4cd1ae1d3f38e5c536a2"
+    }
+  ],
+  "state": {
+    "library": [
+      [
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        {
+          "app_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Our Free World Demo is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/our-free-world-demo"
+          },
+          "folder_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "install": {
+            "executable": "MacDemo",
+            "install_path": "/Games/Oracle/a65a0afe57db4cd1ae1d3f38e5c536a2",
+            "install_size": "117.74 MiB",
+            "is_dlc": false,
+            "version": "1.0.0",
+            "platform": "Mac"
+          },
+          "is_installed": true,
+          "namespace": "oracle-namespace",
+          "is_mac_native": true,
+          "save_folder": "",
+          "save_path": null,
+          "title": "Our Free World Demo",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/our-free-world-demo"
+        }
+      ]
+    ],
+    "installedGames": [
+      [
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        {
+          "app_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "a65a0afe57db4cd1ae1d3f38e5c536a2-egl-guid",
+          "executable": "MacDemo",
+          "install_path": "/Games/Oracle/a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Mac",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Our Free World Demo",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    "allGames": [
+      "a65a0afe57db4cd1ae1d3f38e5c536a2"
+    ]
+  },
+  "wineCalls": [],
+  "legendaryRuns": [
+    {
+      "installedJsonAtRun": "{\n  \"a65a0afe57db4cd1ae1d3f38e5c536a2\": {\n    \"app_name\": \"a65a0afe57db4cd1ae1d3f38e5c536a2\",\n    \"base_urls\": [],\n    \"can_run_offline\": true,\n    \"egl_guid\": \"a65a0afe57db4cd1ae1d3f38e5c536a2-egl-guid\",\n    \"executable\": \"MacDemo\",\n    \"install_path\": \"/Games/Oracle/a65a0afe57db4cd1ae1d3f38e5c536a2\",\n    \"install_size\": 123456789,\n    \"install_tags\": [],\n    \"is_dlc\": false,\n    \"launch_parameters\": \"\",\n    \"needs_verification\": false,\n    \"platform\": \"Mac\",\n    \"prereq_info\": null,\n    \"requires_ot\": false,\n    \"save_path\": null,\n    \"title\": \"Our Free World Demo\",\n    \"version\": \"1.0.0\"\n  }\n}\n",
+      "installedJsonWritten": null
+    }
+  ],
+  "installedJsonAfter": "{\n  \"a65a0afe57db4cd1ae1d3f38e5c536a2\": {\n    \"app_name\": \"a65a0afe57db4cd1ae1d3f38e5c536a2\",\n    \"base_urls\": [],\n    \"can_run_offline\": true,\n    \"egl_guid\": \"a65a0afe57db4cd1ae1d3f38e5c536a2-egl-guid\",\n    \"executable\": \"MacDemo\",\n    \"install_path\": \"/Games/Oracle/a65a0afe57db4cd1ae1d3f38e5c536a2\",\n    \"install_size\": 123456789,\n    \"install_tags\": [],\n    \"is_dlc\": false,\n    \"launch_parameters\": \"\",\n    \"needs_verification\": false,\n    \"platform\": \"Mac\",\n    \"prereq_info\": null,\n    \"requires_ot\": false,\n    \"save_path\": null,\n    \"title\": \"Our Free World Demo\",\n    \"version\": \"1.0.0\"\n  }\n}\n"
+}

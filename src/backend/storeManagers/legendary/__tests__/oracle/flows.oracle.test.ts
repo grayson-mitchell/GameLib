@@ -28,6 +28,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join, relative, sep } from 'path'
+import { getDefaultSavePath, type SaveSyncDeps } from 'backend/save_sync'
 import gracefulFs from 'graceful-fs'
 import { realTurn } from 'backend/testUtils/legendaryOracle/oracleCommon'
 import { axiosClient } from 'backend/utils'
@@ -69,7 +70,7 @@ import {
 
 const SLICE = 'flows'
 /** The count of cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */
-const FLOWS_FLOOR = 70
+const FLOWS_FLOOR = 76
 
 /** The capture title of 91-03 and 91-04: the demo the real transcripts were recorded over. */
 const APP = 'a65a0afe57db4cd1ae1d3f38e5c536a2'
@@ -104,8 +105,26 @@ const thirdPartyFile = (...entries: Array<[string, string]>): Seed => ({
   'third-party-installed.json': JSON.stringify(entries)
 })
 
+/** `installed.json` with the capture title installed for Mac, so a Mac host runs it natively; `savePath` is what legendary stored. */
+const installedMac = (savePath: string | null): Seed => ({
+  'installed.json': installedFile([
+    installedEntry(APP, TITLE, {
+      platform: 'Mac',
+      executable: 'MacDemo',
+      save_path: savePath
+    })
+  ])
+})
+/** A save path legendary stored on an earlier run (synthetic; legendary computes it from the title's save folder). */
+const STORED_SAVE_PATH = '/Users/oracle/Saves/old-save-folder'
+
 const SEEDS: Record<string, Seed> = {
   game: metadata(),
+  'game-installed-mac': files(metadata(), installedMac(null)),
+  'game-installed-mac-save-path': files(
+    metadata(),
+    installedMac(STORED_SAVE_PATH)
+  ),
   'game-installed': files(metadata(), installedWindows),
   /** An installed title whose metadata file is not there, so the library never loads its entry. */
   'game-installed-no-metadata': files(installedWindows),
@@ -198,6 +217,8 @@ interface FlowCase {
   installInfoCached?: boolean
   /** More rust channels to answer, over the shortcut ops. */
   rustChannels?: Record<string, () => unknown>
+  /** More of the case's input (what a stand-in answers), merged into the golden's `input`. */
+  inputExtra?: Json
   /** Files written into the profile before the flow runs; recorded in the golden's `input.setupFiles`. */
   setup?: (rig: LibraryRig, put: Put) => void
   run: (rig: LibraryRig, put: Put) => Promise<Json | void>
@@ -399,6 +420,108 @@ const syncCase = (
       label(rig, `syncSaves(${JSON.stringify(arg)}, <HOME>/Saves)`),
       () => game(rig).syncSaves(arg, SAVES(rig))
     )
+  }
+})
+
+// --- getDefaultSavePath (91.2-07, research gap 1) -----------------------------------------------
+
+/** The save path a run of `legendary sync-saves --accept-path` stores (synthetic: legendary computes it from the title). */
+const COMPUTED_SAVE_PATH = (rig: LibraryRig): string =>
+  join(rig.profile.home, 'Saves', 'Our Free World Demo')
+
+/** What the Wine environment stand-in answers for a title that is not native (a fixed env: the real one is the host's). */
+const WINE_ENV: Record<string, string> = {
+  WINEPREFIX: '/wine/prefixes/oracle',
+  WINEDEBUG: '-all'
+}
+
+/** `installed.json` as legendary leaves it after a run that stored `savePath` for the capture title. */
+const installedAfterRun = (
+  savePath: string,
+  platform: 'Windows' | 'Mac'
+): string =>
+  installedFile([
+    installedEntry(APP, TITLE, {
+      platform,
+      ...(platform === 'Mac' ? { executable: 'MacDemo' } : {}),
+      save_path: savePath
+    })
+  ])
+
+interface SavePathOptions {
+  branch: string
+  seed: string
+  /** The platform of the installed title: a Mac title is native on the Mac host the oracle records as. */
+  titlePlatform: 'Windows' | 'Mac'
+  script: readonly FlowStep[]
+  /** What `installed.json` holds after each run (`null`: legendary writes nothing); one entry per scripted run. */
+  writes?: ReadonlyArray<(rig: LibraryRig) => string | null>
+  /** How many times the save path is asked for. */
+  times?: number
+  /** `installed.json` loses the title after boot, so the stored path cannot be discarded. */
+  loseInstalledEntry?: boolean
+}
+
+const defaultSavePathCase = (o: SavePathOptions): FlowCase => ({
+  id: `flows--defaultsavepath--${o.branch}`,
+  flow: 'defaultSavePath',
+  seed: o.seed,
+  script: o.script,
+  inputExtra: { wineEnv: WINE_ENV },
+  run: async (rig) => {
+    const installedPath = join(
+      rig.profile.legendaryConfigPath,
+      'installed.json'
+    )
+    const wineCalls: Json[] = []
+    const launcher = {
+      verifyWinePrefix: () => {
+        wineCalls.push({ call: 'verifyWinePrefix' })
+        return Promise.resolve({ res: { stdout: '', stderr: '' } })
+      },
+      setupWineEnvVars: () => {
+        wineCalls.push({ call: 'setupWineEnvVars' })
+        return Promise.resolve({ ...WINE_ENV })
+      }
+    }
+    const deps = {
+      runner: rig.deps.runner,
+      managers: { library: { legendary: rig.manager } },
+      commandRunner: rig.deps.commandRunner,
+      launcher,
+      paths: rig.deps.paths
+    } as unknown as SaveSyncDeps
+
+    // Legendary's side of each run: `installed.json` as it is when the run starts (after the discard), then the
+    // file legendary leaves behind.
+    const queue = (o.writes ?? []).map((write) => write(rig))
+    const legendaryRuns: Json[] = []
+    const realRun = rig.deps.commandRunner.callRunner
+    rig.deps.commandRunner.callRunner = async (...args) => {
+      const atRun = existsSync(installedPath)
+        ? readFileSync(installedPath, 'utf8')
+        : null
+      const result = await realRun(...args)
+      const written = queue.shift() ?? null
+      if (written !== null) writeFileSync(installedPath, written)
+      legendaryRuns.push({
+        installedJsonAtRun: atRun,
+        installedJsonWritten: written
+      })
+      return result
+    }
+    if (o.loseInstalledEntry) writeFileSync(installedPath, '{}\n')
+
+    for (let time = 0; time < (o.times ?? 1); time += 1) {
+      await rig.call('getDefaultSavePath()', () =>
+        getDefaultSavePath(deps, APP, 'legendary', [])
+      )
+    }
+    return {
+      wineCalls,
+      legendaryRuns,
+      installedJsonAfter: readFileSync(installedPath, 'utf8')
+    }
   }
 })
 
@@ -1067,6 +1190,65 @@ const CASES: readonly FlowCase[] = [
     }
   },
 
+  // --- getDefaultSavePath (91.2-07) -----------------------------------------------------------
+  defaultSavePathCase({
+    branch: 'native-title-computes-the-path',
+    seed: 'game-installed-mac',
+    titlePlatform: 'Mac',
+    script: [step('sync-saves', 'sync-saves-accept-path')],
+    writes: [(rig) => installedAfterRun(COMPUTED_SAVE_PATH(rig), 'Mac')]
+  }),
+  defaultSavePathCase({
+    branch: 'a-stored-path-is-discarded-first',
+    seed: 'game-installed-mac-save-path',
+    titlePlatform: 'Mac',
+    script: [step('sync-saves', 'sync-saves-accept-path')],
+    writes: [(rig) => installedAfterRun(COMPUTED_SAVE_PATH(rig), 'Mac')]
+  }),
+  defaultSavePathCase({
+    branch: 'a-windows-title-runs-in-its-prefix',
+    seed: 'game-installed',
+    titlePlatform: 'Windows',
+    script: [step('sync-saves', 'sync-saves-accept-path')],
+    writes: [(rig) => installedAfterRun(COMPUTED_SAVE_PATH(rig), 'Windows')]
+  }),
+  defaultSavePathCase({
+    branch: 'a-failing-run-answers-the-stored-state',
+    seed: 'game-installed-mac-save-path',
+    titlePlatform: 'Mac',
+    script: [],
+    loseInstalledEntry: true
+  }),
+  defaultSavePathCase({
+    branch: 'a-failing-sync-run-answers-an-empty-path',
+    seed: 'game-installed-mac',
+    titlePlatform: 'Mac',
+    script: [
+      step(
+        'sync-saves',
+        withExit(
+          'sync-saves-accept-path',
+          'sync-saves-accept-path-exit-1',
+          EXIT_1
+        )
+      )
+    ]
+  }),
+  defaultSavePathCase({
+    branch: 'run-twice-answers-the-same-path',
+    seed: 'game-installed-mac-save-path',
+    titlePlatform: 'Mac',
+    times: 2,
+    script: [
+      step('sync-saves', 'sync-saves-accept-path'),
+      step('sync-saves', 'sync-saves-accept-path')
+    ],
+    writes: [
+      (rig) => installedAfterRun(COMPUTED_SAVE_PATH(rig), 'Mac'),
+      (rig) => installedAfterRun(COMPUTED_SAVE_PATH(rig), 'Mac')
+    ]
+  }),
+
   // --- forceUninstall -----------------------------------------------------------------------
   {
     id: 'flows--forceuninstall--keeps-the-files-and-refreshes-the-library',
@@ -1392,7 +1574,8 @@ const runCase = async (c: FlowCase): Promise<void> => {
               result,
               throws
             })
-          )
+          ),
+          ...(c.inputExtra ?? {})
         },
         files: {
           'third-party-installed.json': existsSync(thirdParty)
