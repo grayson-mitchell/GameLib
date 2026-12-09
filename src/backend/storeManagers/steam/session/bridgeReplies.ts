@@ -1,5 +1,8 @@
+import { isDeepStrictEqual } from 'util'
+import type { InstallResult } from 'common/types/game_manager'
 import { logWarning, LogPrefix } from 'backend/logger'
 import type { SteamBridgeScanVerdict } from '../stores'
+import { parseInstallReply } from './installReplies'
 
 /**
  * The narrowers for what the `steambridge_*` shims answer (`bridgeShims.ts`, Phase 95). Each reads the `unknown` a shim
@@ -205,4 +208,61 @@ export function parseRedistInstallReply(raw: unknown): RedistInstallReply {
     LogPrefix.Steam
   )
   return { status: 'unsettled', installed: [], failed: [] }
+}
+
+/**
+ * What `steambridge_install` answers: the install's outcome and, when the exe carries SteamStub, the prefetch decision
+ * the TS DRM tail acts on (`null` means no prefetch).
+ */
+export interface BridgeInstallReply {
+  result: InstallResult
+  drmPrefetch: { drmWrapper: 'steamstub'; cegMarkers: string[] } | null
+}
+
+/**
+ * Narrows `steambridge_install`: `{ result, drmPrefetch }` passes only when `result` narrows through `parseInstallReply`
+ * (the `steaminstall_install` narrowing) and `drmPrefetch` is `null` or `{ drmWrapper: 'steamstub', cegMarkers: string[] }`.
+ * Every other shape, a rejection included, is `{ result: <the generic install error>, drmPrefetch: null }` with one
+ * warning, so no DRM tail runs over a guessed reply. A `result` that failed to narrow reads as the generic error, so a
+ * prefetch alongside anything but a `done` result is also refused: a refusal or an abort never starts a Valve-component
+ * fetch.
+ */
+export function parseBridgeInstallReply(raw: unknown): BridgeInstallReply {
+  if (isObj(raw) && 'drmPrefetch' in raw) {
+    const { drmPrefetch } = raw
+    const prefetchOk =
+      drmPrefetch === null ||
+      (isObj(drmPrefetch) &&
+        drmPrefetch.drmWrapper === 'steamstub' &&
+        isStrings(drmPrefetch.cegMarkers))
+    if (prefetchOk) {
+      const { result } = parseInstallReply({ result: raw.result })
+      const narrowed = !isDeepStrictEqual(result, parseInstallReply({}).result)
+      if (narrowed && (drmPrefetch === null || result.status === 'done')) {
+        return {
+          result,
+          drmPrefetch:
+            drmPrefetch === null
+              ? null
+              : {
+                  drmWrapper: 'steamstub',
+                  cegMarkers: [...(drmPrefetch.cegMarkers as string[])]
+                }
+        }
+      }
+    }
+  }
+  logWarning(
+    'steambridge_install: the reply is not an install outcome',
+    LogPrefix.Steam
+  )
+  return { result: parseInstallReply({}).result, drmPrefetch: null }
+}
+
+/**
+ * Narrows `steambridge_install_finish`: `{ sent: true }` is true; anything else, a rejection included, is false (the
+ * finish is not known to have been sent).
+ */
+export function parseInstallFinishReply(raw: unknown): boolean {
+  return isObj(raw) && raw.sent === true
 }

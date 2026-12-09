@@ -1,5 +1,7 @@
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import {
+  RUST_STEAMBRIDGE_INSTALL,
+  RUST_STEAMBRIDGE_INSTALL_FINISH,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
@@ -62,4 +64,29 @@ export async function steambridgeRedistInstall(
   args: OpArgs<typeof RUST_STEAMBRIDGE_REDIST_INSTALL>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_REDIST_INSTALL, [args])
+}
+
+/**
+ * Runs a game's whole bridge install in Rust (95.2: the depot install, the redistributable pass, the shim placement and
+ * the DRM prefetch decision). Exactly one of `bottleSettings` and `redistSkipped` is sent; the bottle is never an
+ * argument. Answers `{ result, drmPrefetch }`; `parseBridgeInstallReply` narrows it and fails closed to an install
+ * error with no prefetch. The run is unbounded (it outlasts the long ceiling), so a caller that wants it ended calls
+ * `steaminstall_cancel` by app id. The bridge install driver (95.2-15) calls it.
+ */
+export async function steambridgeInstall(
+  rust: RustInvokeDeps,
+  args: OpArgs<typeof RUST_STEAMBRIDGE_INSTALL>
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMBRIDGE_INSTALL, [args])
+}
+
+/**
+ * Sends the owed finish of a bridge install once the TS DRM tail has run (95.2). Answers `{ sent: true }`;
+ * `parseInstallFinishReply` narrows it and answers false for anything else. The bridge install driver (95.2-15) calls it.
+ */
+export async function steambridgeInstallFinish(
+  rust: RustInvokeDeps,
+  args: OpArgs<typeof RUST_STEAMBRIDGE_INSTALL_FINISH>
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMBRIDGE_INSTALL_FINISH, [args])
 }

@@ -7,6 +7,7 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import * as logger from 'backend/logger'
 import * as replies from '../bridgeReplies'
 import * as shims from '../bridgeShims'
+import { parseInstallReply } from '../installReplies'
 
 function rustReturning(reply: unknown) {
   const calls: Array<{ channel: string; args: unknown[] }> = []
@@ -73,6 +74,31 @@ const CASES: ReadonlyArray<{
         allowLogon: false
       }
     ]
+  },
+  {
+    name: 'steambridgeInstall',
+    call: (rust) =>
+      shims.steambridgeInstall(rust, {
+        appId: '200510',
+        installArgs: { appId: '200510', installPath: '/lib/steamapps' },
+        bottleSettings: { wineCrossoverBottle: 'GameLibSteamBridge-200510' },
+        removal: { knownInstalls: [] }
+      }),
+    channel: 'steambridge_install',
+    args: [
+      {
+        appId: '200510',
+        installArgs: { appId: '200510', installPath: '/lib/steamapps' },
+        bottleSettings: { wineCrossoverBottle: 'GameLibSteamBridge-200510' },
+        removal: { knownInstalls: [] }
+      }
+    ]
+  },
+  {
+    name: 'steambridgeInstallFinish',
+    call: (rust) => shims.steambridgeInstallFinish(rust, { appId: '200510' }),
+    channel: 'steambridge_install_finish',
+    args: [{ appId: '200510' }]
   }
 ]
 
@@ -112,6 +138,8 @@ describe('parseResolveLaunchExeReply (95-01)', () => {
 
   it('the narrower table covers every exported narrower', () => {
     expect(Object.keys(replies).sort()).toEqual([
+      'parseBridgeInstallReply',
+      'parseInstallFinishReply',
       'parsePlaceShimReply',
       'parseRedistInstallReply',
       'parseResolveLaunchExeReply'
@@ -352,5 +380,118 @@ describe('parseRedistInstallReply (95.1-09, Q7)', () => {
     const a = replies.parseRedistInstallReply(null)
     a.installed.push('x')
     expect(replies.parseRedistInstallReply(null)).toEqual(unsettled)
+  })
+})
+
+describe('parseBridgeInstallReply (95.2-11)', () => {
+  let warn: jest.SpyInstance
+  beforeEach(() => {
+    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
+  })
+  afterEach(() => {
+    warn.mockRestore()
+  })
+
+  const stub = { drmWrapper: 'steamstub', cegMarkers: ['steamstub.v3'] }
+  // The generic install error is `parseInstallReply`'s own fallback, whatever copy the test i18n resolves.
+  const generic = parseInstallReply({}).result
+  const failedClosed = { result: generic, drmPrefetch: null }
+
+  it.each([
+    ['a done reply with no prefetch', { status: 'done' }, null],
+    ['a done reply with a SteamStub prefetch', { status: 'done' }, stub],
+    [
+      'an error result',
+      { status: 'error', error: 'out of space', errorAction: 'none' },
+      null
+    ],
+    ['an abort result', { status: 'abort' }, null]
+  ])('passes %s with no warning', (_label, result, drmPrefetch) => {
+    expect(replies.parseBridgeInstallReply({ result, drmPrefetch })).toEqual({
+      result,
+      drmPrefetch
+    })
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('drops unknown members of the reply and copies the markers', () => {
+    const raw = {
+      result: { status: 'done' },
+      drmPrefetch: { ...stub, extra: 1 },
+      extra: 2
+    }
+    const out = replies.parseBridgeInstallReply(raw)
+    expect(out).toEqual({ result: { status: 'done' }, drmPrefetch: stub })
+    expect(out.drmPrefetch?.cegMarkers).not.toBe(raw.drmPrefetch.cegMarkers)
+  })
+
+  it.each([
+    ['a missing drmPrefetch', { result: { status: 'done' } }],
+    [
+      'a drmWrapper other than steamstub',
+      {
+        result: { status: 'done' },
+        drmPrefetch: { drmWrapper: 'none', cegMarkers: [] }
+      }
+    ],
+    [
+      'a non-string marker',
+      {
+        result: { status: 'done' },
+        drmPrefetch: { drmWrapper: 'steamstub', cegMarkers: ['a', 7] }
+      }
+    ],
+    [
+      'a missing cegMarkers',
+      { result: { status: 'done' }, drmPrefetch: { drmWrapper: 'steamstub' } }
+    ],
+    [
+      'an undefined drmPrefetch',
+      { result: { status: 'done' }, drmPrefetch: undefined }
+    ],
+    [
+      'an unknown result status',
+      { result: { status: 'running' }, drmPrefetch: null }
+    ],
+    ['a missing result', { drmPrefetch: null }],
+    [
+      'a prefetch beside an unreadable result',
+      { result: { status: 'running' }, drmPrefetch: stub }
+    ],
+    [
+      'a prefetch beside an error result',
+      { result: { status: 'error', error: 'x' }, drmPrefetch: stub }
+    ],
+    [
+      'a prefetch beside an abort result',
+      { result: { status: 'abort' }, drmPrefetch: stub }
+    ],
+    ['an array', [{ result: { status: 'done' }, drmPrefetch: null }]],
+    ['a bare string', 'done'],
+    ['null', null],
+    ['undefined', undefined],
+    ['a rejection', new Error('steambridge:not-ready')]
+  ])('fails closed with one warning on %s', (_label, raw) => {
+    expect(replies.parseBridgeInstallReply(raw)).toEqual(failedClosed)
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('parseInstallFinishReply (95.2-11)', () => {
+  it('answers true only for { sent: true }', () => {
+    expect(replies.parseInstallFinishReply({ sent: true })).toBe(true)
+  })
+
+  it.each([
+    ['{ sent: false }', { sent: false }],
+    ['a truthy non-boolean', { sent: 1 }],
+    ['no sent member', {}],
+    ['a bare true', true],
+    ['null', null],
+    ['undefined', undefined],
+    ['an array', [{ sent: true }]],
+    ['a rejection', new Error('steambridge:not-ready')]
+  ])('answers false on %s', (_label, raw) => {
+    expect(replies.parseInstallFinishReply(raw)).toBe(false)
   })
 })
