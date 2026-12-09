@@ -19,3 +19,7 @@ Operator decision at 91.1 UAT (2026-12-09): file as a todo, do not fix blind fro
 ## Solution
 
 Blocked on a Windows leg that reaches the clippy ratchet (the 90.4-04 test fixed, or a manual `cargo +1.99.1 clippy --workspace --all-targets` on Windows). Read that run's win32 tally, lower each win32 ceiling to the measured count (delete entries that reach 0), and keep `meta/__tests__/clippyRatchet.test.ts` green.
+
+## Resolution
+
+Closed by 91.2-01 (D-50). The Windows clippy ratchet and the shell-crate test no longer sit behind the multi-crate test step (`if: always()` in `rust-test.yml`, commit `c31006070`), so the first Windows run to reach the ratchet was CI run 48360092800. It measured every lint at 0 except `dead_code` at 5, and the win32 map in `meta/clippyRatchet.cjs` now holds just that. The re-measure commit is named in `91.2-01-SUMMARY.md`; the run that proves the ratchet green is recorded in `91.2-VALIDATION.md` under "## CI baseline (91.2 start)".
