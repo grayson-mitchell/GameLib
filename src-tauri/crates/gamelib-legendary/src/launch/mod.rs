@@ -791,6 +791,8 @@ async fn launch_inner(
             wrappers,
             // D-05: the game outlives GameLib's helpers, so it is a Game-class process.
             spawn_class: SpawnClassArg::Game,
+            // A game runs until the user ends it; only the long reads are bounded for silence (D-51).
+            idle_timeout: None,
         },
         &request.host,
         sink,

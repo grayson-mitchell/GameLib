@@ -159,6 +159,31 @@ pub async fn init_and_sweep_bounded(ctx: &LegendaryCtx, bound: std::time::Durati
 /// sweep loses nothing, because an unprobed title is probed again at the next init.
 pub const LIBRARY_INIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(45);
 
+/// The bounds on the long reads (91.2 D-51, IN-04 of the 91.1 review): the TS ran `legendary info` and `legendary list`
+/// with no timeout, and the sidecar's five channels for them are unbounded (`UNBOUNDED_RUST_CHANNELS`), so a wedged
+/// child or a hung request would hold its caller forever. Rust bounds them, in the layer that owns the child.
+///
+/// `idle` is how long a child may print nothing before it is ended (per run, so each of `get_install_info`'s up-to-four
+/// runs has its own window; a child that keeps printing is never cut off). `request` is one store request of
+/// `extra_info`, and `overall` is all of them together.
+///
+/// The lengths are [ASSUMED] (research Pitfall 6): 120 s is more than five times the longest silence measured (21.2 s),
+/// and a large account's first `list` was not measured. The gate run counts `:idle-timeout` in its log (91.2-26).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReadBounds {
+    pub idle: std::time::Duration,
+    pub request: std::time::Duration,
+    pub overall: std::time::Duration,
+}
+
+impl ReadBounds {
+    pub const DEFAULT: ReadBounds = ReadBounds {
+        idle: std::time::Duration::from_secs(120),
+        request: std::time::Duration::from_secs(30),
+        overall: std::time::Duration::from_secs(90),
+    };
+}
+
 /// The most titles one sweep probes (`MAX_SWEEP_PROBES` of `macArch/recovery.ts`).
 pub const MAC_ARCH_MAX_SWEEP_PROBES: usize = 20;
 
@@ -749,6 +774,16 @@ pub async fn launch_options(
     host: &RunnerHost,
     app_name: &str,
 ) -> Result<Vec<Json>, LaunchOptionsError> {
+    launch_options_bounded(ctx, host, app_name, &ReadBounds::DEFAULT).await
+}
+
+/// [`launch_options`] with the long read's bounds given (a test passes short ones).
+pub async fn launch_options_bounded(
+    ctx: &LegendaryCtx,
+    host: &RunnerHost,
+    app_name: &str,
+    bounds: &ReadBounds,
+) -> Result<Vec<Json>, LaunchOptionsError> {
     let info = game_info(ctx, app_name, false).map_err(|_| LaunchOptionsError::Thrown)?;
     let install_platform = info
         .as_ref()
@@ -766,7 +801,7 @@ pub async fn launch_options(
     let Some(Json::Str(platform_text)) = install_platform else {
         return Err(LaunchOptionsError::Thrown);
     };
-    let install_info = get_install_info(ctx, host, app_name, &platform_text)
+    let install_info = get_install_info_bounded(ctx, host, app_name, &platform_text, bounds)
         .await
         .map_err(LaunchOptionsError::InstallInfo)?;
 
@@ -890,10 +925,22 @@ pub fn get_install_info<'a>(
     app_name: &'a str,
     install_platform: &'a str,
 ) -> SeamFuture<'a, Result<Json, String>> {
+    get_install_info_bounded(ctx, host, app_name, install_platform, &ReadBounds::DEFAULT)
+}
+
+/// [`get_install_info`] with the long read's bounds given: every one of its runs has its own idle window (D-51), and a
+/// run that is silent for it ends the call with the run's `legendary_info:idle-timeout`.
+pub fn get_install_info_bounded<'a>(
+    ctx: &'a LegendaryCtx,
+    host: &'a RunnerHost,
+    app_name: &'a str,
+    install_platform: &'a str,
+    bounds: &'a ReadBounds,
+) -> SeamFuture<'a, Result<Json, String>> {
     Box::pin(async move {
         let mut retries_left = INFO_RETRIES;
         loop {
-            match install_info_pass(ctx, host, app_name, install_platform).await {
+            match install_info_pass(ctx, host, app_name, install_platform, bounds).await {
                 InfoPass::Done(answer) => return answer,
                 InfoPass::NoManifest if retries_left > 0 => {
                     retries_left -= 1;
@@ -924,6 +971,7 @@ async fn install_info_pass(
     host: &RunnerHost,
     app_name: &str,
     install_platform: &str,
+    bounds: &ReadBounds,
 ) -> InfoPass {
     // `cache && cache.manifest`
     if let Some(cache) = stores::get_install_info(ctx, app_name) {
@@ -942,6 +990,7 @@ async fn install_info_pass(
     }
     let options = RunOptions {
         abort_id: Some(app_name.to_string()),
+        idle_timeout: Some(bounds.idle),
         ..RunOptions::default()
     };
     let res = match run_legendary(ctx, &command, options, host, Arc::new(NullSink)).await {
@@ -981,7 +1030,11 @@ async fn install_info_pass(
 /// The TS ended it with `refreshInstalled()`, and `refresh` called it again after reloading the account, so `installed.json` and the
 /// third-party list were read twice and a corrupt one logged twice (91.1-19, `refresh-reads-installed-json-twice`). Only the
 /// call in [`refresh`] stays: nothing reads `installed_games` between the two, and the one in `refresh` is after the account reload.
-async fn refresh_legendary(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<(), RunError> {
+async fn refresh_legendary(
+    ctx: &LegendaryCtx,
+    host: &RunnerHost,
+    bounds: &ReadBounds,
+) -> Result<(), RunError> {
     ctx.log(Level::Info, "Refreshing Epic Games...");
     if ctx.epic().offline().await {
         ctx.log_as(
@@ -994,6 +1047,7 @@ async fn refresh_legendary(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<(), 
     let command = LegendaryCommand::plain("list").flag("--third-party");
     let options = RunOptions {
         abort_id: Some("legendary-refresh".to_string()),
+        idle_timeout: Some(bounds.idle),
         ..RunOptions::default()
     };
     let res = run_legendary(ctx, &command, options, host, Arc::new(NullSink)).await?;
@@ -1031,12 +1085,22 @@ fn load_all(ctx: &LegendaryCtx) -> Result<(), Thrown> {
 ///
 /// `Err` is a run that could not start; the TS `refresh` rejected with it.
 pub async fn refresh(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<(), RunError> {
+    refresh_bounded(ctx, host, &ReadBounds::DEFAULT).await
+}
+
+/// [`refresh`] with the long read's bounds given: a `legendary list` silent for the idle bound ends the call with
+/// `legendary_list:idle-timeout` before anything is reloaded or stored.
+pub async fn refresh_bounded(
+    ctx: &LegendaryCtx,
+    host: &RunnerHost,
+    bounds: &ReadBounds,
+) -> Result<(), RunError> {
     ctx.log(Level::Info, "Refreshing library...");
     if !disk::user::is_logged_in(&ctx.paths) {
         return Ok(());
     }
 
-    refresh_legendary(ctx, host).await?;
+    refresh_legendary(ctx, host, bounds).await?;
     load_games_in_account(ctx);
     refresh_installed(ctx);
 
@@ -1072,6 +1136,15 @@ pub async fn list_updateable(
     ctx: &LegendaryCtx,
     host: &RunnerHost,
 ) -> Result<Vec<String>, UpdateCheckError> {
+    list_updateable_bounded(ctx, host, &ReadBounds::DEFAULT).await
+}
+
+/// [`list_updateable`] with the long read's bounds given (a silent `legendary list` is the run's idle timeout).
+pub async fn list_updateable_bounded(
+    ctx: &LegendaryCtx,
+    host: &RunnerHost,
+    bounds: &ReadBounds,
+) -> Result<Vec<String>, UpdateCheckError> {
     if !disk::user::is_logged_in(&ctx.paths) || !ctx.launch.engine.is_online() {
         return Ok(Vec::new());
     }
@@ -1088,6 +1161,7 @@ pub async fn list_updateable(
     let options = RunOptions {
         abort_id: Some("legendary-check-updates".to_string()),
         log_message_prefix: Some("Checking for game updates".to_string()),
+        idle_timeout: Some(bounds.idle),
         ..RunOptions::default()
     };
     let res = run_legendary(ctx, &command, options, host, Arc::new(NullSink))

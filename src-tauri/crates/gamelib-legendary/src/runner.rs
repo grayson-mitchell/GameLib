@@ -18,18 +18,22 @@
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, Weak};
+use std::time::Duration;
 
+use gamelib_core::process::Pipe;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::prepare::epic::{epic_service_offline, EpicService};
 use gamelib_launch::runner::call_runner::{
-    call_runner, join_path, run_abort, EnvList, ExecResult, RunnerCallArgs, RunnerHost,
-    RunnerProps, SpawnClassArg,
+    app_name_from_command_parts, call_runner, join_path, run_abort, EnvList, ExecResult,
+    RunnerCallArgs, RunnerHost, RunnerProps, SpawnClassArg,
 };
 use gamelib_launch::runner::redact::reduce_in_text;
 use gamelib_launch::runner::stream::{LogHandOff, OutputSink};
 use gamelib_launch::runner::RunnerName;
 use gamelib_log::Level;
+use tokio::time::Instant;
 
 use crate::command::{ArgvRefusal, LegendaryCommand};
 use crate::ctx::{LegendaryCtx, Platform};
@@ -128,6 +132,11 @@ pub struct RunOptions {
     /// Which spawn class the run asks for: a store CLI is a `Helper` (the default); the game itself is a `Game`, the
     /// user's own process, which outlives GameLib (D-05).
     pub spawn_class: SpawnClassArg,
+    /// The longest the child may print nothing before the run is ended through the abort seam and answers
+    /// [`RunError::IdleTimeout`] (91.2 D-51, review IN-04). `None` is the TS behaviour: no bound. It measures silence,
+    /// not total time, so a child that keeps printing is never cut off, and it is per run (each run of a retrying
+    /// op gets its own window). Callers set it from [`crate::library::ReadBounds`].
+    pub idle_timeout: Option<Duration>,
 }
 
 /// Why a run could not even start.
@@ -138,13 +147,18 @@ pub enum RunError {
     Argv(String),
     /// The legendary binary could not be resolved; the text is the resolver's fixed one, never a path.
     Binary(String),
+    /// The child printed nothing for the run's idle bound and was ended (D-51). The fixed text is
+    /// `legendary_<subcommand>:idle-timeout`: no path and no argument.
+    IdleTimeout(String),
 }
 
 impl RunError {
     /// A fixed text for a log line or an answer.
     pub fn text(&self) -> &str {
         match self {
-            RunError::Argv(message) | RunError::Binary(message) => message,
+            RunError::Argv(message)
+            | RunError::Binary(message)
+            | RunError::IdleTimeout(message) => message,
         }
     }
 }
@@ -245,9 +259,126 @@ pub fn call_args(
     })
 }
 
+/// What one run (or the identical runs that joined it) has done: the time of its last output, the abort id its spawner
+/// registered, and whether the silence bound ended it. Two identical unobserved calls in flight share one spawn
+/// (`call_runner`), so they share one of these, and the joined caller's watch sees the spawner's output.
+struct RunActivity {
+    last: Mutex<Instant>,
+    /// The id the run is ended by: the id the call that spawned it registered. A call that joined it never
+    /// registered its own.
+    abort_id: Option<String>,
+    /// The silence bound ended the run.
+    fired: AtomicBool,
+    /// The spawning call returned; a later identical call is a new run and starts a new record.
+    finished: AtomicBool,
+}
+
+impl RunActivity {
+    fn new(abort_id: Option<String>) -> Arc<RunActivity> {
+        Arc::new(RunActivity {
+            last: Mutex::new(Instant::now()),
+            abort_id,
+            fired: AtomicBool::new(false),
+            finished: AtomicBool::new(false),
+        })
+    }
+
+    fn stamp(&self) {
+        *self.last.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
+    }
+
+    fn last(&self) -> Instant {
+        *self.last.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// The runs in flight that carry an activity record: the context (by its launch context's address, so two contexts in
+/// one process never share a record) and the argv, with the record held weakly. A record leaves with its last caller.
+type ActivityTable = Mutex<Vec<(usize, String, Weak<RunActivity>)>>;
+static ACTIVITY: ActivityTable = Mutex::new(Vec::new());
+
+/// The record for a run of `parts`: the one an identical unobserved run in flight already has (the call joins it), else a
+/// new one. An observing call never joins, so it never shares.
+fn activity_for(
+    ctx: &LegendaryCtx,
+    parts: &[String],
+    observe: bool,
+    abort_id: Option<String>,
+) -> Arc<RunActivity> {
+    if observe {
+        return RunActivity::new(abort_id);
+    }
+    let owner = Arc::as_ptr(&ctx.launch) as usize;
+    let key = parts.join("\u{1}");
+    let mut table = ACTIVITY.lock().unwrap_or_else(|e| e.into_inner());
+    table.retain(|(_, _, weak)| weak.strong_count() > 0);
+    for (o, k, weak) in table.iter() {
+        if *o == owner && *k == key {
+            if let Some(found) = weak.upgrade() {
+                if !found.finished.load(Ordering::Acquire) {
+                    return found;
+                }
+            }
+        }
+    }
+    let fresh = RunActivity::new(abort_id);
+    table.push((owner, key, Arc::downgrade(&fresh)));
+    fresh
+}
+
+/// Stamps the run's activity on every chunk, before the caller's own sink sees it, so a caller that does not watch
+/// (`observe` false, a `NullSink`) stays joinable while its run is still timed.
+struct StampingSink {
+    inner: Arc<dyn OutputSink>,
+    activity: Arc<RunActivity>,
+}
+
+impl OutputSink for StampingSink {
+    fn chunk(&self, pipe: Pipe, text: &str) {
+        self.activity.stamp();
+        self.inner.chunk(pipe, text);
+    }
+
+    fn spawned(&self, pid: u32) {
+        self.inner.spawned(pid);
+    }
+}
+
+/// Marks the record finished when the call that spawned it returns or is dropped.
+struct FinishOnDrop(Arc<RunActivity>);
+
+impl Drop for FinishOnDrop {
+    fn drop(&mut self) {
+        self.0.finished.store(true, Ordering::Release);
+    }
+}
+
+/// How long a run ended for silence may take to answer before the call answers the timeout without it. The abort
+/// ends the child at once; this only keeps a call whose run could not be found from waiting forever.
+const IDLE_ABORT_GRACE: Duration = Duration::from_secs(5);
+
+/// Ids for a bounded run that has none of its own (no app name in the command), so the watch can end it.
+static IDLE_ABORT_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// The fixed text of an idle timeout: `legendary_<subcommand>:idle-timeout`, the subcommand only when it is a plain word
+/// (never a path or an argument).
+fn idle_timeout_text(parts: &[String]) -> String {
+    let word = parts
+        .first()
+        .filter(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_lowercase() || b == b'-'))
+        .map_or("run", String::as_str);
+    format!("legendary_{word}:idle-timeout")
+}
+
 /// `runRunnerCommand`: runs `command` through the context's runner. `sink` watches the stream (the TS
 /// `onOutput`); a caller that does not watch passes [`gamelib_launch::runner::stream::NullSink`] and leaves
 /// `observe` false, so identical runs in flight share one spawn.
+///
+/// With `options.idle_timeout` set, the run is also timed for silence (D-51): the watch is one more arm of the
+/// `select!` that awaits the run, in this call's own future, so nothing outlives the op's `guarded` registrant (the
+/// Rust shutdown contract). Silence ends the child through the runner's abort seam, the one way a run is ended
+/// here, and the call answers [`RunError::IdleTimeout`]. Calls that joined the same run share the record the
+/// spawner's output stamps, so a joined caller neither ends a busy run nor outlives a silent one.
 pub async fn run_legendary(
     ctx: &LegendaryCtx,
     command: &LegendaryCommand,
@@ -255,14 +386,79 @@ pub async fn run_legendary(
     host: &RunnerHost,
     sink: Arc<dyn OutputSink>,
 ) -> Result<ExecResult, RunError> {
-    let args = call_args(ctx, command, options)?;
+    let idle = options.idle_timeout;
+    let observe = options.observe;
+    let mut args = call_args(ctx, command, options)?;
     // A failed run's text can name the binary by its path (a spawn failure): it reaches a log and the caller, so
     // it carries the file name only, as the launch crate's own `Error running command` line does.
     let program = match args.runner.dir.as_deref().filter(|d| !d.is_empty()) {
         Some(dir) => join_path(ctx.platform == Platform::Windows, dir, &args.runner.bin),
         None => args.runner.bin.clone(),
     };
-    let mut result = ctx.runner().run(args, host, sink).await;
+
+    // The id `call_runner` registers the run under: the call's own, else the app name in the command.
+    let app_name = app_name_from_command_parts(&args.command_parts, RunnerName::Legendary);
+    let mut abort_id = args
+        .abort_id
+        .clone()
+        .filter(|id| !id.is_empty())
+        .or_else(|| (!app_name.is_empty()).then_some(app_name));
+    if abort_id.is_none() && idle.is_some() {
+        let id = format!(
+            "legendary-idle-{}",
+            IDLE_ABORT_SEQ.fetch_add(1, Ordering::Relaxed)
+        );
+        args.abort_id = Some(id.clone());
+        abort_id = Some(id);
+    }
+    let timeout_text = idle_timeout_text(&args.command_parts);
+    let activity = activity_for(ctx, &args.command_parts, observe, abort_id);
+    let _finish = FinishOnDrop(Arc::clone(&activity));
+    let sink: Arc<dyn OutputSink> = Arc::new(StampingSink {
+        inner: sink,
+        activity: Arc::clone(&activity),
+    });
+
+    let run = ctx.runner().run(args, host, sink);
+    let mut result = match idle {
+        None => run.await,
+        Some(bound) => {
+            let token = ctx.launch.engine.shutdown.token();
+            tokio::pin!(run);
+            loop {
+                let deadline = activity.last() + bound;
+                tokio::select! {
+                    biased;
+                    // An exit that has begun stops the watch; the op's own guard answers `<op>:shutdown`.
+                    _ = token.cancelled() => break (&mut run).await,
+                    done = &mut run => break done,
+                    _ = tokio::time::sleep_until(deadline) => {
+                        // The record may have been stamped between the deadline being read and now.
+                        if activity.last() + bound > Instant::now() {
+                            continue;
+                        }
+                        activity.fired.store(true, Ordering::Release);
+                        let ended = activity
+                            .abort_id
+                            .as_deref()
+                            .is_some_and(|id| ctx.runner().abort_run(&ctx.launch, id));
+                        if ended {
+                            break (&mut run).await;
+                        }
+                        // Nothing was registered to end (the run had just returned, or it has no id): give it a
+                        // moment to answer, then answer the timeout without it.
+                        match tokio::time::timeout(IDLE_ABORT_GRACE, &mut run).await {
+                            Ok(done) => break done,
+                            Err(_) => return Err(RunError::IdleTimeout(timeout_text)),
+                        }
+                    }
+                }
+            }
+        }
+    };
+    if idle.is_some() && activity.fired.load(Ordering::Acquire) && result.abort == Some(true) {
+        return Err(RunError::IdleTimeout(timeout_text));
+    }
     if let Some(error) = result.error.as_mut() {
         *error = reduce_in_text(error, &program);
         result.stderr = reduce_in_text(&result.stderr, &program);
