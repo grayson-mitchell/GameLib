@@ -1896,7 +1896,7 @@ Plans:
   2. Install answers `{ result, drmPrefetch }` and `steambridge_install_finish` sends exactly one `done` and one toast around the TS DRM tail (D-03)
   3. `gameInstallBridge.ts` and its install schedule rows are deleted; bottle provisioning stays TS with `deletedBy: 96` (per D-95.2-A the three sign-in lease rows move with provisioning to `deletedBy: 96` rather than being deleted)
 
-**Plans:** 15/16 plans executed in 8 waves (planning decisions 2026-12-09: D-95.2-A keeps the sign-in lease in the TS driver, so its three lease rows re-date to 96; D-95.2-D runs the depot download inside the Rust op)
+**Plans:** 16/16 plans executed in 8 waves (planning decisions 2026-12-09: D-95.2-A keeps the sign-in lease in the TS driver, so its three lease rows re-date to 96; D-95.2-D runs the depot download inside the Rust op)
 
 Plans:
 **Wave 1**
@@ -1929,7 +1929,7 @@ Plans:
 - [x] 95.2-15-PLAN.md — Cutover: the driver calls the Rust op, the DRM tail and the finish (TS keeps lease, provisioning, settings, facts, join); the recorder retires; Rule I moves; rows follow
 
 **Wave 8** *(blocked on Wave 7 completion)*
-- [ ] 95.2-16-PLAN.md — Retire `markBridgeGameInstalled`, its shim and the `steamlib_bridge_installed` channel; final port-complete lists and the single-logon crate rule; phase gate
+- [x] 95.2-16-PLAN.md — Retire `markBridgeGameInstalled`, its shim and the `steamlib_bridge_installed` channel; final port-complete lists and the single-logon crate rule; phase gate
 
 ### Phase 95.3: Bridge update, verify and uninstall in Rust, final deletion and live gate (INSERTED)
 

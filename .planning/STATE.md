@@ -4,17 +4,17 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: "95.2"
 current_phase_name: Bridge install runs in Rust
-status: executing
-stopped_at: Completed 95.2-15-PLAN.md
-last_updated: "2026-12-09T05:28:19.426Z"
+status: verifying
+stopped_at: Completed 95.2-16-PLAN.md
+last_updated: "2026-12-09T05:49:18.320Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.2 execution started
-state_head: 7b874e2d74637102a447e9d89485e51c01066101
+state_head: eb590a192e38862340cf0f3e549ba4967d472a52
 progress:
   total_phases: 33
   completed_phases: 24
   total_plans: 547
-  completed_plans: 539
+  completed_plans: 540
   percent: 73
 ---
 
@@ -78,7 +78,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 Phase: 95.2 (Bridge install runs in Rust) — EXECUTING
 Plan: 16 of 16
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-09 — Phase 95.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
 
@@ -792,6 +792,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.2 P10 | 40min | 2 tasks | 6 files |
 | Phase 95.2 P14 | 25min | 2 tasks | 12 files |
 | Phase 95.2 P15 | 45min | 2 tasks | 11 files |
+| Phase 95.2 P16 | 35min | 2 tasks | 20 files |
 
 ## Accumulated Context
 
@@ -1900,6 +1901,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.2]: 95.2-14: the driver is scanned by the auth policy via an explicit INSTALL_DRIVER (name no longer matches game*.ts); lease rows re-dated to 96 (D-95.2-A); installSharedRedistsWithLogon rowed for 96
 - [Phase 95.2]: 95.2-15: the driver sends one TS done only where Rust provably sent none (pre-op cancel, pre-op refusal, a throw before the op); a panic gets none
 - [Phase 95.2]: 95.2-15: runBridgeInstallFlight is exported as a test seam; the launch schedule gate gained a testSeam row field for it
+- [Phase 95.2]: 95.2-16: steamlib_bridge_installed retired as a rustInvoke channel (258 to 257); crate op and owner bridge_installed stay for the Rust install op's in-process OwnerInstallLibrary
 
 ### Pending Todos
 
@@ -2352,8 +2354,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T05:28:05.983Z
-Stopped at: Completed 95.2-15-PLAN.md
+Last session: 2026-12-09T05:49:05.229Z
+Stopped at: Completed 95.2-16-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
