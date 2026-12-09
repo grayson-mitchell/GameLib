@@ -265,6 +265,8 @@ const KEPT = [
   `${GOLDEN}/install_flow/MANIFEST.json`,
   // The update_flow golden family (95.3-01): the bridge update recorded from the real updateBridgeGame through the maintenance rig.
   `${GOLDEN}/update_flow/MANIFEST.json`,
+  // The verify_flow golden family (95.3-04): the bridge verify recorded from the real verifyBridgeGame through the maintenance rig.
+  `${GOLDEN}/verify_flow/MANIFEST.json`,
   // The install-root vectors (95.2-03): `resolveInstallRoot`'s cases, recorded from the TS and replayed by the crate's `install/root.rs`.
   `${CRATE}/tests/fixtures/install_root/vectors.json`,
   // The reader vectors `steamBridgeScanReaders.oracle.test.ts` recorded from the TS (95-15): the interface-version and
