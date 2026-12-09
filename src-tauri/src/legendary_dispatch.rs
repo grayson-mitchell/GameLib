@@ -969,13 +969,10 @@ pub(crate) mod tests {
         let ctx = bare_ctx(&home);
         // No document for the app: the global defaults, the shared prefix under the engine's home.
         let none = ctx.game_settings().wine_settings("no-such-app").unwrap();
+        // Compared as paths, not text: the engine joins by component (`\` on Windows) where the expectation spells `/`.
         assert_eq!(
-            none.wine_prefix.as_deref(),
-            Some(
-                root.join("home/Games/GameLib/Prefixes/shared")
-                    .to_string_lossy()
-                    .as_ref()
-            )
+            none.wine_prefix.as_deref().map(Path::new),
+            Some(root.join("home/Games/GameLib/Prefixes/shared").as_path())
         );
         assert_eq!(none.proton, Some(false), "the default Wine is not proton");
         // A game document with a proton `wineVersion` and a `~` prefix: both come through, `~` expanded.
@@ -995,12 +992,8 @@ pub(crate) mod tests {
         .unwrap();
         let proton = ctx.game_settings().wine_settings("proton-app").unwrap();
         assert_eq!(
-            proton.wine_prefix.as_deref(),
-            Some(
-                root.join("home/Games/Prefixes/proton-app")
-                    .to_string_lossy()
-                    .as_ref()
-            )
+            proton.wine_prefix.as_deref().map(Path::new),
+            Some(root.join("home/Games/Prefixes/proton-app").as_path())
         );
         assert_eq!(proton.proton, Some(true));
     }

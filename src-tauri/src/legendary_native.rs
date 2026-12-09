@@ -1013,6 +1013,9 @@ mod tests {
         let prefix = root.join("prefixes").join("fortnite");
         std::fs::create_dir_all(&prefix).unwrap();
         std::fs::write(prefix.join("user.reg"), "").unwrap();
+        // The settings merge expands a `~` in a game's `winePrefix`, and a Windows runner's temp folder is spelled with one
+        // (`C:\Users\RUNNER~1\...`, an 8.3 short name). The canonical path is the long spelling, so the prefix survives the merge.
+        let prefix = std::fs::canonicalize(&prefix).unwrap();
         let games = root.join("GamesConfig");
         std::fs::create_dir_all(&games).unwrap();
         std::fs::write(
