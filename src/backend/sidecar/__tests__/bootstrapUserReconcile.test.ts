@@ -19,6 +19,9 @@
  * frame (`rustAnswers`), the direct calls hand the helper a `requestRustInvoke` mock. The helper's callback is async now, so each
  * case lets the pending microtasks and the frame round trip settle (`settle()`) before it asserts.
  *
+ * G-91.1-3 (WR-02 of the 91.1 review) splits the callback into one guarded leg per store, and cases 10-12 prove that a failed Epic
+ * question no longer skips the GOG refresh.
+ *
  * NO per-suite `jest.mock('os', ...)`. Containment is structural: `src/backend/jest.config.js`
  * registers `setupFiles: ['<rootDir>/src/backend/jest.setupContainment.ts']` for the whole
  * `Backend` project, redirecting HOME/USERPROFILE/APPDATA/XDG_* before any test file's own
@@ -383,6 +386,89 @@ describe('todo 2026-09-06 -- sidecar boot restores Epic/GOG user reconciliation'
           ([message]) => message === EXPECTED_LOG_MESSAGE
         )
       ).toBe(false)
+    })
+
+    it('case 10 -- a rejected Epic check still runs the GOG refresh, and the stored Epic account is left alone (G-91.1-3)', async () => {
+      const {
+        GOGUser,
+        configStore,
+        loggerModule,
+        requestRustInvoke,
+        reconcileStoreUsersWhenOnline
+      } = await bootedWorld()
+      requestRustInvoke.mockRejectedValue(
+        new Error('legendary_is_logged_in:not-ready')
+      )
+      jest.spyOn(GOGUser, 'isLoggedIn').mockReturnValue(true)
+      const gogGetUserDetailsSpy = jest
+        .spyOn(GOGUser, 'getUserDetails')
+        .mockResolvedValue(undefined)
+      configStore.set('userInfo', STALE_USER)
+      const logWarningSpy = jest.spyOn(loggerModule, 'logWarning')
+
+      expect(() => reconcileStoreUsersWhenOnline()).not.toThrow()
+      await settle()
+
+      expect(gogGetUserDetailsSpy).toHaveBeenCalledTimes(1)
+      expect(
+        logWarningSpy.mock.calls.some(([message]) =>
+          String(message).includes(
+            'reconcileStoreUsersWhenOnline: Epic signed-in check failed'
+          )
+        )
+      ).toBe(true)
+      expect(configStore.get_nodefault('userInfo')).toEqual(STALE_USER)
+    })
+
+    it('case 11 -- a transport that throws on the Epic call does not skip the GOG refresh (G-91.1-3)', async () => {
+      const { GOGUser, requestRustInvoke, reconcileStoreUsersWhenOnline } =
+        await bootedWorld()
+      requestRustInvoke.mockImplementation(() => {
+        throw new Error('transport closed')
+      })
+      jest.spyOn(GOGUser, 'isLoggedIn').mockReturnValue(true)
+      const gogGetUserDetailsSpy = jest
+        .spyOn(GOGUser, 'getUserDetails')
+        .mockResolvedValue(undefined)
+
+      expect(() => reconcileStoreUsersWhenOnline()).not.toThrow()
+      await settle()
+
+      expect(gogGetUserDetailsSpy).toHaveBeenCalledTimes(1)
+    })
+
+    it('case 12 -- a throw in the GOG leg is caught and warned, and the Epic leg still ran (G-91.1-3)', async () => {
+      const {
+        GOGUser,
+        configStore,
+        loggerModule,
+        requestRustInvoke,
+        reconcileStoreUsersWhenOnline
+      } = await bootedWorld()
+      requestRustInvoke.mockResolvedValue(false)
+      jest.spyOn(GOGUser, 'isLoggedIn').mockImplementation(() => {
+        throw new Error('gog config unreadable')
+      })
+      configStore.set('userInfo', STALE_USER)
+      const logInfoSpy = jest.spyOn(loggerModule, 'logInfo')
+      const logWarningSpy = jest.spyOn(loggerModule, 'logWarning')
+
+      expect(() => reconcileStoreUsersWhenOnline()).not.toThrow()
+      await settle()
+
+      expect(
+        logWarningSpy.mock.calls.some(([message]) =>
+          String(message).includes(
+            'reconcileStoreUsersWhenOnline: GOG check failed'
+          )
+        )
+      ).toBe(true)
+      expect(configStore.has('userInfo')).toBe(false)
+      expect(
+        logInfoSpy.mock.calls.some(
+          ([message]) => message === EXPECTED_LOG_MESSAGE
+        )
+      ).toBe(true)
     })
   })
 })
