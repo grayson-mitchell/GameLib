@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "91.2"
 current_phase_name: Epic stub cut-over, TS deletion and the live gate
 status: executing
-stopped_at: Completed 91.2-04-PLAN.md
-last_updated: "2026-12-09T21:44:05.064Z"
+stopped_at: Completed 91.2-05-PLAN.md
+last_updated: "2026-12-09T22:10:46.230Z"
 last_activity: 2026-12-10
-last_activity_desc: Plan 91.2-04 complete (EOS fixes before the gate)
-state_head: 30977247be78d4230da8b4ddb6635338e4334553
+last_activity_desc: Plan 91.2-05 complete (library ops reply after their mirror frame; D-53 frame line)
+state_head: 8bc8995f1d033c461524f6b8423717ed81457d22
 progress:
   total_phases: 30
   completed_phases: 24
@@ -77,9 +77,9 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 91.2 (Epic stub cut-over, TS deletion and the live gate) — EXECUTING
-Plan: 5 of 31
-Status: Executing Phase 91.2 (plans 01-04 complete)
-Last activity: 2026-12-10 — Plan 91.2-04 complete (EOS fixes before the gate)
+Plan: 6 of 31
+Status: Executing Phase 91.2 (plans 01-05 complete)
+Last activity: 2026-12-10 — Plan 91.2-05 complete (library ops reply after their mirror frame; D-53 frame line)
 Progress: [███████████████████░] 334/344 plans ([████████░░] 80%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -769,6 +769,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.2 P02 | 75min | 3 tasks | 10 files |
 | Phase 91.2 P03 | 50min | 2 tasks | 4 files |
 | Phase 91.2 P04 | ~2h | 3 tasks | 11 files |
+| Phase 91.2 P05 | 40min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -1844,6 +1845,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91.2]: D-47 option a: Windows without PowerShell spawns the absolute runner path (program_to_spawn); a bare-name search is refused (binary planting)
 - [Phase 91.2]: 91.2-04: a declined EOS prefix is reported only by the panel's ops; a launch asks quietly (Report::Silent) because a first launch has no prefix yet
 - [Phase 91.2]: 91.2-04: a game with no wineVersion uses the default Wine through GameSettingsSource::default_wine_is_proton, the shell reading the global wineVersion
+- [Phase 91.2]: 91.2-05: library-changing Epic ops wait (bounded 2 s) for the mirror writer before replying (Pitfall 1 option a); the wait sits in both dispatch bodies so install and update are covered
 
 ### Pending Todos
 
@@ -2298,8 +2300,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T21:43:51.804Z
-Stopped at: Completed 91.2-04-PLAN.md
+Last session: 2026-12-09T22:10:34.146Z
+Stopped at: Completed 91.2-05-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
