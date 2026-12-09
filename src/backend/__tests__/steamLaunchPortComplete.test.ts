@@ -468,7 +468,9 @@ describe('steam launch port complete: the 90.2 row census (90.2-25, SC4, D-07)',
     const rows = relocationRows(launch?.text ?? '')
     assertAtOrAboveFloor('router rows', rows.router, 5)
     assertAtOrAboveFloor('launch shim rows', rows.shims, 2)
-    assertAtOrAboveFloor('bridge rows', rows.bridge, 20)
+    // 95.3-17 (2026-12-10): 20 -> 19. The update's two rows (bridgeUpdateRoute.ts, in the schedule and in ROUTER_BRANCHES) left
+    // with the deleted route; driveBridgeUpdate's rows name bridgeMaintenanceDriver.ts (STEAM_DIR), as the uninstall's do.
+    assertAtOrAboveFloor('bridge rows', rows.bridge, 19)
   })
 
   it('self-test: a planted 90.2 row literal is found, an inline self-test row is not, and an empty census is refused', () => {
