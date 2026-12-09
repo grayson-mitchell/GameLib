@@ -282,6 +282,26 @@ pub fn join_path(windows: bool, dir: &str, bin: &str) -> String {
     }
 }
 
+/// The program a runner call spawns. With PowerShell it is `powershell`, which runs the runner. On Windows
+/// without it (D-47, option a) it is the absolute runner path the funnel resolved, the text the PowerShell form
+/// wraps: CreateProcessW does not look for a bare name in `current_dir` (Node's libuv did), and a search by name
+/// would let a planted binary win, so the name is never searched for. Elsewhere it is `bin`, with the `./` the
+/// caller already put on a name in the runner's folder.
+fn program_to_spawn(
+    windows: bool,
+    use_powershell: bool,
+    bin: &str,
+    full_runner_path: &str,
+) -> String {
+    if use_powershell {
+        "powershell".to_string()
+    } else if windows {
+        full_runner_path.to_string()
+    } else {
+        bin.to_string()
+    }
+}
+
 /// Whether `powershell` is on `path` (searched with the platform's separator). Only asked on Windows.
 fn powershell_on_path(path: &str) -> bool {
     path.split(';').filter(|dir| !dir.is_empty()).any(|dir| {
@@ -1025,9 +1045,9 @@ pub async fn call_runner(
         .powershell
         .get_or_init(|| windows && powershell_on_path(&host.path));
     let general_runner_path = full_runner_path.clone();
+    let program = program_to_spawn(windows, use_powershell, &bin, &full_runner_path);
     if use_powershell {
         parts = powershell_command(&full_runner_path, &parts);
-        bin = "powershell".to_string();
         full_runner_path = "powershell".to_string();
     }
 
@@ -1119,7 +1139,7 @@ pub async fn call_runner(
 
     let run = Run {
         ctx: ctx.clone(),
-        program: bin,
+        program,
         argv: parts,
         cwd: args
             .cwd
@@ -1315,6 +1335,27 @@ mod tests {
         assert_eq!(
             got,
             "legendary launch app-gog --token <redacted> /S (env: LANG)"
+        );
+    }
+
+    #[test]
+    fn without_powershell_windows_spawns_the_absolute_runner_path_never_a_bare_name() {
+        let full = join_path(true, "C:\\Tools\\legendary", "legendary.exe");
+        assert_eq!(full, "C:\\Tools\\legendary\\legendary.exe");
+        assert_eq!(
+            program_to_spawn(true, false, "legendary.exe", &full),
+            "C:\\Tools\\legendary\\legendary.exe"
+        );
+        // A runner with no folder is the name its caller gave, as before.
+        assert_eq!(program_to_spawn(true, false, "gogdl", "gogdl"), "gogdl");
+        // PowerShell and the POSIX `./` form are unchanged.
+        assert_eq!(
+            program_to_spawn(true, true, "legendary.exe", &full),
+            "powershell"
+        );
+        assert_eq!(
+            program_to_spawn(false, false, "./legendary", "/t/legendary/legendary"),
+            "./legendary"
         );
     }
 

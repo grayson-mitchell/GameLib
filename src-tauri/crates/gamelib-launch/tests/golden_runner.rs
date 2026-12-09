@@ -1159,6 +1159,7 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
             _ => None,
         })
         .collect();
+    let absolute_programs = absolute_runner_programs(case);
     for (index, (spec, want)) in specs.iter().zip(&want_spawns).enumerate() {
         let env: BTreeMap<String, String> = spec.env.iter().cloned().collect();
         let got = json!({
@@ -1175,8 +1176,13 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
         });
         let got = norm(&got);
         let want_track = &want["track"];
+        // `windows-no-powershell-spawns-the-absolute-runner-path`: the recorded bare name becomes the path.
+        let want_program = match absolute_programs.get(index) {
+            Some(Some(path)) => json!(path),
+            _ => want["program"].clone(),
+        };
         let wanted = json!({
-            "program": want["program"],
+            "program": want_program,
             "argv": want["argv"],
             "env": want["env"],
             "cwd": want["cwd"],
@@ -1442,6 +1448,23 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// The `windows-no-powershell-spawns-the-absolute-runner-path` delta on the WANT side (D-47): a Windows call with
+/// no PowerShell on the host PATH and a runner folder spawns the runner by the joined path (slash-joined here, as
+/// the cases were recorded on POSIX), where the TS spawned the bare name from the folder. One entry per call;
+/// `None` where the call keeps the recorded program (PowerShell found, not Windows, or no folder: the name the
+/// caller gave is the whole path).
+fn absolute_runner_programs(case: &Case) -> Vec<Option<String>> {
+    let no_powershell = platform_of(&case.platform) == Platform::Windows
+        && !case.on_path.iter().any(|name| name == "powershell");
+    case.calls
+        .iter()
+        .map(|call| {
+            let dir = call.runner.dir.as_deref().filter(|d| !d.is_empty())?;
+            no_powershell.then(|| join_path(false, dir, &call.runner.bin))
+        })
+        .collect()
 }
 
 /// The `powershell-verbatim-literals` delta on the WANT side (quick 261129-21p): the recorded wrapped words
@@ -1730,10 +1753,44 @@ fn deltas_json_names_each_delta_with_a_reason() {
         "result-trimmed-once",
         "result-window-bytes",
         "app-name-from-filtered-parts",
+        "windows-no-powershell-spawns-the-absolute-runner-path",
     ] {
         let reason = deltas[name].as_str().unwrap_or_default();
         assert!(reason.len() > 20, "delta {name} has no reason");
     }
+}
+
+/// The cases the `windows-no-powershell-spawns-the-absolute-runner-path` delta rewrites (pinned: a different
+/// count means the recordings or the rule moved).
+const ABSOLUTE_PROGRAM_CASES: usize = 4;
+
+#[test]
+fn the_absolute_runner_path_delta_moves_the_recorded_programs() {
+    let mut cases = 0usize;
+    for case in load_cases() {
+        let programs = absolute_runner_programs(&case);
+        let rewritten: Vec<&String> = programs.iter().flatten().collect();
+        if rewritten.is_empty() {
+            continue;
+        }
+        cases += 1;
+        let spawns =
+            read_json(&fixtures().join(format!("golden/runner/expected/{}/spawns.json", case.id)));
+        let spawns = spawns.as_array().cloned().unwrap_or_default();
+        for (index, path) in programs.iter().enumerate() {
+            let Some(path) = path else { continue };
+            let recorded = spawns[index]["program"].as_str().unwrap_or_default();
+            // The TS spawned the bare name; the Rust runner spawns a path that ends in it and holds a folder.
+            assert!(
+                path.contains('/')
+                    && path.ends_with(recorded.rsplit('/').next().unwrap_or(recorded)),
+                "{}: {path} is not the absolute form of {recorded}",
+                case.id
+            );
+            assert_ne!(path, recorded, "{}: the delta rewrote nothing", case.id);
+        }
+    }
+    assert_eq!(cases, ABSOLUTE_PROGRAM_CASES);
 }
 
 #[test]
