@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "95.3"
 current_phase_name: Bridge update, verify and uninstall in Rust, final deletion and live gate
 status: executing
-stopped_at: Completed 95.3-08-PLAN.md
-last_updated: "2026-12-09T12:31:30.167Z"
+stopped_at: Completed 95.3-09-PLAN.md
+last_updated: "2026-12-09T12:48:39.415Z"
 last_activity: 2026-12-09
 last_activity_desc: Phase 95.3 execution started
-state_head: fdc483106df88c531c192a4bfa92a770fc2d8225
+state_head: 9bee744a02e3e2b1c892a52788a141c1110dcebe
 progress:
   total_phases: 33
   completed_phases: 25
   total_plans: 570
-  completed_plans: 550
+  completed_plans: 551
   percent: 76
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 95.3 (Bridge update, verify and uninstall in Rust, final deletion and live gate) — EXECUTING
-Plan: 9 of 21
+Plan: 10 of 21
 Status: Ready to execute
 Last activity: 2026-12-09 — Phase 95.3 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 76%)
@@ -803,6 +803,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.3 P06 | 40 min | 3 tasks | 8 files |
 | Phase 95.3 P07 | 50 min | 3 tasks | 15 files |
 | Phase 95.3 P08 | 45 min | 3 tasks | 8 files |
+| Phase 95.3 P09 | 40 min | 2 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -1927,6 +1928,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.3]: The uninstall registers no track_op (the removal is not cancellable); steambridge_uninstall is a LONG_RUST_CHANNELS member and the channel pins move 257 to 258
 - [Phase 95.3]: 95.3-08: an error that is only an op word (steaminstall:not-ready) from a context, estimate or job port reads as the TS rejection narrowing, not text for the user
 - [Phase 95.3]: 95.3-08: a context naming another bottle and an unreadable free-disk size answer the generic retryable download failure with no frame; the cancel-before-register window stays open (todo stays ready: blocked)
+- [Phase 95.3]: 95.3-09: a user-stopped bridge verify answers outcome cancelled (not an error); a verified answer carries repaired from the job; every verify refusal and failure is a localised steam.verify catalog copy via t_unescaped
 
 ### Pending Todos
 
@@ -2380,8 +2382,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T12:31:15.556Z
-Stopped at: Completed 95.3-08-PLAN.md
+Last session: 2026-12-09T12:48:24.518Z
+Stopped at: Completed 95.3-09-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
