@@ -128,6 +128,37 @@ impl Rig {
         text.replace("<UMU_BIN>", &self.umu_bin.to_string_lossy())
             .replace("<TOOLS>", &self.tools.to_string_lossy())
     }
+
+    /// `fill` over every string of a JSON value, so a Windows path's backslashes are never spliced into JSON
+    /// text (where `\U` is an invalid escape).
+    fn fill_value(&self, value: &Value) -> Value {
+        match value {
+            Value::String(text) => Value::String(self.fill(text)),
+            Value::Array(items) => Value::Array(items.iter().map(|v| self.fill_value(v)).collect()),
+            Value::Object(map) => Value::Object(
+                map.iter()
+                    .map(|(k, v)| (k.clone(), self.fill_value(v)))
+                    .collect(),
+            ),
+            other => other.clone(),
+        }
+    }
+}
+
+/// Every string of a JSON value with `\` read as `/`. The golden spells a path with `/` after its placeholder
+/// (`<TOOLS>/runtimes/umu/umu_run.py`) while Windows joins with `\`, so the two sides are compared with one
+/// separator. Mixed separators name the same path on Windows.
+fn slashed(value: &Value) -> Value {
+    match value {
+        Value::String(text) => Value::String(text.replace('\\', "/")),
+        Value::Array(items) => Value::Array(items.iter().map(slashed).collect()),
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(k, v)| (k.replace('\\', "/"), slashed(v)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
 }
 
 fn settings_of(input: &Value) -> GameSettingsView {
@@ -193,23 +224,20 @@ fn every_wine_flags_golden_matches_the_ts() {
                 value.as_ref().map_or(json!(true), |v| json!(v)),
             );
         }
-        let expected_flags: Value = serde_json::from_str(&rig.fill(&case["flags"].to_string()))
-            .expect("flags after placeholders");
-        if Value::Object(got_flags) != expected_flags {
+        let expected_flags = rig.fill_value(&case["flags"]);
+        if slashed(&Value::Object(got_flags)) != slashed(&expected_flags) {
             failures.push(format!("{name}: flags {:?} != {expected_flags}", flags.0));
         }
 
         let array = get_wine_flags_array(&rig.ctx, &settings, &rig.host, wrapper).unwrap();
-        let expected_array: Value =
-            serde_json::from_str(&rig.fill(&case["flagsArray"].to_string()))
-                .expect("flagsArray after placeholders");
-        if json!(array) != expected_array {
+        let expected_array = rig.fill_value(&case["flagsArray"]);
+        if slashed(&json!(array)) != slashed(&expected_array) {
             failures.push(format!("{name}: flagsArray {array:?} != {expected_array}"));
         }
 
         let path = umu_path(&rig.ctx, &rig.host);
         let expected_path = rig.fill(case["umuPath"].as_str().expect("umuPath"));
-        if path.to_string_lossy() != expected_path {
+        if path.to_string_lossy().replace('\\', "/") != expected_path.replace('\\', "/") {
             failures.push(format!("{name}: umuPath {path:?} != {expected_path}"));
         }
         let supported = umu_supported(&rig.ctx, &settings, &rig.host);
@@ -274,5 +302,22 @@ fn a_relative_wine_bin_is_refused_but_a_proton_one_is_quoted() {
     assert_eq!(
         flags,
         ["--no-wine", "--wrapper", " \"proton\" waitforexitandrun"]
+    );
+}
+
+/// Darwin runs this with Windows spellings: a backslash path and its slash twin compare equal, and a placeholder
+/// path with backslashes fills into a value without reaching JSON text.
+#[test]
+fn windows_separators_compare_equal_and_fill_without_json_escapes() {
+    assert_eq!(
+        slashed(&json!(["C:\\tools\\runtimes/umu/umu_run.py"])),
+        slashed(&json!(["C:/tools/runtimes/umu/umu_run.py"]))
+    );
+    let mut rig = Rig::new(Platform::Linux, false, false);
+    rig.tools = std::path::PathBuf::from("C:\\Users\\x\\tools");
+    let filled = rig.fill_value(&json!({ "--wrapper": "<TOOLS>/runtimes/umu" }));
+    assert_eq!(
+        filled["--wrapper"],
+        json!("C:\\Users\\x\\tools/runtimes/umu")
     );
 }
