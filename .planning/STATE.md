@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.2"
 current_phase_name: Bridge launch session in Rust
 status: executing
-stopped_at: Phase 96.1 complete, ready to plan Phase 96.2
-last_updated: "2026-12-10T18:19:54.239Z"
+stopped_at: Completed 96.2-01-PLAN.md
+last_updated: "2026-12-10T18:33:55.777Z"
 last_activity: 2026-12-11
-last_activity_desc: Phase 96.1 complete (verified 3/3, review 7/7 fixed, threats_open 0), transitioned to Phase 96.2
-state_head: feff41f5f987f12987af03a36e3ef1f92cd99771
+last_activity_desc: Phase 96.2 execution started
+state_head: 0882a3e65e19767c4be5648bb79b5eb3c65ce940
 progress:
   total_phases: 37
   completed_phases: 26
   total_plans: 632
-  completed_plans: 602
+  completed_plans: 603
   percent: 70
 ---
 
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 96.1 — Bridge bottle lifecycle in Rust
+**Current focus:** Phase 96.2 — Bridge launch session in Rust
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 96.2 (Bridge launch session in Rust) — READY TO EXECUTE
-Plan: Not started
+Phase: 96.2 (Bridge launch session in Rust) — EXECUTING
+Plan: 2 of 23
 Status: Ready to execute
-Last activity: 2026-12-11 — Phase 96.1 complete, transitioned to Phase 96.2
+Last activity: 2026-12-11 — Phase 96.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -855,6 +855,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.1 P08 | 3h | 3 tasks | 63 files |
 | Phase 96.1 P09 | 60min | 3 tasks | 30 files |
 | Phase 96.1 P10 | 45min | 2 tasks | 3 files |
+| Phase 96.2 P01 | 25min | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -2044,6 +2045,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.1]: 96.1-09: provisionBridgeBottle takes fallbackEngine and fallbackPinId as a both-or-neither union; the retired ENGINE_PINS default is gone (no back-compat)
 - [Phase 96.1]: 96.1-09: five bridge-only engine bottle channels retired (arm pin 264 to 259); requestBottleReap retagged 96.3, reapBottleSurvivors row at 96.3
 - [Phase 96.1]: 96.1-10: the 96.1 row census plants no allowance map (no census file holds a deletedBy: 96.1 literal); nyquist_compliant and status in 96.1-VALIDATION.md are left for /gsd-validate-phase
+- [Phase 96.2]: 96.2-01: session registry decides late events by generation id; hosting_op counts live sessions as well as helpers (Q4)
 
 ### Pending Todos
 
@@ -2497,8 +2499,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T11:13:22.800Z
-Stopped at: Phase 96.1 complete, ready to plan Phase 96.2
+Last session: 2026-12-10T18:33:39.969Z
+Stopped at: Completed 96.2-01-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
