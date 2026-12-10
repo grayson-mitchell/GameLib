@@ -108,6 +108,11 @@ pub struct SessionRecord {
     /// The launch deadline is armed and not yet cancelled or stood down. A cancel claims this flag
     /// ([`Registry::disarm_deadline`]), so a second cancel of the same deadline makes no engine call.
     pub deadline_armed: bool,
+    /// The launch deadline fired for this session (96.2-08, T-96.2-18). Set by the engine's callback itself, at the
+    /// instant it wins, before its effects have been handed to the session runtime and long before they end the
+    /// record: the launch op reads it after each step, so a deadline that fired during a step stops the launch where it
+    /// stands, with no ledger mark, no launch record and no spawn after it ([`Registry::deadline_fired`]).
+    pub deadline_fired: bool,
     /// The launch holds its record: the TypeScript `bridgeLaunchBottles` entry (96.2-06). Stop reads it to tell a launch
     /// it must end (the bottle, the helper, the flag) from a monitor alone ([`Registry::hold_launch_record`],
     /// [`Registry::release_launch_record`]).
@@ -175,6 +180,7 @@ impl Registry {
             monitor: None,
             armed_selection: None,
             deadline_armed: false,
+            deadline_fired: false,
             launch_held: false,
             _registrant: registrant,
         };
@@ -192,6 +198,11 @@ impl Registry {
         self.lock()
             .get(app_id)
             .is_some_and(|r| r.generation == generation)
+    }
+
+    /// The generation of the session `app_id` holds now, `None` with no session.
+    pub fn generation_of(&self, app_id: &str) -> Option<Generation> {
+        self.lock().get(app_id).map(|r| r.generation)
     }
 
     /// Moves `generation`'s session to `phase`. `false`, and nothing changed, when the generation is not the one
@@ -374,6 +385,26 @@ impl Registry {
         }
     }
 
+    /// Records that `generation`'s launch deadline has fired. `false`, and nothing changed, when the generation is not
+    /// current.
+    pub fn mark_deadline_fired(&self, app_id: &str, generation: Generation) -> bool {
+        match self.lock().get_mut(app_id) {
+            Some(r) if r.generation == generation => {
+                r.deadline_fired = true;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// `true` when `generation`'s launch deadline has fired and the record is still there; `false` for a deadline
+    /// that did not fire and for a generation that is not current.
+    pub fn deadline_fired(&self, app_id: &str, generation: Generation) -> bool {
+        self.lock()
+            .get(app_id)
+            .is_some_and(|r| r.generation == generation && r.deadline_fired)
+    }
+
     /// The selection label `generation`'s deadline was armed with.
     pub fn armed_selection(&self, app_id: &str, generation: Generation) -> Option<String> {
         self.lock()
@@ -445,6 +476,38 @@ mod tests {
 
     fn held(shutdown: &Shutdown) -> Vec<&'static str> {
         shutdown.drain(Duration::ZERO)
+    }
+
+    #[test]
+    fn a_fired_deadline_is_marked_on_the_current_generation_only_and_leaves_with_the_record() {
+        let shutdown = Shutdown::new();
+        let reg = Registry::new();
+        let first = begin(&reg, &shutdown, "206060").generation;
+        assert_eq!(reg.generation_of("206060"), Some(first));
+        assert!(
+            !reg.deadline_fired("206060", first),
+            "not fired until marked"
+        );
+        assert!(reg.arm_deadline("206060", first, None));
+        assert!(reg.mark_deadline_fired("206060", first));
+        assert!(reg.deadline_fired("206060", first));
+        assert!(
+            reg.disarm_deadline("206060", first),
+            "a fire does not claim the armed flag: a later cancel still finds it"
+        );
+
+        // A newer launch replaces the record: the old generation neither marks nor reads as fired, and the new one is clean.
+        let second = begin(&reg, &shutdown, "206060").generation;
+        assert!(!reg.mark_deadline_fired("206060", first));
+        assert!(!reg.deadline_fired("206060", first));
+        assert!(!reg.deadline_fired("206060", second));
+        assert_eq!(reg.generation_of("206060"), Some(second));
+        reg.end_if_current("206060", second);
+        assert_eq!(reg.generation_of("206060"), None);
+        assert!(
+            !reg.mark_deadline_fired("206060", second),
+            "no record, nothing to mark"
+        );
     }
 
     #[test]

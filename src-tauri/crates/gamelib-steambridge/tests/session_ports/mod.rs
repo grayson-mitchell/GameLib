@@ -19,6 +19,10 @@
 //! 96.2-06 adds the user's Stop: [`BottleControl::stop`] of [`DeadlineRig`] is the `steambridge_bottle_stop` call in
 //! `stop` mode, answered with its recorded `{ status }`.
 //!
+//! 96.2-08 adds the launch's last two ports: [`ReplayRedist`] (the shared-redist pass answered from the recording, with
+//! the engine's deadline able to fire inside it) and [`ReplayWine`] (the wine launcher, recording what it was asked to
+//! start and what the session looked like at that moment).
+//!
 //! Nothing here reads a path or spawns a process, and nothing derives `Debug` (T-28-04).
 #![allow(dead_code)]
 
@@ -37,8 +41,10 @@ use gamelib_steambridge::session::monitor::{
 };
 use gamelib_steambridge::session::ports::{
     BottleControl, EnsureAnswer, HelperControl, PlaySessions, ProcessLister, RaiseTarget,
-    SessionDeadline, SessionDialogs, SessionLibrary, WindowRaiser, LISTING_UNAVAILABLE,
+    RedistRun, SessionDeadline, SessionDialogs, SessionLibrary, WindowRaiser, WineChild, WineExit,
+    WineLaunch, WineLaunchSpec, LISTING_UNAVAILABLE,
 };
+use gamelib_steambridge::session::registry::Registry;
 use gamelib_steambridge::session::server_watch::ServerWatch;
 use gamelib_steaminstall::ports::Frontend;
 use serde_json::{json, Map, Value};
@@ -673,5 +679,143 @@ impl SessionDialogs for DeadlineRig {
             json!([title_key, body_key, "MESSAGE", null, format!("ack-{ack}")]),
         );
         locked(&self.dialogs).push(json!({ "kind": kind, "params": params }));
+    }
+}
+
+/// The shared-redist pass answered from the recording (96.2-08): the op's arguments are held to the next recorded
+/// `steambridge_redist_install` call, which answers its recorded reply or rejection. A replay can arm
+/// [`ReplayRedist::fire_after`]: the engine's deadline then fires inside the pass, after the call is taken and before it
+/// answers, as the recorded `deadline-fires-before-first-match` step's order shows.
+pub struct ReplayRedist {
+    scripted: Arc<Scripted>,
+    after: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    calls: AtomicUsize,
+}
+
+impl ReplayRedist {
+    pub fn new(scripted: Arc<Scripted>) -> Arc<ReplayRedist> {
+        Arc::new(ReplayRedist {
+            scripted,
+            after: Mutex::new(None),
+            calls: AtomicUsize::new(0),
+        })
+    }
+
+    /// Runs `hook` once, inside the pass, after its recorded call was taken and before it answers.
+    pub fn fire_after(&self, hook: Box<dyn FnOnce() + Send>) {
+        *locked(&self.after) = Some(hook);
+    }
+
+    /// How many times the pass ran.
+    pub fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
+    }
+}
+
+impl RedistRun for ReplayRedist {
+    fn run(&self, args: &Value) -> Result<Value, String> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let reply = self
+            .scripted
+            .take("steambridge_redist_install", vec![args.clone()]);
+        let hook = locked(&self.after).take();
+        if let Some(hook) = hook {
+            hook();
+        }
+        reply
+    }
+}
+
+/// What one spawn asked for and what the session looked like at that moment.
+pub struct SpawnSeen {
+    /// The spec as the recording's `wineLaunches` entry spells it (`settings` reduced as the TypeScript rig reduced them).
+    pub spec: Value,
+    /// A monitor was attached to the session before the spawn (51-23).
+    pub monitor_attached: bool,
+    /// The session held its launch record at the spawn.
+    pub launch_held: bool,
+    /// The registry's phase word at the spawn.
+    pub phase: Option<&'static str>,
+}
+
+/// The wine launcher of a replay: records every spawn and answers a child that never exits (the game is running), or a
+/// refusal when told to.
+pub struct ReplayWine {
+    registry: Arc<Registry>,
+    seen: Mutex<Vec<SpawnSeen>>,
+    refuse: AtomicBool,
+}
+
+impl ReplayWine {
+    pub fn new(registry: Arc<Registry>) -> Arc<ReplayWine> {
+        Arc::new(ReplayWine {
+            registry,
+            seen: Mutex::new(Vec::new()),
+            refuse: AtomicBool::new(false),
+        })
+    }
+
+    /// The next spawn is refused with a fixed word.
+    pub fn refuse_next(&self) {
+        self.refuse.store(true, Ordering::SeqCst);
+    }
+
+    /// The spawns since the last call.
+    pub fn take_seen(&self) -> Vec<SpawnSeen> {
+        std::mem::take(&mut *locked(&self.seen))
+    }
+}
+
+/// `settings` reduced as the TypeScript rig's `reducedSettings` did: the wine installation, the bottle, the prefix
+/// (`null` when empty) and the user's environment entries.
+pub fn reduced_settings(settings: &gamelib_wine::wine_cmd::env::GameSettingsView) -> Value {
+    let wine = &settings.wine_version;
+    let mut installation = Map::new();
+    installation.insert("bin".to_string(), json!(wine.bin));
+    installation.insert("name".to_string(), json!(wine.name));
+    installation.insert(
+        "type".to_string(),
+        serde_json::to_value(wine.kind).unwrap_or(Value::Null),
+    );
+    if let Some(server) = &wine.wineserver {
+        installation.insert("wineserver".to_string(), json!(server));
+    }
+    json!({
+        "wineVersion": installation,
+        "wineCrossoverBottle": settings.wine_crossover_bottle,
+        "winePrefix": if settings.wine_prefix.is_empty() { Value::Null } else { json!(settings.wine_prefix) },
+        "env": settings
+            .environment_options
+            .iter()
+            .map(|e| json!({ "key": e.key, "value": e.value }))
+            .collect::<Vec<_>>(),
+    })
+}
+
+impl WineLaunch for ReplayWine {
+    fn spawn(&self, spec: WineLaunchSpec) -> Result<WineChild, String> {
+        locked(&self.seen).push(SpawnSeen {
+            spec: json!({
+                "commandParts": spec.command_parts,
+                "startFolder": spec.start_folder,
+                "wait": spec.wait,
+                "protonVerb": spec.proton_verb,
+                "skipPrefixCheck": spec.skip_prefix_check,
+                "settings": reduced_settings(&spec.settings),
+                "hasOutputSink": spec.wine_log.is_some() || spec.overlay_shim_lines,
+            }),
+            monitor_attached: self
+                .registry
+                .monitor_of(&spec.app_id, spec.generation)
+                .is_some(),
+            launch_held: self.registry.launch_bottle(&spec.app_id).is_some(),
+            phase: self.registry.monitor_phase(&spec.app_id),
+        });
+        if self.refuse.swap(false, Ordering::SeqCst) {
+            return Err("scripted-spawn-refused".to_string());
+        }
+        // The game is running: the launcher's exit never arrives within a replay.
+        let exit: BoxFuture<WineExit> = Box::pin(std::future::pending());
+        Ok(WineChild { pid: None, exit })
     }
 }

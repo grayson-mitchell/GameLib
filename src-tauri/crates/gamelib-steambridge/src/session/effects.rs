@@ -161,6 +161,9 @@ pub fn deadline_effect(
     let ctx = ctx.clone();
     let app_id = app_id.to_string();
     Box::new(move || {
+        // The fire is on the record before anything else: the launch op that armed this deadline reads it after each of
+        // its steps (96.2-08, T-96.2-18), and the effects below end the record only after a kill and a helper stop.
+        ctx.registry.mark_deadline_fired(&app_id, generation);
         let held: Registrant = ctx.shutdown.register(DEADLINE_REGISTRANT);
         if quitting(&ctx) {
             return;

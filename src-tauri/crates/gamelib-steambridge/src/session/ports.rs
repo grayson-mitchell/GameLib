@@ -12,6 +12,10 @@
 //! op) answer a future: the production port runs the work on a plain OS thread of its own (never `spawn_blocking`,
 //! 96.1 CR-01), and a test port answers at once.
 //!
+//! 96.2-08 adds the launch's last two ports: [`RedistRun`] (the shared-redist pass, `redist::install_op` in production)
+//! and [`WineLaunch`] (the wine child of the game, spawned from data and never awaited), with [`WineLaunchSpec`],
+//! [`WineChild`] and [`WineExit`].
+//!
 //! Nothing here reads a path, spawns a process or derives `Debug` (T-28-04): a listing is every process's command line
 //! on the machine, so it is handed to the monitor and dropped, never logged.
 //!
@@ -21,13 +25,17 @@
 
 use gamelib_core::process::BoxFuture;
 use gamelib_engine::launch::deadline::CancelReason;
+use gamelib_proc::kill_tree::StampedPid;
 use gamelib_steaminstall::ports::Frontend;
+use gamelib_wine::wine_cmd::env::GameSettingsView;
 use serde_json::{Map, Value};
 
+use super::registry::Generation;
 use crate::bottle::stop::StopAnswer;
 use crate::bottle::BottleFacts;
 use crate::helper::ready::ReadyStatus;
 use crate::helper::secret::Secret;
+use crate::ports::BridgeEngine;
 
 /// The failure word a listing answers when `ps` and the `pgrep` fallback both failed. The detail of the failure is the
 /// port's to log (a word, never a command line).
@@ -154,6 +162,66 @@ pub trait SessionDialogs: Send + Sync + 'static {
     );
 }
 
+/// The shared-redist pass as the launch runs it (96.1 carry-forward c, 96.2-08): the op's arguments in, its reply out. The
+/// production port is `redist::install_op` wrapped to take JSON. It is synchronous and may run for minutes (it
+/// downloads), so the launch calls it on a plain OS thread of its own and never on a runtime thread.
+pub trait RedistRun: Send + Sync + 'static {
+    /// Runs the pass for `args` (`{ appId, bottleSettings, allowLogon, wineserverBinDir? }`). `Err` carries the op's own
+    /// fixed word; the launch goes on whatever it answers.
+    fn run(&self, args: &Value) -> Result<Value, String>;
+}
+
+/// What the wine launcher is started with: the game's `runWineCommand` call, as data (D-06). It derives no formatting
+/// trait (T-28-04): it holds paths and a command.
+pub struct WineLaunchSpec {
+    /// The appId the child belongs to.
+    pub app_id: String,
+    /// The session the child belongs to.
+    pub generation: Generation,
+    /// The final launch settings the TypeScript head produced.
+    pub settings: GameSettingsView,
+    /// The wine command's parts, exactly the input's: the only argv the launch builds from.
+    pub command_parts: Vec<String>,
+    /// The folder the child starts in.
+    pub start_folder: String,
+    /// `false`: the launch never waits for the game (RESEARCH Pattern 2).
+    pub wait: bool,
+    /// The proton verb the command runs with (`run`).
+    pub proton_verb: &'static str,
+    /// The prefix check is skipped: the bottle is the app's own per-game bottle.
+    pub skip_prefix_check: bool,
+    /// The wine log the child's output is appended to (the overlay arm), `None` for no sink.
+    pub wine_log: Option<String>,
+    /// The child's output is forwarded to the launch log as shim lines (the overlay arm).
+    pub overlay_shim_lines: bool,
+}
+
+/// How the wine child ended. The launch hands it to the session's exit reactions (96.2-09).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WineExit {
+    /// The exit code. `None` when a signal ended the child or it never ran.
+    pub code: Option<i32>,
+    /// A fixed word when the child could not be waited for (never a path or a command).
+    pub error: Option<String>,
+}
+
+/// The spawned wine launcher.
+pub struct WineChild {
+    /// The child's pid with its start stamp, when the spawn learned one.
+    pub pid: Option<StampedPid>,
+    /// Resolves when the child has ended. `'static`, so the launch can hand it to a session-runtime task; it holds
+    /// nothing of the spawn's arguments.
+    pub exit: BoxFuture<WineExit>,
+}
+
+/// Spawns the wine child of a bridged game. Spawns from data only: no shell, no argv built from anything but
+/// [`WineLaunchSpec::command_parts`] (T-96.2-16). The production port goes through `gamelib-wine`'s command prepare and
+/// `gamelib-proc`; a test port records the spec.
+pub trait WineLaunch: Send + Sync + 'static {
+    /// Starts the child and answers at once: it never waits for the game. `Err` carries a fixed word.
+    fn spawn(&self, spec: WineLaunchSpec) -> Result<WineChild, String>;
+}
+
 /// The frontend of a context nobody filled: drops every frame.
 pub(crate) struct NoFrontend;
 
@@ -254,4 +322,31 @@ pub(crate) struct NoDialogs;
 
 impl SessionDialogs for NoDialogs {
     fn show(&self, _: &str, _: &str, _: &str, _: &str, _: &Map<String, Value>) {}
+}
+
+/// The engine of a context nobody filled: every op is refused by name.
+pub(crate) struct NoEngine;
+
+impl BridgeEngine for NoEngine {
+    fn op(&self, _op: &str, _args: Value) -> Result<Value, String> {
+        Err("no-engine-port".to_string())
+    }
+}
+
+/// The shared-redist pass of a context nobody filled: refused by name, so a launch goes on without it.
+pub(crate) struct NoRedistRun;
+
+impl RedistRun for NoRedistRun {
+    fn run(&self, _args: &Value) -> Result<Value, String> {
+        Err("no-redist-port".to_string())
+    }
+}
+
+/// The wine launcher of a context nobody filled: refused by name, so nothing is ever started.
+pub(crate) struct NoWineLaunch;
+
+impl WineLaunch for NoWineLaunch {
+    fn spawn(&self, _spec: WineLaunchSpec) -> Result<WineChild, String> {
+        Err("no-wine-port".to_string())
+    }
 }

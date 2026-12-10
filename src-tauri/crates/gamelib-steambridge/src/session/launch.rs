@@ -1,5 +1,6 @@
-//! The Rust launch op's first half (96.2-07, STM-04, D-06): the input it takes as data, and the steps from the exit
-//! settle's cancel to the `gamelib_bridge.cfg` write, with every refusal before the launch deadline arm.
+//! The Rust launch op (96.2-07 and 96.2-08, STM-04, D-06): the input it takes as data, the steps from the exit settle's
+//! cancel to the `gamelib_bridge.cfg` write with every refusal, and the steps from the launch deadline's arm to the wine
+//! spawn.
 //!
 //! **The op's input is data** (96.2 plan-time decision Q1). The TypeScript head still prepares a launch (97 moves
 //! that): it resolves the exe, picks the engine, places the shim, merges the settings and reads the known fix, and
@@ -10,7 +11,29 @@
 //!    finish, or never fire, before this launch starts a session in the same bottle;
 //! 2. begin the session ([`super::registry::Registry::begin`], `Launching`);
 //! 3. ensure the helper when [`LaunchInput::helper`] is set ([`super::ports::HelperControl::ensure`]);
-//! 4. write the cfg with the helper's own secret (96.2-02).
+//! 4. write the cfg with the helper's own secret (96.2-02);
+//! 5. arm the 180 s launch deadline with the session's effect, only when an install root resolved ([`arm_deadline`]);
+//! 6. run the shared-redist step with the base `redistSettings` ([`redist_step`], `allowLogon: false`);
+//! 7. mark the bottle's game running in the engine's ledger (with an install root);
+//! 8. start the process monitor with the production server watch and attach it to the session (with an install root;
+//!    without a monitor the deadline is stood down, 59-REVIEW CR-01);
+//! 9. hold the launch record and set the bridge-running flag;
+//! 10. spawn the wine launcher through [`super::ports::WineLaunch`] and answer `started: true`.
+//!
+//! The op never waits for the game (RESEARCH Pattern 2, T-96.2-17): the wine child's exit is awaited by a task on the
+//! session runtime that ends on the shutdown token. The monitor starts before the spawn, so a game that starts at once
+//! is never missed (51-23); the deadline is armed before the redist step, so its 180 s cover a first-run prefix update.
+//!
+//! **A deadline that fires during a step ends the launch** (T-96.2-18). The engine's callback marks the session's record
+//! `deadline_fired` the instant it wins ([`super::registry::Registry::deadline_fired`]); the op reads that, the session's
+//! generation and the shutdown token after each step that awaits (the redist step, the ledger mark) and answers
+//! `started: false` with nothing more done: no ledger mark, no launch record, no monitor, no spawn. The deadline's own
+//! effects (kill, helper stop, clear, `done`, the dialog) end the record.
+//!
+//! **Q1 delta.** The TypeScript ran the known fixes, the DLL overrides and the DRM and overlay merges after the deadline
+//! arm, so a slow one was inside the 180 s. The Rust op takes their result as input: they run in the head before the
+//! helper ensure, outside the deadline. The op's own calls keep their recorded order
+//! (`tests/fixtures/golden/launch_flow/deltas.json`).
 //!
 //! A refusal at 3 or 4 ends the session and answers `{ started: false }` with the TypeScript's reactions:
 //! - a rejected ensure sends nothing and marks nothing (WR-01: it says nothing about this game's bridge);
@@ -20,8 +43,8 @@
 //! - any other not-ready status marks the app bridge-failed and sends the frame with `fallbackAvailable: true`;
 //! - a cfg write error marks it failed and sends `bridge-config-write-failed`.
 //!
-//! This plan stops at the cfg write. 96.2-08 continues from [`Prepared`] (the deadline arm to the wine spawn): until
-//! then [`launch`] ends the session there and answers `started: false`, so nothing is left registered.
+//! A wine launcher that cannot be spawned undoes the steps above it (the deadline, the monitor, the record, the ledger
+//! mark) and answers `started: false`; reporting the failure to the user is 96.2-09's.
 //!
 //! **The secret never leaves Rust** (T-96-34, T-96.2-14). The ensure port answers a [`Secret`] the op hands to the cfg
 //! writer and to nothing else: it is not an input, an answer, a frame member or a log word.
@@ -33,19 +56,28 @@
 //! Secret hygiene (T-28-04): a log line names an appId and a status word, never a path.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use gamelib_core::process::BoxFuture;
 use gamelib_core::shutdown::Registrant;
-use gamelib_steaminstall::bridge_facts::bridge_bottle_name_for;
+use gamelib_engine::launch::deadline::CancelReason;
+use gamelib_steaminstall::bridge_facts::{bottle_dir, bridge_bottle_name_for};
 use gamelib_wine::wine_cmd::command::MAX_COMMAND_PARTS;
 use gamelib_wine::wine_cmd::env::GameSettingsView;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::cfg::{write_bridge_config, CfgRequest};
-use super::ports::EnsureAnswer;
-use super::registry::Generation;
+use super::effects::{
+    arm_deadline, cancel_deadline, end_record, stand_down_without_monitor, SessionEvents,
+};
+use super::monitor::{start_monitor, MonitorSpec};
+use super::ports::{EnsureAnswer, WineExit, WineLaunchSpec};
+use super::registry::{Generation, PidKind, SessionPid};
+use super::server_watch::{off_runtime, BridgeServerWatch, ServerWatch};
 use super::SessionCtx;
 use crate::bottle::ops::PATH_MAX;
+use crate::bottle::redist_step::redist_step;
 use crate::bottle::BottleFacts;
 use crate::ops::utf16_len;
 
@@ -54,6 +86,16 @@ pub const LAUNCH_OP: &str = "steambridge_launch";
 
 /// The registrant a launch holds while it runs, before and beside the session's own.
 const LAUNCH_REGISTRANT: &str = "steambridge-session-launch";
+
+/// The registrant the shared-redist step's thread holds while the pass runs.
+const REDIST_REGISTRANT: &str = "steambridge-session-redist";
+
+/// The registrant a running-games ledger call's thread holds while it runs.
+const LEDGER_REGISTRANT: &str = "steambridge-session-ledger";
+
+/// The engine ops of the running-games ledger.
+const LEDGER_RUNNING_OP: &str = "engine_ledger_mark_running";
+const LEDGER_STOPPED_OP: &str = "engine_ledger_mark_stopped";
 
 /// The frame a refused launch sends the renderer.
 pub const SETUP_REQUIRED_FRAME: &str = "steamBridgeSetupRequired";
@@ -232,8 +274,7 @@ pub fn decode_launch_input(args: &[Value]) -> Result<LaunchInput, String> {
     Ok(input)
 }
 
-/// What the launch op answers. `started` is `true` only once the wine child is spawned (96.2-08); this plan's
-/// answers are all `false`.
+/// What the launch op answers. `started` is `true` only once the wine child is spawned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LaunchAnswer {
     /// The game's wine process was started.
@@ -241,7 +282,7 @@ pub struct LaunchAnswer {
     /// The session the launch began, `None` when it refused before beginning one.
     pub generation: Option<Generation>,
     /// The status word of the ready helper (`ready` or `fallback-identity`), `None` when the launch had no helper or
-    /// did not get that far. The head reads it for its limited-functionality notice.
+    /// did not start. The head reads it for its limited-functionality notice.
     pub helper: Option<&'static str>,
 }
 
@@ -256,7 +297,7 @@ impl LaunchAnswer {
     }
 }
 
-/// A launch that got past the cfg write: what the next steps (96.2-08) continue from.
+/// A launch that got past the cfg write: what the steps from the deadline arm on continue from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Prepared {
     /// The session the launch began.
@@ -391,19 +432,275 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
     })
 }
 
-/// The launch op as far as 96.2-07 builds it (see the module docs).
-pub async fn launch(ctx: &SessionCtx, input: LaunchInput) -> LaunchAnswer {
-    match prepare(ctx, &input).await {
-        Err(answer) => answer,
-        Ok(prepared) => {
-            // 96.2-08 continues here: the deadline arm, the shared-redist step, the wine spawn. Until then the launch
-            // ends where it stopped, so a session is never left registered with nothing to end it.
-            ctx.registry
-                .end_if_current(&input.app_id, prepared.generation);
+/// `true` while `generation` is the session the launch is still running: the app is not quitting, the record is the
+/// one `app_id` holds, and its launch deadline has not fired.
+fn still_going(ctx: &SessionCtx, app_id: &str, generation: Generation) -> bool {
+    !quitting(ctx)
+        && ctx.registry.is_current(app_id, generation)
+        && !ctx.registry.deadline_fired(app_id, generation)
+}
+
+/// A launch that ends where it stands. A deadline that fired owns the record now (its effects end it, with the kill, the
+/// clear, the `done` and the dialog), and a session a newer launch or a Stop replaced is not this launch's to end; only
+/// a quit leaves a record the launch itself must drop.
+fn ends_here(ctx: &SessionCtx, app_id: &str, generation: Generation) -> LaunchAnswer {
+    if quitting(ctx) {
+        ctx.registry.end_if_current(app_id, generation);
+    }
+    LaunchAnswer {
+        started: false,
+        generation: Some(generation),
+        helper: None,
+    }
+}
+
+/// Runs the shared-redist step on a plain OS thread (the pass is synchronous and may download for minutes) and returns
+/// when it is over. It never fails the launch: a pass that could not run is a warning and the launch goes on.
+async fn run_redist_step(ctx: &SessionCtx, input: &LaunchInput) {
+    let run = ctx.redist.clone();
+    let app_id = input.app_id.clone();
+    let settings = input.redist_settings.clone();
+    let runner_dir = input.facts.drm_runner_bin_dir.clone();
+    let ran = off_runtime(&ctx.shutdown, REDIST_REGISTRANT, move || {
+        // Play passes no `allowLogon`: it can reuse an open session but never opens an authenticated logon (Phase 54).
+        redist_step(
+            &|args| run.run(args),
+            &app_id,
+            settings,
+            false,
+            runner_dir.as_deref(),
+        )
+    })
+    .await;
+    if let Err(word) = ran {
+        log::warn!(
+            "Steam {}: launch: the shared redist step did not run ({word}), launching anyway",
+            input.app_id
+        );
+    }
+}
+
+/// One call of the engine's running-games ledger, on a plain OS thread (96.1 CR-01). `true` when the engine recorded it.
+async fn ledger_mark(ctx: &SessionCtx, op: &'static str, bottle: &str, app_id: &str) -> bool {
+    let engine = ctx.engine.clone();
+    let args = json!({ "bottleName": bottle, "key": app_id });
+    match off_runtime(&ctx.shutdown, LEDGER_REGISTRANT, move || {
+        engine.op(op, args)
+    })
+    .await
+    {
+        Ok(Ok(reply)) if op == LEDGER_STOPPED_OP || reply == Value::Bool(true) => true,
+        Ok(Ok(_)) | Ok(Err(_)) => {
+            log::warn!("Steam {app_id}: launch: the running-games ledger refused {op}");
+            false
+        }
+        Err(word) => {
+            log::warn!(
+                "Steam {app_id}: launch: the running-games ledger call did not run ({word})"
+            );
+            false
+        }
+    }
+}
+
+/// Waits for the wine child on the session runtime and records how it ended. It holds no registrant while it waits (the
+/// session's own record holds one for as long as the session lives) and ends at once on the shutdown token, so a game
+/// that runs for hours never holds up a quit. 96.2-09 adds the reactions to the exit.
+fn watch_exit(
+    ctx: &Arc<SessionCtx>,
+    app_id: &str,
+    generation: Generation,
+    exit: BoxFuture<WineExit>,
+) {
+    let Some(tasks) = ctx.tasks() else {
+        log::warn!("Steam {app_id}: launch: the session runtime is unavailable, the launcher's exit is not watched");
+        return;
+    };
+    let app_id = app_id.to_string();
+    let token = ctx.shutdown.token();
+    tasks.spawn(async move {
+        tokio::select! {
+            ended = exit => {
+                match ended.error {
+                    Some(word) => log::warn!(
+                        "Steam {app_id}: the wine launcher of session {} could not be waited for ({word})",
+                        generation.value()
+                    ),
+                    None => log::info!(
+                        "Steam {app_id}: the wine launcher of session {} exited (code {:?})",
+                        generation.value(),
+                        ended.code
+                    ),
+                }
+            }
+            () = token.cancelled() => {}
+        }
+    });
+}
+
+/// Undoes the steps a launch took before its wine launcher failed to spawn: the deadline, the session's monitor, the
+/// record with the selection and the flag, and the ledger mark. The user-facing report of the failure is 96.2-09's.
+async fn undo_started(
+    ctx: &SessionCtx,
+    app_id: &str,
+    generation: Generation,
+    bottle: &str,
+    ledger_marked: bool,
+) {
+    cancel_deadline(ctx, app_id, generation, CancelReason::LaunchError);
+    if let Some(handle) = ctx.registry.monitor_of(app_id, generation) {
+        handle.stop();
+    }
+    end_record(ctx, app_id, generation).await;
+    if ledger_marked {
+        ledger_mark(ctx, LEDGER_STOPPED_OP, bottle, app_id).await;
+    }
+}
+
+/// The launch op (see the module docs): everything from the settle's cancel to the wine spawn. `Err`-free: a launch that
+/// did not start answers `started: false` and leaves nothing registered but what a fired deadline's effects still end.
+pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
+    let prepared = match prepare(ctx, &input).await {
+        Err(answer) => return answer,
+        Ok(prepared) => prepared,
+    };
+    let generation = prepared.generation;
+    let app_id = input.app_id.as_str();
+    let Some(bottle) = bridge_bottle_name_for(app_id) else {
+        // `prepare` refused a non-numeric appId already; a caller that got here skipped it.
+        return LaunchAnswer::refused_early();
+    };
+    let install_root = input
+        .install_root
+        .as_deref()
+        .filter(|root| !root.is_empty());
+
+    // 5. The deadline is armed before the redist step, so its 180 s cover a first-run prefix update and the redists.
+    //    It needs a monitor to be cancellable, so with no install root there is none (and nothing to stand down).
+    match install_root {
+        Some(_) => {
+            // An engine that refuses the arm leaves the launch without a deadline, as it was before the deadline existed.
+            let _ = arm_deadline(ctx, app_id, generation);
+        }
+        None => {
+            log::info!("Steam {app_id}: launch: no install root, no process monitor, so no launch deadline is armed");
+            stand_down_without_monitor(ctx, app_id, generation);
+        }
+    }
+    if !still_going(ctx, app_id, generation) {
+        return ends_here(ctx, app_id, generation);
+    }
+
+    // 6. The shared-redist step. A deadline that fires inside it ends the launch (T-96.2-18).
+    run_redist_step(ctx, &input).await;
+    if !still_going(ctx, app_id, generation) {
+        return ends_here(ctx, app_id, generation);
+    }
+
+    // 7. The running-games ledger, so the engine switch knows the bottle is in use (only a launch with a monitor).
+    let ledger_marked = match install_root {
+        Some(_) => ledger_mark(ctx, LEDGER_RUNNING_OP, &bottle, app_id).await,
+        None => false,
+    };
+    if !still_going(ctx, app_id, generation) {
+        return ends_here(ctx, app_id, generation);
+    }
+
+    // 8. The monitor starts before the wine child is spawned, so a game that starts at once is never missed (51-23).
+    let monitor = match install_root {
+        Some(root) => {
+            let server_watch: Option<Arc<dyn ServerWatch>> = BridgeServerWatch::new(
+                ctx.engine.clone(),
+                ctx.registry.clone(),
+                ctx.shutdown.clone(),
+                app_id,
+                generation,
+                &bottle,
+            )
+            .map(|watch| -> Arc<dyn ServerWatch> { watch });
+            let spec = MonitorSpec {
+                app_id: app_id.to_string(),
+                generation,
+                install_path: PathBuf::from(root),
+                bottle_dir: bottle_dir(&ctx.user_home, &bottle),
+                server_watch,
+            };
+            let started = start_monitor(
+                ctx,
+                spec,
+                SessionEvents::new(ctx.clone(), app_id, generation),
+            );
+            match &started {
+                Some(handle) => {
+                    ctx.registry
+                        .attach_monitor(app_id, generation, handle.clone());
+                }
+                None => {
+                    // 59-REVIEW CR-01: nothing but a live monitor can cancel the deadline at first match.
+                    stand_down_without_monitor(ctx, app_id, generation);
+                    log::warn!("Steam {app_id}: launch: no process monitor started, the helper outlives the game until the app quits");
+                }
+            }
+            started
+        }
+        None => {
+            log::warn!(
+                "Steam {app_id}: launch: no install root resolved, no process monitor started"
+            );
+            None
+        }
+    };
+
+    // 9. The launch record is held and the bridge is marked running.
+    if !ctx.registry.hold_launch_record(app_id, generation) {
+        // A Stop or a newer launch took the record while the launch was setting up: nothing of it is left to start.
+        if let Some(handle) = monitor {
+            handle.cancel();
+        }
+        return ends_here(ctx, app_id, generation);
+    }
+    ctx.library.set_running(app_id, true);
+
+    // 10. The wine launcher is spawned from data and never awaited.
+    let spec = WineLaunchSpec {
+        app_id: app_id.to_string(),
+        generation,
+        settings: input.settings,
+        command_parts: input.command_parts,
+        start_folder: input.start_folder,
+        wait: false,
+        proton_verb: "run",
+        skip_prefix_check: true,
+        wine_log: input.wine_log.map(|log| log.path),
+        overlay_shim_lines: input.arms.overlay,
+    };
+    match ctx.wine.spawn(spec) {
+        Ok(child) => {
+            if let Some(pid) = child.pid {
+                ctx.registry.record_pid(
+                    app_id,
+                    generation,
+                    SessionPid {
+                        kind: PidKind::WineChild,
+                        pid,
+                    },
+                );
+            }
+            watch_exit(ctx, app_id, generation, child.exit);
+            log::info!("Steam {app_id}: launch: the wine launcher is started");
+            LaunchAnswer {
+                started: true,
+                generation: Some(generation),
+                helper: prepared.helper,
+            }
+        }
+        Err(word) => {
+            log::warn!("Steam {app_id}: launch: the wine launcher could not be started ({word})");
+            undo_started(ctx, app_id, generation, &bottle, ledger_marked).await;
             LaunchAnswer {
                 started: false,
-                generation: Some(prepared.generation),
-                helper: prepared.helper,
+                generation: Some(generation),
+                helper: None,
             }
         }
     }
@@ -515,7 +812,9 @@ mod tests {
     }
 
     /// A context over a probe, a profile and the bottle's game folder inside it. Returns the exe the game would run.
-    fn rig(answer: Option<EnsureAnswer>) -> (SessionCtx, Arc<Probe>, tempfile::TempDir, PathBuf) {
+    fn rig(
+        answer: Option<EnsureAnswer>,
+    ) -> (Arc<SessionCtx>, Arc<Probe>, tempfile::TempDir, PathBuf) {
         let home = tempfile::tempdir().unwrap();
         let game = bottle_dir(home.path(), "GameLibSteamBridge-206060")
             .join("drive_c")
@@ -541,7 +840,7 @@ mod tests {
             .with_helper(probe.clone())
             .with_library(probe.clone())
             .with_user_home(home.path().to_path_buf());
-        (ctx, probe, home, exe)
+        (Arc::new(ctx), probe, home, exe)
     }
 
     fn ready(probe: &Probe) -> EnsureAnswer {
@@ -796,6 +1095,549 @@ mod tests {
         assert_eq!(answer, LaunchAnswer::refused_early());
         assert!(probe.calls().is_empty(), "no port is reached");
         assert!(ctx.registry.live_app_ids().is_empty());
+    }
+}
+
+/// The steps from the deadline arm to the wine spawn (96.2-08): their order, the edges the goldens do not reach and the
+/// ways a launch ends where it stands.
+#[cfg(test)]
+mod tail_tests {
+    use std::fs;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Mutex;
+    use std::time::Duration;
+
+    use gamelib_core::process::BoxFuture;
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_steaminstall::ports::Frontend;
+    use tokio::runtime::Handle;
+
+    use super::*;
+    use crate::bottle::stop::StopAnswer;
+    use crate::helper::ready::ReadyStatus;
+    use crate::helper::secret::new_secret;
+    use crate::ports::BridgeEngine;
+    use crate::session::monitor::stop_all_monitors;
+    use crate::session::ports::{
+        BottleControl, HelperControl, RedistRun, SessionDeadline, SessionDialogs, SessionLibrary,
+        WineChild, WineLaunch,
+    };
+    use crate::session::registry::Registry;
+
+    const APP: &str = "206060";
+
+    /// Every port the launch's steps reach, in one fake: each call is one line of `calls`, in order.
+    struct Tail {
+        calls: Mutex<Vec<String>>,
+        registry: Arc<Registry>,
+        arm_refused: AtomicBool,
+        spawn_refused: AtomicBool,
+        /// Runs inside the shared-redist pass (a deadline firing, a quit).
+        in_redist: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+        /// The callback the deadline was armed with.
+        effect: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
+        specs: Mutex<Vec<WineLaunchSpec>>,
+    }
+
+    impl Tail {
+        fn note(&self, call: impl Into<String>) {
+            self.calls.lock().unwrap().push(call.into());
+        }
+        fn calls(&self) -> Vec<String> {
+            self.calls.lock().unwrap().clone()
+        }
+        fn has(&self, call: &str) -> bool {
+            self.calls().iter().any(|c| c == call)
+        }
+    }
+
+    impl Frontend for Tail {
+        fn emit(&self, channel: &str, payload: Value) {
+            let status = payload[0]["status"].as_str().unwrap_or_default();
+            self.note(format!("frame {channel} {status}"));
+        }
+        fn bus(&self, _event: &str, _payload: Value) {}
+    }
+
+    impl SessionDeadline for Tail {
+        fn arm(&self, _app_id: &str, effect: Box<dyn Fn() + Send + Sync>) -> Result<(), String> {
+            self.note("arm");
+            if self.arm_refused.load(Ordering::SeqCst) {
+                return Err("scripted-arm-refused".to_string());
+            }
+            *self.effect.lock().unwrap() = Some(effect);
+            Ok(())
+        }
+        fn cancel(&self, _app_id: &str, reason: CancelReason) -> bool {
+            self.note(format!("cancel {}", reason.as_str()));
+            true
+        }
+        fn stand_down(&self, _app_id: &str) -> bool {
+            self.note("stand-down");
+            true
+        }
+    }
+
+    impl BottleControl for Tail {
+        fn kill(&self, _a: &str, _f: &BottleFacts, _t: u64) -> BoxFuture<bool> {
+            self.note("kill");
+            Box::pin(async { true })
+        }
+        fn stop(&self, _a: &str, _f: &BottleFacts) -> BoxFuture<StopAnswer> {
+            Box::pin(async { StopAnswer::Stopped })
+        }
+        fn settle_schedule(&self, _a: &str, _b: &str) -> bool {
+            false
+        }
+        fn settle_cancel(&self, _app_id: &str) -> BoxFuture<bool> {
+            self.note("settle-cancel");
+            Box::pin(async { true })
+        }
+    }
+
+    impl HelperControl for Tail {
+        fn ensure(&self, _app_id: &str, _offline: bool) -> BoxFuture<EnsureAnswer> {
+            self.note("ensure");
+            let answer = EnsureAnswer::Ready {
+                status: ReadyStatus::Ready,
+                port: 40123,
+                secret: new_secret().unwrap(),
+            };
+            Box::pin(async move { answer })
+        }
+        fn stop(&self, _app_id: &str) -> BoxFuture<bool> {
+            self.note("helper-stop");
+            Box::pin(async { true })
+        }
+    }
+
+    impl SessionLibrary for Tail {
+        fn mark_failed(&self, _app_id: &str) -> BoxFuture<()> {
+            self.note("mark-failed");
+            Box::pin(async {})
+        }
+        fn set_running(&self, _app_id: &str, running: bool) {
+            self.note(format!("running {running}"));
+        }
+        fn title(&self, a: &str) -> String {
+            a.to_string()
+        }
+        fn selection_label(&self, _a: &str) -> Option<String> {
+            None
+        }
+        fn clear_selection(&self, _app_id: &str) -> BoxFuture<()> {
+            self.note("clear-selection");
+            Box::pin(async {})
+        }
+    }
+
+    impl SessionDialogs for Tail {
+        fn show(
+            &self,
+            _a: &str,
+            kind: &str,
+            _t: &str,
+            _b: &str,
+            _p: &serde_json::Map<String, Value>,
+        ) {
+            self.note(format!("dialog {kind}"));
+        }
+    }
+
+    impl RedistRun for Tail {
+        fn run(&self, args: &Value) -> Result<Value, String> {
+            self.note(format!("redist allowLogon={}", args["allowLogon"]));
+            let hook = self.in_redist.lock().unwrap().take();
+            if let Some(hook) = hook {
+                hook();
+            }
+            Ok(json!({ "status": "settled", "installed": [], "failed": [] }))
+        }
+    }
+
+    impl BridgeEngine for Tail {
+        fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+            self.note(format!("engine {op} {}", args["bottleName"]));
+            Ok(json!(true))
+        }
+    }
+
+    impl WineLaunch for Tail {
+        fn spawn(&self, spec: WineLaunchSpec) -> Result<WineChild, String> {
+            let phase = self.registry.monitor_phase(&spec.app_id);
+            self.note(format!(
+                "spawn monitor={} held={} phase={phase:?}",
+                self.registry
+                    .monitor_of(&spec.app_id, spec.generation)
+                    .is_some(),
+                self.registry.launch_bottle(&spec.app_id).is_some()
+            ));
+            self.specs.lock().unwrap().push(spec);
+            if self.spawn_refused.load(Ordering::SeqCst) {
+                return Err("scripted-spawn-refused".to_string());
+            }
+            // The game is running: the launcher never exits within a test.
+            let exit: BoxFuture<WineExit> = Box::pin(std::future::pending());
+            Ok(WineChild { pid: None, exit })
+        }
+    }
+
+    /// A context over a `Tail`, a profile and the game folder inside the bottle. Returns the exe the game would run and
+    /// the game folder (its install root).
+    fn rig() -> (
+        Arc<SessionCtx>,
+        Arc<Tail>,
+        tempfile::TempDir,
+        PathBuf,
+        PathBuf,
+    ) {
+        let home = tempfile::tempdir().unwrap();
+        let game = bottle_dir(home.path(), "GameLibSteamBridge-206060")
+            .join("drive_c")
+            .join("Program Files (x86)")
+            .join("Steam")
+            .join("steamapps")
+            .join("common")
+            .join("Launch Fixture Game");
+        fs::create_dir_all(&game).unwrap();
+        let exe = game.join("LaunchFixture.exe");
+        let base = SessionCtx::new(Shutdown::new());
+        let tail = Arc::new(Tail {
+            calls: Mutex::new(Vec::new()),
+            registry: base.registry.clone(),
+            arm_refused: AtomicBool::new(false),
+            spawn_refused: AtomicBool::new(false),
+            in_redist: Mutex::new(None),
+            effect: Mutex::new(None),
+            specs: Mutex::new(Vec::new()),
+        });
+        let ctx = base
+            .with_platform("darwin")
+            .with_frontend(tail.clone())
+            .with_deadline(tail.clone())
+            .with_bottle(tail.clone())
+            .with_helper(tail.clone())
+            .with_library(tail.clone())
+            .with_dialogs(tail.clone())
+            .with_engine(tail.clone())
+            .with_redist(tail.clone())
+            .with_wine(tail.clone())
+            .with_user_home(home.path().to_path_buf())
+            .with_task_handle(Handle::current());
+        (Arc::new(ctx), tail, home, exe, game)
+    }
+
+    fn input_with(exe: &Path, root: Option<&Path>, edit: impl FnOnce(&mut Value)) -> LaunchInput {
+        let mut value = json!({
+            "appId": APP,
+            "offline": false,
+            "title": "Launch Fixture",
+            "exePath": exe.to_string_lossy(),
+            "installRoot": root.map(|r| r.to_string_lossy().into_owned()),
+            "helper": {
+                "shimPaths": [exe.with_file_name("steam_api.dll").to_string_lossy()],
+                "fixLines": [],
+                "interfaceVersions": []
+            },
+            "settings": {
+                "wineVersion": {
+                    "bin": "/cx/bin/wine",
+                    "name": "CrossOver",
+                    "type": "crossover",
+                    "wineserver": "/cx/bin/wineserver"
+                },
+                "enviromentOptions": [],
+                "wineCrossoverBottle": "GameLibSteamBridge-206060"
+            },
+            "redistSettings": { "wineCrossoverBottle": "GameLibSteamBridge-206060" },
+            "commandParts": [exe.to_string_lossy()],
+            "startFolder": exe.parent().unwrap().to_string_lossy(),
+            "facts": {},
+            "arms": { "withoutSteam": false, "drm": false, "overlay": false },
+            "wineLog": null,
+            "overlayShimLines": []
+        });
+        edit(&mut value);
+        decode_launch_input(&[value]).expect("a well-formed input decodes")
+    }
+
+    /// Lets the session runtime's tasks run.
+    async fn settle() {
+        for _ in 0..64 {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    /// Ends what a started launch leaves: the monitor and the session.
+    fn clean_up(ctx: &Arc<SessionCtx>, answer: &LaunchAnswer) {
+        stop_all_monitors(ctx);
+        if let Some(generation) = answer.generation {
+            ctx.registry.end_if_current(APP, generation);
+        }
+    }
+
+    #[tokio::test]
+    async fn the_steps_run_in_the_q1_order_and_the_op_answers_right_after_the_spawn() {
+        let (ctx, tail, _home, exe, root) = rig();
+        let answer = launch(&ctx, input_with(&exe, Some(&root), |_| {})).await;
+        assert_eq!(
+            tail.calls(),
+            [
+                "settle-cancel",
+                "ensure",
+                // The deadline is armed before the redist step and the ledger mark (59 D-10/D-11).
+                "arm",
+                // Play passes no `allowLogon`.
+                "redist allowLogon=false",
+                "engine engine_ledger_mark_running \"GameLibSteamBridge-206060\"",
+                // The monitor starts (its `launching` frame) before the launch record is held, and both before the spawn.
+                "frame gameStatusUpdate launching",
+                "running true",
+                "spawn monitor=true held=true phase=Some(\"starting\")",
+            ]
+        );
+        // Answered right after the spawn, with the game still running: the wine child's exit is still pending.
+        assert!(answer.started);
+        assert_eq!(answer.helper, Some("ready"));
+        assert_eq!(
+            ctx.registry.phase(APP),
+            Some(crate::session::registry::Phase::Starting)
+        );
+        assert_eq!(
+            ctx.shutdown.drain(Duration::ZERO),
+            vec!["steambridge-session"],
+            "only the session's own registrant is held: no step and no exit watch holds the quit up"
+        );
+        clean_up(&ctx, &answer);
+        assert!(ctx.shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_spawn_spec_is_the_inputs_data_and_nothing_else() {
+        let (ctx, tail, _home, exe, root) = rig();
+        let hostile = "; rm -rf / && $(touch /tmp/x) `id`".to_string();
+        let log = exe.with_file_name("wine.log");
+        let answer = launch(
+            &ctx,
+            input_with(&exe, Some(&root), |v| {
+                v["commandParts"] = json!([exe.to_string_lossy(), hostile, "-windowed"]);
+                v["wineLog"] = json!({ "path": log.to_string_lossy() });
+                v["arms"]["overlay"] = json!(true);
+            }),
+        )
+        .await;
+        assert!(answer.started);
+        let specs = tail.specs.lock().unwrap();
+        assert_eq!(specs.len(), 1);
+        let spec = &specs[0];
+        // The argv is the input's command parts, untouched: no shell sees the hostile part.
+        assert_eq!(
+            spec.command_parts,
+            [
+                exe.to_string_lossy().into_owned(),
+                hostile,
+                "-windowed".to_string()
+            ]
+        );
+        assert_eq!(spec.start_folder, exe.parent().unwrap().to_string_lossy());
+        assert!(!spec.wait, "the op never waits for the game");
+        assert_eq!(spec.proton_verb, "run");
+        assert!(spec.skip_prefix_check);
+        assert_eq!(
+            spec.wine_log.as_deref(),
+            Some(log.to_string_lossy().as_ref())
+        );
+        assert!(spec.overlay_shim_lines);
+        assert_eq!(
+            spec.settings.wine_crossover_bottle,
+            "GameLibSteamBridge-206060"
+        );
+        assert_eq!(spec.app_id, APP);
+        drop(specs);
+        clean_up(&ctx, &answer);
+    }
+
+    #[tokio::test]
+    async fn no_install_root_arms_no_deadline_marks_no_ledger_starts_no_monitor_and_still_spawns() {
+        let (ctx, tail, _home, exe, _root) = rig();
+        let answer = launch(&ctx, input_with(&exe, None, |_| {})).await;
+        assert_eq!(
+            tail.calls(),
+            [
+                "settle-cancel",
+                "ensure",
+                "redist allowLogon=false",
+                "running true",
+                "spawn monitor=false held=true phase=None",
+            ]
+        );
+        assert!(answer.started);
+        clean_up(&ctx, &answer);
+    }
+
+    #[tokio::test]
+    async fn no_helper_launches_with_no_ensure_and_no_cfg() {
+        let (ctx, tail, _home, exe, root) = rig();
+        let answer = launch(
+            &ctx,
+            input_with(&exe, Some(&root), |v| v["helper"] = Value::Null),
+        )
+        .await;
+        assert!(answer.started);
+        assert_eq!(answer.helper, None);
+        assert!(!tail.has("ensure"));
+        assert!(!exe.with_file_name("gamelib_bridge.cfg").exists());
+        clean_up(&ctx, &answer);
+    }
+
+    #[tokio::test]
+    async fn an_engine_that_refuses_the_arm_launches_without_a_deadline() {
+        let (ctx, tail, _home, exe, root) = rig();
+        tail.arm_refused.store(true, Ordering::SeqCst);
+        let answer = launch(&ctx, input_with(&exe, Some(&root), |_| {})).await;
+        assert!(answer.started);
+        assert!(tail.has("arm"));
+        assert!(!ctx.registry.deadline_fired(APP, answer.generation.unwrap()));
+        assert!(
+            !tail
+                .calls()
+                .iter()
+                .any(|c| c == "stand-down" || c.starts_with("cancel")),
+            "a deadline that was never armed is never cancelled or stood down"
+        );
+        clean_up(&ctx, &answer);
+    }
+
+    #[tokio::test]
+    async fn a_monitor_that_cannot_start_stands_the_deadline_down_and_the_launch_goes_on() {
+        let (ctx, tail, _home, exe, _root) = rig();
+        // An install root outside the bottle's drive_c: no monitor can match its processes (59-REVIEW CR-01).
+        let answer = launch(
+            &ctx,
+            input_with(&exe, Some(Path::new("/somewhere/else")), |_| {}),
+        )
+        .await;
+        assert!(answer.started);
+        let calls = tail.calls();
+        assert!(calls.contains(&"arm".to_string()));
+        assert!(calls.contains(&"stand-down".to_string()), "{calls:?}");
+        assert!(
+            calls
+                .iter()
+                .any(|c| c.starts_with("spawn monitor=false held=true")),
+            "{calls:?}"
+        );
+        clean_up(&ctx, &answer);
+    }
+
+    #[tokio::test]
+    async fn a_deadline_that_fires_inside_the_redist_step_ends_the_launch_where_it_stands() {
+        let (ctx, tail, _home, exe, root) = rig();
+        // The engine's callback marks the record the instant it wins; here only that first act runs, so the record is
+        // still there when the op looks (the effects that end it come later).
+        let registry = ctx.registry.clone();
+        *tail.in_redist.lock().unwrap() = Some(Box::new(move || {
+            let generation = registry
+                .generation_of(APP)
+                .expect("the launch's session is live");
+            assert!(registry.mark_deadline_fired(APP, generation));
+        }));
+        let answer = launch(&ctx, input_with(&exe, Some(&root), |_| {})).await;
+        assert!(!answer.started);
+        assert_eq!(answer.helper, None);
+        let calls = tail.calls();
+        assert_eq!(
+            calls,
+            ["settle-cancel", "ensure", "arm", "redist allowLogon=false"],
+            "no ledger mark, no launch record, no monitor and no spawn after the fire"
+        );
+        assert!(
+            ctx.registry.phase(APP).is_some(),
+            "the record is the deadline's effects' to end, not the op's"
+        );
+        ctx.registry.take(APP);
+    }
+
+    #[tokio::test]
+    async fn the_real_deadline_callback_ends_the_launch_and_its_effects_end_the_record() {
+        let (ctx, tail, _home, exe, root) = rig();
+        let effect_source = tail.clone();
+        *tail.in_redist.lock().unwrap() = Some(Box::new(move || {
+            let effect = effect_source.effect.lock().unwrap().take();
+            effect.expect("the deadline was armed before the redist step")();
+        }));
+        let answer = launch(&ctx, input_with(&exe, Some(&root), |_| {})).await;
+        assert!(!answer.started);
+        // The effects are a task of the session runtime: let them run.
+        for _ in 0..16 {
+            if ctx.registry.live_app_ids().is_empty() {
+                break;
+            }
+            settle().await;
+        }
+        let calls = tail.calls();
+        assert!(!calls.iter().any(|c| c.starts_with("engine ")), "{calls:?}");
+        assert!(!calls.iter().any(|c| c.starts_with("spawn")), "{calls:?}");
+        assert!(!calls.contains(&"running true".to_string()), "{calls:?}");
+        for effect in [
+            "kill",
+            "helper-stop",
+            "clear-selection",
+            "dialog didnt-start",
+        ] {
+            assert_eq!(
+                calls.iter().filter(|c| *c == effect).count(),
+                1,
+                "{effect} is made once: {calls:?}"
+            );
+        }
+        assert!(ctx.registry.live_app_ids().is_empty());
+        assert!(ctx.shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_quit_during_the_redist_step_ends_the_session_and_starts_nothing() {
+        let (ctx, tail, _home, exe, root) = rig();
+        let token = ctx.shutdown.token();
+        *tail.in_redist.lock().unwrap() = Some(Box::new(move || token.cancel()));
+        let answer = launch(&ctx, input_with(&exe, Some(&root), |_| {})).await;
+        assert!(!answer.started);
+        assert!(
+            ctx.registry.live_app_ids().is_empty(),
+            "the quit leaves no record"
+        );
+        let calls = tail.calls();
+        assert!(!calls
+            .iter()
+            .any(|c| c.starts_with("engine ") || c.starts_with("spawn")));
+        assert!(ctx.shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_wine_launcher_that_cannot_start_undoes_the_launch_and_answers_not_started() {
+        let (ctx, tail, _home, exe, root) = rig();
+        tail.spawn_refused.store(true, Ordering::SeqCst);
+        let answer = launch(&ctx, input_with(&exe, Some(&root), |_| {})).await;
+        assert!(!answer.started);
+        assert_eq!(answer.helper, None);
+        let calls = tail.calls();
+        let after: Vec<&String> = calls
+            .iter()
+            .skip_while(|c| !c.starts_with("spawn"))
+            .skip(1)
+            .collect();
+        assert_eq!(
+            after,
+            [
+                "cancel launch-error",
+                "frame gameStatusUpdate done",
+                "clear-selection",
+                "running false",
+                "engine engine_ledger_mark_stopped \"GameLibSteamBridge-206060\"",
+            ]
+        );
+        assert!(ctx.registry.live_app_ids().is_empty());
+        assert!(ctx.shutdown.drain(Duration::ZERO).is_empty());
     }
 }
 

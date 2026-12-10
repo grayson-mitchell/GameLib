@@ -190,19 +190,23 @@ pub fn wine_server_pid_of(report: &ReapReport) -> Option<u32> {
     u32::try_from(pid).ok().filter(|pid| *pid > 1)
 }
 
-/// Runs `work` on a plain OS thread of its own and answers its result. The thread holds a `steambridge-server-reap`
-/// registrant until `work` returns. `Err` carries a fixed word when the thread could not start or was lost.
-fn off_runtime<T: Send + 'static>(
+/// Runs `work` on a plain OS thread of its own and answers its result. The thread holds a registrant named `name` until
+/// `work` returns. `Err` carries a fixed word when the thread could not start or was lost. The one way a session task
+/// reaches the engine or a blocking pass: never `spawn_blocking`, whose pool thread has the runtime entered (96.1 CR-01).
+pub(super) fn off_runtime<T: Send + 'static>(
     shutdown: &Shutdown,
+    name: &'static str,
     work: impl FnOnce() -> T + Send + 'static,
 ) -> BoxFuture<Result<T, &'static str>> {
-    let registrant = shutdown.register(REAP_REGISTRANT);
+    let registrant = shutdown.register(name);
     let (tx, rx) = tokio::sync::oneshot::channel();
     let spawned = std::thread::Builder::new()
-        .name("steambridge-server-watch".to_string())
+        .name("steambridge-session-blocking".to_string())
         .spawn(move || {
-            let _held = registrant;
-            let _ = tx.send(work());
+            let out = work();
+            // The registrant goes before the answer, so a caller that has the answer sees no registrant of this call.
+            drop(registrant);
+            let _ = tx.send(out);
         });
     Box::pin(async move {
         if spawned.is_err() {
@@ -256,7 +260,7 @@ impl ServerWatch for BridgeServerWatch {
     fn lookup(&self) -> BoxFuture<Result<Option<String>, String>> {
         let engine = self.engine.clone();
         let bottle = self.bottle_name.clone();
-        let run = off_runtime(&self.shutdown, move || {
+        let run = off_runtime(&self.shutdown, REAP_REGISTRANT, move || {
             reap(&*engine, &bottle, ReapScope::Observe, None)
         });
         let registry = self.registry.clone();
@@ -296,7 +300,7 @@ impl ServerWatch for BridgeServerWatch {
             (self.registry.clone(), self.app_id.clone(), self.generation);
         // Fire and forget: the answer is not read. The session is checked once more on the thread, so a Stop or a
         // newer launch that began in between is not reaped.
-        drop(off_runtime(&self.shutdown, move || {
+        drop(off_runtime(&self.shutdown, REAP_REGISTRANT, move || {
             if session_stands(&registry, &app_id, generation) {
                 reap(&*engine, &bottle, ReapScope::All, None);
             }

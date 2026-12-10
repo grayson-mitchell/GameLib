@@ -348,7 +348,7 @@ fn derive_windows_prefix(bottle_dir: &Path, install_path: &Path) -> Option<Strin
 
 /// The two lowercased prefixes a game command starts with: the Windows form and the host install path (59-UAT G8:
 /// CrossOver's wrapper prints `C:\...`, a plain Wine engine keeps the host path it was launched with).
-fn derive_prefixes(bottle_dir: &Path, install_path: &Path) -> Option<Vec<String>> {
+pub fn derive_prefixes(bottle_dir: &Path, install_path: &Path) -> Option<Vec<String>> {
     let windows = derive_windows_prefix(bottle_dir, install_path)?;
     let host = install_path.to_string_lossy();
     let host = format!("{}{MAIN_SEPARATOR}", host.trim_end_matches(['/', '\\']));
@@ -419,6 +419,17 @@ impl MonitorHandle {
     /// The session generation the monitor belongs to.
     pub fn generation(&self) -> Generation {
         self.shared.generation
+    }
+
+    /// The lowercased command prefixes the monitor matches a game process by: what [`derive_prefixes`] made of the
+    /// bottle directory and the install path it was started with. A launch replay holds them to the recorded start.
+    pub fn prefixes(&self) -> &[String] {
+        &self.shared.prefixes
+    }
+
+    /// `true` when the monitor was started with a dead-wineserver watch.
+    pub fn has_server_watch(&self) -> bool {
+        self.shared.server_watch.is_some()
     }
 
     /// `Starting` while live with no game process matched, `Running` once one has, `None` once the monitor is over

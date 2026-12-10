@@ -26,13 +26,15 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_steaminstall::ports::Frontend;
 use tokio::runtime::Handle;
 
+use crate::ports::BridgeEngine;
+
 /// The `gamelib_bridge.cfg` writer: byte-equal to the TypeScript, contained, atomic, mode 0600 (96.2-02).
 pub mod cfg;
 /// What a fired launch deadline does, the session's end that is the same for every exit, and the callbacks that wire
 /// the monitor to the deadline (96.2-05).
 pub mod effects;
-/// The launch op: the input it takes as data, the helper ensure, the cfg write and every refusal before the deadline
-/// arm (96.2-07).
+/// The launch op: the input it takes as data, the helper ensure, the cfg write and every refusal (96.2-07), then the
+/// deadline arm, the shared-redist step, the ledger mark, the monitor and the wine spawn (96.2-08).
 pub mod launch;
 /// The bridge arm of the process monitor: polls `ps` for the game's own processes and reports their start and end
 /// (96.2-03).
@@ -86,6 +88,13 @@ pub struct SessionCtx {
     /// containment root, 96.2-07). Empty in a context nobody filled: the cfg writer then finds every path outside the
     /// bottle and writes nothing.
     pub user_home: PathBuf,
+    /// The engine's string ops a session calls by name: the running-games ledger and the dead-wineserver watch's reap
+    /// (96.2-08). Called only on a plain OS thread, never on a runtime thread.
+    pub engine: Arc<dyn BridgeEngine>,
+    /// The shared-redist pass the launch runs before the game starts.
+    pub redist: Arc<dyn ports::RedistRun>,
+    /// The wine launcher the launch spawns the game's child through.
+    pub wine: Arc<dyn ports::WineLaunch>,
 }
 
 impl SessionCtx {
@@ -107,6 +116,9 @@ impl SessionCtx {
             library: Arc::new(ports::NoSessionLibrary),
             dialogs: Arc::new(ports::NoDialogs),
             user_home: PathBuf::new(),
+            engine: Arc::new(ports::NoEngine),
+            redist: Arc::new(ports::NoRedistRun),
+            wine: Arc::new(ports::NoWineLaunch),
         }
     }
 
@@ -182,6 +194,24 @@ impl SessionCtx {
     /// The `user_home` the per-game bottle is under.
     pub fn with_user_home(mut self, user_home: PathBuf) -> SessionCtx {
         self.user_home = user_home;
+        self
+    }
+
+    /// The `engine` a session's string ops go to.
+    pub fn with_engine(mut self, engine: Arc<dyn BridgeEngine>) -> SessionCtx {
+        self.engine = engine;
+        self
+    }
+
+    /// The shared-redist `redist` pass.
+    pub fn with_redist(mut self, redist: Arc<dyn ports::RedistRun>) -> SessionCtx {
+        self.redist = redist;
+        self
+    }
+
+    /// The `wine` launcher.
+    pub fn with_wine(mut self, wine: Arc<dyn ports::WineLaunch>) -> SessionCtx {
+        self.wine = wine;
         self
     }
 
