@@ -172,6 +172,22 @@ export function bridgeRemovalFacts(
   appId: string
 ): BridgeRemovalFacts {
   const facts = steamSafetyRequest({ deps, appId }, [])
+  return {
+    knownInstalls: facts.knownInstalls ?? null,
+    selfKey: facts.selfKey,
+    protectedRoots: facts.protectedRoots,
+    protectedNames: protectedBottleNames(deps)
+  }
+}
+
+/**
+ * The two protected bottle names, as TS holds them: the stored Phase 17 `bottleName` and the shared GOG/Epic
+ * `wineCrossoverBottle`, trimmed, empty ones dropped, in that order. The removal facts and the lifecycle facts read this
+ * one rule.
+ */
+export function protectedBottleNames(
+  deps: Pick<BottleLifecycleDeps, 'config' | 'steamBottle'>
+): string[] {
   const protectedNames: string[] = []
   for (const candidate of [
     deps.steamBottle.configStore().get_nodefault('bottleName'),
@@ -181,11 +197,45 @@ export function bridgeRemovalFacts(
       protectedNames.push(candidate.trim())
     }
   }
+  return protectedNames
+}
+
+/**
+ * The facts the per-game bottle lifecycle ops decide on, as plain data (96.1 D-06): what the Rust ops take as input and
+ * what the oracle records beside each step, so a replay never infers behaviour from an output (RESEARCH Pitfall 1).
+ */
+export interface BridgeBottleFacts {
+  /** The stored Phase 17 bottle name and the shared GOG/Epic bottle, trimmed, empty ones dropped. */
+  protectedNames: string[]
+  /** The DRM runner's wineserver bin dir, only when a DRM runner is registered for the app; else `null`. */
+  drmRunnerBinDir: string | null
+  /** The registered non-CrossOver engine's wineserver, else `null` (CrossOver or none registered). */
+  registeredWineserverBin: string | null
+  /** The persisted CrossOver wineserver hint (bottled-Steam state, filled by TS until 96.3). */
+  hintWineBins: ReturnType<SteamBottle['persistedWineBins']>
+}
+
+/**
+ * The one builder of the lifecycle facts. A pure read: no Rust call, no log, no spawn. An absent fact is `null` or `[]`,
+ * never a missing member.
+ */
+export function bridgeBottleFacts(
+  deps: Pick<
+    BottleLifecycleDeps,
+    'config' | 'steamBottle' | 'steamLaunchRuntime'
+  >,
+  appId: string
+): BridgeBottleFacts {
+  const { drmRunners } = deps.steamLaunchRuntime
+  const engine = engineSelectionView.get(appId)
   return {
-    knownInstalls: facts.knownInstalls ?? null,
-    selfKey: facts.selfKey,
-    protectedRoots: facts.protectedRoots,
-    protectedNames
+    protectedNames: protectedBottleNames(deps),
+    drmRunnerBinDir: drmRunners.getDrmBridgeRunner(appId)
+      ? (drmRunners.drmRunnerBinDir(appId) ?? null)
+      : null,
+    registeredWineserverBin:
+      engine && isNonCrossover(engine) ? engine.wineserverBin : null,
+    hintWineBins: deps.steamBottle.persistedWineBins()
   }
 }
 

@@ -20,7 +20,13 @@
     {
       "op": "stop",
       "input": {
-        "appId": "206060"
+        "appId": "206060",
+        "facts": {
+          "protectedNames": [],
+          "drmRunnerBinDir": null,
+          "registeredWineserverBin": "/fixed/engines/wine/bin/wineserver",
+          "hintWineBins": []
+        }
       },
       "result": {
         "answer": {

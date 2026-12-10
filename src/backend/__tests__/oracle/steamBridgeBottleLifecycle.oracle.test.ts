@@ -19,6 +19,7 @@
  */
 import { join } from 'path'
 import {
+  bridgeBottleFacts,
   discardNewBridgeBottle,
   endPerGameBridgeBottleSession,
   endPerGameBridgeBottleSessionWith,
@@ -855,7 +856,10 @@ async function runCase(
           ...(aborted ? { signal: AbortSignal.abort() } : {})
         })
       } else if (stepDef.op === 'stop') {
-        input = { appId: stepDef.appId }
+        input = {
+          appId: stepDef.appId,
+          facts: bridgeBottleFacts(deps, stepDef.appId)
+        }
         answer = await stopPerGameBridgeBottle(deps, stepDef.appId)
       } else if (stepDef.op === 'killWineServer') {
         input = { appId: stepDef.appId, timeoutMs: stepDef.timeoutMs }

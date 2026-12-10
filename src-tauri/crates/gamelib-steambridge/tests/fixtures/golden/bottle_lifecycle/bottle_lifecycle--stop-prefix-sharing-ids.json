@@ -20,7 +20,13 @@
     {
       "op": "stop",
       "input": {
-        "appId": "2060"
+        "appId": "2060",
+        "facts": {
+          "protectedNames": [],
+          "drmRunnerBinDir": null,
+          "registeredWineserverBin": null,
+          "hintWineBins": []
+        }
       },
       "result": {
         "answer": {
@@ -117,7 +123,13 @@
     {
       "op": "stop",
       "input": {
-        "appId": "206060"
+        "appId": "206060",
+        "facts": {
+          "protectedNames": [],
+          "drmRunnerBinDir": null,
+          "registeredWineserverBin": null,
+          "hintWineBins": []
+        }
       },
       "result": {
         "answer": {

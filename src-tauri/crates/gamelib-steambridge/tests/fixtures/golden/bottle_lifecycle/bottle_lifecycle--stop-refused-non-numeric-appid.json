@@ -17,7 +17,13 @@
     {
       "op": "stop",
       "input": {
-        "appId": "abc"
+        "appId": "abc",
+        "facts": {
+          "protectedNames": [],
+          "drmRunnerBinDir": null,
+          "registeredWineserverBin": null,
+          "hintWineBins": []
+        }
       },
       "result": {
         "answer": {
