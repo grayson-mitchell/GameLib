@@ -65,9 +65,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use common::{build_bottle_ctx, load_family, report, tree_digest, Case, FakeHome, Scripted, Step};
+use common::{
+    build_bottle_ctx, load_family, report, tree_digest, Case, FakeHome, Scripted, Step,
+    VirtualSettleTimer,
+};
 use gamelib_steambridge::bottle::guard;
 use gamelib_steambridge::bottle::provision::{self, Fallback, ProvisionRequest};
+use gamelib_steambridge::bottle::reap::{self, ReapScope};
+use gamelib_steambridge::bottle::settle;
 use gamelib_steambridge::bottle::stop;
 use gamelib_steambridge::bottle::{BottleCtx, BottleFacts};
 use serde_json::{json, Value};
@@ -87,12 +92,12 @@ const BOTTLE_LIFECYCLE_FLOOR: usize = 64;
 const STEPS_TOTAL: usize = 88;
 /// The steps replayed through `bottle::stop` (stop 9, killWineServer 7, endSession 5, endSessionWith 8) and
 /// `bottle::provision` (14) and `bottle::provision::discard` (3).
-const STEPS_REPLAYED: usize = 46;
+const STEPS_REPLAYED: usize = 81;
 /// 96.1-04 ports every create-half op: nothing of it is pending.
 const STEPS_PENDING_96_1_04: usize = 0;
-/// The steps the reap, the settle schedule and cancel, advance and the redist adapter will replay:
-/// reap 6, settleSchedule 10, settleCancel 3, advance 16, redist 7.
-const STEPS_PENDING_96_1_05: usize = 42;
+/// The steps the shared-redist step's adapter will replay (Task 3 of 96.1-05): redist 7. The reap (6), the settle
+/// schedule (10) and cancel (3) and the virtual clock's advance (16) replay now.
+const STEPS_PENDING_96_1_05: usize = 7;
 
 /// The cases replayed as a documented delta from the recording (`bottle_lifecycle/deltas.json`).
 const DELTAS: [&str; 13] = [
@@ -126,10 +131,10 @@ const OPS: [(&str, Treatment, usize); 11] = [
     ("endSessionWith", Treatment::Replayed, 8),
     ("provision", Treatment::Replayed, 14),
     ("discard", Treatment::Replayed, 3),
-    ("reap", Treatment::Pending("96.1-05"), 6),
-    ("settleSchedule", Treatment::Pending("96.1-05"), 10),
-    ("settleCancel", Treatment::Pending("96.1-05"), 3),
-    ("advance", Treatment::Pending("96.1-05"), 16),
+    ("reap", Treatment::Replayed, 6),
+    ("settleSchedule", Treatment::Replayed, 10),
+    ("settleCancel", Treatment::Replayed, 3),
+    ("advance", Treatment::Replayed, 16),
     ("redist", Treatment::Pending("96.1-05"), 7),
 ];
 
@@ -395,7 +400,7 @@ fn provision_request(home: &FakeHome, step: &Step) -> ProvisionRequest {
 }
 
 /// Makes the call the step records, through the Rust port, and answers what it answered as JSON.
-fn call(ctx: &BottleCtx, home: &FakeHome, step: &Step) -> Value {
+fn call(ctx: &BottleCtx, timer: &VirtualSettleTimer, home: &FakeHome, step: &Step) -> Value {
     let input = step.input();
     if step.op() == "provision" {
         return provision::provision(ctx, &provision_request(home, step)).to_json();
@@ -405,6 +410,27 @@ fn call(ctx: &BottleCtx, home: &FakeHome, step: &Step) -> Value {
             ctx,
             input["bottleName"].as_str().unwrap_or_default()
         ));
+    }
+    match step.op() {
+        "reap" => return reap_call(ctx, input),
+        "settleSchedule" => {
+            return json!(settle::schedule(
+                ctx,
+                input["appId"].as_str().unwrap_or_default(),
+                input["bottleName"].as_str().unwrap_or_default(),
+                input["delayMs"].as_u64(),
+            ));
+        }
+        // The TypeScript cancel resolved void.
+        "settleCancel" => {
+            settle::cancel(ctx, input["appId"].as_str().unwrap_or_default());
+            return Value::Null;
+        }
+        "advance" => {
+            timer.advance(input["ms"].as_u64().unwrap_or(0));
+            return Value::Null;
+        }
+        _ => {}
     }
     let app_id = input["appId"].as_str().unwrap_or_default();
     let facts = facts_of(home, step);
@@ -431,6 +457,23 @@ fn call(ctx: &BottleCtx, home: &FakeHome, step: &Step) -> Value {
         )),
         other => unreachable!("{other} is pending, never replayed"),
     }
+}
+
+/// A `reap` step: the typed reap over the engine port, answered as the TypeScript's `ReapSurvivorsReply` (`null` for
+/// its `undefined`).
+fn reap_call(ctx: &BottleCtx, input: &Value) -> Value {
+    let scope = match input["scope"].as_str() {
+        Some("idle-only") => ReapScope::IdleOnly,
+        Some("observe") => ReapScope::Observe,
+        _ => ReapScope::All,
+    };
+    reap::reap(
+        ctx.engine.as_ref(),
+        input["bottleName"].as_str().unwrap_or_default(),
+        scope,
+        input["graceMs"].as_u64(),
+    )
+    .map_or(Value::Null, |report| report.to_json())
 }
 
 /// A provision step whose recorded `cxbottle --create` carried no bound (`timeoutMs: null`): the create delta of
@@ -530,11 +573,15 @@ fn replay_step(
     id: &str,
     index: usize,
     step: &Step,
-    home: &FakeHome,
-    scripted: &Arc<Scripted>,
-    ctx: &BottleCtx,
+    run: &CaseRun,
     created: &BTreeSet<String>,
 ) -> Result<bool, Vec<String>> {
+    let CaseRun {
+        home,
+        scripted,
+        ctx,
+        timer,
+    } = run;
     let at = |p: String| format!("{id} step {index} ({}): {p}", step.op());
     let mut problems: Vec<String> = Vec::new();
     problems.extend(
@@ -573,7 +620,7 @@ fn replay_step(
             provision::cancel(&cancelling, REPLAY_CANCEL_ID);
         })));
     }
-    let answer = call(ctx, home, step);
+    let answer = call(ctx, timer, home, step);
     scripted.on_create(None);
     if let Err(found) = scripted.finish() {
         problems.extend(found.into_iter().map(&at));
@@ -607,12 +654,24 @@ fn replay_step(
     }
 }
 
-/// One fresh case run: the profile, the scripted ports and the case's one context.
-fn case_run(case: &Case) -> (FakeHome, Arc<Scripted>, BottleCtx) {
+/// One fresh case run: the profile, the scripted ports, the case's one context and its virtual settle clock.
+struct CaseRun {
+    home: FakeHome,
+    scripted: Arc<Scripted>,
+    ctx: BottleCtx,
+    timer: Arc<VirtualSettleTimer>,
+}
+
+fn case_run(case: &Case) -> CaseRun {
     let home = FakeHome::for_case(case);
     let scripted = Scripted::new(case, &home);
-    let ctx = build_bottle_ctx(&scripted, &home);
-    (home, scripted, ctx)
+    let (ctx, timer) = build_bottle_ctx(&scripted, &home);
+    CaseRun {
+        home,
+        scripted,
+        ctx,
+        timer,
+    }
 }
 
 #[test]
@@ -632,7 +691,7 @@ fn the_bottle_lifecycle_goldens_replay_through_the_rust_stop() {
     let mut failures: Vec<String> = Vec::new();
 
     for case in &cases {
-        let (home, scripted, ctx) = case_run(case);
+        let run = case_run(case);
         let mut pending_before = false;
         // The per-game bottles this case's recorded provisions created (and its discards have not yet removed): what
         // the Rust may be asked to discard.
@@ -651,7 +710,7 @@ fn the_bottle_lifecycle_goldens_replay_through_the_rust_stop() {
                         "{}: a replayed step follows a pending one, so the case needs its state carried over",
                         case.id
                     );
-                    match replay_step(&case.id, index, step, &home, &scripted, &ctx, &created) {
+                    match replay_step(&case.id, index, step, &run, &created) {
                         Ok(delta) => {
                             replayed += 1;
                             let name = step.input()["bottleName"]
@@ -805,8 +864,7 @@ fn tampered(id: &str, edit: impl FnOnce(&mut Value)) -> Vec<String> {
         .expect("the case is recorded");
     let mut step = case.steps().remove(0);
     edit(&mut step.value);
-    let (home, scripted, ctx) = case_run(case);
-    replay_step(&case.id, 0, &step, &home, &scripted, &ctx, &BTreeSet::new())
+    replay_step(&case.id, 0, &step, &case_run(case), &BTreeSet::new())
         .expect_err("a tampered recording must fail the replay")
 }
 
@@ -1078,5 +1136,56 @@ fn the_reap_is_last_and_runs_exactly_as_recorded() {
     assert!(
         skipped.iter().any(|m| m.contains("0 time(s)")),
         "{skipped:?}"
+    );
+}
+
+/// The virtual clock's rule, which `RuntimeSettleTimer` keeps on the real one: due time first, then the order
+/// scheduled; a cancelled callback never fires; nothing fires before its time.
+#[test]
+fn the_virtual_clock_fires_in_due_order_then_schedule_order_and_honours_a_cancel() {
+    use gamelib_steambridge::bottle::settle::SettleTimer;
+    use std::sync::Mutex;
+
+    let timer = VirtualSettleTimer::new();
+    let order: Arc<Mutex<Vec<u32>>> = Arc::default();
+    let at = |n: u32, delay: u64| {
+        let order = order.clone();
+        timer.after(delay, Box::new(move || order.lock().unwrap().push(n)))
+    };
+    at(1, 100);
+    at(2, 50);
+    at(3, 100);
+    let cancelled = at(4, 100);
+    at(5, 100);
+    cancelled.cancel();
+    assert_eq!(timer.pending(), 4);
+    timer.advance(49);
+    assert!(order.lock().unwrap().is_empty(), "nothing before its time");
+    timer.advance(1);
+    assert_eq!(*order.lock().unwrap(), vec![2]);
+    timer.advance(50);
+    assert_eq!(*order.lock().unwrap(), vec![2, 1, 3, 5]);
+    assert_eq!(timer.pending(), 0);
+}
+
+/// A settle or reap whose recording is tampered with fails the replay, naming the case.
+#[test]
+fn a_tampered_settle_or_reap_recording_fails_the_step_naming_the_case() {
+    const REFUSED: &str = "bottle_lifecycle--settle-refused-not-its-own-bottle";
+    let answer = tampered(REFUSED, |s| s["result"]["answer"] = json!(true));
+    assert!(answer.iter().all(|m| m.contains(REFUSED)), "{answer:?}");
+    assert!(answer.iter().any(|m| m.contains("answered")), "{answer:?}");
+
+    const REAPED: &str = "bottle_lifecycle--reap-survivors-reaped";
+    let counts = tampered(REAPED, |s| s["result"]["answer"]["killed"] = json!(0));
+    assert!(counts.iter().any(|m| m.contains("answered")), "{counts:?}");
+    let scope = tampered(REAPED, |s| {
+        s["rust"][0]["args"][0]["scope"] = json!("idle-only");
+    });
+    assert!(
+        scope
+            .iter()
+            .any(|m| m.contains("engine_bottle_reap_survivors")),
+        "{scope:?}"
     );
 }

@@ -1401,17 +1401,105 @@ pub fn build_redist_ctx(scripted: &Arc<Scripted>, home: &FakeHome) -> RedistCtx 
     }
 }
 
-/// The context a bottle lifecycle op runs against (96.1-03): the scripted engine, the fake profile and a fresh
-/// shutdown. One per case, shared by the case's steps: the created set (96.1-04) and the settle registry (96.1-05)
-/// are case state, so later plans change this one constructor. The recorded `spawns` are part of what a step must
+/// The settle timer of a replay (96.1-05): a clock that only moves when [`VirtualSettleTimer::advance`] moves it.
+///
+/// A callback runs synchronously inside `advance`, in order of due time and then of the order it was scheduled (the
+/// rule `RuntimeSettleTimer` keeps on the real clock), with no lock held, so a recorded reap of a firing settle is
+/// consumed by [`Scripted`] inside the `advance` step that fired it.
+#[derive(Default)]
+pub struct VirtualSettleTimer {
+    state: Arc<Mutex<VirtualClock>>,
+}
+
+type Fire = Box<dyn FnOnce() + Send>;
+
+#[derive(Default)]
+struct VirtualClock {
+    now: u64,
+    next_seq: u64,
+    due: BTreeMap<(u64, u64), Fire>,
+}
+
+struct VirtualHandle {
+    state: Arc<Mutex<VirtualClock>>,
+    key: (u64, u64),
+}
+
+impl gamelib_steambridge::bottle::settle::TimerHandle for VirtualHandle {
+    fn cancel(&self) {
+        locked(&self.state).due.remove(&self.key);
+    }
+}
+
+impl gamelib_steambridge::bottle::settle::SettleTimer for VirtualSettleTimer {
+    fn after(
+        &self,
+        delay_ms: u64,
+        fire: Fire,
+    ) -> Box<dyn gamelib_steambridge::bottle::settle::TimerHandle> {
+        let mut clock = locked(&self.state);
+        let key = (clock.now + delay_ms, clock.next_seq);
+        clock.next_seq += 1;
+        clock.due.insert(key, fire);
+        Box::new(VirtualHandle {
+            state: self.state.clone(),
+            key,
+        })
+    }
+}
+
+impl VirtualSettleTimer {
+    pub fn new() -> Arc<VirtualSettleTimer> {
+        Arc::new(VirtualSettleTimer::default())
+    }
+
+    /// Moves the clock `ms` forward, running every callback that falls due on the way, each with the clock at its
+    /// own due time.
+    pub fn advance(&self, ms: u64) {
+        let target = locked(&self.state).now + ms;
+        loop {
+            let next = {
+                let mut clock = locked(&self.state);
+                let due = clock.due.keys().next().copied();
+                match due {
+                    Some(key) if key.0 <= target => {
+                        clock.now = key.0;
+                        clock.due.remove(&key)
+                    }
+                    _ => None,
+                }
+            };
+            match next {
+                Some(fire) => fire(),
+                None => break,
+            }
+        }
+        locked(&self.state).now = target;
+    }
+
+    /// The callbacks waiting to fire.
+    pub fn pending(&self) -> usize {
+        locked(&self.state).due.len()
+    }
+}
+
+/// The context a bottle lifecycle op runs against (96.1-03): the scripted engine, the fake profile, a fresh
+/// shutdown and the virtual settle clock (96.1-05). One per case, shared by the case's steps: the created set
+/// (96.1-04) and the settle registry (96.1-05) are case state. The recorded `spawns` are part of what a step must
 /// do, as for the redist session end.
-pub fn build_bottle_ctx(scripted: &Arc<Scripted>, home: &FakeHome) -> BottleCtx {
+pub fn build_bottle_ctx(
+    scripted: &Arc<Scripted>,
+    home: &FakeHome,
+) -> (BottleCtx, Arc<VirtualSettleTimer>) {
     scripted.expect_spawns();
-    BottleCtx::new(
+    let timer = VirtualSettleTimer::new();
+    let ctx = BottleCtx::new(
         scripted.clone(),
         home.path().to_path_buf(),
         gamelib_core::shutdown::Shutdown::new(),
     )
+    .with_settle_timer(timer.clone());
+    (ctx, timer)
 }
 
 /// A sorted, path-and-size listing of `dir` (a directory is `path/`, a file `path size`): the Rust port of the

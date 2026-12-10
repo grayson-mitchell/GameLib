@@ -2,7 +2,8 @@
 //!
 //! The TypeScript `bridgeBottleLifecycle.ts` stopped, provisioned, removed and ended the session of a
 //! `GameLibSteamBridge-<appId>` bottle. This module is its Rust home, built up by 96.1's plans: the guard chain and the
-//! one session end first (96.1-02), the rest on top of them.
+//! one session end first (96.1-02), the rest on top of them: stop and the end-of-session kills (96.1-03), provision
+//! and discard (96.1-04), the typed reap, the exit settle and the shared-redist step's adapter (96.1-05).
 //!
 //! OD-1 (SC2 = same primitives): Stop and the end-of-session kill reuse the engine primitives the removal core uses.
 //! There is one session end, [`session_end::kill_and_reap`], and the redist runner's `end_session` calls it; there is
@@ -30,8 +31,12 @@ use crate::ports::BridgeEngine;
 pub mod guard;
 /// Bottle creation and reuse (96.1-04): the Rust port of `provisionBridgeBottle`.
 pub mod provision;
+/// The typed, never-failing reap (96.1-05): the Rust port of `reapBottleSurvivors`.
+pub mod reap;
 /// The one session end: choose the bottle's wineserver, kill it, reap what it left (96.1-02, OD-1).
 pub mod session_end;
+/// The 6 s exit settle and its per-app registry (96.1-05, D-05).
+pub mod settle;
 /// Stop, the deadline kill and the two end-of-session kills (96.1-03), over the guard and the one session end.
 pub mod stop;
 
@@ -73,16 +78,31 @@ pub struct BottleCtx {
     pub shutdown: Shutdown,
     /// The provisions running in this process (96.1-04): how a cancel finds the one it names. Shared by every clone.
     provisions: Arc<provision::Provisions>,
+    /// The delay behind an exit settle (96.1-05): the crate runtime's timer, a virtual one in a test
+    /// ([`BottleCtx::with_settle_timer`]).
+    pub settle_timer: Arc<dyn settle::SettleTimer>,
+    /// The pending and running exit settles, by app id (96.1-05). Shared by every clone.
+    settles: Arc<settle::Settles>,
 }
 
 impl BottleCtx {
     pub fn new(engine: Arc<dyn BridgeEngine>, user_home: PathBuf, shutdown: Shutdown) -> BottleCtx {
+        let settle_timer = Arc::new(settle::RuntimeSettleTimer::new(shutdown.clone()));
         BottleCtx {
             engine,
             user_home,
             shutdown,
             provisions: Arc::default(),
+            settle_timer,
+            settles: Arc::default(),
         }
+    }
+
+    /// The same context with `timer` behind its exit settles (a test's virtual clock).
+    #[must_use]
+    pub fn with_settle_timer(mut self, timer: Arc<dyn settle::SettleTimer>) -> BottleCtx {
+        self.settle_timer = timer;
+        self
     }
 }
 
