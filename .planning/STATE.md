@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 96
 current_phase_name: Steam bridge launch and bottle lifecycle
 status: executing
-stopped_at: Completed 96-04-PLAN.md
-last_updated: "2026-12-10T01:30:30.811Z"
+stopped_at: Completed 96-05-PLAN.md
+last_updated: "2026-12-10T01:42:30.191Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 96 execution started
-state_head: 757f760a09ef6fbea8de5fd8fed150a789f20536
+state_head: 737063e548cc63eace0994ba0265a18471ded9c2
 progress:
   total_phases: 37
   completed_phases: 25
   total_plans: 599
-  completed_plans: 570
+  completed_plans: 571
   percent: 68
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96 (Steam bridge launch and bottle lifecycle) — EXECUTING
-Plan: 5 of 26
+Plan: 6 of 26
 Status: Ready to execute
 Last activity: 2026-12-10 — Phase 96 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
@@ -823,6 +823,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96 P02 | 25min | 3 tasks | 9 files |
 | Phase 96 P03 | 25min | 2 tasks | 5 files |
 | Phase 96 P04 | 70min | 3 tasks | 9 files |
+| Phase 96 P05 | 40min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -1968,6 +1969,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96]: 96-03: helper_spawn relay lines held as 'bridge helper [<appId>]: <trimmed line>' (INFO stdout, WARN stderr); entry state records port/init promise settlement
 - [Phase 96]: 96-04: the helper's post-exit pipe read is PostExit::Drain (bounded), so a descendant holding a pipe cannot hold the steambridge-helper Registrant open
 - [Phase 96]: 96-04: the helper spawn log line drops the helper path and the pinned dylib path (T-28-04); a deliberate delta from helperSpawn.ts that 96-06 records
+- [Phase 96]: 96-05: ensureLaunchHelperReady(steamGame, offline) is the one helper-readiness seam; helper_ready goldens record exact virtual time by jumping to the next pending timer (advanceUntilSettled)
 
 ### Pending Todos
 
@@ -2421,8 +2423,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T01:30:15.004Z
-Stopped at: Completed 96-04-PLAN.md
+Last session: 2026-12-10T01:41:53.450Z
+Stopped at: Completed 96-05-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
