@@ -177,6 +177,12 @@ const CASES: ReadonlyArray<{
     args: [{ appId: '200510' }]
   },
   {
+    name: 'steambridgeHelperHosting',
+    call: (rust) => shims.steambridgeHelperHosting(rust),
+    channel: 'steambridge_helper_hosting',
+    args: []
+  },
+  {
     name: 'steambridgeOtherSession',
     call: (rust) => shims.steambridgeOtherSession(rust, { appId: '200510' }),
     channel: 'steambridge_other_session',
@@ -231,6 +237,7 @@ describe('parseResolveLaunchExeReply (95-01)', () => {
       'parseBridgeUpdateReply',
       'parseBridgeVerifyReply',
       'parseHelperEnsureReply',
+      'parseHelperHostingReply',
       'parseHelperStopReply',
       'parseInstallFinishReply',
       'parseOtherSessionReply',
@@ -1005,6 +1012,25 @@ describe('parseHelperStopReply (96-17)', () => {
     ['a rejection', new Error('steambridge:not-ready')]
   ])('answers { stopped: false } on %s', (_label, raw) => {
     expect(replies.parseHelperStopReply(raw)).toEqual({ stopped: false })
+  })
+})
+
+describe('parseHelperHostingReply (96-17, T-96-41)', () => {
+  it('answers false only for exactly { hosting: false }', () => {
+    expect(replies.parseHelperHostingReply({ hosting: false })).toBe(false)
+  })
+
+  it.each([
+    ['{ hosting: true }', { hosting: true }],
+    ['a falsy non-boolean', { hosting: 0 }],
+    ['no hosting member', {}],
+    ['null', null],
+    ['undefined', undefined],
+    ['an array', []],
+    ['a bare false', false],
+    ['a rejection', new Error('steambridge:not-ready')]
+  ])('reads %s as hosting', (_label, raw) => {
+    expect(replies.parseHelperHostingReply(raw)).toBe(true)
   })
 })
 

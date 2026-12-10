@@ -1,6 +1,7 @@
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import {
   RUST_STEAMBRIDGE_HELPER_ENSURE,
+  RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_HELPER_STOP,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
@@ -170,9 +171,20 @@ export async function steambridgeHelperStop(
 }
 
 /**
+ * Asks Rust whether any native helper is hosting a bridged game (96-17; `steambridge_helper_hosting`). Takes no argument and
+ * answers `{ hosting }`; `parseHelperHostingReply` narrows it and reads anything but `{ hosting: false }` as hosting. The
+ * sidecar's quit wiring (`bootstrap.ts`) calls it until 98.
+ */
+export async function steambridgeHelperHosting(
+  rust: RustInvokeDeps
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMBRIDGE_HELPER_HOSTING, [])
+}
+
+/**
  * One fresh other-session guard reading (96-17; `steambridge_other_session`), the DRM-mode launch's check: is another
  * session of the account playing? Answers `{ kind: 'playing', otherAppId } | { kind: 'clear' } | { kind: 'unknown',
- * reason }`; `parseOtherSessionReply` narrows it. the DRM-mode launch in `gameBridgeLaunch.ts` calls it until 97.
+ * reason }`; `parseOtherSessionReply` narrows it. The DRM-mode launch in `gameBridgeLaunch.ts` calls it until 97.
  */
 export async function steambridgeOtherSession(
   rust: RustInvokeDeps,

@@ -288,6 +288,7 @@ import {
   RUST_ENGINE_DIALOG_DISPLAYED,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_NOTIFICATION_SHOW,
+  RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STORE_READ_ONLY_NOTICE,
   RUST_TRAY_SET_ICON,
   RUST_INVOKE_CHANNELS,
@@ -489,7 +490,16 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
     mockedGameInfoStoreClear.mockClear()
     mockedCallAbortController.mockClear()
     mockedCallAllAbortControllers.mockClear()
-    mockRequestRustInvoke.mockReset().mockResolvedValue(undefined)
+    // 96-17: the quit dialog's bridged-session question is Rust's `steambridge_helper_hosting`; nothing hosts a game here.
+    mockRequestRustInvoke
+      .mockReset()
+      .mockImplementation((channel: string) =>
+        Promise.resolve(
+          channel === RUST_STEAMBRIDGE_HELPER_HOSTING
+            ? { hosting: false }
+            : undefined
+        )
+      )
     warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {})
   })
 

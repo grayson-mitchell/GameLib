@@ -220,6 +220,8 @@ import {
 } from '../storeManagers/steam/bridge/helperRegistry'
 import { createSteamApiPinResolver } from '../storeManagers/steam/bridge/steamApiPin'
 import { createSteamSessionShim } from '../storeManagers/steam/session/sessionShim'
+import { steambridgeHelperHosting } from '../storeManagers/steam/session/bridgeShims'
+import { parseHelperHostingReply } from '../storeManagers/steam/session/bridgeReplies'
 // The quit handler reads the Rust running-game registry and ends its trees on Yes (D-07, D-27).
 import {
   gamesList,
@@ -1758,7 +1760,13 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
             isLocked: () => existsSync(join(ctx.paths.gamesConfigPath, 'lock')),
             // Read lazily: this handler is built before 'download-queue' and only fires after boot.
             isRunning: () => requireServices(state).downloadQueue.isRunning(),
-            isBridgeHosting: () => requireBridgeHelpers(state).hasLive(),
+            // Rust answers whether a native helper hosts a bridged game (96-17); the host is read lazily like its
+            // siblings, and the narrower reads anything but `{ hosting: false }` as hosting.
+            isBridgeHosting: () =>
+              steambridgeHelperHosting(requireHost(state)).then(
+                parseHelperHostingReply,
+                parseHelperHostingReply
+              ),
             // Read the host lazily like the other deps. Only a boolean true is a running game; a rejected read
             // is the handler's to treat as running.
             isGameRunning: () =>

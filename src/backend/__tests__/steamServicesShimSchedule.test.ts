@@ -1013,6 +1013,22 @@ const SCHEDULE: readonly ScheduleRow[] = [
   },
   {
     shape: 'shim',
+    name: 'steambridgeHelperHosting',
+    file: `${SESSION_DIR}/bridgeShims.ts`,
+    channel: 'RUST_STEAMBRIDGE_HELPER_HOSTING',
+    why: "asks Rust whether any native helper hosts a bridged game, the quit dialog's bridged-session question (SC3); the sidecar's quit wiring in sidecar/bootstrap.ts is its one caller until 98 moves the quit wiring into the shell",
+    deletedBy: 98
+  },
+  {
+    shape: 'survivor',
+    name: 'parseHelperHostingReply',
+    file: `${SESSION_DIR}/bridgeReplies.ts`,
+    why: 'narrows steambridge_helper_hosting to a boolean that is false only for exactly { hosting: false }, so a failed or unreadable read makes the quit dialog ask; the sidecar quit wiring reads it until 98',
+    usedBy: ['src/backend/sidecar/bootstrap.ts'],
+    deletedBy: 98
+  },
+  {
+    shape: 'shim',
     name: 'steambridgeHelperStop',
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_HELPER_STOP',

@@ -276,6 +276,24 @@ describe('Quit handler reads and ends the Rust running-game registry (88.2-19, D
     expect(deps).toMatch(/killTrackedRust:\s*\(\)\s*=>\s*trackedKillAll\(/)
   })
 
+  test('bootstrap binds isBridgeHosting to steambridgeHelperHosting narrowed by parseHelperHostingReply, never the TS registry (96-17, SC3)', () => {
+    const raw = readFileSync(
+      join(__dirname, '..', 'sidecar', 'bootstrap.ts'),
+      'utf-8'
+    )
+    const code = stripSourceComments(raw)
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('//'))
+      .map(stripTrailingLineCommentTs)
+      .join('\n')
+    const deps = extractBracedBlock(code, 'createQuitHandler(')
+    expect(deps).toMatch(
+      /isBridgeHosting:\s*\(\)\s*=>\s*steambridgeHelperHosting\(/
+    )
+    expect(deps).toContain('parseHelperHostingReply')
+    expect(deps).not.toContain('hasLive')
+  })
+
   test('bootstrap binds logError to the backend logger and the handler logs a failed kill through it (88.2-30, WR-08)', () => {
     const strip = (relative: string) =>
       stripSourceComments(

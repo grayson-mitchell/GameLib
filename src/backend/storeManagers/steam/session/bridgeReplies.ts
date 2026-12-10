@@ -510,6 +510,15 @@ export function parseHelperStopReply(raw: unknown): { stopped: boolean } {
   return { stopped: false }
 }
 
+/**
+ * Narrows `steambridge_helper_hosting` (96-17, T-96-41, fail closed): `false` only for exactly `{ hosting: false }`.
+ * Everything else, a rejection included, reads as hosting, so the quit dialog asks whenever Rust cannot say no helper is
+ * hosting a game.
+ */
+export function parseHelperHostingReply(raw: unknown): boolean {
+  return !(isObj(raw) && raw.hosting === false)
+}
+
 /** What `steambridge_other_session` answers: the guard's three verdicts. */
 export type OtherSessionReply =
   | { kind: 'playing'; otherAppId: number | null }
