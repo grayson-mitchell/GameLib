@@ -59,6 +59,24 @@ export interface BridgeLaunchOpParts {
   readonly startFolder: string
   /** The 96.1 facts of the app's bottle (`bridgeBottleFacts`, Q6), kept with the session record. */
   readonly facts: BridgeBottleFacts
+  /**
+   * The without-Steam arm (no shim, no helper, no cfg): its extra args, which the op appends after `commandParts`.
+   * Absent or `null` is not that arm.
+   */
+  readonly withoutSteam?: { readonly args: readonly string[] } | null
+  /**
+   * The DRM-mode arm. Its `commandParts` are the DRM ones (the registry prefix, the helper and the game's Windows path),
+   * `wineLogPath` is its wine log and `helper` is `null`; the staging that produced them is the head's. Absent is not
+   * that arm.
+   */
+  readonly drm?: boolean
+  /**
+   * The overlay arm, on the bridge route or beside DRM: the shim lines the head holds for the launch log. Absent or `null`
+   * is no overlay, which sends no lines.
+   */
+  readonly overlay?: { readonly shimLines: readonly string[] } | null
+  /** The launch's wine log (the DRM trace's, or the overlay's own), or nothing for a launch with none. */
+  readonly wineLogPath?: string | null | undefined
 }
 
 /**
@@ -95,7 +113,7 @@ export function buildBridgeLaunchOpInput(
           },
     settings: parts.settings,
     redistSettings: parts.redistSettings,
-    commandParts: [...parts.commandParts],
+    commandParts: [...parts.commandParts, ...(parts.withoutSteam?.args ?? [])],
     startFolder: parts.startFolder,
     facts: {
       protectedNames: [...facts.protectedNames],
@@ -103,8 +121,12 @@ export function buildBridgeLaunchOpInput(
       registeredWineserverBin: facts.registeredWineserverBin,
       hintWineBins: [...facts.hintWineBins]
     },
-    arms: { withoutSteam: false, drm: false, overlay: false },
-    wineLog: null,
-    overlayShimLines: []
+    arms: {
+      withoutSteam: parts.withoutSteam != null,
+      drm: parts.drm === true,
+      overlay: parts.overlay != null
+    },
+    wineLog: parts.wineLogPath == null ? null : { path: parts.wineLogPath },
+    overlayShimLines: [...(parts.overlay?.shimLines ?? [])]
   }
 }
