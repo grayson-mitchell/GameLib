@@ -19,3 +19,7 @@ Recorded by the 91-09 move golden, copied by 91-16 (D-15). `moveOnWindows` logs 
 ## Solution
 
 Not part of the port. Read the code with robocopy's bit meaning (below 8 is success, 8 and up fails), answer `error` for a failure without recording the new path, and update the two golden cases and the replay in the same step. Check on the Windows machine with a real robocopy (a code 1 move, a code 0 re-run, a code 8 into a folder the user cannot write): the goldens are synthetic, and the exit codes are a live fact (Phase 99).
+
+## Resolution 2026-12-10
+
+Fixed in ed4afd1096 (91.2-20, D-48 D): robocopy's code is read by its bits (below 8 logs Finished Moving, answers done and records the new path; 8 and up, or no code, answers `robocopy exited with code N` and records nothing); delta key move-windows-robocopy-exit-code-is-read-by-its-bits (the code-0 and the synthetic code-8 goldens are rewritten by the replay, not edited). The live Windows check of the real exit codes (a code 1 move, a code 0 re-run, a code 8 into an unwritable folder) is Phase 99's (D-44).
