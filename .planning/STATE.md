@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "91.2"
 current_phase_name: Epic stub cut-over, TS deletion and the live gate
 status: executing
-stopped_at: Completed 91.2-15-PLAN.md
-last_updated: "2026-12-10T07:34:50.838Z"
+stopped_at: Completed 91.2-16-PLAN.md
+last_updated: "2026-12-10T07:38:21.695Z"
 last_activity: 2026-12-10
 last_activity_desc: Plan 91.2-15 complete (the six source-text gates agree with the deletion; full jest green; wave H CI equals wave G)
-state_head: d73dd4198675c503edcf17bfe5f1b91c65ba6f9f
+state_head: 385001d6a45fe9910b974fabb268fb3576dd3ab7
 progress:
   total_phases: 30
   completed_phases: 24
   total_plans: 552
-  completed_plans: 531
+  completed_plans: 532
   percent: 80
 ---
 
@@ -77,8 +77,8 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 91.2 (Epic stub cut-over, TS deletion and the live gate) — EXECUTING
-Plan: 16 of 31
-Status: Executing Phase 91.2 (plans 01-15, 28 and 29 complete)
+Plan: 17 of 31
+Status: Executing Phase 91.2 (plans 01-16, 28 and 29 complete)
 Last activity: 2026-12-10 — Plan 91.2-15 complete (the six source-text gates agree with the deletion; full jest green; wave H CI equals wave G)
 Progress: [███████████████████░] 334/344 plans ([████████░░] 80%)
 
@@ -782,6 +782,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.2 P14 | 75min | 2 tasks | 85 files |
 | Phase 91.2 P29 | 45min | 2 tasks | 9 files |
 | Phase 91.2 P15 | 50 min | 2 tasks | 7 files |
+| Phase 91.2 P16 | 12min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -1869,6 +1870,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91.2]: 91.2-14: the Epic TypeScript is deleted in 292424bafc behind legendaryPortComplete; the four store_cache/legendary_* rows moved to genStoreTable EXTRA_ROWS; LegendaryRuntime is { mirror }
 - [Phase 91.2]: 91.2-29: the four legendary_* caches are scheduled 91.2 (DELETED_IN_PHASE_91_2), legendaryConfigStore 92 (D-26); storeManagers.legendary.json deleted, not kept empty
 - [Phase 91.2]: 91.2-15: seamBranchParity keeps its mechanism with SITES and DECLARED empty (Legendary logout() was the last site); per-site block guarded like KNOWN_GAP
+- [Phase 91.2]: 91.2-16: the stall-watchdog todo keeps a pointer to the router's withAbortRegistered beside the Rust install.rs line, since the registration it discusses still lives in the router
 
 ### Pending Todos
 
@@ -2323,8 +2325,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T07:34:38.560Z
-Stopped at: Completed 91.2-15-PLAN.md
+Last session: 2026-12-10T07:38:09.499Z
+Stopped at: Completed 91.2-16-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
