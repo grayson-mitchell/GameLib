@@ -106,6 +106,18 @@ const STALE_SAVE_PATH_NEW: &str = "/qop/NEW-fresh-save-path";
 /// for an empty or dotted name (`legendary-library-ignores-empty-and-dotted-names`), so `allGames` is as recorded without `""`.
 const EMPTY_NAME_CASE: &str = "library--loadgamesinaccount--filenames";
 
+/// The cases whose `installed.json` is JSON but not an object (`null`, an array): the TS logged the file as corrupted or keyed the
+/// array by index, Rust reads no installs and logs the one warning (`legendary-library-installed-json-is-an-object`).
+const NOT_AN_OBJECT_CASES: [&str; 2] = [
+    "library--refreshinstalled--null-json-logs-and-is-empty",
+    "library--refreshinstalled--array-json-is-keyed-by-index",
+];
+const NOT_AN_OBJECT_WARNING: &str =
+    "legendary installed.json is not an object; reading no installs";
+/// The case whose third-party list names an app `installed.json` holds: the TS replaced the installed record with the third-party
+/// one, Rust keeps the installed record (`legendary-library-installed-json-is-an-object`).
+const INSTALLED_WINS_CASE: &str = "library--refreshinstalled--third-party-appended-last-wins";
+
 /// What the fixed forced reload answers at call `index` of a case, where it differs from what the TS recorded (`None`: as recorded).
 fn force_reload_answer(id: &str, index: usize) -> Option<Option<Value>> {
     if DROPPED_ON_RELOAD_CASES.contains(&id) && index == 1 {
@@ -782,6 +794,22 @@ fn text_of<'a>(value: Option<&'a Json>, what: &str) -> Result<&'a str, String> {
         .ok_or_else(|| format!("{what} is not text"))
 }
 
+/// The entry `app` has in the seed's `installed.json`.
+fn seeded_installed_entry(seed: &str, app: &str) -> Json {
+    let bytes = std::fs::read(
+        golden_dir(SLICE)
+            .join("seed")
+            .join(seed)
+            .join("installed.json"),
+    )
+    .unwrap();
+    json::parse(&bytes)
+        .unwrap()
+        .get(app)
+        .unwrap_or_else(|| panic!("no {app} in the seed's installed.json"))
+        .clone()
+}
+
 /// One golden case against the Rust library.
 fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     if is_mac_arch_case(id) {
@@ -910,6 +938,15 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
             .map_err(|_| "the skip's log line".to_string())?,
         );
     }
+    // A file that is not an object reads as no installs: its own warning is the only line (the TS's corrupted-file line is gone).
+    if NOT_AN_OBJECT_CASES.contains(&id) {
+        want_logs = vec![json::parse(
+            json!({ "level": "warning", "prefix": "Legendary", "text": NOT_AN_OBJECT_WARNING })
+                .to_string()
+                .as_bytes(),
+        )
+        .map_err(|_| "the warning line".to_string())?];
+    }
     let got_logs = rig.recorder.lines.lock().unwrap().clone();
     check(want_logs.len() == got_logs.len(), || {
         format!(
@@ -951,6 +988,18 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
             .cloned()
             .collect();
         planted(&want_state, &["allGames"], Json::Arr(named))
+    } else {
+        want_state
+    };
+    // No installs from a file that is not an object; the installed record of an app the third-party list also names stays whole.
+    let want_state = if NOT_AN_OBJECT_CASES.contains(&id) {
+        planted(&want_state, &["installedGames"], Json::Arr(Vec::new()))
+    } else if id == INSTALLED_WINS_CASE {
+        planted(
+            &want_state,
+            &["installedGames", "1", "1"],
+            seeded_installed_entry(seed, "InstalledB"),
+        )
     } else {
         want_state
     };
@@ -1977,6 +2026,83 @@ fn the_empty_name_case_differs_from_what_the_ts_recorded() {
     assert_eq!(first, second);
 }
 
+/// `legendary-library-installed-json-is-an-object` is a real difference only while the TS golden recorded the corrupted-file line,
+/// the index keys and the replaced record; a number, text or a boolean reads as no installs too, with the one warning.
+#[test]
+fn the_installed_json_cases_differ_from_what_the_ts_recorded() {
+    let null = golden_of(NOT_AN_OBJECT_CASES[0]);
+    let logs = null.get("logs").and_then(Json::as_array).unwrap();
+    assert!(logs[0]
+        .get("text")
+        .and_then(Json::as_str)
+        .is_some_and(|text| text.starts_with("Corrupted installed.json file")));
+    let array = golden_of(NOT_AN_OBJECT_CASES[1]);
+    let keyed = array
+        .get("state")
+        .and_then(|state| state.get("installedGames"))
+        .and_then(Json::as_array)
+        .unwrap();
+    assert_eq!(keyed.len(), 2, "the TS keyed the array by index");
+    for id in NOT_AN_OBJECT_CASES {
+        replay_case(id, &golden_of(id)).unwrap_or_else(|e| panic!("{id}: {e}"));
+    }
+    let recorded = golden_of(INSTALLED_WINS_CASE);
+    let replaced = recorded
+        .get("state")
+        .and_then(|state| state.get("installedGames"))
+        .and_then(Json::as_array)
+        .unwrap();
+    assert_eq!(
+        replaced[1].as_array().unwrap()[1]
+            .get("platform")
+            .and_then(Json::as_str),
+        Some("Linux"),
+        "the TS recorded the third-party entry in place of the installed one"
+    );
+    replay_case(INSTALLED_WINS_CASE, &recorded).unwrap_or_else(|e| panic!("{e}"));
+
+    // Every other JSON that is not an object reads the same way: no installs and the one warning, never the corrupted line.
+    for body in [
+        "null",
+        "[]",
+        r#"[{"app_name":"A"}]"#,
+        "7",
+        r#""text""#,
+        "true",
+    ] {
+        let rig = rig("installed-null");
+        std::fs::write(&rig.ctx.paths.installed_json, body).unwrap();
+        library::refresh_installed(&rig.ctx);
+        assert!(rig.ctx.library().installed_games.is_empty(), "{body}");
+        let lines = rig.recorder.lines.lock().unwrap().clone();
+        assert_eq!(lines.len(), 1, "{body}: {lines:?}");
+        assert_eq!(lines[0].0, Level::Warning, "{body}");
+        assert_eq!(lines[0].2, NOT_AN_OBJECT_WARNING, "{body}");
+    }
+}
+
+/// An app that `installed.json` and the third-party list both hold keeps the installed record, whichever file names it first.
+#[test]
+fn an_installed_record_is_never_replaced_by_a_third_party_one() {
+    let rig = rig("third-party-appended");
+    library::refresh_installed(&rig.ctx);
+    let state = rig.ctx.library();
+    let names: Vec<&String> = state.installed_games.keys().collect();
+    assert_eq!(names, ["InstalledA", "InstalledB", "ThirdC"]);
+    let kept = &state.installed_games["InstalledB"];
+    assert_eq!(kept.get("platform").and_then(Json::as_str), Some("Mac"));
+    assert_eq!(
+        kept.get("install_path").and_then(Json::as_str),
+        Some("/Applications/Oracle Games/Installed B")
+    );
+    assert_eq!(
+        state.installed_games["ThirdC"]
+            .get("platform")
+            .and_then(Json::as_str),
+        Some("Windows")
+    );
+}
+
 /// `deltas.json` names exactly the known differences (the log fixed-text rule, and the watcher that Rust arms at
 /// boot even when `installed.json` is absent), and the replay's two rules for the first hold on their own.
 #[test]
@@ -1991,6 +2117,7 @@ fn deltas_names_exactly_the_known_differences() {
         [
             "force-reload-keeps-the-old-entry-and-merges-stale-install-fields",
             "legendary-library-ignores-empty-and-dotted-names",
+            "legendary-library-installed-json-is-an-object",
             "legendary-log-fixed-text",
             "load-file-throws-on-metadata-missing-keys",
             "third-party-add-duplicates-and-overwrites-a-corrupt-list",
@@ -2048,6 +2175,14 @@ fn deltas_names_exactly_the_known_differences() {
         names.contains(EMPTY_NAME_CASE),
         "the delta does not name {EMPTY_NAME_CASE}"
     );
+    let installed = delta("legendary-library-installed-json-is-an-object");
+    for case in NOT_AN_OBJECT_CASES
+        .iter()
+        .chain(std::iter::once(&INSTALLED_WINS_CASE))
+    {
+        let name = case.strip_prefix("library--refreshinstalled--").unwrap();
+        assert!(installed.contains(name), "the delta does not name {name}");
+    }
     let prose = delta("legendary-log-fixed-text");
     assert!(
         prose.contains("Prohibition 1"),
