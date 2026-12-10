@@ -666,12 +666,12 @@
     {
       "number": "96",
       "name": "Steam bridge launch and bottle lifecycle",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "96.1",
       "name": "Bridge bottle lifecycle in Rust",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "96.2",
@@ -716,8 +716,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 53 of 62 · 68% · ready to verify"
+    "label": "Advance to the next step (plan phase 96.1)",
+    "reason": "Phase 96.1 — needs a plan"
   },
-  "updated_at": "2026-12-10T06:30:34.375Z"
+  "updated_at": "2026-12-10T07:21:12.443Z"
 }

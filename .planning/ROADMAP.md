@@ -210,7 +210,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 95.1: Shared-redistributable runner and per-game bridge bottle removal in Rust**
 - [x] **Phase 95.2: Bridge install runs in Rust** — complete 2026-12-09: 18 plans (16 in 8 waves, plus 2 UAT gap-closure plans); UAT 6/6, security threats_open 0
 - [x] **Phase 95.3: Bridge update, verify and uninstall in Rust, final deletion and live gate** — complete 2026-12-10: 24 plans (21 in 15 waves, plus 3 live-gate gap-closure plans); live gate passed (Avernum 6 + The Planet Crafter), STM-03 complete, security threats_open 0
-- [ ] **Phase 96: Steam bridge launch and bottle lifecycle** — planning (split 2026-12-10 into 96 / 96.1 / 96.2 / 96.3 / 96.4, `96-CONTEXT.md` D-01; the sub-phases share the CONTEXT, and 96.4 runs the live gate)
+- [x] **Phase 96: Steam bridge launch and bottle lifecycle** — completed 2026-12-10 (split 2026-12-10 into 96 / 96.1 / 96.2 / 96.3 / 96.4, `96-CONTEXT.md` D-01; the sub-phases share the CONTEXT, and 96.4 runs the live gate)
 - [ ] **Phase 96.1: Bridge bottle lifecycle in Rust**
 - [ ] **Phase 96.2: Bridge launch session in Rust**
 - [ ] **Phase 96.3: Bottled Steam fallback in Rust**
@@ -2025,7 +2025,7 @@ Plans:
   3. The quit dialog's `isBridgeHosting` answer comes from Rust
   4. The helper TypeScript is deleted or reduced to thin `rustInvoke` shims tagged with a later sub-phase
 
-**Plans:** 26/26 plans executed in 12 waves (planning decisions 2026-12-10: record -> port -> delete; two lanes, the TS recorders and the Rust helper, joined at the ops; the launch and session recorders run after the helper cutover so their goldens hold the Rust helper calls; bottled-Steam recording is 96.3's; every row still `deletedBy: 96` is re-dated to 96.4 as an upper bound)
+**Plans:** 26/26 plans complete in 12 waves (planning decisions 2026-12-10: record -> port -> delete; two lanes, the TS recorders and the Rust helper, joined at the ops; the launch and session recorders run after the helper cutover so their goldens hold the Rust helper calls; bottled-Steam recording is 96.3's; every row still `deletedBy: 96` is re-dated to 96.4 as an upper bound)
 
 Plans:
 **Wave 1**

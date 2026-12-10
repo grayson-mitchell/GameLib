@@ -2,14 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: 96
-current_phase_name: Steam bridge launch and bottle lifecycle
-status: verifying
-stopped_at: Completed 96-26-PLAN.md
-last_updated: "2026-12-10T06:31:34.991Z"
+current_phase: 96.1
+current_phase_name: Bridge bottle lifecycle in Rust
+status: planning
+stopped_at: Phase 96 complete, ready to plan Phase 96.1
+last_updated: "2026-12-10T07:21:12.411Z"
 last_activity: 2026-12-10
-last_activity_desc: Phase 96 execution started
-state_head: 7531f1ffafd4f10db46d08e188aee944c4024d4d
+last_activity_desc: Phase 96 complete, transitioned to Phase 96.1
+state_head: 8e0c7945c0dd9b6cbce56510373fd518ebf2795d
 progress:
   total_phases: 37
   completed_phases: 25
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 96 (Steam bridge launch and bottle lifecycle) — EXECUTING
-Plan: 26 of 26
-Status: Phase complete — ready for verification
-Last activity: 2026-12-10 — Phase 96 execution started
+Phase: 96.1 — Bridge bottle lifecycle in Rust
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-10 — Phase 96 complete, transitioned to Phase 96.1
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -2473,7 +2473,7 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 ## Session Continuity
 
 Last session: 2026-12-10T06:31:05.022Z
-Stopped at: Completed 96-26-PLAN.md
+Stopped at: Phase 96 complete, ready to plan Phase 96.1
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
