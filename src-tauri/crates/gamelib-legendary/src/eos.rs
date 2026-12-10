@@ -272,12 +272,13 @@ pub async fn install(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<Option<Str
         .set_current_download_size(bytes_to_mib(download_size));
 
     // And now actually install it.
-    let sink: Arc<dyn OutputSink> = Arc::new(ProgressSink::new(
+    let progress = Arc::new(ProgressSink::new(
         ctx,
         EOS_OVERLAY_APP_NAME,
         Action::Installing,
         download_size,
     ));
+    let sink: Arc<dyn OutputSink> = progress.clone();
     let res = run_legendary(
         ctx,
         &LegendaryCommand::eos_overlay("install")
@@ -287,7 +288,9 @@ pub async fn install(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<Option<Str
         host,
         sink,
     )
-    .await?;
+    .await;
+    progress.finish();
+    let res = res?;
 
     // The renderer is told how the install ended: `canceled` for a run ended from outside, `error` for a run that failed, `done` otherwise.
     // The TS said `done` whatever happened (delta `eos-install-ends-with-the-status-it-had`).

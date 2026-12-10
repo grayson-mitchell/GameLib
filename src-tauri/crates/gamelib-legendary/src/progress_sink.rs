@@ -8,7 +8,8 @@
 //!    `progressUpdate-<app>` event, keeps seeing progress until phase 93 replaces it (the frame's schema and
 //!    listener are 91-19 and 91-20).
 //!
-//! The state lives in the context ([`LegendaryCtx::progress`]) across runs, as the TS game instance holds it.
+//! The state lives in the context ([`LegendaryCtx::progress`]). The parser reads whole lines (each pipe's unterminated tail is held
+//! for the next piece, and read by [`ProgressSink::finish`] at the run's end), and the sink holds no timer or task.
 
 use gamelib_core::process::Pipe;
 use gamelib_launch::runner::stream::OutputSink;
@@ -17,7 +18,7 @@ use gamelib_log::Level;
 use crate::ctx::LegendaryCtx;
 use crate::eos::EOS_OVERLAY_APP_NAME;
 use crate::game::game_view;
-use crate::parse::progress::Action;
+use crate::parse::progress::{Action, ChunkOutcome};
 
 /// The renderer message of an update.
 pub const PROGRESS_UPDATE: &str = "progressUpdate";
@@ -51,20 +52,27 @@ impl ProgressSink {
     }
 }
 
-impl OutputSink for ProgressSink {
-    fn chunk(&self, _pipe: Pipe, text: &str) {
-        let outcome = {
+impl ProgressSink {
+    /// The run is over: a last line the pipe never ended is read as it is, and what it completes is sent.
+    pub fn finish(&self) {
+        let outcomes = {
             let mut states = self
                 .ctx
                 .progress()
                 .lock()
                 .unwrap_or_else(|e| e.into_inner());
-            states.entry(self.app_name.clone()).or_default().on_chunk(
-                self.action,
-                text,
-                self.total_download_size,
-            )
+            states
+                .entry(self.app_name.clone())
+                .or_default()
+                .finish_run(self.action, self.total_download_size)
         };
+        for outcome in outcomes {
+            self.send(&outcome);
+        }
+    }
+
+    /// Sends the update an outcome holds, if it holds one.
+    fn send(&self, outcome: &ChunkOutcome) {
         let Some(payload) = outcome.payload(&self.app_name) else {
             return;
         };
@@ -87,5 +95,22 @@ impl OutputSink for ProgressSink {
         if let Some(ui) = &engine.ui {
             ui.send_to_sidecar(PROGRESS_FRAME, vec![payload]);
         }
+    }
+}
+
+impl OutputSink for ProgressSink {
+    fn chunk(&self, pipe: Pipe, text: &str) {
+        let outcome = {
+            let mut states = self
+                .ctx
+                .progress()
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            states
+                .entry(self.app_name.clone())
+                .or_default()
+                .on_pipe_chunk(self.action, pipe, text, self.total_download_size)
+        };
+        self.send(&outcome);
     }
 }

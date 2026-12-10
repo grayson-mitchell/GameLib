@@ -1,16 +1,16 @@
 //! The install and update progress parser: `LegendaryGame.onInstallOrUpdateOutput` (games.ts 379-487), ported
 //! chunk for chunk (Phase 91, D-13, Pitfall 1).
 //!
-//! The parser is NOT line oriented. Legendary's output reaches it as the chunks the runner read from the pipe,
-//! and the TypeScript keeps state between them: five pending fields (`bytes`, `eta`, `percent`, `diskSpeed`,
-//! `downSpeed`) and `currentDownloadSize`. Each regex is applied to the whole chunk and takes the first match
-//! of a field that is not yet filled; an update is sent only when all five are set, and then the five reset.
-//! `currentDownloadSize` is never reset. So the same output cut at different places emits at different chunks
-//! (and a value cut by a chunk boundary is lost), and `golden/progress` pins that at every recorded
-//! fragmentation, with CRLF and with Windows and Linux path rewrites. A port that buffers lines, or reads the
-//! concatenated stream, answers differently.
+//! The parser keeps state between chunks, as the TypeScript did: pending fields (`bytes`, `eta`, `percent`,
+//! `diskSpeed`, `downSpeed`) and `currentDownloadSize`. Each regex is applied to a chunk; an update is sent only when
+//! the fields are set, and then they reset. The chunks the parser reads are whole lines (91.2-17, D-48 A:
+//! [`ProgressState::on_pipe_chunk`] holds each pipe's unterminated tail), where the TS read whatever the pipe
+//! delivered. [`ProgressState::on_chunk`] itself is the TS chunk rule, and `golden/progress` replays it at every
+//! recorded fragmentation, with CRLF and with Windows and Linux path rewrites, wherever a delta in
+//! `golden/progress/deltas.json` does not say otherwise.
 //!
-//! Quirks copied as the TypeScript has them (91-07 "D-20 candidates"; the todos are in `.planning/todos/pending`):
+//! Quirks of the TypeScript (91-07 "D-20 candidates"), fixed in 91.2-17 (D-48 batch A; the todos are in
+//! `.planning/todos/completed`) except where a line below says it still stands:
 //! - `legendary-progress-state-carries-over-between-runs` (the pending fields survive a run that stopped part
 //!   way, so the next run's first update can carry the old ETA);
 //! - `legendary-progress-download-size-kept-across-runs` (`current_download_size` is never cleared, so a run that
@@ -29,7 +29,8 @@
 //! - `legendary-progress-first-eta-wins-until-the-next-update`: FIXED in 91.2-17 (D-48 A): the last `ETA` and
 //!   `Downloaded` match wins, and a later chunk's match replaces a pending one (delta
 //!   `legendary-progress-last-match-wins`);
-//! - `legendary-progress-mid-line-split-loses-the-value` (nothing is buffered across chunks).
+//! - `legendary-progress-mid-line-split-loses-the-value`: FIXED in 91.2-17 (D-48 A): the unterminated tail of each
+//!   pipe is held and the parser reads whole lines (delta `legendary-progress-whole-lines`).
 //!
 //! Every pattern spells its JS semantics out as explicit classes: `.` is "not a line terminator" including `\r`,
 //! digits are `[0-9]`, and `\S` is the JS non-white-space set. A build's `regex` features are unified across every
@@ -40,6 +41,7 @@
 
 use std::sync::OnceLock;
 
+use gamelib_core::process::Pipe;
 use regex::Regex;
 use serde_json::{json, Map, Value};
 
@@ -182,7 +184,13 @@ impl Pending {
 pub struct ProgressState {
     pending: Pending,
     current_download_size: Option<f64>,
+    /// The unterminated tail of each pipe (stdout, stderr), held until its line is finished.
+    tails: [String; 2],
 }
+
+/// The longest unterminated tail a pipe may hold (T-91.2-36): a stream with no newline cannot grow the buffer without
+/// bound; the tail past this is dropped.
+pub const MAX_TAIL_BYTES: usize = 64 * 1024;
 
 impl Default for ProgressState {
     fn default() -> Self {
@@ -202,6 +210,15 @@ pub struct ChunkOutcome {
 }
 
 impl ChunkOutcome {
+    /// A piece that was only held: nothing to send, no size read.
+    fn nothing(action: Action) -> ChunkOutcome {
+        ChunkOutcome {
+            action,
+            download_size_updated: false,
+            emit: None,
+        }
+    }
+
     /// The `GameStatus` object the update carries: `{ appName, runner: "legendary", status, progress }`, as
     /// `JSON.stringify` would write it (a non-finite number is `null`).
     pub fn payload(&self, app_name: &str) -> Option<Value> {
@@ -244,7 +261,57 @@ impl ProgressState {
         ProgressState {
             pending: Pending::empty(),
             current_download_size: None,
+            tails: [String::new(), String::new()],
         }
+    }
+
+    /// One piece of a pipe's output, as the runner read it. The parser reads whole lines
+    /// (`legendary-progress-whole-lines`): the unterminated tail is held for the next piece, so a value cut by a
+    /// pipe-read boundary is read once the line is whole. What is complete goes through [`ProgressState::on_chunk`]
+    /// as one chunk, in the order the pipes delivered it.
+    pub fn on_pipe_chunk(
+        &mut self,
+        action: Action,
+        pipe: Pipe,
+        piece: &str,
+        total_download_size_bytes: f64,
+    ) -> ChunkOutcome {
+        let at = match pipe {
+            Pipe::Stdout => 0,
+            Pipe::Stderr => 1,
+        };
+        self.tails[at].push_str(piece);
+        let Some(end) = self.tails[at].rfind('\n') else {
+            if self.tails[at].len() > MAX_TAIL_BYTES {
+                self.tails[at].clear();
+            }
+            return ChunkOutcome::nothing(action);
+        };
+        let rest = self.tails[at].split_off(end + 1);
+        let complete = std::mem::replace(&mut self.tails[at], rest);
+        if self.tails[at].len() > MAX_TAIL_BYTES {
+            self.tails[at].clear();
+        }
+        self.on_chunk(action, &complete, total_download_size_bytes)
+    }
+
+    /// The run is over: what each pipe still holds without a newline is a last line, read as it is.
+    pub fn finish_run(
+        &mut self,
+        action: Action,
+        total_download_size_bytes: f64,
+    ) -> Vec<ChunkOutcome> {
+        let tails = std::mem::take(&mut self.tails);
+        tails
+            .into_iter()
+            .filter(|tail| !tail.is_empty())
+            .map(|tail| self.on_chunk(action, &tail, total_download_size_bytes))
+            .collect()
+    }
+
+    /// The bytes each pipe's tail holds (stdout, stderr).
+    pub fn tail_lens(&self) -> [usize; 2] {
+        [self.tails[0].len(), self.tails[1].len()]
     }
 
     /// The MiB figure of the last `Download size:` line any run printed (`getCurrentDownloadSize`).
@@ -505,6 +572,66 @@ mod tests {
                 Some("Progress for Title: 5.00MB/00:00:05 Down: 2MB/s / Disk: 3MB/s")
             );
         }
+    }
+
+    #[test]
+    fn a_value_cut_by_a_pipe_read_is_kept_and_read_once() {
+        let mut state = ProgressState::new();
+        let line = "[DLManager] INFO:  - Downloaded: 123.45 MiB, Written: 18.00 MiB\n";
+        let (left, right) = line.split_at(line.find("123").unwrap_or(0) + 2);
+        let held = state.on_pipe_chunk(Action::Installing, Pipe::Stderr, left, TOTAL);
+        assert!(held.emit.is_none());
+        assert_eq!(state.pending().bytes, "", "the unterminated tail is held");
+        state.on_pipe_chunk(Action::Installing, Pipe::Stderr, right, TOTAL);
+        assert_eq!(state.pending().bytes, "123.45MB");
+        assert_eq!(state.tail_lens(), [0, 0]);
+    }
+
+    #[test]
+    fn each_pipe_holds_its_own_tail() {
+        let mut state = ProgressState::new();
+        state.on_pipe_chunk(Action::Installing, Pipe::Stderr, "ETA: 00:00", TOTAL);
+        // A whole line on the other pipe does not complete the stderr tail.
+        state.on_pipe_chunk(Action::Installing, Pipe::Stdout, "noise\n", TOTAL);
+        assert_eq!(state.pending().eta, "");
+        state.on_pipe_chunk(Action::Installing, Pipe::Stderr, ":07\n", TOTAL);
+        assert_eq!(state.pending().eta, "00:00:07");
+    }
+
+    #[test]
+    fn the_tail_left_at_the_end_of_a_run_is_read_as_a_last_line() {
+        let mut state = ProgressState::new();
+        for chunk in [DOWNLOAD_SIZE, ETA, DOWNLOADED] {
+            state.on_pipe_chunk(Action::Installing, Pipe::Stderr, chunk, TOTAL);
+        }
+        // The Disk line never got its newline.
+        let unended = DISK.trim_end_matches('\n');
+        let held = state.on_pipe_chunk(Action::Installing, Pipe::Stderr, unended, TOTAL);
+        assert!(held.emit.is_none());
+        let ended = state.finish_run(Action::Installing, TOTAL);
+        assert_eq!(ended.len(), 1);
+        assert_eq!(ended[0].emit.as_ref().map(|e| e.disk_speed), Some(3.0));
+        assert_eq!(state.tail_lens(), [0, 0]);
+    }
+
+    #[test]
+    fn a_pipe_with_no_newline_holds_a_bounded_tail() {
+        // T-91.2-36: an unterminated 1 MiB chunk is dropped, not kept.
+        let mut state = ProgressState::new();
+        let big = "x".repeat(1024 * 1024);
+        state.on_pipe_chunk(Action::Installing, Pipe::Stdout, &big, TOTAL);
+        assert!(state.tail_lens()[0] <= MAX_TAIL_BYTES);
+        // The same after a newline: the tail past the last one is bounded too.
+        state.on_pipe_chunk(
+            Action::Installing,
+            Pipe::Stderr,
+            &format!("a\n{big}"),
+            TOTAL,
+        );
+        assert!(state.tail_lens()[1] <= MAX_TAIL_BYTES);
+        // And the parser still reads the next whole line.
+        state.on_pipe_chunk(Action::Installing, Pipe::Stderr, "\nETA: 00:00:09\n", TOTAL);
+        assert_eq!(state.pending().eta, "00:00:09");
     }
 
     #[test]

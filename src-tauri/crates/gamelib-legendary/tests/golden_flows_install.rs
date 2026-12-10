@@ -16,6 +16,9 @@
 //!   install on a Mac host, the library state the refresh changed;
 //! - `legendary-error-fixed-text`: a result's error and a log line the TS built from a JS error object are, here, the
 //!   fixed category of the failure (`failed-to-get-headers`), and the downloader's line names no URL;
+//! - `flows-progress-percent-is-held-by-golden-progress` (91.2-17, D-48 A): the percent of a progress message and of its
+//!   `Progress for` log line is built by the parser, which now divides by the exact total and clamps it, so it moves by
+//!   0.01 at some reports; `golden_progress` holds it, and this replay leaves it out of both sides;
 //! - `legendary-bus-events-are-sidecar-frames`: each backend bus `progressUpdate-<app>` is one `legendaryProgress`
 //!   frame to the sidecar, and the bus `gameStatusUpdate`, which only a test listens to, is not sent.
 //!
@@ -715,9 +718,18 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
             json!({ "channel": channel, "payload": args[0] })
         })
         .collect();
-    check(got_frontend == want_frontend, || {
-        format!("renderer messages differ.\nRust:   {got_frontend:?}\ngolden: {want_frontend:?}")
-    })?;
+    check(
+        got_frontend.iter().map(without_percent).collect::<Vec<_>>()
+            == want_frontend
+                .iter()
+                .map(without_percent)
+                .collect::<Vec<_>>(),
+        || {
+            format!(
+                "renderer messages differ.\nRust:   {got_frontend:?}\ngolden: {want_frontend:?}"
+            )
+        },
+    )?;
 
     // The bus emits `progressUpdate-<app>` are the `legendaryProgress` frames, one to one; the other bus events are
     // not sent (`legendary-bus-events-are-sidecar-frames`).
@@ -746,9 +758,27 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
                 if channel == gamelib_legendary::mirror::LEGENDARY_MIRROR_FRAME_CHANNEL)
         })
         .collect();
-    check(got_frames == want_frames, || {
-        format!("sidecar frames differ.\nRust:   {got_frames:?}\ngolden: {want_frames:?}")
-    })?;
+    let frames_without_percent = |frames: &[UiEvent]| -> Vec<UiEvent> {
+        frames
+            .iter()
+            .map(|event| match event {
+                UiEvent::SendToSidecar { channel, args } => UiEvent::SendToSidecar {
+                    channel: channel.clone(),
+                    args: args
+                        .iter()
+                        .map(|payload| {
+                            without_percent(&json!({ "payload": payload }))["payload"].clone()
+                        })
+                        .collect(),
+                },
+                other => other.clone(),
+            })
+            .collect()
+    };
+    check(
+        frames_without_percent(&got_frames) == frames_without_percent(&want_frames),
+        || format!("sidecar frames differ.\nRust:   {got_frames:?}\ngolden: {want_frames:?}"),
+    )?;
     let progress_updates = got_frontend
         .iter()
         .filter(|m| m["channel"] == "progressUpdate")
@@ -784,7 +814,7 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         check(
             want["level"] == level_name(*level)
                 && want["prefix"].as_str().unwrap_or("") == prefix.as_str()
-                && *text == expected_log(want_text),
+                && log_without_percent(text) == log_without_percent(&expected_log(want_text)),
             || format!("log {text:?} at {level:?} ({prefix:?}), golden {want_text:?}"),
         )?;
         // Prohibition 1: no path and no URL in a line.
@@ -1006,9 +1036,9 @@ fn a_planted_mismatch_in_any_part_of_a_case_fails_the_replay() {
             text("update"),
         ),
         (
-            "a progress message's percent",
-            vec!["frontend", "0", "payload", "progress", "percent"],
-            Json::from(json!(1)),
+            "a progress message's ETA",
+            vec!["frontend", "0", "payload", "progress", "eta"],
+            text("99:99:99"),
         ),
         (
             "a progress message's channel",
@@ -1218,6 +1248,7 @@ fn deltas_names_the_post_steps_the_error_text_and_the_bus() {
     };
     // The file holds the deltas of the whole slice; the other flows' own are named by `golden_flows_other.rs`.
     for key in [
+        "flows-progress-percent-is-held-by-golden-progress",
         "install-post-steps-run-in-ts",
         "legendary-bus-events-are-sidecar-frames",
         "legendary-error-fixed-text",
@@ -1248,6 +1279,28 @@ fn deltas_names_the_post_steps_the_error_text_and_the_bus() {
         expected_log("Getting EA App installer"),
         "Getting EA App installer"
     );
+}
+
+/// A progress message without its `percent`. The percent is built by the parser, which `golden_progress` replays against
+/// the goldens with the 91.2-17 deltas (`legendary-progress-percent-is-exact-and-clamped`), so the flows replay, which
+/// holds the flow around it, leaves it out of both sides (`flows-progress-percent-is-held-by-golden-progress`).
+fn without_percent(message: &Value) -> Value {
+    let mut message = message.clone();
+    if let Some(progress) = message["payload"]["progress"].as_object_mut() {
+        progress.remove("percent");
+    }
+    message
+}
+
+/// A `Progress for <title>: <percent>%/<bytes>/<eta> ...` log line without its percent (see [`without_percent`]).
+fn log_without_percent(text: &str) -> String {
+    match (text.starts_with("Progress for "), text.find("%/")) {
+        (true, Some(end)) => match text[..end].rfind(": ") {
+            Some(start) => format!("{}{}", &text[..start + 2], &text[end + 1..]),
+            None => text.to_string(),
+        },
+        _ => text.to_string(),
+    }
 }
 
 /// The ops hold what reaches legendary's command line to what the TS schemas accept and a little more, and say so with

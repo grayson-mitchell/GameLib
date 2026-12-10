@@ -101,15 +101,16 @@ pub async fn install(
 
     let settings = run_settings(ctx).map_err(|_| FAILED.to_string())?;
     let info = library::get_install_info(ctx, host, app_name, &args.platform_to_install).await?;
-    let sink: Arc<dyn OutputSink> = Arc::new(ProgressSink::new(
+    let progress = Arc::new(ProgressSink::new(
         ctx,
         app_name,
         Action::Installing,
         manifest_download_size(&info),
     ));
+    let sink: Arc<dyn OutputSink> = progress.clone();
 
     let mut command = install_command(args, &settings);
-    let mut res = run_legendary(
+    let res = run_legendary(
         ctx,
         &command,
         RunOptions {
@@ -123,13 +124,14 @@ pub async fn install(
         host,
         sink.clone(),
     )
-    .await
-    .map_err(|e| e.text().to_string())?;
+    .await;
+    progress.finish();
+    let mut res = res.map_err(|e| e.text().to_string())?;
 
     // Try to run the install again with a higher memory limit.
     if res.stderr.contains("MemoryError:") {
         command = command.number("--max-shared-memory", 5000.0);
-        res = run_legendary(
+        let again = run_legendary(
             ctx,
             &command,
             RunOptions {
@@ -149,8 +151,9 @@ pub async fn install(
             host,
             sink,
         )
-        .await
-        .map_err(|e| e.text().to_string())?;
+        .await;
+        progress.finish();
+        res = again.map_err(|e| e.text().to_string())?;
     }
 
     if res.abort == Some(true) {

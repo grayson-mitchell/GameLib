@@ -17,6 +17,7 @@
 //! state carried over between runs, the rounded and unclamped percent, a speed of 0 counted as unfilled, and
 //! the value lost when a chunk boundary cuts a line.
 
+use gamelib_core::process::Pipe;
 use gamelib_legendary::parse::js;
 use gamelib_legendary::parse::progress::{Action, Pending, ProgressState};
 use gamelib_legendary::testing::{golden_cases, golden_dir, manifest_of};
@@ -130,6 +131,8 @@ struct StepTrace {
 /// One run of a case: its steps, as the parser answered them.
 struct RunTrace {
     steps: Vec<StepTrace>,
+    /// The updates the end of the run sent: a last line the pipe never ended, read as it is.
+    at_the_end: Vec<Value>,
 }
 
 impl RunTrace {
@@ -169,7 +172,12 @@ fn drive(case: &Value) -> Result<Vec<RunTrace>, String> {
             let text = step["text"]
                 .as_str()
                 .ok_or_else(|| format!("run {run_at} step {step_at}: no text"))?;
-            let outcome = state.on_chunk(action, text, total);
+            let pipe = match step["pipe"].as_str() {
+                Some("stdout") => Pipe::Stdout,
+                Some("stderr") => Pipe::Stderr,
+                other => return Err(format!("run {run_at} step {step_at}: pipe {other:?}")),
+            };
+            let outcome = state.on_pipe_chunk(action, pipe, text, total);
             steps.push(StepTrace {
                 payload: outcome.payload(app),
                 log: outcome.log_line(TITLE),
@@ -177,7 +185,12 @@ fn drive(case: &Value) -> Result<Vec<RunTrace>, String> {
                 pending: state.pending().clone(),
             });
         }
-        runs.push(RunTrace { steps });
+        let at_the_end = state
+            .finish_run(action, total)
+            .iter()
+            .filter_map(|outcome| outcome.payload(app))
+            .collect();
+        runs.push(RunTrace { steps, at_the_end });
     }
     Ok(runs)
 }
@@ -193,6 +206,12 @@ fn compare(case: &Value, trace: &[RunTrace]) -> Result<usize, String> {
         .zip(trace)
         .enumerate()
     {
+        check(traced.at_the_end.is_empty(), || {
+            format!(
+                "run {run_at}: the end of the run sent {:?}",
+                traced.at_the_end
+            )
+        })?;
         let mut emitted = 0;
         for (step_at, (step, got)) in run["steps"]
             .as_array()
@@ -308,6 +327,10 @@ const DELTAS: &[Delta] = &[
         expect: expect_negative_percent,
     },
     Delta {
+        key: "legendary-progress-whole-lines",
+        expect: expect_whole_lines,
+    },
+    Delta {
         key: "legendary-progress-no-total-is-indeterminate",
         expect: expect_no_percent,
     },
@@ -365,6 +388,34 @@ fn percents_are_exact(case: &Value, trace: &[RunTrace]) -> Result<(), String> {
 
 fn expect_exact_percent(_name: &str, case: &Value, trace: &[RunTrace]) -> Result<(), String> {
     percents_are_exact(case, trace)
+}
+
+/// Output cut in the middle of a line reads as the same output cut at line ends: the updates of a `split-mid-line` case
+/// are the updates its `line` sibling (one line per chunk) sends, in the Rust replay, and there are some (the TS sent
+/// none for the real transcripts).
+fn expect_whole_lines(name: &str, _case: &Value, trace: &[RunTrace]) -> Result<(), String> {
+    let sibling_name = name.replace("--split-mid-line", "--line");
+    check(sibling_name != name, || {
+        format!("{name} is not a split-mid-line case")
+    })?;
+    let cases = golden_cases("progress");
+    let (_, sibling) = cases
+        .iter()
+        .find(|(n, _)| *n == sibling_name)
+        .ok_or_else(|| format!("no sibling {sibling_name}"))?;
+    let sibling = drive(sibling)?;
+    let have = trace[0].payloads();
+    let want = sibling[0].payloads();
+    check(have == want, || {
+        format!(
+            "{} updates, the line-by-line run sends {}",
+            have.len(),
+            want.len()
+        )
+    })?;
+    check(trace[0].at_the_end.is_empty(), || {
+        "the end of the run sent an update".to_string()
+    })
 }
 
 /// A zero or unknown total has no percent to give: the update goes out without the key, with the figures legendary
@@ -454,6 +505,8 @@ fn expect_last_match_wins(_name: &str, case: &Value, trace: &[RunTrace]) -> Resu
         .enumerate()
     {
         let (mut eta, mut bytes) = (String::new(), String::new());
+        // The parser reads whole lines: what a pipe has not ended with a newline waits for the next piece.
+        let mut tails = [String::new(), String::new()];
         for (at, (step, got)) in run["steps"]
             .as_array()
             .ok_or("no steps")?
@@ -462,8 +515,14 @@ fn expect_last_match_wins(_name: &str, case: &Value, trace: &[RunTrace]) -> Resu
             .enumerate()
         {
             let text = step["text"].as_str().ok_or("no text")?;
-            eta = last_eta(text).unwrap_or(eta);
-            bytes = last_downloaded(text).unwrap_or(bytes);
+            let tail = &mut tails[usize::from(step["pipe"] == "stderr")];
+            tail.push_str(text);
+            if let Some(end) = tail.rfind('\n') {
+                let whole = tail[..=end].to_string();
+                tail.drain(..=end);
+                eta = last_eta(&whole).unwrap_or(eta);
+                bytes = last_downloaded(&whole).unwrap_or(bytes);
+            }
             let (held_eta, held_bytes) = match &got.payload {
                 Some(payload) => (
                     payload["progress"]["eta"]

@@ -51,6 +51,13 @@ pub fn names(key: &str, case: &str) -> bool {
         "legendary-progress-negative-percent-does-not-wedge" => {
             case == "progress--boundary--negative-percent"
         }
+        "legendary-progress-whole-lines" => [
+            "progress--install-aborted--split-mid-line",
+            "progress--install-capture-title--split-mid-line",
+            "progress--install-memory-error--split-mid-line",
+            "progress--update-progress-synthetic--split-mid-line",
+        ]
+        .contains(&case),
         "legendary-progress-no-total-is-indeterminate" => [
             "progress--boundary--zero-total",
             "progress--boundary--undefined-total",
@@ -67,6 +74,7 @@ const KEYS: &[&str] = &[
     "legendary-progress-last-match-wins",
     "legendary-progress-percent-is-exact-and-clamped",
     "legendary-progress-negative-percent-does-not-wedge",
+    "legendary-progress-whole-lines",
     "legendary-progress-no-total-is-indeterminate",
 ];
 

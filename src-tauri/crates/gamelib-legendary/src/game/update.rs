@@ -52,12 +52,13 @@ pub async fn update(
         command = command.flag("--no-https");
     }
 
-    let sink: Arc<dyn OutputSink> = Arc::new(ProgressSink::new(
+    let progress = Arc::new(ProgressSink::new(
         ctx,
         app_name,
         Action::Updating,
         manifest_download_size(&info),
     ));
+    let sink: Arc<dyn OutputSink> = progress.clone();
     let res = run_legendary(
         ctx,
         &command,
@@ -72,8 +73,9 @@ pub async fn update(
         host,
         sink,
     )
-    .await
-    .map_err(|e| e.text().to_string())?;
+    .await;
+    progress.finish();
+    let res = res.map_err(|e| e.text().to_string())?;
 
     send_game_status(ctx, app_name, "done");
 

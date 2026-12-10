@@ -2175,6 +2175,7 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
     assert_eq!(
         keys,
         [
+            "flows-progress-percent-is-held-by-golden-progress",
             "import-post-steps-run-in-ts",
             "install-post-steps-run-in-ts",
             "legendary-bus-events-are-sidecar-frames",
