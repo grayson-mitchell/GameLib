@@ -2,10 +2,10 @@
 //! (`session::monitor`), held to the TypeScript goldens `steamBridgeSessionMonitor.oracle.test.ts` recorded from
 //! `bottleProcessMonitor.ts` (`kind: 'bridge'`).
 //!
-//! **What is replayed, and what is waiting.** The family holds 45 cases. This file replays the 24 that belong to the
+//! **What is replayed, and what is waiting.** The family holds 45 cases. This file replays the 31 that belong to the
 //! monitor: the 22 listing, launcher-exit, matching and stop-all cases, plus `raise-on-first-match-only` and
-//! `long-session-records-runs-for-me`. The other 21 are listed in [`PENDING`] with the plan that replays them: the
-//! server watch (96.2-04, 7), the launch deadline (96.2-05, 9) and Stop (96.2-06, 5). The replay fails when a recorded
+//! `long-session-records-runs-for-me` (96.2-03), and the 7 dead-wineserver watch cases (96.2-04). The other 14 are
+//! listed in [`PENDING`] with the plan that replays them: the launch deadline (96.2-05, 9) and Stop (96.2-06, 5). The replay fails when a recorded
 //! case is in neither [`REPLAYED`] nor [`PENDING`], when a listed case is not recorded, and when the family grew or
 //! shrank, so a case is never skipped silently.
 //!
@@ -19,6 +19,10 @@
 //! - the step's own `atMs`, the virtual time after the step;
 //! - the number of polls: the `ps` entries of `result.listing`, one per poll the monitor made, and no scripted listing
 //!   left unpolled, and none polled that the case did not script;
+//! - the server watch's two calls (`findServerPid`, `onServerGone`) are in the timeline like any callback. The rig's watch
+//!   is scripted from the recording itself: its answers are the recorded `findServerPid` details in order, and its gone
+//!   action throws when the recording logged "onServerGone callback threw". What the replay holds is when the monitor
+//!   asked, what it did with each answer, and when it ran the gone action;
 //! - `rust`, `emits`, `bus`, `opens` and `spawns` empty, as recorded, and no app-runtime bus event sent.
 //!
 //! Logs (`result.logs`) are not compared: every TypeScript line carries a TypeScript function name and the paths of the
@@ -69,7 +73,7 @@ const SESSION_MONITOR_FLOOR: usize = 45;
 // STAGE CONSTANTS BEGIN: the only block that differs between the three tasks' commits (96.2-03 grew the replayed set
 // task by task); the end state is what stands.
 
-/// The cases this file replays: 25.
+/// The cases this file replays: 31.
 const REPLAYED: &[&str] = &[
     "all-exit-stops-once",
     "bridge-start-match-exit",
@@ -88,7 +92,13 @@ const REPLAYED: &[&str] = &[
     "ps-falls-back-to-pgrep",
     "ps-unavailable-after-20-failures",
     "raise-on-first-match-only",
+    "server-blip-under-4-ticks-ignored",
+    "server-gone-callback-throws-and-the-loop-runs-on",
     "server-gone-confirmed-after-4-ticks",
+    "server-lookup-gives-up-after-12-answers",
+    "server-lookup-rejects-is-warned-and-retried",
+    "server-lookup-retried-every-three-ticks",
+    "server-pid-learned-once",
     "sibling-bottle-process-never-matches",
     "steam-client-binary-never-matches",
     "stop-all-silent",
@@ -98,7 +108,7 @@ const REPLAYED: &[&str] = &[
     "windows-path-form-matches-case-insensitively",
 ];
 
-/// The cases of the family that wait on a later plan, with the plan that replays each: 20.
+/// The cases of the family that wait on a later plan, with the plan that replays each: 14.
 const PENDING: &[(&str, &str)] = &[
     ("deadline-cancelled-by-first-match", "96.2-05"),
     ("deadline-cancelled-launch-error", "96.2-05"),
@@ -112,15 +122,6 @@ const PENDING: &[(&str, &str)] = &[
     ("deadline-kill-fails-effects-go-on", "96.2-05"),
     ("deadline-monitor-unavailable-stands-down", "96.2-05"),
     ("deadline-superseded-by-a-new-arm", "96.2-05"),
-    ("server-blip-under-4-ticks-ignored", "96.2-04"),
-    (
-        "server-gone-callback-throws-and-the-loop-runs-on",
-        "96.2-04",
-    ),
-    ("server-lookup-gives-up-after-12-answers", "96.2-04"),
-    ("server-lookup-rejects-is-warned-and-retried", "96.2-04"),
-    ("server-lookup-retried-every-three-ticks", "96.2-04"),
-    ("server-pid-learned-once", "96.2-04"),
     (
         "stop-bottle-stop-fails-still-stops-helper-and-monitor",
         "96.2-06",
@@ -131,13 +132,13 @@ const PENDING: &[(&str, &str)] = &[
     ("stop-with-nothing-running-answers-false", "96.2-06"),
 ];
 
-/// How many pending cases each plan takes: the server watch (96.2-04), the launch deadline (96.2-05) and Stop (96.2-06).
-const PENDING_BY_PLAN: [(&str, usize); 3] = [("96.2-04", 6), ("96.2-05", 9), ("96.2-06", 5)];
+/// How many pending cases each plan takes: the launch deadline (96.2-05) and Stop (96.2-06).
+const PENDING_BY_PLAN: [(&str, usize); 2] = [("96.2-05", 9), ("96.2-06", 5)];
 
 /// Every op the replayed cases record, with the number of steps recorded for it.
 const OPS: [(&str, usize); 6] = [
-    ("start", 27),
-    ("tick", 62),
+    ("start", 33),
+    ("tick", 80),
     ("launcherExited", 4),
     ("phase", 13),
     ("stop", 2),
@@ -145,7 +146,7 @@ const OPS: [(&str, usize); 6] = [
 ];
 
 /// The steps replayed: all of the replayed cases' steps.
-const STEPS_REPLAYED: usize = 109;
+const STEPS_REPLAYED: usize = 133;
 
 // STAGE CONSTANTS END
 
