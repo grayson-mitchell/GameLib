@@ -531,24 +531,16 @@ describe('LegendaryRouterLibrary members', () => {
 
 // ---- the member-surface guard --------------------------------------------------------------------------------------------
 
-/** The old TS island: it calls its own library manager's members (`runRunnerCommand` and the rest) and goes with 91.2-14. */
-const ISLAND = [
-  /^src\/backend\/storeManagers\/legendary\/(games|library|user|setup|thirdParty|launchFailure|stores|constants)\.ts$/,
-  /^src\/backend\/storeManagers\/legendary\/(eos_overlay|commands)\//,
-  /^src\/backend\/testUtils\/legendaryOracle\//
-]
-
 const MEMBER_CALL =
   /(?:\blibrary|\blibraryManagers|\bmanagers\.library)(?:\.legendary|\[\s*['"]legendary['"]\s*\])\s*\??\.\s*([A-Za-z_$][\w$]*)/g
 
-/** `file#member` for every member of the Epic library manager a non-island file calls that the router class lacks. */
+/** `file#member` for every member of the Epic library manager any file under `src/backend` calls that the router class lacks (the old island, and the exclusion list that skipped it, are gone, 91.2-14). */
 function missingMembers(files: readonly StrippedFile[]): string[] {
   const served = new Set(
     Object.getOwnPropertyNames(LegendaryRouterLibrary.prototype)
   )
   const missing = new Set<string>()
   for (const f of files) {
-    if (ISLAND.some((re) => re.test(f.path))) continue
     for (const m of f.code.matchAll(MEMBER_CALL)) {
       const member = m[1] ?? ''
       if (!served.has(member)) missing.add(`${f.path}#${member}`)
@@ -569,7 +561,7 @@ describe('member-surface guard (T-91.2-24)', () => {
     )
   })
 
-  test('every member a non-island file calls on the Epic library manager is a router member', () => {
+  test('every member any `src/backend` file calls on the Epic library manager is a router member', () => {
     expect(missingMembers(backendWalk.files)).toEqual([])
   })
 
@@ -590,6 +582,7 @@ describe('member-surface guard (T-91.2-24)', () => {
       'src/backend/planted.ts#commandToArgsArray',
       'src/backend/planted.ts#runRunnerCommand'
     ])
+    // No path is exempt any more: a call from where the old island lived is reported like any other.
     expect(
       missingMembers([
         plant(
@@ -597,7 +590,7 @@ describe('member-surface guard (T-91.2-24)', () => {
           'this.deps.libraryManagers.legendary.runRunnerCommand({})'
         )
       ])
-    ).toEqual([])
+    ).toEqual(['src/backend/storeManagers/legendary/games.ts#runRunnerCommand'])
   })
 })
 

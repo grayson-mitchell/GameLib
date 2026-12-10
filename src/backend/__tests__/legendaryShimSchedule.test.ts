@@ -122,8 +122,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_LEGENDARY_INSTALL',
     wiring: [`${PROGRESS_FILE}#registerLegendaryProgressListener`],
-    // 91.2-11: the router beside games.ts, which leaves the list in 91.2-14.
-    callers: ['src/backend/storeManagers/legendary/games.ts', ROUTER_GAME_FILE],
+    // 91.2-11: the router; 91.2-14 deleted the games.ts that was the other caller.
+    callers: [ROUTER_GAME_FILE],
     deletedBy: 93
   },
   // 91-20, D-12: `LegendaryGame.update`'s one call.
@@ -132,7 +132,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     file: FLOWS_FILE,
     shape: 'shim',
     channel: 'RUST_LEGENDARY_UPDATE',
-    callers: ['src/backend/storeManagers/legendary/games.ts', ROUTER_GAME_FILE],
+    callers: [ROUTER_GAME_FILE],
     deletedBy: 93
   },
   // 91.1-12, D-10, D-25: the `logoutLegendary` handler's one call (the Rust `auth::logout`); the handler notes the sign-out.
@@ -254,7 +254,11 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     name: 'LegendaryRouterLibrary',
     file: ROUTER_LIBRARY_FILE,
     shape: 'relocated',
-    callers: ['src/backend/storeManagers/index.ts'],
+    // 91.2-14: `library.legendary` is typed `LegendaryRouterLibrary` in the service types.
+    callers: [
+      'src/backend/services/types.ts',
+      'src/backend/storeManagers/index.ts'
+    ],
     deletedBy: 98
   }
 ]
