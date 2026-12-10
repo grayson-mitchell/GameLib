@@ -3,7 +3,8 @@
 //!
 //! The unit is the recorded STEP, not the case, and every step has exactly one treatment, counted so the total
 //! always balances and a step the TypeScript recorded is never skipped silently:
-//! - REPLAYED: the step's op is ported and the replay holds the Rust to the recording (the stop half, 96.1-03);
+//! - REPLAYED: the step's op is ported and the replay holds the Rust to the recording (the stop half, 96.1-03:
+//!   `stop`, `killWineServer`, `endSession`, `endSessionWith`);
 //! - PENDING against the plan that ports its op: `provision` and `discard` to 96.1-04; `reap`, `settleSchedule`,
 //!   `settleCancel`, `advance` and `redist` to 96.1-05. The counts are asserted, so a step that moves between
 //!   treatments fails the replay until the constants are changed on purpose.
@@ -28,9 +29,12 @@
 //!   timeoutMs }`. `common::Scripted` holds that call to the spawn (binary, `-k`, bound).
 //! - A recorded `<HOME>` is the fake profile's own path.
 //!
-//! The one delta (`bottle_lifecycle/deltas.json`, [`DELTAS`]): the TypeScript Stop spawned `wineserver -k` with no
-//! bound at all (a recorded `timeoutMs: null`). The Rust Stop leaves the bound out and the engine caps an unbounded
-//! `-k` at 15 s (T-96.1-07), so the replay holds an omitted bound to the recorded `null` for exactly those steps.
+//! The deltas (`bottle_lifecycle/deltas.json`, [`DELTAS`]), each a TypeScript quirk fixed rather than copied:
+//! - the TypeScript Stop spawned `wineserver -k` with no bound at all (a recorded `timeoutMs: null`). The Rust Stop
+//!   leaves the bound out and the engine caps an unbounded `-k` at 15 s (T-96.1-07), so the replay holds an omitted
+//!   bound to the recorded `null` for exactly those steps;
+//! - a rejected kill engine op threw out of the TypeScript before its reap. The Rust session end always reaps, so
+//!   the replay holds the step to the recording plus that one reap call (`with_reap_after_rejected_kill`).
 //!
 //! Unix only: a recorded path is `/`-separated.
 #![cfg(unix)]
@@ -57,9 +61,7 @@ const BOTTLE_LIFECYCLE_FLOOR: usize = 64;
 /// Every recorded step of the family: 88 at the time of writing (96.1-01).
 const STEPS_TOTAL: usize = 88;
 /// The steps replayed through `bottle::stop`: stop 9, killWineServer 7, endSession 5, endSessionWith 8.
-const STEPS_REPLAYED: usize = 9;
-/// The steps held back for 96.1-03's second task (removed when it lands).
-const STEPS_PENDING_96_1_03: usize = 20;
+const STEPS_REPLAYED: usize = 29;
 /// The steps `bottle::provision` and `bottle::discard` will replay: provision 14, discard 3.
 const STEPS_PENDING_96_1_04: usize = 17;
 /// The steps the reap, the settle schedule and cancel, advance and the redist adapter will replay:
@@ -67,7 +69,8 @@ const STEPS_PENDING_96_1_04: usize = 17;
 const STEPS_PENDING_96_1_05: usize = 42;
 
 /// The cases replayed as a documented delta from the recording (`bottle_lifecycle/deltas.json`).
-const DELTAS: [&str; 3] = [
+const DELTAS: [&str; 4] = [
+    "bottle_lifecycle--end-session-kill-rejects-answers-false",
     "bottle_lifecycle--stop-own-bottle-stopped",
     "bottle_lifecycle--stop-prefix-sharing-ids",
     "bottle_lifecycle--stop-wineserver-kill-fails",
@@ -83,9 +86,9 @@ enum Treatment {
 /// The treatment of every op the family records, with the number of steps recorded for it.
 const OPS: [(&str, Treatment, usize); 11] = [
     ("stop", Treatment::Replayed, 9),
-    ("killWineServer", Treatment::Pending("96.1-03"), 7),
-    ("endSession", Treatment::Pending("96.1-03"), 5),
-    ("endSessionWith", Treatment::Pending("96.1-03"), 8),
+    ("killWineServer", Treatment::Replayed, 7),
+    ("endSession", Treatment::Replayed, 5),
+    ("endSessionWith", Treatment::Replayed, 8),
     ("provision", Treatment::Pending("96.1-04"), 14),
     ("discard", Treatment::Pending("96.1-04"), 3),
     ("reap", Treatment::Pending("96.1-05"), 6),
@@ -222,8 +225,27 @@ fn call(ctx: &BottleCtx, home: &FakeHome, step: &Step) -> Value {
     let input = step.input();
     let app_id = input["appId"].as_str().unwrap_or_default();
     let facts = facts_of(home, step);
+    let timeout_ms = input["timeoutMs"].as_u64().unwrap_or(0);
+    let bottle_name = input["bottleName"].as_str();
     match step.op() {
         "stop" => stop::stop(ctx, app_id, &facts).to_json(),
+        "killWineServer" => json!(stop::kill(ctx, app_id, &facts, timeout_ms)),
+        "endSession" => json!(stop::end_session(
+            ctx,
+            app_id,
+            bottle_name,
+            &facts,
+            timeout_ms,
+            input["engineHint"]["wineserverBin"].as_str(),
+        )),
+        "endSessionWith" => json!(stop::end_session_with(
+            ctx,
+            app_id,
+            bottle_name,
+            &facts,
+            input["runnerBinDir"].as_str(),
+            timeout_ms,
+        )),
         other => unreachable!("{other} is pending, never replayed"),
     }
 }
@@ -234,6 +256,32 @@ fn is_unbounded_kill_step(step: &Step) -> bool {
         s["timeoutMs"].is_null()
             && s["argv"].as_array().and_then(|a| a.last()) == Some(&json!("-k"))
     })
+}
+
+/// The recording a step is held to when its `engine_bottle_kill_wineserver` was rejected and the recording holds
+/// no reap after it: the TypeScript's `killWith` threw out of the kill and never reached its reap, so a bottle
+/// the failed `-k` left running was not ended. The Rust session end reaps whatever the kill answered (a quirk is
+/// fixed, never copied), so the expectation is the recording plus one `engine_bottle_reap_survivors` call for the
+/// kill's own bottle, scope `all`. `None` for a step the recording already matches.
+fn with_reap_after_rejected_kill(step: &Step) -> Option<Step> {
+    let rust = step.rust();
+    let rejected = rust.iter().rposition(|e| {
+        e["channel"] == json!("engine_bottle_kill_wineserver") && e.get("reject").is_some()
+    })?;
+    if rust[rejected + 1..]
+        .iter()
+        .any(|e| e["channel"] == json!("engine_bottle_reap_survivors"))
+    {
+        return None;
+    }
+    let bottle = rust[rejected]["args"][0]["bottleName"].clone();
+    let mut derived = step.clone();
+    derived.value["rust"].as_array_mut()?.push(json!({
+        "channel": "engine_bottle_reap_survivors",
+        "args": [{ "bottleName": bottle, "scope": "all" }],
+        "reply": { "found": [], "terminated": 0, "killed": 0, "kept": [] }
+    }));
+    Some(derived)
 }
 
 /// Replays one step against the recording. `Err` holds every difference, each naming the case and the step.
@@ -253,10 +301,15 @@ fn replay_step(
             .map(&at),
     );
 
-    let delta = is_unbounded_kill_step(step);
-    scripted.omitted_kill_bound_is_null(delta);
+    // A step the recording and the Rust differ on by a named delta is held to the recording plus that delta,
+    // derived from it (never typed by hand).
+    let reap_fix = with_reap_after_rejected_kill(step);
+    let expected = reap_fix.as_ref().unwrap_or(step);
+    let unbounded = is_unbounded_kill_step(step);
+    let delta = unbounded || reap_fix.is_some();
+    scripted.omitted_kill_bound_is_null(unbounded);
     scripted.take_engine_calls();
-    scripted.begin(step);
+    scripted.begin(expected);
     let answer = call(ctx, home, step);
     if let Err(found) = scripted.finish() {
         problems.extend(found.into_iter().map(&at));
@@ -273,7 +326,7 @@ fn replay_step(
         .into_keys()
         .collect();
     problems.extend(
-        check_calls(step, &scripted.take_engine_calls(), &siblings)
+        check_calls(expected, &scripted.take_engine_calls(), &siblings)
             .into_iter()
             .map(&at),
     );
@@ -363,8 +416,9 @@ fn the_bottle_lifecycle_goldens_replay_through_the_rust_stop() {
     }
     assert_eq!(replayed, STEPS_REPLAYED, "replayed steps");
     assert_eq!(
-        pending.get("96.1-03").copied().unwrap_or(0),
-        STEPS_PENDING_96_1_03
+        pending.get("96.1-03"),
+        None,
+        "96.1-03 ports every stop-family op"
     );
     assert_eq!(
         pending.get("96.1-04").copied().unwrap_or(0),
@@ -383,7 +437,7 @@ fn the_bottle_lifecycle_goldens_replay_through_the_rust_stop() {
     assert_eq!(deltas, DELTAS, "the delta is exactly the documented cases");
     report(FAMILY, replayed, STEPS_REPLAYED);
     common::print_line(&format!(
-        "golden {FAMILY}: pending 96.1-03 {STEPS_PENDING_96_1_03}, 96.1-04 {STEPS_PENDING_96_1_04}, 96.1-05 {STEPS_PENDING_96_1_05} of {total}"
+        "golden {FAMILY}: pending 96.1-04 {STEPS_PENDING_96_1_04}, 96.1-05 {STEPS_PENDING_96_1_05} of {total}"
     ));
 }
 
@@ -405,7 +459,12 @@ fn the_documented_bottle_lifecycle_deltas_are_exactly_those_this_replay_treats_d
     for (case, reason) in deltas {
         let reason = reason.as_str().unwrap_or_default();
         assert!(reason.len() > 80, "{case}: a delta carries its reason");
-        for needle in ["96.1-03", "T-96.1-07", "15 s"] {
+        let needles: &[&str] = if case.contains("kill-rejects") {
+            &["96.1-03", "reap", "standing rule"]
+        } else {
+            &["96.1-03", "T-96.1-07", "15 s"]
+        };
+        for needle in needles {
             assert!(reason.contains(needle), "{case}: the reason names {needle}");
         }
     }
@@ -526,6 +585,38 @@ fn a_bottle_whose_name_starts_with_a_siblings_is_not_named_the_sibling() {
             .any(|m| m.contains("carries the sibling's name")),
         "{found:?}"
     );
+}
+
+#[test]
+fn the_reap_after_a_rejected_kill_is_derived_from_the_recording_and_only_where_it_is_missing() {
+    let kill = |extra: Value| {
+        let mut entry = json!({ "channel": "engine_bottle_kill_wineserver",
+            "args": [{ "bottleName": "GameLibSteamBridge-1" }] });
+        entry
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        entry
+    };
+    let reap = json!({ "channel": "engine_bottle_reap_survivors", "args": [{}], "reply": null });
+    let step = |rust: Vec<Value>| Step {
+        value: json!({ "rust": rust }),
+    };
+
+    let derived = with_reap_after_rejected_kill(&step(vec![kill(json!({ "reject": "boom" }))]))
+        .expect("a rejected kill with no reap gets one");
+    let rust = derived.rust();
+    assert_eq!(rust.len(), 2);
+    assert_eq!(
+        rust[1]["args"],
+        json!([{ "bottleName": "GameLibSteamBridge-1", "scope": "all" }])
+    );
+    assert!(
+        with_reap_after_rejected_kill(&step(vec![kill(json!({ "reject": "boom" })), reap]))
+            .is_none()
+    );
+    assert!(with_reap_after_rejected_kill(&step(vec![kill(json!({ "reply": true }))])).is_none());
+    assert!(with_reap_after_rejected_kill(&step(vec![])).is_none());
 }
 
 #[test]
