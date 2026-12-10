@@ -104,3 +104,35 @@ created: "2026-11-28"
 | Gaps found | 0 |
 | Resolved | 0 |
 | Escalated | 0 |
+
+
+## Signed builds (91.2)
+
+Release branch: release/v0.15.4
+
+- Head: 9860aa25c062e6e5c5b9765f97000f8226178739 (`1a9c98e22e`, the head the 91.2 end CI proof in 91.2-VALIDATION.md "## CI proof (91.2 end)" covers, plus the one bump commit `9860aa25c0` over package.json, public/changelog.json (tag_name, name, html_url, body heading), src-tauri/Cargo.toml, src-tauri/Cargo.lock and src-tauri/tauri.conf.json). The branch was cut from `1a9c98e22e`, not from the local tip of main, which by then carried another session's unpushed commits that no CI had read. main stays at 0.11.0. The changelog version gate (`meta/__tests__/changelogVersionGate.test.ts`, 7 of 7) and `npx prettier --check package.json public/changelog.json src-tauri/tauri.conf.json` passed on the bump before the push.
+- Approval: the operator's advance OK of 2026-12-09 (relayed in the 91.2 plan revision), which covers one dispatch for this build and one for a D-39 gap-closure rebuild; the plan's Task 2 checkpoint carries `auto_select="dispatch"` and the unattended run resolved it as "dispatch" (the version, head and the five bump files were logged first). No live OK was given for this run. This is the first of the two pre-approved dispatches; nothing was published or tagged.
+- Dispatch: `gh workflow run release-tauri.yml --ref release/v0.15.4 -f dry_run=false`, once: run https://github.com/grayson-mitchell/GameLib/actions/runs/48619101560, success on all three legs (ubuntu-22.04 x86_64-unknown-linux-gnu, windows-latest x86_64-pc-windows-msvc, macos-latest aarch64-apple-darwin). Runs dispatched: 1; `gh run list --workflow release-tauri.yml --branch release/v0.15.4 --json databaseId -q length` = 1.
+- Draft: `v0.15.4` "GameLib v0.15.4" (draft, prerelease flag set as on the earlier drafts), target 9860aa25c062e6e5c5b9765f97000f8226178739, https://github.com/grayson-mitchell/GameLib/releases/tag/untagged-09a6735eb92f80d36357. Not published, no tag.
+- Assets: `GameLib_0.15.4_aarch64.app.tar.gz` (+ `.sig`), `GameLib_0.15.4_aarch64.dmg`, `GameLib_0.15.4_amd64.AppImage` (+ `.sig`), `GameLib_0.15.4_x64-setup.exe` (+ `.sig`), `latest.json`
+- `gh release list` before (18 lines) and after (19 lines) differs by exactly one line, the new `GameLib v0.15.4 Draft v0.15.4`. No existing draft was touched.
+
+Identity of the extracted `GameLib.app` from the aarch64 app tar (downloaded into its own new empty scratchpad directory and extracted there; nothing installed, opened or launched; the check script lives outside it), compared with the installed v0.15.3 at /Applications/GameLib.app:
+
+| Check | v0.15.4 (draft) | v0.15.3 (installed base) |
+|-------|-----------------|--------------------------|
+| CFBundleShortVersionString | 0.15.4 | 0.15.3 |
+| Identifier | com.gamelib.shell | com.gamelib.shell |
+| Authority | Developer ID Application: grayson mitchell (S7U223QWXJ), Developer ID Certification Authority, Apple Root CA | same |
+| TeamIdentifier | S7U223QWXJ | S7U223QWXJ |
+| CDHash | 9c39550ee6ca814b239f5777c4c98bff75afec3d | c23abdf2ef471da4e497df899db8e77ed49498fe |
+| Hardened runtime | flags=0x10000(runtime) | flags=0x10000(runtime) |
+| `codesign --verify --deep --strict` | exit 0 | exit 0 |
+| `designated =>` line sha256 (`codesign -d -r- \| grep '^designated' \| shasum -a 256`) | 68d712d0b6d7e715a10a8e79e81b6a50faf2098af411591169238f56d7888b91 | 68d712d0b6d7e715a10a8e79e81b6a50faf2098af411591169238f56d7888b91 |
+| `spctl -a -vv` | accepted, source=Notarized Developer ID | accepted, source=Notarized Developer ID |
+| `xcrun stapler validate` (app) | The validate action worked | The validate action worked |
+| `steamlaunch_play` in `Contents/MacOS/gamelib-shell` | present (2) | present (2) |
+
+Every row that must match does (Identifier, Authority chain, TeamIdentifier, designated requirement); the CDHash and version differ, as they must for a different build.
+
+The `.dmg` itself carries no stapled ticket (`stapler validate` exit 65, `spctl -t open` "Unnotarized Developer ID"), measured on `GameLib_0.15.4_aarch64.dmg` the same way as for v0.15.0 in 90.2. That is how the pipeline has always shipped the dmg, not a regression; the app inside is notarized and stapled.
