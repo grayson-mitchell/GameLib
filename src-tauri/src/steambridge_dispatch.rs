@@ -27,11 +27,16 @@ use gamelib_steambridge::install::InstallCtx;
 use gamelib_steambridge::maintenance::MaintenanceCtx;
 use gamelib_steambridge::ports::{BridgeCtx, BridgeEngine, BridgePaths};
 use gamelib_steambridge::prod::{
-    CatalogCopies, InProcessRedistDownload, InProcessScans, InProcessSteps, KnownFixRedistOptIn,
-    OwnerBridgeStore, OwnerInstallLibrary, OwnerMaintenanceLibrary, ProcHelperSpawner,
-    ProcWineRunner, SteaminstallDepot, SteaminstallMaintenance, SystemHelperClock,
+    BoundedWineLog, CatalogCopies, InProcessRedistDownload, InProcessScans, InProcessSteps,
+    KnownFixRedistOptIn, OwnerBridgeStore, OwnerInstallLibrary, OwnerMaintenanceLibrary,
+    ProcHelperSpawner, ProcWineRunner, ShimLineForwarder, SteaminstallDepot,
+    SteaminstallMaintenance, SystemHelperClock,
 };
 use gamelib_steambridge::redist::RedistCtx;
+use gamelib_steambridge::session::ports::{
+    SidecarFrames, WineChild, WineExit, WineLaunch, WineLaunchSpec,
+};
+use gamelib_steambridge::session::SessionCtx;
 use gamelib_steaminstall::ports::{Frontend, HelperRun, Opener};
 use gamelib_steaminstall::prod::ServicesInstallCm;
 use gamelib_steamlib::owner::{KnownFixOp, KnownFixReport};
@@ -716,6 +721,183 @@ fn helper_ctx(app: &AppHandle, user_data: &Path, home: &Path) -> HelperCtx {
     )
 }
 
+/// What a spawn answers when the launch context is not installed yet (a launch before the boot).
+const WINE_LAUNCH_NOT_READY: &str = "steambridge:wine-not-ready";
+
+/// What the wine launcher's exit answers when the wine command was refused (an invalid wine) and so ran nothing.
+const WINE_NOT_RUN: &str = "wine-not-run";
+
+/// What the wine launcher's exit answers when its task ended without an answer (a panic, a runtime that went away).
+const WINE_TASK_ENDED: &str = "wine-task-ended";
+
+/// Where [`ShellWineLaunch`] finds the launch context at every spawn.
+type LaunchLookup = Box<dyn Fn() -> Option<Arc<gamelib_launch::ctx::LaunchCtx>> + Send + Sync>;
+
+/// The wine host facts of one spawn: the process environment and the Darwin release.
+type WineHostFacts = Box<dyn Fn() -> gamelib_wine::wine_cmd::WineHost + Send + Sync>;
+
+/// The wine launcher's output as the bridge handles it (96.2-10, T-96.2-23): the whole of it goes to the bounded
+/// per-launch wine log when the launch named one, and, when the launch is an overlay one, the shim's own trace lines go
+/// to the shell log by the TypeScript rule ([`ShimLineForwarder`]: at most 50 lines of at most 512 characters, control
+/// characters stripped). Nothing else is logged: the game's output is not the log's to keep.
+struct WineOutput {
+    log: Mutex<Option<BoundedWineLog>>,
+    shim: Option<Mutex<ShimLineForwarder>>,
+    launch: Arc<gamelib_launch::ctx::LaunchCtx>,
+    app_id: String,
+}
+
+impl gamelib_launch::runner::stream::OutputSink for WineOutput {
+    fn chunk(&self, _pipe: gamelib_core::process::Pipe, text: &str) {
+        if let Some(log) = self.log.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            log.append(text);
+        }
+        if let Some(shim) = &self.shim {
+            shim.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push(text, |line| {
+                    self.launch.log_sink.general(
+                        gamelib_log::Prefix::Steam,
+                        gamelib_log::Level::Info,
+                        &format!("SteamGame: appId {} {line}", self.app_id),
+                    );
+                });
+        }
+    }
+}
+
+/// [`WineLaunch`] over `gamelib-launch`'s launch variant of the wine command (96.2-10, D-06, D-07): the bridged wine
+/// launcher is started from data as a `SpawnClass::Helper` child (its own process group, a `ChildSet` entry and a reaper,
+/// so it stops with GameLib; never the `Game` class, which would outlive it), on the session runtime, and never waited
+/// for by the launch: the future the spawn returns is the exit. The command is the input's parts exactly (T-96.2-16): no
+/// shell, no argv built from anything else. The prefix check is skipped (the bottle is the app's own) and the run does not
+/// wait for the wineserver (`wait` is false).
+///
+/// The launch context and the host facts are read at every spawn, so a launch before the boot answers
+/// [`WINE_LAUNCH_NOT_READY`] and a changed environment is seen. A refused wine command answers `error:
+/// "wine-not-run"`, so the session takes its rejected-launch arm instead of waiting out the 180 s deadline; a child a
+/// signal ended answers no code and no error. The helper path of the variant reports no pid, so none is recorded.
+struct ShellWineLaunch {
+    launch: LaunchLookup,
+    host: WineHostFacts,
+}
+
+impl ShellWineLaunch {
+    /// The production port: the shell's installed launch context and the process's wine host facts.
+    fn production() -> ShellWineLaunch {
+        ShellWineLaunch::over(
+            Box::new(|| launch_dispatch::launch_ctx().cloned()),
+            Box::new(|| serde_json::from_value(wine_dispatch::wine_run_host()).unwrap_or_default()),
+        )
+    }
+
+    fn over(launch: LaunchLookup, host: WineHostFacts) -> ShellWineLaunch {
+        ShellWineLaunch { launch, host }
+    }
+}
+
+impl WineLaunch for ShellWineLaunch {
+    fn spawn(&self, spec: WineLaunchSpec) -> Result<WineChild, String> {
+        use gamelib_launch::runner::call_runner::SpawnClassArg;
+        use gamelib_launch::runner::wine_command::{launch_wine_command, LaunchWineCommandArgs};
+        use gamelib_wine::wine_cmd::command::WineCommandOptions;
+
+        let launch = (self.launch)().ok_or_else(|| WINE_LAUNCH_NOT_READY.to_string())?;
+        let host = (self.host)();
+        let app_id = spec.app_id.clone();
+        let wine_log = spec.wine_log.clone();
+        let shim_lines = spec.overlay_shim_lines;
+        let args = LaunchWineCommandArgs {
+            stream_id: String::new(),
+            game_settings: Some(spec.settings),
+            command_parts: spec.command_parts,
+            wait: spec.wait,
+            proton_verb: Some(spec.proton_verb.to_string()),
+            install_folder_name: None,
+            game_install_path: None,
+            // A key of its own, so a tracked kill of this launch cannot name another game's run (the prefix, the
+            // default key, is empty for a CrossOver bottle).
+            options: Some(WineCommandOptions {
+                track_key: Some(format!("steambridge-{app_id}")),
+                ..WineCommandOptions::default()
+            }),
+            start_folder: Some(spec.start_folder),
+            skip_prefix_check: spec.skip_prefix_check,
+            ignore_logging: false,
+            resolve_on_exit: false,
+            log_targets: Vec::new(),
+            log_message_prefix: None,
+            observe: false,
+            spawn_class: SpawnClassArg::Helper,
+        };
+        let exit = gamelib_steambridge::session::runtime::spawn_joined(async move {
+            let sink = Arc::new(WineOutput {
+                log: Mutex::new(
+                    wine_log
+                        .as_deref()
+                        .and_then(|path| BoundedWineLog::open(Path::new(path))),
+                ),
+                shim: shim_lines.then(|| Mutex::new(ShimLineForwarder::new())),
+                launch: Arc::clone(&launch),
+                app_id,
+            });
+            let result = launch_wine_command(&launch, args, &host, sink).await;
+            if result.ran {
+                WineExit {
+                    code: result.code,
+                    error: None,
+                }
+            } else {
+                WineExit {
+                    code: None,
+                    error: Some(WINE_NOT_RUN.to_string()),
+                }
+            }
+        })?;
+        Ok(WineChild {
+            pid: None,
+            exit: Box::pin(async move {
+                exit.await.unwrap_or_else(|| WineExit {
+                    code: None,
+                    error: Some(WINE_TASK_ENDED.to_string()),
+                })
+            }),
+        })
+    }
+}
+
+/// [`SidecarFrames`] over the shell's sidecar frame writer (`engine_dispatch::send_frame_to_sidecar`, the one the
+/// engine's UI uses): one `send` frame, the payload as its one argument. Best effort: no sidecar, or a dead pipe, is the
+/// sidecar being gone, which its EOF handling owns.
+struct ShellSidecarFrames;
+
+impl SidecarFrames for ShellSidecarFrames {
+    fn send(&self, channel: &str, payload: Value) {
+        engine_dispatch::send_frame_to_sidecar(channel, vec![payload]);
+    }
+}
+
+/// The session context (96.2-10) over `frontend` and the user's `home`. Pure: every port is a handle that does nothing
+/// until a launch uses it, no file is read, no task starts, no runtime is built (the session runtime is built on the
+/// first session task, never at boot) and nothing is spawned. The contexts the ports need (launch, engine, helper,
+/// bottle, redist, steamlib owner) are looked up at the call, so the install order at boot does not matter.
+fn session_ctx_over(frontend: Arc<dyn Frontend>, home: &Path) -> SessionCtx {
+    SessionCtx::new(global().clone())
+        .with_frontend(frontend)
+        .with_user_home(home.to_path_buf())
+        .with_engine(Arc::new(ShellBridgeEngine))
+        .with_wine(Arc::new(ShellWineLaunch::production()))
+        .with_sidecar(Arc::new(ShellSidecarFrames))
+}
+
+/// The session context over the shell's production ports. Plain handles only; see [`session_ctx_over`].
+fn session_ctx(app: &AppHandle, home: &Path) -> SessionCtx {
+    session_ctx_over(
+        Arc::new(steaminstall_dispatch::ShellFrontend::new(app)),
+        home,
+    )
+}
+
 /// Boot (95-01): builds the one bridge context, and from 95.1-03 the one redist context, over the production
 /// ports and installs them. Bounded: no file is read or written, no process starts and nothing waits. Call
 /// once, beside `install_steamlaunch`. `false` when the bridge context could not be built (the channels then
@@ -764,6 +946,18 @@ pub(crate) fn install_steambridge(app: &AppHandle, user_data: &Path) -> bool {
     shell_eprintln!(
         "[shell] steambridge bottle: {}",
         if bottle {
+            "context installed"
+        } else {
+            "context was already installed"
+        }
+    );
+    // 96.2-10: the session context over the shell's production ports. Pure: no file is read, no task starts, no runtime is
+    // built (the session runtime is built on the first session task) and nothing is spawned.
+    let session =
+        gamelib_steambridge::session::install(Arc::new(session_ctx(app, Path::new(&home))));
+    shell_eprintln!(
+        "[shell] steambridge session: {}",
+        if session {
             "context installed"
         } else {
             "context was already installed"
@@ -3055,5 +3249,273 @@ mod tests {
             "a refused payload reaches no engine op"
         );
         gamelib_steambridge::bottle::reset_for_test();
+    }
+}
+
+/// The session context's production ports (96.2-10).
+#[cfg(test)]
+mod session_tests {
+    use super::*;
+    use gamelib_core::clock::SystemClock;
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
+    use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
+    use gamelib_info::http::ReqwestHttp;
+    use gamelib_knownfix::ctx::KnownFixCtx;
+    use gamelib_launch::ctx::LaunchCtx;
+    use gamelib_launch::runner::stream::LaunchLogSink;
+    use gamelib_log::{Level, Prefix, TargetBatch};
+    use gamelib_steambridge::bottle::BottleFacts;
+    use gamelib_steambridge::session::registry::Registry;
+    use gamelib_store::host::StoreHost;
+    use gamelib_testutil::FakeHome;
+    use gamelib_wine::ctx::WineCtx;
+    use gamelib_wine::wine_cmd::env::GameSettingsView;
+    use serde_json::json;
+    use std::time::{Duration, Instant};
+
+    struct Silent;
+
+    impl Frontend for Silent {
+        fn emit(&self, _: &str, _: Value) {}
+        fn bus(&self, _: &str, _: Value) {}
+    }
+
+    /// Keeps each general-log line it is given.
+    #[derive(Default)]
+    pub(super) struct Recorded(pub(super) Mutex<Vec<String>>);
+
+    impl LaunchLogSink for Recorded {
+        fn stamp(&self) -> (u64, i32) {
+            (0, 0)
+        }
+        fn submit(&self, _: Vec<TargetBatch>) {}
+        fn general(&self, _: Prefix, _: Level, msg: &str) {
+            self.0.lock().unwrap().push(msg.to_string());
+        }
+    }
+
+    /// A launch context over `root` on Linux, its log sink `log`.
+    pub(super) fn launch_over(root: &Path, log: Arc<Recorded>) -> Arc<LaunchCtx> {
+        let engine = Arc::new(EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            Platform::Linux,
+            EnginePaths {
+                app_folder: root.to_path_buf(),
+                user_data: root.to_path_buf(),
+                tools_path: root.join("tools"),
+                user_home: root.join("home"),
+                temp: root.join("temp"),
+            },
+            Shutdown::new(),
+        ));
+        let knownfix = Arc::new(KnownFixCtx::new(
+            engine.clone(),
+            None,
+            "https://relay.test",
+            "0.0.0",
+        ));
+        let wine = Arc::new(WineCtx::new(engine.clone(), root.join("runtimes")));
+        let info = Arc::new(InfoCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            InfoPlatform::Linux,
+            InfoPaths {
+                app_folder: root.to_path_buf(),
+                user_data: root.to_path_buf(),
+                temp: root.join("temp"),
+                public_dir: None,
+            },
+            "0.0.0".to_string(),
+            Shutdown::new(),
+            Arc::new(ReqwestHttp::new()),
+        ));
+        Arc::new(LaunchCtx::new(engine, knownfix, wine, info).with_log_sink(log))
+    }
+
+    #[cfg(unix)]
+    fn script(path: &Path, body: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::write(path, format!("#!/bin/sh\n{body}")).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    fn a_generation() -> gamelib_steambridge::session::registry::Generation {
+        Registry::new()
+            .begin(
+                &Shutdown::new(),
+                "206060",
+                "GameLibSteamBridge-206060",
+                BottleFacts::default(),
+            )
+            .generation
+    }
+
+    /// 96.2-10 (D-07, T-96.2-22, T-96.2-23): the boot builds the session context over a home that does not exist
+    /// with no file read, no task, no runtime and no child, and the production spawn runs a stand-in launcher as a
+    /// Helper child: its group is in the `ChildSet` while it runs, the exit answers code 0, the named wine log holds
+    /// the output and one `overlay_shim` line reaches the log.
+    #[test]
+    fn the_boot_builds_the_session_context_and_the_production_spawn_runs_a_helper_child() {
+        let ctx = session_ctx_over(
+            Arc::new(Silent),
+            Path::new("/gamelib-steambridge-test-no-such-home"),
+        );
+        assert_eq!(
+            ctx.user_home,
+            PathBuf::from("/gamelib-steambridge-test-no-such-home")
+        );
+        assert!(
+            !ctx.shutdown.token().is_cancelled(),
+            "building never begins a shutdown"
+        );
+        assert!(
+            ctx.registry.phase("206060").is_none(),
+            "no session exists after the boot"
+        );
+        assert!(ctx.task_handle.is_none(), "no runtime was handed over");
+        assert!(
+            !gamelib_proc::children::global()
+                .labels()
+                .contains(&"wine-command"),
+            "no child was spawned"
+        );
+
+        #[cfg(unix)]
+        {
+            let home = FakeHome::new("steambridge-wine-");
+            let root = home.root().to_path_buf();
+            std::fs::create_dir_all(&root).unwrap();
+            let wine = root.join("wine");
+            let wineserver = root.join("wineserver");
+            script(&wine, "echo 'overlay_shim: hello'\nsleep 0.2\n");
+            script(&wineserver, "exit 0\n");
+            let log = Arc::new(Recorded::default());
+            let launch = launch_over(&root, log.clone());
+            let port = ShellWineLaunch::over(
+                Box::new({
+                    let launch = launch.clone();
+                    move || Some(launch.clone())
+                }),
+                Box::new(|| {
+                    serde_json::from_value(json!({ "env": { "PATH": "/usr/bin:/bin" } })).unwrap()
+                }),
+            );
+            let settings: GameSettingsView = serde_json::from_value(json!({
+                "winePrefix": root.join("prefix"),
+                "wineVersion": { "bin": wine, "name": "stand-in", "type": "wine", "wineserver": wineserver }
+            }))
+            .unwrap();
+            let wine_log = root.join("206060-1.overlay.wine.log");
+            let child = port
+                .spawn(WineLaunchSpec {
+                    app_id: "206060".to_string(),
+                    generation: a_generation(),
+                    settings,
+                    command_parts: vec!["C:\\game\\game.exe".to_string()],
+                    start_folder: root.to_string_lossy().into_owned(),
+                    wait: false,
+                    proton_verb: "run",
+                    skip_prefix_check: true,
+                    wine_log: Some(wine_log.to_string_lossy().into_owned()),
+                    overlay_shim_lines: true,
+                })
+                .unwrap_or_else(|word| panic!("the spawn is refused: {word}"));
+
+            let until = Instant::now() + Duration::from_secs(5);
+            while !gamelib_proc::children::global()
+                .labels()
+                .contains(&"wine-command")
+            {
+                assert!(
+                    Instant::now() < until,
+                    "the child is never registered as a helper"
+                );
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let exit = gamelib_steambridge::session::runtime::runtime()
+                .expect("the session runtime builds")
+                .block_on(child.exit);
+            assert_eq!(
+                exit,
+                WineExit {
+                    code: Some(0),
+                    error: None
+                }
+            );
+            assert_eq!(
+                std::fs::read_to_string(&wine_log).unwrap().trim_end(),
+                "overlay_shim: hello"
+            );
+            let lines = log.0.lock().unwrap();
+            let shim: Vec<_> = lines
+                .iter()
+                .filter(|l| l.contains("overlay_shim"))
+                .collect();
+            assert_eq!(
+                shim,
+                ["SteamGame: appId 206060 overlay_shim: hello"],
+                "one shim line reaches the log, and nothing of the command's own output does"
+            );
+        }
+    }
+
+    /// 96.2-10: before the boot installed the launch context the spawn is refused by name, and a refused wine
+    /// command (no usable wine) answers an exit that carries an error word, so the session rejects the launch at once.
+    #[test]
+    fn the_production_spawn_is_refused_before_the_launch_context_and_a_refused_wine_exits_with_an_error(
+    ) {
+        let home = FakeHome::new("steambridge-wine-refused-");
+        let root = home.root().to_path_buf();
+        std::fs::create_dir_all(&root).unwrap();
+        let spec = || WineLaunchSpec {
+            app_id: "206060".to_string(),
+            generation: a_generation(),
+            settings: serde_json::from_value(json!({
+                "winePrefix": root.join("prefix"),
+                "wineVersion": { "bin": root.join("no-such-wine"), "name": "none", "type": "wine" }
+            }))
+            .unwrap(),
+            command_parts: vec!["C:\\game.exe".to_string()],
+            start_folder: root.to_string_lossy().into_owned(),
+            wait: false,
+            proton_verb: "run",
+            skip_prefix_check: true,
+            wine_log: None,
+            overlay_shim_lines: false,
+        };
+        let before = ShellWineLaunch::over(Box::new(|| None), Box::new(Default::default));
+        assert_eq!(
+            before.spawn(spec()).err(),
+            Some(WINE_LAUNCH_NOT_READY.to_string())
+        );
+
+        let launch = launch_over(&root, Arc::new(Recorded::default()));
+        let port = ShellWineLaunch::over(
+            Box::new(move || Some(launch.clone())),
+            Box::new(Default::default),
+        );
+        let child = port.spawn(spec()).expect("starts");
+        let exit = gamelib_steambridge::session::runtime::runtime()
+            .expect("the session runtime builds")
+            .block_on(child.exit);
+        assert_eq!(
+            exit,
+            WineExit {
+                code: None,
+                error: Some(WINE_NOT_RUN.to_string())
+            }
+        );
+    }
+
+    /// The boot installs the context once, beside the others, and a second install keeps the first.
+    #[test]
+    fn the_session_context_installs_once() {
+        gamelib_steambridge::session::reset_for_test();
+        let ctx = || Arc::new(session_ctx_over(Arc::new(Silent), Path::new("/h")));
+        assert!(gamelib_steambridge::session::install(ctx()));
+        assert!(!gamelib_steambridge::session::install(ctx()));
+        gamelib_steambridge::session::reset_for_test();
     }
 }

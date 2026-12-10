@@ -713,6 +713,163 @@ impl HelperClock for SystemHelperClock {
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// The bridged wine launcher's output (96.2-10)
+// ---------------------------------------------------------------------------------------------
+
+/// The most `overlay_shim` lines one launch forwards to the launch log (`createShimLineForwarder`'s `maxLines`), before
+/// the one "further lines suppressed" line.
+pub const SHIM_LINES_MAX: usize = 50;
+
+/// The longest forwarded line, in UTF-16 code units (`MAX_LINE`).
+pub const SHIM_LINE_MAX_UNITS: usize = 512;
+
+/// The longest unterminated tail kept between chunks, in UTF-16 code units (`MAX_PARTIAL`); a longer one is dropped.
+const SHIM_PARTIAL_MAX_UNITS: usize = 4096;
+
+/// The line the forwarder sends once, when the cap is reached.
+pub const SHIM_SUPPRESSED_LINE: &str = "overlay_shim: further lines suppressed";
+
+/// The shim's own trace lines out of the wine launcher's output, by the TypeScript rule (`createShimLineForwarder`,
+/// `overlayWineLog.ts`): each complete line has its control characters (U+0000 to U+001F and U+007F) removed and is
+/// trimmed; only a line that then starts with `overlay_shim` is kept; the first [`SHIM_LINES_MAX`] are handed on cut to
+/// [`SHIM_LINE_MAX_UNITS`] UTF-16 units, and the first one past the cap is replaced by one fixed line. An unterminated
+/// tail waits for the next chunk and is dropped when it passes [`SHIM_PARTIAL_MAX_UNITS`]. Nothing is read from or
+/// written to disk here; the lines are what the caller logs (T-96.2-23).
+#[derive(Debug, Default)]
+pub struct ShimLineForwarder {
+    partial: String,
+    forwarded: usize,
+    suppressed_sent: bool,
+}
+
+impl ShimLineForwarder {
+    /// A forwarder that has seen nothing.
+    pub fn new() -> ShimLineForwarder {
+        ShimLineForwarder::default()
+    }
+
+    /// Takes one chunk of output and calls `on_line` for each line to forward, in order.
+    pub fn push(&mut self, chunk: &str, mut on_line: impl FnMut(&str)) {
+        self.partial.push_str(chunk);
+        let mut parts: Vec<String> = self.partial.split('\n').map(str::to_string).collect();
+        self.partial = parts.pop().unwrap_or_default();
+        for raw in parts {
+            self.handle(&raw, &mut on_line);
+        }
+        if self.partial.encode_utf16().count() > SHIM_PARTIAL_MAX_UNITS {
+            self.partial.clear();
+        }
+    }
+
+    fn handle(&mut self, raw: &str, on_line: &mut impl FnMut(&str)) {
+        let cleaned: String = raw
+            .chars()
+            .filter(|c| !matches!(*c, '\u{0}'..='\u{1f}' | '\u{7f}'))
+            .collect();
+        let line = cleaned.trim();
+        if !line.starts_with("overlay_shim") {
+            return;
+        }
+        if self.forwarded >= SHIM_LINES_MAX {
+            if !self.suppressed_sent {
+                self.suppressed_sent = true;
+                on_line(SHIM_SUPPRESSED_LINE);
+            }
+            return;
+        }
+        self.forwarded += 1;
+        on_line(cut_utf16(line, SHIM_LINE_MAX_UNITS));
+    }
+}
+
+/// `text` cut to at most `max` UTF-16 code units, never inside a character.
+fn cut_utf16(text: &str, max: usize) -> &str {
+    let mut units = 0;
+    for (at, ch) in text.char_indices() {
+        units += ch.len_utf16();
+        if units > max {
+            return &text[..at];
+        }
+    }
+    text
+}
+
+/// The most bytes one launch's wine log keeps (`openOverlayWineLog`'s `maxBytes`).
+pub const WINE_LOG_MAX_BYTES: u64 = 8 * 1024 * 1024;
+
+/// The marker the log ends with when it reached its cap.
+const WINE_LOG_TRUNCATED: &str = "\n[gamelib] wine log truncated at {} bytes\n";
+
+/// A per-launch wine log the wine launcher's output is appended to: a regular file that is not a symlink, never more
+/// than [`WINE_LOG_MAX_BYTES`] in all (the bytes already in it count), the last write a fixed truncation marker. A
+/// failed open or write ends the log quietly: it is a diagnostic, and it never fails the launch (T-96.2-23).
+pub struct BoundedWineLog {
+    file: Option<std::fs::File>,
+    written: u64,
+    cap: u64,
+}
+
+impl BoundedWineLog {
+    /// Opens `path` for appending (created, mode 0600, when missing). `None` for a path that is not absolute, that is a
+    /// symlink or not a regular file, or that cannot be opened.
+    pub fn open(path: &Path) -> Option<BoundedWineLog> {
+        BoundedWineLog::open_capped(path, WINE_LOG_MAX_BYTES)
+    }
+
+    /// [`BoundedWineLog::open`] with another cap (a test's).
+    pub fn open_capped(path: &Path, cap: u64) -> Option<BoundedWineLog> {
+        if !path.is_absolute() {
+            return None;
+        }
+        let existing = match std::fs::symlink_metadata(path) {
+            Ok(meta) if meta.is_file() => meta.len(),
+            Ok(_) => return None,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
+            Err(_) => return None,
+        };
+        let mut options = std::fs::OpenOptions::new();
+        options.append(true).create(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let file = options.open(path).ok()?;
+        Some(BoundedWineLog {
+            file: Some(file),
+            written: existing,
+            cap,
+        })
+    }
+
+    /// Appends `text`, or as much as the cap leaves and the marker after it.
+    pub fn append(&mut self, text: &str) {
+        use std::io::Write;
+        let Some(file) = self.file.as_mut() else {
+            return;
+        };
+        let bytes = text.as_bytes();
+        let len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+        let result = if self.written.saturating_add(len) > self.cap {
+            let room = usize::try_from(self.cap.saturating_sub(self.written)).unwrap_or(0);
+            let marker = WINE_LOG_TRUNCATED.replace("{}", &self.cap.to_string());
+            let r = file
+                .write_all(&bytes[..room])
+                .and_then(|()| file.write_all(marker.as_bytes()));
+            self.written = self.cap;
+            self.file = None;
+            r
+        } else {
+            self.written += len;
+            file.write_all(bytes)
+        };
+        if result.is_err() {
+            self.file = None;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1062,5 +1219,97 @@ mod tests {
         assert_eq!(clock.sleep(20_000), Slept::ShuttingDown);
         assert!(started.elapsed() < Duration::from_secs(2));
         waker.join().expect("the waker ends");
+    }
+
+    fn forwarded(chunks: &[&str]) -> Vec<String> {
+        let mut forwarder = ShimLineForwarder::new();
+        let mut lines = Vec::new();
+        for chunk in chunks {
+            forwarder.push(chunk, |line| lines.push(line.to_string()));
+        }
+        lines
+    }
+
+    /// The TypeScript rule (`createShimLineForwarder`): control characters stripped, the line trimmed, only a line that
+    /// starts `overlay_shim` kept, the tail of an unfinished line joined to the next chunk.
+    #[test]
+    fn the_shim_forwarder_keeps_only_cleaned_overlay_shim_lines_and_joins_split_chunks() {
+        assert_eq!(
+            forwarded(&[
+                "wine: noise\n  overlay_shim: hel",
+                "lo\u{1b}[0m \r\nnot overlay_shim\n"
+            ]),
+            ["overlay_shim: hello[0m"]
+        );
+        assert_eq!(
+            forwarded(&["overlay_shim: tail with no newline"]),
+            Vec::<String>::new()
+        );
+        assert_eq!(forwarded(&["\u{7}overlay_shim x\n"]), ["overlay_shim x"]);
+    }
+
+    #[test]
+    fn the_shim_forwarder_cuts_a_line_at_512_units_and_the_51st_line_becomes_one_suppressed_line() {
+        let long = format!("overlay_shim: {}\n", "é".repeat(600));
+        let lines = forwarded(&[&long]);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].encode_utf16().count(), SHIM_LINE_MAX_UNITS);
+
+        let many: String = (0..70).map(|n| format!("overlay_shim: {n}\n")).collect();
+        let lines = forwarded(&[&many]);
+        assert_eq!(lines.len(), SHIM_LINES_MAX + 1);
+        assert_eq!(lines[SHIM_LINES_MAX], SHIM_SUPPRESSED_LINE);
+        assert_eq!(lines[0], "overlay_shim: 0");
+        assert_eq!(lines[SHIM_LINES_MAX - 1], "overlay_shim: 49");
+    }
+
+    #[test]
+    fn the_shim_forwarder_drops_a_tail_that_never_ends_past_4096_units() {
+        let mut forwarder = ShimLineForwarder::new();
+        let mut lines = Vec::new();
+        forwarder.push(&"x".repeat(5000), |l| lines.push(l.to_string()));
+        forwarder.push("overlay_shim: after\n", |l| lines.push(l.to_string()));
+        assert_eq!(lines, ["overlay_shim: after"]);
+    }
+
+    #[test]
+    fn the_wine_log_appends_stops_at_its_cap_with_a_marker_and_refuses_a_symlink_or_a_relative_path(
+    ) {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("206060-1.overlay.wine.log");
+        let mut log = BoundedWineLog::open_capped(&path, 10).expect("opens");
+        log.append("hello ");
+        log.append("world, and more");
+        log.append("never written");
+        let text = std::fs::read_to_string(&path).expect("read");
+        assert_eq!(
+            text,
+            "hello worl\n[gamelib] wine log truncated at 10 bytes\n"
+        );
+
+        // Bytes already there count against the cap.
+        let mut again = BoundedWineLog::open_capped(&path, 20).expect("opens");
+        again.append("x");
+        assert!(std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("truncated at 20 bytes"));
+
+        assert!(BoundedWineLog::open(Path::new("relative.log")).is_none());
+        #[cfg(unix)]
+        {
+            let target = dir.path().join("target");
+            std::fs::write(&target, "keep").unwrap();
+            let link = dir.path().join("link.log");
+            std::os::unix::fs::symlink(&target, &link).unwrap();
+            assert!(
+                BoundedWineLog::open(&link).is_none(),
+                "a symlink is refused"
+            );
+            assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep");
+        }
+        assert!(
+            BoundedWineLog::open(dir.path()).is_none(),
+            "a directory is not a log"
+        );
     }
 }

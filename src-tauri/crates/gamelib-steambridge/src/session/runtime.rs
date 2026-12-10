@@ -9,9 +9,11 @@
 //! rule). A session task never calls `BridgeEngine::op` on one of these workers (Pitfall 5: `dispatch_sync` answers
 //! `wrong-thread` there, and on a `spawn_blocking` pool thread too); it goes through a plain OS thread of its own.
 
+use std::future::Future;
 use std::sync::OnceLock;
 
-use tokio::runtime::{Builder, Runtime};
+use gamelib_core::process::BoxFuture;
+use tokio::runtime::{Builder, Handle, Runtime};
 
 /// The session runtime: four workers, thread name `steambridge-session`, all drivers enabled. `Err` carries the
 /// build failure text once, for every later caller.
@@ -30,11 +32,41 @@ pub fn runtime() -> Result<&'static Runtime, String> {
         .map_err(Clone::clone)
 }
 
+/// Starts `work` as a task and answers a future of its output, `None` when the task panicked or was dropped with its
+/// runtime. The task runs on the runtime the caller is already on (a session task), else on the session runtime, so a
+/// production port can start a child from a plain port call without owning a tokio dependency (96.2-10). `Err` carries
+/// the session runtime's build failure.
+pub fn spawn_joined<T: Send + 'static>(
+    work: impl Future<Output = T> + Send + 'static,
+) -> Result<BoxFuture<Option<T>>, String> {
+    let handle = match Handle::try_current() {
+        Ok(handle) => handle.spawn(work),
+        Err(_) => runtime()?.spawn(work),
+    };
+    Ok(Box::pin(async move { handle.await.ok() }))
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
     use super::*;
+
+    #[test]
+    fn a_joined_task_runs_off_a_plain_thread_and_answers_its_output() {
+        let joined = spawn_joined(async { 7_u32 }).expect("starts");
+        assert_eq!(
+            runtime().expect("builds").block_on(joined),
+            Some(7),
+            "the output comes back"
+        );
+        let panicked = spawn_joined(async { panic!("a task that fails") }).expect("starts");
+        assert_eq!(
+            runtime().expect("builds").block_on(panicked),
+            None::<()>,
+            "a panic reads as no output"
+        );
+    }
 
     #[test]
     fn the_runtime_is_built_once_and_its_workers_are_named() {
