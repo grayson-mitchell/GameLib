@@ -9,3 +9,9 @@
 - `cargo clippy --bin gamelib-shell -- -D warnings` reports 12 errors in files 96-13 did not touch
   (`login_window/devtools.rs`, `login_window/humble_open.rs`, `login_window/humble_helpers.rs`, `native_gamepad_shape.rs`,
   `store_embed/state.rs`, `shell_state.rs`). The plan's verify clippy-checks the crate only, which is clean.
+
+## Found during 96-15 (2026-12-10), out of scope
+
+- `steambridge_dispatch::tests::a_launch_after_a_timed_out_one_shares_the_resolve_still_in_flight` (`src-tauri/src/steambridge_dispatch.rs`, the pin-resolve share test from 96-13) failed once in a full
+  `cargo test --bin gamelib-shell steambridge` run (assertion at the `left == right` near line 2346) and passed alone and on two
+  reruns. It reads as timing-sensitive under parallel load; 96-15 changed nothing in the pin port. Not investigated further.
