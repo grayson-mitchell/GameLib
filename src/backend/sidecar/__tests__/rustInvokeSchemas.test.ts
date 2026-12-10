@@ -30,6 +30,8 @@ import {
   RUST_SHORTCUTS_STEAM_ADD,
   RUST_SHORTCUTS_STEAM_IS_ADDED,
   RUST_SHORTCUTS_STEAM_REMOVE,
+  RUST_STEAMBRIDGE_BOTTLE_SETTLE,
+  RUST_STEAMBRIDGE_BOTTLE_STOP,
   RUST_STEAMBRIDGE_CHANNELS,
   RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
@@ -97,6 +99,14 @@ const fixture = (name: string): Record<string, unknown> =>
   JSON.parse(
     readFileSync(join(__dirname, '../../../../meta/fixtures', name), 'utf8')
   )
+
+// 96.1-06: the facts a bottle stop carries when the TS has nothing to protect and no engine to name.
+const BOTTLE_FACTS = {
+  protectedNames: [],
+  drmRunnerBinDir: null,
+  registeredWineserverBin: null,
+  hintWineBins: []
+}
 
 describe('rustInvokeArgs', () => {
   it('has exactly one schema per RUST_INVOKE_CHANNELS entry', () => {
@@ -196,7 +206,8 @@ describe('rustInvokeArgs', () => {
     // 95.3-20 (2026-12-10): 260 -> 254, six channels retired: steaminstall_bridge_update_context, steaminstall_estimate_update, steaminstall_download_depots, steaminstall_verify and steaminstall_read_acf_installed_depots (the bridge crate calls their library functions in process) and steamlib_update_invalidate (the update's finish forgets the state in process through `MaintenanceLibrary`).
     // 96-13 (2026-12-10): 254 -> 256, steambridge_helper_hosting and steambridge_helper_stop.
     // 96-15 (2026-12-10): 256 -> 259, steambridge_helper_ensure, steambridge_other_session and steambridge_play_here.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(259)
+    // 96.1-06 (2026-12-10): 259 -> 261, steambridge_bottle_stop and steambridge_bottle_settle.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(261)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -1443,6 +1454,179 @@ describe('rustInvokeArgs', () => {
           // The strict object: an unknown member, a planted bottle name among them, is refused.
           [{ appId: '1000000', bottleSettings: {}, bottleName: 'x' }],
           [{ appId: '1000000', bottleSettings: {} }, {}]
+        ]
+      ],
+      // 96.1-06: the bottle stop family takes one strict object whose members depend on the mode in the crate (the schema
+      // holds the shapes and bounds), and the exit settle takes one strict { action, appId, bottleName?, delayMs? }.
+      [
+        RUST_STEAMBRIDGE_BOTTLE_STOP,
+        [
+          [{ appId: '206060', mode: 'stop', facts: BOTTLE_FACTS }],
+          [
+            {
+              appId: '206060',
+              mode: 'kill',
+              timeoutMs: 15000,
+              facts: BOTTLE_FACTS
+            }
+          ],
+          [
+            {
+              appId: '206060',
+              mode: 'end',
+              bottleName: 'GameLibSteamBridge-206060',
+              timeoutMs: 10000,
+              engineHint: '/cx/bin/wineserver',
+              facts: BOTTLE_FACTS
+            }
+          ],
+          [
+            {
+              appId: '206060',
+              mode: 'end-with',
+              bottleName: 'GameLibSteamBridge-206060',
+              timeoutMs: 10000,
+              runnerBinDir: '/runner/bin',
+              facts: {
+                protectedNames: ['GameLibSteam'],
+                drmRunnerBinDir: '/drm/bin',
+                registeredWineserverBin: '/eng/wineserver',
+                hintWineBins: ['/cx/bin/wine']
+              }
+            }
+          ]
+        ],
+        [
+          [],
+          [{}],
+          [{ appId: '206060', mode: 'stop' }],
+          // A wrong mode word, a wrong type, an over-long string, an unknown member and an extra argument.
+          [{ appId: '206060', mode: 'delete', facts: BOTTLE_FACTS }],
+          [{ appId: 206060, mode: 'stop', facts: BOTTLE_FACTS }],
+          [{ appId: '9'.repeat(65), mode: 'stop', facts: BOTTLE_FACTS }],
+          [{ appId: '206060', mode: 'stop', facts: BOTTLE_FACTS, extra: 1 }],
+          [{ appId: '206060', mode: 'stop', facts: BOTTLE_FACTS }, {}],
+          // The bound's type and ceiling, and a bottle name or path over its length.
+          [
+            {
+              appId: '206060',
+              mode: 'kill',
+              timeoutMs: 300001,
+              facts: BOTTLE_FACTS
+            }
+          ],
+          [
+            {
+              appId: '206060',
+              mode: 'kill',
+              timeoutMs: '15000',
+              facts: BOTTLE_FACTS
+            }
+          ],
+          [
+            {
+              appId: '206060',
+              mode: 'end',
+              bottleName: 'n'.repeat(257),
+              timeoutMs: 1,
+              facts: BOTTLE_FACTS
+            }
+          ],
+          [
+            {
+              appId: '206060',
+              mode: 'end',
+              timeoutMs: 1,
+              engineHint: 'h'.repeat(4097),
+              facts: BOTTLE_FACTS
+            }
+          ],
+          // The facts: a missing member, an unknown member, a ninth protected name, a 17th hint, an over-long path.
+          [
+            {
+              appId: '206060',
+              mode: 'stop',
+              facts: { protectedNames: [], hintWineBins: [] }
+            }
+          ],
+          [
+            {
+              appId: '206060',
+              mode: 'stop',
+              facts: { ...BOTTLE_FACTS, surprise: true }
+            }
+          ],
+          [
+            {
+              appId: '206060',
+              mode: 'stop',
+              facts: { ...BOTTLE_FACTS, protectedNames: Array(9).fill('x') }
+            }
+          ],
+          [
+            {
+              appId: '206060',
+              mode: 'stop',
+              facts: { ...BOTTLE_FACTS, hintWineBins: Array(17).fill('/x') }
+            }
+          ],
+          [
+            {
+              appId: '206060',
+              mode: 'stop',
+              facts: { ...BOTTLE_FACTS, drmRunnerBinDir: 'p'.repeat(4097) }
+            }
+          ]
+        ]
+      ],
+      [
+        RUST_STEAMBRIDGE_BOTTLE_SETTLE,
+        [
+          [
+            {
+              action: 'schedule',
+              appId: '206060',
+              bottleName: 'GameLibSteamBridge-206060'
+            }
+          ],
+          [
+            {
+              action: 'schedule',
+              appId: '206060',
+              bottleName: 'GameLibSteamBridge-206060',
+              delayMs: 600000
+            }
+          ],
+          [{ action: 'cancel', appId: '206060' }]
+        ],
+        [
+          [],
+          [{}],
+          [{ action: 'cancel' }],
+          [{ action: 'fire', appId: '206060' }],
+          [{ action: 'cancel', appId: 206060 }],
+          [{ action: 'cancel', appId: '9'.repeat(65) }],
+          [{ action: 'cancel', appId: '206060', extra: 1 }],
+          [{ action: 'cancel', appId: '206060' }, {}],
+          [
+            { action: 'schedule', appId: '206060', bottleName: 'n'.repeat(257) }
+          ],
+          [
+            {
+              action: 'schedule',
+              appId: '206060',
+              bottleName: 'GameLibSteamBridge-206060',
+              delayMs: 600001
+            }
+          ],
+          [
+            {
+              action: 'schedule',
+              appId: '206060',
+              bottleName: 'GameLibSteamBridge-206060',
+              delayMs: -1
+            }
+          ]
         ]
       ],
       // 96-13: the quit dialog's hosting question takes no argument; the per-app stop takes exactly one strict object.

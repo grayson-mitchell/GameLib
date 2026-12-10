@@ -525,9 +525,13 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // ceiling (their own bounds are 12 s and 15 s), so they are neither.
     expect(longMembers).toContain('RUST_STEAMBRIDGE_HELPER_ENSURE')
     expect(members).not.toContain('RUST_STEAMBRIDGE_HELPER_ENSURE')
+    // 96.1-06: a bottle stop's kill is capped at 15 s plus a 2 s reap grace and a settle cancel waits at most 10 s, so
+    // both bottle channels stay on the default 60 s ceiling: neither unbounded nor long.
     for (const channel of [
       'RUST_STEAMBRIDGE_OTHER_SESSION',
-      'RUST_STEAMBRIDGE_PLAY_HERE'
+      'RUST_STEAMBRIDGE_PLAY_HERE',
+      'RUST_STEAMBRIDGE_BOTTLE_STOP',
+      'RUST_STEAMBRIDGE_BOTTLE_SETTLE'
     ]) {
       expect(members).not.toContain(channel)
       expect(longMembers).not.toContain(channel)

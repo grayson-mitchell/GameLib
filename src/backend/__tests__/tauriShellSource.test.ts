@@ -569,7 +569,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 95.3-20 (2026-12-10): 260 -> 254, six channels retired: steaminstall_bridge_update_context, steaminstall_estimate_update, steaminstall_download_depots, steaminstall_verify, steaminstall_read_acf_installed_depots and steamlib_update_invalidate (the crate ops and library functions stay for the in-process bridge update).
     // 96-13 (2026-12-10): 254 -> 256, steambridge_helper_hosting and steambridge_helper_stop.
     // 96-15 (2026-12-10): 256 -> 259, steambridge_helper_ensure, steambridge_other_session and steambridge_play_here.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(259)
+    // 96.1-06 (2026-12-10): 259 -> 261, steambridge_bottle_stop and steambridge_bottle_settle.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(261)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1009,6 +1010,15 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steambridge_helper_ensure',
       'steambridge_other_session',
       'steambridge_play_here',
+      // 96.1-06: the bridge bottle lifecycle's stop family and exit settle. PROVEN: `gamelib-steambridge`'s `bottle::ops` tests
+      // hold the strict decode (every mode's and action's members, the UTF-16 bounds, the protected-name and hint caps, the
+      // delay and bound ceilings), the answers over a scripted engine (stop, absent, refused, the three kills, schedule of only
+      // the app's own bottle, cancel) and the not-ready and shutting-down words; the `bottle_lifecycle` goldens replay the stop
+      // family and the settle through the same functions; `steambridge_dispatch::tests` drives each arm's generated and strict
+      // decodes and the answers over the installed bottle context; `shutdown_bottle` proves a quit with a settle pending and one
+      // running drains inside the exit budget. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 96.2 and 97).
+      'steambridge_bottle_settle',
+      'steambridge_bottle_stop',
 
       // Quick 261117-ubb -- the pinned libsteam_api.dylib resolver (macOS bridge helper).
       // PROVEN: `gamelib_depot::steam_api_pin` tests (cache, snapshot, CDN, every integrity failure).

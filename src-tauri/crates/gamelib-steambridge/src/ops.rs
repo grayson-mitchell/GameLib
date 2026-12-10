@@ -20,7 +20,7 @@ use std::panic::AssertUnwindSafe;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::bottle::ops::{self as bottle_ops, BOTTLE_STOP_OP};
+use crate::bottle::ops::{self as bottle_ops, BOTTLE_SETTLE_OP, BOTTLE_STOP_OP};
 use crate::helper::ops::{
     self as helper_ops, HELPER_ENSURE_OP, HELPER_HOSTING_OP, HELPER_STOP_OP, OTHER_SESSION_OP,
     PLAY_HERE_OP,
@@ -37,6 +37,7 @@ use crate::redist::{self, RedistInstallArgs};
 /// Every op, sorted: the `steambridge_*` rustInvoke channels (`RUST_STEAMBRIDGE_*` in
 /// `sidecarTransport.ts`), one for one.
 pub const OPS: &[&str] = &[
+    "steambridge_bottle_settle",
     "steambridge_bottle_stop",
     "steambridge_helper_ensure",
     "steambridge_helper_hosting",
@@ -107,6 +108,7 @@ pub fn dispatch(op: &str, ctx: Option<&BridgeCtx>, args: &[Value]) -> Result<Val
 
 fn route(op: &str, ctx: &BridgeCtx, args: &[Value]) -> Result<Value, String> {
     match op {
+        BOTTLE_SETTLE_OP => bottle_ops::settle_op(args),
         BOTTLE_STOP_OP => bottle_ops::stop_op(args),
         HELPER_HOSTING_OP => helper_ops::hosting_op(args),
         HELPER_STOP_OP => helper_ops::stop_op(args),
@@ -231,10 +233,11 @@ mod tests {
     const VERIFY_OP: &str = "steambridge_verify";
 
     #[test]
-    fn the_op_list_is_sorted_and_names_all_fourteen_ops() {
+    fn the_op_list_is_sorted_and_names_all_fifteen_ops() {
         assert_eq!(
             OPS,
             &[
+                BOTTLE_SETTLE_OP,
                 BOTTLE_STOP_OP,
                 HELPER_ENSURE_OP,
                 HELPER_HOSTING_OP,
@@ -915,10 +918,23 @@ mod tests {
             dispatch(BOTTLE_STOP_OP, Some(&c), &[json!({ "appId": "206060" })]),
             Err("steambridge_bottle_stop:bad-args".to_string())
         );
+        let settle = json!({ "action": "cancel", "appId": "206060" });
+        assert_eq!(
+            dispatch(BOTTLE_SETTLE_OP, Some(&c), std::slice::from_ref(&settle)),
+            Err(NOT_READY.to_string())
+        );
+        assert_eq!(
+            dispatch(BOTTLE_SETTLE_OP, Some(&c), &[json!({ "action": "cancel" })]),
+            Err("steambridge_bottle_settle:bad-args".to_string())
+        );
         assert!(shutdown.drain(Duration::ZERO).is_empty(), "nothing held");
         shutdown.token().cancel();
         assert_eq!(
             dispatch(BOTTLE_STOP_OP, Some(&c), &[stop]),
+            Err(SHUTTING_DOWN.to_string())
+        );
+        assert_eq!(
+            dispatch(BOTTLE_SETTLE_OP, Some(&c), &[settle]),
             Err(SHUTTING_DOWN.to_string())
         );
     }

@@ -166,6 +166,7 @@ pub(crate) enum RustInvokeChannel {
     SteamlaunchRoute,
     SteamlaunchDirectLaunchVerdict,
     SteamlaunchEnrich,
+    SteambridgeBottleSettle,
     SteambridgeBottleStop,
     SteambridgeHelperEnsure,
     SteambridgeHelperHosting,
@@ -430,6 +431,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamlaunchRoute,
         RustInvokeChannel::SteamlaunchDirectLaunchVerdict,
         RustInvokeChannel::SteamlaunchEnrich,
+        RustInvokeChannel::SteambridgeBottleSettle,
         RustInvokeChannel::SteambridgeBottleStop,
         RustInvokeChannel::SteambridgeHelperEnsure,
         RustInvokeChannel::SteambridgeHelperHosting,
@@ -694,6 +696,7 @@ impl RustInvokeChannel {
             "steamlaunch_route" => Some(RustInvokeChannel::SteamlaunchRoute),
             "steamlaunch_direct_launch_verdict" => Some(RustInvokeChannel::SteamlaunchDirectLaunchVerdict),
             "steamlaunch_enrich" => Some(RustInvokeChannel::SteamlaunchEnrich),
+            "steambridge_bottle_settle" => Some(RustInvokeChannel::SteambridgeBottleSettle),
             "steambridge_bottle_stop" => Some(RustInvokeChannel::SteambridgeBottleStop),
             "steambridge_helper_ensure" => Some(RustInvokeChannel::SteambridgeHelperEnsure),
             "steambridge_helper_hosting" => Some(RustInvokeChannel::SteambridgeHelperHosting),
@@ -960,6 +963,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamlaunchRoute => "steamlaunch_route",
             RustInvokeChannel::SteamlaunchDirectLaunchVerdict => "steamlaunch_direct_launch_verdict",
             RustInvokeChannel::SteamlaunchEnrich => "steamlaunch_enrich",
+            RustInvokeChannel::SteambridgeBottleSettle => "steambridge_bottle_settle",
             RustInvokeChannel::SteambridgeBottleStop => "steambridge_bottle_stop",
             RustInvokeChannel::SteambridgeHelperEnsure => "steambridge_helper_ensure",
             RustInvokeChannel::SteambridgeHelperHosting => "steambridge_helper_hosting",
@@ -4285,6 +4289,34 @@ impl SteamlaunchEnrichArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamlaunch_enrich:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamlaunch_enrich:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeBottleSettleArgs {
+    pub(crate) action: SteambridgeBottleSettleArgsAction,
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    #[serde(rename = "bottleName")]
+    #[serde(default)]
+    pub(crate) bottle_name: Option<String>,
+    #[serde(rename = "delayMs")]
+    #[serde(default)]
+    pub(crate) delay_ms: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteambridgeBottleSettleArgsAction {
+    #[serde(rename = "schedule")]
+    Schedule,
+    #[serde(rename = "cancel")]
+    Cancel,
+}
+
+impl SteambridgeBottleSettleArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_bottle_settle:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_bottle_settle:bad-args".to_string())
     }
 }
 

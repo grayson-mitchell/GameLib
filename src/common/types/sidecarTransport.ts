@@ -1010,6 +1010,9 @@ export const RUST_STEAMLAUNCH_ENRICH = 'steamlaunch_enrich' as const
  * (`gamelib_steambridge::ops::dispatch`). Each takes one strict object; the crate re-decodes it strictly and answers its
  * own fixed refusal codes. The crate never calls TS (D-03).
  */
+/** Rust-side channel name: `steambridge_bottle_settle`. The exit settle of one app's own per-game bridge bottle (96.1-06; callers: 96.2): `action` `'schedule'` arms the settle (the 6 s default, or `delayMs` up to 600000) and answers `{ scheduled: boolean }`, `false` unless `bottleName` is exactly the bottle the numeric `appId` names; `'cancel'` drops a pending settle, waits for a reap already running (at most 10 s) and answers `{ cancelled: boolean }`, `true` when nothing is left running and `false` when a reap overran the wait. Args `{ action, appId, bottleName?, delayMs? }`: `schedule` requires `bottleName`, `cancel` takes neither `bottleName` nor `delayMs`. The settle's reap is idle-only (a process in use is kept) and a pending settle never fires once the app is quitting. Before the shell's boot it answers `steambridge:not-ready`, once shutdown began `steambridge:shutting-down`. Default ceiling: a cancel waits at most 10 s. */
+export const RUST_STEAMBRIDGE_BOTTLE_SETTLE =
+  'steambridge_bottle_settle' as const
 /** Rust-side channel name: `steambridge_bottle_stop`. The stop family of one app's own per-game bridge bottle (96.1-06; callers: 96.2 for `stop` and `kill`, 97 for `end` and `end-with`): `mode` `'stop'` is the user's Stop (`wineserver -k`, then the reap) and answers `{ status: 'stopped' | 'absent' | 'refused', error? }`; `'kill'` is the deadline kill, `'end'` the end-of-session kill with an optional CrossOver wineserver hint and `'end-with'` the same with an explicit runner; those three answer `{ killed: boolean }`. Args `{ appId, mode, bottleName?, timeoutMs?, engineHint?, runnerBinDir?, facts }`: `timeoutMs` is required for every mode but `'stop'` (at most 300000), `bottleName` only for `'end'` and `'end-with'`, `engineHint` only for `'end'`, `runnerBinDir` only for `'end-with'`; `facts` is `{ protectedNames, drmRunnerBinDir, registeredWineserverBin, hintWineBins }`, the inputs the TS read from its own stores. The bottle is derived from the numeric `appId`, never an argument: a `bottleName` is only checked against it. Before the shell's boot it answers `steambridge:not-ready`, once shutdown began `steambridge:shutting-down`. Default ceiling: a kill is capped at 15 s plus a 2 s reap grace. */
 export const RUST_STEAMBRIDGE_BOTTLE_STOP = 'steambridge_bottle_stop' as const
 /** Rust-side channel name: `steambridge_helper_ensure`. The helper readiness of a bridged Play (96-15, D-02, SC1): runs the readiness machine behind a fresh other-session guard and answers the ensure shape `{ status, ready, port?, secret?, error? }`. The `secret` member is the per-spawn launch secret the TS cfg write needs until 96.2 moves that write into Rust; never log the answer. Args `{ appId, offline }`. Off macOS it answers `steambridge_helper_ensure:not-macos` and spawns nothing; once shutdown began, or if it begins mid-wait, `steambridge:shutting-down`; if the appId's helper is stopped mid-wait (the user's Stop, or every helper at the sidecar's end) `steambridge:stopped`, with nothing spawned or registered after the stop; a refused spawn answers its own `helper:*` word. Long ceiling: a Steam-wait hold alone may run 60 s plus the last READY wait; Rust bounds every step and ends on shutdown, so the ceiling only ends a lost reply. */
@@ -2257,6 +2260,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
+  RUST_STEAMBRIDGE_BOTTLE_SETTLE,
   RUST_STEAMBRIDGE_BOTTLE_STOP,
   RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
@@ -2518,6 +2522,7 @@ export const RUST_STEAMLAUNCH_CHANNELS = [
  * `gamelib_steambridge::ops::OPS` (a shell test holds the two equal).
  */
 export const RUST_STEAMBRIDGE_CHANNELS = [
+  RUST_STEAMBRIDGE_BOTTLE_SETTLE,
   RUST_STEAMBRIDGE_BOTTLE_STOP,
   RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_STEAMBRIDGE_HELPER_HOSTING,

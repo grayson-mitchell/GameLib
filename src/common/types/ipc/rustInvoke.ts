@@ -75,6 +75,7 @@ import {
   RUST_STEAMSVC_REFRESH,
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMSVC_SESSION_ACQUIRE_OPEN,
+  RUST_STEAMBRIDGE_BOTTLE_SETTLE,
   RUST_STEAMBRIDGE_BOTTLE_STOP,
   RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
@@ -1196,6 +1197,20 @@ export const rustInvokeArgs = {
   ]),
   [RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT]: steamlaunchAppArg,
   [RUST_STEAMLAUNCH_ENRICH]: steamlaunchAppArg,
+  // Phase 96.1 (96.1-06): the exit settle of one app's own per-game bridge bottle (callers: 96.2). `schedule` requires
+  // `bottleName` (the crate accepts exactly the bottle the numeric `appId` names and answers `{ scheduled: false }` for any
+  // other) and takes an optional `delayMs` (at most 600000); `cancel` takes neither. The crate refuses a member the
+  // action does not take (`bad-args`). `.strict()`: an unknown member is refused.
+  [RUST_STEAMBRIDGE_BOTTLE_SETTLE]: z.tuple([
+    z
+      .object({
+        action: z.enum(['schedule', 'cancel']),
+        appId: steamsvcText(64),
+        bottleName: steamsvcText(256).optional(),
+        delayMs: z.number().int().min(0).max(600000).optional()
+      })
+      .strict()
+  ]),
   // Phase 96.1 (96.1-06): the stop family of one app's own per-game bridge bottle (callers: 96.2 for `stop` and `kill`, 97 for
   // `end` and `end-with`). The bottle is never an argument: the crate derives it from the numeric `appId` and only checks a
   // `bottleName` against it. `timeoutMs` is required for every mode but `stop`, `bottleName` is for `end` and `end-with`,

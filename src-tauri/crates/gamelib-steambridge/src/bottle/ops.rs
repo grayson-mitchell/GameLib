@@ -1,5 +1,5 @@
 //! The bottle lifecycle's wire ops (Phase 96.1-06, STM-04, D-05): `steambridge_bottle_stop`, the stop family on the
-//! wire, and (Task 2 of the plan) `steambridge_bottle_settle`, the exit settle on the wire.
+//! wire, and `steambridge_bottle_settle`, the exit settle on the wire.
 //!
 //! They run behind [`crate::ops::dispatch`], which decodes nothing itself but answers `steambridge:shutting-down` once
 //! shutdown has begun and holds the `steambridge` Registrant for the op's duration, so nothing here registers again.
@@ -18,11 +18,14 @@
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::{current, stop, BottleCtx, BottleFacts};
+use super::{current, settle, stop, BottleCtx, BottleFacts};
 use crate::ops::{decode, utf16_len, ID_MAX, NOT_READY, SHUTTING_DOWN};
 
 /// The op: stop the app's own per-game bottle, or end its session with a kill.
 pub const BOTTLE_STOP_OP: &str = "steambridge_bottle_stop";
+
+/// The op: schedule or cancel the exit settle of the app's own per-game bottle.
+pub const BOTTLE_SETTLE_OP: &str = "steambridge_bottle_settle";
 
 /// The longest bottle name, in UTF-16 code units.
 pub const BOTTLE_NAME_MAX: usize = 256;
@@ -34,6 +37,8 @@ pub const PROTECTED_NAMES_MAX: usize = 8;
 pub const HINT_WINE_BINS_MAX: usize = 16;
 /// The longest kill bound a caller may name (5 minutes; the engine caps a kill well below it).
 pub const TIMEOUT_MAX_MS: u64 = 300_000;
+/// The longest settle delay a caller may name (10 minutes; the default is [`settle::SETTLE_DELAY_MS`]).
+pub const DELAY_MAX_MS: u64 = 600_000;
 
 fn bad_args(op: &str) -> String {
     format!("{op}:bad-args")
@@ -139,6 +144,78 @@ pub fn stop_op_with(ctx: &BottleCtx, a: &BottleStopArgs) -> Result<Value, String
         )),
         // `within_bounds` requires a bound for every mode but Stop; reaching here is a payload that skipped it.
         _ => Err(bad_args(BOTTLE_STOP_OP)),
+    }
+}
+
+/// Which half of the exit settle `steambridge_bottle_settle` runs.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum SettleAction {
+    /// [`settle::schedule`]: arm the exit settle. Answers `{ scheduled }`.
+    Schedule,
+    /// [`settle::cancel`]: drop a pending settle and wait for a running reap. Answers `{ cancelled }`.
+    Cancel,
+}
+
+/// `steambridge_bottle_settle`'s one argument object.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BottleSettleArgs {
+    action: SettleAction,
+    app_id: String,
+    /// `schedule` only, and required there: [`settle::schedule`] accepts exactly the app's own per-game name.
+    #[serde(default)]
+    bottle_name: Option<String>,
+    /// `schedule` only: the delay in milliseconds (default [`settle::SETTLE_DELAY_MS`]).
+    #[serde(default)]
+    delay_ms: Option<u64>,
+}
+
+impl BottleSettleArgs {
+    /// Whether the payload is inside its bounds and carries exactly the members its action takes.
+    pub fn within_bounds(&self) -> bool {
+        if utf16_len(&self.app_id) > ID_MAX
+            || self
+                .bottle_name
+                .as_ref()
+                .is_some_and(|n| utf16_len(n) > BOTTLE_NAME_MAX)
+            || self.delay_ms.is_some_and(|d| d > DELAY_MAX_MS)
+        {
+            return false;
+        }
+        match self.action {
+            SettleAction::Schedule => self.bottle_name.is_some(),
+            SettleAction::Cancel => self.bottle_name.is_none() && self.delay_ms.is_none(),
+        }
+    }
+}
+
+/// `steambridge_bottle_settle` over the installed bottle context (`NOT_READY` before the shell's boot).
+///
+/// A cancel blocks up to [`settle::SETTLE_CANCEL_WAIT_MS`] for a reap already running; the op runs on the shell's
+/// rustInvoke worker thread, a blocking context. The wait ends when that reap's guard drops, the same instant its own
+/// Registrant does, so it holds a quit no longer than the reap already does, and the exit drain is bounded on its own.
+pub fn settle_op(args: &[Value]) -> Result<Value, String> {
+    let a: BottleSettleArgs = decode(BOTTLE_SETTLE_OP, args)?;
+    if !a.within_bounds() {
+        return Err(bad_args(BOTTLE_SETTLE_OP));
+    }
+    let ctx = current().ok_or_else(|| NOT_READY.to_string())?;
+    settle_op_with(&ctx, &a)
+}
+
+/// [`settle_op`] over an explicit context (a test's own), the payload already decoded and bounded.
+pub fn settle_op_with(ctx: &BottleCtx, a: &BottleSettleArgs) -> Result<Value, String> {
+    if ctx.shutdown.token().is_cancelled() {
+        return Err(SHUTTING_DOWN.to_string());
+    }
+    match (a.action, a.bottle_name.as_deref()) {
+        (SettleAction::Schedule, Some(name)) => Ok(json!({
+            "scheduled": settle::schedule(ctx, &a.app_id, name, a.delay_ms)
+        })),
+        (SettleAction::Cancel, _) => Ok(json!({ "cancelled": settle::cancel(ctx, &a.app_id) })),
+        // `within_bounds` requires the name for a schedule; reaching here is a payload that skipped it.
+        _ => Err(bad_args(BOTTLE_SETTLE_OP)),
     }
 }
 
@@ -429,6 +506,125 @@ mod tests {
             "a cancelled shutdown refuses"
         );
         assert_eq!(rec.ops().len(), calls, "and does nothing");
+        super::super::reset_for_test();
+    }
+
+    /// A timer that never fires: a settle stays pending until it is cancelled or replaced.
+    struct NeverTimer;
+
+    struct NeverHandle;
+
+    impl settle::TimerHandle for NeverHandle {
+        fn cancel(&self) {}
+    }
+
+    impl settle::SettleTimer for NeverTimer {
+        fn after(
+            &self,
+            _delay_ms: u64,
+            _fire: Box<dyn FnOnce() + Send>,
+        ) -> Box<dyn settle::TimerHandle> {
+            Box::new(NeverHandle)
+        }
+    }
+
+    fn settle_run(ctx: &BottleCtx, payload: Value) -> Result<Value, String> {
+        let a: BottleSettleArgs = decode(BOTTLE_SETTLE_OP, &[payload])?;
+        if !a.within_bounds() {
+            return Err(bad_args(BOTTLE_SETTLE_OP));
+        }
+        settle_op_with(ctx, &a)
+    }
+
+    #[test]
+    fn settle_schedules_only_the_apps_own_bottle_and_cancel_answers() {
+        let (_h, ctx, rec) = setup(&[]);
+        let ctx = ctx.with_settle_timer(Arc::new(NeverTimer));
+        assert_eq!(
+            settle_run(
+                &ctx,
+                json!({ "action": "schedule", "appId": "206060", "bottleName": OWN })
+            ),
+            Ok(json!({ "scheduled": true }))
+        );
+        assert_eq!(
+            settle_run(
+                &ctx,
+                json!({ "action": "schedule", "appId": "206060",
+                    "bottleName": "GameLibSteamBridge-1284190", "delayMs": 6000 })
+            ),
+            Ok(json!({ "scheduled": false })),
+            "another app's bottle is never scheduled"
+        );
+        assert_eq!(
+            settle_run(&ctx, json!({ "action": "cancel", "appId": "206060" })),
+            Ok(json!({ "cancelled": true }))
+        );
+        // Nothing pending or running is nothing left running: still true, and nothing is touched.
+        assert_eq!(
+            settle_run(&ctx, json!({ "action": "cancel", "appId": "206060" })),
+            Ok(json!({ "cancelled": true }))
+        );
+        assert!(rec.ops().is_empty(), "no reap ran");
+    }
+
+    #[test]
+    fn a_settle_payload_that_does_not_fit_its_action_or_its_bounds_is_bad_args() {
+        let (_h, ctx, _rec) = setup(&[]);
+        let bad = Err(bad_args(BOTTLE_SETTLE_OP));
+        for payload in [
+            // cancel takes neither member
+            json!({ "action": "cancel", "appId": "206060", "bottleName": OWN }),
+            json!({ "action": "cancel", "appId": "206060", "delayMs": 1000 }),
+            // schedule needs the name, and the delay is bounded
+            json!({ "action": "schedule", "appId": "206060" }),
+            json!({ "action": "schedule", "appId": "206060", "bottleName": OWN,
+                "delayMs": DELAY_MAX_MS + 1 }),
+            json!({ "action": "schedule", "appId": "206060", "bottleName": OWN, "delayMs": -1 }),
+            // a wrong action word, an unknown member, a missing id, over-long text
+            json!({ "action": "fire", "appId": "206060" }),
+            json!({ "action": "cancel", "appId": "206060", "extra": 1 }),
+            json!({ "action": "cancel" }),
+            json!({ "action": "cancel", "appId": "9".repeat(ID_MAX + 1) }),
+            json!({ "action": "schedule", "appId": "206060",
+                "bottleName": "n".repeat(BOTTLE_NAME_MAX + 1) }),
+        ] {
+            assert_eq!(settle_run(&ctx, payload.clone()), bad, "{payload}");
+        }
+        // The ceiling itself is accepted.
+        let (_h, ctx, _rec) = setup(&[]);
+        let ctx = ctx.with_settle_timer(Arc::new(NeverTimer));
+        assert_eq!(
+            settle_run(
+                &ctx,
+                json!({ "action": "schedule", "appId": "206060", "bottleName": OWN,
+                    "delayMs": DELAY_MAX_MS })
+            ),
+            Ok(json!({ "scheduled": true }))
+        );
+    }
+
+    #[test]
+    fn the_settle_op_is_not_ready_before_the_boot_and_refuses_once_shutdown_began() {
+        let _turn = super::super::slot_turn();
+        super::super::reset_for_test();
+        let valid = json!({ "action": "cancel", "appId": "206060" });
+        assert_eq!(
+            settle_op(std::slice::from_ref(&valid)),
+            Err(NOT_READY.to_string())
+        );
+        assert_eq!(
+            settle_op(&[json!({ "action": "cancel" })]),
+            Err(bad_args(BOTTLE_SETTLE_OP))
+        );
+        let (_h, ctx, _rec) = setup(&[]);
+        super::super::install_for_test(Arc::new(ctx.clone()));
+        assert_eq!(
+            settle_op(std::slice::from_ref(&valid)),
+            Ok(json!({ "cancelled": true }))
+        );
+        ctx.shutdown.token().cancel();
+        assert_eq!(settle_run(&ctx, valid), Err(SHUTTING_DOWN.to_string()));
         super::super::reset_for_test();
     }
 }

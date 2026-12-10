@@ -832,6 +832,17 @@ pub(crate) fn on_sidecar_eof_settle_install_finishes() -> usize {
     n
 }
 
+/// `steambridge_bottle_settle`: the exit settle on the wire (96.1-06, D-05): `schedule` arms the 6 s settle of one app's own
+/// per-game bridge bottle (answers `{ scheduled }`, `false` for any other bottle's name), `cancel` drops a pending one and
+/// waits for a running reap (answers `{ cancelled }`, `true` when nothing is left running, `false` after a reap overran
+/// the 10 s wait). The generated decode runs first; the crate decodes strictly again. The wait is a blocking one on this
+/// worker thread, and the default 60 s ceiling covers it. Before the boot it answers `steambridge:not-ready`; once
+/// shutdown began `steambridge:shutting-down`.
+pub(crate) fn rpc_steambridge_bottle_settle(args: &[Value]) -> Result<Value, String> {
+    SteambridgeBottleSettleArgs::from_args(args)?;
+    run_op("steambridge_bottle_settle", args)
+}
+
 /// `steambridge_bottle_stop`: the stop family on the wire (96.1-06, D-05): the user's Stop, the deadline kill and the two
 /// end-of-session kills of one app's own per-game bridge bottle. The generated decode runs first (the shape zod sent); the
 /// crate decodes strictly again (`deny_unknown_fields`, UTF-16 bounds, the members each mode takes), derives the bottle from
@@ -2805,6 +2816,93 @@ mod tests {
             calls,
             "a refused payload touches nothing"
         );
+        gamelib_steambridge::bottle::reset_for_test();
+    }
+
+    /// A settle timer that never fires: a scheduled settle stays pending until it is cancelled.
+    struct NeverTimer;
+
+    struct NeverHandle;
+
+    impl gamelib_steambridge::bottle::settle::TimerHandle for NeverHandle {
+        fn cancel(&self) {}
+    }
+
+    impl gamelib_steambridge::bottle::settle::SettleTimer for NeverTimer {
+        fn after(
+            &self,
+            _delay_ms: u64,
+            _fire: Box<dyn FnOnce() + Send>,
+        ) -> Box<dyn gamelib_steambridge::bottle::settle::TimerHandle> {
+            Box::new(NeverHandle)
+        }
+    }
+
+    /// 96.1-06 (T-96.1-16): `steambridge_bottle_settle` over the wire from the shell's handler. It answers `not-ready`
+    /// before the bottle context is installed, schedules only the app's own bottle, answers a cancel, and refuses a
+    /// payload the action does not take in the generated decode or the crate's strict decode.
+    #[test]
+    fn steambridge_bottle_settle_schedules_cancels_and_refuses_a_bad_payload() {
+        let _turn = turn();
+        gamelib_steambridge::bottle::reset_for_test();
+        let home = fictional_home();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
+        let schedule = json!({ "action": "schedule", "appId": "206060",
+            "bottleName": "GameLibSteamBridge-206060", "delayMs": 6000 });
+        assert_eq!(
+            rpc_steambridge_bottle_settle(std::slice::from_ref(&schedule)),
+            Err("steambridge:not-ready".to_string()),
+            "before the bottle context is installed"
+        );
+        let engine = Arc::new(RecordingEngine(Mutex::new(Vec::new())));
+        let ctx = BottleCtx::new(
+            engine.clone(),
+            home.clone(),
+            gamelib_core::shutdown::Shutdown::new(),
+        )
+        .with_settle_timer(Arc::new(NeverTimer));
+        assert!(gamelib_steambridge::bottle::install(Arc::new(ctx)));
+        assert_eq!(
+            rpc_steambridge_bottle_settle(std::slice::from_ref(&schedule)),
+            Ok(json!({ "scheduled": true }))
+        );
+        assert_eq!(
+            rpc_steambridge_bottle_settle(&[json!({ "action": "schedule", "appId": "206060",
+                "bottleName": "GameLibSteamBridge-1284190" })]),
+            Ok(json!({ "scheduled": false })),
+            "another app's bottle"
+        );
+        assert_eq!(
+            rpc_steambridge_bottle_settle(&[json!({ "action": "cancel", "appId": "206060" })]),
+            Ok(json!({ "cancelled": true }))
+        );
+        let bad = Err("steambridge_bottle_settle:bad-args".to_string());
+        // The generated decode: a wrong action word, a wrong type, no payload.
+        assert_eq!(
+            rpc_steambridge_bottle_settle(&[json!({ "action": "fire", "appId": "206060" })]),
+            bad
+        );
+        assert_eq!(
+            rpc_steambridge_bottle_settle(&[json!({ "action": "cancel", "appId": 7 })]),
+            bad
+        );
+        assert_eq!(rpc_steambridge_bottle_settle(&[]), bad);
+        // The crate's strict decode: a member the action does not take, a missing name, a delay over its ceiling.
+        assert_eq!(
+            rpc_steambridge_bottle_settle(&[json!({ "action": "cancel", "appId": "206060",
+                "delayMs": 1000 })]),
+            bad
+        );
+        assert_eq!(
+            rpc_steambridge_bottle_settle(&[json!({ "action": "schedule", "appId": "206060" })]),
+            bad
+        );
+        assert_eq!(
+            rpc_steambridge_bottle_settle(&[json!({ "action": "schedule", "appId": "206060",
+                "bottleName": "GameLibSteamBridge-206060", "delayMs": 600001 })]),
+            bad
+        );
+        assert!(engine.0.lock().unwrap().is_empty(), "no reap ran");
         gamelib_steambridge::bottle::reset_for_test();
     }
 }
