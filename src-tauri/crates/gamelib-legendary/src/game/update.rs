@@ -3,12 +3,11 @@
 //! A second install or update of an app whose install or update is in flight is refused first (`legendary_update:already-running`).
 //! The renderer is told the title is `updating`, the install info is read for the manifest's download size, then
 //! `legendary update <app> -y --skip-sdl` runs under the app name's abort id, observed, with the per-game `update` log
-//! writer, and the renderer is told `done` whatever happened. The result is `error` for a failed run (logged) and
-//! `done` otherwise.
+//! writer, and the renderer is told `done` whatever happened. The result is `abort` for an aborted run (as an install
+//! does), `error` for a failed run (logged) and `done` otherwise; a `done` update logs `Finished updating <app>` first.
 //!
-//! Quirks copied as the TypeScript has them (todos in `.planning/todos/pending`): an aborted update answers `done`
-//! (only `res.error` is read), and an install info that cannot be read leaves the renderer at `updating`, because the
-//! rejection skips the `done` message.
+//! One quirk is still copied as the TypeScript has it (todo in `.planning/todos/pending`): an install info that cannot be
+//! read leaves the renderer at `updating`, because the rejection skips the `done` message.
 
 use std::sync::Arc;
 
@@ -86,6 +85,10 @@ pub async fn update(
 
     send_game_status(ctx, app_name, "done");
 
+    // The user's cancel is read before the run's error, as `install` reads it (`legendary-update-abort-answers-abort`).
+    if res.abort == Some(true) {
+        return Ok(Status::abort());
+    }
     if let Some(error) = res.error {
         ctx.log(
             Level::Error,
@@ -93,5 +96,7 @@ pub async fn update(
         );
         return Ok(Status::error(None));
     }
+    // The line the live gate's evidence scan looks for (`legendary-update-logs-its-end`, D-40): only a done update.
+    ctx.log(Level::Info, &format!("Finished updating {app_name}"));
     Ok(Status::done())
 }

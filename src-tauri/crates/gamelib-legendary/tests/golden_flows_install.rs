@@ -561,9 +561,25 @@ fn with_installer_exit_deltas(id: &str, mut top: Value) -> Value {
     top
 }
 
+/// The one update case the TS recorded as a cancelled update that answered done.
+const UPDATE_ABORT: &str = "flows--update--abort-ends-as-done";
+
+/// The golden as the Rust op is held to it after `legendary-update-abort-answers-abort` (the goldens are not edited): an
+/// update cancelled mid-run answers `abort`, as an install does; the renderer is still told `done`.
+fn with_update_deltas(id: &str, mut top: Value) -> Value {
+    // Only the recorded `done` is moved: a golden edited to anything else is still compared as it stands.
+    if id == UPDATE_ABORT && top["calls"][0]["result"]["status"] == "done" {
+        top["calls"][0]["result"] = json!({ "status": "abort" });
+    }
+    top
+}
+
 /// One golden case against the Rust ops.
 fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
-    let top = with_installer_exit_deltas(id, with_retry_deltas(id, golden.to_value()));
+    let top = with_update_deltas(
+        id,
+        with_installer_exit_deltas(id, with_retry_deltas(id, golden.to_value())),
+    );
     check(top["case"] == id, || {
         "the case field is not its id".to_string()
     })?;
@@ -866,6 +882,14 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
             "level": "info",
             "prefix": "Legendary",
             "text": format!("Finished installing {APP}"),
+        }));
+    }
+    // `legendary-update-logs-its-end` (91.2-22, D-40): the same for an update that answers done.
+    if matches!(call, Call::Update { .. }) && want["status"] == "done" {
+        want_logs.push(json!({
+            "level": "info",
+            "prefix": "Legendary",
+            "text": format!("Finished updating {APP}"),
         }));
     }
     let got_logs = rig.recorder.lines.lock().unwrap().clone();
@@ -1243,9 +1267,11 @@ fn a_planted_mismatch_in_the_other_branches_fails_the_replay() {
     )
     .is_err());
 
-    // An aborted run names the abort id and ends the update as done.
-    let update_abort = "flows--update--abort-ends-as-done";
+    // An aborted run names the abort id and ends the update as abort (`legendary-update-abort-answers-abort`; the
+    // recorded golden says done, so the replay holds the op to the delta's abort).
+    let update_abort = UPDATE_ABORT;
     let golden = golden_of(update_abort);
+    assert_eq!(golden.to_value()["calls"][0]["result"]["status"], "done");
     replay_case(update_abort, &golden).unwrap_or_else(|e| panic!("{e}"));
     assert!(replay_case(
         update_abort,
@@ -1329,6 +1355,8 @@ fn deltas_names_the_post_steps_the_error_text_and_the_bus() {
         "legendary-install-retry-carries-the-prefix",
         "legendary-repair-logs-its-end",
         "legendary-third-party-install-reads-the-exit-code",
+        "legendary-update-abort-answers-abort",
+        "legendary-update-logs-its-end",
     ] {
         assert!(deltas.get(key).is_some(), "deltas.json lacks {key}");
     }
