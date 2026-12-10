@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.2"
 current_phase_name: Bridge launch session in Rust
 status: executing
-stopped_at: Completed 96.2-13-PLAN.md
-last_updated: "2026-12-10T23:20:47.367Z"
+stopped_at: Completed 96.2-14-PLAN.md
+last_updated: "2026-12-10T23:37:56.659Z"
 last_activity: 2026-12-11
 last_activity_desc: Phase 96.2 execution started
-state_head: ddb5fe7700cc0c5501c4223d37e13caeea990bb9
+state_head: ddf52e329250be6d7d71add81454b1e4df2f6e30
 progress:
   total_phases: 37
   completed_phases: 26
   total_plans: 632
-  completed_plans: 615
+  completed_plans: 616
   percent: 70
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96.2 (Bridge launch session in Rust) — EXECUTING
-Plan: 14 of 23
+Plan: 15 of 23
 Status: Ready to execute
 Last activity: 2026-12-11 — Phase 96.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
@@ -868,6 +868,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.2 P11 | 27 min | 2 tasks | 13 files |
 | Phase 96.2 P12 | 15min | 2 tasks | 4 files |
 | Phase 96.2 P13 | 52 min | 3 tasks | 15 files |
+| Phase 96.2 P14 | 1h | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -2076,6 +2077,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.2]: 96.2-12: parseLaunchReply reads helper as null when absent and accepts only the crate's two status words (ready, fallback-identity); any other shape or a rejection is started false
 - [Phase 96.2]: 96.2-13: the exit stop takes every session record before it signals the stamped pids it held, grace bound/2 with a never-cancelled wait (the drain token is already cancelled); the launcher's pid reaches the session through WineLaunchSpec.pid_sink fed by ProcSpec.on_spawn, since the production child starts after spawn() answers
 - [Phase 96.2]: 96.2-13: sidecar EOF stops the bridge helpers only and never ends a running bridged session (Q5); the steambridge exit drain, not EOF, ends games with GameLib (D-07)
+- [Phase 96.2]: 96.2-14: the session event reactions live in a per-launch table on SteamGameSessionState; a replaced launch's generation is a floor so a superseded session's late events are ignored; a new residue schedule shape holds the 97 files
 
 ### Pending Todos
 
@@ -2529,8 +2531,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T23:20:31.200Z
-Stopped at: Completed 96.2-13-PLAN.md
+Last session: 2026-12-10T23:37:41.263Z
+Stopped at: Completed 96.2-14-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
