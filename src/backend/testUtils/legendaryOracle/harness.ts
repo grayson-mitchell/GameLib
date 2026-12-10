@@ -44,9 +44,34 @@ import {
   type FakeHomeProfile
 } from 'backend/testUtils/fakeHomeProfile'
 import { createTestAppPaths } from 'backend/testUtils/testAppPaths'
-import { deriveLegendaryPaths } from 'backend/storeManagers/legendary/constants'
+import { isSnap } from 'backend/constants/environment'
+import { env } from 'process'
 import { derivePaths } from 'backend/process/appPaths'
 import type { AppPaths } from 'backend/process/context'
+
+/**
+ * The Legendary on-disk locations, derived from the boot's paths (D-66.4-04). The Epic TypeScript that
+ * shared this is deleted (91.2-14, D-42); the two surviving oracles and the harness's own scratch profile
+ * still need where Rust's `installed.json` and `user.json` sit. Nothing is computed at import.
+ */
+export function deriveLegendaryPaths(
+  paths: Pick<AppPaths, 'appFolder' | 'toolsPath'>
+) {
+  const legendaryConfigPath = isSnap
+    ? join(env.XDG_CONFIG_HOME!, 'legendary')
+    : join(paths.appFolder, 'legendaryConfig', 'legendary')
+  return Object.freeze({
+    legendaryConfigPath,
+    legendaryUserInfo: join(legendaryConfigPath, 'user.json'),
+    legendaryInstalled: join(legendaryConfigPath, 'installed.json'),
+    thirdPartyInstalled: join(
+      legendaryConfigPath,
+      'third-party-installed.json'
+    ),
+    legendaryMetadata: join(legendaryConfigPath, 'metadata'),
+    epicRedistPath: join(paths.toolsPath, 'redist', 'legendary')
+  })
+}
 
 /** @public the mode of `LegendaryGoldenOptions`, named for a later oracle's own options */
 export type LegendaryGoldenMode = 'write' | 'compare'
