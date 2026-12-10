@@ -2127,10 +2127,63 @@ Plans:
   2. The fired bridge deadline's effects (stop the bottle, the helper and the monitor, then the dialog) are Rust's; the TS `bridgeDeadlines` callback map and the `engineDeadlineFired` bridge path are gone
   3. Two bridged games run at once with no lock (D-51-01, D-51-03), and quitting GameLib stops a running bridged game, its helper and its wineserver inside `ExitBudget::DEFAULT` (D-07)
 
-**Plans:** 0 plans
+**Plans:** 19 plans in 18 waves (planning decisions 2026-12-11: Q1 one non-blocking `steambridge_launch` op, the TS head passes its outputs as data and the known fixes leave the 180 s deadline, recorded as a delta; Q5 sidecar EOF stops helpers only; Q2/Q3 verdict persistence and `selectLaunchEngine` stay in the TS head; Q4 hosting = helpers OR live sessions; Q6 the registered wineserver is op input kept on the session record; Q7 a dedicated session runtime; Q8 the quit observation added to 96.4's gate item; the quit drain signals stamped pids and spawns nothing)
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 96.2 to break down)
+**Wave 1**
+- [ ] 96.2-01-PLAN.md — The `session` core: context slot, per-appId registry with generations and a Registrant per session, the session runtime, hosting = helpers OR sessions (Q4)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 96.2-02-PLAN.md — The `gamelib_bridge.cfg` writer in Rust (byte-equal lines, contained atomic write, the secret as a `Secret`)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 96.2-03-PLAN.md — The bridge process monitor in Rust; `golden_session_monitor` replays its 24 monitor cases
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 96.2-04-PLAN.md — The headless-wineserver watch over the 96.1 reap, the stamped server pid; seven more cases
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 96.2-05-PLAN.md — `DeadlineKind::Effect` and the fired deadline's ordered effects in Rust (SC2); the nine deadline cases
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 96.2-06-PLAN.md — Stop in Rust; the full `session_monitor` replay (45 cases, 200 steps) and its deltas
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 96.2-07-PLAN.md — The launch op's input and first steps (settle cancel, helper ensure, cfg write, refusals); `golden_launch_flow` harness
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 96.2-08-PLAN.md — The launch op to the spawn (deadline arm, redist step, ledger, record, monitor, spawn); the Q1 deltas
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 96.2-09-PLAN.md — After the spawn: exit reactions, launch failures, supersede, the session event frame; the full `launch_flow` replay
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 96.2-10-PLAN.md — The shell's session ports (Helper-class wine launch, engine `Effect` deadline, dialogs, owner session set) and the boot install
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 96.2-11-PLAN.md — `steambridge_launch`, `steambridge_session_stop` and `steambridge_session_phase` on the wire; TS shims
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 96.2-12-PLAN.md — Two games at once and the no-spawn quit drain (`steambridge` drain, `shutdown_session.rs`); sidecar EOF stops helpers only (Q5)
+- [ ] 96.2-13-PLAN.md — The 97 residue's session reactions over the `steamBridgeSessionEvent` frame
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [ ] 96.2-14-PLAN.md — TS cutover: the 97 head passes its outputs to the Rust op; the launch recorder retires
+
+**Wave 14** *(blocked on Wave 13 completion)*
+- [ ] 96.2-15-PLAN.md — The secret leaves the ensure reply; the TS ensure path, cfg writer and redist adapter deleted
+
+**Wave 15** *(blocked on Wave 14 completion)*
+- [ ] 96.2-16-PLAN.md — TS Stop and every live-phase reader on Rust; the TS monitor bottled-only; the server watch and session recorder retired
+
+**Wave 16** *(blocked on Wave 15 completion)*
+- [ ] 96.2-17-PLAN.md — SC2 deletions: the TS deadline map, `engineDeadlineFired`, the two engine deadline channels and `DeadlineKind::Bridge`
+
+**Wave 17** *(blocked on Wave 16 completion)*
+- [ ] 96.2-18-PLAN.md — The TS session tables and settle scheduling deleted; every 96.2 row settled; the orphaned channels to 96.4
+
+**Wave 18** *(blocked on Wave 17 completion)*
+- [ ] 96.2-19-PLAN.md — The 96.2 row census, the phase battery, the validation map
 
 ### Phase 96.3: Bottled Steam fallback in Rust (INSERTED)
 
@@ -2152,7 +2205,7 @@ Plans:
 **Requirements**: STM-04
 **Depends on**: Phase 96.3
 **Success Criteria** (what must be TRUE):
-  1. Every title the census reports as bridge-verified at gate time (HELLO plus clean game Steam-init log) is relaunched live and is still verified, plus a Stop, a quit during a run and two concurrent games (live gate, D-08)
+  1. Every title the census reports as bridge-verified at gate time (HELLO plus clean game Steam-init log) is relaunched live and is still verified, plus a Stop, a quit during a run and two concurrent games (live gate, D-08); the quit during a run observes that no `wineserver`, `winedevice`, game process or helper of the bridged session survives GameLib's exit (96.2's quit stop signals stamped pids and spawns nothing; 96.2 plan-time decision Q8, 96.2-RESEARCH A2)
   2. The bridge launch and bottle TypeScript and their sidecar registrations and channels are deleted, and the port-complete gates' DELETED and FORBIDDEN lists are final; only the thin 97/98-tagged shims remain
 
 **Plans:** 0 plans
