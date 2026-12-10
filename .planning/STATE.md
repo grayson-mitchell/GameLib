@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "91.2"
 current_phase_name: Epic stub cut-over, TS deletion and the live gate
 status: executing
-stopped_at: Completed 91.2-28-PLAN.md
-last_updated: "2026-12-10T01:58:48.034Z"
+stopped_at: Completed 91.2-13-PLAN.md
+last_updated: "2026-12-10T05:53:31.672Z"
 last_activity: 2026-12-10
 last_activity_desc: Plan 91.2-28 complete (Epic launch hooks trimmed to storeExpired after a traced launch chain; the TS installed.json watcher boot step removed)
-state_head: 2685f46b6c7cbeb65b48d7537f166df32422758f
+state_head: 5215579e6f750d931e920eba8837aefe438d746e
 progress:
   total_phases: 30
   completed_phases: 24
@@ -77,8 +77,8 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 91.2 (Epic stub cut-over, TS deletion and the live gate) — EXECUTING
-Plan: 13 of 31
-Status: Executing Phase 91.2 (plans 01-12 and 28 complete)
+Plan: 14 of 31
+Status: Executing Phase 91.2 (plans 01-13 and 28 complete)
 Last activity: 2026-12-10 — Plan 91.2-28 complete (Epic launch hooks trimmed to storeExpired after a traced launch chain; the TS installed.json watcher boot step removed)
 Progress: [███████████████████░] 334/344 plans ([████████░░] 80%)
 
@@ -778,6 +778,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.2 P11 | 150min | 2 tasks | 18 files |
 | Phase 91.2 P12 | 25min | 2 tasks | 6 files |
 | Phase 91.2 P28 | 35min | 2 tasks | 8 files |
+| Phase 91.2 P13 | 100min | 3 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -2316,8 +2317,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T01:58:35.237Z
-Stopped at: Completed 91.2-28-PLAN.md
+Last session: 2026-12-10T05:53:19.235Z
+Stopped at: Completed 91.2-13-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
