@@ -2025,12 +2025,12 @@ Plans:
   3. The quit dialog's `isBridgeHosting` answer comes from Rust
   4. The helper TypeScript is deleted or reduced to thin `rustInvoke` shims tagged with a later sub-phase
 
-**Plans:** 1/26 plans executed in 12 waves (planning decisions 2026-12-10: record -> port -> delete; two lanes, the TS recorders and the Rust helper, joined at the ops; the launch and session recorders run after the helper cutover so their goldens hold the Rust helper calls; bottled-Steam recording is 96.3's; every row still `deletedBy: 96` is re-dated to 96.4 as an upper bound)
+**Plans:** 2/26 plans executed in 12 waves (planning decisions 2026-12-10: record -> port -> delete; two lanes, the TS recorders and the Rust helper, joined at the ops; the launch and session recorders run after the helper cutover so their goldens hold the Rust helper calls; bottled-Steam recording is 96.3's; every row still `deletedBy: 96` is re-dated to 96.4 as an upper bound)
 
 Plans:
 **Wave 1**
 - [x] 96-01-PLAN.md — Tracer: the 96 recording lane, the `helper_protocol` family from the real `protocol.ts`, the eight 96 live-gate tags
-- [ ] 96-02-PLAN.md — `gamelib-steambridge` `helper` module: wire codec, LISTEN/READY/INIT grammar, line relay, per-spawn secret, ports and slot
+- [x] 96-02-PLAN.md — `gamelib-steambridge` `helper` module: wire codec, LISTEN/READY/INIT grammar, line relay, per-spawn secret, ports and slot
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 96-03-PLAN.md — The `helper_spawn` family: spawn, line rules, relay text and registry recorded from the real TS
