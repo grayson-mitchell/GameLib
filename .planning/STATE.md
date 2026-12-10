@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 96
 current_phase_name: Steam bridge launch and bottle lifecycle
 status: executing
-stopped_at: Completed 96-02-PLAN.md
-last_updated: "2026-12-10T01:10:01.037Z"
+stopped_at: Completed 96-03-PLAN.md
+last_updated: "2026-12-10T01:17:45.555Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 96 execution started
-state_head: 69322e9b90ae63b2dfe616ca30230dd0be31a03b
+state_head: 35a5e46d4d9ea876879f6d35f4d92284fabe967c
 progress:
   total_phases: 37
   completed_phases: 25
   total_plans: 599
-  completed_plans: 568
+  completed_plans: 569
   percent: 68
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96 (Steam bridge launch and bottle lifecycle) — EXECUTING
-Plan: 3 of 26
+Plan: 4 of 26
 Status: Ready to execute
 Last activity: 2026-12-10 — Phase 96 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
@@ -821,6 +821,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.3 P24 | 12min live + evidence | 3 tasks | 2 files |
 | Phase 96 P01 | 20min | 2 tasks | 22 files |
 | Phase 96 P02 | 25min | 3 tasks | 9 files |
+| Phase 96 P03 | 25min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -1963,6 +1964,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.3]: 95.3-24: STM-03 held open: Planet Crafter cycle (item 8), clean Verify after play (12) and damage Verify (13) pass live, but no clean-tree Avernum 6 Verify ran (item 5); gamelib-steambridge INFO lines (restored N parked, starting verify) are not in gamelib.log at the default level
 - [Phase 96]: 96-01: helper_protocol cases are tagged none; the eight 96 live-gate tags exist for later recordings, floors land in 96-26
 - [Phase 96]: 96-02: regex declared lean (std, perf) in gamelib-steambridge; helper INIT pattern names JS line terminators; OnLine/OnExit aliases for the spawner callbacks
+- [Phase 96]: 96-03: helper_spawn relay lines held as 'bridge helper [<appId>]: <trimmed line>' (INFO stdout, WARN stderr); entry state records port/init promise settlement
 
 ### Pending Todos
 
@@ -2416,8 +2418,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T01:09:45.657Z
-Stopped at: Completed 96-02-PLAN.md
+Last session: 2026-12-10T01:17:30.305Z
+Stopped at: Completed 96-03-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
