@@ -162,6 +162,8 @@ fn drive(case: &Value) -> Result<Vec<RunTrace>, String> {
             .ok_or_else(|| format!("run {run_at} has an unknown action"))?;
         // `info.manifest?.download_size`: absent means undefined, which every percent turns into NaN.
         let total = optional_number(run.get("totalDownloadSize"))?.unwrap_or(f64::NAN);
+        // The sink starts every run this way: the app gets a fresh parser state.
+        state.begin_run(action);
         let mut steps = Vec::new();
         for (step_at, step) in run["steps"]
             .as_array()
@@ -327,6 +329,10 @@ const DELTAS: &[Delta] = &[
         expect: expect_negative_percent,
     },
     Delta {
+        key: "legendary-progress-fresh-state-per-run",
+        expect: expect_fresh_state_per_run,
+    },
+    Delta {
         key: "legendary-progress-whole-lines",
         expect: expect_whole_lines,
     },
@@ -388,6 +394,19 @@ fn percents_are_exact(case: &Value, trace: &[RunTrace]) -> Result<(), String> {
 
 fn expect_exact_percent(_name: &str, case: &Value, trace: &[RunTrace]) -> Result<(), String> {
     percents_are_exact(case, trace)
+}
+
+/// A run start hands the app a fresh state: in every run, what is pending after each step comes from that run's own
+/// text (the last-match oracle starts every run empty), so the ETA a stopped run left does not ride into the next one.
+/// The run before stopped part way, holding an ETA, so the case does test it.
+fn expect_fresh_state_per_run(name: &str, case: &Value, trace: &[RunTrace]) -> Result<(), String> {
+    check(trace.len() > 1, || format!("{name} has one run"))?;
+    let stopped = trace[0].steps.last().map(|step| step.pending.eta.clone());
+    check(
+        stopped.as_deref().is_some_and(|eta| !eta.is_empty()),
+        || format!("run 0 of {name} did not stop with an ETA pending: {stopped:?}"),
+    )?;
+    expect_last_match_wins(name, case, trace)
 }
 
 /// Output cut in the middle of a line reads as the same output cut at line ends: the updates of a `split-mid-line` case

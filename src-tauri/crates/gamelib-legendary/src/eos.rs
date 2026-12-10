@@ -261,6 +261,16 @@ pub async fn install(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<Option<Str
     }
     let download_size = probe.bytes();
 
+    // The sink starts the run, which gives the overlay a fresh parser state, so the size is set after it (a size set first would be
+    // the previous run's to clear).
+    let progress = Arc::new(ProgressSink::new(
+        ctx,
+        EOS_OVERLAY_APP_NAME,
+        Action::Installing,
+        download_size,
+    ));
+    let sink: Arc<dyn OutputSink> = progress.clone();
+
     // The EOS Overlay doesn't support Ctrl-C-pausing, so it's fine to just do this. The parser keeps `current_download_size` in MiB (the
     // unit of the `Download size:` line it reads), so the probe's bytes are converted: one unit in the one field (todo
     // 2026-12-02-legendary-eos-install-keeps-two-download-sizes-in-one-field, delta `eos-install-keeps-the-size-in-mib`).
@@ -272,13 +282,6 @@ pub async fn install(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<Option<Str
         .set_current_download_size(bytes_to_mib(download_size));
 
     // And now actually install it.
-    let progress = Arc::new(ProgressSink::new(
-        ctx,
-        EOS_OVERLAY_APP_NAME,
-        Action::Installing,
-        download_size,
-    ));
-    let sink: Arc<dyn OutputSink> = progress.clone();
     let res = run_legendary(
         ctx,
         &LegendaryCommand::eos_overlay("install")

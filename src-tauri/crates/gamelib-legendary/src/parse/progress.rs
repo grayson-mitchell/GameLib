@@ -11,8 +11,8 @@
 //!
 //! Quirks of the TypeScript (91-07 "D-20 candidates"), fixed in 91.2-17 (D-48 batch A; the todos are in
 //! `.planning/todos/completed`) except where a line below says it still stands:
-//! - `legendary-progress-state-carries-over-between-runs` (the pending fields survive a run that stopped part
-//!   way, so the next run's first update can carry the old ETA);
+//! - `legendary-progress-state-carries-over-between-runs`: FIXED in 91.2-17 (D-48 A): a run start hands the app a
+//!   fresh state (delta `legendary-progress-fresh-state-per-run`);
 //! - `legendary-progress-download-size-kept-across-runs` (`current_download_size` is never cleared, so a run that
 //!   prints no `Download size:` line computes its percent from the previous run's);
 //! - `legendary-progress-percent-uses-rounded-total-and-is-not-clamped`: FIXED in 91.2-17 (D-48 A): percent is
@@ -263,6 +263,14 @@ impl ProgressState {
             current_download_size: None,
             tails: [String::new(), String::new()],
         }
+    }
+
+    /// A run (install or update) is starting: the app gets a fresh parser state. The pending fields and the held line
+    /// tails are cleared (`legendary-progress-fresh-state-per-run`; the TS kept them for the life of the game, so a run
+    /// stopped part way left its ETA for the next run's first update).
+    pub fn begin_run(&mut self, _action: Action) {
+        self.pending = Pending::empty();
+        self.tails = [String::new(), String::new()];
     }
 
     /// One piece of a pipe's output, as the runner read it. The parser reads whole lines
@@ -632,6 +640,29 @@ mod tests {
         // And the parser still reads the next whole line.
         state.on_pipe_chunk(Action::Installing, Pipe::Stderr, "\nETA: 00:00:09\n", TOTAL);
         assert_eq!(state.pending().eta, "00:00:09");
+    }
+
+    #[test]
+    fn a_run_start_gives_the_app_a_fresh_pending_state() {
+        let mut state = ProgressState::new();
+        state.on_chunk(Action::Installing, DOWNLOAD_SIZE, TOTAL);
+        state.on_chunk(Action::Installing, ETA, TOTAL);
+        state.on_pipe_chunk(Action::Installing, Pipe::Stderr, "ETA: 00:00", TOTAL);
+        assert_eq!(state.pending().eta, "00:00:05");
+        assert_ne!(state.tail_lens(), [0, 0]);
+        // The run stopped part way; the next run starts clean.
+        state.begin_run(Action::Installing);
+        assert_eq!(state.pending(), &Pending::empty());
+        assert_eq!(state.tail_lens(), [0, 0]);
+        // The first update of the new run carries only the new run's figures.
+        let mut emit = None;
+        for chunk in [DOWNLOADED, "ETA: 00:00:01\n", DISK] {
+            emit = state
+                .on_chunk(Action::Installing, chunk, TOTAL)
+                .emit
+                .or(emit);
+        }
+        assert_eq!(emit.expect("an update").eta, "00:00:01");
     }
 
     #[test]

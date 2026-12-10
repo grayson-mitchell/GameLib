@@ -51,6 +51,7 @@ pub fn names(key: &str, case: &str) -> bool {
         "legendary-progress-negative-percent-does-not-wedge" => {
             case == "progress--boundary--negative-percent"
         }
+        "legendary-progress-fresh-state-per-run" => case == "progress--carry-over--eta-persists",
         "legendary-progress-whole-lines" => [
             "progress--install-aborted--split-mid-line",
             "progress--install-capture-title--split-mid-line",
@@ -74,6 +75,7 @@ const KEYS: &[&str] = &[
     "legendary-progress-last-match-wins",
     "legendary-progress-percent-is-exact-and-clamped",
     "legendary-progress-negative-percent-does-not-wedge",
+    "legendary-progress-fresh-state-per-run",
     "legendary-progress-whole-lines",
     "legendary-progress-no-total-is-indeterminate",
 ];

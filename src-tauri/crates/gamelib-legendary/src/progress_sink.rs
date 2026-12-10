@@ -8,7 +8,7 @@
 //!    `progressUpdate-<app>` event, keeps seeing progress until phase 93 replaces it (the frame's schema and
 //!    listener are 91-19 and 91-20).
 //!
-//! The state lives in the context ([`LegendaryCtx::progress`]). The parser reads whole lines (each pipe's unterminated tail is held
+//! The state lives in the context ([`LegendaryCtx::progress`]). A run start hands the app a fresh state, the parser reads whole lines (each pipe's unterminated tail is held
 //! for the next piece, and read by [`ProgressSink::finish`] at the run's end), and the sink holds no timer or task.
 
 use gamelib_core::process::Pipe;
@@ -27,7 +27,7 @@ pub const PROGRESS_FRAME: &str = "legendaryProgress";
 /// The title of the EOS overlay's progress lines. The overlay is not a library title, so it has no game info to read one from.
 pub const EOS_OVERLAY_TITLE: &str = "EOS Overlay";
 
-/// Feeds one run's chunks to the parser and sends what it emits.
+/// Feeds one run's chunks to the parser and sends what it emits. Created at a run's start: it resets the app's parser state.
 pub struct ProgressSink {
     ctx: LegendaryCtx,
     app_name: String,
@@ -43,6 +43,12 @@ impl ProgressSink {
         action: Action,
         total_download_size: f64,
     ) -> ProgressSink {
+        ctx.progress()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(app_name.to_string())
+            .or_default()
+            .begin_run(action);
         ProgressSink {
             ctx: ctx.clone(),
             app_name: app_name.to_string(),
