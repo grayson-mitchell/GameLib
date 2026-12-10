@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "91.2"
 current_phase_name: Epic stub cut-over, TS deletion and the live gate
 status: executing
-stopped_at: Completed 91.2-12-PLAN.md
-last_updated: "2026-12-10T01:51:29.455Z"
+stopped_at: Completed 91.2-28-PLAN.md
+last_updated: "2026-12-10T01:58:48.034Z"
 last_activity: 2026-12-10
-last_activity_desc: Plan 91.2-12 complete (the sign-in probe asks Rust whether Epic is signed in; the protocol loader refreshes Epic installed state through the router)
-state_head: 5a8f083f8489280322424ef45b3a0bd4ba76537f
+last_activity_desc: Plan 91.2-28 complete (Epic launch hooks trimmed to storeExpired after a traced launch chain; the TS installed.json watcher boot step removed)
+state_head: 2685f46b6c7cbeb65b48d7537f166df32422758f
 progress:
   total_phases: 30
   completed_phases: 24
@@ -78,8 +78,8 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 Phase: 91.2 (Epic stub cut-over, TS deletion and the live gate) — EXECUTING
 Plan: 13 of 31
-Status: Executing Phase 91.2 (plans 01-12 complete)
-Last activity: 2026-12-10 — Plan 91.2-12 complete (the sign-in probe asks Rust whether Epic is signed in; the protocol loader refreshes Epic installed state through the router)
+Status: Executing Phase 91.2 (plans 01-12 and 28 complete)
+Last activity: 2026-12-10 — Plan 91.2-28 complete (Epic launch hooks trimmed to storeExpired after a traced launch chain; the TS installed.json watcher boot step removed)
 Progress: [███████████████████░] 334/344 plans ([████████░░] 80%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -777,6 +777,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.2 P10 | 75min | 3 tasks | 27 files |
 | Phase 91.2 P11 | 150min | 2 tasks | 18 files |
 | Phase 91.2 P12 | 25min | 2 tasks | 6 files |
+| Phase 91.2 P28 | 35min | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -1860,6 +1861,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91.2]: 91.2-09: legendary_default_save_path channel takes [{ appName }] (not a bare string); the op joins LIBRARY_CHANGING_OPS so its reply follows the mirror frame; defaultsavepath oracle cases retire like install/update
 - [Phase 91.2]: 91.2-10: legendary_clear_cache scope is a closed enum on both sides (title 'scope' for the generator); a cleanup run that spawns and fails answers null, only a RunError (idle bound, unresolvable binary) is an error text
 - [Phase 91.2]: 91.2-11: library.legendary is a thin LegendaryRouterLibrary (one shim or mirror read per member); getLegendaryVersion runs legendary --version itself; cast is as unknown as the slot type
+- [Phase 91.2]: 91.2-28: launchHooks.legendary trimmed to storeExpired after the traced Epic launch chain (Rust funnel end to end); the TS installed.json watcher boot step is removed, ShellState drops installedJson
 
 ### Pending Todos
 
@@ -2314,8 +2316,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T01:51:16.145Z
-Stopped at: Completed 91.2-12-PLAN.md
+Last session: 2026-12-10T01:58:35.237Z
+Stopped at: Completed 91.2-28-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
