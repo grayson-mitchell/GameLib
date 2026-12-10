@@ -9,12 +9,12 @@
 //! recorded fragmentation, with CRLF and with Windows and Linux path rewrites, wherever a delta in
 //! `golden/progress/deltas.json` does not say otherwise.
 //!
-//! Quirks of the TypeScript (91-07 "D-20 candidates"), fixed in 91.2-17 (D-48 batch A; the todos are in
-//! `.planning/todos/completed`) except where a line below says it still stands:
+//! Quirks of the TypeScript (91-07 "D-20 candidates"), each fixed in 91.2-17 (D-48 batch A; the todos are in
+//! `.planning/todos/completed`):
 //! - `legendary-progress-state-carries-over-between-runs`: FIXED in 91.2-17 (D-48 A): a run start hands the app a
 //!   fresh state (delta `legendary-progress-fresh-state-per-run`);
-//! - `legendary-progress-download-size-kept-across-runs` (`current_download_size` is never cleared, so a run that
-//!   prints no `Download size:` line computes its percent from the previous run's);
+//! - `legendary-progress-download-size-kept-across-runs`: FIXED in 91.2-17 (D-48 A): the download size survives only
+//!   into a run of the same action, a pause and resume (delta `legendary-progress-download-size-only-across-a-resume`);
 //! - `legendary-progress-percent-uses-rounded-total-and-is-not-clamped`: FIXED in 91.2-17 (D-48 A): percent is
 //!   built from the exact manifest byte total and never passes 100 (delta
 //!   `legendary-progress-percent-is-exact-and-clamped`);
@@ -184,6 +184,8 @@ impl Pending {
 pub struct ProgressState {
     pending: Pending,
     current_download_size: Option<f64>,
+    /// What the last run was doing: the download size is kept only into a run of the same action.
+    last_action: Option<Action>,
     /// The unterminated tail of each pipe (stdout, stderr), held until its line is finished.
     tails: [String; 2],
 }
@@ -261,16 +263,24 @@ impl ProgressState {
         ProgressState {
             pending: Pending::empty(),
             current_download_size: None,
+            last_action: None,
             tails: [String::new(), String::new()],
         }
     }
 
     /// A run (install or update) is starting: the app gets a fresh parser state. The pending fields and the held line
     /// tails are cleared (`legendary-progress-fresh-state-per-run`; the TS kept them for the life of the game, so a run
-    /// stopped part way left its ETA for the next run's first update).
-    pub fn begin_run(&mut self, _action: Action) {
+    /// stopped part way left its ETA for the next run's first update), and the download size survives only into a run
+    /// of the same action, a pause and resume of the same job, never into a different one
+    /// (`legendary-progress-download-size-only-across-a-resume`; the TS never cleared it, so an update that printed no
+    /// `Download size:` line computed its percent from the install's).
+    pub fn begin_run(&mut self, action: Action) {
         self.pending = Pending::empty();
         self.tails = [String::new(), String::new()];
+        if self.last_action != Some(action) {
+            self.current_download_size = None;
+        }
+        self.last_action = Some(action);
     }
 
     /// One piece of a pipe's output, as the runner read it. The parser reads whole lines
@@ -663,6 +673,24 @@ mod tests {
                 .or(emit);
         }
         assert_eq!(emit.expect("an update").eta, "00:00:01");
+    }
+
+    #[test]
+    fn the_download_size_survives_only_into_a_run_of_the_same_action() {
+        let mut state = ProgressState::new();
+        state.begin_run(Action::Installing);
+        state.on_chunk(Action::Installing, DOWNLOAD_SIZE, TOTAL);
+        assert_eq!(state.current_download_size(), Some(10.0));
+        // A resume of the install keeps it (the resumed run prints a smaller size, but a run that cannot yet has the old one).
+        state.begin_run(Action::Installing);
+        assert_eq!(state.current_download_size(), Some(10.0));
+        // An update is a different job: the size is the install's, not its own.
+        state.begin_run(Action::Updating);
+        assert_eq!(state.current_download_size(), None);
+        // And the next update is a resume of that update.
+        state.on_chunk(Action::Updating, DOWNLOAD_SIZE, TOTAL);
+        state.begin_run(Action::Updating);
+        assert_eq!(state.current_download_size(), Some(10.0));
     }
 
     #[test]

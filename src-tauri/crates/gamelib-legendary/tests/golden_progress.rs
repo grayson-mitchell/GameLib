@@ -329,6 +329,10 @@ const DELTAS: &[Delta] = &[
         expect: expect_negative_percent,
     },
     Delta {
+        key: "legendary-progress-download-size-only-across-a-resume",
+        expect: expect_size_only_across_a_resume,
+    },
+    Delta {
         key: "legendary-progress-fresh-state-per-run",
         expect: expect_fresh_state_per_run,
     },
@@ -394,6 +398,57 @@ fn percents_are_exact(case: &Value, trace: &[RunTrace]) -> Result<(), String> {
 
 fn expect_exact_percent(_name: &str, case: &Value, trace: &[RunTrace]) -> Result<(), String> {
     percents_are_exact(case, trace)
+}
+
+/// The `Download size:` figure (MiB) of the last such line in a chunk, by plain text search.
+fn download_size_line(chunk: &str) -> Option<f64> {
+    let (_, rest) = chunk.rsplit_once("Download size: ")?;
+    rest.split(" MiB").next()?.parse().ok()
+}
+
+/// The download size a run holds is its own `Download size:` line, and before that line it is the previous run's only
+/// when that run did the same thing (an install resumed, an update resumed); after an install, an update starts with
+/// none, so it never computes its percent from the install's.
+fn expect_size_only_across_a_resume(
+    name: &str,
+    case: &Value,
+    trace: &[RunTrace],
+) -> Result<(), String> {
+    let runs = case["runs"].as_array().ok_or("no runs")?;
+    let mut carried: Option<f64> = None;
+    let mut last_action: Option<&str> = None;
+    let mut crossed = false;
+    for (run_at, (run, traced)) in runs.iter().zip(trace).enumerate() {
+        let action = run["action"].as_str().ok_or("no action")?;
+        let mut held = if last_action == Some(action) {
+            carried
+        } else {
+            None
+        };
+        crossed |= last_action.is_some_and(|last| last != action);
+        for (at, (step, got)) in run["steps"]
+            .as_array()
+            .ok_or("no steps")?
+            .iter()
+            .zip(&traced.steps)
+            .enumerate()
+        {
+            if let Some(size) = download_size_line(step["text"].as_str().ok_or("no text")?) {
+                held = Some(size);
+            }
+            check(got.size == held, || {
+                format!(
+                    "{name} run {run_at} step {at}: holds {:?}, a {action} run holds {held:?}",
+                    got.size
+                )
+            })?;
+        }
+        carried = held;
+        last_action = Some(action);
+    }
+    check(crossed, || {
+        format!("{name} has no run of a different action")
+    })
 }
 
 /// A run start hands the app a fresh state: in every run, what is pending after each step comes from that run's own
