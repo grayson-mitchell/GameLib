@@ -347,7 +347,17 @@ const FORBIDDEN: readonly Forbidden[] = [
   {
     name: 'RUST_STEAMLIB_UPDATE_INVALIDATE',
     re: /\bRUST_STEAMLIB_UPDATE_INVALIDATE\b/
-  }
+  },
+  // 96.1-08: the TS stop guard, the wineserver choice and its spawn helper (the stop family is Rust's `bottle::stop` behind
+  // `steambridge_bottle_stop`; the four adapters in `bridgeBottleLifecycle.ts` send one request each). A copy would guard
+  // and kill a bottle in TS beside the Rust op. Word-bounded, so the shim names and the adapters never match. No other
+  // local thing carries these names.
+  {
+    name: 'guardPerGameBridgeBottleName',
+    re: /\bguardPerGameBridgeBottleName\b/
+  },
+  { name: 'killForRegisteredEngine', re: /\bkillForRegisteredEngine\b/ },
+  { name: 'killWith', re: /\bkillWith\b/ }
 ]
 
 const KEPT = [

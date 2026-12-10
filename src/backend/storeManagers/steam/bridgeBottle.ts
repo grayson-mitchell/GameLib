@@ -439,9 +439,7 @@ const perGameBridgeBottlePattern = (): RegExp =>
  * Phase 17/GOG/Epic ones and the per-game bridge ones). It names no bottle
  * and looks none up: the prefix only spells a child to take the parent of.
  */
-export function crossoverBottlesRoot(
-  paths: Pick<AppPaths, 'userHome'>
-): string {
+function crossoverBottlesRoot(paths: Pick<AppPaths, 'userHome'>): string {
   return dirname(getBottleDir(paths, DEFAULT_BRIDGE_BOTTLE_NAME))
 }
 

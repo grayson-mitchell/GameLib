@@ -22,6 +22,7 @@ import {
   type SteamBridgeOracleProfile
 } from './harness'
 import { seedBridgeBottle } from './fixtureTrees'
+import { RUST_STEAMBRIDGE_BOTTLE_STOP } from 'common/types/sidecarTransport'
 import {
   bottlesRootOf,
   bridgeBottleNameOf,
@@ -501,6 +502,13 @@ export function buildLaunchHandle(
   // (`wineserver -k`): scripted, recorded by the harness, and never a real process (T-96-48).
   scriptEngineHost(profile)
   const { spawnAsync } = createBottleSpawn(profile)
+  // 96.1-08: the stop family is one Rust op (`steambridge_bottle_stop`): the Stop answers `stopped` and the three kills
+  // `{ killed: true }`. What the op does to the bottle is Rust's, held by the `bottle_lifecycle` goldens.
+  profile.scriptRust(RUST_STEAMBRIDGE_BOTTLE_STOP, (args: unknown) =>
+    (args as [{ mode: string }])[0].mode === 'stop'
+      ? { status: 'stopped' }
+      : { killed: true }
+  )
   const stores = profile.stores
 
   const realRuntime = createTestSteamLaunchRuntime({ clock: profile.clock })

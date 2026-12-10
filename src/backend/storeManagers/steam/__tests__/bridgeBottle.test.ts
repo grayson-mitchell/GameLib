@@ -8,7 +8,6 @@
  *    re-established in each test
  *  - graceful-fs mocked (existsSync) — no real filesystem access
  */
-import { createFakeBottleRust } from 'backend/testUtils/fakeBottleRust'
 import {
   existsSync,
   mkdirSync,
@@ -27,10 +26,6 @@ import { downloadFile } from 'backend/utils'
 import { createTestStores } from 'backend/testUtils/testServices'
 import { createSteamBottle, DEFAULT_BRIDGE_BOTTLE_NAME } from '../bottle'
 import {
-  endPerGameBridgeBottleSession,
-  endPerGameBridgeBottleSessionWith
-} from '../bridgeBottleLifecycle'
-import {
   isBridgeBottleReady,
   getBridgeBottleSettings,
   bridgeBottleNameFor,
@@ -47,7 +42,6 @@ import { createGlobalTimerClock } from 'backend/testUtils/globalTimerClock'
 import { DEFAULT_STEAM_BOTTLE_NAME } from '../constants'
 import type { WineInstallation, GameSettings } from 'common/types'
 import type { Stores } from 'backend/services/types'
-import { createScriptedRunner } from 'backend/testUtils/scriptedRunner'
 
 const { steamBottleConfigStore } =
   jest.requireMock<Stores['steam']>('../stores')
@@ -103,11 +97,6 @@ const crossover = {
   resolveCrossoverBinDir: () => cxState.binDir,
   resolveCrossoverBinDirAsync: () => Promise.resolve(cxState.binDir)
 }
-// 87-42: the selections the bridge reads are the process-wide view, and the bottle kill is Rust's, answered by the TS
-// reference over this file's spawn fake (`fakeBottleRust`).
-const rustTransport = {
-  requestRustInvoke: createFakeBottleRust().requestRustInvoke
-}
 // One per-boot Steam launch runtime for this suite, on the global-timer clock so jest fake timers drive it (66.4-06).
 const steamLaunchRuntime = createTestSteamLaunchRuntime({
   clock: createGlobalTimerClock()
@@ -146,17 +135,8 @@ const bridgeDeps = {
   paths,
   steamLaunchRuntime
 }
-// Recording fake handed to the code under test through its deps slice (66.1 R5).
+// Recording fake the bottle tests below script (66.1 R5).
 const mockedSpawnAsync = jest.fn()
-const spawnDeps = {
-  config: bridgeDeps.config,
-  steamBottle,
-  paths,
-  ...rustTransport,
-  steamLaunchRuntime,
-  spawnAsync: mockedSpawnAsync,
-  runner: createScriptedRunner([])
-}
 const mockedDownloadFile = downloadFile as jest.Mock
 // The legacy launcher runWineCommand is gone (66.1-24); the bottle code reaches the command runner.
 const mockedRunWineCommand = jest.fn()
@@ -697,38 +677,6 @@ describe('bottle.ts', () => {
         expect(getDrmBridgeRunner('abc')).toBeUndefined()
       })
 
-      test('H2: a registered DRM runner wins over an engine hint', async () => {
-        const dir = getBottleDir(paths, 'GameLibSteamBridge-219990')
-        mockedExistsSync.mockImplementation(
-          (path: string) => path === dir || path === '/abs/hint/wineserver'
-        )
-        setDrmBridgeRunner('219990', R)
-        await endPerGameBridgeBottleSession(
-          spawnDeps,
-          '219990',
-          'GameLibSteamBridge-219990',
-          5000,
-          { wineserverBin: '/abs/hint/wineserver' }
-        )
-        const call = mockedSpawnAsync.mock.calls.at(-1)!
-        expect(call[0]).toBe(CX_ROOT + '/bin/wineserver')
-      })
-
-      test('end-session runs the clone wineserver', async () => {
-        const dir = getBottleDir(paths, 'GameLibSteamBridge-219990')
-        mockedExistsSync.mockImplementation((path: string) => path === dir)
-        setDrmBridgeRunner('219990', R)
-        await endPerGameBridgeBottleSession(
-          spawnDeps,
-          '219990',
-          'GameLibSteamBridge-219990',
-          5000
-        )
-        const call = mockedSpawnAsync.mock.calls.at(-1)!
-        expect(call[0]).toBe(CX_ROOT + '/bin/wineserver')
-        expect(call[2]?.timeout).toBe(5000)
-      })
-
       describe('Phase 60 overlay runner (60-07)', () => {
         const OV_ROOT =
           '/Users/a b/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832/CrossOver'
@@ -763,45 +711,6 @@ describe('bottle.ts', () => {
           expect(setOverlayBridgeRunner('620', R)).toBe(false)
           expect(setDrmBridgeRunner('620', OV)).toBe(false)
           expect(setOverlayBridgeRunner('abc', OV)).toBe(false)
-        })
-
-        test('endPerGameBridgeBottleSessionWith uses the given bin dir', async () => {
-          const dir = getBottleDir(paths, 'GameLibSteamBridge-620')
-          mockedExistsSync.mockImplementation((path: string) => path === dir)
-          await endPerGameBridgeBottleSessionWith(
-            spawnDeps,
-            '620',
-            'GameLibSteamBridge-620',
-            OV_ROOT + '/bin',
-            15000
-          )
-          const call = mockedSpawnAsync.mock.calls.at(-1)!
-          expect(call[0]).toBe(OV_ROOT + '/bin/wineserver')
-          expect(call[2]?.timeout).toBe(15000)
-        })
-
-        test('endPerGameBridgeBottleSessionWith refuses bad names', async () => {
-          mockedExistsSync.mockReturnValue(true)
-          mockedSpawnAsync.mockClear()
-          expect(
-            await endPerGameBridgeBottleSessionWith(
-              spawnDeps,
-              '620',
-              'GameLibSteamBridge-621',
-              undefined,
-              1000
-            )
-          ).toBe(false)
-          expect(
-            await endPerGameBridgeBottleSessionWith(
-              spawnDeps,
-              '620',
-              'GameLibSteamBridge',
-              undefined,
-              1000
-            )
-          ).toBe(false)
-          expect(mockedSpawnAsync).not.toHaveBeenCalled()
         })
       })
     })

@@ -11,6 +11,9 @@ import { logWarning } from 'backend/logger'
 import type { NonCrossoverSelection } from 'common/types/engine'
 import {
   bridgeBottleFacts,
+  endPerGameBridgeBottleSession,
+  endPerGameBridgeBottleSessionWith,
+  killBridgeBottleWineServer,
   stopPerGameBridgeBottle,
   type BottleLifecycleDeps
 } from '../bridgeBottleLifecycle'
@@ -204,5 +207,168 @@ describe('stopPerGameBridgeBottle (adapter over steambridge_bottle_stop)', () =>
     const line = String((logWarning as jest.Mock).mock.calls[0][0])
     expect(line).toContain('(unknown)')
     expect(line).not.toContain('/Users/')
+  })
+})
+
+describe('the three kill adapters (steambridge_bottle_stop, modes kill, end and end-with)', () => {
+  const BOTTLE = `GameLibSteamBridge-${APP}`
+
+  const killed = () => ({ answer: () => ({ killed: true }) })
+
+  test('killBridgeBottleWineServer sends mode kill with the deadline and the facts, and answers true for { killed: true }', async () => {
+    const { deps, calls } = adapterDeps(killed())
+
+    expect(await killBridgeBottleWineServer(deps, APP, 15000)).toBe(true)
+
+    expect(calls).toEqual([
+      {
+        channel: RUST_STEAMBRIDGE_BOTTLE_STOP,
+        args: [
+          {
+            appId: APP,
+            mode: 'kill',
+            timeoutMs: 15000,
+            facts: bridgeBottleFacts(deps, APP)
+          }
+        ]
+      }
+    ])
+  })
+
+  test('endPerGameBridgeBottleSession sends mode end with the bottle, the bound and the engine hint', async () => {
+    const { deps, calls } = adapterDeps(killed())
+
+    expect(
+      await endPerGameBridgeBottleSession(deps, APP, BOTTLE, 10000, {
+        wineserverBin: '/e/bin/wineserver'
+      })
+    ).toBe(true)
+
+    expect(calls).toEqual([
+      {
+        channel: RUST_STEAMBRIDGE_BOTTLE_STOP,
+        args: [
+          {
+            appId: APP,
+            mode: 'end',
+            bottleName: BOTTLE,
+            timeoutMs: 10000,
+            engineHint: '/e/bin/wineserver',
+            facts: bridgeBottleFacts(deps, APP)
+          }
+        ]
+      }
+    ])
+  })
+
+  test('endPerGameBridgeBottleSession without a hint sends no engineHint, and without a bottle name sends no bottleName', async () => {
+    const { deps, calls } = adapterDeps({ answer: () => ({ killed: false }) })
+
+    expect(
+      await endPerGameBridgeBottleSession(deps, APP, undefined, 10000)
+    ).toBe(false)
+
+    const sent = calls[0]?.args[0] as Record<string, unknown>
+    expect(sent.mode).toBe('end')
+    expect('bottleName' in sent).toBe(false)
+    expect('engineHint' in sent).toBe(false)
+  })
+
+  test('endPerGameBridgeBottleSessionWith sends mode end-with with the bottle and the runner bin dir', async () => {
+    const { deps, calls } = adapterDeps(killed())
+
+    expect(
+      await endPerGameBridgeBottleSessionWith(
+        deps,
+        APP,
+        BOTTLE,
+        '/r/bin',
+        10000
+      )
+    ).toBe(true)
+
+    expect(calls).toEqual([
+      {
+        channel: RUST_STEAMBRIDGE_BOTTLE_STOP,
+        args: [
+          {
+            appId: APP,
+            mode: 'end-with',
+            bottleName: BOTTLE,
+            runnerBinDir: '/r/bin',
+            timeoutMs: 10000,
+            facts: bridgeBottleFacts(deps, APP)
+          }
+        ]
+      }
+    ])
+  })
+
+  test('endPerGameBridgeBottleSessionWith with no runner bin dir (CrossOver) omits the member', async () => {
+    const { deps, calls } = adapterDeps(killed())
+
+    await endPerGameBridgeBottleSessionWith(deps, APP, BOTTLE, undefined, 10000)
+
+    const sent = calls[0]?.args[0] as Record<string, unknown>
+    expect(sent.mode).toBe('end-with')
+    expect('runnerBinDir' in sent).toBe(false)
+  })
+
+  const callKill: Array<
+    readonly [string, (deps: BottleLifecycleDeps) => Promise<boolean>]
+  > = [
+    [
+      'killBridgeBottleWineServer',
+      (d) => killBridgeBottleWineServer(d, APP, 1)
+    ],
+    [
+      'endPerGameBridgeBottleSession',
+      (d) => endPerGameBridgeBottleSession(d, APP, BOTTLE, 1)
+    ],
+    [
+      'endPerGameBridgeBottleSessionWith',
+      (d) => endPerGameBridgeBottleSessionWith(d, APP, BOTTLE, undefined, 1)
+    ]
+  ]
+
+  describe.each(callKill)('%s', (name, run) => {
+    test.each([
+      ['{ killed: false }', { killed: false }],
+      ['undefined', undefined],
+      ['null', null],
+      ['a string', 'true'],
+      ['a truthy non-boolean', { killed: 1 }],
+      ['an array', [{ killed: true }]],
+      ['a stop-shaped answer', { status: 'stopped' }]
+    ])('an answer of %s is false', async (_label, reply) => {
+      const { deps } = adapterDeps({ answer: () => reply })
+      expect(await run(deps)).toBe(false)
+    })
+
+    test('a rejection answers false with one warn line holding its category word, never a path', async () => {
+      const { deps } = adapterDeps({
+        answer: () => {
+          throw new Error('steambridge:shutting-down')
+        }
+      })
+
+      expect(await run(deps)).toBe(false)
+
+      const warns = (logWarning as jest.Mock).mock.calls
+      expect(warns).toHaveLength(1)
+      const line = String(warns[0]?.[0])
+      expect(line).toContain(name)
+      expect(line).toContain('(steambridge:shutting-down)')
+    })
+
+    test('a throw while building the facts answers false and sends nothing', async () => {
+      const { deps, calls } = adapterDeps()
+      deps.config.getSettings = () => {
+        throw new Error('settings unreadable')
+      }
+
+      expect(await run(deps)).toBe(false)
+      expect(calls).toEqual([])
+    })
   })
 })

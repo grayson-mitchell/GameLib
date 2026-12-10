@@ -57,10 +57,6 @@
             "message": "SteamGame: appId 206060 overlay=off source=user"
           },
           {
-            "level": "info",
-            "message": "endPerGameBridgeBottleSessionWith: wineserver -k for bottle \"GameLibSteamBridge-206060\" (appId 206060)"
-          },
-          {
             "level": "warn",
             "message": "writeBridgeConfig: rejected shimPath \"<HOME>/Library/Application Support/Outside/Elsewhere.exe\" -- resolves outside bridge bottle \"GameLibSteamBridge-206060\" (T-51-02, quick 261023-ue0)"
           },
@@ -217,27 +213,23 @@
           "reply": true
         },
         {
-          "channel": "engine_cx_resolve_bin_dir",
+          "channel": "steambridge_bottle_stop",
           "args": [
             {
-              "hintWineBins": []
-            }
-          ],
-          "reply": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
-        },
-        {
-          "channel": "engine_bottle_reap_survivors",
-          "args": [
-            {
+              "mode": "end-with",
               "bottleName": "GameLibSteamBridge-206060",
-              "scope": "all"
+              "timeoutMs": 15000,
+              "appId": "206060",
+              "facts": {
+                "protectedNames": [],
+                "drmRunnerBinDir": null,
+                "registeredWineserverBin": null,
+                "hintWineBins": []
+              }
             }
           ],
           "reply": {
-            "found": [],
-            "terminated": 0,
-            "killed": 0,
-            "kept": []
+            "killed": true
           }
         },
         {
@@ -303,20 +295,7 @@
       ],
       "bus": [],
       "opens": [],
-      "spawns": [
-        {
-          "argv": [
-            "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver",
-            "-k"
-          ],
-          "timeoutMs": 15000,
-          "reply": {
-            "code": 0,
-            "stdout": "",
-            "stderr": ""
-          }
-        }
-      ],
+      "spawns": [],
       "files": {
         "created": [
           "<HOME>/Library/Application Support/GameLib/store_cache/steam_metadata.json"

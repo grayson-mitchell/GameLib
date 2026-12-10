@@ -413,7 +413,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_BOTTLE_KILL_WINESERVER',
     callers: BOTTLES_SHIM_IMPORTERS,
-    deletedBy: 96.4
+    // 96.1-08 (OD-2): its bridge caller left (the stop family is `steambridge_bottle_stop` now). The last caller is
+    // `shutdownWine` in `utils.ts`, the non-Steam CrossOver overlay Stop, which ports with the 98 shell cutover.
+    deletedBy: 98
   },
   {
     name: 'requestBottleReap',

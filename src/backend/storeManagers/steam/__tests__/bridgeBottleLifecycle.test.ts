@@ -15,7 +15,6 @@ import {
   RUST_ENGINE_BOTTLE_CANCEL_CREATE,
   RUST_ENGINE_BOTTLE_CREATE_FALLBACK,
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
-  RUST_ENGINE_BOTTLE_REAP_SURVIVORS,
   RUST_ENGINE_BOTTLE_RECORD_PINNED,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_ENGINE_BOTTLE_REMOVE_CREATED,
@@ -59,9 +58,7 @@ import {
   discardNewBridgeBottle,
   removePerGameBridgeBottle,
   bridgeRemovalFacts,
-  endPerGameBridgeBottleSession,
   installBridgeSharedRedists,
-  killBridgeBottleWineServer,
   type BottleRemovalDeps
 } from '../bridgeBottleLifecycle'
 import { getBridgeBottleSettings } from '../bridgeBottle'
@@ -152,13 +149,6 @@ const killCalls = () =>
           extraEnv: Record<string, string>
           timeoutMs?: number
         }
-    )
-// The survivor reaps asked of Rust (debug orphan-winedevice-stale-claim).
-const reapCalls = () =>
-  bottleRust.calls
-    .filter((c) => c.channel === RUST_ENGINE_BOTTLE_REAP_SURVIVORS)
-    .map(
-      (c) => c.arg as { bottleName: string; scope: string; graceMs?: number }
     )
 const rustTransport = {
   requestRustInvoke: bottleRust.requestRustInvoke
@@ -773,202 +763,6 @@ describe('bottle.ts', () => {
         }
       })
     })
-
-    describe('endPerGameBridgeBottleSession', () => {
-      const perGameName = 'GameLibSteamBridge-206040'
-      const perGameDir = getBottleDir(paths, perGameName)
-
-      beforeEach(() => {
-        mockedGetNodefault.mockReturnValue(undefined)
-        mockedGlobalConfigGet.mockReturnValue({
-          getSettings: () => ({ wineVersion: defaultWine }) as GameSettings
-        })
-        mockedSpawnAsync.mockResolvedValue({ code: 0, stdout: '', stderr: '' })
-        mockedExistsSync.mockImplementation(
-          (path: string) => path === perGameDir
-        )
-      })
-
-      test('present dir: one bounded wineserver -k scoped to the per-game WINEPREFIX', async () => {
-        const ok = await endPerGameBridgeBottleSession(
-          spawnDeps,
-          '206040',
-          perGameName,
-          20_000
-        )
-
-        expect(ok).toBe(true)
-        const calls = mockedSpawnAsync.mock.calls.filter(([bin]) =>
-          String(bin).includes('wineserver')
-        )
-        expect(calls).toHaveLength(1)
-        expect(calls[0][1]).toEqual(['-k'])
-        expect(calls[0][2]?.env?.WINEPREFIX).toBe(perGameDir)
-        expect(calls[0][2]?.timeout).toBe(20_000)
-      })
-
-      test.each(['GameLib', 'GameLibSteamBridge', 'GameLibSteamBridge-999'])(
-        'bottle %s is not this appId per-game bottle: false, no spawn',
-        async (name) => {
-          expect(
-            await endPerGameBridgeBottleSession(spawnDeps, '206040', name, 1)
-          ).toBe(false)
-          expect(mockedSpawnAsync).not.toHaveBeenCalled()
-        }
-      )
-
-      test('non-numeric appId: false, no spawn', async () => {
-        expect(
-          await endPerGameBridgeBottleSession(spawnDeps, 'abc', perGameName, 1)
-        ).toBe(false)
-        expect(mockedSpawnAsync).not.toHaveBeenCalled()
-      })
-
-      test('shared bottle configured as the per-game name: false, no spawn', async () => {
-        mockedGlobalConfigGet.mockReturnValue({
-          getSettings: () =>
-            ({
-              wineVersion: defaultWine,
-              wineCrossoverBottle: perGameName
-            }) as GameSettings
-        })
-        expect(
-          await endPerGameBridgeBottleSession(
-            spawnDeps,
-            '206040',
-            perGameName,
-            1
-          )
-        ).toBe(false)
-        expect(mockedSpawnAsync).not.toHaveBeenCalled()
-      })
-
-      test('absent dir: false, no spawn', async () => {
-        mockedExistsSync.mockReturnValue(false)
-        expect(
-          await endPerGameBridgeBottleSession(
-            spawnDeps,
-            '206040',
-            perGameName,
-            1
-          )
-        ).toBe(false)
-        expect(mockedSpawnAsync).not.toHaveBeenCalled()
-      })
-
-      test('spawn rejects: false', async () => {
-        mockedSpawnAsync.mockRejectedValue(new Error('boom'))
-        expect(
-          await endPerGameBridgeBottleSession(
-            spawnDeps,
-            '206040',
-            perGameName,
-            1
-          )
-        ).toBe(false)
-      })
-
-      describe('H2: engine hint', () => {
-        const HINT = '/abs/engine/bin/wineserver'
-        const spawnedBins = () => [
-          ...mockedSpawnAsync.mock.calls.map(([bin]) => String(bin)),
-          ...killCalls().map((c) => c.wineserverBin)
-        ]
-
-        test('H2: hint wineserver is spawned with -k, USER=crossover and the bottle WINEPREFIX', async () => {
-          mockedExistsSync.mockImplementation(
-            (path: string) => path === perGameDir || path === HINT
-          )
-          const ok = await endPerGameBridgeBottleSession(
-            spawnDeps,
-            '206040',
-            perGameName,
-            20_000,
-            { wineserverBin: HINT }
-          )
-          expect(ok).toBe(true)
-          // The hinted wineserver is a non-CrossOver one, so Rust runs the kill with the bottle's own WINEPREFIX.
-          expect(mockedSpawnAsync).not.toHaveBeenCalled()
-          expect(killCalls()).toEqual([
-            expect.objectContaining({
-              bottleName: perGameName,
-              wineserverBin: HINT,
-              extraEnv: expect.objectContaining({ USER: 'crossover' })
-            })
-          ])
-        })
-
-        test('H2: registered non-CrossOver engine wins over the hint', async () => {
-          const REG = '/pins/bin/wineserver'
-          mockedExistsSync.mockImplementation(
-            (path: string) =>
-              path === perGameDir || path === HINT || path.startsWith('/pins/')
-          )
-          expect(
-            setEngineSelection('206040', {
-              kind: 'pinned',
-              pinId: 'pin-1',
-              reason: 'cx-missing',
-              wineBin: '/pins/bin/wine',
-              wineserverBin: REG,
-              label: 'Pinned Wine',
-              version: '9.0',
-              dxvk: { dir: '/pins/dxvk', version: '2.4' }
-            })
-          ).toBe(true)
-          try {
-            await endPerGameBridgeBottleSession(
-              spawnDeps,
-              '206040',
-              perGameName,
-              20_000,
-              {
-                wineserverBin: HINT
-              }
-            )
-          } finally {
-            clearEngineSelection('206040')
-          }
-          expect(spawnedBins()).toContain(REG)
-          expect(spawnedBins()).not.toContain(HINT)
-        })
-
-        test.each(['relative/wineserver', '/abs/missing/wineserver'])(
-          'H2: unusable hint %s is ignored and the CrossOver arm runs',
-          async (bin) => {
-            await endPerGameBridgeBottleSession(
-              spawnDeps,
-              '206040',
-              perGameName,
-              20_000,
-              {
-                wineserverBin: bin
-              }
-            )
-            expect(spawnedBins()).not.toContain(bin)
-            expect(
-              spawnedBins().filter((b) => b.includes('wineserver'))
-            ).toHaveLength(1)
-          }
-        )
-      })
-
-      test('timeout kill (code null): false', async () => {
-        mockedSpawnAsync.mockResolvedValue({
-          code: null,
-          stdout: '',
-          stderr: ''
-        })
-        expect(
-          await endPerGameBridgeBottleSession(
-            spawnDeps,
-            '206040',
-            perGameName,
-            1
-          )
-        ).toBe(false)
-      })
-    })
   })
 })
 
@@ -1154,119 +948,6 @@ describe('Phase 59 engine registry', () => {
     expect(getBridgeBottleSettings(bridgeDeps, '620').wineVersion.bin).not.toBe(
       pinned.wineBin
     )
-  })
-
-  describe('wineserver kill', () => {
-    test('killBridgeBottleWineServer uses the registered engine wineserver', async () => {
-      setEngineSelection('620', pinned)
-      await killBridgeBottleWineServer(spawnDeps, '620', 5000)
-      const [call] = killCalls()
-      expect(call?.wineserverBin).toBe(pinned.wineserverBin)
-      expect(call?.extraEnv.USER).toBe('crossover')
-      expect(call?.extraEnv.CX_ROOT).toBeUndefined()
-    })
-
-    test('killBridgeBottleWineServer uses CrossOver when nothing is registered', async () => {
-      await killBridgeBottleWineServer(spawnDeps, '620', 5000)
-      expect(mockedSpawnAsync.mock.calls[0][0]).toBe(
-        joinPath(CX_BIN_DIR, 'wineserver')
-      )
-    })
-
-    test('killBridgeBottleWineServer refuses a non-numeric appId', async () => {
-      expect(await killBridgeBottleWineServer(spawnDeps, 'abc', 5000)).toBe(
-        false
-      )
-      expect(mockedSpawnAsync).not.toHaveBeenCalled()
-      expect(killCalls()).toEqual([])
-    })
-
-    // debug orphan-winedevice-stale-claim: `wineserver -k` signals the bottle's wineserver, so once the server is
-    // gone it reaches nothing and the bottle's other Wine processes carry on as orphans that keep Mac Steam's
-    // tracker open. Every kill GameLib issues is therefore followed by a reap of the bottle's own survivors.
-    describe('survivor reap after the kill', () => {
-      test('stock CrossOver: one reap of the bottle, scope all, after the wineserver -k has run', async () => {
-        let reapsWhenKilled = -1
-        mockedSpawnAsync.mockImplementation(() => {
-          reapsWhenKilled = reapCalls().length
-          return Promise.resolve({ code: 0, stdout: '', stderr: '' })
-        })
-        expect(await killBridgeBottleWineServer(spawnDeps, '620', 5000)).toBe(
-          true
-        )
-        expect(reapsWhenKilled).toBe(0)
-        expect(reapCalls()).toEqual([
-          { bottleName: bottle, scope: 'all', graceMs: undefined }
-        ])
-      })
-
-      test('a registered engine: the reap follows the Rust kill of that engine, once', async () => {
-        setEngineSelection('620', pinned)
-        let reapsWhenKilled = -1
-        bottleRustOthers[RUST_ENGINE_BOTTLE_KILL_WINESERVER] = () => {
-          reapsWhenKilled = reapCalls().length
-          return true
-        }
-        expect(await killBridgeBottleWineServer(spawnDeps, '620', 5000)).toBe(
-          true
-        )
-        expect(reapsWhenKilled).toBe(0)
-        expect(killCalls()).toHaveLength(1)
-        expect(reapCalls()).toEqual([
-          { bottleName: bottle, scope: 'all', graceMs: undefined }
-        ])
-      })
-
-      test('the kill timed out or found no server: the reap still runs, and the answer is still the kill', async () => {
-        mockedSpawnAsync.mockResolvedValue({
-          code: null,
-          stdout: '',
-          stderr: ''
-        })
-        expect(await killBridgeBottleWineServer(spawnDeps, '620', 5000)).toBe(
-          false
-        )
-        expect(reapCalls()).toHaveLength(1)
-        setEngineSelection('620', pinned)
-        bottleRustOthers[RUST_ENGINE_BOTTLE_KILL_WINESERVER] = () => false
-        expect(await killBridgeBottleWineServer(spawnDeps, '620', 5000)).toBe(
-          false
-        )
-        expect(reapCalls()).toHaveLength(2)
-      })
-
-      test('no CrossOver install: nothing to kill with, but the bottle is still reaped', async () => {
-        cxState.binDir = undefined
-        try {
-          expect(await killBridgeBottleWineServer(spawnDeps, '620', 5000)).toBe(
-            false
-          )
-        } finally {
-          cxState.binDir = CX_BIN_DIR
-        }
-        expect(mockedSpawnAsync).not.toHaveBeenCalled()
-        expect(reapCalls()).toEqual([
-          { bottleName: bottle, scope: 'all', graceMs: undefined }
-        ])
-      })
-
-      test('a reap the shell refuses cannot fail the kill', async () => {
-        bottleRustOthers[RUST_ENGINE_BOTTLE_REAP_SURVIVORS] = () => {
-          throw new Error('engine_bottle_reap_survivors:bad-args')
-        }
-        expect(await killBridgeBottleWineServer(spawnDeps, '620', 5000)).toBe(
-          true
-        )
-        expect(reapCalls()).toHaveLength(1)
-      })
-
-      test('a refused appId reaches neither the kill nor the reap', async () => {
-        await killBridgeBottleWineServer(spawnDeps, 'abc', 5000)
-        expect(mockedSpawnAsync).not.toHaveBeenCalled()
-        expect(killCalls()).toEqual([])
-        expect(reapCalls()).toEqual([])
-      })
-    })
   })
   describe('provisionBridgeBottle with a fallback engine (D-01/D-02/D-03/D-12)', () => {
     const engine = {

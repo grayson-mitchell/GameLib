@@ -1105,8 +1105,46 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'parseBottleKilledReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
     why: 'narrows steambridge_bottle_stop in kill, end and end-with mode to true only for exactly { killed: true }; the three kill adapters read it until 97',
-    wiredIn: '96.1-08',
+    usedBy: [`${STEAM_DIR}/bridgeBottleLifecycle.ts`],
     deletedBy: 97
+  },
+  {
+    shape: 'survivor',
+    name: 'killBridgeBottleWineServer',
+    file: `${STEAM_DIR}/bridgeBottleLifecycle.ts`,
+    why: "the launch deadline's kill of a bridged game's per-game bottle, as a thin adapter over steambridge_bottle_stop (mode kill); bridge/bridgeLaunchNotices.ts is its one caller until 96.2 ports the deadline",
+    usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchNotices.ts`],
+    deletedBy: 96.2
+  },
+  {
+    shape: 'survivor',
+    name: 'endPerGameBridgeBottleSession',
+    file: `${STEAM_DIR}/bridgeBottleLifecycle.ts`,
+    why: "ends a bridged game's per-game bottle session (a Wine driver change, a runner swap), as a thin adapter over steambridge_bottle_stop (mode end); the DRM-mode launch in bridge/drm/bottleProcesses.ts and bridge/drm/drmLaunchSetup.ts call it until 97 ports the DRM-mode launch",
+    usedBy: [
+      `${STEAM_DIR}/bridge/drm/bottleProcesses.ts`,
+      `${STEAM_DIR}/bridge/drm/drmLaunchSetup.ts`
+    ],
+    deletedBy: 97
+  },
+  {
+    shape: 'survivor',
+    name: 'endPerGameBridgeBottleSessionWith',
+    file: `${STEAM_DIR}/bridgeBottleLifecycle.ts`,
+    why: "ends a bridged game's per-game bottle session with an explicit runner's wineserver, as a thin adapter over steambridge_bottle_stop (mode end-with); bridge/overlay/launchOverlay.ts and bridge/drm/drmLaunchSetup.ts call it until 97 ports the DRM-mode launch and the overlay",
+    usedBy: [
+      `${STEAM_DIR}/bridge/overlay/launchOverlay.ts`,
+      `${STEAM_DIR}/bridge/drm/drmLaunchSetup.ts`
+    ],
+    deletedBy: 97
+  },
+  {
+    shape: 'survivor',
+    name: 'installBridgeSharedRedists',
+    file: `${STEAM_DIR}/bridgeBottleLifecycle.ts`,
+    why: 'the shared-redist adapter over steambridge_redist_install (its Rust twin is bottle::redist_step); gameBridgeWineLaunch.ts is its one caller until 96.2 ports the launch body',
+    usedBy: [`${STEAM_DIR}/gameBridgeWineLaunch.ts`],
+    deletedBy: 96.2
   },
   {
     shape: 'survivor',

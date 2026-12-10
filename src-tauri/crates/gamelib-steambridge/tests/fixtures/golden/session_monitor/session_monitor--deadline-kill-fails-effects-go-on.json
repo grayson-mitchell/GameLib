@@ -192,9 +192,7 @@
         "monitorPhase": null,
         "effects": [
           "monitor stop 206060",
-          "rust engine_cx_resolve_bin_dir",
-          "spawn wineserver -k",
-          "rust engine_bottle_reap_survivors",
+          "rust steambridge_bottle_stop",
           "rust steambridge_helper_stop",
           "launch record cleared",
           "rust engine_selection_clear",
@@ -245,10 +243,6 @@
             "message": "SteamGame: appId 206060 launch deadline fired (engine=crossover build=25.0.0 reason=cx-healthy); stopping the bottle"
           },
           {
-            "level": "warn",
-            "message": "killBottleWineServer: wineserver -k for bottle \"GameLibSteamBridge-206060\" failed (best-effort — provisioning continues),Error: spawn wineserver ENOENT"
-          },
-          {
             "level": "info",
             "message": "notify(): \"gamelib:steam.engine.didntStart.title\" handed to tauri-plugin-notification (delivery not confirmable)"
           },
@@ -260,27 +254,22 @@
       },
       "rust": [
         {
-          "channel": "engine_cx_resolve_bin_dir",
+          "channel": "steambridge_bottle_stop",
           "args": [
             {
-              "hintWineBins": []
-            }
-          ],
-          "reply": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
-        },
-        {
-          "channel": "engine_bottle_reap_survivors",
-          "args": [
-            {
-              "bottleName": "GameLibSteamBridge-206060",
-              "scope": "all"
+              "mode": "kill",
+              "timeoutMs": 15000,
+              "appId": "206060",
+              "facts": {
+                "protectedNames": [],
+                "drmRunnerBinDir": null,
+                "registeredWineserverBin": null,
+                "hintWineBins": []
+              }
             }
           ],
           "reply": {
-            "found": [],
-            "terminated": 0,
-            "killed": 0,
-            "kept": []
+            "killed": false
           }
         },
         {
