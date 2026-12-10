@@ -21,3 +21,7 @@ Recorded by the 91-09 move golden, copied by 91-16 (D-15). Two rough edges of `L
 ## Solution
 
 Not part of the port. Log the first line under `Legendary`, answer an `error` status when legendary's `move --skip-move` fails (or run it before the files move and undo it on failure), and update the goldens and the replay in the same step.
+
+## Resolution 2026-12-11
+
+Fixed in d25973e5df and e53ccf2f2e (91.2-23, D-48 D). The first line is logged under the Legendary prefix (delta key legendary-move-logs-under-legendary). When `legendary move --skip-move` fails after the files moved, Rust moves them back through the same mover, puts the library and installed record back on the old path, logs the failure and answers `error`; if the move back fails too the answer names both folders (delta key legendary-move-undoes-when-the-record-fails). `change_install_path` answers as before for its other callers; `change_install_path_checked` hands the failure back. The replay rewrites the two `skip-move-failing` cases and derives the move back from the forward move; the goldens are not edited.
