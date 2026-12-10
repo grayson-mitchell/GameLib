@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "91.2"
 current_phase_name: Epic stub cut-over, TS deletion and the live gate
 status: executing
-stopped_at: Completed 91.2-21-PLAN.md
-last_updated: "2026-12-10T12:46:04.935Z"
-last_activity: 2026-12-10
-last_activity_desc: Plan 91.2-21 complete (an empty or dotted metadata file name adds no app, installed.json is read as an object only and the installed record wins, an empty releaseInfo keeps its title, a Mac title reads its cloud save folder before install and the store url drops ( ) and |; four library delta keys, four todos closed); plan 91.2-20 complete (the Windows move reads robocopy's exit code by its bits, copies with /E and never purges the destination, and sends bytes and an ETA in its progress; the live Windows check is Phase 99's); plan 91.2-19 complete (a finished install and repair log their end, the MemoryError retry reads the failed run's stderr and carries the Installing prefix); plan 91.2-18 complete (the extra-info slug encoded per segment, a non-text pageSlug refused, the GameLib User-Agent on the store-content GET)
-state_head: a00ad30188b0004d571e52aaee7f61453c415c48
+stopped_at: Completed 91.2-30-PLAN.md
+last_updated: "2026-12-10T13:13:31.924Z"
+last_activity: 2026-12-11
+last_activity_desc: Plan 91.2-30 complete (an install or update of an Epic app in flight is refused with the fixed already-running error under an atomic abort-id claim that outlives the retry run, and an EA or Ubisoft installer on Windows records the title only when it exited 0; two flows delta keys, two todos closed); plan 91.2-21 complete (an empty or dotted metadata file name adds no app, installed.json is read as an object only and the installed record wins, an empty releaseInfo keeps its title, a Mac title reads its cloud save folder before install and the store url drops ( ) and |; four library delta keys, four todos closed); plan 91.2-20 complete (the Windows move reads robocopy's exit code by its bits, copies with /E and never purges the destination, and sends bytes and an ETA in its progress; the live Windows check is Phase 99's); plan 91.2-19 complete (a finished install and repair log their end, the MemoryError retry reads the failed run's stderr and carries the Installing prefix); plan 91.2-18 complete (the extra-info slug encoded per segment, a non-text pageSlug refused, the GameLib User-Agent on the store-content GET)
+state_head: c7ab5bcae5ff444e815313f7e0f74420608620ea
 progress:
   total_phases: 30
   completed_phases: 24
   total_plans: 552
-  completed_plans: 537
+  completed_plans: 538
   percent: 80
 ---
 
@@ -78,8 +78,8 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 Phase: 91.2 (Epic stub cut-over, TS deletion and the live gate) — EXECUTING
 Plan: 22 of 31
-Status: Executing Phase 91.2 (plans 01-21, 28 and 29 complete)
-Last activity: 2026-12-10 — Plan 91.2-21 complete (an empty or dotted metadata file name adds no app, installed.json is read as an object only and the installed record wins, an empty releaseInfo keeps its title, a Mac title reads its cloud save folder before install and the store url drops ( ) and |; four library delta keys, four todos closed); plan 91.2-20 complete (the Windows move reads robocopy's exit code by its bits, copies with /E and never purges the destination, and sends bytes and an ETA in its progress; the live Windows check is Phase 99's); plan 91.2-19 complete (a finished install and repair log their end, the MemoryError retry reads the failed run's stderr and carries the Installing prefix); plan 91.2-18 complete (the extra-info slug encoded per segment, a non-text pageSlug refused, the GameLib User-Agent on the store-content GET); plan 91.2-17 complete (the eight legendary progress todos fixed with golden/progress deltas); plan 91.2-15 complete (the six source-text gates agree with the deletion; full jest green; wave H CI equals wave G)
+Status: Executing Phase 91.2 (plans 01-21, 28, 29 and 30 complete)
+Last activity: 2026-12-11 — Plan 91.2-30 complete (an install or update of an Epic app in flight is refused with the fixed already-running error under an atomic abort-id claim that outlives the retry run, and an EA or Ubisoft installer on Windows records the title only when it exited 0; two flows delta keys, two todos closed); plan 91.2-21 complete (an empty or dotted metadata file name adds no app, installed.json is read as an object only and the installed record wins, an empty releaseInfo keeps its title, a Mac title reads its cloud save folder before install and the store url drops ( ) and |; four library delta keys, four todos closed); plan 91.2-20 complete (the Windows move reads robocopy's exit code by its bits, copies with /E and never purges the destination, and sends bytes and an ETA in its progress; the live Windows check is Phase 99's); plan 91.2-19 complete (a finished install and repair log their end, the MemoryError retry reads the failed run's stderr and carries the Installing prefix); plan 91.2-18 complete (the extra-info slug encoded per segment, a non-text pageSlug refused, the GameLib User-Agent on the store-content GET); plan 91.2-17 complete (the eight legendary progress todos fixed with golden/progress deltas); plan 91.2-15 complete (the six source-text gates agree with the deletion; full jest green; wave H CI equals wave G)
 Progress: [███████████████████░] 334/344 plans ([████████░░] 80%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -788,6 +788,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.2 P19 | 90min | 2 tasks | 7 files |
 | Phase 91.2 P20 | 2h | 3 tasks | 4 files |
 | Phase 91.2 P21 | 1h40m | 3 tasks | 6 files |
+| Phase 91.2 P30 | 70min | 2 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -2336,8 +2337,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T12:45:52.056Z
-Stopped at: Completed 91.2-21-PLAN.md
+Last session: 2026-12-10T13:13:18.760Z
+Stopped at: Completed 91.2-30-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

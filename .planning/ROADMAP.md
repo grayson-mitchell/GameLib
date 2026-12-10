@@ -1693,7 +1693,7 @@ Plans:
 **Requirements**: STO-01 (split 2026-11-28, `91-CONTEXT.md` D-09/D-21, which also governs 91.2; split from 91.1 on 2026-12-08)
 **Depends on:** Phase 91.1
 **Success Criteria**: 91's SC4 (deletions) is proven here, and the live gate stays at the end of this phase (D-09). STO-01's traceability row moves off `Pending` only when the gate passes.
-**Plans:** 23/31 plans executed
+**Plans:** 24/31 plans executed
 
 Plans:
 **Wave 1**
@@ -1742,7 +1742,7 @@ Plans:
 - [x] 91.2-21-PLAN.md — (W11) library and disk reader fixes (D-48 C)
 
 **Wave 12** *(blocked on Wave 11 completion)*
-- [ ] 91.2-30-PLAN.md — (W12) one install or update per app in flight; third-party installer exit code (D-48 B)
+- [x] 91.2-30-PLAN.md — (W12) one install or update per app in flight; third-party installer exit code (D-48 B)
 
 **Wave 13** *(blocked on Wave 12 completion)*
 - [ ] 91.2-22-PLAN.md — (W13) update and import fixes, update finished line (D-48 B)
