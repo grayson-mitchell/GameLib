@@ -16,6 +16,8 @@ import {
   BRIDGE_SECRET_HEX_LEN,
   CONTROL_ORDINAL,
   CONTROL_SLOT,
+  FrameTooLargeError,
+  FrameTruncatedError,
   HELLO_ROLE_PROBE,
   INTERFACE_ORDINAL,
   MAX_FRAME_BYTES,
@@ -296,6 +298,15 @@ describe('steamBridgeHelperWire: the test codec equals the recorded helper_proto
         result: step.result
       })
     }
+  })
+
+  it('throws the two classes the recording names, as real instances', () => {
+    const oversized = Buffer.alloc(4)
+    oversized.writeUInt32LE(MAX_FRAME_BYTES + 1, 0)
+    expect(() => decodeRequest(oversized)).toThrow(FrameTooLargeError)
+    expect(() => decodeResponse(oversized)).toThrow(FrameTooLargeError)
+    expect(() => decodeRequest(Buffer.alloc(3))).toThrow(FrameTruncatedError)
+    expect(() => decodeResponse(Buffer.alloc(3))).toThrow(FrameTruncatedError)
   })
 
   it('replays a tampered recording as a mismatch (the compare is not vacuous)', () => {
