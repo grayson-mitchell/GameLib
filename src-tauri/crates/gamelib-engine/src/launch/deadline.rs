@@ -11,15 +11,23 @@
 //!   nothing is stopped and the registry entry, overlay context and ledger entry stay until the launch
 //!   ends. The notice is a system notification plus an in-app toast; it never raises the main window or
 //!   opens a modal (61-27 WR-02), because the game is very likely running and fullscreen.
-//! - **a Steam bridge launch** ([`DeadlineKind::Bridge`]): the TS owner of the bridge decides (it stops the
-//!   bottle and shows its own dialog), so the deadline sends it the `engineDeadlineFired {key, reason}`
-//!   frame through `EngineUi::send_to_sidecar`. Rust sends it; the renderer has no way to.
+//! - **a Steam bridge launch, TS-owned** ([`DeadlineKind::Bridge`]): the TS owner of the bridge decides (it stops
+//!   the bottle and shows its own dialog), so the deadline sends it the `engineDeadlineFired {key, reason}`
+//!   frame through `EngineUi::send_to_sidecar`. Rust sends it; the renderer has no way to. Stays only until 96.2-21
+//!   deletes it, once 96.2-20 has deleted its TS caller.
+//! - **a Steam bridge launch, Rust-owned** ([`DeadlineKind::Effect`], 96.2-05): the session that armed the
+//!   deadline supplied a callback and the timer runs it, once, when its generation claim wins. Nothing is sent to
+//!   the sidecar; what the effect does (stop the bottle, the helper, the monitor, then the dialog) is the bridge
+//!   session's, in `gamelib-steambridge`.
 //!
 //! The shutdown contract: a deadline is one tokio task holding an `engine-deadline` registrant for as long
-//! as it is armed, ending with the shutdown token (no notice fires while the app quits), cancelled by
+//! as it is armed, ending with the shutdown token (no notice fires and no effect runs while the app quits), cancelled by
 //! [`cancel`] and bounded by its own timer. The timer is `tokio::time`, so a test runs it on a paused
 //! clock; `ctx.clock` only reads the elapsed time the log line reports.
 
+use std::fmt;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{json, Map, Value};
@@ -88,13 +96,47 @@ pub struct NoticeTarget {
     pub armed_selection: Option<EngineSelection>,
 }
 
+/// What a Rust-owned deadline runs when it fires (96.2-05): a callback the arming side supplies.
+///
+/// The engine runs it once, on the engine's deadline task, after the generation claim is won and never after a
+/// cancel, a supersede or the quit. **It must not block that task**: it hands its work to the arming side's own
+/// runtime and returns (the bridge session spawns `on_deadline` on its session runtime). A panic is caught and
+/// logged, so a bad effect cannot end the deadline task's cleanup.
+#[derive(Clone)]
+pub struct DeadlineEffect(Arc<dyn Fn() + Send + Sync>);
+
+impl DeadlineEffect {
+    /// An effect running `run`.
+    pub fn new(run: impl Fn() + Send + Sync + 'static) -> DeadlineEffect {
+        DeadlineEffect(Arc::new(run))
+    }
+
+    /// An effect over an already boxed callback.
+    pub fn from_boxed(run: Box<dyn Fn() + Send + Sync>) -> DeadlineEffect {
+        DeadlineEffect(Arc::from(run))
+    }
+
+    fn run(&self) -> bool {
+        catch_unwind(AssertUnwindSafe(|| (self.0)())).is_ok()
+    }
+}
+
+impl fmt::Debug for DeadlineEffect {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("DeadlineEffect(..)")
+    }
+}
+
 /// What a fired deadline does.
 #[derive(Debug, Clone)]
 pub enum DeadlineKind {
     /// A non-Steam launch: the no-kill notice.
     Notice(Box<NoticeTarget>),
-    /// A Steam bridge launch: the `engineDeadlineFired` frame for the sidecar.
+    /// A Steam bridge launch the TS side owns: the `engineDeadlineFired` frame for the sidecar. Stays only until
+    /// 96.2-21 deletes it (96.2-20 deletes its TS caller first).
     Bridge,
+    /// A Steam bridge launch Rust owns (96.2-05): runs the session's callback. Nothing goes to the sidecar.
+    Effect(DeadlineEffect),
 }
 
 /// Why a deadline could not be armed.
@@ -172,8 +214,9 @@ pub fn arm_for(
                 let Some(ctx) = me.upgrade() else {
                     return;
                 };
-                // A cancel that raced the timer already removed the entry: then nothing fires.
-                if ctx.launch_state.claim_deadline(&key, generation) {
+                // A cancel that raced the timer already removed the entry: then nothing fires. A quit that began as
+                // the timer ran wins too: the claim is released and nothing fires.
+                if ctx.launch_state.claim_deadline(&key, generation) && !quit.is_cancelled() {
                     fire(&ctx, &key, &kind, started);
                 }
             }
@@ -230,6 +273,14 @@ fn fire(ctx: &EngineCtx, key: &str, kind: &DeadlineKind, started_ms: u64) {
                 ui.send_to_sidecar(
                     BRIDGE_DEADLINE_CHANNEL,
                     vec![json!({"key": key, "reason": BRIDGE_DEADLINE_REASON})],
+                );
+            }
+        }
+        DeadlineKind::Effect(effect) => {
+            if !effect.run() {
+                log_warn(
+                    ctx,
+                    &format!("Engine: launch deadline effect for key {key} panicked"),
                 );
             }
         }
@@ -435,6 +486,56 @@ mod tests {
             }]
         );
         assert!(!f.ctx.launch_state.deadline_armed("620"));
+    }
+
+    fn counting_effect() -> (DeadlineEffect, Arc<std::sync::atomic::AtomicU32>) {
+        let runs = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let seen = runs.clone();
+        (
+            DeadlineEffect::new(move || {
+                seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }),
+            runs,
+        )
+    }
+
+    fn runs_of(runs: &std::sync::atomic::AtomicU32) -> u32 {
+        runs.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_effect_deadline_runs_the_arming_sides_callback_once_and_sends_the_sidecar_nothing()
+    {
+        let f = fixture();
+        let (effect, runs) = counting_effect();
+        arm(&f.ctx, "206060", DeadlineKind::Effect(effect)).unwrap();
+        settle().await;
+        assert!(f.ctx.launch_state.deadline_armed("206060"));
+        pass(LAUNCH_DEADLINE_MS - 1).await;
+        assert_eq!(runs_of(&runs), 0, "not before 180 s");
+        pass(2).await;
+        assert_eq!(runs_of(&runs), 1);
+        assert!(!f.ctx.launch_state.deadline_armed("206060"));
+        // Nothing went to the sidecar and nothing was notified: the effect is the whole of what a fire does.
+        assert!(f.ui.events().is_empty(), "{:?}", f.ui.events());
+        // The registrant went with the task.
+        assert!(f.ctx.shutdown.drain(Duration::ZERO).is_empty());
+        pass(LAUNCH_DEADLINE_MS).await;
+        assert_eq!(runs_of(&runs), 1, "once");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_effect_deadline_cancelled_before_its_time_never_runs() {
+        let f = fixture();
+        let (effect, runs) = counting_effect();
+        arm(&f.ctx, "206060", DeadlineKind::Effect(effect)).unwrap();
+        settle().await;
+        pass(1_000).await;
+        assert!(cancel(&f.ctx, "206060", CancelReason::FirstMatch));
+        settle().await;
+        pass(LAUNCH_DEADLINE_MS).await;
+        assert_eq!(runs_of(&runs), 0);
+        assert!(f.ctx.shutdown.drain(Duration::ZERO).is_empty());
     }
 
     #[tokio::test(start_paused = true)]

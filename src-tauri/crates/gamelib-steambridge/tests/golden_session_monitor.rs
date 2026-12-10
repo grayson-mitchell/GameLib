@@ -2,12 +2,24 @@
 //! (`session::monitor`), held to the TypeScript goldens `steamBridgeSessionMonitor.oracle.test.ts` recorded from
 //! `bottleProcessMonitor.ts` (`kind: 'bridge'`).
 //!
-//! **What is replayed, and what is waiting.** The family holds 45 cases. This file replays the 31 that belong to the
-//! monitor: the 22 listing, launcher-exit, matching and stop-all cases, plus `raise-on-first-match-only` and
-//! `long-session-records-runs-for-me` (96.2-03), and the 7 dead-wineserver watch cases (96.2-04). The other 14 are
-//! listed in [`PENDING`] with the plan that replays them: the launch deadline (96.2-05, 9) and Stop (96.2-06, 5). The replay fails when a recorded
-//! case is in neither [`REPLAYED`] nor [`PENDING`], when a listed case is not recorded, and when the family grew or
-//! shrank, so a case is never skipped silently.
+//! **What is replayed, and what is waiting.** The family holds 45 cases. This file replays the 40 that belong to the
+//! monitor and the launch deadline: the 22 listing, launcher-exit, matching and stop-all cases, plus
+//! `raise-on-first-match-only` and `long-session-records-runs-for-me` (96.2-03), the 7 dead-wineserver watch cases
+//! (96.2-04) and the 9 launch deadline cases (96.2-05). The other 5 are listed in [`PENDING`] with the plan that
+//! replays them: Stop (96.2-06). The replay fails when a recorded case is in neither [`REPLAYED`] nor [`PENDING`], when
+//! a listed case is not recorded, and when the family grew or shrank, so a case is never skipped silently.
+//!
+//! **The deadline cases (96.2-05).** Their steps drive the TypeScript rig's deadline half: `holdRecord` (begin the
+//! session and set bridge-running), `select` (the launch holds an engine selection), `arm`, `startMonitor`, `cancel`,
+//! `bind` (a session with no monitor stands its deadline down) and `fire` (the timer's frame, delivered by hand). The
+//! Rust session runs through `session::effects` over [`DeadlineRig`], whose five ports are answered from the recording:
+//! every call across the TypeScript-to-Rust boundary (`engine_deadline_arm`, `engine_deadline_cancel`,
+//! `steambridge_bottle_stop`, `steambridge_helper_stop`, `engine_selection_clear`, `steamlib_bridge_running`) is
+//! asserted against the step's next recorded `rust` entry, channel and arguments, and answered with its recorded reply.
+//! A fire is held to the recorded `effects` order (what crossed a boundary, the frames the deadline sent itself, the
+//! toast and the dialog), the recorded `emits` and `notifies`, the deadline states, the record, the selection and the
+//! monitor's phase. The engine's own timer is not in the replay: the rig delivers the fire as the TypeScript's did, and
+//! `gamelib-engine`'s `launch::deadline` tests hold the timer.
 //!
 //! **How a step is held.** The unit is the recorded STEP. Each is driven on a current-thread tokio runtime whose clock
 //! is paused: a `tick` pushes each scripted listing and moves the clock `input.ms` (default one 1.5 s cadence), then
@@ -23,7 +35,8 @@
 //!   is scripted from the recording itself: its answers are the recorded `findServerPid` details in order, and its gone
 //!   action throws when the recording logged "onServerGone callback threw". What the replay holds is when the monitor
 //!   asked, what it did with each answer, and when it ran the gone action;
-//! - `rust`, `emits`, `bus`, `opens` and `spawns` empty, as recorded, and no app-runtime bus event sent.
+//! - `rust` and `emits` as recorded (through [`Scripted`], empty for every monitor case), `bus`, `opens` and `spawns`
+//!   empty, as recorded, and no app-runtime bus event sent.
 //!
 //! Logs (`result.logs`) are not compared: every TypeScript line carries a TypeScript function name and the paths of the
 //! processes it matched; the Rust names an appId, a count or a word and never a command (T-28-04).
@@ -53,16 +66,25 @@ mod session_ports;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
-use common::{load_family, report, Case, FakeHome, Step};
+use common::{load_family, report, Case, FakeHome, Scripted, Step};
 use gamelib_core::shutdown::Shutdown;
+use gamelib_engine::launch::deadline::CancelReason;
 use gamelib_steambridge::bottle::BottleFacts;
-use gamelib_steambridge::session::monitor::{
-    monitor_phase, start_monitor, stop_all_monitors, stop_monitor, MonitorHandle, MonitorSpec,
+use gamelib_steambridge::session::effects::{
+    arm_deadline, cancel_deadline, stand_down_without_monitor, SessionEvents,
+    DIDNT_START_BODY_DEFAULT, DIDNT_START_BODY_KEY, DIDNT_START_KIND, DIDNT_START_TITLE_DEFAULT,
+    DIDNT_START_TITLE_KEY,
 };
+use gamelib_steambridge::session::monitor::{
+    monitor_phase, start_monitor, stop_all_monitors, stop_monitor, MonitorEvents, MonitorHandle,
+    MonitorSpec,
+};
+use gamelib_steambridge::session::registry::Generation;
 use gamelib_steambridge::session::server_watch::ServerWatch;
 use gamelib_steambridge::session::SessionCtx;
+use gamelib_steaminstall::ports::Frontend;
 use serde_json::{json, Value};
-use session_ports::{ScriptedAnswer, ScriptedLister, ScriptedServerWatch, Timeline};
+use session_ports::{DeadlineRig, ScriptedAnswer, ScriptedLister, ScriptedServerWatch, Timeline};
 
 const FAMILY: &str = "session_monitor";
 
@@ -73,10 +95,11 @@ const SESSION_MONITOR_FLOOR: usize = 45;
 // STAGE CONSTANTS BEGIN: the only block that differs between the three tasks' commits (96.2-03 grew the replayed set
 // task by task); the end state is what stands.
 
-/// The cases this file replays: 31.
+/// The cases this file replays: 32.
 const REPLAYED: &[&str] = &[
     "all-exit-stops-once",
     "bridge-start-match-exit",
+    "deadline-fires-and-stops-the-session",
     "empty-listing-stays-starting",
     "install-outside-bottle-starts-nothing",
     "launcher-exit-with-a-failed-listing-counts-as-no-match",
@@ -108,7 +131,7 @@ const REPLAYED: &[&str] = &[
     "windows-path-form-matches-case-insensitively",
 ];
 
-/// The cases of the family that wait on a later plan, with the plan that replays each: 14.
+/// The cases of the family that wait on a later plan, with the plan that replays each: 13.
 const PENDING: &[(&str, &str)] = &[
     ("deadline-cancelled-by-first-match", "96.2-05"),
     ("deadline-cancelled-launch-error", "96.2-05"),
@@ -118,7 +141,6 @@ const PENDING: &[(&str, &str)] = &[
         "deadline-fires-after-onstopped-uses-the-armed-selection",
         "96.2-05",
     ),
-    ("deadline-fires-and-stops-the-session", "96.2-05"),
     ("deadline-kill-fails-effects-go-on", "96.2-05"),
     ("deadline-monitor-unavailable-stands-down", "96.2-05"),
     ("deadline-superseded-by-a-new-arm", "96.2-05"),
@@ -133,20 +155,25 @@ const PENDING: &[(&str, &str)] = &[
 ];
 
 /// How many pending cases each plan takes: the launch deadline (96.2-05) and Stop (96.2-06).
-const PENDING_BY_PLAN: [(&str, usize); 2] = [("96.2-05", 9), ("96.2-06", 5)];
+const PENDING_BY_PLAN: [(&str, usize); 2] = [("96.2-05", 8), ("96.2-06", 5)];
 
 /// Every op the replayed cases record, with the number of steps recorded for it.
-const OPS: [(&str, usize); 6] = [
+const OPS: [(&str, usize); 11] = [
     ("start", 33),
-    ("tick", 80),
+    ("tick", 81),
     ("launcherExited", 4),
     ("phase", 13),
     ("stop", 2),
     ("stopAll", 1),
+    ("holdRecord", 1),
+    ("select", 1),
+    ("arm", 1),
+    ("startMonitor", 1),
+    ("fire", 1),
 ];
 
 /// The steps replayed: all of the replayed cases' steps.
-const STEPS_REPLAYED: usize = 133;
+const STEPS_REPLAYED: usize = 139;
 
 // STAGE CONSTANTS END
 
@@ -188,6 +215,26 @@ struct Rig {
     server_answers: Vec<ScriptedAnswer>,
     /// The rig's `onServerGone` threw (the recording logged "onServerGone callback threw").
     throws_on_gone: bool,
+    /// Every `rust`, `emits` and `notifies` entry of the step in hand, asserted as the Rust makes it.
+    scripted: Arc<Scripted>,
+    /// The launch deadline's five ports.
+    deadline: Arc<DeadlineRig>,
+    /// The generation of each app's newest session record (`holdRecord`).
+    generations: HashMap<String, Generation>,
+}
+
+/// The game title the recording's dialog names (`{{title}}`), found in the case's own translations.
+fn recorded_title(case: &Case) -> String {
+    case.steps()
+        .iter()
+        .flat_map(|step| {
+            step.result()["translations"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        })
+        .find_map(|t| t["params"]["title"].as_str().map(str::to_string))
+        .unwrap_or_else(|| "Launch Fixture".to_string())
 }
 
 /// The lookups the recorded rig's server watch answered, in order (`result.callbacks`), and whether its gone action
@@ -221,12 +268,19 @@ impl Rig {
         let home = FakeHome::for_case(case);
         let timeline = Timeline::new();
         let lister = ScriptedLister::new();
+        let scripted = Scripted::new(case, &home);
+        let deadline = DeadlineRig::new(timeline.clone(), scripted.clone(), &recorded_title(case));
         let ctx = SessionCtx::new(Shutdown::new())
             .with_platform(case.platform())
             .with_frontend(timeline.clone())
             .with_raiser(timeline.clone())
             .with_plays(timeline.clone())
             .with_lister(lister.clone())
+            .with_deadline(deadline.clone())
+            .with_bottle(deadline.clone())
+            .with_helper(deadline.clone())
+            .with_library(deadline.clone())
+            .with_dialogs(deadline.clone())
             .with_task_handle(tokio::runtime::Handle::current());
         let (server_answers, throws_on_gone) = server_script(case);
         Rig {
@@ -239,6 +293,9 @@ impl Rig {
             apps: BTreeSet::from([SESSION_APP.to_string()]),
             server_answers,
             throws_on_gone,
+            scripted,
+            deadline,
+            generations: HashMap::new(),
         }
     }
 }
@@ -291,18 +348,46 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
     let input = step.input();
     let mut started: Option<bool> = None;
     let mut had_handle: Option<bool> = None;
+    // A step starts with nothing left over from the one before: no deadline frame, no boundary crossing, and the
+    // recorded `rust`, `emits` and `notifies` of this step loaded.
+    rig.timeline.take_late();
+    rig.timeline.take_order();
+    rig.scripted.begin(step);
+    let generation_of = |rig: &Rig| rig.generations.get(SESSION_APP).copied();
 
     match step.op() {
-        "start" => {
+        op @ ("start" | "startMonitor") => {
             let app_id = input["appId"].as_str().unwrap_or_default().to_string();
             rig.apps.insert(app_id.clone());
-            let begun = rig.ctx.registry.begin(
-                &rig.ctx.shutdown,
-                &app_id,
-                &format!("GameLibSteamBridge-{app_id}"),
-                BottleFacts::default(),
-            );
-            let events = rig.timeline.begin_session();
+            // `start` is the monitor family's own op and begins its session; `startMonitor` is the deadline rig's, over
+            // the record its `holdRecord` kept.
+            let generation = if op == "start" {
+                let begun = rig.ctx.registry.begin(
+                    &rig.ctx.shutdown,
+                    &app_id,
+                    &format!("GameLibSteamBridge-{app_id}"),
+                    BottleFacts::default(),
+                );
+                rig.generations.insert(app_id.clone(), begun.generation);
+                begun.generation
+            } else {
+                match rig.generations.get(&app_id) {
+                    Some(generation) => *generation,
+                    None => {
+                        found.push(format!("{at}: no session record is held for {app_id}"));
+                        return found;
+                    }
+                }
+            };
+            let events: Arc<dyn MonitorEvents> = if op == "start" {
+                rig.timeline.begin_session()
+            } else {
+                rig.timeline.begin_session_over(Some(SessionEvents::new(
+                    rig.ctx.clone(),
+                    &app_id,
+                    generation,
+                )))
+            };
             let server_watch: Option<Arc<dyn ServerWatch>> =
                 (input["hasServerWatch"] == json!(true)).then(|| {
                     ScriptedServerWatch::new(
@@ -313,7 +398,7 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
                 });
             let spec = MonitorSpec {
                 app_id: app_id.clone(),
-                generation: begun.generation,
+                generation,
                 install_path: rig
                     .home
                     .expand_text(input["installPath"].as_str().unwrap_or_default())
@@ -329,6 +414,11 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
             rig.newest = handle.clone();
             match handle {
                 Some(handle) => {
+                    if op == "startMonitor" {
+                        rig.ctx
+                            .registry
+                            .attach_monitor(&app_id, generation, handle.clone());
+                    }
                     rig.handles.insert(app_id, handle);
                 }
                 None => {
@@ -336,6 +426,60 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
                 }
             }
             settle().await;
+        }
+        "holdRecord" => {
+            // `holdLaunchRecord`: the session's record, and the bridge-running flag set with it.
+            let bottle = input["bottle"].as_str().unwrap_or_default();
+            let begun = rig.ctx.registry.begin(
+                &rig.ctx.shutdown,
+                SESSION_APP,
+                bottle,
+                BottleFacts::default(),
+            );
+            rig.generations
+                .insert(SESSION_APP.to_string(), begun.generation);
+            rig.ctx.library.set_running(SESSION_APP, true);
+        }
+        "select" => {
+            if input["selection"] == json!(true) {
+                rig.deadline.select("crossover");
+            }
+        }
+        "arm" => match generation_of(rig) {
+            Some(generation) => {
+                if let Err(e) = arm_deadline(&rig.ctx, SESSION_APP, generation) {
+                    found.push(format!("{at}: the deadline was not armed: {e}"));
+                }
+            }
+            None => found.push(format!("{at}: no session record is held")),
+        },
+        "cancel" => match (
+            generation_of(rig),
+            input["reason"].as_str().and_then(CancelReason::parse),
+        ) {
+            (Some(generation), Some(reason)) => {
+                cancel_deadline(&rig.ctx, SESSION_APP, generation, reason);
+            }
+            _ => found.push(format!("{at}: a cancel with no record or no known reason")),
+        },
+        "bind" => {
+            if input["monitorStarted"] == json!(false) {
+                match generation_of(rig) {
+                    Some(generation) => {
+                        stand_down_without_monitor(&rig.ctx, SESSION_APP, generation);
+                    }
+                    None => found.push(format!("{at}: no session record is held")),
+                }
+            }
+        }
+        "fire" => {
+            // The timer's frame, delivered by hand as the TypeScript rig delivered it: the engine's own timer is held
+            // by `gamelib-engine`'s tests. The effect hands its work to the session runtime.
+            rig.deadline.fire(input["key"].as_str().unwrap_or_default());
+            settle().await;
+            if step.result()["delivered"] != json!(true) {
+                found.push(format!("{at}: the recording did not deliver the fire"));
+            }
         }
         "tick" => {
             let ms = input["ms"].as_u64().unwrap_or(TICK_MS);
@@ -426,12 +570,104 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
             json!({ "phase": phase, "kind": phase.map(|_| "bridge") }),
         );
     }
-    if recorded["monitors"] != Value::Object(monitors.clone()) {
+    if recorded.get("monitors").is_some() && recorded["monitors"] != Value::Object(monitors.clone())
+    {
         found.push(format!(
             "{at}: monitors {}, the recording holds {}",
             Value::Object(monitors),
             recorded["monitors"]
         ));
+    }
+
+    // The deadline rig's result: the deadlines and their states, the session record, the engine selection and the
+    // monitor's phase, after the step.
+    if recorded.get("deadlines").is_some() {
+        let record = rig
+            .ctx
+            .registry
+            .phase(SESSION_APP)
+            .map(|_| format!("GameLibSteamBridge-{SESSION_APP}"));
+        let phase = monitor_phase(&rig.ctx, SESSION_APP).map(|p| p.as_str());
+        for (name, want, got) in [
+            (
+                "deadlines",
+                &recorded["deadlines"],
+                rig.deadline.deadline_states(),
+            ),
+            ("launchRecord", &recorded["launchRecord"], json!(record)),
+            (
+                "engineSelection",
+                &recorded["engineSelection"],
+                json!(rig.deadline.selection_name()),
+            ),
+            ("monitorPhase", &recorded["monitorPhase"], json!(phase)),
+        ] {
+            if *want != got {
+                found.push(format!("{at}: {name} {got}, the recording holds {want}"));
+            }
+        }
+    }
+
+    // The deadline's frames are the recording's `emits`: handed to the scripted frontend in the order they were sent.
+    for frame in rig.timeline.take_late() {
+        let channel = frame["channel"].as_str().unwrap_or_default().to_string();
+        Frontend::emit(&*rig.scripted, &channel, frame["args"].clone());
+    }
+    // What crossed a boundary, and the deadline's own frames, toast and dialog, in the recorded `effects` order. The
+    // recorded list also names effects only the TypeScript rig could see (the monitor's stop, the record clearing); those
+    // are held by the result members above.
+    let order = rig.timeline.take_order();
+    if let Some(effects) = recorded["effects"].as_array() {
+        let wanted: Vec<&str> = effects
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|e| e.starts_with("rust ") || e.starts_with("frame ") || *e == "toast")
+            .collect();
+        if wanted != order {
+            found.push(format!(
+                "{at}: effects {order:?}, the recording holds {wanted:?}"
+            ));
+        }
+    }
+    // The dialog: the same catalogue keys and English defaults, the game's title and the 180 s, the `didnt-start` tag.
+    let dialogs = rig.deadline.take_dialogs();
+    let translations = recorded["translations"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    match (dialogs.len(), translations.len()) {
+        (0, 0) => {}
+        (1, 2) => {
+            let recorded_params = &translations[1]["params"];
+            let shown = &dialogs[0]["params"];
+            let tagged = recorded["logs"].as_array().is_some_and(|logs| {
+                logs.iter().any(|l| {
+                    l["message"].as_str().is_some_and(|m| {
+                        m.contains(&format!(
+                            "[engine-notice] appId={SESSION_APP} tag={DIDNT_START_KIND} "
+                        ))
+                    })
+                })
+            });
+            let same = translations[0]["key"] == json!(DIDNT_START_TITLE_KEY)
+                && translations[0]["default"] == json!(DIDNT_START_TITLE_DEFAULT)
+                && translations[1]["key"] == json!(DIDNT_START_BODY_KEY)
+                && translations[1]["default"] == json!(DIDNT_START_BODY_DEFAULT)
+                && recorded_params["title"] == shown["title"]
+                && recorded_params["seconds"] == shown["seconds"]
+                && dialogs[0]["kind"] == json!(DIDNT_START_KIND)
+                && tagged;
+            if !same {
+                found.push(format!(
+                    "{at}: the dialog {}, the recording holds {}",
+                    dialogs[0],
+                    Value::Array(translations.clone())
+                ));
+            }
+        }
+        (shown, recorded_count) => found.push(format!(
+            "{at}: {shown} dialog(s) shown, the recording holds {recorded_count} translation(s)"
+        )),
     }
 
     // The ordered timeline.
@@ -468,8 +704,6 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
 
     // Everything else a step can record is empty for this family, and so is the Rust.
     for (name, held) in [
-        ("rust", step.rust().len()),
-        ("emits", step.emits().len()),
         ("bus", step.bus().len()),
         ("opens", step.opens().len()),
         ("spawns", step.spawns().len()),
@@ -481,6 +715,11 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
     }
     if !rig.timeline.take_bus().is_empty() {
         found.push(format!("{at}: the monitor sent an app-runtime bus event"));
+    }
+    // `rust`, `emits` and `notifies`: each recorded entry made, in order, with its arguments, and none made that the
+    // recording does not hold.
+    if let Err(problems) = rig.scripted.finish() {
+        found.extend(problems.into_iter().map(|p| format!("{at}: {p}")));
     }
 
     let now = rig.timeline.at_ms();
@@ -715,6 +954,48 @@ fn a_recorded_runs_for_me_write_is_held_to_the_play_session_the_monitor_hands_ov
         invented.iter().any(|m| m.contains("runs-for-me store")),
         "{invented:?}"
     );
+}
+
+#[test]
+fn a_tampered_deadline_effect_fails_the_replay_naming_the_case() {
+    const FIRED: &str = "deadline-fires-and-stops-the-session";
+    // The kill's cap: a boundary call with other arguments than the recorded ones.
+    let cap = tampered(FIRED, |v| {
+        v["steps"][5]["rust"][0]["args"][0]["timeoutMs"] = json!(14_000);
+    });
+    assert!(cap.iter().all(|m| m.contains(&id_of(FIRED))), "{cap:?}");
+    assert!(
+        cap.iter().any(|m| m.contains("steambridge_bottle_stop")),
+        "{cap:?}"
+    );
+    // The recorded order of the effects: the helper stopped before the bottle.
+    let order = tampered(FIRED, |v| {
+        v["steps"][5]["result"]["effects"]
+            .as_array_mut()
+            .expect("the effects")
+            .swap(1, 2);
+    });
+    assert!(order.iter().any(|m| m.contains("effects")), "{order:?}");
+    // The dialog's seconds, and a record the fire left behind.
+    let seconds = tampered(FIRED, |v| {
+        v["steps"][5]["result"]["translations"][1]["params"]["seconds"] = json!(90);
+    });
+    assert!(seconds.iter().any(|m| m.contains("dialog")), "{seconds:?}");
+    let record = tampered(FIRED, |v| {
+        v["steps"][5]["result"]["launchRecord"] = json!("GameLibSteamBridge-206060");
+    });
+    assert!(
+        record.iter().any(|m| m.contains("launchRecord")),
+        "{record:?}"
+    );
+    // A frame the deadline never sent.
+    let frame = tampered(FIRED, |v| {
+        v["steps"][5]["emits"]
+            .as_array_mut()
+            .expect("the emits")
+            .pop();
+    });
+    assert!(frame.iter().any(|m| m.contains("emits")), "{frame:?}");
 }
 
 #[test]

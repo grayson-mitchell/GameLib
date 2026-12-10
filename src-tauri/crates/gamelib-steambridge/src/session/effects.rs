@@ -1,0 +1,361 @@
+//! What a fired launch deadline does, and the callbacks that wire a session's monitor to its deadline (96.2-05, STM-04;
+//! the TypeScript is `onBridgeLaunchDeadline` in `bridgeLaunchNotices.ts` and `bridgeDeadline.ts`).
+//!
+//! **The deadline's effects are Rust's (D-05, SC2).** The launch arms the engine's one timer with a callback
+//! ([`deadline_effect`] builds it, [`arm_deadline`] arms it); when the 180 s pass with no game process seen the engine
+//! runs the callback once, the callback hands [`on_deadline`] to the session runtime and returns (the engine's task is
+//! never held), and nothing is sent to the sidecar. The effects run in the recorded order:
+//!
+//! 1. stop the session's monitor (one terminal `done` from the monitor, as the TypeScript's Stop did),
+//! 2. kill the bottle's wineserver through the 96.1 stop family, capped at [`DEADLINE_KILL_TIMEOUT_MS`], with the facts
+//!    the session record kept (96.2 plan-time decision Q6; the registry is cleared after, never read before),
+//! 3. stop the helper,
+//! 4. clear the session record,
+//! 5. clear the engine selection,
+//! 6. clear the bridge-running flag (only when this fire cleared the record),
+//! 7. send `gameStatusUpdate done`,
+//! 8. show the `didntStart` dialog with `{{title}}` and `{{seconds}}` = 180.
+//!
+//! A kill or a helper stop that fails does not stop what follows (a game that never appeared is no evidence the bridge
+//! is broken, and the dialog is the user's only word of it). **Nothing runs once the shutdown token is cancelled**
+//! (Pitfall 3): it is checked before each effect, and the callback registers a `steambridge-deadline` [`Registrant`]
+//! first and checks the token second, so a drain that began in between waits for the task or sees the cancel.
+//!
+//! **A session is identified by its generation (Pitfall 7).** A fire for a generation whose record has been replaced by
+//! a newer launch does nothing at all. A fire whose record is already gone (the monitor's `onStopped` cleared it before
+//! the deadline fired, 59 UAT G5) still stops the bottle and shows the dialog, with default facts and the selection label
+//! the deadline was armed with, because the engine's own generation claim already made this the one fire of its arm.
+//!
+//! **Engine calls never run on a runtime thread**: the ports that reach the engine answer futures and own the plain
+//! thread (see [`super::ports`]), so nothing here calls `BridgeEngine::op` and nothing uses `spawn_blocking` (96.1 CR-01).
+//!
+//! Secret hygiene (T-28-04): a log line names an appId and an engine label, never a path or a command.
+
+use std::sync::Arc;
+
+use gamelib_core::shutdown::Registrant;
+use gamelib_engine::launch::deadline::{CancelReason, LAUNCH_DEADLINE_MS};
+use serde_json::{json, Map, Value};
+
+use super::monitor::{stop_monitor, MonitorEvents, StopReason};
+use super::registry::Generation;
+use super::SessionCtx;
+use crate::bottle::BottleFacts;
+
+/// The cap on the deadline's `wineserver -k` (`killBridgeBottleWineServer(.., 15_000)`).
+pub const DEADLINE_KILL_TIMEOUT_MS: u64 = 15_000;
+
+/// The `[engine-notice]` tag of the dialog.
+pub const DIDNT_START_KIND: &str = "didnt-start";
+/// The catalogue key of the dialog's title.
+pub const DIDNT_START_TITLE_KEY: &str = "gamelib:steam.engine.didntStart.title";
+/// The catalogue key of the dialog's body (`{{title}}` and `{{seconds}}`).
+pub const DIDNT_START_BODY_KEY: &str = "gamelib:steam.engine.didntStart.body";
+/// The title's English default.
+pub const DIDNT_START_TITLE_DEFAULT: &str = "Game didn't start";
+/// The body's English default.
+pub const DIDNT_START_BODY_DEFAULT: &str = "{{title}} did not start within {{seconds}} seconds, so GameLib stopped it. Check the launch log (Settings > Logs) and this game's known fixes.";
+
+/// The channel of the status frames.
+const STATUS_CHANNEL: &str = "gameStatusUpdate";
+
+/// What the fired line names when neither the engine's selection nor the armed one is known.
+const UNKNOWN_SELECTION_LABEL: &str = "engine=crossover";
+
+/// The registrant a fired deadline holds while its effects run.
+const DEADLINE_REGISTRANT: &str = "steambridge-deadline";
+
+/// The registrant a record end holds while it runs.
+const END_REGISTRANT: &str = "steambridge-session-end";
+
+/// `true` while the app is quitting: no effect runs (Pitfall 3).
+fn quitting(ctx: &SessionCtx) -> bool {
+    ctx.shutdown.token().is_cancelled()
+}
+
+/// The engine label the fired line names: the selection the launch holds now, else the one the deadline was armed with
+/// (59 UAT G5: the monitor's `onStopped` can clear the selection first), else the TypeScript's own fallback.
+pub fn fired_label(current: Option<String>, armed: Option<String>) -> String {
+    current
+        .or(armed)
+        .unwrap_or_else(|| UNKNOWN_SELECTION_LABEL.to_string())
+}
+
+/// Ends `generation`'s session record: the record is cleared, then the engine selection, then the bridge-running flag
+/// (the `onStopped` reactions that are the same for every end). `false`, and nothing touched, when the generation is
+/// not the one `app_id` holds: a superseded session's late end must not clear its successor's selection or flag.
+pub async fn end_record(ctx: &SessionCtx, app_id: &str, generation: Generation) -> bool {
+    if ctx.registry.end_if_current(app_id, generation).is_none() {
+        return false;
+    }
+    if quitting(ctx) {
+        return true;
+    }
+    ctx.library.clear_selection(app_id).await;
+    if quitting(ctx) {
+        return true;
+    }
+    ctx.library.set_running(app_id, false);
+    true
+}
+
+/// Cancels `generation`'s launch deadline with `reason`. `true` when this call cancelled one: the record's armed flag is
+/// claimed first, so a second cancel of the same deadline makes no engine call, and a generation that is not current
+/// cancels nothing (a newer launch's deadline is not this session's to cancel).
+pub fn cancel_deadline(
+    ctx: &SessionCtx,
+    app_id: &str,
+    generation: Generation,
+    reason: CancelReason,
+) -> bool {
+    if !ctx.registry.disarm_deadline(app_id, generation) {
+        return false;
+    }
+    ctx.deadline.cancel(app_id, reason)
+}
+
+/// 59-REVIEW CR-01 (`bindDeadlineToMonitor`): nothing but a live process monitor can cancel the deadline at first
+/// match, so a session that started no monitor stands its deadline down at once. `true` when one was stood down.
+pub fn stand_down_without_monitor(ctx: &SessionCtx, app_id: &str, generation: Generation) -> bool {
+    if !ctx.registry.disarm_deadline(app_id, generation) {
+        return false;
+    }
+    log::info!(
+        "Steam {app_id}: no process monitor started; launch deadline stood down (monitor-unavailable)"
+    );
+    ctx.deadline.stand_down(app_id)
+}
+
+/// Arms `generation`'s launch deadline: the armed flag and the selection label seen now go on the record, and the
+/// engine's timer gets [`deadline_effect`]. A deadline already armed for the appId is superseded by the engine. `Err`
+/// carries a fixed word (a session that is not current, or the engine refused); the launch goes on without a deadline,
+/// as it did before the deadline existed.
+pub fn arm_deadline(
+    ctx: &Arc<SessionCtx>,
+    app_id: &str,
+    generation: Generation,
+) -> Result<(), String> {
+    let selection = ctx.library.selection_label(app_id);
+    if !ctx
+        .registry
+        .arm_deadline(app_id, generation, selection.clone())
+    {
+        return Err("session-not-current".to_string());
+    }
+    let effect = deadline_effect(ctx, app_id, generation, selection);
+    ctx.deadline.arm(app_id, effect).inspect_err(|_| {
+        ctx.registry.disarm_deadline(app_id, generation);
+        log::warn!("Steam {app_id}: the launch deadline could not be armed, launching without one");
+    })
+}
+
+/// The callback the engine runs when the deadline fires. It registers the `steambridge-deadline` [`Registrant`], then
+/// checks the shutdown token (a quit that began first fires nothing), then hands [`on_deadline`] to the session runtime
+/// and returns: the engine's task is never held (T-96.2-09).
+pub fn deadline_effect(
+    ctx: &Arc<SessionCtx>,
+    app_id: &str,
+    generation: Generation,
+    armed_selection: Option<String>,
+) -> Box<dyn Fn() + Send + Sync> {
+    let ctx = ctx.clone();
+    let app_id = app_id.to_string();
+    Box::new(move || {
+        let held: Registrant = ctx.shutdown.register(DEADLINE_REGISTRANT);
+        if quitting(&ctx) {
+            return;
+        }
+        let Some(tasks) = ctx.tasks() else {
+            log::warn!(
+                "Steam {app_id}: the session runtime is unavailable, the launch deadline's effects did not run"
+            );
+            return;
+        };
+        let (ctx, app_id, armed) = (ctx.clone(), app_id.clone(), armed_selection.clone());
+        tasks.spawn(async move {
+            let _held = held;
+            on_deadline(&ctx, &app_id, generation, armed).await;
+        });
+    })
+}
+
+/// The fired deadline's effects, in the recorded order (see the module docs). `armed_selection` is the label the
+/// deadline was armed with.
+pub async fn on_deadline(
+    ctx: &SessionCtx,
+    app_id: &str,
+    generation: Generation,
+    armed_selection: Option<String>,
+) {
+    if quitting(ctx) {
+        return;
+    }
+    let current = ctx.registry.is_current(app_id, generation);
+    if !current && ctx.registry.phase(app_id).is_some() {
+        log::info!("Steam {app_id}: a launch deadline of a superseded session fired; ignored");
+        return;
+    }
+    let label = fired_label(ctx.library.selection_label(app_id), armed_selection);
+    log::warn!("Steam {app_id}: launch deadline fired ({label}); stopping the bottle");
+
+    // 1. The monitor. The record's own handle when the launch attached one; else whichever monitor is live for the
+    //    appId, which is this session's (a newer session would have replaced the record).
+    match ctx.registry.monitor_of(app_id, generation) {
+        Some(handle) => handle.stop(),
+        None => stop_monitor(ctx, app_id),
+    }
+    if quitting(ctx) {
+        return;
+    }
+
+    // 2. The bottle's wineserver, with the facts the record kept. A record already gone (G5) has none to keep.
+    let facts: BottleFacts = ctx
+        .registry
+        .facts_of(app_id, generation)
+        .unwrap_or_default();
+    let killed = ctx
+        .bottle
+        .kill(app_id, &facts, DEADLINE_KILL_TIMEOUT_MS)
+        .await;
+    if !killed {
+        log::warn!("Steam {app_id}: the launch deadline's kill did not end a wineserver; going on");
+    }
+    if quitting(ctx) {
+        return;
+    }
+
+    // 3. The helper. A failed stop reads as a no-op and the effects go on.
+    ctx.helper.stop(app_id).await;
+    if quitting(ctx) {
+        return;
+    }
+
+    // 4. The record. A launch that began since (a newer generation now holds the appId) owns the selection, the flag
+    //    and the frame, so nothing after this touches them.
+    let ended = ctx.registry.end_if_current(app_id, generation);
+    if ended.is_none() && ctx.registry.phase(app_id).is_some() {
+        log::info!(
+            "Steam {app_id}: a newer launch began while the deadline's effects ran; stopping here"
+        );
+        return;
+    }
+
+    // 5. The engine selection.
+    ctx.library.clear_selection(app_id).await;
+    if quitting(ctx) {
+        return;
+    }
+
+    // 6. The bridge-running flag, only when this fire cleared the record.
+    if ended.is_some() {
+        ctx.library.set_running(app_id, false);
+    }
+    if quitting(ctx) {
+        return;
+    }
+
+    // 7. The terminal status the renderer's `launching` hold waits for.
+    ctx.frontend.emit(
+        STATUS_CHANNEL,
+        json!({ "appName": app_id, "runner": "steam", "status": "done" }),
+    );
+
+    // 8. The dialog, with the game's title and the 180 s.
+    let mut params = Map::<String, Value>::new();
+    params.insert(
+        "title".to_string(),
+        Value::String(ctx.library.title(app_id)),
+    );
+    params.insert("seconds".to_string(), json!(LAUNCH_DEADLINE_MS / 1000));
+    ctx.dialogs.show(
+        app_id,
+        DIDNT_START_KIND,
+        DIDNT_START_TITLE_KEY,
+        DIDNT_START_BODY_KEY,
+        &params,
+    );
+}
+
+/// The [`MonitorEvents`] a session installs on its monitor: a first match and an unavailable monitor cancel the launch
+/// deadline, and the monitor's own end clears the session's record. (96.2-09 adds the rest of the exit reactions.)
+pub struct SessionEvents {
+    ctx: Arc<SessionCtx>,
+    app_id: String,
+    generation: Generation,
+}
+
+impl SessionEvents {
+    /// The callbacks of `generation`'s session of `app_id`.
+    pub fn new(ctx: Arc<SessionCtx>, app_id: &str, generation: Generation) -> Arc<SessionEvents> {
+        Arc::new(SessionEvents {
+            ctx,
+            app_id: app_id.to_string(),
+            generation,
+        })
+    }
+}
+
+impl MonitorEvents for SessionEvents {
+    fn on_first_match(&self) {
+        cancel_deadline(
+            &self.ctx,
+            &self.app_id,
+            self.generation,
+            CancelReason::FirstMatch,
+        );
+    }
+
+    fn on_unavailable(&self) {
+        cancel_deadline(
+            &self.ctx,
+            &self.app_id,
+            self.generation,
+            CancelReason::MonitorUnavailable,
+        );
+    }
+
+    fn on_stopped(&self, _reason: StopReason) {
+        let ctx = &self.ctx;
+        if quitting(ctx) {
+            return;
+        }
+        let held = ctx.shutdown.register(END_REGISTRANT);
+        if quitting(ctx) {
+            return;
+        }
+        let Some(tasks) = ctx.tasks() else {
+            // No runtime to run the engine call on: the record still goes, so a stopped monitor never leaves a live one.
+            ctx.registry.end_if_current(&self.app_id, self.generation);
+            return;
+        };
+        let (ctx, app_id, generation) = (ctx.clone(), self.app_id.clone(), self.generation);
+        tasks.spawn(async move {
+            let _held = held;
+            end_record(&ctx, &app_id, generation).await;
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_fired_line_names_the_current_selection_else_the_armed_one_else_the_fallback() {
+        let current = Some("engine=crossover build=25.0.0 reason=cx-healthy".to_string());
+        let armed = Some("engine=wine build=9 reason=armed".to_string());
+        assert_eq!(
+            fired_label(current.clone(), armed.clone()),
+            "engine=crossover build=25.0.0 reason=cx-healthy"
+        );
+        // 59 UAT G5: the monitor's onStopped cleared the selection first.
+        assert_eq!(fired_label(None, armed), "engine=wine build=9 reason=armed");
+        assert_eq!(fired_label(None, None), "engine=crossover");
+    }
+
+    #[test]
+    fn the_dialog_copy_is_the_recorded_english_default() {
+        assert!(DIDNT_START_BODY_DEFAULT.contains("{{title}}"));
+        assert!(DIDNT_START_BODY_DEFAULT.contains("{{seconds}}"));
+    }
+}

@@ -7,24 +7,39 @@
 //! in the TypeScript; a callback belongs to the session whose `start` handed it over, so a superseded loop that spoke
 //! late would be seen under its own number.
 //!
+//! 96.2-05 adds the launch deadline's half: [`DeadlineRig`] implements the five ports a fired deadline's effects run
+//! against (`SessionDeadline`, `BottleControl`, `HelperControl`, `SessionLibrary`, `SessionDialogs`) over the recording.
+//! Every call that crossed the TypeScript-to-Rust boundary is asserted against the step's next recorded `rust` entry
+//! through [`Scripted`] (channel and arguments, in order) and answered with its recorded reply, and the order those calls
+//! and the deadline's own frames were made in is kept, to be held to the recorded `effects` list. The frames the fired
+//! deadline sends itself (`done`, `showDialog`) are the TypeScript rig's `emits`, where the monitor's own Stop frame is a
+//! callback; the one place the two meet is the deadline's first effect after the monitor stop (the kill), which opens
+//! the deadline's frames ([`Timeline::mark_deadline_phase`]).
+//!
 //! Nothing here reads a path or spawns a process, and nothing derives `Debug` (T-28-04).
 #![allow(dead_code)]
 
 use std::collections::{HashSet, VecDeque};
-use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use gamelib_core::process::BoxFuture;
+use gamelib_engine::launch::deadline::CancelReason;
+use gamelib_steambridge::bottle::stop::StopAnswer;
+use gamelib_steambridge::bottle::BottleFacts;
 use gamelib_steambridge::session::monitor::{
     MonitorEvents, StopReason, RUNS_FOR_ME_AUTO_THRESHOLD_MS,
 };
 use gamelib_steambridge::session::ports::{
-    PlaySessions, ProcessLister, RaiseTarget, WindowRaiser, LISTING_UNAVAILABLE,
+    BottleControl, HelperControl, PlaySessions, ProcessLister, RaiseTarget, SessionDeadline,
+    SessionDialogs, SessionLibrary, WindowRaiser, LISTING_UNAVAILABLE,
 };
 use gamelib_steambridge::session::server_watch::ServerWatch;
 use gamelib_steaminstall::ports::Frontend;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use tokio::time::Instant;
+
+use crate::common::Scripted;
 
 fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -42,6 +57,13 @@ pub struct Timeline {
     marked: Mutex<HashSet<String>>,
     /// Every play session the monitor handed over, whatever the record did with it.
     plays: Mutex<Vec<(String, u64)>>,
+    /// The deadline's own frames are being sent (set by the kill, cleared by [`Timeline::take_late`]).
+    deadline_phase: AtomicBool,
+    /// The frames the fired deadline sent itself, `{ channel, args }` each: the TypeScript rig's `emits`.
+    late: Mutex<Vec<Value>>,
+    /// What crossed a boundary, in order: `rust <channel>`, `frame gameStatusUpdate done`, `toast`, `frame showDialog`.
+    /// The recorded `effects` list, less what only the TypeScript rig could see.
+    order: Mutex<Vec<String>>,
 }
 
 impl Timeline {
@@ -54,7 +76,45 @@ impl Timeline {
             bus: Mutex::new(Vec::new()),
             marked: Mutex::new(HashSet::new()),
             plays: Mutex::new(Vec::new()),
+            deadline_phase: AtomicBool::new(false),
+            late: Mutex::new(Vec::new()),
+            order: Mutex::new(Vec::new()),
         })
+    }
+
+    /// Opens the fired deadline's own frames: every frame from here to [`Timeline::take_late`] is the deadline's.
+    pub fn mark_deadline_phase(&self) {
+        self.deadline_phase.store(true, Ordering::SeqCst);
+    }
+
+    /// The frames the fired deadline sent itself since the last call; closes the deadline's frames.
+    pub fn take_late(&self) -> Vec<Value> {
+        self.deadline_phase.store(false, Ordering::SeqCst);
+        std::mem::take(&mut *locked(&self.late))
+    }
+
+    /// Notes one boundary crossing in the order it happened.
+    pub fn note_order(&self, what: impl Into<String>) {
+        locked(&self.order).push(what.into());
+    }
+
+    /// The boundary crossings since the last call, in order.
+    pub fn take_order(&self) -> Vec<String> {
+        std::mem::take(&mut *locked(&self.order))
+    }
+
+    /// Pushes one of the deadline's own frames.
+    fn push_late(&self, channel: &str, args: Value) {
+        let label = match args
+            .get(0)
+            .and_then(|a| a.get("status"))
+            .and_then(Value::as_str)
+        {
+            Some(status) => format!("frame {channel} {status}"),
+            None => format!("frame {channel}"),
+        };
+        self.note_order(label);
+        locked(&self.late).push(json!({ "channel": channel, "args": args }));
     }
 
     /// Virtual milliseconds since the timeline was made.
@@ -77,10 +137,20 @@ impl Timeline {
 
     /// Opens the next session and answers the callbacks the monitor is handed for it.
     pub fn begin_session(self: &Arc<Self>) -> Arc<SessionEvents> {
+        self.begin_session_over(None)
+    }
+
+    /// [`Timeline::begin_session`], with the callbacks also handed on to `inner` (the production
+    /// `session::effects::SessionEvents`) after they are recorded.
+    pub fn begin_session_over(
+        self: &Arc<Self>,
+        inner: Option<Arc<dyn MonitorEvents>>,
+    ) -> Arc<SessionEvents> {
         let session = self.session.fetch_add(1, Ordering::SeqCst) + 1;
         Arc::new(SessionEvents {
             timeline: self.clone(),
             session,
+            inner,
         })
     }
 
@@ -107,6 +177,10 @@ impl Frontend for Timeline {
         } else {
             json!([payload])
         };
+        if self.deadline_phase.load(Ordering::SeqCst) {
+            self.push_late(channel, args);
+            return;
+        }
         self.add("frame", json!({ "channel": channel, "args": args }));
     }
 
@@ -150,17 +224,25 @@ impl PlaySessions for Timeline {
 pub struct SessionEvents {
     timeline: Arc<Timeline>,
     session: u32,
+    /// What the callbacks are handed on to after they are recorded (the session's own reactions).
+    inner: Option<Arc<dyn MonitorEvents>>,
 }
 
 impl MonitorEvents for SessionEvents {
     fn on_first_match(&self) {
         self.timeline
             .add_for(self.session, "onFirstMatch", Value::Null);
+        if let Some(inner) = &self.inner {
+            inner.on_first_match();
+        }
     }
 
     fn on_unavailable(&self) {
         self.timeline
             .add_for(self.session, "onUnavailable", Value::Null);
+        if let Some(inner) = &self.inner {
+            inner.on_unavailable();
+        }
     }
 
     fn on_stopped(&self, reason: StopReason) {
@@ -169,6 +251,9 @@ impl MonitorEvents for SessionEvents {
             "onStopped",
             json!({ "reason": reason.as_str() }),
         );
+        if let Some(inner) = &self.inner {
+            inner.on_stopped(reason);
+        }
     }
 }
 
@@ -288,5 +373,240 @@ impl ServerWatch for ScriptedServerWatch {
         } else {
             Ok(())
         }
+    }
+}
+
+/// One armed deadline of the rig's virtual timer (`deadlines[]` of a recorded result).
+struct DeadlineEntry {
+    key: String,
+    state: &'static str,
+    effect: Option<Arc<dyn Fn() + Send + Sync>>,
+}
+
+/// The five ports a fired deadline's effects run against, over the recording (96.2-05). The timer is virtual: nothing
+/// fires until the replay's `fire` step calls [`DeadlineRig::fire`], as the TypeScript rig's `fire` step delivered the
+/// frame by hand. The engine's own timer is held by `gamelib-engine`'s `launch::deadline` tests.
+pub struct DeadlineRig {
+    timeline: Arc<Timeline>,
+    scripted: Arc<Scripted>,
+    deadlines: Mutex<Vec<DeadlineEntry>>,
+    /// The engine name of the selection the launch holds (`crossover`), `None` once cleared.
+    selection: Mutex<Option<String>>,
+    title: String,
+    /// Every dialog shown: `{ kind, params }`.
+    dialogs: Mutex<Vec<Value>>,
+    acks: AtomicU32,
+}
+
+impl DeadlineRig {
+    /// A rig for a game titled `title`, answering from `scripted` and writing its order to `timeline`.
+    pub fn new(timeline: Arc<Timeline>, scripted: Arc<Scripted>, title: &str) -> Arc<DeadlineRig> {
+        Arc::new(DeadlineRig {
+            timeline,
+            scripted,
+            deadlines: Mutex::new(Vec::new()),
+            selection: Mutex::new(None),
+            title: title.to_string(),
+            dialogs: Mutex::new(Vec::new()),
+            acks: AtomicU32::new(0),
+        })
+    }
+
+    /// The launch holds an engine selection named `engine` (the rig's `select` step).
+    pub fn select(&self, engine: &str) {
+        *locked(&self.selection) = Some(engine.to_string());
+    }
+
+    /// The engine name the selection holds now.
+    pub fn selection_name(&self) -> Option<String> {
+        locked(&self.selection).clone()
+    }
+
+    /// `deadlines` as a recorded result spells it: `[{ key, state }]` in arm order.
+    pub fn deadline_states(&self) -> Value {
+        Value::Array(
+            locked(&self.deadlines)
+                .iter()
+                .map(|d| json!({ "key": d.key, "state": d.state }))
+                .collect(),
+        )
+    }
+
+    /// The dialogs shown since the last call.
+    pub fn take_dialogs(&self) -> Vec<Value> {
+        std::mem::take(&mut *locked(&self.dialogs))
+    }
+
+    /// Delivers the fired frame for `key`: the armed deadline of the key (if any) becomes `fired` and its effect runs,
+    /// on this thread, as the engine's timer task would run it. A key with no armed deadline does nothing.
+    pub fn fire(&self, key: &str) {
+        let effect = {
+            let mut deadlines = locked(&self.deadlines);
+            let Some(entry) = deadlines
+                .iter_mut()
+                .find(|d| d.key == key && d.state == "armed")
+            else {
+                return;
+            };
+            entry.state = "fired";
+            entry.effect.take()
+        };
+        if let Some(effect) = effect {
+            effect();
+        }
+    }
+
+    /// One call across the TypeScript-to-Rust boundary: noted in order, asserted against the next recorded entry and
+    /// answered with its reply.
+    fn call(&self, channel: &str, args: Value) -> Result<Value, String> {
+        self.timeline.note_order(format!("rust {channel}"));
+        self.scripted.take(channel, vec![args])
+    }
+
+    fn cancel_armed(&self, app_id: &str, reason: CancelReason) -> bool {
+        {
+            let mut deadlines = locked(&self.deadlines);
+            let Some(entry) = deadlines
+                .iter_mut()
+                .find(|d| d.key == app_id && d.state == "armed")
+            else {
+                return false;
+            };
+            entry.state = "cancelled";
+            entry.effect = None;
+        }
+        self.call(
+            "engine_deadline_cancel",
+            json!({ "key": app_id, "reason": reason.as_str() }),
+        )
+        .is_ok_and(|reply| reply == json!(true))
+    }
+}
+
+/// `facts` as the `steambridge_bottle_stop` wire spells them.
+fn facts_json(facts: &BottleFacts) -> Value {
+    json!({
+        "protectedNames": facts.protected_names,
+        "drmRunnerBinDir": facts.drm_runner_bin_dir,
+        "registeredWineserverBin": facts.registered_wineserver_bin,
+        "hintWineBins": facts.hint_wine_bins,
+    })
+}
+
+impl SessionDeadline for DeadlineRig {
+    fn arm(&self, app_id: &str, effect: Box<dyn Fn() + Send + Sync>) -> Result<(), String> {
+        {
+            let mut deadlines = locked(&self.deadlines);
+            // The engine supersedes a deadline the key already holds, with no call of the session's.
+            for earlier in deadlines
+                .iter_mut()
+                .filter(|d| d.key == app_id && d.state == "armed")
+            {
+                earlier.state = "cancelled";
+                earlier.effect = None;
+            }
+            deadlines.push(DeadlineEntry {
+                key: app_id.to_string(),
+                state: "armed",
+                effect: Some(Arc::from(effect)),
+            });
+        }
+        self.call("engine_deadline_arm", json!({ "key": app_id }))
+            .map(|_| ())
+    }
+
+    fn cancel(&self, app_id: &str, reason: CancelReason) -> bool {
+        self.cancel_armed(app_id, reason)
+    }
+
+    fn stand_down(&self, app_id: &str) -> bool {
+        self.cancel_armed(app_id, CancelReason::MonitorUnavailable)
+    }
+}
+
+impl BottleControl for DeadlineRig {
+    fn kill(&self, app_id: &str, facts: &BottleFacts, timeout_ms: u64) -> BoxFuture<bool> {
+        // The monitor's Stop frame (its own callback) came first; from here the frames are the deadline's.
+        self.timeline.mark_deadline_phase();
+        let killed = self
+            .call(
+                "steambridge_bottle_stop",
+                json!({
+                    "mode": "kill",
+                    "timeoutMs": timeout_ms,
+                    "appId": app_id,
+                    "facts": facts_json(facts),
+                }),
+            )
+            .is_ok_and(|reply| reply["killed"] == json!(true));
+        Box::pin(async move { killed })
+    }
+
+    fn stop(&self, _app_id: &str, _facts: &BottleFacts) -> BoxFuture<StopAnswer> {
+        Box::pin(async { StopAnswer::Absent })
+    }
+
+    fn settle_schedule(&self, _app_id: &str, _bottle: &str) -> bool {
+        false
+    }
+
+    fn settle_cancel(&self, _app_id: &str) -> BoxFuture<bool> {
+        Box::pin(async { true })
+    }
+}
+
+impl HelperControl for DeadlineRig {
+    fn stop(&self, app_id: &str) -> BoxFuture<bool> {
+        let stopped = self
+            .call("steambridge_helper_stop", json!({ "appId": app_id }))
+            .is_ok_and(|reply| reply["stopped"] == json!(true));
+        Box::pin(async move { stopped })
+    }
+}
+
+impl SessionLibrary for DeadlineRig {
+    fn set_running(&self, app_id: &str, running: bool) {
+        let op = if running { "set" } else { "clear" };
+        let _ = self.call(
+            "steamlib_bridge_running",
+            json!({ "appId": app_id, "op": op }),
+        );
+    }
+
+    fn title(&self, _app_id: &str) -> String {
+        self.title.clone()
+    }
+
+    fn selection_label(&self, _app_id: &str) -> Option<String> {
+        self.selection_name()
+            .map(|engine| format!("engine={engine} build=25.0.0 reason=cx-healthy"))
+    }
+
+    fn clear_selection(&self, app_id: &str) -> BoxFuture<()> {
+        let _ = self.call("engine_selection_clear", json!({ "key": app_id }));
+        *locked(&self.selection) = None;
+        Box::pin(async {})
+    }
+}
+
+impl SessionDialogs for DeadlineRig {
+    fn show(
+        &self,
+        _app_id: &str,
+        kind: &str,
+        title_key: &str,
+        body_key: &str,
+        params: &Map<String, Value>,
+    ) {
+        // The toast and the dialog frame: the TypeScript's `showEngineDialog` sent both, the toast first. The frame
+        // carries an ack id the Rust dialog port has no use for (a seam translation).
+        self.timeline.note_order("toast");
+        self.scripted.record_notify(title_key, body_key);
+        let ack = self.acks.fetch_add(1, Ordering::SeqCst) + 1;
+        self.timeline.push_late(
+            "showDialog",
+            json!([title_key, body_key, "MESSAGE", null, format!("ack-{ack}")]),
+        );
+        locked(&self.dialogs).push(json!({ "kind": kind, "params": params }));
     }
 }

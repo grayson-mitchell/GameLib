@@ -26,6 +26,7 @@ use gamelib_core::shutdown::{Registrant, Shutdown};
 use gamelib_proc::kill_tree::StampedPid;
 
 use crate::bottle::BottleFacts;
+use crate::session::monitor::MonitorHandle;
 
 /// The name every live session holds on the app-wide shutdown.
 const REGISTRANT_NAME: &str = "steambridge-session";
@@ -96,6 +97,17 @@ pub struct SessionRecord {
     pub facts: BottleFacts,
     /// The pids recorded so far, in the order they were recorded.
     pub pids: Vec<SessionPid>,
+    /// The session's process monitor, once the launch attached it ([`Registry::attach_monitor`], 96.2-05). The
+    /// handle holds the session context, which holds this registry: the cycle is broken when the record leaves the
+    /// map (end, take or supersede), which every session does.
+    pub monitor: Option<MonitorHandle>,
+    /// The engine selection's log label as it stood when the launch deadline was armed (96.2-05, 59 UAT G5): the
+    /// monitor's `onStopped` can clear the selection before the deadline fires, and the fired line still names the
+    /// engine the launch ran with.
+    pub armed_selection: Option<String>,
+    /// The launch deadline is armed and not yet cancelled or stood down. A cancel claims this flag
+    /// ([`Registry::disarm_deadline`]), so a second cancel of the same deadline makes no engine call.
+    pub deadline_armed: bool,
     /// The session's hold on the app-wide shutdown; it drops with the record.
     _registrant: Registrant,
 }
@@ -154,6 +166,9 @@ impl Registry {
             phase: Phase::Launching,
             facts,
             pids: Vec::new(),
+            monitor: None,
+            armed_selection: None,
+            deadline_armed: false,
             _registrant: registrant,
         };
         let replaced = self.lock().insert(app_id.to_string(), record);
@@ -241,6 +256,77 @@ impl Registry {
             }
             _ => false,
         }
+    }
+
+    /// Attaches the session's process monitor. `false`, and nothing attached, when the generation is not the one
+    /// `app_id` holds.
+    pub fn attach_monitor(
+        &self,
+        app_id: &str,
+        generation: Generation,
+        handle: MonitorHandle,
+    ) -> bool {
+        match self.lock().get_mut(app_id) {
+            Some(r) if r.generation == generation => {
+                r.monitor = Some(handle);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The monitor attached to `generation`'s session, `None` when none is attached or the generation is not current.
+    pub fn monitor_of(&self, app_id: &str, generation: Generation) -> Option<MonitorHandle> {
+        self.lock()
+            .get(app_id)
+            .filter(|r| r.generation == generation)
+            .and_then(|r| r.monitor.clone())
+    }
+
+    /// The facts kept on `generation`'s record (96.2 plan-time decision Q6), `None` when the generation is not current.
+    pub fn facts_of(&self, app_id: &str, generation: Generation) -> Option<BottleFacts> {
+        self.lock()
+            .get(app_id)
+            .filter(|r| r.generation == generation)
+            .map(|r| r.facts.clone())
+    }
+
+    /// Marks the launch deadline armed on `generation`'s record, keeping the selection label seen at arm time.
+    /// `false`, and nothing changed, when the generation is not current.
+    pub fn arm_deadline(
+        &self,
+        app_id: &str,
+        generation: Generation,
+        selection: Option<String>,
+    ) -> bool {
+        match self.lock().get_mut(app_id) {
+            Some(r) if r.generation == generation => {
+                r.deadline_armed = true;
+                r.armed_selection = selection;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Claims the armed flag: `true` for the one caller that finds it set, `false` for every later one and for a
+    /// generation that is not current. The claim is what keeps a deadline cancelled once.
+    pub fn disarm_deadline(&self, app_id: &str, generation: Generation) -> bool {
+        match self.lock().get_mut(app_id) {
+            Some(r) if r.generation == generation && r.deadline_armed => {
+                r.deadline_armed = false;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The selection label `generation`'s deadline was armed with.
+    pub fn armed_selection(&self, app_id: &str, generation: Generation) -> Option<String> {
+        self.lock()
+            .get(app_id)
+            .filter(|r| r.generation == generation)
+            .and_then(|r| r.armed_selection.clone())
     }
 
     /// A snapshot of every pid every live session has recorded, for the quit drain: sessions in appId order, each

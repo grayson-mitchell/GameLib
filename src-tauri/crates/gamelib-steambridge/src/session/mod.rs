@@ -27,6 +27,9 @@ use tokio::runtime::Handle;
 
 /// The `gamelib_bridge.cfg` writer: byte-equal to the TypeScript, contained, atomic, mode 0600 (96.2-02).
 pub mod cfg;
+/// What a fired launch deadline does, the session's end that is the same for every exit, and the callbacks that wire
+/// the monitor to the deadline (96.2-05).
+pub mod effects;
 /// The bridge arm of the process monitor: polls `ps` for the game's own processes and reports their start and end
 /// (96.2-03).
 pub mod monitor;
@@ -63,6 +66,16 @@ pub struct SessionCtx {
     pub task_handle: Option<Handle>,
     /// The live monitors, by appId. Shared by every clone.
     pub monitors: Arc<monitor::ActiveMonitors>,
+    /// The engine's launch deadline timer (96.2-05).
+    pub deadline: Arc<dyn ports::SessionDeadline>,
+    /// The 96.1 stop and settle family.
+    pub bottle: Arc<dyn ports::BottleControl>,
+    /// The native helper's stop.
+    pub helper: Arc<dyn ports::HelperControl>,
+    /// The bridge-running flag, the game's title and the engine selection.
+    pub library: Arc<dyn ports::SessionLibrary>,
+    /// The dialog a fired deadline shows.
+    pub dialogs: Arc<dyn ports::SessionDialogs>,
 }
 
 impl SessionCtx {
@@ -78,6 +91,20 @@ impl SessionCtx {
             plays: Arc::new(ports::NoPlaySessions),
             task_handle: None,
             monitors: Arc::new(monitor::ActiveMonitors::default()),
+            deadline: Arc::new(ports::NoDeadline),
+            bottle: Arc::new(ports::NoBottleControl),
+            helper: Arc::new(ports::NoHelperControl),
+            library: Arc::new(ports::NoSessionLibrary),
+            dialogs: Arc::new(ports::NoDialogs),
+        }
+    }
+
+    /// The runtime a session's tasks run on: the test's [`SessionCtx::task_handle`], else the session runtime. `None`
+    /// when that could not be built.
+    pub fn tasks(&self) -> Option<Handle> {
+        match &self.task_handle {
+            Some(handle) => Some(handle.clone()),
+            None => runtime::runtime().ok().map(|rt| rt.handle().clone()),
         }
     }
 
@@ -108,6 +135,36 @@ impl SessionCtx {
     /// The `plays` record.
     pub fn with_plays(mut self, plays: Arc<dyn ports::PlaySessions>) -> SessionCtx {
         self.plays = plays;
+        self
+    }
+
+    /// The launch `deadline` timer.
+    pub fn with_deadline(mut self, deadline: Arc<dyn ports::SessionDeadline>) -> SessionCtx {
+        self.deadline = deadline;
+        self
+    }
+
+    /// The `bottle` control.
+    pub fn with_bottle(mut self, bottle: Arc<dyn ports::BottleControl>) -> SessionCtx {
+        self.bottle = bottle;
+        self
+    }
+
+    /// The `helper` control.
+    pub fn with_helper(mut self, helper: Arc<dyn ports::HelperControl>) -> SessionCtx {
+        self.helper = helper;
+        self
+    }
+
+    /// The `library` a session reads and writes.
+    pub fn with_library(mut self, library: Arc<dyn ports::SessionLibrary>) -> SessionCtx {
+        self.library = library;
+        self
+    }
+
+    /// The `dialogs` a session shows.
+    pub fn with_dialogs(mut self, dialogs: Arc<dyn ports::SessionDialogs>) -> SessionCtx {
+        self.dialogs = dialogs;
         self
     }
 

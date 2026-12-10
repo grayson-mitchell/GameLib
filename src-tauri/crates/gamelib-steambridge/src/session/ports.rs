@@ -6,6 +6,12 @@
 //! `recordPlaySession`). The frontend the monitor pushes its `gameStatusUpdate` frames through is the one the install
 //! ops use, [`gamelib_steaminstall::ports::Frontend`].
 //!
+//! 96.2-05 adds the five ports a fired launch deadline's effects run against: [`SessionDeadline`] (the engine's
+//! timer), [`BottleControl`] (the 96.1 stop and settle family), [`HelperControl`], [`SessionLibrary`] (the per-game
+//! state a session reads and writes) and [`SessionDialogs`]. The ones that block (a kill, a helper stop, an engine
+//! op) answer a future: the production port runs the work on a plain OS thread of its own (never `spawn_blocking`,
+//! 96.1 CR-01), and a test port answers at once.
+//!
 //! Nothing here reads a path, spawns a process or derives `Debug` (T-28-04): a listing is every process's command line
 //! on the machine, so it is handed to the monitor and dropped, never logged.
 //!
@@ -14,8 +20,12 @@
 //! [`crate::session::monitor::MAX_CONSECUTIVE_LISTING_FAILURES`] polls instead of watching nothing silently.
 
 use gamelib_core::process::BoxFuture;
+use gamelib_engine::launch::deadline::CancelReason;
 use gamelib_steaminstall::ports::Frontend;
-use serde_json::Value;
+use serde_json::{Map, Value};
+
+use crate::bottle::stop::StopAnswer;
+use crate::bottle::BottleFacts;
 
 /// The failure word a listing answers when `ps` and the `pgrep` fallback both failed. The detail of the failure is the
 /// port's to log (a word, never a command line).
@@ -55,6 +65,68 @@ pub trait PlaySessions: Send + Sync + 'static {
     fn record(&self, app_id: &str, duration_ms: u64);
 }
 
+/// The engine's launch deadline timer, as a session arms and cancels it (96.2-05). One deadline per appId (the engine
+/// key): arming again supersedes the earlier one.
+pub trait SessionDeadline: Send + Sync + 'static {
+    /// Arms the deadline of `app_id` for the engine's 180 s. `effect` runs once, when the timer fires and its
+    /// generation claim wins; never after a cancel, a supersede or the quit. It must not block: it hands its work to
+    /// the session runtime and returns ([`crate::session::effects::deadline_effect`]). `Err` carries a fixed word
+    /// (the engine refused: not an engine key, not shared, no runtime); the launch goes on without a deadline.
+    fn arm(&self, app_id: &str, effect: Box<dyn Fn() + Send + Sync>) -> Result<(), String>;
+    /// Cancels the deadline of `app_id` (`cancelLaunchDeadline`); `true` when one was armed.
+    fn cancel(&self, app_id: &str, reason: CancelReason) -> bool;
+    /// Stands the deadline down because no process monitor started (59-REVIEW CR-01), cancelling it with
+    /// [`CancelReason::MonitorUnavailable`]; `true` when one was armed.
+    fn stand_down(&self, app_id: &str) -> bool;
+}
+
+/// The 96.1 stop and settle family at its channel boundary (`steambridge_bottle_stop`, `steambridge_bottle_settle`).
+pub trait BottleControl: Send + Sync + 'static {
+    /// The deadline kill (`wineserver -k` of the app's own bottle, then the reap), bounded by `timeout_ms`, with the
+    /// facts the session record kept. `true` only when a `wineserver -k` ran to its end. Never fails.
+    fn kill(&self, app_id: &str, facts: &BottleFacts, timeout_ms: u64) -> BoxFuture<bool>;
+    /// Stop: ends the app's bottle, answering what happened.
+    fn stop(&self, app_id: &str, facts: &BottleFacts) -> BoxFuture<StopAnswer>;
+    /// Schedules the exit settle of `bottle`; `false` when nothing was scheduled.
+    fn settle_schedule(&self, app_id: &str, bottle: &str) -> bool;
+    /// Cancels the pending settle and waits for a running one (bounded); `true` when none is left running.
+    fn settle_cancel(&self, app_id: &str) -> BoxFuture<bool>;
+}
+
+/// The native helper's lifecycle, as a session reaches it (`ensure` arrives in 96.2-07).
+pub trait HelperControl: Send + Sync + 'static {
+    /// Stops the helper `app_id`'s session uses; `true` when one was stopped. A failure reads as `false`.
+    fn stop(&self, app_id: &str) -> BoxFuture<bool>;
+}
+
+/// The per-game state a session reads and writes: the bridge-running flag, the game's title and the engine
+/// selection (`mark_failed` arrives in 96.2-07).
+pub trait SessionLibrary: Send + Sync + 'static {
+    /// Sets or clears the bridge-running flag of `app_id` (`steamlib_bridge_running`).
+    fn set_running(&self, app_id: &str, running: bool);
+    /// The game's title, for a dialog's `{{title}}`. The appId when it is not known.
+    fn title(&self, app_id: &str) -> String;
+    /// The log label of the engine selection `app_id`'s launch holds now (`engine=crossover build=25.0.0 ...`), `None`
+    /// once it is cleared. A label names no path.
+    fn selection_label(&self, app_id: &str) -> Option<String>;
+    /// Drops the engine selection of `app_id` (`engine_selection_clear`), through the engine.
+    fn clear_selection(&self, app_id: &str) -> BoxFuture<()>;
+}
+
+/// The dialog and notification a session shows.
+pub trait SessionDialogs: Send + Sync + 'static {
+    /// Shows the engine dialog `kind` (the `[engine-notice]` tag, e.g. `didnt-start`) with the catalogue copy
+    /// `title_key` and `body_key` rendered with `params`, and notifies the OS. Best effort; never blocks.
+    fn show(
+        &self,
+        app_id: &str,
+        kind: &str,
+        title_key: &str,
+        body_key: &str,
+        params: &Map<String, Value>,
+    );
+}
+
 /// The frontend of a context nobody filled: drops every frame.
 pub(crate) struct NoFrontend;
 
@@ -84,4 +156,69 @@ pub(crate) struct NoPlaySessions;
 
 impl PlaySessions for NoPlaySessions {
     fn record(&self, _app_id: &str, _duration_ms: u64) {}
+}
+
+/// The deadline of a context nobody filled: every arm is refused by name, so a launch runs with no deadline.
+pub(crate) struct NoDeadline;
+
+impl SessionDeadline for NoDeadline {
+    fn arm(&self, _app_id: &str, _effect: Box<dyn Fn() + Send + Sync>) -> Result<(), String> {
+        Err("no-deadline-port".to_string())
+    }
+    fn cancel(&self, _app_id: &str, _reason: CancelReason) -> bool {
+        false
+    }
+    fn stand_down(&self, _app_id: &str) -> bool {
+        false
+    }
+}
+
+/// The bottle control of a context nobody filled: kills nothing.
+pub(crate) struct NoBottleControl;
+
+impl BottleControl for NoBottleControl {
+    fn kill(&self, _app_id: &str, _facts: &BottleFacts, _timeout_ms: u64) -> BoxFuture<bool> {
+        Box::pin(async { false })
+    }
+    fn stop(&self, _app_id: &str, _facts: &BottleFacts) -> BoxFuture<StopAnswer> {
+        Box::pin(async { StopAnswer::Absent })
+    }
+    fn settle_schedule(&self, _app_id: &str, _bottle: &str) -> bool {
+        false
+    }
+    fn settle_cancel(&self, _app_id: &str) -> BoxFuture<bool> {
+        Box::pin(async { true })
+    }
+}
+
+/// The helper control of a context nobody filled.
+pub(crate) struct NoHelperControl;
+
+impl HelperControl for NoHelperControl {
+    fn stop(&self, _app_id: &str) -> BoxFuture<bool> {
+        Box::pin(async { false })
+    }
+}
+
+/// The library of a context nobody filled.
+pub(crate) struct NoSessionLibrary;
+
+impl SessionLibrary for NoSessionLibrary {
+    fn set_running(&self, _app_id: &str, _running: bool) {}
+    fn title(&self, app_id: &str) -> String {
+        app_id.to_string()
+    }
+    fn selection_label(&self, _app_id: &str) -> Option<String> {
+        None
+    }
+    fn clear_selection(&self, _app_id: &str) -> BoxFuture<()> {
+        Box::pin(async {})
+    }
+}
+
+/// The dialogs of a context nobody filled.
+pub(crate) struct NoDialogs;
+
+impl SessionDialogs for NoDialogs {
+    fn show(&self, _: &str, _: &str, _: &str, _: &str, _: &Map<String, Value>) {}
 }

@@ -975,6 +975,14 @@ impl Scripted {
         locked(&self.state).notifies.clone()
     }
 
+    /// Records one toast as the session replay saw it, `title` and `body` as the recording spells them (the catalogue
+    /// keys, the recorder's stand-in for rendered copy) (96.2-05).
+    pub fn record_notify(&self, title: &str, body: &str) {
+        locked(&self.state)
+            .notifies
+            .push(json!({ "title": title, "body": body }));
+    }
+
     /// The profile this script expands `<HOME>` to.
     pub fn home(&self) -> &Path {
         &self.home
