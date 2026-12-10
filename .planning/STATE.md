@@ -4,18 +4,18 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: 96
 current_phase_name: Steam bridge launch and bottle lifecycle
-status: planning
-stopped_at: Phase 96 context gathered
-last_updated: "2026-12-09T23:30:33.999Z"
+status: executing
+stopped_at: Phase 96 planned (26 plans, 12 waves; split into 96-96.4)
+last_updated: "2026-12-10T00:32:07.451Z"
 last_activity: 2026-12-10
-last_activity_desc: Phase 95.3 complete, transitioned to Phase 96
-state_head: 4b583c79f78d19678fd2db2ee8175e00ee697345
+last_activity_desc: Phase 96 planned (26 plans in 12 waves); 96.1-96.4 inserted
+state_head: 0880debfff7777ee3f8a4d0886ae28ce40f3ca31
 progress:
-  total_phases: 34
+  total_phases: 37
   completed_phases: 25
-  total_plans: 573
+  total_plans: 599
   completed_plans: 566
-  percent: 74
+  percent: 68
 ---
 
 # Project State
@@ -76,11 +76,11 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 96 — Steam bridge launch and bottle lifecycle
+Phase: 96 (Steam bridge launch and bottle lifecycle) — READY TO EXECUTE
 Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-10 — Phase 95.3 complete, transitioned to Phase 96
-Progress: [███████████████████░] 334/344 plans ([███████░░░] 74%)
+Status: Ready to execute
+Last activity: 2026-12-10 — Phase 96 planned (26 plans in 12 waves); 96.1-96.4 inserted (D-05)
+Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
 
 ## Native-Install Arc Phase Map (21–25)
 
