@@ -156,7 +156,6 @@ function bootedWorld(opts?: {
         signIn: fakes.signInProbe,
         steamSession: fakes.steamSession,
         anonymousClient: fakes.anonymousClient,
-        bridgeHelpers: fakes.bridgeHelpers,
         steamBottle: fakes.steamBottle,
         steamUser: fakes.steamUser,
         loginWindowSeam: fakes.loginWindowSeam

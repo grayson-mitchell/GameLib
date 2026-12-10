@@ -47,7 +47,6 @@ import { createTestAnonymousClient } from './testAnonymousClient'
 import { createTestSteamBottle } from './testSteamBottle'
 import { createInertTestSteamUser } from './testSteamUser'
 import { createLoginWindowSeamSlot } from '../login/loginWindowSeam'
-import { createTestBridgeHelpers } from './testBridgeHelpers'
 import { createTestAppPaths } from './testAppPaths'
 import type { Runner } from 'common/types'
 import type { LibraryManager } from 'common/types/game_manager'
@@ -261,7 +260,6 @@ export function createTestServices(
     signInProbe,
     steamSession: overrides.steamSession ?? createTestSteamSession(),
     anonymousClient: overrides.anonymousClient ?? createTestAnonymousClient(),
-    bridgeHelpers: overrides.bridgeHelpers ?? createTestBridgeHelpers(),
     steamBottle:
       overrides.steamBottle ?? createTestSteamBottle({ stores, config }),
     steamUser,
@@ -369,7 +367,6 @@ export function createTestManagerDeps(
     signIn: overrides.signIn ?? createTestSignInProbe(),
     steamSession: overrides.steamSession ?? createTestSteamSession(),
     anonymousClient: overrides.anonymousClient ?? createTestAnonymousClient(),
-    bridgeHelpers: overrides.bridgeHelpers ?? createTestBridgeHelpers(),
     steamBottle:
       overrides.steamBottle ?? createTestSteamBottle({ stores, config }),
     steamUser: overrides.steamUser ?? createInertTestSteamUser(),
