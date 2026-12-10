@@ -171,7 +171,9 @@ pub(crate) enum RustInvokeChannel {
     SteambridgeHelperStop,
     SteambridgeInstall,
     SteambridgeInstallFinish,
+    SteambridgeOtherSession,
     SteambridgePlaceShim,
+    SteambridgePlayHere,
     SteambridgeRedistInstall,
     SteambridgeResolveLaunchExe,
     SteambridgeUninstall,
@@ -432,7 +434,9 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteambridgeHelperStop,
         RustInvokeChannel::SteambridgeInstall,
         RustInvokeChannel::SteambridgeInstallFinish,
+        RustInvokeChannel::SteambridgeOtherSession,
         RustInvokeChannel::SteambridgePlaceShim,
+        RustInvokeChannel::SteambridgePlayHere,
         RustInvokeChannel::SteambridgeRedistInstall,
         RustInvokeChannel::SteambridgeResolveLaunchExe,
         RustInvokeChannel::SteambridgeUninstall,
@@ -693,7 +697,9 @@ impl RustInvokeChannel {
             "steambridge_helper_stop" => Some(RustInvokeChannel::SteambridgeHelperStop),
             "steambridge_install" => Some(RustInvokeChannel::SteambridgeInstall),
             "steambridge_install_finish" => Some(RustInvokeChannel::SteambridgeInstallFinish),
+            "steambridge_other_session" => Some(RustInvokeChannel::SteambridgeOtherSession),
             "steambridge_place_shim" => Some(RustInvokeChannel::SteambridgePlaceShim),
+            "steambridge_play_here" => Some(RustInvokeChannel::SteambridgePlayHere),
             "steambridge_redist_install" => Some(RustInvokeChannel::SteambridgeRedistInstall),
             "steambridge_resolve_launch_exe" => Some(RustInvokeChannel::SteambridgeResolveLaunchExe),
             "steambridge_uninstall" => Some(RustInvokeChannel::SteambridgeUninstall),
@@ -956,7 +962,9 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteambridgeHelperStop => "steambridge_helper_stop",
             RustInvokeChannel::SteambridgeInstall => "steambridge_install",
             RustInvokeChannel::SteambridgeInstallFinish => "steambridge_install_finish",
+            RustInvokeChannel::SteambridgeOtherSession => "steambridge_other_session",
             RustInvokeChannel::SteambridgePlaceShim => "steambridge_place_shim",
+            RustInvokeChannel::SteambridgePlayHere => "steambridge_play_here",
             RustInvokeChannel::SteambridgeRedistInstall => "steambridge_redist_install",
             RustInvokeChannel::SteambridgeResolveLaunchExe => "steambridge_resolve_launch_exe",
             RustInvokeChannel::SteambridgeUninstall => "steambridge_uninstall",
@@ -4363,6 +4371,19 @@ impl SteambridgeInstallFinishArgs {
     }
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeOtherSessionArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+}
+
+impl SteambridgeOtherSessionArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_other_session:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_other_session:bad-args".to_string())
+    }
+}
+
 #[derive(Clone, Deserialize)]
 pub(crate) struct SteambridgePlaceShimArgs {
     #[serde(rename = "appId")]
@@ -4400,6 +4421,19 @@ impl SteambridgePlaceShimArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steambridge_place_shim:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steambridge_place_shim:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgePlayHereArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+}
+
+impl SteambridgePlayHereArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_play_here:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_play_here:bad-args".to_string())
     }
 }
 

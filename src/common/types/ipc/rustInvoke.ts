@@ -80,7 +80,9 @@ import {
   RUST_STEAMBRIDGE_HELPER_STOP,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
+  RUST_STEAMBRIDGE_OTHER_SESSION,
   RUST_STEAMBRIDGE_PLACE_SHIM,
+  RUST_STEAMBRIDGE_PLAY_HERE,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_UNINSTALL,
@@ -1206,6 +1208,17 @@ export const rustInvokeArgs = {
   // needs until 96.2 moves that write into Rust.
   [RUST_STEAMBRIDGE_HELPER_ENSURE]: z.tuple([
     z.object({ appId: steamsvcText(64), offline: z.boolean() }).strict()
+  ]),
+  // Phase 96 (96-15): one fresh other-session guard reading, the DRM-mode launch's check. Answers
+  // `{ kind: 'playing' | 'clear' | 'unknown', ... }`.
+  [RUST_STEAMBRIDGE_OTHER_SESSION]: z.tuple([
+    z.object({ appId: steamsvcText(64) }).strict()
+  ]),
+  // Phase 96 (96-15): "Play here", the kick of the other device's Steam session. `appId` is renderer input: one to ten
+  // digits (`steamlibAppId`; the generator supports no pattern, so zod refuses a bad one at the sidecar boundary and the
+  // crate answers `{ ok: false, reason: 'bad-app-id' }` for it before any run).
+  [RUST_STEAMBRIDGE_PLAY_HERE]: z.tuple([
+    z.object({ appId: steamlibAppId }).strict()
   ]),
   // Phase 95.2 (95.2-06): the whole bridge install of one game, and its owed finish. `appId` is bounded text (the crate
   // answers a non-numeric one `bad-args`); `installArgs` is the same opaque record `steaminstall_install` takes, passed

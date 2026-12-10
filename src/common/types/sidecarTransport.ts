@@ -1023,8 +1023,13 @@ export const RUST_STEAMBRIDGE_INSTALL = 'steambridge_install' as const
 /** Rust-side channel name: `steambridge_install_finish`. Settles an install the op left owed: sends the finalized marker, one `gameStatusUpdate` `done` and the one finished toast, and answers `{ sent: true }`; with nothing owed it sends nothing and answers `{ sent: false }`. Args `{ appId }`. Default ceiling: a marker write, one frame and one toast hand-off. */
 export const RUST_STEAMBRIDGE_INSTALL_FINISH =
   'steambridge_install_finish' as const
+/** Rust-side channel name: `steambridge_other_session`. One fresh guard reading for the DRM-mode launch's check (96-15, the correction to D-02; its TS caller is 97's): answers `{ kind: 'playing', otherAppId } | { kind: 'clear' } | { kind: 'unknown', reason }`. Args `{ appId }`. Default ceiling: the helper's own bound is 12 s. */
+export const RUST_STEAMBRIDGE_OTHER_SESSION =
+  'steambridge_other_session' as const
 /** Rust-side channel name: `steambridge_place_shim`. Places GameLib's `steam_api(64).dll` shim next to a bridge game's exe inside its bridge bottle (the guards, the import scan, the coverage verdict, the withhold rules, the copy and the DRM stamp). Args `{ appId, gameExePath, bottleName?, persistedInterfaceVersions?, persistedOriginalFingerprints?, gameInstallRoot? }`; the built shim paths are the shell's, never an argument. Answers the `PlaceShimResult` object (`status` is `placed`, `already-placed`, `placed-miss`, `no-steam-api`, `withheld`, `shim-not-built` or `error`). Walks up to 512 PEs and writes the shim and its backup atomically. Long ceiling. */
 export const RUST_STEAMBRIDGE_PLACE_SHIM = 'steambridge_place_shim' as const
+/** Rust-side channel name: `steambridge_play_here`. The Play-here dialog's kick of the other device's Steam session (96-15, the correction to D-02; its caller is the 98-owned `steamPlayHere` registration): answers `{ ok: true, outcome: 'cleared' | 'already-clear' } | { ok: false, reason }`. Args `{ appId }`, one to ten digits; the kick is account-wide and nothing is launched. The one channel that can kick. Default ceiling: the helper's own bound is 15 s. */
+export const RUST_STEAMBRIDGE_PLAY_HERE = 'steambridge_play_here' as const
 /** Rust-side channel name: `steambridge_redist_install`. Runs a game's shared redistributable pass in its own per-game bridge bottle (95.1-07 puts the op on the wire with its entry rules and the settled fast path; the download and the installers follow in 95.1-12). Args `{ appId, bottleSettings, allowLogon?, wineserverBinDir? }`; `bottleSettings.wineCrossoverBottle` must be the bottle `bridge_bottle_name_for(appId)` names, so the shared bottle can never be addressed. Answers `{ status: 'settled' | 'unsettled' | 'offline' | 'skipped' | 'cancelled', installed: string[], failed: string[] }`. Off macOS it answers `skipped` and touches nothing. Cancellable by app id through `steaminstall_cancel` and by quit. Unbounded ceiling: several 300 s installers plus a download outlast the long one. */
 export const RUST_STEAMBRIDGE_REDIST_INSTALL =
   'steambridge_redist_install' as const
@@ -2255,7 +2260,9 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMBRIDGE_HELPER_STOP,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
+  RUST_STEAMBRIDGE_OTHER_SESSION,
   RUST_STEAMBRIDGE_PLACE_SHIM,
+  RUST_STEAMBRIDGE_PLAY_HERE,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_UNINSTALL,
@@ -2513,7 +2520,9 @@ export const RUST_STEAMBRIDGE_CHANNELS = [
   RUST_STEAMBRIDGE_HELPER_STOP,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
+  RUST_STEAMBRIDGE_OTHER_SESSION,
   RUST_STEAMBRIDGE_PLACE_SHIM,
+  RUST_STEAMBRIDGE_PLAY_HERE,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_UNINSTALL,

@@ -1,6 +1,7 @@
 //! The helper's wire ops: the quit dialog's bridged-session question, `steambridge_helper_hosting`, and the
-//! per-appId stop, `steambridge_helper_stop` (96-13), and the readiness ensure a bridged Play makes,
-//! `steambridge_helper_ensure` (96-15).
+//! per-appId stop, `steambridge_helper_stop` (96-13), and the three a bridged Play makes (96-15): the readiness
+//! ensure, `steambridge_helper_ensure`, one guard reading, `steambridge_other_session`, and the "Play here" kick,
+//! `steambridge_play_here`.
 //!
 //! The ops read the helper context ([`super::current`]), so they answer `steambridge:not-ready` before the
 //! shell's boot installed it. They run behind [`crate::ops::dispatch`], which holds the `steambridge` registrant
@@ -10,7 +11,9 @@
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::other_session::{launch_guard, LaunchGuard, OtherSessionVerdict};
+use super::other_session::{
+    kick_other_session, launch_guard, KickResult, LaunchGuard, OtherSessionVerdict,
+};
 use super::ports::HelperCtx;
 use super::ready::{ensure_for_launch, EnsureAnswer, ReadyError};
 use crate::ops::{decode, utf16_len, ID_MAX, NOT_READY, SHUTTING_DOWN};
@@ -23,6 +26,12 @@ pub const HELPER_STOP_OP: &str = "steambridge_helper_stop";
 
 /// The op: a bridged Play's helper readiness (96-15).
 pub const HELPER_ENSURE_OP: &str = "steambridge_helper_ensure";
+
+/// The op: one fresh other-session guard reading (96-15).
+pub const OTHER_SESSION_OP: &str = "steambridge_other_session";
+
+/// The op: "Play here", the kick of the other device's Steam session (96-15).
+pub const PLAY_HERE_OP: &str = "steambridge_play_here";
 
 /// What the ensure op answers off macOS: nothing was spawned.
 const ENSURE_NOT_MACOS: &str = "steambridge_helper_ensure:not-macos";
@@ -146,6 +155,54 @@ pub fn ensure_op(args: &[Value]) -> Result<Value, String> {
         Ok(answer) => Ok(answer.to_json()),
         Err(error) => Err(ready_error_word(error).to_string()),
     }
+}
+
+/// The one argument object of `steambridge_other_session` and `steambridge_play_here`: an appId and nothing else.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppIdArgs {
+    app_id: String,
+}
+
+/// `steambridge_other_session`: one fresh guard reading for the DRM-mode launch's check (the correction to D-02).
+/// Answers `{ kind: 'playing', otherAppId } | { kind: 'clear' } | { kind: 'unknown', reason }`. The guard is built
+/// per call, so a reading that sees Steam signed out and then signed in pays its own settle. A payload that is
+/// not one object holding a string `appId` of at most [`ID_MAX`] code units answers
+/// `steambridge_other_session:bad-args`; before the helper context is installed `steambridge:not-ready`.
+pub fn other_session_op(args: &[Value]) -> Result<Value, String> {
+    let a: AppIdArgs = decode(OTHER_SESSION_OP, args)?;
+    if utf16_len(&a.app_id) > ID_MAX {
+        return Err(bad_args(OTHER_SESSION_OP));
+    }
+    let ctx = super::current().ok_or_else(|| NOT_READY.to_string())?;
+    Ok(launch_guard(&a.app_id).check(&ctx).to_json())
+}
+
+/// A Steam appId argument from the renderer: one to ten ASCII digits (T-96-35, checked again here before any
+/// run).
+fn is_app_id_arg(app_id: &str) -> bool {
+    (1..=10).contains(&app_id.len()) && app_id.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// `steambridge_play_here`: disconnects the other device's Steam session so this Mac may claim the play slot
+/// (the correction to D-02: "Play here" ports with the guard). Answers `{ ok: true, outcome: 'cleared' |
+/// 'already-clear' }` or `{ ok: false, reason }`; the kick is account-wide, the appId only says which game's
+/// dialog asked, and nothing is launched. An appId that is not 1 to 10 ASCII digits answers
+/// `{ ok: false, reason: 'bad-app-id' }` with nothing run. This is the one place in the crate that calls the
+/// kick (T-96-36; a source test pins it): the helper's own guard refuses an idle-account kick. A payload that
+/// is not one strict `{ appId }` object answers `steambridge_play_here:bad-args`; before the helper context is
+/// installed `steambridge:not-ready`.
+pub fn play_here_op(args: &[Value]) -> Result<Value, String> {
+    let a: AppIdArgs = decode(PLAY_HERE_OP, args)?;
+    if !is_app_id_arg(&a.app_id) {
+        return Ok(json!({ "ok": false, "reason": "bad-app-id" }));
+    }
+    let ctx = super::current().ok_or_else(|| NOT_READY.to_string())?;
+    Ok(match kick_other_session(&ctx) {
+        Ok(KickResult::Cleared) => json!({ "ok": true, "outcome": "cleared" }),
+        Ok(KickResult::AlreadyClear) => json!({ "ok": true, "outcome": "already-clear" }),
+        Err(reason) => json!({ "ok": false, "reason": reason }),
+    })
 }
 
 #[cfg(test)]
@@ -471,6 +528,170 @@ mod tests {
         let answer = ensure_op(&[json!({ "appId": "206060", "offline": false })]);
         reset_for_test();
         assert_eq!(answer, Err("helper:spawn-failed".to_string()));
+    }
+
+    const CLEARED: &str =
+        "{\"result\":\"ok\",\"loggedOn\":1,\"kicked\":1,\"cleared\":1,\"waitMs\":120}\n";
+    const NOBODY_PLAYING: &str =
+        "{\"result\":\"ok\",\"loggedOn\":1,\"kicked\":0,\"reason\":\"nobody-playing\"}\n";
+    const STILL_PLAYING: &str =
+        "{\"result\":\"ok\",\"loggedOn\":1,\"kicked\":1,\"cleared\":0,\"waitMs\":8000}\n";
+
+    #[test]
+    fn other_session_answers_one_guard_reading_in_the_ts_shape() {
+        let _slot = SLOT_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let (ctx, _, _, _state) = ctx_over(vec![out(PLAYING), out(CLEAR), out(SIGNED_OUT)]);
+        install_for_test(Arc::new(ctx));
+        let call = [json!({ "appId": "206060" })];
+        let playing = other_session_op(&call);
+        let clear = other_session_op(&call);
+        let unknown = other_session_op(&call);
+        reset_for_test();
+        assert_eq!(playing, Ok(json!({ "kind": "playing", "otherAppId": 570 })));
+        assert_eq!(clear, Ok(json!({ "kind": "clear" })));
+        assert_eq!(
+            unknown,
+            Ok(json!({ "kind": "unknown", "reason": "signed-out" }))
+        );
+    }
+
+    #[test]
+    fn other_session_refuses_a_malformed_payload_and_waits_for_the_boot() {
+        let _slot = SLOT_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        reset_for_test();
+        let bad = Err("steambridge_other_session:bad-args".to_string());
+        let long = "9".repeat(ID_MAX + 1);
+        let cases: Vec<Vec<Value>> = vec![
+            vec![],
+            vec![Value::Null],
+            vec![json!({})],
+            vec![json!({ "appId": 7 })],
+            vec![json!({ "appId": "1", "offline": false })],
+            vec![json!({ "appId": long })],
+            vec![json!({ "appId": "1" }), json!({ "appId": "2" })],
+        ];
+        for args in cases {
+            assert_eq!(other_session_op(&args), bad, "{args:?}");
+        }
+        assert_eq!(
+            other_session_op(&[json!({ "appId": "1" })]),
+            Err(NOT_READY.to_string())
+        );
+    }
+
+    #[test]
+    fn play_here_refuses_an_app_id_that_is_not_one_to_ten_digits_before_any_run() {
+        let _slot = SLOT_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        // A scripted kick that WOULD clear: a run would answer ok, so `bad-app-id` proves none happened.
+        let (ctx, _, _, _state) = ctx_over(vec![out(CLEARED)]);
+        let ctx = Arc::new(ctx);
+        install_for_test(ctx.clone());
+        for bad in ["12345678901", "", "12a", "-1", " 1", "１２"] {
+            assert_eq!(
+                play_here_op(&[json!({ "appId": bad })]),
+                Ok(json!({ "ok": false, "reason": "bad-app-id" })),
+                "{bad:?}"
+            );
+        }
+        assert_eq!(
+            play_here_op(&[json!({ "appId": "1234567890" })]),
+            Ok(json!({ "ok": true, "outcome": "cleared" })),
+            "ten digits is the longest id, and the first run is the one the bad ids never made"
+        );
+        reset_for_test();
+    }
+
+    #[test]
+    fn play_here_answers_the_kick_outcome_or_its_named_reason() {
+        let _slot = SLOT_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let (ctx, _, _, _state) = ctx_over(vec![
+            out(CLEARED),
+            out(NOBODY_PLAYING),
+            out(STILL_PLAYING),
+            out(SIGNED_OUT),
+        ]);
+        install_for_test(Arc::new(ctx));
+        let call = [json!({ "appId": "206060" })];
+        let answers: Vec<_> = (0..4).map(|_| play_here_op(&call)).collect();
+        reset_for_test();
+        assert_eq!(
+            answers,
+            vec![
+                Ok(json!({ "ok": true, "outcome": "cleared" })),
+                Ok(json!({ "ok": true, "outcome": "already-clear" })),
+                Ok(json!({ "ok": false, "reason": "still-playing" })),
+                Ok(json!({ "ok": false, "reason": "signed-out" })),
+            ]
+        );
+    }
+
+    #[test]
+    fn play_here_refuses_a_malformed_payload_and_waits_for_the_boot() {
+        let _slot = SLOT_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        reset_for_test();
+        let bad = Err("steambridge_play_here:bad-args".to_string());
+        let cases: Vec<Vec<Value>> = vec![
+            vec![],
+            vec![Value::Null],
+            vec![json!({})],
+            vec![json!({ "appId": 7 })],
+            vec![json!({ "appId": "1", "extra": true })],
+            vec![json!({ "appId": "1" }), json!({ "appId": "2" })],
+        ];
+        for args in cases {
+            assert_eq!(play_here_op(&args), bad, "{args:?}");
+        }
+        assert_eq!(
+            play_here_op(&[json!({ "appId": "1" })]),
+            Err(NOT_READY.to_string())
+        );
+    }
+
+    /// T-96-36: the kick is reachable only through `steambridge_play_here`. Outside `other_session.rs` (which
+    /// defines it and its two renderer-input wrappers), the kick's names appear nowhere in the crate's sources but
+    /// `play_here_op`, with comments stripped and this test module cut off.
+    #[test]
+    fn the_kick_has_one_caller_play_here_op() {
+        fn code_of(path: &std::path::Path) -> String {
+            let text = std::fs::read_to_string(path).expect("a crate source file");
+            let text = match text.find("#[cfg(test)]\nmod tests") {
+                Some(at) => &text[..at],
+                None => &text,
+            };
+            text.lines()
+                .map(|line| line.find("//").map_or(line, |at| &line[..at]))
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
+        fn sources(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).expect("a crate source directory") {
+                let path = entry.expect("a directory entry").path();
+                if path.is_dir() {
+                    sources(&path, out);
+                } else if path.extension().is_some_and(|ext| ext == "rs") {
+                    out.push(path);
+                }
+            }
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = Vec::new();
+        sources(&root, &mut files);
+        assert!(files.len() > 20, "the walk found the crate's sources");
+        let names = ["kick_other_session", "play_here_value", "play_here("];
+        let mut callers = Vec::new();
+        for file in files {
+            if file.ends_with("helper/other_session.rs") {
+                continue;
+            }
+            let code = code_of(&file);
+            let hits: usize = names.iter().map(|name| code.matches(name).count()).sum();
+            if hits > 0 {
+                let rel = file.strip_prefix(&root).expect("under src");
+                callers.push((rel.to_string_lossy().replace('\\', "/"), hits));
+            }
+        }
+        // The `use` line and the one call: the two mentions in `helper/ops.rs`, none anywhere else.
+        assert_eq!(callers, vec![("helper/ops.rs".to_string(), 2)]);
     }
 
     #[test]

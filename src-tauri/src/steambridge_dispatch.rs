@@ -837,6 +837,24 @@ pub(crate) fn rpc_steambridge_helper_ensure(args: &[Value]) -> Result<Value, Str
     run_op("steambridge_helper_ensure", args)
 }
 
+/// `steambridge_other_session`: one fresh other-session guard reading for the DRM-mode launch's check (96-15, the
+/// correction to D-02). Answers `{ kind: 'playing', otherAppId } | { kind: 'clear' } | { kind: 'unknown', reason }`.
+/// The generated decode runs first and the crate decodes strictly again. Before the boot it answers
+/// `steambridge:not-ready`.
+pub(crate) fn rpc_steambridge_other_session(args: &[Value]) -> Result<Value, String> {
+    SteambridgeOtherSessionArgs::from_args(args)?;
+    run_op("steambridge_other_session", args)
+}
+
+/// `steambridge_play_here`: the "Play here" kick of the other device's Steam session (96-15, T-96-35, T-96-36).
+/// The appId is renderer input: the generated decode refuses anything but 1 to 10 digits, and the crate checks the
+/// digits again before any run. Answers `{ ok: true, outcome }` or `{ ok: false, reason }`. This channel is the only
+/// path to the kick.
+pub(crate) fn rpc_steambridge_play_here(args: &[Value]) -> Result<Value, String> {
+    SteambridgePlayHereArgs::from_args(args)?;
+    run_op("steambridge_play_here", args)
+}
+
 /// `steambridge_install`: the whole bridge install of one game in its own per-game bridge bottle (95.2-06). The
 /// generated decode runs first (the shape zod sent); the crate decodes strictly again, refuses any bottle other than
 /// the one the numeric app id names, answers `not-macos` off macOS, registers the op for `steaminstall_cancel` and a
@@ -2195,6 +2213,52 @@ mod tests {
             rpc_steambridge_helper_ensure(&[json!({ "appId": "206060", "offline": false })]),
             Err("steambridge_helper_ensure:not-macos".to_string())
         );
+        gamelib_steambridge::helper::reset_for_test();
+    }
+
+    /// 96-15 (T-96-35): `steambridge_other_session` and `steambridge_play_here` over the wire refuse a malformed payload
+    /// before the crate, answer `not-ready` before the helper context is installed, and Play here answers `bad-app-id`
+    /// for any appId that is not 1 to 10 digits.
+    #[test]
+    fn steambridge_other_session_and_play_here_refuse_malformed_and_wait_for_the_boot() {
+        let _turn = turn();
+        gamelib_steambridge::helper::reset_for_test();
+        let home = fictional_home();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
+        let not_ready = Err(gamelib_steambridge::ops::NOT_READY.to_string());
+        let handlers: [(&str, fn(&[Value]) -> Result<Value, String>); 2] = [
+            ("steambridge_other_session", rpc_steambridge_other_session),
+            ("steambridge_play_here", rpc_steambridge_play_here),
+        ];
+        for (op, handler) in handlers {
+            for args in [
+                vec![],
+                vec![json!({})],
+                vec![json!({ "appId": 7 })],
+                vec![json!({ "appId": "1", "extra": true })],
+            ] {
+                let refused = handler(&args);
+                assert!(refused.is_err(), "{op} {args:?}");
+                assert_ne!(
+                    refused, not_ready,
+                    "{op} {args:?}: refused before the crate"
+                );
+            }
+            assert_eq!(
+                handler(&[json!({ "appId": "206060" })]),
+                not_ready,
+                "{op} before the helper context is installed"
+            );
+        }
+        // The generator supports no pattern, so the digit rule is zod's at the sidecar and the crate's again here: a
+        // bad appId is a named refusal with nothing run, even before the helper context exists.
+        for bad in ["12345678901", "", "12a", "-1"] {
+            assert_eq!(
+                rpc_steambridge_play_here(&[json!({ "appId": bad })]),
+                Ok(json!({ "ok": false, "reason": "bad-app-id" })),
+                "{bad:?}"
+            );
+        }
         gamelib_steambridge::helper::reset_for_test();
     }
 
