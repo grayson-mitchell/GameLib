@@ -539,6 +539,116 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn an_effect_deadline_never_runs_once_the_quit_began_and_releases_its_registrant() {
+        let f = fixture();
+        let (effect, runs) = counting_effect();
+        arm_for(
+            &f.ctx,
+            "206060",
+            DeadlineKind::Effect(effect),
+            Duration::from_millis(500),
+        )
+        .unwrap();
+        settle().await;
+        // The exit drain names the armed deadline and cancels the token.
+        assert_eq!(f.ctx.shutdown.drain(Duration::ZERO), ["engine-deadline"]);
+        settle().await;
+        assert!(f.ctx.shutdown.drain(Duration::ZERO).is_empty());
+        assert_eq!(f.ctx.launch_state.active_deadlines(), 0);
+        pass(5_000).await;
+        assert_eq!(runs_of(&runs), 0);
+        assert!(!f.log.lines().iter().any(|(_, l)| l.contains("fired")));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_effect_deadline_armed_again_supersedes_the_first_so_only_the_second_runs() {
+        let f = fixture();
+        let (first, first_runs) = counting_effect();
+        let (second, second_runs) = counting_effect();
+        arm_for(
+            &f.ctx,
+            "206060",
+            DeadlineKind::Effect(first),
+            Duration::from_millis(500),
+        )
+        .unwrap();
+        settle().await;
+        pass(300).await;
+        arm_for(
+            &f.ctx,
+            "206060",
+            DeadlineKind::Effect(second),
+            Duration::from_millis(500),
+        )
+        .unwrap();
+        settle().await;
+        assert_eq!(f.ctx.launch_state.active_deadlines(), 1);
+        // The first would have fired at 500 ms.
+        pass(300).await;
+        assert_eq!(runs_of(&first_runs), 0);
+        assert_eq!(runs_of(&second_runs), 0);
+        pass(300).await;
+        assert_eq!(runs_of(&first_runs), 0, "never");
+        assert_eq!(runs_of(&second_runs), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_effect_deadline_raced_by_a_cancel_runs_its_effect_at_most_once() {
+        let f = fixture();
+        // A cancel just before the timer: the cancel wins, the effect never runs.
+        let (effect, runs) = counting_effect();
+        arm_for(
+            &f.ctx,
+            "206060",
+            DeadlineKind::Effect(effect),
+            Duration::from_millis(500),
+        )
+        .unwrap();
+        settle().await;
+        pass(499).await;
+        assert!(cancel(&f.ctx, "206060", CancelReason::FirstMatch));
+        pass(10).await;
+        assert_eq!(runs_of(&runs), 0);
+
+        // A cancel just after the timer: the fire won the claim, the effect ran once, and the cancel finds nothing.
+        let (effect, runs) = counting_effect();
+        arm_for(
+            &f.ctx,
+            "206060",
+            DeadlineKind::Effect(effect),
+            Duration::from_millis(500),
+        )
+        .unwrap();
+        settle().await;
+        pass(501).await;
+        assert_eq!(runs_of(&runs), 1);
+        assert!(!cancel(&f.ctx, "206060", CancelReason::FirstMatch));
+        pass(5_000).await;
+        assert_eq!(runs_of(&runs), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_effect_deadline_whose_effect_panics_is_logged_and_ends_the_task_cleanly() {
+        let f = fixture();
+        arm_for(
+            &f.ctx,
+            "206060",
+            DeadlineKind::Effect(DeadlineEffect::new(|| panic!("an effect that fails"))),
+            Duration::from_millis(500),
+        )
+        .unwrap();
+        settle().await;
+        pass(501).await;
+        assert!(f
+            .log
+            .lines()
+            .iter()
+            .any(|(_, l)| l.contains("launch deadline effect for key 206060 panicked")));
+        assert!(!f.ctx.launch_state.deadline_armed("206060"));
+        assert!(f.ctx.shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_quit_ends_an_armed_deadline_with_no_notice_and_releases_its_registrant() {
         let f = fixture();
         arm_for(
