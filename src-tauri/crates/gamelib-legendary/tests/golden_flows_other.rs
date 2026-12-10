@@ -238,6 +238,13 @@ impl Rig {
     fn expand(&self, text: &str) -> String {
         text.replace("<HOME>", &self.home_text())
     }
+
+    /// [`Self::expand`] for a text that is itself JSON (an `installed.json` the golden records as text): the home is put in as
+    /// a JSON string's content, so a Windows home's backslashes stay valid escapes instead of ending the file's JSON.
+    fn expand_json_text(&self, text: &str) -> String {
+        let quoted = serde_json::to_string(&self.home_text()).expect("a path is a JSON string");
+        text.replace("<HOME>", &quoted[1..quoted.len() - 1])
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -448,7 +455,7 @@ fn install_default_save_path_stand_ins(rig: &mut Rig, top: &Value) -> DefaultSav
         .map(|run| {
             run["installedJsonWritten"]
                 .as_str()
-                .map(|text| rig.expand(text))
+                .map(|text| rig.expand_json_text(text))
         })
         .collect();
     let runner = Arc::new(WritingRunner {
@@ -458,7 +465,7 @@ fn install_default_save_path_stand_ins(rig: &mut Rig, top: &Value) -> DefaultSav
         runs: Mutex::new(Vec::new()),
     });
     if let Some(text) = input["installedJsonBeforeCall"].as_str() {
-        std::fs::write(&rig.ctx.paths.installed_json, text).unwrap();
+        std::fs::write(&rig.ctx.paths.installed_json, rig.expand_json_text(text)).unwrap();
     }
     rig.ctx = rig
         .ctx
@@ -483,7 +490,7 @@ fn compare_default_save_path(
     for run in want_runs.as_array_mut().into_iter().flatten() {
         for key in ["installedJsonAtRun", "installedJsonWritten"] {
             if let Some(text) = run[key].as_str() {
-                run[key] = json!(rig.expand(text));
+                run[key] = json!(rig.expand_json_text(text));
             }
         }
     }
@@ -492,7 +499,7 @@ fn compare_default_save_path(
         format!("installed.json around the runs differs.\nRust:   {got_runs}\ngolden: {want_runs}")
     })?;
     let after = ctx_file(rig, "installed.json");
-    let want_after = json!(rig.expand(
+    let want_after = json!(rig.expand_json_text(
         top["installedJsonAfter"]
             .as_str()
             .ok_or("installedJsonAfter")?
