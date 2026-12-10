@@ -1,0 +1,239 @@
+{
+  "family": "helper_spawn",
+  "case": "helper_spawn--exit-of-a-replaced-child-keeps-the-new-entry",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "spawn",
+      "input": {
+        "appId": "206060",
+        "identityOnly": null,
+        "steamApiDylib": null
+      },
+      "result": {
+        "entry": {
+          "appId": "206060",
+          "port": null,
+          "initOutcome": null,
+          "initError": null,
+          "identityOnly": false,
+          "inMap": true,
+          "portReady": "pending",
+          "initReady": "pending"
+        },
+        "reusedLiveEntry": false,
+        "spawnCount": 1,
+        "mkdirs": [
+          {
+            "path": "<STATE>/206060",
+            "recursive": true,
+            "mode": "0700"
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the Steam client libsteam_api (D-51-01)"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "stop",
+      "input": {
+        "appId": "206060"
+      },
+      "result": {
+        "handles": [
+          {
+            "index": 0,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "spawn",
+      "input": {
+        "appId": "206060",
+        "identityOnly": null,
+        "steamApiDylib": null
+      },
+      "result": {
+        "entry": {
+          "appId": "206060",
+          "port": null,
+          "initOutcome": null,
+          "initError": null,
+          "identityOnly": false,
+          "inMap": true,
+          "portReady": "pending",
+          "initReady": "pending"
+        },
+        "reusedLiveEntry": false,
+        "spawnCount": 2,
+        "mkdirs": [
+          {
+            "path": "<STATE>/206060",
+            "recursive": true,
+            "mode": "0700"
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the Steam client libsteam_api (D-51-01)"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "chunks",
+      "input": {
+        "appId": "206060",
+        "handle": 0,
+        "timeline": [
+          {
+            "exit": {
+              "code": 0,
+              "signal": null
+            }
+          }
+        ]
+      },
+      "result": {
+        "entry": {
+          "appId": "206060",
+          "port": null,
+          "initOutcome": null,
+          "initError": null,
+          "identityOnly": false,
+          "inMap": false,
+          "portReady": null,
+          "initReady": false
+        },
+        "mapHoldsSpawn": 1,
+        "logs": [
+          {
+            "level": "warn",
+            "message": "bridge helper [206060] exited (code=0 signal=null) -- a future ensureBridgeHelperReady() call will respawn it"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "hasLive",
+      "input": {},
+      "result": {
+        "value": true
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

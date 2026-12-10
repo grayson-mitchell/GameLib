@@ -99,7 +99,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The
  * recorded count is the floor.
  */
-const HELPER_SPAWN_FLOOR = 1
+const HELPER_SPAWN_FLOOR = 35
 
 const HELPER_PATH = '/fixed/bin/steam-bridge-helper'
 const STATE_DIR = '/fixed/state/steam-bridge'
@@ -191,6 +191,278 @@ const CASES: SpawnCase[] = [
       chunks(A, [err(listen(64321))]),
       chunks(A, [err(ready('ok')), out('serving requests\n')])
     ]
+  },
+  {
+    id: ID('full-pinned'),
+    tag: 'none',
+    steps: [
+      spawn(A, { steamApiDylib: PINNED_DYLIB }),
+      chunks(A, [err(listen(64321))]),
+      chunks(A, [err(ready('ok'))])
+    ]
+  },
+  {
+    id: ID('identity-only'),
+    tag: 'none',
+    steps: [
+      spawn(A, { identityOnly: true }),
+      // The helper echoes the --appid it was given (480), never the registry key: a LISTEN for the real
+      // appId is ignored, the one for 480 is accepted.
+      chunks(A, [err(listen(64400, A, 'identity'))]),
+      chunks(A, [err(listen(64400, '480', 'identity'))]),
+      chunks(A, [err(ready('ok', '480'))])
+    ]
+  },
+  {
+    id: ID('live-entry-reused'),
+    tag: 'none',
+    steps: [
+      spawn(A),
+      // The live entry is returned whatever the second caller's identity-only flag: no second spawn.
+      spawn(A, { identityOnly: true }),
+      spawn(A)
+    ]
+  },
+  {
+    id: ID('two-appids-two-entries'),
+    tag: 'two-games-at-once',
+    steps: [
+      spawn(A),
+      spawn(B),
+      chunks(A, [err(listen(64321, A))]),
+      chunks(B, [err(listen(64322, B))]),
+      { op: 'hasLive' }
+    ]
+  },
+  {
+    id: ID('empty-pin-string-is-unpinned'),
+    tag: 'none',
+    steps: [spawn(A, { steamApiDylib: '' })]
+  },
+  // ---- LISTEN rules ----
+  {
+    id: ID('listen-wrong-appid-ignored'),
+    tag: 'none',
+    steps: [spawn(A), chunks(A, [err(listen(64321, '999'))])]
+  },
+  {
+    id: ID('listen-port-1023-ignored'),
+    tag: 'none',
+    // 1023 is below the ephemeral range and is ignored; the next line, 1024, is the lowest accepted.
+    steps: [
+      spawn(A),
+      chunks(A, [err(listen(1023))]),
+      chunks(A, [err(listen(1024))])
+    ]
+  },
+  {
+    id: ID('listen-port-65536-ignored'),
+    tag: 'none',
+    // 65536 is past the top and is ignored; the next line, 65535, is the highest accepted.
+    steps: [
+      spawn(A),
+      chunks(A, [err(listen(65536))]),
+      chunks(A, [err(listen(65535))])
+    ]
+  },
+  {
+    id: ID('listen-split-across-chunks'),
+    tag: 'none',
+    steps: [
+      spawn(A),
+      chunks(A, [err(`${STAMP} LISTEN 127.0.0.1:64`)]),
+      chunks(A, [err(' 321 appid=206060 mode=full\n')]),
+      chunks(A, [err('321 appid=206060 mode=full\n')])
+    ]
+  },
+  {
+    id: ID('listen-then-second-listen'),
+    tag: 'none',
+    // The entry keeps the latest port; the port promise settled with the first.
+    steps: [
+      spawn(A),
+      chunks(A, [err(listen(64321))]),
+      chunks(A, [err(listen(64322))])
+    ]
+  },
+  // ---- READY rules ----
+  {
+    id: ID('ready-failed'),
+    tag: 'none',
+    steps: [spawn(A), chunks(A, [err(ready('failed'))])]
+  },
+  {
+    id: ID('ready-dylib-missing'),
+    tag: 'none',
+    steps: [spawn(A), chunks(A, [err(ready('dylib-missing'))])]
+  },
+  {
+    id: ID('ready-one-space-ignored'),
+    tag: 'none',
+    // The two spaces after READY are part of the grammar (logts pads the category to 6).
+    steps: [
+      spawn(A),
+      chunks(A, [err(`${STAMP} READY init=ok appid=${A}\n`)]),
+      chunks(A, [err(ready('unknown'))])
+    ]
+  },
+  {
+    id: ID('ready-before-listen'),
+    tag: 'none',
+    steps: [
+      spawn(A),
+      chunks(A, [err(ready('ok'))]),
+      chunks(A, [err(listen(64321))])
+    ]
+  },
+  {
+    id: ID('ready-wrong-appid-ignored'),
+    tag: 'none',
+    steps: [spawn(A), chunks(A, [err(ready('ok', '999'))])]
+  },
+  // ---- INIT failure ----
+  {
+    id: ID('init-failed-steam-not-running-text'),
+    tag: 'none',
+    steps: [spawn(A), chunks(A, [err(initFailed(STEAM_NOT_RUNNING))])]
+  },
+  {
+    id: ID('init-failed-not-signed-in-text'),
+    tag: 'none',
+    steps: [spawn(A), chunks(A, [err(initFailed(NOT_SIGNED_IN))])]
+  },
+  {
+    id: ID('init-failed-other-text'),
+    tag: 'none',
+    steps: [spawn(A), chunks(A, [err(initFailed('some other failure'))])]
+  },
+  {
+    id: ID('init-failed-wrong-appid-ignored'),
+    tag: 'none',
+    steps: [spawn(A), chunks(A, [err(initFailed(NOT_SIGNED_IN, '999'))])]
+  },
+  {
+    id: ID('init-failed-trailing-line-flushed-after-exit'),
+    tag: 'none',
+    // B-WR-1: exit first (the entry leaves the map), then the unterminated INIT line, then the stdio
+    // close flushes it: `initError` is set on the entry's own object though it is no longer in the map.
+    steps: [
+      spawn(A),
+      chunks(A, [exitWith(1)]),
+      chunks(A, [err(initFailed(NOT_SIGNED_IN, A, ''))]),
+      chunks(A, [CLOSE])
+    ]
+  },
+  // ---- relay ----
+  {
+    id: ID('relay-stdout-info-stderr-warn'),
+    tag: 'none',
+    steps: [spawn(A), chunks(A, [out('from stdout\n'), err('from stderr\n')])]
+  },
+  {
+    id: ID('relay-empty-and-whitespace-lines-skipped'),
+    tag: 'none',
+    steps: [
+      spawn(A),
+      chunks(A, [
+        out('\n   \n\t\nreal stdout\n'),
+        err('\n  \nreal stderr\n \n')
+      ])
+    ]
+  },
+  {
+    id: ID('relay-crlf-trimmed'),
+    tag: 'none',
+    steps: [
+      spawn(A),
+      chunks(A, [
+        out('line one\r\nline two\r\n'),
+        err(listen(64321).replace('\n', '\r\n'))
+      ])
+    ]
+  },
+  {
+    id: ID('relay-interleaved-stdout-stderr'),
+    tag: 'none',
+    steps: [
+      spawn(A),
+      chunks(A, [out('a1\n'), err('b1\n'), out('a2\n'), err('b2\n')])
+    ]
+  },
+  {
+    id: ID('relay-multi-line-chunk-one-log-per-line'),
+    tag: 'none',
+    steps: [
+      spawn(A),
+      chunks(A, [out('one\ntwo\nthree\n'), err('four\nfive\n')])
+    ]
+  },
+  {
+    id: ID('relay-unterminated-stdout-flushed-on-close'),
+    tag: 'none',
+    steps: [
+      spawn(A),
+      chunks(A, [out('stdout tail with no newline'), err('stderr tail')]),
+      chunks(A, [CLOSE])
+    ]
+  },
+  // ---- exit and registry ----
+  {
+    id: ID('exit-logs-and-leaves-the-map'),
+    tag: 'none',
+    steps: [...healthyStart(), chunks(A, [exitWith(1)]), { op: 'hasLive' }]
+  },
+  {
+    id: ID('exit-of-a-replaced-child-keeps-the-new-entry'),
+    tag: 'none',
+    // stop() drops the first entry and a second spawn takes its place; the first child's late exit must
+    // not delete the second entry.
+    steps: [
+      spawn(A),
+      stop(A),
+      spawn(A),
+      chunks(A, [exitWith(0)], 0),
+      { op: 'hasLive' }
+    ]
+  },
+  {
+    id: ID('exit-with-no-listen-settles-port-null-and-init-false'),
+    tag: 'none',
+    steps: [spawn(A), chunks(A, [exitWith(2)])]
+  },
+  {
+    id: ID('stop-kills-and-logs'),
+    tag: 'none',
+    steps: [...healthyStart(), stop(A), { op: 'hasLive' }]
+  },
+  {
+    id: ID('stop-unknown-appid-is-a-no-op'),
+    tag: 'none',
+    steps: [stop('999'), spawn(A), stop('999'), { op: 'hasLive' }]
+  },
+  {
+    id: ID('shutdown-all-stops-every-helper'),
+    tag: 'none',
+    steps: [spawn(A), spawn(B), { op: 'shutdownAll' }, { op: 'hasLive' }]
+  },
+  {
+    id: ID('get-connection-only-with-port-and-secret'),
+    tag: 'none',
+    steps: [
+      { op: 'getConnection', appId: A },
+      spawn(A),
+      { op: 'getConnection', appId: A },
+      chunks(A, [err(listen(64321))]),
+      { op: 'getConnection', appId: A },
+      stop(A),
+      { op: 'getConnection', appId: A }
+    ]
+  },
+  // ---- the classifier ----
+  {
+    id: ID('classify-init-flat-error-vectors'),
+    tag: 'none',
+    steps: [{ op: 'classifyInitFlatError' }]
   }
 ]
 
@@ -432,6 +704,21 @@ describe('steam bridge oracle: helper_spawn', () => {
         MODE
       )
     })
+  })
+
+  it('records the spawn adjacency, ordering and empty-line edges', () => {
+    for (const id of [
+      ID('two-appids-two-entries'),
+      ID('live-entry-reused'),
+      ID('ready-before-listen'),
+      ID('listen-split-across-chunks'),
+      ID('relay-interleaved-stdout-stderr'),
+      ID('init-failed-trailing-line-flushed-after-exit'),
+      ID('relay-empty-and-whitespace-lines-skipped'),
+      ID('exit-with-no-listen-settles-port-null-and-init-false')
+    ]) {
+      expect(CASE_IDS).toContain(id)
+    }
   })
 
   it('keeps the manifest, the floor and the folder in step with the case list', () => {

@@ -148,8 +148,8 @@ export interface HelperLog {
  * across the two. `logInfo` and `logWarning` must be the `jest.fn()`s of the test's `backend/logger` mock.
  */
 export function captureHelperLogs(): { take(): HelperLog[] } {
-  const info = logInfo as unknown as jest.Mock
-  const warn = logWarning as unknown as jest.Mock
+  const info = logInfo as unknown as jest.Mock<unknown, [unknown]>
+  const warn = logWarning as unknown as jest.Mock<unknown, [unknown]>
   // Counters start at the mocks' current length, so an earlier case's calls are never taken.
   const seen = { info: info.mock.calls.length, warn: warn.mock.calls.length }
   return {

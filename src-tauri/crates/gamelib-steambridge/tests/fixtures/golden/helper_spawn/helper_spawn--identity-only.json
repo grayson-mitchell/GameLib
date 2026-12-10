@@ -1,0 +1,208 @@
+{
+  "family": "helper_spawn",
+  "case": "helper_spawn--identity-only",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "spawn",
+      "input": {
+        "appId": "206060",
+        "identityOnly": true,
+        "steamApiDylib": null
+      },
+      "result": {
+        "entry": {
+          "appId": "206060",
+          "port": null,
+          "initOutcome": null,
+          "initError": null,
+          "identityOnly": true,
+          "inMap": true,
+          "portReady": "pending",
+          "initReady": "pending"
+        },
+        "reusedLiveEntry": false,
+        "spawnCount": 1,
+        "mkdirs": [
+          {
+            "path": "<STATE>/206060/identity",
+            "recursive": true,
+            "mode": "0700"
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning an identity-only (480) fallback bridge helper for appId 206060 from <HELPER> with the Steam client libsteam_api (D-51-04)"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "480",
+            "--port",
+            "0",
+            "--identity-only",
+            "--report-appid",
+            "206060"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060/identity",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "chunks",
+      "input": {
+        "appId": "206060",
+        "handle": null,
+        "timeline": [
+          {
+            "pipe": "stderr",
+            "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64400 appid=206060 mode=identity\n"
+          }
+        ]
+      },
+      "result": {
+        "entry": {
+          "appId": "206060",
+          "port": null,
+          "initOutcome": null,
+          "initError": null,
+          "identityOnly": true,
+          "inMap": true,
+          "portReady": "pending",
+          "initReady": "pending"
+        },
+        "mapHoldsSpawn": 0,
+        "logs": [
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64400 appid=206060 mode=identity"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "chunks",
+      "input": {
+        "appId": "206060",
+        "handle": null,
+        "timeline": [
+          {
+            "pipe": "stderr",
+            "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64400 appid=480 mode=identity\n"
+          }
+        ]
+      },
+      "result": {
+        "entry": {
+          "appId": "206060",
+          "port": 64400,
+          "initOutcome": null,
+          "initError": null,
+          "identityOnly": true,
+          "inMap": true,
+          "portReady": 64400,
+          "initReady": "pending"
+        },
+        "mapHoldsSpawn": 0,
+        "logs": [
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64400 appid=480 mode=identity"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "chunks",
+      "input": {
+        "appId": "206060",
+        "handle": null,
+        "timeline": [
+          {
+            "pipe": "stderr",
+            "chunk": "[2026-10-17T00:00:00Z] READY  init=ok appid=480\n"
+          }
+        ]
+      },
+      "result": {
+        "entry": {
+          "appId": "206060",
+          "port": 64400,
+          "initOutcome": "ok",
+          "initError": null,
+          "identityOnly": true,
+          "inMap": true,
+          "portReady": 64400,
+          "initReady": true
+        },
+        "mapHoldsSpawn": 0,
+        "logs": [
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=ok appid=480"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
