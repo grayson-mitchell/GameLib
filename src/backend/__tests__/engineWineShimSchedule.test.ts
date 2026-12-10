@@ -36,6 +36,9 @@
  *
  * Floor: the walk read 611 non-test .ts/.tsx files under src/backend when measured on 2026-11-22
  * (86-05). The floor sits under that so later deletions cannot trip it; never lower it.
+ *
+ * 96-26 (2026-12-10): rows still scheduled for 96 moved to 96.4, the 96 family's final-deletion sub-phase
+ * (D-05), as an upper bound; 96.1 to 96.3 pull a row forward when they delete it (the ROADMAP split rule).
  */
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import {
@@ -285,11 +288,15 @@ const STATE_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
   'src/backend/storeManagers/steam/gameBridgeWineLaunch.ts'
 ]
-/** Every non-test importer of `enginewine/deadline.ts` (the check is per file, so every row of that file lists them all). */
+/**
+ * Every non-test importer of `enginewine/deadline.ts` (the check is per file, so every row of that file lists them all).
+ * 96-26: `sessionRig.ts`, the 96-25 deadline and Stop recorder, imports the view to arm and read the deadline.
+ */
 const DEADLINE_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/sidecar/handlers.ts',
   'src/backend/storeManagers/steam/engine/bridgeDeadline.ts',
-  'src/backend/storeManagers/steam/gameBridgeWineLaunch.ts'
+  'src/backend/storeManagers/steam/gameBridgeWineLaunch.ts',
+  'src/backend/testUtils/steamBridgeOracle/sessionRig.ts'
 ]
 // 88.3-12: the importers of `launchrust/funnel.ts`, every one counted per file. The Launcher's `launchEventCallback` (in
 // `launchrust/launcher.ts` since 88.3-16) calls `launchRun`; the sidecar's `frontendReady` handler calls `announceReadoptedGames`.
@@ -395,7 +402,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_BOTTLE_PREPARE',
     callers: BOTTLES_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   // 87-42 (D-03, D-15): the rest of the bottle shims. Each is one typed call; the callers are the bridge's bottle
   // lifecycle, the launch and the still-TS engine files that reach Rust through `engine/engineSync.ts`,
@@ -406,7 +413,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_BOTTLE_KILL_WINESERVER',
     callers: BOTTLES_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'requestBottleReap',
@@ -414,7 +421,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_BOTTLE_REAP_SURVIVORS',
     callers: BOTTLES_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'removeCreatedBottleDir',
@@ -422,7 +429,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_BOTTLE_REMOVE_CREATED',
     callers: BOTTLES_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   // 87-70 (F5, the user's 2026-11-24 gap decision 5): the non-Steam uninstall removes a game's own per-game bottle
   // through the crate op. Its one caller is `utils/uninstaller.ts` `removePrefix`, which serves every non-Steam
@@ -444,7 +451,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_BOTTLE_REMOVE_BRIDGE',
     callers: BOTTLES_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'createFallbackBottle',
@@ -452,7 +459,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_BOTTLE_CREATE_FALLBACK',
     callers: BOTTLES_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'cancelFallbackBottle',
@@ -460,7 +467,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_BOTTLE_CANCEL_CREATE',
     callers: BOTTLES_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'reconcileBottleEngineMarker',
@@ -468,7 +475,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_BOTTLE_RECONCILE_MARKER',
     callers: BOTTLES_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'recordPinnedBottleEngine',
@@ -476,7 +483,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_BOTTLE_RECORD_PINNED',
     callers: BOTTLES_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'recordCrossoverBottleEngine',
@@ -484,7 +491,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_BOTTLE_RECORD_CROSSOVER',
     callers: BOTTLES_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'markGameRunning',
@@ -492,7 +499,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_LEDGER_MARK_RUNNING',
     callers: BOTTLES_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'markGameStopped',
@@ -500,7 +507,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_LEDGER_MARK_STOPPED',
     callers: BOTTLES_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'clearEngineSelection',
@@ -508,7 +515,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_SELECTION_CLEAR',
     callers: BOTTLES_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   // 87-52 (D-01, D-15): the launch shims. The launcher and the GOG and Amazon setup run the engine step of a non-Steam
   // launch in Rust through `launchEngineStep.ts` (which narrows the reply and writes its lines) while Phase 88 still builds
@@ -557,7 +564,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_DECIDE_LAUNCH',
     callers: DECISION_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'decideCreationEngine',
@@ -565,7 +572,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_DECIDE_CREATION',
     callers: DECISION_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'preflightCrossover',
@@ -573,7 +580,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_PREFLIGHT_CROSSOVER',
     callers: DECISION_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'isCrossoverMissing',
@@ -581,7 +588,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_IS_CROSSOVER_MISSING',
     callers: DECISION_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   // 87-55 (D-04, D-15): where CrossOver's bin directory is. The bridge's call sites (`steam/engine/crossoverBinDir.ts`, which
   // folds a rejection into "not installed" as the TS locator did) and the app shell's App Management probe ask Rust; the
@@ -604,7 +611,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_STATE_RECORD_DECISION',
     callers: STATE_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'publishOverlayNotice',
@@ -633,7 +640,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_ENGINE_DEADLINE_ARM',
     wiring: ['registerEngineDeadlineFired'],
     callers: DEADLINE_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'cancelBridgeDeadline',
@@ -641,7 +648,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_DEADLINE_CANCEL',
     callers: DEADLINE_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'bridgeDeadlines',
@@ -649,7 +656,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'view',
     vectors: 'src/backend/enginewine/__tests__/deadline.test.ts',
     callers: DEADLINE_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   // 87-55 (D-03, Pitfall 10): the Steam bridge's tool runs. The `RunTool` call signature `(tool, args, {timeoutMs, signal})`
   // is kept by `steam/engine/rustRunTool.ts`, which names each run with a cancel id and sends `engine_cancel` for it when
@@ -698,7 +705,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_FALLBACK_ENSURE',
     callers: FALLBACK_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   // 87-42 (D-24): the engine selection view, the write-through mirror of Rust's registry. The sync bridge reads
   // (`getBridgeBottleSettings` and the launch settings) stay sync; `registerEngineSelectionView` installs the one
@@ -721,9 +728,11 @@ export const SCHEDULE: readonly ScheduleRow[] = [
       'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
       'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
       // 87-56c: the test transport empties the view per test.
+      // 96-26: the 96-25 deadline and Stop recorder arms the selection it records a deadline case with.
+      'src/backend/testUtils/steamBridgeOracle/sessionRig.ts',
       'src/backend/testUtils/testEngineTransport.ts'
     ],
-    deletedBy: 96
+    deletedBy: 96.4
   },
   // 87-34 (D-23): the DXVK family's resolvers. `toggleDXVK` is the first, registered by
   // `registerEngineWineResolvers` (named in `wiring`, one owner, D-06); the TS-only input is the game's merged
@@ -892,7 +901,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
     callers: ENGINE_TWIN_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'engineLogLabel',
@@ -900,7 +909,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
     callers: ENGINE_TWIN_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'isWritableEngineOverride',
@@ -940,7 +949,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
     callers: ENGINE_TWIN_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'sanitizeBottleName',
@@ -948,7 +957,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
     callers: ENGINE_TWIN_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'isBottleProvisioned',
@@ -956,7 +965,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
     callers: ENGINE_TWIN_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'buildFallbackGameSettings',
@@ -964,7 +973,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
     callers: ENGINE_TWIN_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'readBottleEngineMarkerKind',
@@ -972,7 +981,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
     callers: ENGINE_TWIN_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'readBottleEngineMarkerSummary',
@@ -980,7 +989,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
     callers: ENGINE_TWIN_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'restoreNeedsAbsentPin',
@@ -988,7 +997,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
     callers: ENGINE_TWIN_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'isPinnedEngineInstalled',
@@ -996,7 +1005,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
     callers: ENGINE_TWIN_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'ENGINE_PINS',
@@ -1004,7 +1013,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
     callers: ENGINE_TWIN_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'pinById',
@@ -1012,7 +1021,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
     callers: ENGINE_TWIN_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   // 87-56b (D-24): the Steam bottle's synchronous CrossOver read and the override grammar. Rust owns them as
   // `CrossoverLocator::resolve_bin_dir_sync` and `ids::parse_engine_override`; `bottle_twin.json` and
@@ -1024,7 +1033,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
     callers: ENGINE_TWIN_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'parseEngineOverride',
@@ -1201,7 +1210,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_LAUNCH_CHECK_WINE_BEFORE_LAUNCH',
     callers: LAUNCH_UTILS_SHIM_IMPORTERS,
     // the Steam bottle provisioning leaves in 96
-    deletedBy: 96
+    deletedBy: 96.4
   },
   // 88.2-15 (D-02, D-19): the runner command transport. `runnerCall` is `callRunner`'s helper path as one streaming call over
   // `launch_runner_call`; the output and spawn frames the shell writes ahead of the reply reach the stream that asked
@@ -1404,7 +1413,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_LAUNCH_WINDOW_RAISE',
     callers: RAISE_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     name: 'createRustWindowRaiser',
@@ -1412,7 +1421,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/launchrust/__tests__/raise.shims.test.ts',
     callers: RAISE_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   // 88.3-20 (D-24): `windowsExeNameFromCommand`, moved here unchanged from the deleted `utils/wineWindowRaise.ts`. The Steam bottle
   // monitor calls it inline to name a bottle's Windows process, so it cannot be an async shim; `raise.shims.test.ts` replays the
@@ -1423,7 +1432,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/launchrust/__tests__/raise.shims.test.ts',
     callers: RAISE_SHIM_IMPORTERS,
-    deletedBy: 96
+    deletedBy: 96.4
   },
   // 88-13 (87 D-24): the synchronous known-fix twins, for callers 88 cannot make async. The launcher's `installFixes`
   // and `getKnownFixesEnvVariables` read the tier-1 fix inline until 88.1-17 deleted them; the Steam bridge keeps its own

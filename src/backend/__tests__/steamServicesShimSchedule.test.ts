@@ -53,6 +53,9 @@
  *
  * Floor: the walk reads the non-test .ts/.tsx files under src/backend, as the steamLib schedule's does (611 when
  * measured at 86-05); the floor sits under that so later deletions cannot trip it. Never lower it.
+ *
+ * 96-26 (2026-12-10): rows still scheduled for 96 moved to 96.4, the 96 family's final-deletion sub-phase
+ * (D-05), as an upper bound; 96.1 to 96.3 pull a row forward when they delete it (the ROADMAP split rule).
  */
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import {
@@ -159,7 +162,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: "one native depot install. installFlight.ts is the one caller (the queue's native and bottle-native installs, 90.1-22); the bridge install's depot run is in-process Rust since 95.2-15",
     usedBy: [`${STEAM_DIR}/installFlight.ts`],
     // 95-04 (D-06): 95 -> 96. The raw importer pass finds installFlight.ts the one live importer, and installFlight.ts outlives the 95 family (its row installDepotDownload is 96: bottleInstallRoute.ts calls it), so the row waits for it.
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     shape: 'shim',
@@ -194,7 +197,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
       `${SESSION_DIR}/bridgeReplies.ts`
     ],
     // 95-04 (D-06): 95 -> 96. The raw importer pass finds installFlight.ts the one live importer, and installFlight.ts outlives the 95 family (its row installDepotDownload is 96: bottleInstallRoute.ts calls it), so the row waits for it.
-    deletedBy: 96
+    deletedBy: 96.4
   },
   // 90.1-21 Task 2: the other 21 shims. 90.2 was the phase of the interim route shells (installRouteShell.ts,
   // uninstallRouteShell.ts) and of games.ts, gameLaunch.ts and steamLaunchedDeps.ts: 90.2-25 deleted them, and with them
@@ -238,7 +241,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 90.2-14 (ruling 8, D-07): 90.2 -> 96. gameLaunch.ts dies in 90.2, but its bridge launch branch keeps the TS dialog:
     // gateBridgeLaunchOnUpdate fronts launchBridgeGame, and 90.2-16 lifts that branch into bridge/bridgeLaunchRoute.ts
     // (96), the surviving caller. The native route never prompts (golden launch--native-update-pending-no-prompt).
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     shape: 'shim',
@@ -249,7 +252,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchUpdateGate.ts`],
     // 90.2-14 (ruling 8, D-07): 90.2 -> 96, with steaminstallUpdatePromptPlan: the bridge launch branch
     // (bridge/bridgeLaunchRoute.ts after 90.2-16, 96) keeps the dialog and records its answer.
-    deletedBy: 96
+    deletedBy: 96.4
   },
 
   {
@@ -338,7 +341,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: "narrows steaminstall_update_prompt_plan's closed kinds, failing to launch (the gate's no-update answer); bridge/bridgeLaunchUpdateGate.ts (the bridge launch branch's helper, 90.2-16) reads it",
     usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchUpdateGate.ts`],
     // 90.2-14 (ruling 8, D-07): 90.2 -> 96, with its shim: the bridge launch branch (bridge/bridgeLaunchRoute.ts, 96).
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     shape: 'survivor',
@@ -347,7 +350,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: "narrows steaminstall_update_prompt_answer to launch or queue-update; bridge/bridgeLaunchUpdateGate.ts (the bridge launch branch's helper, 90.2-16) reads it",
     usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchUpdateGate.ts`],
     // 90.2-14 (ruling 8, D-07): 90.2 -> 96, with its shim: the bridge launch branch (bridge/bridgeLaunchRoute.ts, 96).
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     shape: 'survivor',
@@ -401,7 +404,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/bottleInstallRoute.ts`],
     // 90.2-19 (D-07 per-last-caller): 95 -> 96. The bottle-native terminal moved out of installRouteShell.ts into
     // bottleInstallRoute.ts (96), which outlives the bridge install (95).
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     shape: 'survivor',
@@ -412,7 +415,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
       `${STEAM_DIR}/bridgeInstallDriver.ts`,
       `${STEAM_DIR}/bridgeMaintenanceDriver.ts`
     ],
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     shape: 'survivor',
@@ -423,7 +426,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // shell and was deleted; Rust's route.rs prescreens.
     usedBy: [`${STEAM_DIR}/bridgeInstallDriver.ts`],
     // 95.2-14 (D-95.2-A): 95.2 -> 96. The driver keeps the sign-in lease ahead of provisioning (59-UAT G2); its last caller is bridgeInstallDriver.ts (96).
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     shape: 'relocated',
@@ -446,7 +449,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'the bottle half of the uninstall (the direct removal from the CrossOver GameLibSteam bottle), moved unchanged; the route shell calls it, and it goes with the bottle (96)',
     // 90.2-24: the router's uninstall calls it on Rust's `bottle` answer; 90.2-25 deleted the shell.
     usedBy: [`${STEAM_DIR}/router/steamRouter.ts`],
-    deletedBy: 96
+    deletedBy: 96.4
   },
   // 90.2-24: the router's `bottle-unprovisioned` uninstall answer, lifted unchanged from the route shell's branch.
   {
@@ -455,7 +458,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${STEAM_DIR}/uninstallBottle.ts`,
     why: 'the guided bottle-setup request for an uninstall of a bottle-eligible title whose bottle was never provisioned; the router calls it on that Rust answer, and it goes with the bottle (96)',
     usedBy: [`${STEAM_DIR}/router/steamRouter.ts`],
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     shape: 'survivor',
@@ -463,7 +466,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${STEAM_DIR}/uninstallBottle.ts`,
     why: "the in-app retry notice for a delete that errored, moved unchanged; the bridge maintenance driver (95.3-14, the bridge uninstall since 95.3-15) and the bottle half call it (Rust sends the native modes' own), and its last caller is the bottle half (96)",
     usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     shape: 'survivor',
@@ -471,7 +474,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${STEAM_DIR}/uninstallBottle.ts`,
     why: 'the steamRemoveAllCopies sweep, relocated unchanged out of removeAllCopies.ts; its sweep removes the per-game bridge bottle through bridgeBottleLifecycle.ts (96), so it stays sidecar-registered until 96',
     usedBy: ['src/backend/sidecar/steamAuthFlowRegistration.ts'],
-    deletedBy: 96
+    deletedBy: 96.4
   },
   // 90-16 (P-01, D-07): the session shim layer. Each deletedBy is the phase of the row's LAST TS caller, read at HEAD.
   {
@@ -482,7 +485,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'one lease acquire; the token never crosses (T-90-49). Last caller is the bridge install driver (bridgeInstallDriver.ts, 96); the 90.1 depot and install files leave first',
     usedBy: [`${SESSION_DIR}/sessionShim.ts`],
     // 95.2-14 (D-95.2-A): 95.2 -> 96. The driver keeps the sign-in lease ahead of provisioning (59-UAT G2); its last caller is bridgeInstallDriver.ts (96).
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     shape: 'survivor',
@@ -520,7 +523,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
       `${STEAM_DIR}/bridgeInstallDriver.ts`
     ],
     // 95.2-14 (D-95.2-A): 95.2 -> 96. The driver keeps the sign-in lease ahead of provisioning (59-UAT G2); its last caller is bridgeInstallDriver.ts (96).
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     shape: 'survivor',
@@ -866,7 +869,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${STEAM_DIR}/bridge/launchTarget.ts`,
     why: "the directory a bridge game's process starts in, read from the stored .bridge.launchTarget the Rust resolver recorded; gameBridgeWineLaunch.ts passes it to the Wine launch until 96 ports that branch",
     usedBy: [`${STEAM_DIR}/gameBridgeWineLaunch.ts`],
-    deletedBy: 96
+    deletedBy: 96.4
   },
   // 95-10: shim placement, wired in 95-13 (SC4): its one caller is gameBridgeLaunch.ts (the bridge launch re-places the shim;
   // the install's placement is in-process Rust since 95.2-15 and the update's since 95.3), which is 96's, which moves the launch into Rust where the placement is an in-process call.
@@ -876,7 +879,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_PLACE_SHIM',
     why: "places GameLib's steam_api(64).dll shim next to a bridge game's exe (the guards, import scan, coverage verdict, withhold rules, copy and DRM stamp); gameBridgeLaunch.ts is its last caller until 96",
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     shape: 'survivor',
@@ -884,7 +887,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/bridgeReplies.ts`,
     why: "narrows steambridge_place_shim to a PlaceShimReply, or { status: 'error' } on any other shape; the launch placement caller reads it until 96 (the install's placement is in-process Rust since 95.2-15, the update's since 95.3)",
     usedBy: [`${STEAM_DIR}/gameBridgeLaunch.ts`],
-    deletedBy: 96
+    deletedBy: 96.4
   },
   // 95.1-09: the shared-redist op's one shim. Its caller is the adapter in bridgeBottleLifecycle.ts (Play), and the last
   // is gameBridgeWineLaunch.ts (96, D-06), which moves the launch into Rust where
@@ -895,7 +898,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_REDIST_INSTALL',
     why: "runs a game's shared redistributable pass in its own bridge bottle (the settled fast path, the shared depots, the installers); the install adapter in bridgeBottleLifecycle.ts calls it for Play, and gameBridgeWineLaunch.ts is its last caller until 96 (D-06); the bridge install runs the pass in-process in Rust (95.2-15)",
-    deletedBy: 96
+    deletedBy: 96.4
   },
   // 95.1-17: the install adapter in bridgeBottleLifecycle.ts is its first and only importer.
   {
@@ -904,7 +907,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/bridgeReplies.ts`,
     why: 'narrows steambridge_redist_install to its five-word answer (settled, unsettled, offline, skipped, cancelled) with installed and failed lists, failing closed to unsettled on any other shape; the install and update callers read it until 96',
     usedBy: [`${STEAM_DIR}/bridgeBottleLifecycle.ts`],
-    deletedBy: 96
+    deletedBy: 96.4
   },
   // 95.2-11: the bridge install op's two shims and their narrowers. Their one caller is the TS install driver (wired in
   // 95.2-15), which 96 deletes with the rest of the bridge install path (D-02).
@@ -914,7 +917,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_INSTALL',
     why: "runs a game's whole bridge install in Rust (the depot install, the redistributable pass, the shim placement, the DRM prefetch decision); the bridge install driver in bridgeInstallDriver.ts (95.2-15) calls it until 96 deletes the driver",
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     shape: 'shim',
@@ -922,7 +925,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_INSTALL_FINISH',
     why: 'sends the owed finish of a bridge install once the TS DRM tail has run; the bridge install driver in bridgeInstallDriver.ts (95.2-15) calls it until 96 deletes the driver',
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     shape: 'survivor',
@@ -930,7 +933,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/bridgeReplies.ts`,
     why: 'narrows steambridge_install to { result, drmPrefetch }, failing closed to the generic install error with no prefetch so no DRM tail runs on a guessed reply; the bridge install driver (95.2-15) reads it until 96',
     usedBy: [`${STEAM_DIR}/bridgeInstallDriver.ts`],
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     shape: 'survivor',
@@ -941,7 +944,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
       `${STEAM_DIR}/bridgeInstallDriver.ts`,
       `${STEAM_DIR}/bridgeMaintenanceDriver.ts`
     ],
-    deletedBy: 96
+    deletedBy: 96.4
   },
   // 95.3-14: the bridge maintenance ops' shims and narrowers. Their one caller is the TS maintenance driver
   // (bridgeMaintenanceDriver.ts), wired by 95.3-15 (uninstall), 95.3-16 (verify) and 95.3-17 (update); 96 deletes the
@@ -952,7 +955,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_UNINSTALL',
     why: "removes a bridge game's own per-game bottle in Rust (the guarded engine removal, then the owner's uninstall observation); the bridge maintenance driver in bridgeMaintenanceDriver.ts (95.3-14) calls it until 96 deletes the driver",
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     shape: 'shim',
@@ -960,7 +963,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_UPDATE',
     why: "runs a bridge game's update in Rust (the context, the estimate, the disk check, the delta job and the shared follow-ups), with the engine settings the driver decided and whether the game runs; the bridge maintenance driver in bridgeMaintenanceDriver.ts (95.3-14) calls it until 96 deletes the driver",
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     shape: 'shim',
@@ -968,7 +971,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_VERIFY',
     why: "runs a bridge game's verify in Rust (the context, the installed depots, the verify job and the follow-ups, always), with running and busy as the driver read them; the bridge maintenance driver in bridgeMaintenanceDriver.ts (95.3-14) calls it until 96 deletes the driver",
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     shape: 'survivor',
@@ -976,7 +979,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/bridgeReplies.ts`,
     why: 'narrows steambridge_update to { result, drmPrefetch }, failing closed to the generic install error with no prefetch so an unreadable answer is never a done update; the bridge maintenance driver (95.3-14) reads it until 96',
     usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     shape: 'survivor',
@@ -984,7 +987,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/bridgeReplies.ts`,
     why: 'narrows steambridge_verify to verified (with repaired and the report), cancelled or error, each with its drmPrefetch, failing closed to a fixed bad-reply error word so an unreadable answer is never a verified game; the bridge maintenance driver (95.3-14) reads it until 96',
     usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
-    deletedBy: 96
+    deletedBy: 96.4
   },
   {
     shape: 'survivor',
@@ -992,7 +995,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/bridgeReplies.ts`,
     why: 'narrows steambridge_uninstall to removed, absent, refused (with a known reason) or error, failing closed to the generic removal error so an unreadable answer is never a removed bottle; the bridge maintenance driver (95.3-14) reads it until 96',
     usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
-    deletedBy: 96
+    deletedBy: 96.4
   },
   // 96-17: the native helper's shims (D-02, D-03).
   {
@@ -1544,7 +1547,7 @@ describe('steamServicesShimSchedule', () => {
       steamsvcNoteAuthTrigger: 98,
       noteSteamAuthTrigger: 98,
       // 95.2-14 (D-95.2-A): 95.2 -> 96, the driver keeps the lease.
-      acquireAuthenticated: 96,
+      acquireAuthenticated: 96.4,
       steamsvcSessionAcquireOpen: 97,
       acquireOpenAuthenticated: 97,
       isPublicOnlyEntry: 97,
@@ -1558,15 +1561,15 @@ describe('steamServicesShimSchedule', () => {
     )
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
       // 95-04 (D-06): installFlight.ts (96) is the last importer.
-      steaminstallInstall: 96,
+      steaminstallInstall: 96.4,
       // 90.1-23 (D-07): bridge/originalRestore.ts (97) sends the cancel for its select-files job, so 95 -> 97.
       steaminstallCancel: 97,
       steaminstallDeleteCancelled: 93,
       steaminstallQueueHeadInstalled: 93,
       steaminstallDetectUpdates: 98,
       // 90.2-14 (ruling 8): the bridge launch branch keeps the dialog, so 90.2 -> 96.
-      steaminstallUpdatePromptPlan: 96,
-      steaminstallUpdatePromptAnswer: 96,
+      steaminstallUpdatePromptPlan: 96.4,
+      steaminstallUpdatePromptAnswer: 96.4,
       // 90.2-14 (ruling 7): the router's repair and moveInstall reach gameMaintenance.ts until Phase 101.
       steaminstallValidate: 101,
       steaminstallHelperRequest: 101,

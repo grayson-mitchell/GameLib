@@ -535,3 +535,77 @@ describe('steam launch port complete: the 90.2 row census (90.2-25, SC4, D-07)',
     ).toEqual({ router: 1, shims: 0, bridge: 1 })
   })
 })
+
+/**
+ * 96-26 (D-01, D-05, the ROADMAP split rule): the 96 row census. Sub-phase 96 is complete, so no real schedule row is
+ * still `deletedBy: 96`: a row whose callers outlive 96 carries the sub-phase that deletes it, 96.4 as the upper bound
+ * (96.1 to 96.3 pull a row forward when they delete it), and a row whose callers died went with them. What stays
+ * `deletedBy: 96` is each file's planted detector fixture, a row literal inside a test body that a detector's self-test
+ * feeds to itself; `PHASE_96_FIXTURES` is that allowance, one line of reason per planted literal. A row literal is a line
+ * `deletedBy: 96` on its own (an inline `row({ deletedBy: 96 })` is not one, nor is `deletedBy: 96.4`).
+ */
+const PHASE_96_ROW = /^\s+deletedBy: 96,?\s*$/gm
+
+/** The 96 row literals in a schedule's text. */
+function phase96Rows(text: string): number {
+  return (text.match(PHASE_96_ROW) ?? []).length
+}
+
+/** Each census file's planted `deletedBy: 96` literals; a file not named here allows none. */
+const PHASE_96_FIXTURES: Readonly<Record<string, number>> = {
+  // `row()`'s default in the detector describe, and the router-branch self-test's planted branch.
+  'src/backend/__tests__/steamLaunchShimSchedule.test.ts': 2,
+  // the `TWIN` fixture of the twin-row detector's self-tests.
+  'src/backend/__tests__/engineWineShimSchedule.test.ts': 1,
+  // the `RELOCATED` fixture of the relocated-row detector's self-tests.
+  'src/backend/__tests__/humbleShortcutsShimSchedule.test.ts': 1
+}
+
+describe('steam launch port complete: the 96 row census (96-26, D-01)', () => {
+  const texts = ROW_CENSUS_FILES.map((f) => ({
+    f,
+    text: readFileSync(join(ROOT, f), 'utf8')
+  }))
+
+  it('anti-vacuity: every census file is read, holds rows, and every allowance names a census file', () => {
+    assertAtOrAboveFloor('row census files', texts.length, 7)
+    for (const { f, text } of texts) {
+      expect({ f, rows: /^\s+deletedBy: \d/m.test(text) }).toEqual({
+        f,
+        rows: true
+      })
+    }
+    for (const f of Object.keys(PHASE_96_FIXTURES))
+      expect({ f, listed: ROW_CENSUS_FILES.includes(f) }).toEqual({
+        f,
+        listed: true
+      })
+  })
+
+  it('no real schedule row is deleted by 96: each file holds its planted fixtures and nothing more', () => {
+    expect(
+      texts.map(({ f, text }) => ({ f, rows: phase96Rows(text) }))
+    ).toEqual(texts.map(({ f }) => ({ f, rows: PHASE_96_FIXTURES[f] ?? 0 })))
+  })
+
+  it('self-test: a planted 96 row literal is counted, 96.4 and an inline row are not, and a planted extra row is caught', () => {
+    expect(phase96Rows("  {\n    name: 'x',\n    deletedBy: 96\n  },\n")).toBe(
+      1
+    )
+    expect(phase96Rows('    deletedBy: 96,\n')).toBe(1)
+    expect(phase96Rows('    deletedBy: 96.4,\n    deletedBy: 96.4\n')).toBe(0)
+    expect(
+      phase96Rows('[row({ deletedBy: 96 }), row({ deletedBy: 90.2 })]')
+    ).toBe(0)
+    expect(phase96Rows('    deletedBy: 97\n    deletedBy: 960\n')).toBe(0)
+    const services = texts.find((t) =>
+      t.f.endsWith('steamServicesShimSchedule.test.ts')
+    )
+    const real = services?.text ?? ''
+    const planted = `${real}\n  {\n    name: 'late',\n    deletedBy: 96\n  },\n`
+    expect(phase96Rows(planted)).toBe(phase96Rows(real) + 1)
+    expect(phase96Rows(planted)).not.toBe(
+      PHASE_96_FIXTURES[services?.f ?? ''] ?? 0
+    )
+  })
+})
