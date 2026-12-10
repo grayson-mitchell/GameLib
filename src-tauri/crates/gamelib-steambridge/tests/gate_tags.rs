@@ -23,11 +23,13 @@ use common::{load_family_in, print_line, GOLDEN_ROOT};
 /// The Phase 95 families, as of 95-07, plus the shared-redist `redist_pure` and `redist_run` families (95.1-01)
 /// and the per-game bridge bottle removal family `bottle_remove` (95.1-05), plus the bridge install flow
 /// `install_flow` (95.2-01), plus the bridge update flow `update_flow` (95.3-01), plus the bridge verify flow
-/// `verify_flow` and the bridge uninstall flow `uninstall_flow` (95.3-04).
+/// `verify_flow` and the bridge uninstall flow `uninstall_flow` (95.3-04), plus the native helper's wire codec
+/// `helper_protocol` (96-01).
 /// A family added later must be named here too.
-const FAMILIES: [&str; 13] = [
+const FAMILIES: [&str; 14] = [
     "bottle_remove",
     "coverage",
+    "helper_protocol",
     "install_flow",
     "launch_exe",
     "originals",

@@ -98,7 +98,8 @@ export const GOLDEN_ROOT = join(
 
 /**
  * The 95-CONTEXT D-04 live gate item a case localises (D-03), or `none`, so a 95.3 live failure
- * maps to a recorded case.
+ * maps to a recorded case. Phase 96 adds its own eight live-gate items (96-CONTEXT D-08), so every 96
+ * recording can map a 96.4 live-gate failure to a recorded case.
  *
  * @public consumed by every Phase 95 oracle
  */
@@ -108,6 +109,14 @@ export const GATE_TAGS = [
   'verify-clean-repaired',
   'stop-mid-install',
   'ceg-dead-end',
+  'helper-steam-wait',
+  'two-games-at-once',
+  'launch-verified-relaunch',
+  'stop-mid-session',
+  'deadline-fired',
+  'bottle-reuse',
+  'bottle-remove-sibling-untouched',
+  'builtin-engine-selection',
   'none'
 ] as const
 export type GateTag = (typeof GATE_TAGS)[number]
