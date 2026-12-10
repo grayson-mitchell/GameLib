@@ -346,8 +346,8 @@ const DELTAS: &[Delta] = &[
     },
 ];
 
-/// The cases whose percent differs from the recording once the total is exact: the real transcripts' last digit
-/// (the TS rounded the manifest total to two decimals of a MiB), and the one that outgrew its total.
+// The cases whose percent differs from the recording once the total is exact: the real transcripts' last digit
+// (the TS rounded the manifest total to two decimals of a MiB), and the one that outgrew its total.
 
 /// The percent by the rule, from the case's own numbers and no recorded value: the downloaded MiB, the download
 /// size the run printed (none counts as 0) and the exact manifest total in bytes. `None` is a percent not sent.
