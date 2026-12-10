@@ -15,6 +15,7 @@ import {
   RUST_STEAMBRIDGE_PLAY_HERE,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
+  RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMBRIDGE_UPDATE,
   RUST_STEAMBRIDGE_VERIFY,
@@ -276,4 +277,19 @@ export async function steambridgePlayHere(
   args: OpArgs<typeof RUST_STEAMBRIDGE_PLAY_HERE>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_PLAY_HERE, [args])
+}
+
+/**
+ * Asks Rust which phase one app's bridged session is in (96.2-12; `steambridge_session_phase`): the crate's session registry
+ * is the one record of it. Answers `{ phase: 'starting' | 'running' | null }`, `null` for an app with no session;
+ * `parseSessionPhaseReply` narrows it. `appId` must be a Steam appId (one to ten digits): the crate answers
+ * `steambridge_session_phase:bad-args` for anything else, so a caller that holds a non-Steam id must not ask. The sync
+ * readers of the TypeScript bridge state (96.2-18) await it once the bridge monitor is Rust's, until 97 takes the engine
+ * facts of the 97 head (`engine/steamEngineDeps.ts`) into Rust.
+ */
+export async function steambridgeSessionPhase(
+  rust: RustInvokeDeps,
+  args: OpArgs<typeof RUST_STEAMBRIDGE_SESSION_PHASE>
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMBRIDGE_SESSION_PHASE, [args])
 }

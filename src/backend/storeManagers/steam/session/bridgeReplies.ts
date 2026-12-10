@@ -671,3 +671,30 @@ export function parseBottleProvisionReply(raw: unknown): ProvisionBottleResult {
 export function parseBottleDiscardReply(raw: unknown): boolean {
   return isObj(raw) && raw.removed === true
 }
+
+/**
+ * Narrows `steambridge_session_phase` (96.2-12): `'starting'` or `'running'` for exactly `{ phase: 'starting' | 'running' }`,
+ * and `null` for `{ phase: null }` (the app has no session), which is silent. Any other shape reads as `null` with one
+ * warning holding a fixed word, and so does a rejection, with its category word only (`steambridge_session_phase:bad-args`
+ * for a non-Steam appId, never a path): an unreadable answer is never a live session. The warning names no reply body.
+ */
+export function parseSessionPhaseReply(
+  raw: unknown
+): 'starting' | 'running' | null {
+  if (raw instanceof Error) {
+    logWarning(
+      `steambridge_session_phase: rejected (${rejectionWord(raw)})`,
+      LogPrefix.Steam
+    )
+    return null
+  }
+  if (isObj(raw)) {
+    if (raw.phase === 'starting' || raw.phase === 'running') return raw.phase
+    if (raw.phase === null) return null
+  }
+  logWarning(
+    'steambridge_session_phase: the reply is not a phase answer',
+    LogPrefix.Steam
+  )
+  return null
+}

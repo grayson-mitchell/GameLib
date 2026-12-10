@@ -1082,6 +1082,24 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: ['src/backend/sidecar/steamFlowRegistration.ts'],
     deletedBy: 98
   },
+  // 96.2-12: the session ops' shims (D-03). Each carries the plan that wires its caller, and its last caller's phase.
+  {
+    shape: 'shim',
+    name: 'steambridgeSessionPhase',
+    file: `${SESSION_DIR}/bridgeShims.ts`,
+    channel: 'RUST_STEAMBRIDGE_SESSION_PHASE',
+    why: "asks Rust which phase one app's bridged session is in (the registry is the one record, Pitfall 8); the TS sync readers of the bridge state await it from 96.2-18 on, and the engine facts of the 97 head (engine/steamEngineDeps.ts) are its latest caller",
+    wiredIn: '96.2-18',
+    deletedBy: 97
+  },
+  {
+    shape: 'survivor',
+    name: 'parseSessionPhaseReply',
+    file: `${SESSION_DIR}/bridgeReplies.ts`,
+    why: 'narrows steambridge_session_phase to starting, running or null, failing closed to null with one word logged, so an unreadable answer is never a live session; the readers of the bridge state read it from 96.2-18 until 97',
+    wiredIn: '96.2-18',
+    deletedBy: 97
+  },
   // 96.1-08: the stop family's one shim (D-03). The four TS shapes ride one channel; each survivor adapter below carries its
   // own last caller's phase, and the shim takes the latest of them, 97.
   {

@@ -274,6 +274,12 @@ const CASES: ReadonlyArray<{
       }),
     channel: 'steambridge_bottle_discard',
     args: [{ bottleName: 'GameLibSteamBridge-206060' }]
+  },
+  {
+    name: 'steambridgeSessionPhase',
+    call: (rust) => shims.steambridgeSessionPhase(rust, { appId: '206060' }),
+    channel: 'steambridge_session_phase',
+    args: [{ appId: '206060' }]
   }
 ]
 
@@ -330,7 +336,8 @@ describe('parseResolveLaunchExeReply (95-01)', () => {
       'parsePlaceShimReply',
       'parsePlayHereReply',
       'parseRedistInstallReply',
-      'parseResolveLaunchExeReply'
+      'parseResolveLaunchExeReply',
+      'parseSessionPhaseReply'
     ])
   })
 
@@ -1271,5 +1278,56 @@ describe('the bottle stop and settle narrowers (96.1-08)', () => {
     ]) {
       expect(replies.parseBottleSettleReply(raw, 'scheduled')).toBe(false)
     }
+  })
+})
+
+describe('parseSessionPhaseReply (96.2-12)', () => {
+  let warn: jest.SpyInstance
+  beforeEach(() => {
+    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
+  })
+  afterEach(() => {
+    warn.mockRestore()
+  })
+
+  it('reads the two phases a live session has, with no warning', () => {
+    expect(replies.parseSessionPhaseReply({ phase: 'starting' })).toBe(
+      'starting'
+    )
+    expect(replies.parseSessionPhaseReply({ phase: 'running' })).toBe('running')
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('answers null for an app with no session, with no warning', () => {
+    expect(replies.parseSessionPhaseReply({ phase: null })).toBeNull()
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['no phase member', {}],
+    ['an unknown phase word', { phase: 'stopped' }],
+    ['a non-string phase', { phase: 1 }],
+    ['a string', 'running'],
+    ['undefined', undefined],
+    ['null', null],
+    ['an array', [{ phase: 'running' }]]
+  ])('answers null and warns once on %s', (_label, raw) => {
+    expect(replies.parseSessionPhaseReply(raw)).toBeNull()
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads a rejection as null with one warn word, never a path or a reply body', () => {
+    expect(
+      replies.parseSessionPhaseReply(
+        new Error('steambridge_session_phase:bad-args')
+      )
+    ).toBeNull()
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(warn.mock.calls[0])).toContain(
+      'steambridge_session_phase:bad-args'
+    )
+    replies.parseSessionPhaseReply(new Error('/Users/someone/secret path'))
+    expect(JSON.stringify(warn.mock.calls[1])).not.toContain('/Users')
+    expect(JSON.stringify(warn.mock.calls[1])).toContain('unknown')
   })
 })
