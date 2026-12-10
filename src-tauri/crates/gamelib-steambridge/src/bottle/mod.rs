@@ -13,7 +13,108 @@
 //! [`crate::ports::BridgeEngine::op`] (the engine's existing string ops): nothing under this module spawns, signals or
 //! deletes itself, and `steamBridgeInstallPortComplete.test.ts` holds that as a source rule.
 //!
+//! The context is a slot like the redist runner's: [`install`] does no I/O, and nothing is installed at boot until
+//! 96.1-06 wires the shell.
+//!
 //! Secret hygiene (T-28-04): no log line carries a path or a setting.
 
+use std::path::PathBuf;
+use std::sync::{Arc, RwLock};
+
+use gamelib_core::shutdown::Shutdown;
+
+use crate::ports::BridgeEngine;
+
+/// The per-game bottle guard chain (96.1-02): the Rust port of `guardPerGameBridgeBottleName`.
+pub mod guard;
 /// The one session end: choose the bottle's wineserver, kill it, reap what it left (96.1-02, OD-1).
 pub mod session_end;
+
+/// Everything a bottle lifecycle op runs against.
+///
+/// Built through [`BottleCtx::new`], never as a literal: later 96.1 plans add private state to it. The `Debug` derive
+/// is deliberately absent (T-28-04): the home is a path.
+#[derive(Clone)]
+pub struct BottleCtx {
+    /// The engine's string ops, through which every kill, reap, create and delete goes (OD-1).
+    pub engine: Arc<dyn BridgeEngine>,
+    /// The user's home directory (CrossOver's bottles live under it).
+    pub user_home: PathBuf,
+    /// The app-wide shutdown a bottle op registers with, as [`crate::ports::BridgeCtx::shutdown`] does.
+    pub shutdown: Shutdown,
+}
+
+impl BottleCtx {
+    pub fn new(engine: Arc<dyn BridgeEngine>, user_home: PathBuf, shutdown: Shutdown) -> BottleCtx {
+        BottleCtx {
+            engine,
+            user_home,
+            shutdown,
+        }
+    }
+}
+
+static SLOT: RwLock<Option<Arc<BottleCtx>>> = RwLock::new(None);
+
+/// Installs the process's one bottle context. Installing does no I/O. `false` when one is already installed
+/// (the first stays).
+pub fn install(ctx: Arc<BottleCtx>) -> bool {
+    let mut slot = SLOT.write().unwrap_or_else(|e| e.into_inner());
+    if slot.is_some() {
+        return false;
+    }
+    *slot = Some(ctx);
+    true
+}
+
+/// The installed context, `None` before the shell's boot installed it.
+pub fn current() -> Option<Arc<BottleCtx>> {
+    SLOT.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// Replaces the installed context (a test's own).
+pub fn install_for_test(ctx: Arc<BottleCtx>) {
+    *SLOT.write().unwrap_or_else(|e| e.into_inner()) = Some(ctx);
+}
+
+/// Empties the slot.
+pub fn reset_for_test() {
+    *SLOT.write().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::Value;
+
+    use super::*;
+
+    struct Silent;
+
+    impl BridgeEngine for Silent {
+        fn op(&self, _op: &str, _args: Value) -> Result<Value, String> {
+            Err("unused".to_string())
+        }
+    }
+
+    fn ctx(home: &str) -> Arc<BottleCtx> {
+        Arc::new(BottleCtx::new(
+            Arc::new(Silent),
+            PathBuf::from(home),
+            Shutdown::new(),
+        ))
+    }
+
+    /// The slot is process-wide, so every slot assertion lives in this one test.
+    #[test]
+    fn install_keeps_the_first_and_reset_empties_the_slot() {
+        reset_for_test();
+        assert!(current().is_none());
+        assert!(install(ctx("/first")));
+        assert!(!install(ctx("/second")));
+        assert_eq!(current().unwrap().user_home, PathBuf::from("/first"));
+        install_for_test(ctx("/third"));
+        assert_eq!(current().unwrap().user_home, PathBuf::from("/third"));
+        reset_for_test();
+        assert!(current().is_none());
+    }
+}
