@@ -222,7 +222,6 @@ const BOTTLES_SHIM_IMPORTERS: readonly string[] = [
   // debug orphan-winedevice-stale-claim: the never-rejecting caller of the reap op.
   'src/backend/storeManagers/steam/bridgeBottleReap.ts',
   'src/backend/storeManagers/steam/engine/engineSync.ts',
-  'src/backend/storeManagers/steam/engine/fallbackBottleCall.ts',
   'src/backend/storeManagers/steam/engine/prepareBottle.ts',
   'src/backend/storeManagers/steam/gameBridgeLaunch.ts',
   // 87-65 (F3): shutdownWine routes a CrossOver bottle overlay's Stop to the bottle's wineserver kill.
@@ -405,8 +404,10 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 96.4
   },
   // 87-42 (D-03, D-15): the rest of the bottle shims. Each is one typed call; the callers are the bridge's bottle
-  // lifecycle, the launch and the still-TS engine files that reach Rust through `engine/engineSync.ts`,
-  // `engine/fallbackBottleCall.ts` and the files listed. `callers` is every importer of the file (the check is per file).
+  // lifecycle, the launch and the still-TS engine files that reach Rust through `engine/engineSync.ts` and the files
+  // listed. `callers` is every importer of the file (the check is per file). 96.1-09 (OD-2) deleted the five that existed
+  // only for the TS bridge provision (the fallback creation and its cancel, the created-bottle removal and the two creation
+  // markers) with `engine/fallbackBottleCall.ts`; the Rust engine ops behind them stay for the in-process BridgeEngine.
   {
     name: 'killBottleWineServerWith',
     file: 'src/backend/enginewine/bottles.ts',
@@ -423,15 +424,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_BOTTLE_REAP_SURVIVORS',
     callers: BOTTLES_SHIM_IMPORTERS,
-    deletedBy: 96.4
-  },
-  {
-    name: 'removeCreatedBottleDir',
-    file: 'src/backend/enginewine/bottles.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_BOTTLE_REMOVE_CREATED',
-    callers: BOTTLES_SHIM_IMPORTERS,
-    deletedBy: 96.4
+    // 96.1-09 (OD-2): the lifecycle's own reaps are Rust since 96.1-05, so its last callers are the two the reap helper
+    // still serves: `bridgeServerWatch.ts` (96.2) and `provisionBottle.ts` (96.3), through `bridgeBottleReap.ts`.
+    deletedBy: 96.3
   },
   // 87-70 (F5, the user's 2026-11-24 gap decision 5): the non-Steam uninstall removes a game's own per-game bottle
   // through the crate op. Its one caller is `utils/uninstaller.ts` `removePrefix`, which serves every non-Steam
@@ -456,42 +451,10 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 96.4
   },
   {
-    name: 'createFallbackBottle',
-    file: 'src/backend/enginewine/bottles.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_BOTTLE_CREATE_FALLBACK',
-    callers: BOTTLES_SHIM_IMPORTERS,
-    deletedBy: 96.4
-  },
-  {
-    name: 'cancelFallbackBottle',
-    file: 'src/backend/enginewine/bottles.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_BOTTLE_CANCEL_CREATE',
-    callers: BOTTLES_SHIM_IMPORTERS,
-    deletedBy: 96.4
-  },
-  {
     name: 'reconcileBottleEngineMarker',
     file: 'src/backend/enginewine/bottles.ts',
     shape: 'shim',
     channel: 'RUST_ENGINE_BOTTLE_RECONCILE_MARKER',
-    callers: BOTTLES_SHIM_IMPORTERS,
-    deletedBy: 96.4
-  },
-  {
-    name: 'recordPinnedBottleEngine',
-    file: 'src/backend/enginewine/bottles.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_BOTTLE_RECORD_PINNED',
-    callers: BOTTLES_SHIM_IMPORTERS,
-    deletedBy: 96.4
-  },
-  {
-    name: 'recordCrossoverBottleEngine',
-    file: 'src/backend/enginewine/bottles.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_BOTTLE_RECORD_CROSSOVER',
     callers: BOTTLES_SHIM_IMPORTERS,
     deletedBy: 96.4
   },

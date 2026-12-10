@@ -477,7 +477,7 @@ function readEngineMarker(
 }
 
 /**
- * DXVK-macOS (`current_dxvk-macOS`) is installed only by non-CrossOver paths (createFallbackBottle,
+ * DXVK-macOS (`current_dxvk-macOS`) is installed only by non-CrossOver paths (the fallback bottle creation,
  * the switch's installNextDxvk, launcher autoInstallDxvk gated on a non-CrossOver wine), and every
  * switch to CrossOver removes it. A bottle that carries it was set up by a non-CrossOver engine
  * (76-VERIFICATION CR-01).

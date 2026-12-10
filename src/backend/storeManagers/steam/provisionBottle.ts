@@ -114,7 +114,7 @@ export type KillBottleDeps = SpawnDeps & {
  * this call has just declared the prefix dead). The reap runs whatever the kill did, including when no CrossOver
  * install was found, because it needs none; it never changes the answer, which is still whether `-k` ran to completion.
  */
-export async function killBottleWineServer(
+async function killBottleWineServer(
   deps: KillBottleDeps,
   bottleName: string,
   knownBinDir?: string,

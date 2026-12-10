@@ -1138,6 +1138,20 @@ const SCHEDULE: readonly ScheduleRow[] = [
     ],
     deletedBy: 97
   },
+  // 96.1-09 (OD-2): the reap helper's survivor row. The lifecycle's own reaps are Rust since 96.1-05 (`bottle::reap::reap`),
+  // so what is left of `bridgeBottleReap.ts` serves the two callers below, and `requestBottleReap` (the shim under it) is
+  // tagged with them in `engineWineShimSchedule.test.ts`.
+  {
+    shape: 'survivor',
+    name: 'reapBottleSurvivors',
+    file: `${STEAM_DIR}/bridgeBottleReap.ts`,
+    why: 'the never-rejecting typed caller of the bottle reap op (its Rust twin is bottle::reap::reap); bridgeServerWatch.ts (the live-session observe, 96.2) and provisionBottle.ts (the bottled Steam stop, 96.3) call it until their phases port',
+    usedBy: [
+      `${STEAM_DIR}/bridgeServerWatch.ts`,
+      `${STEAM_DIR}/provisionBottle.ts`
+    ],
+    deletedBy: 96.3
+  },
   // 96.1-09: the creation family's three shims (D-03). The install driver is the one caller of the two adapters and goes in
   // 96.4, which takes the shims, the narrowers and the adapters with it.
   {
