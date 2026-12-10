@@ -311,11 +311,95 @@ const DELTAS: &[Delta] = &[
         expect: expect_last_match_wins,
     },
     Delta {
+        key: "legendary-progress-percent-is-exact-and-clamped",
+        names: |name| PERCENT_CASES.contains(&name),
+        expect: expect_exact_percent,
+    },
+    Delta {
         key: "legendary-progress-negative-percent-does-not-wedge",
         names: |name| name == "progress--boundary--negative-percent",
         expect: expect_negative_percent,
     },
 ];
+
+/// The cases whose percent differs from the recording once the total is exact: the real transcripts' last digit
+/// (the TS rounded the manifest total to two decimals of a MiB), and the one that outgrew its total.
+const PERCENT_CASES: &[&str] = &[
+    "progress--boundary--no-download-size-line",
+    "progress--boundary--percent-over-100",
+    "progress--carry-over--aborted-then-full",
+    "progress--carry-over--download-size-kept",
+    "progress--carry-over--eta-persists",
+    "progress--carry-over--install-then-update",
+    "progress--install-aborted--line",
+    "progress--install-aborted--linux",
+    "progress--install-aborted--recorded",
+    "progress--install-aborted--recorded-crlf",
+    "progress--install-aborted--whole",
+    "progress--install-aborted--windows",
+    "progress--install-capture-title--line",
+    "progress--install-capture-title--linux",
+    "progress--install-capture-title--recorded",
+    "progress--install-capture-title--recorded-crlf",
+    "progress--install-capture-title--windows",
+    "progress--update-progress-synthetic--line",
+    "progress--update-progress-synthetic--linux",
+    "progress--update-progress-synthetic--recorded",
+    "progress--update-progress-synthetic--recorded-crlf",
+    "progress--update-progress-synthetic--windows",
+    "progress--boundary--zero-speeds",
+];
+
+/// The percent by the rule, from the case's own numbers and no recorded value: the downloaded MiB, the download
+/// size the run printed (none counts as 0) and the exact manifest total in bytes. `None` is a percent not sent.
+fn exact_percent(downloaded_mib: f64, size_mib: Option<f64>, total_bytes: f64) -> Option<f64> {
+    let total_mib = total_bytes / 1024.0 / 1024.0;
+    let done = downloaded_mib + (total_mib - size_mib.unwrap_or(0.0));
+    let percent = (done / total_mib * 10000.0).round() / 100.0;
+    (percent >= 0.0).then_some(percent.min(100.0))
+}
+
+/// Every percent a trace carries (an update's and a pending one) is the exact, clamped one.
+fn percents_are_exact(case: &Value, trace: &[RunTrace]) -> Result<(), String> {
+    for (run_at, (run, traced)) in case["runs"]
+        .as_array()
+        .ok_or("no runs")?
+        .iter()
+        .zip(trace)
+        .enumerate()
+    {
+        let total = optional_number(run.get("totalDownloadSize"))?.unwrap_or(f64::NAN);
+        if !(total.is_finite() && total > 0.0) {
+            continue;
+        }
+        for (at, got) in traced.steps.iter().enumerate() {
+            let (bytes, percent) = match &got.payload {
+                Some(payload) => (
+                    payload["progress"]["bytes"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_string(),
+                    payload["progress"]["percent"].as_f64(),
+                ),
+                None => (got.pending.bytes.clone(), got.pending.percent),
+            };
+            let Some(percent) = percent else { continue };
+            let downloaded: f64 = bytes
+                .trim_end_matches("MB")
+                .parse()
+                .map_err(|_| format!("run {run_at} step {at}: bytes {bytes:?}"))?;
+            let want = exact_percent(downloaded, got.size, total);
+            check(want == Some(percent), || {
+                format!("run {run_at} step {at}: percent {percent}, the exact one is {want:?}")
+            })?;
+        }
+    }
+    Ok(())
+}
+
+fn expect_exact_percent(_name: &str, case: &Value, trace: &[RunTrace]) -> Result<(), String> {
+    percents_are_exact(case, trace)
+}
 
 /// The report whose percent is negative sends nothing and leaves nothing pending (the TS kept the first
 /// `Downloaded` and the speeds, which is what wedged it); the Disk chunk that follows holds only its own speed.
@@ -423,11 +507,13 @@ fn expect_zero_speeds(_name: &str, _case: &Value, trace: &[RunTrace]) -> Result<
     check(trace[0].steps[3].payload.is_some(), || {
         "the update goes out at the Disk chunk".to_string()
     })?;
-    let progress = &payloads[0]["progress"];
+    // The percent is held to the exact rule by `legendary-progress-percent-is-exact-and-clamped`.
+    let mut progress = payloads[0]["progress"].clone();
+    progress["percent"] = json!(null);
     let want = json!({
-        "bytes": "5.00MB", "eta": "00:00:05", "percent": 3.61, "diskSpeed": 0, "downSpeed": 0
+        "bytes": "5.00MB", "eta": "00:00:05", "percent": null, "diskSpeed": 0, "downSpeed": 0
     });
-    check(*progress == want, || {
+    check(progress == want, || {
         format!("progress {progress}, want {want}")
     })
 }
@@ -482,7 +568,45 @@ fn the_tracer_case_emits_eight_updates_at_the_recorded_boundaries() {
         .find(|(name, _)| name == "progress--install-capture-title--recorded")
         .expect("the tracer case is committed");
     assert_eq!(case["runs"][0]["emitted"], 8);
-    replay(case).expect("the tracer case replays");
+    // The recorded percent moved by 0.01 at some reports (the exact-percent delta), the count and the
+    // boundaries did not.
+    let trace = drive(case).expect("the tracer case drives");
+    assert_eq!(trace[0].payloads().len(), 8);
+    let golden_at: Vec<bool> = case["runs"][0]["steps"]
+        .as_array()
+        .expect("steps")
+        .iter()
+        .map(|s| s["frontend"].as_array().is_some_and(|a| !a.is_empty()))
+        .collect();
+    let rust_at: Vec<bool> = trace[0].steps.iter().map(|s| s.payload.is_some()).collect();
+    assert_eq!(rust_at, golden_at);
+}
+
+/// The case with the one change the fixed rules make to its percent written into the golden in memory (nothing is
+/// written to disk), so a comparison can be shown able to fail on a copy that otherwise replays.
+fn adopting_the_fixed_percent(case: &Value) -> Value {
+    let trace = drive(case).expect("the case drives");
+    let mut adopted = case.clone();
+    for (run_at, run) in trace.iter().enumerate() {
+        for (step_at, got) in run.steps.iter().enumerate() {
+            let step = &mut adopted["runs"][run_at]["steps"][step_at];
+            if let Some(payload) = &got.payload {
+                step["frontend"][0]["payload"] = payload.clone();
+                step["bus"][0]["payload"] = payload.clone();
+                step["logs"][0]["text"] = json!(got.log);
+            }
+            match got.pending.percent {
+                Some(percent) => step["pending"]["percent"] = json!(percent),
+                None => {
+                    step["pending"]
+                        .as_object_mut()
+                        .expect("pending")
+                        .remove("percent");
+                }
+            }
+        }
+    }
+    adopted
 }
 
 /// 82 D-05: each comparison is proved able to fail, by planting one mismatch in a copy of a case.
@@ -493,6 +617,7 @@ fn a_planted_mismatch_in_a_copy_of_a_case_fails_the_replay() {
         .iter()
         .find(|(name, _)| name == "progress--install-capture-title--recorded")
         .expect("the tracer case is committed");
+    let case = &adopting_the_fixed_percent(case);
     replay(case).expect("the unedited case replays");
 
     let emitting_step = case["runs"][0]["steps"]
@@ -602,5 +727,14 @@ fn deltas_names_the_replay_differences() {
             value.as_str().is_some_and(|v| v.len() > 80),
             "{key} has no reason"
         );
+    }
+}
+
+/// The exact-and-clamped rule holds for every case, the ones a delta names and the ones that replay the golden.
+#[test]
+fn every_percent_is_exact_and_clamped() {
+    for (name, case) in &golden_cases("progress") {
+        let trace = drive(case).unwrap_or_else(|e| panic!("{name}: {e}"));
+        percents_are_exact(case, &trace).unwrap_or_else(|e| panic!("{name}: {e}"));
     }
 }

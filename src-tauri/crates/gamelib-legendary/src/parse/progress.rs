@@ -15,8 +15,9 @@
 //!   way, so the next run's first update can carry the old ETA);
 //! - `legendary-progress-download-size-kept-across-runs` (`current_download_size` is never cleared, so a run that
 //!   prints no `Download size:` line computes its percent from the previous run's);
-//! - `legendary-progress-percent-uses-rounded-total-and-is-not-clamped` (percent is built from the manifest
-//!   size rounded to MiB with two decimals, and can pass 100);
+//! - `legendary-progress-percent-uses-rounded-total-and-is-not-clamped`: FIXED in 91.2-17 (D-48 A): percent is
+//!   built from the exact manifest byte total and never passes 100 (delta
+//!   `legendary-progress-percent-is-exact-and-clamped`);
 //! - `legendary-progress-negative-percent-wedges-the-parser`: FIXED in 91.2-17 (D-48 A): a negative percent is not
 //!   sent and releases the pending fields, so the next good chunk emits (delta
 //!   `legendary-progress-negative-percent-does-not-wedge`);
@@ -292,14 +293,19 @@ impl ProgressState {
             progress.disk_speed = speed(first_capture(disk_speed_re(), chunk));
         }
 
-        // The original is in bytes: MiB with two decimals.
-        let total = js::round(total_download_size_bytes / 1024.0 / 1024.0 * 100.0) / 100.0;
+        // The manifest total is in bytes; MiB from the exact figure, not one rounded to two decimals
+        // (`legendary-progress-percent-is-exact-and-clamped`).
+        let total = total_download_size_bytes / 1024.0 / 1024.0;
 
         if !progress.bytes.is_empty() {
             let downloaded = js::parse_float(&progress.bytes);
             let download_cache = total - self.current_download_size.unwrap_or(0.0);
             let total_downloaded = downloaded + download_cache;
-            let new_percent = js::round(total_downloaded / total * 10000.0) / 100.0;
+            let mut new_percent = js::round(total_downloaded / total * 10000.0) / 100.0;
+            if new_percent.is_finite() {
+                // A percent never passes 100 (the TS sent 144.3 for a download that outgrew its manifest total).
+                new_percent = new_percent.min(100.0);
+            }
             if new_percent < 0.0 {
                 // A negative percent is not sent, and it does not wedge the parser: the pending fields are released, so
                 // nothing stale (the speeds above all) rides on the first good update, and the next good chunk fills
@@ -445,6 +451,24 @@ mod tests {
         let emit = good.emit.expect("the next good chunk emits");
         assert_eq!(emit.bytes, "495.00MB");
         assert_eq!(emit.down_speed, 2.0);
+    }
+
+    #[test]
+    fn the_percent_comes_from_the_exact_total_and_never_passes_100() {
+        // 10 MiB and 40 bytes: a total rounded to two decimals of a MiB would read 10.00.
+        let total = TOTAL + 40.0;
+        let mut state = ProgressState::new();
+        let mut percent_of = |downloaded: &str| {
+            let chunk = format!(
+                "{DOWNLOAD_SIZE}{ETA}[DLManager] INFO:  - Downloaded: {downloaded} MiB, Written: 1.00 MiB\n\
+                 [DLManager] INFO:  + Download\t- 2.00 MiB/s (raw)\n{DISK}"
+            );
+            let outcome = state.on_chunk(Action::Installing, &chunk, total);
+            outcome.emit.expect("emit").percent
+        };
+        assert_eq!(percent_of("5.00"), 50.0);
+        // The download outgrew the manifest total: 200 MiB of a 10 MiB total is 100, never 2000.
+        assert_eq!(percent_of("200.00"), 100.0);
     }
 
     #[test]
