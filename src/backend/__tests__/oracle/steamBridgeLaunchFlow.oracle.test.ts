@@ -51,6 +51,7 @@ import {
   LAUNCH_APP,
   LAUNCH_PORT,
   LAUNCH_SECRET,
+  OVERLAY_INPUT_FILES,
   buildLaunchHandle,
   launchExePath,
   readWrittenCfg,
@@ -83,7 +84,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is
  * the floor.
  */
-const LAUNCH_FLOW_FLOOR = 31
+const LAUNCH_FLOW_FLOOR = 56
 
 const SWITCH = 'GAMELIB_STEAM_OTHER_SESSION_CHECK'
 
@@ -257,6 +258,60 @@ const OUTSIDE_REL = 'Library/Application Support/Outside/Elsewhere.exe'
 
 /** An exe whose text carries a SteamStub `.bind` section and no CEG marker: the DRM-mode arm. */
 const BIND_EXE = 'MZ launch fixture exe .bind\n'
+
+/** Where the built-in engine's binaries live under the fake HOME: the selection is refused unless both exist on disk. */
+const BUILTIN_ENGINE_REL =
+  'Library/Application Support/GameLib/engines/wine-staging'
+
+/** The built-in engine's two binaries as seeded files (text: nothing runs them). */
+const BUILTIN_ENGINE_FILES = {
+  [`${BUILTIN_ENGINE_REL}/bin/wine`]: 'wine fixture\n',
+  [`${BUILTIN_ENGINE_REL}/bin/wineserver`]: 'wineserver fixture\n'
+}
+
+/**
+ * The engine decision when CrossOver is missing and the pinned built-in engine (Wine-Staging) is installed under
+ * `home`: the fallback engine the 87 owed check 56b-1 launches on.
+ */
+const builtinDecision = (home: string) => ({
+  kind: 'use',
+  selection: {
+    kind: 'pinned',
+    pinId: 'wine-staging-fixture',
+    reason: 'cx-missing',
+    wineBin: join(home, BUILTIN_ENGINE_REL, 'bin', 'wine'),
+    wineserverBin: join(home, BUILTIN_ENGINE_REL, 'bin', 'wineserver'),
+    label: 'Wine-Staging (fixture)',
+    version: '11.0',
+    dxvk: { dir: join(home, BUILTIN_ENGINE_REL, 'dxvk'), version: '2.5.3' }
+  },
+  preflight: { kind: 'missing' },
+  pin: null,
+  needsDownload: false,
+  override: 'automatic',
+  logLines: ['engine=wine-staging 11.0 (CrossOver missing)']
+})
+
+/** What the redist step answers for a pass that installed a component. */
+const REDIST_INSTALLED = {
+  status: 'settled',
+  installed: ['vcredist2022'],
+  failed: []
+}
+
+/** The reap answer of a bottle whose wineserver and game are both running (the server watch's `observe` read). */
+const BOTTLE_WITH_SERVER = (args: unknown) => {
+  const scope = (args as [{ scope?: string }])[0]?.scope
+  return {
+    found: [
+      { pid: 4242, name: 'wineserver' },
+      { pid: 4300, name: 'LaunchFixture.exe' }
+    ],
+    terminated: scope === 'all' ? 2 : 0,
+    killed: 0,
+    kept: []
+  }
+}
 
 const CASES: LaunchCase[] = [
   // ---- the tracer: one whole bridged Play ----
@@ -480,6 +535,258 @@ const CASES: LaunchCase[] = [
     then: [
       { op: 'monitorFirstMatch', afterMs: 9000 },
       { op: 'monitorGameGone', afterMs: 600000 }
+    ]
+  },
+  {
+    id: ID('builtin-engine-launch-registers-then-clears-the-selection'),
+    tag: 'builtin-engine-selection',
+    extraFiles: BUILTIN_ENGINE_FILES,
+    rust: (ctx) => ({
+      engine_decide_launch: builtinDecision(ctx.home),
+      engine_preflight_crossover: { kind: 'missing' },
+      engine_is_crossover_missing: true
+    }),
+    then: [
+      { op: 'monitorFirstMatch', afterMs: 12000 },
+      { op: 'monitorGameGone', afterMs: 900000 }
+    ]
+  },
+  // ---- the launcher exits, or the wine launch fails, before any game process matched ----
+  {
+    id: ID('launcher-exits-before-any-match'),
+    tag: 'none',
+    then: [
+      { op: 'wineSettles', afterMs: 4000, code: 1 },
+      { op: 'monitorLauncherExitedBeforeMatch' }
+    ]
+  },
+  {
+    id: ID('launcher-exits-cleanly-before-any-match-says-nothing'),
+    tag: 'none',
+    then: [
+      { op: 'wineSettles', afterMs: 4000, code: 0 },
+      { op: 'monitorLauncherExitedBeforeMatch' }
+    ]
+  },
+  {
+    id: ID('launcher-killed-by-a-signal-before-any-match-counts-as-abnormal'),
+    tag: 'none',
+    then: [
+      { op: 'wineSettles', afterMs: 4000 },
+      { op: 'monitorLauncherExitedBeforeMatch' }
+    ]
+  },
+  {
+    id: ID('launcher-exit-after-the-game-matched-leaves-the-deadline-alone'),
+    tag: 'none',
+    then: [
+      { op: 'monitorFirstMatch', afterMs: 9000 },
+      { op: 'wineSettles', afterMs: 1000, code: 0 }
+    ]
+  },
+  {
+    id: ID('wine-launch-rejects'),
+    tag: 'none',
+    then: [
+      {
+        op: 'wineRejects',
+        afterMs: 500,
+        message: 'wine: could not start the wrapper (scripted)'
+      }
+    ]
+  },
+  // ---- the deadline ----
+  {
+    id: ID('deadline-fires-before-first-match'),
+    tag: 'deadline-fired',
+    // The deadline fires while the redist step runs: the launch finds it fired after the step and goes no further. What a
+    // fired deadline does (the stop, the dialog) is the session family's (96-23).
+    rust: () => ({
+      steambridge_redist_install: () => {
+        bridgeDeadlines.fire(LAUNCH_APP)
+        return REDIST_INSTALLED
+      }
+    })
+  },
+  {
+    id: ID('deadline-fires-after-the-wine-launch-before-first-match'),
+    tag: 'deadline-fired',
+    then: [
+      { op: 'deadlineFires', afterMs: 180000 },
+      { op: 'monitorFirstMatch', afterMs: 1000 }
+    ]
+  },
+  {
+    id: ID('superseded-by-a-second-play'),
+    tag: 'none',
+    // The second arm replaces the first deadline in Rust; the first handle is stood down here with no cancel sent.
+    then: [{ op: 'playAgain', afterMs: 20000 }, { op: 'monitorFirstMatch' }]
+  },
+  // ---- the shared-redist step ----
+  {
+    id: ID('redist-step-settled'),
+    tag: 'none',
+    rust: () => ({ steambridge_redist_install: REDIST_INSTALLED })
+  },
+  {
+    id: ID('redist-step-unsettled-launches-anyway'),
+    tag: 'none',
+    rust: () => ({
+      steambridge_redist_install: {
+        status: 'unsettled',
+        installed: [],
+        failed: ['229']
+      }
+    })
+  },
+  {
+    id: ID('redist-step-rejects-launches-anyway'),
+    tag: 'none',
+    rust: () => ({
+      steambridge_redist_install: rejects('steambridge:not-ready scripted')
+    })
+  },
+  {
+    id: ID('redist-step-skipped-offline'),
+    tag: 'none',
+    script: { offline: true },
+    rust: () => ({
+      steambridge_redist_install: {
+        status: 'skipped',
+        installed: [],
+        failed: []
+      }
+    })
+  },
+  {
+    id: ID('redist-step-offline-status-warns-and-launches'),
+    tag: 'none',
+    script: { offline: true },
+    rust: () => ({
+      steambridge_redist_install: {
+        status: 'offline',
+        installed: [],
+        failed: ['229']
+      }
+    })
+  },
+  // ---- the known fixes reach the wine command ----
+  {
+    id: ID('known-fix-env-and-launch-args-ride-the-wine-command'),
+    tag: 'none',
+    knownFix: {
+      envVariables: { CX_GRAPHICS_BACKEND: 'dxvk' },
+      launchArgs: ['-skipintro', '-windowed']
+    }
+  },
+  {
+    id: ID('known-fix-exe-override-replaces-the-exe'),
+    tag: 'none',
+    bottle: { files: { 'bin/Alternate.exe': 'MZ alternate exe\n' } },
+    knownFix: { exeOverride: 'bin/Alternate.exe', launchArgs: ['-safe'] }
+  },
+  {
+    id: ID('known-fix-exe-override-that-is-missing-is-ignored'),
+    tag: 'none',
+    knownFix: { exeOverride: 'missing/Nowhere.exe' }
+  },
+  {
+    id: ID('per-game-env-replaces-a-same-named-global-entry'),
+    tag: 'none',
+    script: {
+      settings: {
+        enviromentOptions: [
+          { key: 'WINEESYNC', value: '1' },
+          { key: 'KEEP_ME', value: 'yes' }
+        ]
+      },
+      gameEnv: [{ key: 'wineesync', value: '0' }]
+    }
+  },
+  // ---- without Steam: the exe's own exit tells whether it needed the client ----
+  {
+    id: ID('without-steam-early-exit-reported'),
+    tag: 'none',
+    opts: { withoutSteam: { args: ['-windowed'] } },
+    then: [
+      { op: 'monitorFirstMatch', afterMs: 2000 },
+      { op: 'monitorGameGone', afterMs: 3000 }
+    ]
+  },
+  {
+    id: ID('without-steam-long-session-reports-nothing'),
+    tag: 'none',
+    opts: { withoutSteam: { args: [] } },
+    then: [
+      { op: 'monitorFirstMatch', afterMs: 2000 },
+      { op: 'monitorGameGone', afterMs: 600000 }
+    ]
+  },
+  {
+    id: ID(
+      'without-steam-exits-before-any-match-reports-the-direct-notice-only'
+    ),
+    tag: 'none',
+    opts: { withoutSteam: { args: [] } },
+    then: [
+      { op: 'wineSettles', afterMs: 3000, code: 1 },
+      { op: 'monitorLauncherExitedBeforeMatch' }
+    ]
+  },
+  {
+    id: ID('without-steam-wine-launch-rejects-does-not-poison-the-bridge'),
+    tag: 'none',
+    opts: { withoutSteam: { args: [] } },
+    then: [
+      {
+        op: 'wineRejects',
+        afterMs: 500,
+        message: 'wine: could not start the wrapper (scripted)'
+      }
+    ]
+  },
+  // ---- the headless session: the bottle's wineserver is gone while the game's processes still run ----
+  {
+    id: ID('headless-wineserver-gone-ends-the-session'),
+    tag: 'none',
+    then: [
+      { op: 'monitorFirstMatch', afterMs: 9000 },
+      {
+        op: 'monitorServerGone',
+        afterMs: 30000,
+        rust: () => ({ engine_bottle_reap_survivors: BOTTLE_WITH_SERVER })
+      },
+      { op: 'monitorGameGone', afterMs: 2000 }
+    ]
+  },
+  {
+    id: ID('headless-server-gone-after-the-record-is-replaced-is-ignored'),
+    tag: 'none',
+    then: [
+      { op: 'monitorFirstMatch', afterMs: 9000 },
+      { op: 'playAgain', afterMs: 1000 },
+      {
+        op: 'monitorServerGone',
+        session: 0,
+        afterMs: 30000,
+        rust: () => ({ engine_bottle_reap_survivors: BOTTLE_WITH_SERVER })
+      }
+    ]
+  },
+  // ---- the overlay arm hands over its data (97 prepares it; here only what reaches the wine command) ----
+  {
+    id: ID('overlay-arm-hands-over-its-data'),
+    tag: 'builtin-engine-selection',
+    overlayDefault: true,
+    extraFiles: { ...BUILTIN_ENGINE_FILES, ...OVERLAY_INPUT_FILES },
+    rust: (ctx) => ({
+      engine_decide_launch: builtinDecision(ctx.home),
+      engine_preflight_crossover: { kind: 'missing' },
+      engine_is_crossover_missing: true
+    }),
+    then: [
+      { op: 'monitorFirstMatch', afterMs: 12000 },
+      { op: 'wineSettles', afterMs: 1000, code: 0 }
     ]
   },
   // ---- a launch without Steam: no shim, no helper, no cfg ----
