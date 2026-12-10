@@ -121,7 +121,13 @@ export function registerRunnerMiscFlows(
   // Pure pass-through reads, exactly as the Electron source registers them — no caching, no
   // timeouts, no error wrapping the Electron path does not already have.
   const versionDeps = { libraryManagers: deps.managers.library }
-  deps.ipc.handle('getLegendaryVersion', () => getLegendaryVersion(versionDeps))
+  deps.ipc.handle('getLegendaryVersion', () =>
+    getLegendaryVersion({
+      runner: deps.runner,
+      config: deps.config,
+      paths: deps.paths
+    })
+  )
   deps.ipc.handle('getGogdlVersion', () => getGogdlVersion(versionDeps))
   // D-04: `comet` is GOG's Galaxy Communication replacement, gated on
   // `gameInfo.runner === 'gog'` at `launcher.ts:973`.
