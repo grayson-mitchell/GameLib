@@ -106,6 +106,50 @@ async function otherSessionBlocksDrmLaunch(
   return true
 }
 
+/**
+ * The one helper-readiness seam of a bridged Play: the wait notice, the offline-by-choice read, the
+ * other-session guard and `ensureBridgeHelperReady`, in the order the launch has always made them. It
+ * is the unit the `helper_ready` oracle records and the Rust `steambridge_helper_ensure` op replaces
+ * (96-17). `offline` is the Play's own connectivity reading (G25): a launch with no network goes ahead
+ * whatever Steam's own offline setting says.
+ *
+ * @public consumed by the helper_ready oracle
+ */
+export async function ensureLaunchHelperReady(
+  steamGame: SteamGameHandle,
+  offline: boolean
+): Promise<Awaited<ReturnType<typeof ensureBridgeHelperReady>>> {
+  // 261027-aue: InitFlat fails fast while Steam is quit or signing in, so the
+  // helper layer waits (bounded) for it -- tell the user, who would
+  // otherwise see up to a minute of silence after pressing Play. The notice
+  // is in-app (a system notification was never seen) and is retracted the
+  // moment the hold ends, whether the game launches or the Steam dialog takes
+  // over. A launch that never waits pushes nothing.
+  const waitNotice = createBridgeWaitNotice(steamGame)
+  try {
+    return await ensureBridgeHelperReady(steamGame.deps, steamGame.appId, {
+      onWaitingForSteam: (cause) => waitNotice.begin(cause),
+      // Round 3: Steam holds the account but is not logged on. Offline mode
+      // by choice (loginusers.vdf WantsOfflineMode) and a launch with no
+      // network go ahead; otherwise Steam was signed out ("Logged In
+      // Elsewhere") and the launch holds. An unreadable file keeps the old
+      // rule and launches.
+      steamOfflineByChoice: async () =>
+        offline ||
+        (await readSteamWantsOfflineMode(
+          steamGame.deps,
+          steamGame.deps.paths.userHome
+        )) !== false,
+      // Before every real-AppID helper spawn: its InitFlat registers "playing" past Mac Steam's
+      // own prompt, and with another session playing the CM logs one session off.
+      checkOtherSessionPlaying: createLaunchOtherSessionGuard(steamGame)
+    })
+  } finally {
+    // Not awaited: the launch must not wait on a notice. `end` never rejects.
+    void waitNotice.end()
+  }
+}
+
 export async function launchBridgeGameBody(
   steamGame: SteamGameHandle,
   opts?: BridgeLaunchOptions
@@ -551,40 +595,10 @@ export async function launchBridgeGameBody(
     )
   }
 
-  // 261027-aue: InitFlat fails fast while Steam is quit or signing in, so the
-  // helper layer waits (bounded) for it -- tell the user, who would
-  // otherwise see up to a minute of silence after pressing Play. The notice
-  // is in-app (a system notification was never seen) and is retracted the
-  // moment the hold ends, whether the game launches or the Steam dialog takes
-  // over. A launch that never waits pushes nothing.
-  const waitNotice = createBridgeWaitNotice(steamGame)
-  let helperReady: Awaited<ReturnType<typeof ensureBridgeHelperReady>>
-  try {
-    helperReady = await ensureBridgeHelperReady(
-      steamGame.deps,
-      steamGame.appId,
-      {
-        onWaitingForSteam: (cause) => waitNotice.begin(cause),
-        // Round 3: Steam holds the account but is not logged on. Offline mode
-        // by choice (loginusers.vdf WantsOfflineMode) and a launch with no
-        // network go ahead; otherwise Steam was signed out ("Logged In
-        // Elsewhere") and the launch holds. An unreadable file keeps the old
-        // rule and launches.
-        steamOfflineByChoice: async () =>
-          connectivity.offline ||
-          (await readSteamWantsOfflineMode(
-            steamGame.deps,
-            steamGame.deps.paths.userHome
-          )) !== false,
-        // Before every real-AppID helper spawn: its InitFlat registers "playing" past Mac Steam's
-        // own prompt, and with another session playing the CM logs one session off.
-        checkOtherSessionPlaying: createLaunchOtherSessionGuard(steamGame)
-      }
-    )
-  } finally {
-    // Not awaited: the launch must not wait on a notice. `end` never rejects.
-    void waitNotice.end()
-  }
+  const helperReady = await ensureLaunchHelperReady(
+    steamGame,
+    connectivity.offline
+  )
   if (
     !helperReady.ready ||
     helperReady.port === undefined ||

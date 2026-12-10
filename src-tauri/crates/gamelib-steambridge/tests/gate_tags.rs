@@ -24,12 +24,13 @@ use common::{load_family_in, print_line, GOLDEN_ROOT};
 /// and the per-game bridge bottle removal family `bottle_remove` (95.1-05), plus the bridge install flow
 /// `install_flow` (95.2-01), plus the bridge update flow `update_flow` (95.3-01), plus the bridge verify flow
 /// `verify_flow` and the bridge uninstall flow `uninstall_flow` (95.3-04), plus the native helper's wire codec
-/// `helper_protocol` (96-01), plus the helper spawn, line handling, relay and registry `helper_spawn` (96-03).
+/// `helper_protocol` (96-01), plus the helper spawn, line handling, relay and registry `helper_spawn` (96-03), plus the helper readiness machine `helper_ready` (96-05).
 /// A family added later must be named here too.
-const FAMILIES: [&str; 15] = [
+const FAMILIES: [&str; 16] = [
     "bottle_remove",
     "coverage",
     "helper_protocol",
+    "helper_ready",
     "helper_spawn",
     "install_flow",
     "launch_exe",

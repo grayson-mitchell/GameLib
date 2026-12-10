@@ -379,6 +379,8 @@ const KEPT = [
   `${GOLDEN}/helper_protocol/MANIFEST.json`,
   // The helper_spawn golden family (96-03): the helper's spawn, line handling, relay text and registry recorded from the TS `helperSpawn.ts` and `helperRegistry.ts`, replayed by the crate's `helper/spawn.rs`, `helper/lines.rs` and `helper/registry.rs` (96-06).
   `${GOLDEN}/helper_spawn/MANIFEST.json`,
+  // The helper_ready golden family (96-05): the helper readiness machine (spawn, probe, 480 fallback, setup frames) recorded from the TS `ensureLaunchHelperReady`, replayed by the crate's `helper/ready.rs` (96-12).
+  `${GOLDEN}/helper_ready/MANIFEST.json`,
   // The install-root vectors (95.2-03): `resolveInstallRoot`'s cases, recorded from the TS and replayed by the crate's `install/root.rs`.
   `${CRATE}/tests/fixtures/install_root/vectors.json`,
   // The reader vectors `steamBridgeScanReaders.oracle.test.ts` recorded from the TS (95-15): the interface-version and
@@ -582,8 +584,8 @@ describe('steam bridge install port complete (Phase 95 SC4)', () => {
       .filter((e) => e.isDirectory())
       .map((e) => e.name)
       .sort()
-    // Never lower: 15 families recorded by 95-05, 95-06, 95.1-01, 95.1-05, 95.2-01, 95.3-01, 95.3-04, 96-01 and 96-03.
-    assertAtOrAboveFloor('golden families', families.length, 15)
+    // Never lower: 16 families recorded by 95-05, 95-06, 95.1-01, 95.1-05, 95.2-01, 95.3-01, 95.3-04, 96-01, 96-03 and 96-05.
+    assertAtOrAboveFloor('golden families', families.length, 16)
     const manifests = families.map((f) => `${GOLDEN}/${f}/MANIFEST.json`)
     expect(KEPT.filter((p) => p.endsWith('/MANIFEST.json')).sort()).toEqual(
       manifests
