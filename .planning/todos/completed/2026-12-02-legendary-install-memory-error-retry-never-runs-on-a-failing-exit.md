@@ -18,3 +18,7 @@ Recorded by the 91-09 flows golden (D-20 candidate 1), copied by 91-14. The inst
 ## Solution
 
 Not part of the port. Decide whether the retry should read the captured output of the failed run instead of the result's `stderr`; if so, change it in one deliberate step that updates the two goldens and records the new rule as a delta.
+
+## Resolution 2026-12-10
+
+Fixed in cc6fe43ef5 (91.2-19, D-48 B): the install watches the stderr the child prints and retries once with `--max-shared-memory 5000` whatever the exit (an abort is never retried; a second MemoryError is the final answer); delta key legendary-install-memory-error-retry-reads-the-run-output (the replay scripts the non-zero case twice; the goldens are not edited). A live MemoryError install is not exercised by the gate.

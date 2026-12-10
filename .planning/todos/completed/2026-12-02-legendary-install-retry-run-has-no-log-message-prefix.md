@@ -18,3 +18,7 @@ Recorded by the 91-09 flows golden (D-20 candidate 1), copied by 91-14. The firs
 ## Solution
 
 Not part of the port. Give the retry the same prefix (or `Retrying <app>`), and update the retry golden in the same step.
+
+## Resolution 2026-12-10
+
+Fixed in f3b81d5c75 (91.2-19, D-48 B): the retry's run carries the first run's `Installing <app>` log message prefix; delta key legendary-install-retry-carries-the-prefix (the replay holds a retry call to the first call's prefix; the goldens are not edited).
