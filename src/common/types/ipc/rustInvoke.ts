@@ -85,12 +85,14 @@ import {
   RUST_STEAMBRIDGE_HELPER_STOP,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
+  RUST_STEAMBRIDGE_LAUNCH,
   RUST_STEAMBRIDGE_OTHER_SESSION,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_PLAY_HERE,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_SESSION_PHASE,
+  RUST_STEAMBRIDGE_SESSION_STOP,
   RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMBRIDGE_UPDATE,
   RUST_STEAMBRIDGE_VERIFY,
@@ -352,6 +354,37 @@ const BOTTLE_FALLBACK_SETTINGS_MAX = 65536
 const fallbackSettingsFit = (value: unknown): boolean => {
   try {
     return (JSON.stringify(value)?.length ?? 0) <= BOTTLE_FALLBACK_SETTINGS_MAX
+  } catch {
+    return false
+  }
+}
+// Phase 96.1 (96.1-06): the facts of one app's bottle the TS read from its own stores (D-06), the crate's `BottleFacts`: at
+// most 8 protected names and 16 hint binaries, every string in UTF-16 code units. Shared by the stop family and (96.2-11) the
+// launch, which keeps them with the session record.
+const steambridgeBottleFacts = z
+  .object({
+    protectedNames: z
+      .array(steamsvcText(256))
+      .refine((v) => v.length <= 8, 'at most 8 names'),
+    drmRunnerBinDir: steamsvcText(4096).nullable().meta({ 'x-secret': true }),
+    registeredWineserverBin: steamsvcText(4096)
+      .nullable()
+      .meta({ 'x-secret': true }),
+    hintWineBins: z
+      .array(steamsvcText(4096))
+      .refine((v) => v.length <= 16, 'at most 16 binaries')
+      .meta({ 'x-secret': true })
+  })
+  .strict()
+// Phase 96.2 (96.2-11): the most a launch's `redistSettings` may serialize to, in UTF-16 code units of its compact JSON; the
+// crate bounds the same text in bytes (`REDIST_SETTINGS_BYTES_MAX`).
+const STEAMBRIDGE_LAUNCH_REDIST_SETTINGS_MAX = 65536
+const launchRedistSettingsFit = (value: unknown): boolean => {
+  try {
+    return (
+      (JSON.stringify(value)?.length ?? 0) <=
+      STEAMBRIDGE_LAUNCH_REDIST_SETTINGS_MAX
+    )
   } catch {
     return false
   }
@@ -1310,23 +1343,7 @@ export const rustInvokeArgs = {
         timeoutMs: z.number().int().min(0).max(300000).optional(),
         engineHint: steamsvcText(4096).optional().meta({ 'x-secret': true }),
         runnerBinDir: steamsvcText(4096).optional().meta({ 'x-secret': true }),
-        facts: z
-          .object({
-            protectedNames: z
-              .array(steamsvcText(256))
-              .refine((v) => v.length <= 8, 'at most 8 names'),
-            drmRunnerBinDir: steamsvcText(4096)
-              .nullable()
-              .meta({ 'x-secret': true }),
-            registeredWineserverBin: steamsvcText(4096)
-              .nullable()
-              .meta({ 'x-secret': true }),
-            hintWineBins: z
-              .array(steamsvcText(4096))
-              .refine((v) => v.length <= 16, 'at most 16 binaries')
-              .meta({ 'x-secret': true })
-          })
-          .strict()
+        facts: steambridgeBottleFacts
       })
       .strict()
   ]),
@@ -1343,6 +1360,100 @@ export const rustInvokeArgs = {
   // needs until 96.2 moves that write into Rust.
   [RUST_STEAMBRIDGE_HELPER_ENSURE]: z.tuple([
     z.object({ appId: steamsvcText(64), offline: z.boolean() }).strict()
+  ]),
+  // Phase 96.2 (96.2-11): a bridged Play, from the inputs the TypeScript head prepared (D-06; the crate's `LaunchInput`, whose
+  // strict decode and `within_bounds` run again). Every list is capped with the crate's constants (`SHIM_PATHS_MAX` 8,
+  // `FIX_LINES_MAX` 64, `INTERFACE_VERSIONS_MAX` 64, `COMMAND_PARTS_MAX` 256, `OVERLAY_LINES_MAX` 64) and every string is bounded
+  // in UTF-16 code units (`TITLE_MAX` 512, `FIX_LINE_MAX` 1024, `INTERFACE_TEXT_MAX` 256, `COMMAND_PART_MAX` 4096, `PATH_MAX`
+  // 4096). `appId` is bounded text and the crate checks the digits (one to ten). `helper`, `installRoot` and `wineLog` are
+  // `null` for a launch without them. `settings` (the final launch settings, whose environment the crate caps at 256 entries of
+  // at most 4096) and `redistSettings` (at most 65536 bytes of JSON, the crate's bound) are opaque objects to the generated
+  // decode (`x-rust-value`, `x-secret`: they carry paths); the wine command reads the fields it needs. `facts` is the bottle
+  // facts of the stop family. `.strict()`: an unknown member is refused. Answers `{ started, generation?, helper? }` once the
+  // wine child is spawned.
+  [RUST_STEAMBRIDGE_LAUNCH]: z.tuple([
+    z
+      .object({
+        appId: steamsvcText(64),
+        offline: z.boolean(),
+        title: steamsvcText(512),
+        exePath: steamsvcText(4096).meta({ 'x-secret': true }),
+        installRoot: steamsvcText(4096).nullable().meta({ 'x-secret': true }),
+        helper: z
+          .object({
+            shimPaths: z
+              .array(steamsvcText(4096))
+              .max(8)
+              .meta({ 'x-secret': true }),
+            fixLines: z.array(steamsvcText(1024)).max(64),
+            interfaceVersions: z
+              .array(
+                z
+                  .object({
+                    family: steamsvcText(256),
+                    version: steamsvcText(256)
+                  })
+                  .strict()
+              )
+              .max(64)
+          })
+          .strict()
+          .nullable(),
+        settings: z
+          .unknown()
+          .refine(
+            (value) =>
+              typeof value === 'object' &&
+              value !== null &&
+              !Array.isArray(value),
+            'settings must be an object'
+          )
+          .meta({
+            title: 'settings',
+            'x-rust-value': true,
+            'x-secret': true
+          }),
+        redistSettings: z
+          .unknown()
+          .refine(
+            (value) =>
+              typeof value === 'object' &&
+              value !== null &&
+              !Array.isArray(value),
+            'redistSettings must be an object'
+          )
+          .refine(
+            launchRedistSettingsFit,
+            `redistSettings must serialize to at most ${STEAMBRIDGE_LAUNCH_REDIST_SETTINGS_MAX} characters`
+          )
+          .meta({
+            title: 'redistSettings',
+            'x-rust-value': true,
+            'x-secret': true
+          }),
+        commandParts: z
+          .array(steamsvcText(4096))
+          .max(256)
+          .meta({ 'x-secret': true }),
+        startFolder: steamsvcText(4096).meta({ 'x-secret': true }),
+        facts: steambridgeBottleFacts,
+        arms: z
+          .object({
+            withoutSteam: z.boolean(),
+            drm: z.boolean(),
+            overlay: z.boolean()
+          })
+          .strict(),
+        wineLog: z
+          .object({ path: steamsvcText(4096).meta({ 'x-secret': true }) })
+          .strict()
+          .nullable(),
+        overlayShimLines: z
+          .array(steamsvcText(1024))
+          .max(64)
+          .meta({ 'x-secret': true })
+      })
+      .strict()
   ]),
   // Phase 96 (96-15): one fresh other-session guard reading, the DRM-mode launch's check. Answers
   // `{ kind: 'playing' | 'clear' | 'unknown', ... }`.
@@ -1474,6 +1585,12 @@ export const rustInvokeArgs = {
   // anything but one to ten digits (`bad-args`). Answers `{ phase: 'starting' | 'running' | null }`. `.strict()`: an unknown
   // member is refused.
   [RUST_STEAMBRIDGE_SESSION_PHASE]: z.tuple([
+    z.object({ appId: steamsvcText(64) }).strict()
+  ]),
+  // Phase 96.2 (96.2-11): the user's Stop of one app's bridged session. `appId` is bounded text; the crate re-decodes it
+  // strictly and refuses anything but one to ten digits (`bad-args`). Answers `{ stopped }`, `false` when nothing of the
+  // bridge's was running. `.strict()`: an unknown member is refused.
+  [RUST_STEAMBRIDGE_SESSION_STOP]: z.tuple([
     z.object({ appId: steamsvcText(64) }).strict()
   ]),
   // Phase 95.3 (95.3-07): the bridge uninstall. `appId` is bounded text, not a digit pattern: a non-numeric id reaches the

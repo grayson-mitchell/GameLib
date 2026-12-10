@@ -74,8 +74,8 @@ use serde_json::{json, Value};
 
 use super::cfg::{write_bridge_config, CfgRequest};
 use super::effects::{
-    arm_deadline, on_launch_rejected, on_wine_exit, send_spawned, stand_down_without_monitor,
-    SessionEvents, FAILURE_WINE_SPAWN,
+    arm_deadline, end_unmonitored, on_launch_rejected, on_wine_exit, send_spawned,
+    stand_down_without_monitor, SessionEvents, FAILURE_WINE_SPAWN,
 };
 use super::monitor::{start_monitor, MonitorSpec};
 use super::ports::{EnsureAnswer, WineExit, WineLaunchSpec};
@@ -700,6 +700,11 @@ pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
         Err(word) => {
             log::warn!("Steam {app_id}: launch: the wine launcher could not be started ({word})");
             on_launch_rejected(ctx, app_id, generation, FAILURE_WINE_SPAWN).await;
+            // With a monitor, the monitor's end ends the session; with none nothing else ever would, and the record
+            // (and a ready helper) would outlive the failed launch until the app quits (the Pitfall 9 shape).
+            if monitor.is_none() {
+                end_unmonitored(ctx, app_id, generation).await;
+            }
             LaunchAnswer {
                 started: false,
                 generation: Some(generation),

@@ -572,7 +572,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 96.1-06 (2026-12-10): 259 -> 261, steambridge_bottle_stop and steambridge_bottle_settle.
     // 96.1-07 (2026-12-10): 261 -> 264, steambridge_bottle_provision, steambridge_bottle_provision_cancel and steambridge_bottle_discard.
     // 96.1-09 (2026-12-10): 264 -> 259, the five bridge-only engine bottle channels retired (their engine ops stay for the in-process BridgeEngine).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(259)
+    // 96.2-11 (2026-12-11): 259 -> 262, steambridge_launch, steambridge_session_stop and steambridge_session_phase.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(262)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1031,6 +1032,18 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steambridge_bottle_provision',
       'steambridge_bottle_provision_cancel',
       'steambridge_bottle_discard',
+      // 96.2-11: the bridged launch session on the wire: the launch, the user's Stop and the phase query. PROVEN:
+      // `gamelib-steambridge`'s `session::ops` tests hold the strict decode of all three (every member, the digits-only appId,
+      // the launch's caps and UTF-16 bounds), the launch answering `started` at the wine spawn with the generation and no other
+      // member while the child still runs, a refused spawn answering `started: false` with the session ended, the Stop ending the
+      // session once and answering `false` after, the phase answering `starting`, `running` or `null`, the not-ready and
+      // shutting-down words, and the dispatcher routing all three under the `steambridge` registrant;
+      // `steambridge_dispatch::tests` drives each arm's generated and strict decodes and the answers over the installed session
+      // context. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 96.2-12 gives the shims and 96.2-16 and
+      // 96.2-18 move the callers).
+      'steambridge_launch',
+      'steambridge_session_phase',
+      'steambridge_session_stop',
 
       // Quick 261117-ubb -- the pinned libsteam_api.dylib resolver (macOS bridge helper).
       // PROVEN: `gamelib_depot::steam_api_pin` tests (cache, snapshot, CDN, every integrity failure).
@@ -5540,6 +5553,9 @@ describe('D-10 production reader proof (Phase 71 wave 0)', () => {
   // is handled separately below.
   const EXPECTED_TEST_MOD_NAMES = [
     'relay_allow_list_tests',
+    // 96.2-10 added `mod session_tests` to steambridge_dispatch.rs (the production session ports' tests) and did not list it;
+    // 96.2-11 found the gate red and adds it.
+    'session_tests',
     'shell_open_tests',
     'terminate_reply_tests'
   ]

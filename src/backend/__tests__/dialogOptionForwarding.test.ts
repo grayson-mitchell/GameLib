@@ -309,6 +309,11 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // cancel table, holds a shutdown registrant and runs one install per app id. Not a dialog channel.
     // steambridge_install_finish is not here and not long: a marker write, one frame and one toast hand-off.
     'RUST_STEAMBRIDGE_INSTALL',
+    // 96.2-11: steambridge_launch runs a bridged Play: the helper's Steam wait (up to 60 s) and READY wait (20 s), then the shared
+    // redist pass with its 300 s installers, before the wine child is spawned and the op answers, so it outlasts the 10-minute long
+    // ceiling. Each wait is bounded in Rust, ends on shutdown, and the op holds a shutdown registrant. Not a dialog channel.
+    // steambridge_session_stop and steambridge_session_phase are not here and not long: a capped bottle stop and a registry read.
+    'RUST_STEAMBRIDGE_LAUNCH',
     // 95.3-10: steambridge_update and steambridge_verify run the unbounded depot jobs in process (a delta download, a verify that
     // re-reads and repairs the install), then the shim placement and the redist pass, so both outlast the 10-minute long ceiling. Each
     // registers with the cancel table, holds a shutdown registrant and runs one op per app id. Not dialog channels.
@@ -522,6 +527,9 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     expect(members).toContain('RUST_STEAMBRIDGE_VERIFY')
     expect(longMembers).not.toContain('RUST_STEAMBRIDGE_UPDATE')
     expect(longMembers).not.toContain('RUST_STEAMBRIDGE_VERIFY')
+    // 96.2-11: the launch runs the helper's Steam wait and the redist installers, so it is an unbounded member and not long.
+    expect(members).toContain('RUST_STEAMBRIDGE_LAUNCH')
+    expect(longMembers).not.toContain('RUST_STEAMBRIDGE_LAUNCH')
     // 96-15: the helper ensure is long and not unbounded; the guard reading and the Play-here kick are on the default
     // ceiling (their own bounds are 12 s and 15 s), so they are neither.
     expect(longMembers).toContain('RUST_STEAMBRIDGE_HELPER_ENSURE')
@@ -538,7 +546,10 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
       'RUST_STEAMBRIDGE_BOTTLE_STOP',
       'RUST_STEAMBRIDGE_BOTTLE_SETTLE',
       'RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL',
-      'RUST_STEAMBRIDGE_BOTTLE_DISCARD'
+      'RUST_STEAMBRIDGE_BOTTLE_DISCARD',
+      // 96.2-11: a session Stop is a capped bottle stop and a helper stop, the phase a registry read.
+      'RUST_STEAMBRIDGE_SESSION_STOP',
+      'RUST_STEAMBRIDGE_SESSION_PHASE'
     ]) {
       expect(members).not.toContain(channel)
       expect(longMembers).not.toContain(channel)

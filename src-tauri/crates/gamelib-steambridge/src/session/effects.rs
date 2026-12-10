@@ -607,7 +607,7 @@ pub async fn on_launch_rejected(
 
 /// A session with no monitor whose wine child has exited: nothing else will ever end it, so its record, selection,
 /// ledger mark and helper end here (Pitfall 9: the TypeScript left the helper to outlive the game until the app quit).
-async fn end_unmonitored(ctx: &SessionCtx, app_id: &str, generation: Generation) {
+pub(super) async fn end_unmonitored(ctx: &SessionCtx, app_id: &str, generation: Generation) {
     let Some(ended) = ctx.registry.end_if_current(app_id, generation) else {
         return;
     };

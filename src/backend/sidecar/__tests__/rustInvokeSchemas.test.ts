@@ -41,11 +41,14 @@ import {
   RUST_STEAMBRIDGE_HELPER_STOP,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
+  RUST_STEAMBRIDGE_LAUNCH,
   RUST_STEAMBRIDGE_OTHER_SESSION,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_PLAY_HERE,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
+  RUST_STEAMBRIDGE_SESSION_PHASE,
+  RUST_STEAMBRIDGE_SESSION_STOP,
   RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMBRIDGE_UPDATE,
   RUST_STEAMBRIDGE_VERIFY,
@@ -212,7 +215,8 @@ describe('rustInvokeArgs', () => {
     // 96.1-06 (2026-12-10): 259 -> 261, steambridge_bottle_stop and steambridge_bottle_settle.
     // 96.1-07 (2026-12-10): 261 -> 264, steambridge_bottle_provision, steambridge_bottle_provision_cancel and steambridge_bottle_discard.
     // 96.1-09 (2026-12-10): 264 -> 259, the five bridge-only engine bottle channels retired (their engine ops stay for the in-process BridgeEngine).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(259)
+    // 96.2-11 (2026-12-11): 259 -> 262, steambridge_launch, steambridge_session_stop and steambridge_session_phase.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(262)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -1219,6 +1223,46 @@ describe('rustInvokeArgs', () => {
   })
 
   describe('steam bridge ops (Phase 95, 95-01)', () => {
+    // 96.2-11: a well-formed launch payload (the crate's `LaunchInput`), `over` applied on top. A launch with a helper, an
+    // install root and a wine log; the drift cases below each break one member or one bound.
+    const launchPayload = (over: Record<string, unknown> = {}) => ({
+      appId: '206060',
+      offline: false,
+      title: 'Launch Fixture',
+      exePath: '/bottle/drive_c/Game/Fixture.exe',
+      installRoot: '/bottle/drive_c/Game',
+      helper: {
+        shimPaths: ['/bottle/drive_c/Game/steam_api.dll'],
+        fixLines: ['fix.wgl.hideExtensions=WGL_ARB_create_context*'],
+        interfaceVersions: [{ family: 'SteamUser', version: 'SteamUser019' }]
+      },
+      settings: {
+        wineVersion: { bin: '/cx/bin/wine', name: 'CrossOver' },
+        enviromentOptions: [{ key: 'A', value: '1' }],
+        wineCrossoverBottle: 'GameLibSteamBridge-206060'
+      },
+      redistSettings: { wineCrossoverBottle: 'GameLibSteamBridge-206060' },
+      commandParts: ['/bottle/drive_c/Game/Fixture.exe', '-windowed'],
+      startFolder: '/bottle/drive_c/Game',
+      facts: {
+        protectedNames: ['GameLibSteam'],
+        drmRunnerBinDir: null,
+        registeredWineserverBin: null,
+        hintWineBins: []
+      },
+      arms: { withoutSteam: false, drm: false, overlay: false },
+      wineLog: { path: '/logs/206060.wine.log' },
+      overlayShimLines: ['DYLD_INSERT_LIBRARIES=/shim.dylib'],
+      ...over
+    })
+    const withoutMember = (member: string) => {
+      const { [member]: _gone, ...rest } = launchPayload() as Record<
+        string,
+        unknown
+      >
+      return rest
+    }
+
     const CASES: [
       (typeof RUST_STEAMBRIDGE_CHANNELS)[number],
       unknown[][],
@@ -1953,6 +1997,158 @@ describe('rustInvokeArgs', () => {
           [{ appId: '70', offline: 'yes' }],
           [{ appId: '70', offline: true, extra: 1 }],
           [{ appId: '70', offline: true }, {}]
+        ]
+      ],
+      // 96.2-11: the launch takes one strict object whose lists carry the crate's caps; `helper`, `installRoot` and `wineLog` are
+      // null for a launch without them. The Stop and the phase query take one strict { appId } (the crate checks the digits).
+      [
+        RUST_STEAMBRIDGE_LAUNCH,
+        [
+          [launchPayload()],
+          [launchPayload({ helper: null, installRoot: null, wineLog: null })],
+          [
+            launchPayload({
+              commandParts: Array.from({ length: 256 }, () => 'a'),
+              overlayShimLines: Array.from({ length: 64 }, () => 'x'),
+              title: 't'.repeat(512),
+              helper: {
+                shimPaths: Array.from({ length: 8 }, () => '/a'),
+                fixLines: Array.from({ length: 64 }, () => 'f'.repeat(1024)),
+                interfaceVersions: Array.from({ length: 64 }, () => ({
+                  family: 'F'.repeat(256),
+                  version: 'V'.repeat(256)
+                }))
+              }
+            })
+          ]
+        ],
+        [
+          [],
+          [{}],
+          [null],
+          [launchPayload(), {}],
+          [launchPayload({ extra: 1 })],
+          [withoutMember('arms')],
+          [withoutMember('settings')],
+          [withoutMember('installRoot')],
+          [launchPayload({ appId: 206060 })],
+          [launchPayload({ appId: '9'.repeat(65) })],
+          [launchPayload({ offline: 'no' })],
+          [launchPayload({ title: 't'.repeat(513) })],
+          [launchPayload({ exePath: 'p'.repeat(4097) })],
+          [launchPayload({ startFolder: 7 })],
+          [
+            launchPayload({
+              commandParts: Array.from({ length: 257 }, () => 'a')
+            })
+          ],
+          [launchPayload({ commandParts: ['a'.repeat(4097)] })],
+          [
+            launchPayload({
+              overlayShimLines: Array.from({ length: 65 }, () => 'x')
+            })
+          ],
+          [
+            launchPayload({
+              helper: {
+                shimPaths: [],
+                fixLines: [],
+                interfaceVersions: [],
+                extra: 1
+              }
+            })
+          ],
+          [
+            launchPayload({
+              helper: {
+                shimPaths: Array.from({ length: 9 }, () => '/a'),
+                fixLines: [],
+                interfaceVersions: []
+              }
+            })
+          ],
+          [
+            launchPayload({
+              helper: {
+                shimPaths: [],
+                fixLines: Array.from({ length: 65 }, () => 'f'),
+                interfaceVersions: []
+              }
+            })
+          ],
+          [
+            launchPayload({
+              helper: {
+                shimPaths: [],
+                fixLines: [],
+                interfaceVersions: Array.from({ length: 65 }, () => ({
+                  family: 'F',
+                  version: 'V'
+                }))
+              }
+            })
+          ],
+          [
+            launchPayload({
+              helper: {
+                shimPaths: [],
+                fixLines: [],
+                interfaceVersions: [{ family: 'F', version: 'V', extra: 1 }]
+              }
+            })
+          ],
+          [launchPayload({ settings: [] })],
+          [launchPayload({ settings: null })],
+          [launchPayload({ redistSettings: 'x' })],
+          [launchPayload({ redistSettings: { blob: 'x'.repeat(65536) } })],
+          [launchPayload({ arms: { withoutSteam: false, drm: false } })],
+          [
+            launchPayload({
+              arms: {
+                withoutSteam: false,
+                drm: false,
+                overlay: false,
+                extra: 1
+              }
+            })
+          ],
+          [launchPayload({ wineLog: { path: 7 } })],
+          [launchPayload({ wineLog: { path: '/l', extra: 1 } })],
+          [
+            launchPayload({
+              facts: {
+                protectedNames: Array.from({ length: 9 }, () => 'n'),
+                drmRunnerBinDir: null,
+                registeredWineserverBin: null,
+                hintWineBins: []
+              }
+            })
+          ],
+          [launchPayload({ facts: {} })]
+        ]
+      ],
+      [
+        RUST_STEAMBRIDGE_SESSION_PHASE,
+        [[{ appId: '206060' }], [{ appId: 'not-numeric' }]],
+        [
+          [],
+          [{}],
+          [{ appId: 206060 }],
+          [{ appId: '9'.repeat(65) }],
+          [{ appId: '206060', extra: 1 }],
+          [{ appId: '206060' }, {}]
+        ]
+      ],
+      [
+        RUST_STEAMBRIDGE_SESSION_STOP,
+        [[{ appId: '206060' }], [{ appId: 'not-numeric' }]],
+        [
+          [],
+          [{}],
+          [{ appId: 206060 }],
+          [{ appId: '9'.repeat(65) }],
+          [{ appId: '206060', extra: 1 }],
+          [{ appId: '206060' }, {}]
         ]
       ],
       [

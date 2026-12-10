@@ -1367,6 +1367,28 @@ pub(crate) fn rpc_steambridge_resolve_launch_exe(args: &[Value]) -> Result<Value
     run_op("steambridge_resolve_launch_exe", args)
 }
 
+/// `steambridge_launch`: a bridged Play from the inputs the TypeScript head prepared (96.2-11, STM-04, D-06). The generated
+/// decode runs first (the shape zod sent; `settings` and `redistSettings` opaque), the crate decodes strictly again
+/// (`deny_unknown_fields`, every cap and UTF-16 bound) and runs the session launch on its session runtime: the helper ensure,
+/// the `gamelib_bridge.cfg` write, the deadline, the shared redist pass, the monitor and the wine child's spawn. Answers
+/// `{ started, generation?, helper? }` once the child is spawned, never when the game ends. The payload carries paths and
+/// settings, so only the channel and one outcome word are logged (`run_op`), never an argument or the answer. Before the boot
+/// it answers `steambridge:not-ready`; once shutdown began `steambridge:shutting-down`. The helper's Steam wait and the redist
+/// installers run inside, so the TS side puts the channel in `UNBOUNDED_RUST_CHANNELS`; Rust bounds every step.
+pub(crate) fn rpc_steambridge_launch(args: &[Value]) -> Result<Value, String> {
+    SteambridgeLaunchArgs::from_args(args)?;
+    run_op("steambridge_launch", args)
+}
+
+/// `steambridge_session_stop`: the user's Stop of one app's bridged session (96.2-11): the own-bottle stop, the helper stop,
+/// the bridge-running flag and the monitor's end. Answers `{ stopped }`, `false` when nothing of the bridge's was running. The
+/// generated decode runs first and the crate decodes strictly again (a digits-only appId of at most ten). Before the boot it
+/// answers `steambridge:not-ready`; once shutdown began `steambridge:shutting-down`.
+pub(crate) fn rpc_steambridge_session_stop(args: &[Value]) -> Result<Value, String> {
+    SteambridgeSessionStopArgs::from_args(args)?;
+    run_op("steambridge_session_stop", args)
+}
+
 /// `steambridge_session_phase`: the phase of one app's live bridged launch session (96.2-11, Pitfall 8: what the TypeScript
 /// sync readers of the monitor phase await once the bridge monitor is Rust's). Answers `{ phase: 'starting' | 'running' |
 /// null }`, `null` for an app with no session. The generated decode runs first (the shape zod sent); the crate decodes
@@ -1427,7 +1449,7 @@ mod tests {
     /// The bridge context is process-wide: tests that touch it take turns, and each starts with none.
     static SLOT: Mutex<()> = Mutex::new(());
 
-    fn turn() -> std::sync::MutexGuard<'static, ()> {
+    pub(super) fn turn() -> std::sync::MutexGuard<'static, ()> {
         let turn = SLOT.lock().unwrap_or_else(|e| e.into_inner());
         gamelib_steambridge::reset_for_test();
         turn
@@ -3218,6 +3240,132 @@ mod tests {
         gamelib_steambridge::session::reset_for_test();
     }
 
+    /// A well-formed `steambridge_launch` payload: no helper, no install root, nothing the crate would refuse.
+    fn launch_payload() -> Value {
+        json!({
+            "appId": "206060",
+            "offline": false,
+            "title": "Launch Fixture",
+            "exePath": "/bottle/drive_c/Game/Fixture.exe",
+            "installRoot": null,
+            "helper": null,
+            "settings": {
+                "wineVersion": {
+                    "bin": "/cx/bin/wine",
+                    "name": "CrossOver",
+                    "type": "crossover",
+                    "wineserver": "/cx/bin/wineserver"
+                },
+                "enviromentOptions": [],
+                "wineCrossoverBottle": "GameLibSteamBridge-206060"
+            },
+            "redistSettings": {},
+            "commandParts": ["/bottle/drive_c/Game/Fixture.exe"],
+            "startFolder": "/bottle/drive_c/Game",
+            "facts": {
+                "protectedNames": [],
+                "drmRunnerBinDir": null,
+                "registeredWineserverBin": null,
+                "hintWineBins": []
+            },
+            "arms": { "withoutSteam": false, "drm": false, "overlay": false },
+            "wineLog": null,
+            "overlayShimLines": []
+        })
+    }
+
+    /// 96.2-11: `steambridge_launch` over the wire from the shell's handler. The generated decode refuses a malformed
+    /// payload before the crate, the crate's strict decode refuses what the generated one ignores, the handler answers
+    /// `not-ready` until the session context is installed, and then a launch whose spawn is refused (this context's wine port
+    /// is the inert default) answers `{ started: false, generation }` with nothing else.
+    #[test]
+    fn steambridge_launch_refuses_malformed_waits_for_the_boot_and_answers_the_launch() {
+        let _turn = turn();
+        gamelib_steambridge::session::reset_for_test();
+        let home = fictional_home();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
+        let bad = Err("steambridge_launch:bad-args".to_string());
+        for args in [
+            vec![],
+            vec![json!({})],
+            vec![Value::Null],
+            vec![{
+                let mut p = launch_payload();
+                p["appId"] = json!(206060);
+                p
+            }],
+            vec![{
+                let mut p = launch_payload();
+                p.as_object_mut().unwrap().remove("arms");
+                p
+            }],
+        ] {
+            assert!(SteambridgeLaunchArgs::from_args(&args).is_err(), "{args:?}");
+            assert_eq!(rpc_steambridge_launch(&args), bad, "{args:?}");
+        }
+        // Members the generated struct ignores, or a bound it does not know, are the crate's strict decode.
+        for edit in [
+            |p: &mut Value| p["extra"] = json!(1),
+            |p: &mut Value| p["appId"] = json!("20606x"),
+            |p: &mut Value| p["title"] = json!("t".repeat(513)),
+            |p: &mut Value| p["commandParts"] = json!(vec!["a"; 257]),
+        ] {
+            let mut payload = launch_payload();
+            edit(&mut payload);
+            assert!(SteambridgeLaunchArgs::from_args(&[payload.clone()]).is_ok());
+            assert_eq!(rpc_steambridge_launch(&[payload]), bad);
+        }
+        assert_eq!(
+            rpc_steambridge_launch(&[launch_payload()]),
+            Err(gamelib_steambridge::ops::NOT_READY.to_string()),
+            "before the session context is installed"
+        );
+
+        let shutdown = gamelib_core::shutdown::Shutdown::new();
+        gamelib_steambridge::session::install_for_test(Arc::new(SessionCtx::new(shutdown.clone())));
+        assert_eq!(
+            rpc_steambridge_launch(&[launch_payload()]),
+            Ok(json!({ "started": false, "generation": 1 }))
+        );
+        shutdown.token().cancel();
+        gamelib_steambridge::session::reset_for_test();
+    }
+
+    /// 96.2-11: `steambridge_session_stop` over the wire from the shell's handler: it refuses a malformed payload, waits for
+    /// the boot, and answers `{ stopped: false }` for an app with nothing running.
+    #[test]
+    fn steambridge_session_stop_refuses_malformed_waits_for_the_boot_and_answers_nothing_running() {
+        let _turn = turn();
+        gamelib_steambridge::session::reset_for_test();
+        let home = fictional_home();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
+        let bad = Err("steambridge_session_stop:bad-args".to_string());
+        for args in [vec![], vec![json!({})], vec![json!({ "appId": 7 })]] {
+            assert!(
+                SteambridgeSessionStopArgs::from_args(&args).is_err(),
+                "{args:?}"
+            );
+            assert_eq!(rpc_steambridge_session_stop(&args), bad, "{args:?}");
+        }
+        for args in [
+            vec![json!({ "appId": "206060", "extra": true })],
+            vec![json!({ "appId": "20606x" })],
+        ] {
+            assert_eq!(rpc_steambridge_session_stop(&args), bad, "{args:?}");
+        }
+        let ask = || rpc_steambridge_session_stop(&[json!({ "appId": "206060" })]);
+        assert_eq!(
+            ask(),
+            Err(gamelib_steambridge::ops::NOT_READY.to_string()),
+            "before the session context is installed"
+        );
+        gamelib_steambridge::session::install_for_test(Arc::new(SessionCtx::new(
+            gamelib_core::shutdown::Shutdown::new(),
+        )));
+        assert_eq!(ask(), Ok(json!({ "stopped": false })));
+        gamelib_steambridge::session::reset_for_test();
+    }
+
     /// An engine that records its ops and answers a CrossOver bin dir and a successful kill.
     struct RecordingEngine(Mutex<Vec<String>>);
 
@@ -3808,6 +3956,8 @@ mod session_tests {
     /// The boot installs the context once, beside the others, and a second install keeps the first.
     #[test]
     fn the_session_context_installs_once() {
+        // The session slot is process-wide: the wire-op tests of the `tests` module install into it under this turn.
+        let _turn = super::tests::turn();
         gamelib_steambridge::session::reset_for_test();
         let ctx = || Arc::new(session_ctx_over(Arc::new(Silent), Path::new("/h")));
         assert!(gamelib_steambridge::session::install(ctx()));
