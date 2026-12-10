@@ -942,10 +942,43 @@ describe('parseHelperEnsureReply (96-17, T-96-34)', () => {
     ['null', null],
     ['undefined', undefined],
     ['an array', []],
-    ['a bare string', 'ready'],
-    ['a rejection', new Error('steambridge_helper_ensure:not-macos')]
+    ['a bare string', 'ready']
   ])('answers unreachable on %s', (_label, raw) => {
     expect(replies.parseHelperEnsureReply(raw)).toEqual(unreachable)
+  })
+
+  // WR-01: a rejection is not a verdict on the game's bridge, so it must not read as one.
+  it.each([
+    'steambridge_helper_ensure:not-macos',
+    'steambridge:not-ready',
+    'helper:spawn-failed'
+  ])('answers rejected, with one warning naming %s', (word) => {
+    expect(replies.parseHelperEnsureReply(new Error(word))).toEqual({
+      status: 'rejected',
+      ready: false,
+      error: word
+    })
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(String(warn.mock.calls[0]?.[0])).toContain(word)
+  })
+
+  it('answers rejected and says nothing for steambridge:shutting-down', () => {
+    expect(
+      replies.parseHelperEnsureReply(new Error('steambridge:shutting-down'))
+    ).toEqual({
+      status: 'rejected',
+      ready: false,
+      error: 'steambridge:shutting-down'
+    })
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('answers rejected with the word unknown for a rejection that is not a category word, never echoing it', () => {
+    expect(
+      replies.parseHelperEnsureReply(
+        new Error('failed at /Users/x/secret path')
+      )
+    ).toEqual({ status: 'rejected', ready: false, error: 'unknown' })
   })
 
   it('never puts the secret in a log line, whether the reply passes or not', () => {

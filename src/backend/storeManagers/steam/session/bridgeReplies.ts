@@ -409,9 +409,14 @@ export type HelperEnsureStatus =
  * What `steambridge_helper_ensure` answers once narrowed: the readiness of a bridged Play's helper. `port` and `secret`
  * are the helper's real port and the launch secret of the exact entry probed; both are present on `ready` and
  * `fallback-identity`, and the secret is exactly 64 lowercase hex.
+ *
+ * `rejected` is not a readiness word Rust answers: it is what a REJECTED call reads as (`steambridge:shutting-down`,
+ * `steambridge:not-ready`, a `helper:*` spawn word, a transport error or a lost reply), with the rejection's category
+ * word in `error`. It says nothing about this game's bridge, so it must never mark the bridge failed or offer a
+ * fallback; the launch just does not go ahead.
  */
 export interface HelperEnsureReply {
-  status: HelperEnsureStatus
+  status: HelperEnsureStatus | 'rejected'
   ready: boolean
   port?: number
   secret?: string
@@ -431,6 +436,9 @@ const ENSURE_STATUSES: readonly string[] = [
 
 const LAUNCH_SECRET = /^[0-9a-f]{64}$/
 
+/** The category word of the rejection a quit racing a Play produces (`steambridge:shutting-down`). */
+const SHUTTING_DOWN_WORD = 'steambridge:shutting-down'
+
 /** What an unreadable ensure reply reads as: the helper never answered, so the launch does not go ahead. */
 function ensureUnreachable(): HelperEnsureReply {
   return { status: 'unreachable', ready: false }
@@ -440,17 +448,22 @@ function ensureUnreachable(): HelperEnsureReply {
  * Narrows `steambridge_helper_ensure` (96-17, T-96-34): `{ status, ready, port?, secret? }` where `status` is one of the
  * eight readiness words, `port` an integer in 1024..65535 when present, and `secret` exactly 64 lowercase hex when
  * present. `ready` must agree with the status (`ready` and `fallback-identity` are the only ready ones, and carry both
- * a port and a secret). Anything else, a rejection included, answers `{ status: 'unreachable', ready: false }`. Unknown
- * members are dropped. The warning names a rejection's category word only: it never holds the reply, so it never holds
- * the secret.
+ * a port and a secret). A rejection answers `{ status: 'rejected', ready: false, error: <category word> }`, kept apart
+ * from a real `unreachable` because a rejection is not an answer about the game's bridge (WR-01). Any other unreadable
+ * reply answers `{ status: 'unreachable', ready: false }`. Unknown members are dropped. The warning names a rejection's
+ * category word only (and none for `steambridge:shutting-down`, a quit racing a Play): it never holds the reply, so it
+ * never holds the secret.
  */
 export function parseHelperEnsureReply(raw: unknown): HelperEnsureReply {
   if (raw instanceof Error) {
-    logWarning(
-      `steambridge_helper_ensure: rejected (${rejectionWord(raw)})`,
-      LogPrefix.Steam
-    )
-    return ensureUnreachable()
+    const word = rejectionWord(raw)
+    if (word !== SHUTTING_DOWN_WORD) {
+      logWarning(
+        `steambridge_helper_ensure: rejected (${word})`,
+        LogPrefix.Steam
+      )
+    }
+    return { status: 'rejected', ready: false, error: word }
   }
   if (isObj(raw) && typeof raw.status === 'string') {
     const status = raw.status

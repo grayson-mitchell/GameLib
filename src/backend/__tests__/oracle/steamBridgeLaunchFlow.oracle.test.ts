@@ -431,10 +431,12 @@ const CASES: LaunchCase[] = [
     })
   },
   {
-    id: ID('helper-ensure-rejects-reads-as-unreachable'),
+    // WR-01: a REJECTED ensure is not a verdict on the game's bridge: the Play ends with no launch, no mark and no
+    // setup message (so no bottled-Steam fallback). The cases above are resolved answers and keep their arm.
+    id: ID('helper-ensure-rejects-ends-the-play-cleanly'),
     tag: 'none',
     rust: () => ({
-      steambridge_helper_ensure: rejects('steambridge:not-ready scripted')
+      steambridge_helper_ensure: rejects('steambridge:not-ready')
     })
   },
   {

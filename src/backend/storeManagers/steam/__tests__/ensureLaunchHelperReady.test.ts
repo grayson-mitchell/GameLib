@@ -80,12 +80,13 @@ describe('ensureLaunchHelperReady (96-17)', () => {
     'helper:helper-missing',
     'helper:spawn-failed'
   ])(
-    'a rejection with %s answers unreachable and never throws',
+    'a rejection with %s answers rejected, carrying its word, and never throws',
     async (word) => {
       const { handle } = handleAnswering(() => Promise.reject(new Error(word)))
       await expect(ensureLaunchHelperReady(handle, false)).resolves.toEqual({
-        status: 'unreachable',
-        ready: false
+        status: 'rejected',
+        ready: false,
+        error: word
       })
     }
   )

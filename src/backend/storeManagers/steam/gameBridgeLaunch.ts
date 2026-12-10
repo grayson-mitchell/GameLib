@@ -102,9 +102,10 @@ export async function otherSessionBlocksDrmLaunch(
  * ready (the bounded Steam wait and its in-app notice, the offline-by-choice read, the other-session guard, the
  * spawn and the probe) and sends the setup frames for a Steam-state cause itself (96-17). `offline` is the Play's
  * own connectivity reading (G25), sent as it is: a launch with no network goes ahead whatever Steam's own offline
- * setting says. The answer is narrowed fail closed (`parseHelperEnsureReply`): a rejection (`not-macos`,
- * `shutting-down`, a spawn's `helper:*` word) or an unreadable reply is `unreachable`, and the launch does not go
- * ahead. The reply carries the launch secret for the cfg write until 96.2; nothing here logs it (T-96-34).
+ * setting says. The answer is narrowed fail closed (`parseHelperEnsureReply`): an unreadable reply is `unreachable`,
+ * and a rejection (`not-macos`, `shutting-down`, a spawn's `helper:*` word) is `rejected`; neither goes ahead, but
+ * only `unreachable` is a verdict on the bridge (the launch body marks it failed and offers the fallback), while a
+ * rejection just ends the Play (WR-01). The reply carries the launch secret for the cfg write until 96.2; nothing here logs it (T-96-34).
  *
  * @public consumed by the helper_ready oracle
  */
@@ -567,6 +568,17 @@ export async function launchBridgeGameBody(
     steamGame,
     connectivity.offline
   )
+  if (helperReady.status === 'rejected') {
+    // WR-01: a rejected ensure (`shutting-down`, `not-ready`, a `helper:*` spawn word, a transport error) says nothing
+    // about this game's bridge, so it neither poisons the session nor offers the bottled-Steam fallback, and sends no
+    // dialog. The Play ends here with no launch, as a rejected spawn did before 96-17. The parser already warned with
+    // the rejection's word (and stays silent for a quit racing the Play).
+    logInfo(
+      `SteamGame: the bridge helper ensure was rejected for appId ${steamGame.appId} — not launching`,
+      LogPrefix.Steam
+    )
+    return false
+  }
   if (
     !helperReady.ready ||
     helperReady.port === undefined ||

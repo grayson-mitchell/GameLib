@@ -1,6 +1,6 @@
 {
   "family": "launch_flow",
-  "case": "launch_flow--helper-ensure-rejects-reads-as-unreachable",
+  "case": "launch_flow--helper-ensure-rejects-ends-the-play-cleanly",
   "tag": "none",
   "platform": "darwin",
   "seed": {
@@ -62,11 +62,11 @@
           },
           {
             "level": "warn",
-            "message": "steambridge_helper_ensure: rejected (unknown)"
+            "message": "steambridge_helper_ensure: rejected (steambridge:not-ready)"
           },
           {
-            "level": "warn",
-            "message": "SteamGame: bridge helper not ready for appId 206060 (status=unreachable) — not launching (no no-identity launch, D-05/D-06)"
+            "level": "info",
+            "message": "SteamGame: the bridge helper ensure was rejected for appId 206060 — not launching"
           }
         ]
       },
@@ -266,36 +266,10 @@
               "offline": false
             }
           ],
-          "reject": "steambridge:not-ready scripted"
-        },
-        {
-          "channel": "steamlib_bridge_failed",
-          "args": [
-            {
-              "appId": "206060",
-              "op": "mark"
-            }
-          ],
-          "reply": {
-            "rev": 1,
-            "inFlight": false,
-            "aborted": false,
-            "bridgeFailed": true
-          }
+          "reject": "steambridge:not-ready"
         }
       ],
-      "emits": [
-        {
-          "channel": "steamBridgeSetupRequired",
-          "args": [
-            {
-              "appName": "206060",
-              "reason": "unreachable",
-              "fallbackAvailable": true
-            }
-          ]
-        }
-      ],
+      "emits": [],
       "bus": [],
       "opens": [],
       "spawns": [
