@@ -21,3 +21,7 @@ in a single chunk a 0 speed is sent. A stalled download (0 MiB/s) is therefore t
 ## Solution
 
 Not part of the port. Compare against `undefined` rather than falsy, so a genuine 0 is kept until the update goes out.
+
+## Resolution 2026-12-10
+
+Fixed in 4ef616ebe8 (91.2-17, D-48 A). A speed of 0 is a value kept until the update goes out; delta key legendary-progress-zero-speed-is-a-value in golden/progress/deltas.json.
