@@ -22,3 +22,7 @@ a "No platforms info" warning, and is not Mac native unless it is installed.
 
 Not part of the port. Decide what an empty or platform-less release means for a desktop library, and say so in the
 skip condition.
+
+## Resolution 2026-12-11
+
+Fixed in 668fba36ea (91.2-21, D-48 C): `metadata::only_mobile` skips a title only when it has at least one release and every release names a non-empty list of mobile platforms (iOS, Android). An empty `releaseInfo`, a release with no `platform` (still logged `No platforms info`) and a release with an empty platform list keep the title, so no desktop title is dropped for missing release data. Delta key legendary-library-mobile-only-needs-a-mobile-release.
