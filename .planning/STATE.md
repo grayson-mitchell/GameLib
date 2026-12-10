@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 96
 current_phase_name: Steam bridge launch and bottle lifecycle
 status: executing
-stopped_at: Completed 96-13-PLAN.md
-last_updated: "2026-12-10T03:33:35.595Z"
+stopped_at: Completed 96-14-PLAN.md
+last_updated: "2026-12-10T03:40:44.687Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 96 execution started
-state_head: 18e499d51c378f584a0356d19feb856fa5ac823d
+state_head: f177a99ea6e008e1ea8c58d5cb2ddf516cc36dc1
 progress:
   total_phases: 37
   completed_phases: 25
   total_plans: 599
-  completed_plans: 579
+  completed_plans: 580
   percent: 68
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96 (Steam bridge launch and bottle lifecycle) — EXECUTING
-Plan: 14 of 26
+Plan: 15 of 26
 Status: Ready to execute
 Last activity: 2026-12-10 — Phase 96 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
@@ -832,6 +832,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96 P11 | 45min | 2 tasks | 37 files |
 | Phase 96 P12 | 70min | 2 tasks | 6 files |
 | Phase 96 P13 | 35min | 3 tasks | 13 files |
+| Phase 96 P14 | 20min | 2 tasks | 33 files |
 
 ## Accumulated Context
 
@@ -1990,6 +1991,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96]: 96-12: the hold loop stops the failed helper before the wait notice, matching the recorded TS log order; helper_ready deltas are limited to invalid-app-id, spawn-line and pin-port
 - [Phase 96]: 96-13: the helper context's bundled path at boot is the lexical guard only; the file lookup stays in ShellHelperRun, so boot does no I/O
 - [Phase 96]: 96-13: the pin wait is taken in 50 ms slices against the shutdown token, and the pin resolve thread holds no Registrant (gamelib_depot caches by temp file and rename)
+- [Phase 96]: 96-14: the bottle rig answers false (removes nothing) for a created-bottle removal of a name that is not one plain segment, as Rust's guard does; settle ownership is per step so two apps' settles are proven independent
 
 ### Pending Todos
 
@@ -2443,8 +2445,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T03:33:21.448Z
-Stopped at: Completed 96-13-PLAN.md
+Last session: 2026-12-10T03:40:29.946Z
+Stopped at: Completed 96-14-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
