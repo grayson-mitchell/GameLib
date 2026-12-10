@@ -21,8 +21,9 @@
 //! - `legendary-progress-negative-percent-wedges-the-parser`: FIXED in 91.2-17 (D-48 A): a negative percent is not
 //!   sent and releases the pending fields, so the next good chunk emits (delta
 //!   `legendary-progress-negative-percent-does-not-wedge`);
-//! - `legendary-progress-zero-total-sends-infinity-and-undefined-total-sends-nothing` (a zero total with
-//!   something downloaded is an `Infinity` percent that is sent; a NaN total sends nothing);
+//! - `legendary-progress-zero-total-sends-infinity-and-undefined-total-sends-nothing`: FIXED in 91.2-17 (D-48 A):
+//!   a zero or unknown total sends updates with no percent, an indeterminate bar (delta
+//!   `legendary-progress-no-total-is-indeterminate`);
 //! - `legendary-progress-zero-speed-counts-as-unfilled`: FIXED in 91.2-17 (D-48 A): a speed of 0 is a value, kept
 //!   until the update goes out (delta `legendary-progress-zero-speed-is-a-value`);
 //! - `legendary-progress-first-eta-wins-until-the-next-update`: FIXED in 91.2-17 (D-48 A): the last `ETA` and
@@ -146,7 +147,9 @@ pub struct ProgressValues {
     /// `<downloaded>MB`, the text of legendary's `Downloaded:` figure with `MB` appended.
     pub bytes: String,
     pub eta: String,
-    pub percent: f64,
+    /// Absent when the manifest total is zero or unknown: the update then shows an indeterminate bar
+    /// (`legendary-progress-no-total-is-indeterminate`).
+    pub percent: Option<f64>,
     pub disk_speed: f64,
     pub down_speed: f64,
 }
@@ -206,7 +209,9 @@ impl ChunkOutcome {
         let mut values = Map::new();
         values.insert("bytes".into(), Value::from(progress.bytes.clone()));
         values.insert("eta".into(), Value::from(progress.eta.clone()));
-        values.insert("percent".into(), js::json_number(progress.percent));
+        if let Some(percent) = progress.percent {
+            values.insert("percent".into(), js::json_number(percent));
+        }
         values.insert("diskSpeed".into(), js::json_number(progress.disk_speed));
         values.insert("downSpeed".into(), js::json_number(progress.down_speed));
         Some(json!({
@@ -221,7 +226,10 @@ impl ChunkOutcome {
     /// `Progress for <title>: <percent>%/<bytes>/<eta> Down: <n>MB/s / Disk: <n>MB/s`.
     pub fn log_line(&self, title: &str) -> Option<String> {
         let p = self.emit.as_ref()?;
-        let middle = format!("{}%/{}/{}", js::number_text(p.percent), p.bytes, p.eta);
+        let middle = match p.percent {
+            Some(percent) => format!("{}%/{}/{}", js::number_text(percent), p.bytes, p.eta),
+            None => format!("{}/{}", p.bytes, p.eta),
+        };
         Some(format!(
             "Progress for {title}: {} Down: {}MB/s / Disk: {}MB/s",
             js::trim(&middle),
@@ -297,7 +305,11 @@ impl ProgressState {
         // (`legendary-progress-percent-is-exact-and-clamped`).
         let total = total_download_size_bytes / 1024.0 / 1024.0;
 
-        if !progress.bytes.is_empty() {
+        // A zero or unknown manifest total has no percent: the update goes out without one, and the renderer shows an
+        // indeterminate bar (`legendary-progress-no-total-is-indeterminate`; the TS sent `Infinity` for a zero total
+        // with something downloaded, and nothing at all for an unknown one).
+        let determinate = total.is_finite() && total > 0.0;
+        if !progress.bytes.is_empty() && determinate {
             let downloaded = js::parse_float(&progress.bytes);
             let download_cache = total - self.current_download_size.unwrap_or(0.0);
             let total_downloaded = downloaded + download_cache;
@@ -318,15 +330,17 @@ impl ProgressState {
             }
         }
 
-        // Only send when every value is set.
-        let emit = match (progress.percent, progress.disk_speed, progress.down_speed) {
-            (Some(percent), Some(disk_speed), Some(down_speed))
-                if !progress.bytes.is_empty() && !progress.eta.is_empty() =>
+        // Only send when every value is set (the percent is set, or the total has none to give).
+        let emit = match (progress.disk_speed, progress.down_speed) {
+            (Some(disk_speed), Some(down_speed))
+                if !progress.bytes.is_empty()
+                    && !progress.eta.is_empty()
+                    && (progress.percent.is_some() || !determinate) =>
             {
                 Some(ProgressValues {
                     bytes: progress.bytes.clone(),
                     eta: progress.eta.clone(),
-                    percent,
+                    percent: progress.percent.filter(|_| determinate),
                     disk_speed,
                     down_speed,
                 })
@@ -376,7 +390,7 @@ mod tests {
         let emit = outcome.emit.clone().expect("emit");
         assert_eq!(emit.bytes, "5.00MB");
         assert_eq!(emit.eta, "00:00:05");
-        assert_eq!(emit.percent, 50.0);
+        assert_eq!(emit.percent, Some(50.0));
         assert_eq!(emit.down_speed, 2.0);
         assert_eq!(emit.disk_speed, 3.0);
         assert_eq!(state.pending(), &Pending::empty());
@@ -464,11 +478,33 @@ mod tests {
                  [DLManager] INFO:  + Download\t- 2.00 MiB/s (raw)\n{DISK}"
             );
             let outcome = state.on_chunk(Action::Installing, &chunk, total);
-            outcome.emit.expect("emit").percent
+            outcome.emit.expect("emit").percent.expect("a percent")
         };
         assert_eq!(percent_of("5.00"), 50.0);
         // The download outgrew the manifest total: 200 MiB of a 10 MiB total is 100, never 2000.
         assert_eq!(percent_of("200.00"), 100.0);
+    }
+
+    #[test]
+    fn a_zero_or_unknown_total_sends_updates_with_no_percent() {
+        for total in [0.0, f64::NAN] {
+            let mut state = ProgressState::new();
+            let mut last = None;
+            for chunk in [DOWNLOAD_SIZE, ETA, DOWNLOADED, DISK] {
+                last = Some(state.on_chunk(Action::Installing, chunk, total));
+            }
+            let outcome = last.expect("a chunk");
+            let emit = outcome.emit.clone().expect("an update goes out");
+            assert_eq!(emit.percent, None, "total {total}");
+            let payload = outcome.payload("app").expect("payload");
+            let progress = payload["progress"].as_object().expect("progress");
+            assert!(!progress.contains_key("percent"), "total {total}");
+            assert_eq!(progress["bytes"], "5.00MB");
+            assert_eq!(
+                outcome.log_line("Title").as_deref(),
+                Some("Progress for Title: 5.00MB/00:00:05 Down: 2MB/s / Disk: 3MB/s")
+            );
+        }
     }
 
     #[test]

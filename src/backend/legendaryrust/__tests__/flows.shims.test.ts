@@ -152,13 +152,18 @@ describe('registerLegendaryProgressListener', () => {
     ])
   })
 
-  it('leaves a number the parser could not read (null) out of the payload', () => {
+  it('leaves a speed the parser could not read (null) and an absent percent out of the payload', () => {
     const { seen, record, send } = rig()
     record('Fortnite')
     send({
       ...frame,
       status: 'updating',
-      progress: { ...frame.progress, percent: null, downSpeed: null }
+      progress: {
+        bytes: frame.progress.bytes,
+        eta: frame.progress.eta,
+        diskSpeed: 20.1,
+        downSpeed: null
+      }
     })
     expect(seen).toHaveLength(1)
     const progress = seen[0]?.[1].progress

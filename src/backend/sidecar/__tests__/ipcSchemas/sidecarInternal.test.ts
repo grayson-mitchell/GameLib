@@ -587,7 +587,6 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
           progress: {
             bytes: '',
             eta: '',
-            percent: null,
             diskSpeed: null,
             downSpeed: null
           }
@@ -608,6 +607,8 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [legendaryFrame({ progress: undefined })],
       [legendaryFrame({ progress: legendaryProgress({ bytes: 5 }) })],
       [legendaryFrame({ progress: legendaryProgress({ percent: 'x' }) })],
+      // a percent is a number or absent, never null (a zero or unknown total leaves the key out)
+      [legendaryFrame({ progress: legendaryProgress({ percent: null }) })],
       [legendaryFrame({ progress: legendaryProgress({ downSpeed: '3' }) })],
       [legendaryFrame({ progress: legendaryProgress({ eta: undefined }) })],
       // an extra key, on the frame or on its progress

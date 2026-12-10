@@ -22,6 +22,8 @@ use gamelib_legendary::parse::progress::{Action, Pending, ProgressState};
 use gamelib_legendary::testing::{golden_cases, golden_dir, manifest_of};
 use serde_json::{json, Value};
 
+mod progress_deltas;
+
 /// The count of cases this file replays; the committed `MANIFEST.json` must equal it.
 const PROGRESS_FLOOR: usize = 55;
 const TITLE: &str = "Our Free World Demo";
@@ -285,70 +287,34 @@ fn replay(case: &Value) -> Result<usize, String> {
 /// each of them. The expected values are written here, not recorded: the TS that recorded the goldens is gone.
 struct Delta {
     key: &'static str,
-    names: fn(&str) -> bool,
     expect: fn(&str, &Value, &[RunTrace]) -> Result<(), String>,
 }
 
 const DELTAS: &[Delta] = &[
     Delta {
         key: "legendary-progress-zero-speed-is-a-value",
-        names: |name| name == "progress--boundary--zero-speeds",
         expect: expect_zero_speeds,
     },
     Delta {
         key: "legendary-progress-last-match-wins",
-        names: |name| {
-            [
-                "progress--boundary--eta-first-wins",
-                "progress--boundary--two-reports-one-chunk",
-                "progress--install-capture-title--split-mid-line",
-                "progress--install-capture-title--whole",
-                "progress--update-progress-synthetic--split-mid-line",
-                "progress--update-progress-synthetic--whole",
-            ]
-            .contains(&name)
-        },
         expect: expect_last_match_wins,
     },
     Delta {
         key: "legendary-progress-percent-is-exact-and-clamped",
-        names: |name| PERCENT_CASES.contains(&name),
         expect: expect_exact_percent,
     },
     Delta {
         key: "legendary-progress-negative-percent-does-not-wedge",
-        names: |name| name == "progress--boundary--negative-percent",
         expect: expect_negative_percent,
+    },
+    Delta {
+        key: "legendary-progress-no-total-is-indeterminate",
+        expect: expect_no_percent,
     },
 ];
 
 /// The cases whose percent differs from the recording once the total is exact: the real transcripts' last digit
 /// (the TS rounded the manifest total to two decimals of a MiB), and the one that outgrew its total.
-const PERCENT_CASES: &[&str] = &[
-    "progress--boundary--no-download-size-line",
-    "progress--boundary--percent-over-100",
-    "progress--carry-over--aborted-then-full",
-    "progress--carry-over--download-size-kept",
-    "progress--carry-over--eta-persists",
-    "progress--carry-over--install-then-update",
-    "progress--install-aborted--line",
-    "progress--install-aborted--linux",
-    "progress--install-aborted--recorded",
-    "progress--install-aborted--recorded-crlf",
-    "progress--install-aborted--whole",
-    "progress--install-aborted--windows",
-    "progress--install-capture-title--line",
-    "progress--install-capture-title--linux",
-    "progress--install-capture-title--recorded",
-    "progress--install-capture-title--recorded-crlf",
-    "progress--install-capture-title--windows",
-    "progress--update-progress-synthetic--line",
-    "progress--update-progress-synthetic--linux",
-    "progress--update-progress-synthetic--recorded",
-    "progress--update-progress-synthetic--recorded-crlf",
-    "progress--update-progress-synthetic--windows",
-    "progress--boundary--zero-speeds",
-];
 
 /// The percent by the rule, from the case's own numbers and no recorded value: the downloaded MiB, the download
 /// size the run printed (none counts as 0) and the exact manifest total in bytes. `None` is a percent not sent.
@@ -399,6 +365,31 @@ fn percents_are_exact(case: &Value, trace: &[RunTrace]) -> Result<(), String> {
 
 fn expect_exact_percent(_name: &str, case: &Value, trace: &[RunTrace]) -> Result<(), String> {
     percents_are_exact(case, trace)
+}
+
+/// A zero or unknown total has no percent to give: the update goes out without the key, with the figures legendary
+/// printed (the TS sent `Infinity` for a zero total and nothing at all for an unknown one).
+fn expect_no_percent(name: &str, _case: &Value, trace: &[RunTrace]) -> Result<(), String> {
+    let payloads = trace[0].payloads();
+    check(payloads.len() == 1, || {
+        format!("{} updates, want 1", payloads.len())
+    })?;
+    let progress = payloads[0]["progress"].as_object().ok_or("no progress")?;
+    check(!progress.contains_key("percent"), || {
+        format!("the update carries a percent: {progress:?}")
+    })?;
+    let bytes = if name.ends_with("zero-downloaded") {
+        "0.00MB"
+    } else {
+        "5.00MB"
+    };
+    check(
+        progress["bytes"] == bytes
+            && progress["eta"] == "00:00:05"
+            && progress["downSpeed"] == 2
+            && progress["diskSpeed"] == 3,
+        || format!("progress {progress:?}"),
+    )
 }
 
 /// The report whose percent is negative sends nothing and leaves nothing pending (the TS kept the first
@@ -519,7 +510,10 @@ fn expect_zero_speeds(_name: &str, _case: &Value, trace: &[RunTrace]) -> Result<
 }
 
 fn deltas_naming(name: &str) -> Vec<&'static Delta> {
-    DELTAS.iter().filter(|d| (d.names)(name)).collect()
+    DELTAS
+        .iter()
+        .filter(|d| progress_deltas::names(d.key, name))
+        .collect()
 }
 
 #[test]

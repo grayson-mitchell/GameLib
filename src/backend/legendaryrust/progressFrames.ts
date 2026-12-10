@@ -28,7 +28,7 @@ export function registerLegendaryProgressListener(
       progress: {
         bytes: progress.bytes,
         eta: progress.eta,
-        ...(progress.percent !== null && { percent: progress.percent }),
+        ...(progress.percent !== undefined && { percent: progress.percent }),
         ...(progress.diskSpeed !== null && { diskSpeed: progress.diskSpeed }),
         ...(progress.downSpeed !== null && { downSpeed: progress.downSpeed })
       }

@@ -312,8 +312,9 @@ const runnerSpawnedFrame = z.strictObject({
 // Phase 91 (D-14): the Rust Epic install and update's progress, one frame per parser update, carrying the TS `GameStatus` the
 // renderer's `progressUpdate` message carries (`{ appName, runner: 'legendary', status, progress }`). 91-14 (`progress_sink.rs`)
 // is the sender, 91-20 adds the listener that turns it back into the backend bus `progressUpdate-<app>` event the install-stall
-// watchdog re-arms on, and Phase 93 deletes both with the watchdog. A number the parser could not read is `null`, as
-// `JSON.stringify` writes a non-finite one (`js::json_number`). Never renderer-reachable (T-91-44).
+// watchdog re-arms on, and Phase 93 deletes both with the watchdog. A speed the parser could not read is `null`, as
+// `JSON.stringify` writes a non-finite one (`js::json_number`); a manifest with no total (zero or unknown) has no percent, so
+// the key is absent (91.2-17, `legendary-progress-no-total-is-indeterminate`). Never renderer-reachable (T-91-44).
 const legendaryProgressFrame = z.strictObject({
   appName: nonEmptyString(256),
   runner: z.literal('legendary'),
@@ -321,7 +322,7 @@ const legendaryProgressFrame = z.strictObject({
   progress: z.strictObject({
     bytes: z.string().max(256),
     eta: z.string().max(256),
-    percent: z.number().finite().nullable(),
+    percent: z.number().finite().optional(),
     diskSpeed: z.number().finite().nullable(),
     downSpeed: z.number().finite().nullable()
   })
