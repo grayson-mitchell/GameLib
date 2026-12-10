@@ -10,7 +10,7 @@ use super::protocol::BRIDGE_SECRET_HEX_LEN;
 /// The bytes of entropy in a secret.
 const SECRET_BYTES: usize = BRIDGE_SECRET_HEX_LEN / 2;
 
-/// A per-spawn secret: 64 lowercase hex characters. Deliberately no `Debug` or `Display`.
+/// A per-spawn secret: 64 lowercase hex characters. Deliberately formattable by no trait.
 pub struct Secret(String);
 
 impl Secret {
