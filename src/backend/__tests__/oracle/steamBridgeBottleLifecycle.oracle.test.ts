@@ -17,6 +17,7 @@
  */
 import { join } from 'path'
 import {
+  endPerGameBridgeBottleSession,
   endPerGameBridgeBottleSessionWith,
   killBridgeBottleWineServer,
   provisionBridgeBottle,
@@ -67,7 +68,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count
  * is the floor.
  */
-const BOTTLE_LIFECYCLE_FLOOR = 32
+const BOTTLE_LIFECYCLE_FLOOR = 33
 
 const SWITCH = 'GAMELIB_STEAM_OTHER_SESSION_CHECK'
 const OWN = '206060'
@@ -120,6 +121,14 @@ type StepDef =
       runnerBinDir?: string
       timeoutMs: number
     }
+  | {
+      /** The real session-end kill: the registered engine's wineserver (DRM runner, pinned engine, hint, CrossOver). */
+      op: 'endSession'
+      appId: string
+      bottleName: string | undefined
+      timeoutMs: number
+      engineHint?: { wineserverBin: string }
+    }
 
 interface BottleCase {
   id: string
@@ -165,6 +174,18 @@ const endSession = (
   bottleName,
   runnerBinDir,
   timeoutMs: 10_000
+})
+
+const endSessionReal = (
+  appId: string,
+  bottleName: string | undefined,
+  engineHint?: { wineserverBin: string }
+): StepDef => ({
+  op: 'endSession',
+  appId,
+  bottleName,
+  timeoutMs: 10_000,
+  engineHint
 })
 
 const CASES: BottleCase[] = [
@@ -381,6 +402,14 @@ const CASES: BottleCase[] = [
     deps: SHARED_IS_OWN,
     steps: [endSession(OWN, OWN_NAME)]
   },
+  // ---- the session-end kill with the engine registered for the game ----
+  {
+    id: ID('end-session-kills-with-the-registered-engine'),
+    tag: 'builtin-engine-selection',
+    seed: [SIBLING, OWN],
+    registered: REGISTERED_PINNED,
+    steps: [endSessionReal(OWN, OWN_NAME)]
+  },
   // ---- ids that share a prefix: each is addressed only by its own exact name ----
   {
     id: ID('stop-prefix-sharing-ids'),
@@ -491,6 +520,20 @@ async function runCase(
           deps,
           stepDef.appId,
           stepDef.timeoutMs
+        )
+      } else if (stepDef.op === 'endSession') {
+        input = {
+          appId: stepDef.appId,
+          bottleName: stepDef.bottleName ?? null,
+          engineHint: stepDef.engineHint ?? null,
+          timeoutMs: stepDef.timeoutMs
+        }
+        answer = await endPerGameBridgeBottleSession(
+          deps,
+          stepDef.appId,
+          stepDef.bottleName,
+          stepDef.timeoutMs,
+          stepDef.engineHint
         )
       } else {
         input = {
