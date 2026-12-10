@@ -996,6 +996,18 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
             "the golden's last line is not the error line the op no longer logs".to_string()
         })?;
     }
+    // `legendary-repair-logs-its-end` (91.2-19, D-40): a repair that ends with no error and no abort logs one Info line
+    // saying so, after the lines the run itself caused.
+    if matches!(call, Call::Repair { .. })
+        && calls[0]["result"].get("error").is_none()
+        && calls[0]["result"].get("abort").is_none()
+    {
+        want_logs.push(json!({
+            "level": "info",
+            "prefix": "Legendary",
+            "text": format!("Finished repairing {APP}"),
+        }));
+    }
     let want_logs = &want_logs;
     let got_logs = rig.recorder.lines.lock().unwrap().clone();
     check(want_logs.len() == got_logs.len(), || {
@@ -2183,6 +2195,8 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
             "legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure",
             "legendary-error-fixed-text",
             "legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error",
+            "legendary-install-logs-its-end",
+            "legendary-repair-logs-its-end",
             "legendary-sync-saves-arg-can-name-any-legendary-flag",
             "legendary-thrown-validation-is-bad-args",
             "legendary-uninstall-of-a-title-never-loaded-rejects-after-legendary-removed-it",

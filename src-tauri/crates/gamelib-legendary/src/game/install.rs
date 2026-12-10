@@ -4,7 +4,7 @@
 //! parser sees every chunk and the run is never joined to an identical one, Pitfall 14), with the per-game `install`
 //! log writer. A run that printed `MemoryError:` and still exited 0 is run once more with `--max-shared-memory 5000`
 //! and no log message prefix. The result is `abort` for an aborted run, `error` (logged unless the text names a
-//! signal) for a failed one, and `done` otherwise.
+//! signal) for a failed one, and `done` otherwise; a `done` install logs `Finished installing <app>` first.
 //!
 //! What the TS did after a `done` stays in the TS caller until 91.1 (`golden/flows/deltas.json`,
 //! `install-post-steps-run-in-ts`): the desktop shortcuts, and on macOS for a Mac install the `installed.json`
@@ -168,6 +168,8 @@ pub async fn install(
         }
         return Ok(Status::error(Some(error)));
     }
+    // The line the live gate's evidence scan looks for (`legendary-install-logs-its-end`, D-40): only a done install.
+    ctx.log(Level::Info, &format!("Finished installing {app_name}"));
     Ok(Status::done())
 }
 
@@ -229,5 +231,9 @@ async fn install_launcher(
     }
 
     third_party::add_installed_game(ctx, &game.app_name, platform_to_install);
+    ctx.log(
+        Level::Info,
+        &format!("Finished installing {}", game.app_name),
+    );
     Ok(Status::done())
 }

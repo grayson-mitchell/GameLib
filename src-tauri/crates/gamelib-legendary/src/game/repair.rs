@@ -3,7 +3,7 @@
 //! The run is under the app name's abort id with the per-game `repair` log writer and the message prefix `Repairing
 //! <app>`; it is not observed (nothing reads its output). The settings add `--max-workers` and `--no-https` as for
 //! an install. The result is the run's own: a failed run is logged (`Failed to repair <app>: <error>`) and returned
-//! with its `error`, an aborted one is returned as is.
+//! with its `error`, an aborted one is returned as is, and one that ended well logs `Finished repairing <app>`.
 //!
 //! The run does not check for connectivity (the TS comment), and it reads no game info: a repair of an app the
 //! library does not hold runs legendary all the same.
@@ -63,6 +63,9 @@ pub async fn repair(
             Level::Error,
             &format!("Failed to repair {app_name}: {error}"),
         );
+    } else if res.abort != Some(true) {
+        // The line the live gate's evidence scan looks for (`legendary-repair-logs-its-end`, D-40).
+        ctx.log(Level::Info, &format!("Finished repairing {app_name}"));
     }
     Ok(res)
 }

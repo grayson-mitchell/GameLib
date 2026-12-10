@@ -791,7 +791,7 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     })?;
 
     // The log lines, in order, without the two the TS post-steps wrote (`install-post-steps-run-in-ts`).
-    let want_logs: Vec<&Value> = top["logs"]
+    let mut want_logs: Vec<Value> = top["logs"]
         .as_array()
         .ok_or("no logs")?
         .iter()
@@ -799,7 +799,16 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
             let text = line["text"].as_str().unwrap_or("");
             !text.starts_with("macArch: ") && !text.starts_with("Could not add shortcuts for ")
         })
+        .cloned()
         .collect();
+    // `legendary-install-logs-its-end` (91.2-19, D-40): an install that answers done ends with one Info line saying so.
+    if matches!(call, Call::Install { .. }) && want["status"] == "done" {
+        want_logs.push(json!({
+            "level": "info",
+            "prefix": "Legendary",
+            "text": format!("Finished installing {APP}"),
+        }));
+    }
     let got_logs = rig.recorder.lines.lock().unwrap().clone();
     check(want_logs.len() == got_logs.len(), || {
         format!(
@@ -1252,6 +1261,8 @@ fn deltas_names_the_post_steps_the_error_text_and_the_bus() {
         "install-post-steps-run-in-ts",
         "legendary-bus-events-are-sidecar-frames",
         "legendary-error-fixed-text",
+        "legendary-install-logs-its-end",
+        "legendary-repair-logs-its-end",
     ] {
         assert!(deltas.get(key).is_some(), "deltas.json lacks {key}");
     }
