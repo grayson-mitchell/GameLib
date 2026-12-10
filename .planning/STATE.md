@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.1"
 current_phase_name: Bridge bottle lifecycle in Rust
 status: executing
-stopped_at: Completed 96.1-05-PLAN.md
-last_updated: "2026-12-10T09:33:24.624Z"
+stopped_at: Completed 96.1-06-PLAN.md
+last_updated: "2026-12-10T09:51:38.070Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 96.1 execution started
-state_head: 8a30aaaa345ad02aa854fa9e1844e4803d4729d8
+state_head: d8e14eac328352da6057ad26fe006b15948435d7
 progress:
   total_phases: 37
   completed_phases: 25
   total_plans: 609
-  completed_plans: 597
+  completed_plans: 598
   percent: 68
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96.1 (Bridge bottle lifecycle in Rust) — EXECUTING
-Plan: 6 of 10
+Plan: 7 of 10
 Status: Ready to execute
 Last activity: 2026-12-10 — Phase 96.1 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
@@ -850,6 +850,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.1 P03 | 45min | 2 tasks | 5 files |
 | Phase 96.1 P04 | 110min | 3 tasks | 6 files |
 | Phase 96.1 P05 | 75min | 3 tasks | 7 files |
+| Phase 96.1 P06 | 60min | 3 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -2032,6 +2033,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.1]: 96.1-04: provision accepts only exactly GameLibSteamBridge-<digits> (stricter than the TS clean-name rule); discard removes only a bottle a provision in this process answered createdHere for, else false with no engine call (T-96.1-09)
 - [Phase 96.1]: 96.1-05: RuntimeSettleTimer is one ordered queue behind one lazily spawned driver (same-instant order is a rule, matching the virtual clock); pending settles hold no Registrant, a running reap holds steambridge-bottle-settle only for its duration
 - [Phase 96.1]: 96.1-05: settle cancel waits for every running reap of the app (count, bounded 10 s), fixing the TS cancel-after-reschedule gap; reap and redist_step log lines carry no engine text or path word
+- [Phase 96.1]: 96.1-06: steambridge_bottle_settle answers settle::cancel's own bool ({ cancelled: true } when nothing is left running, false only after a reap overran the 10 s wait); both bottle channels stay on the default 60 s ceiling; the cancel wait is left as 96.1-05 wrote it because the exit drain is bounded at 3.5 s whatever a blocked op does
 
 ### Pending Todos
 
@@ -2485,8 +2487,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T09:33:09.617Z
-Stopped at: Completed 96.1-05-PLAN.md
+Last session: 2026-12-10T09:51:23.123Z
+Stopped at: Completed 96.1-06-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

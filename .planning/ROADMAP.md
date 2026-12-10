@@ -2088,7 +2088,7 @@ Plans:
   2. Stop and the sweep reuse the shared removal core in `gamelib-engine` (95 D-02, 95.1 OD-1)
   3. The `enginewine/` bottle, decision and state shims that exist only for the bridge are deleted or reduced to shims tagged with a later sub-phase
 
-**Plans:** 5/10 plans executed in 8 waves (planning decisions 2026-12-10: OD-1 SC2 = same primitives, one shared `bottle::session_end` that redist also calls, no new engine stop op; OD-2 SC3 = the existing 96.4 tag on decision/state is enough, delete the five bridge-only `enginewine/bottles.ts` helpers and `fallbackBottleCall.ts`, retag `requestBottleReap` 96.3 and `killBottleWineServerWith` 98; OD-3 RESEARCH open questions 3-6 as recommended; open question 2 deviates by code evidence: the registered engine is input data, since the TS mirror holds selections Rust's registry never receives)
+**Plans:** 6/10 plans executed in 8 waves (planning decisions 2026-12-10: OD-1 SC2 = same primitives, one shared `bottle::session_end` that redist also calls, no new engine stop op; OD-2 SC3 = the existing 96.4 tag on decision/state is enough, delete the five bridge-only `enginewine/bottles.ts` helpers and `fallbackBottleCall.ts`, retag `requestBottleReap` 96.3 and `killBottleWineServerWith` 98; OD-3 RESEARCH open questions 3-6 as recommended; open question 2 deviates by code evidence: the registered engine is input data, since the TS mirror holds selections Rust's registry never receives)
 
 Plans:
 **Wave 1**
@@ -2105,7 +2105,7 @@ Plans:
 - [x] 96.1-05-PLAN.md — Typed reap, the 6 s exit settle and the redist step in Rust; the whole family replayed; bottle log hygiene
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 96.1-06-PLAN.md — `steambridge_bottle_stop` and `_settle` on the wire, the bottle context at boot, `shutdown_bottle`
+- [x] 96.1-06-PLAN.md — `steambridge_bottle_stop` and `_settle` on the wire, the bottle context at boot, `shutdown_bottle`
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 96.1-07-PLAN.md — `steambridge_bottle_provision`, `_provision_cancel` and `_discard` on the wire
