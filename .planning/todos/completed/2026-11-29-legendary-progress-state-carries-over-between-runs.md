@@ -23,3 +23,7 @@ leaves `eta` set; the next run's first emit carries the old ETA (`progress--carr
 Not part of the port. Decide whether a run start (install, update, resume) should hand the parser a fresh
 `ProgressState` and keep only what must survive a pause. If so, change it in one deliberate step that updates the
 carry-over goldens.
+
+## Resolution 2026-12-10
+
+Fixed in 02f37c5657 (91.2-17, D-48 A). A run start hands the app a fresh parser state; delta key legendary-progress-fresh-state-per-run.
