@@ -21,3 +21,7 @@ What the request can see in phase 91 is the legendary installs (`installed_games
 ## Solution
 
 When 92 gives the GOG and Nile managers the same mover (`gamelib-launch::move_install`), feed `RemovalGuard.known_installs` from the one list of every store's installs (`gamelib-safety`'s `Known` is the shape) instead of the legendary map alone, and add a golden case with another store's install nested in the old folder. Until then the delete is safe in the direction that matters: it removes only what is recorded as this install's folder, never follows a link, and refuses on anything it cannot read.
+
+## Resolution 2026-12-11
+
+Fixed in 9b33e2adaf (91.2-23, D-48 D, D-30). `legendary_move_install` takes `knownInstalls`: the router passes `collectKnownInstalls(deps, { runner: 'legendary', appName })` (every store's installs, its own key excluded, `null` when a manager could not list) and Rust joins it with its own legendary installs before the safety request. A GOG install inside the old folder therefore reaches the guard, and a `null` list is read as unknown and refuses the delete while the move still answers done. Delta key legendary-move-delete-sees-every-store; the router cases pin the list built when the move starts.
