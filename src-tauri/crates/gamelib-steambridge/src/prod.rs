@@ -12,6 +12,7 @@
 //! | [`MaintenanceDepot`] | [`SteaminstallMaintenance`]: the `gamelib-steaminstall` update context, estimate, delta and verify jobs, ACF read and free-disk read, called directly in process on the per-call context (95.3-05) |
 //! | [`MaintenanceLibrary`] | [`OwnerMaintenanceLibrary`]: the owner's `update_state`, `update_invalidate` and `uninstall_observe`, in process (95.3-05) |
 //! | [`Copies`] | [`CatalogCopies`]: the shell's per-call profile-language catalog (95.3-05) |
+//! | [`HelperSpawner`] | [`ProcHelperSpawner`]: the native helper as a `gamelib-proc` helper-class spawn holding a Registrant (96-04) |
 //!
 //! A Rust write touches only the `.bridge` sub-record of the entry (`set_metadata_subkey(app, "bridge",
 //! ..)` and `remove_metadata_subkey`), never the whole `steam_metadata` entry (Pitfall 5): the entry's other
@@ -23,10 +24,13 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use gamelib_core::process::{PostExit, ProcSpec, SpecRunner};
+use gamelib_core::shutdown::Shutdown;
 use gamelib_i18n::Catalog;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_knownfix::reader::read_known_fix_profile;
 use gamelib_knownfix::types::Runner;
+use gamelib_proc::spec::SpecProcRunner;
 use gamelib_steaminstall::job::random_job_id;
 use gamelib_steaminstall::plan::CancelToken;
 use gamelib_steaminstall::redist::{download_shared_redist_with, RedistArgs};
@@ -41,7 +45,9 @@ use gamelib_wine::ctx::WineCtx;
 use gamelib_wine::wine_cmd::command::{run_wine_command, WineCommandArgs};
 use gamelib_wine::wine_cmd::WineHost;
 use serde_json::{json, Map, Value};
+use tokio_util::sync::CancellationToken;
 
+use crate::helper::ports::{HelperExit, HelperSpawner, OnExit, OnLine, SpawnRequest};
 use crate::install::ports::{DepotInstall, InstallLibrary, InstallSteps};
 use crate::launch_exe::resolve_launch_exe;
 use crate::maintenance::ports::{Copies, MaintenanceDepot, MaintenanceLibrary};
@@ -583,6 +589,72 @@ impl InstallSteps for InProcessSteps {
     }
 }
 
+/// The name the helper's task holds on the shutdown registry while its child lives (T-96-07).
+pub const HELPER_REGISTRANT: &str = "steambridge-helper";
+
+/// The most bytes `gamelib-proc` keeps of each pipe as a capture. The helper's output is streamed to its line
+/// handler as it arrives; the capture is never read, so it is kept small.
+const HELPER_CAPTURE_BYTES: usize = 64 * 1024;
+
+/// [`HelperSpawner`] over `gamelib-proc`'s spec runner (D-02, the Rust shutdown convention).
+///
+/// The helper is a long-lived child, so it runs as a `SpawnClass::Helper` spawn: its own process group, a
+/// `ChildSet` entry and a reaper, all of which `SpecProcRunner::run_streamed` owns. This port starts no process
+/// itself and sends no signal itself: the entry's stop token (`cancel`) and the app's shutdown both end the run,
+/// and `gamelib-proc` kills the group. The task holds a [`HELPER_REGISTRANT`] registrant on the shutdown
+/// registry from before it is spawned until the child is gone and `on_exit` has run, so a quit waits for the
+/// child's teardown (inside the one 5 s exit budget) rather than leaving it behind.
+///
+/// The task runs on the crate-owned runtime, built on the first spawn and never at boot. The helper dies with
+/// GameLib, by design (D-07's helper half): nothing here detaches it.
+///
+/// Env is the inherited environment plus the request's additions: the helper needs the real HOME to find
+/// Steam's own dylib (`helperSpawn.ts`). The post-exit read is [`PostExit::Drain`], a bounded one, so a
+/// descendant that still holds a pipe can never keep the run, and so the Registrant, open without bound.
+pub struct ProcHelperSpawner {
+    shutdown: Shutdown,
+}
+
+impl ProcHelperSpawner {
+    /// A spawner whose tasks register with `shutdown` (the app's, in the shell). Builds nothing and opens nothing.
+    pub fn new(shutdown: Shutdown) -> ProcHelperSpawner {
+        ProcHelperSpawner { shutdown }
+    }
+}
+
+impl HelperSpawner for ProcHelperSpawner {
+    fn spawn(
+        &self,
+        req: SpawnRequest,
+        on_line: OnLine,
+        on_exit: OnExit,
+        stop: CancellationToken,
+    ) -> Result<(), &'static str> {
+        let runtime = crate::helper::runtime::runtime().map_err(|_| "helper:no-runtime")?;
+
+        let mut spec = ProcSpec::new(req.label, req.program.to_string_lossy().into_owned());
+        spec.argv = req.argv;
+        spec.env = req.env;
+        spec.cwd = Some(req.cwd);
+        spec.timeout = None;
+        spec.max_buffer = HELPER_CAPTURE_BYTES;
+        spec.cancel = Some(stop);
+        spec.post_exit = PostExit::Drain;
+
+        let registrant = self.shutdown.register(HELPER_REGISTRANT);
+        runtime.spawn(async move {
+            // Held until the child is gone and its exit has been reported.
+            let _registrant = registrant;
+            let output = SpecProcRunner.run_streamed(spec, on_line).await;
+            on_exit(HelperExit {
+                code: output.code,
+                signal: output.signal,
+            });
+        });
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -750,5 +822,126 @@ mod tests {
             InProcessScans.steam_drm(bad),
             Err(NON_UTF8_PATH.to_string())
         );
+    }
+
+    #[cfg(unix)]
+    mod helper_spawner {
+        use super::*;
+        use gamelib_core::process::Pipe;
+        use std::sync::mpsc;
+        use std::time::{Duration, Instant};
+
+        const WAIT: Duration = Duration::from_secs(15);
+
+        /// The names the registry still holds, read without waiting (the zero budget returns at once). It
+        /// cancels the registry's own token, which this spawner never watches, so use a fresh one per test.
+        fn held(shutdown: &Shutdown) -> Vec<&'static str> {
+            shutdown.drain(Duration::ZERO)
+        }
+
+        #[test]
+        fn a_child_streams_its_lines_holds_a_registrant_while_it_lives_and_ends_once_on_stop() {
+            let dir = tempfile::tempdir().expect("temp cwd");
+            let shutdown = Shutdown::new();
+            let spawner = ProcHelperSpawner::new(shutdown.clone());
+            let (line_tx, line_rx) = mpsc::channel::<(Pipe, String)>();
+            let (exit_tx, exit_rx) = mpsc::channel::<HelperExit>();
+            let stop = CancellationToken::new();
+
+            // A stand-in for the helper (never the real one, which is 96-16's): announce on stderr, then wait.
+            let request = SpawnRequest {
+                program: "/bin/sh".into(),
+                argv: vec![
+                    "-c".to_string(),
+                    "echo \"[ts] LISTEN 127.0.0.1:40001 appid=9 mode=full\" >&2; exec sleep 60"
+                        .to_string(),
+                ],
+                cwd: dir.path().to_path_buf(),
+                env: vec![("GAMELIB_TEST_ENV".to_string(), "1".to_string())],
+                label: "steam-bridge-helper",
+            };
+            spawner
+                .spawn(
+                    request,
+                    Box::new(move |pipe, text| {
+                        let _ = line_tx.send((pipe, text.to_string()));
+                    }),
+                    Box::new(move |exit| {
+                        let _ = exit_tx.send(exit);
+                    }),
+                    stop.clone(),
+                )
+                .expect("spawns");
+
+            let (pipe, text) = line_rx.recv_timeout(WAIT).expect("the stderr line arrives");
+            assert_eq!(pipe, Pipe::Stderr);
+            assert!(text.contains("LISTEN 127.0.0.1:40001 appid=9"), "{text}");
+
+            assert_eq!(
+                held(&shutdown),
+                vec![HELPER_REGISTRANT],
+                "one registrant while the child lives"
+            );
+            assert!(exit_rx.try_recv().is_err(), "the child is still running");
+
+            stop.cancel();
+            let exit = exit_rx.recv_timeout(WAIT).expect("the stop ends the child");
+            assert_eq!(exit.code, None, "a killed child has no exit code");
+            assert!(
+                exit_rx.recv_timeout(Duration::from_millis(300)).is_err(),
+                "on_exit runs once"
+            );
+
+            // The registrant drops right after on_exit returns.
+            let started = Instant::now();
+            while !held(&shutdown).is_empty() {
+                assert!(
+                    started.elapsed() < WAIT,
+                    "the registrant was never released"
+                );
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+
+        #[test]
+        fn a_child_that_exits_on_its_own_reports_its_code_and_releases_the_registrant() {
+            let dir = tempfile::tempdir().expect("temp cwd");
+            let shutdown = Shutdown::new();
+            let spawner = ProcHelperSpawner::new(shutdown.clone());
+            let (exit_tx, exit_rx) = mpsc::channel::<HelperExit>();
+            let request = SpawnRequest {
+                program: "/bin/sh".into(),
+                argv: vec!["-c".to_string(), "exit 3".to_string()],
+                cwd: dir.path().to_path_buf(),
+                env: Vec::new(),
+                label: "steam-bridge-helper",
+            };
+            spawner
+                .spawn(
+                    request,
+                    Box::new(|_, _| {}),
+                    Box::new(move |exit| {
+                        let _ = exit_tx.send(exit);
+                    }),
+                    CancellationToken::new(),
+                )
+                .expect("spawns");
+            let exit = exit_rx.recv_timeout(WAIT).expect("the child exits");
+            assert_eq!(
+                exit,
+                HelperExit {
+                    code: Some(3),
+                    signal: None
+                }
+            );
+            let started = Instant::now();
+            while !held(&shutdown).is_empty() {
+                assert!(
+                    started.elapsed() < WAIT,
+                    "the registrant was never released"
+                );
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
     }
 }

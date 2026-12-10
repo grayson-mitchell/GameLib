@@ -10,7 +10,6 @@ use tokio::runtime::{Builder, Runtime};
 
 /// The helper runtime: two workers, thread name `steambridge-helper`, all drivers enabled. `Err` carries the
 /// build failure text once, for every later caller.
-#[allow(dead_code)] // the production spawner calls it from the next commit
 pub(crate) fn runtime() -> Result<&'static Runtime, String> {
     static RUNTIME: OnceLock<Result<Runtime, String>> = OnceLock::new();
     RUNTIME
