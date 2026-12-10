@@ -2210,6 +2210,67 @@ fn the_empty_release_case_differs_from_what_the_ts_recorded() {
     );
 }
 
+/// `legendary-library-mac-save-folder-before-install`: a title the metadata lists a Mac release for reads `CloudSaveFolder_MAC`
+/// before it is installed, on a Mac host only; an install on another platform keeps the folder it had. The goldens (whose
+/// cloud-save seed lists Windows releases only) replay as recorded.
+#[test]
+fn a_mac_title_reads_its_cloud_save_folder_before_it_is_installed() {
+    const MAC_FOLDER: &str = "~/Library/Application Support/Oracle";
+    // (app, release platforms, host) -> (cloud_save_enabled, save_folder).
+    let answer = |app: &str, platforms: &str, host: Platform| -> (bool, String, bool) {
+        let rig = rig("cloud-save");
+        let path = rig.ctx.paths.metadata_dir.join(format!("{app}.json"));
+        let mut metadata: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        metadata["metadata"]["releaseInfo"][0]["platform"] =
+            serde_json::from_str(platforms).unwrap();
+        std::fs::write(&path, metadata.to_string()).unwrap();
+        let mut ctx = rig.ctx.clone();
+        ctx.platform = host;
+        library::load_games_in_account(&ctx);
+        library::refresh_installed(&ctx);
+        let info = dispatch_sync(
+            "legendary_game_info",
+            &[json!({ "appName": app, "forceReload": false })],
+            &ctx,
+        )
+        .unwrap();
+        (
+            info["cloud_save_enabled"].as_bool().unwrap(),
+            info["save_folder"].as_str().unwrap().to_string(),
+            info["is_mac_native"].as_bool().unwrap(),
+        )
+    };
+    let not_installed = "CloudMacAttributeNotInstalled";
+    assert_eq!(
+        answer(not_installed, r#"["Windows","Mac"]"#, Platform::Mac),
+        (true, MAC_FOLDER.to_string(), true),
+        "a Mac release on a Mac host reads the Mac folder before install"
+    );
+    assert_eq!(
+        answer(not_installed, r#"["Windows"]"#, Platform::Mac),
+        (false, String::new(), false),
+        "no Mac release, no Mac folder"
+    );
+    for host in [Platform::Linux, Platform::Windows] {
+        assert_eq!(
+            answer(not_installed, r#"["Windows","Mac"]"#, host),
+            (false, String::new(), true),
+            "{host:?}: the Mac folder is for a Mac host"
+        );
+    }
+    // Installed on another platform: the install's platform decides, as recorded.
+    assert_eq!(
+        answer(
+            "CloudMacAttributeInstalledWindows",
+            r#"["Windows","Mac"]"#,
+            Platform::Mac
+        ),
+        (false, String::new(), false),
+        "an install on Windows keeps the Windows folder"
+    );
+}
+
 /// `deltas.json` names exactly the known differences (the log fixed-text rule, and the watcher that Rust arms at
 /// boot even when `installed.json` is absent), and the replay's two rules for the first hold on their own.
 #[test]
@@ -2225,6 +2286,7 @@ fn deltas_names_exactly_the_known_differences() {
             "force-reload-keeps-the-old-entry-and-merges-stale-install-fields",
             "legendary-library-ignores-empty-and-dotted-names",
             "legendary-library-installed-json-is-an-object",
+            "legendary-library-mac-save-folder-before-install",
             "legendary-library-mobile-only-needs-a-mobile-release",
             "legendary-log-fixed-text",
             "load-file-throws-on-metadata-missing-keys",
@@ -2290,6 +2352,14 @@ fn deltas_names_exactly_the_known_differences() {
     {
         let name = case.strip_prefix("library--refreshinstalled--").unwrap();
         assert!(installed.contains(name), "the delta does not name {name}");
+    }
+    let mac = delta("legendary-library-mac-save-folder-before-install");
+    for named in [
+        "cloud-save-folder-mac-ignored-when-not-installed",
+        "a_mac_title_reads_its_cloud_save_folder_before_it_is_installed",
+        "clean_title_equals_the_typescript_over_the_recorded_corpus",
+    ] {
+        assert!(mac.contains(named), "the delta does not name {named}");
     }
     let mobile = delta("legendary-library-mobile-only-needs-a-mobile-release");
     assert!(

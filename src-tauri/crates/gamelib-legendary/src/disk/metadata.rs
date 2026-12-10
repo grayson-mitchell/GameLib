@@ -19,10 +19,12 @@
 //! `legendary-library-mobile-only-needs-a-mobile-release`).
 //!
 //! Quirks copied as the TS has them (D-15, filed as todos; the golden/library case ids are in brackets):
-//! - the Cloud save folder of a Mac title is read only once it is installed on a Mac, so a Mac title is
-//!   `cloud_save_enabled: false` before install (`library--loadfile--cloud-save-folder-mac-ignored-when-not-installed`);
-//! - the store url keeps `(`, `)` and `|` (the character class of `cleanTitle` lists them as members), and
-//!   `'s` is removed whole.
+//! - `'s` is removed whole from the store url.
+//!
+//! Fixed (91.2-21, D-48 C; delta `legendary-library-mac-save-folder-before-install`): the Cloud save folder of a Mac
+//! title is read before it is installed, on a Mac host, when the metadata lists a Mac release (the TS read it only
+//! once the title was installed on a Mac, so cloud saves showed as unavailable until then); and the store url drops
+//! `(`, `)` and `|` (the character class of the TS `cleanTitle` listed them as members, so it kept them).
 //!
 //! A value of another JSON type than the TS declares is handled where the goldens or the TS code decide it (a
 //! property read of `null` throws, `??` and `||` follow JavaScript); a few exotic shapes (a one-element array
@@ -39,7 +41,7 @@ use super::{
     first_truthy, is_safe_app_name, is_str, is_truthy, member, non_nullish, opt_member, read_json,
     Failure, Thrown,
 };
-use crate::ctx::{LegendaryCtx, LegendaryPaths};
+use crate::ctx::{LegendaryCtx, LegendaryPaths, Platform};
 use crate::parse::js;
 
 /// The art every title gets when its metadata has none.
@@ -186,18 +188,6 @@ pub fn load_file(
     let platform = field("platform");
     let save_path = field("save_path");
 
-    let save_folder_value = if is_str(platform, "Mac") {
-        opt_member(
-            opt_member(custom_attributes, "CloudSaveFolder_MAC"),
-            "value",
-        )
-    } else {
-        opt_member(opt_member(custom_attributes, "CloudSaveFolder"), "value")
-    };
-    // `?? ''`
-    let save_folder = non_nullish(save_folder_value)
-        .cloned()
-        .unwrap_or_else(|| Json::Str(String::new()));
     let install_folder: Option<Json> = if is_truthy(folder_name) {
         member(folder_name, "value")?.cloned()
     } else {
@@ -256,11 +246,34 @@ pub fn load_file(
         }
     };
 
-    let is_mac_native = if is_truthy(info) {
+    // The platform the title is for: where it is installed, else the metadata's own list.
+    let lists_mac = if is_truthy(info) {
         is_str(platform, "Mac")
     } else {
         includes_mac(metadata_platform)?
     };
+    let is_mac_native = lists_mac;
+
+    // The Mac cloud save folder is read for a title that is Mac native: installed on a Mac, or (91.2-21,
+    // `legendary-library-mac-save-folder-before-install`) not installed yet, on a Mac host, with a Mac release listed.
+    // The TS read it only once the title was installed on a Mac, so cloud saves showed as unavailable until then.
+    let mac_save_folder = if is_truthy(info) {
+        is_str(platform, "Mac")
+    } else {
+        ctx.platform == Platform::Mac && lists_mac
+    };
+    let save_folder_value = if mac_save_folder {
+        opt_member(
+            opt_member(custom_attributes, "CloudSaveFolder_MAC"),
+            "value",
+        )
+    } else {
+        opt_member(opt_member(custom_attributes, "CloudSaveFolder"), "value")
+    };
+    // `?? ''`
+    let save_folder = non_nullish(save_folder_value)
+        .cloned()
+        .unwrap_or_else(|| Json::Str(String::new()));
 
     let store_url = format_epic_store_url(title)?;
     // `thirdPartyManagedApp.toLowerCase()`: a truthy value that is not text has no such method.
@@ -462,12 +475,13 @@ const JS_SPACE: &str = r"\t\n\x{0B}\x{0C}\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{20
 /// `specialCharactersRegex`, spelled out in this crate's no-Unicode-table dialect (see `Cargo.toml`):
 /// `('\w)` an apostrophe and the word character after it, `(\\(\w|\d){5})` a backslash and five word
 /// characters, `(\\"(\\.|[^"])*")` a backslash-quote string, and any character that is not one of
-/// `( ) | 0-9 a-z A-Z` or JavaScript white space (the TS class lists the parentheses and the pipe as members).
+/// `0-9 a-z A-Z` or JavaScript white space. The TS class also listed `(`, `)` and `|` as members, so the store url
+/// kept them; they are dropped like every other special character (`legendary-library-mac-save-folder-before-install`).
 fn special_characters() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         let pattern = format!(
-            r#"('[A-Za-z0-9_])|(\\([A-Za-z0-9_]|[0-9]){{5}})|(\\"(\\[^\n\r\x{{2028}}\x{{2029}}]|[^"])*")|[^()|0-9a-zA-Z{JS_SPACE}]"#
+            r#"('[A-Za-z0-9_])|(\\([A-Za-z0-9_]|[0-9]){{5}})|(\\"(\\[^\n\r\x{{2028}}\x{{2029}}]|[^"])*")|[^0-9a-zA-Z{JS_SPACE}]"#
         );
         Regex::new(&pattern).expect("the store url pattern compiles")
     })
@@ -556,10 +570,35 @@ mod tests {
         let reference = reference();
         let cases = reference["titles"].as_array().unwrap();
         assert!(cases.len() >= 30, "the corpus shrank to {}", cases.len());
+        let mut dropped = 0;
         for case in cases {
             let (input, want) = (case[0].as_str().unwrap(), case[1].as_str().unwrap());
+            // The one difference (`legendary-library-mac-save-folder-before-install`): the TS kept `(`, `)` and `|`
+            // in the slug, Rust drops them, so the recorded answer is compared with them taken out.
+            let want = if want.contains(['(', ')', '|']) {
+                dropped += 1;
+                want.replace(['(', ')', '|'], "")
+            } else {
+                want.to_string()
+            };
             assert_eq!(clean_title(input), want, "title {input:?}");
         }
+        assert_eq!(dropped, 3, "the corpus titles the TS kept a character of");
+    }
+
+    /// The store url slug never carries `(`, `)` or `|`, whatever else the title holds.
+    #[test]
+    fn the_store_url_slug_drops_parentheses_and_pipes() {
+        assert_eq!(clean_title("Foo (Deluxe) | Bar"), "foo-deluxe--bar");
+        assert_eq!(clean_title("(((|||)))"), "");
+        let url = format_epic_store_url(Some(&Json::Str("Foo (Deluxe) | Bar".into()))).unwrap();
+        assert_eq!(
+            url,
+            "https://www.epicgames.com/store/product/foo-deluxe--bar"
+        );
+        // A title without them is as before, and `--definitive` still ends the slug.
+        assert_eq!(clean_title("Oracle Normal"), "oracle-normal");
+        assert_eq!(clean_title("Foo  Definitive Edition"), "foo");
     }
 
     /// The TS answers recorded from node: every size, and the exception for NaN.
