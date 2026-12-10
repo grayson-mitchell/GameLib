@@ -1,0 +1,3 @@
+{
+  "legendary-progress-zero-speed-is-a-value": "The TS guarded each speed with `!progress.downSpeed`, so a speed of 0 counted as unset: the next chunk read it again, and a chunk with no `Download` line overwrote it with `undefined`. A stalled download (0 MiB/s) was therefore the case where updates stopped (todo legendary-progress-zero-speed-counts-as-unfilled). Rust holds each speed as an Option and reads it only while it is unset, so a 0 is a value kept until the update goes out. D-48 batch A, D-15. Only progress--boundary--zero-speeds differs: the TS never sent an update for it, Rust sends one at the Disk chunk with both speeds 0."
+}

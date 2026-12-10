@@ -21,8 +21,8 @@
 //!   fields then stay put, so the parser can stay silent for a whole run);
 //! - `legendary-progress-zero-total-sends-infinity-and-undefined-total-sends-nothing` (a zero total with
 //!   something downloaded is an `Infinity` percent that is sent; a NaN total sends nothing);
-//! - `legendary-progress-zero-speed-counts-as-unfilled` (a speed of 0 is re-read from the next chunk, and a chunk
-//!   without the line overwrites it with nothing);
+//! - `legendary-progress-zero-speed-counts-as-unfilled`: FIXED in 91.2-17 (D-48 A): a speed of 0 is a value, kept
+//!   until the update goes out (delta `legendary-progress-zero-speed-is-a-value`);
 //! - `legendary-progress-first-eta-wins-until-the-next-update` (`eta` and `bytes` keep their first match until an
 //!   update resets them);
 //! - `legendary-progress-mid-line-split-loses-the-value` (nothing is buffered across chunks).
@@ -273,11 +273,13 @@ impl ProgressState {
                 .map(|m| format!("{m}MB"))
                 .unwrap_or_default();
         }
-        // `if (!progress.downSpeed)`: unset or 0 (NaN cannot be held).
-        if unfilled(progress.down_speed) {
+        // A speed of 0 is a value (a stalled download), kept until the update goes out; only an unset speed is read
+        // again (`legendary-progress-zero-speed-is-a-value`; the TS tested `!progress.downSpeed`, so a 0 was re-read
+        // and a chunk without the line overwrote it with nothing).
+        if progress.down_speed.is_none() {
             progress.down_speed = speed(first_capture(down_speed_re(), chunk));
         }
-        if unfilled(progress.disk_speed) {
+        if progress.disk_speed.is_none() {
             progress.disk_speed = speed(first_capture(disk_speed_re(), chunk));
         }
 
@@ -316,14 +318,6 @@ impl ProgressState {
             download_size_updated,
             emit,
         }
-    }
-}
-
-/// `!value` for a number that is undefined or a number: unset or zero.
-fn unfilled(value: Option<f64>) -> bool {
-    match value {
-        None => true,
-        Some(v) => v == 0.0,
     }
 }
 
@@ -368,6 +362,29 @@ mod tests {
             outcome.log_line("Title").as_deref(),
             Some("Progress for Title: 50%/5.00MB/00:00:05 Down: 2MB/s / Disk: 3MB/s")
         );
+    }
+
+    #[test]
+    fn a_zero_speed_is_a_value_kept_until_the_update_goes_out() {
+        let zero_down =
+            "[DLManager] INFO:  + Download\t- 0.00 MiB/s (raw) / 0.00 MiB/s (decompressed)\n";
+        let later_down =
+            "[DLManager] INFO:  + Download\t- 1.20 MiB/s (raw) / 2.00 MiB/s (decompressed)\n";
+        let mut state = ProgressState::new();
+        for chunk in [DOWNLOAD_SIZE, ETA, zero_down, later_down] {
+            assert!(state
+                .on_chunk(Action::Installing, chunk, TOTAL)
+                .emit
+                .is_none());
+        }
+        // The 0 survives the later chunk, and a chunk with no Download line does not unset it.
+        assert_eq!(state.pending().down_speed, Some(0.0));
+        let outcome = state.on_chunk(Action::Installing, &format!("{DOWNLOADED}{DISK}"), TOTAL);
+        let emit = outcome.emit.clone().expect("emit");
+        assert_eq!(emit.down_speed, 0.0);
+        let payload = outcome.payload("app").expect("payload");
+        assert_eq!(payload["progress"]["downSpeed"], 0.0);
+        assert_eq!(payload["progress"]["diskSpeed"], 3.0);
     }
 
     #[test]

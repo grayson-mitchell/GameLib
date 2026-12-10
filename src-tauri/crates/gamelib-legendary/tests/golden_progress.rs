@@ -18,7 +18,7 @@
 //! the value lost when a chunk boundary cuts a line.
 
 use gamelib_legendary::parse::js;
-use gamelib_legendary::parse::progress::{Action, ProgressState};
+use gamelib_legendary::parse::progress::{Action, Pending, ProgressState};
 use gamelib_legendary::testing::{golden_cases, golden_dir, manifest_of};
 use serde_json::{json, Value};
 
@@ -75,7 +75,7 @@ fn check(condition: bool, what: impl FnOnce() -> String) -> Result<(), String> {
     }
 }
 
-fn compare_pending(state: &ProgressState, want: &Value) -> Result<(), String> {
+fn compare_pending(pending: &Pending, want: &Value) -> Result<(), String> {
     let want = want.as_object().ok_or("pending is not an object")?;
     for key in want.keys() {
         check(
@@ -83,7 +83,6 @@ fn compare_pending(state: &ProgressState, want: &Value) -> Result<(), String> {
             || format!("pending has an unknown key {key}"),
         )?;
     }
-    let pending = state.pending();
     check(
         want["bytes"].as_str() == Some(pending.bytes.as_str()),
         || format!("pending bytes {:?}, want {}", pending.bytes, want["bytes"]),
@@ -107,11 +106,35 @@ fn compare_pending(state: &ProgressState, want: &Value) -> Result<(), String> {
     Ok(())
 }
 
-/// Replays one case; `Ok` carries the number of steps compared.
-fn replay(case: &Value) -> Result<usize, String> {
+/// What the parser did at one step: the update it built (the payload both channels carry), its log line, the
+/// download size it holds and the pending fields it still holds.
+struct StepTrace {
+    payload: Option<Value>,
+    log: Option<String>,
+    size: Option<f64>,
+    pending: Pending,
+}
+
+/// One run of a case: its steps, as the parser answered them.
+struct RunTrace {
+    steps: Vec<StepTrace>,
+}
+
+impl RunTrace {
+    fn payloads(&self) -> Vec<&Value> {
+        self.steps
+            .iter()
+            .filter_map(|s| s.payload.as_ref())
+            .collect()
+    }
+}
+
+/// Feeds a case's steps to the parser the way a run does (state kept across the runs of a case, as the TS game
+/// instance did) and records what it answered. No golden value is read but the inputs: action, total, pipe, text.
+fn drive(case: &Value) -> Result<Vec<RunTrace>, String> {
     let app = case["app"].as_str().ok_or("case has no app")?;
     let mut state = ProgressState::new();
-    let mut steps_compared = 0;
+    let mut runs = Vec::new();
     for (run_at, run) in case["runs"]
         .as_array()
         .ok_or("case has no runs")?
@@ -124,19 +147,49 @@ fn replay(case: &Value) -> Result<usize, String> {
             .ok_or_else(|| format!("run {run_at} has an unknown action"))?;
         // `info.manifest?.download_size`: absent means undefined, which every percent turns into NaN.
         let total = optional_number(run.get("totalDownloadSize"))?.unwrap_or(f64::NAN);
-        let mut emitted = 0;
+        let mut steps = Vec::new();
         for (step_at, step) in run["steps"]
             .as_array()
             .ok_or("run has no steps")?
             .iter()
             .enumerate()
         {
-            let at = format!("run {run_at} step {step_at}");
             let text = step["text"]
                 .as_str()
-                .ok_or_else(|| format!("{at}: no text"))?;
+                .ok_or_else(|| format!("run {run_at} step {step_at}: no text"))?;
             let outcome = state.on_chunk(action, text, total);
+            steps.push(StepTrace {
+                payload: outcome.payload(app),
+                log: outcome.log_line(TITLE),
+                size: state.current_download_size(),
+                pending: state.pending().clone(),
+            });
+        }
+        runs.push(RunTrace { steps });
+    }
+    Ok(runs)
+}
 
+/// Compares a trace to what the TS recorded; `Ok` carries the number of steps compared.
+fn compare(case: &Value, trace: &[RunTrace]) -> Result<usize, String> {
+    let app = case["app"].as_str().ok_or("case has no app")?;
+    let mut steps_compared = 0;
+    for (run_at, (run, traced)) in case["runs"]
+        .as_array()
+        .ok_or("case has no runs")?
+        .iter()
+        .zip(trace)
+        .enumerate()
+    {
+        let mut emitted = 0;
+        for (step_at, (step, got)) in run["steps"]
+            .as_array()
+            .ok_or("run has no steps")?
+            .iter()
+            .zip(&traced.steps)
+            .enumerate()
+        {
+            let at = format!("run {run_at} step {step_at}");
             let frontend = step["frontend"]
                 .as_array()
                 .ok_or_else(|| format!("{at}: no frontend"))?;
@@ -146,7 +199,7 @@ fn replay(case: &Value) -> Result<usize, String> {
             let logs = step["logs"]
                 .as_array()
                 .ok_or_else(|| format!("{at}: no logs"))?;
-            match outcome.payload(app) {
+            match &got.payload {
                 None => {
                     check(
                         frontend.is_empty() && bus.is_empty() && logs.is_empty(),
@@ -169,13 +222,13 @@ fn replay(case: &Value) -> Result<usize, String> {
                         format!("{at}: bus channel")
                     })?;
                     let want = wire_payload(&frontend[0]["payload"])?;
-                    check(payload == want, || {
+                    check(*payload == want, || {
                         format!("{at}: payload {payload}, want {want}")
                     })?;
                     check(wire_payload(&bus[0]["payload"])? == want, || {
                         format!("{at}: bus payload")
                     })?;
-                    let log_line = outcome.log_line(TITLE).ok_or("an update has a log line")?;
+                    let log_line = got.log.clone().ok_or("an update has a log line")?;
                     let want_log =
                         json!({ "level": "info", "prefix": "Legendary", "text": log_line });
                     check(logs[0] == want_log, || {
@@ -185,7 +238,7 @@ fn replay(case: &Value) -> Result<usize, String> {
             }
 
             let want_size = optional_number(step.get("currentDownloadSize"))?;
-            let size_equal = match (state.current_download_size(), want_size) {
+            let size_equal = match (got.size, want_size) {
                 (None, None) => true,
                 (Some(a), Some(b)) => same(a, b),
                 _ => false,
@@ -193,10 +246,10 @@ fn replay(case: &Value) -> Result<usize, String> {
             check(size_equal, || {
                 format!(
                     "{at}: current download size {:?}, want {want_size:?}",
-                    state.current_download_size()
+                    got.size
                 )
             })?;
-            compare_pending(&state, &step["pending"]).map_err(|e| format!("{at}: {e}"))?;
+            compare_pending(&got.pending, &step["pending"]).map_err(|e| format!("{at}: {e}"))?;
             steps_compared += 1;
         }
         check(run["emitted"].as_u64() == Some(emitted), || {
@@ -207,6 +260,52 @@ fn replay(case: &Value) -> Result<usize, String> {
         })?;
     }
     Ok(steps_compared)
+}
+
+/// Replays one case against the golden; `Ok` carries the number of steps compared.
+fn replay(case: &Value) -> Result<usize, String> {
+    compare(case, &drive(case)?)
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The deltas (91.2-17, D-48 batch A): where Rust deliberately answers differently from the TS recording
+// ---------------------------------------------------------------------------------------------------------
+
+/// One delta: its key in `golden/progress/deltas.json`, the cases it names, and what the fixed parser must do on
+/// each of them. The expected values are written here, not recorded: the TS that recorded the goldens is gone.
+struct Delta {
+    key: &'static str,
+    names: fn(&str) -> bool,
+    expect: fn(&str, &Value, &[RunTrace]) -> Result<(), String>,
+}
+
+const DELTAS: &[Delta] = &[Delta {
+    key: "legendary-progress-zero-speed-is-a-value",
+    names: |name| name == "progress--boundary--zero-speeds",
+    expect: expect_zero_speeds,
+}];
+
+/// A zero download speed and a zero disk speed are values: the update goes out at the Disk chunk with both 0 and the
+/// percent, bytes and ETA the earlier chunks held (the TS never sent it).
+fn expect_zero_speeds(_name: &str, _case: &Value, trace: &[RunTrace]) -> Result<(), String> {
+    let payloads = trace[0].payloads();
+    check(payloads.len() == 1, || {
+        format!("{} updates, want 1", payloads.len())
+    })?;
+    check(trace[0].steps[3].payload.is_some(), || {
+        "the update goes out at the Disk chunk".to_string()
+    })?;
+    let progress = &payloads[0]["progress"];
+    let want = json!({
+        "bytes": "5.00MB", "eta": "00:00:05", "percent": 3.61, "diskSpeed": 0, "downSpeed": 0
+    });
+    check(*progress == want, || {
+        format!("progress {progress}, want {want}")
+    })
+}
+
+fn deltas_naming(name: &str) -> Vec<&'static Delta> {
+    DELTAS.iter().filter(|d| (d.names)(name)).collect()
 }
 
 #[test]
@@ -227,7 +326,12 @@ fn golden_progress_replays_every_recorded_case() {
         "the manifest floor is positive and within the count"
     );
     let mut steps = 0;
-    for (name, case) in &cases {
+    // A case a delta names differs from the golden by design; `every_case_replays_the_golden_unless_a_delta_names_it`
+    // holds it to the delta's own expectation.
+    for (name, case) in cases
+        .iter()
+        .filter(|(name, _)| deltas_naming(name).is_empty())
+    {
         steps += replay(case).unwrap_or_else(|e| panic!("{name}: {e}"));
     }
     assert!(
@@ -306,4 +410,67 @@ fn a_planted_mismatch_in_a_copy_of_a_case_fails_the_replay() {
     let mut copy = case.clone();
     copy["runs"][0]["emitted"] = json!(7);
     assert!(replay(&copy).is_err(), "emitted count");
+}
+
+/// Every case replays against the golden, except a case a delta names: that one must differ from the golden (the
+/// delta names a real difference) and satisfy what each delta naming it expects.
+#[test]
+fn every_case_replays_the_golden_unless_a_delta_names_it() {
+    let mut unexplained = Vec::new();
+    let mut hit = vec![0usize; DELTAS.len()];
+    for (name, case) in &golden_cases("progress") {
+        let named = deltas_naming(name);
+        let golden = replay(case);
+        if named.is_empty() {
+            if let Err(e) = golden {
+                unexplained.push(format!("{name}: {e}"));
+            }
+            continue;
+        }
+        if golden.is_ok() {
+            unexplained.push(format!(
+                "{name}: replays the golden, but {:?} names it",
+                named.iter().map(|d| d.key).collect::<Vec<_>>()
+            ));
+            continue;
+        }
+        let trace = drive(case).unwrap_or_else(|e| panic!("{name}: {e}"));
+        for delta in named {
+            if let Err(e) = (delta.expect)(name, case, &trace) {
+                unexplained.push(format!("{name}: {}: {e}", delta.key));
+            }
+            if let Some(at) = DELTAS.iter().position(|d| d.key == delta.key) {
+                hit[at] += 1;
+            }
+        }
+    }
+    assert!(
+        unexplained.is_empty(),
+        "cases that differ from the golden with no delta, or against their delta:\n{}",
+        unexplained.join("\n")
+    );
+    for (delta, hits) in DELTAS.iter().zip(&hit) {
+        assert!(*hits > 0, "{} names no case", delta.key);
+    }
+}
+
+#[test]
+fn deltas_names_the_replay_differences() {
+    let bytes = std::fs::read(golden_dir("progress").join("deltas.json")).unwrap();
+    let file: Value = serde_json::from_slice(&bytes).unwrap();
+    let file = file.as_object().expect("deltas.json is an object");
+    let mut in_file: Vec<&str> = file.keys().map(String::as_str).collect();
+    let mut in_test: Vec<&str> = DELTAS.iter().map(|d| d.key).collect();
+    in_file.sort_unstable();
+    in_test.sort_unstable();
+    assert_eq!(
+        in_file, in_test,
+        "deltas.json and the replay name the same deltas"
+    );
+    for (key, value) in file {
+        assert!(
+            value.as_str().is_some_and(|v| v.len() > 80),
+            "{key} has no reason"
+        );
+    }
 }

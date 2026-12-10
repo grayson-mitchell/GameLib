@@ -149,14 +149,14 @@ pub fn golden_dir(slice: &str) -> PathBuf {
     fixtures_root().join("golden").join(slice)
 }
 
-/// Every case file of a golden slice, sorted by name (the `MANIFEST.json` is not a case).
+/// Every case file of a golden slice, sorted by name (the `MANIFEST.json` and a slice's `deltas.json` are not cases).
 pub fn golden_cases(slice: &str) -> Vec<(String, Value)> {
     let dir = golden_dir(slice);
     let mut names: Vec<String> = std::fs::read_dir(&dir)
         .unwrap_or_else(|e| panic!("cannot list {}: {e}", dir.display()))
         .filter_map(Result::ok)
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .filter(|name| name.ends_with(".json") && name != "MANIFEST.json")
+        .filter(|name| name.ends_with(".json") && name != "MANIFEST.json" && name != "deltas.json")
         .collect();
     names.sort();
     names
