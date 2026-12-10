@@ -198,6 +198,7 @@ pub(crate) fn dispatch_rust_channel(
         }
         RustInvokeChannel::SteamlaunchEnrich => rpc_steamlaunch_enrich(args),
         RustInvokeChannel::SteambridgeHelperHosting => rpc_steambridge_helper_hosting(args),
+        RustInvokeChannel::SteambridgeHelperStop => rpc_steambridge_helper_stop(args),
         RustInvokeChannel::SteambridgeInstall => rpc_steambridge_install(args),
         RustInvokeChannel::SteambridgeInstallFinish => rpc_steambridge_install_finish(args),
         RustInvokeChannel::SteambridgePlaceShim => rpc_steambridge_place_shim(args),

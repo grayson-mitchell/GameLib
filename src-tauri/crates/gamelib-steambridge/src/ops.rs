@@ -20,7 +20,7 @@ use std::panic::AssertUnwindSafe;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::helper::ops::{self as helper_ops, HELPER_HOSTING_OP};
+use crate::helper::ops::{self as helper_ops, HELPER_HOSTING_OP, HELPER_STOP_OP};
 use crate::install::{self, FinishArgs, InstallArgs};
 use crate::launch_exe;
 use crate::maintenance::uninstall::{self, UninstallArgs};
@@ -34,6 +34,7 @@ use crate::redist::{self, RedistInstallArgs};
 /// `sidecarTransport.ts`), one for one.
 pub const OPS: &[&str] = &[
     "steambridge_helper_hosting",
+    "steambridge_helper_stop",
     "steambridge_install",
     "steambridge_install_finish",
     "steambridge_place_shim",
@@ -55,7 +56,7 @@ pub const SHUTTING_DOWN: &str = "steambridge:shutting-down";
 pub const ID_MAX: usize = 64;
 
 /// The length zod's `.length` reports: UTF-16 code units, not bytes or chars.
-fn utf16_len(s: &str) -> usize {
+pub(crate) fn utf16_len(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
@@ -72,7 +73,7 @@ struct ResolveLaunchExeArgs {
 }
 
 /// The op's one argument object, decoded strictly as `T`.
-fn decode<T: for<'de> Deserialize<'de>>(op: &str, args: &[Value]) -> Result<T, String> {
+pub(crate) fn decode<T: for<'de> Deserialize<'de>>(op: &str, args: &[Value]) -> Result<T, String> {
     let [first @ Value::Object(_)] = args else {
         return Err(bad_args(op));
     };
@@ -99,6 +100,7 @@ pub fn dispatch(op: &str, ctx: Option<&BridgeCtx>, args: &[Value]) -> Result<Val
 fn route(op: &str, ctx: &BridgeCtx, args: &[Value]) -> Result<Value, String> {
     match op {
         HELPER_HOSTING_OP => helper_ops::hosting_op(args),
+        HELPER_STOP_OP => helper_ops::stop_op(args),
         "steambridge_install" => {
             let a: InstallArgs = decode(op, args)?;
             install::install_op(ctx, &a)
@@ -217,11 +219,12 @@ mod tests {
     const VERIFY_OP: &str = "steambridge_verify";
 
     #[test]
-    fn the_op_list_is_sorted_and_names_all_nine_ops() {
+    fn the_op_list_is_sorted_and_names_all_ten_ops() {
         assert_eq!(
             OPS,
             &[
                 HELPER_HOSTING_OP,
+                HELPER_STOP_OP,
                 INSTALL_OP,
                 FINISH_OP,
                 PLACE_OP,

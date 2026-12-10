@@ -76,6 +76,7 @@ import {
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMSVC_SESSION_ACQUIRE_OPEN,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
+  RUST_STEAMBRIDGE_HELPER_STOP,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
   RUST_STEAMBRIDGE_PLACE_SHIM,
@@ -1193,6 +1194,11 @@ export const rustInvokeArgs = {
   [RUST_STEAMLAUNCH_ENRICH]: steamlaunchAppArg,
   // Phase 96 (96-13): the quit dialog's bridged-session question. No arguments; answers `{ hosting }`.
   [RUST_STEAMBRIDGE_HELPER_HOSTING]: z.tuple([]),
+  // Phase 96 (96-13): stops one app's helper. `appId` is bounded text (the crate re-decodes it strictly); an app with no
+  // helper answers `{ stopped: false }`.
+  [RUST_STEAMBRIDGE_HELPER_STOP]: z.tuple([
+    z.object({ appId: steamsvcText(64) }).strict()
+  ]),
   // Phase 95.2 (95.2-06): the whole bridge install of one game, and its owed finish. `appId` is bounded text (the crate
   // answers a non-numeric one `bad-args`); `installArgs` is the same opaque record `steaminstall_install` takes, passed
   // through to the depot port unchanged. Exactly one of `bottleSettings` and `redistSkipped` is sent (the crate's rule:

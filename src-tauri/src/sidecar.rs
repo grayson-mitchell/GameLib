@@ -649,6 +649,9 @@ pub(crate) fn start_reader(
         on_sidecar_eof_cancel_installs();
         // Phase 95.2 (95.2-10): no caller remains to send a bridge install's owed finish; settle each (no toast).
         steambridge_dispatch::on_sidecar_eof_settle_install_finishes();
+        // Phase 96 (96-13, T-96-30): no caller remains to end a bridged game's helper (the TS session monitor is gone until
+        // 96.2 moves it to Rust); stop every one so none keeps a playing claim with nobody to end it. No wait.
+        steambridge_dispatch::on_sidecar_eof_stop_helpers();
         // Phase 90.2 (90.2-07, ruling 5): the bridge launch tables the owner's bridge-running set mirrors died with the
         // sidecar; empty the set so a dead sidecar cannot refuse a Mac Steam restart for the rest of the boot.
         on_sidecar_eof_steamlib();

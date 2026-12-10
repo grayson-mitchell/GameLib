@@ -13,6 +13,7 @@
 //! | [`MaintenanceLibrary`] | [`OwnerMaintenanceLibrary`]: the owner's `update_state`, `update_invalidate` and `uninstall_observe`, in process (95.3-05) |
 //! | [`Copies`] | [`CatalogCopies`]: the shell's per-call profile-language catalog (95.3-05) |
 //! | [`HelperSpawner`] | [`ProcHelperSpawner`]: the native helper as a `gamelib-proc` helper-class spawn holding a Registrant (96-04) |
+//! | [`HelperClock`] | [`SystemHelperClock`]: the wall clock, and a sleep taken in short slices that ends as soon as shutdown begins (96-13) |
 //!
 //! A Rust write touches only the `.bridge` sub-record of the entry (`set_metadata_subkey(app, "bridge",
 //! ..)` and `remove_metadata_subkey`), never the whole `steam_metadata` entry (Pitfall 5): the entry's other
@@ -47,7 +48,9 @@ use gamelib_wine::wine_cmd::WineHost;
 use serde_json::{json, Map, Value};
 use tokio_util::sync::CancellationToken;
 
-use crate::helper::ports::{HelperExit, HelperSpawner, OnExit, OnLine, SpawnRequest};
+use crate::helper::ports::{
+    HelperClock, HelperExit, HelperSpawner, OnExit, OnLine, Slept, SpawnRequest,
+};
 use crate::install::ports::{DepotInstall, InstallLibrary, InstallSteps};
 use crate::launch_exe::resolve_launch_exe;
 use crate::maintenance::ports::{Copies, MaintenanceDepot, MaintenanceLibrary};
@@ -655,6 +658,47 @@ impl HelperSpawner for ProcHelperSpawner {
     }
 }
 
+/// The longest one slice of a [`SystemHelperClock`] sleep: shutdown is noticed within this, so a quit during the
+/// 20 s READY wait or the 60 s Steam wait does not sit it out.
+const CLOCK_SLICE: Duration = Duration::from_millis(50);
+
+/// [`HelperClock`] over the real clock (96-13, the 96-07 carry-forward). `now_ms` is the wall clock; `sleep` waits
+/// in slices of at most [`CLOCK_SLICE`] and answers [`Slept::ShuttingDown`] as soon as the app's shutdown token is
+/// cancelled, so no wait of the helper's can outlast the exit budget. It starts nothing and holds nothing.
+pub struct SystemHelperClock {
+    shutdown: Shutdown,
+}
+
+impl SystemHelperClock {
+    /// A clock that watches `shutdown` (the app's, in the shell).
+    pub fn new(shutdown: Shutdown) -> SystemHelperClock {
+        SystemHelperClock { shutdown }
+    }
+}
+
+impl HelperClock for SystemHelperClock {
+    fn now_ms(&self) -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+    }
+
+    fn sleep(&self, ms: u64) -> Slept {
+        let token = self.shutdown.token();
+        let deadline = std::time::Instant::now() + Duration::from_millis(ms);
+        loop {
+            if token.is_cancelled() {
+                return Slept::ShuttingDown;
+            }
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                return Slept::Done;
+            }
+            std::thread::sleep(left.min(CLOCK_SLICE));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -943,5 +987,40 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(10));
             }
         }
+    }
+
+    #[test]
+    fn the_system_clock_sleeps_in_slices_and_ends_at_once_on_a_cancelled_shutdown() {
+        let shutdown = Shutdown::new();
+        let clock = SystemHelperClock::new(shutdown.clone());
+        let before = clock.now_ms();
+        assert!(before > 1_700_000_000_000, "a wall clock in ms: {before}");
+        let started = std::time::Instant::now();
+        assert_eq!(clock.sleep(60), Slept::Done);
+        assert!(started.elapsed() >= Duration::from_millis(60));
+        assert!(clock.now_ms() >= before + 55);
+        shutdown.token().cancel();
+        let started = std::time::Instant::now();
+        assert_eq!(clock.sleep(1_000), Slept::ShuttingDown);
+        assert!(
+            started.elapsed() < Duration::from_millis(100),
+            "{:?}",
+            started.elapsed()
+        );
+    }
+
+    #[test]
+    fn a_sleep_in_flight_wakes_when_shutdown_begins() {
+        let shutdown = Shutdown::new();
+        let clock = SystemHelperClock::new(shutdown.clone());
+        let token = shutdown.token();
+        let waker = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(120));
+            token.cancel();
+        });
+        let started = std::time::Instant::now();
+        assert_eq!(clock.sleep(20_000), Slept::ShuttingDown);
+        assert!(started.elapsed() < Duration::from_secs(2));
+        waker.join().expect("the waker ends");
     }
 }

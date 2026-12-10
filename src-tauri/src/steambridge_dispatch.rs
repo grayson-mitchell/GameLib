@@ -15,10 +15,10 @@
 //! only.
 
 use super::*;
+use gamelib_core::process::{ProcSpec, SpecRunner};
 use gamelib_core::shutdown::global;
 use gamelib_steambridge::helper::ports::{
-    HelperClock, HelperCtx, HelperLibrary, NoticeSeq, OfflineChoice, Slept, SteamApiPin,
-    SteamWaitSchedule,
+    HelperCtx, HelperLibrary, NoticeSeq, OfflineChoice, SteamApiPin, SteamWaitSchedule,
 };
 use gamelib_steambridge::helper::probe::TcpHelperProbe;
 use gamelib_steambridge::install::ports::{FixReporter, InstallPollOps, Notifier};
@@ -28,7 +28,7 @@ use gamelib_steambridge::ports::{BridgeCtx, BridgeEngine, BridgePaths};
 use gamelib_steambridge::prod::{
     CatalogCopies, InProcessRedistDownload, InProcessScans, InProcessSteps, KnownFixRedistOptIn,
     OwnerBridgeStore, OwnerInstallLibrary, OwnerMaintenanceLibrary, ProcHelperSpawner,
-    ProcWineRunner, SteaminstallDepot, SteaminstallMaintenance,
+    ProcWineRunner, SteaminstallDepot, SteaminstallMaintenance, SystemHelperClock,
 };
 use gamelib_steambridge::redist::RedistCtx;
 use gamelib_steaminstall::ports::{Frontend, HelperRun, Opener};
@@ -36,7 +36,10 @@ use gamelib_steaminstall::prod::ServicesInstallCm;
 use gamelib_steamlib::owner::{KnownFixOp, KnownFixReport};
 use gamelib_steampoll::host::{Notification, NotifyText};
 use gamelib_steampoll::profile::SidecarProfile;
+use serde_json::json;
 use std::path::{Path, PathBuf};
+use std::sync::{Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 /// The `arch` directory the built shims sit under: the TS `process.arch`.
 fn bridge_arch() -> &'static str {
@@ -272,42 +275,362 @@ fn install_ctx(
     }
 }
 
-/// The ports Task 2 of 96-13 fills with their production impls. Until then each answers "nothing": no pin, no
-/// offline choice, no title, a zero sequence, and a clock that answers `ShuttingDown` at once rather than wait.
-/// No op reaches the context before 96-15, so nothing runs over these.
-struct BootStandIn;
+/// The longest a bridged launch waits for the pinned `libsteam_api.dylib` to resolve (`STEAM_API_PIN_WAIT_MS`).
+/// A slower fetch finishes on its own thread and is cached for the next launch.
+const STEAM_API_PIN_WAIT: Duration = Duration::from_millis(10_000);
 
-impl HelperClock for BootStandIn {
-    fn now_ms(&self) -> u64 {
-        0
+/// The most a pin or clock wait sleeps before it looks at the shutdown token again.
+const PIN_WAIT_SLICE: Duration = Duration::from_millis(50);
+
+/// The suffix a pinned dylib path must end in.
+const PIN_DYLIB_SUFFIX: &str = "/libsteam_api.dylib";
+
+/// One parsed `steam_api_pin_resolve` reply.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum PinReply {
+    Pinned { source: String, path: String },
+    Unpinned { detail: String },
+}
+
+/// The strict parse of `steamApiPin.ts`'s `parseReply`: a path is accepted only from a `cached`, `snapshot` or
+/// `fetched` source, and only when it is absolute, ends in `/libsteam_api.dylib` and holds no NUL, newline or
+/// carriage return. The helper re-validates the file by content regardless (T-96-31).
+fn parse_pin_reply(reply: &Value) -> PinReply {
+    if !(reply.is_object() || reply.is_array()) {
+        return PinReply::Unpinned {
+            detail: "malformed reply".to_string(),
+        };
     }
-    fn sleep(&self, _: u64) -> Slept {
-        Slept::ShuttingDown
+    let source = reply.get("source").and_then(Value::as_str);
+    let pinned_source = matches!(source, Some("cached" | "snapshot" | "fetched"));
+    let Some(source) = source.filter(|_| pinned_source) else {
+        let detail = reply
+            .get("detail")
+            .and_then(Value::as_str)
+            .filter(|d| !d.is_empty())
+            .map_or_else(
+                || {
+                    format!(
+                        "source={}",
+                        reply
+                            .get("source")
+                            .and_then(Value::as_str)
+                            .unwrap_or("unknown")
+                    )
+                },
+                str::to_string,
+            );
+        return PinReply::Unpinned { detail };
+    };
+    match reply.get("path").and_then(Value::as_str) {
+        Some(path)
+            if path.starts_with('/')
+                && path.ends_with(PIN_DYLIB_SUFFIX)
+                && !path.contains(['\0', '\n', '\r']) =>
+        {
+            PinReply::Pinned {
+                source: source.to_string(),
+                path: path.to_string(),
+            }
+        }
+        _ => PinReply::Unpinned {
+            detail: "rejected path in reply".to_string(),
+        },
     }
 }
 
-impl SteamApiPin for BootStandIn {
+/// One resolve in flight: its reply once it has one, and how many launches gave up waiting for it.
+#[derive(Default)]
+struct PinFlight {
+    state: Mutex<PinFlightState>,
+    done: Condvar,
+}
+
+#[derive(Default)]
+struct PinFlightState {
+    reply: Option<PinReply>,
+    late_waiters: usize,
+}
+
+/// The core of [`ShellSteamApiPin`], `steamApiPin.ts` in process: the pinned dylib the macOS helper loads. One resolve is in flight at a time, shared
+/// by concurrent callers and by a launch that follows a timed-out one; a launch waits at most `wait`, then goes
+/// UNPINNED (`None`) while the resolve finishes on its own thread and caches the file for the next launch. Off
+/// macOS it answers `None` and resolves nothing.
+///
+/// The resolve thread holds no `Registrant` (the Rust shutdown contract, rule 2): a cache fetch need not finish
+/// before exit, and `gamelib_depot` writes the cache atomically (a temp file renamed into place), so an exit
+/// mid-fetch leaves no partial file. A launch's wait itself is taken in slices and ends as soon as shutdown begins.
+struct PinCore {
+    resolve_reply: Arc<dyn Fn() -> Result<Value, String> + Send + Sync>,
+    mac: bool,
+    wait: Duration,
+    shutdown: gamelib_core::shutdown::Shutdown,
+    flight: Mutex<Option<Arc<PinFlight>>>,
+}
+
+impl PinCore {
+    fn new(
+        resolve_reply: Arc<dyn Fn() -> Result<Value, String> + Send + Sync>,
+        mac: bool,
+        wait: Duration,
+        shutdown: gamelib_core::shutdown::Shutdown,
+    ) -> PinCore {
+        PinCore {
+            resolve_reply,
+            mac,
+            wait,
+            shutdown,
+            flight: Mutex::new(None),
+        }
+    }
+
+    /// The flight in progress, or a new one started on a thread of its own.
+    fn flight(self_: &Arc<PinCore>) -> Arc<PinFlight> {
+        let mut slot = self_.flight.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(flight) = slot.as_ref() {
+            return flight.clone();
+        }
+        let flight = Arc::new(PinFlight::default());
+        *slot = Some(flight.clone());
+        let (run, mine, port) = (self_.resolve_reply.clone(), flight.clone(), self_.clone());
+        let spawned = std::thread::Builder::new()
+            .name("steambridge-pin".to_string())
+            .spawn(move || {
+                let reply = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run())) {
+                    Ok(Ok(value)) => parse_pin_reply(&value),
+                    Ok(Err(e)) => PinReply::Unpinned {
+                        detail: format!("resolve failed: {e}"),
+                    },
+                    Err(_) => PinReply::Unpinned {
+                        detail: "resolve failed: panic".to_string(),
+                    },
+                };
+                port.finish(&mine, reply);
+            });
+        if spawned.is_err() {
+            let mut state = flight.state.lock().unwrap_or_else(|e| e.into_inner());
+            state.reply = Some(PinReply::Unpinned {
+                detail: "resolve failed: thread".to_string(),
+            });
+            drop(state);
+            *slot = None;
+        }
+        flight
+    }
+
+    /// Records the reply, wakes every waiter, frees the slot and logs the late line once for each launch that
+    /// gave up before it arrived.
+    fn finish(&self, flight: &Arc<PinFlight>, reply: PinReply) {
+        let late = {
+            let mut state = flight.state.lock().unwrap_or_else(|e| e.into_inner());
+            state.reply = Some(reply.clone());
+            state.late_waiters
+        };
+        {
+            let mut slot = self.flight.lock().unwrap_or_else(|e| e.into_inner());
+            if slot.as_ref().is_some_and(|f| Arc::ptr_eq(f, flight)) {
+                *slot = None;
+            }
+        }
+        flight.done.notify_all();
+        for _ in 0..late {
+            match &reply {
+                PinReply::Pinned { source, .. } => shell_log(&format!(
+                    "steam api pin: finished after the wait: source={source}; the next launch is pinned"
+                )),
+                PinReply::Unpinned { detail } => shell_log(&format!(
+                    "steam api pin: finished after the wait, still UNPINNED ({detail})"
+                )),
+            }
+        }
+    }
+
+    /// Waits for `flight`'s reply for at most `wait`, in slices that look at the shutdown token. `None` when the
+    /// wait ran out (this launch is registered as late) or shutdown began.
+    fn await_reply(&self, flight: &Arc<PinFlight>) -> Option<PinReply> {
+        let token = self.shutdown.token();
+        let deadline = Instant::now() + self.wait;
+        let mut state = flight.state.lock().unwrap_or_else(|e| e.into_inner());
+        loop {
+            if let Some(reply) = &state.reply {
+                return Some(reply.clone());
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() || token.is_cancelled() {
+                state.late_waiters += 1;
+                return None;
+            }
+            state = flight
+                .done
+                .wait_timeout(state, left.min(PIN_WAIT_SLICE))
+                .unwrap_or_else(|e| e.into_inner())
+                .0;
+        }
+    }
+}
+
+/// The port the helper context holds: [`PinCore`] behind the `Arc` its resolve thread needs.
+struct ShellSteamApiPin(Arc<PinCore>);
+
+impl SteamApiPin for ShellSteamApiPin {
     fn resolve(&self) -> Option<PathBuf> {
-        None
+        let pin = &self.0;
+        if !pin.mac {
+            return None;
+        }
+        let started = Instant::now();
+        let flight = PinCore::flight(pin);
+        match pin.await_reply(&flight) {
+            None => {
+                shell_log(&format!(
+                    "steam api pin: UNPINNED (still resolving after {}ms) -- this launch uses the Steam client's copy; the shell keeps fetching and caches it for the next launch",
+                    pin.wait.as_millis()
+                ));
+                None
+            }
+            Some(PinReply::Pinned { source, path }) => {
+                shell_log(&format!(
+                    "steam api pin: source={source} path={path} elapsedMs={}",
+                    started.elapsed().as_millis()
+                ));
+                Some(PathBuf::from(path))
+            }
+            Some(PinReply::Unpinned { detail }) => {
+                shell_log(&format!(
+                    "steam api pin: UNPINNED ({detail}) -- the bridge helper will load the Steam client's own libsteam_api.dylib"
+                ));
+                None
+            }
+        }
     }
 }
 
-impl OfflineChoice for BootStandIn {
+/// The user's offline-mode choice (`steamOfflineMode.ts`): `WantsOfflineMode` of the most recent user in
+/// `<steam root>/config/loginusers.vdf`, read through `gamelib_steamfiles` at each call. `None` on any failure.
+struct ShellOfflineChoice {
+    steam_root: Box<dyn Fn() -> PathBuf + Send + Sync>,
+}
+
+impl OfflineChoice for ShellOfflineChoice {
     fn wants_offline_mode(&self) -> Option<bool> {
-        None
+        let path = (self.steam_root)().join("config").join("loginusers.vdf");
+        let path = path.to_str()?.to_string();
+        match gamelib_steamfiles::dispatch(
+            "steamfiles_read_loginusers_offline_mode",
+            &[json!({ "path": path })],
+        ) {
+            Ok(reply) => reply.get("wantsOfflineMode").and_then(Value::as_bool),
+            Err(_) => {
+                shell_log("readSteamWantsOfflineMode: loginusers.vdf read failed");
+                None
+            }
+        }
     }
 }
 
-impl HelperLibrary for BootStandIn {
-    fn title(&self, _: &str) -> Option<String> {
-        None
-    }
+/// The notice sequence (`noticeSeq.ts`): the next number from `steampoll_next_notice_seq`. It never fails: when
+/// the counter cannot be read it answers the midpoint between the highest seq seen and the next integer, newer
+/// than every seq handed out here and never equal to the next one Rust issues (80-REVIEW C-WR-03).
+struct ShellNoticeSeq {
+    read: Box<dyn Fn() -> Result<Value, String> + Send + Sync>,
+    last: Mutex<f64>,
 }
 
-impl NoticeSeq for BootStandIn {
+impl NoticeSeq for ShellNoticeSeq {
     fn next(&self) -> f64 {
-        0.0
+        let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+        match (self.read)() {
+            Ok(Value::Number(n)) if n.as_f64().is_some_and(f64::is_finite) => {
+                let seq = n.as_f64().unwrap_or(0.0);
+                *last = last.max(seq);
+                seq
+            }
+            other => {
+                let fallback = (*last + last.floor() + 1.0) / 2.0;
+                let why = match other {
+                    Ok(v) => format!("non-numeric notice seq {v}"),
+                    Err(e) => e,
+                };
+                shell_log(&format!(
+                    "SteamGame: notice seq read failed, using local seq {fallback}: {why}"
+                ));
+                *last = fallback;
+                fallback
+            }
+        }
     }
+}
+
+/// The library entry's title, from the Steam library owner, the way the install ports read it.
+struct ShellHelperLibrary;
+
+impl HelperLibrary for ShellHelperLibrary {
+    fn title(&self, app_id: &str) -> Option<String> {
+        use gamelib_steambridge::install::ports::InstallLibrary;
+        OwnerInstallLibrary.title(app_id)
+    }
+}
+
+/// The macOS program that hands a URL to Launch Services.
+const MAC_OPEN: &str = "/usr/bin/open";
+
+/// What a background open waits for: `open` returns as soon as Launch Services has the URL.
+const OPEN_BOUND: Duration = Duration::from_secs(5);
+
+/// The spec of one background open: `<program> -g <url>`. `-g` does not bring the app forward.
+fn background_open_spec(program: &str, url: &str) -> ProcSpec {
+    let mut spec = ProcSpec::new("steambridge-open", program);
+    spec.argv = vec!["-g".to_string(), url.to_string()];
+    spec.timeout = Some(OPEN_BOUND);
+    spec.hide_window = true;
+    spec
+}
+
+/// Opens Steam in the background on macOS (`openExternal(.., { activate: false })`): `/usr/bin/open -g <url>`
+/// through `gamelib-proc`, as `gamelib-steamlaunch` opens `rungameid`, so Steam's window is never raised. Only
+/// `steam://` URLs. Everywhere else it hands the URL to the vetted opener. No process starts until `open` is called.
+struct BackgroundSteamOpener {
+    fallback: Arc<dyn Opener>,
+    mac: bool,
+    program: &'static str,
+}
+
+impl BackgroundSteamOpener {
+    fn new(fallback: Arc<dyn Opener>) -> BackgroundSteamOpener {
+        BackgroundSteamOpener {
+            fallback,
+            mac: bridge_platform() == "darwin",
+            program: MAC_OPEN,
+        }
+    }
+}
+
+impl Opener for BackgroundSteamOpener {
+    fn open(&self, url: &str) -> Result<(), String> {
+        if !url.starts_with("steam://") {
+            return Err("steambridge:open-refused".to_string());
+        }
+        if !self.mac {
+            return self.fallback.open(url);
+        }
+        let spec = background_open_spec(self.program, url);
+        match gamelib_steamcm::asyncapi::call_blocking(async move {
+            gamelib_proc::spec::SpecProcRunner.run(spec, None).await
+        }) {
+            Ok(out) if out.code == Some(0) && !out.timed_out => Ok(()),
+            _ => Err("steambridge:open-failed".to_string()),
+        }
+    }
+}
+
+/// Stops every helper when the sidecar's stdout ends (96-13, T-96-30): the TypeScript session monitor that would
+/// have stopped a game's helper is gone until 96.2 moves it to Rust, so without this a helper keeps a playing
+/// claim with nobody to end it. A stop and no wait (each helper's end runs through `gamelib-proc`); 0 before the
+/// helper context is installed. Logs the count only.
+pub(crate) fn on_sidecar_eof_stop_helpers() -> usize {
+    let n = gamelib_steambridge::helper::current().map_or(0, |ctx| ctx.registry.stop_all());
+    shell_log(&format!("bridge helpers stopped on sidecar EOF: {n}"));
+    n
 }
 
 /// The helper context (96-13, D-02) over `frontend`, `opener` and `helper_run`. Pure: every port is a handle that
@@ -321,26 +644,47 @@ fn helper_ctx_over(
     helper_run: Arc<dyn HelperRun>,
     bundled: Option<&Path>,
     user_data: &Path,
-    _home: &Path,
+    home: &Path,
 ) -> HelperCtx {
+    let shutdown = global().clone();
+    let home = home.to_path_buf();
     HelperCtx {
-        spawner: Arc::new(ProcHelperSpawner::new(global().clone())),
+        spawner: Arc::new(ProcHelperSpawner::new(shutdown.clone())),
         probe: Arc::new(TcpHelperProbe),
-        clock: Arc::new(BootStandIn),
-        pin: Arc::new(BootStandIn),
-        offline: Arc::new(BootStandIn),
-        library: Arc::new(BootStandIn),
-        notice_seq: Arc::new(BootStandIn),
+        clock: Arc::new(SystemHelperClock::new(shutdown.clone())),
+        pin: Arc::new(ShellSteamApiPin(Arc::new(PinCore::new(
+            Arc::new(|| depot_dispatch::rpc_steam_api_pin_resolve(&[])),
+            cfg!(target_os = "macos"),
+            STEAM_API_PIN_WAIT,
+            shutdown.clone(),
+        )))),
+        offline: Arc::new(ShellOfflineChoice {
+            steam_root: Box::new(move || {
+                let found = gamelib_steamfiles::discover::discover_default().path;
+                if found.is_empty() {
+                    home.join("Library/Application Support/Steam")
+                } else {
+                    PathBuf::from(found)
+                }
+            }),
+        }),
+        library: Arc::new(ShellHelperLibrary),
+        notice_seq: Arc::new(ShellNoticeSeq {
+            read: Box::new(|| gamelib_steampoll::dispatch("steampoll_next_notice_seq", &[])),
+            last: Mutex::new(0.0),
+        }),
         frontend,
         opener,
         helper_run,
         helper_path: steaminstall_dispatch::lexically_guarded_bundled_helper(bundled),
         state_root: user_data.join("steam-bridge"),
         platform: bridge_platform(),
-        other_session_check_enabled: Arc::new(|| true),
+        other_session_check_enabled: Arc::new(|| {
+            std::env::var("GAMELIB_STEAM_OTHER_SESSION_CHECK").map_or(true, |v| v != "off")
+        }),
         steam_wait: SteamWaitSchedule::DEFAULT,
         // The helper's waits and spawns hold the app-wide shutdown, so a quit ends them (D-02).
-        shutdown: global().clone(),
+        shutdown,
         registry: Arc::new(gamelib_steambridge::helper::registry::Registry::new()),
     }
 }
@@ -350,7 +694,9 @@ fn helper_ctx(app: &AppHandle, user_data: &Path, home: &Path) -> HelperCtx {
     let bundled = steampoll_dispatch::bundled_bridge_helper_path(app);
     helper_ctx_over(
         Arc::new(steaminstall_dispatch::ShellFrontend::new(app)),
-        Arc::new(steaminstall_dispatch::ShellOpener::new(app)),
+        Arc::new(BackgroundSteamOpener::new(Arc::new(
+            steaminstall_dispatch::ShellOpener::new(app),
+        ))),
         Arc::new(steaminstall_dispatch::ShellHelperRun::new(bundled.clone())),
         bundled.as_deref(),
         user_data,
@@ -470,6 +816,14 @@ pub(crate) fn on_sidecar_eof_settle_install_finishes() -> usize {
 pub(crate) fn rpc_steambridge_helper_hosting(args: &[Value]) -> Result<Value, String> {
     SteambridgeHelperHostingArgs::from_args(args)?;
     run_op("steambridge_helper_hosting", args)
+}
+
+/// `steambridge_helper_stop`: stops only `appId`'s native bridge helper and answers `{ stopped }` (96-13), `false` for
+/// an app id with no helper. The generated decode runs first, the crate decodes strictly again (`deny_unknown_fields`,
+/// UTF-16 bound), and only the named app's entry is touched (T-96-28).
+pub(crate) fn rpc_steambridge_helper_stop(args: &[Value]) -> Result<Value, String> {
+    SteambridgeHelperStopArgs::from_args(args)?;
+    run_op("steambridge_helper_stop", args)
 }
 
 /// `steambridge_install`: the whole bridge install of one game in its own per-game bridge bottle (95.2-06). The
@@ -1791,6 +2145,411 @@ mod tests {
             rpc_steambridge_helper_hosting(&[json!({})]),
             Err("steambridge_helper_hosting:bad-args".to_string())
         );
+        gamelib_steambridge::helper::reset_for_test();
+    }
+
+    // ---- 96-13 Task 2: the production helper ports ----
+
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc;
+
+    fn pin_reply(source: &str, path: &str) -> Value {
+        json!({ "source": source, "path": path, "pinSha256": "x", "steamUser": "u", "detail": null })
+    }
+
+    /// The strict reply parse of `steamApiPin.ts`: a path only from a pinned source, absolute, ending in
+    /// `/libsteam_api.dylib`, with no NUL, newline or carriage return.
+    #[test]
+    fn the_pin_reply_parse_is_the_ts_parse() {
+        let good = "/Users/u/Library/Application Support/GameLib/pin/libsteam_api.dylib";
+        for source in ["cached", "snapshot", "fetched"] {
+            assert_eq!(
+                parse_pin_reply(&pin_reply(source, good)),
+                PinReply::Pinned {
+                    source: source.to_string(),
+                    path: good.to_string()
+                }
+            );
+        }
+        let rejected = PinReply::Unpinned {
+            detail: "rejected path in reply".to_string(),
+        };
+        for bad in [
+            "relative/libsteam_api.dylib",
+            "/a/libsteam_api.dylib\n",
+            "/a/libsteam_api.dylib\r",
+            "/a/lib\nsteam_api.dylib",
+            "/a/lib\0steam_api.dylib",
+            "/a/libsteam_api.so",
+            "/a/xlibsteam_api.dylib2",
+        ] {
+            assert_eq!(
+                parse_pin_reply(&pin_reply("cached", bad)),
+                rejected,
+                "{bad:?}"
+            );
+        }
+        assert_eq!(
+            parse_pin_reply(&json!({ "source": "cached" })),
+            rejected,
+            "no path"
+        );
+        assert_eq!(
+            parse_pin_reply(&json!({ "source": "unpinned", "detail": "cache=miss" })),
+            PinReply::Unpinned {
+                detail: "cache=miss".to_string()
+            }
+        );
+        assert_eq!(
+            parse_pin_reply(&json!({ "source": "unsupported", "detail": "" })),
+            PinReply::Unpinned {
+                detail: "source=unsupported".to_string()
+            }
+        );
+        assert_eq!(
+            parse_pin_reply(&json!({})),
+            PinReply::Unpinned {
+                detail: "source=unknown".to_string()
+            }
+        );
+        assert_eq!(
+            parse_pin_reply(&json!("text")),
+            PinReply::Unpinned {
+                detail: "malformed reply".to_string()
+            }
+        );
+    }
+
+    /// A pin port over `resolve_reply` that waits `wait`, as macOS.
+    fn pin_port(
+        resolve_reply: impl Fn() -> Result<Value, String> + Send + Sync + 'static,
+        mac: bool,
+        wait: Duration,
+    ) -> ShellSteamApiPin {
+        ShellSteamApiPin(Arc::new(PinCore::new(
+            Arc::new(resolve_reply),
+            mac,
+            wait,
+            gamelib_core::shutdown::Shutdown::new(),
+        )))
+    }
+
+    #[test]
+    fn two_concurrent_resolves_share_one_in_flight_resolve() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let (release, gate) = mpsc::channel::<()>();
+        let gate = Mutex::new(gate);
+        let counted = calls.clone();
+        let good = "/pin/libsteam_api.dylib";
+        let port = Arc::new(pin_port(
+            move || {
+                counted.fetch_add(1, Ordering::SeqCst);
+                let _ = gate.lock().unwrap().recv_timeout(Duration::from_secs(10));
+                Ok(pin_reply("cached", good))
+            },
+            true,
+            Duration::from_secs(10),
+        ));
+        let (a, b) = (port.clone(), port.clone());
+        let first = std::thread::spawn(move || a.resolve());
+        let second = std::thread::spawn(move || b.resolve());
+        std::thread::sleep(Duration::from_millis(150));
+        release.send(()).expect("release the resolve");
+        assert_eq!(first.join().unwrap(), Some(PathBuf::from(good)));
+        assert_eq!(second.join().unwrap(), Some(PathBuf::from(good)));
+        assert_eq!(calls.load(Ordering::SeqCst), 1, "one resolve for both");
+        // The slot is free again: the next launch resolves anew.
+        release.send(()).expect("let the next resolve through");
+        assert_eq!(port.resolve(), Some(PathBuf::from(good)));
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_launch_after_a_timed_out_one_shares_the_resolve_still_in_flight() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let (release, gate) = mpsc::channel::<()>();
+        let gate = Mutex::new(gate);
+        let counted = calls.clone();
+        let good = "/pin/libsteam_api.dylib";
+        let port = pin_port(
+            move || {
+                counted.fetch_add(1, Ordering::SeqCst);
+                let _ = gate.lock().unwrap().recv_timeout(Duration::from_secs(10));
+                Ok(pin_reply("fetched", good))
+            },
+            true,
+            Duration::from_millis(60),
+        );
+        assert_eq!(port.resolve(), None, "this launch goes UNPINNED");
+        assert_eq!(port.resolve(), None, "so does the next one still in flight");
+        assert_eq!(calls.load(Ordering::SeqCst), 1, "one resolve, not two");
+        release.send(()).expect("release the resolve");
+        // The resolve finished on its own thread: the next launch is pinned.
+        let mut pinned = None;
+        for _ in 0..100 {
+            pinned = port.resolve();
+            if pinned.is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(pinned, Some(PathBuf::from(good)));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_relative_or_multiline_reply_path_and_a_failed_resolve_go_unpinned() {
+        for reply in [
+            Ok(pin_reply("cached", "relative/libsteam_api.dylib")),
+            Ok(pin_reply("cached", "/a/libsteam_api.dylib\n")),
+            Ok(json!({ "source": "unpinned", "detail": "cache=miss" })),
+            Err("steam_api_pin_resolve:panic".to_string()),
+        ] {
+            let port = pin_port(move || reply.clone(), true, Duration::from_secs(5));
+            assert_eq!(port.resolve(), None);
+        }
+    }
+
+    #[test]
+    fn off_macos_the_pin_answers_none_and_resolves_nothing() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counted = calls.clone();
+        let port = pin_port(
+            move || {
+                counted.fetch_add(1, Ordering::SeqCst);
+                Ok(pin_reply("cached", "/pin/libsteam_api.dylib"))
+            },
+            false,
+            Duration::from_secs(5),
+        );
+        assert_eq!(port.resolve(), None);
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_pin_wait_ends_when_shutdown_begins() {
+        let shutdown = gamelib_core::shutdown::Shutdown::new();
+        let port = ShellSteamApiPin(Arc::new(PinCore::new(
+            Arc::new(|| {
+                std::thread::sleep(Duration::from_secs(3));
+                Ok(json!({}))
+            }),
+            true,
+            Duration::from_secs(10),
+            shutdown.clone(),
+        )));
+        let token = shutdown.token();
+        let waker = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            token.cancel();
+        });
+        let started = Instant::now();
+        assert_eq!(port.resolve(), None);
+        assert!(started.elapsed() < Duration::from_secs(2));
+        waker.join().unwrap();
+    }
+
+    #[test]
+    fn the_notice_seq_reads_the_counter_and_falls_back_to_the_midpoint() {
+        let reads = Mutex::new(vec![
+            Ok(json!(5)),
+            Err("steampoll:down".to_string()),
+            Ok(json!("seven")),
+            Ok(json!(9)),
+        ]);
+        let seq = ShellNoticeSeq {
+            read: Box::new(move || reads.lock().unwrap().remove(0)),
+            last: Mutex::new(0.0),
+        };
+        assert_eq!(seq.next(), 5.0);
+        // (5 + 5 + 1) / 2: newer than 5, never equal to the next integer Rust issues.
+        assert_eq!(seq.next(), 5.5);
+        // The fallback is held as the highest seen: (5.5 + 5 + 1) / 2.
+        assert_eq!(seq.next(), 5.75);
+        assert_eq!(seq.next(), 9.0);
+    }
+
+    #[test]
+    fn the_offline_choice_reads_loginusers_under_the_steam_root() {
+        let root = gamelib_testutil::FakeHome::new("steambridge-offline-");
+        std::fs::create_dir_all(root.root().join("config")).expect("config dir");
+        let vdf = "\"users\"\n{\n\t\"76561190000000001\"\n\t{\n\t\t\"MostRecent\"\t\"1\"\n\t\t\"WantsOfflineMode\"\t\"1\"\n\t}\n}\n";
+        std::fs::write(root.root().join("config/loginusers.vdf"), vdf).expect("write");
+        let at = root.root().to_path_buf();
+        let port = ShellOfflineChoice {
+            steam_root: Box::new(move || at.clone()),
+        };
+        assert_eq!(port.wants_offline_mode(), Some(true));
+        let empty = gamelib_testutil::FakeHome::new("steambridge-offline-none-");
+        let at = empty.root().to_path_buf();
+        let port = ShellOfflineChoice {
+            steam_root: Box::new(move || at.clone()),
+        };
+        assert_eq!(port.wants_offline_mode(), None, "no file");
+    }
+
+    #[test]
+    fn the_title_port_answers_none_before_the_owner() {
+        assert_eq!(ShellHelperLibrary.title("70"), None);
+    }
+
+    /// An opener that records what it was asked to open.
+    #[derive(Default)]
+    struct Recorded(Mutex<Vec<String>>);
+
+    impl Opener for Recorded {
+        fn open(&self, url: &str) -> Result<(), String> {
+            self.0.lock().unwrap().push(url.to_string());
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_background_open_runs_open_dash_g_and_only_for_steam_urls() {
+        let spec = background_open_spec("/usr/bin/open", "steam://open/main");
+        assert_eq!(spec.program, "/usr/bin/open");
+        assert_eq!(
+            spec.argv,
+            vec!["-g".to_string(), "steam://open/main".to_string()]
+        );
+        assert_eq!(spec.timeout, Some(OPEN_BOUND));
+        let recorded = Arc::new(Recorded::default());
+        let opener = BackgroundSteamOpener {
+            fallback: recorded.clone(),
+            mac: true,
+            program: "/gamelib-test/not-open",
+        };
+        for refused in ["https://example.com", "file:///etc/passwd", "-g", ""] {
+            assert_eq!(
+                opener.open(refused),
+                Err("steambridge:open-refused".to_string()),
+                "{refused:?}"
+            );
+        }
+        // macOS goes through the program, never the fallback; a program that cannot start fails the open.
+        assert_eq!(
+            opener.open("steam://open/main"),
+            Err("steambridge:open-failed".to_string())
+        );
+        assert!(recorded.0.lock().unwrap().is_empty());
+        // Off macOS the vetted opener takes the URL.
+        let other = BackgroundSteamOpener {
+            fallback: recorded.clone(),
+            mac: false,
+            program: MAC_OPEN,
+        };
+        assert_eq!(other.open("steam://open/main"), Ok(()));
+        assert_eq!(
+            *recorded.0.lock().unwrap(),
+            vec!["steam://open/main".to_string()]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_background_open_that_exits_zero_succeeds() {
+        let opener = BackgroundSteamOpener {
+            fallback: Arc::new(Recorded::default()),
+            mac: true,
+            program: "/usr/bin/true",
+        };
+        assert_eq!(opener.open("steam://open/main"), Ok(()));
+    }
+
+    #[test]
+    fn the_helper_context_reads_its_two_facts_the_way_the_ts_does() {
+        // The state root is the TS `steamBridgeHelperStateDir`: `join(appFolder, 'steam-bridge')`, and the shell's
+        // `user_data` is `appFolder` (`GamesConfig`'s folder).
+        let ts = include_str!("../../src/backend/process/appPaths.ts");
+        assert!(
+            ts.contains("steamBridgeHelperStateDir: join(appFolder, 'steam-bridge')"),
+            "the TS formula moved"
+        );
+        let ctx = inert_helper_ctx(None, Path::new("/gamelib-steambridge-test-user-data"));
+        assert_eq!(
+            ctx.state_root,
+            PathBuf::from("/gamelib-steambridge-test-user-data/steam-bridge")
+        );
+        // The other-session switch is read at each call: `off` turns it off, anything else leaves it on.
+        let ts =
+            include_str!("../../src/backend/storeManagers/steam/bridge/otherSessionPlaying.ts");
+        assert!(ts.contains("env.GAMELIB_STEAM_OTHER_SESSION_CHECK !== 'off'"));
+    }
+
+    fn registered(
+        ctx: &HelperCtx,
+        app_id: &str,
+    ) -> Arc<gamelib_steambridge::helper::registry::Entry> {
+        let secret = gamelib_steambridge::helper::secret::new_secret().expect("secret");
+        let (entry, _) = ctx.registry.insert_if_absent(app_id, || {
+            Arc::new(gamelib_steambridge::helper::registry::Entry::new(
+                app_id, false, secret,
+            ))
+        });
+        entry
+    }
+
+    /// 96-13 (T-96-30): the sidecar's stdout ending stops every registered helper, in the order they started, and
+    /// answers the count; 0 before the boot. `sidecar.rs`'s EOF branch calls it after the install-finish settle.
+    #[test]
+    fn the_sidecar_eof_stops_every_helper() {
+        let _turn = turn();
+        gamelib_steambridge::helper::reset_for_test();
+        assert_eq!(on_sidecar_eof_stop_helpers(), 0, "before the boot");
+        let ctx = Arc::new(inert_helper_ctx(
+            None,
+            Path::new("/gamelib-steambridge-test"),
+        ));
+        assert!(gamelib_steambridge::helper::install(ctx.clone()));
+        assert_eq!(on_sidecar_eof_stop_helpers(), 0, "none registered");
+        let a = registered(&ctx, "206060");
+        let b = registered(&ctx, "70");
+        assert_eq!(on_sidecar_eof_stop_helpers(), 2);
+        assert!(a.stop.is_cancelled() && b.stop.is_cancelled());
+        assert!(!ctx.registry.has_live());
+        gamelib_steambridge::helper::reset_for_test();
+
+        let source = include_str!("sidecar.rs");
+        let settle = source
+            .find("on_sidecar_eof_settle_install_finishes();")
+            .expect("the EOF path settles the owed install finishes");
+        let stop = source
+            .find("on_sidecar_eof_stop_helpers();")
+            .expect("the EOF path stops the helpers");
+        assert!(settle < stop, "stopped after the install finishes settle");
+    }
+
+    /// 96-13 (SC3, T-96-28): `steambridge_helper_stop` over the wire from the shell's handler stops only the named
+    /// app's helper, and refuses a planted member or a wrong type with its own word.
+    #[test]
+    fn steambridge_helper_stop_stops_only_the_named_app() {
+        let _turn = turn();
+        gamelib_steambridge::helper::reset_for_test();
+        let home = fictional_home();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
+        let ctx = Arc::new(inert_helper_ctx(
+            None,
+            Path::new("/gamelib-steambridge-test"),
+        ));
+        assert!(gamelib_steambridge::helper::install(ctx.clone()));
+        let target = registered(&ctx, "206060");
+        let other = registered(&ctx, "70");
+        assert_eq!(
+            rpc_steambridge_helper_stop(&[json!({ "appId": "206060" })]),
+            Ok(json!({ "stopped": true }))
+        );
+        assert!(target.stop.is_cancelled() && !other.stop.is_cancelled());
+        assert_eq!(
+            rpc_steambridge_helper_stop(&[json!({ "appId": "206060" })]),
+            Ok(json!({ "stopped": false }))
+        );
+        let bad = Err("steambridge_helper_stop:bad-args".to_string());
+        assert_eq!(rpc_steambridge_helper_stop(&[json!({ "appId": 7 })]), bad);
+        assert_eq!(
+            rpc_steambridge_helper_stop(&[json!({ "appId": "1", "extra": true })]),
+            bad
+        );
+        assert_eq!(rpc_steambridge_helper_stop(&[]), bad);
         gamelib_steambridge::helper::reset_for_test();
     }
 }
