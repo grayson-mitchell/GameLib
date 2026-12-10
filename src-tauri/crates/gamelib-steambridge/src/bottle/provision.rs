@@ -383,6 +383,9 @@ fn provision_crossover(
     if !made.is_done() {
         return made;
     }
+    if let Some(late) = abort_if_cancelled_late(ctx, name, &made, running) {
+        return late;
+    }
 
     // D-07a: the marker, so a new bottle never relies on inference. A missing marker is a warn line, not a failure.
     let recorded = ctx.engine.op(
@@ -431,6 +434,9 @@ fn provision_builtin(
     if !made.is_done() {
         return made;
     }
+    if let Some(late) = abort_if_cancelled_late(ctx, name, &made, running) {
+        return late;
+    }
     // D-07a: the install records the engine it used.
     let recorded = ctx.engine.op(
         "engine_bottle_record_pinned",
@@ -440,6 +446,38 @@ fn provision_builtin(
         log::warn!("Steam provision: could not record the engine marker for bottle {name:?}");
     }
     made
+}
+
+/// The late cancel (96.1-07, carried from 96.1-04): a [`cancel`] that landed after the engine's create finished but
+/// before this provision answered was seen by neither the pre-create check nor the engine (its create had already
+/// returned), so without this the bottle just created would be left behind, which the TypeScript's `abortedCrossOver`
+/// removed. `None` when no cancel arrived. Otherwise the bottle is removed when this call made it (`createdHere`;
+/// one that pre-existed is never touched, by the same rule as [`discard`]), and the answer is `provision-aborted`:
+/// the caller must not go on to install into, or fall back from, a cancelled create. The bottle is never added to the
+/// created set, because the caller is told the creation was aborted.
+fn abort_if_cancelled_late(
+    ctx: &BottleCtx,
+    name: &str,
+    made: &ProvisionAnswer,
+    running: &Running,
+) -> Option<ProvisionAnswer> {
+    if !running.cancelled() {
+        return None;
+    }
+    log::info!("Steam provision: bottle creation cancelled for {name:?} after its create finished");
+    if made.created_here == Some(true) {
+        let removed = matches!(
+            ctx.engine.op(
+                "engine_bottle_remove_created",
+                json!({ "bottleName": name })
+            ),
+            Ok(Value::Bool(true))
+        );
+        if !removed {
+            log::warn!("Steam provision: could not remove the cancelled bottle {name:?}");
+        }
+    }
+    Some(aborted())
 }
 
 /// Ends what a wineserver left behind in `name`, best effort.
@@ -472,6 +510,8 @@ mod tests {
         on_resolve: Mutex<Option<Box<dyn Fn() + Send>>>,
         /// What `engine_bottle_cancel_create` answers.
         cancel_reply: bool,
+        /// Runs as a create returns: a cancel that lands after the create finished, before the answer.
+        on_create: Mutex<Option<Box<dyn Fn() + Send>>>,
     }
 
     impl Fake {
@@ -482,6 +522,7 @@ mod tests {
                 create,
                 on_resolve: Mutex::new(None),
                 cancel_reply: false,
+                on_create: Mutex::new(None),
             })
         }
         fn good() -> Arc<Fake> {
@@ -521,6 +562,9 @@ mod tests {
                 "engine_bottle_cancel_create" => Ok(json!(self.cancel_reply)),
                 "engine_bottle_remove_created" => Ok(json!(true)),
                 "engine_bottle_create_crossover" | "engine_bottle_create_fallback" => {
+                    if let Some(hook) = self.on_create.lock().unwrap().as_ref() {
+                        hook();
+                    }
                     self.create.clone()
                 }
                 "engine_bottle_reap_survivors" => Ok(json!({ "found": [] })),
@@ -766,6 +810,87 @@ mod tests {
         );
         // The cancel was also forwarded: the engine may be creating under that id.
         assert!(names.contains(&"engine_bottle_cancel_create".to_string()));
+    }
+
+    /// Arms `engine`'s create to cancel `id` as it returns, then provisions with that id (`builtin`: the built-in arm).
+    fn provision_cancelled_late(
+        engine: &Arc<Fake>,
+        home: &Path,
+        builtin: bool,
+    ) -> (BottleCtx, ProvisionAnswer) {
+        let ctx = ctx(engine, home);
+        let mut req = request(NAME);
+        req.cancel_id = Some("c-late".to_string());
+        if builtin {
+            req.fallback = Some(Fallback {
+                engine: json!({}),
+                pin_id: "p".to_string(),
+            });
+            req.fallback_settings = json!({});
+        }
+        let cancelling = ctx.clone();
+        *engine.on_create.lock().unwrap() = Some(Box::new(move || {
+            assert!(cancel(&cancelling, "c-late"), "the provision is running");
+        }));
+        let answer = provision(&ctx, &req);
+        (ctx, answer)
+    }
+
+    #[test]
+    fn a_cancel_between_the_create_returning_and_the_answer_removes_the_new_bottle() {
+        for builtin in [false, true] {
+            let engine = Fake::good();
+            let home = tempfile::tempdir().unwrap();
+            let (ctx, answer) = provision_cancelled_late(&engine, home.path(), builtin);
+            assert_eq!(answer.error_code.as_deref(), Some(PROVISION_ABORTED));
+            assert_eq!(answer.error.as_deref(), Some("bottle creation cancelled"));
+            assert_eq!(
+                engine.args("engine_bottle_remove_created"),
+                Some(json!({ "bottleName": NAME })),
+                "the bottle this call made is removed (builtin: {builtin})"
+            );
+            let names = engine.names();
+            assert!(
+                !names.contains(&"engine_bottle_record_crossover".to_string())
+                    && !names.contains(&"engine_bottle_record_pinned".to_string()),
+                "no marker is written for a cancelled bottle: {names:?}"
+            );
+            // Dropped from the created set: it was never in it, so a discard asks nothing more.
+            let before = engine.names().len();
+            assert!(!discard(&ctx, NAME));
+            assert_eq!(engine.names().len(), before);
+        }
+    }
+
+    #[test]
+    fn a_late_cancel_never_removes_a_bottle_that_pre_existed_the_create() {
+        let engine = Fake::new(
+            json!("/cx/bin"),
+            Ok(json!({ "status": "done", "createdHere": false })),
+        );
+        let home = tempfile::tempdir().unwrap();
+        let (_ctx, answer) = provision_cancelled_late(&engine, home.path(), false);
+        assert_eq!(answer.error_code.as_deref(), Some(PROVISION_ABORTED));
+        assert!(!engine
+            .names()
+            .contains(&"engine_bottle_remove_created".to_string()));
+    }
+
+    #[test]
+    fn a_failed_create_with_a_late_cancel_is_the_engine_s_answer_and_removes_nothing() {
+        let engine = Fake::new(
+            json!("/cx/bin"),
+            Ok(json!({ "status": "error", "errorCode": "crossover-create-failed", "error": "x" })),
+        );
+        let home = tempfile::tempdir().unwrap();
+        let (_ctx, answer) = provision_cancelled_late(&engine, home.path(), false);
+        assert_eq!(
+            answer.error_code.as_deref(),
+            Some("crossover-create-failed")
+        );
+        assert!(!engine
+            .names()
+            .contains(&"engine_bottle_remove_created".to_string()));
     }
 
     #[test]
