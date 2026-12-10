@@ -75,6 +75,7 @@ import {
   RUST_STEAMSVC_REFRESH,
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMSVC_SESSION_ACQUIRE_OPEN,
+  RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_HELPER_STOP,
   RUST_STEAMBRIDGE_INSTALL,
@@ -1198,6 +1199,13 @@ export const rustInvokeArgs = {
   // helper answers `{ stopped: false }`.
   [RUST_STEAMBRIDGE_HELPER_STOP]: z.tuple([
     z.object({ appId: steamsvcText(64) }).strict()
+  ]),
+  // Phase 96 (96-15): a bridged Play's helper readiness. `appId` is bounded text (the crate re-decodes it strictly and
+  // the readiness machine refuses a non-numeric one with its own status); `offline` is the Play's own connectivity
+  // reading. Answers `{ status, ready, port?, secret?, error? }`; `secret` is the per-spawn launch secret the TS cfg write
+  // needs until 96.2 moves that write into Rust.
+  [RUST_STEAMBRIDGE_HELPER_ENSURE]: z.tuple([
+    z.object({ appId: steamsvcText(64), offline: z.boolean() }).strict()
   ]),
   // Phase 95.2 (95.2-06): the whole bridge install of one game, and its owed finish. `appId` is bounded text (the crate
   // answers a non-numeric one `bad-args`); `installArgs` is the same opaque record `steaminstall_install` takes, passed

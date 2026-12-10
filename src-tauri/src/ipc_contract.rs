@@ -166,6 +166,7 @@ pub(crate) enum RustInvokeChannel {
     SteamlaunchRoute,
     SteamlaunchDirectLaunchVerdict,
     SteamlaunchEnrich,
+    SteambridgeHelperEnsure,
     SteambridgeHelperHosting,
     SteambridgeHelperStop,
     SteambridgeInstall,
@@ -426,6 +427,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamlaunchRoute,
         RustInvokeChannel::SteamlaunchDirectLaunchVerdict,
         RustInvokeChannel::SteamlaunchEnrich,
+        RustInvokeChannel::SteambridgeHelperEnsure,
         RustInvokeChannel::SteambridgeHelperHosting,
         RustInvokeChannel::SteambridgeHelperStop,
         RustInvokeChannel::SteambridgeInstall,
@@ -686,6 +688,7 @@ impl RustInvokeChannel {
             "steamlaunch_route" => Some(RustInvokeChannel::SteamlaunchRoute),
             "steamlaunch_direct_launch_verdict" => Some(RustInvokeChannel::SteamlaunchDirectLaunchVerdict),
             "steamlaunch_enrich" => Some(RustInvokeChannel::SteamlaunchEnrich),
+            "steambridge_helper_ensure" => Some(RustInvokeChannel::SteambridgeHelperEnsure),
             "steambridge_helper_hosting" => Some(RustInvokeChannel::SteambridgeHelperHosting),
             "steambridge_helper_stop" => Some(RustInvokeChannel::SteambridgeHelperStop),
             "steambridge_install" => Some(RustInvokeChannel::SteambridgeInstall),
@@ -948,6 +951,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamlaunchRoute => "steamlaunch_route",
             RustInvokeChannel::SteamlaunchDirectLaunchVerdict => "steamlaunch_direct_launch_verdict",
             RustInvokeChannel::SteamlaunchEnrich => "steamlaunch_enrich",
+            RustInvokeChannel::SteambridgeHelperEnsure => "steambridge_helper_ensure",
             RustInvokeChannel::SteambridgeHelperHosting => "steambridge_helper_hosting",
             RustInvokeChannel::SteambridgeHelperStop => "steambridge_helper_stop",
             RustInvokeChannel::SteambridgeInstall => "steambridge_install",
@@ -4269,6 +4273,20 @@ impl SteamlaunchEnrichArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamlaunch_enrich:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamlaunch_enrich:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeHelperEnsureArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    pub(crate) offline: bool,
+}
+
+impl SteambridgeHelperEnsureArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_helper_ensure:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_helper_ensure:bad-args".to_string())
     }
 }
 

@@ -20,7 +20,7 @@ use std::panic::AssertUnwindSafe;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::helper::ops::{self as helper_ops, HELPER_HOSTING_OP, HELPER_STOP_OP};
+use crate::helper::ops::{self as helper_ops, HELPER_ENSURE_OP, HELPER_HOSTING_OP, HELPER_STOP_OP};
 use crate::install::{self, FinishArgs, InstallArgs};
 use crate::launch_exe;
 use crate::maintenance::uninstall::{self, UninstallArgs};
@@ -33,6 +33,7 @@ use crate::redist::{self, RedistInstallArgs};
 /// Every op, sorted: the `steambridge_*` rustInvoke channels (`RUST_STEAMBRIDGE_*` in
 /// `sidecarTransport.ts`), one for one.
 pub const OPS: &[&str] = &[
+    "steambridge_helper_ensure",
     "steambridge_helper_hosting",
     "steambridge_helper_stop",
     "steambridge_install",
@@ -101,6 +102,7 @@ fn route(op: &str, ctx: &BridgeCtx, args: &[Value]) -> Result<Value, String> {
     match op {
         HELPER_HOSTING_OP => helper_ops::hosting_op(args),
         HELPER_STOP_OP => helper_ops::stop_op(args),
+        HELPER_ENSURE_OP => helper_ops::ensure_op(args),
         "steambridge_install" => {
             let a: InstallArgs = decode(op, args)?;
             install::install_op(ctx, &a)
@@ -219,10 +221,11 @@ mod tests {
     const VERIFY_OP: &str = "steambridge_verify";
 
     #[test]
-    fn the_op_list_is_sorted_and_names_all_ten_ops() {
+    fn the_op_list_is_sorted_and_names_all_eleven_ops() {
         assert_eq!(
             OPS,
             &[
+                HELPER_ENSURE_OP,
                 HELPER_HOSTING_OP,
                 HELPER_STOP_OP,
                 INSTALL_OP,

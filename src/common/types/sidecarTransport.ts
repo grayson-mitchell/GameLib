@@ -1010,6 +1010,9 @@ export const RUST_STEAMLAUNCH_ENRICH = 'steamlaunch_enrich' as const
  * (`gamelib_steambridge::ops::dispatch`). Each takes one strict object; the crate re-decodes it strictly and answers its
  * own fixed refusal codes. The crate never calls TS (D-03).
  */
+/** Rust-side channel name: `steambridge_helper_ensure`. The helper readiness of a bridged Play (96-15, D-02, SC1): runs the readiness machine behind a fresh other-session guard and answers the ensure shape `{ status, ready, port?, secret?, error? }`. The `secret` member is the per-spawn launch secret the TS cfg write needs until 96.2 moves that write into Rust; never log the answer. Args `{ appId, offline }`. Off macOS it answers `steambridge_helper_ensure:not-macos` and spawns nothing; once shutdown began, or if it begins mid-wait, `steambridge:shutting-down`; a refused spawn answers its own `helper:*` word. Long ceiling: a Steam-wait hold alone may run 60 s plus the last READY wait; Rust bounds every step and ends on shutdown, so the ceiling only ends a lost reply. */
+export const RUST_STEAMBRIDGE_HELPER_ENSURE =
+  'steambridge_helper_ensure' as const
 /** Rust-side channel name: `steambridge_helper_hosting`. Answers `{ hosting: boolean }`: whether any native bridge helper is registered, the quit dialog's bridged-session question (96-13, SC3, D-07; the TS `hasLive()`). No arguments. Before the shell's boot it answers `steambridge:not-ready`. Default ceiling: a registry read. */
 export const RUST_STEAMBRIDGE_HELPER_HOSTING =
   'steambridge_helper_hosting' as const
@@ -2247,6 +2250,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
+  RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_HELPER_STOP,
   RUST_STEAMBRIDGE_INSTALL,
@@ -2504,6 +2508,7 @@ export const RUST_STEAMLAUNCH_CHANNELS = [
  * `gamelib_steambridge::ops::OPS` (a shell test holds the two equal).
  */
 export const RUST_STEAMBRIDGE_CHANNELS = [
+  RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_HELPER_STOP,
   RUST_STEAMBRIDGE_INSTALL,

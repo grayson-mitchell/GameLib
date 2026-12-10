@@ -1,10 +1,11 @@
-//! The helper's wire ops (96-13): the quit dialog's bridged-session question, `steambridge_helper_hosting`, and
-//! the per-appId stop, `steambridge_helper_stop`.
+//! The helper's wire ops: the quit dialog's bridged-session question, `steambridge_helper_hosting`, and the
+//! per-appId stop, `steambridge_helper_stop` (96-13), and the readiness ensure a bridged Play makes,
+//! `steambridge_helper_ensure` (96-15).
 //!
-//! Both ops read the helper context's one registry ([`super::current`]), so they answer `steambridge:not-ready`
-//! before the shell's boot installed it. They run behind [`crate::ops::dispatch`], which holds the `steambridge`
-//! registrant and answers `steambridge:shutting-down` once shutdown began, so nothing here registers again.
-//! Nothing here logs an argument or a path (T-28-04).
+//! The ops read the helper context ([`super::current`]), so they answer `steambridge:not-ready` before the
+//! shell's boot installed it. They run behind [`crate::ops::dispatch`], which holds the `steambridge` registrant
+//! and answers `steambridge:shutting-down` once shutdown began, so nothing here registers again. Nothing here
+//! logs an argument, a path or an answer (T-28-04: the ensure answer carries the launch secret).
 
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -19,6 +20,12 @@ pub const HELPER_HOSTING_OP: &str = "steambridge_helper_hosting";
 
 /// The op: stop one appId's helper.
 pub const HELPER_STOP_OP: &str = "steambridge_helper_stop";
+
+/// The op: a bridged Play's helper readiness (96-15).
+pub const HELPER_ENSURE_OP: &str = "steambridge_helper_ensure";
+
+/// What the ensure op answers off macOS: nothing was spawned.
+const ENSURE_NOT_MACOS: &str = "steambridge_helper_ensure:not-macos";
 
 fn bad_args(op: &str) -> String {
     format!("{op}:bad-args")
@@ -103,6 +110,42 @@ pub fn stop_op(args: &[Value]) -> Result<Value, String> {
     }
     let ctx = super::current().ok_or_else(|| NOT_READY.to_string())?;
     Ok(json!({ "stopped": ctx.registry.stop(&a.app_id) }))
+}
+
+/// `steambridge_helper_ensure`'s one argument object (strict, the appId bounded in UTF-16 code units).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HelperEnsureArgs {
+    app_id: String,
+    offline: bool,
+}
+
+/// `steambridge_helper_ensure`: a bridged Play's helper readiness (D-02, SC1). Runs the readiness machine behind
+/// a fresh launch guard ([`ensure_guarded`]) and answers the TypeScript ensure shape
+/// `{ status, ready, port?, secret?, error? }`; `secret` is the per-spawn launch secret the TypeScript cfg write
+/// needs until 96.2 moves that write into Rust (T-96-34). A payload that is not one object holding a string
+/// `appId` of at most [`ID_MAX`] code units and a boolean `offline` answers `steambridge_helper_ensure:bad-args`.
+/// Before the helper context is installed it answers `steambridge:not-ready`; off macOS it answers
+/// `steambridge_helper_ensure:not-macos` with nothing spawned; once shutdown began, or if it begins during a
+/// wait, it answers `steambridge:shutting-down`; a refused spawn answers the spawn's own `helper:*` word
+/// ([`ready_error_word`]). Every wait inside is bounded (the 60 s Steam wait, the 20 s READY wait, the 3 s
+/// interval) and ends on shutdown.
+pub fn ensure_op(args: &[Value]) -> Result<Value, String> {
+    let a: HelperEnsureArgs = decode(HELPER_ENSURE_OP, args)?;
+    if utf16_len(&a.app_id) > ID_MAX {
+        return Err(bad_args(HELPER_ENSURE_OP));
+    }
+    let ctx = super::current().ok_or_else(|| NOT_READY.to_string())?;
+    if ctx.platform != "darwin" {
+        return Err(ENSURE_NOT_MACOS.to_string());
+    }
+    if ctx.shutdown.token().is_cancelled() {
+        return Err(SHUTTING_DOWN.to_string());
+    }
+    match ensure_guarded(&ctx, &a.app_id, a.offline) {
+        Ok(answer) => Ok(answer.to_json()),
+        Err(error) => Err(ready_error_word(error).to_string()),
+    }
 }
 
 #[cfg(test)]
@@ -318,6 +361,116 @@ mod tests {
             clock.slept()
         );
         let _ = second;
+    }
+
+    use crate::helper::lines::Pipe;
+    use crate::helper::test_ports::{listen_line, probe_ok, ready_line, spawn_port, ScriptedProbe};
+
+    /// A macOS context whose first spawn listens at +100 ms and reports READY ok at +200 ms for `app_id`, whose
+    /// probe answers ok and whose other-session guard reads clear.
+    fn ready_ctx(app_id: &str) -> (HelperCtx, Arc<ScriptedSpawner>, tempfile::TempDir) {
+        let clock = VirtualClock::new(0);
+        let spawner = ScriptedSpawner::on_clock(&clock);
+        let state = tempfile::tempdir().expect("state root");
+        let mut ctx = helper_ctx_with(
+            spawner.clone(),
+            clock,
+            RecordingFrontend::new(),
+            RecordingOpener::new(),
+            state.path(),
+        );
+        spawner.script_line(0, 100, Pipe::Stderr, &listen_line(0, app_id));
+        spawner.script_line(0, 200, Pipe::Stderr, &ready_line("ok", app_id));
+        let probe = ScriptedProbe::new();
+        probe.for_spawn(0, vec![probe_ok()]);
+        ctx.probe = probe;
+        ctx.helper_run = Arc::new(Replies(Mutex::new(vec![out(CLEAR)].into())));
+        (ctx, spawner, state)
+    }
+
+    #[test]
+    fn ensure_answers_the_ts_ensure_shape_over_a_ready_helper() {
+        let _slot = SLOT_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let (ctx, spawner, _state) = ready_ctx("206060");
+        install_for_test(Arc::new(ctx));
+        let answer =
+            ensure_op(&[json!({ "appId": "206060", "offline": false })]).expect("an answer");
+        reset_for_test();
+        assert_eq!(answer["status"], json!("ready"));
+        assert_eq!(answer["ready"], json!(true));
+        assert_eq!(answer["port"], json!(spawn_port(0)));
+        let secret = answer["secret"].as_str().expect("the launch secret");
+        assert_eq!(secret.len(), 64);
+        assert!(secret.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert!(answer.get("error").is_none(), "{answer}");
+        assert_eq!(spawner.requests().len(), 1);
+    }
+
+    #[test]
+    fn ensure_answers_not_macos_off_a_mac_with_nothing_spawned() {
+        let _slot = SLOT_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut ctx, spawner, _state) = ready_ctx("206060");
+        ctx.platform = "linux";
+        install_for_test(Arc::new(ctx));
+        let answer = ensure_op(&[json!({ "appId": "206060", "offline": false })]);
+        reset_for_test();
+        assert_eq!(
+            answer,
+            Err("steambridge_helper_ensure:not-macos".to_string())
+        );
+        assert!(spawner.requests().is_empty(), "nothing was spawned");
+    }
+
+    #[test]
+    fn ensure_after_shutdown_began_answers_shutting_down_with_nothing_spawned() {
+        let _slot = SLOT_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let (ctx, spawner, _state) = ready_ctx("206060");
+        assert!(ctx.shutdown.drain(Duration::ZERO).is_empty());
+        install_for_test(Arc::new(ctx));
+        let answer = ensure_op(&[json!({ "appId": "206060", "offline": false })]);
+        reset_for_test();
+        assert_eq!(answer, Err(SHUTTING_DOWN.to_string()));
+        assert!(spawner.requests().is_empty(), "nothing was spawned");
+    }
+
+    #[test]
+    fn ensure_refuses_a_malformed_payload_and_waits_for_the_boot() {
+        let _slot = SLOT_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        reset_for_test();
+        let bad = Err("steambridge_helper_ensure:bad-args".to_string());
+        let long = "9".repeat(ID_MAX + 1);
+        let cases: Vec<Vec<Value>> = vec![
+            vec![],
+            vec![Value::Null],
+            vec![json!({})],
+            vec![json!({ "appId": "1" })],
+            vec![json!({ "appId": "1", "offline": "no" })],
+            vec![json!({ "appId": 1, "offline": false })],
+            vec![json!({ "appId": "1", "offline": false, "extra": true })],
+            vec![json!({ "appId": long, "offline": false })],
+            vec![
+                json!({ "appId": "1", "offline": false }),
+                json!({ "appId": "2", "offline": false }),
+            ],
+        ];
+        for args in cases {
+            assert_eq!(ensure_op(&args), bad, "{args:?}");
+        }
+        assert_eq!(
+            ensure_op(&[json!({ "appId": "1", "offline": false })]),
+            Err(NOT_READY.to_string())
+        );
+    }
+
+    #[test]
+    fn ensure_answers_a_refused_spawn_with_its_own_word() {
+        let _slot = SLOT_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut ctx, _, _state) = ready_ctx("206060");
+        ctx.spawner = ScriptedSpawner::refusing("helper:spawn-failed");
+        install_for_test(Arc::new(ctx));
+        let answer = ensure_op(&[json!({ "appId": "206060", "offline": false })]);
+        reset_for_test();
+        assert_eq!(answer, Err("helper:spawn-failed".to_string()));
     }
 
     #[test]

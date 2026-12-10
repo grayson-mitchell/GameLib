@@ -826,6 +826,17 @@ pub(crate) fn rpc_steambridge_helper_stop(args: &[Value]) -> Result<Value, Strin
     run_op("steambridge_helper_stop", args)
 }
 
+/// `steambridge_helper_ensure`: a bridged Play's helper readiness (96-15, D-02, SC1). The generated decode runs first
+/// (a malformed payload is refused before the crate), the crate decodes strictly again and runs the readiness machine
+/// behind a fresh other-session guard. Answers `{ status, ready, port?, secret?, error? }`. Before the boot it answers
+/// `steambridge:not-ready`; off macOS `steambridge_helper_ensure:not-macos`; once shutdown began
+/// `steambridge:shutting-down`. The answer carries the per-spawn launch secret (T-96-34), so only the channel and one
+/// outcome word are logged (`run_op`), never the answer.
+pub(crate) fn rpc_steambridge_helper_ensure(args: &[Value]) -> Result<Value, String> {
+    SteambridgeHelperEnsureArgs::from_args(args)?;
+    run_op("steambridge_helper_ensure", args)
+}
+
 /// `steambridge_install`: the whole bridge install of one game in its own per-game bridge bottle (95.2-06). The
 /// generated decode runs first (the shape zod sent); the crate decodes strictly again, refuses any bottle other than
 /// the one the numeric app id names, answers `not-macos` off macOS, registers the op for `steaminstall_cancel` and a
@@ -2144,6 +2155,45 @@ mod tests {
         assert_eq!(
             rpc_steambridge_helper_hosting(&[json!({})]),
             Err("steambridge_helper_hosting:bad-args".to_string())
+        );
+        gamelib_steambridge::helper::reset_for_test();
+    }
+
+    /// 96-15 (D-02, SC1): `steambridge_helper_ensure` over the wire refuses a malformed payload before the crate,
+    /// answers `not-ready` before the helper context is installed, and off macOS answers its own word with nothing
+    /// spawned.
+    #[test]
+    fn steambridge_helper_ensure_refuses_malformed_waits_for_the_boot_and_is_not_macos_off_mac() {
+        let _turn = turn();
+        gamelib_steambridge::helper::reset_for_test();
+        let home = fictional_home();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
+        let not_ready = Err(gamelib_steambridge::ops::NOT_READY.to_string());
+        for args in [
+            vec![],
+            vec![json!({ "appId": "1" })],
+            vec![json!({ "appId": "1", "offline": "no" })],
+            vec![json!({ "appId": 7, "offline": false })],
+            vec![json!({ "appId": "1", "offline": false, "extra": true })],
+        ] {
+            let refused = rpc_steambridge_helper_ensure(&args);
+            assert!(refused.is_err(), "{args:?}");
+            assert_ne!(
+                refused, not_ready,
+                "{args:?} was refused before the crate, not by the missing context"
+            );
+        }
+        assert_eq!(
+            rpc_steambridge_helper_ensure(&[json!({ "appId": "206060", "offline": false })]),
+            not_ready,
+            "before the helper context is installed"
+        );
+        let mut ctx = inert_helper_ctx(None, Path::new("/gamelib-steambridge-test"));
+        ctx.platform = "linux";
+        assert!(gamelib_steambridge::helper::install(Arc::new(ctx)));
+        assert_eq!(
+            rpc_steambridge_helper_ensure(&[json!({ "appId": "206060", "offline": false })]),
+            Err("steambridge_helper_ensure:not-macos".to_string())
         );
         gamelib_steambridge::helper::reset_for_test();
     }
