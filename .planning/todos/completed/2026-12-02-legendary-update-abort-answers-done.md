@@ -18,3 +18,7 @@ Recorded by the 91-09 flows golden (D-20 candidate 10), copied by 91-14. `update
 ## Solution
 
 Not part of the port. Answer `abort` for an aborted update (the type already allows it for install) and let the queue treat it as it treats an aborted install. Update the abort golden in the same step.
+
+## Resolution 2026-12-11
+
+Fixed in b51ed8f3d7 (91.2-22, D-48 B): `update` reads `res.abort` before `res.error`, as `install` does, and answers `abort` for a cancelled run (no `Failed to update` line); the renderer is still told `done`. A finished update now logs `Finished updating <app>`. No TypeScript change: `updateQueueElement` returns the op's status unchanged and `downloadqueue.ts` reads `abort` the same for both kinds. Delta keys legendary-update-abort-answers-abort and legendary-update-logs-its-end; the replay holds `flows--update--abort-ends-as-done` to `abort`, the golden is not edited.
