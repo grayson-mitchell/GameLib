@@ -204,7 +204,7 @@ fn graphql_request(query: &str, namespace: &str) -> FetchRequest {
         .header("User-Agent", EPIC_LAUNCHER_AGENT)
 }
 
-/// A GET through `axiosClient`: axios's `Accept` and the GameLib User-Agent.
+/// A GET with axios's `Accept` and the GameLib User-Agent: the `axiosClient` GETs, and the store-content GET (D-54).
 fn axios_client_get(ctx: &LegendaryCtx, url: &str) -> FetchRequest {
     FetchRequest::get(url)
         .header("Accept", ACCEPT)
@@ -518,12 +518,8 @@ async fn extra_from_api(
         language(ctx)
     );
     let attempt = async {
-        let response = send_bounded(
-            ctx,
-            FetchRequest::get(url.as_str()).header("Accept", ACCEPT),
-            bounds,
-        )
-        .await?;
+        // The GameLib User-Agent too: the TS sent none here (D-54, `legendary-extra-store-content-sends-the-gamelib-agent`).
+        let response = send_bounded(ctx, axios_client_get(ctx, &url), bounds).await?;
         ctx.log(Level::Info, "Getting Info from Epic API");
         read_product_page(&axios_data(&response.body), slug)
     };

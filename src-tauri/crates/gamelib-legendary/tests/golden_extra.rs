@@ -38,7 +38,8 @@ use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
 use gamelib_engine::fetch::{
-    DownloadOutcome, Fetch, FetchError, FetchFuture, FetchRequest, FetchResponse, Progress, Replay,
+    user_agent, DownloadOutcome, Fetch, FetchError, FetchFuture, FetchRequest, FetchResponse,
+    Progress, Replay,
 };
 use gamelib_info::cache_view::{js_date_string, CacheView};
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
@@ -61,6 +62,8 @@ use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
 const SLICE: &str = "extra";
+/// Where the store-content requests go (`legendary-extra-store-content-sends-the-gamelib-agent`).
+const STORE_CONTENT_HOST: &str = "https://store-content.ak.epicgames.com/";
 /// The SDL document served as `application/json; charset=utf-8`: the TS answered `[]` (it compared the whole header), the op
 /// answers the list its body holds (`legendary-sdl-content-type-is-compared-exactly-and-an-empty-language-leaves-a-blank-url-segment`).
 const CHARSET_CASE: &str = "extra--getGameSdl--json-with-a-charset-is-not-application-json";
@@ -165,6 +168,11 @@ impl Fetch for Recording {
         let mut req = req;
         if let Some((asked, recorded)) = self.serves_as {
             req.url = req.url.replace(asked, recorded);
+        }
+        if req.url.starts_with(STORE_CONTENT_HOST) {
+            // The User-Agent delta: the recorded exchange pins the TS request, which carried none.
+            req.headers
+                .retain(|(name, _)| !name.eq_ignore_ascii_case("user-agent"));
         }
         if req.url == GRAPHQL_URL {
             // The namespace delta: the recorded exchange holds the TS body.
@@ -526,6 +534,13 @@ fn replay_case(id: &str, golden: &Value) -> Result<(), String> {
                 if let Some(op) = request["body"].as_str().and_then(variable_form) {
                     request["body"] = json!(op);
                 }
+            }
+            if request["url"]
+                .as_str()
+                .is_some_and(|url| url.starts_with(STORE_CONTENT_HOST))
+            {
+                // The User-Agent delta: the golden's store-content request carries none, the op's carries the GameLib one.
+                request["headers"]["user-agent"] = json!(user_agent(VERSION));
             }
             if id == NO_LANGUAGE_CASE {
                 let url = request["url"]
@@ -949,6 +964,7 @@ fn deltas_names_the_one_difference() {
             "legendary-extra-info-requests-time-out",
             "legendary-extra-non-string-slug-is-no-slug",
             "legendary-extra-slug-is-encoded-per-segment",
+            "legendary-extra-store-content-sends-the-gamelib-agent",
             "legendary-log-fixed-text",
             "legendary-sdl-content-type-is-compared-exactly-and-an-empty-language-leaves-a-blank-url-segment"
         ]
@@ -1061,10 +1077,15 @@ impl StubFetch {
 
 impl Fetch for StubFetch {
     fn get(&self, req: FetchRequest) -> FetchFuture<'_, Result<FetchResponse, FetchError>> {
-        self.seen
-            .lock()
-            .unwrap()
-            .push(json!({ "url": req.url, "method": req.method.as_str() }));
+        self.seen.lock().unwrap().push(json!({
+            "url": req.url,
+            "method": req.method.as_str(),
+            "headers": req
+                .headers
+                .iter()
+                .map(|(k, v)| (k.to_ascii_lowercase(), json!(v)))
+                .collect::<serde_json::Map<String, Value>>(),
+        }));
         let next = self.answers.lock().unwrap().pop_front();
         Box::pin(async move {
             match next {
@@ -1390,6 +1411,36 @@ fn a_page_slug_that_is_not_text_is_no_slug_and_makes_no_store_content_request() 
         urls.iter().all(|url| !url.contains("store-content")),
         "{urls:?}"
     );
+}
+
+/// D-54 (`legendary-extra-store-content-sends-the-gamelib-agent`): the store-content GET carries the GameLib User-Agent,
+/// the same value the other Epic GETs send.
+#[test]
+fn the_store_content_request_carries_the_gamelib_user_agent() {
+    let (_home, ctx, fetch, _recorder) = stub_rig(vec![
+        (
+            200,
+            "application/json",
+            r#"{"data":{"Catalog":{"catalogNs":{"mappings":[{"pageType":"productHome","pageSlug":"oracle-slug"}]}}}}"#,
+        ),
+        (200, "application/json", BOTH_EMPTY),
+        (200, "application/json", BOTH_EMPTY),
+    ]);
+    let _ = dispatch_sync(
+        "legendary_extra_info",
+        &[json!({ "appName": APP_NAME })],
+        &ctx,
+    );
+    let seen = fetch.seen.lock().unwrap().clone();
+    let store_content = seen
+        .iter()
+        .find(|r| r["url"].as_str().unwrap().starts_with(STORE_CONTENT_HOST))
+        .expect("a store-content request");
+    assert_eq!(
+        store_content["headers"]["user-agent"],
+        json!(user_agent(VERSION))
+    );
+    assert!(user_agent(VERSION).starts_with("GameLib/"));
 }
 
 #[test]
