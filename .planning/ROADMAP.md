@@ -1693,7 +1693,7 @@ Plans:
 **Requirements**: STO-01 (split 2026-11-28, `91-CONTEXT.md` D-09/D-21, which also governs 91.2; split from 91.1 on 2026-12-08)
 **Depends on:** Phase 91.1
 **Success Criteria**: 91's SC4 (deletions) is proven here, and the live gate stays at the end of this phase (D-09). STO-01's traceability row moves off `Pending` only when the gate passes.
-**Plans:** 15/31 plans executed
+**Plans:** 16/31 plans executed
 
 Plans:
 **Wave 1**
@@ -1728,7 +1728,7 @@ Plans:
 - [x] 91.2-14-PLAN.md — (W8) Epic TypeScript deleted by name behind legendaryPortComplete (D-42 wave H)
 
 **Wave 9** *(blocked on Wave 8 completion)*
-- [ ] 91.2-29-PLAN.md — (W9) schedules, 82-STATE-OWNERSHIP, router guard, DI ceilings and knip follow the deletion
+- [x] 91.2-29-PLAN.md — (W9) schedules, 82-STATE-OWNERSHIP, router guard, DI ceilings and knip follow the deletion
 
 **Wave 10** *(blocked on Wave 9 completion)*
 - [ ] 91.2-15-PLAN.md — (W10) remaining source-text and flow gates follow the deletion; wave H CI
