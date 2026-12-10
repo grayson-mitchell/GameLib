@@ -57,6 +57,12 @@ const REGISTRANT: &str = "steambridge-bottle-settle";
 pub trait TimerHandle: Send + Sync {
     /// Calls the callback off. A no-op once it has fired or was already cancelled. Never blocks on the callback.
     fn cancel(&self);
+
+    /// Whether the callback is queued and will run when due. `false` for a handle whose callback never will (the
+    /// timer could not start, or shutdown had begun): [`schedule`] then answers `false` and keeps nothing pending.
+    fn armed(&self) -> bool {
+        true
+    }
 }
 
 /// Runs a callback once, after a delay.
@@ -126,8 +132,10 @@ fn logged_id(app_id: &str) -> &str {
 /// Schedules the settle for `app_id`'s bottle after `delay_ms` (`None`: [`SETTLE_DELAY_MS`]).
 ///
 /// `false`, and nothing scheduled, unless `bottle_name` is exactly this app id's per-game bottle (T-96.1-13). A settle
-/// already pending for the app id is replaced. The fire reaps the bottle `IdleOnly`, holds a `steambridge-bottle-settle`
-/// Registrant for the reap only, and does nothing once shutdown has begun. Never fails.
+/// already pending for the app id is replaced (and is gone even when this one is not armed). The fire reaps the bottle
+/// `IdleOnly`, holds a `steambridge-bottle-settle` Registrant for the reap only, and does nothing once shutdown has
+/// begun. `false` too when the timer is inert (shutdown has begun, or its runtime could not be built): nothing will
+/// fire. Never fails.
 pub fn schedule(ctx: &BottleCtx, app_id: &str, bottle_name: &str, delay_ms: Option<u64>) -> bool {
     if bridge_bottle_name_for(app_id).as_deref() != Some(bottle_name) {
         return false;
@@ -143,6 +151,9 @@ pub fn schedule(ctx: &BottleCtx, app_id: &str, bottle_name: &str, delay_ms: Opti
     let handle = ctx
         .settle_timer
         .after(delay_ms.unwrap_or(SETTLE_DELAY_MS), fire);
+    if !handle.armed() {
+        return false;
+    }
     state
         .pending
         .insert(app_id.to_string(), Pending { generation, handle });
@@ -227,6 +238,10 @@ struct Inert;
 
 impl TimerHandle for Inert {
     fn cancel(&self) {}
+
+    fn armed(&self) -> bool {
+        false
+    }
 }
 
 type Fire = Box<dyn FnOnce() + Send>;
@@ -804,8 +819,8 @@ mod tests {
             engine.calls().is_empty(),
             "never fires after shutdown began"
         );
-        // Scheduling after shutdown queues nothing that could fire.
-        assert!(schedule(&ctx, "1284190", OTHER, Some(10)));
+        // Scheduling after shutdown queues nothing that could fire, and says so (96.1 IN-02).
+        assert!(!schedule(&ctx, "1284190", OTHER, Some(10)));
         std::thread::sleep(Duration::from_millis(100));
         assert!(engine.calls().is_empty());
     }
