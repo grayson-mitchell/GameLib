@@ -75,6 +75,7 @@ import {
   RUST_STEAMSVC_REFRESH,
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMSVC_SESSION_ACQUIRE_OPEN,
+  RUST_STEAMBRIDGE_BOTTLE_STOP,
   RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_HELPER_STOP,
@@ -1195,6 +1196,41 @@ export const rustInvokeArgs = {
   ]),
   [RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT]: steamlaunchAppArg,
   [RUST_STEAMLAUNCH_ENRICH]: steamlaunchAppArg,
+  // Phase 96.1 (96.1-06): the stop family of one app's own per-game bridge bottle (callers: 96.2 for `stop` and `kill`, 97 for
+  // `end` and `end-with`). The bottle is never an argument: the crate derives it from the numeric `appId` and only checks a
+  // `bottleName` against it. `timeoutMs` is required for every mode but `stop`, `bottleName` is for `end` and `end-with`,
+  // `engineHint` for `end`, `runnerBinDir` for `end-with`; the crate refuses a member the mode does not take (`bad-args`).
+  // `facts` is the inputs the TS read from its own stores (D-06): the bounds are the crate's (`protectedNames` at most 8,
+  // `hintWineBins` at most 16, every string in UTF-16 code units). `.strict()`: an unknown member is refused.
+  [RUST_STEAMBRIDGE_BOTTLE_STOP]: z.tuple([
+    z
+      .object({
+        appId: steamsvcText(64),
+        mode: z.enum(['stop', 'kill', 'end', 'end-with']),
+        bottleName: steamsvcText(256).optional(),
+        timeoutMs: z.number().int().min(0).max(300000).optional(),
+        engineHint: steamsvcText(4096).optional().meta({ 'x-secret': true }),
+        runnerBinDir: steamsvcText(4096).optional().meta({ 'x-secret': true }),
+        facts: z
+          .object({
+            protectedNames: z
+              .array(steamsvcText(256))
+              .refine((v) => v.length <= 8, 'at most 8 names'),
+            drmRunnerBinDir: steamsvcText(4096)
+              .nullable()
+              .meta({ 'x-secret': true }),
+            registeredWineserverBin: steamsvcText(4096)
+              .nullable()
+              .meta({ 'x-secret': true }),
+            hintWineBins: z
+              .array(steamsvcText(4096))
+              .refine((v) => v.length <= 16, 'at most 16 binaries')
+              .meta({ 'x-secret': true })
+          })
+          .strict()
+      })
+      .strict()
+  ]),
   // Phase 96 (96-13): the quit dialog's bridged-session question. No arguments; answers `{ hosting }`.
   [RUST_STEAMBRIDGE_HELPER_HOSTING]: z.tuple([]),
   // Phase 96 (96-13): stops one app's helper. `appId` is bounded text (the crate re-decodes it strictly); an app with no

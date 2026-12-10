@@ -14,8 +14,9 @@
 //! [`crate::ports::BridgeEngine::op`] (the engine's existing string ops): nothing under this module spawns, signals or
 //! deletes itself, and `steamBridgeInstallPortComplete.test.ts` holds that as a source rule.
 //!
-//! The context is a slot like the redist runner's: [`install`] does no I/O, and nothing is installed at boot until
-//! 96.1-06 wires the shell.
+//! The context is a slot like the redist runner's: [`install`] does no I/O. The shell installs it at boot (96.1-06),
+//! beside the redist and helper contexts, and the stop family and the exit settle are on the wire as
+//! `steambridge_bottle_stop` and `steambridge_bottle_settle` ([`ops`]).
 //!
 //! Secret hygiene (T-28-04): no log line carries a path or a setting.
 
@@ -29,6 +30,8 @@ use crate::ports::BridgeEngine;
 
 /// The per-game bottle guard chain (96.1-02): the Rust port of `guardPerGameBridgeBottleName`.
 pub mod guard;
+/// The wire ops over the stop family and the exit settle (96.1-06): `steambridge_bottle_stop`, `steambridge_bottle_settle`.
+pub mod ops;
 /// Bottle creation and reuse (96.1-04): the Rust port of `provisionBridgeBottle`.
 pub mod provision;
 /// The typed, never-failing reap (96.1-05): the Rust port of `reapBottleSurvivors`.
@@ -64,6 +67,26 @@ pub struct BottleFacts {
     /// The wine binaries that hint where a CrossOver install is.
     #[serde(default)]
     pub hint_wine_bins: Vec<String>,
+}
+
+impl BottleFacts {
+    /// The facts' wire bounds, in UTF-16 code units as zod's `.length` counts them: at most
+    /// [`ops::PROTECTED_NAMES_MAX`] protected names of at most [`ops::BOTTLE_NAME_MAX`] units, a bin directory of at
+    /// most [`ops::PATH_MAX`] units, and at most [`ops::HINT_WINE_BINS_MAX`] hint binaries of at most
+    /// [`ops::PATH_MAX`] units.
+    pub fn within_bounds(&self) -> bool {
+        use crate::ops::utf16_len;
+        let path_ok = |p: &String| utf16_len(p) <= ops::PATH_MAX;
+        self.protected_names.len() <= ops::PROTECTED_NAMES_MAX
+            && self
+                .protected_names
+                .iter()
+                .all(|n| utf16_len(n) <= ops::BOTTLE_NAME_MAX)
+            && self.drm_runner_bin_dir.iter().all(path_ok)
+            && self.registered_wineserver_bin.iter().all(path_ok)
+            && self.hint_wine_bins.len() <= ops::HINT_WINE_BINS_MAX
+            && self.hint_wine_bins.iter().all(path_ok)
+    }
 }
 
 /// Everything a bottle lifecycle op runs against.
@@ -136,6 +159,13 @@ pub fn reset_for_test() {
     *SLOT.write().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
+/// The slot is process-wide: a unit test that installs, resets or reads it takes this turn first and holds it.
+#[cfg(test)]
+pub(crate) fn slot_turn() -> std::sync::MutexGuard<'static, ()> {
+    static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    TURN.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::Value;
@@ -161,6 +191,7 @@ mod tests {
     /// The slot is process-wide, so every slot assertion lives in this one test.
     #[test]
     fn install_keeps_the_first_and_reset_empties_the_slot() {
+        let _turn = slot_turn();
         reset_for_test();
         assert!(current().is_none());
         assert!(install(ctx("/first")));

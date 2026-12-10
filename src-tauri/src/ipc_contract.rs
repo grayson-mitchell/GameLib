@@ -166,6 +166,7 @@ pub(crate) enum RustInvokeChannel {
     SteamlaunchRoute,
     SteamlaunchDirectLaunchVerdict,
     SteamlaunchEnrich,
+    SteambridgeBottleStop,
     SteambridgeHelperEnsure,
     SteambridgeHelperHosting,
     SteambridgeHelperStop,
@@ -429,6 +430,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamlaunchRoute,
         RustInvokeChannel::SteamlaunchDirectLaunchVerdict,
         RustInvokeChannel::SteamlaunchEnrich,
+        RustInvokeChannel::SteambridgeBottleStop,
         RustInvokeChannel::SteambridgeHelperEnsure,
         RustInvokeChannel::SteambridgeHelperHosting,
         RustInvokeChannel::SteambridgeHelperStop,
@@ -692,6 +694,7 @@ impl RustInvokeChannel {
             "steamlaunch_route" => Some(RustInvokeChannel::SteamlaunchRoute),
             "steamlaunch_direct_launch_verdict" => Some(RustInvokeChannel::SteamlaunchDirectLaunchVerdict),
             "steamlaunch_enrich" => Some(RustInvokeChannel::SteamlaunchEnrich),
+            "steambridge_bottle_stop" => Some(RustInvokeChannel::SteambridgeBottleStop),
             "steambridge_helper_ensure" => Some(RustInvokeChannel::SteambridgeHelperEnsure),
             "steambridge_helper_hosting" => Some(RustInvokeChannel::SteambridgeHelperHosting),
             "steambridge_helper_stop" => Some(RustInvokeChannel::SteambridgeHelperStop),
@@ -957,6 +960,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamlaunchRoute => "steamlaunch_route",
             RustInvokeChannel::SteamlaunchDirectLaunchVerdict => "steamlaunch_direct_launch_verdict",
             RustInvokeChannel::SteamlaunchEnrich => "steamlaunch_enrich",
+            RustInvokeChannel::SteambridgeBottleStop => "steambridge_bottle_stop",
             RustInvokeChannel::SteambridgeHelperEnsure => "steambridge_helper_ensure",
             RustInvokeChannel::SteambridgeHelperHosting => "steambridge_helper_hosting",
             RustInvokeChannel::SteambridgeHelperStop => "steambridge_helper_stop",
@@ -4281,6 +4285,82 @@ impl SteamlaunchEnrichArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamlaunch_enrich:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamlaunch_enrich:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteambridgeBottleStopArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    pub(crate) mode: SteambridgeBottleStopArgsMode,
+    #[serde(rename = "bottleName")]
+    #[serde(default)]
+    pub(crate) bottle_name: Option<String>,
+    #[serde(rename = "timeoutMs")]
+    #[serde(default)]
+    pub(crate) timeout_ms: Option<i64>,
+    #[serde(rename = "engineHint")]
+    #[serde(default)]
+    pub(crate) engine_hint: Option<String>,
+    #[serde(rename = "runnerBinDir")]
+    #[serde(default)]
+    pub(crate) runner_bin_dir: Option<String>,
+    pub(crate) facts: SteambridgeBottleStopArgsFacts,
+}
+
+impl std::fmt::Debug for SteambridgeBottleStopArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteambridgeBottleStopArgs")
+            .field("app_id", &self.app_id)
+            .field("mode", &self.mode)
+            .field("bottle_name", &self.bottle_name)
+            .field("timeout_ms", &self.timeout_ms)
+            .field("engine_hint", &"<redacted>")
+            .field("runner_bin_dir", &"<redacted>")
+            .field("facts", &self.facts)
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteambridgeBottleStopArgsMode {
+    #[serde(rename = "stop")]
+    Stop,
+    #[serde(rename = "kill")]
+    Kill,
+    #[serde(rename = "end")]
+    End,
+    #[serde(rename = "end-with")]
+    EndWith,
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteambridgeBottleStopArgsFacts {
+    #[serde(rename = "protectedNames")]
+    pub(crate) protected_names: Vec<String>,
+    #[serde(rename = "drmRunnerBinDir")]
+    pub(crate) drm_runner_bin_dir: Option<String>,
+    #[serde(rename = "registeredWineserverBin")]
+    pub(crate) registered_wineserver_bin: Option<String>,
+    #[serde(rename = "hintWineBins")]
+    pub(crate) hint_wine_bins: Vec<String>,
+}
+
+impl std::fmt::Debug for SteambridgeBottleStopArgsFacts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteambridgeBottleStopArgsFacts")
+            .field("protected_names", &self.protected_names)
+            .field("drm_runner_bin_dir", &"<redacted>")
+            .field("registered_wineserver_bin", &"<redacted>")
+            .field("hint_wine_bins", &"<redacted>")
+            .finish()
+    }
+}
+
+impl SteambridgeBottleStopArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_bottle_stop:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_bottle_stop:bad-args".to_string())
     }
 }
 

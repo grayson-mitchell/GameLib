@@ -17,6 +17,7 @@
 use super::*;
 use gamelib_core::process::{ProcSpec, SpecRunner};
 use gamelib_core::shutdown::global;
+use gamelib_steambridge::bottle::BottleCtx;
 use gamelib_steambridge::helper::ports::{
     HelperCtx, HelperLibrary, NoticeSeq, OfflineChoice, SteamApiPin, SteamWaitSchedule,
 };
@@ -689,6 +690,17 @@ fn helper_ctx_over(
     }
 }
 
+/// The bottle lifecycle's context over `home` (96.1-06): the engine's in-process ops behind [`ShellBridgeEngine`] and the
+/// app-wide shutdown (G-95-2), so a quit drains a running settle reap and drops a pending one. Pure: nothing is read,
+/// written or started; the settle timer's runtime is built on the first schedule.
+fn bottle_ctx(home: &Path) -> BottleCtx {
+    BottleCtx::new(
+        Arc::new(ShellBridgeEngine),
+        home.to_path_buf(),
+        global().clone(),
+    )
+}
+
 /// The helper context over the shell's production ports (96-13). Plain handles only; see [`helper_ctx_over`].
 fn helper_ctx(app: &AppHandle, user_data: &Path, home: &Path) -> HelperCtx {
     let bundled = steampoll_dispatch::bundled_bridge_helper_path(app);
@@ -741,6 +753,17 @@ pub(crate) fn install_steambridge(app: &AppHandle, user_data: &Path) -> bool {
     shell_eprintln!(
         "[shell] steambridge helper: {}",
         if helper {
+            "context installed"
+        } else {
+            "context was already installed"
+        }
+    );
+    // 96.1-06: the bottle lifecycle's context over the engine's in-process ops and the app-wide shutdown. Pure: no file is
+    // read, no task starts and no runtime is built (the settle's runtime is built on its first schedule, never at boot).
+    let bottle = gamelib_steambridge::bottle::install(Arc::new(bottle_ctx(Path::new(&home))));
+    shell_eprintln!(
+        "[shell] steambridge bottle: {}",
+        if bottle {
             "context installed"
         } else {
             "context was already installed"
@@ -807,6 +830,18 @@ pub(crate) fn on_sidecar_eof_settle_install_finishes() -> usize {
         "bridge install finishes settled on sidecar EOF: {n}"
     ));
     n
+}
+
+/// `steambridge_bottle_stop`: the stop family on the wire (96.1-06, D-05): the user's Stop, the deadline kill and the two
+/// end-of-session kills of one app's own per-game bridge bottle. The generated decode runs first (the shape zod sent); the
+/// crate decodes strictly again (`deny_unknown_fields`, UTF-16 bounds, the members each mode takes), derives the bottle from
+/// the numeric app id (a `bottleName` is only checked against it) and runs the Rust stop over the facts the caller sent.
+/// Answers `{ status, error? }` for `stop` and `{ killed }` for the other modes. Before the boot it answers
+/// `steambridge:not-ready`; once shutdown began `steambridge:shutting-down`. The facts carry paths, so only the channel and
+/// one outcome word are logged (`run_op`).
+pub(crate) fn rpc_steambridge_bottle_stop(args: &[Value]) -> Result<Value, String> {
+    SteambridgeBottleStopArgs::from_args(args)?;
+    run_op("steambridge_bottle_stop", args)
 }
 
 /// `steambridge_helper_hosting`: whether any native bridge helper is registered, the quit dialog's bridged-session
@@ -2672,5 +2707,104 @@ mod tests {
         );
         assert_eq!(rpc_steambridge_helper_stop(&[]), bad);
         gamelib_steambridge::helper::reset_for_test();
+    }
+
+    /// An engine that records its ops and answers a CrossOver bin dir and a successful kill.
+    struct RecordingEngine(Mutex<Vec<String>>);
+
+    impl BridgeEngine for RecordingEngine {
+        fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
+            self.0.lock().unwrap().push(op.to_string());
+            match op {
+                "engine_cx_resolve_bin_dir" => Ok(json!("/cx/bin")),
+                "engine_bottle_kill_wineserver" => Ok(json!(true)),
+                _ => Ok(json!(null)),
+            }
+        }
+    }
+
+    fn bottle_facts() -> Value {
+        json!({
+            "protectedNames": [],
+            "drmRunnerBinDir": null,
+            "registeredWineserverBin": null,
+            "hintWineBins": []
+        })
+    }
+
+    /// 96.1-06 (T-96.1-16, T-96.1-17): `steambridge_bottle_stop` over the wire from the shell's handler. It answers
+    /// `not-ready` before the bottle context is installed, runs the Rust stop family over the installed one (a stop of a
+    /// bottle with no directory touches no engine; the deadline kill reaches the engine), and refuses a malformed
+    /// payload in the generated decode or the crate's strict decode before any engine call.
+    #[test]
+    fn steambridge_bottle_stop_runs_the_stop_family_and_refuses_a_bad_payload() {
+        let _turn = turn();
+        gamelib_steambridge::bottle::reset_for_test();
+        let home = fictional_home();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
+        let stop = json!({ "appId": "206060", "mode": "stop", "facts": bottle_facts() });
+        assert_eq!(
+            rpc_steambridge_bottle_stop(std::slice::from_ref(&stop)),
+            Err("steambridge:not-ready".to_string()),
+            "before the bottle context is installed"
+        );
+        let engine = Arc::new(RecordingEngine(Mutex::new(Vec::new())));
+        assert!(gamelib_steambridge::bottle::install(Arc::new(
+            BottleCtx::new(
+                engine.clone(),
+                home.clone(),
+                gamelib_core::shutdown::Shutdown::new(),
+            )
+        )));
+        assert_eq!(
+            rpc_steambridge_bottle_stop(std::slice::from_ref(&stop)),
+            Ok(json!({ "status": "absent" }))
+        );
+        assert!(engine.0.lock().unwrap().is_empty(), "an absent bottle");
+        assert_eq!(
+            rpc_steambridge_bottle_stop(&[
+                json!({ "appId": "abc", "mode": "stop", "facts": bottle_facts() })
+            ]),
+            Ok(json!({ "status": "refused", "error": "Invalid appId: \"abc\"" }))
+        );
+        assert_eq!(
+            rpc_steambridge_bottle_stop(&[json!({ "appId": "206060", "mode": "kill",
+                "timeoutMs": 15000, "facts": bottle_facts() })]),
+            Ok(json!({ "killed": true }))
+        );
+        assert!(engine
+            .0
+            .lock()
+            .unwrap()
+            .contains(&"engine_bottle_kill_wineserver".to_string()));
+        let calls = engine.0.lock().unwrap().len();
+        let bad = Err("steambridge_bottle_stop:bad-args".to_string());
+        let with = |extra: Value| {
+            let mut v = json!({ "appId": "206060", "mode": "stop", "facts": bottle_facts() });
+            for (k, val) in extra.as_object().unwrap() {
+                v[k] = val.clone();
+            }
+            rpc_steambridge_bottle_stop(&[v])
+        };
+        // The generated decode: a wrong type, a wrong mode word, a missing facts, no payload.
+        assert_eq!(with(json!({ "appId": 7 })), bad);
+        assert_eq!(with(json!({ "mode": "delete" })), bad);
+        assert_eq!(
+            rpc_steambridge_bottle_stop(&[json!({ "appId": "1", "mode": "stop" })]),
+            bad
+        );
+        assert_eq!(rpc_steambridge_bottle_stop(&[]), bad);
+        // The crate's strict decode: the bound a mode needs, a member the mode does not take, a ninth protected name.
+        assert_eq!(with(json!({ "mode": "kill" })), bad);
+        assert_eq!(with(json!({ "engineHint": "/x/wineserver" })), bad);
+        let mut nine = bottle_facts();
+        nine["protectedNames"] = json!(vec!["GameLibSteam"; 9]);
+        assert_eq!(with(json!({ "facts": nine })), bad);
+        assert_eq!(
+            engine.0.lock().unwrap().len(),
+            calls,
+            "a refused payload touches nothing"
+        );
+        gamelib_steambridge::bottle::reset_for_test();
     }
 }

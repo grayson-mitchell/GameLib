@@ -20,6 +20,7 @@ use std::panic::AssertUnwindSafe;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::bottle::ops::{self as bottle_ops, BOTTLE_STOP_OP};
 use crate::helper::ops::{
     self as helper_ops, HELPER_ENSURE_OP, HELPER_HOSTING_OP, HELPER_STOP_OP, OTHER_SESSION_OP,
     PLAY_HERE_OP,
@@ -36,6 +37,7 @@ use crate::redist::{self, RedistInstallArgs};
 /// Every op, sorted: the `steambridge_*` rustInvoke channels (`RUST_STEAMBRIDGE_*` in
 /// `sidecarTransport.ts`), one for one.
 pub const OPS: &[&str] = &[
+    "steambridge_bottle_stop",
     "steambridge_helper_ensure",
     "steambridge_helper_hosting",
     "steambridge_helper_stop",
@@ -105,6 +107,7 @@ pub fn dispatch(op: &str, ctx: Option<&BridgeCtx>, args: &[Value]) -> Result<Val
 
 fn route(op: &str, ctx: &BridgeCtx, args: &[Value]) -> Result<Value, String> {
     match op {
+        BOTTLE_STOP_OP => bottle_ops::stop_op(args),
         HELPER_HOSTING_OP => helper_ops::hosting_op(args),
         HELPER_STOP_OP => helper_ops::stop_op(args),
         HELPER_ENSURE_OP => helper_ops::ensure_op(args),
@@ -228,10 +231,11 @@ mod tests {
     const VERIFY_OP: &str = "steambridge_verify";
 
     #[test]
-    fn the_op_list_is_sorted_and_names_all_thirteen_ops() {
+    fn the_op_list_is_sorted_and_names_all_fourteen_ops() {
         assert_eq!(
             OPS,
             &[
+                BOTTLE_STOP_OP,
                 HELPER_ENSURE_OP,
                 HELPER_HOSTING_OP,
                 HELPER_STOP_OP,
@@ -881,5 +885,41 @@ mod tests {
                 "{op}"
             );
         }
+    }
+    /// 96.1-06: the bottle ops answer `not-ready` before the bottle context is installed (with or without the bridge
+    /// context), refuse a malformed payload before that, and answer `shutting-down` once shutdown began.
+    #[test]
+    fn the_bottle_ops_answer_not_ready_bad_args_and_shutting_down() {
+        use gamelib_core::shutdown::Shutdown;
+        use std::time::Duration;
+        let _turn = crate::bottle::slot_turn();
+        crate::bottle::reset_for_test();
+        let home = tempfile::tempdir().unwrap();
+        let shutdown = Shutdown::new();
+        let mut c = ctx(home.path(), Arc::new(One(None)));
+        c.shutdown = shutdown.clone();
+        let facts = json!({
+            "protectedNames": [], "drmRunnerBinDir": null,
+            "registeredWineserverBin": null, "hintWineBins": []
+        });
+        let stop = json!({ "appId": "206060", "mode": "stop", "facts": facts });
+        assert_eq!(
+            dispatch(BOTTLE_STOP_OP, Some(&c), std::slice::from_ref(&stop)),
+            Err(NOT_READY.to_string())
+        );
+        assert_eq!(
+            dispatch(BOTTLE_STOP_OP, None, std::slice::from_ref(&stop)),
+            Err(NOT_READY.to_string())
+        );
+        assert_eq!(
+            dispatch(BOTTLE_STOP_OP, Some(&c), &[json!({ "appId": "206060" })]),
+            Err("steambridge_bottle_stop:bad-args".to_string())
+        );
+        assert!(shutdown.drain(Duration::ZERO).is_empty(), "nothing held");
+        shutdown.token().cancel();
+        assert_eq!(
+            dispatch(BOTTLE_STOP_OP, Some(&c), &[stop]),
+            Err(SHUTTING_DOWN.to_string())
+        );
     }
 }
