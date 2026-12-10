@@ -539,9 +539,31 @@ fn with_retry_deltas(id: &str, mut top: Value) -> Value {
     top
 }
 
+/// The two cases the TS recorded as an installer that exited 1 and still added the game.
+const FAILING_INSTALLERS: [&str; 2] = [
+    "flows--install--ea-windows-installer-failing-still-adds-the-game",
+    "flows--install--ubisoft-windows-installer-failing-still-adds-the-game",
+];
+
+/// The golden as the Rust op is held to it after `legendary-third-party-install-reads-the-exit-code` (the goldens are
+/// not edited): an installer that exited 1 answers an error naming the code, records nothing and logs it.
+fn with_installer_exit_deltas(id: &str, mut top: Value) -> Value {
+    if FAILING_INSTALLERS.contains(&id) {
+        let error = "Installer exited with code 1";
+        top["calls"][0]["result"] = json!({ "status": "error", "error": error });
+        top["files"]["third-party-installed.json"] = Value::Null;
+        top["logs"].as_array_mut().expect("logs").push(json!({
+            "level": "error",
+            "prefix": "Legendary",
+            "text": format!("Failed to install {APP}: {error}"),
+        }));
+    }
+    top
+}
+
 /// One golden case against the Rust ops.
 fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
-    let top = with_retry_deltas(id, golden.to_value());
+    let top = with_installer_exit_deltas(id, with_retry_deltas(id, golden.to_value()));
     check(top["case"] == id, || {
         "the case field is not its id".to_string()
     })?;
@@ -1306,6 +1328,7 @@ fn deltas_names_the_post_steps_the_error_text_and_the_bus() {
         "legendary-install-refuses-an-app-in-flight",
         "legendary-install-retry-carries-the-prefix",
         "legendary-repair-logs-its-end",
+        "legendary-third-party-install-reads-the-exit-code",
     ] {
         assert!(deltas.get(key).is_some(), "deltas.json lacks {key}");
     }
@@ -1628,4 +1651,31 @@ fn the_memory_error_retry_runs_once_and_reads_the_run_output() {
         exit_zero.to_value()["runnerCalls"][1]["logMessagePrefix"],
         Value::Null
     );
+}
+
+/// An EA or Ubisoft installer that exits with no code (a signal or a timeout ended it) records nothing and answers an
+/// error (`legendary-third-party-install-reads-the-exit-code`); the golden's code is cleared and one is scripted for 0.
+#[test]
+fn an_installer_with_no_exit_code_records_nothing_and_exit_0_records() {
+    for (code, records) in [(Value::Null, false), (json!(0), true)] {
+        let mut top = golden_of(FAILING_INSTALLERS[0]).to_value();
+        top["input"]["spawnScript"][0]["result"] = json!({ "code": code });
+        let rig = rig(&top, false);
+        let label = top["calls"][0]["call"].as_str().expect("the call's label");
+        let call = parse_label(&rig, label).expect("the call");
+        let Outcome::Result(answer) = run_call(&rig, &call) else {
+            panic!("the install threw")
+        };
+        let file = ctx_file(&rig, "third-party-installed.json");
+        if records {
+            assert_eq!(answer, json!({ "status": "done" }));
+            assert_ne!(file, Value::Null);
+        } else {
+            assert_eq!(
+                answer,
+                json!({ "status": "error", "error": "Installer ended without an exit code" })
+            );
+            assert_eq!(file, Value::Null, "a failed installer was recorded");
+        }
+    }
 }

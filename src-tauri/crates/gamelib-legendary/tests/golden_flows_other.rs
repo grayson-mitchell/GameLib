@@ -2201,6 +2201,7 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
             "legendary-install-retry-carries-the-prefix",
             "legendary-repair-logs-its-end",
             "legendary-sync-saves-arg-can-name-any-legendary-flag",
+            "legendary-third-party-install-reads-the-exit-code",
             "legendary-thrown-validation-is-bad-args",
             "legendary-uninstall-of-a-title-never-loaded-rejects-after-legendary-removed-it",
             "third-party-add-duplicates-and-overwrites-a-corrupt-list",

@@ -11,17 +11,19 @@
 //! refresh and the arch check. Both act on TS-owned state.
 //!
 //! EA and Ubisoft titles download their launcher's installer to `<toolsPath>/redist/legendary` when it is absent, run
-//! it on Windows (exit code 3 is an abort) and on every OS record the title in `third-party-installed.json`.
+//! it on Windows and record the title in `third-party-installed.json` when the installer exited 0 (exit code 3 is an
+//! abort; any other code, or an installer a signal or a timeout ended, answers an error naming the code and records
+//! nothing). On macOS and Linux no installer runs here (the launch's setup step runs the downloaded installer in the
+//! prefix, `launch/setup.rs`) and the title is recorded as before.
 //!
 //! Quirks copied as the TypeScript has them (91-09 "D-20 candidates"; todos in `.planning/todos/pending`):
-//! - a third-party install records the title whatever the installer did (any exit code but 3), and records it on a
-//!   host that runs no installer at all;
-//! - the installer is downloaded over a fixed HTTPS URL and run unchecked (no signature or hash, as the TS).
+//! - the installer is downloaded over a fixed HTTPS URL and run unchecked (no signature or hash, as the TS; Phase 99's, D-54).
 //!
 //! Fixed under D-15 (a delta in `golden/flows/deltas.json` each): an install or update of an app whose install or update is
 //! in flight is refused with `legendary_install:already-running` / `legendary_update:already-running`, the abort id
 //! claimed under the runner's abort-table lock for the whole op, the retry run included
-//! (`legendary-install-refuses-an-app-in-flight`, D-48 B); the MemoryError retry reads what the failed run
+//! (`legendary-install-refuses-an-app-in-flight`, D-48 B); the EA and Ubisoft installer's exit code is read before the
+//! title is recorded (`legendary-third-party-install-reads-the-exit-code`); the MemoryError retry reads what the failed run
 //! printed on stderr, not the result's `stderr`, which the runner replaces with the exit text when the exit is not zero
 //! (`legendary-install-memory-error-retry-reads-the-run-output`); it runs once per install; and the retry's run carries
 //! the first run's `Installing <app>` log message prefix, which the TS gave it none (`legendary-install-retry-carries-the-prefix`).
@@ -290,10 +292,21 @@ async fn install_launcher(
 
     if ctx.platform == Platform::Windows {
         let argv: Vec<String> = launcher.args.iter().map(|a| (*a).to_string()).collect();
-        match ctx.installer().run(&installer, &argv).await {
+        // Only an installer that exited 0 records the title (`legendary-third-party-install-reads-the-exit-code`): 3 is
+        // the user's abort, any other code or an installer a signal or a timeout ended is a failed install.
+        let failed = match ctx.installer().run(&installer, &argv).await {
+            Ok(Some(0)) => None,
             Ok(Some(3)) => return Ok(Status::abort()),
-            Ok(_) => {}
+            Ok(Some(code)) => Some(format!("Installer exited with code {code}")),
+            Ok(None) => Some("Installer ended without an exit code".to_string()),
             Err(category) => return Err(format!("legendary_install:{category}")),
+        };
+        if let Some(error) = failed {
+            ctx.log(
+                Level::Error,
+                &format!("Failed to install {}: {error}", game.app_name),
+            );
+            return Ok(Status::error(Some(error)));
         }
     }
 
