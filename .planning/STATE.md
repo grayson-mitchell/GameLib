@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 96
 current_phase_name: Steam bridge launch and bottle lifecycle
 status: executing
-stopped_at: Completed 96-21-PLAN.md
-last_updated: "2026-12-10T05:03:15.284Z"
+stopped_at: Completed 96-22-PLAN.md
+last_updated: "2026-12-10T05:18:39.304Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 96 execution started
-state_head: ab9aa16aa40a780ce56340ba5024824cbd2b8041
+state_head: d9e528f0614cb59e0cad45e2762082a3e330c30c
 progress:
   total_phases: 37
   completed_phases: 25
   total_plans: 599
-  completed_plans: 587
+  completed_plans: 588
   percent: 68
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96 (Steam bridge launch and bottle lifecycle) — EXECUTING
-Plan: 22 of 26
+Plan: 23 of 26
 Status: Ready to execute
 Last activity: 2026-12-10 — Phase 96 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
@@ -840,6 +840,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96 P19 | 12 min | 2 tasks | 9 files |
 | Phase 96 P20 | 13min | 2 tasks | 36 files |
 | Phase 96 P21 | 25min | 2 tasks | 16 files |
+| Phase 96 P22 | 37min | 2 tasks | 33 files |
 
 ## Accumulated Context
 
@@ -2009,6 +2010,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96]: 96-19: the TS bridge-helper registry is out of the sidecar boot (no bridge-helper-registry step, no bridgeHelpers service or dep); residual bridgeHelpers names are the 96-21-retired spawn oracle's private registry and a negative guard test
 - [Phase 96]: 96-20: the launch_flow cases run with the Steam overlay off by the user's per-game setting so no overlay payload rides along; one case records the overlay-unavailable arm. The game's wine launch never settles and the monitor fake stays silent (96-23's family).
 - [Phase 96]: 96-21: helperRig.ts kept (steamBridgeOtherSession oracle still uses it), its codec import moved to the test-only steamBridgeHelperWire; InitFlatErrorCause now lives in bridgeWaitNotice.ts
+- [Phase 96]: 96-22: the monitor stays scripted in the launch rig, so the monitor's own launching/playing/done frames are not part of launch_flow; the launch's reactions to its callbacks are
+- [Phase 96]: 96-22: a superseded launch deadline sends no cancel over the wire (Rust supersedes at the second arm); launch_flow records two arms and one first-match cancel
 
 ### Pending Todos
 
@@ -2462,8 +2465,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T05:03:00.551Z
-Stopped at: Completed 96-21-PLAN.md
+Last session: 2026-12-10T05:17:48.307Z
+Stopped at: Completed 96-22-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
