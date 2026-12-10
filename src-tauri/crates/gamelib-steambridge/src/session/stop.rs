@@ -32,12 +32,22 @@
 //! [`super::ports::HelperControl`]), which answer futures and own their plain OS threads (never `spawn_blocking`, 96.1
 //! CR-01), so this future can run on any thread, runtime or none.
 //!
+//! **The quit** ([`exit_stop`], 96.2-13, D-07): GameLib quitting stops every bridged game with it. The exit drain runs
+//! after the global shutdown token is already cancelled, so nothing may be spawned (`gamelib-proc` starts no run once the
+//! token is cancelled, Pitfall 1) and no engine op, no 96.1 stop family call and no port is made. The drain signals the
+//! stamped pids the sessions recorded (the wine launcher, the wineserver, the matched game processes) in one concurrent
+//! pass through `gamelib_proc::kill_tree::terminate_stamped_pids`, which signals one pid and only while its start-time
+//! stamp is the recorded one, and ends every record so no `steambridge-session` registrant is left to stall the quit.
+//!
 //! Secret hygiene (T-28-04): a log line names an appId and a status word, never a path.
 
+use std::time::{Duration, Instant};
+
 use gamelib_core::shutdown::Registrant;
+use gamelib_proc::kill_tree::{terminate_stamped_pids, StampedPid};
 use gamelib_steaminstall::bridge_facts::bridge_bottle_name_for;
 
-use super::monitor::{monitor_phase, stop_monitor};
+use super::monitor::{monitor_phase, stop_all_monitors, stop_monitor};
 use super::registry::Registry;
 use super::SessionCtx;
 use crate::bottle::stop::StopAnswer;
@@ -125,6 +135,53 @@ pub async fn stop_session(ctx: &SessionCtx, app_id: &str) -> StopOutcome {
     StopOutcome { stopped: false }
 }
 
+/// The quit's stop of every bridged session (96.2-13, D-07, SC3): `true` when it overran `bound`, so the drain holds
+/// itself open and the deadline line names it.
+///
+/// Called from the exit drain, on its own thread, after the app-wide token was cancelled. **It spawns nothing and calls no
+/// port**: no engine op (the engine's own drains are ending), no `ctx.bottle` or `ctx.helper` call, none of the 96.1 stop
+/// family (each would spawn a process the cancelled token refuses, Pitfall 1), and it sends no frame, shows no dialog,
+/// schedules no settle and marks no failure (Pitfall 3). What it does:
+///
+/// 1. with no live session it returns `false` at once and touches nothing;
+/// 2. every monitor is ended silently (no `done`, no `on_stopped`);
+/// 3. every session record is taken, which drops its registrant: a late exit reaction of the wine launcher finds no
+///    current session and does nothing, and no `steambridge-session` registrant is left to stall the quit;
+/// 4. the stamped pids the records held, deduplicated and across all sessions, are ended in **one** concurrent pass
+///    (SIGTERM, a grace of at most half the bound, then SIGKILL of what is still ours). A pid that is gone answers `Gone`,
+///    one that was reused answers `NotOurs` and pid 0 or 1 is `Refused`: nothing is signalled for any of them. No process
+///    group and no tree is touched, so another game's pids are never in reach.
+///
+/// The one line it logs names counts only.
+pub fn exit_stop(ctx: &SessionCtx, bound: Duration) -> bool {
+    let began = Instant::now();
+    let live = ctx.registry.live_app_ids();
+    if live.is_empty() {
+        return false;
+    }
+    stop_all_monitors(ctx);
+    let mut targets: Vec<StampedPid> = Vec::new();
+    let mut ended = 0usize;
+    for app_id in &live {
+        if let Some(record) = ctx.registry.take(app_id) {
+            ended += 1;
+            for session_pid in record.pids {
+                if !targets.contains(&session_pid.pid) {
+                    targets.push(session_pid.pid);
+                }
+            }
+        }
+    }
+    // The drain's token is already cancelled, so the grace must not end on it (`|| false`): half the bound at most, which
+    // leaves the other half for the force-kill and the rest of the quit.
+    let outcomes = terminate_stamped_pids(&targets, bound / 2, &|| false);
+    log::info!(
+        "Steam bridge: quit: ended {ended} bridged session(s), signalled {} recorded process(es)",
+        outcomes.len()
+    );
+    began.elapsed() >= bound
+}
+
 /// Lets go of the session record a stopped monitor leaves behind: the stop sends no `on_stopped`, which is what clears
 /// a record when a monitor ends by itself.
 fn drop_record(registry: &Registry, app_id: &str) {
@@ -135,7 +192,7 @@ fn drop_record(registry: &Registry, app_id: &str) {
 mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use gamelib_core::process::BoxFuture;
     use gamelib_core::shutdown::Shutdown;
@@ -448,6 +505,188 @@ mod tests {
             ctx.registry.launch_bottle("206060").is_some(),
             "the record is the quit drain's"
         );
+    }
+
+    // ---- the quit's stop (96.2-13) ----
+
+    /// A real stand-in process with its start stamp.
+    #[cfg(unix)]
+    struct StandIn {
+        child: std::process::Child,
+        stamped: gamelib_proc::kill_tree::StampedPid,
+    }
+
+    /// `ignores_term` makes it a stand-in that only a SIGKILL ends.
+    #[cfg(unix)]
+    fn stand_in(ignores_term: bool) -> StandIn {
+        use std::process::{Command, Stdio};
+        let mut command = if ignores_term {
+            let mut c = Command::new("/bin/sh");
+            c.args(["-c", "trap '' TERM; while :; do sleep 1; done"]);
+            c
+        } else {
+            let mut c = Command::new("/bin/sleep");
+            c.arg("60");
+            c
+        };
+        let child = command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("a stand-in");
+        let pid = child.id();
+        let until = Instant::now() + Duration::from_secs(5);
+        while gamelib_proc::probe::start_time(pid).is_none() {
+            assert!(Instant::now() < until, "no start stamp");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // A trap is installed a moment after the shell starts.
+        std::thread::sleep(Duration::from_millis(150));
+        let stamp = gamelib_proc::probe::start_time(pid).expect("a stamp");
+        StandIn {
+            child,
+            stamped: gamelib_proc::kill_tree::StampedPid { pid, stamp },
+        }
+    }
+
+    #[cfg(unix)]
+    fn record(ctx: &SessionCtx, app_id: &str, g: Generation, kind: PidKind, who: &StandIn) {
+        assert!(ctx.registry.record_pid(
+            app_id,
+            g,
+            SessionPid {
+                kind,
+                pid: who.stamped
+            }
+        ));
+    }
+
+    #[cfg(unix)]
+    fn alive(who: &StandIn) -> bool {
+        gamelib_proc::probe::is_alive(who.stamped.pid)
+    }
+
+    #[cfg(unix)]
+    use crate::session::registry::{PidKind, SessionPid};
+
+    #[tokio::test]
+    async fn the_exit_stop_with_no_session_returns_at_once_and_touches_nothing() {
+        let probe = Probe::new();
+        let ctx = ctx_over(&probe);
+        let began = Instant::now();
+        assert!(!exit_stop(&ctx, Duration::from_secs(3)));
+        assert!(began.elapsed() < Duration::from_millis(200));
+        assert!(probe.calls().is_empty());
+        assert!(ctx.shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_exit_stop_ends_only_recorded_stamped_pids_of_every_session_and_calls_no_port() {
+        let probe = Probe::new();
+        let ctx = ctx_over(&probe);
+        let short = begin(&ctx, "206060", "GameLibSteamBridge-206060", true);
+        let long = begin(&ctx, "2060600", "GameLibSteamBridge-2060600", true);
+        monitor_for(&ctx, "206060", short);
+        monitor_for(&ctx, "2060600", long);
+        settle().await;
+        probe.calls.lock().unwrap().clear();
+
+        let launcher_a = stand_in(false);
+        let server_a = stand_in(false);
+        let game_b = stand_in(false);
+        // A bystander nobody recorded, and one recorded under a stamp that is not its own (a reused pid).
+        let mut bystander = stand_in(false);
+        let mut reused = stand_in(false);
+        record(&ctx, "206060", short, PidKind::WineChild, &launcher_a);
+        record(&ctx, "206060", short, PidKind::WineServer, &server_a);
+        record(&ctx, "2060600", long, PidKind::Game, &game_b);
+        assert!(ctx.registry.record_pid(
+            "2060600",
+            long,
+            SessionPid {
+                kind: PidKind::Game,
+                pid: gamelib_proc::kill_tree::StampedPid {
+                    pid: reused.stamped.pid,
+                    stamp: reused.stamped.stamp + 1
+                }
+            }
+        ));
+        // Refused, never signalled: pid 1.
+        assert!(ctx.registry.record_pid(
+            "2060600",
+            long,
+            SessionPid {
+                kind: PidKind::Game,
+                pid: gamelib_proc::kill_tree::StampedPid { pid: 1, stamp: 1 }
+            }
+        ));
+
+        let bound = Duration::from_secs(3);
+        let began = Instant::now();
+        assert!(!exit_stop(&ctx, bound), "no overrun");
+        assert!(began.elapsed() < bound);
+
+        for gone in [&launcher_a, &server_a, &game_b] {
+            assert!(!alive(gone), "{} was not ended", gone.stamped.pid);
+        }
+        assert!(alive(&bystander), "an unrecorded process is never touched");
+        assert!(alive(&reused), "a reused pid is never signalled");
+        assert!(
+            probe.calls().is_empty(),
+            "no port was called: {:?}",
+            probe.calls()
+        );
+        assert!(!ctx.registry.has_live(), "every record is ended");
+        assert_eq!(monitor_phase(&ctx, "206060"), None);
+        assert_eq!(monitor_phase(&ctx, "2060600"), None);
+        assert!(
+            ctx.shutdown.drain(Duration::ZERO).is_empty(),
+            "no session registrant is left to stall the quit"
+        );
+        for mut p in [launcher_a, server_a, game_b] {
+            p.child.wait().unwrap();
+        }
+        for p in [&mut bystander, &mut reused] {
+            p.child.kill().unwrap();
+            p.child.wait().unwrap();
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_exit_stop_signals_every_sessions_targets_in_one_concurrent_pass() {
+        let probe = Probe::new();
+        let ctx = ctx_over(&probe);
+        let mut stubborn = Vec::new();
+        for app in ["206060", "2060600", "1284190"] {
+            let g = begin(&ctx, app, &format!("GameLibSteamBridge-{app}"), true);
+            let who = stand_in(true);
+            record(&ctx, app, g, PidKind::Game, &who);
+            stubborn.push(who);
+        }
+        // Each ignores SIGTERM, so each costs the whole grace: serial passes would cost three of them.
+        let bound = Duration::from_millis(1800);
+        let began = Instant::now();
+        let overran = exit_stop(&ctx, bound);
+        let elapsed = began.elapsed();
+        assert!(!overran, "{elapsed:?}");
+        assert!(
+            elapsed < bound,
+            "three sessions took {elapsed:?}: the pass was not concurrent"
+        );
+        // A SIGKILL is delivered, not yet observed, when the pass returns: give the kernel a moment to reap it.
+        let until = Instant::now() + Duration::from_secs(2);
+        while stubborn.iter().any(alive) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        for who in &stubborn {
+            assert!(!alive(who), "{} survived the SIGKILL", who.stamped.pid);
+        }
+        for mut who in stubborn {
+            who.child.wait().unwrap();
+        }
     }
 
     #[tokio::test]

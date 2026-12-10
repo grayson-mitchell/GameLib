@@ -1021,6 +1021,18 @@ fn handle_exit(
                 }
             }),
         ),
+        // Phase 96.2 (96.2-13, D-07, SC3, T-96.2-28/29): a quit stops every running bridged game with it. The drain ends the
+        // sessions and signals only the stamped pids they recorded (the wine launcher, the wineserver, the game's
+        // processes), in one concurrent pass inside the bound, and spawns nothing (the token is already cancelled). An
+        // overrun holds the drain open so the deadline line names `steambridge`.
+        (
+            "steambridge",
+            Box::new(|bound| {
+                if steambridge_exit_drain(bound) {
+                    hold_exit_drain_open();
+                }
+            }),
+        ),
         // Phase 89 (89-13, D-12, T-89-23): the Steam library owner's last write, inside the bound this drain
         // is handed; it overruns only when that write did not land, and then holds the drain open so the
         // deadline line names `steamlib`. It does not rely on the `store` drain below, which runs beside it.

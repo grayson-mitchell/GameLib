@@ -632,6 +632,18 @@ impl Opener for BackgroundSteamOpener {
     }
 }
 
+/// The `steambridge` exit drain (96.2-13, D-07, SC3): a quit stops every running bridged game with it. Runs
+/// `session::stop::exit_stop` over the installed session context inside `bound`, and answers `true` when it overran, so the
+/// drain holds itself open and the deadline line names `steambridge`. `false` at once before the boot installed the
+/// context and with no live session. **Spawns nothing**: the global token is already cancelled when a drain runs, so a
+/// spawn would never start (a source gate pins this body free of any spawn, command, sleep, timed receive or engine op).
+pub(crate) fn steambridge_exit_drain(bound: Duration) -> bool {
+    match gamelib_steambridge::session::current() {
+        Some(ctx) => gamelib_steambridge::session::stop::exit_stop(&ctx, bound),
+        None => false,
+    }
+}
+
 /// Stops every helper when the sidecar's stdout ends (96-13, T-96-30): the TypeScript session monitor that would
 /// have stopped a game's helper is gone until 96.2 moves it to Rust, so without this a helper keeps a playing
 /// claim with nobody to end it. A stop and no wait (each helper's end runs through `gamelib-proc`); 0 before the
