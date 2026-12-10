@@ -1,0 +1,222 @@
+{
+  "family": "session_monitor",
+  "case": "session_monitor--sibling-bottle-process-never-matches",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "start",
+      "input": {
+        "appId": "206060",
+        "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+        "bottleDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060",
+        "kind": "bridge",
+        "hasServerWatch": false
+      },
+      "result": {
+        "started": true,
+        "monitors": {
+          "206060": {
+            "phase": "starting",
+            "kind": "bridge"
+          }
+        },
+        "callbacks": [
+          {
+            "atMs": 0,
+            "session": 1,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "206060",
+                  "runner": "steam",
+                  "status": "launching"
+                }
+              ]
+            }
+          }
+        ],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "tick",
+      "input": {
+        "listings": [
+          {
+            "ps": [
+              "   100 /Applications/Safari.app/Contents/MacOS/Safari",
+              "  5001 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-2060601/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe",
+              "  5002 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game Remaster/LaunchFixture.exe",
+              "  5003 C:\\Program Files (x86)\\Steam\\steamapps\\common\\Launch Fixture Game Remaster\\LaunchFixture.exe",
+              "  5004 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/windows/system32/services.exe"
+            ]
+          }
+        ],
+        "ms": 1500
+      },
+      "result": {
+        "monitors": {
+          "206060": {
+            "phase": "starting",
+            "kind": "bridge"
+          }
+        },
+        "callbacks": [],
+        "listing": [
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 5 lines"
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 1500
+    },
+    {
+      "op": "phase",
+      "input": {
+        "appId": "206060"
+      },
+      "result": {
+        "monitors": {
+          "206060": {
+            "phase": "starting",
+            "kind": "bridge"
+          }
+        },
+        "callbacks": [],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 1500
+    },
+    {
+      "op": "tick",
+      "input": {
+        "listings": [
+          {
+            "ps": [
+              "   100 /Applications/Safari.app/Contents/MacOS/Safari",
+              "  5001 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-2060601/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe",
+              "  5005 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          }
+        ],
+        "ms": 1500
+      },
+      "result": {
+        "monitors": {
+          "206060": {
+            "phase": "running",
+            "kind": "bridge"
+          }
+        },
+        "callbacks": [
+          {
+            "atMs": 3000,
+            "session": 1,
+            "kind": "onFirstMatch",
+            "detail": null
+          },
+          {
+            "atMs": 3000,
+            "session": 1,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "206060",
+                  "runner": "steam",
+                  "status": "playing"
+                }
+              ]
+            }
+          },
+          {
+            "atMs": 3000,
+            "session": 1,
+            "kind": "raise",
+            "detail": {
+              "context": "bridge:206060",
+              "pids": [
+                "5005"
+              ],
+              "processNames": [
+                "LaunchFixture.exe"
+              ]
+            }
+          }
+        ],
+        "listing": [
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 3 lines"
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "bottleProcessMonitor [206060]: matched process(es) — game started,5005 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 3000
+    }
+  ]
+}

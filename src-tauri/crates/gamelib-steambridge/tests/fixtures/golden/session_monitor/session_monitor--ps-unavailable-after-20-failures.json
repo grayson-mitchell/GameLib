@@ -1,0 +1,673 @@
+{
+  "family": "session_monitor",
+  "case": "session_monitor--ps-unavailable-after-20-failures",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "start",
+      "input": {
+        "appId": "206060",
+        "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+        "bottleDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060",
+        "kind": "bridge",
+        "hasServerWatch": false
+      },
+      "result": {
+        "started": true,
+        "monitors": {
+          "206060": {
+            "phase": "starting",
+            "kind": "bridge"
+          }
+        },
+        "callbacks": [
+          {
+            "atMs": 0,
+            "session": 1,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "206060",
+                  "runner": "steam",
+                  "status": "launching"
+                }
+              ]
+            }
+          }
+        ],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "tick",
+      "input": {
+        "listings": [
+          {
+            "psFails": "spawn EPERM"
+          },
+          {
+            "psFails": "spawn EPERM"
+          },
+          {
+            "psFails": "spawn EPERM"
+          },
+          {
+            "psFails": "spawn EPERM"
+          },
+          {
+            "psFails": "spawn EPERM"
+          },
+          {
+            "psFails": "spawn EPERM"
+          },
+          {
+            "psFails": "spawn EPERM"
+          },
+          {
+            "psFails": "spawn EPERM"
+          },
+          {
+            "psFails": "spawn EPERM"
+          },
+          {
+            "psFails": "spawn EPERM"
+          },
+          {
+            "psFails": "spawn EPERM"
+          },
+          {
+            "psFails": "spawn EPERM"
+          },
+          {
+            "psFails": "spawn EPERM"
+          },
+          {
+            "psFails": "spawn EPERM"
+          },
+          {
+            "psFails": "spawn EPERM"
+          },
+          {
+            "psFails": "spawn EPERM"
+          },
+          {
+            "psFails": "spawn EPERM"
+          },
+          {
+            "psFails": "spawn EPERM"
+          },
+          {
+            "psFails": "spawn EPERM"
+          }
+        ],
+        "ms": 1500
+      },
+      "result": {
+        "monitors": {
+          "206060": {
+            "phase": "starting",
+            "kind": "bridge"
+          }
+        },
+        "callbacks": [],
+        "listing": [
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "rejected: spawn EPERM"
+          },
+          {
+            "command": "pgrep",
+            "args": [
+              "-lf",
+              "."
+            ],
+            "outcome": "rejected: pgrep unavailable"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "rejected: spawn EPERM"
+          },
+          {
+            "command": "pgrep",
+            "args": [
+              "-lf",
+              "."
+            ],
+            "outcome": "rejected: pgrep unavailable"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "rejected: spawn EPERM"
+          },
+          {
+            "command": "pgrep",
+            "args": [
+              "-lf",
+              "."
+            ],
+            "outcome": "rejected: pgrep unavailable"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "rejected: spawn EPERM"
+          },
+          {
+            "command": "pgrep",
+            "args": [
+              "-lf",
+              "."
+            ],
+            "outcome": "rejected: pgrep unavailable"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "rejected: spawn EPERM"
+          },
+          {
+            "command": "pgrep",
+            "args": [
+              "-lf",
+              "."
+            ],
+            "outcome": "rejected: pgrep unavailable"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "rejected: spawn EPERM"
+          },
+          {
+            "command": "pgrep",
+            "args": [
+              "-lf",
+              "."
+            ],
+            "outcome": "rejected: pgrep unavailable"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "rejected: spawn EPERM"
+          },
+          {
+            "command": "pgrep",
+            "args": [
+              "-lf",
+              "."
+            ],
+            "outcome": "rejected: pgrep unavailable"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "rejected: spawn EPERM"
+          },
+          {
+            "command": "pgrep",
+            "args": [
+              "-lf",
+              "."
+            ],
+            "outcome": "rejected: pgrep unavailable"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "rejected: spawn EPERM"
+          },
+          {
+            "command": "pgrep",
+            "args": [
+              "-lf",
+              "."
+            ],
+            "outcome": "rejected: pgrep unavailable"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "rejected: spawn EPERM"
+          },
+          {
+            "command": "pgrep",
+            "args": [
+              "-lf",
+              "."
+            ],
+            "outcome": "rejected: pgrep unavailable"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "rejected: spawn EPERM"
+          },
+          {
+            "command": "pgrep",
+            "args": [
+              "-lf",
+              "."
+            ],
+            "outcome": "rejected: pgrep unavailable"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "rejected: spawn EPERM"
+          },
+          {
+            "command": "pgrep",
+            "args": [
+              "-lf",
+              "."
+            ],
+            "outcome": "rejected: pgrep unavailable"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "rejected: spawn EPERM"
+          },
+          {
+            "command": "pgrep",
+            "args": [
+              "-lf",
+              "."
+            ],
+            "outcome": "rejected: pgrep unavailable"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "rejected: spawn EPERM"
+          },
+          {
+            "command": "pgrep",
+            "args": [
+              "-lf",
+              "."
+            ],
+            "outcome": "rejected: pgrep unavailable"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "rejected: spawn EPERM"
+          },
+          {
+            "command": "pgrep",
+            "args": [
+              "-lf",
+              "."
+            ],
+            "outcome": "rejected: pgrep unavailable"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "rejected: spawn EPERM"
+          },
+          {
+            "command": "pgrep",
+            "args": [
+              "-lf",
+              "."
+            ],
+            "outcome": "rejected: pgrep unavailable"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "rejected: spawn EPERM"
+          },
+          {
+            "command": "pgrep",
+            "args": [
+              "-lf",
+              "."
+            ],
+            "outcome": "rejected: pgrep unavailable"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "rejected: spawn EPERM"
+          },
+          {
+            "command": "pgrep",
+            "args": [
+              "-lf",
+              "."
+            ],
+            "outcome": "rejected: pgrep unavailable"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "rejected: spawn EPERM"
+          },
+          {
+            "command": "pgrep",
+            "args": [
+              "-lf",
+              "."
+            ],
+            "outcome": "rejected: pgrep unavailable"
+          }
+        ],
+        "logs": [
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [206060]: ps spawn failed (1/20),Error: spawn EPERM"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [206060]: ps spawn failed (2/20),Error: spawn EPERM"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [206060]: ps spawn failed (3/20),Error: spawn EPERM"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [206060]: ps spawn failed (4/20),Error: spawn EPERM"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [206060]: ps spawn failed (5/20),Error: spawn EPERM"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [206060]: ps spawn failed (6/20),Error: spawn EPERM"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [206060]: ps spawn failed (7/20),Error: spawn EPERM"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [206060]: ps spawn failed (8/20),Error: spawn EPERM"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [206060]: ps spawn failed (9/20),Error: spawn EPERM"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [206060]: ps spawn failed (10/20),Error: spawn EPERM"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [206060]: ps spawn failed (11/20),Error: spawn EPERM"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [206060]: ps spawn failed (12/20),Error: spawn EPERM"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [206060]: ps spawn failed (13/20),Error: spawn EPERM"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [206060]: ps spawn failed (14/20),Error: spawn EPERM"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [206060]: ps spawn failed (15/20),Error: spawn EPERM"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [206060]: ps spawn failed (16/20),Error: spawn EPERM"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [206060]: ps spawn failed (17/20),Error: spawn EPERM"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [206060]: ps spawn failed (18/20),Error: spawn EPERM"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [206060]: ps spawn failed (19/20),Error: spawn EPERM"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 28500
+    },
+    {
+      "op": "phase",
+      "input": {
+        "appId": "206060"
+      },
+      "result": {
+        "monitors": {
+          "206060": {
+            "phase": "starting",
+            "kind": "bridge"
+          }
+        },
+        "callbacks": [],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 28500
+    },
+    {
+      "op": "tick",
+      "input": {
+        "listings": [
+          {
+            "psFails": "spawn EPERM"
+          }
+        ],
+        "ms": 1500
+      },
+      "result": {
+        "monitors": {
+          "206060": {
+            "phase": null,
+            "kind": null
+          }
+        },
+        "callbacks": [
+          {
+            "atMs": 30000,
+            "session": 1,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "206060",
+                  "runner": "steam",
+                  "status": "done"
+                }
+              ]
+            }
+          },
+          {
+            "atMs": 30000,
+            "session": 1,
+            "kind": "onUnavailable",
+            "detail": null
+          },
+          {
+            "atMs": 30000,
+            "session": 1,
+            "kind": "onStopped",
+            "detail": {
+              "reason": "ps-unavailable"
+            }
+          }
+        ],
+        "listing": [
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "rejected: spawn EPERM"
+          },
+          {
+            "command": "pgrep",
+            "args": [
+              "-lf",
+              "."
+            ],
+            "outcome": "rejected: pgrep unavailable"
+          }
+        ],
+        "logs": [
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [206060]: ps spawn failed (20/20),Error: spawn EPERM"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [206060]: giving up after 20 consecutive ps failures"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 30000
+    },
+    {
+      "op": "tick",
+      "input": {
+        "listings": [],
+        "ms": 1500
+      },
+      "result": {
+        "monitors": {
+          "206060": {
+            "phase": null,
+            "kind": null
+          }
+        },
+        "callbacks": [],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 31500
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+{
+  "family": "session_monitor",
+  "case": "session_monitor--install-outside-bottle-starts-nothing",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "start",
+      "input": {
+        "appId": "206060",
+        "installPath": "<HOME>/Elsewhere/Game",
+        "bottleDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060",
+        "kind": "bridge",
+        "hasServerWatch": false
+      },
+      "result": {
+        "started": false,
+        "monitors": {
+          "206060": {
+            "phase": null,
+            "kind": null
+          }
+        },
+        "callbacks": [],
+        "listing": [],
+        "logs": [
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [206060]: installPath \"<HOME>/Elsewhere/Game\" does not live under bottle \"<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060\"'s drive_c — no process monitor started"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "tick",
+      "input": {
+        "listings": [],
+        "ms": 1500
+      },
+      "result": {
+        "monitors": {
+          "206060": {
+            "phase": null,
+            "kind": null
+          }
+        },
+        "callbacks": [],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 1500
+    },
+    {
+      "op": "phase",
+      "input": {
+        "appId": "206060"
+      },
+      "result": {
+        "monitors": {
+          "206060": {
+            "phase": null,
+            "kind": null
+          }
+        },
+        "callbacks": [],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 1500
+    }
+  ]
+}

@@ -1,0 +1,166 @@
+{
+  "family": "session_monitor",
+  "case": "session_monitor--launcher-exit-with-a-failed-listing-counts-as-no-match",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "start",
+      "input": {
+        "appId": "206060",
+        "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+        "bottleDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060",
+        "kind": "bridge",
+        "hasServerWatch": false
+      },
+      "result": {
+        "started": true,
+        "monitors": {
+          "206060": {
+            "phase": "starting",
+            "kind": "bridge"
+          }
+        },
+        "callbacks": [
+          {
+            "atMs": 0,
+            "session": 1,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "206060",
+                  "runner": "steam",
+                  "status": "launching"
+                }
+              ]
+            }
+          }
+        ],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "launcherExited",
+      "input": {
+        "listing": {
+          "psFails": "spawn EPERM"
+        }
+      },
+      "result": {
+        "hadHandle": true,
+        "monitors": {
+          "206060": {
+            "phase": null,
+            "kind": null
+          }
+        },
+        "callbacks": [
+          {
+            "atMs": 0,
+            "session": 1,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "206060",
+                  "runner": "steam",
+                  "status": "done"
+                }
+              ]
+            }
+          },
+          {
+            "atMs": 0,
+            "session": 1,
+            "kind": "onStopped",
+            "detail": {
+              "reason": "launcher-exited-before-match"
+            }
+          }
+        ],
+        "listing": [
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "rejected: spawn EPERM"
+          },
+          {
+            "command": "pgrep",
+            "args": [
+              "-lf",
+              "."
+            ],
+            "outcome": "rejected: pgrep unavailable"
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "bottleProcessMonitor [206060]: launcher exited before any game process matched — stopping"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "tick",
+      "input": {
+        "listings": [],
+        "ms": 1500
+      },
+      "result": {
+        "monitors": {
+          "206060": {
+            "phase": null,
+            "kind": null
+          }
+        },
+        "callbacks": [],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 1500
+    }
+  ]
+}

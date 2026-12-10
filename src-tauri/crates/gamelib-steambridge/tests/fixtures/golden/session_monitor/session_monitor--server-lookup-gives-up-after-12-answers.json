@@ -1,0 +1,809 @@
+{
+  "family": "session_monitor",
+  "case": "session_monitor--server-lookup-gives-up-after-12-answers",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "start",
+      "input": {
+        "appId": "206060",
+        "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+        "bottleDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060",
+        "kind": "bridge",
+        "hasServerWatch": true
+      },
+      "result": {
+        "started": true,
+        "monitors": {
+          "206060": {
+            "phase": "starting",
+            "kind": "bridge"
+          }
+        },
+        "callbacks": [
+          {
+            "atMs": 0,
+            "session": 1,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "206060",
+                  "runner": "steam",
+                  "status": "launching"
+                }
+              ]
+            }
+          }
+        ],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "tick",
+      "input": {
+        "listings": [
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          }
+        ],
+        "ms": 1500
+      },
+      "result": {
+        "monitors": {
+          "206060": {
+            "phase": "running",
+            "kind": "bridge"
+          }
+        },
+        "callbacks": [
+          {
+            "atMs": 1500,
+            "session": 1,
+            "kind": "onFirstMatch",
+            "detail": null
+          },
+          {
+            "atMs": 1500,
+            "session": 1,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "206060",
+                  "runner": "steam",
+                  "status": "playing"
+                }
+              ]
+            }
+          },
+          {
+            "atMs": 1500,
+            "session": 1,
+            "kind": "raise",
+            "detail": {
+              "context": "bridge:206060",
+              "pids": [
+                "4242"
+              ],
+              "processNames": [
+                "LaunchFixture.exe"
+              ]
+            }
+          },
+          {
+            "atMs": 1500,
+            "session": 1,
+            "kind": "findServerPid",
+            "detail": {
+              "answer": null
+            }
+          },
+          {
+            "atMs": 6000,
+            "session": 1,
+            "kind": "findServerPid",
+            "detail": {
+              "answer": null
+            }
+          },
+          {
+            "atMs": 10500,
+            "session": 1,
+            "kind": "findServerPid",
+            "detail": {
+              "answer": null
+            }
+          },
+          {
+            "atMs": 15000,
+            "session": 1,
+            "kind": "findServerPid",
+            "detail": {
+              "answer": null
+            }
+          },
+          {
+            "atMs": 19500,
+            "session": 1,
+            "kind": "findServerPid",
+            "detail": {
+              "answer": null
+            }
+          },
+          {
+            "atMs": 24000,
+            "session": 1,
+            "kind": "findServerPid",
+            "detail": {
+              "answer": null
+            }
+          },
+          {
+            "atMs": 28500,
+            "session": 1,
+            "kind": "findServerPid",
+            "detail": {
+              "answer": null
+            }
+          },
+          {
+            "atMs": 33000,
+            "session": 1,
+            "kind": "findServerPid",
+            "detail": {
+              "answer": null
+            }
+          },
+          {
+            "atMs": 37500,
+            "session": 1,
+            "kind": "findServerPid",
+            "detail": {
+              "answer": null
+            }
+          },
+          {
+            "atMs": 42000,
+            "session": 1,
+            "kind": "findServerPid",
+            "detail": {
+              "answer": null
+            }
+          },
+          {
+            "atMs": 46500,
+            "session": 1,
+            "kind": "findServerPid",
+            "detail": {
+              "answer": null
+            }
+          },
+          {
+            "atMs": 51000,
+            "session": 1,
+            "kind": "findServerPid",
+            "detail": {
+              "answer": null
+            }
+          }
+        ],
+        "listing": [
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "bottleProcessMonitor [206060]: matched process(es) — game started,4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+          },
+          {
+            "level": "info",
+            "message": "bottleProcessMonitor [206060]: could not identify the bottle's wineserver after 12 lookups — the dead-server watch stays off for this session"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 55500
+    },
+    {
+      "op": "tick",
+      "input": {
+        "listings": [
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          },
+          {
+            "ps": [
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          }
+        ],
+        "ms": 1500
+      },
+      "result": {
+        "monitors": {
+          "206060": {
+            "phase": "running",
+            "kind": "bridge"
+          }
+        },
+        "callbacks": [],
+        "listing": [
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          },
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 63000
+    }
+  ]
+}

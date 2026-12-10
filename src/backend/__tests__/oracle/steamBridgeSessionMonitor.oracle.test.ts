@@ -39,6 +39,7 @@ import {
   SESSION_EXE,
   SESSION_INSTALLDIR,
   SESSION_TICK_MS,
+  SIBLING_APP,
   createSessionRig,
   type ListingEntry,
   type SessionStartOptions
@@ -59,7 +60,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is the
  * floor; 96-25 adds the deadline and Stop cases to the family and raises it.
  */
-const SESSION_MONITOR_FLOOR = 1
+const SESSION_MONITOR_FLOOR = 31
 
 type Op = 'start' | 'tick' | 'launcherExited' | 'stop' | 'stopAll' | 'phase'
 
@@ -147,6 +148,390 @@ const CASES: SessionCase[] = [
       // The monitor is done: nothing polls any more (an unscripted poll would reject by name).
       { op: 'tick' }
     ]
+  },
+  // ---- the arms of the poll loop ----
+  {
+    id: ID('no-match-stays-starting'),
+    tag: 'none',
+    steps: [
+      start(),
+      tick(
+        ps(UNRELATED),
+        ps(UNRELATED, serverLine(3000)),
+        ps(UNRELATED, hostLine(5001, { appId: SIBLING_APP }))
+      ),
+      { op: 'phase' }
+    ]
+  },
+  {
+    // An empty listing is a poll that found nothing, not a failure: no terminal call, the monitor stays `starting`.
+    id: ID('empty-listing-stays-starting'),
+    tag: 'none',
+    steps: [start(), tick(ps(), ps()), { op: 'phase' }]
+  },
+  {
+    // A listing that fails to read is a warning and a retry, and a good poll after it resets the count.
+    id: ID('listing-read-fails'),
+    tag: 'none',
+    steps: [
+      start(),
+      tick(psFails('spawn EPERM')),
+      tick(psFails('spawn EPERM')),
+      tick(ps(UNRELATED, hostLine(4242)))
+    ]
+  },
+  {
+    // `ps` cannot spawn under a sandbox: `pgrep -lf .` stands in and prints the same lines.
+    id: ID('ps-falls-back-to-pgrep'),
+    tag: 'none',
+    steps: [
+      start(),
+      tick(psFails('spawn EPERM', [UNRELATED, hostLine(4242)])),
+      tick(psFails('spawn EPERM', [UNRELATED]))
+    ]
+  },
+  {
+    // The 20th consecutive failed poll gives up: the `done` frame, `onUnavailable`, then `onStopped('ps-unavailable')`.
+    id: ID('ps-unavailable-after-20-failures'),
+    tag: 'none',
+    steps: [
+      start(),
+      tick(...Array.from({ length: 19 }, () => psFails('spawn EPERM'))),
+      { op: 'phase' },
+      tick(psFails('spawn EPERM')),
+      { op: 'tick' }
+    ]
+  },
+  // ---- the launcher's exit ----
+  {
+    id: ID('launcher-exits-before-match-stops'),
+    tag: 'none',
+    steps: [
+      start(),
+      tick(ps(UNRELATED)),
+      { op: 'launcherExited', listing: ps(UNRELATED) },
+      { op: 'tick' }
+    ]
+  },
+  {
+    // The launcher's own check finds the game already up: that is the first match, not a stop.
+    id: ID('launcher-exits-and-finds-the-game-matches'),
+    tag: 'none',
+    steps: [
+      start(),
+      { op: 'launcherExited', listing: ps(UNRELATED, hostLine(4242)) },
+      tick(ps(UNRELATED, hostLine(4242))),
+      tick(ps(UNRELATED))
+    ]
+  },
+  {
+    // A failed listing at the launcher's exit counts as "no match".
+    id: ID('launcher-exit-with-a-failed-listing-counts-as-no-match'),
+    tag: 'none',
+    steps: [
+      start(),
+      { op: 'launcherExited', listing: psFails('spawn EPERM') },
+      { op: 'tick' }
+    ]
+  },
+  {
+    // Once a game process has matched, the launcher's exit is a no-op: no poll of its own, the monitor keeps running.
+    id: ID('launcher-exits-after-match-keeps-running'),
+    tag: 'none',
+    steps: [
+      start(),
+      tick(ps(UNRELATED, hostLine(4242))),
+      { op: 'launcherExited' },
+      tick(ps(UNRELATED, hostLine(4242))),
+      tick(ps(UNRELATED))
+    ]
+  },
+  // ---- the matched set ----
+  {
+    id: ID('two-processes-one-exits-still-running'),
+    tag: 'none',
+    steps: [
+      start(),
+      tick(
+        ps(UNRELATED, hostLine(4242), hostLine(4243, { exe: 'Helper.exe' }))
+      ),
+      tick(ps(UNRELATED, hostLine(4243, { exe: 'Helper.exe' }))),
+      tick(ps(UNRELATED, hostLine(4243, { exe: 'Helper.exe' })))
+    ]
+  },
+  {
+    id: ID('all-exit-stops-once'),
+    tag: 'none',
+    steps: [
+      start(),
+      tick(
+        ps(UNRELATED, hostLine(4242), hostLine(4243, { exe: 'Helper.exe' }))
+      ),
+      tick(ps(UNRELATED)),
+      { op: 'tick' },
+      { op: 'tick' }
+    ]
+  },
+  {
+    // The adjacency edge: a prefix-sharing bottle id, a prefix-sharing install folder and the bottle's own system
+    // processes never match; only the game's own exe does.
+    id: ID('sibling-bottle-process-never-matches'),
+    tag: 'none',
+    steps: [
+      start(),
+      tick(
+        ps(
+          UNRELATED,
+          hostLine(5001, { appId: SIBLING_APP }),
+          hostLine(5002, { installdir: `${SESSION_INSTALLDIR} Remaster` }),
+          winLine(5003, { installdir: `${SESSION_INSTALLDIR} Remaster` }),
+          `  5004 ${BOTTLES}/GameLibSteamBridge-${SESSION_APP}/drive_c/windows/system32/services.exe`
+        )
+      ),
+      { op: 'phase' },
+      tick(
+        ps(UNRELATED, hostLine(5001, { appId: SIBLING_APP }), hostLine(5005))
+      )
+    ]
+  },
+  {
+    id: ID('raise-on-first-match-only'),
+    tag: 'none',
+    steps: [
+      start(),
+      tick(ps(hostLine(4242))),
+      tick(ps(hostLine(4242), hostLine(4243, { exe: 'Other.exe' }))),
+      tick(ps(hostLine(4243, { exe: 'Other.exe' })))
+    ]
+  },
+  {
+    // CrossOver's wrapper prints `C:\` paths, and the match is case-insensitive.
+    id: ID('windows-path-form-matches-case-insensitively'),
+    tag: 'none',
+    steps: [
+      start(),
+      tick(
+        ps(
+          UNRELATED,
+          `  4242 c:\\PROGRAM FILES (X86)\\STEAM\\STEAMAPPS\\COMMON\\${SESSION_INSTALLDIR.toUpperCase()}\\LAUNCHFIXTURE.EXE -windowed`
+        )
+      ),
+      tick(ps(UNRELATED))
+    ]
+  },
+  {
+    // Steam's own client binaries never count as the game, even when a listing shows them under the install path.
+    id: ID('steam-client-binary-never-matches'),
+    tag: 'none',
+    steps: [
+      start(),
+      tick(
+        ps(
+          winLine(5001, { exe: 'steam.exe' }),
+          winLine(5002, { exe: 'steamwebhelper.exe' }),
+          winLine(5003, { exe: 'GameOverlayUI.exe' }),
+          winLine(5004, { exe: 'SteamSetup.exe' })
+        )
+      ),
+      tick(ps(winLine(5001, { exe: 'steam.exe' }), winLine(4242)))
+    ]
+  },
+  // ---- supersede, stop, probe ----
+  {
+    // A second `start` for the same app cancels the first silently: no `onStopped`, no `done` frame, and the first loop
+    // never speaks again.
+    id: ID('superseded-no-onstopped'),
+    tag: 'none',
+    steps: [
+      start(),
+      tick(ps(UNRELATED, hostLine(4242))),
+      start(),
+      tick(ps(UNRELATED)),
+      tick(ps(UNRELATED, hostLine(4242))),
+      tick(ps(UNRELATED))
+    ]
+  },
+  {
+    id: ID('stopped-by-stop-no-onstopped'),
+    tag: 'stop-mid-session',
+    steps: [
+      start(),
+      tick(ps(UNRELATED, hostLine(4242))),
+      { op: 'stop' },
+      { op: 'tick' }
+    ]
+  },
+  {
+    // `stopAll` cancels every monitor silently: no `done` frame and no `onStopped`.
+    id: ID('stop-all-silent'),
+    tag: 'stop-mid-session',
+    steps: [
+      start(),
+      tick(ps(UNRELATED, hostLine(4242))),
+      start({ appId: SIBLING_APP }),
+      { op: 'stopAll' },
+      { op: 'phase', appId: SIBLING_APP },
+      { op: 'tick' }
+    ]
+  },
+  {
+    id: ID('phase-probe-starting-and-running'),
+    tag: 'none',
+    steps: [
+      { op: 'phase' },
+      start(),
+      { op: 'phase' },
+      tick(ps(UNRELATED)),
+      { op: 'phase' },
+      tick(ps(UNRELATED, hostLine(4242))),
+      { op: 'phase' },
+      { op: 'stop' },
+      { op: 'phase' },
+      { op: 'phase', appId: '999999' }
+    ]
+  },
+  // ---- what the monitor does not start, and what it does not give up ----
+  {
+    id: ID('install-outside-bottle-starts-nothing'),
+    tag: 'none',
+    steps: [
+      start({ installPath: '<HOME>/Elsewhere/Game' }),
+      { op: 'tick' },
+      { op: 'phase' }
+    ]
+  },
+  {
+    id: ID('non-macos-starts-nothing'),
+    tag: 'none',
+    platform: 'linux',
+    steps: [start(), { op: 'tick' }, { op: 'phase' }]
+  },
+  {
+    // A session of a minute or more marks the game "Runs for me" (U-2) on its way out.
+    id: ID('long-session-records-runs-for-me'),
+    tag: 'none',
+    steps: [
+      start(),
+      tick(ps(UNRELATED, hostLine(4242))),
+      { op: 'tick', listings: [ps(UNRELATED, hostLine(4242))], ms: 60000 },
+      tick(ps(UNRELATED))
+    ]
+  },
+  {
+    // LD-4: no deadline on the first match. After ten minutes with no match the cadence backs off to ten seconds, and a
+    // game that starts after that is still matched.
+    id: ID('no-match-backs-off-after-ten-minutes'),
+    tag: 'none',
+    steps: [
+      start(),
+      { op: 'tick', listings: [ps(UNRELATED)], ms: 600001 },
+      { op: 'tick' },
+      {
+        op: 'tick',
+        listings: [ps(UNRELATED, hostLine(4242))],
+        ms: 10000 - SESSION_TICK_MS
+      }
+    ]
+  },
+  // ---- the headless watch ----
+  {
+    // The server's pid is learned on the tick of the first match; four consecutive ticks without it, with the game still
+    // matched on each, call `onServerGone` once. The game exiting afterwards is the normal stop.
+    id: ID('server-gone-confirmed-after-4-ticks'),
+    tag: 'none',
+    steps: [
+      start({ serverWatch: { answers: ['3000'] } }),
+      tick(
+        ps(UNRELATED, serverLine(3000), hostLine(4242)),
+        ps(UNRELATED, serverLine(3000), hostLine(4242))
+      ),
+      tick(...Array.from({ length: 4 }, () => ps(UNRELATED, hostLine(4242)))),
+      tick(ps(UNRELATED, hostLine(4242)), ps(UNRELATED, hostLine(4242))),
+      tick(ps(UNRELATED))
+    ]
+  },
+  {
+    // The count is of consecutive ticks: a server that comes back resets it, so blips of three never add up.
+    id: ID('server-blip-under-4-ticks-ignored'),
+    tag: 'none',
+    steps: [
+      start({ serverWatch: { answers: ['3000'] } }),
+      tick(ps(UNRELATED, serverLine(3000), hostLine(4242))),
+      tick(...Array.from({ length: 3 }, () => ps(UNRELATED, hostLine(4242)))),
+      tick(ps(UNRELATED, serverLine(3000), hostLine(4242))),
+      tick(...Array.from({ length: 3 }, () => ps(UNRELATED, hostLine(4242)))),
+      tick(ps(UNRELATED, serverLine(3000), hostLine(4242))),
+      tick(ps(UNRELATED))
+    ]
+  },
+  {
+    // One lookup names the server and the monitor never asks again (the second answer is never consumed).
+    id: ID('server-pid-learned-once'),
+    tag: 'none',
+    steps: [
+      start({ serverWatch: { answers: ['3000', '9999'] } }),
+      tick(
+        ...Array.from({ length: 6 }, () =>
+          ps(UNRELATED, serverLine(3000), hostLine(4242))
+        )
+      ),
+      tick(ps(UNRELATED))
+    ]
+  },
+  {
+    // A lookup that names no server is asked again every third tick (ticks 1, 4 and 7 here); a server that is learned
+    // late is then watched like any other.
+    id: ID('server-lookup-retried-every-three-ticks'),
+    tag: 'none',
+    steps: [
+      start({ serverWatch: { answers: [undefined, undefined, '3000'] } }),
+      tick(
+        ...Array.from({ length: 8 }, () =>
+          ps(UNRELATED, serverLine(3000), hostLine(4242))
+        )
+      ),
+      tick(...Array.from({ length: 4 }, () => ps(UNRELATED, hostLine(4242))))
+    ]
+  },
+  {
+    // Twelve answers that name no server end the watch for the session, with one log line; nothing is ever declared gone.
+    id: ID('server-lookup-gives-up-after-12-answers'),
+    tag: 'none',
+    steps: [
+      start({
+        serverWatch: { answers: Array.from({ length: 12 }, () => undefined) }
+      }),
+      tick(...Array.from({ length: 37 }, () => ps(hostLine(4242)))),
+      tick(...Array.from({ length: 5 }, () => ps(hostLine(4242))))
+    ]
+  },
+  {
+    // A lookup that rejects is a warning and a retry, never a dead server.
+    id: ID('server-lookup-rejects-is-warned-and-retried'),
+    tag: 'none',
+    steps: [
+      start({
+        serverWatch: { answers: [{ rejects: 'observe failed' }, '3000'] }
+      }),
+      tick(
+        ...Array.from({ length: 4 }, () =>
+          ps(UNRELATED, serverLine(3000), hostLine(4242))
+        )
+      ),
+      tick(...Array.from({ length: 4 }, () => ps(UNRELATED, hostLine(4242))))
+    ]
+  },
+  {
+    // A throwing `onServerGone` is logged and the poll loop runs on: the game's exit is still seen.
+    id: ID('server-gone-callback-throws-and-the-loop-runs-on'),
+    tag: 'none',
+    steps: [
+      start({ serverWatch: { answers: ['3000'], throwsOnGone: true } }),
+      tick(ps(UNRELATED, serverLine(3000), hostLine(4242))),
+      tick(...Array.from({ length: 4 }, () => ps(UNRELATED, hostLine(4242)))),
+      tick(ps(UNRELATED, hostLine(4242))),
+      tick(ps(UNRELATED))
+    ]
   }
 ]
 
@@ -212,7 +597,9 @@ async function runCase(
         rig.monitors.stopAllBottleProcessMonitors()
         await rig.flush()
       } else {
-        input = { appId: stepDef.appId ?? SESSION_APP }
+        const appId = stepDef.appId ?? SESSION_APP
+        apps.add(appId)
+        input = { appId }
       }
       if (rig.listing.pending() > 0) {
         throw new Error(
