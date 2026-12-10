@@ -33,6 +33,8 @@ pub mod guard;
 pub mod provision;
 /// The typed, never-failing reap (96.1-05): the Rust port of `reapBottleSurvivors`.
 pub mod reap;
+/// The shared-redist step's adapter logic (96.1-05): what `installBridgeSharedRedists` did around the op.
+pub mod redist_step;
 /// The one session end: choose the bottle's wineserver, kill it, reap what it left (96.1-02, OD-1).
 pub mod session_end;
 /// The 6 s exit settle and its per-app registry (96.1-05, D-05).

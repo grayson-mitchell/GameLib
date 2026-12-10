@@ -1,13 +1,13 @@
-//! The bottle_lifecycle family (96.1-01) replayed through `bottle::stop` (96.1-03): the Stop button, the deadline
-//! kill and the two end-of-session kills of one per-game bridge bottle, held to the TypeScript goldens.
+//! The bottle_lifecycle family (96.1-01) replayed through the Rust bottle module: the Stop button, the deadline kill
+//! and the two end-of-session kills (96.1-03), provision and discard (96.1-04), and the reap, the exit settle and the
+//! shared-redist step (96.1-05) of one per-game bridge bottle, held to the TypeScript goldens.
 //!
-//! The unit is the recorded STEP, not the case, and every step has exactly one treatment, counted so the total
-//! always balances and a step the TypeScript recorded is never skipped silently:
-//! - REPLAYED: the step's op is ported and the replay holds the Rust to the recording (the stop half, 96.1-03:
-//!   `stop`, `killWineServer`, `endSession`, `endSessionWith`; the create half, 96.1-04: `provision`, `discard`);
-//! - PENDING against the plan that ports its op: `reap`, `settleSchedule`, `settleCancel`, `advance` and `redist`
-//!   to 96.1-05. The counts are asserted, so a step that moves between treatments fails the replay until the
-//!   constants are changed on purpose.
+//! The unit is the recorded STEP, not the case, and every step is replayed: the total is asserted equal to the
+//! number replayed (`STEPS_REPLAYED == STEPS_TOTAL`), so a step the TypeScript recorded is never skipped silently and
+//! no step is waiting on a later plan. The per-op counts are asserted too, so a recording that grows or shrinks fails
+//! the replay until the constants are changed on purpose. The ops: `stop`, `killWineServer`, `endSession`,
+//! `endSessionWith`, `provision`, `discard`, `reap`, `settleSchedule`, `settleCancel`, `advance` (the virtual settle
+//! clock moves by `input.ms`; the recorded reap of a firing settle is consumed inside it) and `redist`.
 //!
 //! A replayed step is held to the recording on:
 //! - the answer (`result.answer`);
@@ -20,8 +20,15 @@
 //! - every sibling bottle's tree digest (port of the TS `treeDigest`) equal to the recorded one before and after
 //!   the step: a sibling is never touched.
 //!
-//! Logs are not compared: the TypeScript lines carry TypeScript function names, and `bottle_log_hygiene`
-//! (96.1-05) covers what the Rust logs.
+//! Logs are not compared, except the shared-redist step's: its lines (`Steam <appId>: shared redist step ...`) carry
+//! no TypeScript function name, so the step holds the lines the Rust logged to the recorded ones, level and text, and
+//! the line it returns to the last. Every other TypeScript line carries a TypeScript function name, and
+//! `bottle_log_hygiene` (96.1-05) covers what the Rust logs.
+//!
+//! The 96.1-05 ops add no behaviour delta to a recorded case: the reap, the settle and the redist step answer and
+//! call exactly what the recording holds (`deltas.json` is unchanged). Two quirks are fixed outside any recorded case
+//! and are covered by unit tests instead: a settle's same-instant order (`RuntimeSettleTimer` and the virtual clock
+//! both fire in schedule order), and a redist rejection whose first word is a path (logged as `failed`).
 //!
 //! Seam translations (not behaviour deltas):
 //! - The TypeScript's stock-CrossOver and DRM-runner kills spawned `<bin>/wineserver -k` itself, so the recording
@@ -72,6 +79,7 @@ use common::{
 use gamelib_steambridge::bottle::guard;
 use gamelib_steambridge::bottle::provision::{self, Fallback, ProvisionRequest};
 use gamelib_steambridge::bottle::reap::{self, ReapScope};
+use gamelib_steambridge::bottle::redist_step::{redist_step, RedistStepLine};
 use gamelib_steambridge::bottle::settle;
 use gamelib_steambridge::bottle::stop;
 use gamelib_steambridge::bottle::{BottleCtx, BottleFacts};
@@ -88,16 +96,12 @@ const REPLAY_CANCEL_ID: &str = "replay-cancel-1";
 /// cannot weaken it.
 const BOTTLE_LIFECYCLE_FLOOR: usize = 64;
 
-/// Every recorded step of the family: 88 at the time of writing (96.1-01).
+/// Every recorded step of the family: 88 at the time of writing (96.1-01), the family's measured step count.
 const STEPS_TOTAL: usize = 88;
-/// The steps replayed through `bottle::stop` (stop 9, killWineServer 7, endSession 5, endSessionWith 8) and
-/// `bottle::provision` (14) and `bottle::provision::discard` (3).
-const STEPS_REPLAYED: usize = 81;
-/// 96.1-04 ports every create-half op: nothing of it is pending.
-const STEPS_PENDING_96_1_04: usize = 0;
-/// The steps the shared-redist step's adapter will replay (Task 3 of 96.1-05): redist 7. The reap (6), the settle
-/// schedule (10) and cancel (3) and the virtual clock's advance (16) replay now.
-const STEPS_PENDING_96_1_05: usize = 7;
+/// The steps replayed: all of them. stop 9, killWineServer 7, endSession 5, endSessionWith 8 (`bottle::stop`),
+/// provision 14, discard 3 (`bottle::provision`), reap 6 (`bottle::reap`), settleSchedule 10, settleCancel 3,
+/// advance 16 (`bottle::settle` on virtual time) and redist 7 (`bottle::redist_step`).
+const STEPS_REPLAYED: usize = 88;
 
 /// The cases replayed as a documented delta from the recording (`bottle_lifecycle/deltas.json`).
 const DELTAS: [&str; 13] = [
@@ -116,34 +120,20 @@ const DELTAS: [&str; 13] = [
     "bottle_lifecycle--stop-wineserver-kill-fails",
 ];
 
-/// What the family does with a step of this op.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Treatment {
-    Replayed,
-    Pending(&'static str),
-}
-
-/// The treatment of every op the family records, with the number of steps recorded for it.
-const OPS: [(&str, Treatment, usize); 11] = [
-    ("stop", Treatment::Replayed, 9),
-    ("killWineServer", Treatment::Replayed, 7),
-    ("endSession", Treatment::Replayed, 5),
-    ("endSessionWith", Treatment::Replayed, 8),
-    ("provision", Treatment::Replayed, 14),
-    ("discard", Treatment::Replayed, 3),
-    ("reap", Treatment::Replayed, 6),
-    ("settleSchedule", Treatment::Replayed, 10),
-    ("settleCancel", Treatment::Replayed, 3),
-    ("advance", Treatment::Replayed, 16),
-    ("redist", Treatment::Pending("96.1-05"), 7),
+/// Every op the family records, with the number of steps recorded for it.
+const OPS: [(&str, usize); 11] = [
+    ("stop", 9),
+    ("killWineServer", 7),
+    ("endSession", 5),
+    ("endSessionWith", 8),
+    ("provision", 14),
+    ("discard", 3),
+    ("reap", 6),
+    ("settleSchedule", 10),
+    ("settleCancel", 3),
+    ("advance", 16),
+    ("redist", 7),
 ];
-
-fn treatment(op: &str) -> Treatment {
-    OPS.iter()
-        .find(|(name, _, _)| *name == op)
-        .map(|(_, t, _)| *t)
-        .unwrap_or_else(|| panic!("the family records an op this replay does not know: {op}"))
-}
 
 fn bottles_root(home: &Path) -> PathBuf {
     home.join("Library/Application Support/CrossOver/Bottles")
@@ -400,7 +390,10 @@ fn provision_request(home: &FakeHome, step: &Step) -> ProvisionRequest {
 }
 
 /// Makes the call the step records, through the Rust port, and answers what it answered as JSON.
-fn call(ctx: &BottleCtx, timer: &VirtualSettleTimer, home: &FakeHome, step: &Step) -> Value {
+fn call(run: &CaseRun, step: &Step) -> Value {
+    let CaseRun {
+        home, ctx, timer, ..
+    } = run;
     let input = step.input();
     if step.op() == "provision" {
         return provision::provision(ctx, &provision_request(home, step)).to_json();
@@ -455,8 +448,96 @@ fn call(ctx: &BottleCtx, timer: &VirtualSettleTimer, home: &FakeHome, step: &Ste
             input["runnerBinDir"].as_str(),
             timeout_ms,
         )),
-        other => unreachable!("{other} is pending, never replayed"),
+        other => unreachable!("{other} is not a bottle op this replay knows"),
     }
+}
+
+/// What the redist step logged, by level and text, captured process-wide (the family's one real logger).
+static REDIST_LOGS: std::sync::Mutex<Vec<(log::Level, String)>> = std::sync::Mutex::new(Vec::new());
+
+/// Captures the lines `bottle::redist_step` logs: the recording holds them verbatim (they carry no TypeScript name).
+struct RedistCapture;
+
+impl log::Log for RedistCapture {
+    fn enabled(&self, _: &log::Metadata) -> bool {
+        true
+    }
+    fn log(&self, record: &log::Record) {
+        if record.target().ends_with("::redist_step") {
+            REDIST_LOGS
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push((record.level(), record.args().to_string()));
+        }
+    }
+    fn flush(&self) {}
+}
+
+fn capture_redist_logs() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        static CAPTURE: RedistCapture = RedistCapture;
+        log::set_logger(&CAPTURE).expect("install the capture logger");
+        log::set_max_level(log::LevelFilter::Trace);
+    });
+}
+
+fn take_captured_redist_logs() -> Vec<(log::Level, String)> {
+    std::mem::take(&mut *REDIST_LOGS.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+/// A `redist` step: the adapter over a run port that takes the recorded `steambridge_redist_install` entry (its
+/// arguments held to the recording, its reply or rejection answered). Returns the line it logged.
+fn redist_call(run: &CaseRun, step: &Step) -> RedistStepLine {
+    let input = step.input();
+    let facts = run.home.expand(&input["facts"]);
+    let scripted = run.scripted.clone();
+    let port = move |args: &Value| scripted.take("steambridge_redist_install", vec![args.clone()]);
+    redist_step(
+        &port,
+        input["appId"].as_str().unwrap_or_default(),
+        run.home.expand(&input["bottleSettings"]),
+        input["allowLogon"] == json!(true),
+        facts["drmRunnerBinDir"].as_str(),
+    )
+}
+
+/// The lines the step logged are exactly the recorded ones (level and text), and the line it returned is the last.
+fn check_redist_logs(
+    step: &Step,
+    line: &RedistStepLine,
+    captured: Vec<(log::Level, String)>,
+) -> Vec<String> {
+    let recorded: Vec<(String, String)> = step.result()["logs"]
+        .as_array()
+        .map(|logs| {
+            logs.iter()
+                .map(|l| {
+                    (
+                        l["level"].as_str().unwrap_or_default().to_string(),
+                        l["message"].as_str().unwrap_or_default().to_string(),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let got: Vec<(String, String)> = captured
+        .iter()
+        .map(|(level, text)| (level.as_str().to_lowercase(), text.clone()))
+        .collect();
+    let mut problems = Vec::new();
+    if got != recorded {
+        problems.push(format!(
+            "the step logged {got:?}, the recording holds {recorded:?}"
+        ));
+    }
+    let returned = (line.level.as_str().to_lowercase(), line.text.clone());
+    if got.last() != Some(&returned) {
+        problems.push(format!(
+            "the returned line {returned:?} is not the last line logged"
+        ));
+    }
+    problems
 }
 
 /// A `reap` step: the typed reap over the engine port, answered as the TypeScript's `ReapSurvivorsReply` (`null` for
@@ -580,7 +661,7 @@ fn replay_step(
         home,
         scripted,
         ctx,
-        timer,
+        ..
     } = run;
     let at = |p: String| format!("{id} step {index} ({}): {p}", step.op());
     let mut problems: Vec<String> = Vec::new();
@@ -620,7 +701,23 @@ fn replay_step(
             provision::cancel(&cancelling, REPLAY_CANCEL_ID);
         })));
     }
-    let answer = call(ctx, timer, home, step);
+    let mut redist_line = None;
+    let answer = if step.op() == "redist" {
+        capture_redist_logs();
+        take_captured_redist_logs();
+        redist_line = Some(redist_call(run, step));
+        // The TypeScript adapter resolved void.
+        Value::Null
+    } else {
+        call(run, step)
+    };
+    if let Some(line) = &redist_line {
+        problems.extend(
+            check_redist_logs(step, line, take_captured_redist_logs())
+                .into_iter()
+                .map(&at),
+        );
+    }
     scripted.on_create(None);
     if let Err(found) = scripted.finish() {
         problems.extend(found.into_iter().map(&at));
@@ -685,56 +782,39 @@ fn the_bottle_lifecycle_goldens_replay_through_the_rust_stop() {
     );
 
     let (mut total, mut replayed) = (0, 0);
-    let mut pending: BTreeMap<&str, usize> = BTreeMap::new();
     let mut per_op: BTreeMap<String, usize> = BTreeMap::new();
     let mut deltas: Vec<String> = Vec::new();
     let mut failures: Vec<String> = Vec::new();
 
     for case in &cases {
         let run = case_run(case);
-        let mut pending_before = false;
         // The per-game bottles this case's recorded provisions created (and its discards have not yet removed): what
         // the Rust may be asked to discard.
         let mut created: BTreeSet<String> = BTreeSet::new();
         for (index, step) in case.steps().iter().enumerate() {
             total += 1;
             *per_op.entry(step.op().to_string()).or_default() += 1;
-            match treatment(step.op()) {
-                Treatment::Pending(plan) => {
-                    *pending.entry(plan).or_default() += 1;
-                    pending_before = true;
-                }
-                Treatment::Replayed => {
-                    assert!(
-                        !pending_before,
-                        "{}: a replayed step follows a pending one, so the case needs its state carried over",
-                        case.id
-                    );
-                    match replay_step(&case.id, index, step, &run, &created) {
-                        Ok(delta) => {
-                            replayed += 1;
-                            let name = step.input()["bottleName"]
-                                .as_str()
-                                .unwrap_or_default()
-                                .to_string();
-                            match step.op() {
-                                "provision"
-                                    if step.result()["answer"]["createdHere"] == json!(true) =>
-                                {
-                                    created.insert(name);
-                                }
-                                "discard" => {
-                                    created.remove(&name);
-                                }
-                                _ => {}
-                            }
-                            if delta && !deltas.contains(&case.id) {
-                                deltas.push(case.id.clone());
-                            }
+            match replay_step(&case.id, index, step, &run, &created) {
+                Ok(delta) => {
+                    replayed += 1;
+                    let name = step.input()["bottleName"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_string();
+                    match step.op() {
+                        "provision" if step.result()["answer"]["createdHere"] == json!(true) => {
+                            created.insert(name);
                         }
-                        Err(found) => failures.extend(found),
+                        "discard" => {
+                            created.remove(&name);
+                        }
+                        _ => {}
+                    }
+                    if delta && !deltas.contains(&case.id) {
+                        deltas.push(case.id.clone());
                     }
                 }
+                Err(found) => failures.extend(found),
             }
         }
     }
@@ -749,37 +829,28 @@ fn the_bottle_lifecycle_goldens_replay_through_the_rust_stop() {
         total, STEPS_TOTAL,
         "the recording grew or shrank: re-count the treatments"
     );
-    for (op, _, count) in OPS {
+    for (op, count) in OPS {
         assert_eq!(
             per_op.get(op).copied().unwrap_or(0),
             count,
             "steps recorded for {op}"
         );
     }
+    assert_eq!(
+        per_op.values().sum::<usize>(),
+        total,
+        "every recorded op is one the replay knows"
+    );
     assert_eq!(replayed, STEPS_REPLAYED, "replayed steps");
     assert_eq!(
-        pending.get("96.1-03"),
-        None,
-        "96.1-03 ports every stop-family op"
-    );
-    assert_eq!(
-        pending.get("96.1-04").copied().unwrap_or(0),
-        STEPS_PENDING_96_1_04
-    );
-    assert_eq!(
-        pending.get("96.1-05").copied().unwrap_or(0),
-        STEPS_PENDING_96_1_05
-    );
-    assert_eq!(
-        replayed + pending.values().sum::<usize>(),
-        total,
-        "replayed and pending steps must sum to the family"
+        replayed, total,
+        "every recorded step replays: none waits on a later plan"
     );
     deltas.sort();
     assert_eq!(deltas, DELTAS, "the delta is exactly the documented cases");
-    report(FAMILY, replayed, STEPS_REPLAYED);
+    report(FAMILY, replayed, BOTTLE_LIFECYCLE_FLOOR);
     common::print_line(&format!(
-        "golden {FAMILY}: pending 96.1-04 {STEPS_PENDING_96_1_04}, 96.1-05 {STEPS_PENDING_96_1_05} of {total}"
+        "golden {FAMILY}: replayed {replayed} of {total} steps"
     ));
 }
 
@@ -1187,5 +1258,45 @@ fn a_tampered_settle_or_reap_recording_fails_the_step_naming_the_case() {
             .iter()
             .any(|m| m.contains("engine_bottle_reap_survivors")),
         "{scope:?}"
+    );
+}
+
+/// A redist step is held to the recorded run-port arguments and to the recorded line, level and text.
+#[test]
+fn a_tampered_redist_recording_fails_the_step_naming_the_case() {
+    const SETTLED: &str = "bottle_lifecycle--redist-adapter-settled";
+    let text = tampered(SETTLED, |s| {
+        s["result"]["logs"][0]["message"] =
+            json!("Steam 206060: shared redist step settled (9 installed, 0 failed)");
+    });
+    assert!(text.iter().all(|m| m.contains(SETTLED)), "{text:?}");
+    assert!(
+        text.iter().any(|m| m.contains("recording holds")),
+        "{text:?}"
+    );
+    let level = tampered(SETTLED, |s| s["result"]["logs"][0]["level"] = json!("warn"));
+    assert!(
+        level.iter().any(|m| m.contains("recording holds")),
+        "{level:?}"
+    );
+    let args = tampered(SETTLED, |s| {
+        s["rust"][0]["args"][0]["allowLogon"] = json!(false);
+    });
+    assert!(
+        args.iter()
+            .any(|m| m.contains("steambridge_redist_install")),
+        "{args:?}"
+    );
+
+    const DRM: &str = "bottle_lifecycle--redist-adapter-with-a-drm-runner-names-its-wineserver-dir";
+    let dir = tampered(DRM, |s| {
+        s["rust"][0]["args"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("wineserverBinDir");
+    });
+    assert!(
+        dir.iter().any(|m| m.contains("steambridge_redist_install")),
+        "{dir:?}"
     );
 }
