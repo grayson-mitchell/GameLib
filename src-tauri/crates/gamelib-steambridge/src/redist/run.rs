@@ -47,7 +47,9 @@ use gamelib_steaminstall::bridge_facts::bridge_bottle_name_for;
 use gamelib_steaminstall::plan::CancelToken;
 use gamelib_steaminstall::redist::InstallScriptEntry;
 use serde::Deserialize;
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
+
+use crate::bottle::session_end::{kill_and_reap, SessionEnd};
 
 use super::ledger::{
     read_ledger_noted, write_ledger, DisplayDriver, FailureRecord, Ledger, ReadNote, Settled,
@@ -322,87 +324,34 @@ fn crossover_hints(bottle_settings: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// A directory's parent as text (`CX_ROOT` is the bin directory's parent).
-fn parent_text(dir: &str) -> String {
-    Path::new(dir)
-        .parent()
-        .map_or_else(|| "/".to_string(), |p| p.to_string_lossy().into_owned())
-}
-
 /// Ends the bottle's wineserver session so a driver change takes effect and the game starts fresh
-/// (`endPerGameBridgeBottleSession`). The wineserver is, in order: the caller's `wineserverBinDir` (a DRM
-/// runner's own, Q4: `<dir>/wineserver`, `CX_ROOT` its parent); else the engine wineserver the bottle settings
-/// name when it is absolute and exists, with `USER=crossover` (59-31 H2); else CrossOver's own, through
-/// `engine_cx_resolve_bin_dir`. It goes through `engine_bottle_kill_wineserver` (20 s), then every survivor of
-/// the prefix is reaped (`engine_bottle_reap_survivors`, scope `all`), also when no wineserver could be named.
-/// `true` only when a `wineserver -k` ran to its end. Never panics; a bottle folder that is gone ends nothing.
+/// (`endPerGameBridgeBottleSession`). The choice of wineserver, the kill (20 s) and the reap of every survivor
+/// of the prefix are the one shared session end ([`crate::bottle::session_end::kill_and_reap`], 96.1-02, OD-1):
+/// the caller's `wineserverBinDir` (a DRM runner's own, Q4), else the engine wineserver the bottle settings name
+/// when it is absolute and exists (59-31 H2), else CrossOver's own. `true` only when a `wineserver -k` ran to its
+/// end. Never panics; a bottle folder that is gone ends nothing.
 pub(super) fn end_session(
     ctx: &RedistCtx,
     args: &RedistInstallArgs,
     bottle_name: &str,
     bottle_dir: &Path,
 ) -> bool {
-    let app_id = args.app_id.as_str();
     if !bottle_dir.exists() {
         return false;
     }
-    let mut wineserver: Option<(String, Map<String, Value>)> = None;
-    if let Some(dir) = args.wineserver_bin_dir.as_deref() {
-        let mut env = Map::new();
-        env.insert("CX_ROOT".to_string(), json!(parent_text(dir)));
-        wineserver = Some((format!("{}/wineserver", dir.trim_end_matches('/')), env));
-    } else if let Some(bin) = engine_wineserver(&args.bottle_settings) {
-        if Path::new(&bin).is_absolute() && Path::new(&bin).exists() {
-            let mut env = Map::new();
-            env.insert("USER".to_string(), json!("crossover"));
-            wineserver = Some((bin, env));
-        } else {
-            log::warn!(
-                "Steam {app_id}: ignoring an unusable engine wineserver hint at the session end"
-            );
-        }
-    }
-    if wineserver.is_none() {
-        let resolved = ctx.engine.op(
-            "engine_cx_resolve_bin_dir",
-            json!({ "hintWineBins": crossover_hints(&args.bottle_settings) }),
-        );
-        match resolved {
-            Ok(Value::String(dir)) if !dir.is_empty() => {
-                let mut env = Map::new();
-                env.insert("CX_ROOT".to_string(), json!(parent_text(&dir)));
-                wineserver = Some((format!("{}/wineserver", dir.trim_end_matches('/')), env));
-            }
-            _ => log::warn!("Steam {app_id}: no CrossOver install found, skipping wineserver -k"),
-        }
-    }
-    let killed = match wineserver {
-        Some((bin, env)) => matches!(
-            ctx.engine.op(
-                "engine_bottle_kill_wineserver",
-                json!({
-                    "bottleName": bottle_name,
-                    "wineserverBin": bin,
-                    "extraEnv": env,
-                    "timeoutMs": SESSION_END_TIMEOUT_MS,
-                }),
-            ),
-            Ok(Value::Bool(true))
-        ),
-        None => false,
-    };
-    // `-k` reaches the bottle's server only: end what a dead server left behind.
-    if ctx
-        .engine
-        .op(
-            "engine_bottle_reap_survivors",
-            json!({ "bottleName": bottle_name, "scope": "all" }),
-        )
-        .is_err()
-    {
-        log::warn!("Steam {app_id}: could not reap the bottle's leftover processes");
-    }
-    killed
+    let engine_hint = engine_wineserver(&args.bottle_settings);
+    kill_and_reap(
+        ctx.engine.as_ref(),
+        &SessionEnd {
+            app_id: args.app_id.as_str(),
+            bottle_name,
+            drm_runner_bin_dir: args.wineserver_bin_dir.as_deref(),
+            registered_wineserver: None,
+            engine_hint: engine_hint.as_deref(),
+            hint_wine_bins: &crossover_hints(&args.bottle_settings),
+            timeout_ms: Some(SESSION_END_TIMEOUT_MS),
+        },
+    )
 }
 
 /// Repairs a bottle a run left on the null display driver: puts the Graphics value back, ends the session, and

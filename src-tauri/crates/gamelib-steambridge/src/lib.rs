@@ -22,6 +22,8 @@
 #[cfg(test)]
 extern crate self as gamelib_steambridge;
 
+/// The per-game bridge bottle's lifecycle: the guard chain and the one session end (Phase 96.1, STM-04).
+pub mod bottle;
 /// Shim coverage and interface-version resolution (95-07), over the generated tables.
 pub mod coverage;
 /// The DRM stamp on a placement result: SteamStub wrapper, CEG markers and the effective arch (95-10).
