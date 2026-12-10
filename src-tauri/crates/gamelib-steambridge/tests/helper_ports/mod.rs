@@ -7,7 +7,7 @@
 //! opens a socket or reads the real HOME. Secret hygiene (T-28-04): nothing derives `Debug`.
 #![allow(dead_code)]
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Once};
@@ -20,9 +20,13 @@ use gamelib_steambridge::helper::ports::{
     OfflineChoice, OnExit, OnLine, ProbeResult, Slept, SpawnRequest, SteamApiPin,
     SteamWaitSchedule,
 };
+use gamelib_steambridge::helper::protocol::{
+    STATUS_ERR, STATUS_OK, WHOAMI_ERR_REASON_ACCESSOR_MISSING, WHOAMI_ERR_REASON_NOT_LOGGED_ON,
+    WHOAMI_ERR_REASON_NOT_SIGNED_IN,
+};
 use gamelib_steambridge::helper::registry::Registry;
 use gamelib_steaminstall::ports::{Frontend, HelperOutput, HelperRun, Opener};
-use serde_json::Value;
+use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
 fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -671,4 +675,591 @@ pub fn captured_containing(needle: &str) -> Vec<(log::Level, String)> {
         .into_iter()
         .filter(|(_, line)| line.contains(needle))
         .collect()
+}
+
+// ---------------------------------------------------------------------------------------------
+// The recording-driven ports (96-12)
+// ---------------------------------------------------------------------------------------------
+//
+// One recorded `helper_ready` case becomes one scripted world: a spawner that delivers each recorded timeline
+// at its virtual time, a probe built from the recorded connections, a pin, offline choice and notice sequence
+// that answer what the recording's `rust` and `steamfilesReads` hold, and a bounded run that answers each
+// recorded `--steam-playing-session` reply. Every port records what the Rust asked and takes its answer from a
+// queue the step loaded, so a call the recording does not hold is a problem, and so is a recorded call the Rust
+// never made ([`CasePorts::finish`]).
+
+/// The packaged helper the recordings spell `<HELPER>`.
+pub const RECORDED_HELPER_BIN: &str = "/fixed/bin/steam-bridge-helper";
+
+/// How a recording spells the state root.
+pub const STATE_TOKEN: &str = "<STATE>";
+
+/// The `rust` channel the pinned-dylib resolver was recorded on.
+const PIN_CHANNEL: &str = "steam_api_pin_resolve";
+
+/// The `rust` channel the notice sequence was recorded on.
+const SEQ_CHANNEL: &str = "steampoll_next_notice_seq";
+
+/// Where the seeded `loginusers.vdf` sits under the fake HOME (darwin).
+const LOGINUSERS: &str = "Library/Application Support/Steam/config/loginusers.vdf";
+
+fn list(value: &Value) -> Vec<Value> {
+    value.as_array().cloned().unwrap_or_default()
+}
+
+/// What the scripted ports collected during one step.
+#[derive(Default)]
+struct Shared {
+    /// The helper spawns and bounded runs the Rust made, in the order it made them, as the recording projects
+    /// them.
+    calls: Vec<Value>,
+    problems: Vec<String>,
+}
+
+fn problem(shared: &Mutex<Shared>, text: String) {
+    locked(shared).problems.push(text);
+}
+
+fn hex_bytes(text: &str) -> Vec<u8> {
+    (0..text.len() / 2)
+        .filter_map(|i| u8::from_str_radix(text.get(i * 2..i * 2 + 2)?, 16).ok())
+        .collect()
+}
+
+/// The `ProbeResult` the machine sees for one recorded connection: the same stages `TcpHelperProbe` runs, read
+/// off the answered frames (a `"silent"` answer is no answer within the stage's bound).
+pub fn probe_result_of(connection: &Value) -> ProbeResult {
+    if connection["refused"].as_bool() == Some(true) {
+        return ProbeResult::default();
+    }
+    let frames = list(&connection["frames"]);
+    let answer = |slot: u64| -> Option<(u8, Vec<u8>)> {
+        let frame = frames.iter().find(|f| f["slot"].as_u64() == Some(slot))?;
+        let answered = frame["answer"].as_object()?;
+        let status = u8::try_from(answered.get("status")?.as_u64()?).ok()?;
+        let blob = hex_bytes(
+            answered
+                .get("retBlobHex")
+                .and_then(Value::as_str)
+                .unwrap_or_default(),
+        );
+        Some((status, blob))
+    };
+    match answer(0) {
+        Some((STATUS_OK, _)) => {}
+        _ => return ProbeResult::default(),
+    }
+    let seen = ProbeResult {
+        health_ok: true,
+        ..ProbeResult::default()
+    };
+    match answer(2) {
+        Some((STATUS_OK, _)) => {}
+        _ => return seen,
+    }
+    let seen = ProbeResult {
+        auth_ok: true,
+        ..seen
+    };
+    let Some((status, blob)) = answer(1) else {
+        return ProbeResult {
+            whoami_timed_out: true,
+            ..seen
+        };
+    };
+    let reason = (status == STATUS_ERR && blob.len() == 1).then(|| blob[0]);
+    ProbeResult {
+        whoami_ok: status == STATUS_OK,
+        accessor_missing: reason == Some(WHOAMI_ERR_REASON_ACCESSOR_MISSING),
+        not_signed_in: reason == Some(WHOAMI_ERR_REASON_NOT_SIGNED_IN),
+        not_logged_on: reason == Some(WHOAMI_ERR_REASON_NOT_LOGGED_ON),
+        ..seen
+    }
+}
+
+/// Starts each helper with the next recorded spawn's timeline: the items at offset 0 arrive the moment the
+/// spawn returns (the TypeScript child wrote them before the first await), the later ones at their virtual time.
+pub struct CaseSpawner {
+    inner: Arc<ScriptedSpawner>,
+    clock: Arc<VirtualClock>,
+    state_root: PathBuf,
+    queue: Mutex<VecDeque<Value>>,
+    shared: Arc<Mutex<Shared>>,
+}
+
+impl CaseSpawner {
+    /// Every request the Rust made over the whole case, in order.
+    pub fn requests(&self) -> Vec<SpawnRequest> {
+        self.inner.requests()
+    }
+
+    /// The stop token each request was handed, in order.
+    pub fn stop_tokens(&self) -> Vec<CancellationToken> {
+        self.inner.stop_tokens()
+    }
+}
+
+impl HelperSpawner for CaseSpawner {
+    fn spawn(
+        &self,
+        req: SpawnRequest,
+        on_line: OnLine,
+        on_exit: OnExit,
+        stop: CancellationToken,
+    ) -> Result<(), &'static str> {
+        let index = self.inner.requests().len();
+        let mut argv = vec![if req.program == Path::new(RECORDED_HELPER_BIN) {
+            "<HELPER>".to_string()
+        } else {
+            req.program.to_string_lossy().into_owned()
+        }];
+        argv.extend(req.argv.iter().cloned());
+        // The TS harness's fake ambient environment held `PATH`; the Rust passes additions over the inherited one.
+        let mut env_keys: BTreeSet<String> = BTreeSet::from(["PATH".to_string()]);
+        env_keys.extend(req.env.iter().map(|(k, _)| k.clone()));
+        locked(&self.shared).calls.push(json!({
+            "argv": argv,
+            "timeoutMs": null,
+            "cwd": req
+                .cwd
+                .to_string_lossy()
+                .replace(self.state_root.to_string_lossy().as_ref(), STATE_TOKEN),
+            "envKeys": env_keys.into_iter().collect::<Vec<_>>(),
+            "spawnedAtMs": self.clock.now_ms(),
+        }));
+
+        let recorded = locked(&self.queue).pop_front();
+        let mut timeline = Vec::new();
+        match recorded {
+            Some(spawn) => {
+                for entry in list(&spawn["reply"]["timeline"]) {
+                    let after = entry["afterMs"].as_u64().unwrap_or(0);
+                    for item in list(&entry["items"]) {
+                        timeline.push((after, item));
+                    }
+                }
+            }
+            None => problem(
+                &self.shared,
+                "the Rust spawned a helper the recording does not hold".to_string(),
+            ),
+        }
+
+        let mut now = Vec::new();
+        for (after, item) in timeline {
+            if after == 0 {
+                now.push(item);
+            } else if let Some(chunk) = item["chunk"].as_str() {
+                self.inner
+                    .script_line(index, after, pipe_of(&item["pipe"]), chunk);
+            } else if item.get("exit").is_some() {
+                match exit_of(&item["exit"]) {
+                    Some(exit) => self.inner.script_exit(index, after, exit),
+                    None => problem(&self.shared, "a recorded signal exit has no replay".into()),
+                }
+            }
+        }
+        self.inner.spawn(req, on_line, on_exit, stop)?;
+        for item in now {
+            if let Some(chunk) = item["chunk"].as_str() {
+                self.inner.deliver(index, pipe_of(&item["pipe"]), chunk);
+            } else if item.get("exit").is_some() {
+                match exit_of(&item["exit"]) {
+                    Some(exit) => self.inner.exit(index, exit),
+                    None => problem(&self.shared, "a recorded signal exit has no replay".into()),
+                }
+            }
+            // A recorded `close` has no Rust event: the spawner drains both pipes before it reports the exit
+            // (`helper_spawn/deltas.json`, `[close]`).
+        }
+        Ok(())
+    }
+}
+
+fn pipe_of(pipe: &Value) -> Pipe {
+    if pipe.as_str() == Some("stdout") {
+        Pipe::Stdout
+    } else {
+        Pipe::Stderr
+    }
+}
+
+fn exit_of(exit: &Value) -> Option<HelperExit> {
+    if !exit["signal"].is_null() {
+        return None;
+    }
+    Some(HelperExit {
+        code: exit["code"].as_i64().and_then(|c| i32::try_from(c).ok()),
+        signal: None,
+    })
+}
+
+/// Answers each bounded run with the next recorded reply and records its argv and bound.
+pub struct CaseRun {
+    queue: Mutex<VecDeque<Value>>,
+    shared: Arc<Mutex<Shared>>,
+}
+
+impl HelperRun for CaseRun {
+    fn run(&self, argv: Vec<String>, timeout: Duration) -> HelperOutput {
+        let shown: Vec<String> = argv
+            .iter()
+            .enumerate()
+            .map(|(i, a)| {
+                if i == 0 && a == RECORDED_HELPER_BIN {
+                    "<HELPER>".to_string()
+                } else {
+                    a.clone()
+                }
+            })
+            .collect();
+        locked(&self.shared).calls.push(json!({
+            "argv": shown,
+            "timeoutMs": timeout.as_millis() as u64,
+        }));
+        let Some(reply) = locked(&self.queue).pop_front() else {
+            problem(
+                &self.shared,
+                "the Rust ran a bounded helper the recording does not hold".to_string(),
+            );
+            return HelperOutput::default();
+        };
+        // A recorded rejection is a run that threw: a `HelperRun` cannot throw (`other_session/deltas.json`).
+        if reply.get("reject").is_some() {
+            return HelperOutput::default();
+        }
+        HelperOutput {
+            stdout: reply["stdout"].as_str().unwrap_or_default().to_string(),
+            stderr: reply["stderr"].as_str().unwrap_or_default().to_string(),
+            code: reply["code"].as_i64().and_then(|c| i32::try_from(c).ok()),
+        }
+    }
+}
+
+/// Answers each probe with the next recorded connection, after checking it is the connection the Rust made (the
+/// port and the virtual time), and spends the time the recorded connection stayed open.
+pub struct CaseProbe {
+    queue: Mutex<VecDeque<Value>>,
+    clock: Arc<VirtualClock>,
+    shared: Arc<Mutex<Shared>>,
+}
+
+impl HelperProbe for CaseProbe {
+    fn probe(&self, port: u16, secret: &str) -> ProbeResult {
+        let now = self.clock.now_ms();
+        let Some(connection) = locked(&self.queue).pop_front() else {
+            problem(
+                &self.shared,
+                format!(
+                    "the Rust probed port {port} at {now} ms, the recording holds no further connection"
+                ),
+            );
+            return ProbeResult::default();
+        };
+        if connection["port"].as_u64() != Some(u64::from(port)) {
+            problem(
+                &self.shared,
+                format!(
+                    "the Rust probed port {port}, the recording holds a connection to {}",
+                    connection["port"]
+                ),
+            );
+        }
+        if connection["atMs"].as_u64() != Some(now) {
+            problem(
+                &self.shared,
+                format!(
+                    "the Rust probed at {now} ms, the recording holds the connection at {} ms",
+                    connection["atMs"]
+                ),
+            );
+        }
+        if secret.is_empty() {
+            problem(&self.shared, "the Rust probed with no launch secret".into());
+        }
+        let open_ms = connection["destroyedAtMs"]
+            .as_u64()
+            .unwrap_or(now)
+            .saturating_sub(now);
+        self.clock.advance(open_ms);
+        probe_result_of(&connection)
+    }
+}
+
+/// The pinned-dylib resolver answering the recorded `steam_api_pin_resolve` reply. A reply with no path is a
+/// pin that outlived its wait (UNPINNED): the shell's pin port spends that wait (96-13), so here it passes in
+/// virtual time up to the recorded spawn.
+pub struct CasePin {
+    queue: Mutex<VecDeque<Value>>,
+    first_spawn_at: Mutex<Option<u64>>,
+    clock: Arc<VirtualClock>,
+    shared: Arc<Mutex<Shared>>,
+}
+
+impl SteamApiPin for CasePin {
+    fn resolve(&self) -> Option<PathBuf> {
+        let Some(call) = locked(&self.queue).pop_front() else {
+            problem(
+                &self.shared,
+                "the Rust resolved the pin more often than the recording holds".to_string(),
+            );
+            return None;
+        };
+        match call["reply"]["path"].as_str() {
+            Some(path) => Some(PathBuf::from(path)),
+            None => {
+                if let Some(at) = *locked(&self.first_spawn_at) {
+                    let now = self.clock.now_ms();
+                    self.clock.advance(at.saturating_sub(now));
+                }
+                None
+            }
+        }
+    }
+}
+
+/// The offline-mode choice, read by the real `steamfiles_read_loginusers_offline_mode` reader from the case's
+/// seeded `loginusers.vdf` under the fake HOME. A missing file answers `None`.
+pub struct CaseOffline {
+    home: PathBuf,
+    reads: AtomicUsize,
+}
+
+impl CaseOffline {
+    /// How many times the machine asked.
+    pub fn reads(&self) -> usize {
+        self.reads.load(Ordering::SeqCst)
+    }
+}
+
+impl OfflineChoice for CaseOffline {
+    fn wants_offline_mode(&self) -> Option<bool> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        let path = LOGINUSERS
+            .split('/')
+            .fold(self.home.clone(), |path, part| path.join(part));
+        let answer = gamelib_steamfiles::dispatch(
+            "steamfiles_read_loginusers_offline_mode",
+            &[json!({ "path": path.to_string_lossy() })],
+        )
+        .ok()?;
+        answer["wantsOfflineMode"].as_bool()
+    }
+}
+
+/// The notice sequence answering the recorded `steampoll_next_notice_seq` replies in order.
+pub struct CaseSeq {
+    queue: Mutex<VecDeque<f64>>,
+    shared: Arc<Mutex<Shared>>,
+}
+
+impl NoticeSeq for CaseSeq {
+    fn next(&self) -> f64 {
+        match locked(&self.queue).pop_front() {
+            Some(seq) => seq,
+            None => {
+                problem(
+                    &self.shared,
+                    "the Rust asked for more notice sequence numbers than the recording holds"
+                        .into(),
+                );
+                0.0
+            }
+        }
+    }
+}
+
+/// The titles the recording's wait notices carried, by appId.
+pub struct CaseLibrary {
+    titles: HashMap<String, String>,
+}
+
+impl HelperLibrary for CaseLibrary {
+    fn title(&self, app_id: &str) -> Option<String> {
+        self.titles.get(app_id).cloned()
+    }
+}
+
+/// One recorded case's scripted world.
+pub struct CasePorts {
+    pub clock: Arc<VirtualClock>,
+    pub frontend: Arc<RecordingFrontend>,
+    pub opener: Arc<RecordingOpener>,
+    pub spawner: Arc<CaseSpawner>,
+    pub offline: Arc<CaseOffline>,
+    probe: Arc<CaseProbe>,
+    pin: Arc<CasePin>,
+    seq: Arc<CaseSeq>,
+    run: Arc<CaseRun>,
+    library: Arc<CaseLibrary>,
+    shared: Arc<Mutex<Shared>>,
+    platform: &'static str,
+    seen: Mutex<(usize, usize)>,
+}
+
+/// The ports of `case` (a recorded `helper_ready` case), over `home` (the fake HOME holding its seeded files)
+/// and `state_root` (the helper's state root).
+pub fn case_ports(case: &Value, home: &Path, state_root: &Path) -> CasePorts {
+    let shared = Arc::new(Mutex::new(Shared::default()));
+    let clock = VirtualClock::new(0);
+    let inner = ScriptedSpawner::on_clock(&clock);
+    let mut titles = HashMap::new();
+    for step in list(&case["steps"]) {
+        for emit in list(&step["emits"]) {
+            let notice = &emit["args"][0];
+            if let (Some(app_id), Some(title)) =
+                (notice["appId"].as_str(), notice["title"].as_str())
+            {
+                titles.insert(app_id.to_string(), title.to_string());
+            }
+        }
+    }
+    CasePorts {
+        spawner: Arc::new(CaseSpawner {
+            inner,
+            clock: clock.clone(),
+            state_root: state_root.to_path_buf(),
+            queue: Mutex::new(VecDeque::new()),
+            shared: shared.clone(),
+        }),
+        probe: Arc::new(CaseProbe {
+            queue: Mutex::new(VecDeque::new()),
+            clock: clock.clone(),
+            shared: shared.clone(),
+        }),
+        pin: Arc::new(CasePin {
+            queue: Mutex::new(VecDeque::new()),
+            first_spawn_at: Mutex::new(None),
+            clock: clock.clone(),
+            shared: shared.clone(),
+        }),
+        offline: Arc::new(CaseOffline {
+            home: home.to_path_buf(),
+            reads: AtomicUsize::new(0),
+        }),
+        seq: Arc::new(CaseSeq {
+            queue: Mutex::new(VecDeque::new()),
+            shared: shared.clone(),
+        }),
+        run: Arc::new(CaseRun {
+            queue: Mutex::new(VecDeque::new()),
+            shared: shared.clone(),
+        }),
+        library: Arc::new(CaseLibrary { titles }),
+        platform: match case["platform"].as_str() {
+            Some("linux") => "linux",
+            Some("win32") => "win32",
+            _ => "darwin",
+        },
+        frontend: RecordingFrontend::new(),
+        opener: RecordingOpener::new(),
+        clock,
+        shared,
+        seen: Mutex::new((0, 0)),
+    }
+}
+
+impl CasePorts {
+    /// The helper context over these ports and `state_root`, with a fresh registry: build it once per case, the
+    /// registry carries the entries from step to step.
+    pub fn ctx(&self, state_root: &Path) -> HelperCtx {
+        let mut ctx = helper_ctx_with(
+            ScriptedSpawner::new(),
+            self.clock.clone(),
+            self.frontend.clone(),
+            self.opener.clone(),
+            state_root,
+        );
+        ctx.spawner = self.spawner.clone();
+        ctx.probe = self.probe.clone();
+        ctx.pin = self.pin.clone();
+        ctx.offline = self.offline.clone();
+        ctx.notice_seq = self.seq.clone();
+        ctx.library = self.library.clone();
+        ctx.helper_run = self.run.clone();
+        ctx.helper_path = Some(PathBuf::from(RECORDED_HELPER_BIN));
+        ctx.platform = self.platform;
+        ctx
+    }
+
+    /// Loads one recorded step: its helper spawns, bounded runs, probe connections, pin calls and notice
+    /// sequence numbers. What the previous step left unused is reported by [`CasePorts::finish`], so call that
+    /// first.
+    pub fn begin(&self, step: &Value) {
+        let (runs, spawns): (Vec<Value>, Vec<Value>) = list(&step["spawns"])
+            .into_iter()
+            .partition(|s| !s["timeoutMs"].is_null());
+        *locked(&self.spawner.queue) = spawns.iter().cloned().collect();
+        *locked(&self.run.queue) = runs.iter().map(|r| r["reply"].clone()).collect();
+        *locked(&self.probe.queue) = list(&step["result"]["frames"]).into_iter().collect();
+        let rust = list(&step["rust"]);
+        *locked(&self.pin.queue) = rust
+            .iter()
+            .filter(|c| c["channel"].as_str() == Some(PIN_CHANNEL))
+            .cloned()
+            .collect();
+        *locked(&self.pin.first_spawn_at) = spawns
+            .first()
+            .and_then(|s| s["reply"]["spawnedAtMs"].as_u64());
+        *locked(&self.seq.queue) = rust
+            .iter()
+            .filter(|c| c["channel"].as_str() == Some(SEQ_CHANNEL))
+            .filter_map(|c| c["reply"].as_f64())
+            .collect();
+        for call in &rust {
+            let channel = call["channel"].as_str().unwrap_or_default();
+            if channel != PIN_CHANNEL && channel != SEQ_CHANNEL {
+                problem(
+                    &self.shared,
+                    format!(
+                        "the recording holds a call on `{channel}`, which no port here answers"
+                    ),
+                );
+            }
+        }
+        locked(&self.shared).calls.clear();
+        *locked(&self.seen) = (self.frontend.emits().len(), self.opener.opened().len());
+    }
+
+    /// The spawns and bounded runs the Rust made this step, as the recording's `spawns` project them.
+    pub fn calls(&self) -> Vec<Value> {
+        locked(&self.shared).calls.clone()
+    }
+
+    /// The frontend messages this step, as the recording's `emits`.
+    pub fn emits(&self) -> Vec<Value> {
+        let (from, _) = *locked(&self.seen);
+        self.frontend
+            .emits()
+            .into_iter()
+            .skip(from)
+            .map(|(channel, payload)| json!({ "channel": channel, "args": payload }))
+            .collect()
+    }
+
+    /// The URLs opened this step.
+    pub fn opens(&self) -> Vec<String> {
+        let (_, from) = *locked(&self.seen);
+        self.opener.opened().into_iter().skip(from).collect()
+    }
+
+    /// Everything wrong with the step: each call the Rust made that the recording does not hold, and each
+    /// recorded call the Rust never made.
+    pub fn finish(&self) -> Vec<String> {
+        let mut problems = std::mem::take(&mut locked(&self.shared).problems);
+        for (what, left) in [
+            ("helper spawn(s)", locked(&self.spawner.queue).len()),
+            ("bounded run(s)", locked(&self.run.queue).len()),
+            ("probe connection(s)", locked(&self.probe.queue).len()),
+            ("pin resolution(s)", locked(&self.pin.queue).len()),
+            ("notice sequence call(s)", locked(&self.seq.queue).len()),
+        ] {
+            if left > 0 {
+                problems.push(format!(
+                    "the recording holds {left} {what} the Rust never made"
+                ));
+            }
+        }
+        problems
+    }
 }

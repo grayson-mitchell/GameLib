@@ -79,6 +79,10 @@ gamelib-log = { path = "../gamelib-log" }
 # `SpecProcRunner`) and drives the production `ProcWineRunner` against `/bin/sleep`.
 gamelib-engine = { path = "../gamelib-engine" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+# `tests/golden_helper_ready.rs` answers the readiness machine's offline-mode port by running the real
+# `steamfiles_read_loginusers_offline_mode` reader over each case's seeded `loginusers.vdf` (96-12). A path crate
+# already in the tree (gamelib-steaminstall depends on it); no package enters the lock.
+gamelib-steamfiles = { path = "../gamelib-steamfiles" }
 
 [lints.clippy]
 dbg_macro = "deny"
