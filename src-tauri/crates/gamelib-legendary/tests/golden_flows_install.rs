@@ -11,9 +11,10 @@
 //! the in-memory library state, `third-party-installed.json`, the installer run and download, and the abort ids.
 //!
 //! `golden/flows/deltas.json` names the differences (Prohibition 1 and D-14):
-//! - `install-post-steps-run-in-ts`: the replay drops what the TS did after a `done` that stays in the TS caller until
-//!   91.1: the `shortcuts_add` rust call, every `processCalls` entry, the `pushGameToLibrary` message and, for a Mac
-//!   install on a Mac host, the library state the refresh changed;
+//! - `install-post-steps-run-in-ts`: the replay drops what the TS did after a `done`: the `shortcuts_add` rust call (the
+//!   one step that stays in the TS caller), and the Mac steps that are Rust's since 91.2-24 and covered by
+//!   `tests/mac_post_steps.rs` (the replay's context has no arch probe): every `processCalls` entry, the
+//!   `pushGameToLibrary` message and, for a Mac install on a Mac host, the library state the refresh changes;
 //! - `legendary-error-fixed-text`: a result's error and a log line the TS built from a JS error object are, here, the
 //!   fixed category of the failure (`failed-to-get-headers`), and the downloader's line names no URL;
 //! - `flows-progress-percent-is-held-by-golden-progress` (91.2-17, D-48 A): the percent of a progress message and of its
@@ -925,7 +926,7 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     })?;
 
     // The state, ordered: keys and number text count. A Mac install on a Mac host is followed in the TS by the
-    // `installed.json` refresh, which acts on TS-owned state (`install-post-steps-run-in-ts`).
+    // `installed.json` refresh, which the Rust op now runs (`install-post-steps-run-in-ts`, 91.2-24).
     let post_steps = top["platform"] == "mac"
         && matches!(&call, Call::Install { args, .. } if args["platformToInstall"] == "Mac");
     if !post_steps {

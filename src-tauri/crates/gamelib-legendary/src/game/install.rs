@@ -6,9 +6,10 @@
 //! `--max-shared-memory 5000` and the same log message prefix. The result is `abort` for an aborted run, `error` (logged unless the text names a
 //! signal) for a failed one, and `done` otherwise; a `done` install logs `Finished installing <app>` first.
 //!
-//! What the TS did after a `done` stays in the TS caller until 91.1 (`golden/flows/deltas.json`,
-//! `install-post-steps-run-in-ts`): the desktop shortcuts, and on macOS for a Mac install the `installed.json`
-//! refresh and the arch check. Both act on TS-owned state.
+//! What the TS did after a `done`: the desktop shortcuts stay in the TS caller (`golden/flows/deltas.json`,
+//! `install-post-steps-run-in-ts`, they act on the TS-owned shortcut service). On a Mac host, a native Mac install
+//! then refreshes the installed list and checks the one title's arch here, under the op's await
+//! ([`library::check_installed_mac_arch`], 91.2-24, D-48 batch B).
 //!
 //! EA and Ubisoft titles download their launcher's installer to `<toolsPath>/redist/legendary` when it is absent, run
 //! it on Windows and record the title in `third-party-installed.json` when the installer exited 0 (exit code 3 is an
@@ -239,6 +240,11 @@ pub async fn install(
     }
     // The line the live gate's evidence scan looks for (`legendary-install-logs-its-end`, D-40): only a done install.
     ctx.log(Level::Info, &format!("Finished installing {app_name}"));
+    // D-48 batch B (91.2-24): the Mac post-steps the TS router ran. Only a native Mac build on a Mac host.
+    if ctx.platform == Platform::Mac && args.platform_to_install == "Mac" {
+        library::refresh_installed(ctx);
+        library::check_installed_mac_arch(ctx, app_name).await;
+    }
     Ok(Status::done())
 }
 

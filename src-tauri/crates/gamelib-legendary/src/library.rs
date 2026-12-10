@@ -322,8 +322,19 @@ fn carried_mac_arch(ctx: &LegendaryCtx, app_name: &str) -> Option<String> {
 /// A 32-bit verdict for a title that did not already carry `"32"` also sends the one-way [`MAC_ARCH_VERDICT_FRAME`] (the
 /// sweep and the `legendary_apply_mac_arch` op both come through here); a 64-bit verdict sends none.
 pub fn apply_mac_arch(ctx: &LegendaryCtx, app_name: &str, verdict: MacArchVerdict) {
-    let was_32 =
-        carried_mac_arch(ctx, app_name).as_deref() == Some(MacArchVerdict::Bits32.as_str());
+    apply_mac_arch_offering(ctx, app_name, verdict, false);
+}
+
+/// [`apply_mac_arch`], with `offer_again`: send the 32-bit frame even for a title that already carried `"32"`. A fresh install
+/// asks for it, because the TS install's check queued the Windows offer on every 32-bit verdict it found (91.2-24).
+fn apply_mac_arch_offering(
+    ctx: &LegendaryCtx,
+    app_name: &str,
+    verdict: MacArchVerdict,
+    offer_again: bool,
+) {
+    let was_32 = !offer_again
+        && carried_mac_arch(ctx, app_name).as_deref() == Some(MacArchVerdict::Bits32.as_str());
     let memory = {
         let mut state = ctx.library();
         let mut change = Change::default();
@@ -408,23 +419,66 @@ pub async fn mac_arch_sweep(ctx: &LegendaryCtx) -> Vec<(String, MacArchVerdict)>
         if token.is_cancelled() {
             break;
         }
-        let Some(verdict) = ctx
-            .mac_arch_probe()
-            .verdict(&app, &install_path, executable.as_deref())
-            .await
+        let Some(verdict) =
+            probe_title(ctx, &app, &install_path, executable.as_deref(), false).await
         else {
             continue;
         };
-        // Always overwrite: a fresh native install may be a newer build.
-        record_mac_arch(ctx, &app, verdict);
-        apply_mac_arch(ctx, &app, verdict);
-        ctx.log(
-            Level::Info,
-            &format!("macArch: {app} native build is {}-bit", verdict.as_str()),
-        );
         applied.push((app, verdict));
     }
     applied
+}
+
+/// The one-title body the sweep and a finished install share: probe the title through the context's probe seam (bounded
+/// by the seam), record the verdict in the Mac arch store (always overwriting: a fresh native install may be a newer
+/// build), apply it ([`apply_mac_arch`], which sends the 32-bit frame) and log it. An inconclusive probe changes nothing and
+/// answers `None`. `offer_again` is [`apply_mac_arch_offering`]'s.
+async fn probe_title(
+    ctx: &LegendaryCtx,
+    app: &str,
+    install_path: &str,
+    executable: Option<&str>,
+    offer_again: bool,
+) -> Option<MacArchVerdict> {
+    let verdict = ctx
+        .mac_arch_probe()
+        .verdict(app, install_path, executable)
+        .await?;
+    record_mac_arch(ctx, app, verdict);
+    apply_mac_arch_offering(ctx, app, verdict, offer_again);
+    ctx.log(
+        Level::Info,
+        &format!("macArch: {app} native build is {}-bit", verdict.as_str()),
+    );
+    Some(verdict)
+}
+
+/// The post-step of a done Mac install (91.2-24, D-48 batch B; the TS router's `checkMacArch`): the installed list is read
+/// again, then the title's native build is probed once, whatever verdict it already has (the sweep skips a title with a
+/// verdict, a reinstall may be a newer build). A 32-bit verdict reaches the sidecar's Windows-reinstall offer through
+/// [`MAC_ARCH_VERDICT_FRAME`], on every install that finds one, as the TS check did. A host that is not a Mac, a context with no probe,
+/// an exit that began and a title with no install path (the TS returned before it probed) probe nothing; an inconclusive
+/// probe records nothing. It is awaited in the install op, under the probe seam's own bound, with no task of its own.
+pub(crate) async fn check_installed_mac_arch(
+    ctx: &LegendaryCtx,
+    app_name: &str,
+) -> Option<MacArchVerdict> {
+    if ctx.platform != Platform::Mac || !ctx.has_mac_arch_probe() {
+        return None;
+    }
+    let (install_path, executable) = {
+        let state = ctx.library();
+        let info = state.installed_games.get(app_name);
+        let install_path = opt_member(info, "install_path")?.as_str()?.to_string();
+        let executable = opt_member(info, "executable")
+            .and_then(Json::as_str)
+            .map(str::to_string);
+        (install_path, executable)
+    };
+    if install_path.is_empty() || ctx.launch.engine.shutdown.token().is_cancelled() {
+        return None;
+    }
+    probe_title(ctx, app_name, &install_path, executable.as_deref(), true).await
 }
 
 /// `recordedMacArch(deps, 'legendary', appName)`: the verdict the Mac arch store holds for this title, if any.
