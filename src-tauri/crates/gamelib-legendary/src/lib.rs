@@ -533,9 +533,11 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
         }
         // `LegendaryGame.moveInstall(newInstallPath)`: the install moves into `newInstallPath` (rsync, `mv -f` as the
         // fallback, or robocopy on Windows) and the new path is recorded as `legendary_change_install_path` does. The old
-        // folder is removed through gamelib-safety (D-30), not `rm -rf`. Arguments `[{ appName, newInstallPath }, host]`;
-        // `newInstallPath` is the absolute parent folder. Answers `{ status: "done" | "error", error? }`; the renderer
-        // is sent `progressUpdate` messages with status `moving`. A program that could not be started answers
+        // folder is removed through gamelib-safety (D-30), not `rm -rf`. Arguments `[{ appName, newInstallPath,
+        // knownInstalls }, host]`; `newInstallPath` is the absolute parent folder and `knownInstalls` every store's
+        // installs but this title's own (`null`: a store could not be listed, and the delete is refused). When legendary
+        // cannot record the new path the files are moved back and the op answers `error`. Answers `{ status: "done" |
+        // "error", error? }`; the renderer is sent `progressUpdate` messages with status `moving`. A program that could not be started answers
         // `<op>:could-not-start`.
         "legendary_move_install" => {
             let (a, host) = decode::<(MoveInstallWire, RunnerHost)>(op, args)?;
@@ -545,9 +547,15 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
             {
                 return Err(format!("{op}:bad-args"));
             }
-            game::move_install::move_install(ctx, &host, &a.app_name, &a.new_install_path)
-                .await
-                .map(|status| status.to_value())
+            game::move_install::move_install(
+                ctx,
+                &host,
+                &a.app_name,
+                &a.new_install_path,
+                a.known_installs,
+            )
+            .await
+            .map(|status| status.to_value())
         }
         // `eos_overlay.getStatus()`: whether the overlay is installed and, when it is, legendary's recorded version and
         // install path (a path other than `<toolsPath>/eos_overlay` is logged as a warning). Arguments `[]`. Answers
@@ -744,6 +752,9 @@ struct ChangePathWire {
 struct MoveInstallWire {
     app_name: String,
     new_install_path: String,
+    /// Every store's installs but this title's own; `null` (or absent) is "could not be listed", and the old folder
+    /// is then not deleted. Joined with this crate's own legendary installs.
+    known_installs: Option<Vec<gamelib_launch::move_install::Known>>,
 }
 
 /// The first argument of `legendary_eos_remove`: the renderer's raw confirmation, kept as the JSON it sent so the gate

@@ -49,7 +49,10 @@ interface Call {
 }
 
 /** A scripted Rust: each channel answers its script entry (a value, a function of the args, or an Error to reject with). */
-function rig(answers: Record<string, unknown> = {}) {
+function rig(
+  answers: Record<string, unknown> = {},
+  libraryManagers: Record<string, { getListOfGames: () => unknown[] }> = {}
+) {
   const calls: Call[] = []
   const requestRustInvoke = jest.fn(
     (channel: string, args: unknown[]): Promise<unknown> => {
@@ -69,6 +72,7 @@ function rig(answers: Record<string, unknown> = {}) {
   const deps = {
     requestRustInvoke,
     legendaryRuntime,
+    libraryManagers,
     aborts,
     sendFrontendMessage: jest.fn(),
     gameConfigs: { get: () => ({ config: settings, getSettings: jest.fn() }) }
@@ -234,7 +238,7 @@ describe('LegendaryRouterGame members', () => {
     expect(r.calls).toEqual([
       {
         channel: RUST_LEGENDARY_MOVE_INSTALL,
-        args: [{ appName: APP, newInstallPath: '/new' }]
+        args: [{ appName: APP, newInstallPath: '/new', knownInstalls: [] }]
       }
     ])
     const bad = rig({
@@ -243,6 +247,84 @@ describe('LegendaryRouterGame members', () => {
     expect(await bad.game().moveInstall('/new')).toEqual({
       status: 'error',
       error: 'disk'
+    })
+  })
+
+  describe('the move hands Rust every store install but its own (D-48 D)', () => {
+    const installed = (app_name: string, install_path: string) => ({
+      app_name,
+      is_installed: true,
+      install: { install_path }
+    })
+    const managers = () => ({
+      legendary: {
+        getListOfGames: () => [
+          installed(APP, '/Games/Epic/Fortnite'),
+          installed('Other', '/Games/Epic/Other')
+        ]
+      },
+      gog: {
+        getListOfGames: () => [installed('1207', '/Games/Epic/Fortnite/gog')]
+      }
+    })
+
+    test('the list is built when the move starts, its own key excluded, and a GOG install inside the old folder is in it', async () => {
+      const r = rig(
+        { [RUST_LEGENDARY_MOVE_INSTALL]: { status: 'done' } },
+        managers()
+      )
+      await r.game().moveInstall('/new')
+      expect(r.calls).toEqual([
+        {
+          channel: RUST_LEGENDARY_MOVE_INSTALL,
+          args: [
+            {
+              appName: APP,
+              newInstallPath: '/new',
+              knownInstalls: [
+                { key: 'legendary:Other', path: '/Games/Epic/Other' },
+                { key: 'gog:1207', path: '/Games/Epic/Fortnite/gog' }
+              ]
+            }
+          ]
+        }
+      ])
+    })
+
+    test('an install another store finishes during the move is not in the list the op was handed', async () => {
+      const list = managers()
+      const r = rig({ [RUST_LEGENDARY_MOVE_INSTALL]: { status: 'done' } }, list)
+      // The op is in flight when the install lands: the request was built from the list at the start.
+      const pending = r.game().moveInstall('/new')
+      list.gog.getListOfGames = () => [
+        installed('1207', '/Games/Epic/Fortnite/gog'),
+        installed('late', '/Games/Epic/Fortnite/late')
+      ]
+      await pending
+      const sent = r.calls[0]?.args[0] as { knownInstalls: { key: string }[] }
+      expect(sent.knownInstalls.map((k) => k.key)).toEqual([
+        'legendary:Other',
+        'gog:1207'
+      ])
+    })
+
+    test('a manager that cannot list sends null, which Rust reads as unknown and refuses the delete', async () => {
+      const broken = {
+        ...managers(),
+        gog: {
+          getListOfGames: (): never => {
+            throw new Error('no list')
+          }
+        }
+      }
+      const r = rig(
+        { [RUST_LEGENDARY_MOVE_INSTALL]: { status: 'done' } },
+        broken
+      )
+      await r.game().moveInstall('/new')
+      expect(r.calls[0]?.args).toEqual([
+        { appName: APP, newInstallPath: '/new', knownInstalls: null }
+      ])
     })
   })
 

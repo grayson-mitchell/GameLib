@@ -36,6 +36,7 @@ import {
 import { checkInstalledMacArch } from 'backend/macArch/recovery'
 import { isMac, isWindows } from 'backend/constants/environment'
 import { shutdownWine } from 'backend/utils'
+import { collectKnownInstalls } from 'backend/safety/knownInstalls'
 import { engineKeyFor } from 'backend/enginewine/twin'
 import { launchSettingsFor } from 'backend/launchEngineStep'
 import { trackedKill } from 'backend/launchrust/runner'
@@ -292,7 +293,12 @@ export class LegendaryRouterGame implements Game {
     const answer = statusAnswer.parse(
       await legendaryMoveInstall(this.deps, {
         appName: this.appName,
-        newInstallPath
+        newInstallPath,
+        // Every other store's installs (null when a manager could not list): the old folder's delete must not take one.
+        knownInstalls: collectKnownInstalls(this.deps, {
+          runner: 'legendary',
+          appName: this.appName
+        })
       })
     )
     return answer.status === 'error'

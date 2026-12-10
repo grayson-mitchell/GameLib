@@ -15,9 +15,10 @@
 //! leaves the record pointing at an empty folder.
 //!
 //! **D-30**: the old folder is removed through `gamelib-safety`, not `rm -rf` (`golden/move/deltas.json`,
-//! `move-old-folder-delete-through-safety`). What the safety request can see is the legendary installs
-//! (`installed_games`, the third-party ones too); the other stores' install roots are not known to this crate yet, so a
-//! folder another store's game sits in is only protected by the home and app folders and by the destination.
+//! `move-old-folder-delete-through-safety`). What the safety request sees is the legendary installs this crate holds
+//! (`installed_games`, the third-party ones too) joined with the caller's list of every store's installs
+//! (`known_installs`, `legendary-move-delete-sees-every-store`); a caller that could not read that list sends `None`
+//! and the delete is refused.
 
 use std::sync::Arc;
 
@@ -73,6 +74,21 @@ fn known_installs(ctx: &LegendaryCtx) -> Vec<Known> {
         .collect()
 }
 
+/// The caller's list of every store's installs joined with this crate's own: `None` (the caller could not read a
+/// store) stays `None`, which the guard answers by refusing the delete.
+fn joined_known(ctx: &LegendaryCtx, from_caller: Option<Vec<Known>>) -> Option<Vec<Known>> {
+    let mut out = from_caller?;
+    for own in known_installs(ctx) {
+        if !out
+            .iter()
+            .any(|known| known.key == own.key && known.path == own.path)
+        {
+            out.push(own);
+        }
+    }
+    Some(out)
+}
+
 /// One run of the platform's mover.
 async fn run_mover(
     ctx: &LegendaryCtx,
@@ -88,12 +104,14 @@ async fn run_mover(
 }
 
 /// `LegendaryGame.moveInstall(newInstallPath)`: `new_install_path` is the parent folder the files move into.
-/// `Err` is where the TS rejected (a fixed text); the files may then have moved.
+/// `known_installs` is every store's installs but this title's own (`None`: the caller could not list them). `Err` is
+/// where the TS rejected (a fixed text); the files may then have moved.
 pub async fn move_install(
     ctx: &LegendaryCtx,
     host: &RunnerHost,
     app_name: &str,
     new_install_path: &str,
+    known_installs: Option<Vec<Known>>,
 ) -> Result<Status, String> {
     let game = game_view(ctx, app_name).map_err(|_| FAILED.to_string())?;
     ctx.log(Level::Info, &format!("Moving {} to <path>", game.title));
@@ -103,7 +121,7 @@ pub async fn move_install(
     let engine_paths = &ctx.launch.engine.paths;
     let guard = RemovalGuard {
         self_key: format!("legendary:{app_name}"),
-        known_installs: Some(known_installs(ctx)),
+        known_installs: joined_known(ctx, known_installs),
         protected_roots: vec![
             engine_paths.user_home.to_string_lossy().into_owned(),
             engine_paths.app_folder.to_string_lossy().into_owned(),

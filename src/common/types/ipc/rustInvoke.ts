@@ -2052,7 +2052,17 @@ export const rustInvokeArgs = {
     z.object({ appName: z.string() }).strict()
   ]),
   [RUST_LEGENDARY_MOVE_INSTALL]: z.tuple([
-    z.object({ appName: z.string(), newInstallPath: z.string() }).strict()
+    z
+      .object({
+        appName: z.string(),
+        newInstallPath: z.string(),
+        // Every store's installs but this title's own (D-48 D); `null` means a store could not be listed and the
+        // old folder is then not deleted (D-30).
+        knownInstalls: z
+          .array(z.object({ key: z.string(), path: z.string() }).strict())
+          .nullable()
+      })
+      .strict()
   ]),
   [RUST_LEGENDARY_IMPORT]: z.tuple([
     z

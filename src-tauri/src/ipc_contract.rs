@@ -6643,6 +6643,14 @@ pub(crate) struct LegendaryMoveInstallArgs {
     pub(crate) app_name: String,
     #[serde(rename = "newInstallPath")]
     pub(crate) new_install_path: String,
+    #[serde(rename = "knownInstalls")]
+    pub(crate) known_installs: Option<Vec<LegendaryMoveInstallArgsKnownInstallsItem>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct LegendaryMoveInstallArgsKnownInstallsItem {
+    pub(crate) key: String,
+    pub(crate) path: String,
 }
 
 impl LegendaryMoveInstallArgs {

@@ -1362,7 +1362,9 @@ pub(crate) mod tests {
             ("legendary_uninstall", vec![json!({ "appName": "abc" })]),
             (
                 "legendary_move_install",
-                vec![json!({ "appName": "abc", "newInstallPath": "/srv/games" })],
+                vec![
+                    json!({ "appName": "abc", "newInstallPath": "/srv/games", "knownInstalls": [] }),
+                ],
             ),
             (
                 "legendary_import",

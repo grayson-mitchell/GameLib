@@ -35,6 +35,8 @@
 //! - `legendary-move-undoes-when-the-record-fails` (D-48 D): where `legendary move --skip-move` failed the TS answered done
 //!   with the record on the new folder; Rust moves the files back, restores the record and answers an error
 //!   ([`skip_move_deltas`], [`undo_of`]);
+//! - `legendary-move-delete-sees-every-store` (D-48 D): the op takes every store's installs for the old folder's
+//!   delete; the replay sends none, and two tests check the list reaches the safety request.
 //!
 //! Each comparison is proved able to fail by editing a copy of a case (82 D-05).
 
@@ -965,7 +967,7 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     let got = dispatch_sync(
         OP,
         &[
-            json!({ "appName": APP, "newInstallPath": new_base }),
+            json!({ "appName": APP, "newInstallPath": new_base, "knownInstalls": [] }),
             host(),
         ],
         &rig.ctx,
@@ -1143,7 +1145,7 @@ fn tracer_moves_with_gnu_rsync_and_removes_the_old_folder_through_safety() {
     let got = dispatch_sync(
         OP,
         &[
-            json!({ "appName": APP, "newInstallPath": new_base }),
+            json!({ "appName": APP, "newInstallPath": new_base, "knownInstalls": [] }),
             host(),
         ],
         &rig.ctx,
@@ -1365,7 +1367,7 @@ fn a_windows_case_records_the_win32_destination() {
     let got = dispatch_sync(
         OP,
         &[
-            json!({ "appName": APP, "newInstallPath": new_base }),
+            json!({ "appName": APP, "newInstallPath": new_base, "knownInstalls": [] }),
             host(),
         ],
         &rig.ctx,
@@ -1406,7 +1408,7 @@ fn a_robocopy_failure_answers_an_error_and_records_nothing() {
     let got = dispatch_sync(
         OP,
         &[
-            json!({ "appName": APP, "newInstallPath": new_base }),
+            json!({ "appName": APP, "newInstallPath": new_base, "knownInstalls": [] }),
             host(),
         ],
         &rig.ctx,
@@ -1458,7 +1460,7 @@ fn a_windows_move_progress_carries_bytes_and_an_eta_when_the_source_has_a_size()
     let got = dispatch_sync(
         OP,
         &[
-            json!({ "appName": APP, "newInstallPath": new_base }),
+            json!({ "appName": APP, "newInstallPath": new_base, "knownInstalls": [] }),
             host(),
         ],
         &rig.ctx,
@@ -1502,7 +1504,7 @@ fn a_refused_or_unknown_safety_verdict_leaves_the_old_folder_and_the_move_is_don
         let got = dispatch_sync(
             OP,
             &[
-                json!({ "appName": APP, "newInstallPath": new_base }),
+                json!({ "appName": APP, "newInstallPath": new_base, "knownInstalls": [] }),
                 host(),
             ],
             &rig.ctx,
@@ -1537,6 +1539,47 @@ fn a_refused_or_unknown_safety_verdict_leaves_the_old_folder_and_the_move_is_don
     }
 }
 
+/// D-48 D: every store's installs reach the old folder's safety request, joined with this crate's own; a list the
+/// caller could not read (`null`) reaches it as `null`, which the guard refuses (D-30). The replay's mover is scripted,
+/// so what is checked is the request the guard is handed.
+#[test]
+fn the_old_folder_delete_is_asked_with_every_stores_installs() {
+    let golden = golden_of(TRACER);
+    let top = golden.to_value();
+    let run = |known: Value| -> Value {
+        let rig = rig(&top);
+        let new_base = rig.expand("<HOME>/Moved");
+        let got = dispatch_sync(
+            OP,
+            &[
+                json!({ "appName": APP, "newInstallPath": new_base, "knownInstalls": known }),
+                host(),
+            ],
+            &rig.ctx,
+        )
+        .unwrap();
+        assert_eq!(got, json!({ "status": "done" }));
+        let calls = rig.mover.calls();
+        let Some(MoveCall::Check(request)) = calls.iter().find(|c| matches!(c, MoveCall::Check(_)))
+        else {
+            panic!("no safety check: {calls:?}")
+        };
+        request.clone()
+    };
+    let old = format!("/Games/Oracle/{APP}");
+    let gog = json!({ "key": "gog:1207658924", "path": format!("{old}/gog/The Witcher") });
+    let request = run(json!([gog]));
+    assert_eq!(
+        request["knownInstalls"],
+        json!([gog, { "key": format!("legendary:{APP}"), "path": old }])
+    );
+    // A legendary install the caller names too is not listed twice.
+    let own = json!({ "key": format!("legendary:{APP}"), "path": old });
+    assert_eq!(run(json!([own]))["knownInstalls"], json!([own]));
+    // The list could not be read: the guard is handed `null` and refuses the delete.
+    assert_eq!(run(Value::Null)["knownInstalls"], Value::Null);
+}
+
 /// D-48 D: legendary could not record the new path, so the files are moved back, the record is put back, and the
 /// answer is an error (the replay compares the whole case; this reads the outcome).
 #[test]
@@ -1550,7 +1593,7 @@ fn a_record_that_fails_puts_the_files_and_the_record_back() {
     let got = dispatch_sync(
         OP,
         &[
-            json!({ "appName": APP, "newInstallPath": new_base }),
+            json!({ "appName": APP, "newInstallPath": new_base, "knownInstalls": [] }),
             host(),
         ],
         &rig.ctx,
@@ -1593,7 +1636,7 @@ fn a_record_that_fails_and_a_move_back_that_fails_names_both_folders() {
     let got = dispatch_sync(
         OP,
         &[
-            json!({ "appName": APP, "newInstallPath": new_base }),
+            json!({ "appName": APP, "newInstallPath": new_base, "knownInstalls": [] }),
             host(),
         ],
         &rig.ctx,
@@ -1650,7 +1693,7 @@ fn a_program_that_cannot_be_started_is_a_fixed_error_and_changes_nothing() {
     let got = dispatch_sync(
         OP,
         &[
-            json!({ "appName": APP, "newInstallPath": new_base }),
+            json!({ "appName": APP, "newInstallPath": new_base, "knownInstalls": [] }),
             host(),
         ],
         &rig.ctx,
@@ -1738,6 +1781,7 @@ fn deltas_names_the_replay_differences() {
     assert_eq!(
         keys,
         [
+            "legendary-move-delete-sees-every-store",
             "legendary-move-logs-under-legendary",
             "legendary-move-undoes-when-the-record-fails",
             "move-folder-without-a-name-is-no-install-path",
