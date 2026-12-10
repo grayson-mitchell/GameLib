@@ -350,7 +350,7 @@ mod tests {
     use super::*;
     use crate::bottle::stop::StopAnswer;
     use crate::session::ports::{
-        BottleControl, HelperControl, SessionDeadline, SessionDialogs, SessionLibrary,
+        BottleControl, EnsureAnswer, HelperControl, SessionDeadline, SessionDialogs, SessionLibrary,
     };
 
     /// Every port a fired deadline reaches, in one fake: each call is one line of `calls`, in order.
@@ -424,6 +424,10 @@ mod tests {
     }
 
     impl HelperControl for Probe {
+        fn ensure(&self, app_id: &str, _offline: bool) -> BoxFuture<EnsureAnswer> {
+            self.note(format!("helper-ensure {app_id}"));
+            Box::pin(async { EnsureAnswer::Rejected("probe-has-no-helper") })
+        }
         fn stop(&self, app_id: &str) -> BoxFuture<bool> {
             self.note(format!("helper-stop {app_id}"));
             if let Some(hook) = self.on_helper_stop.lock().unwrap().as_ref() {
@@ -435,6 +439,10 @@ mod tests {
     }
 
     impl SessionLibrary for Probe {
+        fn mark_failed(&self, app_id: &str) -> BoxFuture<()> {
+            self.note(format!("mark-failed {app_id}"));
+            Box::pin(async {})
+        }
         fn set_running(&self, app_id: &str, running: bool) {
             self.note(format!("running {app_id} {running}"));
         }

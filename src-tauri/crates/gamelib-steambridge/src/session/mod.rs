@@ -19,6 +19,7 @@
 //! that includes a `spawn_blocking` pool thread, 96.1 CR-01): it goes through a plain OS thread of its own, as
 //! [`server_watch::BridgeServerWatch`] does.
 
+use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
 use gamelib_core::shutdown::Shutdown;
@@ -30,6 +31,9 @@ pub mod cfg;
 /// What a fired launch deadline does, the session's end that is the same for every exit, and the callbacks that wire
 /// the monitor to the deadline (96.2-05).
 pub mod effects;
+/// The launch op: the input it takes as data, the helper ensure, the cfg write and every refusal before the deadline
+/// arm (96.2-07).
+pub mod launch;
 /// The bridge arm of the process monitor: polls `ps` for the game's own processes and reports their start and end
 /// (96.2-03).
 pub mod monitor;
@@ -78,6 +82,10 @@ pub struct SessionCtx {
     pub library: Arc<dyn ports::SessionLibrary>,
     /// The dialog a fired deadline shows.
     pub dialogs: Arc<dyn ports::SessionDialogs>,
+    /// The user's home, from which the per-game bottle's folder is derived (the `gamelib_bridge.cfg` writer's
+    /// containment root, 96.2-07). Empty in a context nobody filled: the cfg writer then finds every path outside the
+    /// bottle and writes nothing.
+    pub user_home: PathBuf,
 }
 
 impl SessionCtx {
@@ -98,6 +106,7 @@ impl SessionCtx {
             helper: Arc::new(ports::NoHelperControl),
             library: Arc::new(ports::NoSessionLibrary),
             dialogs: Arc::new(ports::NoDialogs),
+            user_home: PathBuf::new(),
         }
     }
 
@@ -167,6 +176,12 @@ impl SessionCtx {
     /// The `dialogs` a session shows.
     pub fn with_dialogs(mut self, dialogs: Arc<dyn ports::SessionDialogs>) -> SessionCtx {
         self.dialogs = dialogs;
+        self
+    }
+
+    /// The `user_home` the per-game bottle is under.
+    pub fn with_user_home(mut self, user_home: PathBuf) -> SessionCtx {
+        self.user_home = user_home;
         self
     }
 

@@ -30,12 +30,14 @@ use gamelib_core::process::BoxFuture;
 use gamelib_engine::launch::deadline::CancelReason;
 use gamelib_steambridge::bottle::stop::StopAnswer;
 use gamelib_steambridge::bottle::BottleFacts;
+use gamelib_steambridge::helper::ready::ReadyStatus;
+use gamelib_steambridge::helper::secret::new_secret;
 use gamelib_steambridge::session::monitor::{
     MonitorEvents, StopReason, RUNS_FOR_ME_AUTO_THRESHOLD_MS,
 };
 use gamelib_steambridge::session::ports::{
-    BottleControl, HelperControl, PlaySessions, ProcessLister, RaiseTarget, SessionDeadline,
-    SessionDialogs, SessionLibrary, WindowRaiser, LISTING_UNAVAILABLE,
+    BottleControl, EnsureAnswer, HelperControl, PlaySessions, ProcessLister, RaiseTarget,
+    SessionDeadline, SessionDialogs, SessionLibrary, WindowRaiser, LISTING_UNAVAILABLE,
 };
 use gamelib_steambridge::session::server_watch::ServerWatch;
 use gamelib_steaminstall::ports::Frontend;
@@ -576,6 +578,41 @@ impl BottleControl for DeadlineRig {
 }
 
 impl HelperControl for DeadlineRig {
+    fn ensure(&self, app_id: &str, offline: bool) -> BoxFuture<EnsureAnswer> {
+        // The recorded reply is `{ status, ready, port?, secret? }` with the secret redacted (`<secret>`): a ready one is
+        // answered with a secret the rig mints, which the op hands to the cfg writer as it would the helper's own.
+        let answer = match self.call(
+            "steambridge_helper_ensure",
+            json!({ "appId": app_id, "offline": offline }),
+        ) {
+            Ok(reply) => {
+                let status = reply["status"].as_str().unwrap_or_default().to_string();
+                let port = reply["port"].as_u64().and_then(|p| u16::try_from(p).ok());
+                let ready_status = match status.as_str() {
+                    "ready" => Some(ReadyStatus::Ready),
+                    "fallback-identity" => Some(ReadyStatus::FallbackIdentity),
+                    _ => None,
+                };
+                match (reply["ready"] == json!(true), ready_status, port) {
+                    (true, Some(status), Some(port)) => EnsureAnswer::Ready {
+                        status,
+                        port,
+                        secret: new_secret().expect("the OS RNG answers"),
+                    },
+                    _ => EnsureAnswer::NotReady { status },
+                }
+            }
+            // A recorded rejection is the ensure's own word; a call the recording does not hold is already a problem
+            // of the step, and reads here as a rejection too.
+            Err(word) => EnsureAnswer::Rejected(match word.as_str() {
+                "steambridge:not-ready" => gamelib_steambridge::ops::NOT_READY,
+                "steambridge:shutting-down" => gamelib_steambridge::ops::SHUTTING_DOWN,
+                _ => "rejected",
+            }),
+        };
+        Box::pin(async move { answer })
+    }
+
     fn stop(&self, app_id: &str) -> BoxFuture<bool> {
         let stopped = self
             .call("steambridge_helper_stop", json!({ "appId": app_id }))
@@ -585,6 +622,14 @@ impl HelperControl for DeadlineRig {
 }
 
 impl SessionLibrary for DeadlineRig {
+    fn mark_failed(&self, app_id: &str) -> BoxFuture<()> {
+        let _ = self.call(
+            "steamlib_bridge_failed",
+            json!({ "appId": app_id, "op": "mark" }),
+        );
+        Box::pin(async {})
+    }
+
     fn set_running(&self, app_id: &str, running: bool) {
         let op = if running { "set" } else { "clear" };
         let _ = self.call(

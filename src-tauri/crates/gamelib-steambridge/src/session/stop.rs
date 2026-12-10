@@ -146,7 +146,7 @@ mod tests {
     use super::*;
     use crate::bottle::BottleFacts;
     use crate::session::monitor::{start_monitor, MonitorEvents, MonitorSpec, StopReason};
-    use crate::session::ports::{BottleControl, HelperControl, SessionLibrary};
+    use crate::session::ports::{BottleControl, EnsureAnswer, HelperControl, SessionLibrary};
     use crate::session::registry::Generation;
 
     /// Every port a Stop reaches, in one fake: each call is one line of `calls`, in order.
@@ -202,6 +202,10 @@ mod tests {
     }
 
     impl HelperControl for Probe {
+        fn ensure(&self, app_id: &str, _offline: bool) -> BoxFuture<EnsureAnswer> {
+            self.note(format!("helper-ensure {app_id}"));
+            Box::pin(async { EnsureAnswer::Rejected("probe-has-no-helper") })
+        }
         fn stop(&self, app_id: &str) -> BoxFuture<bool> {
             self.note(format!("helper-stop {app_id}"));
             Box::pin(async { true })
@@ -209,6 +213,10 @@ mod tests {
     }
 
     impl SessionLibrary for Probe {
+        fn mark_failed(&self, app_id: &str) -> BoxFuture<()> {
+            self.note(format!("mark-failed {app_id}"));
+            Box::pin(async {})
+        }
         fn set_running(&self, app_id: &str, running: bool) {
             self.note(format!("running {app_id} {running}"));
         }

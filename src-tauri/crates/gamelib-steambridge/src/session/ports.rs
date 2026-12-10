@@ -26,6 +26,8 @@ use serde_json::{Map, Value};
 
 use crate::bottle::stop::StopAnswer;
 use crate::bottle::BottleFacts;
+use crate::helper::ready::ReadyStatus;
+use crate::helper::secret::Secret;
 
 /// The failure word a listing answers when `ps` and the `pgrep` fallback both failed. The detail of the failure is the
 /// port's to log (a word, never a command line).
@@ -93,15 +95,40 @@ pub trait BottleControl: Send + Sync + 'static {
     fn settle_cancel(&self, app_id: &str) -> BoxFuture<bool>;
 }
 
-/// The native helper's lifecycle, as a session reaches it (`ensure` arrives in 96.2-07).
+/// What the helper's ensure answers a launch (96.2-07): the TypeScript `helperReady` reduced to the three arms the
+/// launch tells apart. It derives no formatting trait: the ready arm holds the launch secret.
+pub enum EnsureAnswer {
+    /// The helper is ready (`ready` or `fallback-identity`): its port, and the per-spawn secret the cfg writer
+    /// puts beside the exe. The secret goes to the cfg writer and nowhere else (T-96-34).
+    Ready {
+        status: ReadyStatus,
+        port: u16,
+        secret: Secret,
+    },
+    /// The helper answered, and it is not ready: the status word of the answer (`unreachable`, `not-inited`,
+    /// `steam-not-running`, ...).
+    NotReady { status: String },
+    /// The ensure was rejected (a quit racing the Play, a `helper:*` spawn word, the context not installed): a fixed
+    /// word that says nothing about this game's bridge.
+    Rejected(&'static str),
+}
+
+/// The native helper's lifecycle, as a session reaches it.
 pub trait HelperControl: Send + Sync + 'static {
+    /// Makes sure the helper of `app_id` is up and ready for a launch (`steambridge_helper_ensure`). The production
+    /// port runs the readiness machine on a plain OS thread of its own (it waits, up to 60 s for Steam); a test port
+    /// answers at once.
+    fn ensure(&self, app_id: &str, offline: bool) -> BoxFuture<EnsureAnswer>;
     /// Stops the helper `app_id`'s session uses; `true` when one was stopped. A failure reads as `false`.
     fn stop(&self, app_id: &str) -> BoxFuture<bool>;
 }
 
-/// The per-game state a session reads and writes: the bridge-running flag, the game's title and the engine
-/// selection (`mark_failed` arrives in 96.2-07).
+/// The per-game state a session reads and writes: the bridge-running flag, the game's title, the engine selection
+/// and the bridge-failed mark.
 pub trait SessionLibrary: Send + Sync + 'static {
+    /// Marks `app_id`'s bridge as failed for this session (`steamlib_bridge_failed`, `markBridgeFailedThisSession`):
+    /// the next Play does not try the bridge again until the mark is cleared.
+    fn mark_failed(&self, app_id: &str) -> BoxFuture<()>;
     /// Sets or clears the bridge-running flag of `app_id` (`steamlib_bridge_running`).
     fn set_running(&self, app_id: &str, running: bool);
     /// The game's title, for a dialog's `{{title}}`. The appId when it is not known.
@@ -195,6 +222,9 @@ impl BottleControl for NoBottleControl {
 pub(crate) struct NoHelperControl;
 
 impl HelperControl for NoHelperControl {
+    fn ensure(&self, _app_id: &str, _offline: bool) -> BoxFuture<EnsureAnswer> {
+        Box::pin(async { EnsureAnswer::Rejected(crate::ops::NOT_READY) })
+    }
     fn stop(&self, _app_id: &str) -> BoxFuture<bool> {
         Box::pin(async { false })
     }
@@ -204,6 +234,9 @@ impl HelperControl for NoHelperControl {
 pub(crate) struct NoSessionLibrary;
 
 impl SessionLibrary for NoSessionLibrary {
+    fn mark_failed(&self, _app_id: &str) -> BoxFuture<()> {
+        Box::pin(async {})
+    }
     fn set_running(&self, _app_id: &str, _running: bool) {}
     fn title(&self, app_id: &str) -> String {
         app_id.to_string()

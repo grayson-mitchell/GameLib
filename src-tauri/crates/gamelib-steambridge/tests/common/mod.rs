@@ -713,6 +713,21 @@ impl Scripted {
             .and_then(|e| e["channel"].as_str().map(str::to_string))
     }
 
+    /// Drops the first `head` and the last `tail` recorded `rust` entries of the step just begun, answering their
+    /// channels (head first, then tail). A launch step records the TypeScript head's own calls before the Rust op's
+    /// first channel and the TypeScript gate's after its last (96.2-07): the op is held to what is between. A step with
+    /// fewer than `head + tail` entries drops what is there.
+    pub fn trim_recorded(&self, head: usize, tail: usize) -> (Vec<String>, Vec<String>) {
+        let mut st = locked(&self.state);
+        let channel = |e: Value| e["channel"].as_str().unwrap_or_default().to_string();
+        let head = head.min(st.rust.len());
+        let dropped_head: Vec<String> = st.rust.drain(..head).map(channel).collect();
+        let tail = tail.min(st.rust.len());
+        let keep = st.rust.len() - tail;
+        let dropped_tail: Vec<String> = st.rust.drain(keep..).map(channel).collect();
+        (dropped_head, dropped_tail)
+    }
+
     /// Makes the recorded `spawns` part of what a step must do (see [`Scripted::take_spawn`]). Call before
     /// the first [`Scripted::begin`].
     pub fn expect_spawns(&self) {
