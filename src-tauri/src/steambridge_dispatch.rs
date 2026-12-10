@@ -2396,6 +2396,14 @@ mod tests {
         );
         assert_eq!(port.resolve(), None, "this launch goes UNPINNED");
         assert_eq!(port.resolve(), None, "so does the next one still in flight");
+        // 96-26: under a loaded full run the 60 ms wait can end before the resolve thread was first scheduled, so
+        // the count is read only once that thread has started (it counts before it blocks on the gate).
+        for _ in 0..200 {
+            if calls.load(Ordering::SeqCst) >= 1 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
         assert_eq!(calls.load(Ordering::SeqCst), 1, "one resolve, not two");
         release.send(()).expect("release the resolve");
         // The resolve finished on its own thread: the next launch is pinned.
@@ -2584,10 +2592,9 @@ mod tests {
             ctx.state_root,
             PathBuf::from("/gamelib-steambridge-test-user-data/steam-bridge")
         );
-        // The other-session switch is read at each call: `off` turns it off, anything else leaves it on.
-        let ts =
-            include_str!("../../src/backend/storeManagers/steam/bridge/otherSessionPlaying.ts");
-        assert!(ts.contains("env.GAMELIB_STEAM_OTHER_SESSION_CHECK !== 'off'"));
+        // The other-session switch (`GAMELIB_STEAM_OTHER_SESSION_CHECK`, `off` turns it off, anything else leaves it
+        // on) has no TS twin to compare with since 96-24 deleted `otherSessionPlaying.ts`; the closure in
+        // `helper_ctx_over` is its only reader, and `golden_other_session.rs` holds the recorded cases.
     }
 
     fn registered(

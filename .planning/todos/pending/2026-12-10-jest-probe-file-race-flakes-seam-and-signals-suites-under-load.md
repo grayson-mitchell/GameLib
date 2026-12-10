@@ -24,6 +24,13 @@ Seen repeatedly in Phase 95.3's post-wave `pnpm test` gates (2026-12-09/10); eve
 - `steamLoginPollLifecycle.test.tsx` (16 tests) fails only under full-suite load (~16 s run);
   25/25 alone.
 
+Update 96-26 (2026-12-10): the same race also failed `loggerPortComplete.test.ts` ("no GAMELIB_LOGGER rollback flag
+text survives", ENOENT on `meta/runTs.__probe__.cjs`) in the phase-96 closing `pnpm exec jest src/backend meta` run,
+and is the likely cause of the `fakeHomeIsolation.test.ts` and `phase70PassthroughCensus.test.ts` one-off failures
+seen in the phase-96 full runs (both walk `meta/`). 96-26 gave those four scans (logger, nativeSeam, fakeHomeIsolation,
+phase70PassthroughCensus) the `.__probe__.` skip that nine other scans already carry. The root cause stays: any other
+suite that walks `meta/` without the skip can still hit it.
+
 ## Fix
 
 - Have runTsSignals write its probe into a temp dir (not `meta/`), or have the seam scan skip
