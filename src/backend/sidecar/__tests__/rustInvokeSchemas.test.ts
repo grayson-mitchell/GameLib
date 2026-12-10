@@ -184,7 +184,8 @@ describe('rustInvokeArgs', () => {
     // Phase 91.1 plan 23, write ops: 270 -> 272, apply_mac_arch and force_uninstall.
     // Phase 91.1 plan 23, long ops: 272 -> 278, repair, uninstall, move_install, import, sync_saves and change_install_path.
     // Phase 91.2 plan 09 (2026-12-10): 278 -> 279, legendary_default_save_path (the save-sync dialog's Epic default path).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(279)
+    // Phase 91.2 plan 10 (2026-12-10): 279 -> 281, legendary_clear_cache and legendary_cleanup (the Epic cache clear and `legendary cleanup`).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(281)
   })
 
   it('parses the store-embed wire fixtures', () => {

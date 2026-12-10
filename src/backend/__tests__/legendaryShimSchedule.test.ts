@@ -54,6 +54,7 @@ const FLOWS_FILE = `${LEGENDARYRUST_DIR}/flows.ts`
 const PROGRESS_FILE = `${LEGENDARYRUST_DIR}/progressFrames.ts`
 const AUTH_FILE = `${LEGENDARYRUST_DIR}/auth.ts`
 const SAVE_FILE = `${LEGENDARYRUST_DIR}/saveShims.ts`
+const CACHE_FILE = `${LEGENDARYRUST_DIR}/cacheShims.ts`
 const MIRROR_FILE =
   'src/backend/storeManagers/legendary/mirror/LegendaryLibraryMirror.ts'
 /** The files that import `auth.ts` (the check is per file, so every row of it lists all three): each calls its own shim. */
@@ -162,6 +163,27 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_LEGENDARY_DEFAULT_SAVE_PATH',
     callers: ['src/backend/save_sync.ts'],
+    deletedBy: 98
+  },
+  // 91.2-10, gap 2: the Epic half of `clearCache` (the version change and the Settings "clear cache" button, `utils.ts`) and the
+  // language change's game-info clear (`appshell/language.ts`). Phase 98 deletes it with the TS stores.
+  {
+    name: 'legendaryClearCache',
+    file: CACHE_FILE,
+    shape: 'shim',
+    channel: 'RUST_LEGENDARY_CLEAR_CACHE',
+    callers: ['src/backend/utils.ts', 'src/backend/appshell/language.ts'],
+    deletedBy: 98
+  },
+  // 91.2-10, gap 2: `startLegendaryCleanup`'s `legendary cleanup`, the one call `utils.ts` makes. The caller check is per file, so
+  // the row lists both importers of `cacheShims.ts` (the language change imports the other shim). Phase 98 deletes it with the TS
+  // runner.
+  {
+    name: 'legendaryCleanup',
+    file: CACHE_FILE,
+    shape: 'shim',
+    channel: 'RUST_LEGENDARY_CLEANUP',
+    callers: ['src/backend/utils.ts', 'src/backend/appshell/language.ts'],
     deletedBy: 98
   },
   // 91.1-17, D-23: the sidecar mirror's boot pull of Rust's Epic library (the Rust `mirror::snapshot`), raced against a 5 s bound
@@ -333,7 +355,7 @@ describe('legendaryShimSchedule', () => {
     })
   })
 
-  it('the install and update shims and the progress listener are scheduled for 93, the sign-in shims for 99, the default save path shim for 98', () => {
+  it('the install and update shims and the progress listener are scheduled for 93, the sign-in shims for 99, the default save path and cache shims for 98', () => {
     expect(
       SCHEDULE.filter((r) => r.shape === 'shim').map((r) => [
         r.name,
@@ -346,7 +368,9 @@ describe('legendaryShimSchedule', () => {
       ['legendaryLogin', 99],
       ['legendaryProbe', 99],
       ['legendaryIsLoggedIn', 99],
-      ['legendaryDefaultSavePath', 98]
+      ['legendaryDefaultSavePath', 98],
+      ['legendaryClearCache', 98],
+      ['legendaryCleanup', 98]
     ])
     expect(scheduledKeys(SCHEDULE)).toContain(
       key(PROGRESS_FILE, 'registerLegendaryProgressListener')

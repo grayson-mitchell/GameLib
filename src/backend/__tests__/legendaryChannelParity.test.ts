@@ -172,12 +172,16 @@ function libraryInitBoundedCalls(source: string): number {
  *   - refresh_installed (91.1-23): reads two files.
  *   - refresh (91.1-26, G-91.1-4): legendary's account list, then every title's metadata for the whole account; a fresh sign-in is the slow case.
  *   - default_save_path (91.2-09, research gap 1): runs `legendary sync-saves --accept-path`, a network call the TS ran without a timeout; Rust bounds its silence (D-51's idle bound).
+ *   - clear_cache (91.2-10, research gap 2): three store clears, no child.
+ *   - cleanup (91.2-10, research gap 2): runs `legendary cleanup`, which the TS ran fire-and-forget with no timeout; Rust bounds its silence (D-51's idle bound).
  *   - library_init (91.1-23, 91.1-26): stays bounded because Rust bounds its init and sweep at `LIBRARY_INIT_TIMEOUT` (45 s), inside the cap.
  */
 const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_LEGENDARY_CHANGE_INSTALL_PATH: 'unbounded',
   RUST_LEGENDARY_SYNC_SAVES: 'unbounded',
   RUST_LEGENDARY_DEFAULT_SAVE_PATH: 'unbounded',
+  RUST_LEGENDARY_CLEAR_CACHE: 'bounded',
+  RUST_LEGENDARY_CLEANUP: 'unbounded',
   RUST_LEGENDARY_IMPORT: 'unbounded',
   RUST_LEGENDARY_MOVE_INSTALL: 'unbounded',
   RUST_LEGENDARY_UNINSTALL: 'unbounded',

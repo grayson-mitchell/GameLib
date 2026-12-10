@@ -559,7 +559,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 91.1 plan 17 (2026-12-09): 260 -> 261, legendary_library_snapshot (the Epic mirror's boot pull).
     // Phase 91.1 plans 21-23 (2026-12-09): 261 -> 278, the seventeen thin-stub channels (the eight read ops, apply_mac_arch, force_uninstall and the six long ops of the thin stub, plus extra_info).
     // Phase 91.2 plan 09 (2026-12-10): 278 -> 279, legendary_default_save_path (the save-sync dialog's Epic default path).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(279)
+    // Phase 91.2 plan 10 (2026-12-10): 279 -> 281, legendary_clear_cache and legendary_cleanup (the Epic cache clear and `legendary cleanup`).
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(281)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1253,6 +1254,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'legendary_extra_info',
       // Phase 91.2 plan 09: the save-sync dialog's Epic default save path (`legendaryrust/saveShims.ts`, called by `save_sync.ts`). PROVEN: `legendary_dispatch::tests` drives the arm over a seeded Mac context (the host appended, the path the stub run wrote answered, two requests at once) and the crate's `golden_flows_other.rs` replays the six recorded TS cases.
       'legendary_default_save_path',
+      // Phase 91.2 plan 10: the Epic cache clear and `legendary cleanup` (`legendaryrust/cacheShims.ts`, called by `utils.ts` and `appshell/language.ts`). PROVEN: `legendary_dispatch::tests` drives the clear arm (the closed scope, the stores emptied, no host) and the cleanup arm (the host appended, the logout's abort id, the fixed bad-args), and the crate's `cache_ops.rs` drives both ops over the stand-in binary.
+      'legendary_clear_cache',
+      'legendary_cleanup',
       // Phase 94 plan 11: the shortcut exists check (`shortcutsResolvers.ts` resolver). PROVEN: `shortcuts_dispatch::tests`
       // drives the arm's decode, not-ready and a real exists answer on a FakeHome; `golden_paths.rs` replays the TS goldens.
       'shortcuts_exist',
