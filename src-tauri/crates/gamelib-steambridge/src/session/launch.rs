@@ -775,6 +775,20 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_shim_outside_the_bottle_refuses_the_whole_cfg_even_with_the_exe_inside() {
+        let (ctx, probe, home, exe) = rig(None);
+        *probe.ensure_answer.lock().unwrap() = Some(ready(&probe));
+        let outside = home.path().join("Elsewhere").join("steam_api.dll");
+        let answer = launch(&ctx, input(&exe, helper_with(&outside))).await;
+        assert!(!answer.started);
+        assert!(probe.calls().iter().any(|c| c == "mark-failed 206060"));
+        assert_eq!(probe.frames()[0].1["reason"], "bridge-config-write-failed");
+        // One bad path writes nothing, not even the copy beside the good exe.
+        assert!(!cfg_beside(&exe).exists());
+        nothing_held(&ctx);
+    }
+
+    #[tokio::test]
     async fn a_launch_begun_while_quitting_starts_nothing() {
         let (ctx, probe, _home, exe) = rig(Some(EnsureAnswer::Rejected("unused")));
         ctx.shutdown.token().cancel();

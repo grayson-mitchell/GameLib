@@ -76,8 +76,122 @@ const FIXTURE_TITLE: &str = "Launch Fixture Game";
 /// The cfg file's name: none may exist anywhere under the profile after a refusal.
 const CFG_NAME: &str = "gamelib_bridge.cfg";
 
-/// The cases this file replays through the op.
-const REPLAYED: &[&str] = &["helper-not-ready-bridge-cause-marks-failed"];
+/// The floor the test itself carries: the recorder's own case floor (`LAUNCH_FLOW_FLOOR` in the oracle), so lowering
+/// `MANIFEST.json` alone cannot weaken it.
+const LAUNCH_FLOW_FLOOR: usize = 56;
+
+/// The steps the family records.
+const STEPS_TOTAL: usize = 88;
+
+/// The cases the TypeScript head ended before the Rust op's first channel (a bridge not installed, an exe the head could
+/// not resolve, a refused engine selection, a failed shim placement, a CEG title, the without-Steam fall-back). The op
+/// never runs for them: each is asserted to hold no op channel and is counted, never replayed.
+const HEAD_ONLY: &[&str] = &[
+    "bridge-not-installed",
+    "bridge-not-installed-exe-gone",
+    "ceg-refused",
+    "drm-arm-taken",
+    "engine-selection-fails-bottle-busy",
+    "engine-selection-fails-override-unavailable",
+    "exe-not-resolved",
+    "exe-not-resolved-when-the-resolver-rejects",
+    "shim-error",
+    "shim-not-built",
+    "shim-not-built-win64-has-its-own-reason",
+    "shim-reply-malformed-reads-as-error",
+    "without-steam-needs-steam-falls-back",
+];
+
+/// How many cases the head ends (`HEAD_ONLY.len()`), written out so a case added to or dropped from the list on its own
+/// fails the accounting.
+const HEAD_ONLY_CASES: usize = 13;
+
+/// The cases this file replays through the op: the refusals before the deadline arm.
+const REPLAYED: &[&str] = &[
+    "cfg-write-error-exe-outside-the-bottle",
+    "cfg-write-error-shim-path-outside-the-bottle",
+    "helper-ensure-rejects-ends-the-play-cleanly",
+    "helper-not-ready-bridge-cause-marks-failed",
+    "helper-not-ready-not-inited-marks-failed",
+    "helper-not-ready-steam-cause-no-mark",
+    "helper-not-ready-steam-not-signed-in-no-mark",
+    "helper-other-session-playing-no-mark",
+];
+
+/// The plan that takes the launch to the wine spawn and replays these 19 cases.
+const PLAN_08: &str = "96.2-08";
+/// The plan that takes the session's exit reactions and replays these 16 cases.
+const PLAN_09: &str = "96.2-09";
+
+/// The cases that reach the deadline arm, each with the plan that replays it. A case in none of [`HEAD_ONLY`],
+/// [`REPLAYED`] and this list fails the accounting; 96.2-08 and 96.2-09 move their cases out of it.
+const PENDING: &[(&str, &str)] = &[
+    ("tcp-bridge-launch-succeeds", PLAN_08),
+    ("fallback-identity-launches-with-limited-notice", PLAN_08),
+    ("offline-launch-uses-the-stored-target", PLAN_08),
+    (
+        "placed-with-verdict-persists-it-and-writes-its-interface-versions",
+        PLAN_08,
+    ),
+    ("per-game-env-replaces-a-same-named-global-entry", PLAN_08),
+    (
+        "known-fix-env-and-launch-args-ride-the-wine-command",
+        PLAN_08,
+    ),
+    ("known-fix-exe-override-replaces-the-exe", PLAN_08),
+    ("known-fix-exe-override-that-is-missing-is-ignored", PLAN_08),
+    ("known-fix-shim-feature-lines-ride-in-the-cfg", PLAN_08),
+    ("overlay-unavailable-launches-without-it", PLAN_08),
+    ("redist-step-settled", PLAN_08),
+    ("redist-step-unsettled-launches-anyway", PLAN_08),
+    ("redist-step-rejects-launches-anyway", PLAN_08),
+    ("redist-step-offline-status-warns-and-launches", PLAN_08),
+    ("redist-step-skipped-offline", PLAN_08),
+    ("no-steam-api-direct-launch", PLAN_08),
+    ("withheld-direct-launch", PLAN_08),
+    ("without-steam-direct-launch", PLAN_08),
+    ("deadline-fires-before-first-match", PLAN_08),
+    ("game-starts-then-exits-on-its-own", PLAN_09),
+    (
+        "builtin-engine-launch-registers-then-clears-the-selection",
+        PLAN_09,
+    ),
+    (
+        "deadline-fires-after-the-wine-launch-before-first-match",
+        PLAN_09,
+    ),
+    (
+        "launcher-exit-after-the-game-matched-leaves-the-deadline-alone",
+        PLAN_09,
+    ),
+    ("launcher-exits-before-any-match", PLAN_09),
+    (
+        "launcher-exits-cleanly-before-any-match-says-nothing",
+        PLAN_09,
+    ),
+    (
+        "launcher-killed-by-a-signal-before-any-match-counts-as-abnormal",
+        PLAN_09,
+    ),
+    ("overlay-arm-hands-over-its-data", PLAN_09),
+    ("wine-launch-rejects", PLAN_09),
+    ("superseded-by-a-second-play", PLAN_09),
+    ("headless-wineserver-gone-ends-the-session", PLAN_09),
+    (
+        "headless-server-gone-after-the-record-is-replaced-is-ignored",
+        PLAN_09,
+    ),
+    ("without-steam-early-exit-reported", PLAN_09),
+    (
+        "without-steam-exits-before-any-match-reports-the-direct-notice-only",
+        PLAN_09,
+    ),
+    ("without-steam-long-session-reports-nothing", PLAN_09),
+    (
+        "without-steam-wine-launch-rejects-does-not-poison-the-bridge",
+        PLAN_09,
+    ),
+];
 
 fn id_of(name: &str) -> String {
     format!("{FAMILY}--{name}")
@@ -334,22 +448,149 @@ fn replay_case(case: &Case) -> Replayed {
     })
 }
 
-#[test]
-fn the_tracer_case_replays_through_the_op_and_the_head_is_the_typescripts() {
+/// The recorded family, checked against its manifest and the test's own floor.
+fn family() -> Vec<Case> {
     let (cases, manifest) = load_family(FAMILY).expect("the launch_flow family loads");
-    assert_eq!(cases.len(), manifest.count, "the manifest counts the cases");
-    let case = cases
-        .iter()
-        .find(|c| c.id == id_of("helper-not-ready-bridge-cause-marks-failed"))
-        .expect("the tracer case is recorded");
-    let replayed = replay_case(case);
     assert!(
-        replayed.problems.is_empty(),
-        "{}: {:#?}",
-        case.id,
-        replayed.problems
+        cases.len() >= LAUNCH_FLOW_FLOOR && manifest.floor >= LAUNCH_FLOW_FLOOR,
+        "{} cases, manifest floor {}, the test's floor is {LAUNCH_FLOW_FLOOR}",
+        cases.len(),
+        manifest.floor
     );
-    // The head's eight calls are the TypeScript's; the op made the ensure and the mark, and the gate made no call.
+    assert_eq!(cases.len(), manifest.count, "the manifest counts the cases");
+    cases
+}
+
+fn case_named<'a>(cases: &'a [Case], name: &str) -> &'a Case {
+    let id = id_of(name);
+    cases
+        .iter()
+        .find(|c| c.id == id)
+        .unwrap_or_else(|| panic!("`{name}` is not a recorded case"))
+}
+
+#[test]
+fn every_recorded_case_is_head_only_replayed_or_pending_and_the_head_cases_hold_no_op_channel() {
+    let cases = family();
+    let named = |names: &[&str]| -> Vec<String> { names.iter().map(|n| id_of(n)).collect() };
+    let head: Vec<String> = named(HEAD_ONLY);
+    let replayed: Vec<String> = named(REPLAYED);
+    let pending: Vec<String> = PENDING.iter().map(|(n, _)| id_of(n)).collect();
+
+    assert_eq!(
+        HEAD_ONLY.len(),
+        HEAD_ONLY_CASES,
+        "HEAD_ONLY_CASES counts HEAD_ONLY"
+    );
+    assert_eq!(REPLAYED.len(), 8);
+    assert_eq!(pending.len(), 35);
+    assert_eq!(
+        PENDING.iter().filter(|(_, plan)| *plan == PLAN_08).count(),
+        19
+    );
+    assert_eq!(
+        PENDING.iter().filter(|(_, plan)| *plan == PLAN_09).count(),
+        16
+    );
+
+    let mut all: Vec<&String> = head.iter().chain(&replayed).chain(&pending).collect();
+    all.sort();
+    let before = all.len();
+    all.dedup();
+    assert_eq!(all.len(), before, "a case is in two of the three sets");
+    let recorded: Vec<String> = cases.iter().map(|c| c.id.clone()).collect();
+    for id in &all {
+        assert!(recorded.contains(id), "{id} is listed but not recorded");
+    }
+    for id in &recorded {
+        assert!(
+            all.contains(&id),
+            "{id} is recorded but is in none of HEAD_ONLY, REPLAYED and PENDING"
+        );
+    }
+
+    // The head-only cases hold no op-owned channel; every other case holds one, and a replayed case's first is the ensure.
+    for name in HEAD_ONLY {
+        for step in case_named(&cases, name).steps() {
+            assert_eq!(
+                op_start(&step.rust()),
+                None,
+                "{name} is head-only but records an op channel"
+            );
+        }
+    }
+    for name in REPLAYED {
+        let calls = case_named(&cases, name).steps()[0].rust();
+        let start = op_start(&calls).unwrap_or_else(|| panic!("{name} records no op channel"));
+        assert_eq!(
+            channels_of(&calls)[start],
+            "steambridge_helper_ensure",
+            "{name}'s first op channel is the helper ensure"
+        );
+    }
+    for (name, _) in PENDING {
+        assert!(
+            op_start(&case_named(&cases, name).steps()[0].rust()).is_some(),
+            "{name} is pending but records no op channel"
+        );
+    }
+
+    // The steps: every recorded one is accounted as head-only, replayed or pending.
+    let steps_of = |names: &mut dyn Iterator<Item = &str>| -> usize {
+        names.map(|n| case_named(&cases, n).steps().len()).sum()
+    };
+    let head_steps = steps_of(&mut HEAD_ONLY.iter().copied());
+    let replayed_steps = steps_of(&mut REPLAYED.iter().copied());
+    let pending_steps = steps_of(&mut PENDING.iter().map(|(n, _)| *n));
+    assert_eq!(head_steps, 13, "each head-only case is one step");
+    assert_eq!(replayed_steps, 8, "each replayed case is one step");
+    assert_eq!(head_steps + replayed_steps + pending_steps, STEPS_TOTAL);
+    assert_eq!(
+        cases.iter().map(|c| c.steps().len()).sum::<usize>(),
+        STEPS_TOTAL,
+        "the family holds {STEPS_TOTAL} steps"
+    );
+}
+
+#[test]
+fn the_refusal_cases_replay_through_the_op_exactly_as_recorded() {
+    let cases = family();
+    let mut failures = Vec::new();
+    let mut steps_replayed = 0;
+    for name in REPLAYED {
+        let case = case_named(&cases, name);
+        let replayed = replay_case(case);
+        steps_replayed += case.steps().len();
+        for problem in replayed.problems {
+            failures.push(format!("{}: {problem}", case.id));
+        }
+        // The gate's trailing selection clear, when recorded, is the TypeScript's and not the op's.
+        assert!(
+            replayed.gate.iter().all(|c| c == GATE_CHANNEL),
+            "{name}: the gate dropped {:?}",
+            replayed.gate
+        );
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+    assert_eq!(steps_replayed, 8);
+    report(FAMILY, REPLAYED.len(), 8);
+    // How the family is accounted, past libtest's capture.
+    common::print_line(&format!(
+        "launch_flow accounted: head-only {HEAD_ONLY_CASES} replayed {} pending {} of {}",
+        REPLAYED.len(),
+        PENDING.len(),
+        cases.len()
+    ));
+}
+
+#[test]
+fn the_head_calls_dropped_are_the_typescripts_and_the_tracer_makes_the_ensure_then_the_mark() {
+    let cases = family();
+    let replayed = replay_case(case_named(
+        &cases,
+        "helper-not-ready-bridge-cause-marks-failed",
+    ));
+    assert!(replayed.problems.is_empty(), "{:#?}", replayed.problems);
     assert_eq!(
         replayed.head,
         [
@@ -364,5 +605,113 @@ fn the_tracer_case_replays_through_the_op_and_the_head_is_the_typescripts() {
         ]
     );
     assert!(replayed.gate.is_empty());
-    report(FAMILY, REPLAYED.len(), 1);
+}
+
+/// `case` with `edit` applied to its recorded value: a tampered recording.
+fn tampered(case: &Case, edit: impl FnOnce(&mut Value)) -> Case {
+    let mut tampered = case.clone();
+    edit(&mut tampered.value);
+    tampered
+}
+
+#[test]
+fn a_tampered_recording_fails_the_replay_naming_what_differs() {
+    let cases = family();
+    let bridge = case_named(&cases, "helper-not-ready-bridge-cause-marks-failed");
+    let steam = case_named(&cases, "helper-not-ready-steam-cause-no-mark");
+    let rejected = case_named(&cases, "helper-ensure-rejects-ends-the-play-cleanly");
+    let cfg = case_named(&cases, "cfg-write-error-exe-outside-the-bottle");
+
+    // The frame the renderer gets.
+    let flipped = tampered(bridge, |v| {
+        v["steps"][0]["emits"][0]["args"][0]["fallbackAvailable"] = json!(false)
+    });
+    let found = replay_case(&flipped).problems;
+    assert!(found.iter().any(|p| p.starts_with("emits:")), "{found:?}");
+
+    // The mark: the recording says a Steam-state cause marked the app failed, the op marks nothing for it.
+    let marked = tampered(steam, |v| {
+        let calls = v["steps"][0]["rust"].as_array_mut().unwrap();
+        calls.push(json!({
+            "channel": "steamlib_bridge_failed",
+            "args": [{ "appId": "206060", "op": "mark" }],
+            "reply": { "bridgeFailed": true }
+        }));
+    });
+    let found = replay_case(&marked).problems;
+    assert!(
+        found
+            .iter()
+            .any(|p| p.contains("steamlib_bridge_failed") && p.contains("never made")),
+        "{found:?}"
+    );
+
+    // The other way: the recording holds no mark, the op makes one.
+    let unmarked = tampered(bridge, |v| {
+        v["steps"][0]["rust"].as_array_mut().unwrap().pop();
+    });
+    let found = replay_case(&unmarked).problems;
+    assert!(
+        found.iter().any(|p| p.contains("steamlib_bridge_failed")),
+        "{found:?}"
+    );
+
+    // The answer.
+    let started = tampered(rejected, |v| {
+        v["steps"][0]["result"]["answer"] = json!(true)
+    });
+    let found = replay_case(&started).problems;
+    assert!(found.iter().any(|p| p.starts_with("answer:")), "{found:?}");
+
+    // A frame the op must not send: the recording of a rejected ensure holds one.
+    let framed = tampered(rejected, |v| {
+        v["steps"][0]["emits"] = json!([{
+            "channel": "steamBridgeSetupRequired",
+            "args": [{ "appName": "206060", "reason": "unreachable", "fallbackAvailable": true }]
+        }])
+    });
+    let found = replay_case(&framed).problems;
+    assert!(found.iter().any(|p| p.starts_with("emits:")), "{found:?}");
+
+    // The ensure's reply: a helper that answers ready makes the op write the cfg and go on, where the recording refused.
+    let ready = tampered(bridge, |v| {
+        let calls = v["steps"][0]["rust"].as_array_mut().unwrap();
+        let ensure = calls
+            .iter_mut()
+            .find(|c| c["channel"] == json!("steambridge_helper_ensure"))
+            .unwrap();
+        ensure["reply"] =
+            json!({ "status": "ready", "ready": true, "port": 40123, "secret": "<secret>" });
+    });
+    let found = replay_case(&ready).problems;
+    assert!(
+        found
+            .iter()
+            .any(|p| p.contains("steamlib_bridge_failed") && p.contains("never made")),
+        "{found:?}"
+    );
+    assert!(found.iter().any(|p| p.starts_with("emits:")), "{found:?}");
+
+    // A cfg refusal answers a started game: caught by the answer, and no cfg is written either way.
+    let started = tampered(cfg, |v| v["steps"][0]["result"]["answer"] = json!(true));
+    let found = replay_case(&started).problems;
+    assert!(found.iter().any(|p| p.starts_with("answer:")), "{found:?}");
+}
+
+#[test]
+fn a_trailing_selection_clear_is_the_gates_and_not_the_ops() {
+    let cases = family();
+    let case = tampered(
+        case_named(&cases, "helper-not-ready-bridge-cause-marks-failed"),
+        |v| {
+            v["steps"][0]["rust"].as_array_mut().unwrap().push(json!({
+                "channel": GATE_CHANNEL,
+                "args": [{ "key": "206060" }],
+                "reply": true
+            }));
+        },
+    );
+    let replayed = replay_case(&case);
+    assert!(replayed.problems.is_empty(), "{:#?}", replayed.problems);
+    assert_eq!(replayed.gate, [GATE_CHANNEL]);
 }
