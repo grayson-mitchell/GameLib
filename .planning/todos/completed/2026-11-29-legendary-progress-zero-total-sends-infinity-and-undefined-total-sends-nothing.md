@@ -23,3 +23,7 @@ undefined and no update is ever sent for the run.
 
 Not part of the port (`on_chunk` takes the total as an `f64` and NaN stands for undefined). When install passes a
 total, guard a missing or zero size there and show an indeterminate progress instead of a silent run.
+
+## Resolution 2026-12-10
+
+Fixed in 4e7cc4c83c (91.2-17, D-48 A). A zero or unknown total sends updates with no percent; delta key legendary-progress-no-total-is-indeterminate.
