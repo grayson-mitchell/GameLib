@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.1"
 current_phase_name: Bridge bottle lifecycle in Rust
 status: executing
-stopped_at: Phase 96 complete, ready to plan Phase 96.1
-last_updated: "2026-12-10T08:18:07.781Z"
+stopped_at: Completed 96.1-01-PLAN.md
+last_updated: "2026-12-10T08:25:06.719Z"
 last_activity: 2026-12-10
-last_activity_desc: Phase 96 complete, transitioned to Phase 96.1
-state_head: 660c35c0df58a6c6f4fac63e888fc1d5d1633802
+last_activity_desc: Phase 96.1 execution started
+state_head: e1ae7c839ae66116b9e32b187cb6585df8eabbf5
 progress:
   total_phases: 37
   completed_phases: 25
   total_plans: 609
-  completed_plans: 592
+  completed_plans: 593
   percent: 68
 ---
 
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 96 — Steam bridge launch and bottle lifecycle
+**Current focus:** Phase 96.1 — Bridge bottle lifecycle in Rust
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 96.1 (Bridge bottle lifecycle in Rust) — READY TO EXECUTE
-Plan: Not started
+Phase: 96.1 (Bridge bottle lifecycle in Rust) — EXECUTING
+Plan: 2 of 10
 Status: Ready to execute
-Last activity: 2026-12-10 — Phase 96 complete, transitioned to Phase 96.1
+Last activity: 2026-12-10 — Phase 96.1 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -845,6 +845,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96 P24 | 40min | 2 tasks | 16 files |
 | Phase 96 P25 | 50min | 2 tasks | 5 files |
 | Phase 96 P26 | ~3h | 3 tasks | 18 files |
+| Phase 96.1 P01 | ~25min | 2 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -2019,6 +2020,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96]: 96-23: the session_monitor family records frames, raises and the headless watch's calls in one ordered timeline (harness emits empty), and the watch at the monitor's SessionServerWatch seam
 - [Phase 96]: 96-24: backend-file census floor lowered 407 -> 402 (moduleStateCensus + DEFAULT_MIN_BACKEND_FILES) for the five deleted helper files
 - [Phase 96]: 96-26: every schedule row still deletedBy 96 is dated 96.4 (upper bound); a census pins the 96 literals to the planted-fixture allowance
+- [Phase 96.1]: 96.1-01: rig abort hooks return a boolean so only the step holding an abort controller takes the aborted reply
 
 ### Pending Todos
 
@@ -2472,8 +2474,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T06:31:05.022Z
-Stopped at: Phase 96 complete, ready to plan Phase 96.1
+Last session: 2026-12-10T08:24:51.890Z
+Stopped at: Completed 96.1-01-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

@@ -2088,11 +2088,11 @@ Plans:
   2. Stop and the sweep reuse the shared removal core in `gamelib-engine` (95 D-02, 95.1 OD-1)
   3. The `enginewine/` bottle, decision and state shims that exist only for the bridge are deleted or reduced to shims tagged with a later sub-phase
 
-**Plans:** 10 plans in 8 waves (planning decisions 2026-12-10: OD-1 SC2 = same primitives, one shared `bottle::session_end` that redist also calls, no new engine stop op; OD-2 SC3 = the existing 96.4 tag on decision/state is enough, delete the five bridge-only `enginewine/bottles.ts` helpers and `fallbackBottleCall.ts`, retag `requestBottleReap` 96.3 and `killBottleWineServerWith` 98; OD-3 RESEARCH open questions 3-6 as recommended; open question 2 deviates by code evidence: the registered engine is input data, since the TS mirror holds selections Rust's registry never receives)
+**Plans:** 1/10 plans executed in 8 waves (planning decisions 2026-12-10: OD-1 SC2 = same primitives, one shared `bottle::session_end` that redist also calls, no new engine stop op; OD-2 SC3 = the existing 96.4 tag on decision/state is enough, delete the five bridge-only `enginewine/bottles.ts` helpers and `fallbackBottleCall.ts`, retag `requestBottleReap` 96.3 and `killBottleWineServerWith` 98; OD-3 RESEARCH open questions 3-6 as recommended; open question 2 deviates by code evidence: the registered engine is input data, since the TS mirror holds selections Rust's registry never receives)
 
 Plans:
 **Wave 1**
-- [ ] 96.1-01-PLAN.md — Re-record `bottle_lifecycle` with the facts that drive behaviour (registered engine, DRM runner dir, protected names, hint bins) and four missing arms; floors 60 -> 64
+- [x] 96.1-01-PLAN.md — Re-record `bottle_lifecycle` with the facts that drive behaviour (registered engine, DRM runner dir, protected names, hint bins) and four missing arms; floors 60 -> 64
 - [ ] 96.1-02-PLAN.md — Rust `bottle` module core: the per-game guard, one shared session end that redist delegates to, the bottle source rule
 
 **Wave 2** *(blocked on Wave 1 completion)*
